@@ -108,11 +108,13 @@
 //!    the partial revolve the open rim's ends meet the cut faces, where
 //!    an open chain's curved link has no built end (`UnsupportedChain`
 //!    on the rim arc, wall 2).
-//! 4. **Neither join can start** (walls 3, 4). `union` and `subtract`
-//!    stop at one place (`wall3_pinned`): the join's germ pair of the
-//!    bulb's cone and the loop's spline wall has no section arm to frame
-//!    it (`GermFrameUnsupported`). Every op reads the pair through the
-//!    same doors, so the subtract stops where the union does. So the
+//! 4. **Neither join can finish** (walls 3, 4). `union` and `subtract`
+//!    stop at one place (`wall3_pinned`): the germ frame of a cone face
+//!    of the bulb against a spline wall of the loop has no arm
+//!    (`GermFrameUnsupported { Cone, Nurbs }`). Past the loop's seams
+//!    ending on the neck cylinder's edge, read through the boundary pass
+//!    (an end's stretch is the end's), every op reads the pair through
+//!    the same doors, so the subtract stops where the union does. So the
 //!    bottle cannot be one
 //!    body, and the self-intersection — the neck piercing the bulb,
 //!    the one place a Klein bottle MUST cross itself in 3-space —
@@ -121,8 +123,9 @@
 //!    The sweep carries the annulus, two `circle`s, around the U-turn —
 //!    its stacking statement is the loft's fold over adjacent station
 //!    pairs, each decided against both its sections' normals (issue
-//!    368). Its mesh was wall 8 (its semicircle walls' C0 knot, which
-//!    the mesher refused until #5499 cut along it); its tier-3 sign
+//!    368). Its mesh was wall 8 (the C0 knot its walls carried, which
+//!    the mesher refused until #5499 cut along it; the sweep now cuts
+//!    each wall at its sub-arc joints, so no wall carries one); its tier-3 sign
 //!    was wall 5 (the sign walk stopped at the quadrature's reporting
 //!    budget until the walk refined past it).
 //!
@@ -589,12 +592,15 @@ pub fn bottle<S: Scalar>(tol: Tol) -> Bottle<S> {
     }
 }
 
-/// Wall 3's pinned refusal: a germ pair of the bulb's cone face and the
-/// loop's spline wall, whose section has no arm to name the frame its
-/// germ line turns in (the NURBS × cone section). The loop's start-cap
-/// rim arc, which lies on the bulb's neck cylinder beside the loop's
-/// spline wall, is taken before it. Both faces are pinned by key and by
-/// their surfaces' kinds as the two operands hold them. Shared with
+/// Wall 3's pinned refusal: the germ frame of a cone face of the bulb
+/// against a spline wall of the loop has no arm
+/// (`GermFrameUnsupported { Cone, Nurbs }`), the bulb's face `6v1` and
+/// the loop's `3v3`. The stop before it, a seam of the loop ending on the
+/// neck cylinder's edge read in band (`CurvedPierceEscalated`,
+/// `Crossing(OnEdge)`), reads through the boundary pass: the seam's
+/// meeting with the edge takes its stretch, and the run past it, placed
+/// once, lies off the cylinder's face. Its faces are pinned by key, and
+/// by kind as the two operands hold them. Shared with
 /// `verbs_gate_r1_probes`, so the two cannot drift.
 pub fn wall3_pinned<S: Scalar>(
     e: &BooleanError,
@@ -603,18 +609,20 @@ pub fn wall3_pinned<S: Scalar>(
 ) -> bool {
     let BooleanError::GermFrameUnsupported {
         a_face,
-        a_kind: SurfaceKind::Cone,
+        a_kind,
         b_face,
-        b_kind: SurfaceKind::Nurbs,
+        b_kind,
     } = e
     else {
         return false;
     };
     let kind_of = |body: &AtRestBody<S>, f| body.face_surface(f).map(|s| s.kind());
     format!("{a_face:?}") == "FaceKey(6v1)"
-        && format!("{b_face:?}") == "FaceKey(4v1)"
-        && kind_of(bulb, *a_face) == Some(SurfaceKind::Cone)
-        && kind_of(top, *b_face) == Some(SurfaceKind::Nurbs)
+        && format!("{b_face:?}") == "FaceKey(3v3)"
+        && *a_kind == SurfaceKind::Cone
+        && *b_kind == SurfaceKind::Nurbs
+        && kind_of(bulb, *a_face) == Ok(SurfaceKind::Cone)
+        && kind_of(top, *b_face) == Ok(SurfaceKind::Nurbs)
 }
 
 /// Wall 4's pinned refusal: wall 3's (`wall3_pinned`), and the same
@@ -781,13 +789,14 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         "the loop's mesh volume {v_mesh} is outside Pappus's A·L = {pappus} ± {allowance:e}: \
          the swept body is not the authored loop"
     );
-    // The census: two annular caps and two semicircular walls per
-    // side — a hollow tube, so one handle.
+    // The census: two annular caps and four quarter-turn walls per
+    // side, each circle's two half turns cut at their sub-arc joints —
+    // a hollow tube, so one handle.
     let census = euler_counts(&top);
     assert_eq!(
         (census.v, census.e, census.f, census.r, census.s, census.h()),
-        (8, 12, 6, 2, 1, Ok(1)),
-        "the loop is one genus-1 shell of 6 faces; got {census:?}"
+        (16, 24, 10, 2, 1, Ok(1)),
+        "the loop is one genus-1 shell of 10 faces; got {census:?}"
     );
 
     // Findings entry 10, executed: the same cylinder, said four ways.
@@ -797,18 +806,18 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // run-ADJACENCY decision inside one loop, and these two runs are
     // not adjacent, so each gets its own surface key: 12 faces on 12
     // keys, four of them cylinders that are geometrically two.
-    let (faces, surfaces) = (bulb.faces().count(), bulb.surfaces().count());
+    let (faces, surfaces) = (bulb.faces().count(), bulb.described_surfaces().count());
     assert_eq!(
         (faces, surfaces),
         (12, 12),
         "got {faces} faces on {surfaces} surfaces"
     );
     let cylinders: Vec<(Point3<f64>, f64)> = bulb
-        .surfaces()
+        .described_surfaces()
         .filter_map(|(_, s)| match s {
             pncad::topo::Surface::Cylinder { frame, radius, .. } => {
                 let origin = frame.origin();
-                Some((origin, *radius))
+                Some((origin, radius.get()))
             }
             _ => None,
         })
@@ -833,7 +842,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let (t0, t1) = spine.domain();
     let ends = [spine.ders1(t0), spine.ders1(t1)];
     let caps: Vec<(Point3<f64>, pncad::geom_core::Vec3<f64>)> = top
-        .surfaces()
+        .described_surfaces()
         .filter_map(|(_, sf)| match sf {
             pncad::topo::Surface::Plane { frame, .. } => {
                 let (origin, normal) = (frame.origin(), frame.axis());
@@ -1062,9 +1071,9 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
 
     // Wall 3: the bottle is ONE surface. Its two bodies meet on
     // annular faces — the REST mate — and the union refuses past them,
-    // at the join: the loop's spline wall against the bulb's cone has
-    // no section arm to frame its germ line.
-    crate::walls::wall(
+    // at the join: a cone face of the bulb meets a spline wall of the
+    // loop, a germ frame with no arm.
+    crate::walls::join_wall(
         "bottle",
         3,
         "join the loop to the bulb (annular mate)",
@@ -1076,7 +1085,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     // Wall 4: the self-intersection. A Klein bottle immersed in
     // 3-space MUST cross itself once; the honest picture cuts the
     // flare where the neck goes through.
-    crate::walls::wall(
+    crate::walls::join_wall(
         "bottle",
         4,
         "cut the flare where the descending neck passes through it",
@@ -1197,13 +1206,12 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         );
     }
 
-    // Wall 8, RETIRED by #5499: the `circle` loop's mesh. Each wall is
-    // two semicircles, a semicircle is not one rational Bézier, so
-    // every lofted wall carries an interior knot of multiplicity =
-    // degree — a C0 crease the mesher refused by name until the
-    // trimmed lane learned to cut along it
-    // (`work/tesslane/lofted-circle-sections-are-unmeshable-and-say-so-three-steps-late`).
-    // The scene's own loop is that loop, and its stop meshes it at the
+    // Wall 8, RETIRED: the `circle` loop's mesh. A semicircle is not one
+    // rational Bézier, so its wall carried an interior knot of
+    // multiplicity = degree, a C0 crease the mesher refused by name
+    // (`work/tesslane/lofted-circle-sections-are-unmeshable-and-say-so-three-steps-late`);
+    // the sweep now cuts the wall there, one quarter turn a wall. The
+    // scene's own loop is that loop, and its stop meshes it at the
     // stop's δ, so a regression reappears there.
 
     // Wall 9, RETIRED: the loop sweeping along its exact spine. The

@@ -217,16 +217,10 @@ fn ball_depth(c: [f64; 3], s: f64, depth: impl Fn([f64; 3]) -> f64) -> f64 {
 /// along the bisector at azimuth `2.0`.
 #[test]
 fn a_concave_floor_rim_meets_a_ball_island_where_the_oracle_says() {
-    use sweep::Revolution;
-    use sweep::test_support::{corners, revolved_about_y, rim_arcs_at};
+    use sweep::test_support::keyed;
+    use topo::boolean::BooleanOp;
     let r = 0.25;
-    let block = brick(Point3::new(-3.0, 0.0, -3.0), Point3::new(3.0, 4.0, 3.0));
-    let void = revolved_about_y(
-        corners(&[(0.0, 1.0), (1.5, 1.0), (1.5, 3.0), (0.0, 3.0)]),
-        Revolution::Full,
-        tol(),
-    );
-    let sealed = finished("the sealed void", cut("void", &block, &void), tol());
+    let (sealed, floor) = crate::common::cavity::sealed_round_void();
     let depth = |p: [f64; 3]| {
         let (rho, y) = (p[0].hypot(p[2]), p[1]);
         let d = ((rho - 1.25).powi(2) + (y - 1.25).powi(2)).sqrt() - r;
@@ -236,11 +230,15 @@ fn a_concave_floor_rim_meets_a_ball_island_where_the_oracle_says() {
     for (what, g) in [("refuses", 0.035), ("builds", 0.05)] {
         let (rho, y) = (1.5 - s - g, 1.0 + s + g);
         let c = [rho * phi.cos(), y, rho * phi.sin()];
-        let body = fuse(
+        let made = keyed::realized(
+            BooleanOp::Union,
             &sealed,
             &ball_poled_z(s, Vec3::new(c[0], c[1], c[2]), tol()),
+            tol(),
         );
-        let out = fillet_edges(&body, &rim_arcs_at(&body, 1.5, 1.0), r, tol());
+        let rim = made.a_rim(&floor);
+        let body = finished("the void and its island", made.into_body(), tol());
+        let out = fillet_edges(&body, &rim, r, tol());
         judge(
             &format!("floor rim s {s} {what}"),
             ball_depth(c, s, depth),

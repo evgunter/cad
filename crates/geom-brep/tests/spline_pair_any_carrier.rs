@@ -705,8 +705,7 @@ fn a_carrier_the_door_cannot_enclose_is_refused_by_kind_and_span() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         offset: 1.5,
     };
     let plane = Surface::Plane {
@@ -748,14 +747,14 @@ fn door_spec(
     carrier: Curve3<f64>,
     (t0, t1): (f64, f64),
 ) -> (
-    impl Fn(SurfaceKey) -> Option<Surface<f64>>,
+    impl Fn(SurfaceKey) -> Result<Surface<f64>, geom_brep::SurfaceMiss>,
     EdgeCurveSpec<f64>,
 ) {
     let mut arena: SlotMap<SurfaceKey, Surface<f64>> = SlotMap::with_key();
     let (s1, s2) = (arena.insert(a), arena.insert(b));
     let witness = carrier.eval(0.5 * (t0 + t1));
     (
-        move |k| arena.get(k).cloned(),
+        move |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {
                 pair: SurfacePair::new(s1, s2),
@@ -941,9 +940,9 @@ fn the_closed_forms_reach_the_same_verdict_at_interval() {
                 band(),
             ),
             plane_nurbs_limbs(
-                &line.map_scalar(itv),
+                &line.map_scalar(geom_core::lift::Stated(itv)),
                 lifted((0.0, 1.0)),
-                &diagonal_plane().map_scalar(itv),
+                &diagonal_plane().map_scalar(geom_core::lift::Stated(&itv)),
                 &flat_wall().map_scalar(itv),
                 fixture_lever(one),
                 band(),
@@ -960,7 +959,7 @@ fn the_closed_forms_reach_the_same_verdict_at_interval() {
                 band(),
             ),
             nurbs_pair_limbs(
-                &line.map_scalar(itv),
+                &line.map_scalar(geom_core::lift::Stated(itv)),
                 lifted((0.0, 1.0)),
                 &flat_wall().map_scalar(itv),
                 &diagonal_wall().map_scalar(itv),
@@ -979,9 +978,9 @@ fn the_closed_forms_reach_the_same_verdict_at_interval() {
                 band(),
             ),
             plane_nurbs_limbs(
-                &circle(0.5).map_scalar(itv),
+                &circle(0.5).map_scalar(geom_core::lift::Stated(itv)),
                 lifted(short_arc),
-                &horizontal(0.5).map_scalar(itv),
+                &horizontal(0.5).map_scalar(geom_core::lift::Stated(&itv)),
                 &quarter_cylinder_wall().map_scalar(itv),
                 fixture_lever(one),
                 band(),
@@ -1012,9 +1011,9 @@ fn the_closed_forms_reach_the_same_verdict_at_interval() {
         band(),
     );
     let at_itv = plane_nurbs_limbs(
-        &circle(0.5).map_scalar(itv),
+        &circle(0.5).map_scalar(geom_core::lift::Stated(itv)),
         lifted((0.1, 1.4)),
-        &horizontal(0.5).map_scalar(itv),
+        &horizontal(0.5).map_scalar(geom_core::lift::Stated(&itv)),
         &quarter_cylinder_wall().map_scalar(itv),
         fixture_lever(one),
         band(),
@@ -1025,7 +1024,7 @@ fn the_closed_forms_reach_the_same_verdict_at_interval() {
     let feet = (
         carrier_foot_sup(&circle(0.5), (0.1, 1.4), &quarter_cylinder_wall()),
         carrier_foot_sup(
-            &circle(0.5).map_scalar(itv),
+            &circle(0.5).map_scalar(geom_core::lift::Stated(itv)),
             (0.1, 1.4),
             &quarter_cylinder_wall().map_scalar(itv),
         ),

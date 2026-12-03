@@ -27,6 +27,7 @@ use crate::coincidence::{Backing, RowCell};
 use crate::entity::{EdgeKey, FaceKey, VertexKey};
 use crate::props::AtRestPolicy;
 use crate::provenance::Provenance;
+use slotmap::Key;
 
 /// **The material of a cut's tool, as one body**: each fused group's
 /// material and every solid that stands as it is, its records, and its
@@ -53,7 +54,7 @@ pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
     if standing.is_empty() && folded.len() == 1 {
         let (material, mut through) = folded.pop().ok_or_else(unread)?;
         let fused = material.body();
-        let records = through.onto_material(riding, fused.contacts.carried(), &fused.body)?;
+        let records = through.onto_material(riding, fused.contacts().carried(), &fused.body)?;
         return Ok((fused.body.clone(), records, through));
     }
     let mut body = crate::carve::solids_alone(tool, standing).map_err(|_| {
@@ -65,12 +66,127 @@ pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
     for (material, th) in folded {
         let fused: &Body<T> = &material.body().body;
         let keys = crate::graft_disjoint_all_keyed(&mut body, fused)?;
-        through.absorb(th, &keys, &material.body().contacts.carried(), &mut records)?;
+        through.absorb(
+            th,
+            &keys,
+            &material.body().contacts().carried(),
+            &mut records,
+        )?;
     }
     let records = through.onto_material(riding, records, &body)?;
-    let body = T::finish(body, tol).map_err(|findings| BooleanError::ResultInvalid { findings })?;
+    let held = records
+        .records(&body, 0)
+        .map_err(|_| BooleanError::JoinDesync { what: UNREAD })?;
+    let body = T::finish(crate::Built::of(body).recording(held), tol)
+        .map_err(|findings| BooleanError::ResultInvalid { findings })?;
+    // The material's records leave here twice: on the finished body,
+    // and as `records` beside it, which is what the cut reads
+    // (`work/onecopy/a-fold-and-a-scene-keep-a-working-copy-of-records-beside-the-body.md`).
+    // The two name one set of touches: the list beside the body is read
+    // back onto the finished body again here, after the gate, and the
+    // pairs it names are held to the pairs the body holds, as sets (two
+    // rows of the tool's that land on one pair are one record on the
+    // body, and that is no fault).
+    let beside = records
+        .records(&body, 0)
+        .map_err(|_| BooleanError::JoinDesync { what: UNREAD })?;
+    if !same_pairs(
+        crate::FinishedBody::records(&body).cell_pairs(),
+        beside.cell_pairs(),
+    ) {
+        return Err(BooleanError::JoinDesync { what: UNHELD });
+    }
     Ok((body, records, through))
 }
+
+/// [`Through::images`]'s answer.
+struct Images {
+    /// The row a restated naming takes.
+    row: (Cell, Option<Cell>, Vec<Cell>),
+    /// Whether the cell is exactly the row's one cell of the tool.
+    alone: bool,
+}
+
+impl Images {
+    fn of(one: Cell, alone: bool) -> Self {
+        Self {
+            row: (one, None, Vec::new()),
+            alone,
+        }
+    }
+}
+
+/// A refusal's key read back to the tool's where the material's cell is
+/// exactly one cell of the tool ([`Through::images`]), and to the null
+/// key, which names nothing in any body, where it is several or none.
+impl super::site::ReadBack for Through {
+    fn back_face(&self, f: FaceKey) -> FaceKey {
+        match self.one(Cell::Face(f)) {
+            Some(Cell::Face(t)) => t,
+            _ => FaceKey::null(),
+        }
+    }
+
+    fn back_edge(&self, e: EdgeKey) -> EdgeKey {
+        match self.one(Cell::Edge(e)) {
+            Some(Cell::Edge(t)) => t,
+            _ => EdgeKey::null(),
+        }
+    }
+
+    fn back_vertex(&self, v: VertexKey) -> VertexKey {
+        match self.one(Cell::Vertex(v)) {
+            Some(Cell::Vertex(t)) => t,
+            _ => VertexKey::null(),
+        }
+    }
+
+    fn back_solid(&self, s: crate::SolidKey) -> crate::SolidKey {
+        if self.own.solids.contains(&s) {
+            s
+        } else {
+            crate::SolidKey::null()
+        }
+    }
+
+    fn back_shell(&self, s: crate::entity::ShellKey) -> crate::entity::ShellKey {
+        if self.own.shells.contains(&s) {
+            s
+        } else {
+            crate::entity::ShellKey::null()
+        }
+    }
+
+    fn back_loop(&self, l: crate::entity::LoopKey) -> crate::entity::LoopKey {
+        if self.own.loops.contains(&l) {
+            l
+        } else {
+            crate::entity::LoopKey::null()
+        }
+    }
+
+    fn back_half_edge(&self, h: crate::entity::HalfEdgeKey) -> crate::entity::HalfEdgeKey {
+        if self.own.half_edges.contains(&h) {
+            h
+        } else {
+            crate::entity::HalfEdgeKey::null()
+        }
+    }
+}
+
+/// Whether two lists of records name the same pairs of cells, whatever
+/// their order and however often each names one.
+fn same_pairs(
+    a: impl Iterator<Item = (crate::Cell, crate::Cell)>,
+    b: impl Iterator<Item = (crate::Cell, crate::Cell)>,
+) -> bool {
+    a.collect::<std::collections::BTreeSet<_>>() == b.collect::<std::collections::BTreeSet<_>>()
+}
+
+/// A material whose finished body does not hold the records read back
+/// beside it, for [`BooleanError::JoinDesync`].
+const UNHELD: &str = "a cut's material finished holding other records than the ones read back to \
+                      its tool";
 
 /// What a fold refused to read back, for [`BooleanError::JoinDesync`].
 const UNREAD: &str = "a cell or record of a cut's material reads back to no cell or record of its \
@@ -109,6 +225,23 @@ pub(super) struct Through {
     /// Each record of the material, by place → the tool's records it
     /// carries.
     records: Vec<Vec<u32>>,
+    /// An edge a join made of two: it holds what both held.
+    many_edges: BTreeSet<EdgeKey>,
+    /// A vertex the zip fused out of vertices of two of the tool's cells.
+    many_vertices: BTreeSet<VertexKey>,
+    /// The cells of the solids that stand as they are, which no union
+    /// touched: the only shells, solids, loops and half-edges of the
+    /// material that are each one of the tool's.
+    own: OwnCells,
+}
+
+/// The shells, solids, loops and half-edges of a body's solids, by key.
+#[derive(Default)]
+struct OwnCells {
+    solids: BTreeSet<crate::SolidKey>,
+    shells: BTreeSet<crate::entity::ShellKey>,
+    loops: BTreeSet<crate::entity::LoopKey>,
+    half_edges: BTreeSet<crate::entity::HalfEdgeKey>,
 }
 
 impl Through {
@@ -123,6 +256,7 @@ impl Through {
         // The records of the accumulation each step joined to, by place,
         // as the tool's: the first member's cite the tool's own.
         let mut acc_records: Option<Vec<Vec<u32>>> = None;
+        let (mut many_edges, mut many_vertices) = (BTreeSet::new(), BTreeSet::new());
         for step in &material.steps {
             let member: &Body<T> = &material.members[step.member];
             let naming = &step.body.naming;
@@ -193,15 +327,32 @@ impl Through {
             }
             // A vertex the zip kept for two it fused is the tool's vertex
             // either stood for.
+            // The accumulation's cells that hold several of the tool's,
+            // where its clone is the result arena.
+            if naming.a_keys == OperandKeys::Direct {
+                many_edges.retain(|&e| result.get_edge(e).is_some());
+                many_vertices.retain(|&v| result.get_vertex(v).is_some());
+            } else {
+                many_edges.clear();
+                many_vertices.clear();
+            }
             for &(dead, by) in naming.vertex_merges.rows() {
                 let kept = naming.vertex_merges.survivor(by);
-                if v2.contains_key(&kept) {
-                    continue;
+                let dead_is = v2.get(&dead).or_else(|| vertices.get(&dead)).copied();
+                match (v2.get(&kept).copied(), dead_is) {
+                    (Some(k), Some(d)) if k != d => {
+                        many_vertices.insert(kept);
+                    }
+                    (None, Some(d)) => {
+                        v2.insert(kept, d);
+                    }
+                    _ => {}
                 }
-                if let Some(&t) = v2.get(&dead).or_else(|| vertices.get(&dead)) {
-                    v2.insert(kept, t);
+                if many_vertices.contains(&dead) {
+                    many_vertices.insert(kept);
                 }
             }
+            many_edges.extend(naming.edge_joins.iter().map(|j| j.kept));
             // A copy a null edge made of a vertex is that vertex, where the
             // zip kept the copy: the accumulation's copies in its clone's
             // keys, the result's, the member's in its clone's.
@@ -242,8 +393,8 @@ impl Through {
                     (None, _) => Err(unread()),
                 }
             };
-            let mut next = Vec::with_capacity(step.body.contacts.len());
-            for cites in step.body.contacts.cites() {
+            let mut next = Vec::with_capacity(step.body.contacts().len());
+            for cites in step.body.contacts().cites() {
                 let mut tool: BTreeSet<u32> = BTreeSet::new();
                 for b in cites.iter() {
                     tool.extend(of_backing(b)?);
@@ -372,6 +523,9 @@ impl Through {
             seam_faces,
             crossings,
             records: acc_records.unwrap_or_default(),
+            many_edges,
+            many_vertices,
+            own: OwnCells::default(),
         })
     }
 
@@ -397,27 +551,27 @@ impl Through {
             seam_faces: BTreeMap::new(),
             crossings: BTreeMap::new(),
             records: Vec::new(),
+            many_edges: BTreeSet::new(),
+            many_vertices: BTreeSet::new(),
+            own: OwnCells {
+                solids: body.solids().map(|(k, _)| k).collect(),
+                shells: body.shells().map(|(k, _)| k).collect(),
+                loops: body.loops().map(|(k, _)| k).collect(),
+                half_edges: body.half_edges().map(|(k, _)| k).collect(),
+            },
         };
-        let mut records = own.clone();
-        let OperandRecords {
-            vv,
-            vf,
-            ve,
-            ee,
-            ef,
-            ff,
-        } = &mut records;
         let mut places = Vec::new();
-        let mut place = |record: &mut u32| {
-            places.push(vec![*record]);
-            *record = super::reduce::index(places.len() - 1);
-        };
-        vv.iter_mut().for_each(|c| place(&mut c.record));
-        vf.iter_mut().for_each(|c| place(&mut c.record));
-        ve.iter_mut().for_each(|c| place(&mut c.record));
-        ee.iter_mut().for_each(|c| place(&mut c.record));
-        ef.iter_mut().for_each(|c| place(&mut c.record));
-        ff.iter_mut().for_each(|c| place(&mut c.record));
+        let records = own
+            .rows()
+            .iter()
+            .map(|c| {
+                places.push(vec![c.record]);
+                super::CarriedRecord {
+                    contact: c.contact,
+                    record: super::reduce::index(places.len() - 1),
+                }
+            })
+            .collect();
         through.records = places;
         (through, records)
     }
@@ -451,6 +605,9 @@ impl Through {
             seam_faces,
             crossings,
             records: tool_records,
+            many_edges,
+            many_vertices,
+            own: _,
         } = group;
         self.faces.extend(
             faces
@@ -497,71 +654,25 @@ impl Through {
             hops.into_iter()
                 .filter_map(|(u, up)| Some((keys.edge(u)?, keys.edge(up).unwrap_or(up)))),
         );
+        self.many_edges
+            .extend(many_edges.into_iter().filter_map(|e| keys.edge(e)));
+        self.many_vertices
+            .extend(many_vertices.into_iter().filter_map(|v| keys.vertex(v)));
         let base = self.records.len();
         self.records.extend(tool_records);
         let at = |r: u32| super::reduce::index(base + r as usize);
         let face = |f| keys.face(f).ok_or_else(unread);
         let edge = |e| keys.edge(e).ok_or_else(unread);
         let vertex = |v| keys.vertex(v).ok_or_else(unread);
-        let OperandRecords {
-            vv,
-            vf,
-            ve,
-            ee,
-            ef,
-            ff,
-        } = carried;
-        for c in vv {
-            records.vv.push(super::CarriedRecord {
-                contact: super::VvContact {
-                    a: vertex(c.contact.a)?,
-                    b: vertex(c.contact.b)?,
-                },
-                record: at(c.record),
-            });
-        }
-        for c in vf {
-            records.vf.push(super::CarriedRecord {
-                contact: super::VfContact {
-                    vertex: vertex(c.contact.vertex)?,
-                    face: face(c.contact.face)?,
-                },
-                record: at(c.record),
-            });
-        }
-        for c in ve {
-            records.ve.push(super::CarriedRecord {
-                contact: super::VeContact {
-                    vertex: vertex(c.contact.vertex)?,
-                    edge: edge(c.contact.edge)?,
-                },
-                record: at(c.record),
-            });
-        }
-        for c in ee {
-            records.ee.push(super::CarriedRecord {
-                contact: super::EeContact {
-                    a: edge(c.contact.a)?,
-                    b: edge(c.contact.b)?,
-                },
-                record: at(c.record),
-            });
-        }
-        for c in ef {
-            records.ef.push(super::CarriedRecord {
-                contact: super::EfContact {
-                    edge: edge(c.contact.edge)?,
-                    face: face(c.contact.face)?,
-                },
-                record: at(c.record),
-            });
-        }
-        for c in ff {
-            records.ff.push(super::CarriedRecord {
-                contact: super::FfContact {
-                    a: face(c.contact.a)?,
-                    b: face(c.contact.b)?,
-                },
+        let cell = |c| match c {
+            Cell::Vertex(v) => vertex(v).map(Cell::Vertex),
+            Cell::Edge(e) => edge(e).map(Cell::Edge),
+            Cell::Face(f) => face(f).map(Cell::Face),
+        };
+        for c in carried.rows() {
+            let [x, y] = c.contact.cells();
+            records.push(super::CarriedRecord {
+                contact: super::Contact::of(cell(x)?, cell(y)?).map_err(|_| unread())?,
                 record: at(c.record),
             });
         }
@@ -601,71 +712,30 @@ impl Through {
         let edge = |e| edges.get(&e).copied();
         let vertex = |v| vertices.get(&v).copied();
         let mut out = carried;
-        let OperandRecords {
-            vv,
-            vf,
-            ve,
-            ee,
-            ef,
-            ff,
-        } = riding;
         let mut place = |record: u32| {
             self.records.push(vec![record]);
             u32::try_from(self.records.len() - 1)
                 .unwrap_or_else(|_| unreachable!("a record list's place fits its index"))
         };
-        use Cell::{Edge, Face, Vertex};
-        for c in vv {
-            let (x, y) = (c.contact.a, c.contact.b);
-            let (Some(a), Some(b)) = (vertex(x), vertex(y)) else {
-                return Err(unread(c.record, [Vertex(x), Vertex(y)]));
+        let cell = |c| match c {
+            Cell::Vertex(v) => vertex(v).map(Cell::Vertex),
+            Cell::Edge(e) => edge(e).map(Cell::Edge),
+            Cell::Face(f) => face(f).map(Cell::Face),
+        };
+        for c in riding.lower() {
+            let [x, y] = c.contact.cells();
+            let Some(contact) = cell(x)
+                .zip(cell(y))
+                .and_then(|(a, b)| super::Contact::of(a, b).ok())
+            else {
+                return Err(unread(c.record, [x, y]));
             };
-            out.vv.push(super::CarriedRecord {
-                contact: super::VvContact { a, b },
+            out.push(super::CarriedRecord {
+                contact,
                 record: place(c.record),
             });
         }
-        for c in vf {
-            let (x, y) = (c.contact.vertex, c.contact.face);
-            let (Some(vertex), Some(face)) = (vertex(x), face(y)) else {
-                return Err(unread(c.record, [Vertex(x), Face(y)]));
-            };
-            out.vf.push(super::CarriedRecord {
-                contact: super::VfContact { vertex, face },
-                record: place(c.record),
-            });
-        }
-        for c in ve {
-            let (x, y) = (c.contact.vertex, c.contact.edge);
-            let (Some(vertex), Some(edge)) = (vertex(x), edge(y)) else {
-                return Err(unread(c.record, [Vertex(x), Edge(y)]));
-            };
-            out.ve.push(super::CarriedRecord {
-                contact: super::VeContact { vertex, edge },
-                record: place(c.record),
-            });
-        }
-        for c in ee {
-            let (x, y) = (c.contact.a, c.contact.b);
-            let (Some(a), Some(b)) = (edge(x), edge(y)) else {
-                return Err(unread(c.record, [Edge(x), Edge(y)]));
-            };
-            out.ee.push(super::CarriedRecord {
-                contact: super::EeContact { a, b },
-                record: place(c.record),
-            });
-        }
-        for c in ef {
-            let (x, y) = (c.contact.edge, c.contact.face);
-            let (Some(edge), Some(face)) = (edge(x), face(y)) else {
-                return Err(unread(c.record, [Edge(x), Face(y)]));
-            };
-            out.ef.push(super::CarriedRecord {
-                contact: super::EfContact { edge, face },
-                record: place(c.record),
-            });
-        }
-        if let Some(c) = ff.first() {
+        if let Some((c, ..)) = riding.face_face().next() {
             unreachable!(
                 "face–face record {} rides between two solids the fold keeps apart, though a \
                  face–face record between two solids is a verdict or refuses",
@@ -675,13 +745,10 @@ impl Through {
         Ok(out)
     }
 
-    /// The tool's key of a B-clone face of the cut that is one face of
-    /// the tool; any other key comes back as it is. That other key is a
-    /// face the union or the cut minted: a key fresh in the material's
-    /// arena, or in its clone, which no key of the tool equals (the
-    /// material's arena is carved from the tool's, so a slot the tool
-    /// used comes back only under a later version), and whose lineage is
-    /// a division row ([`Self::pieces`], the cut's own).
+    /// The tool's key of a B-clone face of the cut that the fold kept
+    /// from one of the tool's; any other key comes back as it is: a face
+    /// the union or the cut minted, whose lineage is a division row
+    /// ([`Self::pieces`], the cut's own).
     fn face(&self, f: FaceKey) -> FaceKey {
         self.faces.get(&f).copied().unwrap_or(f)
     }
@@ -699,43 +766,79 @@ impl Through {
     }
 
     /// The tool's cell an operand-B cell of the cut stands for, as a row
-    /// names it: a face the union minted is the tool's face it is a
-    /// piece of, an edge it split the edge it was split from, a seam it
-    /// split off an edge that edge, and any other seam the face of the
-    /// tool on one side of it, `.1` the face on the other; a vertex it
-    /// minted where two of the tool's edges cross, the first of them,
-    /// `.1` the second and `.2` the rest. `None` for a cell of the material none of these reads.
+    /// names it ([`Self::images`]'s row).
     fn read(&self, cell: Cell) -> Option<(Cell, Option<Cell>, Vec<Cell>)> {
+        self.images(cell).map(|i| i.row)
+    }
+
+    /// **What a cell of the material stands for in the tool**: the row a
+    /// restated naming takes for it, and whether the cell is exactly one
+    /// of the tool's. In the row a face the union minted is the tool's
+    /// face it is a piece of, an edge it split the edge it was split
+    /// from, a seam it split off an edge that edge, and any other seam
+    /// the face of the tool on one side of it, `.1` the face on the
+    /// other; a vertex it minted where two of the tool's edges cross,
+    /// the first of them, `.1` the second and `.2` the rest. `None` for a
+    /// cell of the material none of these reads.
+    ///
+    /// A cell is one of the tool's only where the holdings say so: a face
+    /// holding one face of the tool, an edge the union neither fused as a
+    /// seam nor made of two by a join, a vertex it neither minted at a
+    /// crossing nor fused out of two. A cell the read-back does not know,
+    /// one the cut minted, is none.
+    fn images(&self, cell: Cell) -> Option<Images> {
         Some(match cell {
-            Cell::Face(f) => (
-                Cell::Face(self.pieces.get(&f).copied().unwrap_or_else(|| self.face(f))),
-                None,
-                Vec::new(),
-            ),
+            Cell::Face(f) => {
+                let at = self.pieces.get(&f).copied().unwrap_or_else(|| self.face(f));
+                let alone = self
+                    .held
+                    .get(&f)
+                    .is_some_and(|h| h.len() == 1 && h.contains(&at));
+                Images::of(Cell::Face(at), alone)
+            }
             Cell::Edge(e) => {
                 let mut at = e;
                 while let Some(&up) = self.hops.get(&at) {
                     at = up;
                 }
                 if let Some(&[x, y]) = self.seam_faces.get(&at) {
-                    return Some((Cell::Face(x), Some(Cell::Face(y)), Vec::new()));
+                    return Some(Images {
+                        row: (Cell::Face(x), Some(Cell::Face(y)), Vec::new()),
+                        alone: false,
+                    });
                 }
-                let t = match self.seam_edges.get(&at) {
-                    Some(&t) => t,
-                    None => self.edge(at),
+                let (t, alone) = match self.seam_edges.get(&at) {
+                    Some(&t) => (t, false),
+                    None => (
+                        self.edge(at),
+                        self.edges.contains_key(&at)
+                            && !self.many_edges.contains(&e)
+                            && !self.many_edges.contains(&at),
+                    ),
                 };
-                (Cell::Edge(t), None, Vec::new())
+                Images::of(Cell::Edge(t), alone)
             }
             Cell::Vertex(v) => match self.crossings.get(&v).map(Vec::as_slice) {
-                Some([first, second, rest @ ..]) => (
-                    Cell::Edge(*first),
-                    Some(Cell::Edge(*second)),
-                    rest.iter().map(|&e| Cell::Edge(e)).collect(),
-                ),
+                Some([first, second, rest @ ..]) => Images {
+                    row: (
+                        Cell::Edge(*first),
+                        Some(Cell::Edge(*second)),
+                        rest.iter().map(|&e| Cell::Edge(e)).collect(),
+                    ),
+                    alone: false,
+                },
                 Some(_) => return None,
-                None => (Cell::Vertex(self.vertex(v)), None, Vec::new()),
+                None => Images::of(
+                    Cell::Vertex(self.vertex(v)),
+                    self.vertices.contains_key(&v) && !self.many_vertices.contains(&v),
+                ),
             },
         })
+    }
+
+    /// The tool's cell `cell` is, where it is exactly one; else `None`.
+    fn one(&self, cell: Cell) -> Option<Cell> {
+        self.images(cell).filter(|i| i.alone).map(|i| i.row.0)
     }
 
     /// **`out`, the cut by the material, stated as the cut by the tool**
@@ -854,27 +957,11 @@ impl Through {
             )
             .collect();
         let rc = &mut n.reduction_contacts;
-        for c in &mut rc.vv {
-            c.record.b = self.vertex(c.record.b);
-        }
-        for c in &mut rc.a_on_b {
-            c.record.face = self.face(c.record.face);
-        }
-        for c in &mut rc.b_on_a {
-            c.record.vertex = self.vertex(c.record.vertex);
-        }
-        for c in &mut rc.ee {
-            c.record.b = self.edge(c.record.b);
-        }
-        for c in &mut rc.ff {
-            c.record.b = self.face(c.record.b);
-        }
-        for c in &mut rc.a_in_b {
-            c.record.face = self.face(c.record.face);
-        }
-        for c in &mut rc.b_in_a {
-            c.record.edge = self.edge(c.record.edge);
-        }
+        rc.rekey(Operand::B, |c| match c {
+            Cell::Vertex(v) => Cell::Vertex(self.vertex(v)),
+            Cell::Edge(e) => Cell::Edge(self.edge(e)),
+            Cell::Face(f) => Cell::Face(self.face(f)),
+        });
         for v in &mut out.verdicts {
             v.b = match self.read(Cell::Face(v.b)) {
                 Some((Cell::Face(f), None, _)) => f,
@@ -894,7 +981,9 @@ impl Through {
             return Err(unread());
         }
         let records = &self.records;
-        out.contacts = core::mem::take(&mut out.contacts).try_recited(
+        crate::FinishedBody::try_recite(
+            &mut out.body,
+            crate::finish::KernelOnly(()),
             |backing| match backing {
                 Backing::Carried { input, record }
                     if Operand::of_input(input) == Some(Operand::B) =>
@@ -1015,4 +1104,244 @@ fn last_holdings<T: AtRestPolicy>(material: &ToolMaterial<T>) -> &Holdings {
         .last()
         .unwrap_or_else(|| unreachable!("a tool of two or more solids folds at least once"))
         .holdings
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use std::collections::BTreeMap;
+
+    use geom_core::{Point3, Tol};
+    use slotmap::Key;
+
+    use super::Through;
+    use crate::body::Body;
+    use crate::boolean::site::ReadBack;
+    use crate::boolean::{BooleanError, Operand, SweepStrategy};
+    use crate::entity::{EdgeKey, FaceKey, VertexKey};
+    use crate::readback::{face_pose, vertex_point};
+    use crate::test_support::meeting::{Pose, posed_boxes};
+    use crate::{AtRestBody, ContactRecords};
+
+    fn tol() -> Tol {
+        Tol::witness()
+    }
+
+    /// `boxes` as one tool, every contact between two of them recorded,
+    /// and the tool read as its material.
+    fn material(boxes: &[[(f64, f64); 3]]) -> (AtRestBody<f64>, AtRestBody<f64>, Through) {
+        let tool = posed_boxes("a tool", boxes, &Pose::rest(), tol());
+        let groups: BTreeMap<_, u32> = tool.solids().map(|(s, _)| s).zip(0..).collect();
+        let records = crate::record_at_rest(
+            &tool,
+            &ContactRecords::default(),
+            |records| {
+                crate::validate_pseudomanifold(&tool, records, tol())
+                    .err()
+                    .unwrap_or_default()
+            },
+            &|s| groups.get(&s).copied(),
+            0,
+        )
+        .records;
+        let (fused, _, through) = crate::boolean::nary::tool_material::<f64>(
+            &tool,
+            &records.carried(),
+            SweepStrategy::Realized,
+            tol(),
+        )
+        .expect("the tool reads as its material")
+        .expect("its solids rest on each other");
+        (tool, fused, through)
+    }
+
+    fn near(p: Point3<f64>, q: [f64; 3]) -> bool {
+        (p.x - q[0]).abs() < 1e-9 && (p.y - q[1]).abs() < 1e-9 && (p.z - q[2]).abs() < 1e-9
+    }
+
+    /// The faces of `body` on the plane `axis = at` whose outward normal
+    /// points along `+axis` where `up`.
+    fn faces_on(body: &Body<f64>, axis: usize, at: f64, up: bool) -> Vec<FaceKey> {
+        body.faces()
+            .map(|(f, _)| f)
+            .filter(|&f| {
+                let p = face_pose(body, f).expect("a planar face");
+                let n = if p.sense { p.axis } else { -p.axis };
+                let (o, n) = ([p.origin.x, p.origin.y, p.origin.z], [n.x, n.y, n.z]);
+                (o[axis] - at).abs() < 1e-9 && (n[axis] > 0.5) == up && n[axis].abs() > 0.5
+            })
+            .collect()
+    }
+
+    fn vertex_at(body: &Body<f64>, q: [f64; 3]) -> Option<VertexKey> {
+        body.vertices()
+            .map(|(v, _)| v)
+            .find(|&v| near(vertex_point(body, v).unwrap(), q))
+    }
+
+    /// The edges of `body` from `p` toward `q` along the segment, or
+    /// either way.
+    fn edge_between(body: &Body<f64>, p: [f64; 3], q: [f64; 3]) -> Option<EdgeKey> {
+        body.edges().map(|(e, _)| e).find(|&e| {
+            let (u, w) = body.edge_vertices(e).unwrap();
+            let (u, w) = (
+                vertex_point(body, u).unwrap(),
+                vertex_point(body, w).unwrap(),
+            );
+            (near(u, p) && near(w, q)) || (near(u, q) && near(w, p))
+        })
+    }
+
+    /// **A cell of the material that is several of the tool's names
+    /// none**: two equal blocks stacked fuse into one box, whose side
+    /// faces each hold a face of both blocks, whose vertical edges are
+    /// each a join of both blocks' edges, and whose one shell and solid
+    /// are both blocks fused (the fold's body is the material whole). Each
+    /// reads back to the null key; the top face, a top corner and the top
+    /// edges, each one cell of the upper block, read back to it. A
+    /// refusal citing a fused shell on `B` cites the null key, and one
+    /// citing its `A` side keeps it.
+    #[test]
+    fn a_cell_holding_several_of_the_tools_reads_back_to_no_key() {
+        let (tool, fused, through) = material(&[
+            [(0.0, 1.0), (0.0, 1.0), (0.0, 1.0)],
+            [(0.0, 1.0), (0.0, 1.0), (1.0, 2.0)],
+        ]);
+        let [side] = faces_on(&fused, 0, 0.0, false)[..] else {
+            panic!("one fused side face on x = 0");
+        };
+        assert!(
+            through.back_face(side).is_null(),
+            "the side face holds both blocks' faces"
+        );
+        let [top] = faces_on(&fused, 2, 2.0, true)[..] else {
+            panic!("one top face");
+        };
+        let [tool_top] = faces_on(&tool, 2, 2.0, true)[..] else {
+            panic!("the upper block's top");
+        };
+        assert_eq!(
+            through.back_face(top),
+            tool_top,
+            "the top is the upper block's"
+        );
+        let vertical = edge_between(&fused, [0.0, 0.0, 0.0], [0.0, 0.0, 2.0])
+            .expect("a vertical edge the length of both blocks");
+        assert!(
+            through.back_edge(vertical).is_null(),
+            "the vertical edge is a join of both blocks' edges"
+        );
+        let top_edge = edge_between(&fused, [0.0, 0.0, 2.0], [1.0, 0.0, 2.0]).unwrap();
+        assert_eq!(
+            through.back_edge(top_edge),
+            edge_between(&tool, [0.0, 0.0, 2.0], [1.0, 0.0, 2.0]).unwrap(),
+            "a top edge is the upper block's"
+        );
+        let corner = vertex_at(&fused, [0.0, 0.0, 2.0]).unwrap();
+        assert_eq!(
+            through.back_vertex(corner),
+            vertex_at(&tool, [0.0, 0.0, 2.0]).unwrap(),
+            "a top corner is the upper block's"
+        );
+        let (solid, _) = fused.solids().next().unwrap();
+        let (shell, _) = fused.shells().next().unwrap();
+        assert!(
+            through.back_solid(solid).is_null() && through.back_shell(shell).is_null(),
+            "the one solid and shell are both blocks fused"
+        );
+        let mut refused = BooleanError::TornComponent {
+            operand: Operand::B,
+            shell,
+        };
+        refused.read_back_b(&through);
+        assert!(
+            matches!(refused, BooleanError::TornComponent { shell, .. } if shell.is_null()),
+            "a refusal on B cites the null shell: {refused:?}"
+        );
+        let mut on_a = BooleanError::TornComponent {
+            operand: Operand::A,
+            shell,
+        };
+        on_a.read_back_b(&through);
+        assert!(
+            matches!(on_a, BooleanError::TornComponent { shell: s, .. } if s == shell),
+            "a refusal on A keeps its key: {on_a:?}"
+        );
+    }
+
+    /// **A piece, a split edge and a crossing read back by their
+    /// holdings**: a bar resting across a plate's top divides it in two,
+    /// splits its front top edge at the bar's sides, and mints a vertex
+    /// where each bar edge crosses it. Each piece of the top reads back
+    /// to the plate's top, the far piece of the split edge (a hop) to the
+    /// plate's edge, a crossing to the null key, and the plate's corner to
+    /// the plate's.
+    #[test]
+    fn a_piece_a_split_edge_and_a_crossing_read_back_by_their_holdings() {
+        let (tool, fused, through) = material(&[
+            [(0.0, 3.0), (0.0, 2.0), (0.0, 1.0)],
+            [(1.0, 2.0), (-1.0, 3.0), (1.0, 2.0)],
+        ]);
+        let [plate_top] = faces_on(&tool, 2, 1.0, true)[..] else {
+            panic!("the plate's top");
+        };
+        let pieces = faces_on(&fused, 2, 1.0, true);
+        assert_eq!(pieces.len(), 2, "the bar divides the plate's top in two");
+        assert!(
+            pieces.iter().any(|&f| f != plate_top),
+            "the union minted one of the pieces"
+        );
+        for f in pieces {
+            assert_eq!(
+                through.back_face(f),
+                plate_top,
+                "a piece of the plate's top"
+            );
+        }
+        let far = edge_between(&fused, [2.0, 0.0, 1.0], [3.0, 0.0, 1.0])
+            .expect("the split edge's far piece");
+        let plate_edge = edge_between(&tool, [0.0, 0.0, 1.0], [3.0, 0.0, 1.0]).unwrap();
+        let near_piece = edge_between(&fused, [0.0, 0.0, 1.0], [1.0, 0.0, 1.0]).unwrap();
+        assert!(
+            far != plate_edge || near_piece != plate_edge,
+            "the union minted a piece of the plate's edge"
+        );
+        for piece in [far, near_piece] {
+            assert_eq!(
+                through.back_edge(piece),
+                plate_edge,
+                "a piece of the plate's front top edge"
+            );
+        }
+        let crossing = vertex_at(&fused, [2.0, 0.0, 1.0]).expect("a crossing vertex");
+        assert!(
+            through.back_vertex(crossing).is_null(),
+            "a vertex minted where the bar's edge crosses the plate's"
+        );
+        assert_eq!(
+            through.back_vertex(vertex_at(&fused, [0.0, 0.0, 1.0]).unwrap()),
+            vertex_at(&tool, [0.0, 0.0, 1.0]).unwrap(),
+            "the plate's corner"
+        );
+    }
+}
+
+#[cfg(test)]
+mod same_pairs_tests {
+    use super::same_pairs;
+    use crate::Cell;
+
+    /// Two of a tool's rows landing on one pair are one record on the
+    /// material's body: the body and the list beside it agree, and the
+    /// cut builds. A body holding no record beside a list that names
+    /// one does not.
+    #[test]
+    fn two_rows_on_one_pair_are_the_pair_and_a_dropped_record_is_not() {
+        let face = |n: u64| Cell::Face(slotmap::KeyData::from_ffi(n).into());
+        let (p, q) = ((face(1), face(2)), (face(1), face(3)));
+        assert!(same_pairs([p, q].into_iter(), [q, p, p].into_iter()));
+        assert!(!same_pairs(std::iter::empty(), [p].into_iter()));
+        assert!(!same_pairs([p].into_iter(), [p, q].into_iter()));
+    }
 }

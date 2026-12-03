@@ -54,7 +54,7 @@ that what you need belongs at the root or below.
 | Chart-region overlap (Door 2) | `src/chart_region.rs` (`chart_region_overlap`, `glued_pair_overlap`, `world_carrier`, `cylinder_pair_overlap`, `interior_witness`), `src/chart.rs`, `src/chart_iso.rs`, `src/pcurves/decision.rs` (`branches_astride_as`), `src/pcurves/lift.rs` (`lifted_images`) |
 | The region a face or an edge can occupy | `src/cover.rs` (`face_cover`, `face_cover_toward`, `edge_cover`, `face_nearest`, `meet_within`): a face's carrier cover met with the trim constraints its one arm per kind proves, an edge's carrier cover over its span hulled with its ends, the ball where two covers meet within the band |
 | A loop's position in its face's chart | `src/pcurves/lift.rs` (`Lift`): the chain of the loop's chart images, each moved by the joint elements summed along it (`src/joint.rs`), and the face's boundary in the chart, through a pole or an apex along the face's turn there. `Lift::read` takes the rows a finished body stores, with no band, and a missing row is loud; `Lift::decided` runs the mint's own walk at the caller's band over a loop or an open run, mid-operation, and stores nothing. The caller names which, and neither falls back to the other. Every window, hull and winding is a method on it, and so is every joint's chart point: where a row meets a column it is the meet of the two lines those images hold fixed, exact wherever both lines are, and elsewhere it is the image's value there. A row or column image stores the line it holds and one map along it, and no ends. A chart closed in a direction states its period by its domain's two ends, so an image on one end moved a whole period lies exactly on the other. `decide_joint` is the one decision of a joint's branch |
-| A face's rings in its outer loop's sheet | `src/pcurves_rings.rs` (`Body::face_lift`, `FaceLift`, `PlacedRing`, `RingPlacementError`, `place_ring`): each ring's lift moved by the one whole number of periods per closed channel that puts its first point in the region the outer loop's lift bounds, decided against the outer loop alone in the chart's cover. An analytic chart reads the point by the ray parity over the lifted rows' chart boxes, each clearance metered by the chart's inf-side arms; a spline chart reads it by its trim (`src/spline_trim.rs`), which places its own rings by the same rule. An outer loop or a ring that does not close in the chart, a ring no shift places, one two shifts place, and a spline trim that is not read (`SplineTrimGap`: a placeholder chart, no Bézier cells, a period stated but not decided, a lift that winds, a row moved by a period on a channel the chart states but does not decide closed or onto the twin sheet, an image with no piece reading, a box with no value, naming the ring where it is a ring's chain) each answer typed; the work bounds of both readers live beside the rule, and the ray parity both run is `src/chain_parity.rs` (`ray_parity_as` over each family's `ChainPiece`) |
+| A face's rings in its outer loop's sheet | `src/pcurves_rings.rs` (`Body::face_lift`, `FaceLift`, `PlacedRing`, `RingPlacementError`, `place_ring`): each ring's lift moved by the one whole number of periods per closed channel that puts its first point in the region the outer loop's lift bounds, decided against the outer loop alone in the chart's cover. An analytic chart reads the point by the ray parity over the lifted rows' chart boxes, each clearance metered by the chart's inf-side arms; a spline chart reads it by its trim (`src/spline_trim.rs`), which places its own rings by the same rule. An outer loop or a ring that does not close in the chart, a ring no shift places, one two shifts place, and a spline trim that is not read (`SplineTrimGap`: a pending chart, no Bézier cells, a period stated but not decided, a lift that winds, a row moved by a period on a channel the chart states but does not decide closed or onto the twin sheet, an image with no piece reading, a box with no value, naming the ring where it is a ring's chain) each answer typed; the work bounds of both readers live beside the rule, and the ray parity both run is `src/chain_parity.rs` (`ray_parity_as` over each family's `ChainPiece`) |
 | A point against a spline face's trim | `src/spline_trim.rs` (`Trim`, `bezier_cells`, `Patch`, `ring_decks`): a face's loops in its spline chart as rational Bézier pieces, each ring moved into its outer loop's cover by the ring rule, and a query placed by the ray parity of its centre (`src/chain_parity.rs`), every piece decided clear of it in metres through the chart's inf-side arms over a window; the chart's Bézier cells, which meter the window's arms and the boolean's carrier walk (`src/spline_region.rs`), each box widened by its `f64` rounding |
 | A face's azimuth window on its chart | `src/chart_window.rs` (`face_azimuth_window`): the first-channel hull of the outer loop's lift, decided at the reader's band since its readers run mid-operation too, refusing in its own `ChartWindowError` |
 | Chart cells against a face's region | `src/cell_region.rs` (`cell_region`, `station_region`, `CellRegion`): a cell of a face's stored chart decided `Inside`, `Outside` or `Undecided` off the face's edges on their carriers and its point-in-face door; `src/pcurves/tier3.rs` (`loop_windings`) |
@@ -342,34 +342,41 @@ profile is the structural form of the same fact.
 **The crossing layer's one-sided cover.** An edge touching the other
 operand's carrier — a root at an end, its interior uncertified — is
 recorded at its endpoints only when the edge's parent carrier is
-certified to lie in one closed side of that carrier.
+certified to lie in one closed side of that carrier. The crossing
+layer decides no tangency itself: the cover's sources are the glue
+door's records, and an operand's own tangent edges certify nothing
+across operands.
 
-*Sources.* That certificate comes from exactly these, on either operand,
-to a face verified as one carrier with the target: a verified `Rest`
-(residual ≡ 0), a verified continuation, a glued `Tangent` (along a line
-from the witness lane, a global side by the lane's own contract; along a
-rim, as below), or a structural tangency (an edge described
-`TangentIntersection`).
+*Sources.* That certificate comes from exactly these glues of the
+parent with the target: a verified `Rest` (residual ≡ 0), a verified
+continuation, a glued `Tangent` (along a line from the witness lane, or
+along a circle a coaxial pair's pose reading certifies
+(`geom_brep::coaxial_tangent`), each a global side by its own contract;
+along a rim, as below), or a rim junction. Where a face across an
+operand's own edge described `TangentIntersection` touches the other
+operand along a line or a coaxial circle, the glue door glues that
+touch: the one-profile capsule's half ball and the wall of a coaxial rod
+reaching past its joint are glued tangent along the joint circle.
 
-*Which tangencies count.* A `Tangent` along a rim and a structural
-tangency are tangencies along a curve, and the condition asks for a
-certified side, not a local touch, so they count only where such a
-tangency is a global side for the two carriers' kinds
-(`boolean::tangency_certifies_side`). A rim tangency counts for
-plane–cylinder, cylinder–cylinder, cylinder–sphere,
-plane–torus and sphere–torus; a structural tangency only for
-plane–cylinder. A torus with a cylinder or with a torus does not count.
+*Which tangencies count.* A `Tangent` or a junction along a rim is a
+tangency along a curve, and the condition asks for a certified side,
+not a local touch, so it counts only where such a tangency is a global
+side for the two carriers' kinds (`boolean::tangency_certifies_side`):
+plane–cylinder, cylinder–cylinder, cylinder–sphere, plane–torus and
+sphere–torus. A torus with a cylinder or with a torus does not count.
 The exclusion is conservative because the condition is read per pair of
 KINDS: a cylinder coaxial with a torus (radius `R ± r`, tangent along an
 equator) does lie on one side of it, but a straight tube leaving a
 torus's end meridian G1 crosses its continuation, and the kinds cannot
-tell the two apart.
+tell the two apart. A tangency glued along a coaxial circle is not read
+by kind: the pose that certified it is the coaxial one, so it counts in
+both directions.
 
 *Reading the side.* Which side the certificate holds is read off the
 parent face, and an endpoint off the carrier is eventless only on that
 side. It is never read from values: a root verdict of "tangent" is a
 band decision, so a graze within the band refuses, and an exact tangency
-is reached only through structure or a glue.
+is reached only through a glue.
 
 *An end on a junction's rim.* Where an edge's parent face and the
 target face were glued a junction on a rim (C4's `Junction` row: both
@@ -406,18 +413,19 @@ premises, each proven over the spread: the target's carrier is one graph
 over the junction's tangent plane there (`junction_end_reach`: the
 spread at most half its least radius of curvature, a cone's taken within
 the reach and short of its other nappe), and the spread is short of the
-rim's radius (`junction_end_rim_reach`). A window read past the order's
-own term, whose spread holds roots of the quotient as well as the end's,
-is read only where the target face is bounded within the spread by the
-rim alone, or by edges leaving the end on the target's own side of it
-(`junction_end_boundary_clear`); otherwise it refuses
-`JunctionEndUnread` with `NearBoundary`. At the order's own term the
-target face's other edges are assumed to stand off the spread, and no
-reading checks it. A root nearer the end
+rim's radius (`junction_end_rim_reach`). A root nearer the end
 than where that margin clears the band lies within the band of the
 target face's boundary, not necessarily at the vertex, and is the touch
 the vertex's own placement records. No window, a premise not proven or a
-side not held refuses `JunctionEndUnread` with `Window`. An end where the glued
+side not held refuses `JunctionEndUnread` with `Window`. The window is
+read, at every pivot, only where nothing but the rim bounds the target
+face on the edge's side within the spread
+(`junction_end_boundary_clear`): the rim's own edges pass; an edge
+leaving the end passes where it holds the target's own side of the rim
+out to `1.25σ` and its carrier's distance floor clears the spread past
+that; any other edge passes where its carrier's distance floor clears
+the spread, and a lone vertex where its distance does. Anything else
+refuses `JunctionEndUnread` with `NearBoundary`. An end where the glued
 stretch stops is read only where the target face's corner there is
 decided within π (`junction_end_corner`), since only then does that face
 lie on its own side of the rim's tangent; a reflex or undecided corner
@@ -429,7 +437,12 @@ bend's carrier again, off its face. A carrier or a surface the door has
 no lane for refuses `JunctionEndUnread` with `NoLane`, and a closed edge
 with `Closed`.
 
-*Touches inside the edge.* A covered LINE touching a cylinder or a
+*Touches inside the edge.* A covered edge whose parent was glued
+`Tangent` along a locus meets the partner's carrier only where it meets
+that locus, so a touch inside it is read there, as two curves' meeting
+(`touch_on_glued_locus`), and split and recorded as a vertex on the
+locus is; the edge join takes the split back where nothing makes it a
+corner. Otherwise a covered LINE touching a cylinder or a
 sphere inside the edge is read again on the edge's fragments once both
 sweep directions have run: where the other operand has a vertex at the
 touch, whether it builds does not depend on which operand is A, and with
@@ -536,26 +549,55 @@ operands' rim edges convex ⇒ a `Junction`, whatever its bend; anything
 else ⇒ the rim is read as before, by the tangency table along its turn
 and, after a touch, the routing: π ⇒ smooth seam; 0/2π ⇒ the cusp
 family; stations that disagree, or a spline face, refuse
-(`TangencyUnsupported`). A wedge-0 junction along a line
+(`TangencyUnsupported`). A rim the table reads in band on its second-order
+row, where the routing reads the seam with both faces leaving on one side
+and κ_rel decides both signs round the rim, is an overlap beside the rim,
+not a contact, and refuses `RimOverlapArmUnbuilt`. A wedge-0 junction along a line
 locus builds through the ON-edge lane and passes tier 3 on its jet
 (κ_rel determinate); `BooleanError::RimCuspArmUnbuilt` remains where no
-locus arm exists. Two operands whose materials overlap beside a tangent
-locus (an overlapping tangency) leave a π junction under ∖, a wedge-0
-junction under ∩, and none under ∪, where the locus is interior. Two
-operands that touch only along a tangent line leave no junction: each
-keeps its own edge on the line, the membership decides every op, ∖
-returns the operand, ∩ is empty, and ∪ is two solids (D1's pieces) whose
-touch is recorded as any pair whose interiors meet — an edge–edge record
-of the two edges on the line, citing the glue's tangency decision and
-confirmed by reconstruction from its bounding vertex records. Where the
-line runs through a face's interior the touch is a face–face curve
-touch, recorded the same way and bounded by the records of the cells
-its ends lie in; where the two sides are one piece (the operands also
-overlap elsewhere, or a later op joins them), the result is one solid
-pinched along the line, carrying the same record. A pinch whose
-crescents are void is a record, never a junction; where they are
-material (a bore tangent to a face from inside), the line carries two
-coincident cusp edges, wedge 0, one per cusp, and no face–face record.
+locus arm exists. A tangent locus is a curve along which two distinct
+carriers meet with their normals parallel, whatever its shape; it is the
+curve the pair's section reading certifies where it decides the carriers
+tangent. A piece of it is a stretch along which κ_rel keeps one definite
+sign and each of the two faces either holds the piece in its interior or
+ends on it. A piece ends where the locus ends, where a face's boundary
+meets it, and at a neutral point, where κ_rel vanishes: there a second
+branch of the pair's section crosses the locus, the sheets cross beside
+it and their sides swap, so a neutral point is a node of the section and
+a vertex of the result, and each side is its own piece; the crossing
+branch is an ordinary section curve, built by the section lane or
+refused typed by it (`RimOverlapArmUnbuilt` and its kin). Along a piece
+the sheets do not cross, so the plane normal to it has four sectors
+(under both sheets, over both, and the two crescents between), and each
+op leaves on the piece what the result's material in those sectors
+gives (D1 tier 3):
+- material on both sides with void crescents is a touch: no junction,
+  each operand keeps its own cells, ∖ returns the operand, ∩ is empty,
+  and ∪ is two solids (D1's pieces), or one solid pinched along the
+  piece where the two sides are one piece elsewhere, carrying the
+  touch's record. The touch is recorded as any pair whose interiors
+  meet, citing the glue's tangency decision: edge–edge where both faces
+  end on the piece, edge–face where one does, face–face through
+  interiors, each confirmed by reconstruction from its bounding vertex
+  records and bounded by the records of the cells its ends lie in; a
+  locus that closes has no ends, and its record stands whole;
+- material in the crescents alone is two coincident cusp edges, wedge
+  0, one per crescent, and no face–face record;
+- where one sheet bounds the result, its face runs through and the piece
+  carries nothing;
+- where both faces end on the piece and bound the result, the piece is
+  a junction read by its wedge (π a smooth seam, 0 a knife rim), and a
+  wedge-0 junction builds through the ON-edge lane and passes tier 3 on
+  its jet.
+
+A touch at an isolated point is the same reading with no edge to cut: a
+record, or nothing. A piece whose κ_rel is not definitely signed away
+from its ends escalates. The section reading certifies the locus of a
+plane and a cylinder, of two parallel cylinders, and the circle about an
+axis two carriers share; a tangency along any other curve, a locus with
+a neutral point, and a result form no arm builds refuse typed where they
+are met, and none is left unglued for a later stage to meet as a graze
+read from values.
 
 The same substrate is the at-rest door: `validate_pseudomanifold` with
 the records the census confirms (`record_at_rest`) in
@@ -768,19 +810,24 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    tangent line) and a reflex edge lying in one of its own faces are
    two coincident distinct edges, each classifying separately; an edge
    touching a face from outside its wedge stays one edge, in contact
-   with that face. Where four sheets continue through a tangent line
-   and the crescents beside it are material, each cusp is a creased
-   sector of wedge 0, so the line carries two coincident cusp edges,
-   one per cusp, each classifying separately; where the crescents are
+   with that face. Where four sheets continue through a piece of a
+   tangent locus (C7: a stretch along which κ_rel keeps one definite
+   sign) and the crescents beside it are material, each cusp is a
+   creased sector of wedge 0, so the piece carries two coincident cusp
+   edges, one per cusp, each classifying separately; a cusp edge ends at
+   a neutral point only as a vertex where the crossing branch meets it,
+   and over its open span κ_rel stays bounded away from zero; where the crescents are
    void, the wedges are a touch between faces, recorded like any touch,
-   and no op cuts edges to make a junction of it. Where the line ends
+   and no op cuts edges to make a junction of it. Where the locus ends
    inside a face, that face carries its edges as a zero-area ring,
    which bounds no hole and whose winding is exempt; where it reaches
-   the face's boundary, as a slit of that loop. The complement pairs
+   the face's boundary, as a slit of that loop; where it closes inside
+   a face (a circle), it cuts the face in two along it, with no ring
+   and no slit. The complement pairs
    the sheets differently, so a door that complements material across
-   such a line re-pairs there.
+   such a locus re-pairs there.
    Tier 3′ reads every touch for sides, the coincident edges on one
-   line included. Along a line, touching cells' materials lie on
+   piece included. Along a piece, touching cells' materials lie on
    opposite sides of each other (each material sector has its own
    edge). At an isolated point where one solid touches itself, no
    crease runs through the touch, and the solid's whole link there
@@ -798,7 +845,13 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    vertex whose regularity reading lands in the sliver band, so that
    whether it is joinable is undecided, refuses too, with the
    tighten-the-tolerance recourse: a size the run's ε cannot tell from
-   a pole or apex), **chart singularities as vertices** (every sphere
+   a pole or apex), **maximal faces** (exactly what `merge_coplanar_faces` leaves: two
+   faces either side of an edge that the merge would glue are
+   `MergeableFacesAtRest`, and a pair it cannot read is
+   `MergeUndecidedAtRest`; a curved wall's period cut and a curved run
+   the merge records as skipped stand, and a spline record is never
+   decided equal to another by value),
+   **chart singularities as vertices** (every sphere
    pole and cone apex in a face's closure is a vertex of it, placed on
    the boundary by `geom_brep::chart_singularity::place_on_boundary`,
    the reading STEP import normalizes by, and in the interior by the
@@ -861,11 +914,40 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    op records them, straight or curved alike, citing its decision; the
    census confirms the record, by reconstruction from its bounds for a
    straight pair, and infers no record from shared bounds.
-   The Boolean door's result meets tier 3 without the census: its
-   contact records, each citing the coincidence that backs it, ride
-   beside it (`BooleanBody::contacts`), and the
-   census over them is parked on CONTACT's cross-solid curved lane
-   (`work/reachhold/boolean-door-runs-the-census-over-its-result.md`).
+   **Where the code stands against that today.** A finished body
+   holds no record its gate read and did not confirm: the gate reads
+   each record it is handed where it lies, and one the census read and
+   did not confirm (stale, contradicted, in the band, undecided)
+   refuses at the door that handed it over. A record no census lane
+   can read (the lane says so where it declines:
+   `ContactReach::NoLane`) is held on its citation only where no
+   reading decides its two cells apart; where the tangent locus reads
+   the pair's carriers (a plane parallel to a cylinder's axis, two
+   parallel cylinders) that is only where they are tangent within the
+   band. The body names the bar it paid (`AtRestBody::bar`): tier 3′ over its records where the
+   census confirmed every one and, at a `⊔`, left no finding between
+   its arrivals; tier 3 where one waits on a lane or the body holds
+   none. `finish` takes the body with its records (`Built`); a
+   `⊔`'s gate (`finish_assembled`) takes its arrivals, reads the
+   records off them, runs the census as the deciding operation between
+   them and holds what it records. That is short of the sentence above
+   in two respects, each with the rows that owe it. A record held on
+   its citation is held unread: a recorded tangency past the tangent
+   certifier's set is the one a suite reaches today
+   (`work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`),
+   and a false one of such a kind, whose cells no separating
+   direction parts, is held too (the same row, with the test that
+   demonstrates it): each kind owes the census a lane.
+   And no gate yet searches a body for a meeting its records do not
+   state, so a body handed no record is finished at tier 3 and no
+   census reads it: the search waits on lanes the census does not have
+   for shapes the doors build (two curved solids within reach,
+   `work/reachhold/boolean-door-runs-the-census-over-its-result.md`;
+   the split's own touches and curved counts,
+   `work/heldrecords/the-splits-at-rest-gate-reads-tier-3-where-a-finished-body-owes-tier-3-prime.md`),
+   and
+   `work/heldrecords/the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build.md`
+   owes it.
    Construction state (tier 1, or tier 2 without geometric
    certification) is what Euler operators hand back, and becomes a
    finished body only through the at-rest gate.
@@ -1094,21 +1176,33 @@ reparents only within one shell (`EulerOpError::CrossShell`).
   is a legal boolean operand; only a curved group's skip is recorded
   and shipped. Every op's output also has **maximal edges**: no
   *joinable* vertex, meaning valence 2 with two distinct edges on one
-  structural carrier between the same two faces. Two edges are on one
+  structural carrier between the same two faces, or both a wrap edge of
+  one face: a station on its seam, which the face's loop passes twice
+  and the join's kill takes at both passes. Two edges are on one
   structural carrier when both lie on one locus of the faces' surface
   pair, or on one iso family of one surface's chart, and that locus is
   one regular curve at their shared vertex: the surfaces are transverse
   there (tangent arms one order up), or the chart is regular there.
-  Distinct components of one locus never share a point, so the vertex
-  decides the branch, and nothing is compared between the two edges.
-  The iso-family arm is a class reading of each carrier, so a boolean
-  whose join makes two of its input edges one on it records that
-  reading's Zero, the most either carrier misses its family by, as one
-  coincidence row naming the two (`DecisionSite::IsoJoin`, one carrier
+  Distinct components of one locus never share a point, so on these
+  arms the vertex decides the branch, and nothing is compared between
+  the two edges. Where the pair under-determines the locus (an
+  `OnPair` edge, beside another or beside a tangency piece of the same
+  seam), the locus is the edge's carrier, and the two edges are
+  compared: they are one where each lies on the other's carrier run on
+  through the vertex, by structure where they are pieces of one stated
+  carrier, else read at each one's stations, so the answer does not
+  hang on which edge the join keeps. The joined edge of a smooth pair
+  stores what the must-carry rule reads over its span. The iso-family
+  arm and the carrier reading each read a carrier, so a boolean whose
+  join makes two of its input edges one on either records that
+  reading's Zero, the most a carrier misses its family or the other
+  carrier by, as one coincidence row naming the two
+  (`DecisionSite::CarrierJoin`, one carrier
   continuing) for the `unproven-coincidence` lint ([coincidence]); a
   join of two pieces of one input edge is that edge read twice, and a
-  join of two edges whose descriptions name one surface pair is that
-  pair's locus read twice, so neither records anything. A pole, a
+  join of two edges whose descriptions name one surface pair that
+  determines their locus is that pair's locus read twice, so neither
+  records anything. A pole, a
   cone's apex or any point where the locus is not one curve is never
   joinable; a reading of the vertex in the margin band refuses
   typed. A closed edge the join makes keeps one *conventional vertex*:
@@ -1127,8 +1221,10 @@ reparents only within one shell (`EulerOpError::CrossShell`).
   glued face keeps and which fold step a refusal names (DESIGN
   [operations.operators]), and the form is checked at rest on the
   result alone, with no history, by
-  the one predicate the join takes a vertex by: every door that
-  finishes a body, import included, ends with the join, and a vertex
+  the one predicate the join takes a vertex by, and the one test the
+  merge takes a face pair by: every door that can leave such a pair,
+  import and the half revolve included, ends with the merge, and
+  every door that finishes a body ends with the join, and a vertex
   whose regularity reading lands in the sliver band refuses at rest,
   naming the tolerance below which it would be decided.
   Load-bearing dependency: `merge_coplanar_faces` **never fuses two
@@ -2043,7 +2139,9 @@ already and reads no extent.
 
 - Inside one body the `EdgeFacePierce` arm (issue 973) refuses typed;
   nothing admits it (C6).
-- The glued-cusp wedge-0/2π arm is defined, unbuilt (941).
+- A tangent line whose crescents are material, inside one result, owes
+  two coincident cusp edges, which no op builds yet
+  (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
 - Sphere, cone and torus cross-description recorded pairs refuse
   `ChartDivergence`; the C9 exclusion ring for same-solid distinct-key
   curved pairs is built for the closed-form tangent line only (C2).

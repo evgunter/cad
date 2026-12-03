@@ -23,7 +23,6 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bvh::{Aabb, Ray};
-use editor_core::resolve::{TSpan, crossing, ray_triangle};
 use editor_core::{
     Dimension, DocEdit, Evaluation, Formula, HitTestError, NodePick, ProfileDoc, RecipeNodeId,
     SlotId, StableName, UnnamedEntity,
@@ -36,14 +35,9 @@ use viewer::scene::DisplayTolerance;
 use viewer::session::{DocSession, SessionOp};
 
 use crate::common;
-use crate::common::corpus_pick::{
-    FlatHit, FlatReference, ring_bump, set_slot, tie_rays_for, too_wide,
-};
+use crate::common::corpus_pick::{FlatHit, FlatReference, ring_bump, set_slot, tie_rays_for};
 use crate::corpus;
 use editor_core::test_support::{AXES, aimed, listed};
-
-const TEST_RAY: geom_core::k_stats::QuerySite =
-    geom_core::k_stats::QuerySite::new("viewer_test_ray", "the triangles a test ray may hit");
 
 fn fnv(h: &mut u64, x: u64) {
     for b in x.to_le_bytes() {
@@ -350,45 +344,17 @@ fn rays_for(index: &PickIndex) -> Vec<Ray> {
     rays
 }
 
-/// The reference's answer to every ray, walked once, and one claim
-/// about every answer it gives.
+/// The reference's answer to every ray, walked once.
 ///
-/// `Pruned == Every` is NOT here any more: it is a claim about the
-/// service's early-out, and it belongs where the service is called.
+/// `Pruned == Every` is NOT here: it is a claim about the service's box
+/// cull, and it belongs where the service is called.
 /// `pick3_acceptance` pins it through `PickIndex::pick` against this
 /// same exhaustive walk, over the same landings.
 ///
-/// **No winner's barycentric carries a bound of `1` or more.** A
-/// value inside `[0, 1]` whose interval is that wide covers the range
-/// and is refused at the exact test (`ray_triangle`'s INFORM half), so
-/// zero is the only count this can have; it is asserted here, over
-/// every ray of every landing, rather than pinned as a number, because
-/// the count is derivable and a pinned `0` would read as a baseline.
 /// Re-derive the whole picture with
 /// `cargo test -p viewer --test all -- index_memo`.
-fn reference_answers(
-    name: &str,
-    step: &str,
-    reference: &FlatReference,
-    rays: &[Ray],
-) -> Vec<(Vec<FlatHit>, usize)> {
-    rays.iter()
-        .enumerate()
-        .map(|(i, ray)| {
-            let (expected, tied) = reference.pick(ray);
-            for hit in &expected {
-                let flat = &reference.parts[hit.part];
-                let wide = too_wide(&flat.local(ray), &flat.corners[hit.item]);
-                assert!(
-                    wide.is_none(),
-                    "{name} after {step}: ray {i} ({ray:?}) is answered by {hit:?} whose widest \
-                     barycentric bounds are {wide:?} — an interval that wide covers [0, 1] and \
-                     the exact test refuses it"
-                );
-            }
-            (expected, tied)
-        })
-        .collect()
+fn reference_answers(reference: &FlatReference, rays: &[Ray]) -> Vec<(Vec<FlatHit>, usize)> {
+    rays.iter().map(|ray| reference.pick(ray)).collect()
 }
 
 /// **Every pick answer is the single-level reference's, hit for hit**:
@@ -426,7 +392,7 @@ fn assert_flat_reference(
                 .iter()
                 .map(|hit| {
                     let part = &index.parts()[hit.part];
-                    let point = ray.origin + ray.dir * hit.t();
+                    let point = hit.point;
                     match &names[hit.part][hit.patch] {
                         Ok(name) => descriptor(part.node(), part.body(), name, hit.t(), point),
                         Err(e) => format!("refused: {e}"),
@@ -600,8 +566,9 @@ fn assert_same_picture(
     // The seam's meshes are the fresh ones (asserted above), so one
     // reference over the fresh meshes is the reference for both.
     rays.extend(tie_rays_for(fresh).into_iter().map(|(ray, _)| ray));
-    let reference = FlatReference::of(fresh);
-    let answers = reference_answers(name, step, &reference, &rays);
+    let (_, eval) = session.landed_pair().expect("a landed pair");
+    let reference = FlatReference::of(fresh, eval.tolerance());
+    let answers = reference_answers(&reference, &rays);
     let fresh_ties = assert_flat_reference(name, step, fresh, &answers, session, &rays);
     let ties = assert_flat_reference(name, step, seam, &answers, session, &rays);
     assert_eq!(ties, fresh_ties);
@@ -618,10 +585,11 @@ fn assert_same_picture(
 /// `--nocapture`) with a little slack, and the reason each is what it
 /// is:
 /// - `die_composed_tour`, the first edit (one pip moved): one copy,
-///   recomputed, 73 of 89 faces bit-identical — level 2's case. It was
-///   85 before INTENT stage 3 E: the pips' union and the cut compute in
-///   a frame of their reads, so moving a pip moves more faces' bits by
-///   rounding, and each such face misses.
+///   recomputed, 59 faces bit-identical and 9 missed — level 2's case
+///   (each pip's wall one band, a full revolve's). The pips' union and
+///   the cut compute in a frame of their reads, so moving a pip moves
+///   more faces' bits by rounding than the pip's own, and each such
+///   face misses.
 /// - `die`, the first edit: 106 of 111 faces bit-identical.
 /// - `kitchen_sink`, the first edit (8 copies, the bump feeds 3): five
 ///   copies reused whole — level 1's case.
@@ -644,7 +612,7 @@ fn assert_same_picture(
 ///
 /// `(document, step, node-hit floor, face-hit floor, owes a miss)`.
 const HIT_FLOORS: &[(&str, &str, usize, usize, bool)] = &[
-    ("die_composed_tour", "the first edit", 0, 70, true),
+    ("die_composed_tour", "the first edit", 0, 56, true),
     ("die", "the first edit", 0, 100, true),
     ("kitchen_sink", "the first edit", 5, 0, false),
     ("heat_sink", "the second edit", 5, 20, true),
@@ -923,23 +891,15 @@ fn the_gallery_ring_indexes_the_same_through_the_seam_across_edits() {
 
 /// **A grazing ray answers the corner it grazes, not a noise `t`.**
 /// After the gallery ring's bump, the tie-break row aims a ray along
-/// +y at a chord point of the tube. The ray lies in the plane of a
-/// triangle of the face it does NOT cross there: Möller–Trumbore's
-/// determinant for that triangle is rounding noise, and its quotient
-/// `t = e2·q / det` cancels to `1.5`, 0.02 BEYOND the corner, while its `u` and `v` are exactly `0`: in exact arithmetic
-/// over the mesh's rounded corners the ray passes through that
-/// triangle's own corner `a` — the chord point — and its true `t` is
-/// `1.480`. The exact test now takes `t` from the hit point
-/// `a + u·e1 + v·e2` projected onto the ray, so the answer is the corner,
-/// `t = 1.480` to the bit, from the reference and the service alike.
-/// Two premise rows keep the probe honest against a retessellation:
-/// the chord point is still a mesh vertex (so the ray is still a
-/// graze), and the candidate set still holds a triangle with the
-/// chord point as a corner whose Möller–Trumbore quotient is off the
-/// corner by more than 1e-6 (so the class the projection exists for
-/// is still there). Parked here rather than beside `pick.rs`'s own
-/// rows because it needs the gallery ring, which only the viewer's
-/// test corpus loads.
+/// +y at a chord point of the tube. The ray lies in, or all but in, the
+/// plane of a triangle of the face it does NOT cross there; a crossing
+/// is a point of its triangle with its parameter read off that point,
+/// so no triangle answers a `t` that divides by the ray's slope, and
+/// the answer is the corner, from the reference and the service alike.
+/// The premise row keeps the probe honest against a retessellation:
+/// the chord point is still a mesh vertex.
+/// Parked here rather than beside `pick.rs`'s own rows because it
+/// needs the gallery ring, which only the viewer's test corpus loads.
 #[test]
 fn the_ring_grazing_ray_answers_the_corner_it_grazes() {
     let tol = Tol::witness();
@@ -979,38 +939,8 @@ fn the_ring_grazing_ray_answers_the_corner_it_grazes() {
         "the probe's premise: the chord point is a vertex of the bumped ring's mesh, so the ray \
          through it is a graze"
     );
-    let reference = FlatReference::of(&index);
-    // Möller–Trumbore's own `t` quotient for each candidate that has
-    // the chord point as its first corner (so `s = origin − a` is
-    // exactly `−reach · dir` and `u = v = 0` exactly): the quotient
-    // the old exact test answered, and the number the projection
-    // replaces.
-    let quotients: Vec<f64> = reference
-        .parts
-        .iter()
-        .flat_map(|flat| {
-            let ray = flat.local(&ray);
-            flat.tree
-                .ray(TEST_RAY, &ray)
-                .into_iter()
-                .filter_map(move |cand| {
-                    let tri = &flat.corners[cand.item];
-                    if !same(&tri[0], &corner) {
-                        return None;
-                    }
-                    let det = crossing(&ray, tri)?.det;
-                    let e1: Vec3<f64> = tri[1] - tri[0];
-                    let e2: Vec3<f64> = tri[2] - tri[0];
-                    let q = (ray.origin - tri[0]).cross(e1);
-                    Some(e2.dot(q) / det)
-                })
-        })
-        .collect();
-    assert!(
-        quotients.iter().any(|t| (t - reach).abs() > 1e-6),
-        "the probe's premise: a candidate with the chord point as its corner whose \
-         Möller–Trumbore quotient is off the corner is in the ray's candidate set: {quotients:?}"
-    );
+    let (_, eval) = session.landed_pair().expect("a landed pair");
+    let reference = FlatReference::of(&index, eval.tolerance());
     let (answers, _) = reference.pick(&ray);
     assert!(!answers.is_empty(), "the ray meets the ring");
     for hit in &answers {
@@ -1021,7 +951,6 @@ fn the_ring_grazing_ray_answers_the_corner_it_grazes() {
              noise t of a triangle the ray only lies in the plane of: {hit:?}"
         );
     }
-    let (_, eval) = session.landed_pair().expect("a landed pair");
     let picked = listed(index.pick(eval, &ray));
     assert_eq!(
         picked.iter().map(|h| h.t.to_bits()).collect::<Vec<_>>(),
@@ -1031,7 +960,7 @@ fn the_ring_grazing_ray_answers_the_corner_it_grazes() {
     );
     let hit = answers[0];
     let picked = &picked[0];
-    let expected_point = ray.origin + ray.dir * hit.t();
+    let expected_point = hit.point;
     assert!(
         picked.point.same_bits(expected_point),
         "the hit point is the chord point as the ray reaches it: {:?}",
@@ -1039,398 +968,14 @@ fn the_ring_grazing_ray_answers_the_corner_it_grazes() {
     );
 }
 
-/// **A wide but informative candidate loses to the transversal
-/// neighbour that answers the aimed vertex.** After the gallery ring's
-/// bump, the `−y` ray through the tube vertex `(0.2452, 0, 0.0488)` at
-/// `reach = 1.48` meets a flat face of the ring so nearly edge-on that
-/// its determinant is `1.66e-19` and its conditioning `7.19e-16` — the
-/// ray lies in that triangle's plane to within a rounding, and `|det|`
-/// is a handful of times its own certification bound. Its barycentrics
-/// land inside `[0, 1]` with intervals of `±0.47`, `±0.22` and `±0.68`
-/// — wide, but not wide enough to COVER the admissible range, so
-/// INFORM admits it and it answers `0.031` SHORT of the vertex. Two
-/// triangles that cross the ray transversally (`|det| ≈ 2.8e-5`) answer
-/// AT the vertex, `t = 1.48` to the bit.
-///
-/// **The door answers a `t` INTERVAL, and on this ray the interval
-/// ORDERS them**: the wide candidate's own width is
-/// `err_u·|e1| + err_v·|e2|` projected on the ray, and the ring's
-/// triangles are `0.016` on a side, so an interval that says almost
-/// nothing about WHERE on the triangle the ray crossed still says the
-/// crossing is within `0.015` of `1.4488` — wholly before the vertex
-/// `0.031` further on. The wide candidate PRECEDES the narrow one, so
-/// they are not tied at all, and the answer is `1.4488` as before.
-///
-/// **That is what this row now records, and it is not what the `t`
-/// ruling predicted for it.** The certified width is relative to the
-/// TRIANGLE, not to the scene: a candidate at the certification's
-/// noise floor over a small triangle is still certified to a small
-/// piece of the ray. So the class the row above names — a
-/// near-coplanar candidate beating the transversal neighbour that
-/// answers the aimed vertex — survives the interval order wherever the
-/// two crossings are further apart than the near-coplanar triangle is
-/// large. `a_wide_candidates_interval_reaches_the_aimed_vertex_and_the_tie_break_takes_it`
-/// is the other side of the same line, where they are not.
-///
-/// **Pinned to its premise's stop at every ε row**
-/// (`work/vgeom/the-wide-candidate-row-lost-its-near-coplanar-triangle-before-the-vertex.md`).
-/// The aimed vertex is on the inner rim of the bumped ring's far cap.
-/// That cap's four rim circles now take their `u_ref` from the arc's
-/// sketch start radial carried by the turned station frame, where they
-/// took it from the vector to the placed start vertex; the two differ by one to three ulps (`0.9807852804032304` →
-/// `…303`, `0.19509032201612878` → `…872`), every other stored value
-/// the mesher reads is bit-identical, and the planar mesher does not
-/// read the stored plane at all. The rim's chord points moved by that
-/// rounding, the cap and band triangulations around the vertex with
-/// them, and on that mesh this ray's near-coplanar candidates answer at
-/// the vertex and `0.031` beyond it, none short of it, so the class the
-/// row carries has no fixture here.
-#[test]
-fn a_wide_but_informative_candidate_answers_before_the_rings_aimed_vertex() {
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
-        "the ring's wide candidate",
-        &["the wide candidate still answers 0.031 short of the vertex"],
-        a_wide_but_informative_candidate_answers_before_the_rings_aimed_vertex_row,
-    );
-}
-
-/// The row [`a_wide_but_informative_candidate_answers_before_the_rings_aimed_vertex`]
-/// runs, under its pin.
-fn a_wide_but_informative_candidate_answers_before_the_rings_aimed_vertex_row() {
-    let tol = Tol::witness();
-    let text = common::gallery_ring_at(tol);
-    let loaded = pncad::document::load(&text, tol).expect("the gallery ring loads");
-    let doc = loaded;
-    let (node, slot, expr) = ring_bump(&doc);
-    let bump = Edit { node, slot, expr };
-    let mut session = crate::common::inline_without_door(doc, tol);
-    session.pump();
-    let outcome = session.perform(bump.op(session.committed_doc()));
-    assert!(
-        outcome.refusal.is_none(),
-        "the bump lands: {:?}",
-        outcome.refusal
-    );
-    session.pump();
-    // The bump stops the revolve short of a turn; the ring's placement
-    // reads no geometry, so it stands where it stood.
-    // Indexed at half the corpus δ: the witness below is a graze on the
-    // ring as it meshes there, and the corpus δ's coarser grid puts no
-    // near-coplanar triangle on this ray.
-    let half = DisplayTolerance::new(common::corpus_delta().get() / 2.0).expect("a positive delta");
-    let index = common::index_at(&session, half).expect("the bumped ring indexes");
-    // Its y is exactly 0: the ring's axis heading is the quarter turn
-    // it is written as, read off the fraction (it was `2.9e-19`, the
-    // rounding of `cos(π/2)`, before a turn was exact).
-    let vertex = Point3::new(0.245_196_320_100_807_58, 0.0, 0.048_772_580_504_032_18);
-    let reach = REACH;
-    let ray = aimed(vertex, Vec3::new(0.0, -1.0, 0.0), REACH);
-    assert!(
-        index.parts().iter().any(|part| {
-            part.mesh().positions.iter().any(|p| {
-                (p.x.to_bits(), p.y.to_bits(), p.z.to_bits())
-                    == (vertex.x.to_bits(), vertex.y.to_bits(), vertex.z.to_bits())
-            })
-        }),
-        "the probe's premise: the aimed point is a vertex of the bumped ring's mesh, so the ray \
-         through it is a graze"
-    );
-    let reference = FlatReference::of(&index);
-    // Every admitted candidate on this ray, with the triangle that
-    // answered it: the wide one and its transversal neighbours are
-    // both in here, which is what makes the row about the ORDER.
-    let admitted: Vec<([Point3<f64>; 3], TSpan)> = reference
-        .parts
-        .iter()
-        .flat_map(|flat| {
-            let ray = flat.local(&ray);
-            flat.tree
-                .ray(TEST_RAY, &ray)
-                .into_iter()
-                .filter_map(move |cand| {
-                    let tri = flat.corners[cand.item];
-                    ray_triangle(&ray, &tri).map(|span| (tri, span))
-                })
-        })
-        .collect();
-    // The wide candidate's own numbers, which are why the acceptance
-    // takes it at all — the premise the row's name is about.
-    let (wide_tri, wide) = admitted
-        .iter()
-        .find(|(_, span)| span.t.to_bits() == RING_WIDE_CANDIDATE_T.to_bits())
-        .copied()
-        .expect("the wide candidate still answers 0.031 short of the vertex");
-    let c = crossing(&ray, &wide_tri).expect("the wide candidate's determinant is certified");
-    let conditioning = c.conditioning(&ray, &wide_tri);
-    let margin = c.det.abs() / c.bound_det;
-    println!(
-        "# the ring's wide candidate: det {:e}, conditioning {conditioning:e}, \
-         |det|/bound_det {margin}, barycentrics {:?}, t interval {wide:?}",
-        c.det, c.barycentrics
-    );
-    assert!(
-        (conditioning - RING_WIDE_CANDIDATE_CONDITIONING).abs()
-            < 0.01 * RING_WIDE_CANDIDATE_CONDITIONING,
-        "the wide candidate's conditioning moved from {RING_WIDE_CANDIDATE_CONDITIONING:e}: \
-         {conditioning:e}"
-    );
-    assert!(
-        (1.0..10.0).contains(&margin),
-        "the wide candidate sits at the certification's own floor: |det| is {margin} times its \
-         bound"
-    );
-    for (what, (x, err)) in ["u", "v", "u + v"].into_iter().zip(c.barycentrics) {
-        assert!(
-            (0.0..=1.0).contains(&x),
-            "{what} = {x} is inside the closed range"
-        );
-        assert!(
-            x - err > 0.0 || x + err < 1.0,
-            "{what}: the interval {x} ± {err} does not cover the admissible range, so INFORM \
-             admits it"
-        );
-        assert!(
-            err > 0.1,
-            "{what}: the interval {x} ± {err} is wide all the same — which is what the `t` \
-             interval inherits"
-        );
-    }
-    assert!(
-        wide.t < reach,
-        "the wide candidate's own t {} is SHORT of the aimed vertex at {reach}",
-        wide.t
-    );
-    // The transversal neighbours that answer at the vertex, and that
-    // the wide candidate's interval nonetheless precedes.
-    let at_vertex: Vec<TSpan> = admitted
-        .iter()
-        .filter(|(tri, _)| crossing(&ray, tri).is_some_and(|c| c.det.abs() > 1e-6))
-        .map(|&(_, span)| span)
-        .collect();
-    let narrow = at_vertex
-        .iter()
-        .find(|span| span.t.to_bits() == reach.to_bits())
-        .copied()
-        .expect("a transversally crossing candidate answers the aimed vertex at t = reach exactly");
-    assert!(
-        narrow.width() < wide.width(),
-        "the transversal neighbour is the better-certified claim: {} against {}",
-        narrow.width(),
-        wide.width()
-    );
-    assert!(
-        wide.precedes(&narrow),
-        "and the wide candidate's whole interval is still in front of it, so the geometry \
-         ORDERS them and nothing is tied: wide {wide:?}, narrow {narrow:?}"
-    );
-    assert!(
-        wide.width() < reach - wide.t,
-        "the number that makes that true: the wide candidate's interval is {} across while the \
-         aimed vertex is {} further on",
-        wide.width(),
-        reach - wide.t
-    );
-    // The row: the certified order takes the nearer claim, so both the
-    // reference and the service answer the wide candidate — one face,
-    // not a refusal, because `precedes` decided it.
-    let (answers, _) = reference.pick(&ray);
-    let [hit] = &answers[..] else {
-        panic!("the geometry orders these candidates, so one face is answered: {answers:?}");
-    };
-    assert_eq!(
-        hit.t().to_bits(),
-        RING_WIDE_CANDIDATE_T.to_bits(),
-        "the certified order answers the wide candidate at t = {RING_WIDE_CANDIDATE_T}: {hit:?}"
-    );
-    let (_, eval) = session.landed_pair().expect("a landed pair");
-    let picked = index
-        .pick(eval, &ray)
-        .expect("the pick resolves, and does not refuse: the geometry ordered these")
-        .expect("the service meets the ring");
-    assert_eq!(
-        picked.t.to_bits(),
-        hit.t().to_bits(),
-        "the service answers the reference's t: {picked:?} against {hit:?}"
-    );
-    assert_eq!(
-        (picked.t_lo.to_bits(), picked.t_hi.to_bits()),
-        (hit.span.t_lo.to_bits(), hit.span.t_hi.to_bits()),
-        "and the interval it was chosen on rides out on the hit: {picked:?}"
-    );
-}
-
-/// The wide candidate's own rounded answer, `0.031` short of the aimed
-/// vertex, and the door's answer on this ray. Re-derive from the
-/// probe's failure message; a move here is a change in the class the
-/// row above carries, not a baseline to restore.
-const RING_WIDE_CANDIDATE_T: f64 = 1.448_765_272_489_762_4;
-
-/// **The other side of the line: a wide candidate whose interval DOES
-/// reach the aimed vertex, and the door refuses with both.** The
-/// `tube_arc` corpus document at half the corpus δ, a `+y` ray through the mesh
-/// vertex `(1.2534, 0.3843, −1.9521)`. `main` answered
-/// `1.475_904_852_772_309_5` — `0.0041` short of the vertex, a
-/// near-coplanar candidate whose rounded `t` is the smallest on the
-/// ray. Its `t` interval is wider than that gap, so it does not
-/// precede the transversal candidate that answers the vertex; the two
-/// are a CERTIFIED TIE between two FACES, and nothing breaks it: the
-/// door names both and chooses neither.
-///
-/// This is the class the ring's row above carries, on the other side of
-/// the line. It is not resolved by preferring the narrow claim any more —
-/// the width was a rule the user did not ask for — it is DISCLOSED:
-/// the aimed vertex is among the answers, and so is the edge-on face
-/// in front of it. A door comparing rounded `t` reds here (it answers
-/// the wide candidate alone); a door that kept the width key reds here
-/// (it answers the vertex alone).
-///
-/// **Pinned to its premise's stop at every ε row**, on the same filing
-/// and by the same mechanism as the ring's row above: `tube_arc`'s far
-/// cap's two rim circles now take their `u_ref` from the turned station
-/// frame, one ulp from the vector to the placed start vertex they read before
-/// (`0.5403023058681397` → `…398`), every other stored value the mesher
-/// reads is bit-identical, and on the mesh that gives no near-coplanar
-/// candidate answers `TUBE_ARC_WIDE_CANDIDATE_T` on this ray.
-#[test]
-fn a_wide_candidates_interval_reaching_the_aimed_vertex_refuses_with_both() {
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
-        "tube_arc's wide candidate",
-        &["the near-coplanar candidate still answers short of the vertex"],
-        a_wide_candidates_interval_reaching_the_aimed_vertex_refuses_with_both_row,
-    );
-}
-
-/// The row [`a_wide_candidates_interval_reaching_the_aimed_vertex_refuses_with_both`]
-/// runs, under its pin.
-fn a_wide_candidates_interval_reaching_the_aimed_vertex_refuses_with_both_row() {
-    let tol = Tol::witness();
-    let c = corpus::documents()
-        .into_iter()
-        .find(|c| c.name == "tube_arc")
-        .expect("tube_arc is a corpus document");
-    let mut session = crate::common::inline_without_door(c.doc.clone(), tol);
-    session.pump();
-    // Indexed at half the corpus δ, where tube_arc meshes with this
-    // vertex and the edge-on face in front of it.
-    let half = DisplayTolerance::new(common::corpus_delta().get() / 2.0).expect("a positive delta");
-    let index = common::index_at(&session, half).expect("tube_arc indexes");
-    let vertex = Point3::new(
-        1.253_413_016_011_234,
-        0.384_323_569_889_266_14,
-        -1.952_075_113_318_894_5,
-    );
-    let reach = REACH;
-    let ray = aimed(vertex, Vec3::new(0.0, 1.0, 0.0), REACH);
-    assert!(
-        index.parts().iter().any(|part| {
-            common::corpus_pick::standing(part).iter().any(|p| {
-                (p.x.to_bits(), p.y.to_bits(), p.z.to_bits())
-                    == (vertex.x.to_bits(), vertex.y.to_bits(), vertex.z.to_bits())
-            })
-        }),
-        "the probe's premise: the aimed point is a vertex of tube_arc's mesh where it stands"
-    );
-    let reference = FlatReference::of(&index);
-    let admitted: Vec<TSpan> = reference
-        .parts
-        .iter()
-        .flat_map(|flat| {
-            let ray = flat.local(&ray);
-            flat.tree
-                .ray(TEST_RAY, &ray)
-                .into_iter()
-                .filter_map(move |cand| ray_triangle(&ray, &flat.corners[cand.item]))
-        })
-        .collect();
-    let wide = admitted
-        .iter()
-        .find(|span| span.t.to_bits() == TUBE_ARC_WIDE_CANDIDATE_T.to_bits())
-        .copied()
-        .expect("the near-coplanar candidate still answers short of the vertex");
-    let narrow = admitted
-        .iter()
-        .find(|span| span.t.to_bits() == reach.to_bits())
-        .copied()
-        .expect("a transversal candidate answers the aimed vertex at t = reach exactly");
-    assert!(
-        wide.t < narrow.t,
-        "the premise a rounded order acts on: {} is before {}",
-        wide.t,
-        narrow.t
-    );
-    assert!(
-        !wide.precedes(&narrow) && !narrow.precedes(&wide),
-        "the two intervals overlap, so the geometry does not order them: wide {wide:?}, narrow \
-         {narrow:?}"
-    );
-    assert!(
-        narrow.width() < wide.width(),
-        "the vertex is the better-certified claim, which decides nothing: {} against {}",
-        narrow.width(),
-        wide.width()
-    );
-    let (answers, tied) = reference.pick(&ray);
-    assert!(
-        tied >= 2,
-        "the certified tie has both candidates in it: {tied}"
-    );
-    assert!(
-        answers.len() >= 2,
-        "and they are different faces, so the door refuses rather than answering: {answers:?}"
-    );
-    let ts: Vec<u64> = answers.iter().map(|h| h.t().to_bits()).collect();
-    assert!(
-        ts.contains(&reach.to_bits()),
-        "the aimed vertex at t = {reach} is one of the tied answers: {answers:?}"
-    );
-    assert!(
-        ts.contains(&wide.t.to_bits()),
-        "and so is the edge-on candidate short of it: {answers:?}"
-    );
-    let (_, eval) = session.landed_pair().expect("a landed pair");
-    let picked = listed(index.pick(eval, &ray));
-    assert_eq!(
-        picked.iter().map(|h| h.t.to_bits()).collect::<Vec<_>>(),
-        ts,
-        "the service refuses with the reference's faces, in the reference's order: {picked:?}"
-    );
-    assert_eq!(
-        picked
-            .iter()
-            .map(|h| (h.t_lo.to_bits(), h.t_hi.to_bits()))
-            .collect::<Vec<_>>(),
-        answers
-            .iter()
-            .map(|h| (h.span.t_lo.to_bits(), h.span.t_hi.to_bits()))
-            .collect::<Vec<_>>(),
-        "and each tied face's own interval rides out on its own hit: {picked:?}"
-    );
-}
-
-/// What `main`'s rounded-`t` order answers on `tube_arc`'s ray:
-/// `0.0041` short of the aimed vertex. Re-derive from the probe's
-/// failure message.
-const TUBE_ARC_WIDE_CANDIDATE_T: f64 = 1.475_904_852_772_309_5;
-
-/// The wide candidate's conditioning `|det| / (|e1|·|e2|·|d|)`, as
-/// [`Crossing::conditioning`] computes it. The number the row is named
-/// for: it is the certification's own noise floor, not a decade above
-/// it. Re-derive with
-/// `cargo test -p viewer --test all -- index_memo::a_wide_but --nocapture`.
-const RING_WIDE_CANDIDATE_CONDITIONING: f64 = 7.19e-16;
-
 /// The standoff the aimed-point rows fire from. It is an INPUT, and
 /// [`RING_CORNER_T`] below is an ANSWER a row expects back; they are
 /// kept apart so that a row comparing the two is still comparing
 /// something.
 const REACH: f64 = 1.48;
 
-/// The ring probe's answer: the chord point's variable as the
-/// winning triangle's exact test rounds it. Re-derive from the
+/// The ring probe's answer: the chord point's parameter as the
+/// winning triangle's crossing rounds it. Re-derive from the
 /// probe's failure message if the ring's tessellation changes.
 const RING_CORNER_T: f64 = 1.48;
 
@@ -1490,8 +1035,9 @@ fn a_fixed_copy_rebuilds_alone_and_the_copy_placed_after_it_is_reused() {
             .iter()
             .map(|c| c.node())
             .collect::<Vec<_>>(),
-        vec![first_copy],
-        "the first copy, placed before the healthy one, is undrawn"
+        vec![first, first_copy, common::product_assemble(&session)],
+        "the failed first body, its copy placed before the healthy one, and the product's ⊔ \
+         poisoned through it are undrawn"
     );
     assert!(!broken.ids_of_node(second_copy).is_empty());
     let r = reading(&seam);

@@ -30,8 +30,16 @@ Not done there, and why: giving the gate a `place` class would bless the spellin
 - `geom-brep/src/certify.rs` `held_station`: an interior station `schedule_param` computes at `f64` from the domain's ends.
 - `geom-brep/src/edge_wedge.rs` `WedgeWalk::around_circle` (`phase`): a station on the rim, kept in a `Station`.
 - `geom-brep/src/pcurve_cache/stated.rs` `iso_net` (`t`): an end of the domain an iso line is read at to build its net.
-- `geom/src/cover/readings.rs` `cover_over` (`cut`): a spline window's interior cut.
+- `geom/src/cover/readings.rs` `spline_pieces` (`cut`; `cover_over` when listed): a spline window's interior cut.
 - `geom/src/curves/nurbs.rs` `derivative_at` (`at`) and `sweep/src/skin.rs` `read_tangent` (`at`): the caller's `f64` parameter entered to seed a poison value and to evaluate the path.
 - `topo/src/replace_face.rs` `mid_domain_normal` (two): the domain's centre a chart normal is read at.
 
 Off this row: `projected.rs` `f64::from(k) / f64::from(cuts)` is `Real::count_ratio(k, cuts)` now. It is a dyadic fraction of a count, the same at every valuation, where `a`, `b`, `s0`, `s1` beside it are breaks a partition chose from values.
+
+## Sites main added while PR 7721 was open (its merge of main, 2026-12-02)
+
+Main still filed these as `constant`; each is a place, listed `owed` here:
+
+- `geom-brep/src/pcurve_cache/projected.rs` `clip` (`k_lo`, `k_hi`): a projected image's piece breaks on its unit piece parameter, the clip of a span to its piece.
+- `sweep/src/loft.rs` `segment_pieces` (`u`, `s`): a crease value of the compatible strip's `u` knots where a line section is cut, and a crease's place on its sub-arc, `u·m − k`.
+- `topo/src/pcurves_rings.rs` `pick_reference` (`s`): a ring's sample on its row's span, the middle of one of `REFERENCE_SAMPLES` equal parts. It is the fraction `(2j + 1) / (2n)`, so `Real::count_ratio` would take it if question 1 of `the-from-f64-split-leaves-five-questions-dl5-2-does-not-settle` keeps that door for stations.

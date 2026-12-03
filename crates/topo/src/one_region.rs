@@ -59,7 +59,7 @@ use crate::validate::ValidationError;
 /// **Every region finding on `body`'s curved faces**, in face-arena
 /// order (module docs), past `inverted`, the faces check 6 refused for
 /// their orientation.
-pub(crate) fn region_errors<T: Decide>(
+pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
     inverted: &[FaceKey],
@@ -69,8 +69,9 @@ pub(crate) fn region_errors<T: Decide>(
         if inverted.contains(&face) {
             continue;
         }
-        let Some(surface) = body.surfaces.get(f.surface) else {
-            continue; // unreachable on tier-1 input
+        // A dangling key is tier 1's; a pending face is check 1's.
+        let Some(surface) = body.get_surface(f.surface).ok() else {
+            continue;
         };
         let torus = match surface {
             geom::Surface::Sphere { .. }
@@ -192,7 +193,7 @@ enum Read {
 /// On an answer the cut reading does not give: an edge or a vertex (it
 /// reads the region alone, whose boundary reading answers `None`), a
 /// carrier, or a door refusal other than those above.
-pub(crate) fn door_side<T: Decide>(
+pub(crate) fn door_side<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     cut: &[usize],
@@ -208,13 +209,11 @@ pub(crate) fn door_side<T: Decide>(
         ))) => unreachable!("a cut reading reads the region alone, which places no edge"),
         Ok(CurvedPlacement::OffCarrier) => unreachable!("a cut reading reads no carrier"),
         Err(ContainError::Escalated { diag, .. }) => Err(diag),
-        Err(
-            ContainError::RayExhausted
-            | ContainError::Curved(
-                PointInSolidError::EdgeCarrierUnsupported { .. }
-                | PointInSolidError::CorruptFace { .. },
-            ),
-        ) => Ok(None),
+        Err(ContainError::Curved(
+            PointInSolidError::RegionRayExhausted { .. }
+            | PointInSolidError::EdgeCarrierUnsupported { .. }
+            | PointInSolidError::CorruptFace { .. },
+        )) => Ok(None),
         Err(other) => unreachable!("the curved doors answer no {other:?}"),
     }
 }
@@ -235,7 +234,7 @@ pub(crate) fn door_side<T: Decide>(
 /// 9's corner arm's (`validate::pinch_corner_errors`), which reads each
 /// corner there as a slice of the face. A cycle on the cut at every
 /// vertex meets it only at such pinches.
-fn read_cycle<T: Decide>(
+fn read_cycle<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     cycle: &[HalfEdgeKey],
@@ -309,7 +308,7 @@ mod tests {
                 geom_brep::EdgeCurveSpec::line_between(s, t),
                 s,
                 t,
-                |_| None,
+                |_| Err(crate::SurfaceMiss::Stale),
                 geom_core::test_support::fixture_lever(1.0),
                 geom_core::Band::linear(tol).expect("the witness band"),
                 geom_brep::NurbsLane::certified(),
@@ -598,7 +597,7 @@ mod tests {
                 FaceSurface::New {
                     surface: geom::Surface::Cone {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                        half_angle: alpha,
+                        half_angle: geom::HalfAngle::fixture(alpha),
                     },
                     sense: true,
                 },

@@ -835,7 +835,7 @@ inside it.
 **Retirement (2026-10-22): `props_quad_last_round`, and the gate that
 kept the ruling above honest.** The quadrature lanes know no target
 (`[tolerance.measure]`, `docs/QUAD-MEASURE-SPEC.md` unit A): a lane
-stops at its floor or its work wall and no lane bounds a round it will
+stops at its floor or its budget and no lane bounds a round it will
 not run, so the budget exit that minted this name is gone and nothing
 mints it. The ruling above was `k_lint::EPS_COUPLED_UNRULED`'s one
 entry, so the list went with it, together with the CLI's gate on an
@@ -1112,13 +1112,14 @@ the ray's are the walk's own, bare literals:
 | `point_in_arc_loop_spline_turn` | a `const` in `spline_arc`: a step of those offsets along the control polygon, its monotonicity across the ray line |
 | `point_in_arc_loop_spline_advance` | a `const` in `spline_arc`: a control point's advance along the ray |
 
-**Roster addition (CLEAVE): a trimmed sphere face's region.** Fourteen
+**Roster addition (CLEAVE): a trimmed sphere face's region.** Eighteen
 names from `topo/src/sphere_region.rs`. Nine are its rays',
 which entered without an entry here: bare literals at their `decide`
 sites, and a `FirstHarmonicRows` value (`ROOT_ROWS`) for the
-first-harmonic root door. Five are its boundary pre-pass's, a
-`ConicRows` value (`BOUNDARY`) it reads each arc through on the arc's
-own circle:
+first-harmonic root door. Nine are its boundary pre-pass's: a
+`ConicRows` value (`BOUNDARY`) it reads each circle arc through on the
+arc's own circle, and an `ArcRows` value (`SPLINE`) it reads each
+spline arc through piece by piece:
 
 | name | carrier |
 |---|---|
@@ -1136,6 +1137,10 @@ own circle:
 | `bool_sphere_region_arc_end` | `ConicRows` field (`BOUNDARY`): the distance to either end of the arc |
 | `bool_sphere_region_arc_trim` | `ConicRows` field (`BOUNDARY`): which side of the ends the point, or its foot, lies |
 | `bool_sphere_region_arc_straddle` | `ConicRows` field (`BOUNDARY`): an ellipse's straddle; a circle never mints it, and it never reaches the funnel |
+| `bool_sphere_region_spline_end` | `ArcRows` field (`SPLINE`): the distance to either end of a spline arc |
+| `bool_sphere_region_spline_clear` | `ArcRows` field (`SPLINE`): a piece's ball's clearance from the point |
+| `bool_sphere_region_spline_on` | `ArcRows` field (`SPLINE`): the distance to a point of the arc |
+| `bool_sphere_region_spline_leaf` | `ArcRows` field (`SPLINE`): a piece's ball's radius |
 
 They pool with nothing: the region is read by the point-in-solid door
 at points on a sphere, a population apart from the planar walk's and
@@ -1157,7 +1162,7 @@ for its boundary pre-pass:
 | `bool_torus_region_family` | a bare literal: whether a circle edge is a parallel (the sine between its axis and the torus's, at its radius) off the top and bottom circles (`ρ − R`, metres): a class selection between two readings, each sound |
 | `bool_torus_region_span` | a bare literal: a crossing's parameter against its edge's span ends, at the circle's radius or the tube's; where that is in band, the cosine of its angle from the span's middle against the half-span's, at the same lever |
 | `bool_torus_region_at` | a bare literal: a crossing's place along its leg from the leg's start, at the leg's radius |
-| `bool_torus_region_corner` | a bare literal: a first leg's crossing, or an end of an edge on its circle, against its corner |
+| `bool_torus_region_corner` | a bare literal: a first leg's crossing, or an end of an edge on its circle, against its corner; on a spindle sheet, a meridian's crossing or corner against its apex |
 | `bool_torus_region_order` | a bare literal: two crossings' places along the path |
 | `bool_torus_region_cross` | a bare literal: the leg's heading against the face side at the closest crossing, at the tube's radius |
 | `bool_torus_region_roots_noise` | `FirstHarmonicRows` field (`ROOT_ROWS`) |
@@ -1173,6 +1178,34 @@ for its boundary pre-pass:
 
 They pool with nothing: the region is read by the point doors at points
 on a torus.
+
+**Roster addition (EMBEDWALK): a torus face's spline edges.** Four names
+from `topo/src/torus_region.rs`: an `ArcRows` value (`SPLINE`) its
+boundary pre-pass reads each spline edge through piece by piece. A
+spline edge's crossings of a leg's plane, ends included, are the ring
+composite's (`spline_composite_*`). They pool with the torus region's
+other names:
+
+| name | carrier |
+|---|---|
+| `bool_torus_region_spline_end` | `ArcRows` field (`SPLINE`): the distance to either end of a spline arc |
+| `bool_torus_region_spline_clear` | `ArcRows` field (`SPLINE`): a piece's ball's clearance from the point |
+| `bool_torus_region_spline_on` | `ArcRows` field (`SPLINE`): the distance to a point of the arc |
+| `bool_torus_region_spline_leaf` | `ArcRows` field (`SPLINE`): a piece's ball's radius |
+
+**Roster addition (INSIDE): a cylinder face's spline edges.** Four
+names from `topo/src/ruled_region.rs`: an `ArcRows` value (`SPLINE`) its
+boundary pre-pass reads each spline edge of a cylinder face through
+piece by piece. A spline edge's crossings of a leg's plane are the ring
+composite's (`spline_composite_*`). They pool with the ruled region's
+other names:
+
+| name | carrier |
+|---|---|
+| `bool_ruled_region_spline_end` | `ArcRows` field (`SPLINE`): the distance to either end of a spline arc |
+| `bool_ruled_region_spline_clear` | `ArcRows` field (`SPLINE`): a piece's ball's clearance from the point |
+| `bool_ruled_region_spline_on` | `ArcRows` field (`SPLINE`): the distance to a point of the arc |
+| `bool_ruled_region_spline_leaf` | `ArcRows` field (`SPLINE`): a piece's ball's radius |
 
 **Roster addition (TRIM-2 PR-1): the trim piece's monotonicity.** ONE
 name, carried by a bare literal at its `decide` site (blind spot #1 of
@@ -2774,7 +2807,7 @@ What DOES move with the registrants is the name a drive reports at
 twice the ceiling: `carrier_endpoint_start` → `carrier_endpoint_end` →
 `carrier_matches_mapped_source` on the plate. That is the mechanism
 working, pinned as such
-(`m10_9_pins_interval::m10_9_the_rim_registrant_discharges_the_plates_endpoint_identity`),
+(`m10_9_pins_interval::m10_9_the_plates_registrants_discharge_through_the_door`),
 and it is not a bound. `line_span`, which the first cut named as the
 bracket's and the pad's bound, is itself an identity residual of the
 fillet construction and is recorded as one in the census.
@@ -2821,6 +2854,14 @@ definitely-negative frame the azimuth's `+ π` leaves `cos π = −1`;
 the rim identity closes the rest. Still no new token: a fold that
 reads a syntactic class is a theorem, and what the door closes is
 `registered`.
+
+Those are the counts as measured then. Nothing registers the rim
+identity now: an arc stores its radius as the literal its construction
+decided, a point's gap from its rim is read through
+`geom_core::radius_gap` (a zero form at a point built on the rim), and
+the chart's phase is `atan2(0, r/r)`. The plate's
+`carrier_matches_mapped_source` is a theorem with the door shut
+(`m10_10_pins_interval`).
 
 ### The ceilings
 

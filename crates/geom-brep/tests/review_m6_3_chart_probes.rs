@@ -30,7 +30,7 @@ use geom_core::{Point3, Vec3};
 fn sphere(r: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.3, -0.2, 1.1), Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -50,7 +50,7 @@ fn sphere_eval(s: &Surface<f64>, u: f64, v: f64) -> Point3<f64> {
     );
     let cv = axis.cross(u_ref);
     let rad = u_ref * u.cos() + cv * u.sin();
-    center + rad * (radius * v.cos()) + axis * (radius * v.sin())
+    center + rad * (radius.get() * v.cos()) + axis * (radius.get() * v.sin())
 }
 
 /// The completion report says pole-crossing sphere meridian arcs are
@@ -98,7 +98,7 @@ fn probe_mirror_nappe_cone_rim_certifies_at_azimuth_plus_pi() {
     let apex = Point3::new(1.0, 2.0, 3.0);
     let cone = Surface::Cone {
         frame: geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     let h: f64 = -0.4;
     let rho = h.abs() * half_angle.tan();
@@ -134,7 +134,7 @@ fn probe_apex_level_rim_refuses() {
     let apex = Point3::new(0.0, 0.0, 0.0);
     let cone = Surface::Cone {
         frame: geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: 0.5,
+        half_angle: geom::HalfAngle::fixture(0.5),
     };
     let carrier = Curve3::circle(apex, Vec3::unit_z(), 1e-3, Vec3::unit_x());
     let got = chart_pcurve(&carrier, &cone, band());
@@ -155,8 +155,7 @@ fn probe_torus_inner_equator_certifies_at_v_pi() {
     let center = Point3::new(-1.0, 0.5, 2.0);
     let torus = Surface::Torus {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
     let carrier = Curve3::circle(center, Vec3::unit_z(), major - minor, Vec3::unit_x());
     let p = chart_pcurve(&carrier, &torus, band()).unwrap();

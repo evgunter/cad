@@ -83,8 +83,9 @@ The doors that refuse:
   which reads the handed evaluation's name tables, so a foreign one
   admits a name the edited document does not carry or refuses one it
   does;
-- the pick index's three doors, `NodePick::patch_names`,
-  `NodePick::boundary_names` and `pick_face`
+- the pick index's doors, `NodePick::patch_names`,
+  `NodePick::boundary_names` and `pick_face` (with `pick_front` and
+  `mark_in_front`, which share its walk)
   (`HitTestError::EvaluationOfAnotherDocument`), below;
 - `range::admit` (`RangeRefusal::EvaluationOfAnotherDocument`), for the
   caller's own build it reads standings from;
@@ -639,7 +640,7 @@ solids (a census escalation, a pair it had no lane for, a stale record of a
 vertex or an edge) is inside no one arrival, and is kept: one the census
 re-finds inside an instance's copy is reported as the host's beside the
 part's carried row, until the finding names its pair and the discard
-places it (`work/contacthold/an-escalated-census-finding-names-no-pair.md`).
+places it (`work/censusread/an-escalated-census-finding-names-no-pair.md`).
 What does not cross: the census of a part's spaces other than its
 world, and the rows
 of a part read one member at a time rather than whole

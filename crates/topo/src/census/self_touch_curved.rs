@@ -114,7 +114,7 @@ fn seat(c: Point3<f64>, at: Seat, edges: [[f64; 3]; 3]) -> (Body<f64>, VertexKey
                 .find(|(_, f)| {
                     matches!(
                         body.get_surface(f.surface),
-                        Some(geom::Surface::Cylinder { .. })
+                        Ok(geom::Surface::Cylinder { .. })
                     )
                 })
                 .map(|(k, _)| k)
@@ -353,7 +353,7 @@ fn a_cusp_corner_is_read_one_order_down() {
     });
     let wall = body.add_surface(geom::Surface::Cylinder {
         frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     });
     let arc = body
         .mev(
@@ -667,7 +667,7 @@ fn thorn_and_corner(c: Point3<f64>, edges: [Vec3<f64>; 3]) -> (Body<f64>, Vertex
             (true, false, true, true) => (
                 geom::Surface::Sphere {
                     frame: geom::Frame::new(centre, x, Vec3::unit_y()),
-                    radius,
+                    radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
                 },
                 false,
             ),
@@ -798,7 +798,7 @@ fn a_self_touch_at_a_lone_vertex_of_a_curved_wall_refuses_as_a_lone_loop() {
         .find(|(_, f)| {
             matches!(
                 body.get_surface(f.surface),
-                Some(geom::Surface::Cylinder { .. })
+                Ok(geom::Surface::Cylinder { .. })
             )
         })
         .map(|(k, _)| k)

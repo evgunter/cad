@@ -346,13 +346,13 @@ fn edge_adjacent_faces_of_one_curved_record_import_as_the_revolve_leaves_them() 
     held_to_its_twin("the quarter torus", &native);
 }
 
-/// **Edge-adjacent faces of one plane, facing one way.** An axis-touching
-/// square revolved by π: its two caps across the axis edge wear one
-/// record. The import and its twin share the at-rest verdict, and both
-/// are refused as boolean operands, `NonMaximalFaces`
-/// (`work/export/an-imported-union-ships-coplanar-same-record-neighbours-no-boolean-takes.md`).
+/// **A half turn's one cap.** An axis-touching square revolved by π: its
+/// two caps are one plane facing one way across the axis edge, so the
+/// revolve ends with the merge and ships one cap (`docs/DESIGN.md`,
+/// maximal faces). The import and its twin share the at-rest verdict, and
+/// both are boolean operands.
 #[test]
-fn coplanar_neighbours_of_one_record_import_as_the_half_revolve_leaves_them() {
+fn a_half_revolve_imports_with_its_one_cap() {
     let lp = bulge_loop(
         [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
             .map(|(x, y)| (Point2::new(x, y), 0.0))
@@ -370,19 +370,24 @@ fn coplanar_neighbours_of_one_record_import_as_the_half_revolve_leaves_them() {
         .body
         .into_body();
     assert!(
-        kinds(&native)
-            .iter()
-            .any(|(kind, s)| *kind == "plane" && s[0] == s[1]),
-        "the caps wear one plane key, facing one way: {:?}",
+        shared_surfaces(&native).is_empty(),
+        "no record is worn by two faces: the caps are one: {:?}",
         kinds(&native)
     );
-    let import = held_to_its_twin("the half revolve", &native);
+    let (import, joins) = healed("the half revolve", &written(&native))
+        .unwrap_or_else(|e| panic!("the half revolve imports: {e}"));
+    assert_eq!(joins, 0, "no record is joined by healing");
+    assert_eq!(
+        crate::common::arena_census(&import),
+        crate::common::arena_census(&native),
+        "the import is the twin, face for face"
+    );
+    assert_eq!(verdict(&import), verdict(&native), "the at-rest verdict");
     let far = brick((10.0, 11.0), (0.0, 1.0), (0.0, 1.0));
     for (what, body) in [("native", native), ("import", import)] {
         let operand = topo::test_support::finished(what, body, tol());
-        match topo::union(&operand, &far, tol()) {
-            Err(BooleanError::NonMaximalFaces { .. }) => {}
-            other => panic!("{what}: want NonMaximalFaces, got {:?}", other.map(|_| ())),
+        if let Err(error) = topo::union(&operand, &far, tol()) {
+            panic!("{what}: the half turn is an operand, got {error:?}");
         }
     }
 }
@@ -483,23 +488,25 @@ fn a_surface_two_voids_cite_is_two_records() {
     );
 }
 
-/// **A pinch**: opposite facings meeting at an edge. The ball's two
-/// bands on one sphere, one cited reversed: a lamina at their shared
-/// edges, refused at tier 3 on its geometry. Stated on two records of
-/// one sphere, the edge between them refuses first, at the build.
+/// **A pinch**: opposite facings meeting at an edge. A ball stated as
+/// two lunes of one sphere (`fixtures/seam-region/two_lunes.step`), one
+/// cited reversed: a lamina at their shared edges, refused at tier 3 on
+/// its geometry. Stated on two records of one sphere, the edge between
+/// them refuses first, at the build.
 #[test]
 fn a_pinch_is_refused_at_tier_3_on_one_record_or_two() {
-    // The first of the two meridians the bands meet along.
+    // The first of the two meridians the lunes meet along.
     const BAND_EDGE: u64 = 15;
     let text = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../step-export/tests/fixtures/ball.step"
+        "/tests/fixtures/seam-region/two_lunes.step"
     ))
     .unwrap();
     let citing = faces_citing(&text);
     let [(first, sphere), (_, again)] = citing[..] else {
-        panic!("the ball is two bands: {citing:?}")
+        panic!("the ball is two lunes: {citing:?}")
     };
+    assert!(imported("as stated", &text).is_ok(), "the two lunes import");
     assert_eq!(sphere, again, "one sphere entity, cited twice");
     let flip = |s: &str| {
         if s.ends_with(".T.);") {

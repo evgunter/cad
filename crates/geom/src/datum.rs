@@ -16,6 +16,10 @@ pub enum DatumValue<T: Real> {
     Direction(Vec3<T>),
     /// A number.
     Scalar(T),
+    /// A number its field's type holds finite and inside its
+    /// convention (a cone's half-angle): a reader has its value and
+    /// nothing to check on it.
+    Held(T),
 }
 
 impl<T: Real> DatumValue<T> {
@@ -25,7 +29,7 @@ impl<T: Real> DatumValue<T> {
         match self {
             Self::Point(p) => [Some(p.x), Some(p.y), Some(p.z)],
             Self::Direction(v) => [Some(v.x), Some(v.y), Some(v.z)],
-            Self::Scalar(s) => [Some(s), None, None],
+            Self::Scalar(s) | Self::Held(s) => [Some(s), None, None],
         }
         .into_iter()
         .flatten()

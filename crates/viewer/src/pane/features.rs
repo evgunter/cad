@@ -287,7 +287,7 @@ pub(crate) fn failure_lines(
     // the traceback reads down the way the failure reaches in. Each is
     // headed by the document its node is in, a label of its own, so
     // the refusal is drawn as its own tree draws it.
-    if let RowStatus::Failed { carried, .. } = &row.status {
+    if let RowStatus::Failed { carried, site, .. } = &row.status {
         for (level, carried) in carried.iter().enumerate() {
             let nesting = 2 + level;
             ui.horizontal(|ui| {
@@ -296,6 +296,18 @@ pub(crate) fn failure_lines(
             });
             let followed = advisory_said_at(ui, nesting, &carried.line, on_screen, theme);
             clicked.followed = clicked.followed.or(followed);
+        }
+        // Where the failure stands, every entry of its site: the ones the
+        // viewport lights on a stand-in and the ones it cannot, said.
+        for said in site {
+            let followed = advisory_said_at(ui, 2, &said.line, on_screen, theme);
+            clicked.followed = clicked.followed.or(followed);
+            if let Some(unlit) = said.unlit {
+                ui.horizontal(|ui| {
+                    ui.add_space(nested_indent(ui, 3));
+                    ui.weak(unlit);
+                });
+            }
         }
     }
     if let Some(to) = &row.repair_at {
@@ -443,7 +455,10 @@ impl ViewerBehavior<'_> {
     /// The feature tree: one row per recipe node, with what the landed
     /// run said about it ([`feature_row_ui`]).
     pub(crate) fn features_ui(&mut self, ui: &mut egui::Ui) {
-        let rows = self.session.tree_rows();
+        let mut rows = self.session.tree_rows();
+        // A named site entry the picture lights nothing of is said with
+        // why, which only this frame's picture knows.
+        crate::marks::say_unlit(&mut rows, self.site);
         ui.horizontal(|ui| {
             ui.heading("Features");
             ui.label(format!("{} nodes", rows.len()));
@@ -782,6 +797,7 @@ mod tests {
             status: RowStatus::Failed {
                 message: FAILURE.into(),
                 carried: Vec::new(),
+                site: Vec::new(),
             },
             repair_at,
             readout: None,
@@ -809,6 +825,7 @@ mod tests {
                         line: line.into(),
                     })
                     .to_vec(),
+                site: Vec::new(),
             },
             ..placer_refused_row(None)
         };
@@ -1646,7 +1663,7 @@ mod tests {
             );
             assert_eq!(
                 field_text(&driven, notation),
-                format!("{} {height}", crate::props::DRIVEN),
+                Some(format!("{} {height}", crate::props::DRIVEN)),
                 "and the driven slot reads in the same notation"
             );
         }
@@ -1854,6 +1871,7 @@ mod tests {
             status: RowStatus::Failed {
                 message: kind.to_string().into(),
                 carried: Vec::new(),
+                site: Vec::new(),
             },
             offers: vec![Offer::commit(label, accept.clone())],
             ..instance_row()
@@ -1940,6 +1958,7 @@ mod tests {
                         line: line.into(),
                     })
                     .to_vec(),
+                site: Vec::new(),
             },
             constraints: vec![
                 constraint(8, "constraint 1: mate"),

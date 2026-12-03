@@ -18,7 +18,7 @@ fn zcyl(cx: f64, r: f64) -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -49,7 +49,7 @@ fn certify_line(
         spec,
         p0,
         p1,
-        |k| map.get(k).cloned(),
+        |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
         geom_core::test_support::fixture_lever(1.0),
         band(),
         geom_brep::NurbsLane::certified(),
@@ -158,7 +158,7 @@ fn ruling_drift_is_exactly_zero_and_the_bound_discriminates() {
         spec,
         p0,
         p1,
-        |k| map.get(k).cloned(),
+        |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
         geom_core::test_support::fixture_lever(1.0),
         band(),
         geom_brep::NurbsLane::certified(),

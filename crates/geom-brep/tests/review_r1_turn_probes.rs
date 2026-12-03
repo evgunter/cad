@@ -48,7 +48,7 @@ fn steep(ratio: f64) -> Steep {
             Vec3::new(alpha.sin(), 0.0, alpha.cos()),
             Vec3::new(0.0, 1.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     });
     let a = 1.0 / alpha.cos();
     Steep {
@@ -83,7 +83,12 @@ impl Steep {
             spec,
             e.eval(t0),
             e.eval(t1),
-            |k| self.surfaces.get(k).cloned(),
+            |k| {
+                self.surfaces
+                    .get(k)
+                    .cloned()
+                    .ok_or(geom_brep::SurfaceMiss::Stale)
+            },
             geom_core::test_support::fixture_lever(1.0),
             band,
             geom_brep::NurbsLane::certified(),
@@ -263,8 +268,7 @@ fn r1_spiric_whole_ovals_certify_whole() {
         let mut surfaces: SlotMap<SurfaceKey, Surface<f64>> = SlotMap::with_key();
         let torus = surfaces.insert(Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-            major_radius: big_r,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
         });
         let plane = surfaces.insert(Surface::Plane {
             frame: geom::Frame::new(
@@ -275,8 +279,7 @@ fn r1_spiric_whole_ovals_certify_whole() {
         });
         let carrier = Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-            major_radius: big_r,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
             offset: d,
         };
         for t0 in [0.0, 1.3] {
@@ -294,7 +297,12 @@ fn r1_spiric_whole_ovals_certify_whole() {
                 spec,
                 carrier.eval(t0),
                 carrier.eval(t1),
-                |k| surfaces.get(k).cloned(),
+                |k| {
+                    surfaces
+                        .get(k)
+                        .cloned()
+                        .ok_or(geom_brep::SurfaceMiss::Stale)
+                },
                 geom_core::test_support::fixture_lever(1.0),
                 band,
                 geom_brep::NurbsLane::certified(),

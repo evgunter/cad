@@ -1133,7 +1133,7 @@ impl KeyWriter {
         match value {
             DatumValue::Point(p) => self.p3(p),
             DatumValue::Direction(v) => self.v3(v),
-            DatumValue::Scalar(x) => self.f64(x),
+            DatumValue::Scalar(x) | DatumValue::Held(x) => self.f64(x),
         }
     }
 
@@ -1381,7 +1381,7 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             sense: true,
             loops: vec![vec![edge(1.0, [10, 11, 12]), edge(2.0, [12, 13, 10])]],
@@ -1414,8 +1414,7 @@ mod tests {
                 "spiric",
                 Curve3::Spiric {
                     frame: geom::Frame::new(frame.0, frame.1, frame.2),
-                    major_radius: 1.2,
-                    minor_radius: 0.225,
+                    ring: geom::RingTorus::fixture(1.2, 0.225, geom_core::Tol::witness()),
                     offset: 0.05,
                 },
             ),
@@ -1452,7 +1451,7 @@ mod tests {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 }
             },
             [true, true, true],
@@ -1461,7 +1460,7 @@ mod tests {
             "a surface parameter",
             |f| {
                 if let Surface::Cylinder { radius, .. } = &mut f.surface {
-                    *radius *= 2.0;
+                    *radius = geom::Radius::fixture(radius.get() * 2.0, geom_core::Tol::witness());
                 }
             },
             [false, true, true],
@@ -1736,7 +1735,7 @@ mod tests {
         );
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let image = |start, end| {
@@ -1776,9 +1775,9 @@ mod tests {
             w.surface(s);
             w.0
         };
-        let base = geom::test_support::scalar_base();
-        for kind in geom::test_support::analytic_surfaces() {
-            let at_rest = (kind.build)(&base);
+        for (which, kind) in geom::test_support::analytic_surfaces() {
+            let base = geom::test_support::scalar_base_of(which);
+            let at_rest = (kind.build)(&base, geom_core::Tol::witness());
             let SurfaceData::Analytic(data) = at_rest.data() else {
                 panic!("{at_rest:?}: an analytic kind reads as analytic data")
             };
@@ -1809,7 +1808,7 @@ mod tests {
                 let mut moved = base.clone();
                 moved[i] += 0.5;
                 assert_ne!(
-                    key(&(kind.build)(&moved)),
+                    key(&(kind.build)(&moved, geom_core::Tol::witness())),
                     key(&at_rest),
                     "{at_rest:?}: the key missed a change to {} (scalar {i})",
                     datum.name()
@@ -1865,7 +1864,7 @@ mod tests {
         };
         let base = geom::test_support::scalar_base();
         for kind in geom::test_support::analytic_curves() {
-            let at_rest = (kind.build)(&base);
+            let at_rest = (kind.build)(&base, geom_core::Tol::witness());
             let CurveData::Analytic(data) = at_rest.data() else {
                 panic!("{at_rest:?}: an analytic kind reads as analytic data")
             };
@@ -1894,7 +1893,7 @@ mod tests {
                 let mut moved = base.clone();
                 moved[i] += 0.5;
                 assert_ne!(
-                    key(&(kind.build)(&moved)),
+                    key(&(kind.build)(&moved, geom_core::Tol::witness())),
                     key(&at_rest),
                     "{at_rest:?}: the key missed a change to {} (scalar {i})",
                     datum.name()

@@ -354,15 +354,18 @@ fn the_boundary_mark_belongs_to_the_boundary_alone() {
 fn cause_ordinal(cause: &AdmissionFault) -> usize {
     match cause {
         AdmissionFault::NoSuchNode { .. } => 0,
-        AdmissionFault::NotABody { .. } => 1,
+        AdmissionFault::DrawsNothing { .. } => 1,
         AdmissionFault::NotASpace { .. } => 2,
         AdmissionFault::NotDrawn { .. } => 3,
         AdmissionFault::InTheWorld { .. } => 4,
         AdmissionFault::NotEvaluated { .. } => 5,
-        AdmissionFault::NoSpace { .. } => 6,
-        AdmissionFault::MovedSpace { .. } => 7,
-        AdmissionFault::NoSuchSpace { .. } => 8,
-        AdmissionFault::NotShown { .. } => 9,
+        AdmissionFault::DrawnOnAFrame { .. } => 6,
+        AdmissionFault::DrawnInSpaces(_) => 7,
+        AdmissionFault::NoSpace { .. } => 8,
+        AdmissionFault::Stranded { .. } => 9,
+        AdmissionFault::MovedSpace { .. } => 10,
+        AdmissionFault::NoSuchSpace { .. } => 11,
+        AdmissionFault::NotShown { .. } => 12,
     }
 }
 
@@ -381,7 +384,7 @@ fn every_cause() -> Vec<AdmissionFault> {
         AdmissionFault::NoSuchNode {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(4))),
         },
-        AdmissionFault::NotABody {
+        AdmissionFault::DrawsNothing {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(5))),
         },
         AdmissionFault::NotASpace {
@@ -396,8 +399,19 @@ fn every_cause() -> Vec<AdmissionFault> {
         AdmissionFault::NotEvaluated {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(7))),
         },
+        AdmissionFault::DrawnOnAFrame {
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(21))),
+            into: Some(Box::new(spoken_space(25))),
+        },
+        AdmissionFault::DrawnInSpaces(viewer::world::InSpaces {
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(22))),
+            spaces: vec![spoken_space(23), spoken_space(24)],
+        }),
         AdmissionFault::NoSpace {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(8))),
+        },
+        AdmissionFault::Stranded {
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(26))),
         },
         AdmissionFault::MovedSpace {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(9))),
@@ -754,7 +768,7 @@ fn a_badge_and_a_line_message_answer_the_subject_question_separately() {
     let budget = FittedDelta {
         delta: DisplayTolerance::new(1.0e-3).expect("a positive δ"),
         requested: DisplayTolerance::new(1.0e-6).expect("a positive δ"),
-        requested_cost: Some(9_000_000),
+        requested_cost: Some(9.0e6),
         probe_triangles: 137_000,
         largest_probe: 125_000,
         stop: scene::ProbeStop::Converged,
@@ -906,7 +920,9 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
     let tol = Tol::witness();
 
     // A POISONED copy: the extrude fails, and the placement of it is
-    // held undrawn, poisoned through the extrude.
+    // held undrawn, poisoned through the extrude. The extrude is held
+    // undrawn too: its one reader has no value, so nothing takes it over.
+    // Neither draws anything.
     let (doc, extrude, moved) = common::broken_document(tol);
     assert_ne!(extrude, moved, "the body over the failure is another node");
     let mut session = DocSession::inline(doc, tol);
@@ -919,14 +935,20 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
             .iter()
             .map(|copy| (copy.node(), copy.error().clone()))
             .collect::<Vec<_>>(),
-        vec![(
-            moved,
-            NodePickError::Standing(NodeStanding::Poisoned {
-                node: moved,
-                through: extrude
-            })
-        )],
-        "the poisoned copy is held undrawn, with its standing"
+        vec![
+            (
+                extrude,
+                NodePickError::Standing(NodeStanding::Failed { node: extrude })
+            ),
+            (
+                moved,
+                NodePickError::Standing(NodeStanding::Poisoned {
+                    node: moved,
+                    through: extrude
+                })
+            )
+        ],
+        "the failed body and its poisoned copy are held undrawn, with their standings"
     );
     assert!(index.parts().is_empty(), "and nothing else is drawn");
     assert_eq!(
@@ -977,8 +999,8 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
             .iter()
             .map(|copy| copy.node())
             .collect::<Vec<_>>(),
-        vec![broken_copy],
-        "the failed copy is held undrawn"
+        vec![broken, broken_copy, common::product_assemble(&session)],
+        "the failed body, its copy and the product's ⊔ poisoned through it are held undrawn"
     );
     assert!(
         !index.ids_of_node(healthy_copy).is_empty(),
@@ -1089,7 +1111,7 @@ fn a_mate_refusal_draws_every_copy_it_does_not_reach() {
         "post_b, which the refusal does not reach, is drawn and picked"
     );
     let (doc, _) = session.landed_pair().expect("landed");
-    for copy in viewer::world::drawn_nodes(doc) {
+    for copy in viewer::world::drawn_nodes(doc, index.run_standing()) {
         assert_eq!(
             index.ids_of_node(copy).is_empty(),
             undrawn.contains(&copy),
@@ -1649,7 +1671,7 @@ fn the_checks_badge_is_a_control_and_the_rest_are_labels() {
     let budget = FittedDelta {
         delta: DisplayTolerance::new(1.0e-3).expect("a positive δ"),
         requested: DisplayTolerance::new(1.0e-6).expect("a positive δ"),
-        requested_cost: Some(9_000_000),
+        requested_cost: Some(9.0e6),
         probe_triangles: 137_000,
         largest_probe: 125_000,
         stop: scene::ProbeStop::Converged,
@@ -1991,8 +2013,6 @@ fn the_status_line_renders_two_tied_faces_as_two_different_phrases() {
         node: index.parts().first().expect("a part").node(),
         body: 0,
         t,
-        t_lo: t,
-        t_hi: t,
         point: Point3::new(0.0, 0.0, t),
     };
     let refusal = pickindex::PickError::HitTest(pncad::select::HitTestError::Ambiguous {
@@ -2121,9 +2141,8 @@ fn the_agreement_check_compares_faces_and_ignores_answers_nobody_asked_for() {
     assert_eq!(report.from_ray, vec![face.clone()]);
     assert!(report.to_string().contains("disagree"));
 
-    // **A certified tie the id pass chose inside is NOT a
-    // disagreement.** The kernel said these two faces cannot be
-    // ordered; the rasterizer picking one of them is depth rounding,
+    // **A tie the id pass chose inside is NOT a disagreement.** The
+    // kernel said the band does not order these two faces; the rasterizer picking one of them is depth rounding,
     // not a contradiction. A name from OUTSIDE the tie still is one,
     // and the sentence says the ray path was tied.
     let others: Vec<_> = index
@@ -2228,7 +2247,7 @@ fn an_edge_hover_is_not_a_disagreement_because_the_face_is_what_is_compared() {
 
     // A cursor ON a drawn edge of the plate: the priority rule answers
     // with the edge, and the GPU would answer with the patch behind it.
-    let (cursor, edge) = index
+    let (edge, faces) = index
         .edges_in(common::copy_of(session.committed_doc(), extrude), 0)
         .iter()
         .find_map(|&id| {
@@ -2245,23 +2264,27 @@ fn an_edge_hover_is_not_a_disagreement_because_the_face_is_what_is_compared() {
             let ndc = camera.project(mid, aspect).ok()??;
             let cursor = pane.cursor_of([ndc[0], ndc[1]])?;
             let hovered = index.hovered_at(eval, &camera, pane, cursor).ok()?;
+            // An edge with a face under its cursor: at a silhouette the
+            // ray through the edge's own midpoint can pass just outside
+            // the body, as its rounding puts it, and then no face is
+            // under it — the edge is hovered all the same (an outline is
+            // in the contest), and the comparison below has no face to
+            // read.
+            let faces = index
+                .faces_under_cursor(eval, &camera, pane, cursor, &DisplayView::none())
+                .ok()?;
             match hovered {
-                Some(Hovered::Edge(edge)) => Some((cursor, edge)),
+                Some(Hovered::Edge(edge)) if !faces.is_empty() => Some((edge, faces)),
                 _ => None,
             }
         })
-        .expect("some drawn edge of the plate is hoverable from its own midpoint");
+        .expect("some drawn edge of the plate is hoverable from its own midpoint, over a face");
 
     // One face under an ordinary edge cursor, the two faces the edge
     // divides where the cursor is on their shared pixels — the ray
     // path's whole answer either way, which is what the id buffer's
     // cross-check is compared against.
-    let faces = index
-        .faces_under_cursor(eval, &camera, pane, cursor, &DisplayView::none())
-        .expect("the cursor un-projects");
-    let face = faces
-        .first()
-        .expect("an edge is only reachable where its body is, so a face is under it too");
+    let face = faces.first().expect("the edge was chosen over a face");
     let id = *index
         .ids_of_target(face)
         .first()
@@ -2611,8 +2634,8 @@ fn a_refused_index_is_attempted_once_per_generation_and_not_once_per_frame() {
     );
     assert_eq!(
         cache.index().map(|index| index.undrawn().len()),
-        Some(1),
-        "it holds the failed copy undrawn"
+        Some(2),
+        "it holds the failed body and its copy undrawn"
     );
 
     // A refusal of the index as a whole, for a new picture.
@@ -3729,8 +3752,6 @@ fn every_typed_refusal_door_says_whether_anything_will_say_it_again() {
         node: RecipeNodeId::new(0, tagged(3)),
         body: 0,
         t,
-        t_lo: t,
-        t_hi: t,
         point: Point3::new(0.0, 0.0, t),
     };
     let cases = [
@@ -4077,7 +4098,7 @@ fn the_delta_badge_reads_in_the_working_length_unit() {
     let budget = FittedDelta {
         delta: DisplayTolerance::new(1.0e-3).expect("a positive δ"),
         requested: DisplayTolerance::new(1.0e-6).expect("a positive δ"),
-        requested_cost: Some(9_000_000),
+        requested_cost: Some(9.0e6),
         probe_triangles: 137_000,
         largest_probe: 125_000,
         stop: scene::ProbeStop::Converged,

@@ -36,8 +36,7 @@ fn spiric(major: f64, minor: f64, offset: f64) -> Curve3<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         offset,
     }
 }
@@ -261,7 +260,7 @@ fn conic_defect_bounds_and_verdicts_against_the_true_defect() {
                             let m = t0 - 0.5 * hf;
                             let lo = turn_defect_speed_lo(&ellipse(a, b), t0, extent).get();
                             let hi = turn_defect_speed_hi(&ellipse(a, b), t0, extent).get();
-                            let civ = ellipse(a, b).map_scalar(Interval::from_f64);
+                            let civ = ellipse(a, b).map_scalar(geom_core::lift::Embed);
                             let ext_iv =
                                 Extent::hull([Interval::from_f64(t0), Interval::from_f64(t1)])
                                     .unwrap();
@@ -439,7 +438,7 @@ fn spiric_defect_sup_against_the_true_defect() {
                         let extent = Extent::hull([t0, t1]).unwrap();
                         let curve = spiric(major, minor, offset);
                         let hi = turn_defect_speed_hi(&curve, t0, extent).get();
-                        let civ = curve.map_scalar(Interval::from_f64);
+                        let civ = curve.map_scalar(geom_core::lift::Embed);
                         let ext_iv =
                             Extent::hull([Interval::from_f64(t0), Interval::from_f64(t1)]).unwrap();
                         let hi_iv =

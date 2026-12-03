@@ -65,7 +65,7 @@ fn top_circle<T: Decide + Bounds>(body: &Body<T>) -> LoopKey {
 /// Inside the circle off the chord reads `In`; the centre, on the chord
 /// but inside the circle, reads `In`; a point past the circle reads
 /// `Out`; a point on the arc reads `OnBoundary`.
-fn misreads<T: Decide + Bounds>(what: &str, body: &Body<T>) -> Vec<String> {
+fn misreads<T: geom_brep::ScalarLanes + Bounds>(what: &str, body: &Body<T>) -> Vec<String> {
     let band = Band::linear(Tol::witness()).unwrap();
     let l = top_circle(body);
     let n = geom::Frame::new(
@@ -111,7 +111,7 @@ fn disc<T: Decide + topo::AtRestPolicy>() -> Body<T> {
 
 /// Each broken precondition `body` refuses on, as `(name, refusal)` where
 /// the refusal is not the one wanted.
-fn wrong_refusals<T: Decide + Bounds>(what: &str, body: &Body<T>) -> Vec<String> {
+fn wrong_refusals<T: geom_brep::ScalarLanes + Bounds>(what: &str, body: &Body<T>) -> Vec<String> {
     let band = Band::linear(Tol::witness()).unwrap();
     // The plane square to `(x, y, z)` through the origin, as a frame.
     let v = |x: f64, y: f64, z: f64| {

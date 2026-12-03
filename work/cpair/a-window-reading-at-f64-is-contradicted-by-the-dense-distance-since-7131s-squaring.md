@@ -51,11 +51,16 @@ The row's hosted run on PR 7294 (run 45098183324, the slow-set step for the test
 
 The same row is red on main `61a3d77a0b`'s sources on seed `0x856e9c81e4b404d1` at ε unset, 1e-6 and 1e-12: three `Recedes` readings contradicted at ε 1e-12's column, draw 18, a circle of radius 485.93 whose frame's axis is `1.3e-9` off `z`.
 
+**A second seed, on an ellipse held at its centre (2026-11-23, `oneround/conic-pair-readers`).** `CAD_FUZZ_SEED=0x11467e023845fce7` at ε 1e-12 contradicts two `Recedes` readings on draw 48 (`Ellipse::new`, semi-axes 946.7 and 1137.6, centre about (654, 383, 2.6e-5), axis tilted 6e-8 off `z`), identically on that branch's base (PR 7510's head merged with main at `cbf90f201`) and on its head: not that unit's change.
+
+**Another seed, on an ellipse held at its centre (2026-11-23, `oneround/conic-pair-readers`'s final head).** `CAD_FUZZ_SEED=0x5e2dc7549959d0a2` at ε 1e-12 contradicts one `Recedes` reading. It is draw 48: `Ellipse::new`, semi-axes 742.4 and 370.4, centre about (8.9, −739.1, −2.9e-8), axis tilted 4e-11 off `z`. It is red identically on that branch's base (PR 7510's head `0645d2b68` merged with main `258f0d80b`), so it is not that unit's change.
+
 **Pinned red (GREEN U13, 2026-11-23, PR 7558).** Ev ruled on PR 7505 that PR 7131's frame cost stands. This row is a wrong answer, not that cost, and is pinned as one. `a_window_reading_the_dense_distance_contradicts_is_pinned_red` (`oracle.rs`) replays the sweep on `CONTRADICTED_SEED` with a fixed replay text and pins the whole failure text: the count and draw 7's reading. The oracle's bands are its own, so the seed stops at **every** ε row (default, 1e-6 and 1e-12, measured), not only at 1e-12. The pin goes red when the reading holds (mutant F1F) or a different one is contradicted.
 
 **The fuzzer is red on main at random seeds often (GREEN U13, 2026-11-23).** PR 7558's gate (run 45195294885, default ε) drew seed `0xc960ef101b854219`, and the sweep failed the same way: draw 58, `f64` `Recedes` on a circle of radius 523, 405 m out, contradicted at the needle's band. That is three seeds seen red in one day: this one, `0x22eb45feecea31d9` above, and the nightly's `0x4071461b4c688a45`. The row is in the slow set, so every nightly leg and every PR that edits `oracle.rs` draws it. Since its bands do not read ε, a red seed is red at every leg.
 - 2026-11-23 (GERM, PR 7553's fix pass): another seed. At `CAD_FUZZ_SEED=0xabba8ad2f01a1859`, ε 1e-12, `each_window_reading_holds_on_a_dense_distance` reads draw 34 at `f64` as `Recedes` on `(1.68e-8, 2.66e-8)` where the dense distance contradicts it. It does the same on main `9eb483e0c7`.
 - 2026-11-23 (GERM, PR 7553): seed `0x1` reds the row too, at ε 1e-12. Draw 58 at `f64` is read `Recedes` against the dense distance, the same on main `64aeba04f9`.
+- 2026-11-30 (ONEROUND, PR 7661's hosted run 46493441575, slow-set step): seed `0xb0b8f23e852c2ff1`, at ε 1e-12. Draw 17 is read `Recedes` at `f64` on `(-4.43e-8, -4.31e-8)`, an ellipse about 202 m out. Replayed locally on main `43a63ae34a`, it reds the same way. The diff's one edit in `curve_pair/pose.rs` (`span_reaches`) is a refactor onto `span_reach_bounds`, which has the same body.
 
 ## Another seed (2026-11-24)
 

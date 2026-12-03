@@ -1,0 +1,52 @@
+---
+id: a-circle-of-radius-1500-certifies-miss-on-two-true-roots-at-eps-1e-12
+kind: issue
+title: The ρ = 1500 conic × quadric sweep certifies Miss on two true roots at ε 1e-12 (seed 0x8b36961a61c3e5d1)
+status: open
+opened: 2026-11-27
+priority: P1
+cost: M
+---
+
+
+Found by the LATHE teapot lane on PR 7824's hosted CI (run 45998636509,
+`test (kernel)`, the ε 1e-12 step, 2026-11-27). PR 7824 does not touch
+`geom`, `geom-core` or `geom-brep`, so this is a counterexample the
+varying-seed fuzzer drew, not something that PR caused.
+
+## What
+
+`geom_brep::curve_face::conic_quadric::in_band_sweep`
+`a_circle_of_radius_1500_places_its_roots_within_the_zero_band` drew
+one wrong answer at ε 1e-12:
+
+```
+1 wrong answers (reproduce with CAD_FUZZ_SEED=0x8b36961a61c3e5d1 CAD_FUZZ_EFFORT=1):
+ε 1e-12, depth 6.335210560086177e-4, g 3.9456287479666026, b 4.713041627663133: Miss on 2 true roots
+```
+
+A certified `Miss` where the oracle has two true roots is a wrong
+answer, not a refusal. That is why this is P1. The depth, 6.3e-4 m, is
+far outside the band, so it is not a pose at the band's edge. The
+related rows are closed:
+`oneround/a-conics-point-is-evaluated-from-its-far-centre-not-its-vertex`
+and `germ/the-half-angle-ladder-certifies-in-band-configurations`.
+
+## Reproduce
+
+`CAD_TOLERANCE_EPS=1e-12 CAD_FUZZ_SEED=0x8b36961a61c3e5d1 CAD_FUZZ_EFFORT=1 cargo nextest run -p geom-brep -E 'test(a_circle_of_radius_1500_places_its_roots_within_the_zero_band)'`
+
+This reproduces locally with that command (2026-11-27). Once the cause is known, pin the pose as a deterministic row beside the
+fix.
+
+## 2026-11-29 — another seed, red on main (TANG's `tang/tangent-witness-limb2` lane)
+
+`CAD_FUZZ_SEED=0x0ca449810f9ad01d CAD_FUZZ_EFFORT=1 CAD_TOLERANCE_EPS=1e-12`:
+`ε 1e-12, depth 1.0959665506195634e-5, g 2.1044984463162293, b
+1.5682690432295958: Miss on 2 true roots`. Replayed red on `origin/main`
+(`a597476cc7`'s base) and on the lane's branch alike, so the lane's limb-2
+changes do not reach it.
+
+Another seed red on clean `origin/main` (2026-11-30, TANG PR 7880's CI): `CAD_FUZZ_SEED=0x6038ba4ccdc8fbcd`, depth 9.226e-3, g 1.0055, b 1.5693, Miss on 2 true roots.
+
+Another seed (2026-12-01, GERM S3a's local run of `germ/sizes-s3a` at process ε 1e-6): `CAD_FUZZ_SEED=0x291ac36f7167dc59`, the row's ε 1e-12, depth 1.371e-7, g 3.7585, b 4.7127, Miss on 2 true roots. The lane's change to the row is its wall's radius fixture, which leaves the value as it was.

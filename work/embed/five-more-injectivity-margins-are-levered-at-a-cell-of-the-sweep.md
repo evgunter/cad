@@ -24,12 +24,19 @@ it, in two kinds (corrected after PR 7329's review, which read
 
 | site | function | what it decides | what it multiplies by | whose extent |
 |---|---|---|---|---|
-| `self_intersection_graph` | `graph_of` | the shared edge advances along the projection's first axis | the parameter span of the edge's piece in the cell pair | the cell's |
+| `self_intersection_graph` | `graph_of` | the shared edge advances along the projection's first axis | the parameter span of the edge's piece in the cell pair (until 2026-12-02; see the note below) | the cell's |
 | `self_intersection_corner_departs` | `leaves_graph` | a corner's other edge leaves the curve read through the vertex toward its face side | the parameter span of the curve over the cell's columns, and the rectangle's chart speed | the cell's |
 | `self_intersection_cusp` | `cusp` | the two faces' outward normals are opposed (wedge 0 or 2π), decided `Zero` | the cell ball's reach | the cell's |
 | `self_intersection_monotone` | `monotone` | the least eigenvalue of `sym(L·J)` is positive | the cell's spans, as `J`'s columns | the cell's |
 | `self_intersection_column` | `monotone_run` | a curved edge's chart curve advances one way along a chart axis over each piece | the parameter width of one of the 64 pieces the edge's span is cut into (`PIECES`, `pieces_of`), and the cell's chart speed | a 64th of the edge's span |
 | `self_intersection_corner_departs` | `leaves_line` | the other edge leaves the line it meets at the vertex | the width of the piece of that edge's span it is read over, halved by `leaves_line` itself up to 24 times (`LEAVES`), and the chart speed | a piece of the edge's span, under its own halving |
+
+**Note (EMBEDCORNER, `embedcorner/tangent-pair`, 2026-12-02).**
+`self_intersection_graph` is no longer a length levered at the piece's
+span: `graph_slope` reads the edge's advance along `t` (the own edge
+and a run's other edge) for its sign alone under `Band::enclosure_sign`,
+and the advance's magnitude is banded through each edge's slope, hulled
+into the separator's gradient. The row's other sites stand.
 
 **The four levered at a cell.** A cell thinner than the band cannot
 pass `_graph`, `leaves_graph` or `_monotone`, whatever the geometry
@@ -130,3 +137,22 @@ changes what a margin requires or at what scale:
 
 `embed/tangent-corner` met `_corner_departs` from the other side, a
 tangent joint's rate straddling zero.
+
+## 2026-11-23: the planar corner's ray is not one of these (embed/corner-pieces)
+
+`ray_inside` (`crates/topo/src/injective.rs`) decides the ray that cuts
+a two-line corner at `self_intersection_corner`: the sine of the angle
+from an edge to the ray, times that edge's whole length, the far end
+less the vertex. The lean it replaces was levered the same way. That
+lever is a face's own extent, not a cell's or a piece's of the sweep,
+so the decision does not move with the subdivision and is not among
+the sites listed here. Whether an edge's length is the lever the ruling
+on PR 7095 asks for (how far the narrower face runs from what the
+faces share) is not settled by this note.
+
+Ruled after review (2026-11-24): the ray guard is an existing decision
+at its site, levered at an edge's own length, and not one of this
+row's margins. `SELF_INTERSECTION_CORNER` now meters three quantities
+at three scales: the ray's stand-off over an edge's length (a two-line
+corner), a strip end's leans over a far end and over the cell's reach,
+and a line-and-curve corner's second axis.

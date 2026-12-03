@@ -21,6 +21,14 @@ Data built whole at `f64` is built at `T` (DL5.2's third row). `f64-built-data-i
 
 Cost: M. The demos are a consumer's spelling: build them at `T` through the public doors.
 
+**A third cell walk lifts a place** (2026-11-25, `inside/ray-spline-face-arm`'s
+fix pass): `geom-brep/src/curve_face/line_patch.rs`'s `Walk::gradient_boxes`
+scales each part's quotient-rule numerator boxes by `1/(u1 − u0)` and
+`1/(v1 − v0)`, its rectangle's widths, so the boxes of a region grown across
+knot lines are met at the chart's own parameters. The widths are places,
+lifted through `from_computed`; listed in `scripts/gates/from-computed-sites.tsv`
+under this row.
+
 ## Data lifted through `from_f64`, 2026-11-24
 
 Found by `from-f64-is-split-by-where-the-number-comes-from`, which read every `from_f64` site against DL5.2's four sources; each is listed `owed` to this row in `scripts/gates/from-f64-sites.tsv`, where the old list filed it as a constant.
@@ -30,3 +38,5 @@ Found by `from-f64-is-split-by-where-the-number-comes-from`, which read every `f
 - `geom_core::spline::basis` `Lifted::at` and `spline::knots::knot_difference`: a knot of a bare `KnotVector`, which holds no value in a scalar.
 - `geom_brep::pcurve_cache::own_interval` (`a`, `b`): a net's knot-domain ends read off its bare `KnotVector`.
 - `geom_brep::edge_nurbs::on_carrier_domain` (`*w`): the weights of an `f64` image lifted beside knots that enter through `from_computed`.
+
+**`geom_core::lift::Embed`** (2026-12-02, PR 7721's merge of main): the sealed lift `map_scalar` takes to carry an `f64` carrier or surface into a scalar is `U::from_f64` as a value, so every datum of the geometry enters as a constant. Listed `owed` to this row (`geom-core/src/lift.rs` `of`); its callers add no site of their own.

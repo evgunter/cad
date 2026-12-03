@@ -335,6 +335,7 @@ body has the reasons):
 - 2026-11-20 — (tracker sweep) **WIREREFUSE merged in.** It held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size). Its 7 live rows moved here by `git mv`, ids and bodies unchanged, each with a dated Moved note; its charter and plan are the `## From WIREREFUSE` sections of `program.md` and `plan.md` (`docs/doc-ledger/wirerefuse-wirecost-and-wirehold-merge-into-doctail.md`). (tracker sweep)
 - 2026-11-20 — (tracker sweep) **WIRECOST merged in.** It held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size). Its 4 live rows moved here by `git mv`, ids and bodies unchanged, each with a dated Moved note; its charter and plan are the `## From WIRECOST` sections of `program.md` and `plan.md` (`docs/doc-ledger/wirerefuse-wirecost-and-wirehold-merge-into-doctail.md`). (tracker sweep)
 - 2026-11-20 — (tracker sweep) **WIREHOLD merged in.** It held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size). Its 9 live rows moved here by `git mv`, ids and bodies unchanged, each with a dated Moved note; its charter and plan are the `## From WIREHOLD` sections of `program.md` and `plan.md` (`docs/doc-ledger/wirerefuse-wirecost-and-wirehold-merge-into-doctail.md`). (tracker sweep)
+- 2026-11-22 — **Seam (HELDRECORDS's first unit, PR 7124, `embed/records`):** the split's door now refuses a parted record at the kernel (`SplitFinishError::Carry { Parted }`); evidence is on `a-record-the-split-parts-has-no-consumption-rule`. (embed/records implementer)
 - 2026-11-22 03:05 — **Resumed after the weekly limit**, which stopped
   every lane on 2026-11-20 at about 04:00.
   - **Merged and landed while paused:** 7148 (the probe re-pin, merged
@@ -724,3 +725,4 @@ body has the reasons):
   - GERM's span-local pose and the 7411 revalue red;
   - the E12 "and for nothing else" wording, for when `aligned` asks
     BOXFINISH's EX1 question.
+- 2026-11-30 — (VGEOM orchestrator) Crossing announced: `vgeom/pick-band` changes `editor_core::resolve::pick` (`pick_face` takes each target with its drawn map; `TSpan` widths and the certificate helpers go; `PickHit`'s span fields likely go), per `[ev]` PR 7793. Coupled with anything on `resolve/pick.rs` or `PickHit` consumers; `pick-a-corner-graze-verdict-depends-on-the-corner-labelling` may close with it.

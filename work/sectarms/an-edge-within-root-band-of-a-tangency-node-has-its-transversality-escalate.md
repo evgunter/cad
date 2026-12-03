@@ -86,8 +86,44 @@ re-introduces an auxiliary surface of the kind the retired lane carried,
 and changes the closed-form arm's description for every planar conic
 (stage 3b-i's coaxial circles included).
 
+## The refusal is the join's own (TANG U2c, PR 7906, 2026-11-30)
+
+Until then these cells ended in the certification's refusal carried as
+an operator's (`Join(Euler(DescriptionUncertified))` at a chord's mint,
+`Euler(RebasedCarrier)` where the finish moves an end of such an arc),
+whose standing aborts: a fault to a caller, though this row's text
+called it typed. It is now
+`JoinError::SectionArcTangent` (`crates/topo/src/chord_join.rs`), a
+limit with a sentence and a move-or-turn recourse, raised where the
+certification refuses and naming the arc: the chord's face and two ends
+at a carried chord's mint (`SegmentCurve::refusal`), the edge where an
+operator moves an end (`rebased_arc_tangent`, read by the Boolean's
+two conversions of an operator's refusal). The split verb's chords keep
+the certification's own refusal, with its lever
+(`a_plane_near_a_needle_cones_apex`). It names no node and no rim:
+U2c's rims reach the same arcs (a capped rod's seam a little way round
+its rim from a node), and an arc beside one node refuses as itself
+whatever stands at another
+(`bisector_nodes::an_arc_beside_a_far_node_refuses_as_itself`). The
+seam rows of `bisector_nodes` are re-pinned to it.
+
+Not covered: a Boolean plane chord near a needle cone's apex (the
+`Split` and `BoolPlanar` lanes, not the carried one) still ends in
+`Join(Euler(DescriptionUncertified))`, a kernel fault, as on main (the
+delta check of PR 7906; not re-measured by the lane).
+
+Where the finish moves an end of the short arc, the refusal follows
+the operand order: the same pose builds in four cells and refuses in
+two (`work/tang/a-seam-near-a-node-on-a-rim-refuses-by-sweep-order.md`).
+
 ## Done when
 
 The question is decided, and either the description changes and these
 cells build again, or the refusals are accepted as the reach of the
-two-wall description and this row closes on that ruling.
+two-wall description and this row closes on that ruling. If they build
+again, `JoinError::SectionArcTangent` has no raiser left: its variant,
+`TangentArc`, `rebased_arc_tangent` and the mapping in
+`SegmentCurve::refusal` retire with this row, and the rows that pin it
+(`bisector_nodes`' `transversality_refused`, the two order rows,
+`an_arc_beside_a_far_node_refuses_as_itself`) are re-pinned to
+builds.

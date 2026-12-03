@@ -988,7 +988,7 @@ pub fn in_the_box(reach: f64, unit: f64) -> bool {
 }
 
 /// The pinned `1024·ε`, in [`box_unit`]s.
-pub fn unit_resolution<T: geom_core::Real>(unit: f64) -> topo::Settle<T> {
+pub fn unit_resolution<T: geom_core::Real>(unit: f64) -> topo::Question<T> {
     topo::test_support::resolution(1024.0 * unit)
 }
 
