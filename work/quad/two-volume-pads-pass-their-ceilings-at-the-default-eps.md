@@ -58,3 +58,14 @@ when the pads come back under their ceilings.
 The commit that widened the pads is found. Either the wider enclosure is
 the right reading, and the ceilings are re-measured with the reason, or
 the enclosure is fixed. Either way the three pins come out.
+
+## At 1e-12 (GREEN's probe run 47094980035)
+
+The grazing split passes its ceiling at 1e-12 as well, at a shallower pose:
+`φ 0.9 ψ atan 0.1 on the plane: the quadrature's pads 6.08871786322851e-10 +
+4.8795113135232295e-9 pass 4e-9`. The pin holds it at 1e-12 too. At 1e-6
+the same test is red on something else: `φ 0.9 ψ 3° δ +0.900ε: refused: 2
+section ends found no partner` (probe run 47089951975). That looks like
+GREEN's open
+`main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb` (item 1, the
+boolean's ψ 3° straddle), and it is not held here.

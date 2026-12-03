@@ -163,6 +163,10 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("STRETCH"),
     NameCarrier::Const("NARROW"),
     NameCarrier::Const("WINDING"),
+    // `props::curved`'s cone-apex lobe names.
+    NameCarrier::Const("LOBES"),
+    NameCarrier::Const("LOBE_VERTEX"),
+    NameCarrier::Const("SIDE"),
     NameCarrier::Const("AT_THE_END"),
     NameCarrier::Const("BASIN_HELD"),
     NameCarrier::Const("CENTRES"),

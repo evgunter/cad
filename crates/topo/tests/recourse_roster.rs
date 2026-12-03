@@ -350,6 +350,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("END_VERTEX"),
     NameCarrier::Const("FACTORED_PLANE_SIDE"),
     NameCarrier::Const("FACTORED_IN_BISECTOR"),
+    NameCarrier::Const("RUN_BOX_APART"),
+    NameCarrier::Const("GAP"),
     NameCarrier::Const("FRAME_ARM"),
     NameCarrier::Const("FRAME_AXIS"),
     NameCarrier::Const("GAP_WITHIN_EPS"),

@@ -32,8 +32,9 @@ main, and no merge is named for any of the moves.
 
 ## Held by
 
-`test_utils::pinned_red::row` at 1e-9 and at 1e-6, pinned to `Some(51)
-decisions, measured 50`. At 1e-12 the row runs as written.
+`test_utils::pinned_red::row` at every ε row (`EVERY_ROW`), pinned to
+`Some(51) decisions, measured 50`. 1e-12 reads the same 51 (probe run
+47094980035).
 
 ## Done when
 

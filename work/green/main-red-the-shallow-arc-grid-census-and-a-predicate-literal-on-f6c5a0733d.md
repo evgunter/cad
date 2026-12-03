@@ -50,7 +50,8 @@ it or the name is not a predicate literal.
 - **The shallow-arc grid census** is held. At the default ε it reads
   `(54, 6, 0, 0)` against `(51, 6, 3, 0)` (GREEN's probe run 47051226843):
   three extrudes it counted as refused now certify, and 1e-6 passes. The
-  row is `test_utils::pinned_red::row` at 1e-9 on that census. The re-pin
+  row is `test_utils::pinned_red::row` at 1e-9 on that census, and at 1e-12
+  on `(28, 21, 11, 0)` (probe run 47094980035). The re-pin
   with its cause is filed on STRUT, an owner of the extrude, P2 (the move
   is toward building more):
   `work/strut/the-shallow-arc-grid-certifies-three-extrudes-it-refused-at-the-default-eps`.

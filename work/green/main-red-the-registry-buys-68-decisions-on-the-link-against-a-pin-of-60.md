@@ -52,7 +52,7 @@ the default ε (GREEN's probe run 47051226843) and at 1e-6 (probe run
 47089951975). The nightly of 2026-12-02 read 49 at 1e-6. No merge is named for any of these moves, so
 nothing is re-pinned. `m10_9_what_the_registry_buys` runs its body
 (`what_the_registry_buys`) under `test_utils::pinned_red::row`, pinned at
-1e-9 and 1e-6 to that text. At 1e-12 it runs as written.
+every ε row to that text: 1e-12 reads the same 51 (probe run 47094980035).
 
 Filed on SYM, P1:
 `work/sym/the-filleted-brackets-registry-count-drifts-one-decision-either-side-of-its-pin`.

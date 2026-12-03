@@ -148,19 +148,35 @@ fn assert_reads(label: &str, got: f64, want: f64, sine: f64) {
 
 #[test]
 fn the_split_reads_a_grazing_vertex_against_its_section() {
-    // Pinned red at main's pad at the default ε while
+    // Pinned red at main's pad at the default ε and at 1e-12 while
     // `work/quad/two-volume-pads-pass-their-ceilings-at-the-default-eps`
-    // stays open: the split below at φ 0.9 ψ 30° reads a quadrature pad
-    // over its ceiling.
+    // stays open: the split below reads a quadrature pad over its ceiling
+    // (at φ 0.9 ψ 30° at the default ε, at φ 0.9 ψ atan 0.1 at 1e-12).
+    let eps = tol().eps();
+    let (stops_at, says): (&[f64], &[&str]) = match eps {
+        1e-9 => (
+            &[1e-9],
+            &[
+                "φ 0.9 ψ 30° on the plane: the quadrature's pads 6.2296817",
+                "+ 5.0149312",
+                "pass 4.000000000000001e-6",
+            ],
+        ),
+        1e-12 => (
+            &[1e-12],
+            &[
+                "φ 0.9 ψ atan 0.1 on the plane: the quadrature's pads 6.0887178",
+                "+ 4.8795113",
+                "pass 4e-9",
+            ],
+        ),
+        _ => (&[], &[]),
+    };
     test_utils::pinned_red::row(
-        tol().eps(),
-        &[1e-9],
-        "the ψ 30° split's quadrature pad",
-        &[
-            "φ 0.9 ψ 30° on the plane: the quadrature's pads 6.2296817",
-            "+ 5.0149312",
-            "pass 4.000000000000001e-6",
-        ],
+        eps,
+        stops_at,
+        "the split's quadrature pad",
+        says,
         the_split_reads_a_grazing_vertex,
     );
 }

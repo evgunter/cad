@@ -457,13 +457,12 @@ fn m10_9_no_registrant_lies_on_any_measured_document() {
 /// whole-box replays of each of the five.
 #[test]
 fn m10_9_what_the_registry_buys() {
-    // Pinned red at main's count at the two ε rows it was measured red
-    // at, while `work/sym/the-filleted-brackets-registry-count-drifts-one-decision-either-side-of-its-pin`
+    // Pinned red at main's count at every ε row, while `work/sym/the-filleted-brackets-registry-count-drifts-one-decision-either-side-of-its-pin`
     // stays open: the filleted bracket's door discharges one decision more
-    // than its pin, 51 against 50, at the default ε and at 1e-6.
+    // than its pin, 51 against 50, at every row.
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-9, 1e-6],
+        &test_utils::pinned_red::EVERY_ROW,
         "what the registry buys",
         &["r2_filleted_bracket: the door discharges Some(51) decisions, measured 50"],
         what_the_registry_buys,

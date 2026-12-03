@@ -53,3 +53,10 @@ fn `the_split_reads_a_grazing_vertex`). The pin is main's text,
 
 The cause is not bisected. Filed on QUAD with cert5's two pads, as
 `work/quad/two-volume-pads-pass-their-ceilings-at-the-default-eps` (P1).
+
+At 1e-12 the split passes its ceiling at `ψ atan 0.1` (`6.0887e-10 +
+4.8795e-9 pass 4e-9`, probe run 47094980035), and the pin holds that too.
+At 1e-6 the test is red on another stop: the ψ 3° split refuses, `2 section
+ends found no partner`. That is the straddle GREEN's
+`main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb` names for
+the boolean, and it is not held here.

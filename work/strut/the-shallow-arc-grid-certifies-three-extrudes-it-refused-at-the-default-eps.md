@@ -50,3 +50,18 @@ wrong, the extrude is fixed.
 
 P2: the census moved toward building more, and each new build passes
 geometric validation.
+
+## At 1e-12 (GREEN's probe run 47094980035)
+
+`(28, 21, 11, 0)` against `(24, 21, 15, 0)`: four more extrudes certify. It
+is pinned there too. 1e-6 passes (probe run 47089951975).
+
+## A suspect
+
+GREEN's duplicate row
+(`main-red-the-shallow-arc-grid-census-certifies-three-more-cells-at-eps-1e-9`,
+from GERM U4c) names a candidate: ONEHOME's `56efb8234e`, "corner charts
+lever their pole at the ball's radius", in PR 7625. The test file's header
+puts the three default-ε extrude refusals at the `l = 50, b = 1e-4` cells,
+on the pcurve envelope's chart-frame term. If that is the cause, the row is
+ONEHOME's.
