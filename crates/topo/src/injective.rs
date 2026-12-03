@@ -9008,11 +9008,28 @@ fn graph_read(
         };
         (place(column), place(other))
     });
-    let cell = match vertex {
-        Some((vc, vo)) => match column {
-            Axis::U => (widened(own.0, vc), widened(own.1, vo)),
-            Axis::V => (widened(own.0, vo), widened(own.1, vc)),
-        },
+    let at_v = |(vc, vo): (Interval, Interval)| match column {
+        Axis::U => [vc, vo],
+        Axis::V => [vo, vc],
+    };
+    // A curve that stops at the vertex folds back at the other edge's own
+    // column there, which [`on_vertex`] holds only within the band of the
+    // vertex's: the cell is widened to that edge's end too, so the
+    // fold-back's `R` lies in the columns step 2 clears.
+    let near = through
+        .filter(|th| th.stops)
+        .zip(vertex)
+        .and_then(|(th, v)| {
+            let o = piece.boundary.edges.get(th.corner.other)?;
+            let (_, [n, _]) = straight(surface, o, th.corner.vertex)?;
+            let k = turns_to(periodic_axes(surface), [n.x, n.y], at_v(v));
+            Some(shifted([n.x, n.y], k))
+        });
+    let cell = match vertex.map(at_v) {
+        Some([vu, vv]) => {
+            let [vu, vv] = near.map_or([vu, vv], |[nu, nv]| [hull(vu, nu), hull(vv, nv)]);
+            (widened(own.0, vu), widened(own.1, vv))
+        }
         None => own,
     };
     let (a0, a1) = column.of(cell);
@@ -9186,18 +9203,14 @@ fn graph_read(
                 {
                     // `R` stops at the vertex's column, or the other
                     // edge's there, which [`on_vertex`] holds only to
-                    // within the band of it: the hull of the two, inside
-                    // the columns step 2 cleared.
-                    let before = std::env::var_os("TMP_BEFORE").is_some();
-                    let vc = if before {
-                        column.of((vertex[0], vertex[1]))
-                    } else {
-                        hull(
-                            column.of((vertex[0], vertex[1])),
-                            column.of((l.near[0], l.near[1])),
-                        )
-                    };
-                    if !before && !within(vc, (a0, a1)) {
+                    // within the band of it: the hull of the two, which
+                    // the cell was widened to (a defence: refused where
+                    // it is not in the columns step 2 cleared).
+                    let vc = hull(
+                        column.of((vertex[0], vertex[1])),
+                        column.of((l.near[0], l.near[1])),
+                    );
+                    if !within(vc, (a0, a1)) {
                         eprintln!("TMPHULL outside the columns");
                         return None;
                     }
@@ -9262,7 +9275,7 @@ fn graph_read(
     // A curve with no form past the vertex is read up to it, by an arm
     // above or not at all: the unclipped `R` holds the columns past the
     // vertex, which the curve read does not cross.
-    if through.is_some_and(|th| th.stops) && std::env::var_os("TMP_BEFORE").is_none() {
+    if through.is_some_and(|th| th.stops) {
         eprintln!("TMPGUARD the stops guard refused");
         return None;
     }
@@ -19189,6 +19202,35 @@ mod presentation_rows {
                 "R holds the face's {point:?}: {:?} × {:?}",
                 q.x,
                 q.y
+            );
+        });
+    }
+
+    /// **A cell that ends at the vertex's column is read to the other
+    /// edge's.** [`SPLINE`]'s corner with the other edge running down
+    /// `u = 1 + d`, `d` a tenth of the band, and the cell `u ≤ 1`, which
+    /// ends at the vertex's column: the cell is widened to the other
+    /// edge's end as to the vertex, and `R` reaches that column. A
+    /// sphere's stored chart reaches this shape at every cell split at a
+    /// vertex's column.
+    ///
+    /// Red if the cell is widened to the vertex alone: the fold-back's
+    /// `R` then leaves the columns step 2 cleared, and is refused.
+    #[test]
+    fn a_fold_back_reads_a_cell_that_ends_at_the_vertexs_column() {
+        let d = band().zero() / 10.0;
+        let b = spline_corner(
+            &SPLINE,
+            segment(20, [3, 1], (1.0 + d, -1.0), (1.0 + d, 0.0)),
+            Vec::new(),
+        );
+        at_spline_corner(&b, (0.98, 1.0), (-0.02, 0.02), |p| {
+            let (q, c) = folded(&p);
+            assert_eq!((c.past, c.run), (None, None), "the fold-back");
+            assert!(
+                q.x.1 >= 1.0 + d,
+                "R reaches the other edge's column: {:?}",
+                q.x
             );
         });
     }
