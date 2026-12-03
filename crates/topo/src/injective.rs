@@ -367,6 +367,45 @@ pub(crate) struct Rim {
     pub(crate) uses: Vec<Use>,
 }
 
+/// **The end of an edge at a vertex** ([`End::of`]): which of its two
+/// ends the vertex is, so its parameter there ([`End::pick`]) and the
+/// way its parameter runs away from it ([`End::away`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum End {
+    /// The curve's start: its parameter rises away from the vertex.
+    Start,
+    /// The curve's end: its parameter falls away from the vertex.
+    Finish,
+}
+
+impl End {
+    /// The end of `r` at `v`: its start where `v` is both, a closed
+    /// edge; `None` where `v` is neither.
+    fn of(r: &Rim, v: VertexKey) -> Option<Self> {
+        if r.ends[0] == v {
+            Some(Self::Start)
+        } else if r.ends[1] == v {
+            Some(Self::Finish)
+        } else {
+            None
+        }
+    }
+
+    /// Of a pair in the edge's own order, start then end, the one at
+    /// this end.
+    fn pick<T>(self, (start, finish): (T, T)) -> T {
+        match self {
+            Self::Start => start,
+            Self::Finish => finish,
+        }
+    }
+
+    /// The sign of the edge's parameter away from this end.
+    fn away(self) -> f64 {
+        self.pick((1.0, -1.0))
+    }
+}
+
 /// **A face's boundary, lifted**: its sense, its edges with their chart
 /// images, its vertices, and its own extent in its chart.
 #[derive(Clone, Debug, Default)]
@@ -4295,14 +4334,7 @@ fn convex(b: &Boundary, c: &Clip, d: &Clip) -> bool {
         let e = b.edges.get(ei)?;
         let u = e.uses.first()?;
         let forward = forward(u, u.iso?)?;
-        // Away from `v` along the curve: forward from its start.
-        if e.ends[0] == v {
-            Some(forward)
-        } else if e.ends[1] == v {
-            Some(-forward)
-        } else {
-            None
-        }
+        Some(forward * End::of(e, v)?.away())
     };
     // EVERY corner the two clips make must be convex. No corner: the two
     // lines cross where neither edge reaches, which the cover has already
@@ -5653,8 +5685,8 @@ fn through_of(
     if e.ends[0] == e.ends[1] {
         return Err(Unpresented::Local);
     }
-    let start = e.ends[0] == c.vertex;
-    let t = if start { t0 } else { t1 };
+    let end = End::of(e, c.vertex).ok_or(Unpresented::Local)?;
+    let t = end.pick((t0, t1));
     let conic = b
         .edges
         .get(c.other)
@@ -5667,15 +5699,11 @@ fn through_of(
         if ext.is_nan() || ext <= 0.0 {
             return Err(Unpresented::Local);
         }
-        if start {
-            (t0 - ext, t1)
-        } else {
-            (t0, t1 + ext)
-        }
+        end.pick(((t0 - ext, t1), (t0, t1 + ext)))
     };
     Ok(Some(Through {
         corner: c,
-        start,
+        start: end == End::Start,
         t,
         span,
         conic,
@@ -5849,8 +5877,8 @@ fn present_curved<'a>(
             let o = piece.boundary.edges.get(th.corner.other)?;
             Some(if th.corner.run {
                 let (line, (t0, t1)) = o.arc.as_ref()?;
-                let start = o.ends[0] == th.corner.vertex;
-                let (tv, tf) = if start { (*t0, *t1) } else { (*t1, *t0) };
+                let end = End::of(o, th.corner.vertex)?;
+                let (tv, tf) = end.pick(((*t0, *t1), (*t1, *t0)));
                 let along = Along::over(
                     piece.surface,
                     piece.boundary,
@@ -5863,7 +5891,13 @@ fn present_curved<'a>(
                         GraphRun::Alone | GraphRun::Curve => None,
                     },
                 );
-                (Some(along), RunOn { edge: e.key, start })
+                (
+                    Some(along),
+                    RunOn {
+                        edge: e.key,
+                        start: end == End::Start,
+                    },
+                )
             } else {
                 (
                     None,
@@ -6901,14 +6935,15 @@ fn lies_back(e: &Rim, o: &Rim, v: VertexKey) -> bool {
 /// parameter from the end it has there.
 fn away_product(e: &Rim, o: &Rim, v: VertexKey) -> Option<Interval> {
     let away = |r: &Rim| {
-        let (c, (t0, t1)) = r.arc.as_ref()?;
-        if r.ends[0] == v {
-            Some(c.deriv(*t0))
-        } else if r.ends[1] == v {
-            Some(c.deriv(*t1) * at(-1.0))
-        } else {
-            None
-        }
+        let (c, span) = r.arc.as_ref()?;
+        let end = End::of(r, v)?;
+        let d = c.deriv(end.pick(*span));
+        // Turned only at the end: a product by one is no exact identity
+        // on an enclosure.
+        Some(match end {
+            End::Start => d,
+            End::Finish => d * at(-1.0),
+        })
     };
     Some(away(e)?.dot(away(o)?))
 }
@@ -6921,10 +6956,7 @@ fn straight(
     rim: &Rim,
     v: VertexKey,
 ) -> Option<([Interval; 2], [Point2<Interval>; 2])> {
-    let from_start = rim.ends[0] == v;
-    if !from_start && rim.ends[1] != v {
-        return None;
-    }
+    let end = End::of(rim, v)?;
     let (p, q, d) = if let Surface::Plane { frame } = *surface {
         let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
         let (carrier, (t0, t1)) = rim.arc.as_ref().filter(|(c, _)| !c.is_curved())?;
@@ -6954,10 +6986,9 @@ fn straight(
             },
         )
     };
-    Some(if from_start {
-        (d, [p, q])
-    } else {
-        (d.map(|x| -x), [q, p])
+    Some(match end {
+        End::Start => (d, [p, q]),
+        End::Finish => (d.map(|x| -x), [q, p]),
     })
 }
 
@@ -7297,14 +7328,8 @@ fn curve_onward(
     if !((t1 - t0).is_finite() && t0 < t1) {
         return Err(Unpresented::Local);
     }
-    let from_start = if o.ends[0] == th.corner.vertex {
-        true
-    } else if o.ends[1] == th.corner.vertex {
-        false
-    } else {
-        return Err(Unpresented::Local);
-    };
-    let tv = if from_start { t0 } else { t1 };
+    let end = End::of(o, th.corner.vertex).ok_or(Unpresented::Local)?;
+    let tv = end.pick((t0, t1));
     if !on_vertex(chart.at(at(tv)), vertex, speed, band) {
         return Err(Unpresented::Local);
     }
@@ -7313,18 +7338,18 @@ fn curve_onward(
     // The run from the vertex: its first piece the edge's first, or its
     // last the edge's last.
     let at_vertex = |run: &Run| {
-        let end = if from_start { run.first() } else { run.last() };
-        end.is_some_and(|&((_, i), _)| i == if from_start { 0 } else { PIECES - 1 })
+        end.pick((run.first(), run.last()))
+            .is_some_and(|&((_, i), _)| i == end.pick((0, PIECES - 1)))
     };
     let chosen = all.iter().position(at_vertex).ok_or(Unpresented::Local)?;
     let mut run = all.swap_remove(chosen);
-    if !from_start {
+    if end == End::Finish {
         run.reverse();
     }
     // Away from the vertex the parameter rises from the edge's start and
     // falls from its end, so the advance wanted along it is `onward`'s
     // there and its opposite here.
-    let wanted = if onward == from_start {
+    let wanted = if onward == (end == End::Start) {
         Sign::Positive
     } else {
         Sign::Negative
@@ -7343,16 +7368,19 @@ fn curve_onward(
     // The run stops where the next piece misses the columns, past their
     // far end, or at the edge's far end.
     let t = p.params(run.last().ok_or(Unpresented::Local)?);
-    let out = if from_start {
-        if !past(t.hi()) {
-            return Err(Unpresented::Local);
+    let out = match end {
+        End::Start => {
+            if !past(t.hi()) {
+                return Err(Unpresented::Local);
+            }
+            halved((t.lo(), t.hi()), |m| !past(m)).1
         }
-        halved((t.lo(), t.hi()), |m| !past(m)).1
-    } else {
-        if !past(t.lo()) {
-            return Err(Unpresented::Local);
+        End::Finish => {
+            if !past(t.lo()) {
+                return Err(Unpresented::Local);
+            }
+            halved((t.lo(), t.hi()), past).0
         }
-        halved((t.lo(), t.hi()), past).0
     };
     let other = column.other();
     let reach = sliced(p.chart, other, (tv, out))
@@ -7404,7 +7432,8 @@ fn present_line_corner<'a>(
     let sigma = face_side(ue, iso, b.orientation()).ok_or(Unpresented::Local)?;
     let [i0, i1] = ue.image.ok_or(Unpresented::Local)?;
     let (mlo, mhi) = moving.of(cell);
-    let vm = iso.moving(if e.ends[0] == c.vertex { i0 } else { i1 });
+    let at_vertex = End::of(e, c.vertex).ok_or(Unpresented::Local)?;
+    let vm = iso.moving(at_vertex.pick((i0, i1)));
     let vm = if periodic(surface, moving) {
         wrap(vm, geom::mid_param(mlo, mhi))
     } else {
@@ -7451,7 +7480,7 @@ fn present_line_corner<'a>(
         false,
         &h,
         (span.0.lo(), span.1.hi()),
-        o.ends[0] == c.vertex,
+        End::of(o, c.vertex).ok_or(Unpresented::Local)?,
         (held, sigma),
         vertex,
         band,
@@ -7578,7 +7607,7 @@ fn present_plane_corner<'a>(
         false,
         &ChartCurve::Harmonic(in_frame(&h, p, lin)),
         (span.0.lo(), span.1.hi()),
-        o.ends[0] == c.vertex,
+        End::of(o, c.vertex).ok_or(Unpresented::Local)?,
         (Axis::V, 1.0),
         [at(vx), at(0.0)],
         band,
@@ -7720,14 +7749,15 @@ fn present_vertex_corner<'a>(
     let vc = shifted(raw, k);
     // The face's side of the straight edge, as a chart direction: its
     // traversal turned a quarter toward the interior, on a plane's chart
-    // as on a cylinder's.
-    let start = if ue.plus { e.ends[0] } else { e.ends[1] };
-    let tau = if start == v { a } else { a.map(|x| -x) };
+    // as on a cylinder's. Which end the use leaves first is its own
+    // direction's question, not the edge's parameter's.
+    let first = if ue.plus { e.ends[0] } else { e.ends[1] };
+    let tau = if first == v { a } else { a.map(|x| -x) };
     let n = toward_face(tau, b.orientation());
     let (t0, t1) = (span.0.lo(), span.1.hi());
-    let from_start = o.ends[0] == v;
-    let t_v = if from_start { t0 } else { t1 };
-    let away = if from_start { 1.0 } else { -1.0 };
+    let end = End::of(o, v).ok_or(Unpresented::Local)?;
+    let t_v = end.pick((t0, t1));
+    let away = end.away();
     // Lengths in the chart's metric at `V`, so the lean below is an
     // angle on the surface, not in the chart's units.
     let jet = surface.jet(vc[0], vc[1]);
@@ -7817,7 +7847,7 @@ fn present_vertex_corner<'a>(
             true,
             &curve,
             (t0, t1),
-            from_start,
+            end,
             (held, 1.0),
             [zero, zero],
             band,
@@ -7944,7 +7974,7 @@ fn leaves_line(
     copies_read: bool,
     h: &ChartCurve,
     (t0, t1): (f64, f64),
-    from_start: bool,
+    end: End,
     (held, sigma): (Axis, f64),
     vertex: [Interval; 2],
     band: Band,
@@ -7956,14 +7986,14 @@ fn leaves_line(
         Map::Affine { .. } => return Err(Unpresented::Local),
     };
     let (r, speed) = ((reach.x, reach.y), reach.speeds());
-    let t_v = if from_start { t0 } else { t1 };
+    let t_v = end.pick((t0, t1));
     let start = h.at(at(t_v));
     let k = turns_to(periodic, start, vertex);
     if !on_vertex(shifted(start, k), vertex, speed, band) {
         return Err(Unpresented::Local);
     }
     let lever = speed[held.index()];
-    let away = if from_start { 1.0 } else { -1.0 };
+    let away = end.away();
     let width = t1 - t0;
     if !(width.is_finite() && width > 0.0) {
         return Err(Unpresented::Local);
@@ -7991,7 +8021,7 @@ fn leaves_line(
         // The pieces in order from the vertex, each with its depth.
         let mut todo: Vec<((f64, f64), u32)> =
             pieces.iter().map(|t| ((t.lo(), t.hi()), 0)).collect();
-        if from_start {
+        if end == End::Start {
             todo.reverse();
         }
         let mut gone = false;
@@ -8007,11 +8037,7 @@ fn leaves_line(
                     return false;
                 }
                 // The half nearer the vertex is read first.
-                let (near, far) = if from_start {
-                    ((a, m), (m, z))
-                } else {
-                    ((m, z), (a, m))
-                };
+                let (near, far) = end.pick((((a, m), (m, z)), ((m, z), (a, m))));
                 todo.push((far, depth + 1));
                 todo.push((near, depth + 1));
                 true
@@ -8025,7 +8051,7 @@ fn leaves_line(
             let rise = h.rate(held, t) * at(sigma * away * (z - a) * lever);
             match decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), band) {
                 Ok(Sign::Positive) => {}
-                Ok(Sign::Negative) if (if from_start { a } else { z }) == t_v => {
+                Ok(Sign::Negative) if end.pick((a, z)) == t_v => {
                     return Err(Unpresented::Structural(Stuck::at(corner)));
                 }
                 // Off the vertex a decided `Negative` is refused outright.
@@ -10671,13 +10697,7 @@ fn graph_run(
     }
     let reached = edge_piece(other, *other_span, false, &[image])?;
     let d = arc_deriv(other, reached);
-    let away = if o.ends[0] == end.vertex {
-        1.0
-    } else if o.ends[1] == end.vertex {
-        -1.0
-    } else {
-        return None;
-    };
+    let away = End::of(o, end.vertex)?.away();
     // `s` grows toward the vertex where it is the graph's edge's end, and
     // the other edge must carry it on: `γ` is one function of `s`. The
     // chart reading has the run a graph over a chart axis, not over `t`,
