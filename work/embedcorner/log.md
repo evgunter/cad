@@ -493,3 +493,27 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - **CI:** red only on the cone-legs row.
 - **Single FULL review:** `session_013QoYWVXrRsqg8v3NfX3E9n`, brief `briefs/review-wall-strict.md` (`9fb7b17aa9`).
 - **Coupling:** short-shared-edge (PR 8126) is to read walls through `wall_past` once this lands.
+
+## 2026-12-03 17:02Z: tied-vertex's fix pass in; delta review out (EMBEDCORNER orchestrator)
+
+- **PR 8097 at `8b3d551c95`.**
+  - **The reading:** the parting is read at both bounds of the shorter side.
+    - zero at both → `HigherOrder`;
+    - in band, or the bounds disagree → `InBand`;
+    - inf or NaN → `Unread` on both paths.
+    - An escalated corner normal refuses.
+  - **Detection is fail-closed:** an undecided sense counts as tied.
+  - **Coincident lines:** `settle` is the one home of the exception and names the census row.
+  - **Check 9** reads the kept tie from `Tier3Facts`, so it refuses once.
+  - **Roster:** decision names are now literals. The helpers are renamed, so the roster does not count them as decision sites; the delta review checks whether that is honest.
+  - **Mutants:** M1–M13 and the one-ulp mutants each red a row. Dropping the line exception reds 27 slit and keel rows.
+  - **Sweep:** 1002 ties = 890 decided + 106 coincident lines + 6 `HigherOrder` at the bool5r1/bool5r2 hairline poles. The tour is byte-identical.
+  - **Moved rows:** `bool5r1_probes` (per the ruling), `bool5r2_wedge_reach`, and `neighbours_across_a_closed_edge` (c), whose body was already refused on main.
+  - **Filed:**
+    - the higher-order row → P2;
+    - new `a-sides-departure-is-read-twice-levered-two-ways`;
+    - the sign row extended;
+    - CENSUSREAD's row consolidated, with SPLITDOOR's duplicate closed into it;
+    - BIND's `TieRefused` row.
+  - **CI:** kernel red only on main's rows (cone-legs, `offer_rows`, `square_search`, and the roster stopping first on main's `containment_test_gap`).
+- **Delta review:** reviewer B (`session_013QoYWVcdBEpsCVjwH3kFA3`), brief `briefs/review-tied-vertex-delta.md` (`41e50cbe83`).
