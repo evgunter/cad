@@ -4857,8 +4857,11 @@ fn the_collinear_cap_drum_itself_runs_out_of_depth_off_its_half_circle() {
 
 /// The drum of radius `r` and height `h` whose top cap carries a ring at
 /// `r/2` drawn by hand (`common::latitude_seam::ring_on_cap_at`): a disc
-/// and an annulus on one plane, across one closed circle, finished.
-fn ring_drum<T: Scalar>(r: f64, h: f64) -> topo::AtRestBody<T> {
+/// and an annulus on one plane, across one closed circle. Construction
+/// state: the merge glues the two, so tier 3 refuses it at rest (check
+/// 12), and its rows ask it on tier 3's facts less check 12's
+/// ([`geometric`]), posed as a body ([`in_named_pose_split`]).
+fn ring_drum<T: Scalar>(r: f64, h: f64) -> Body<T> {
     use crate::common::latitude_seam::ring_on_cap_at;
     use sweep::test_support::corners;
     let mut drum = revolved_about_y_at(
@@ -4867,7 +4870,45 @@ fn ring_drum<T: Scalar>(r: f64, h: f64) -> topo::AtRestBody<T> {
         Tol::witness(),
     );
     ring_on_cap_at(&mut drum, h, r, r / 2.0);
-    sweep::test_support::finished("the ring drum", drum, tol())
+    drum
+}
+
+/// [`in_named_pose`] of a body at construction state: the same motions,
+/// by the body's move doors (`topo::transform_rigid`, and the mirror
+/// door with the image's rows completed, [`mirrored_across`]).
+fn in_named_pose_split<T: Scalar>(body: Body<T>, pose: &str) -> Body<T> {
+    use geom_core::{Affine3, Vec3};
+    let axis = Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt());
+    let moved = |m: Affine3<f64>| {
+        let rigid = geom_core::test_support::rigid(&m.map(T::from_f64), tol());
+        topo::transform_rigid(&body, &rigid).expect("the body moves")
+    };
+    match pose {
+        "as built" => body,
+        "turned about a generic axis" => {
+            moved(Affine3::rotation_about_axis(Point3::origin(), axis, 0.7))
+        }
+        "a hundred units off" => moved(Affine3::translation(Vec3::new(60.0, -80.0, 0.0))),
+        "mirrored" => mirrored_across(&body, [0.1, -0.2, 0.3], [axis.x, axis.y, axis.z]),
+        _ => unreachable!("{pose}"),
+    }
+}
+
+/// The verdict door over every face of `body`, at the default budgets,
+/// on tier 3's facts less check 12's where the body is split by hand
+/// ([`geometric`]).
+fn embedding_of_split<T: Scalar + geom_core::Certifies>(
+    body: &Body<T>,
+) -> topo::clearance::EmbeddingReport {
+    topo::clearance::embedded(
+        &geometric(body),
+        body.faces().map(|(k, _)| k).collect(),
+        band(),
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: BUDGET,
+        },
+    )
 }
 
 /// **A drum whose cap's ring is tangent to its disc's window holds in
@@ -4888,11 +4929,11 @@ fn a_drum_whose_ring_is_tangent_to_its_discs_window_holds_in_every_pose() {
         for (scalar, report) in [
             (
                 "f64",
-                embedding_of_finished(&in_named_pose(ring_drum::<f64>(0.7, 2.0), pose)),
+                embedding_of_split(&in_named_pose_split(ring_drum::<f64>(0.7, 2.0), pose)),
             ),
             (
                 "Interval",
-                embedding_of_finished(&in_named_pose(ring_drum::<Interval>(0.7, 2.0), pose)),
+                embedding_of_split(&in_named_pose_split(ring_drum::<Interval>(0.7, 2.0), pose)),
             ),
         ] {
             assert!(
@@ -4927,14 +4968,14 @@ fn every_drum_of_the_ring_family_holds_in_every_pose() {
             h,
             "as built",
             "f64",
-            embedding_of_finished(&ring_drum::<f64>(r, h)),
+            embedding_of_split(&ring_drum::<f64>(r, h)),
         );
     }
     for (r, h) in [(0.3, 0.9), (1.1, 2.3), (0.9, 1.7), (1.3, 2.0)] {
         for pose in FOUR_POSES {
-            let f = embedding_of_finished(&in_named_pose(ring_drum::<f64>(r, h), pose));
+            let f = embedding_of_split(&in_named_pose_split(ring_drum::<f64>(r, h), pose));
             held(r, h, pose, "f64", f);
-            let i = embedding_of_finished(&in_named_pose(ring_drum::<Interval>(r, h), pose));
+            let i = embedding_of_split(&in_named_pose_split(ring_drum::<Interval>(r, h), pose));
             held(r, h, pose, "Interval", i);
         }
     }
