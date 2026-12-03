@@ -4384,7 +4384,9 @@ fn wall_within(
     r: ((f64, f64), (f64, f64)),
 ) -> bool {
     // Where the part of a range within `c` lies within `r`: strictly where
-    // `r`'s end lies inside `c`.
+    // `r`'s end lies inside `c`. Where it is `c`'s own side, a wall on it
+    // is read, which may be unsound
+    // (`work/embedcorner/a-wall-crossing-a-line-at-a-cell-side-the-line-bounds-is-read-by-wall-within.md`).
     let inside = |(lo, hi): (f64, f64), (c0, c1): (f64, f64), (r0, r1): (f64, f64)| {
         let (lo, hi) = (lo.max(c0), hi.min(c1));
         (r0 <= c0 || lo > r0) && (r1 >= c1 || hi < r1)
@@ -5543,7 +5545,7 @@ fn curved_walls<'a>(
 /// the face's side of the curve in every column ([`graph_beside`]); or
 /// a cell holding three, read at a corner of two of them
 /// ([`present_corner`]), whose readings admit the third the same way
-/// ([`graph_beside`], [`walls_within`]) where no end of it in reach is a
+/// ([`graph_beside`], [`walls_read`]) where no end of it in reach is a
 /// vertex the reading refuses ([`present_corner`], step 1). `Local` where
 /// none reads it.
 fn beside_wall<'a>(
@@ -6413,12 +6415,16 @@ impl ChartCurve {
 /// image — a coordinate line's, or a plane's line edge's in the plane's
 /// chart — as the segment between its ends' chart points, over `[0, 1]`.
 /// Only the set of points is read, never the parameter. `None` where a
-/// use has none of these.
+/// use has none of these, or the rim has no use, whose empty list of
+/// paths every check over it would hold of vacuously.
 fn wall_paths(
     surface: &Surface<Interval>,
     rim: &Rim,
     band: Band,
 ) -> Option<Vec<(ChartCurve, (f64, f64))>> {
+    if rim.uses.is_empty() {
+        return None;
+    }
     let (carrier, span) = rim.arc.as_ref()?;
     let segment = |p: [Interval; 2], q: [Interval; 2]| (ChartCurve::segment(p, q), (0.0, 1.0));
     rim.uses
@@ -7145,7 +7151,7 @@ fn corner_of(
 ///    `O` and walls beside, decided strictly on `E`'s face side of its
 ///    line or graph wherever they are in `R` or the cell ([`beside_of`]
 ///    and [`graph_beside`] for a curve; [`corner_beside`] and
-///    [`walls_within`] for a line, in a plane's affine frame), and `O`
+///    [`walls_read`] for a line, in a plane's affine frame), and `O`
 ///    leaves `V` strictly into `E`'s face side and stays there within
 ///    `R` ([`leaving`], [`leaves_line`]): over its whole length in `R`,
 ///    so its far end `F`, where it is in `R`, is strictly there too
@@ -8038,7 +8044,8 @@ fn curve_onward(
 /// side, its side on the line the zero. Nothing in reach of `R` may bound
 /// the face but the line's edge, the other one, whose chart curve
 /// leaves the vertex into the face's side ([`leaves_line`]), and walls
-/// beside decided on that side ([`corner_beside`], [`wall_within`]);
+/// beside decided on that side ([`corner_beside`], [`walls_read`] through
+/// [`wall_within`]);
 /// every vertex in reach is the corner's or the other edge's far end
 /// ([`far_end`]).
 fn present_line_corner<'a>(
@@ -8114,7 +8121,7 @@ fn present_line_corner<'a>(
         piece,
         &reach,
         &[c.read, c.other],
-        &[c.vertex, far_end(o, c.vertex)],
+        &[c.vertex, far_end(o, c.vertex).ok_or(Unpresented::Local)?],
         band,
     )
     .ok_or(Unpresented::Local)?;
@@ -8142,7 +8149,9 @@ fn present_line_corner<'a>(
             Axis::U => (face, whole.1),
             Axis::V => (whole.0, face),
         };
-        if !walls_within(piece, &beside, ChartCurve::clone, whole, r, band) {
+        let periodic = periodic_axes(surface);
+        let within = |h: &ChartCurve, span| wall_within(h, span, periodic, whole, r);
+        if !walls_read(piece, &beside, band, within) {
             return Err(Unpresented::Local);
         }
     }
@@ -8167,7 +8176,7 @@ fn present_line_corner<'a>(
 /// `h` leaves the vertex into `y > 0` and stays there within `R`
 /// ([`leaves_line`]), its far end with it if that is in `R`; every other
 /// edge in reach is a wall decided at `y > 0` wherever it is in `R`
-/// ([`walls_within`]); and every vertex in reach is the corner's or that
+/// ([`walls_read`]); and every vertex in reach is the corner's or that
 /// far end ([`far_end`]). So `R`'s part below the line and the line's
 /// continuation past the vertex hold no boundary, and, meeting the
 /// vertex's outside, lie outside the face: the face's part of the cell
@@ -8241,7 +8250,7 @@ fn present_plane_corner<'a>(
         piece,
         &reach,
         &[c.read, c.other],
-        &[c.vertex, far_end(o, c.vertex)],
+        &[c.vertex, far_end(o, c.vertex).ok_or(Unpresented::Local)?],
         band,
     )
     .ok_or(Unpresented::Local)?;
@@ -8257,8 +8266,19 @@ fn present_plane_corner<'a>(
         [at(vx), at(0.0)],
         band,
     )?;
-    let face = (x, (0.0, y.1));
-    if !walls_within(piece, &beside, |h| h.in_frame(p, lin), (x, y), face, band) {
+    // Strictly `y > 0` wherever the cell lies: not [`wall_within`]'s side
+    // rule, which reads a wall on `y = 0` where the cell's hull stops there.
+    // Any path is read in the affine frame ([`ChartCurve::in_frame`]).
+    let above = |h: &ChartCurve, span| {
+        wall_told(
+            &h.in_frame(p, lin),
+            span,
+            [false; 2],
+            (x, y),
+            |_, _, [_, v]| v.0 > 0.0,
+        )
+    };
+    if !walls_read(piece, &beside, band, above) {
         return Err(Unpresented::Local);
     }
     Ok(Presentation::Of(Box::new(Presented {
@@ -8543,11 +8563,12 @@ fn copy_misses(
 }
 
 /// **The end of a corner's other edge `o` that is not its vertex `v`**
-/// (`v` itself for a closed edge): admitted in reach by each corner
-/// reading that decides `o` strictly on the read edge's face side over
-/// its whole length there ([`present_corner`], step 1).
-fn far_end(o: &Rim, v: VertexKey) -> VertexKey {
-    if o.ends[0] == v { o.ends[1] } else { o.ends[0] }
+/// (`v` itself for a closed edge; `None` where `v` is no end of `o`):
+/// admitted in reach by each corner reading that decides `o` strictly on
+/// the read edge's face side over its whole length there
+/// ([`present_corner`], step 1).
+fn far_end(o: &Rim, v: VertexKey) -> Option<VertexKey> {
+    Some(End::of(o, v)?.pick((o.ends[1], o.ends[0])))
 }
 
 /// **Whether nothing in reach of a corner presentation's rectangle
@@ -8587,31 +8608,22 @@ fn corner_beside(
     Some(beside)
 }
 
-/// **Every point of each of `walls` within the rectangle `whole` lies
-/// within `r`** ([`wall_within`], on every copy by whole turns of the
-/// chart's periodic axes), each wall's [`wall_paths`] read in the
-/// presentation's frame by `frame`: a corner reading's walls beside, on
-/// its read edge's face side.
-fn walls_within(
+/// **Every chart path of each of `walls` is `read`** ([`wall_paths`]):
+/// a corner reading's walls beside, each decided on its read edge's face
+/// side by the reading's own test.
+fn walls_read(
     piece: &Piece<'_>,
     walls: &[usize],
-    frame: impl Fn(&ChartCurve) -> ChartCurve,
-    whole: ((f64, f64), (f64, f64)),
-    r: ((f64, f64), (f64, f64)),
     band: Band,
+    read: impl Fn(&ChartCurve, (f64, f64)) -> bool,
 ) -> bool {
-    let periodic = periodic_axes(piece.surface);
     walls.iter().all(|&w| {
         piece
             .boundary
             .edges
             .get(w)
             .and_then(|rim| wall_paths(piece.surface, rim, band))
-            .is_some_and(|paths| {
-                paths
-                    .iter()
-                    .all(|(h, span)| wall_within(&frame(h), *span, periodic, whole, r))
-            })
+            .is_some_and(|paths| paths.iter().all(|(h, span)| read(h, *span)))
     })
 }
 
@@ -8967,7 +8979,7 @@ fn graph_read(
         .and_then(|th| {
             let o = piece.boundary.edges.get(th.corner.other)?;
             straight(surface, o, th.corner.vertex)?;
-            Some(far_end(o, th.corner.vertex))
+            far_end(o, th.corner.vertex)
         });
     // `R` over the range `rb` on the other axis, where nothing is in it
     // but the curve, through a corner its other edge, and `admit`.
@@ -21085,8 +21097,10 @@ mod presentation_rows {
     /// - `W` up to `(0.9, 0.5)`: read, the line's face side. Red if `F` is
     ///   not admitted.
     /// - `W` down to `(1.05, −0.5)`, through `y = 0` at `x ≈ 1.003`, the
-    ///   line's continuation in `R`: not read. Red if the wall check is
-    ///   skipped.
+    ///   line's continuation in `R`: not read, in a cell reaching past the
+    ///   line and in one stopping at it. Red if the wall check is skipped;
+    ///   the second red if it is [`wall_within`]'s, not strict at a cell
+    ///   side the line bounds.
     /// - `W` to `(0.99, 0.04)`, its own far end in the cell, on the face
     ///   side: not read. Red if any vertex but the corner's and `F` is
     ///   admitted.
@@ -21097,7 +21111,7 @@ mod presentation_rows {
     fn a_planes_line_corner_whose_arc_is_short_reads_the_wall_from_its_far_end() {
         let f = (0.05_f64.cos(), 0.05_f64.sin());
         let up = (0.9, 0.5);
-        let with = |to: (f64, f64), third: Option<Rim>| {
+        let with = |to: (f64, f64), third: Option<Rim>, lo: f64| {
             let short_of_f = third.is_some();
             let mut b = quarter(
                 segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)),
@@ -21125,7 +21139,7 @@ mod presentation_rows {
                         edges: vec![0, 1, 2],
                         vertices: vec![vertex(1), vertex(2)],
                     },
-                    (-0.02, 0.06),
+                    (lo, 0.06),
                 )
             };
             let piece = Piece {
@@ -21141,22 +21155,27 @@ mod presentation_rows {
             read(present_plane(&piece, &[1], &[vertex(1)], band()))
         };
         assert!(
-            matches!(with(up, None), Read::Of(_, (0.0, _))),
+            matches!(with(up, None, -0.02), Read::Of(_, (0.0, _))),
             "the wall up from the arc's end: the line's face side: {:?}",
-            with(up, None)
+            with(up, None, -0.02)
         );
         assert_eq!(
-            with((1.05, -0.5), None),
+            with((1.05, -0.5), None, -0.02),
             Read::Local,
             "the wall through the line's continuation"
         );
         assert_eq!(
-            with((0.99, 0.04), None),
+            with((1.05, -0.5), None, 0.0),
+            Read::Local,
+            "the wall through the line's continuation, the cell stopping at the line"
+        );
+        assert_eq!(
+            with((0.99, 0.04), None, -0.02),
             Read::Local,
             "the wall's own far end in the cell"
         );
         assert_eq!(
-            with(up, Some(segment(22, [5, 6], (0.5, 0.0), (1.5, 0.0)))),
+            with(up, Some(segment(22, [5, 6], (0.5, 0.0), (1.5, 0.0))), -0.02),
             Read::Local,
             "a wall on the line's continuation"
         );
@@ -22805,13 +22824,14 @@ mod presentation_rows {
 
     /// **What lies in reach of a line corner's rectangle but not in it
     /// or the cell**: the cell `(0.9, 0.98) × (0.45, 0.55)` stops short of
-    /// the ruling, so the rectangle is widened to the vertex. The ruling
-    /// `u = 1.015` from `v = −0.5` to `1.5`, its ends far off (an edge with
-    /// no use on this chart, so its reach alone is read), lies in its reach
-    /// though clear of the cell's: read, as a wall beside with no point in
-    /// the rectangle or the cell ([`walls_within`]). A ring's lone
-    /// vertex on it is not: red if [`present_line_corner`] admits any
-    /// vertex but the corner's and its other edge's far end.
+    /// the ruling, so the rectangle is widened to the vertex. A wall along
+    /// `u = 1.015` from `v = −0.5` to `1.5` (a chart curve, its ends far
+    /// off) lies in its reach though clear of the cell's: read, no point of
+    /// it in the rectangle or the cell ([`walls_read`], [`wall_within`]).
+    /// Red if a wall in reach is refused unread, or, with no use, a wall
+    /// is read vacuously. A ring's lone vertex on it is not read: red if
+    /// [`present_line_corner`] admits any vertex but the corner's and its
+    /// other edge's far end.
     #[test]
     fn a_widened_line_corner_reads_a_wall_clear_of_it_and_refuses_a_lone_vertex() {
         let cell = ((0.9, 0.98), (0.45, 0.55));
@@ -22838,7 +22858,16 @@ mod presentation_rows {
                     (iv0(0.0), iv0(2.0)),
                 )),
                 ends: [vertex(5), vertex(6)],
-                uses: Vec::new(),
+                uses: vec![Use {
+                    plus: true,
+                    image: None,
+                    iso: None,
+                    curve: Some(ChartCurve::harmonic_for_tests(harmonic(
+                        [1.015, -0.5],
+                        0.0,
+                        (0.0, 0.0, 1.0),
+                    ))),
+                }],
             }],
             (0.5, 1.0),
         );
