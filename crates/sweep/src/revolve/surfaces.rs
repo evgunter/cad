@@ -69,7 +69,7 @@ pub(super) fn wall_surface<T: Real>(
 /// derivable from the other, so they do not share a name.
 pub(super) fn revolved_strut_spec<T: Real>(
     point: Point2<T>,
-    radius: T,
+    radius: geom_core::Size<T>,
     frame: &AxisFrame<T>,
     theta: T,
     axis_c: Sign,

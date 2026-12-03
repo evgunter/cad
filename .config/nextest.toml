@@ -214,6 +214,18 @@ failure-output = "immediate-final"
 # The same rule, for an edit that is one `.get()` on a cone's half-angle
 # (the gate's build, PR 8014); no slower than main, three runs each:
 #    0.27 s  sweep::all a_revolve_takes_a_profile_on_either_side_of_its_axis::a_profile_and_its_mirror_across_the_axis_revolve_alike
+# The same rule, for an edit that hands a conic its sizes minted (GERM
+# S5, PR 8072), each row's own path unchanged; the hosted gate's reads
+# (42904d06da):
+#    0.99 s  topo::all a_seamless_pipe_cut_by_an_oblique_plane_measures::the_mitre_folded_back_through_the_wall_reads_violated
+#    0.30 s  topo::all props_sphere_cap_door::a_pole_a_hair_either_side_of_a_tilted_rim_is_read_at_both_scalars
+#    0.26 s  geom-brep curve_pair::walk::tests::a_held_window_at_a_crease_reads_each_spans_own_half_tangent
+#    0.26 s  geom-brep curve_pair::walk::tests::a_held_window_reads_each_end_on_its_own_spans_side
+#    0.26 s  geom-brep curve_pair::walk::tests::a_held_window_reads_the_curvature_of_its_own_side
+#    0.26 s  geom-brep curve_pair::walk::tests::a_held_window_with_a_gap_reaches_its_overlap
+#    0.25 s  geom::all r2_turn_probes::turn_defect_speeds_bound_the_speed_on_the_true_defect_at_f64_and_interval
+#    0.25 s  sweep::all curved_mergedoor::floating_and_mid_bore_pegs_ship_honest_with_their_period_closures
+#    0.26 s  sweep::all fillet_h7_transverse_cap::an_oblique_cap_cuts_the_ruled_band_off_in_an_ellipse
 # The same rule by a module name: GERM U4c (PR 7818) opens
 # `curve_face::plane_crossing`'s `mod tests` to the crate (`pub(crate)`),
 # so its added line spells `mod tests`, and every geom-brep test under a
@@ -758,6 +770,15 @@ not (
   (binary_id(mesh::all) & test(=split_rulings::a_run_anchored_by_the_apex_on_a_needle_refuses_unresolved)) |
   (binary_id(sweep::all) & test(=contact_edge_must_carry::every_contact_edge_on_the_corpus_is_jet_determinate)) |
   (binary_id(sweep::all) & test(=a_revolve_takes_a_profile_on_either_side_of_its_axis::a_profile_and_its_mirror_across_the_axis_revolve_alike)) |
+  (binary_id(topo::all) & test(=a_seamless_pipe_cut_by_an_oblique_plane_measures::the_mitre_folded_back_through_the_wall_reads_violated)) |
+  (binary_id(topo::all) & test(=props_sphere_cap_door::a_pole_a_hair_either_side_of_a_tilted_rim_is_read_at_both_scalars)) |
+  (binary_id(geom-brep) & test(=curve_pair::walk::tests::a_held_window_at_a_crease_reads_each_spans_own_half_tangent)) |
+  (binary_id(geom-brep) & test(=curve_pair::walk::tests::a_held_window_reads_each_end_on_its_own_spans_side)) |
+  (binary_id(geom-brep) & test(=curve_pair::walk::tests::a_held_window_reads_the_curvature_of_its_own_side)) |
+  (binary_id(geom-brep) & test(=curve_pair::walk::tests::a_held_window_with_a_gap_reaches_its_overlap)) |
+  (binary_id(geom::all) & test(=r2_turn_probes::turn_defect_speeds_bound_the_speed_on_the_true_defect_at_f64_and_interval)) |
+  (binary_id(sweep::all) & test(=curved_mergedoor::floating_and_mid_bore_pegs_ship_honest_with_their_period_closures)) |
+  (binary_id(sweep::all) & test(=fillet_h7_transverse_cap::an_oblique_cap_cuts_the_ruled_band_off_in_an_ellipse)) |
   (binary_id(geom-brep) & test(=props::quad::trimmed::tests::the_quotients_box_reads_enclose_the_chart)) |
   (binary_id(editor-core::all) & test(=edit_concave_bar::a_bar_a_size_edit_puts_inside_a_concave_fill_vanishes_on_the_blends_verdict)) |
   (binary_id(geom-brep) & (test(=pcurve_cache::speed_rows::a_spiric_wall_images_bound_dominates_it) | test(=pcurve_cache::speed_rows::a_spiric_cap_images_bound_dominates_it))) |

@@ -50,7 +50,12 @@ fn a_cone_and_a_coaxial_sphere_derive_their_circle() {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), axis, u_ref),
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
-    let seed = Curve3::circle(Point3::new(0.0, 0.0, 1.0), axis, 1.0, u_ref);
+    let seed = Curve3::circle(
+        Point3::new(0.0, 0.0, 1.0),
+        axis,
+        geom_core::Size::fixture(1.0),
+        u_ref,
+    );
     let c = derived(&cone, &sphere, &seed);
     on_both(&c, &cone, &sphere);
     assert!(
@@ -71,7 +76,12 @@ fn a_cone_and_a_coaxial_torus_derive_their_circle() {
         frame: geom::Frame::new(Point3::new(0.0, 0.109375, 0.0), axis, u_ref),
         ring: geom::RingTorus::fixture(0.140625, 0.078125, geom_core::Tol::witness()),
     };
-    let seed = Curve3::circle(Point3::new(0.0, 0.1875, 0.0), axis, 0.140625, u_ref);
+    let seed = Curve3::circle(
+        Point3::new(0.0, 0.1875, 0.0),
+        axis,
+        geom_core::Size::fixture(0.140625),
+        u_ref,
+    );
     let c = derived(&cone, &torus, &seed);
     on_both(&c, &cone, &torus);
     assert!(

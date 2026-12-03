@@ -29,7 +29,12 @@ fn sphere(at: [f64; 3], radius: f64) -> geom::Surface<f64> {
 
 /// The unit circle about the origin in the `xy` plane.
 fn ring() -> Curve3<f64> {
-    Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x())
+    Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    )
 }
 
 /// The covered posture of `carrier`'s span `(t0, t1)` against `surface`.
@@ -132,7 +137,12 @@ fn an_in_band_pose_refuses_with_its_diagnostics() {
 #[test]
 fn a_meter_refusal_is_the_frontier() {
     let far = 2e5;
-    let big = Curve3::circle(Point3::origin(), Vec3::unit_z(), far, Vec3::unit_x());
+    let big = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(far),
+        Vec3::unit_x(),
+    );
     assert!(matches!(
         posture_over(&big, (-1.0, 1.0), &sphere([far - 3.0, 0.0, 0.0], 1.0)),
         CoveredPosture::Frontier
@@ -157,7 +167,7 @@ fn a_covered_cone_reads_its_pose() {
         Curve3::circle(
             Point3::new(0.3, 0.0, 1.0),
             Vec3::unit_z(),
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::unit_x(),
         )
     };
@@ -190,7 +200,7 @@ fn a_method_sign_in_band_is_the_zero_posture() {
     let touching = Curve3::circle(
         Point3::new(1.0, 0.0, 1.0) + out * 0.3,
         Vec3::unit_y(),
-        0.3,
+        geom_core::Size::fixture(0.3),
         Vec3::unit_x(),
     );
     let got = posture(&touching, &cone);
@@ -338,7 +348,7 @@ fn a_covered_span_through_a_cones_apex_is_the_frontier() {
     let through = Curve3::circle(
         Point3::new(0.5, 0.0, 0.0),
         Vec3::unit_y(),
-        0.5,
+        geom_core::Size::fixture(0.5),
         Vec3::new(-1.0, 0.0, 0.0),
     );
     let got = posture(&through, &cone);

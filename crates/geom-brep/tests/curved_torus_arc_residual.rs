@@ -126,7 +126,7 @@ fn a_coaxial_circle_reads_its_closed_form_residual_within_the_charge() {
         &s,
         &geom::Circle::new(
             geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-            rho_c,
+            geom_core::Size::fixture(rho_c),
         ),
         0.0,
         TAU,
@@ -178,7 +178,7 @@ fn a_ring_plane_circle_reaches_both_closed_form_extremes() {
         &s,
         &geom::Circle::new(
             geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-            rho_c,
+            geom_core::Size::fixture(rho_c),
         ),
         0.0,
         TAU,
@@ -226,7 +226,10 @@ fn a_circle_parallel_to_the_axis_pins_the_bounds_axial_channel() {
     let (axis, u_ref) = (Vec3::unit_x(), Vec3::unit_z());
     let (lo, hi) = circle_arc_residual_range(
         &s,
-        &geom::Circle::new(geom::Frame::new(center, axis, u_ref), rho_c),
+        &geom::Circle::new(
+            geom::Frame::new(center, axis, u_ref),
+            geom_core::Size::fixture(rho_c),
+        ),
         0.0,
         TAU,
     )
@@ -277,7 +280,10 @@ fn a_meridian_straddles_zero_and_a_concentric_tube_stays_one_sided() {
     for (tube, name) in [(minor, "on the locus"), (0.05, "inside"), (0.4, "outside")] {
         let (lo, hi) = circle_arc_residual_range(
             &s,
-            &geom::Circle::new(geom::Frame::new(spine, meridian_axis, Vec3::unit_x()), tube),
+            &geom::Circle::new(
+                geom::Frame::new(spine, meridian_axis, Vec3::unit_x()),
+                geom_core::Size::fixture(tube),
+            ),
             0.0,
             TAU,
         )
@@ -339,7 +345,10 @@ fn a_tangency_between_samples_is_not_certified_clear() {
     assert!(contact.abs() < 1e-12, "the fixture must touch: {contact}");
     let (lo, hi) = circle_arc_residual_range(
         &s,
-        &geom::Circle::new(geom::Frame::new(center, Vec3::unit_z(), u_ref), rho_c),
+        &geom::Circle::new(
+            geom::Frame::new(center, Vec3::unit_z(), u_ref),
+            geom_core::Size::fixture(rho_c),
+        ),
         0.0,
         TAU,
     )
@@ -418,7 +427,7 @@ fn the_lily_weld_pairs_resolve_at_the_ratified_sample_count() {
                 Vec3::new(0.0, -1.0, 0.0),
                 Vec3::unit_x(),
             ),
-            5.0 + STEM_R,
+            geom_core::Size::fixture(5.0 + STEM_R),
         ),
         0.0,
         D22,
@@ -431,7 +440,7 @@ fn the_lily_weld_pairs_resolve_at_the_ratified_sample_count() {
         &arch_torus(),
         &geom::Circle::new(
             geom::Frame::new(weld(), weld_tangent(), Vec3::new(D22.cos(), 0.0, D22.sin())),
-            STEM_R,
+            geom_core::Size::fixture(STEM_R),
         ),
         0.0,
         TAU,
@@ -442,7 +451,7 @@ fn the_lily_weld_pairs_resolve_at_the_ratified_sample_count() {
         &stem_torus(),
         &geom::Circle::new(
             geom::Frame::new(weld(), weld_tangent(), Vec3::new(D22.cos(), 0.0, D22.sin())),
-            ARCH_R,
+            geom_core::Size::fixture(ARCH_R),
         ),
         0.0,
         TAU,
@@ -510,13 +519,19 @@ fn the_arc_scoped_curvature_bound_beats_the_whole_carrier_one() {
     );
     let whole = circle_residual_curvature_bound(
         &s,
-        &geom::Circle::new(geom::Frame::new(c, axis, u), radius),
+        &geom::Circle::new(
+            geom::Frame::new(c, axis, u),
+            geom_core::Size::fixture(radius),
+        ),
     )
     .expect("torus arm");
     // The arc's own bound, read off the door's charge.
     let (lo, hi) = circle_arc_residual_range(
         &s,
-        &geom::Circle::new(geom::Frame::new(c, axis, u), radius),
+        &geom::Circle::new(
+            geom::Frame::new(c, axis, u),
+            geom_core::Size::fixture(radius),
+        ),
         0.0,
         D22,
     )
@@ -622,7 +637,10 @@ fn the_k_sample_margin_never_falls_below_the_two_endpoint_one_by_more_than_a_cel
         let t1 = t0 + rng.range(1e-3, TAU);
         let f2 = circle_residual_curvature_bound(
             &s,
-            &geom::Circle::new(geom::Frame::new(center, axis, u_ref), radius),
+            &geom::Circle::new(
+                geom::Frame::new(center, axis, u_ref),
+                geom_core::Size::fixture(radius),
+            ),
         )
         .expect("a harmonic kind");
         let old = {
@@ -633,7 +651,10 @@ fn the_k_sample_margin_never_falls_below_the_two_endpoint_one_by_more_than_a_cel
         };
         let (lo, hi) = circle_arc_residual_range(
             &s,
-            &geom::Circle::new(geom::Frame::new(center, axis, u_ref), radius),
+            &geom::Circle::new(
+                geom::Frame::new(center, axis, u_ref),
+                geom_core::Size::fixture(radius),
+            ),
             t0,
             t1,
         )
@@ -696,7 +717,10 @@ fn the_k_sample_door_is_not_monotone_and_this_is_the_bound() {
     );
     let f2 = circle_residual_curvature_bound(
         &s,
-        &geom::Circle::new(geom::Frame::new(center, axis, u_ref), radius),
+        &geom::Circle::new(
+            geom::Frame::new(center, axis, u_ref),
+            geom_core::Size::fixture(radius),
+        ),
     )
     .expect("plane arm");
     assert!(
@@ -711,7 +735,10 @@ fn the_k_sample_door_is_not_monotone_and_this_is_the_bound() {
     };
     let (lo, hi) = circle_arc_residual_range(
         &s,
-        &geom::Circle::new(geom::Frame::new(center, axis, u_ref), radius),
+        &geom::Circle::new(
+            geom::Frame::new(center, axis, u_ref),
+            geom_core::Size::fixture(radius),
+        ),
         t0,
         t1,
     )
@@ -765,7 +792,7 @@ fn a_coincident_torus_pair_encloses_pm_charge_and_reads_negative() {
         &s,
         &geom::Circle::new(
             geom::Frame::new(Point3::new(big_r, 0.0, 0.0), Vec3::unit_y(), Vec3::unit_x()),
-            minor,
+            geom_core::Size::fixture(minor),
         ),
         0.0,
         TAU,

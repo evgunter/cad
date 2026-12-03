@@ -609,7 +609,7 @@ fn an_extruded_circles_wall_places_its_seam_and_rims_at_zero() {
             origin: start,
             dir: geom_core::UnitVec3::exact_z(),
         });
-        let rim = Curve3::Circle(geom::Circle::new(wall, r.abs()));
+        let rim = Curve3::Circle(geom::Circle::new(wall, geom_core::Size::fixture(r.abs())));
         for (name, carrier) in [("the seam", seam), ("a rim", rim)] {
             let image = chart_pcurve(&carrier, &cylinder, band())
                 .unwrap_or_else(|e| panic!("{name}: no image: {e:?}"));

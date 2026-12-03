@@ -230,7 +230,10 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         (
             "a section table's carrier in band, by its margin",
             section(geom_brep::SectionError::Carrier(
-                geom::EllipseInvalid::Escalated(diag()),
+                geom::EllipseInvalid::Frame(geom_core::OrthonormalizeError {
+                    axis: geom_core::OrthoAxis::V,
+                    error: geom_core::UnitVec3Error::Escalated(diag()),
+                }),
             )),
             Ok(Refusal::Margin(diag())),
         ),

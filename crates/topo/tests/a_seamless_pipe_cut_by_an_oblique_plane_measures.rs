@@ -148,13 +148,13 @@ fn try_pipe<T: Decide + AtRestPolicy>(
     let circle = Curve3::circle(
         f.p((0.0, 0.0, z0)),
         f.v((0.0, 0.0, 1.0)),
-        T::from_f64(r),
+        geom_core::Size::fixture(T::from_f64(r)),
         f.v((1.0, 0.0, 0.0)),
     );
     let ellipse = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(f.p((0.0, 0.0, z0 + h)), -f.v::<T>(n), f.v(major)),
-        T::from_f64(r / c),
-        T::from_f64(r),
+        geom_core::Size::fixture(T::from_f64(r / c)),
+        geom_core::Size::fixture(T::from_f64(r)),
     ));
     let mut body = Body::<T>::new();
     let seed = body.mvfs(f.p((r, 0.0, z0)), true).unwrap();
@@ -711,13 +711,13 @@ fn mitred<T: Decide + AtRestPolicy>(pose: Pose, f: &Frame, drop: f64, tol: Tol) 
     let circle = Curve3::circle(
         f.p((0.0, 0.0, z0)),
         f.v((0.0, 0.0, 1.0)),
-        T::from_f64(r),
+        geom_core::Size::fixture(T::from_f64(r)),
         f.v((1.0, 0.0, 0.0)),
     );
     let ellipse = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(f.p((0.0, 0.0, z0 + h)), -f.v::<T>(n), f.v(major)),
-        T::from_f64(r / c),
-        T::from_f64(r),
+        geom_core::Size::fixture(T::from_f64(r / c)),
+        geom_core::Size::fixture(T::from_f64(r)),
     ));
     let mut body = Body::<T>::new();
     let seed = body.mvfs(f.p((r, 0.0, z0)), true).unwrap();
@@ -834,7 +834,12 @@ fn mitred<T: Decide + AtRestPolicy>(pose: Pose, f: &Frame, drop: f64, tol: Tol) 
         o2.1 + (along + drop) * a2.1,
         o2.2 + (along + drop) * a2.2,
     );
-    let lower = Curve3::circle(f.p(centre), f.v(a2), T::from_f64(r), f.v(u2));
+    let lower = Curve3::circle(
+        f.p(centre),
+        f.v(a2),
+        geom_core::Size::fixture(T::from_f64(r)),
+        f.v(u2),
+    );
     let strut = body
         .mev_line(
             MevSite::Fan {
@@ -1019,8 +1024,14 @@ fn across_a_rim<T: Decide + AtRestPolicy>(
     let at = T::from_f64;
     let p = |x, y, z| Point3::new(at(x), at(y), at(z));
     let v = |x, y, z| Vec3::new(at(x), at(y), at(z));
-    let circle =
-        |r: f64| Curve3::circle(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), at(r), v(1.0, 0.0, 0.0));
+    let circle = |r: f64| {
+        Curve3::circle(
+            p(0.0, 0.0, 0.0),
+            v(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(at(r)),
+            v(1.0, 0.0, 0.0),
+        )
+    };
     let mut body = Body::<T>::new();
     let seed = body.mvfs(p(1.0, 0.0, 0.0), true).unwrap();
     let plane = body

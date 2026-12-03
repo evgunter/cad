@@ -596,7 +596,12 @@ pub fn two_lunes(body: &mut Body<f64>, tol: Tol) {
         at_point(centre + pole * radius.get()),
         at_point(centre - pole * radius.get()),
     );
-    let circle = geom::Curve3::circle(centre, pole.cross(dir), radius.get(), pole);
+    let circle = geom::Curve3::circle(
+        centre,
+        pole.cross(dir),
+        geom_core::Size::fixture(radius.get()),
+        pole,
+    );
     body.mef(
         MefSite::Chords { he1, he2 },
         geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::PI)
