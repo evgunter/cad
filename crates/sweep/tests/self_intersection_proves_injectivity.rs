@@ -10970,3 +10970,136 @@ fn a_cap_joining_arcs_of_two_ellipses_holds_above_its_cuts_and_refuses_below() {
         "every cut above, at f64 and wherever it splits at Interval: {embedded:?}"
     );
 }
+
+/// REVIEW PROBE (B): the crossing rods' booleans, tessellated, have no
+/// two triangles that share no corner crossing transversally, and their
+/// volumes add up (`|A ∪ B| + |A ∩ B| = |A| + |B|`, `|A ∖ B| = |A| − |A ∩ B|`):
+/// an oracle of their embedding independent of the certificate.
+#[test]
+fn review_b_the_crossing_rods_booleans_mesh_without_crossings() {
+    use core::f64::consts::{FRAC_PI_2, PI};
+    use geom_core::{Affine3, Vec3};
+    fn operands(x0: f64, spin: f64) -> (topo::AtRestBody<f64>, topo::AtRestBody<f64>) {
+        let tilt = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), -PI / 4.0);
+        let spun = |b: topo::AtRestBody<f64>| {
+            if spin == 0.0 {
+                b
+            } else {
+                moved(&b, &Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), spin))
+            }
+        };
+        let a = built(topo::subtract(&spun(rod((-3.0, 3.0))), &moved(&slab(0.0), &tilt), tol()));
+        let onto_x = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), FRAC_PI_2);
+        let b = moved(&spun(rod((x0, 3.0))), &onto_x);
+        (a, b)
+    }
+    type P = [f64; 3];
+    fn sub(a: P, b: P) -> P {
+        [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+    }
+    fn cross(a: P, b: P) -> P {
+        [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    }
+    fn dot(a: P, b: P) -> f64 {
+        a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+    }
+    // The segment `p q` passes strictly through the triangle `t`'s interior.
+    fn pierces(p: P, q: P, t: [P; 3]) -> bool {
+        let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+        let nl = dot(n, n).sqrt();
+        if nl < 1e-14 {
+            return false;
+        }
+        let (dp, dq) = (dot(sub(p, t[0]), n) / nl, dot(sub(q, t[0]), n) / nl);
+        let eps = 1e-9;
+        if !((dp > eps && dq < -eps) || (dp < -eps && dq > eps)) {
+            return false;
+        }
+        let s = dp / (dp - dq);
+        let x = [p[0] + s * (q[0] - p[0]), p[1] + s * (q[1] - p[1]), p[2] + s * (q[2] - p[2])];
+        let mut inside = true;
+        for i in 0..3 {
+            let (a, b) = (t[i], t[(i + 1) % 3]);
+            let c = cross(sub(b, a), sub(x, a));
+            let el = dot(sub(b, a), sub(b, a)).sqrt();
+            if dot(c, n) / (nl * el) <= 1e-7 {
+                inside = false;
+            }
+        }
+        inside
+    }
+    let mut out = Vec::new();
+    let mut bad = Vec::new();
+    for (x0, spin) in [(0.2, 0.0), (0.3, 0.4)] {
+        let (a, b) = operands(x0, spin);
+        let body = |r: Result<topo::BooleanResult<f64>, topo::BooleanError>| match r {
+            Ok(topo::BooleanResult::Body(b)) => b.body,
+            other => panic!("builds: {other:?}"),
+        };
+        let mut vols = Vec::new();
+        for (op, body) in [
+            ("A", a.clone()),
+            ("B", b.clone()),
+            ("A ∪ B", body(topo::union(&a, &b, tol()))),
+            ("A ∩ B", body(topo::intersect(&a, &b, tol()))),
+            ("A ∖ B", body(topo::subtract(&a, &b, tol()))),
+            ("B ∖ A", body(topo::subtract(&b, &a, tol()))),
+        ] {
+            let m = mesh::tessellate(&body, 5e-5, tol()).unwrap_or_else(|e| panic!("{op}: {e:?}"));
+            let pos: Vec<P> = m.positions.iter().map(|p| [p.x, p.y, p.z]).collect();
+            let tris: Vec<[usize; 3]> = m.patches.iter().flat_map(|f| f.triangles.iter().map(|t| t.map(|i| i as usize))).collect();
+            let mut vol = 0.0;
+            for t in &tris {
+                vol += dot(pos[t[0]], cross(pos[t[1]], pos[t[2]])) / 6.0;
+            }
+            vols.push(vol);
+            // Bounding boxes, then the pairs sharing no corner by position.
+            let bb: Vec<(P, P)> = tris
+                .iter()
+                .map(|t| {
+                    let mut lo = pos[t[0]];
+                    let mut hi = pos[t[0]];
+                    for &i in &t[1..] {
+                        for k in 0..3 {
+                            lo[k] = lo[k].min(pos[i][k]);
+                            hi[k] = hi[k].max(pos[i][k]);
+                        }
+                    }
+                    (lo, hi)
+                })
+                .collect();
+            let near = |a: P, b: P| dot(sub(a, b), sub(a, b)) < 1e-18;
+            let mut hits = 0;
+            for i in 0..tris.len() {
+                for j in (i + 1)..tris.len() {
+                    let ((l1, h1), (l2, h2)) = (bb[i], bb[j]);
+                    if (0..3).any(|k| h1[k] < l2[k] || h2[k] < l1[k]) {
+                        continue;
+                    }
+                    let (ti, tj) = (tris[i].map(|k| pos[k]), tris[j].map(|k| pos[k]));
+                    if ti.iter().any(|&p| tj.iter().any(|&q| near(p, q))) {
+                        continue;
+                    }
+                    let crossing = (0..3).any(|e| pierces(ti[e], ti[(e + 1) % 3], tj))
+                        || (0..3).any(|e| pierces(tj[e], tj[(e + 1) % 3], ti));
+                    if crossing {
+                        hits += 1;
+                        if hits <= 3 {
+                            bad.push(format!("x0 {x0} spin {spin} {op}: triangles {ti:?} {tj:?}"));
+                        }
+                    }
+                }
+            }
+            out.push(format!("x0 {x0} spin {spin} {op}: {} triangles, volume {vol:.6}, crossings {hits}", tris.len()));
+        }
+        let [va, vb, vu, vi, vab, vba] = vols[..] else { unreachable!() };
+        out.push(format!(
+            "x0 {x0} spin {spin}: |A∪B|+|A∩B|-|A|-|B| = {:.2e}, |A∖B|-|A|+|A∩B| = {:.2e}, |B∖A|-|B|+|A∩B| = {:.2e}",
+            vu + vi - va - vb,
+            vab - va + vi,
+            vba - vb + vi
+        ));
+    }
+    eprintln!("REVIEW-B\n{}", out.join("\n"));
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
