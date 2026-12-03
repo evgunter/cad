@@ -19785,6 +19785,169 @@ mod presentation_rows {
         );
     }
 
+    // ---- REVIEW PROBES (embedcorner/review-short-other-edge-a; never merged)
+
+    /// The plane corner of the PR's row, generalised: the line `line`
+    /// (edge 1), the arc (edge 0) cut to `t ∈ [0, t1]`, `walls` after,
+    /// extra vertices placed by hand, the cell `u × v`.
+    fn probe_plane(
+        line: Rim,
+        walls: Vec<Rim>,
+        t1: f64,
+        place: &[(u64, (f64, f64))],
+        u: (f64, f64),
+        v: (f64, f64),
+    ) -> Read {
+        let f = (t1.cos(), t1.sin());
+        let p = |(x, y): (f64, f64)| Point3::new(iv0(x), iv0(y), iv0(0.0));
+        let mut b = quarter(line, walls);
+        if let Some(e) = b.edges.first_mut() {
+            e.arc = e.arc.take().map(|(c, (t0, _))| (c, (t0, iv0(t1))));
+        }
+        b.vertices.insert(vertex(2), p(f));
+        for &(k, at) in place {
+            b.vertices.insert(vertex(k), p(at));
+        }
+        let s = floor();
+        let local = Local {
+            edges: (0..b.edges.len()).collect(),
+            vertices: vec![vertex(1), vertex(2)],
+        };
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u,
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        read(present_plane(&piece, &[1], &[vertex(1)], band()))
+    }
+
+    #[test]
+    fn probe_plane_far_end() {
+        let f = (0.05_f64.cos(), 0.05_f64.sin());
+        let line = || segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0));
+        let (u, v) = ((0.98, 1.02), (-0.02, 0.06));
+        // Control: the PR's positive.
+        let ctl = probe_plane(line(), vec![segment(21, [2, 4], f, (0.9, 0.5))], 0.05, &[], u, v);
+        eprintln!("PROBE plane control (wall up): {ctl:?}");
+        // W's own far end in reach.
+        let w_end_misplaced = probe_plane(line(), vec![segment(21, [2, 4], f, (0.995, 0.045))], 0.05, &[], u, v);
+        eprintln!("PROBE plane W's far end in the cell, vertex left where `quarter` puts it (F + unit dir): {w_end_misplaced:?}");
+        let w_end = probe_plane(line(), vec![segment(21, [2, 4], f, (0.995, 0.045))], 0.05, &[(4, (0.995, 0.045))], u, v);
+        eprintln!("PROBE plane W's far end in the cell: {w_end:?}");
+        // W parallel to the line from F (tangent to E's carrier direction), leftward.
+        let par = probe_plane(line(), vec![segment(21, [2, 4], f, (0.0, f.1))], 0.05, &[], u, v);
+        eprintln!("PROBE plane W parallel to E from F: {par:?}");
+        // W from F crossing y = 0 at x ~ 1.0169: inside the cell when u reaches 1.02, outside at 1.01.
+        let down_in = probe_plane(line(), vec![segment(21, [2, 4], f, (1.2, -0.5))], 0.05, &[], u, v);
+        let down_out = probe_plane(line(), vec![segment(21, [2, 4], f, (1.2, -0.5))], 0.05, &[], (0.98, 1.01), v);
+        eprintln!("PROBE plane W across y=0 inside R: {down_in:?}; outside R: {down_out:?}");
+        // W from F to a point a rounding below y = 0 at the far side (crossing y=0 inside R by ~1e-12).
+        let grazing = probe_plane(line(), vec![segment(21, [2, 4], f, (1.0 + 0.019_999_999, -1e-12))], 0.05, &[], u, v);
+        eprintln!("PROBE plane W ending 1e-12 below y=0 inside R: {grazing:?}");
+        // Two-edge loop: the line from F back to V (E's far end is F).
+        let lens = probe_plane(segment(20, [2, 1], f, (1.0, 0.0)), Vec::new(), 0.05, &[], u, v);
+        eprintln!("PROBE plane two-edge loop, F in the cell: {lens:?}");
+        // Two-edge loop, F out of the cell (cell tight around V).
+        let lens_far = probe_plane(segment(20, [2, 1], f, (1.0, 0.0)), Vec::new(), 0.05, &[], (0.999, 1.001), (-0.001, 0.001));
+        eprintln!("PROBE plane two-edge loop, tight cell: {lens_far:?}");
+        // A wall beside with no end anywhere near and no F involved (the new
+        // third-wall admission), at y > 0: read? And one on y < 0: not.
+        let side_up = probe_plane(line(), vec![segment(21, [2, 4], f, (0.9, 0.5)), segment(22, [5, 6], (0.5, 0.055), (1.5, 0.055))], 0.05, &[], u, v);
+        let side_dn = probe_plane(line(), vec![segment(21, [2, 4], f, (0.9, 0.5)), segment(22, [5, 6], (0.5, -0.01), (1.5, -0.01))], 0.05, &[], u, v);
+        eprintln!("PROBE plane free wall at y=0.055: {side_up:?}; at y=-0.01: {side_dn:?}");
+        // The read line itself short: its far end Q = (0.99, 0) in the cell,
+        // the edge X arriving at Q from below (the face comes round Q).
+        let e_short = probe_plane(segment(20, [3, 1], (0.99, 0.0), (1.0, 0.0)), vec![segment(21, [4, 3], (0.99, -0.5), (0.99, 0.0))], 0.5, &[], u, v);
+        // ... and X arriving at Q from above (a convex corner at Q).
+        let e_short_up = probe_plane(segment(20, [3, 1], (0.99, 0.0), (1.0, 0.0)), vec![segment(21, [4, 3], (0.99, 0.5), (0.99, 0.0))], 0.5, &[], u, v);
+        eprintln!("PROBE plane E short, X from below into Q: {e_short:?}; X from above: {e_short_up:?}");
+        assert_eq!(e_short, Read::Local, "E's far end, the face round it");
+        assert_eq!(w_end, Read::Local, "W's own far end in reach");
+        assert_eq!(down_in, Read::Local, "W across the continuation in R");
+    }
+
+    #[test]
+    fn probe_curve_far_end() {
+        let with = |o: Rim, walls: Vec<Rim>, held: Vec<VertexKey>| {
+            let b = quarter(o, walls);
+            on_floor(
+                &b,
+                (0..b.edges.len()).collect(),
+                held,
+                (0.98, 1.02),
+                (-0.02, 0.02),
+            )
+        };
+        let short = || segment(20, [3, 1], (0.99, 0.0), (1.0, 0.0));
+        let ctl = with(short(), vec![segment(21, [4, 3], (0.99, -0.5), (0.99, 0.0))], vec![vertex(1), vertex(3)]);
+        eprintln!("PROBE curve control: {ctl:?}");
+        // W's far end in the cell.
+        let w_end = with(short(), vec![segment(21, [4, 3], (0.995, -0.01), (0.99, 0.0))], vec![vertex(1), vertex(3), vertex(4)]);
+        eprintln!("PROBE curve W's far end in the cell: {w_end:?}");
+        // W leaving F along E's tangent direction (vertical), inside the circle: read?
+        let tan = with(short(), vec![segment(21, [4, 3], (0.99, 0.5), (0.99, 0.0))], vec![vertex(1), vertex(3)]);
+        eprintln!("PROBE curve W vertical up from F: {tan:?}");
+        // W leaving F and crossing the circle inside the columns (above V).
+        let cross = with(short(), vec![segment(21, [4, 3], (1.05, 0.015), (0.99, 0.0))], vec![vertex(1), vertex(3)]);
+        eprintln!("PROBE curve W crossing the arc in the columns: {cross:?}");
+        // O tangent to the arc at V (vertical), short, its far end in the
+        // cell, and the wall from F a seam (two uses: no boundary). The run
+        // path: `line_onward`'s `passes` and the re-clear stand here.
+        let tangent = segment(20, [3, 1], (1.0, -0.01), (1.0, 0.0));
+        let mut seam_w = segment(21, [4, 3], (1.5, -0.5), (1.0, -0.01));
+        seam_w.uses.push(seam_w.uses[0].clone());
+        let run_seam = with(tangent.clone(), vec![seam_w.clone()], vec![vertex(1), vertex(3)]);
+        let run_wall = with(tangent, vec![segment(21, [4, 3], (1.5, -0.5), (1.0, -0.01))], vec![vertex(1), vertex(3)]);
+        eprintln!("PROBE curve run path, F in cell, seam wall: {run_seam:?}; real wall: {run_wall:?}");
+        // Leaves::Face path, wall from F a seam: F admitted with nothing beside.
+        let mut seam_face = segment(21, [4, 3], (0.99, -0.5), (0.99, 0.0));
+        seam_face.uses.push(seam_face.uses[0].clone());
+        let face_seam = with(short(), vec![seam_face], vec![vertex(1), vertex(3)]);
+        eprintln!("PROBE curve face path, seam from F: {face_seam:?}");
+        // Leaves reflex, short O outside the circle, F in cell.
+        let reflex = with(segment(20, [3, 1], (1.01, 0.0), (1.0, 0.0)), vec![segment(21, [4, 3], (1.01, -0.5), (1.01, 0.0))], vec![vertex(1), vertex(3)]);
+        eprintln!("PROBE curve reflex short O: {reflex:?}");
+        assert_eq!(w_end, Read::Local, "W's own far end in reach");
+        assert_eq!(cross, Read::Local, "W crossing the arc");
+    }
+
+    #[test]
+    fn probe_ruling_far_end() {
+        let cell = ((0.95, 1.03), (0.45, 0.55));
+        let short = || harmonic_rim(11, [3, 1], harmonic([0.0, 1.5], 1.0, (0.0, 0.0, -1.0)), (0.97, 1.0));
+        let up_span = |t: (f64, f64)| harmonic_rim(12, [5, 3], harmonic([0.97, 0.93], 0.0, (0.0, 0.0, -1.0)), t);
+        let run = |other: Rim, wall: Rim, w5: Option<(f64, f64)>, holds: &[VertexKey]| {
+            let mut b = ruling_corner(other, vec![wall], (0.97, 0.53));
+            if let Some((u, v)) = w5 {
+                b.vertices.insert(vertex(5), on_cyl(u, v));
+            }
+            by_ruling_holding(b, vec![0, 1, 2], holds, &[vertex(1)], cell)
+        };
+        let ctl = run(short(), up_span((0.0, 0.4)), None, &[vertex(1), vertex(3)]);
+        eprintln!("PROBE ruling control: {ctl:?}");
+        // W from F up only to v = 0.54: its own far end in the cell.
+        let w_end = run(short(), up_span((0.39, 0.4)), Some((0.97, 0.54)), &[vertex(1), vertex(3), vertex(5)]);
+        eprintln!("PROBE ruling W's far end in the cell: {w_end:?}");
+        // Same but the cell's hand-made local omits vertex 5 (only geometry finds it).
+        let w_end_geo = run(short(), up_span((0.39, 0.4)), Some((0.97, 0.54)), &[vertex(1), vertex(3)]);
+        eprintln!("PROBE ruling W's far end in the cell, by geometry only: {w_end_geo:?}");
+        // W from F a turn away: the same wall stored a turn on (u + 2π).
+        let turned = harmonic_rim(12, [5, 3], harmonic([0.97 + TURN, 0.93], 0.0, (0.0, 0.0, -1.0)), (0.0, 0.4));
+        let w_turn = run(short(), turned, None, &[vertex(1), vertex(3)]);
+        eprintln!("PROBE ruling W stored a turn on: {w_turn:?}");
+        // W from F stored a turn on but crossing the ruling's continuation (u = 1.12 - t).
+        let across_turn = harmonic_rim(12, [5, 3], harmonic([1.12 + TURN, 0.23], -1.0, (0.0, 0.0, 2.0)), (0.0, 0.15));
+        let a_turn = run(short(), across_turn, None, &[vertex(1), vertex(3)]);
+        eprintln!("PROBE ruling W across the continuation, stored a turn on: {a_turn:?}");
+        assert_eq!(w_end_geo, Read::Local, "W's own far end in reach");
+        assert_eq!(a_turn, Read::Local, "W across, a turn on");
+    }
+
     /// **An arc with a second arc beside it is read by the first where
     /// the second stays on its face side in the columns**
     /// ([`graph_beside`]): the quarter disc's unit arc, the face inside
