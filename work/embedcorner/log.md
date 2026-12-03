@@ -272,3 +272,9 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   4. The arm itself is the tangent-contact row, design flag off, parked on (1) and (3). It is to be built as one arm with EMBEDSMOOTH's edge-half row.
   5. `a-germs-second-order-sign-is-spelled-twice` (P2, M) sits beside them. The link's doc gives a reason for its second spelling, so the row asks whether there is one rule before giving it one home.
 - The rider row is parked on the tangent-contact row, design flag off. (1) and (3) are dispatchable once PR 8059 lands.
+
+## 2026-12-03 07:07Z: PR 8059 landed; tied-vertex and the spike out (EMBEDCORNER orchestrator)
+
+- PR 8059 merged at head `85b01727b1`. It is docs only, and its gate is green.
+- **Tied-vertex** (`tier-3-decides-a-tied-vertex-and-keeps-it-as-a-fact`) is dispatched on `embedcorner/tied-vertex` (`session_013QoYWXLGUZkhgCgtmjgbEc`). Brief: `briefs/tied-vertex.md`. It gets a dual review.
+- **The second-order spike** is dispatched on `embedcorner/second-order-spike` (`session_013QoYWYG5joQ4zTpMN2gEHq`). Brief: `briefs/second-order-spike.md`. It is a measurement and is never merged.

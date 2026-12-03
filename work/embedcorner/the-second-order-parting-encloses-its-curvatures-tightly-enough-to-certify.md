@@ -2,11 +2,12 @@
 id: the-second-order-parting-encloses-its-curvatures-tightly-enough-to-certify
 kind: issue
 title: Spike: does the second-order parting, with its relative curvature enclosed over the walk's cells, pass the band on the plane-tangent-to-a-hole witness?
-status: open
+status: dispatched
 opened: 2026-12-03
 priority: P0
 cost: M
 refs: [a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth, the-second-order-arm-certifies-a-declared-wedge-0-edge, 8059]
+branch: embedcorner/second-order-spike
 ---
 
 ## What
