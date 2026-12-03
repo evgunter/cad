@@ -1322,3 +1322,58 @@ fn a_swept_stations_placement_re_values_with_its_start_frame() {
 fn points<T: geom_core::spline::SpanLocate>(params: &[T]) -> Vec<Option<f64>> {
     params.iter().map(|u| u.point_value()).collect()
 }
+
+/// **Point containment reads a loft's spline walls at a dual as at
+/// `f64`.** The arc-sided prism of [`section`] (bulge `0.2`), lofted at
+/// `Dual64` with every number a constant: every wall is a spline face,
+/// whose crossings are proposals the ray walk places on the value
+/// channel. Each point answers the `f64` build's answer, and that is the
+/// prism's own side: inside the unit square's extrusion, or past the
+/// arc's chord within its sagitta, between `z = 0` and `z = 1`.
+#[test]
+fn a_dual_lofts_point_containment_is_its_base_builds() {
+    use geom_core::{Band, Dual64};
+    use topo::SolidContainment::{In, Out};
+    let band = Band::linear(Tol::witness()).expect("the witness band");
+    let base = sweep::test_support::loft_body_construction::<f64>(
+        &[section(0.2), section(0.2)],
+        &[SketchPlane::xy(), at_height(1.0)],
+        1,
+        Tol::witness(),
+    )
+    .expect("the f64 loft builds");
+    let lift = Dual64::constant;
+    let dual = sweep::test_support::loft_body_construction::<Dual64>(
+        &[section(lift(0.2)), section(lift(0.2))],
+        &[SketchPlane::xy(), at_height(lift(1.0))],
+        1,
+        Tol::witness(),
+    )
+    .expect("the Dual64 loft builds");
+    // The arc's sagitta over its chord of 2 at bulge `b`: `b`.
+    for (q, want) in [
+        ((0.0, 0.0, 0.5), In),
+        ((0.6, -0.4, 0.3), In),
+        ((1.1, 0.0, 0.5), In),
+        ((1.3, 0.0, 0.5), Out),
+        ((0.0, 0.0, 1.5), Out),
+        ((-1.4, 0.2, 0.5), Out),
+    ] {
+        let at_base =
+            topo::point_in_solid(&base.body, Point3::new(q.0, q.1, q.2), band, Tol::witness());
+        assert!(
+            matches!(at_base, Ok(c) if c == want),
+            "{q:?} at f64: {at_base:?}"
+        );
+        let at_dual = topo::point_in_solid(
+            &dual.body,
+            Point3::new(lift(q.0), lift(q.1), lift(q.2)),
+            band,
+            Tol::witness(),
+        );
+        assert!(
+            matches!(at_dual, Ok(c) if c == want),
+            "{q:?} at Dual64: {at_dual:?}"
+        );
+    }
+}
