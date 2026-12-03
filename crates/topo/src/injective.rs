@@ -21705,6 +21705,302 @@ mod presentation_rows {
         );
     }
 
+    /// REVIEW PROBE (B): a triangle `V, p, q` on the plane through `V`
+    /// with `normal`, edges 30 to 32, its far vertices 5 and 6.
+    fn review_triangle(
+        normal: [f64; 3],
+        u_ref: [f64; 3],
+        p: [f64; 3],
+        q: [f64; 3],
+        sense: bool,
+    ) -> (Surface<Interval>, Boundary) {
+        let unit = |w: [f64; 3]| {
+            let l = (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt();
+            Vec3::new(iv0(w[0] / l), iv0(w[1] / l), iv0(w[2] / l))
+        };
+        let pt = |w: [f64; 3]| Point3::new(iv0(w[0]), iv0(w[1]), iv0(w[2]));
+        let v = [1.0, 0.0, 0.0];
+        let s = Surface::Plane {
+            frame: geom::Frame::new(pt(v), unit(normal), unit(u_ref)),
+        };
+        let line = |n: u64, ends: [u64; 2], from: [f64; 3], to: [f64; 3]| {
+            let (dir, len) = geom_core::UnitVec3::chord(pt(to) - pt(from));
+            Rim {
+                stated: None,
+                key: edge(n),
+                arc: Some((Curve3::line(pt(from), dir), (iv0(0.0), len))),
+                ends: ends.map(vertex),
+                uses: vec![Use {
+                    plus: true,
+                    image: None,
+                    iso: None,
+                    curve: None,
+                }],
+            }
+        };
+        let b = Boundary {
+            sense,
+            edges: vec![line(30, [1, 5], v, p), line(31, [5, 6], p, q), line(32, [6, 1], q, v)],
+            vertices: BTreeMap::from([(vertex(1), pt(v)), (vertex(5), pt(p)), (vertex(6), pt(q))]),
+            extent: None,
+            outer: None,
+            facts: None,
+        }
+        .with_runs();
+        (s, b)
+    }
+
+    /// REVIEW PROBE (B): no cell pair at a vertex alone certifies a pair
+    /// that crosses near it.
+    #[test]
+    fn review_b_no_crossing_pair_certifies_at_a_vertex_alone() {
+        let s = floor();
+        let flat = Curve3::ellipse(
+            origin(),
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+            iv0(1.0),
+            iv0(0.5),
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            band(),
+        )
+        .expect("the half-ellipse");
+        let discs = [
+            ("straight angle disc", halves(true, 11, Some((flat, core::f64::consts::PI)))),
+            ("half disc", half_disc(true)),
+            ("segment 6.1", review_segment(6.1)),
+            ("segment 1.0", review_segment(1.0)),
+        ];
+        let local_x = both_arcs();
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        // Crossing partners, each through `V = (1, 0, 0)`.
+        let partners = [
+            ("across y=0", review_triangle([0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.6, 0.0, 0.15], [0.6, 0.0, -0.15], true)),
+            ("across y=0 rev", review_triangle([0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.6, 0.0, 0.15], [0.6, 0.0, -0.15], false)),
+            ("grazing", review_triangle([1.0, 0.05, 0.1], [0.0, 0.0, 1.0], [1.0 - 0.05 * 0.3 - 0.1 * 0.1, 0.3, 0.1], [1.0 - 0.05 * 0.3 + 0.1 * 0.1, 0.3, -0.1], true)),
+            ("grazing rev", review_triangle([1.0, 0.05, 0.1], [0.0, 0.0, 1.0], [1.0 - 0.05 * 0.3 - 0.1 * 0.1, 0.3, 0.1], [1.0 - 0.05 * 0.3 + 0.1 * 0.1, 0.3, -0.1], false)),
+            ("grazing down", review_triangle([1.0, -0.05, 0.1], [0.0, 0.0, 1.0], [1.0 + 0.05 * 0.3 - 0.1 * 0.1, -0.3, 0.1], [1.0 + 0.05 * 0.3 + 0.1 * 0.1, -0.3, -0.1], true)),
+            ("grazing down rev", review_triangle([1.0, -0.05, 0.1], [0.0, 0.0, 1.0], [1.0 + 0.05 * 0.3 - 0.1 * 0.1, -0.3, 0.1], [1.0 + 0.05 * 0.3 + 0.1 * 0.1, -0.3, -0.1], false)),
+            ("coplanar", review_triangle([0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.7, 0.08, 0.0], [0.7, -0.08, 0.0], true)),
+            ("CONTROL off x=1", review_triangle([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 0.3, 0.1], [1.0, 0.3, -0.1], true)),
+            ("CONTROL off x=1 rev", review_triangle([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 0.3, 0.1], [1.0, 0.3, -0.1], false)),
+            ("CONTROL above", review_triangle([0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.85, 0.0, 0.4], [1.15, 0.0, 0.4], true)),
+            ("CONTROL above rev", review_triangle([0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.85, 0.0, 0.4], [1.15, 0.0, 0.4], false)),
+            ("coplanar rev", review_triangle([0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.7, 0.08, 0.0], [0.7, -0.08, 0.0], false)),
+        ];
+        let local_y = Local {
+            edges: vec![0, 2],
+            vertices: vec![vertex(1)],
+        };
+        let mut certified = Vec::new();
+        let mut tally = std::collections::BTreeMap::<String, usize>::new();
+        for (dn, disc) in &discs {
+            for (pn, (sy, ty)) in &partners {
+                for &hx in &[0.004, 0.02, 0.06] {
+                    for &(ox, oy) in &[(-0.5, -0.5), (-0.9, -0.1), (-0.1, -0.9), (-0.9, -0.9), (-0.5, -0.05)] {
+                        for &hy in &[0.004, 0.02, 0.06] {
+                            for &(py, qy) in &[(-0.5, -0.5), (-0.05, -0.5), (-0.95, -0.5), (-0.5, -0.05), (-0.5, -0.95)] {
+                                let x = Piece {
+                                    face: face(1),
+                                    surface: &s,
+                                    whole: false,
+                                    boundary: disc,
+                                    u: (1.0 + ox * hx, 1.0 + ox * hx + hx),
+                                    v: (oy * hx, oy * hx + hx),
+                                    local: &local_x,
+                                    ball: Ball::holding(origin(), origin()),
+                                };
+                                let y = Piece {
+                                    face: face(2),
+                                    surface: sy,
+                                    whole: false,
+                                    boundary: ty,
+                                    u: (py * hy, py * hy + hy),
+                                    v: (qy * hy, qy * hy + hy),
+                                    local: &local_y,
+                                    ball: Ball::holding(origin(), origin()),
+                                };
+                                if hx == 0.02 && hy == 0.02 && ox == -0.5 && oy == -0.5 && py == -0.5 && qy == -0.5 {
+                                    let rx = present_plane(&x, &[], &[vertex(1)], band());
+                                    let ry = present_plane(&y, &[], &[vertex(1)], band());
+                                    let show = |r: &Result<Presentation<'_>, Unpresented>| match r {
+                                        Ok(Presentation::Of(q)) => format!("Of zero {:?}", q.zero).chars().take(90).collect::<String>(),
+                                        Ok(Presentation::Pair(..)) => "Pair".to_string(),
+                                        Ok(_) => "Vacuous".to_string(),
+                                        Err(e) => format!("Err {e:?}"),
+                                    };
+                                    eprintln!("REVIEW-B PRES {dn}: {} | {pn}: {}", show(&rx), show(&ry));
+                                }
+                                let got = certify_pair(&x, &y, &near, band());
+                                let key = format!("{dn} / {pn}: {}", match &got {
+                                    Outcome::Certified { .. } => "Certified".to_string(),
+                                    Outcome::Split { arm, .. } => format!("Split {arm:?}"),
+                                    Outcome::Refuse(r) => format!("Refuse {r:?}").chars().take(60).collect(),
+                                    Outcome::Cusp { .. } => "Cusp".to_string(),
+                                });
+                                *tally.entry(key).or_default() += 1;
+                                if matches!(got, Outcome::Certified { .. }) {
+                                    certified.push(format!("{dn} / {pn}: x {:?}x{:?} y {:?}x{:?}", x.u, x.v, y.u, y.v));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (k, n) in &tally {
+            eprintln!("REVIEW-B {k}: {n}");
+        }
+        assert!(certified.is_empty(), "{}", certified.join("\n"));
+    }
+
+    /// REVIEW PROBE (B): the graph separator a run through a vertex alone
+    /// builds never parts a quadrant through `V` that crosses the disc,
+    /// against random quadrants, the truth read geometrically.
+    #[test]
+    fn review_b_the_run_separator_never_parts_a_crossing_quadrant() {
+        let s = floor();
+        let local = both_arcs();
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        let flat = |b: f64| {
+            Curve3::ellipse(
+                origin(),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+                iv0(1.0),
+                iv0(b),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                band(),
+            )
+            .expect("the half-ellipse")
+        };
+        let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut rnd = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
+        };
+        let mut wrong = Vec::new();
+        let (mut parted_clear, mut clear_n, mut cross_n) = (0, 0, 0);
+        for &(b, key) in &[(0.5, 11u64), (0.5, 5u64), (2.0, 11u64), (2.0, 5u64)] {
+            let disc = halves(true, key, Some((flat(b), core::f64::consts::PI)));
+            let x = piece_on(&s, &disc, &local, 1);
+            let Ok(Presentation::Of(p)) = at_the_vertex_alone(&s, &disc, &local) else {
+                panic!("the disc is presented, b {b} key {key}");
+            };
+            assert!(matches!(p.zero, Zero::Curve(..)), "a run");
+            for _ in 0..3000 {
+                let mut n = [rnd(), rnd(), rnd()];
+                if rnd() > 0.8 {
+                    n = [0.0, 0.0, 1.0];
+                }
+                let nl = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+                if nl < 0.1 {
+                    continue;
+                }
+                let n = [n[0] / nl, n[1] / nl, n[2] / nl];
+                let r = [rnd(), rnd(), rnd()];
+                let d = r[0] * n[0] + r[1] * n[1] + r[2] * n[2];
+                let u = [r[0] - d * n[0], r[1] - d * n[1], r[2] - d * n[2]];
+                let ul = (u[0] * u[0] + u[1] * u[1] + u[2] * u[2]).sqrt();
+                if ul < 0.1 {
+                    continue;
+                }
+                let u = [u[0] / ul, u[1] / ul, u[2] / ul];
+                let v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+                // The quadrant's axes in the chart: `A`, `B` at random, `B`
+                // counter-clockwise of `A` by less than a half turn.
+                let ta = rnd() * core::f64::consts::PI;
+                let tb = ta + 0.05 + (rnd() * 0.5 + 0.5) * 3.0;
+                let (ca, cb) = ([ta.cos(), ta.sin()], [tb.cos(), tb.sin()]);
+                let a3 = [ca[0] * u[0] + ca[1] * v[0], ca[0] * u[1] + ca[1] * v[1], ca[0] * u[2] + ca[1] * v[2]];
+                let b3 = [cb[0] * u[0] + cb[1] * v[0], cb[0] * u[1] + cb[1] * v[1], cb[0] * u[2] + cb[1] * v[2]];
+                // Truth: the directions `sA + tB` (s, t ≥ 0) in `z = 0`, and
+                // whether one points into `x < 1`. Sampled.
+                let (mut into, mut near_edge) = (false, false);
+                for k in 0..=400 {
+                    let w = f64::from(k) / 400.0;
+                    let dir = [(1.0 - w) * a3[0] + w * b3[0], (1.0 - w) * a3[1] + w * b3[1], (1.0 - w) * a3[2] + w * b3[2]];
+                    let dl = (dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]).sqrt();
+                    let dir = [dir[0] / dl, dir[1] / dl, dir[2] / dl];
+                    if dir[2].abs() < 2e-3 {
+                        if dir[0] < -1e-2 {
+                            into = true;
+                        } else if dir[0] < 1e-2 {
+                            near_edge = true;
+                        }
+                    }
+                }
+                // A sign change of `z` between samples is a crossing of `z = 0`.
+                let z = |w: f64| (1.0 - w) * a3[2] + w * b3[2];
+                let xs = |w: f64| (1.0 - w) * a3[0] + w * b3[0];
+                if z(0.0) * z(1.0) < 0.0 {
+                    let w = z(0.0) / (z(0.0) - z(1.0));
+                    let dl = {
+                        let dir = [(1.0 - w) * a3[0] + w * b3[0], (1.0 - w) * a3[1] + w * b3[1]];
+                        (dir[0] * dir[0] + dir[1] * dir[1]).sqrt()
+                    };
+                    let dx = xs(w) / dl;
+                    if dx < -1e-2 {
+                        into = true;
+                    } else if dx < 1e-2 {
+                        near_edge = true;
+                    }
+                }
+                if z(0.0).abs() < 1e-2 || z(1.0).abs() < 1e-2 {
+                    near_edge = true;
+                }
+                if near_edge && !into {
+                    continue;
+                }
+                let pt = |w: [f64; 3]| Point3::new(iv0(w[0]), iv0(w[1]), iv0(w[2]));
+                let vec = |w: [f64; 3]| Vec3::new(iv0(w[0]), iv0(w[1]), iv0(w[2]));
+                let surface = Surface::Plane {
+                    frame: geom::Frame::new(pt([1.0, 0.0, 0.0]), vec(n), vec(u)),
+                };
+                let q = Presented {
+                    surface: &surface,
+                    map: Map::Affine {
+                        o: [iv0(0.0), iv0(0.0)],
+                        a: [iv0(ca[0]), iv0(ca[1])],
+                        b: [iv0(cb[0]), iv0(cb[1])],
+                    },
+                    x: (0.0, 0.02),
+                    y: (0.0, 0.02),
+                    zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
+                    corner: true,
+                    cache: Cache::default(),
+                };
+                let parted = graph_of(&x, &x, &near, &p, &q).is_some_and(|(psi, on)| {
+                    match (
+                        signed(&psi, Some(&on), &p, Some(&q), arm(1.0), band()),
+                        signed(&psi, Some(&on), &q, Some(&p), arm(1.0), band()),
+                    ) {
+                        (Some(a), Some(b)) => a == flip(b),
+                        _ => false,
+                    }
+                });
+                if into {
+                    cross_n += 1;
+                    if parted {
+                        wrong.push(format!("b {b} key {key}: n {n:?} A {a3:?} B {b3:?}"));
+                    }
+                } else {
+                    clear_n += 1;
+                    parted_clear += usize::from(parted);
+                }
+            }
+        }
+        eprintln!("REVIEW-B run separator: crossing {cross_n}, clear {clear_n}, clear parted {parted_clear}, crossing parted {}", wrong.len());
+        assert!(parted_clear > 0, "vacuous: nothing parted");
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
     /// REVIEW PROBE (B): a segment of the unit disc, the arc from `(1, 0)`
     /// counter-clockwise over `theta` and its chord back; `inside` the
     /// segment, else the face across the chord and the arc.
