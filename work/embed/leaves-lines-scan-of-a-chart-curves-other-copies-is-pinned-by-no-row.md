@@ -41,3 +41,14 @@ row pins it there was not checked.
 A fixture whose other copy meets `R` only in its reach past the cell,
 red under the scan skipped; or the argument, at the site, that `sheets`
 and the vertex's own check cover that reach, and the scan's removal.
+
+## Evidence (EMBEDCHART node-corner fix pass, 2026-12-03)
+
+`leaves_line` and `leaves_curve` now share one piece walk
+(`walk_from_vertex`, PR 8052). A mutant that skips every copy but the
+vertex's there turns
+`injective::presentation_rows::a_rulings_corner_is_read_by_the_line_only_where_the_curve_leaves_into_the_face`
+red ("the helix's turn before passes through the cell"): a helix
+longer than a turn on a ruling's corner reaches the scan, and the
+general scan is pinned there. The focal-arc case this row names, a
+curve no longer than a turn, is still reached by no row.
