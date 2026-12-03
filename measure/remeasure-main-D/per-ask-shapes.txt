@@ -1,0 +1,85 @@
+== a_cone_apex_meets_a_vertex__two_cones_through_one_apex_build_across_the_pose_families
+      2 f64      BOTHSTUCK@0            CONE-both-shared/CONE-one-shared x S1
+     24 f64      BOTHSTUCK@0            CONE-vertex-alone x S3
+      4 f64      BOTHSTUCK@0            S1 x CONE-both-shared/CONE-one-shared
+      1 f64      BOTHSTUCK@10           pres x CONE-one-shared
+      1 f64      BOTHSTUCK@12           CONE-one-shared x pres
+      1 f64      BOTHSTUCK@12           pres x CONE-one-shared
+      1 f64      BOTHSTUCK@14           CONE-one-shared x pres
+      1 f64      BOTHSTUCK@14           pres x CONE-one-shared
+      1 f64      BOTHSTUCK@18           CONE-one-shared x pres
+      1 f64      BOTHSTUCK@22           pres x CONE-one-shared
+      1 f64      BOTHSTUCK@8            CONE-one-shared x pres
+      2 f64      C                      
+    102 f64      E                      
+     22 f64      FLOOR:unparted@40      pres x pres
+      1 f64      FLOOR:unpresented@40   CONE-one-shared x pres
+      1 f64      FLOOR:unpresented@40   pres x CONE-one-shared
+== a_cone_apex_meets_a_vertex__two_cones_through_one_apex_cross_along_their_common_rulings
+      3 f64      BOTHSTUCK@0            CONE-vertex-alone x S3
+      5 f64      E                      
+      2 f64      FLOOR:unparted@40      pres x pres
+== a_ruling_lying_on_a_wall__a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders
+      2 f64      BOTHSTUCK@4            pres x S3
+      1 f64      DIST@40                pres x pres
+     73 f64      E                      
+      4 f64      FLOOR:unparted@40      pres x pres
+      2 f64      FLOOR:unpresented@40   S3 x pres
+      2 f64      FLOOR:unpresented@40   pres x S3
+== a_ruling_lying_on_a_wall__a_ruling_across_an_ellipse_builds_every_op_but_its_slit
+      2 f64      BOTHSTUCK@0            S1 x S4
+      2 f64      BOTHSTUCK@0            S4 x S1
+     13 f64      E                      
+== a_ruling_lying_on_a_wall__two_slanted_bottoms_crossing_on_one_wall_build_every_op
+     31 f64      E                      
+== a_vertex_on_a_grazing_plane__the_boolean_reads_a_grazing_vertex_against_its_section
+     30 f64      BOTHSTUCK@0            Cylinder-3walls x S1
+    149 f64      E                      
+      2 f64      FLOOR:unparted@40      pres x pres
+== bisector_lane_stubs__a_slanted_stub_builds_every_operation_at_the_quadratures_intersection
+     18 f64      E                      
+      4 f64      FLOOR:unpresented@40   pres x pres
+== crossing_equal_rods__crossing_rods_at_rest_spins_hold_a_bounded_enclosure
+      2 f64      BOTHSTUCK@5            S3 x pres
+     29 f64      E                      
+      2 f64      FLOOR:unpresented@40   S3 x pres
+== crossing_equal_rods__crossing_rods_build_past_the_ellipse_edge_copy
+      2 f64      BOTHSTUCK@5            S3 x pres
+     29 f64      E                      
+      2 f64      FLOOR:unpresented@40   pres x S3
+== crossing_equal_rods__crossing_rods_build_past_the_ellipse_edge_copy_at_every_spin
+      4 f64      BOTHSTUCK@5            S3 x pres
+      2 f64      BOTHSTUCK@7            S3 x pres
+      4 f64      DIST@40                pres x pres
+     85 f64      E                      
+      2 f64      FLOOR:unpresented@40   S3 x pres
+      2 f64      FLOOR:unpresented@40   pres x S3
+== parallel_cylinder_join__seams_lying_on_the_walls_read_the_axes_across_the_region
+     12 f64      BOTHSTUCK@1            NURBS x NURBS
+    147 f64      E                      
+      6 f64      FLOOR:unparted@40      pres x pres
+     24 f64      FLOOR:unpresented@40   pres x pres
+== reach_cone_split__an_upright_cone_splits_at_every_pose_through_its_apex_faces
+     98 f64      BOTHSTUCK@0            CONE-both-shared/CONE-one-shared x S1
+    492 f64      E                      
+      4 f64      FLOOR:unpresented@40   pres x S1
+== self_intersection_proves_injectivity__a_cap_joining_arcs_of_two_ellipses_holds_above_its_cuts_and_refuses_below
+      6 Interval BOTHSTUCK@0            S1 x S1
+     14 Interval E                      
+      8 f64      BOTHSTUCK@0            S1 x S1
+     24 f64      E                      
+== self_intersection_proves_injectivity__a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_its_ellipse_meet
+      6 Interval E                      
+      1 Interval FLOOR:unpresented@40   S3 x pres
+     18 f64      E                      
+== sheets_part_on_slanted_rims__rims_crossing_on_tangent_walls_build_every_op
+     18 f64      BOTHSTUCK@0            S1 x S4
+    162 f64      E                      
+== verbs_germarms2_interval__the_meeting_axes_pose_builds_at_the_certified_scalar
+      1 Interval DIST@40                pres x pres
+      4 Interval E                      
+      1 Interval FLOOR:unparted@40      pres x pres
+== boolean__node_probe_rows__a_piece_of_the_subtraction_built_by_hand_is_a_finished_body
+      1 f64      LENS2@1                NODE-both-shared/S1 x NODE-both-shared/S1
+== boolean__node_probe_rows__the_bicylinder_built_by_hand_is_a_finished_body
+      1 f64      E                      
