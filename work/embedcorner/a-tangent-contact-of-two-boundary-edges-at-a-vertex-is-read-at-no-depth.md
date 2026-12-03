@@ -2,11 +2,10 @@
 id: a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth
 kind: issue
 title: a cell holding a vertex where two boundary edges of one face meet tangent (a zero-angle corner, or a lens whose two vertices sit at one contact) is read by no presentation, so the walk splits it to the floor and refuses Local
-status: parked
+status: open
 opened: 2026-12-02
 priority: P0
 cost: H
-blocked_on: [tier-3-decides-a-tied-vertex-and-keeps-it-as-a-fact, the-second-order-parting-encloses-its-curvatures-tightly-enough-to-certify]
 ---
 
 ## Decided (PR 8059, Ev, 2026-12-03)
@@ -26,6 +25,43 @@ it as a fact; the question reads it from the verdict
    as one arm
 
 and `a-germs-second-order-sign-is-spelled-twice` beside them.
+
+## How to build the arm (the spike, 2026-12-03)
+
+The spike is in `measure/second-order-spike.md` on
+`embedcorner/second-order-spike` (`d05bbd1aea`). It covered 301 contacts on
+32 valid bodies, at `f64` and `Interval`: VS (a plane tangent to a hole), VC
+(horns, lenses) and ES (EMBEDSMOOTH's End edges, NURBS and a chart pole among
+them).
+
+**The reading:** the natural per-cell enclosure of κ_rel, levered at
+**tier 3's kept run**. Every contact is decided off zero and passes K·ε:
+- by depth 11 on analytic faces;
+- by depth 23 on the NURBS loft;
+- by depth 0–10 on horns and lenses.
+
+Once the sign is decided, the margin clears K·ε by 10⁵–10⁸. The mean-value
+form decides later on 294 of 301 contacts and never decides at a pole. κ_rel
+taken from tier 3's fact buys no depth.
+
+**Five things the arm must not do,** since each refuses valid bodies:
+1. **Lever at the cell's run.** At depth 40 one cap corner's cell is already
+   0.86× the conceded ball, and the pole holds by 1.05×.
+2. **Enclose the hull of an edge's parameters in the cell.** On the lens, the
+   rim circle has both ends in the cell, so `|C′|²` encloses to 0. Enclose the
+   piece that leaves the vertex.
+3. **Refuse on an unbounded enclosure.** A wide cylinder cell's
+   sin² + cos² encloses to 0. Split instead.
+4. **Read in-band from a cell's lower bound.** At a chart pole it converges to
+   a fraction of κ. The in-band refusal comes from tier 3's vertex fact.
+5. **Choose the parting direction from the edges.** It is tier 3's fact.
+
+**A witness correction:**
+`tang_circle_cylinder::parallel_cylinders_that_pierce_build_at_the_closed_form`
+holds no tie on this tree. Its corner at `9v1` opens about 17°, and it
+refuses `Departure` at edges. It is not this arm's witness.
+`wedge_end_doors::a_nested_aligned_touch_answers_every_op` is invalid: it is
+TANG's open row, and the door reads it `Crosses` at 8.9e-16.
 
 ## Finding
 

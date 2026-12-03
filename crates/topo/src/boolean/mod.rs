@@ -322,6 +322,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
     }
     Some(match predicate {
         "bool_point_in_solid_plane" => "which side of a face's plane a point lies on",
+        // Tier 3's tied vertex, which every door's finish reads.
+        "tied_vertex_ray" => "whether two edges leave a vertex along one direction",
+        "tied_vertex_sense" => "whether two edges along one line leave a vertex the same way",
         crate::side_reader::SIDE => "which side of a selection of faces lies outside every face",
         "bool_overlap_cut_order" => "where along an edge its meetings with a face's boundary lie",
         "bool_overlap_senses" => "whether two faces on one carrier face one way",
@@ -9312,7 +9315,7 @@ fn route_rim<T: geom_brep::ScalarLanes>(
 /// The pad a face's reach along a witness line is widened by: the
 /// band's sweep pad, a tolerance.
 fn witness_pad<T: Real>(band: Band) -> T {
-    T::from_f64(crate::boxes::sweep_pad(band))
+    crate::boxes::sweep_pad_width(band).at::<T>()
 }
 
 /// The parameter spans of the line `origin + t·dir` (`dir` unit) the

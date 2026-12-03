@@ -3298,6 +3298,12 @@ const TIE: SizedDecision = SizedDecision {
     no_size: None,
 };
 
+/// The ending of a tie [`TIE`] left in band, read at rest.
+fn tie_ending(source: &Indeterminate) -> Cow<'static, str> {
+    TIE.recourse(RefusedArm::Undecided(source), Reading::AtRest)
+        .into()
+}
+
 /// The ending a kernel defect gets: nothing the user can change in
 /// the model repairs a body whose structure a kernel operation (or a
 /// damaged file) left wrong. A body at rest may have been read, so it
@@ -5179,7 +5185,7 @@ impl ValidationError {
                         ),
                         ". {}"
                     ),
-                    TIE.recourse(RefusedArm::Undecided(source), Reading::AtRest)
+                    tie_ending(source)
                 ),
                 crate::TieRefused::Unbounded => write!(
                     f,
@@ -9557,27 +9563,7 @@ fn pinch_corners_at<T: Decide>(
     else {
         return Ok(());
     };
-    // Two sides leaving along one ray are ordered one order down
-    // (`crate::tied_vertex::turn_about`); an in-band reading of that
-    // order escalates as the corner's own does.
-    let order = |x: HalfEdgeKey, y: HalfEdgeKey| -> Result<RayPair, Indeterminate> {
-        let (Some(x), Some(y)) = (
-            crate::tied_vertex::leaving(body, x),
-            crate::tied_vertex::leaving(body, y),
-        ) else {
-            return Ok(RayPair::Unread);
-        };
-        if !crate::tied_vertex::tied(&x, &y, band) {
-            return Ok(RayPair::Apart);
-        }
-        match crate::tied_vertex::turn_about(nrm, &x, &y, band) {
-            Ok(sign) => Ok(RayPair::Ordered(sign)),
-            Err(crate::tied_vertex::TieUnread::InBand(diag)) => Err(diag),
-            Err(
-                crate::tied_vertex::TieUnread::Alike | crate::tied_vertex::TieUnread::Unbounded,
-            ) => Ok(RayPair::Unread),
-        }
-    };
+    let order = |x, y| ray_pair(body, nrm, x, y, band);
     for (vertex, a, b, edge, d, [out_he, in_he, he]) in pairs {
         let escalated = |source| ValidationError::PinchCornerEscalated {
             face: face_key,
@@ -9606,6 +9592,40 @@ fn pinch_corners_at<T: Decide>(
         }
     }
     Ok(())
+}
+
+/// **What check 9's corner arm reads of two sides `x`, `y` leaving one
+/// point** ([`RayPair`]), about the corner's normal `nrm`: apart where
+/// they leave along two rays ([`crate::tied_vertex::tied`]), ordered one
+/// order down where along one ([`crate::tied_vertex::turn_about`]), and
+/// unread where a side has no carrier or the two curve alike.
+///
+/// # Errors
+///
+/// The order's in-band reading, which escalates as the corner's own does.
+fn ray_pair<T: Decide>(
+    body: &Body<T>,
+    nrm: geom_core::Vec3<T>,
+    x: HalfEdgeKey,
+    y: HalfEdgeKey,
+    band: Band,
+) -> Result<RayPair, Indeterminate> {
+    let (Some(x), Some(y)) = (
+        crate::tied_vertex::leaving(body, x),
+        crate::tied_vertex::leaving(body, y),
+    ) else {
+        return Ok(RayPair::Unread);
+    };
+    if !crate::tied_vertex::tied(&x, &y, band) {
+        return Ok(RayPair::TwoRays);
+    }
+    match crate::tied_vertex::turn_about(nrm, &x, &y, band) {
+        Ok(sign) => Ok(RayPair::Ordered(sign)),
+        Err(crate::tied_vertex::TieUnread::InBand(diag)) => Err(diag),
+        Err(crate::tied_vertex::TieUnread::Alike | crate::tied_vertex::TieUnread::Unbounded) => {
+            Ok(RayPair::Unread)
+        }
+    }
 }
 
 /// The other half of `he`'s edge.
@@ -9699,7 +9719,7 @@ pub(crate) enum RayPair {
     Unread,
     /// They leave along two rays decided apart
     /// ([`crate::tied_vertex::tied`] false); read at first order.
-    Apart,
+    TwoRays,
     /// They leave along one ray, the second counterclockwise of the
     /// first about the corner's normal (Positive) or clockwise, one
     /// order down.
@@ -9745,7 +9765,9 @@ pub(crate) fn wedge_holds_tied<T: Decide>(
     let off = |x: geom_core::Vec3<T>, y: geom_core::Vec3<T>| n.dot(x.cross(y)) / x.norm();
     let left_as = |name, x, y, tied: RayPair| match tied {
         RayPair::Ordered(sign) => Ok(sign == Sign::Positive),
-        RayPair::Unread | RayPair::Apart => read_as(name, x, y, &off).map(|s| s == Sign::Positive),
+        RayPair::Unread | RayPair::TwoRays => {
+            read_as(name, x, y, &off).map(|s| s == Sign::Positive)
+        }
     };
     let (after_a, before_b) = (
         left_as(names.after_leaving(), a, d, after),
@@ -9755,13 +9777,13 @@ pub(crate) fn wedge_holds_tied<T: Decide>(
     // ray: a horn holds no side apart from it, the whole turn but a horn
     // every such side.
     match (turn, after, before) {
-        (RayPair::Ordered(Sign::Positive), RayPair::Apart, RayPair::Apart) => return Ok(false),
-        (RayPair::Ordered(Sign::Negative), RayPair::Apart, RayPair::Apart) => return Ok(true),
+        (RayPair::Ordered(Sign::Positive), RayPair::TwoRays, RayPair::TwoRays) => return Ok(false),
+        (RayPair::Ordered(Sign::Negative), RayPair::TwoRays, RayPair::TwoRays) => return Ok(true),
         _ => {}
     }
     let turned = match turn {
         RayPair::Ordered(sign) => sign,
-        RayPair::Unread | RayPair::Apart => read_as(names.turn(), a, b, &off)?,
+        RayPair::Unread | RayPair::TwoRays => read_as(names.turn(), a, b, &off)?,
     };
     match turned {
         // Under a half turn: inside both bounds.
@@ -15659,6 +15681,73 @@ mod tests {
     /// off a bound lands between `zero` and `escalate` escalates; one
     /// decided outside the wedge by its other bound does not; a turn
     /// in band escalates whatever the side.
+    /// **A tied corner, read by the corner arm**: the whole turn but a
+    /// horn about `+x` holds a side leaving along `−x`, and the horn
+    /// itself does not, each with both sides apart from the side read
+    /// ([`RayPair::TwoRays`]) and the corner's own order handed in. Read
+    /// at first order, the opposed side's sines are zero and neither
+    /// wedge would hold it, so the whole turn's crossing would be
+    /// missed. Red if the shortcut for a side apart from a tied corner
+    /// is dropped.
+    #[test]
+    fn a_tied_corner_holds_a_side_apart_from_its_ray_as_its_order_says() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
+        let (a, b, d) = (
+            geom_core::Vec3::new(1.0, 0.0, 0.0),
+            geom_core::Vec3::new(2.0, 0.0, 0.0),
+            geom_core::Vec3::new(-1.0, 0.0, 0.0),
+        );
+        let read = |turn| {
+            wedge_holds_tied(
+                &PINCH_CORNER,
+                n,
+                a,
+                b,
+                d,
+                [RayPair::Ordered(turn), RayPair::TwoRays, RayPair::TwoRays],
+                band,
+            )
+        };
+        assert_eq!(read(Sign::Negative), Ok(true), "the whole turn but a horn");
+        assert_eq!(read(Sign::Positive), Ok(false), "the horn");
+    }
+
+    /// **The corner arm reads the cusp prism's kiss as two tied sides**:
+    /// about the cap's outward normal, the cap's two arcs leaving the
+    /// kiss vertex are ordered one order down, the edge back in
+    /// counterclockwise of the edge out (the cap is the horn between
+    /// them), and each arc is apart from the kiss edge. Red if the
+    /// arm's pair reading is not handed to the corner.
+    #[test]
+    fn the_corner_arm_orders_the_kiss_arcs_and_parts_the_kiss_edge() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let p = crate::tier3_tests::cusp_prism(tol);
+        let v = p.t[0];
+        let nrm = corner_normal(&p.body, p.face_top, v, band)
+            .unwrap()
+            .unwrap();
+        let leaving = |e: EdgeKey| {
+            let r = p.body.get_edge(e).unwrap();
+            [r.he_plus, r.he_minus]
+                .into_iter()
+                .find(|&he| p.body.get_half_edge(he).unwrap().start == v)
+                .unwrap()
+        };
+        let (outer, inner, kiss) = (leaving(p.et[0]), leaving(p.et[2]), leaving(p.ev[0]));
+        let along = ray_pair(&p.body, nrm, outer, inner, band).unwrap();
+        let back = ray_pair(&p.body, nrm, inner, outer, band).unwrap();
+        assert!(
+            matches!((along, back), (RayPair::Ordered(x), RayPair::Ordered(y)) if x == y.flip()),
+            "{along:?} {back:?}"
+        );
+        assert_eq!(
+            ray_pair(&p.body, nrm, outer, kiss, band),
+            Ok(RayPair::TwoRays)
+        );
+    }
+
     #[test]
     fn wedge_holds_escalates_in_band_only() {
         let band = Band::new(1e-6, 1e-3).unwrap();

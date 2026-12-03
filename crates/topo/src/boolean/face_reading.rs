@@ -586,7 +586,7 @@ fn run_clear_of_boundary<T: Decide>(
     let speed = geom::carrier_speed::speed_range(&carrier).1;
     let radius = geom_core::bisect::reach(speed, (lo, hi))
         + dist.abs()
-        + <T::Value as Real>::from_f64(band.escalate());
+        + band.escalate_width().at::<T::Value>();
     let pad = crate::boxes::sweep_pad(band);
     // The ball's box past the edge's on one side: its near face, less the
     // ball's own pad, beyond the edge box's far face.

@@ -59,3 +59,18 @@ refused.
 Which envelope term's reading fails, and whether the fillet strips'
 re-derived rows or the plate's own are the ones refused (the first
 finding's surface is `1v3`): not traced.
+
+## 2026-12-03: a second body (EMBEDSMOOTH lane split-arm, PR 8054)
+
+The holed plate of
+`a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose`
+(`holed_plate((0.849, 0.25), 0.05)`, every edge filleted at `0.05`),
+mirrored across the plane through `(0.1, −0.2, 0.4)` with normal
+`(1, 2, 3)` and its rows completed (`mirrored_generically`), is refused
+by `topo::geometric` at both `f64` and `Interval`, sixteen
+`EdgeCertification` findings, every one `Image(Some(EnvelopeTerm(FidelityU)))`,
+first `EdgeKey(6v3)` on `SurfaceKey(21v1)`; edges `6v3` to `18v1`,
+`27v3`, `43v5`, `44v5` across eleven surfaces. The row pins that first
+finding, as the uneven plate's does. Before that branch merged main at
+`2f470b346d`, its row's door asked the image without tier 3, and the
+image refused the embedding question on the plane against a mouth torus.

@@ -32,3 +32,18 @@ Tier 3's tied-vertex fact
 become a third reader of the same sign, so this row is best settled
 with it or just before it.
 
+
+## A third reader (EMBEDCORNER, `embedcorner/tied-vertex`, 2026-12-03)
+
+Tier 3's tied vertex (`crates/topo/src/tied_vertex.rs`, `turn_about`)
+reads the sign through `geom_brep::tied_germ_turn`, not through
+`link::second_order::cusp`: it is a tier-3 legality decision beside
+check 4's `End`, which decides its κ_rel the same way (a sagitta at the
+reach, through `dihedral::decide`, no first-order residue charged), and
+the link's doors keep that levered reading out (S4). So the two
+spellings stand as two policies over one sign: the levered, uncharged
+one tier 3 and the booleans decide legality and order with, and the
+charged one the link reads a tied point's material with. This row's
+question is unchanged; it now has three call sites on the first policy
+(`splitting::insert`, `boolean::vtxfac`, `tied_vertex`) and one on the
+second.

@@ -1978,9 +1978,9 @@ fn a_horn_at_the_kiss_is_a_tied_vertex_tier_3_keeps() {
 }
 
 /// **Row: a horn whose arcs curve alike within the band refuses typed,
-/// naming its vertex.** The cusp prism with its inner arc cut short at
-/// a millimetre, and its outer arc's radius `1/(1 − κ)`, `κ` set so the
-/// arcs' sagitta over the inner one lies in the band: tier 3 refuses
+/// naming its vertex.** The cusp prism with its outer arc's radius
+/// `1/(1 − κ)`, `κ = 1e-2`, and its inner arc cut short where the arcs'
+/// sagitta over it lies in the band: tier 3 refuses
 /// `TiedVertexUnread` in band at each end of the kiss, whatever else it
 /// finds there (check 4's own reading of the kiss edge). Red if
 /// an in-band tie passes, or is refused at another vertex or untyped.
@@ -1988,10 +1988,11 @@ fn a_horn_at_the_kiss_is_a_tied_vertex_tier_3_keeps() {
 fn a_horn_whose_arcs_curve_alike_within_the_band_refuses_typed() {
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).unwrap();
-    // The inner arc 1e-3 long: the arcs' sagitta over it is
-    // `κ·1e-6/2`, set to the band's midpoint.
-    let phi: f64 = 1e-3;
-    let kappa = (band.zero() + band.escalate()) / phi.powi(2);
+    // The arcs' relative curvature κ = 1e-2, and the inner arc cut at
+    // the length over which their sagitta `κ·φ²/2` is the band's
+    // midpoint, so the crescent stays wide at every ε.
+    let kappa = 1e-2;
+    let phi = ((band.zero() + band.escalate()) / kappa).sqrt();
     let p = cusp_prism_of(1.0 / (1.0 - kappa), phi, tol);
     let errs = validate_geometric(&p.body, tol).expect_err("an in-band tie refuses");
     let at: Vec<_> = errs
