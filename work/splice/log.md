@@ -1910,3 +1910,12 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
     - the `side_at` MINOR and the sort NOTE are bilateral;
     - the M10 gap is bilateral.
   - **Fix pass 2** went to the lane, then the same pair confirms.
+- 2026-12-03 01:45Z — **PR 8039 fix pass 2 reported** (head `3c10c894`, CI run 47007281487; every job completed).
+  - **CI:** the python suite and lint are green. Kernel, tools and demos are red, which the lane reports as main's filed reds.
+  - **MAJOR-A:** an inclusive reach bound, with the arc row.
+  - **`RunRead::at`:** answers `On`/`Past`/`Unproved`.
+  - **Sorting:** `proved_order`. The sweep is filed as green P3 `a-sort-comparator-reads-an-unordered-pair-as-equal`.
+  - **Rows:** one row pins the 3Kε/4 premise.
+  - **Other items:** a missing stretch is a typed fault; the sliver doc is added; the grazing hold is measured as the walk's budget.
+  - **Round 3** sent to both reviewers concurrently.
+- 2026-12-03 00:35Z — **A crossed message:** the lane reported the duplicate GREEN row handled (head `04d4122c`) before it read fix pass 2. I pointed it at fix pass 2.
