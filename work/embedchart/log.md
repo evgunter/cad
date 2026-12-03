@@ -340,3 +340,9 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 ## 2026-12-03 09:50Z
 
 - Sphere-corner: head tour walk 82/85 (main's count); base walk building to compare verdicts. Fold-back: B's 15 mutants done, building a merge with 8052 for the conflict note. Node-corner fix pass: census and head CI running. Sphere-split-cost: census before/after done; clippy and the conic-centre census running.
+
+## 2026-12-03 10:25Z
+
+- Sphere-split-cost: PR 8108 at b812c1c362. Cause: since 8050 a sphere's stored chart reads the off-axis circle's projected row by enclosure, which shadowed the pose (tried only where the stored chart failed); along a `Form::Row` side the carrier signs nothing, so only the circle's plane parts the pair, in half-size cells. Fix: try the poses where the stored chart presents a side by enclosure alone. 123 splits against the measured 129 (main 247); pin not raised; census verdicts identical; tour identical. Filed P2: neither the pose nor the row dominates on two bodies. Single review dispatched (`briefs/review-sphere-split-cost.md`, a2a9ccef1c; `session_01BJC3B1Az2pCCYeg7xjpfUa`). Row to review.
+- The torus body rows' 8050 cost (73 s / 84 s) is a different shape: a torus has no pose, and a spiric's `Form::Row` cost is its own by construction (8108's sweep). It stays its own row.
+- Sphere-corner: base tour walk still building. Fold-back B: committing probes. Node-corner fix pass: before-tree census and CI running.
