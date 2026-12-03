@@ -2,7 +2,9 @@
 id: from-f64-is-split-by-where-the-number-comes-from
 kind: unit
 title: from_f64 is split by where the number comes from: a compile-time-constant door, counts, bands and authored values
-status: dispatched
+status: closed
+closed: 2026-12-03
+pr: 7721
 opened: 2026-11-20
 priority: P1
 cost: H
