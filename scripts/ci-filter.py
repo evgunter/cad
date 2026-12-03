@@ -379,11 +379,13 @@ closed INTO.
 from __future__ import annotations
 
 import argparse
+import collections
 import json
 import os
 import re
 import subprocess
 import sys
+import tomllib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import slow_set
@@ -1296,13 +1298,21 @@ def _seeds(files: list[str], root: str) -> str:
 # and the name check reads both binaries' listings.
 #
 # THE TEST IS STRUCTURAL AND FAILS SAFE. Both revisions must parse; the file
-# outside the filter's string must be byte-identical; `slow_set.entries` (the
+# outside the filter's string must be byte-identical but for whole `#` comment
+# lines, and parse to the same settings; `slow_set.entries` (the
 # one parser of the filter, shared with check-slow-set-names.py and ci.yml)
 # must read both filters; and every package an added or dropped pair names
 # must be a member. Anything else — a setting, a new profile, a matcher
 # `slow_set` refuses (a non-exact one, whitespace inside its text), a
 # reordering that moves no pair, a file this cannot read — raises `Bail`,
 # i.e. TIER=all.
+#
+# A COST COMMENT SEEDS AS ITS ENTRY DOES. The discipline asks for a measured
+# cost beside each slow-set entry, written as `#` lines above the filter
+# (`#    0.27 s  sweep::all a::b`), so the PR that adds an entry edits them
+# too. A comment runs nothing, so a changed comment line seeds the members it
+# names in the cost line's `<binary id> <test name>` shape, and nothing else;
+# a comment-only edit that names no member is not scoped (`Bail`).
 NEXTEST_CONFIG = slow_set.CONFIG
 _FILTER_OPEN_RE = re.compile(r'^default-filter\s*=\s*"""\n?', re.M)
 
@@ -1330,6 +1340,38 @@ def _slow_entries(value: str, rev: str) -> frozenset[tuple[str, str]]:
         raise Bail(f"{NEXTEST_CONFIG} at {rev}: {exc}") from exc
 
 
+def _is_comment_line(line: str) -> bool:
+    return line.lstrip().startswith("#")
+
+
+def _comment_seeds(old_text: str, new_text: str, members: set[str]) -> set[str]:
+    """The members the `#` lines changed between two spans of text name as a
+    cost line does: a `<pkg>[::<bin>]` token followed by a test name."""
+    old_lines = [ln for ln in old_text.splitlines() if _is_comment_line(ln)]
+    new_lines = [ln for ln in new_text.splitlines() if _is_comment_line(ln)]
+    changed = (collections.Counter(old_lines) - collections.Counter(new_lines)) + (
+        collections.Counter(new_lines) - collections.Counter(old_lines)
+    )
+    pkgs: set[str] = set()
+    for line in changed:
+        toks = line.lstrip().lstrip("#").split()
+        for binary, name in zip(toks, toks[1:]):
+            if (slow_set._BINARY_RE.fullmatch(binary) and slow_set._NAME_RE.fullmatch(name)
+                    and binary.split("::")[0] in members):
+                pkgs.add(binary.split("::")[0])
+    return pkgs
+
+
+def _settings_beside_filter(text: str, rev: str) -> dict:
+    """The parsed config less the `ci` profile's `default-filter`."""
+    try:
+        data = tomllib.loads(text)
+        del data["profile"]["ci"]["default-filter"]
+    except (tomllib.TOMLDecodeError, KeyError, TypeError) as exc:
+        raise Bail(f"{NEXTEST_CONFIG} at {rev}: {exc!r}") from exc
+    return data
+
+
 def _slow_set_seeds(root: str, base: str | None, members: set[str]) -> set[str]:
     """The members a slow-set-only edit of `.config/nextest.toml` names, or
     `Bail` when the edit is anything else."""
@@ -1346,12 +1388,23 @@ def _slow_set_seeds(root: str, base: str | None, members: set[str]) -> set[str]:
         raise Bail(f"cannot read {NEXTEST_CONFIG} at both revisions ({exc})") from exc
     old_before, old_filter, old_after = _filter_span(old, old_rev)
     new_before, new_filter, new_after = _filter_span(new, "HEAD")
-    if (old_before, old_after) != (new_before, new_after):
+    def code(span: str) -> list[str]:
+        return [ln for ln in span.splitlines() if not _is_comment_line(ln)]
+
+    # The line comparison holds everything but comments; the parse comparison
+    # holds what a `#`-led line inside some other multi-line string would hide.
+    if ((code(old_before), code(old_after)) != (code(new_before), code(new_after))
+            or _settings_beside_filter(old, old_rev) != _settings_beside_filter(new, "HEAD")):
         raise Bail(f"{NEXTEST_CONFIG} changed outside the ci profile's default-filter")
+    commented = _comment_seeds(old_before + old_after, new_before + new_after, members)
     moved = _slow_entries(old_filter, old_rev) ^ _slow_entries(new_filter, "HEAD")
+    if not moved and old_filter == new_filter:
+        if not commented:
+            raise Bail(f"{NEXTEST_CONFIG} changed only in comments that name no member's test")
+        return commented
     if not moved:
         raise Bail(f"{NEXTEST_CONFIG}'s ci filter changed and no exact-name entry moved")
-    pkgs = {binary.split("::")[0] for binary, _ in moved}
+    pkgs = {binary.split("::")[0] for binary, _ in moved} | commented
     if not pkgs <= members:
         raise Bail(f"{NEXTEST_CONFIG}: slow-set entries name non-members {sorted(pkgs - members)}")
     return pkgs
@@ -4220,6 +4273,8 @@ _GATED_TERM_PROBE = "(binary_id(topo) & test(/^review_probe::/))"
 _FIXTURE_NEXTEST = (
     "[profile.ci]\n"
     "fail-fast = false\n"
+    "# The slow rows (this box):\n"
+    "#    1.20 s  topo::all a::slow\n"
     'default-filter = """\n'
     "not (\n"
     "  (binary_id(topo::all) & (test(=a::slow) | test(=a::slower))) |\n"
@@ -4346,6 +4401,18 @@ def _selftest_slow_set_edits(t: str) -> None:
          [("test(=b::slow)", "(test(=b::slow) | test(=b::slowish))")],
          ["crates/verbs/src/lib.rs"],
          TIER="closure", SEEDS="stl,verbs", PKGS="stl,verbs")
+    cost = ("#    1.20 s  topo::all a::slow\n",
+            "#    1.20 s  topo::all a::slow\n#    0.90 s  stl b::slowish\n")
+    case("a slow-set name added with its cost comment seeds its crate",
+         [("test(=b::slow)", "(test(=b::slow) | test(=b::slowish))"), cost],
+         TIER="closure", SEEDS="stl", PKGS="stl")
+    case("a cost comment edited alone seeds the crate it names",
+         [("1.20 s  topo::all", "1.35 s  topo::all")],
+         TIER="closure", SEEDS="topo", PKGS="stl,topo")
+    case("a prose comment edited alone must classify all",
+         [("The slow rows", "The slowest rows")], TIER="all")
+    case("a comment beside a profile setting changed must classify all",
+         [("fail-fast = false", "fail-fast = true"), cost], TIER="all")
     case("a profile setting changed must classify all",
          [("fail-fast = false", "fail-fast = true")], TIER="all", SEEDS="")
     case("a profile setting changed beside a slow-set name must classify all",
