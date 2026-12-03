@@ -35,14 +35,17 @@
 //!   convex-hull property boxes `A′`, `w′`, `w` and `C`), so a rational
 //!   image is read as a polynomial one is.
 //!
-//! **Typed refusals** ([`NoSpeedBound`]): a fitted image (no derivative
-//! bound is wired for it, as [`Pcurve::speed_bound`] has none), a net
-//! read past its domain, a closed form off its regime (a spiric off the
-//! two-oval regime, a focal section with `|β|` not decidedly below 1), a
-//! projected piece whose lever off the chart's singular set does not
-//! decide positive, and a projected image with a pole end (the azimuth is
-//! read off the reduced radial, whose rate at the pole this box does not
-//! read).
+//! **Typed refusals** ([`NoSpeedBound`]): a span with no forward bracket
+//! (`NotASpan`); a fitted image (`Fitted`: no derivative bound is wired
+//! for it, as [`Pcurve::speed_bound`] has none); a net read past its
+//! domain (`OutsideDomain`), or one with a stretch of no positive width
+//! or weight (`NetUnbounded`); an arc rim with no sub-arc (`NoSubArc`); a
+//! closed form off its regime (`OffRegime`: a spiric off the two-oval
+//! regime, a focal section with `|β|` not decidedly below 1); a projected
+//! piece whose lever off the chart's singular set does not decide
+//! positive, and a projected image with a pole end, whose azimuth is read
+//! off the reduced radial, whose rate at the pole this box does not read
+//! (`ThroughSingularSet`).
 //!
 //! **At every scalar.** The arithmetic is the scalar's: at `Interval`
 //! every product, quotient and [`Real::min`]/[`Real::max`] is outward or
@@ -254,15 +257,7 @@ fn iso_arc_rate_box<T: SpanLocate>(
     let tan_q = crate::edge_nurbs::sub_arc_tan_quarter(h);
     let least = T::one() / (four * m * tan_q) / skew;
     let most = skew / (two * m * (h / two).sin());
-    let inside = match (
-        t0.structure_bracket(),
-        t1.structure_bracket(),
-        start.structure_bracket(),
-        (start + angle).structure_bracket(),
-    ) {
-        (Some((a, _)), Some((_, b)), Some((_, s0)), Some((s1, _))) => a >= s0 && b <= s1,
-        _ => false,
-    };
+    let inside = super::iso_arc_inside((t0, t1), start, angle);
     let g = (if inside { least } else { T::zero() }, most);
     let along = scale(g, gd);
     let e = line.vector(T::one());

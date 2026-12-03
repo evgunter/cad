@@ -863,7 +863,11 @@ fn survives_wedge_volume_magnitude_both_signs() {
         };
         let v = meridian_pappus_volume(
             &t.body,
-            &start_meridians[0],
+            &start_meridians[0]
+                .iter()
+                .flatten()
+                .copied()
+                .collect::<Vec<_>>(),
             theta,
             Point3::origin(),
             Vec3::new(0.0, 1.0, 0.0),
@@ -1276,7 +1280,7 @@ fn survives_theta_near_pi_axis_edge_dihedral() {
         panic!("partial")
     };
     assert!(matches!(
-        description(&t.body, start_meridians[0][3]),
+        description(&t.body, start_meridians[0][3].expect("a meridian")),
         EdgeDescription::Intersection { .. }
     ));
 }

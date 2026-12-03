@@ -81,3 +81,67 @@ PCERT's `a-chart-images-rate-and-enclosure-are-each-spelled-twice-in-geom-brep-a
 - GREEN's runner-dependent `ruled_region_rows` 30-vs-29.
 
 Both implementer sessions are archived. node-corner, sphere-corner, torus-wall-corner and chart-image are still running.
+
+## 2026-12-02 23:56Z: sphere-corner and torus-wall-corner in review (EMBEDCHART orchestrator)
+
+**sphere-corner** reported: PR 8049, head `01258e6d80`.
+- **Fix**: a sphere's corner of a shared circle and another circle is now read. The shared circle is a line of the stored chart or of its pose. The other circle is read off its carrier (`ChartCurve::Sphere` / `OnSphere`). `chart_regular` keeps sphere rectangles off the poles, and `unread_corner` asks the readings.
+- **What turned**: both lune hollows now hold, at both scalars in five poses. Its `Interval` shell is EMBEDCORNER's parked `a-lunes-cavity-refuses-its-shell-at-interval`. No `Crosses`/`Violated` moved, and the tour is unchanged.
+- **The lane's question**: `OnSphere` encloses the 3-D carrier inside `injective.rs`. That is the form the 20:53Z decision rejects, and the decision landed after this unit was dispatched.
+- **My call**: review it for soundness and land it as an interim step. Whichever of sphere-corner and chart-image (PR 8050) lands second replaces `OnSphere` with the lifted stored row.
+- **Review**: dual, Opus A `session_01BJC3B4X6M7aMy6AXoLrFLZ`, B `session_01BJC3B3o4FPNi1o2mqVXiFE`.
+
+**torus-wall-corner** reported: PR 8053, head `d9a75f535e`.
+- **Fix**: a reflex wall/parallel corner is read as one run (`Form::Wall`, `run_from_line`, `run_params`). Two wall arcs moving `v` the same way are read as one run over `v` (`present_walls`).
+- **What turned**: no witness, as expected, since the plane's side is unread until chart-image lands. Under the presentation probe the torus side reads and stops at the next exit.
+- **Filed**:
+  - `a-torus-corner-of-two-wall-arcs-leaving-one-side-of-its-column-reads-no-run` (P1, waits on PR 8028)
+  - `a-run-turning-square-at-its-vertex-is-signed-by-no-separator` (P1). It carries a design question: which separator follows a run turning square. It turns nothing until chart-image lands, so it is not put to designers yet.
+  - `a-curved-cell-is-typed-structural-where-one-column-is-and-the-other-is-local` (P2)
+  - `a-cylinder-or-cone-reflex-line-corner-is-read-by-no-run` (P2)
+- **Review**: dual, Opus A `session_01BJC3B1ivf1V9muVKmJd1wX`, B `session_01BJC3B3d7iHp6EyoLW7QmzU`.
+
+Briefs: `review-sphere-corner.md`, `review-torus-wall-corner.md` (`3e66d75df0`). Both implementer sessions are archived. node-corner (PR 8052) and chart-image (PR 8050) are still at work. The reviews of 8046 and 8044 are in progress.
+
+## 2026-12-03 00:40Z: chart-image in review; a design fork on running a row past its end (EMBEDCHART orchestrator)
+
+**chart-image** reported: PR 8050, head `6186177aa7`.
+- **What it builds**: the carrier row's "Decided" design.
+  - `Pcurve::rate_box` in `geom_brep` for every image kind, with typed refusals.
+  - `ChartCurve` is now the lifted row.
+  - The per-kind `on`/`rate` code and `plane_conic` are gone.
+  - The extent is read through `chart_box`, and the join through `wind`.
+  - `Form::Row` presents a projected or spiric-cap row by its enclosures alone.
+- **What moved**: no verdict on any witness. The plane sides and spline rows are presented now, and their refusals exit later, which costs time: the fat bar went from 16 s to 152 s, the spline row from 29 s to 332 s.
+- **Also in it**: the drive-by fix of GERM's two `geom-brep` doc links.
+- **Filed**: `work/honejoin/chord-join-spells-a-harmonic-images-speed-bound-beside-geom-brep.md` (P2) and `work/embed/cusp-reads-each-sides-normal-at-its-own-middle-so-a-wide-cell-reads-a-false-wedge.md`.
+- **The PCERT row**: its three certificate items are gone. The residue is `geom_brep`'s `speed.rs` spelled beside `rate.rs`. It is decided at merge.
+- **Review**: dual, Opus A `session_01BJC3B1psqcHpwhwTHDcL3R`, B `session_01BJC3B1A2VT1YfLGHte3Twn`. Brief `briefs/review-chart-image.md` (`aaffac7ad6`).
+
+**Design fork**: may a corner read a chart row past its end, where the row (projected, NURBS) is not defined beyond the vertex?
+- PR 8050 refuses such a run (`Structural`), which is sound. That refusal is what keeps both cone cavities refusing.
+- Two defensible answers certify different things, so this goes to designers.
+- **Draws**: on `analysis/design-fork/run-past-end` (`fd0b56c`). Arm byte 220, so two designers; both Opus during the outage.
+- **Designers**: A `session_01BJC3B1sueqyQRepMKqHjrB`, B `session_01BJC3B42qitGaQ3A6qp8cKZ`, on one problem statement (`briefs/design-run-past-end.md`), with no candidate answers.
+- It does not block 8050's merge.
+
+The chart-image implementer session is archived. Six reviews are in progress (8044, 8046, 8049, 8050, 8053), and node-corner (PR 8052) is still at work.
+
+## 2026-12-03 01:21Z: clip-end-cover adjudicated, fix pass out (EMBEDCHART orchestrator)
+
+Both reviewers of PR 8046 returned **APPROVE-WITH-FIXES** with no unsound finding: A `session_01BJC3B5mGuFiDBLy8PPfzCJ` (probes `embedchart/clip-end-cover-review-A`), B `session_01BJC3B3hwBSrcS8z46ncKRw` (`…-review-B`).
+
+The fix list, all of it taken:
+- **A row for the joint run-through in reach.** A's M5 survives every row and errs toward a false `Vacuous`.
+- **Rows killing B's surviving mutants:** M6 (a non-certifying line dropped, the over-certifying direction), M8 (concession width) and M7 (the turn ladder).
+- **The body row's `Interval` pin checks its pair.**
+- **Three stale docs** in `injective.rs`.
+- **`meets` named as its own concession**, with the count updated rather than kept at six by nesting.
+- **The filed `Interval` issue sharpened** with the ε-scale mechanism both reviewers traced: `few_ulps` is taken at the cell's end after a whole-turn shift.
+- **Style:** `meets`/`covered` unified through the `turns(k)` door if that is behaviour-preserving, else filed; the same-side filter shared; redundant calls removed.
+
+Fix pass: `session_01BJC3B2oiQwGnCTYD6d8y4Z`, brief `briefs/fix-clip-end-cover.md` (`c47bba0c7a`). The reviewer sessions are archived.
+
+Still waiting:
+- Single reviewer reports are in for 8044, 8049 and 8050 (B in each); their A partners are still running.
+- Designer A on the run-past-end fork is in; B is still running.

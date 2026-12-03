@@ -43,3 +43,11 @@ of a lifted value; list them here if one turns out not to be.
 
 Close by asking or arguing each read at its site and replacing the
 census note's pointer to this row with the disposition.
+
+## Note (2026-12-03, `embedchart/chart-image`, PR 8050)
+
+`Wall::on` is deleted by that PR: a wall row's value is read by
+`geom_brep::Pcurve::chart_box` (the spiric arm, `geom::spiric_window`'s
+`f`) through `injective::ChartCurve::on`/`at`, so the clamped square
+root this row names now lives in `geom_brep`'s spiric box. The claim
+is unchanged.

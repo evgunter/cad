@@ -313,9 +313,44 @@ fn projected<T: Real>(
     }))
 }
 
-/// The charts the projected rows sweep, with which channels are angles.
+/// A projected image of `carrier` on `chart` cut at `breaks` (the
+/// pieces' ends, in piece parameters), piece `k` on azimuth branch
+/// `azimuth[k]`.
+fn projected_on<T: Real>(
+    chart: ProjectedChart<T>,
+    carrier: FramedCarrier<T>,
+    breaks: &[f64],
+    azimuth: &[i32],
+) -> Pcurve<T> {
+    let (first, last) = (breaks[0], breaks[breaks.len() - 1]);
+    let knots: Vec<f64> = [first]
+        .into_iter()
+        .chain(breaks.iter().copied())
+        .chain([last])
+        .collect();
+    Pcurve::Projected(Box::new(ProjectedImage {
+        chart,
+        carrier,
+        breaks: KnotVector::clamped(knots, 1).unwrap(),
+        azimuth: azimuth.iter().map(|&q| Quarter(q)).collect(),
+        tube: vec![Quarter(0); azimuth.len()],
+        u_off: T::from_f64(0.25),
+        v_off: T::from_f64(-0.5),
+        v_sign: T::from_f64(-1.0),
+        pole: None,
+    }))
+}
+
+/// The charts the projected rows sweep, with which channels are angles,
+/// the plane first.
 #[allow(clippy::type_complexity)]
 fn charts<T: Real>() -> Vec<(&'static str, ProjectedChart<T>, (bool, bool))> {
+    charts_about(2.0)
+}
+
+/// [`charts`], the torus's major radius `major`.
+#[allow(clippy::type_complexity)]
+fn charts_about<T: Real>(major: f64) -> Vec<(&'static str, ProjectedChart<T>, (bool, bool))> {
     let (sin, cos) = 0.4f64.sin_cos();
     let cone = |nappe| ProjectedChart::Cone {
         sin: T::from_f64(sin),
@@ -331,7 +366,7 @@ fn charts<T: Real>() -> Vec<(&'static str, ProjectedChart<T>, (bool, bool))> {
         (
             "torus",
             ProjectedChart::Torus {
-                major: T::from_f64(2.0),
+                major: T::from_f64(major),
             },
             (true, true),
         ),
@@ -478,6 +513,206 @@ fn a_general_images_rate_box_holds_its_chords_and_a_fitted_one_refuses() {
             Pcurve::Fitted(net).rate_box(0.0, 1.0).unwrap_err(),
             NoSpeedBound::Fitted,
             "no derivative bound is wired for a fitted image"
+        );
+    }
+}
+
+/// An ellipse about every chart's axis, `centre + a·cos t + b·sin t`,
+/// `t ∈ [−π/4, 7π/4]`: a whole turn of azimuth, clear of the axis and of
+/// a torus's core circle of radius `0.3`.
+fn about_the_axis<T: Real>(grow: f64, lift: f64) -> FramedCarrier<T> {
+    let v = |x: f64, y: f64, z: f64| Vec3::new(T::from_f64(x), T::from_f64(y), T::from_f64(z));
+    let (a, b) = ([1.5, 0.0, 0.3], [0.0, 1.1, -0.2]);
+    FramedCarrier::Conic {
+        centre: v(0.0, lift, 0.7 + lift),
+        a: v(a[0] * grow, a[1] * grow, a[2] * grow),
+        b: v(b[0] * grow, b[1] * grow, b[2] * grow),
+        origin: T::from_f64(-PI / 4.0),
+        span: T::from_f64(TAU),
+    }
+}
+
+/// A rational quadratic net sweeping the azimuth from about −33° to
+/// about 105°, with one weight far from the others.
+fn turning_net(weights: &[f64]) -> Arc<geom::NurbsCurve3<f64>> {
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
+    let pts = vec![
+        Point3::new(1.5, -1.0, 0.2),
+        Point3::new(2.0, 0.0, 0.9),
+        Point3::new(1.0, 1.5, -0.3),
+        Point3::new(-0.5, 1.8, 0.4),
+    ];
+    Arc::new(geom::NurbsCurve3::new(kv, pts, weights.to_vec()).unwrap())
+}
+
+/// **Each piece's rate is read on its own branch**: a whole turn of
+/// azimuth cut into four pieces, each named on the quarter branch about
+/// its middle (`θ_k = 0, π/2, π, 3π/2`), and a rational net cut into
+/// three on branches `0, π/2, π/2`, on every chart, at both scalars and
+/// at several cuts. A piece's frame box is turned by `−θ_k`; a rate read
+/// in the unturned frame mixes the radial and tangential parts, so on a
+/// branch off `0` the azimuth's rate is the radius's, and its chords
+/// leave the box. A plane's image is one piece on branch `0`
+/// (`projected`'s derivation), so the plane is not swept here.
+#[test]
+fn a_projected_rate_box_turns_with_each_pieces_branch() {
+    let quarters = [0.0, 0.25, 0.5, 0.75, 1.0];
+    let span = (-PI / 4.0, 7.0 * PI / 4.0);
+    for ((name, chart, angles), (_, wide_chart, _)) in charts_about::<f64>(0.3)
+        .into_iter()
+        .zip(charts_about(0.3))
+        .skip(1)
+    {
+        let image = projected_on(chart, about_the_axis(1.0, 0.0), &quarters, &[0, 1, 2, 3]);
+        let wide = projected_on(
+            wide_chart,
+            about_the_axis::<Interval>(1.0, 0.0),
+            &quarters,
+            &[0, 1, 2, 3],
+        );
+        for pieces in [3, 5, 64] {
+            let what = format!("{name}: four branches, {pieces} pieces");
+            holds(&what, &image, at_f64(&image), span, pieces, angles);
+            holds(&what, &image, at_interval(&wide), span, pieces, angles);
+        }
+    }
+    for weights in [[1.0, 0.05, 1.0, 1.0], [1.0, 1.0, 20.0, 1.0]] {
+        let net = turning_net(&weights);
+        let wide_net = Arc::new(net.map_scalar(Interval::from_f64));
+        for ((name, chart, angles), (_, wide_chart, _)) in charts_about::<f64>(0.5)
+            .into_iter()
+            .zip(charts_about(0.5))
+            .skip(1)
+        {
+            let breaks = [0.0, 0.3, 0.6, 1.0];
+            let image = projected_on(
+                chart,
+                FramedCarrier::Net(Arc::clone(&net)),
+                &breaks,
+                &[0, 1, 1],
+            );
+            let wide = projected_on(
+                wide_chart,
+                FramedCarrier::Net(Arc::clone(&wide_net)),
+                &breaks,
+                &[0, 1, 1],
+            );
+            for pieces in [1, 7, 128] {
+                let what = format!("{name}: net {weights:?}, {pieces} pieces");
+                holds(&what, &image, at_f64(&image), (0.0, 1.0), pieces, angles);
+                holds(
+                    &what,
+                    &image,
+                    at_interval(&wide),
+                    (0.0, 1.0),
+                    pieces,
+                    angles,
+                );
+            }
+        }
+    }
+}
+
+/// **A box read at `Interval` holds every member**: the four-branch
+/// ellipse with its centre, `a` and `b` each enclosed `1e-4` wide, read
+/// once; the `f64` images of the eight corner members (each axis scaled
+/// by `1 ± 1e-4`, the centre moved by `±1e-4`) each hold their chords in
+/// that one box, on every chart with an azimuth.
+#[test]
+fn a_projected_rate_box_with_wide_members_holds_each_member() {
+    const W: f64 = 1e-4;
+    let quarters = [0.0, 0.25, 0.5, 0.75, 1.0];
+    let span = (-PI / 4.0, 7.0 * PI / 4.0);
+    let wide_carrier = || {
+        let FramedCarrier::Conic {
+            centre,
+            a,
+            b,
+            origin,
+            span,
+        } = about_the_axis::<Interval>(1.0, 0.0)
+        else {
+            unreachable!("a conic")
+        };
+        let widen = |x: Interval| {
+            let m = x.lo();
+            Interval::from_bounds(m - W * (1.0 + m.abs()), m + W * (1.0 + m.abs()))
+        };
+        let v = |p: Vec3<Interval>| Vec3::new(widen(p.x), widen(p.y), widen(p.z));
+        FramedCarrier::Conic {
+            centre: v(centre),
+            a: v(a),
+            b: v(b),
+            origin,
+            span,
+        }
+    };
+    for ((name, chart, angles), (_, wide_chart, _)) in charts_about::<f64>(0.3)
+        .into_iter()
+        .zip(charts_about(0.3))
+        .skip(1)
+    {
+        let wide = projected_on(wide_chart, wide_carrier(), &quarters, &[0, 1, 2, 3]);
+        for grow in [1.0 - W, 1.0 + W] {
+            for lift in [-W, W] {
+                let member =
+                    projected_on(chart, about_the_axis(grow, lift), &quarters, &[0, 1, 2, 3]);
+                let what = format!("{name}: member scaled {grow}, moved {lift}");
+                holds(&what, &member, at_interval(&wide), span, 16, angles);
+            }
+        }
+    }
+}
+
+/// **A square of a range that crosses zero reaches zero**: a line at
+/// height `z = ½` running radially across a torus's core radius `R = 2`,
+/// `m = ρ − R` from `−0.4` to `0.4`. Its tube angle `atan2(z, m)` turns
+/// at `−z/(m² + z²)`, fastest (`−2`) at `m = 0`, where the divisor
+/// `m² + z²` is least. Read over one piece, `m²`'s range is `[0, 0.16]`;
+/// a square read off the range's ends alone, `[0.16, 0.16]`, puts the
+/// divisor at `0.41` and the box's fastest rate at `−1.22`, which the
+/// chords through `m = 0` leave.
+#[test]
+fn a_tube_angles_rate_box_reads_its_divisor_least_where_the_core_is_crossed() {
+    let line = |x: f64| FramedCarrier::Line {
+        point: Vec3::new(x, 0.0, 0.5),
+        dir: Vec3::new(1.0, 0.0, 0.0),
+        origin: 0.0,
+        span: 0.8,
+    };
+    let at = Interval::from_f64;
+    let torus = ProjectedChart::Torus { major: 2.0 };
+    let image = projected(torus, line(1.6), 0.0, 1.0);
+    let wide = projected(
+        ProjectedChart::Torus {
+            major: Interval::from_f64(2.0),
+        },
+        FramedCarrier::Line {
+            point: Vec3::new(at(1.6), at(0.0), at(0.5)),
+            dir: Vec3::new(at(1.0), at(0.0), at(0.0)),
+            origin: at(0.0),
+            span: at(0.8),
+        },
+        0.0,
+        1.0,
+    );
+    for pieces in [1, 3] {
+        let what = format!("the core crossed, {pieces} pieces");
+        holds(
+            &what,
+            &image,
+            at_f64(&image),
+            (0.0, 0.8),
+            pieces,
+            (true, true),
+        );
+        holds(
+            &what,
+            &image,
+            at_interval(&wide),
+            (0.0, 0.8),
+            pieces,
+            (true, true),
         );
     }
 }

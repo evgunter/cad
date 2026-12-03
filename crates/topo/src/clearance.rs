@@ -1852,7 +1852,7 @@ impl Sweep {
                     // subdivided. A free-form face, whole or trimmed, is
                     // walked: the monotone arm reads a chart rectangle,
                     // which holds the face's part of it either way.
-                    match injective::by_kind(x.face, &x.surface, self.band) {
+                    match injective::by_kind(x.face, &x.surface) {
                         Ok(()) => {
                             receipt.discharged += 1;
                             receipt.by_kind += 1;
@@ -3903,12 +3903,8 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
             });
             superset(u, v)
         }
-        Surface::Spindle {
-            major_radius,
-            minor_radius,
-            ..
-        } => {
-            let sheet = sheet_latitude(*major_radius, *minor_radius);
+        Surface::Spindle { sheet, .. } => {
+            let sheet = sheet_latitude(sheet.major_radius(), sheet.minor_radius());
             let v = sheet_lat()
                 .and_then(lifted_ends)
                 .filter(|&(lo, hi)| -core::f64::consts::PI < lo && hi < core::f64::consts::PI)
@@ -4485,13 +4481,9 @@ fn row_of<T: CertifiedBounds>(
         return Some(Row::Ends(ends));
     }
     let w = pcurve.map_scalar(lift.sealed()).chart_box(t0, t1);
-    let range = |lo: Interval, hi: Interval| {
-        let (lo, hi) = (lo.lo(), hi.hi());
-        (lo <= hi && lo.is_finite() && hi.is_finite()).then(|| Interval::from_bounds(lo, hi))
-    };
     Some(Row::Bulging([
-        range(w.u_min, w.u_max)?,
-        range(w.v_min, w.v_max)?,
+        injective::bounds(w.u_min, w.u_max)?,
+        injective::bounds(w.v_min, w.v_max)?,
     ]))
 }
 
@@ -6020,6 +6012,59 @@ mod extent_rows {
             .fold(f64::NEG_INFINITY, f64::max);
         assert!(
             top > p.eval(t0).y.max(p.eval(t1).y) + 0.1,
+            "the height's extreme is between the ends: {top}"
+        );
+    }
+
+    /// **A fitted row gives its face an extent that holds it.** A fitted
+    /// net whose height bulges well past both its ends is read by its
+    /// chart box over its span (the fitted net's hull), so the face has
+    /// an extent, and the extent holds the net at 201 parameters, the
+    /// bulge included. Red if a fitted row reads `None` (no extent) or is
+    /// read by its ends.
+    #[test]
+    fn a_fitted_rows_extent_holds_its_net() {
+        let net = geom::NurbsCurve2::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2)
+                .expect("a clamped quadratic"),
+            vec![
+                geom_core::Point2::new(0.2, 0.0),
+                geom_core::Point2::new(0.4, 2.0),
+                geom_core::Point2::new(0.7, 1.8),
+                geom_core::Point2::new(0.9, 0.1),
+            ],
+            vec![1.0; 4],
+        )
+        .expect("a net");
+        let p = Pcurve::Fitted(std::sync::Arc::new(net));
+        let end = |t: f64| {
+            let q = p.eval(t);
+            [q.x, q.y].map(|x| Interval::from_bounds(x, x))
+        };
+        let row = super::certified_lift(|lift| {
+            row_of(
+                &p,
+                (Interval::from_f64(0.0), Interval::from_f64(1.0)),
+                [end(0.0), end(1.0)],
+                lift,
+            )
+        })
+        .flatten();
+        assert!(matches!(row, Some(Row::Bulging(_))), "read by its box");
+        let [(u_lo, u_hi), (v_lo, v_hi)] =
+            extent_of(CYLINDER, [row].into_iter()).expect("an extent");
+        let top = (0..=200)
+            .map(|k| p.eval(f64::from(k) / 200.0))
+            .inspect(|q| {
+                assert!(
+                    u_lo <= q.x && q.x <= u_hi && v_lo <= q.y && q.y <= v_hi,
+                    "the extent holds {q:?}: [{u_lo}, {u_hi}] × [{v_lo}, {v_hi}]"
+                );
+            })
+            .map(|q| q.y)
+            .fold(f64::NEG_INFINITY, f64::max);
+        assert!(
+            top > p.eval(0.0).y.max(p.eval(1.0).y) + 1.0,
             "the height's extreme is between the ends: {top}"
         );
     }
@@ -8212,7 +8257,7 @@ mod first_finding_rows {
     };
     use crate::Body;
     use geom::Surface;
-    use geom_core::{Band, Interval, Point3, Tol, Vec3};
+    use geom_core::{Band, Interval, Point3, Tol};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -8248,9 +8293,9 @@ mod first_finding_rows {
     }
 
     /// **A face its kind does not make injective ends the ask where it
-    /// is met.** A brick's second window is given a spindle sheet whose
-    /// datums are a ring torus's (`R > r`), which the band does not decide
-    /// a sheet's (`spindle_sheet`). The first face is discharged by its kind, the
+    /// is met.** A brick's second window is given an approximating
+    /// surface, a free-form kind the walk does not reach the monotone arm
+    /// for. The first face is discharged by its kind, the
     /// second refuses, and every other candidate is abandoned unread. Red
     /// where the site keeps its refusal and reads on: nothing is
     /// abandoned.
@@ -8258,16 +8303,10 @@ mod first_finding_rows {
     fn a_face_refused_by_its_kind_ends_the_ask_before_the_walk() {
         let body = brick();
         let mut w = windows(&body);
-        let p = |x: f64| Interval::from_bounds(x, x);
-        w.of[1].surface = Surface::Spindle {
-            frame: geom::Frame::new(
-                Point3::new(p(0.0), p(0.0), p(0.0)),
-                Vec3::new(p(0.0), p(0.0), p(1.0)),
-                Vec3::new(p(1.0), p(0.0), p(0.0)),
-            ),
-            major_radius: p(2.0),
-            minor_radius: p(1.0),
-        };
+        w.of[1].surface =
+            Surface::Approx(std::sync::Arc::new(crate::fixtures::bowed_offset_approx::<
+                Interval,
+            >()));
         let face = w.of[1].face;
         let report = strict().run(&w, &w, true, |_| Err::<(), _>("unasked".to_owned()));
         assert!(
