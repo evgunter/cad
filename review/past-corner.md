@@ -145,7 +145,6 @@ Exercised Q1–Q6; Q8 partial (`ArcFloor`/`ArcPieces` in full, `cell_region.rs`
 - `ruled_region_rows.rs:897-903`: with `answers` empty, `all` is vacuously
   true. That is fine as the doc states it, but the row cannot tell "every
   frame refused differently" from "agreement". Q3. *unsure*
-- `work/embedchart/log.md:189`: the coupling paragraph is wedged straight
-  above the next `##` heading with no blank line, inside another entry's
-  section. *sure*
+- `work/embedchart/log.md:189`: the coupling paragraph sits inside another
+  entry's section, with no blank line before the next `##`. *sure*
 - The PR body argues M2 and M4 at length; both turned out incomplete. *sure*
