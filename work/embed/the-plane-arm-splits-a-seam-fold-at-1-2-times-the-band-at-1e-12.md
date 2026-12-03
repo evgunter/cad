@@ -2,10 +2,13 @@
 id: the-plane-arm-splits-a-seam-fold-at-1-2-times-the-band-at-1e-12
 kind: issue
 title: at ε = 1e-12 the plane through the edge splits a fold 1.2 times the band under a seam class, where it certifies at 1e-9 and 1e-6 (cause not isolated)
-status: open
+status: closed
 opened: 2026-11-30
 priority: P2
 cost: M
+closed: 2026-12-02
+pr: 8036
+branch: embedcorner/tangent-pair
 ---
 
 
@@ -43,3 +46,15 @@ The probe that tells the two apart (the two sines' enclosures and the
 plane's normal on that fixture at 1e-12), then the repair on whichever
 it names. The row is pinned red at 1e-12 on this file and goes red the
 day it passes.
+
+## Closed (EMBEDCORNER, lane embedcorner/tangent-pair, 2026-12-02)
+
+The second candidate. The plane through the edge is `bisector(hx, hy, t)`,
+which read `unit(a) − unit(b)` of the two headings' parts across `t`;
+at a fold of `φ = 1.2e-11` rad its part along `a + b` (`1 − cos φ`,
+`7e-23`) is below rounding, so the normal was one face's own and that
+face's sine read zero. The same loss showed at `1e-9` (`φ = 1.2e-8`)
+once that unit read the headings off the jet. `bisector` now reads
+`t × (a + b)` where `a − b` is the shorter, and the row runs unpinned
+at every ε (`the_bisector_parts_two_headings_at_any_dihedral` pins the
+bisector from `φ = 1e-12` to a half turn less `1e-9`).
