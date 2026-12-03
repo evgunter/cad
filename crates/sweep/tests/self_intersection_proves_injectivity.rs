@@ -1371,6 +1371,79 @@ fn a_stepped_ring_holds_in_every_pose_on_its_carried_facts() {
     }
 }
 
+/// **A rod cut short and a stub across it at a right angle are embedded
+/// in every pose**, each of their four booleans. The rod of radius 1
+/// about `z`, its axis stored a hundred units long and cut to the brick
+/// `[−2, 2]³`, and the stub of radius 1 along `y` from `½` to `2`, both
+/// seams turned `0.4` about their axes, so no coordinate of either is on
+/// the dyadic grid; the stub's walls meet the rod's in two ellipses. A
+/// rod wall's cell beside a ruling, the ellipse through it and no vertex
+/// in reach, is read by the ruling, the ellipse decided on its face side
+/// (`injective::beside_line`); a cell at a ruling's corner with the other
+/// ellipse through it by the corner (`injective::corner_beside`).
+/// At `f64` only: the booleans build at the point scalar.
+///
+/// Red if a cell holding two walls and no vertex is left `Local`
+/// (`beside_curve`'s last arm), as it was: the pair splits to the floor
+/// and the body refuses.
+#[test]
+fn a_cut_rod_and_a_right_angle_stub_are_embedded_in_every_pose() {
+    use crate::common::germ_pair::{cyl, spin};
+    let t = tol();
+    let phi = 0.4;
+    let z = geom_core::Vec3::new(0.0, 0.0, 1.0);
+    let rod = spin(&cyl(1.0, 1e2), z, phi);
+    let cutter = sweep::test_support::finished(
+        "the cutter",
+        sweep::test_support::brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (-2.0, 2.0), t),
+        t,
+    );
+    let rod = sweep::test_support::finished("the rod", rod, t);
+    let cut = topo::intersect(&rod, &cutter, t).expect("the cut rod");
+    let cut = cut.body().expect("the cut is a body").body.clone();
+    let stub = {
+        let lp = profile::circle(Point2::new(0.0, 0.0), 1.0, t).unwrap();
+        let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, 0.5));
+        let profile = Profile::new(plane, vec![lp.into()]).validate(t).unwrap();
+        let depth = Extrusion::Distance {
+            depth: 1.5,
+            side: sweep::ExtrudeSide::Along,
+        };
+        let body = extrude(&profile, depth, t).unwrap().body;
+        spin(
+            &spin(&body, z, phi),
+            geom_core::Vec3::new(1.0, 0.0, 0.0),
+            -core::f64::consts::FRAC_PI_2,
+        )
+    };
+    let (a, b) = (
+        sweep::test_support::finished("the cut rod", cut, t),
+        sweep::test_support::finished("the stub", stub, t),
+    );
+    for (op, built) in [
+        ("∪", topo::union(&a, &b, t)),
+        ("∩", topo::intersect(&a, &b, t)),
+        ("rod ∖ stub", topo::subtract(&a, &b, t)),
+        ("stub ∖ rod", topo::subtract(&b, &a, t)),
+    ] {
+        let body = built
+            .unwrap_or_else(|e| panic!("{op} builds: {e:?}"))
+            .body()
+            .unwrap_or_else(|| panic!("{op} is a body"))
+            .body
+            .clone();
+        let body = sweep::test_support::finished(op, body, t);
+        for pose in FOUR_POSES {
+            let report = embedding_of_finished(&in_named_pose(body.clone(), pose));
+            println!("[converging-walls] the rod and stub {op} {pose}: {report:?}");
+            assert!(
+                matches!(report.verdict, topo::clearance::Embedding::Embedded),
+                "the rod and stub {op} {pose} is embedded: {report:?}"
+            );
+        }
+    }
+}
+
 /// The stepped ring's shape with no coordinate on the dyadic grid: its
 /// inner radius `0.7`, its floor at `0.13`, its step a third up, turned
 /// through `1.3π`.
@@ -4635,10 +4708,14 @@ fn a_rod_less_a_tilted_slab_holds_across_its_curved_corners() {
         rod_less_a_tilted_slab(z).into_body(),
     );
     // How many certificates read a face through a corner, at each
-    // scalar.
+    // scalar. At `f64` one coarse cell of the rod's wall, holding the two
+    // seam rulings and the arc, is read at a corner of two of them with
+    // the third beside it (`injective::beside_wall`), so the walk does not
+    // split it into the cells it read through a corner before; at
+    // `Interval` no cell is read so.
     assert_eq!(
         (float.cornered, interval.cornered),
-        (16, 16),
+        (13, 16),
         "the corners are read through"
     );
 }

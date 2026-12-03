@@ -2,11 +2,12 @@
 id: which-end-of-an-edge-is-the-vertex-and-its-away-sign-is-spelled-at-six-sites
 kind: issue
 title: Which end of an edge is a corner's vertex, and the sign of its parameter away from it, is spelled at six sites of injective.rs
-status: open
+status: dispatched
 opened: 2026-12-02
 priority: P1
 cost: E
 refs: [a-corner-of-two-curves-is-read-as-no-run]
+branch: embedcorner/which-end
 ---
 
 ## Finding
