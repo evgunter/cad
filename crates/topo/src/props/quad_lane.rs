@@ -2283,7 +2283,7 @@ mod tests {
             let rim = Curve3::circle(
                 Point3::new(0.0, 0.0, 2.0),
                 Vec3::unit_z(),
-                2.0,
+                geom_core::Size::fixture(2.0),
                 Vec3::unit_x(),
             );
             let (dir, len) = geom_core::UnitVec3::chord(a - c);

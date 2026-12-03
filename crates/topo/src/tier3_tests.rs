@@ -709,13 +709,7 @@ fn datums_inside_their_conventions_draw_no_datum_verdict() {
 /// The check-1 carrier-datum verdicts a body draws, in report order.
 fn curve_datum_verdicts(errs: &[ValidationError]) -> Vec<ValidationError> {
     errs.iter()
-        .filter(|e| {
-            matches!(
-                e,
-                ValidationError::PoisonedCurveDatum { .. }
-                    | ValidationError::UnrepresentableCurveDatum { .. }
-            )
-        })
+        .filter(|e| matches!(e, ValidationError::PoisonedCurveDatum { .. }))
         .cloned()
         .collect()
 }
@@ -763,12 +757,12 @@ fn check_1_names_the_carrier_datum_that_describes_no_curve() {
     let c = Point3::new(0.5, 0.0, 0.0);
     let zero = Vec3::new(0.0, 0.0, 0.0);
     let x = Vec3::unit_x();
-    let circle = |axis: Vec3<f64>| Curve3::circle(c, axis, 0.5, -x);
+    let circle = |axis: Vec3<f64>| Curve3::circle(c, axis, geom_core::Size::fixture(0.5), -x);
     let ellipse = |axis: Vec3<f64>, major: f64, u_ref: Vec3<f64>| {
         Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(c, axis, u_ref),
-            major,
-            0.3,
+            geom_core::Size::fixture(major),
+            geom_core::Size::fixture(0.3),
         ))
     };
     let axis = Vec3::unit_z();
@@ -817,7 +811,6 @@ fn check_1_names_the_carrier_datum_that_describes_no_curve() {
 #[test]
 fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
     use crate::validate::{DatumVerdict as V, analytic_datum_verdicts, poisoned_curve_datums};
-    use geom::ConventionEnd::Lower;
     use geom::Curve3;
     use geom::CurveDatum as D;
     let nan = f64::NAN;
@@ -829,7 +822,7 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
     let circle = |center, axis, radius, u_ref| {
         Curve3::Circle(geom::Circle::new(
             geom::Frame::new(center, axis, u_ref),
-            radius,
+            geom_core::Size::fixture(radius),
         ))
     };
     let spiric = |minor_radius: f64, offset: f64| Curve3::Spiric {
@@ -839,7 +832,7 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
     };
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
     let verdict = |c: &Curve3<f64>| {
-        analytic_datum_verdicts(poisoned_curve_datums(c), c.representability_margins(), band)
+        analytic_datum_verdicts::<f64, D>(poisoned_curve_datums(c), Vec::new(), band)
     };
     type Row = (&'static str, Curve3<f64>, Option<V<D>>);
     let cases: Vec<Row> = vec![
@@ -878,16 +871,6 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
             "circle, zero u_ref",
             circle(o, z, 1.0, zero),
             Some(V::Poisoned(vec![D::URef])),
-        ),
-        (
-            "circle, zero radius",
-            circle(o, z, 0.0, x),
-            Some(V::Unrepresentable(D::Radius, Lower)),
-        ),
-        (
-            "ellipse, zero minor",
-            Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(o, z, x), 1.0, 0.0)),
-            Some(V::Unrepresentable(D::SemiV, Lower)),
         ),
         ("honest spiric", spiric(0.5, 0.3), None),
         (
@@ -928,9 +911,9 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
             expected
         };
         assert_eq!(
-            analytic_datum_verdicts(
+            analytic_datum_verdicts::<geom_core::Interval, D>(
                 poisoned_curve_datums(&lifted),
-                lifted.representability_margins(),
+                Vec::new(),
                 band,
             ),
             expected,
@@ -1051,8 +1034,8 @@ fn the_elliptic_lever_holds_the_arc_whichever_semi_axis_is_larger() {
     // `minor > major`, `u_ref` along the minor axis.
     let carrier = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::new(0.5, 0.0, 0.0), Vec3::unit_z(), -Vec3::unit_x()),
-        0.5,
-        0.7,
+        geom_core::Size::fixture(0.5),
+        geom_core::Size::fixture(0.7),
     ));
     let (body, edge) = pillow_with_carrier(carrier, 0.0, pi, tol)
         .unwrap_or_else(|e| panic!("the mint certifies it: {e:?}"));
@@ -1106,7 +1089,12 @@ fn a_planted_arc_past_a_turn_is_typed_at_rest() {
     let tol = Tol::witness();
     let (mut body, split) = coplanar_pillow(tol);
     let past = 10.0 * tol.k() * tol.eps();
-    let circle = geom::Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+    let circle = geom::Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
     let t1 = core::f64::consts::TAU + past;
     let spec = EdgeCurveSpec::arc_of_circle(circle, 0.0, t1).unwrap();
     let (start, end) = (spec.carrier.eval(0.0), spec.carrier.eval(t1));
@@ -1186,7 +1174,12 @@ fn pillow_with_an_arc_past_a_turn_in(
             (body.add_surface(plane), false)
         }
     };
-    let circle = geom::Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+    let circle = geom::Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
     let t1 = core::f64::consts::TAU + past;
     let arc = EdgeCurveSpec::arc_of_circle(circle, 0.0, t1).unwrap();
     let spec = match named {
@@ -1682,11 +1675,19 @@ fn description_references_keep_a_surface_alive() {
 /// the outer wall's INSIDE its own. Every other edge is a definite
 /// corner.
 pub(crate) fn cusp_prism(tol: Tol) -> crate::fixtures::RawPrism {
+    cusp_prism_of(2.0, std::f64::consts::PI, tol)
+}
+
+/// [`cusp_prism`] with the outer circle of radius `r` about `(0, r)`,
+/// and the inner arc running `phi` from the kiss to its far end, where
+/// the flat cut meets it (`π`: its far point).
+fn cusp_prism_of(r: f64, phi: f64, tol: Tol) -> crate::fixtures::RawPrism {
     let mut p = crate::fixtures::raw_prism(3, tol);
+    let inner_far = (phi.sin(), 1.0 - phi.cos());
     // Cross-section corners, in the winding the fixture's caps expect
     // (counterclockwise from +z): the kiss, the outer circle's far
     // point, the inner circle's far point.
-    let xy = [(0.0, 0.0), (0.0, 4.0), (0.0, 2.0)];
+    let xy = [(0.0, 0.0), (0.0, 2.0 * r), inner_far];
     for (i, (x, y)) in xy.into_iter().enumerate() {
         for (v, z) in [(p.t[i], 1.0), (p.u[i], 0.0)] {
             let point = p.body.get_vertex(v).unwrap().point;
@@ -1698,11 +1699,18 @@ pub(crate) fn cusp_prism(tol: Tol) -> crate::fixtures::RawPrism {
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let outer = Surface::Cylinder {
-        frame: geom::Frame::new(Point3::new(0.0, 2.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
+        frame: geom::Frame::new(Point3::new(0.0, r, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
+    // The flat cut through the outer arc's far point and the inner's,
+    // its outward normal to the cut's left (`−x` for a cut along `x = 0`).
+    let cut = Vec3::new(inner_far.0, inner_far.1 - 2.0 * r, 0.0).normalize();
     let flat = Surface::Plane {
-        frame: geom::Frame::new(Point3::new(0.0, 2.0, 0.0), -Vec3::unit_x(), Vec3::unit_y()),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 2.0 * r, 0.0),
+            Vec3::new(cut.y, -cut.x, 0.0),
+            cut,
+        ),
     };
     let cap_top = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
@@ -1733,10 +1741,10 @@ pub(crate) fn cusp_prism(tol: Tol) -> crate::fixtures::RawPrism {
     // than a seam.
     p.body.set_face_sense(p.face_side[2], false).unwrap();
     for (e, kind) in [
-        (p.et[0], Carrier::Arc(2.0)),
+        (p.et[0], Carrier::Arc(r)),
         (p.et[1], Carrier::Segment),
         (p.et[2], Carrier::Arc(1.0)),
-        (p.eb[0], Carrier::Arc(2.0)),
+        (p.eb[0], Carrier::Arc(r)),
         (p.eb[1], Carrier::Segment),
         (p.eb[2], Carrier::Arc(1.0)),
         (p.ev[0], Carrier::Segment),
@@ -1788,18 +1796,40 @@ fn edge_spec(body: &Body<f64>, edge: crate::entity::EdgeKey, kind: Carrier) -> E
         Carrier::Arc(radius) => {
             let center = Point3::new(0.0, radius, p0.z);
             let u_ref = (p0 - center) / radius;
-            let axis = if u_ref.y < 0.0 {
+            let lip = if u_ref.y < 0.0 {
                 Vec3::unit_z()
             } else {
                 -Vec3::unit_z()
             };
+            // From `p0` to `p1` about `axis`, in `[0, 2π)`: a half turn on
+            // the lip's side, any shorter arc the short way round.
+            let span = |axis: Vec3<f64>| {
+                let w = (p1 - center) / radius;
+                let a = w.dot(axis.cross(u_ref)).atan2(w.dot(u_ref));
+                if a < 0.0 {
+                    a + std::f64::consts::TAU
+                } else {
+                    a
+                }
+            };
+            let half = |a: f64| (a - std::f64::consts::PI).abs() < 1e-9;
+            let axis = if half(span(lip)) || span(lip) < std::f64::consts::PI {
+                lip
+            } else {
+                -lip
+            };
+            let t1 = if half(span(axis)) {
+                std::f64::consts::PI
+            } else {
+                span(axis)
+            };
             (
                 geom::Curve3::Circle(geom::Circle::new(
                     geom::Frame::new(center, axis, u_ref),
-                    radius,
+                    geom_core::Size::fixture(radius),
                 )),
                 0.0,
-                std::f64::consts::PI,
+                t1,
             )
         }
     };
@@ -1889,6 +1919,91 @@ fn the_seam_is_legal_and_the_same_geometry_flipped_is_a_lamina() {
         "{errs:?}"
     );
     assert_eq!(errs.len(), 2, "one per edge of the digon: {errs:?}");
+}
+
+/// **Row: a horn is a tied vertex, decided and kept.** At each end of
+/// the cusp prism's kiss edge the cap's two arcs (radii 2 and 1) leave
+/// the vertex along `+x`, the cap the horn between them: tier 3 keeps
+/// one tie there, the cap's corner, `Cusp`, the two arcs' relative
+/// curvature `1 − 1/2` square to the ray, and none at the prism's
+/// other vertices. Red if a tie is not detected or not kept, if the
+/// horn's side is read about the wrong normal, or if κ_rel is not the
+/// two curvatures' difference.
+#[test]
+fn a_horn_at_the_kiss_is_a_tied_vertex_tier_3_keeps() {
+    let tol = Tol::witness();
+    let p = cusp_prism(tol);
+    let geometric = crate::geometric(&p.body, tol).expect("the cusp prism passes tier 3");
+    let facts = geometric.facts();
+    for (vertex, cap, arcs) in [
+        (p.t[0], p.face_top, [p.et[0], p.et[2]]),
+        (p.u[0], p.face_bottom, [p.eb[0], p.eb[2]]),
+    ] {
+        let ties = facts.ties(vertex);
+        assert_eq!(ties.len(), 1, "{vertex:?}: one tie, the cap's corner");
+        let tie = ties[0];
+        assert_eq!(tie.horn(), Some((cap, WedgeEnd::Cusp)), "{vertex:?}");
+        let mut edges = tie.sides().map(|he| p.body.get_half_edge(he).unwrap().edge);
+        edges.sort();
+        let mut want = arcs;
+        want.sort();
+        assert_eq!(edges, want, "{vertex:?}: the two arcs");
+        assert!(
+            (tie.kappa_rel() - 0.5).abs() < 1e-12,
+            "{vertex:?}: κ_rel {}",
+            tie.kappa_rel()
+        );
+        assert!(
+            (tie.ray() - Vec3::unit_x()).norm() < 1e-12,
+            "{vertex:?}: ray {:?}",
+            tie.ray()
+        );
+        assert!(
+            tie.across().dot(tie.ray()).abs() < 1e-12,
+            "{vertex:?}: across ⊥ ray"
+        );
+    }
+    for (vertex, _) in p.body.vertices() {
+        if vertex != p.t[0] && vertex != p.u[0] {
+            assert!(facts.ties(vertex).is_empty(), "{vertex:?}: no tie");
+        }
+    }
+}
+
+/// **Row: a horn whose arcs curve alike within the band refuses typed,
+/// naming its vertex.** The cusp prism with its outer arc's radius
+/// `1/(1 − κ)`, `κ = 1e-2`, and its inner arc cut short where the arcs'
+/// sagitta over it lies in the band: tier 3 refuses
+/// `TiedVertexUnread` in band at each end of the kiss, whatever else it
+/// finds there (check 4's own reading of the kiss edge). Red if
+/// an in-band tie passes, or is refused at another vertex or untyped.
+#[test]
+fn a_horn_whose_arcs_curve_alike_within_the_band_refuses_typed() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    // The arcs' relative curvature κ = 1e-2, and the inner arc cut at
+    // the length over which their sagitta `κ·φ²/2` is the band's
+    // midpoint, so the crescent stays wide at every ε.
+    let kappa = 1e-2;
+    let phi = ((band.zero() + band.escalate()) / kappa).sqrt();
+    let p = cusp_prism_of(1.0 / (1.0 - kappa), phi, tol);
+    let errs = validate_geometric(&p.body, tol).expect_err("an in-band tie refuses");
+    let at: Vec<_> = errs
+        .iter()
+        .filter_map(|e| match e {
+            ValidationError::TiedVertexUnread {
+                vertex,
+                cause: crate::TieRefused::InBand(_),
+                ..
+            } => Some(*vertex),
+            _ => None,
+        })
+        .collect();
+    let mut want = vec![p.t[0], p.u[0]];
+    let mut got = at.clone();
+    want.sort();
+    got.sort();
+    assert_eq!(got, want, "{errs:?}");
 }
 
 /// **Row: wedge 0, legal because jet-determinate.** The ruling's own
@@ -3460,7 +3575,12 @@ pub(crate) fn half_disc(
         let p0 = at(body.get_half_edge(he).unwrap().start);
         let center = Point3::new(cx, cy, p0.z);
         let u_ref = (p0 - center) / r;
-        geom::Curve3::circle(center, u_ref.cross(Vec3::unit_y()), r, u_ref)
+        geom::Curve3::circle(
+            center,
+            u_ref.cross(Vec3::unit_y()),
+            geom_core::Size::fixture(r),
+            u_ref,
+        )
     };
     let segment = |body: &Body<f64>, edge| {
         let (v0, v1) = body.edge_vertices(edge).unwrap();

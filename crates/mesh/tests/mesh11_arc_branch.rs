@@ -217,7 +217,7 @@ fn the_branch_doors_arms_mirror_the_charts_own_singularities() {
         Curve3::circle(
             Point3::<f64>::new(0.0, 0.0, 0.0),
             Vec3::<f64>::new(0.0, -1.0, 0.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::<f64>::new(1.0, 0.0, 0.0),
         ),
         0.5,
@@ -253,7 +253,7 @@ fn the_branch_doors_arms_mirror_the_charts_own_singularities() {
         Curve3::circle(
             Point3::<f64>::new(1.0, 0.0, 0.0),
             Vec3::<f64>::new(0.0, 1.0, 0.0),
-            0.25,
+            geom_core::Size::fixture(0.25),
             Vec3::<f64>::new(1.0, 0.0, 0.0),
         ),
         0.0,

@@ -4269,7 +4269,7 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let o = Point3::new(0.0, 0.0, 0.0);
         let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
-        let arc = geom::Curve3::circle(o + z, x.cross(z), 1.0, -z);
+        let arc = geom::Curve3::circle(o + z, x.cross(z), geom_core::Size::fixture(1.0), -z);
         let span = core::f64::consts::FRAC_PI_2;
         let extent = geom_brep::edge_extent_inf(&arc, 0.0, span);
         let bend = ConicBend::of(&arc, arc.deriv(0.0), arc.deriv2(0.0), span);

@@ -97,8 +97,8 @@ fn ellipse_in(
     };
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(center, axis, u_ref),
-        major,
-        minor,
+        geom_core::Size::fixture(major),
+        geom_core::Size::fixture(minor),
     ))
 }
 
@@ -737,7 +737,7 @@ fn a_long_stretch_in_band_beside_the_face_is_read_by_its_balls() {
     let c = Curve3::circle(
         Point3::new(0.0, 0.0, 1.3),
         Vec3::unit_z(),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::unit_x(),
     );
     let got = off_face(&body, face, &surface, &c, (0.0, 6.0), band());
@@ -875,7 +875,7 @@ fn stepped_sheet(uc: f64, h: f64) -> (Body<f64>, crate::entity::FaceKey) {
                 pair: SurfacePair::new(cyl, plane),
                 selector: geom_brep::CurveSelector::Witness(frame.at((u0 + u1) * 0.5, v)),
             },
-            carrier: Curve3::circle(centre, axis, frame.radius, seam),
+            carrier: Curve3::circle(centre, axis, geom_core::Size::fixture(frame.radius), seam),
             param_start: t0,
             param_end: t1,
         }
@@ -1383,7 +1383,7 @@ fn an_arc_with_both_ends_on_the_edge_is_no_ends() {
             let Some(c) = [Vec3::unit_z(), -Vec3::unit_z()]
                 .into_iter()
                 .find_map(|axis| {
-                    let c = Curve3::circle(centre, axis, r, seam);
+                    let c = Curve3::circle(centre, axis, geom_core::Size::fixture(r), seam);
                     (c.eval(alpha / 2.0).y < 0.0).then_some(c)
                 })
             else {

@@ -39,7 +39,12 @@ fn torus() -> Surface<f64> {
 /// The unit cylinder's rim at height `z`, walked in `u` from `u0` to `u1`.
 fn crim(z: f64, u0: f64, u1: f64) -> LoopEdge<f64> {
     edge(
-        Curve3::circle(p3(0.0, 0.0, z), v3(0.0, 0.0, 1.0), 1.0, v3(1.0, 0.0, 0.0)),
+        Curve3::circle(
+            p3(0.0, 0.0, z),
+            v3(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(1.0),
+            v3(1.0, 0.0, 0.0),
+        ),
         u0,
         u1,
         0,
@@ -67,7 +72,7 @@ fn trim(v: f64, u0: f64, u1: f64) -> LoopEdge<f64> {
         Curve3::circle(
             p3(0.0, 0.0, R0 * v.sin()),
             v3(0.0, 0.0, 1.0),
-            RR + R0 * v.cos(),
+            geom_core::Size::fixture(RR + R0 * v.cos()),
             v3(1.0, 0.0, 0.0),
         ),
         u0,
@@ -83,7 +88,7 @@ fn tmer(u: f64, v0: f64, v1: f64) -> LoopEdge<f64> {
         Curve3::circle(
             p3(RR * u.cos(), RR * u.sin(), 0.0),
             v3(u.sin(), -u.cos(), 0.0),
-            R0,
+            geom_core::Size::fixture(R0),
             v3(u.cos(), u.sin(), 0.0),
         ),
         v0,
@@ -202,7 +207,7 @@ fn four_winding_rims_bound_no_single_face() {
                     Curve3::circle(
                         p3(0.0, 0.0, i as f64),
                         v3(0.0, 0.0, 1.0),
-                        T::one(),
+                        geom_core::Size::fixture(T::one()),
                         v3(1.0, 0.0, 0.0),
                     ),
                     a,
@@ -282,7 +287,7 @@ fn a_loop_of_many_rulings_turns_by_their_own_turns() {
             Curve3::circle(
                 p3(0.0, 0.0, z),
                 v3(0.0, 0.0, 1.0),
-                T::from_f64(radius),
+                geom_core::Size::fixture(T::from_f64(radius)),
                 v3(1.0, 0.0, 0.0),
             ),
             u0,
@@ -347,7 +352,7 @@ fn off_arc<T: geom_core::Decide>(
         Curve3::circle(
             p3(off[0], off[1], z),
             v3(s, 0.0, c),
-            T::from_f64(radius),
+            geom_core::Size::fixture(T::from_f64(radius)),
             v3(c, 0.0, -s),
         ),
         u0,
@@ -556,7 +561,7 @@ fn a_torus_loop_of_many_meridians_turns_by_their_own_turns() {
             Curve3::circle(
                 p3(0.0, 0.0, r0 * v.sin()),
                 v3(0.0, 0.0, 1.0),
-                T::from_f64(rr + r0 * v.cos()),
+                geom_core::Size::fixture(T::from_f64(rr + r0 * v.cos())),
                 v3(1.0, 0.0, 0.0),
             ),
             u0,
@@ -580,7 +585,7 @@ fn a_torus_loop_of_many_meridians_turns_by_their_own_turns() {
             Curve3::circle(
                 p3(rr * c, rr * s, 0.0),
                 v3(-s * ca, c * ca, sa),
-                T::from_f64(r0),
+                geom_core::Size::fixture(T::from_f64(r0)),
                 v3(c, s, 0.0),
             ),
             t0,
@@ -732,7 +737,7 @@ fn a_torus_loop_of_many_parallels_turns_by_their_own_turns() {
                     Curve3::circle(
                         p3(c[0], c[1], c[2]),
                         v3(n[0], n[1], n[2]),
-                        T::from_f64(r),
+                        geom_core::Size::fixture(T::from_f64(r)),
                         v3(x[0], x[1], x[2]),
                     ),
                     0.0,
@@ -748,7 +753,7 @@ fn a_torus_loop_of_many_parallels_turns_by_their_own_turns() {
                 Curve3::circle(
                     p3(rr * c, rr * s, 0.0),
                     v3(s, -c, 0.0),
-                    T::from_f64(r0),
+                    geom_core::Size::fixture(T::from_f64(r0)),
                     v3(c, s, 0.0),
                 ),
                 t0,
@@ -818,7 +823,7 @@ fn torus_chains_of_arcs_off_centre_measure() {
                 Curve3::circle(
                     p3(c[0], c[1], r * v.sin()),
                     v3(0.0, 0.0, 1.0),
-                    T::from_f64(big + r * v.cos()),
+                    geom_core::Size::fixture(T::from_f64(big + r * v.cos())),
                     v3(1.0, 0.0, 0.0),
                 ),
                 u0,
@@ -834,7 +839,7 @@ fn torus_chains_of_arcs_off_centre_measure() {
                 Curve3::circle(
                     p3((big + gx) * u.cos(), (big + gx) * u.sin(), gz),
                     v3(u.sin(), -u.cos(), 0.0),
-                    T::from_f64(r),
+                    geom_core::Size::fixture(T::from_f64(r)),
                     v3(u.cos(), u.sin(), 0.0),
                 ),
                 a,
@@ -952,7 +957,7 @@ fn circles_just_past_the_axis_class_threshold_measure() {
                 Curve3::circle(
                     p3(0.0, 0.0, r * v.sin()),
                     v3(0.0, 0.0, 1.0),
-                    T::from_f64(big + r * v.cos()),
+                    geom_core::Size::fixture(T::from_f64(big + r * v.cos())),
                     v3(1.0, 0.0, 0.0),
                 ),
                 u0,
@@ -966,7 +971,7 @@ fn circles_just_past_the_axis_class_threshold_measure() {
                 Curve3::circle(
                     p3(big * u.cos(), big * u.sin(), 0.0),
                     v3(u.sin(), -u.cos(), 0.0),
-                    T::from_f64(r),
+                    geom_core::Size::fixture(T::from_f64(r)),
                     v3(u.cos(), u.sin(), 0.0),
                 ),
                 a,
@@ -1054,7 +1059,7 @@ fn kim<T: geom_core::Real>(v: f64, u0: f64, u1: f64) -> LoopEdge<T> {
         Curve3::circle(
             p3(0.0, 0.0, v * c),
             v3(0.0, 0.0, 1.0),
-            T::from_f64(v * s),
+            geom_core::Size::fixture(T::from_f64(v * s)),
             v3(1.0, 0.0, 0.0),
         ),
         u0,
@@ -1239,7 +1244,7 @@ impl SkewCone {
             Curve3::circle(
                 p3(o[0], o[1], o[2]),
                 v3(self.a[0], self.a[1], self.a[2]),
-                T::from_f64(v * s),
+                geom_core::Size::fixture(T::from_f64(v * s)),
                 v3(self.e1[0], self.e1[1], self.e1[2]),
             ),
             u0,
@@ -1599,7 +1604,7 @@ fn a_metre_spindle_torus_near_its_axis_measures_its_closed_form() {
                 Curve3::circle(
                     p3(o[0], o[1], o[2] + r * v.sin()),
                     v3(0.0, 0.0, 1.0),
-                    T::from_f64(big + r * v.cos()),
+                    geom_core::Size::fixture(T::from_f64(big + r * v.cos())),
                     v3(1.0, 0.0, 0.0),
                 ),
                 u0,
@@ -1613,7 +1618,7 @@ fn a_metre_spindle_torus_near_its_axis_measures_its_closed_form() {
                 Curve3::circle(
                     p3(o[0] + big * u.cos(), o[1] + big * u.sin(), o[2]),
                     v3(u.sin(), -u.cos(), 0.0),
-                    T::from_f64(r),
+                    geom_core::Size::fixture(T::from_f64(r)),
                     v3(u.cos(), u.sin(), 0.0),
                 ),
                 a,

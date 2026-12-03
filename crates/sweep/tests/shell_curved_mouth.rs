@@ -223,7 +223,7 @@ fn split_cap(r: f64, h: f64, deg: f64) -> (Body<f64>, Vec<FaceKey>, f64, f64) {
     let turned = geom::Curve3::circle(
         geom_core::Point3::new(-o.x, o.y, -o.z),
         turn(c.frame().axis()),
-        c.radius(),
+        c.radius_size(),
         turn(c.frame().u_ref()),
     );
     // The turned meridian runs from the opposite point to the pole as the

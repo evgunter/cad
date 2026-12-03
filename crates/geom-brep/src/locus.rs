@@ -280,7 +280,7 @@ fn closed_form_locus<T: Decide>(
                 n,
                 o: origin,
                 a: axis,
-                r: radius.get(),
+                r: radius.size(),
             };
             let frame = reach.ruled_pivot_lever(&pc);
             let plane_first = matches!(a, Surface::Plane { .. });
@@ -573,7 +573,7 @@ impl<T: Decide> Section<T> {
         band: Band,
     ) -> Option<Self> {
         // `r·|a × n|`: the wall's reach across the locus, a length.
-        let across = UnitVec3::new(pc.a.get().cross(pc.n) * pc.r, ACROSS, band).ok()?;
+        let across = UnitVec3::new(pc.a.get().cross(pc.n) * pc.r.get(), ACROSS, band).ok()?;
         let tilt = frame.c.abs() * reach.lever_from(frame.o).length();
         Some(Self {
             at: across.get().dot(frame.o - Point3::origin()),
@@ -581,7 +581,7 @@ impl<T: Decide> Section<T> {
             walls: Walls::PlaneCylinder {
                 plane_first,
                 h: frame.gap_signed.abs() - tilt,
-                r: pc.r,
+                r: pc.r.get(),
             },
         })
     }

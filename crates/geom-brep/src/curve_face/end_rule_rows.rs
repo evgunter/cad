@@ -409,7 +409,7 @@ fn a_run_is_on_the_surface_only_where_its_whole_length_is_in_band() {
     let hoop = Curve3::circle(
         Point3::new(0.0, 0.0, 1.0),
         Vec3::unit_y(),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::unit_x(),
     );
     let low = core::f64::consts::FRAC_PI_2;

@@ -5,9 +5,9 @@ title: Until the second-order arm lands, a cell holding a tied vertex tier 3 dec
 opened: 2026-12-03
 priority: P0
 cost: M
-status: parked
-blocked_on: [tier-3-decides-a-tied-vertex-and-keeps-it-as-a-fact]
+status: dispatched
 refs: [a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth, 8059]
+branch: embedcorner/tied-interim
 ---
 
 ## What

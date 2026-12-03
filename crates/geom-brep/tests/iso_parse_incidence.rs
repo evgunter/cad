@@ -32,7 +32,7 @@ fn rim(z: f64, r: f64, off: f64, tilt: f64, fwd: bool, tag: u32) -> LoopEdge<f64
         Curve3::circle(
             Point3::new(off, 0.0, z),
             Vec3::new(s, 0.0, c),
-            r,
+            geom_core::Size::fixture(r),
             Vec3::new(c, 0.0, -s),
         ),
         0.0,
@@ -204,7 +204,12 @@ fn line(p: Point3<f64>, d: Vec3<f64>, len: f64) -> (Curve3<f64>, f64, f64) {
 /// to `b`.
 fn arc(z: f64, r: f64, a: f64, b: f64) -> (Curve3<f64>, f64, f64) {
     (
-        Curve3::circle(Point3::new(0.0, 0.0, z), Vec3::unit_z(), r, Vec3::unit_x()),
+        Curve3::circle(
+            Point3::new(0.0, 0.0, z),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(r),
+            Vec3::unit_x(),
+        ),
         a,
         b,
     )
@@ -380,7 +385,12 @@ fn skew_sector<T: Real>() -> (Surface<T>, Vec<LoopEdge<T>>) {
             0,
         ),
         edge(
-            Curve3::circle(apex + a * (two * ca), a, two * sa, e1),
+            Curve3::circle(
+                apex + a * (two * ca),
+                a,
+                geom_core::Size::fixture(two * sa),
+                e1,
+            ),
             T::one(),
             1,
         ),
