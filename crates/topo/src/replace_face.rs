@@ -271,7 +271,10 @@ pub enum ReplaceFaceError<T: Real> {
     /// The analytic offset mint refused: the radius floor, the torus
     /// ring convention, non-closure, or an escalation.
     ///
-    /// Standing ([`Self::refusal`]): a payload that mixes classes: aborts until it is split.
+    /// Standing ([`Self::refusal`]): a radius past the range
+    /// (`OffsetError::RadiusBeyondRange`, unbounded or no number) is a
+    /// limit (DESIGN `[sizes]` Q6); otherwise a payload that mixes
+    /// classes: aborts until it is split.
     Offset {
         /// The face whose surface refused.
         face: FaceKey,
@@ -519,6 +522,18 @@ pub enum ReplaceFaceError<T: Real> {
         /// meters.
         gap: T,
     },
+    /// **A moved corner lies past what the representation carries**:
+    /// its solved points are finite, and the distance between two of them
+    /// is not (`offset_vertex_agreement` reads a gap past the range), so
+    /// whether they are one point is no question the band can answer. A
+    /// gap of no number from a point of no number still escalates.
+    ///
+    /// Standing ([`Self::refusal`]): a limit (DESIGN `[sizes]` Q6: an
+    /// over-range offset), beside `MovedCircleBeyondRange`.
+    VertexBeyondRange {
+        /// The vertex whose solved points are past the range apart.
+        vertex: VertexKey,
+    },
     /// **An edge between the moved surface and a held one has no
     /// section this door can state**: the C5 arm or the spline-wall
     /// march refused, the section has no branch near the edge, or it
@@ -526,7 +541,10 @@ pub enum ReplaceFaceError<T: Real> {
     /// surface is not carried onto itself by the move, so nothing else
     /// stands in for it.
     ///
-    /// Standing ([`Self::refusal`]): a payload that mixes classes: aborts until it is split.
+    /// Standing ([`Self::refusal`]): a closed-form section's size refusal
+    /// (`SectionError::Size`) takes its own standing, a limit past the
+    /// range (DESIGN `[sizes]` Q6) and an abort at zero or below;
+    /// otherwise a payload that mixes classes: aborts until it is split.
     EdgeSection {
         /// The edge whose section was refused.
         edge: EdgeKey,
@@ -876,13 +894,31 @@ impl<T: Real> ReplaceFaceError<T> {
     /// `*Unroutable`), are limits; an invalid input (1(a)), a kernel or
     /// stored-data fault (4) and a payload that mixes classes (`Offset`,
     /// `Fit`, `IsoRow`, the sections, `Op`,
-    /// `Join`) abort until split. Exhaustive with no catch-all arm, so an
+    /// `Join`) abort until split, but for an over-range offset (DESIGN
+    /// `[sizes]` Q6): a corner past the range
+    /// ([`VertexBeyondRange`](Self::VertexBeyondRange)), an offset radius
+    /// past it, and a section's size refusal, which takes its own
+    /// standing. Exhaustive with no catch-all arm, so an
     /// added variant states its standing here before it compiles.
     ///
     /// # Errors
     ///
     /// [`geom_brep::ladder::Aborts`] for an invalid input, a kernel or
     /// stored-data fault and a payload that mixes classes.
+    /// [`Self::refusal`], for a row outside this crate that pins a
+    /// refusal's standing.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::refusal`].
+    #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
+    #[doc(hidden)]
+    pub fn standing_for_tests(
+        &self,
+    ) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
+        self.refusal()
+    }
+
     pub(crate) fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
         match self {
             Self::Escalated { source } => Ok(geom_brep::ladder::Refusal::Margin(*source)),
@@ -895,8 +931,29 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::CarrierLaneUnsupported { .. }
             | Self::MovedCircleCollapses { .. }
             | Self::MovedCircleBeyondRange { .. }
+            | Self::VertexBeyondRange { .. }
             | Self::NurbsLaneUnsupported { .. }
             | Self::TogetherAxialUnsupported { .. } => Ok(geom_brep::ladder::Refusal::Limit),
+            // An over-range offset is a limit (DESIGN `[sizes]` Q6): the
+            // offset's radius past the range, and a section's size past
+            // it, take the inner refusal's own standing. Every other
+            // offset and section refusal mixes classes and aborts below.
+            Self::Offset {
+                error:
+                    geom_brep::OffsetError::RadiusBeyondRange {
+                        refusal:
+                            geom_core::SizeRefusal::Unbounded { .. } | geom_core::SizeRefusal::NaN,
+                        ..
+                    },
+                ..
+            } => Ok(geom_brep::ladder::Refusal::Limit),
+            Self::EdgeSection {
+                verdict:
+                    crate::offset_derive::SectionVerdict::Closed(
+                        refused @ geom_brep::SectionError::Size { .. },
+                    ),
+                ..
+            } => { let _ = refused; Err(geom_brep::ladder::Aborts) }
             Self::Band { .. }
             | Self::StaleFace { .. }
             | Self::SharedSurfaceKey { .. }
@@ -1076,6 +1133,11 @@ impl<T: Real> ReplaceFaceError<T> {
             Self::CarrierLaneUnsupported { what, .. } => write!(
                 f,
                 "an edge beside the face cannot follow the offset: {what}. {NOT_YET_ENDING}"
+            ),
+            Self::VertexBeyondRange { .. } => f.write_str(
+                "a corner of the face moves past what a coordinate can hold: its solved points \
+                 are past the range apart, so the corner has no one place to go. Recourse: use a \
+                 smaller offset",
             ),
             Self::VertexDisagreement { gap, .. } => write!(
                 f,
@@ -4122,7 +4184,9 @@ fn plan_reanchors<T: Decide>(
                             None,
                         ),
                     };
-                    let gap = carrier.eval(t_new).distance(point);
+                    let on = carrier.eval(t_new);
+                    corner_beyond_range(vertex, [(on, point)])?;
+                    let gap = on.distance(point);
                     if !gap_within_eps(gap, tol, band)? {
                         let Some(end) = clamped_at else {
                             return Err(ReplaceFaceError::VertexDisagreement { vertex, gap });
@@ -4412,6 +4476,25 @@ fn gaps_apart<T: Decide>(
         },
     )
     .into_reading()
+}
+
+/// **Whether a corner's points are past the range apart**
+/// ([`ReplaceFaceError::VertexBeyondRange`]): two points whose every
+/// coordinate is finite and whose distance is not. A point with a
+/// coordinate of no number is poison, which the gap's decision reads as
+/// no sign and escalates.
+fn corner_beyond_range<T: Real>(
+    vertex: VertexKey,
+    pairs: impl IntoIterator<Item = (Point3<T>, Point3<T>)>,
+) -> Result<(), ReplaceFaceError<T>> {
+    let finite = |p: Point3<T>| p.x.is_bounded() && p.y.is_bounded() && p.z.is_bounded();
+    match pairs
+        .into_iter()
+        .any(|(a, b)| finite(a) && finite(b) && !a.distance(b).is_bounded())
+    {
+        true => Err(ReplaceFaceError::VertexBeyondRange { vertex }),
+        false => Ok(()),
+    }
 }
 
 /// **Whether one corner's solved points are one point**: every pair
@@ -4812,6 +4895,13 @@ fn solve_corners<T: Decide>(
             }
             points
         };
+        corner_beyond_range(
+            vertex,
+            points
+                .iter()
+                .enumerate()
+                .flat_map(|(i, a)| points[i + 1..].iter().map(move |b| (*a, *b))),
+        )?;
         if let Some(gap) = corner_apart(&points, tol, band)
             .map_err(|source| ReplaceFaceError::Escalated { source })?
         {
@@ -4994,6 +5084,9 @@ fn read_ends<T: Decide>(
     // Both ends on the carrier: either end past ε the disagreement
     // ([`gaps_apart`]).
     let ends = [(plan.start, p_start, t0), (plan.end, p_end, t1)];
+    for (vertex, point, t) in ends {
+        corner_beyond_range(vertex, [(carrier.eval(t), point)])?;
+    }
     let gaps = ends.map(|(_, point, t)| carrier.eval(t).distance(point));
     if let Some((at, gap)) =
         gaps_apart(&gaps, tol, band).map_err(|source| ReplaceFaceError::Escalated { source })?
@@ -6340,6 +6433,107 @@ mod refusal_rows {
         };
         assert_eq!(unbuilt.refusal(), Ok(Refusal::Limit));
         assert_eq!(ReplaceFaceError::<f64>::EmptyGroup.refusal(), Err(Aborts));
+    }
+
+    /// **A corner past the range is two finite points whose distance is
+    /// not** (`corner_beyond_range`): points at the top of the range a
+    /// half-range apart in each coordinate are past it; a point of no
+    /// number is poison, which the gap's decision escalates, and is not
+    /// told as past the range; two near points are not. Red with the
+    /// finiteness test dropped.
+    #[test]
+    fn a_corner_past_the_range_is_finite_points_an_overflow_apart() {
+        use crate::entity::VertexKey;
+        use geom_core::Point3;
+        let v = VertexKey::default();
+        let (top, low) = (
+            Point3::new(1.7e308, 1.7e308, 0.0),
+            Point3::new(-1e308, -1e308, 0.0),
+        );
+        assert!(matches!(
+            super::corner_beyond_range(v, [(top, low)]),
+            Err(ReplaceFaceError::VertexBeyondRange { .. })
+        ));
+        let poison = Point3::new(f64::NAN, 0.0, 0.0);
+        let unbounded = Point3::new(f64::INFINITY, 0.0, 0.0);
+        for (what, pair) in [
+            ("a point of no number", (poison, top)),
+            ("an infinite point", (unbounded, top)),
+            (
+                "two near points",
+                (Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 1e-9, 0.0)),
+            ),
+        ] {
+            assert!(super::corner_beyond_range(v, [pair]).is_ok(), "{what}");
+        }
+    }
+
+    /// **An over-range offset is a limit** (DESIGN `[sizes]` Q6): a
+    /// corner past the range, an offset radius past it, and a section's
+    /// size past it are limits, a section's zero size aborts as its own
+    /// standing does, and every other offset or section refusal still
+    /// aborts. Red with either delegated arm dropped.
+    #[test]
+    fn an_over_range_offset_is_a_limit() {
+        use crate::entity::{EdgeKey, VertexKey};
+        use crate::offset_derive::SectionVerdict;
+        use geom::SurfaceKind;
+        let past = || geom_core::Size::new(f64::INFINITY).unwrap_err();
+        let zero = || geom_core::Size::new(0.0_f64).unwrap_err();
+        let offset = |error| ReplaceFaceError::<f64>::Offset {
+            face: FaceKey::default(),
+            error,
+        };
+        let section = |verdict| ReplaceFaceError::<f64>::EdgeSection {
+            edge: EdgeKey::default(),
+            kind: SurfaceKind::Sphere,
+            other_kind: SurfaceKind::Plane,
+            verdict,
+        };
+        let size = |refusal| {
+            section(SectionVerdict::Closed(geom_brep::SectionError::Size {
+                what: "a row's circle",
+                refusal,
+            }))
+        };
+        for (what, refused, standing) in [
+            (
+                "a corner past the range",
+                ReplaceFaceError::<f64>::VertexBeyondRange {
+                    vertex: VertexKey::default(),
+                },
+                Ok(Refusal::Limit),
+            ),
+            (
+                "an offset radius past the range",
+                offset(geom_brep::OffsetError::RadiusBeyondRange {
+                    kind: SurfaceKind::Sphere,
+                    refusal: past(),
+                }),
+                Ok(Refusal::Limit),
+            ),
+            (
+                "an offset radius at its floor",
+                offset(geom_brep::OffsetError::RadiusFloor {
+                    kind: SurfaceKind::Sphere,
+                    realized: 0.0,
+                }),
+                Err(Aborts),
+            ),
+            (
+                "a section's size past the range",
+                size(past()),
+                Ok(Refusal::Limit),
+            ),
+            ("a section's size at zero", size(zero()), Err(Aborts)),
+            (
+                "a section with no branch",
+                section(SectionVerdict::NoBranch),
+                Err(Aborts),
+            ),
+        ] {
+            assert_eq!(refused.refusal(), standing, "{what}");
+        }
     }
 
     /// **An uncovered edge stands by its cause**: a poisoned net, a datum

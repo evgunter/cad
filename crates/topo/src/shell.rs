@@ -4267,7 +4267,8 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         ReplaceFaceError::TogetherCorner { vertex, .. }
         | ReplaceFaceError::TogetherAxialCorner { vertex, .. }
         | ReplaceFaceError::CornerSection { vertex, .. }
-        | ReplaceFaceError::VertexDisagreement { vertex, .. } => {
+        | ReplaceFaceError::VertexDisagreement { vertex, .. }
+        | ReplaceFaceError::VertexBeyondRange { vertex } => {
             face_of_he(proven(&body.vertices, *vertex, EntityId::Vertex).emanating?)
         }
         ReplaceFaceError::TogetherEdgeDisagreement { edge, .. }

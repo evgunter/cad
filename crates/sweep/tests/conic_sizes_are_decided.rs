@@ -320,18 +320,26 @@ fn sphere_faces(body: &Body<f64>) -> Vec<FaceKey> {
         .collect()
 }
 
-/// A sphere moved by an infinite distance has no radius its witness
-/// holds (the offset mint's `RadiusBeyondRange`), and one moved by a
-/// distance whose section radius is past the float range has no circle
-/// to meet its cap in: the zone's section circle refuses at its mint
-/// (`SectionError::Size`, a limit), and the dome's pole agreement
-/// escalates first.
+/// **A sphere face moved past every finite radius refuses as a limit**
+/// (DESIGN `[sizes]` Q6), each case pinned to its one variant and its
+/// standing:
+/// - moved by an infinite distance, the offset's radius is no size
+///   (`Offset { RadiusBeyondRange }`);
+/// - the zone, moved by `1e306` or `MAX`, has no circle to meet its cap
+///   in: the section circle's mint refuses (`EdgeSection { Closed(Size) }`);
+/// - the dome, moved as far, solves its pole's points finite and past
+///   the range apart, which the corner agreement reads first
+///   (`VertexBeyondRange`), where it escalated on an infinite margin.
 ///
-/// Mutant: `plane_sphere_section_read` mapping its mint's refusal to an
-/// escalation (as it read before) reads red on the zone.
+/// Mutants: `plane_sphere_section_read` mapping its mint's refusal to an
+/// escalation reads red on the zone; the corner's overflow read as a gap
+/// (the escalation) reads red on the dome; either standing delegation
+/// dropped reads red on its case.
 #[test]
 fn a_sphere_face_moved_past_every_finite_radius_refuses() {
     let t = Tol::witness();
+    let limit =
+        |e: &ReplaceFaceError<f64>| e.standing_for_tests() == Ok(geom_core::ladder::Refusal::Limit);
     for (name, body) in [
         ("the dome", dome(1.0, t)),
         ("the zone", sphere_zone(0.6, Revolution::Full, t)),
@@ -342,46 +350,40 @@ fn a_sphere_face_moved_past_every_finite_radius_refuses() {
             for d in [f64::INFINITY, f64::MAX, 1e306] {
                 let mut moved = body.clone();
                 let got = topo::replace_face_offset(&mut moved, face, d, t);
-                if d.is_infinite() {
-                    assert!(
-                        matches!(
-                            got,
-                            Err(ReplaceFaceError::Offset {
+                let reached = match (&got, d.is_infinite(), name) {
+                    (
+                        Err(
+                            e @ ReplaceFaceError::Offset {
                                 error: geom_brep::OffsetError::RadiusBeyondRange { .. },
                                 ..
-                            })
+                            },
                         ),
-                        "{name}, {d:e}: the moved radius is no size: {got:?}"
-                    );
-                } else if name == "the zone" {
-                    // The moved sphere's section with its cap: decided a
-                    // circle, whose radius's mint refuses it, a limit.
-                    assert!(
-                        matches!(
-                            &got,
-                            Err(ReplaceFaceError::EdgeSection {
-                                verdict: topo::SectionVerdict::Closed(
-                                    geom_brep::SectionError::Size {
+                        true,
+                        _,
+                    ) => limit(e),
+                    (
+                        Err(
+                            e @ ReplaceFaceError::EdgeSection {
+                                verdict:
+                                    topo::SectionVerdict::Closed(geom_brep::SectionError::Size {
                                         refusal: geom_core::SizeRefusal::Unbounded { .. },
                                         ..
-                                    }
-                                ),
+                                    }),
                                 ..
-                            })
+                            },
                         ),
-                        "{name}, {d:e}: the section's circle is past the range: {got:?}"
-                    );
-                } else {
-                    // The dome's pole vertex reads no agreement first.
-                    assert!(
-                        matches!(
-                            &got,
-                            Err(ReplaceFaceError::Escalated { source })
-                                if source.predicate == Some("offset_vertex_agreement")
-                        ),
-                        "{name}, {d:e}: the move escalates: {got:?}"
-                    );
-                }
+                        false,
+                        "the zone",
+                    ) => limit(e),
+                    (Err(e @ ReplaceFaceError::VertexBeyondRange { .. }), false, "the dome") => {
+                        limit(e)
+                    }
+                    _ => false,
+                };
+                assert!(
+                    reached,
+                    "{name}, {d:e}: refuses past the range, a limit: {got:?}"
+                );
             }
         }
     }
@@ -408,23 +410,24 @@ fn a_ball_moved_by_an_infinite_distance_refuses() {
     );
     assert!(
         matches!(
-            got,
-            Err(ReplaceFaceError::Offset {
+            &got,
+            Err(e @ ReplaceFaceError::Offset {
                 error: geom_brep::OffsetError::RadiusBeyondRange { .. },
                 ..
-            })
+            }) if e.standing_for_tests() == Ok(geom_core::ladder::Refusal::Limit)
         ),
-        "the moved radius is no size: {got:?}"
+        "the moved radius is no size, a limit: {got:?}"
     );
 }
 
-/// **The dome at `Interval`**: a moved sphere whose section radius is
-/// past the float range has an infinite upper end, whose own width is
-/// not poison; the move refuses typed, the vertex agreement escalating
-/// before any circle is minted, or the offset's own mint refusing at
-/// `MAX`.
+/// **The dome at `Interval`**, each distance pinned to its one variant
+/// and its standing, a limit (DESIGN `[sizes]` Q6): at `1e200` and
+/// `1e306` the pole's solved points are finite enclosures whose distance
+/// overflows (`VertexBeyondRange`), read before any circle is minted; at
+/// `MAX` the moved radius's own enclosure reaches `∞`, which the offset
+/// mint refuses first (`Offset { RadiusBeyondRange }`).
 #[test]
-fn the_dome_moved_past_the_float_range_escalates_at_interval() {
+fn the_dome_moved_past_the_float_range_refuses_as_a_limit_at_interval() {
     let t = Tol::witness();
     let iv = <Interval as Real>::from_f64;
     let profile = dome_profile(1.0)
@@ -442,18 +445,21 @@ fn the_dome_moved_past_the_float_range_escalates_at_interval() {
         for d in [1e306, 1e200, f64::MAX] {
             let mut moved = body.clone();
             let got = topo::replace_face_offset(&mut moved, face, iv(d), t);
-            // At `MAX` the moved radius's own enclosure reaches `∞`,
-            // which the offset mint refuses before any section is read.
+            let variant = match (&got, d == f64::MAX) {
+                (Err(ReplaceFaceError::VertexBeyondRange { .. }), false) => true,
+                (
+                    Err(ReplaceFaceError::Offset {
+                        error: geom_brep::OffsetError::RadiusBeyondRange { .. },
+                        ..
+                    }),
+                    true,
+                ) => true,
+                _ => false,
+            };
+            let standing = got.as_ref().err().map(|e| e.standing_for_tests());
             assert!(
-                matches!(
-                    got,
-                    Err(ReplaceFaceError::Escalated { .. }
-                        | ReplaceFaceError::Offset {
-                            error: geom_brep::OffsetError::RadiusBeyondRange { .. },
-                            ..
-                        })
-                ),
-                "{d:e}: the move refuses typed: {got:?}"
+                variant && standing == Some(Ok(geom_core::ladder::Refusal::Limit)),
+                "{d:e}: the move refuses past the range, a limit: {got:?} ({standing:?})"
             );
         }
     }

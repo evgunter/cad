@@ -352,6 +352,7 @@ fn fold_replace_face_error<T: Real>(
             edge,
             error: fold_iso_row_error(error, end),
         },
+        R::VertexBeyondRange { vertex } => R::VertexBeyondRange { vertex },
         // A disagreement as large as the bracket admits.
         R::VertexDisagreement { vertex, gap } => R::VertexDisagreement {
             vertex,

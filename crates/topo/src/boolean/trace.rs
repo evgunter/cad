@@ -495,12 +495,14 @@ pub fn circle_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::St
     taken: impl Fn(&[Crossing<T>]) -> Option<usize>,
 ) -> Result<Vec<Crossing<T>>, TraceFault> {
     let frame = circle_frame((center, axis, radial), band)?;
-    let radius = geom_core::Size::new(radial.dot(frame.u_ref())).unwrap_or_else(|refusal| {
-        panic!(
+    let radius = match geom_core::Size::new(radial.dot(frame.u_ref())) {
+        Ok(radius) => radius,
+        #[allow(clippy::panic)]
+        Err(refusal) => panic!(
             "circle_crossings_to: the seam the frame decided a direction reaches no size \
              along it ({refusal}): the frame refuses a seam it cannot square"
-        )
-    });
+        ),
+    };
     let (u_ref, v_ref) = (frame.u_ref(), frame.v_ref());
     let tau = geom::conic_period::<T>().length();
     let carrier = Curve3::Circle(geom::Circle::new(frame, radius));
