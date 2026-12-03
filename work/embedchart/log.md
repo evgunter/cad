@@ -194,3 +194,17 @@ All three came back APPROVE-WITH-FIXES from both reviewers, with no false certif
 - **unparted-vertex (PR 8044)**: a ground-truth random-corner row (the one that reds on an off-axis sphere), the tangent case pinned for its reason, a wrong test comment, `Along::of`'s doc, one Gordan solver, a circle with no frame, and an `f64`/`Interval` budget split on one mirrored pose (fix or file). Session `session_01BJC3B2JitqiUc55yMJWobs`, brief `briefs/fix-unparted-vertex.md`.
 
 The six reviewer sessions are archived. Still running: the clip-end-cover and chart-image fix passes, fold-back, node-corner (PR 8052).
+
+## 2026-12-03 03:28Z — node-corner to review; lens split off
+
+node-corner (PR 8052, head `325be1e81c`) had finished at 01:22Z; I missed it at the last two check-ins.
+- It reads the vertex-alone and one-shared corners: 150 census asks moved from Refused to Embedded, none back.
+- The tangent lens (both ellipses shared) still refuses, and the implementer reported it as a question. It is second order: `s₁f₁ + s₂f₂` parts the lens, and `f₁ − f₂` does not.
+- I split the lens into `a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order` (P1, design). Designers will weigh it once lanes free up.
+- Reviewers: A `session_01BJC3B5RJrngcs4uK8CWoyn`, B `session_01BJC3B3teMRd81pZmMYcTbw`, brief `briefs/review-node-corner.md` (`fda33b13bf`). The implementer session is archived.
+
+Fix-pass progress:
+- chart-image: all 12 fixes committed, waiting on CI.
+- clip-end-cover: main merged, CI running.
+- sphere-corner, torus-wall-corner, unparted-vertex: mid-pass.
+- fold-back: running its cavity witnesses.
