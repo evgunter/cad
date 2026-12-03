@@ -63,15 +63,33 @@ Branch `embedsmooth/split-arm` (EMBEDSMOOTH lane split-arm).
   Following `Structural` failures as well cost +1.3% at 2. At 1.5 the
   holes body's `f64` legs at `1e-6` still reach the floor; at 2 they
   hold. So 2.
-- **The holes body** (`a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose`):
-  as built and non-dyadic, `Embedded` at `f64` (7,976 / 7,833; main
-  `Uncertified`, 8,344 / 8,289) and at `Interval` (9,398 / 9,255; main
-  9,646 / 9,679 refused), and at `f64` at `1e-6` and `1e-12`. At `1e-6`
-  the `Interval` legs reach the depth floor on the same pair (`Budget`).
-  Turned, a hundred out and mirrored it refuses on main and here alike,
-  on a different pair: the plane against the hole's mouth torus at the
-  trim circle's vertex,
-  `a-holed-plate-turned-refuses-at-the-trim-circles-vertex-a-millimetre-from-the-strip`.
+- **A face presented with no zero while its cell holds a shared edge**
+  is the `unread` side too (`departure`'s last split), where the other
+  side is not. EMBEDCORNER's converging walls (PR 8029, merged into this
+  branch at `2f470b346d`) read a plane cell holding a shared line with
+  an unshared arc beside it by the arc, the line admitted beside; that
+  presentation names no zero, so no separator parts it, and only a
+  smaller cell of that face, one past the arc, changes it. Without this
+  the merged head refused the holes body as built (below).
+- **The holes body** (`a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose`),
+  default ε, `discharged / splits`: `Embedded` at `f64` as built and
+  non-dyadic (6,549 / 6,406), turned and turned 100 out (9,931 /
+  9,746), at every ε; at `Interval` as built and non-dyadic (8,641 /
+  8,498). `Interval` turned refuses `Budget(Depth)` on the plane against
+  the strip's cylinder (11,755 / 11,854), and so does `Interval` as built
+  at `1e-6`; the `f64` holds are decided at depth 39 and 40 of 40:
+  `the-holed-plates-plane-against-its-strip-is-decided-at-the-depth-floor`
+  (P0). The mirror image is refused by tier 3's battery and pinned there
+  (`work/pcert/tier-3-refuses-a-filleted-plates-mirror-image-with-its-rows-completed.md`).
+- **The hosted red at `2f470b346d` was the merge, not the machine.**
+  Hosted CI read the as-built `f64` leg `Uncertified { Departure }`
+  `1v1 × 33v1`, 6,735 / 6,676. The same head built locally reads the
+  same verdict and the same receipt to the count; the 7,976 / 7,833 the
+  lane recorded was taken before main was merged. On the merged head
+  the plane is presented in 737 of 790 visits (by the arc, naming no
+  zero) and `Local` in 53, so the split carried `unread: None`. The
+  row's verdicts and receipts do not move with any system-libm `hypot`
+  or `sincos` result nudged one ulp.
 - **The distance lane's choice is left as it is.** Its reading is the
   separation of two boxes, a function of both cells with no side that
   failed; halving the larger box is what shrinks that enclosure most,

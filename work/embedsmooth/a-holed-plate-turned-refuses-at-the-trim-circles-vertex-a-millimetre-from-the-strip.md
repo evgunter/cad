@@ -61,3 +61,18 @@ arcs meet against a face sharing one of them (EMBEDCORNER's
 corner of two curves; whether it reaches a corner whose second arc the
 partner does not share is not measured), or a plane cell's ball taken
 from its rectangle rather than its box.
+
+## 2026-12-03: not reproduced on main's merge with the split (EMBEDSMOOTH lane split-arm)
+
+On `embedsmooth/split-arm` after main's merge at `2f470b346d` (which
+holds EMBEDCORNER's converging walls, PR 8029, and tangent pair, PR
+8036) with the split also following a face presented with no zero while
+its cell holds a shared edge, the turned and turned-and-100-out poses
+are `Embedded` at `f64` at every ε (9,931 / 9,746 at the default). At
+`Interval` they refuse `Budget(Depth)` on the plane against the strip's
+cylinder `1v1 × 33v1`, not against the mouth torus: that is
+`the-holed-plates-plane-against-its-strip-is-decided-at-the-depth-floor`.
+The mirror image is now refused by tier 3's battery before the question
+is asked (`work/pcert/tier-3-refuses-a-filleted-plates-mirror-image-with-its-rows-completed.md`).
+No pose of this body reads `1v1 × 14v5` on this head, so this row has no
+reproducing pose; left open for the orchestrator to close.

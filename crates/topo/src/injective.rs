@@ -826,10 +826,12 @@ pub(crate) enum Outcome {
         arm: CertificateArm,
         shared: SharedCell,
         /// The side whose cell held more boundary than its presentation
-        /// reads ([`Unpresented::Local`]) where the other's was presented:
-        /// the cell the reading needs smaller. `None` where no one side's
-        /// failure stopped it, a [`Unpresented::Structural`] one included,
-        /// which no smaller cell of that side changes.
+        /// reads where the other's did not: [`Unpresented::Local`], or
+        /// presented with no zero while its cell holds a shared edge
+        /// ([`departure`]'s last split). The cell the reading needs
+        /// smaller. `None` where no one side's failure stopped it, a
+        /// [`Unpresented::Structural`] one included, which no smaller cell
+        /// of that side changes.
         unread: Option<Which>,
     },
     /// No arm can hold at any depth: refused now, typed.
@@ -9682,11 +9684,6 @@ fn departure(
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
     let shared = near.cell(x.boundary).unwrap_or(SharedCell::Face(x.face));
-    let split = Outcome::Split {
-        arm: CertificateArm::Departure,
-        shared,
-        unread: None,
-    };
     // The departure reads tier 3's facts on both faces; a boundary lifted
     // with none (a bare side's window) has no reading here at any depth.
     for (piece, side) in [(x, Which::First), (y, Which::Second)] {
@@ -9977,7 +9974,23 @@ fn departure(
     {
         return Outcome::Cusp { shared };
     }
-    split
+    // A face presented with no zero while its cell holds an edge the pair
+    // shares (a shared wall admitted beside the curve it is read by) is
+    // parted by no separator: that edge's points are the partner's too.
+    // Only a smaller cell of that face, one past the other wall, changes it.
+    let unnamed = |p: &Piece<'_>, edges: &[usize], qs: &[&Presented<'_>]| {
+        edges.iter().any(|i| p.local.edges.contains(i))
+            && qs.iter().all(|q| matches!(q.zero, Zero::None))
+    };
+    Outcome::Split {
+        arm: CertificateArm::Departure,
+        shared,
+        unread: match (unnamed(x, &ex, &qxs), unnamed(y, &ey, &qys)) {
+            (true, false) => Some(Which::First),
+            (false, true) => Some(Which::Second),
+            _ => None,
+        },
+    }
 }
 
 /// **Every piece of a face, and at least one.** A face presented in two
