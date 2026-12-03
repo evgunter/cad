@@ -1661,11 +1661,7 @@ impl Along {
         let (a, b) = self.params?.nearest(piece)?;
         Some(match end {
             Some(end) if self.stops.contains(&end.vertex) => {
-                if end.start {
-                    (a.max(end.at), b)
-                } else {
-                    (a, b.min(end.at))
-                }
+                end.end.pick(((a.max(end.at), b), (a, b.min(end.at))))
             }
             _ => (a, b),
         })
@@ -5357,11 +5353,11 @@ struct Curved {
 
 /// **A corner's other edge a curved side runs on along past the
 /// vertex** ([`present_corner`], "one run through the vertex"): its key,
-/// and whether the vertex is the curve's start, not its end.
+/// and the curve's end at the vertex.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct RunOn {
     edge: EdgeKey,
-    start: bool,
+    end: End,
 }
 
 /// What a curved side's chart curve is.
@@ -5703,7 +5699,7 @@ fn through_of(
     };
     Ok(Some(Through {
         corner: c,
-        start: end == End::Start,
+        end,
         t,
         span,
         conic,
@@ -5891,19 +5887,13 @@ fn present_curved<'a>(
                         GraphRun::Alone | GraphRun::Curve => None,
                     },
                 );
-                (
-                    Some(along),
-                    RunOn {
-                        edge: e.key,
-                        start: end == End::Start,
-                    },
-                )
+                (Some(along), RunOn { edge: e.key, end })
             } else {
                 (
                     None,
                     RunOn {
                         edge: o.key,
-                        start: th.start,
+                        end: th.end,
                     },
                 )
             })
@@ -6471,8 +6461,8 @@ struct Corner {
 /// other edge is an arc of the curve's own conic ([`Reading::Conic`]).
 struct Through {
     corner: Corner,
-    /// The vertex is the curve's start, not its end.
-    start: bool,
+    /// The curve's end at the vertex.
+    end: End,
     t: f64,
     span: (f64, f64),
     conic: bool,
@@ -8352,7 +8342,7 @@ fn graph_read(
             let o = piece.boundary.edges.get(th.corner.other)?;
             // An edge that runs on from the vertex crosses the columns the
             // way the curve came to it.
-            let onward = rising != th.start;
+            let onward = rising != (th.end == End::Start);
             let run = if let Some((_, ends)) = straight(surface, o, th.corner.vertex) {
                 let l = leaving(
                     piece,
@@ -8412,7 +8402,7 @@ fn graph_read(
                 }
                 // The curve's own part of the run: its parameters up to
                 // the vertex's.
-                let t = if th.start { (th.t, tb) } else { (ta, th.t) };
+                let t = th.end.pick(((th.t, tb), (ta, th.t)));
                 return (t.0 < t.1).then_some(Ok(Graph {
                     x,
                     y,
@@ -9292,14 +9282,14 @@ struct On {
 
 /// **Where a graph separator's graph leaves its own edge for the next**
 /// ([`graph_run`]): the edge it runs on along, the vertex the two share,
-/// that vertex's parameter on the graph's own edge, and whether it is
-/// that edge's start.
+/// that vertex's parameter on the graph's own edge, and that edge's end
+/// there.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct RunEnd {
     edge: EdgeKey,
     vertex: VertexKey,
     at: f64,
-    start: bool,
+    end: End,
 }
 
 impl On {
@@ -10594,9 +10584,9 @@ fn graph_of<'a>(
         (None, None) => None,
         (Some(r), None) | (None, Some(r)) => Some(RunEnd {
             edge: r.edge,
-            vertex: if r.start { e.ends[0] } else { e.ends[1] },
-            at: if r.start { span.0.lo() } else { span.1.hi() },
-            start: r.start,
+            vertex: r.end.pick((e.ends[0], e.ends[1])),
+            at: r.end.pick((span.0.lo(), span.1.hi())),
+            end: r.end,
         }),
         (Some(_), Some(_)) => return None,
     };
@@ -10677,11 +10667,7 @@ fn graph_run(
     let (other, other_span) = o.arc.as_ref()?;
     // Asked as "at or before the vertex", so a parameter that is no
     // number is read as past it.
-    let past = if end.start {
-        end.at - piece.0
-    } else {
-        piece.1 - end.at
-    };
+    let past = end.end.pick((end.at - piece.0, piece.1 - end.at));
     if !matches!(
         past.partial_cmp(&0.0),
         Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
@@ -10705,7 +10691,7 @@ fn graph_run(
     // The direction is `away · onward`: which way the other edge's
     // parameter runs from the vertex, and which way `s` must go on past
     // it (`reached` is increasing, [`edge_piece`]).
-    let onward = if end.start { -1.0 } else { 1.0 };
+    let onward = -end.end.away();
     let advance = t.dot(d);
     let turn = at(away * onward);
     graph_slope(advance * turn, m.dot(d) * turn)
@@ -17114,7 +17100,7 @@ mod presentation_rows {
             run,
             RunOn {
                 edge: edge(20),
-                start: true
+                end: End::Start
             },
             "along the line, from the arc's start"
         );
@@ -17128,7 +17114,7 @@ mod presentation_rows {
             run,
             RunOn {
                 edge: edge(10),
-                start: false
+                end: End::Finish
             },
             "along the arc, from the line's end"
         );
@@ -17265,7 +17251,7 @@ mod presentation_rows {
                     edge: edge(20),
                     vertex: vertex(1),
                     at: 0.0,
-                    start: true
+                    end: End::Start
                 })
             ),
             "the arc, run on along the line from its start"
@@ -19304,7 +19290,7 @@ mod presentation_rows {
                     false,
                     &h,
                     (0.0, 0.5),
-                    true,
+                    End::Start,
                     (Axis::V, 1.0),
                     at_vertex,
                     band,
@@ -20646,7 +20632,7 @@ mod presentation_rows {
                 Some(vertex(1)),
                 RunOn {
                     edge: edge(11),
-                    start: false
+                    end: End::Finish
                 }
             ),
             "the curve, on through the vertex along the rim"
@@ -24301,7 +24287,7 @@ mod presentation_rows {
                 Some(vertex(1)),
                 RunOn {
                     edge: edge(11),
-                    start: true
+                    end: End::Start
                 }
             ),
             "the upper arc, on through the vertex along the small circle"
@@ -24933,7 +24919,7 @@ mod presentation_rows {
                 &[edge(20)][..],
                 Some(RunOn {
                     edge: edge(10),
-                    start: false
+                    end: End::Finish
                 })
             ),
             "the line shared, run on along the arc"
@@ -25030,7 +25016,7 @@ mod presentation_rows {
                 edge: edge(10),
                 vertex: vertex(1),
                 at: 1.0,
-                start: false,
+                end: End::Finish,
             };
             let image = Point3::new(
                 Interval::from_bounds(0.98, 1.02),
@@ -25087,7 +25073,7 @@ mod presentation_rows {
                 edge: edge(10),
                 vertex: vertex(1),
                 at: 1.0,
-                start: false,
+                end: End::Finish,
             };
             graph_run((0.98, 1.0), &b, end, image, (yd, xd))
         };
