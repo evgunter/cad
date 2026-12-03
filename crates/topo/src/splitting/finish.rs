@@ -696,7 +696,7 @@ pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
 /// [`SplitFinishError::NestingContradiction`] where two rings each read
 /// as enclosing the other around an island; [`SplitFinishError::Desync`]
 /// where a loop does not walk.
-fn record_islands<T: Decide>(
+fn record_islands<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     side: PlaneSide,
     naming: &mut SplitNaming,

@@ -1000,7 +1000,10 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
 /// On a torn body — a face's surface or a vertex's point that does not
 /// resolve, a shell or loop walk that does not close — naming the
 /// record (D2 row 4): only a kernel bug reaches one.
-pub fn is_axial<T: Decide>(body: &Body<T>, band: Band) -> Result<bool, ReplaceFaceError<T>> {
+pub fn is_axial<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    band: Band,
+) -> Result<bool, ReplaceFaceError<T>> {
     let scope = crate::offset_together::Scope::whole(body);
     is_axial_in(body, &scope, band)
 }
@@ -1010,7 +1013,7 @@ pub fn is_axial<T: Decide>(body: &Body<T>, band: Band) -> Result<bool, ReplaceFa
 /// not a body of revolution and each of the two is one — so the door
 /// decision is read per solid and a solid's answer never depends on
 /// what stands beside it.
-pub(crate) fn is_axial_in<T: Decide>(
+pub(crate) fn is_axial_in<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     scope: &crate::offset_together::Scope,
     band: Band,
@@ -1051,7 +1054,7 @@ pub(crate) fn is_axial_in<T: Decide>(
 /// scope has no axis and is not this door's; a scope holding no face
 /// (an empty move set, a faceless body) names nothing to revolve and
 /// answers [`ReplaceFaceError::EmptyGroup`].
-fn axial_frame<T: Decide>(
+fn axial_frame<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     scope: &crate::offset_together::Scope,
     band: Band,

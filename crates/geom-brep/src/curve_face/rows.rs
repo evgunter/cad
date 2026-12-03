@@ -502,6 +502,10 @@ fn every_door_name_carries_a_listed_prefix() {
         NameCarrier::Call("spread_readings"),
         NameCarrier::Call("harmonic_roots_as"),
         NameCarrier::Call("constant_residual_as"),
+        NameCarrier::Call("plane_conic_offset_as"),
+        NameCarrier::Call("lane_first_as"),
+        NameCarrier::Call("harmonic_constant_as"),
+        NameCarrier::Call("circle_torus_shape_as"),
         NameCarrier::Call("gap_as"),
         NameCarrier::Call("apart_as"),
     ];
@@ -534,7 +538,8 @@ fn every_door_name_carries_a_listed_prefix() {
     );
     // The sites whose name is not a literal there: the first harmonic's
     // root slack, which its door names, and the carriers' own bodies
-    // (`row`). A new one is a name this row cannot see, so it reds until
+    // (`row`; the closed forms the pose and the within-band reader each
+    // decide under their own names). A new one is a name this row cannot see, so it reds until
     // it is read or listed.
     let indirect: Vec<&str> = census.indirect.iter().map(String::as_str).collect();
     assert_eq!(
@@ -543,6 +548,16 @@ fn every_door_name_carries_a_listed_prefix() {
             "circle_roots.rs: harmonic_roots_as: root_slack",
             "conic_quadric/in_band_sweep.rs: a_circle_of_radius_1500_reading_its_noise_in_the_gap_is_answered_truly: LADDER_ROWS.noise()",
             "line_patch.rs: past_band: name",
+            "pose.rs: circle_torus_shape_as: constant",
+            "pose.rs: circle_torus_shape_as: meridian",
+            "pose.rs: circle_torus_shape_as: offset",
+            "pose.rs: circle_torus_shape_as: tilt",
+            "pose.rs: harmonic_constant_as: coaxial",
+            "pose.rs: harmonic_constant_as: constant",
+            "pose.rs: harmonic_constant_as: noise_row",
+            "pose.rs: harmonic_constant_as: reach_row",
+            "pose.rs: lane_first_as: second_harmonic",
+            "pose.rs: plane_conic_offset_as: parallel",
             "spline_face.rs: settle: row",
         ],
         "the census's indirect sites"
