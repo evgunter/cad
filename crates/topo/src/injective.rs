@@ -527,11 +527,10 @@ pub(crate) struct Facts {
 /// **A tie tier 3 kept at a vertex of the face** ([`crate::TiedVertex`]),
 /// as the question reads it: the two edges leaving the vertex along one
 /// ray, the direction the second stands past the first, and the arm the
-/// parting was decided at. The two directions are unit at the body's
-/// scalar, unit to a rounding here. Only a tie that is no face's horn is
-/// carried: a horn's parting direction is kept in the face's plane, and
-/// where the pair is a second face's corner at an angle, part of the
-/// parting lies out of it, which no reading here may stand on.
+/// parting was decided at. The direction is the whole parting's
+/// ([`crate::TiedVertex::parting`]), never a horn's part of it in its
+/// face's plane: where the pair is also a second face's corner at an
+/// angle, that part drops what parts them out of the plane.
 #[derive(Clone, Copy, Debug)]
 struct Tie {
     edges: [EdgeKey; 2],

@@ -19,7 +19,8 @@
 //!   ([`crate::tied_vertex`]).
 //!
 //! Every fact is keyed by entity and is a fact of the shape up to
-//! isometry, so a finished body moved by one keeps them as they are.
+//! isometry, so a finished body moved by one keeps them, a tie's
+//! directions moved with it ([`Tier3Facts::moved`]).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -231,6 +232,23 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             self.ties.insert(vertex, Vec::new());
         }
         self.ties[vertex].push(tie);
+    }
+
+    /// **These facts on the body's image under `map`**, an isometry's
+    /// affine form: a tie's directions (its ray, the direction it parts
+    /// along, the whole parting) move with the body, as vectors; every
+    /// other fact is a length, a class or a key, the same on the image.
+    #[must_use]
+    pub(crate) fn moved(&self, map: &geom_core::Affine3<T>) -> Self {
+        let mut moved = self.clone();
+        for (_, ties) in &mut moved.ties {
+            for tie in ties {
+                tie.ray = map.transform_vec(tie.ray);
+                tie.across = map.transform_vec(tie.across);
+                tie.parting = map.transform_vec(tie.parting);
+            }
+        }
+        moved
     }
 
     /// `vertex`'s ties: empty where no two of its sides leave it along
