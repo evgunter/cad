@@ -691,3 +691,6 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
 - **Judgment call accepted:** the lane fixed 8097's moved-facts defect in this PR (`Tier3Facts::moved` now moves ray, across and parting), since this PR is the fact's first reader. Reviewers check it under mirrors.
 - **Inherited reds:** the lane reproduces both slow-set reds on main `14edcbed9`, with no arm firing. They were already routed to EMBEDCONE and EMBEDCHART.
 - **Pending (measurement only):** whether `tied_apart` recovers the boss's 4 walks at depth 0, the tied-interim's stated cost.
+- 22:53Z: **PR 8153 tied-interim review dispatched**, single FULL (one Opus), on frozen head `1ebad3427d`. Brief: `briefs/review-tied-interim.md` at `0225c93fcb`, with claim 1 narrowed to the ruled cost. Probe branch: `embedcorner/review-tied-interim`.
+  - The lane's census: no walk reaches depth 40 now. The 4 boss walks are the only certified ones that move. Five guards, each red under its mutant.
+  - The walk-order row is filled (P2).
