@@ -2807,3 +2807,9 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - two misplaced doc comments (`refusal()`, pn_apex_reach);
     - deviation 8 does not hold where the other side collapses.
   - **Last pass sent:** the doc fixes, deviation 8, the lever comment, and one filed issue for R2's notes. Merge follows with no new round.
+- 2026-12-03 20:30 — **S5 last pass pushed** at `a4f3106c`.
+  - The doc fixes; deviation 8 reworded (the reorder could not be rowed); the lever is now `r`; R2's notes filed.
+  - **Hosted CI on the merge ref is red, from main drift:**
+    - main's new raw `Ellipse::new` in topo splitting/containment.rs fails to compile against the Size doors;
+    - clippy `disallowed_methods` on `Curve3::circle` (origin to be found).
+  - Sent back to the lane: merge main and port.
