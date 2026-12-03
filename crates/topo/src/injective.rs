@@ -24281,6 +24281,87 @@ mod posed_rows {
     /// The great circle through V with axis (0, 0.6, 0.8) leaves V along
     /// ±(0, 0.8, −0.6): with axis +, eastward and down (u > 0); with the
     /// axis negated, westward and up (u < 0).
+
+    /// The convex meridian corner turned a half-turn about `z`: the
+    /// meridian `u = π`, `V = (−1, 0, 0)`, the circle leaving across the
+    /// azimuth's `±π` cut.
+    fn meridian_corner_at_pi() -> Boundary {
+        let lat = 0.6_f64;
+        let r = |w: [f64; 3]| [-w[0], -w[1], w[2]];
+        let p = r([lat.cos(), 0.0, lat.sin()]);
+        let (axis, seam) = (r([0.0, 0.6, 0.8]), r([1.0, 0.0, 0.0]));
+        let bin = [
+            axis[1] * seam[2] - axis[2] * seam[1],
+            axis[2] * seam[0] - axis[0] * seam[2],
+            axis[0] * seam[1] - axis[1] * seam[0],
+        ];
+        let span = 0.8_f64;
+        let q: [f64; 3] = core::array::from_fn(|i| span.cos() * seam[i] + span.sin() * bin[i]);
+        let qu = {
+            let u = q[1].atan2(q[0]);
+            if u < 0.0 { u + TURN } else { u }
+        };
+        let qv = q[2].atan2((q[0] * q[0] + q[1] * q[1]).sqrt());
+        let pi = core::f64::consts::PI;
+        let n = {
+            let c = [q[1] * p[2] - q[2] * p[1], q[2] * p[0] - q[0] * p[2], q[0] * p[1] - q[1] * p[0]];
+            let l = (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt();
+            c.map(|x| x / l)
+        };
+        let ang = (q[0] * p[0] + q[1] * p[1] + q[2] * p[2]).clamp(-1.0, 1.0).acos();
+        Boundary {
+            sense: true,
+            edges: vec![
+                circle_rim(
+                    1,
+                    [2, 1],
+                    (pt(0.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), v3(-1.0, 0.0, 0.0), 1.0),
+                    (0.0, lat),
+                    Use {
+                        iso: Some(Iso {
+                            held: Axis::U,
+                            at: iv0(pi),
+                            full: false,
+                        }),
+                        ..curve_use(false, (pi, 0.0), (pi, lat))
+                    },
+                ),
+                circle_rim(
+                    2,
+                    [2, 3],
+                    (pt(0.0, 0.0, 0.0), v3(axis[0], axis[1], axis[2]), v3(seam[0], seam[1], seam[2]), 1.0),
+                    (0.0, span),
+                    curve_use(true, (pi, 0.0), (qu, qv)),
+                ),
+                circle_rim(
+                    3,
+                    [3, 1],
+                    (pt(0.0, 0.0, 0.0), v3(n[0], n[1], n[2]), v3(q[0], q[1], q[2]), 1.0),
+                    (0.0, ang),
+                    curve_use(true, (qu, qv), (pi, lat)),
+                ),
+            ],
+            vertices: BTreeMap::from([
+                (vertex(1), pt(p[0], p[1], p[2])),
+                (vertex(2), pt(-1.0, 0.0, 0.0)),
+                (vertex(3), pt(q[0], q[1], q[2])),
+            ]),
+            extent: Some([(pi - 0.1, qu + 0.1), (qv - 0.1, lat + 0.1)]),
+            outer: None,
+        }
+    }
+
+    #[test]
+    fn review_a_meridian_corner_across_the_azimuth_cut() {
+        let (s, b) = (sphere(), meridian_corner_at_pi());
+        let pi = core::f64::consts::PI;
+        for cell in [((pi - 0.02, pi + 0.03), (-0.02, 0.03)), ((pi - 0.004, pi + 0.002), (-0.003, 0.002))] {
+            let got = posed(&s, &b, cell, (&[0], &[vertex(2)]));
+            eprintln!("REVIEW-A at pi: {cell:?} -> {got:?}");
+            assert!(matches!(got, Ok((Zero::Side(Side::XLo, _), ..))), "{got:?}");
+        }
+    }
+
     #[test]
     fn review_a_meridian_corner_convex_and_reflex() {
         // Loop: P → V down the meridian (arriving southward), then out.
