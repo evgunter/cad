@@ -200,7 +200,10 @@ fn a_nested_part_failure_draws_one_line_per_document_within_the_budget() {
         Some("bracket.pncad"),
         "the instance row names its part by file name"
     );
-    let RowStatus::Failed { message, carried } = &row.status else {
+    let RowStatus::Failed {
+        message, carried, ..
+    } = &row.status
+    else {
         panic!("the instance's own operation failed: {:?}", row.status);
     };
     let (message, carried) = (&message.to_string(), &texts(carried));
@@ -313,7 +316,10 @@ fn a_poisoned_part_product_draws_the_failure_that_poisoned_it() {
         .expect("the assembly stores");
 
     let (_, row) = opened(path, instance, tol);
-    let RowStatus::Failed { message, carried } = &row.status else {
+    let RowStatus::Failed {
+        message, carried, ..
+    } = &row.status
+    else {
         panic!("the instance's own operation failed: {:?}", row.status);
     };
     let (message, carried) = (&message.to_string(), &texts(carried));
@@ -495,7 +501,10 @@ fn a_mates_carried_level_inside_a_part_is_labelled_with_the_part() {
         .expect("stores");
 
     let (_, row) = opened(path, instance, tol);
-    let RowStatus::Failed { message, carried } = &row.status else {
+    let RowStatus::Failed {
+        message, carried, ..
+    } = &row.status
+    else {
         panic!("the instance fails: {:?}", row.status);
     };
     let (message, carried) = (&message.to_string(), &texts(carried));

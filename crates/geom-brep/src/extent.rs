@@ -132,8 +132,17 @@ pub fn anchored_at<T: Real>(datum: Point3<T>, forgets: Forgets<T>, at: Point3<T>
 /// ([`anchored_at`]): a plane's origin and a cylinder's axis origin.
 /// Every other datum is intrinsic (a sphere's or a torus's centre, a
 /// cone's apex) and stays, as does a spline's net.
+///
+/// `at` is read at a point of itself ([`Real::chosen_point`]): any
+/// point's foot on the plane is a point of the same plane, and any
+/// point's foot on the axis a point of the same axis, so the carrier is
+/// the same set whichever point of `at`'s enclosure anchors it, and
+/// `at`'s width would only widen the anchored datum by its lever along
+/// the orbit. At a point scalar, and in a lane, the choice is `at`
+/// itself.
 #[must_use]
 pub fn surface_anchored_at<T: Real>(surface: &geom::Surface<T>, at: Point3<T>) -> geom::Surface<T> {
+    let at = at.map(Real::chosen_point);
     let mut out = surface.clone();
     match &mut out {
         geom::Surface::Plane { frame, .. } => {
@@ -239,6 +248,26 @@ impl<T: Real> ExtentBall<T> {
 
     fn reach_from(self, pivot: Point3<T>) -> T {
         (pivot - self.center).norm() + self.radius
+    }
+
+    /// **How far `q` stands outside the ball**: its distance from the
+    /// centre less the radius, negative inside. A definite positive
+    /// reading puts `q` off every point the ball holds.
+    #[must_use]
+    pub fn stand_off(self, q: Point3<T>) -> T {
+        (q - self.center).norm() - self.radius
+    }
+
+    /// **How far the ball reaches from `pivot` along `dir`**, either
+    /// way: the centre's reading `(centre − pivot)·dir`, less and plus
+    /// the radius times `|dir|`. Along a line's unit direction from its
+    /// origin it is the run of the line's parameter that can reach the
+    /// ball: no point of the line off it stands in the ball.
+    /// ([`Reach::range_along`]'s ball.)
+    #[must_use]
+    pub fn range_along(self, pivot: Point3<T>, dir: Vec3<T>) -> (T, T) {
+        let (c, r) = ((self.center - pivot).dot(dir), self.radius * dir.norm());
+        (c - r, c + r)
     }
 
     /// **The farthest the ball reaches from either of two pivots**: the
@@ -509,12 +538,9 @@ fn speed_sup<T: SpanLocate>(carrier: &Curve3<T>) -> T {
             Some(k) => k.speed_hi(),
             None => unreachable!("a circle or an ellipse is a conic"),
         },
-        Curve3::Spiric {
-            major_radius,
-            minor_radius,
-            offset,
-            ..
-        } => {
+        Curve3::Spiric { ring, offset, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (big, r) = (major_radius.abs(), minor_radius.abs());
             geom::curves::spiric_rate_bounds(r, *offset, (big - r, big + r), T::one()).0
         }
@@ -527,25 +553,36 @@ fn speed_sup<T: SpanLocate>(carrier: &Curve3<T>) -> T {
 
 /// The extent of an edge's own point set bounded from below: no more
 /// than its diameter `D`, the farthest distance between two of its
-/// points, and so no more than its arc. The lever arm of a reading
-/// consumed along the edge (D4 ¶1) whose definite verdict is a
-/// nonzero sign and whose Zero only refuses: a transversality or a
-/// uniqueness tube a certificate claims, the root a face move's corner
-/// accepts as transversal (`topo`'s `replace_face`, where a graze serves
-/// no point), a section's crossing. Such a reading's convention is
-/// that a Zero is a refusal, never a served class; under it an arm
-/// longer than `D` would certify a crossing too shallow to pin within
-/// the edge, and a shorter one only refuses more. Being no longer than
-/// the arc, a point that far along the edge lies on it
-/// ([`crate::conic_bend_side`]'s witness). Never the wedge between the
-/// edge's two faces, which is levered at the faces' extent
-/// ([`crate::folded_lever_arm`]'s `reach`).
+/// points, and so no more than its arc. The lever arm of a datum of the
+/// whole edge (D4 ¶1), one with no point of its own whose claim is over
+/// all of it (the edge's length, the tilt between two directions that
+/// hold along it, a tube about the whole span), where the verdict acted
+/// on is a definite sign and a Zero only refuses: an arm longer than `D`
+/// would certify a reading the edge does not reach, and a shorter one
+/// only refuses more. Being no longer than the arc, a point that far
+/// along the edge lies on it ([`crate::conic_bend_side`]'s witness).
+/// Never the wedge between the edge's two faces, which is levered at the
+/// faces' extent ([`crate::folded_lever_arm`]'s `reach`).
 ///
-/// A reading that acts on its Zero and only refuses on a definite sign
-/// levers at [`edge_extent_sup`]: an arm short of `D` turns a reading
-/// that is Positive at `D` into a definite Zero. A reading that acts on
-/// every sign reads at both bounds and acts only where they agree
-/// ([`LeverBounds`]; from a point of the edge, [`edge_reach_bounds`]).
+/// A datum read at a point of the edge (a sine at a root or a sample, a
+/// coefficient centred there) moves over the edge by at most the datum
+/// times the edge's reach from that point, which can be half of `D`, so
+/// `D` from below bounds nothing of it: such a datum reads
+/// [`span_reach_bounds`] (or [`edge_reach_bounds`]) from its point.
+/// The callers that still lever such a datum here are the spline lanes,
+/// which make their read points from the one lever handed in
+/// ([`crate::certify`]'s residual × NURBS lane and its tube,
+/// `edge_nurbs`, and `topo`'s `replace_face::corner_arm` into the
+/// spline section lane: `work/oneround/spline-lanes-lever-their-per-sample-reads-at-the-spans-diameter.md`),
+/// and [`crate::conic_bend`]'s departure, whose bound packs a direction
+/// with its lever
+/// (`work/oneround/sector-bounds-pack-a-direction-and-its-lever-into-one-vector.md`).
+///
+/// A reading of a whole-edge datum that acts on its Zero and only
+/// refuses on a definite sign levers at [`edge_extent_sup`]: an arm
+/// short of `D` turns a reading that is Positive at `D` into a definite
+/// Zero. One that acts on every sign reads at both bounds and acts only
+/// where they agree ([`LeverBounds`]).
 ///
 /// Per carrier kind, the max of the chord between the carrier's points
 /// at the span's two ends and:
@@ -666,19 +703,24 @@ fn extent_inf<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T, chord: T) -> T {
             chord.max(fold(radius))
         }
         Curve3::Ellipse(e) => chord.max(fold(e.speed_lo())).max(pairs()),
-        Curve3::Spiric { minor_radius, .. } => chord.max(fold(*minor_radius)).max(pairs()),
+        Curve3::Spiric { ring, .. } => {
+            let minor_radius = ring.minor_radius();
+            chord.max(fold(minor_radius)).max(pairs())
+        }
         Curve3::Nurbs(_) | Curve3::Periodic(_) => chord.max(pairs()),
     }
 }
 
 /// The extent of an edge's own point set bounded from above: no two of
 /// its points lie farther apart, at every carrier kind and scalar. The
-/// lever arm of a reading consumed over the whole edge whose Zero is
-/// acted on and whose definite signs only refuse (a tangency verified,
-/// with any defect a contradiction), where [`edge_extent_inf`]'s shorter
-/// arm would read a definite Zero that the edge's own diameter reads
-/// Positive. A reading that acts on its definite signs too reads at
-/// both bounds and acts only where they agree ([`LeverBounds`]).
+/// lever arm of a datum of the whole edge (the edge's length, a tilt
+/// that holds along all of it) whose Zero is acted on and whose definite
+/// signs only refuse, where [`edge_extent_inf`]'s shorter arm would read
+/// a definite Zero that the edge's own diameter reads Positive. A
+/// reading that acts on its definite signs too reads at both bounds and
+/// acts only where they agree ([`LeverBounds`]). A datum read at a point
+/// of the edge is levered by the edge's reach from that point
+/// ([`span_reach_bounds`]), which `D` bounds from above but loosely.
 ///
 /// **Its tightness depends on the carrier.** It is the diameter on a
 /// line and a circle arc, and within a few percent of it on an ellipse
@@ -753,12 +795,9 @@ fn extent_sup<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T, chord: T) -> T {
             });
             chord.max((two * e.speed_hi() * fold).min(pieces))
         }
-        Curve3::Spiric {
-            major_radius,
-            minor_radius,
-            offset,
-            ..
-        } => {
+        Curve3::Spiric { ring, offset, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (big, r, d) = (major_radius.abs(), minor_radius.abs(), *offset);
             let g = |x: T| ((big + x).powi(2) - d.powi(2)).sqrt();
             let (inner, outer) = (g(-r), g(r));
@@ -910,6 +949,24 @@ pub fn edge_reach_bounds<T: SpanLocate>(
     }
 }
 
+/// **How far `carrier` over `[t0, t1]` reaches from `pivot`, bounded
+/// from both sides** ([`edge_reach_bounds`]), the region from above
+/// being the carrier's cover over the span ([`Curve3::cover_over`]): the
+/// lever of a datum read at `pivot` (a coefficient centred there, a
+/// sine at a root or a sample), which moves over the span by at most the
+/// datum times this reach. A span with no cover reads the poison ball
+/// from above ([`ExtentBall::of_cover_from`]), which a reading levered
+/// at it escalates.
+pub fn span_reach_bounds<T: SpanLocate>(
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    pivot: Point3<T>,
+) -> LeverBounds<T> {
+    let cover = carrier.cover_over(ParamWindow::new(t0, t1)).ok();
+    let above = ExtentBall::of_cover_from(cover.as_ref(), pivot).lever();
+    edge_reach_bounds(carrier, (t0, t1), pivot, above)
+}
+
 /// **What a section classifier reads its axis rows across**: where on
 /// an axis the gap is read ([`Reach::foot_on`]), and the lever a tilt
 /// pinned there is metered at ([`Reach::lever_from`]). The module docs
@@ -966,7 +1023,7 @@ impl<T: Real> Reach<T> {
     #[must_use]
     pub fn of_frame(at: Point3<T>, wall: &geom::Surface<T>) -> Self {
         let lever = match wall {
-            geom::Surface::Cylinder { radius, .. } => *radius,
+            geom::Surface::Cylinder { radius, .. } => radius.get(),
             _ => poison(),
         };
         Self::Measured { at, lever }
@@ -1062,10 +1119,7 @@ impl<T: Real> Reach<T> {
     pub fn range_along(&self, pivot: Point3<T>, dir: Vec3<T>) -> (T, T) {
         let at = |p: Point3<T>| (p - pivot).dot(dir);
         match self {
-            Self::Ball(ball) => {
-                let (c, r) = (at(ball.center()), ball.radius() * dir.norm());
-                (c - r, c + r)
-            }
+            Self::Ball(ball) => ball.range_along(pivot, dir),
             Self::Measured { at: from, lever } => (at(*from) - *lever, at(*from) + *lever),
             Self::Face {
                 at: from,
@@ -1925,8 +1979,7 @@ mod tests {
         let pivot = Point3::new(0.4, -0.3, 0.25);
         let spiric = Curve3::Spiric {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, Vec3::new(1.0, 0.0, 0.0)),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             offset: 0.7,
         };
         let tau = core::f64::consts::TAU;
@@ -2054,8 +2107,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
         let ball = ExtentBall::of_cover(&torus.cover().unwrap());
         for (pivot, want) in [((1.0, 2.0, 3.0), 2.5), ((1.0, 2.0, 7.0), 6.5)] {
@@ -2088,7 +2140,7 @@ mod tests {
         }
         let covered = Surface::Sphere {
             frame: geom::Frame::new(at, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-            radius: 2.0,
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         }
         .cover()
         .unwrap();
@@ -2614,8 +2666,7 @@ mod tests {
             p(0.0, 0.0, 0.0),
             v(0.0, 0.0, 1.0),
             v(1.0, 0.0, 0.0),
-            2.0,
-            0.5,
+            geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             0.3,
             band(),
         )
@@ -2664,8 +2715,7 @@ mod tests {
             p(0.0, 0.0, 0.0),
             v(0.0, 0.0, 1.0),
             v(1.0, 0.0, 0.0),
-            2.0,
-            0.5,
+            geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             0.3,
             band(),
         )
@@ -2710,7 +2760,10 @@ mod tests {
     /// anywhere levers a pair further than the covers support.
     #[test]
     fn a_pieced_locus_reads_each_stations_distance_as_its_covers_do() {
-        use geom_core::Interval;
+        use geom_core::{Bounds, Interval};
+        // An enclosure's two ends, each `f64`'s bits, and whether it
+        // certifies.
+        let ends = |x: Interval| (x.lo().to_bits(), x.hi().to_bits(), x.is_certified());
         let (carriers, points) = pieced();
         for (index, (carrier, span)) in carriers.iter().enumerate() {
             for (n, at) in points.iter().enumerate() {
@@ -2729,7 +2782,7 @@ mod tests {
             // At `Interval`, one boxed station a carrier (the reference
             // costs milliseconds a station there), and a point station
             // more on the ellipses held at their centres.
-            let lifted = carrier.map_scalar(Interval::from_f64);
+            let lifted = carrier.map_scalar(geom_core::lift::Stated(Interval::from_f64));
             let span = (Interval::from_f64(span.0), Interval::from_f64(span.1));
             let pads: &[f64] = if index < 3 { &[1e-3, 0.0] } else { &[1e-3] };
             for (k, &pad) in pads.iter().enumerate() {
@@ -2742,8 +2795,8 @@ mod tests {
                     one.run_from_edge_by_covers(&lifted, span).length(),
                 );
                 assert_eq!(
-                    run.repr_bits(),
-                    reference.repr_bits(),
+                    ends(run),
+                    ends(reference),
                     "Interval, pad {pad}, carrier {index}: {run:?} against {reference:?}"
                 );
             }
@@ -2766,7 +2819,7 @@ mod tests {
     #[test]
     fn a_run_from_an_ellipse_stays_under_the_faces_true_run() {
         use core::f64::consts::PI;
-        use geom_core::Interval;
+        use geom_core::{Bounds, Interval};
         let ellipse = |a: f64, b: f64| {
             Curve3::ellipse(
                 p(0.0, 0.0, 0.0),
@@ -2784,7 +2837,7 @@ mod tests {
                 .iter()
                 .map(|(c, (t0, t1))| {
                     (
-                        c.map_scalar(Interval::from_f64),
+                        c.map_scalar(geom_core::lift::Stated(Interval::from_f64)),
                         (Interval::from_f64(*t0), Interval::from_f64(*t1)),
                     )
                 })
@@ -2792,9 +2845,8 @@ mod tests {
             let boxed = BoundaryStations::of_boundary(lifted.iter().map(|(c, s)| (c, *s)), [])
                 .run_from_edge(&lifted[from].0, lifted[from].1)
                 .length();
-            (at.length(), boxed.repr_bits())
+            (at.length(), (boxed.lo(), boxed.hi()))
         };
-        let lo_hi = |(lo, hi, _): (u64, u64, u8)| (f64::from_bits(lo), f64::from_bits(hi));
         let half = |a: f64, b: f64| {
             [
                 (ellipse(a, b), (0.0, PI)),
@@ -2803,11 +2855,11 @@ mod tests {
         };
         let (flat, flat_box) = both(&half(3.0, 1.0), 0);
         assert!(
-            flat <= 1.0 && lo_hi(flat_box).1 <= 1.0,
+            flat <= 1.0 && flat_box.1 <= 1.0,
             "a half-ellipse runs 1 from its arc: {flat}, {flat_box:?}"
         );
         let (round, round_box) = both(&half(2.0, 1.9), 0);
-        let (lo, hi) = lo_hi(round_box);
+        let (lo, hi) = round_box;
         assert!(
             (1.85..=1.9).contains(&round) && lo >= 1.85 && hi <= 1.9 + 1e-9,
             "a near-circular half-ellipse runs 1.9 from its arc: {round}, [{lo}, {hi}]"
@@ -2817,12 +2869,131 @@ mod tests {
             segment(p(-3.0, 0.0, 5.0), p(3.0, 0.0, 5.0)),
         ];
         let (up, up_box) = both(&raised, 0);
-        let (lo, hi) = lo_hi(up_box);
+        let (lo, hi) = up_box;
         let top = (25.0_f64 + 1.0).sqrt();
         assert!(
             (5.0 - 1e-9..=top).contains(&up) && lo >= 5.0 - 1e-9 && hi <= top + 1e-9,
             "a segment 5 above an ellipse's plane: {up}, [{lo}, {hi}]"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod anchor_rows {
+    use super::*;
+    use geom::Surface;
+    use geom_core::{Bounds, Interval};
+
+    /// The widest coordinate of a point enclosure.
+    fn width(p: Point3<Interval>) -> f64 {
+        [p.x, p.y, p.z]
+            .into_iter()
+            .map(|c| c.hi() - c.lo())
+            .fold(0.0, f64::max)
+    }
+
+    /// A scalar's two ends as their bits.
+    fn ends(x: Interval) -> (u64, u64) {
+        (x.lo().to_bits(), x.hi().to_bits())
+    }
+
+    /// A vector's components' ends as their bits.
+    fn bits(v: Vec3<Interval>) -> [(u64, u64); 3] {
+        [v.x, v.y, v.z].map(ends)
+    }
+
+    /// An anchor 1e-9 wide about `(x, y, z)`: the width a face's mean
+    /// vertex carries where its loop points are read off lifted carriers.
+    fn wide(x: f64, y: f64, z: f64) -> Point3<Interval> {
+        let w = 1e-9;
+        Point3::new(
+            Interval::from_bounds(x - w, x + w),
+            Interval::from_bounds(y - w, y + w),
+            Interval::from_bounds(z - w, z + w),
+        )
+    }
+
+    /// **A face's anchor is read at a point of itself, and the anchored
+    /// carrier is the same set.** A tilted cylinder stored 200 m down its
+    /// axis, lifted to `Interval` and anchored at a 1e-9-wide point 350 m
+    /// along it and off it: the axis and radius keep their bits, and every
+    /// sampled point of the anchored cylinder stands at the radius from
+    /// the stored axis within its enclosure. Its origin is under 1e-11
+    /// wide (about 1e-12: the lifted axis's ulps over the 350 m it slides),
+    /// not the 2e-9 along the axis the anchor's own width would put there. A plane anchored the same
+    /// way keeps its normal, and its origin lies on the stored plane within
+    /// its enclosure. Red against the anchor read whole (the width), and
+    /// against the anchor taken as the origin with no foot (the set).
+    #[test]
+    fn a_face_anchor_is_read_at_a_point_and_keeps_the_carrier() {
+        let lift = |s: &Surface<f64>| s.map_scalar(geom_core::lift::Embed);
+        let at = wide(0.9, -0.7, 150.0);
+        let axis = Vec3::new(0.3, -0.2, 1.0);
+        let stored = Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.5, -0.25, -200.0),
+                axis,
+                Vec3::new(1.0, 0.0, -0.3),
+            ),
+            radius: geom::Radius::fixture(0.4, geom_core::Tol::witness()),
+        };
+        let (
+            Surface::Cylinder {
+                frame: before,
+                radius,
+            },
+            Surface::Cylinder {
+                frame: after,
+                radius: r,
+            },
+        ) = (lift(&stored), surface_anchored_at(&lift(&stored), at))
+        else {
+            panic!("a cylinder stays a cylinder");
+        };
+        assert_eq!(ends(r.get()), ends(radius.get()));
+        assert_eq!(bits(after.axis()), bits(before.axis()));
+        assert!(
+            width(after.origin()) < 1e-11,
+            "the anchored origin {:?}",
+            after.origin()
+        );
+        let stored_axis = Line {
+            origin: before.origin(),
+            dir: before.axis_unit(),
+        };
+        let v = after.axis().cross(after.u_ref());
+        for k in 0..8 {
+            let (s, c) = (f64::from(k) * 0.8).sin_cos();
+            for t in [-30.0, 0.0, 30.0] {
+                let p = after.origin()
+                    + after.axis() * Interval::from_f64(t)
+                    + (after.u_ref() * Interval::from_f64(c) + v * Interval::from_f64(s))
+                        * radius.get();
+                let off = stored_axis.distance(p) - radius.get();
+                assert!(off.lo() <= 0.0 && 0.0 <= off.hi(), "u {k}, t {t}: {off:?}");
+            }
+        }
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(3.0, -1.0, -200.0),
+                axis,
+                Vec3::new(1.0, 0.0, -0.3),
+            ),
+        };
+        let (Surface::Plane { frame: before }, Surface::Plane { frame: after }) =
+            (lift(&plane), surface_anchored_at(&lift(&plane), at))
+        else {
+            panic!("a plane stays a plane");
+        };
+        assert_eq!(bits(after.axis()), bits(before.axis()));
+        assert!(
+            width(after.origin()) < 1e-11,
+            "the anchored origin {:?}",
+            after.origin()
+        );
+        let off = (after.origin() - before.origin()).dot(before.axis());
+        assert!(off.lo() <= 0.0 && 0.0 <= off.hi(), "{off:?}");
     }
 }
 
@@ -2837,6 +3008,34 @@ mod geometry_door_rows {
 
     fn segment(a: Point3<f64>, b: Point3<f64>) -> Reach<f64> {
         Reach::Region(Cover::segment(a, b).expect("a segment's cover"))
+    }
+
+    /// **A point's stand-off is read from the ball's own centre and
+    /// radius**: the ball of radius 2 about `(1, 0, 0)` holds `(2, 0, 0)`
+    /// a unit inside its surface and leaves `(1, 5, 0)` 3 outside it. Red
+    /// against the stand-off read from the origin (`2 − 2 = 0`, and
+    /// `√26 − 2`), and against the radius added rather than taken away.
+    #[test]
+    fn a_points_stand_off_is_read_from_the_balls_centre() {
+        let ball = ExtentBall::new(Point3::new(1.0, 0.0, 0.0), 2.0);
+        assert_eq!(ball.stand_off(Point3::new(2.0, 0.0, 0.0)), -1.0, "inside");
+        assert_eq!(ball.stand_off(Point3::new(1.0, 5.0, 0.0)), 3.0, "outside");
+    }
+
+    /// **A line's run toward the ball is centred on its closest
+    /// approach**: the line through `(−10, 3, 0)` along `x` passes
+    /// closest to the centre `(4, 0, 0)` at `t = 14`, and a radius of 5
+    /// reaches 5 either way of it. Red against a run centred on the
+    /// line's origin (`(−5, 5)`), and against one read about the line's
+    /// distance from the centre rather than its foot.
+    #[test]
+    fn a_lines_run_toward_the_ball_is_centred_on_its_closest_approach() {
+        let ball = ExtentBall::new(Point3::new(4.0, 0.0, 0.0), 5.0);
+        let line = Line {
+            origin: Point3::new(-10.0, 3.0, 0.0),
+            dir: UnitVec3::exact_x(),
+        };
+        assert_eq!(ball.range_along(line.origin, line.dir.get()), (9.0, 19.0));
     }
 
     /// **A ball's lever from two pivots is its reach from the farther**,

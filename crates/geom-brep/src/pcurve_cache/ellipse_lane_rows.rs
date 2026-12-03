@@ -50,7 +50,7 @@ fn sphere(radius: f64) -> Surface<f64> {
             Vec3::new(0.1, 0.2, 1.0).normalize(),
             Vec3::new(1.0, 0.0, -0.1).normalize(),
         ),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -103,7 +103,7 @@ fn tangent_needle(surface: &Surface<f64>, (a, b, tilt): (f64, f64, f64), off: f6
     let (st, ct) = tilt.sin_cos();
     framed_ellipse(
         surface,
-        Vec3::new(radius + off, 0.0, 0.5),
+        Vec3::new(radius.get() + off, 0.0, 0.5),
         (Vec3::unit_z() * ct + Vec3::unit_y() * st, a),
         (Vec3::unit_y() * ct - Vec3::unit_z() * st, b),
     )
@@ -113,14 +113,11 @@ fn tangent_needle(surface: &Surface<f64>, (a, b, tilt): (f64, f64, f64), off: f6
 /// with semi-axes `R` and `R − d`: it leaves the crest circle by `d` at
 /// its minor vertices, so the torus by `d²/2r`.
 fn crest_ellipse(surface: &Surface<f64>, d: f64) -> Curve3<f64> {
-    let Surface::Torus {
-        major_radius,
-        minor_radius,
-        ..
-    } = *surface
-    else {
+    let Surface::Torus { ring, .. } = *surface else {
         unreachable!("a crest ellipse is a torus's")
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     framed_ellipse(
         surface,
         Vec3::new(0.0, 0.0, minor_radius),
@@ -136,7 +133,7 @@ fn squashed_parallel(surface: &Surface<f64>, z: f64, d: f64) -> Curve3<f64> {
     let Surface::Sphere { radius, .. } = *surface else {
         unreachable!("a squashed parallel is a sphere's")
     };
-    let rho = (radius * radius - z * z).sqrt();
+    let rho = (radius.get() * radius.get() - z * z).sqrt();
     framed_ellipse(
         surface,
         Vec3::new(0.0, 0.0, z),
@@ -424,7 +421,7 @@ fn an_ellipses_coefficients_stay_within_their_charge_on_every_chart() {
     let u_ref = axis.cross(Vec3::unit_x()).normalize();
     let cone_at = |alpha: f64| Surface::Cone {
         frame: geom::Frame::new(at, axis, u_ref),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let eccentric = |centre: Point3<f64>, n: Vec3<f64>, big: f64| {
         Curve3::Ellipse(geom::Ellipse::new(
@@ -482,7 +479,7 @@ fn an_ellipses_coefficients_stay_within_their_charge_on_every_chart() {
             format!("{what}, α {alpha:e}"),
             Surface::Cone {
                 frame: geom::Frame::new(at, axis, u_ref),
-                half_angle: alpha,
+                half_angle: geom::HalfAngle::fixture(alpha),
             },
             carrier.clone(),
         ));
@@ -549,7 +546,7 @@ fn draw(s: &mut fuzz::Rng) -> Draw {
             let alpha = s.log_uniform(0.003, 1.567);
             let surface = Surface::Cone {
                 frame: geom::Frame::new(place, axis, u_ref),
-                half_angle: alpha,
+                half_angle: geom::HalfAngle::fixture(alpha),
             };
             let carrier = if s.below(2) == 0 {
                 let h = s.log_uniform(1e-4, 2.0) * scale * sign(s);
@@ -586,8 +583,7 @@ fn draw(s: &mut fuzz::Rng) -> Draw {
             };
             let surface = Surface::Torus {
                 frame: geom::Frame::new(place, axis, u_ref),
-                major_radius: scale,
-                minor_radius: scale * ratio,
+                ring: geom::RingTorus::fixture(scale, scale * ratio, geom_core::Tol::witness()),
             };
             let d = (2.0 * scale * ratio * off(s)).sqrt();
             let crest = crest_ellipse(&surface, d);
@@ -615,7 +611,7 @@ fn draw(s: &mut fuzz::Rng) -> Draw {
         2 => {
             let surface = Surface::Cylinder {
                 frame: geom::Frame::new(place, axis, u_ref),
-                radius: scale,
+                radius: geom::Radius::fixture(scale, geom_core::Tol::witness()),
             };
             let carrier = if s.below(2) == 0 {
                 let minor = (2.0 * scale * off(s)).sqrt();
@@ -639,7 +635,7 @@ fn draw(s: &mut fuzz::Rng) -> Draw {
         _ => {
             let surface = Surface::Sphere {
                 frame: geom::Frame::new(place, axis, u_ref),
-                radius: scale,
+                radius: geom::Radius::fixture(scale, geom_core::Tol::witness()),
             };
             let z = scale * s.range(-0.95, 0.95);
             let rho = (scale * scale - z * z).sqrt();
@@ -740,9 +736,9 @@ fn an_ellipses_projected_envelope_covers_its_residual() {
         let (Ok(image), Ok(image_i)) = (
             projected::project(&carrier, Some((t0, t1)), &surface, b),
             projected::project(
-                &carrier.map_scalar(f),
+                &carrier.map_scalar(geom_core::lift::Stated(f)),
                 Some((f(t0), f(t1))),
-                &surface.map_scalar(f),
+                &surface.map_scalar(geom_core::lift::Stated(&f)),
                 b,
             ),
         ) else {
@@ -798,9 +794,9 @@ fn the_search_as_rows() {
         let (Ok(image), Ok(image_i)) = (
             projected::project(&carrier, Some((t0, t1)), &surface, band()),
             projected::project(
-                &carrier.map_scalar(f),
+                &carrier.map_scalar(geom_core::lift::Stated(f)),
                 Some((f(t0), f(t1))),
-                &surface.map_scalar(f),
+                &surface.map_scalar(geom_core::lift::Stated(&f)),
                 band(),
             ),
         ) else {
@@ -847,11 +843,11 @@ fn oracle_row(
     let chart = match *surface {
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            format!("sphere {} {radius:e}", p(center))
+            format!("sphere {} {:e}", p(center), radius.get())
         }
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
-            format!("cylinder {} {} {radius:e}", p(origin), v(axis))
+            format!("cylinder {} {} {:e}", p(origin), v(axis), radius.get())
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -861,18 +857,16 @@ fn oracle_row(
                 unreachable!("a cone's image is read on a nappe")
             };
             format!(
-                "cone {} {} {half_angle:e} {:e}",
+                "cone {} {} {:e} {:e}",
                 p(apex),
                 v(axis),
+                half_angle.get(),
                 projected::nappe_sign(nappe)
             )
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             format!(
                 "torus {} {} {major_radius:e} {minor_radius:e}",
@@ -906,22 +900,21 @@ fn extremes() -> Vec<Extreme> {
     let u_ref = axis.cross(Vec3::unit_x()).normalize();
     let cone_at = |d: f64, alpha: f64| Surface::Cone {
         frame: geom::Frame::new(far(d), axis, u_ref),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let needle = cone_at(1e5, 0.003);
     let flat = cone_at(1e5, FRAC_PI_2 - 1e-3);
     let thin = Surface::Torus {
         frame: geom::Frame::new(far(1e3), axis, u_ref),
-        major_radius: 2.0,
-        minor_radius: 2e-3,
+        ring: geom::RingTorus::fixture(2.0, 2e-3, geom_core::Tol::witness()),
     };
     let ball = Surface::Sphere {
         frame: geom::Frame::new(far(1e3), axis, u_ref),
-        radius: 4.6,
+        radius: geom::Radius::fixture(4.6, geom_core::Tol::witness()),
     };
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(far(1e3), axis, u_ref),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     vec![
         (
@@ -987,7 +980,10 @@ fn the_extremes_are_covered_at_their_50_digit_distance() {
             crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
         )
         .unwrap_or_else(|e| panic!("{what}: the envelope reads: {e:?}"));
-        let (ci, si) = (carrier.map_scalar(f), surface.map_scalar(f));
+        let (ci, si) = (
+            carrier.map_scalar(geom_core::lift::Stated(f)),
+            surface.map_scalar(geom_core::lift::Stated(&f)),
+        );
         let pi = projected::project(&ci, Some((f(t0), f(t1))), &si, b)
             .unwrap_or_else(|e| panic!("{what}: projects at Interval: {e:?}"));
         let (ti, _) = projected::projected_envelope(
@@ -1032,9 +1028,9 @@ macro_rules! certify_on_the_unit_sphere {
         let carrier: &Curve3<$t> = $carrier;
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
-        .map_scalar(<$t>::from_f64);
+        .map_scalar(geom_core::lift::Embed);
         let mut surfaces: slotmap::SlotMap<SurfaceKey, Surface<$t>> = slotmap::SlotMap::with_key();
         let key = surfaces.insert(sphere);
         let (t0, t1) = (<$t>::from_f64(0.3), <$t>::from_f64(2.5));

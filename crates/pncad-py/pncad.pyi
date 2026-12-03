@@ -698,7 +698,10 @@ class ProductError(PncadError):
     Its message names each node as the evaluation's own document holds
     it (its label and tag, or its kind and tag with no label): the document the gather was taken of.
     `node` and `through` carry the full ids: a failed or poisoned
-    operation and the failed node that poisoned it. `empty_product` is
+    operation and the failed node that poisoned it, or, on
+    `read_refused`, the node whose read refused (a yielded split half
+    one of whose members' halves is empty, or a family that is no one
+    value). `empty_product` is
     a slot reading nothing; `stranded_product` a slot whose body is
     gone and `product_outside_world` one an edit moved out of the
     world, `read` then the variable it reads, and `None` on every other
@@ -792,7 +795,8 @@ class ReadbackError(PncadError):
     the name against the evaluation (`no_such_name`, `ambiguous`,
     `wrong_kind`, `whole_body`, `no_bodies`, `no_such_body`, and the
     node ladder `node_not_evaluated` / `node_failed` /
-    `node_poisoned`); the GEOMETRY half reads the carrier and arrives
+    `node_poisoned` / `node_members`, the last a node evaluated once
+    per member that is no one value); the GEOMETRY half reads the carrier and arrives
     under its OWN tags rather than a wrapper tag (`dangling_entity`,
     `no_canonical_frame`, `no_carrier`, `pending_surface`). `dangling_entity` is a stale
     or foreign handle.
@@ -825,9 +829,9 @@ class HitTestError(PncadError):
     typed, and an error is never flattened into it — so catching this
     class never means "nothing was there".
 
-    Three arms are the standing ladder, spelled exactly as
+    Four arms are the standing ladder, spelled exactly as
     `ReadbackError` spells it (`node_not_evaluated`, `node_failed`,
-    `node_poisoned`): a mesh displayed for a node this evaluation did
+    `node_poisoned`, `node_members`): a mesh displayed for a node this evaluation did
     not produce cannot belong to it, so the pick refuses up front
     rather than inverting against a table that is not there.
 
@@ -846,16 +850,17 @@ class HitTestError(PncadError):
     before reading anything. It names two documents, which the fields
     below cannot carry and the message states.
 
-    `ambiguous` is the certified tie BETWEEN FACES, and it is the one
-    to read twice. The ray met several faces whose `t` intervals
-    overlap — a cube's shared edge, a corner, a face met edge-on in
-    front of a transversal one — so the arithmetic does not say which
-    is in front and nothing else is allowed to: neither the width of a
-    claim, nor where the model sits, nor the order the targets were
-    offered in. The door names them all, on `hits`, one `PickHit` per
-    tied face; each is TRUE, and the list is complete. Several
-    triangles of ONE face are not this — they are one answer, with the
-    hull of their intervals.
+    `ambiguous` is the tie BETWEEN FACES, and it is the one to read
+    twice. The ray met several faces the run's band does not order —
+    each crossing within K·ε of another's face, as at a cube's shared
+    edge, a corner, or two coincident faces — so nothing says which is
+    in front and nothing else is allowed to: neither where the model
+    sits nor the order the targets were offered in. The door names
+    them all, on `hits`, one `PickHit` per tied face; each is TRUE, and
+    the list is complete. Several triangles of ONE face are not this —
+    they are one answer, at the least `t` among them. A face is met at
+    any slope; a ray lying exactly in a face's plane crosses nothing
+    there, and the face's edges and neighbours answer.
 
     `unnamed` is a KERNEL BUG report — the node evaluated and the
     entity has no name in its table — and it carries the entity's
@@ -5204,20 +5209,41 @@ class Settle:
         "empty_contains"`)."""
     @staticmethod
     def resolution(length: Length) -> Settle:
-        """Each face refined until its enclosure spans at most `length`
-        of mean boundary displacement — the predicate of a caller that
-        wants the number. Decides nothing and is recorded nowhere. A
-        length finer than the tolerance raises (`measure_refusal ==
+        """The measured surface refined until its enclosure spans at
+        most `length` of mean boundary displacement over the surface as
+        a whole — the predicate of a caller that wants the number.
+        Decides nothing and is recorded nowhere. A length finer than the
+        tolerance raises (`measure_refusal ==
         "resolution_finer_than_eps"`)."""
+    def within(self, budget: float) -> Question:
+        """The question this predicate is asked as, spending at most
+        `budget` readings of the measured surface to resolve it. A
+        reading is every face's first round, and every measurement
+        door here continues a quadrature the validity gate already ran
+        (`Body.mass_properties`, `Body.validate_geometric_measured`,
+        `StepImport.measure`), so the budget is spent past the rounds
+        the gate ran: `within(1.0)` already refines. It refines where
+        the enclosure is widest. There is no default. A budget under one
+        reading raises (`measure_refusal == "budget"`)."""
+
+class Question:
+    """A measurement's question: its predicate and the budget its
+    caller states with it, in readings of the measured surface
+    (`Settle.within`). Every measurement door takes one. Frozen."""
+
+    @property
+    def settle(self) -> Settle: ...
+    @property
+    def budget(self) -> float: ...
 
 class MassMeasurement:
     """What a measurement reached: the narrowest enclosure, why it
     stopped, and what a deciding predicate decided.
 
-    `stop` is `"settled"` (a deciding predicate settled), `"met"` (every
-    face met the resolution), `"floor"` (refinement stopped paying short
-    of the question), `"wall"` (a face short of the question reached the
-    work wall) or `"band"` (the enclosure lies wholly in the predicate's
+    `stop` is `"settled"` (a deciding predicate settled), `"met"` (the
+    measured surface met the resolution), `"floor"` (refinement stopped
+    paying short of the question), `"wall"` (the question's budget ran
+    out) or `"band"` (the enclosure lies wholly in the predicate's
     band): `topo::Stop`'s variants, in order. `verdict` is the
     `SettleVerdict` a deciding predicate settled on, spelled as its words:
     `"outer"` or `"void"` for `Settle.sign()`, a bool for
@@ -5247,31 +5273,41 @@ class Body:
     one body and pairing it with another is the mistake the tier-3′
     contract exists to refuse."""
 
-    def mass_properties(self, settle: Settle) -> MassMeasurement:
-        """Volume and area enclosures of a FINISHED body under `settle`,
-        and why the measurement stopped.
+    def mass_properties(self, question: Question) -> MassMeasurement:
+        """Volume and area enclosures of a FINISHED body under
+        `question`, and why the measurement stopped.
 
         The measurement reads a body that passes tier 3, so this IS
-        `validate_geometric_measured(settle)`: the gate runs, and its
-        own certified quadrature, continued under `settle`, is the
+        `validate_geometric_measured(question)`: the gate runs, and its
+        own certified quadrature, continued under `question`, is the
         answer — one quadrature. A body tier 3 refuses raises
         `ValidationError` (`door == "validate_geometric"`, its findings
         as that door reports them) instead of being measured. A
         resolution the quadrature cannot reach is not a refusal: the
         `MassMeasurement`'s `stop` is `"floor"` or `"wall"`, and its
-        enclosure is the bracket it reached."""
+        enclosure is the bracket it reached.
+
+        The question is a continuation: the gate already read the
+        surface, so `budget` readings are spent past the gate's rounds,
+        and `within(1.0)` already refines. A budget under one reading
+        raises before the gate runs."""
     def validate(self) -> None: ...
     def validate_closed(self) -> None: ...
     def validate_geometric(self) -> None: ...
-    def validate_geometric_measured(self, settle: Settle) -> MassMeasurement:
-        """Tier 3 and a measurement under `settle`, in ONE certified
+    def validate_geometric_measured(self, question: Question) -> MassMeasurement:
+        """Tier 3 and a measurement under `question`, in ONE certified
         quadrature.
 
         Check 7 IS a certified quadrature, and a measurement after it
         would start another from round 0. This door keeps the
         certificate the gate decided the sign on and continues that
-        quadrature under `settle`. `mass_properties(settle)` is this
+        quadrature under `question`. `mass_properties(question)` is this
         door.
+
+        The question is a continuation: the gate already read the
+        surface, so `budget` readings are spent past the gate's rounds,
+        and `within(1.0)` already refines. A budget under one reading
+        raises before the gate runs.
 
         A measurement that cannot be made raises `ValidationError` with
         `reason == "mass_properties_failed"` and `measure_refusal`
@@ -5279,10 +5315,10 @@ class Body:
         `"null_scaffold_edge"`, `"no_outline"` (a face whose outline is a
         single vertex) or `"band"` (no enclosure),
         `"poisoned"` (the predicate's margin could not be read),
-        `"resolution_finer_than_eps"`, `"empty_contains"` (a
-        `Settle.contains` whose `lo` is above its `hi`), or
-        `"undecided"`: a deciding
-        predicate still undecided where no face can refine, which
+        `"resolution_finer_than_eps"`, `"budget"` (a budget under one
+        reading), `"empty_contains"` (a `Settle.contains` whose `lo` is
+        above its `hi`), or `"undecided"`: a deciding predicate still
+        undecided where the question can refine no further, which
         carries `volume`, the enclosure's ends `(lo, hi)` read outward,
         and `stop`, `"wall"` or `"floor"`."""
     def validate_pseudomanifold(self) -> None:
@@ -5444,10 +5480,14 @@ class ImportReport:
 
     @property
     def body(self) -> Body: ...
-    def measure(self, settle: Settle) -> MassMeasurement:
-        """The body measured under `settle` through the gate's
+    def measure(self, question: Question) -> MassMeasurement:
+        """The body measured under `question` through the gate's
         certificate. Raises as `Body.validate_geometric_measured`'s
-        measurement does."""
+        measurement does.
+
+        The question is a continuation: the import's gate already read
+        the surface, so `budget` readings are spent past its rounds, and
+        `within(1.0)` already refines."""
     @property
     def eps_in(self) -> float: ...
     @property
@@ -5704,8 +5744,8 @@ class Resolution:
 
     `variant` is WHICH arm, under the two states that have one:
     `vanished`, `ambiguous`, `read_gone` or `node_gone` on a failure;
-    `target_failed`, `target_poisoned` or `target_not_evaluated` on an
-    indeterminate; `None` when resolved. It is a second vocabulary
+    `target_failed`, `target_poisoned`, `target_members` or
+    `target_not_evaluated` on an indeterminate; `None` when resolved. It is a second vocabulary
     rather than a finer `status` because the two answer different
     questions — `status` is what a caller must HANDLE, `variant` is
     what a caller offering a REPAIR reads. A tie is refined among
@@ -5772,35 +5812,11 @@ class PickHit:
     def t(self) -> float:
         """The ray parameter of the hit, in units of the ray's own
         `|direction|` — a bare float, not a distance, unless the ray
-        was given a unit direction. `point` is the dimensioned answer."""
+        was given a unit direction. `point` is the dimensioned answer.
 
-    @property
-    def t_lo(self) -> float:
-        """The lower end of the hit parameter's certified interval, in
-        the same units as `t`, and `t_lo <= t <= t_hi` always.
-
-        The kernel orders two candidates only when one interval lies
-        wholly below the other. Where the intervals OVERLAP the
-        geometry has not said which surface is in front, and the
-        NARROWER interval wins — the better-certified claim — before
-        position is looked at at all. So this and `t_hi` say how wide
-        a claim the hit is, not a second answer, and they are what
-        decided it against its neighbours.
-
-        The enclosure is conditional: `[t_lo, t_hi]` contains the
-        parameter of the true crossing when that crossing is a point
-        of the closed triangle. The interval is always centred on the
-        point the kernel answers, which is always on the triangle.
-
-        The parameter is the parameter of the ray you passed. An
-        affine map carries a ray's parameter with it: a ray mapped
-        into another frame is at `t` where the ray it came from is at
-        `t`, mapped, so a hit found on the mapped ray is at the same
-        `t`, `t_lo` and `t_hi` on the original."""
-
-    @property
-    def t_hi(self) -> float:
-        """The upper end of that interval. See `t_lo`."""
+        The parameter is of the ray you passed: an affine map carries a
+        ray's parameter with it, so a hit found on a ray mapped into
+        another frame is at the same `t` on the original."""
 
     @property
     def point(self) -> tuple[Length, Length, Length]:
@@ -6141,9 +6157,9 @@ class Evaluation:
 
         A MISS is `None`, and it is typed: the ray hitting no offered
         triangle is not a failure, and a failure is never flattened
-        into it. Ties are broken totally — the winner minimizes
-        `(t, position in targets, triangle position)` — so a ray down a
-        shared edge answers the same face every time.
+        into it. A tie is not broken: faces the run's band does not
+        order (a ray down a cube's shared edge) raise `ambiguous` naming
+        every one of them.
 
         Raises `HitTestError`, typed: the pairing refusal
         (`evaluation_of_another_document`) for a target built from an

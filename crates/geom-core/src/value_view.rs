@@ -11,6 +11,7 @@
 
 use core::ops::Deref;
 
+use crate::lift::Lift;
 use crate::real::Real;
 
 /// **A geometry type over a scalar**, as a family: `At<S>` is the type
@@ -24,8 +25,9 @@ pub trait OverScalar {
     /// `x` with `f` applied to every scalar it holds, its structure
     /// carried over. A view is bit-identical to what a dual's value part
     /// computes only if `f` reaches every scalar and nothing else
-    /// changes.
-    fn map<S: Real, U: Real>(x: &Self::At<S>, f: impl Fn(S) -> U) -> Self::At<U>;
+    /// changes. `f` is a sealed lift ([`Lift`]), so a size or a decided
+    /// witness `x` holds crosses with it.
+    fn map<S: Real, U: Real>(x: &Self::At<S>, f: impl Lift<S, U>) -> Self::At<U>;
 }
 
 /// **A value without its tangent** ([`Real::view`]): the value itself
@@ -62,8 +64,8 @@ mod tests {
     impl OverScalar for Row {
         type At<S: Real> = Vec<S>;
 
-        fn map<S: Real, U: Real>(x: &Vec<S>, f: impl Fn(S) -> U) -> Vec<U> {
-            x.iter().map(|&s| f(s)).collect()
+        fn map<S: Real, U: Real>(x: &Vec<S>, f: impl crate::lift::Lift<S, U>) -> Vec<U> {
+            x.iter().map(|&s| f.of(s)).collect()
         }
     }
 

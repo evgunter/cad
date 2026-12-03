@@ -124,11 +124,11 @@ fn a_graze_in_band_on_each_rung_is_a_window_over_its_reach() {
         });
         let wall = Surface::Cylinder {
             frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let sphere = Surface::Sphere {
             frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         for (name, s) in [("wall", &wall), ("sphere", &sphere)] {
             let label = format!("line × {name}, lift {lift:e}");
@@ -179,7 +179,7 @@ fn a_graze_in_band_on_each_rung_is_a_window_over_its_reach() {
         // on a cone).
         let cone = Surface::Cone {
             frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         let c = Curve3::circle(
             Point3::new(0.3, 0.0, 1.0),
@@ -217,7 +217,7 @@ fn a_graze_in_band_on_each_rung_is_a_window_over_its_reach() {
     });
     let wall = Surface::Cylinder {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let b = Band::new(1e-6, 1e-5).unwrap();
     let (window, why) = refused("kappa", pose(&Span::new(&l, (-300.0, 300.0)), &wall, b));
@@ -250,7 +250,7 @@ fn a_line_by_a_cones_apex_in_band_is_a_window_over_its_spread() {
     let b = band(eps);
     let cone = Surface::Cone {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: 0.5,
+        half_angle: geom::HalfAngle::fixture(0.5),
     };
     let l = Curve3::Line(geom::Line {
         origin: Point3::new(-3.0, 3.0 * eps, 0.0),
@@ -374,7 +374,16 @@ fn measured_touch() -> (Curve3<f64>, Surface<f64>) {
         0.5,
         Vec3::new(-1.0, 0.0, 0.0),
     );
-    (ring, torus(Point3::origin(), Vec3::unit_z(), 1.0, 0.25))
+    (
+        ring,
+        torus(
+            Point3::origin(),
+            Vec3::unit_z(),
+            1.0,
+            0.25,
+            geom_core::Tol::witness(),
+        ),
+    )
 }
 
 /// **A touch off the arc refuses nothing on it** (the measured case): the
@@ -545,7 +554,7 @@ fn graze_windows_hold_every_crossing_the_answer_does_not_find() {
                 let r = rng.log_uniform(0.1, 10.0);
                 let wall = Surface::Cylinder {
                     frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    radius: r,
+                    radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                 };
                 let phi = rng.range(0.0, TAU);
                 let radial = Vec3::new(phi.cos(), phi.sin(), 0.0);
@@ -556,7 +565,13 @@ fn graze_windows_hold_every_crossing_the_answer_does_not_find() {
                     Vec3::new(-phi.sin(), phi.cos(), 0.0),
                 )
             } else {
-                let s = torus(Point3::origin(), Vec3::unit_z(), 1.0, 0.25);
+                let s = torus(
+                    Point3::origin(),
+                    Vec3::unit_z(),
+                    1.0,
+                    0.25,
+                    geom_core::Tol::witness(),
+                );
                 let phi = rng.range(0.0, TAU);
                 let radial = Vec3::new(phi.cos(), phi.sin(), 0.0);
                 (
@@ -613,8 +628,16 @@ fn graze_windows_hold_every_crossing_the_answer_does_not_find() {
             }
             let at = |m: &super::Meeting<f64>| match m.on_span {
                 super::OnSpan::Inside { t } => t,
-                super::OnSpan::End(crate::curve_pair::SpanEnd::Start) => span.0,
-                super::OnSpan::End(crate::curve_pair::SpanEnd::Stop) => span.1,
+                super::OnSpan::End(crate::curve_pair::SpanEnd::Start)
+                | super::OnSpan::Joined {
+                    end: crate::curve_pair::SpanEnd::Start,
+                    ..
+                } => span.0,
+                super::OnSpan::End(crate::curve_pair::SpanEnd::Stop)
+                | super::OnSpan::Joined {
+                    end: crate::curve_pair::SpanEnd::Stop,
+                    ..
+                } => span.1,
             };
             for meeting in &found {
                 let t = at(meeting);
@@ -747,7 +770,7 @@ fn a_first_harmonics_refused_slack_is_local_and_refuses_nothing_off_the_arc() {
     let b = band(1e-12);
     let sphere = Surface::Sphere {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let delta = 1e-8;
     let c = Curve3::circle(
@@ -901,7 +924,7 @@ fn a_line_cones_refused_slack_is_a_window_over_each_root() {
     let b = band(1e-12);
     let cone = Surface::Cone {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: 0.5,
+        half_angle: geom::HalfAngle::fixture(0.5),
     };
     let r = 0.5_f64.tan();
     let y = r - 1e-6;
@@ -942,7 +965,7 @@ fn a_line_cones_refused_slack_is_a_window_over_each_root() {
 fn a_line_lying_near_a_cone_by_its_apex_is_refused_over_all_it_lies_near() {
     let cone = Surface::Cone {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
     let span = (-10.0, 10.0);
     for (eps, tilts) in [(1e-9, &[1e-12][..]), (1e-6, &[1e-12, 1e-10, 1e-8][..])] {
@@ -1009,8 +1032,16 @@ fn every_crossing_answered(
     };
     let at = |m: &super::Meeting<f64>| match m.on_span {
         super::OnSpan::Inside { t } => t,
-        super::OnSpan::End(crate::curve_pair::SpanEnd::Start) => span.0,
-        super::OnSpan::End(crate::curve_pair::SpanEnd::Stop) => span.1,
+        super::OnSpan::End(crate::curve_pair::SpanEnd::Start)
+        | super::OnSpan::Joined {
+            end: crate::curve_pair::SpanEnd::Start,
+            ..
+        } => span.0,
+        super::OnSpan::End(crate::curve_pair::SpanEnd::Stop)
+        | super::OnSpan::Joined {
+            end: crate::curve_pair::SpanEnd::Stop,
+            ..
+        } => span.1,
     };
     let inside = |t: f64| {
         windows.iter().any(|w| {
@@ -1088,14 +1119,20 @@ fn a_window_across_the_seam_holds_its_crossings_at_either_end() {
             // A torus (about z, radii 1 and 1/4), a wall (radius 1 about
             // z) and the unit sphere, each entered at `θ = 0` from
             // outside along −x.
-            let torus = torus(Point3::origin(), Vec3::unit_z(), 1.0, 0.25);
+            let torus = torus(
+                Point3::origin(),
+                Vec3::unit_z(),
+                1.0,
+                0.25,
+                geom_core::Tol::witness(),
+            );
             let wall = Surface::Cylinder {
                 frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             };
             let sphere = Surface::Sphere {
                 frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             };
             let in_x = Vec3::new(-1.0, 0.0, 0.0);
             let cases = [
@@ -1241,8 +1278,16 @@ fn every_unread_stretch_is_in_a_window(
         found.iter().any(|m| {
             let t = match m.on_span {
                 super::OnSpan::Inside { t } => t,
-                super::OnSpan::End(crate::curve_pair::SpanEnd::Start) => span.0,
-                super::OnSpan::End(crate::curve_pair::SpanEnd::Stop) => span.1,
+                super::OnSpan::End(crate::curve_pair::SpanEnd::Start)
+                | super::OnSpan::Joined {
+                    end: crate::curve_pair::SpanEnd::Start,
+                    ..
+                } => span.0,
+                super::OnSpan::End(crate::curve_pair::SpanEnd::Stop)
+                | super::OnSpan::Joined {
+                    end: crate::curve_pair::SpanEnd::Stop,
+                    ..
+                } => span.1,
             };
             let turns: &[f64] = if periodic {
                 &[-2.0, -1.0, 0.0, 1.0, 2.0]
@@ -1341,11 +1386,11 @@ fn each_window_source_holds_what_the_band_cannot_read() {
     let b = band(1e-9);
     let cone = Surface::Cone {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: 0.5,
+        half_angle: geom::HalfAngle::fixture(0.5),
     };
     let sphere = Surface::Sphere {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     // A refused root's window holds the true root `Kε` of arc inside its
     // edges, the root in double-double. The circle about `(d, 0, 0)` of
@@ -1500,10 +1545,16 @@ fn a_span_just_past_a_grazes_reach_is_refused() {
 fn a_walks_refused_piece_holds_what_the_band_cannot_read() {
     let eps = 1e-9;
     let b = band(eps);
-    let t = torus(Point3::origin(), Vec3::unit_z(), 1.0, 0.25);
+    let t = torus(
+        Point3::origin(),
+        Vec3::unit_z(),
+        1.0,
+        0.25,
+        geom_core::Tol::witness(),
+    );
     let wall = Surface::Cylinder {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cases = [
         (
@@ -1571,7 +1622,13 @@ fn a_span_of_several_turns_holds_every_turns_crossings() {
                 // A torus walk's touch at `θ = 0`, its window the method's,
                 // at every turn of a span started a radian before it.
                 if dip < 10.0 * eps {
-                    let t = torus(Point3::origin(), Vec3::unit_z(), 1.0, 0.25);
+                    let t = torus(
+                        Point3::origin(),
+                        Vec3::unit_z(),
+                        1.0,
+                        0.25,
+                        geom_core::Tol::witness(),
+                    );
                     let tangent = (Vec3::unit_y() * 0.7_f64.cos() + Vec3::unit_z() * 0.7_f64.sin())
                         .normalize();
                     let touch = graze(
@@ -1609,8 +1666,16 @@ fn a_span_of_several_turns_holds_every_turns_crossings() {
                 };
                 let at = |m: &super::Meeting<f64>| match m.on_span {
                     super::OnSpan::Inside { t } => t,
-                    super::OnSpan::End(crate::curve_pair::SpanEnd::Start) => span.0,
-                    super::OnSpan::End(crate::curve_pair::SpanEnd::Stop) => span.1,
+                    super::OnSpan::End(crate::curve_pair::SpanEnd::Start)
+                    | super::OnSpan::Joined {
+                        end: crate::curve_pair::SpanEnd::Start,
+                        ..
+                    } => span.0,
+                    super::OnSpan::End(crate::curve_pair::SpanEnd::Stop)
+                    | super::OnSpan::Joined {
+                        end: crate::curve_pair::SpanEnd::Stop,
+                        ..
+                    } => span.1,
                 };
                 for k in 0..=turns {
                     for root in [TAU * f64::from(k) - w, TAU * f64::from(k) + w] {

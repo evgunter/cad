@@ -200,6 +200,13 @@ not proposed: it stays in `T`. At `Sym` an admitted value is an opaque
 unknown and claims nothing. The admitting doors are bounded `Certifies`
 (DL5.3), so a dual cannot reach them, and with the evaluators' private
 step for a place they are the only callers of `Real::from_computed`.
+A stored crossing parameter's door has a dual side beside the admit
+door: at a dual it keeps the base value's bits and adds the tangent of
+the equation the root solves (`dt/dp = −(∂F/∂p)/F′(t)`, or
+`−J⁻¹·∂R/∂p` against a chart), and runs no check, since the base build
+made the finding (DL5.3). A dual reaches that side, never the admit
+door; where the lift is not built, that side refuses as not
+implemented.
 
 Nothing is decided from an admitted proposal beyond what its check
 bounded. Another candidate the same check would admit could have been
@@ -537,7 +544,7 @@ This section is where that rule's parts live.
   where `R` is at least the box). `R` is read through one `Tolerance`
   door, never a site's own constant. A read made before the extent it is
 consumed over exists (a trace read through a face chart's turn before
-the profile's loops resolve) is a selection: its pose is decided over the
+the profile's loops resolve, a datum's turn before its readers) is a selection: its pose is decided over the
 session box, and its conditioning by the carriage that consumes it. A formula that loses digits where its
   result is decided (a squared residual over a small `2r`) is re-posed
   (as a distance). A stored form that loses digits is re-minted in a

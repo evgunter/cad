@@ -389,7 +389,9 @@ pub struct SceneMesh {
     /// Per-corner display flags, parallel to [`SceneMesh::positions`]:
     /// [`SceneMesh::FLAG_PROBE`] for a corner drawn from a free-moved
     /// part, [`SceneMesh::FLAG_OUTSIDE`] for one of a body outside the
-    /// product, [`SceneMesh::FLAG_FOCUS`] for one of a focused patch.
+    /// product, [`SceneMesh::FLAG_STAND_IN`] for one of a stand-in,
+    /// [`SceneMesh::FLAG_FOCUS`] for one of a focused patch,
+    /// [`SceneMesh::FLAG_SITE`] for one a failure's site names.
     ///
     /// **This is the G3 visual-distinctness requirement as a value.**
     /// A probed placement must be distinguishable from a mated or
@@ -441,6 +443,10 @@ pub struct ScenePart<'a> {
     /// Whether the part is a body the product slot does not reach: its
     /// every corner carries [`SceneMesh::FLAG_OUTSIDE`].
     pub outside: bool,
+    /// Whether the part is a stand-in (`crate::world::Picture::stands_in_for`):
+    /// its every corner carries [`SceneMesh::FLAG_STAND_IN`], and not
+    /// [`SceneMesh::FLAG_OUTSIDE`] whatever [`ScenePart::outside`] says.
+    pub stand_in: bool,
 }
 
 impl<'a> ScenePart<'a> {
@@ -452,6 +458,7 @@ impl<'a> ScenePart<'a> {
             probe: None,
             placed: None,
             outside: false,
+            stand_in: false,
         }
     }
 }
@@ -490,9 +497,20 @@ impl SceneMesh {
     pub const FLAG_FOCUS: u32 = 2;
 
     /// The per-corner flag marking a body outside the product: one the
-    /// product slot does not reach (`crate::world::product_pieces`),
+    /// product slot does not reach (`crate::world::Picture::product`),
     /// drawn tinted so the picture tells it from the product.
     pub const FLAG_OUTSIDE: u32 = 4;
+
+    /// The per-corner flag marking a stand-in: a body drawn because a
+    /// reader with no value reads it (`crate::world::Picture::stands_in_for`),
+    /// drawn tinted so a failed union drawn as its operands is told from
+    /// a union that worked.
+    pub const FLAG_STAND_IN: u32 = 8;
+
+    /// The per-corner flag marking a patch a failure's site names
+    /// (`crate::marks::site`): a face of a drawn body a failed node
+    /// reads, where that failure stands, drawn in the site's own lane.
+    pub const FLAG_SITE: u32 = 16;
 
     /// **The picture with no parts in it**: what a document that
     /// denotes no geometry draws (which documents those are is
@@ -587,6 +605,23 @@ impl SceneMesh {
         delta: DisplayTolerance,
         focus: &BTreeSet<u32>,
     ) -> Result<Self, SceneError> {
+        Self::build_parts_marked(parts, delta, focus, &BTreeSet::new())
+    }
+
+    /// [`SceneMesh::build_parts_focused`], marking the patches whose id
+    /// is in `site` with [`SceneMesh::FLAG_SITE`] as well: a failure's
+    /// site is a set of no bounded size, carried per corner for the
+    /// focus's reason.
+    ///
+    /// # Errors
+    ///
+    /// As [`SceneMesh::build_parts`].
+    pub fn build_parts_marked(
+        parts: &[ScenePart<'_>],
+        delta: DisplayTolerance,
+        focus: &BTreeSet<u32>,
+        site: &BTreeSet<u32>,
+    ) -> Result<Self, SceneError> {
         for part in parts {
             if !part.ids.is_empty() && part.ids.len() != part.mesh.patches.len() {
                 return Err(SceneError::MispairedIds {
@@ -622,7 +657,15 @@ impl SceneMesh {
                 Self::FLAG_PROBE
             } else {
                 0
-            } | if part.outside { Self::FLAG_OUTSIDE } else { 0 };
+            } | if part.stand_in {
+                // A stand-in is what the product would be built from, so
+                // its mark is worn in place of the outside one.
+                Self::FLAG_STAND_IN
+            } else if part.outside {
+                Self::FLAG_OUTSIDE
+            } else {
+                0
+            };
             for (index, patch) in mesh.patches.iter().enumerate() {
                 // `IdMap::NOTHING` for a part that carries no ids —
                 // the constant, not the literal it happens to be.
@@ -634,11 +677,16 @@ impl SceneMesh {
                 // The probe flag is the PART's; the focus flag is the
                 // PATCH's, which is why it is computed here rather than
                 // beside `flag` above.
-                let flags_word = if id != crate::pickindex::IdMap::NOTHING && focus.contains(&id) {
+                let drawn = id != crate::pickindex::IdMap::NOTHING;
+                let flags_word = if drawn && focus.contains(&id) {
                     focus_patches += 1;
                     flag | Self::FLAG_FOCUS
                 } else {
                     flag
+                } | if drawn && site.contains(&id) {
+                    Self::FLAG_SITE
+                } else {
+                    0
                 };
                 for corners in &patch.triangles {
                     let Some(mut corner_points) = fetch(&mesh.positions, corners) else {

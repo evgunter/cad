@@ -140,9 +140,10 @@ impl Motion {
             }
             Surface::Torus {
                 frame: carrier_frame,
-                major_radius,
-                minor_radius,
+                ring,
             } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (center, axis, u_ref) = (
                     carrier_frame.origin(),
                     carrier_frame.axis(),
@@ -150,8 +151,11 @@ impl Motion {
                 );
                 Surface::Torus {
                     frame: geom::Frame::new(self.point(center), self.rot(axis), self.rot(u_ref)),
-                    major_radius,
-                    minor_radius,
+                    ring: geom::RingTorus::fixture(
+                        major_radius,
+                        minor_radius,
+                        geom_core::Tol::witness(),
+                    ),
                 }
             }
             ref o => panic!("{o:?}"),
@@ -173,11 +177,11 @@ fn true_distance(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
         }
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
-            (rho_h(p, origin, axis).0 - radius).abs()
+            (rho_h(p, origin, axis).0 - radius.get()).abs()
         }
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            ((p - center).norm() - radius).abs()
+            ((p - center).norm() - radius.get()).abs()
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -195,12 +199,9 @@ fn true_distance(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             };
             ray((s, c)).min(ray((s, -c)))
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let (rho, h) = rho_h(p, center, axis);
             ((rho - major_radius).hypot(h) - minor_radius).abs()
@@ -395,29 +396,32 @@ fn kinds(r: &mut Rng) -> Vec<(&'static str, Surface<f64>)> {
             "cylinder",
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-                radius: r.range(0.05, 2.0),
+                radius: geom::Radius::fixture(r.range(0.05, 2.0), geom_core::Tol::witness()),
             },
         ),
         (
             "sphere",
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-                radius: r.range(0.05, 2.0),
+                radius: geom::Radius::fixture(r.range(0.05, 2.0), geom_core::Tol::witness()),
             },
         ),
         (
             "cone",
             Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-                half_angle: r.range(0.02, 1.5),
+                half_angle: geom::HalfAngle::fixture(r.range(0.02, 1.5)),
             },
         ),
         ("torus", {
             let minor = r.range(0.05, 1.0);
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-                major_radius: minor + r.range(0.01, 2.0),
-                minor_radius: minor,
+                ring: geom::RingTorus::fixture(
+                    minor + r.range(0.01, 2.0),
+                    minor,
+                    geom_core::Tol::witness(),
+                ),
             }
         }),
     ]
@@ -484,7 +488,7 @@ fn near_locus_patches_of_every_kind_are_bounded() {
                     ),
                     Surface::Cylinder {
                         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-                        radius: rad,
+                        radius: geom::Radius::fixture(rad, geom_core::Tol::witness()),
                     },
                 )
             }
@@ -511,7 +515,7 @@ fn near_locus_patches_of_every_kind_are_bounded() {
                     ),
                     Surface::Cone {
                         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-                        half_angle: a,
+                        half_angle: geom::HalfAngle::fixture(a),
                     },
                 )
             }
@@ -535,7 +539,7 @@ fn near_locus_patches_of_every_kind_are_bounded() {
                     revolved(&profile, &pw, pk, 2, turns, start),
                     Surface::Sphere {
                         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-                        radius: rad,
+                        radius: geom::Radius::fixture(rad, geom_core::Tol::witness()),
                     },
                 )
             }
@@ -563,8 +567,7 @@ fn near_locus_patches_of_every_kind_are_bounded() {
                     ),
                     Surface::Torus {
                         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-                        major_radius: major,
-                        minor_radius: minor,
+                        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
                     },
                 )
             }
@@ -618,7 +621,10 @@ fn near_locus_patches_of_every_kind_are_bounded() {
                 );
                 Surface::Cylinder {
                     frame: geom::Frame::new(origin, axis, u_ref),
-                    radius: radius * (1.0 + r.range(-0.05, 0.05)),
+                    radius: geom::Radius::fixture(
+                        radius.get() * (1.0 + r.range(-0.05, 0.05)),
+                        geom_core::Tol::witness(),
+                    ),
                 }
             }
             Surface::Cone {
@@ -632,7 +638,9 @@ fn near_locus_patches_of_every_kind_are_bounded() {
                 );
                 Surface::Cone {
                     frame: geom::Frame::new(apex, axis, u_ref),
-                    half_angle: half_angle * (1.0 + r.range(-0.05, 0.05)),
+                    half_angle: geom::HalfAngle::fixture(
+                        half_angle.get() * (1.0 + r.range(-0.05, 0.05)),
+                    ),
                 }
             }
             Surface::Sphere {
@@ -655,9 +663,10 @@ fn near_locus_patches_of_every_kind_are_bounded() {
             }
             Surface::Torus {
                 frame: carrier_frame,
-                major_radius,
-                minor_radius,
+                ring,
             } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (center, axis, u_ref) = (
                     carrier_frame.origin(),
                     carrier_frame.axis(),
@@ -665,8 +674,11 @@ fn near_locus_patches_of_every_kind_are_bounded() {
                 );
                 Surface::Torus {
                     frame: geom::Frame::new(center, axis, u_ref),
-                    major_radius,
-                    minor_radius: minor_radius * (1.0 + r.range(-0.05, 0.05)),
+                    ring: geom::RingTorus::fixture(
+                        major_radius,
+                        minor_radius * (1.0 + r.range(-0.05, 0.05)),
+                        geom_core::Tol::witness(),
+                    ),
                 }
             }
             other => other,

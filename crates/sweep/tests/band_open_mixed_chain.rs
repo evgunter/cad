@@ -273,20 +273,23 @@ fn teardrop_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     let (a, d) = section(r);
     let s3 = 3f64.sqrt();
     let truth = a * (1.0 - d) * (2.0 * s3 + 4.0 * PI / 3.0);
-    let tightest = assert_torus_limb_stalls;
+    let tightest = assert_torus_touch_stalls;
     run_row(what, &body, &rim, r, size, (3, 2), (-1.0, truth), tightest);
 }
 
 /// **The teardrop at `Interval` at the tightest ε**: the arc band's
-/// contact edge's witness stalls, limb 2's enclosure of its distance from
-/// the band's torus ending in `(1.0e-12, 1.2e-12]` (measured 1.076e-12),
-/// just past ε: the torus composite's conditioning, the kernel's limit
-/// there (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
+/// contact edge's limbs 1 and 2 certify (the within-band reader's closed
+/// form), and its tangent touch stalls: the enclosure of its gap's hull
+/// ends in `(1.0e-12, 1.2e-12]` (measured 1.113e-12), just past ε, read
+/// through the torus's composite as limb 2's enclosure was (the touch
+/// reads the operands' shared partition): its conditioning, the kernel's
+/// limit there (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
 /// Red when that row's fix lands, so the pin moves with it.
-fn assert_torus_limb_stalls(what: &str, e: &BlendError) {
+fn assert_torus_touch_stalls(what: &str, e: &BlendError) {
     let text = format!("{e:?}");
     let stalled = text.contains("surgery contact edge")
-        && text.contains("AnalyticRung3(Stalled { operand: Torus");
+        && text.contains("check: TangentHull")
+        && text.contains("tangent_gap_hull_sup");
     let hi = text
         .split("hi: ")
         .nth(1)
@@ -294,8 +297,8 @@ fn assert_torus_limb_stalls(what: &str, e: &BlendError) {
         .and_then(|x| x.trim().parse::<f64>().ok());
     assert!(
         stalled && hi.is_some_and(|hi| 1.0e-12 < hi && hi <= 1.2e-12),
-        "{what}: at Interval at ε 1e-12 the arc band's contact edge stalls on the torus at \
-         about 1.08e-12, got {e:?}"
+        "{what}: at Interval at ε 1e-12 the arc band's contact edge's touch stalls at about \
+         1.11e-12, got {e:?}"
     );
 }
 
@@ -384,8 +387,10 @@ fn a_notchs_rounded_floor_run_fillets_whole_adding_pappuss_volume() {
 /// smooth seam), one band face per link (`links`), a strip over each
 /// line and a frustum over each arc, one section per junction
 /// (`junctions`), and the signed volume change `V₁ − V₀` at `dv` within
-/// the certified enclosure. At `Interval` at ε = 1e-12 the row pins the
-/// refusal there instead ([`assert_chamfer_unbuilt_at_the_tightest`]).
+/// the certified enclosure. At `Interval` at ε = 1e-12 a refusal is the
+/// one [`assert_chamfer_unbuilt_at_the_tightest`] pins; a chain whose
+/// sections admit there (the slot at 30°, since its bands' frames are
+/// minted decided) is held to the same checks as at every other row.
 pub(crate) fn chamfer_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     what: &str,
     body: &Body<T>,
@@ -395,13 +400,7 @@ pub(crate) fn chamfer_row<T: Decide + Bounds + CertifiedBounds + topo::Certified
     dv: f64,
 ) -> Option<sweep::blend::Blended<T>> {
     let out = match chamfer_edges(&at_rest(body, tol()), edges, s, tol()) {
-        Ok(out) => {
-            assert!(
-                !tightest_interval::<T>(),
-                "{what}: built where its section's row does not admit"
-            );
-            out
-        }
+        Ok(out) => out,
         Err(e) if tightest_interval::<T>() => {
             assert_chamfer_unbuilt_at_the_tightest(what, &e.error);
             return None;

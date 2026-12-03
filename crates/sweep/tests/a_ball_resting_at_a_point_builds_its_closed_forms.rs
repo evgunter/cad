@@ -103,7 +103,7 @@ fn closed_forms(
         );
         assert_eq!(united.body.solids().count(), 2, "{what} ∪: its solids");
         let cells: Vec<[Cell; 2]> = united
-            .contacts
+            .contacts()
             .rows()
             .iter()
             .map(|c| c.record.cells())
@@ -118,7 +118,9 @@ fn closed_forms(
             .collect();
         assert_eq!(read, [record], "{what} ∪: the touch's one record");
         assert_eq!(
-            united.body.validate_pseudomanifold(&united.contacts, tol()),
+            united
+                .body
+                .validate_pseudomanifold(united.contacts(), tol()),
             Ok(()),
             "{what} ∪: the census over its record"
         );
@@ -141,9 +143,9 @@ fn closed_forms(
             "{what} ∖: its faces"
         );
         assert!(
-            cut.contacts.is_empty(),
+            cut.contacts().is_empty(),
             "{what} ∖: no record, {:?}",
-            cut.contacts
+            cut.contacts()
         );
         let v = volume(&cut.body);
         assert!(
@@ -251,7 +253,7 @@ fn folded(what: &str, ball: &AtRestBody<f64>) {
     );
     let built = run.result().expect("a built run holds its result");
     assert_eq!(built.body.solids().count(), 3, "{what}: its solids");
-    assert_eq!(built.contacts.len(), 1, "{what}: {:?}", built.contacts);
+    assert_eq!(built.contacts().len(), 1, "{what}: {:?}", built.contacts());
     let (v, want) = (volume(&built.body), BALL + BRICK + 1.0);
     assert!(
         (v - want).abs() <= 1e-5 * want,
@@ -383,10 +385,10 @@ fn pinched(ball: &AtRestBody<f64>) -> Vec<topo::BooleanBody<f64>> {
                     "the pinched union's volume {v}, measured {PINCHED}"
                 );
                 assert_eq!(
-                    body.contacts.len(),
+                    body.contacts().len(),
                     1,
                     "the touch's record: {:?}",
-                    body.contacts
+                    body.contacts()
                 );
                 body
             }
@@ -400,13 +402,13 @@ fn pinched(ball: &AtRestBody<f64>) -> Vec<topo::BooleanBody<f64>> {
 #[test]
 fn a_crossing_beside_a_touch_inside_the_face_builds_one_pinched_solid() {
     for body in pinched(&ball(Some(generic()))) {
-        let [cells] = [body.contacts.rows()[0].record.cells()];
+        let [cells] = [body.contacts().rows()[0].record.cells()];
         assert!(
             matches!(cells, [Cell::Face(_), Cell::Face(_)]),
             "a face–face record: {cells:?}"
         );
         assert_eq!(
-            body.body.validate_pseudomanifold(&body.contacts, tol()),
+            body.body.validate_pseudomanifold(body.contacts(), tol()),
             Ok(()),
             "the census over the pinch's record"
         );
@@ -422,14 +424,14 @@ fn a_crossing_beside_a_touch_inside_the_face_builds_one_pinched_solid() {
 #[test]
 fn a_crossing_beside_a_touch_at_the_pole_builds_and_its_pinch_is_unread_at_rest() {
     for body in pinched(&ball(None)) {
-        let cells = body.contacts.rows()[0].record.cells();
+        let cells = body.contacts().rows()[0].record.cells();
         assert!(
             matches!(cells, [Cell::Vertex(_), Cell::Face(_)]),
             "the pole's record: {cells:?}"
         );
         let findings = body
             .body
-            .validate_pseudomanifold(&body.contacts, tol())
+            .validate_pseudomanifold(body.contacts(), tol())
             .expect_err("the pinch at a seam's vertex is read at rest");
         assert!(
             matches!(

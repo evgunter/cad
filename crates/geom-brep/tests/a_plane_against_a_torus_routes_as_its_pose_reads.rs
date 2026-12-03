@@ -15,8 +15,7 @@ use geom_core::{Point3, Vec3};
 fn torus() -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 0.75,
-        minor_radius: 0.3,
+        ring: geom::RingTorus::fixture(0.75, 0.3, geom_core::Tol::witness()),
     }
 }
 

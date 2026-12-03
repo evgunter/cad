@@ -242,7 +242,7 @@ impl<'a> AnalyticRow<'a> {
                 });
             }
             Surface::Cone { half_angle, .. } => {
-                crate::sizing::cone_face_rho_max(body, fk, half_angle)?
+                crate::sizing::cone_face_rho_max(body, fk, half_angle.get())?
             }
             Surface::Sphere { .. } => crate::sizing::sphere_face_widest_cos(body, fk, surface)?,
             Surface::Cylinder { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => f64::NAN,
@@ -305,23 +305,25 @@ impl<'a> AnalyticRow<'a> {
     /// from the surface's own data and the face's window.
     pub(crate) fn kind(&self) -> Analytic {
         match *self.surface {
-            Surface::Cylinder { radius, .. } => Analytic::Cylinder { radius },
+            Surface::Cylinder { radius, .. } => Analytic::Cylinder {
+                radius: radius.get(),
+            },
             Surface::Cone { half_angle, .. } => Analytic::Cone {
-                half_angle,
+                half_angle: half_angle.get(),
                 rho_max: self.window,
             },
             Surface::Sphere { radius, .. } => Analytic::Sphere {
-                radius,
+                radius: radius.get(),
                 widest: self.window,
             },
-            Surface::Torus {
-                major_radius,
-                minor_radius,
-                ..
-            } => Analytic::Torus {
-                major: major_radius,
-                minor: minor_radius,
-            },
+            Surface::Torus { ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
+                Analytic::Torus {
+                    major: major_radius,
+                    minor: minor_radius,
+                }
+            }
             Surface::Spindle {
                 major_radius,
                 minor_radius,
@@ -556,26 +558,24 @@ impl<'a> AnalyticRow<'a> {
             Surface::Cylinder { frame, radius, .. } => {
                 let (origin, axis) = (frame.origin(), frame.axis());
                 (
-                    cert::cert_cylinder(origin, axis, radius, tri),
+                    cert::cert_cylinder(origin, axis, radius.get(), tri),
                     cert::position_scale(origin, tri),
                 )
             }
             Surface::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
                 (
-                    cert::cert_sphere(center, radius, tri),
+                    cert::cert_sphere(center, radius.get(), tri),
                     cert::position_scale(center, tri),
                 )
             }
             Surface::Cone { half_angle, .. } => (
-                cert::cert_cone(half_angle, uv, singular),
-                cert::cone_scale(half_angle, uv),
+                cert::cert_cone(half_angle.get(), uv, singular),
+                cert::cone_scale(half_angle.get(), uv),
             ),
-            Surface::Torus {
-                major_radius,
-                minor_radius,
-                ..
-            } => {
+            Surface::Torus { ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let bound = cert::cert_torus(major_radius, minor_radius, uv);
                 (bound, cert::uv_scale(bound, uv))
             }
@@ -750,12 +750,11 @@ mod tests {
         let u_ref = Vec3::new(2.0, -1.0, 0.0) * (1.0 / 5f64.sqrt());
         let cone = Surface::Cone {
             frame: geom::Frame::new(origin, axis, u_ref),
-            half_angle: 0.4,
+            half_angle: geom::HalfAngle::fixture(0.4),
         };
         let torus = Surface::Torus {
             frame: geom::Frame::new(origin, axis, u_ref),
-            major_radius: 2.0,
-            minor_radius: 0.6,
+            ring: geom::RingTorus::fixture(2.0, 0.6, geom_core::Tol::witness()),
         };
         let distance = |surface: &Surface<f64>, p: Point3<f64>| -> f64 {
             let split = |w: Vec3<f64>| {
@@ -774,11 +773,9 @@ mod tests {
                         .into_iter()
                         .fold(f64::INFINITY, f64::min)
                 }
-                Surface::Torus {
-                    major_radius,
-                    minor_radius,
-                    ..
-                } => {
+                Surface::Torus { ring, .. } => {
+                    let major_radius = ring.major_radius();
+                    let minor_radius = ring.minor_radius();
                     let (h, rho) = split(p - origin);
                     ((rho - major_radius).hypot(h) - minor_radius).abs()
                 }
@@ -897,7 +894,7 @@ mod tests {
         for half_angle in [0.002, 0.4, core::f64::consts::FRAC_PI_4, 1.4] {
             let cone = Surface::Cone {
                 frame: geom::Frame::new(frame.0, frame.1, frame.2),
-                half_angle,
+                half_angle: geom::HalfAngle::fixture(half_angle),
             };
             for (widest, low, target) in [
                 (2.0_f64, 1.0, 1e-3),
@@ -1007,7 +1004,7 @@ mod tests {
         );
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(frame.0, frame.1, frame.2),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let row = AnalyticRow::new(&cylinder, f64::NAN).unwrap();
         assert_eq!(
@@ -1040,7 +1037,7 @@ mod tests {
                 "cylinder",
                 Surface::Cylinder {
                     frame: geom::Frame::new(o, z, x),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 Analytic::Cylinder { radius: 1.0 },
                 foot,
@@ -1050,7 +1047,7 @@ mod tests {
                 "sphere",
                 Surface::Sphere {
                     frame: geom::Frame::new(o, z, x),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 Analytic::Sphere {
                     radius: 1.0,
@@ -1063,7 +1060,7 @@ mod tests {
                 "cone",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: core::f64::consts::FRAC_PI_4,
+                    half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
                 },
                 Analytic::Cone {
                     half_angle: core::f64::consts::FRAC_PI_4,
@@ -1076,8 +1073,7 @@ mod tests {
                 "torus",
                 Surface::Torus {
                     frame: geom::Frame::new(o, z, x),
-                    major_radius: 1.0,
-                    minor_radius: 0.5,
+                    ring: geom::RingTorus::fixture(1.0, 0.5, geom_core::Tol::witness()),
                 },
                 Analytic::Torus {
                     major: 1.0,

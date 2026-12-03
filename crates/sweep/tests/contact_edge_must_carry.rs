@@ -799,9 +799,9 @@ fn the_rule_reads_every_corpus_contact_the_same_in_both_orders_at_interval() {
             let [a, b] = pair.keys().map(|k| {
                 body.get_surface(k)
                     .expect("a described edge's surface")
-                    .map_scalar(Interval::from_f64)
+                    .map_scalar(geom_core::lift::Embed)
             });
-            let carrier = c.carrier().map_scalar(Interval::from_f64);
+            let carrier = c.carrier().map_scalar(geom_core::lift::Embed);
             let (t0, t1) = c.params();
             let extent = geom_core::test_support::fixture_lever(Interval::from_f64(
                 edge_extent_inf(c.carrier(), t0, t1).length(),
@@ -838,7 +838,7 @@ pub(crate) fn finish_spend(
     tol: geom_core::Tol,
 ) -> usize {
     geom_core::k_stats::start_recording();
-    let finished = topo::finish(body.clone(), tol);
+    let finished = topo::finish(topo::Built::of(body.clone()), tol);
     let spent = geom_core::k_stats::take_samples()
         .iter()
         .filter(|s| s.predicate == predicate)

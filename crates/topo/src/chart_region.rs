@@ -731,7 +731,7 @@ pub struct RegionLane<T: geom_core::Certifies> {
     ) -> Result<ChartOverlap, ChartRegionError>,
 }
 
-impl<T: geom_core::Certifies + CertifiedBounds> RegionLane<T> {
+impl<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes> RegionLane<T> {
     /// The certified chart-region doors — the whole inventory of this
     /// value, and the only constructor there is.
     #[must_use]
@@ -880,8 +880,9 @@ mod wiring_rows {
 
     /// `Ok(())` when both fields hold their door; otherwise the name of
     /// the first field that does not, so a red says which pointer moved.
-    fn holds_the_certified_region_doors<T: geom_core::Certifies + geom_core::CertifiedBounds>()
-    -> Result<(), &'static str> {
+    fn holds_the_certified_region_doors<
+        T: geom_core::Certifies + geom_core::CertifiedBounds + geom_brep::ScalarLanes,
+    >() -> Result<(), &'static str> {
         let lane = RegionLane::<T>::certified();
         if !std::ptr::fn_addr_eq(
             lane.chart_overlap,
@@ -1094,7 +1095,7 @@ fn in_band_premise(band: Band) -> Band {
 ///
 /// [`ChartRegionError`], as [`chart_region_overlap`], plus
 /// [`ChartRegionError::CarrierTilt`].
-pub fn glued_pair_overlap<T: Decide + CertifiedBounds>(
+pub fn glued_pair_overlap<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
     body_b: &Body<T>,
@@ -1361,7 +1362,7 @@ fn plane_frame<T: Decide>(
 /// extent its carrier gates read. A face with no cover refuses with its
 /// reason ([`ChartRegionError::FaceUncovered`]); a face that does not
 /// resolve is [`ChartRegionError::Corrupt`].
-fn pair_cover<T: Decide>(
+fn pair_cover<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,
@@ -1457,7 +1458,7 @@ fn face_area<T: geom_core::Real>(
 ///
 /// [`ChartRegionError`] — the tilt refusal, an escalation, or
 /// unwalkable topology.
-fn carrier_agreement<T: Decide + Bounds>(
+fn carrier_agreement<T: geom_brep::ScalarLanes + Bounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
     body_b: &Body<T>,
@@ -1489,7 +1490,7 @@ fn cyl_frame<T: Decide>(
 ) -> Result<(geom::Frame<T>, T), ChartRegionError> {
     let surface = face_surface(body, face)?;
     match (surface.frame(), surface) {
-        (Some(frame), Surface::Cylinder { radius, .. }) => Ok((frame, *radius)),
+        (Some(frame), Surface::Cylinder { radius, .. }) => Ok((frame, radius.get())),
         _ => Err(ChartRegionError::Corrupt),
     }
 }
@@ -1708,7 +1709,7 @@ fn cyl_frame<T: Decide>(
 /// [`ChartRegionError`] — the carrier-gate refusals and escalations,
 /// the fold decline, and everything the shared pipeline
 /// ([`overlap_of_uv`]) can refuse.
-fn cylinder_pair_overlap<T: Decide + Bounds>(
+fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
     body_b: &Body<T>,
@@ -2190,7 +2191,7 @@ fn band_overlap<T: Decide + Bounds>(
 /// have sufficed even where the clip does run: a non-convex piece's
 /// centroid need not lie in the piece.
 #[allow(clippy::too_many_arguments)] // the rung's whole state, no less
-fn interior_witness<T: Decide + Bounds>(
+fn interior_witness<T: geom_brep::ScalarLanes + Bounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
     body_b: &Body<T>,
@@ -2857,9 +2858,9 @@ fn extract_face_uv<T: Decide + Bounds>(
 /// `r` at every latitude. Nothing about them is certified here and
 /// nothing about them moves.
 ///
-/// The rest are genuine bounds and every one of them is gated by the
-/// `chart_region_arm_inf` row before it is used, so a collapsed arm
-/// refuses `ArmUnbounded` and an in-band one escalates:
+/// The rest are genuine bounds, and every one but the torus's is gated
+/// by the `chart_region_arm_inf` row before it is used, so a collapsed
+/// arm refuses `ArmUnbounded` and an in-band one escalates:
 ///
 /// - **Sphere** `(r·inf|cos v|, r)`. The chart is orthogonal, so the
 ///   per-axis infs ARE the metric bound. `cos` is even and decreasing
@@ -2868,9 +2869,11 @@ fn extract_face_uv<T: Decide + Bounds>(
 ///   which is the pole honestly having no azimuth extent. The polar
 ///   arm is exactly `r` at every latitude.
 /// - **Torus** `(R − r, r)`. `|R + r·cos v| ≥ R − r` everywhere, so
-///   this one needs no window at all; a degenerate ring (`R ≤ r`)
-///   refuses. The window would sharpen it and is deliberately not
-///   used — a window-free bound cannot be wrong about a branch.
+///   this one needs no window at all, and both halves are the ring the
+///   torus holds, decided positive past the band where it was minted
+///   ([`geom::RingTorus`]), so no gate decides them again. The window
+///   would sharpen it and is deliberately not used — a window-free
+///   bound cannot be wrong about a branch.
 /// - **Cone** `(v_inf·sin α, 1)` with `v_inf` the window's smallest
 ///   `|v|`, which is zero exactly when the window straddles the apex.
 ///   The cone's `v` is a length along the ruling, so its arm is 1.
@@ -2900,7 +2903,7 @@ fn certified_arms<T: Decide + Bounds>(
         // A plane chart's coordinates ARE metres (unit u_ref frame).
         Surface::Plane { .. } => (T::one(), T::one()),
         // Azimuth radians lever by exactly r everywhere; v is metres.
-        Surface::Cylinder { radius, .. } => (radius, T::one()),
+        Surface::Cylinder { radius, .. } => (radius.get(), T::one()),
         Surface::Sphere { radius, .. } => {
             let v_abs = v_lo.abs().max(v_hi.abs());
             // **`cos` is monotone only on `[0, π/2]`, and the window
@@ -2917,15 +2920,13 @@ fn certified_arms<T: Decide + Bounds>(
             if v_abs.hi() > core::f64::consts::FRAC_PI_2 || v_abs.hi().is_nan() {
                 return Err(ChartRegionError::ArmUnbounded { chart: "sphere" });
             }
-            (gate(radius * v_abs.cos(), "sphere")?, radius)
+            (gate(radius.get() * v_abs.cos(), "sphere")?, radius.get())
         }
-        Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } => (
-            gate(major_radius - minor_radius, "torus")?,
-            gate(minor_radius, "torus")?,
+        // The ring's two halves, decided positive past the band where
+        // the torus was minted ([`geom::RingTorus`]): no gate asks again.
+        Surface::Torus { ring, .. } => (
+            ring.major_radius() - ring.minor_radius(),
+            ring.minor_radius(),
         ),
         // `R + r·cos v` at the window's largest `|v|`, as the sphere's
         // latitude arm, on the range `[0, π]` where `cos` is monotone;
@@ -3128,7 +3129,7 @@ fn seam_gate<T: Decide + Bounds>(
     };
     // Over a turn: no common branch. A whole turn (the exact full-wrap
     // wall pair) and a short one proceed.
-    if seam_span_over(span, radius, band)? {
+    if seam_span_over(span, radius.get(), band)? {
         return Err(ChartRegionError::SeamBranch);
     }
     Ok(())
@@ -4968,7 +4969,7 @@ mod tests {
     /// The canonical cylinder of `radius` these fixtures are charted
     /// on.
     fn cyl_surface(radius: f64) -> Surface<f64> {
-        crate::test_support_fixtures::CylFrame::canonical(radius).surface()
+        crate::test_support_fixtures::CylFrame::canonical(radius).surface(geom_core::Tol::witness())
     }
 
     pub(super) fn uv(outer: Vec<Point2<f64>>, rings: Vec<Vec<Point2<f64>>>) -> FaceUv<f64> {
@@ -5380,7 +5381,7 @@ mod tests {
         );
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         // A window clear of the poles certifies `r·cos v_max`.
         let (arm_u, arm_v) = arm_values(certified_arms(&sphere, -0.5, 0.5, band())).unwrap();
@@ -5805,7 +5806,7 @@ mod inf_arms {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
     }
 
@@ -5816,7 +5817,7 @@ mod inf_arms {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
         }
     }
 
@@ -5827,8 +5828,7 @@ mod inf_arms {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: major,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         }
     }
 
@@ -5947,16 +5947,27 @@ mod inf_arms {
         ));
     }
 
-    /// A ring torus certifies `R − r`; a degenerate one refuses.
+    /// A ring torus certifies `R − r`, the ring it holds
+    /// (`geom::RingTorus`), and classifies no margin of that half under
+    /// any row (`geom_core::k_stats::margin_watch`, bit for bit: a
+    /// re-decision spelled otherwise escapes it); a horn, a sheet's data,
+    /// refuses where its window reaches the cusp.
     #[test]
     fn a_ring_torus_certifies_and_a_degenerate_one_refuses() {
+        let watch = geom_core::k_stats::margin_watch::watch(&[5.0 - 1.0]);
         let (arm_u, arm_v) =
             arm_values(certified_arms(&torus(5.0, 1.0), -3.0, 3.0, band())).unwrap();
+        assert_eq!(watch.finish(), [], "the ring half decided again");
         assert_eq!(arm_u, 4.0);
         assert_eq!(arm_v, 1.0);
+        let horn = Surface::Spindle {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            major_radius: 1.0,
+            minor_radius: 1.0,
+        };
         assert!(matches!(
-            arm_values(certified_arms(&torus(1.0, 1.0), -3.0, 3.0, band())),
-            Err(ChartRegionError::ArmUnbounded { chart: "torus" })
+            arm_values(certified_arms(&horn, -3.5, 3.5, band())),
+            Err(ChartRegionError::ArmUnbounded { chart: "spindle" })
         ));
     }
 
@@ -6198,7 +6209,7 @@ mod inf_arms {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 3.0,
+            radius: geom::Radius::fixture(3.0, geom_core::Tol::witness()),
         };
         assert_eq!(
             arm_values(certified_arms(&c, -5.0, 5.0, band())).unwrap(),

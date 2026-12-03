@@ -36,8 +36,8 @@ use crate::curve_pair::{Hit, MeetFault, MeetKind, Meetings, Span, meet};
 /// boundary has left the span undecided.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Door {
-    /// A line or a conic against a plane: the plane-crossing lane
-    /// ([`plane_crossing`]).
+    /// A line or a conic against a plane: the pose's plane arm and its
+    /// closed-form roots (`plane_crossing`'s rows).
     PlaneCrossing,
     /// A line against a cylinder, a cone, a sphere or a torus: the
     /// certified roots of the surface's residual along the line
@@ -686,7 +686,7 @@ fn carrier(refusal: geom::CarrierRefusal) -> BoundaryRefusal {
 ///
 /// [`Undecided`]: the stretch of the span the pose could not read, and
 /// its [`PoseRefusal`].
-pub fn pose<T: Decide>(
+pub fn pose<T: crate::ScalarLanes>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     band: Band,
@@ -701,7 +701,7 @@ pub fn pose<T: Decide>(
 /// # Errors
 ///
 /// [`CrossRefusal`]: its windows, and the meetings outside them.
-pub fn cross<T: Decide>(
+pub fn cross<T: crate::ScalarLanes>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     band: Band,
@@ -709,9 +709,13 @@ pub fn cross<T: Decide>(
     cross::cross(span, surface, band)
 }
 
-pub use cross::{CrossRefusal, CrossWhy, Crossings, Meeting, MeetingKind, OnSpan};
+pub use cross::{
+    CrossRefusal, CrossWhy, Crossings, JoinedKind, Meeting, MeetingKind, OnSpan, OwnPlace,
+    own_place,
+};
 pub use pose::{Form, Pose, PoseRefusal, PoseRung, Singular, Touch};
 
+pub mod carrier_distance;
 pub mod circle_roots;
 pub mod circle_torus;
 pub mod composite;
@@ -719,6 +723,10 @@ pub mod composite;
 // `test-support`).
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)"
+)]
 pub mod conic_oracle;
 pub mod conic_quadric;
 pub mod cross;
@@ -727,10 +735,13 @@ mod cull_rows;
 pub mod ellipse_torus;
 pub mod end_root;
 #[cfg(test)]
+mod end_rule_rows;
+#[cfg(test)]
 mod line_clearance_fuzz;
 pub mod line_patch;
 pub mod line_quadric;
-pub mod plane_crossing;
+#[cfg(test)]
+pub(crate) mod plane_crossing;
 pub mod pose;
 #[cfg(test)]
 mod pose_rows;

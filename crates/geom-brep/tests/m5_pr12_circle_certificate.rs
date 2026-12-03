@@ -37,7 +37,7 @@ fn corner_pair(r: f64) -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(
@@ -45,7 +45,7 @@ fn corner_pair(r: f64) -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let circle = Curve3::circle(
         p(r, r, r),
@@ -72,8 +72,7 @@ fn circle_carriers_are_in_the_certified_lane_on_every_revolution_kind() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: 1.0,
-        minor_radius: 0.2,
+        ring: geom::RingTorus::fixture(1.0, 0.2, geom_core::Tol::witness()),
     };
     for s2 in [&sphere, &cylinder, &plane, &torus] {
         assert!(
@@ -200,7 +199,7 @@ fn cap_crossing(r: f64, h: f64) -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let circle = Curve3::circle(
         p(0.0, 0.0, h),
@@ -222,14 +221,20 @@ fn certify_cap_quarter<T: geom_core::Certifies + geom_core::CertifiedBounds>(
 ) -> Result<EdgeCurve<T>, CertifyError> {
     let (plane, cylinder, circle) = cap_crossing(r, 0.5);
     let lift = |x: f64| T::from_f64(x);
-    let circle = circle.map_scalar(lift);
+    let circle = circle.map_scalar(geom_core::lift::Stated(lift));
     let mut surfaces: SlotMap<SurfaceKey, Surface<T>> = SlotMap::with_key();
     let (k_plane, k_cyl) = if cylinder_first {
-        let k_cyl = surfaces.insert(cylinder.map_scalar(lift));
-        (surfaces.insert(plane.map_scalar(lift)), k_cyl)
+        let k_cyl = surfaces.insert(cylinder.map_scalar(geom_core::lift::Stated(&lift)));
+        (
+            surfaces.insert(plane.map_scalar(geom_core::lift::Stated(&lift))),
+            k_cyl,
+        )
     } else {
-        let k_plane = surfaces.insert(plane.map_scalar(lift));
-        (k_plane, surfaces.insert(cylinder.map_scalar(lift)))
+        let k_plane = surfaces.insert(plane.map_scalar(geom_core::lift::Stated(&lift)));
+        (
+            k_plane,
+            surfaces.insert(cylinder.map_scalar(geom_core::lift::Stated(&lift))),
+        )
     };
     let (t0, t1) = (T::zero(), lift(core::f64::consts::FRAC_PI_2));
     let witness = circle.eval(lift(core::f64::consts::FRAC_PI_4));
@@ -362,8 +367,11 @@ fn a_right_angle_crossing_described_as_a_tangency_is_refused_at_interval() {
     let r = 0.2;
     let (plane, cylinder, circle) = cap_crossing(r, 0.5);
     let lift = Interval::from_f64;
-    let (plane, cylinder) = (plane.map_scalar(lift), cylinder.map_scalar(lift));
-    let circle = circle.map_scalar(lift);
+    let (plane, cylinder) = (
+        plane.map_scalar(geom_core::lift::Stated(&lift)),
+        cylinder.map_scalar(geom_core::lift::Stated(&lift)),
+    );
+    let circle = circle.map_scalar(geom_core::lift::Stated(lift));
     let t = lift(core::f64::consts::FRAC_PI_2 / 8.0);
     let jet = tangent_jet(&plane, &cylinder, circle.eval(t), circle.deriv(t));
     assert!(

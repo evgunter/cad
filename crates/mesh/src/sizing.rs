@@ -478,8 +478,8 @@ pub(crate) fn ellipse_step(target: f64, ellipse: &geom::Ellipse<f64>) -> f64 {
 }
 
 /// The per-chord parameter step for chord deviation ≤ `target` on a
-/// spiric `Curve3::Spiric { major_radius: R, minor_radius: r, offset:
-/// d, .. }`, capped at [`MAX_ANGULAR_STEP`].
+/// spiric `Curve3::Spiric { ring, offset: d, .. }` (its torus's ring
+/// `(R, r)`), capped at [`MAX_ANGULAR_STEP`].
 ///
 /// Certified-conservative from [`curvature_step`] with
 /// [`geom::spiric_curvature_sup`], the one spelling of the kind's
@@ -691,7 +691,7 @@ pub(crate) fn sphere_face_widest_cos(
                      face's latitude range is unread",
                 )?;
                 let lat = |v: f64| {
-                    radius
+                    radius.get()
                         * v.clamp(-core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_2)
                             .sin()
                 };
@@ -709,7 +709,7 @@ pub(crate) fn sphere_face_widest_cos(
     Ok(if lo <= 0.0 && hi >= 0.0 {
         1.0
     } else {
-        let s = (lo.abs().min(hi.abs()) / radius).min(1.0);
+        let s = (lo.abs().min(hi.abs()) / radius.get()).min(1.0);
         (1.0 - s.powi(2)).sqrt()
     })
 }

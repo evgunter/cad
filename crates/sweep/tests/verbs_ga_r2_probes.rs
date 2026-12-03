@@ -68,7 +68,7 @@ fn r2_the_steinmetz_fold_numbers_rederive_exactly() {
             Vec3::new(0.0, -1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     // The residual charge of reduce.rs's both-outside arm, verbatim:
     // f2 per kind, q = f2*span^2, m = |r_v - r_u|,
@@ -108,7 +108,7 @@ fn r2_the_steinmetz_fold_numbers_rederive_exactly() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     for x in [-1.0, 1.0] {
         let p = Point3::new(x, 0.0, 0.0);
@@ -221,7 +221,7 @@ fn r2_a_box_with_on_carrier_rulings_builds_every_op_but_its_void_which_refuses_t
         let (volume, census, contacts) = want.unwrap();
         let body = &bb.body;
         topo::validate_geometric(body, tol).unwrap_or_else(|e| panic!("{op}: tier 3: {e:?}"));
-        topo::validate_pseudomanifold(body, &bb.contacts, tol)
+        topo::validate_pseudomanifold(body, bb.contacts(), tol)
             .unwrap_or_else(|e| panic!("{op}: tier 3′: {e:?}"));
         let v = topo::test_support::pinned_volume("the measured body", body, tol).volume;
         assert!(
@@ -238,7 +238,7 @@ fn r2_a_box_with_on_carrier_rulings_builds_every_op_but_its_void_which_refuses_t
             census,
             "{op}: F, E, V, shells"
         );
-        let c = &bb.contacts;
+        let c = bb.contacts();
         assert_eq!(
             [c.vertex_vertex().count(), c.vertex_face().count()],
             contacts,

@@ -231,7 +231,12 @@ fn taken_over(
         .find_map(|&node| {
             Some((
                 node,
-                viewer::world::repoint_offer(doc, node, pncad::geom_core::Tol::witness())?,
+                viewer::world::repoint_offer(
+                    doc,
+                    &session.run_standing(),
+                    node,
+                    pncad::geom_core::Tol::witness(),
+                )?,
             ))
         })
         .expect("the gesture's result offers the re-point");
@@ -1064,7 +1069,7 @@ fn a_split_of_a_world_copy_draws_its_halves_where_the_copy_stood() {
     };
     session.pump();
     assert_eq!(
-        viewer::world::drawn_nodes(session.committed_doc()),
+        viewer::world::drawn_nodes(session.committed_doc(), &session.run_standing()),
         [split],
         "the split alone is drawn: neither the copy nor the block"
     );
@@ -1248,7 +1253,7 @@ fn a_split_of_a_body_a_union_operand_reads_re_points_the_operand() {
     };
     assert_reads_the_halves(doc, operand.read, split, "the operand");
     assert_eq!(
-        viewer::world::drawn_nodes(doc),
+        viewer::world::drawn_nodes(doc, &session.run_standing()),
         [copy],
         "the copy of the `⊔` is the one body drawn"
     );
@@ -1340,7 +1345,7 @@ fn a_split_of_a_body_nothing_reads_writes_the_split_alone() {
         "the split is what was made"
     );
     assert_eq!(
-        viewer::world::drawn_nodes(session.committed_doc()),
+        viewer::world::drawn_nodes(session.committed_doc(), &session.run_standing()),
         [split],
         "and it is drawn in the block's place"
     );
