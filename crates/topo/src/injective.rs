@@ -5533,6 +5533,7 @@ fn beside_wall<'a>(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
+    if std::env::var_os("TMP_PC").is_some() { eprintln!("TMPPC beside_wall {walls:?} lv={:?}", piece.local.vertices); }
     let b = piece.boundary;
     if let &[i, j, k] = walls {
         // A corner of two of the three, the third beside it.
@@ -7555,6 +7556,7 @@ fn present_plane_corner<'a>(
     h: Harmonic,
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
+    if std::env::var_os("TMP_PC").is_some() { eprintln!("TMPPC enter {c:?}"); }
     let b = piece.boundary;
     let surface = piece.surface;
     let &Surface::Plane { frame } = surface else {
@@ -7617,7 +7619,9 @@ fn present_plane_corner<'a>(
         &[c.read, c.other],
         &[c.vertex, far_end(o, c.vertex)],
     )
-    .ok_or(Unpresented::Local)?;
+    .ok_or(Unpresented::Local);
+    if std::env::var_os("TMP_PC").is_some() { eprintln!("TMPPC beside={beside:?} cell {:?} {:?} x={x:?} y={y:?}", piece.u, piece.v); }
+    let beside = beside?;
     // A plane's chart has no copies.
     leaves_line(
         c.vertex,
@@ -7629,7 +7633,7 @@ fn present_plane_corner<'a>(
         (Axis::V, 1.0),
         [at(vx), at(0.0)],
         band,
-    )?;
+    ).inspect_err(|e| if std::env::var_os("TMP_PC").is_some() { eprintln!("TMPPC leaves {e:?} cell {:?} {:?} x={x:?} y={y:?}", piece.u, piece.v); })?;
     let above = |w: usize| {
         b.edges
             .get(w)
@@ -7647,6 +7651,7 @@ fn present_plane_corner<'a>(
                 })
             })
     };
+    if std::env::var_os("TMP_PC").is_some() { eprintln!("TMPPC above {:?}", beside.iter().map(|&w| above(w)).collect::<Vec<_>>()); }
     if !beside.iter().all(|&w| above(w)) {
         return Err(Unpresented::Local);
     }
@@ -8098,6 +8103,7 @@ fn leaves_line(
                 return Err(Unpresented::Local);
             }
             let rise = h.rate(held, t) * at(sigma * away * (z - a) * lever);
+            if std::env::var_os("TMP_PC").is_some() { eprintln!("TMPRISE t=({a:e},{z:e}) d={depth} rise={rise:?} band={band:?} tv={t_v:e}"); }
             match decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), band) {
                 Ok(Sign::Positive) => {}
                 Ok(Sign::Negative) if (if from_start { a } else { z }) == t_v => {
