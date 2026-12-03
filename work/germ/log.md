@@ -2770,3 +2770,10 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - the check-1 straddle explained.
   - **Filed:** the re-mint class; the raw-plus-Size twin-fields class.
   - TryLift's relaxation needs no Ev: it was not ratified text.
+- 2026-12-03 11:35 — **S5 Q6 dome: ruled to build it in this PR.**
+  - **The facts:** the pole agreement escalates on an overflowing corner gap (NaN by design) before any section reads; `refusal()` classes the over-range of `Offset` and `EdgeSection` as Aborts.
+  - **Ruling:**
+    - a non-finite gap from finite points becomes a new Limit arm, and NaN still escalates;
+    - `refusal()` delegates the standing of over-range sizes to the inner error;
+    - rows pin standings, not only variants.
+  - This applies the ratified Q6 and the spec's rows owed, so no Ev. The lane stops if another program's row changes.
