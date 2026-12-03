@@ -14,3 +14,11 @@ At `origin/main` `2b5af53c6c`, `scripts/doc-gate.sh --workspace-pass --skip-view
 - `crates/geom-brep/src/offset.rs:227`: ``[`Margin::value`]``. `Margin` is no longer in scope in `offset.rs` after `7257dffb9b` ("the torus and the spiric hold RingTorus; geom and geom-brep migrate"). Either restore the path (``[`geom_core::Margin::value`]``) or reword the line.
 
 The fix is two doc lines. `circle_roots.rs` is claimed by both germ and splice, and `offset.rs` is shell's. This is filed on germ's slate because S3b moved both.
+
+## 2026-12-02: fixed on `embedchart/chart-image` (PR 8050)
+
+That lane's lint job went red on these two links alone, so its PR carries
+the two-line fix: the stale `X`/`Self::Torus` sentence on `DoorRefusal`
+removed (the parameter and the variant are gone), and the link written
+``[`geom_core::Margin::value`]``. `scripts/doc-gate.sh --workspace-pass
+--skip-viewer-toolkit` passes with it. This row closes when that PR lands.

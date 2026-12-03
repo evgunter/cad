@@ -1977,3 +1977,7 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **NOTEs:** the caption is ε-static; the "then" cell is by analogy; a claim rests on an uncommitted probe; the "by geometry" wording.
   - **Style:** a duplicated pin closure, among others.
   - **Adjudication:** all taken, in one fix pass. The orchestrator reads it.
+- 2026-12-03 06:15Z — **PR 8068 fix pass accepted** (head `67a5b560`, CI run 47043730837: lint green; demos red only on main's impeller digest, checked from the job log). This was the orchestrator's read.
+  - **Taken:** every item. One retire line per branch; the 1e-12 caption; the "then" cell worded as an analogy; the both-joined claim dropped; the pin wording made true; one private pin helper.
+  - Not re-run at 1e-9; that branch's logic is unchanged.
+- 2026-12-03 06:15Z — **State sync for PR 8068:** the unit row is parked on `tesslane/cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm`, as the PR leaves it. The model-comparison row rides as the last commit.
