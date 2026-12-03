@@ -211,7 +211,7 @@ fn the_lane_census_is_exhaustive_over_surface_kind() {
         origin: p,
         dir: geom::stated_direction(axis),
     });
-    let circle = Curve3::circle(p, axis, 1.0, u_ref);
+    let circle = Curve3::circle(p, axis, geom_core::Size::fixture(1.0), u_ref);
     let reps: Vec<Surface<f64>> = vec![
         Surface::Plane {
             frame: geom::Frame::new(p, axis, u_ref),
@@ -362,7 +362,7 @@ fn varying_triple() -> (
     let carrier = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 1.0, 0.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let b = band();

@@ -180,7 +180,12 @@ fn the_cull_never_decides_apart_where_the_conic_meets_the_band() {
 #[test]
 fn a_definite_clearance_answers_apart_where_the_closed_rungs_refuse() {
     let far = 2e7;
-    let ring = Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+    let ring = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
     let span = Span::new(&ring, (-1.0, 1.0));
     for s in [
         geom::Surface::Sphere {
@@ -228,8 +233,14 @@ fn a_circle_far_from_its_spheres_centre_reads_its_stored_gap() {
         frame: frame(Point3::new(far, 0.0, 0.0), Vec3::unit_z()),
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
-    let ring =
-        |radius: f64| Curve3::circle(Point3::origin(), Vec3::unit_z(), radius, Vec3::unit_x());
+    let ring = |radius: f64| {
+        Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(radius),
+            Vec3::unit_x(),
+        )
+    };
     // The stored gap `far − 1 − ρ`, exactly.
     let stored_gap = |radius: f64| Dd::of(far).sub(Dd::of(1.0)).sub(Dd::of(radius)).to_f64();
     let gap = 10.0 * b.escalate();
@@ -349,7 +360,7 @@ fn a_large_circle_grazing_a_wall_within_the_escalation_is_not_culled() {
         let ring = Curve3::circle(
             Point3::new(cx, 0.0, cz),
             Vec3::new(axis[0], axis[1], axis[2]),
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::new(u_ref[0], u_ref[1], u_ref[2]),
         );
         let t = truth(&ring, &wall);
@@ -453,7 +464,12 @@ fn at_the_boxs_scale_the_cull_never_decides_apart_within_k_eps() {
                 (s, o + u * big + w * (small + a + gap), v)
             }
         };
-        let circle = Curve3::circle(centre, normal, a, normal.orthonormal_basis().0);
+        let circle = Curve3::circle(
+            centre,
+            normal,
+            geom_core::Size::fixture(a),
+            normal.orthonormal_basis().0,
+        );
         let span = Span::new(&circle, (0.0, TAU));
         let conic = circle
             .conic()

@@ -141,7 +141,7 @@ fn r2_the_cone_floor_is_the_escalation_threshold_from_both_sides() {
             Curve3::circle(
                 p3(0.0, 0.0, v * s),
                 v3(0.0, 0.0, 1.0),
-                (v * s).abs(),
+                geom_core::Size::fixture((v * s).abs()),
                 v3(1.0, 0.0, 0.0),
             ),
             u0,

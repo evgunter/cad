@@ -545,7 +545,7 @@ fn a_touch_just_past_the_faces_edge_is_off_the_face_over_a_long_window() {
         let circle = Curve3::circle(
             Point3::origin() + normal * (4.0 + off) + Vec3::new(0.0, 0.0, 0.5),
             Vec3::unit_z(),
-            3.0,
+            geom_core::Size::fixture(3.0),
             Vec3::new(-u.cos(), -u.sin(), 0.0),
         );
         assert!(
@@ -817,7 +817,12 @@ fn the_face_reading_never_sets_aside_a_window_a_face_point_stands_in_on_a_cap_or
             let out = if rng.unit() < 0.5 { 1.0 } else { -1.0 };
             let centre = graze + n * (out * radius);
             let axis = n.cross(along).normalize();
-            let circle = Curve3::circle(centre, axis, radius, (graze - centre) * (1.0 / radius));
+            let circle = Curve3::circle(
+                centre,
+                axis,
+                geom_core::Size::fixture(radius),
+                (graze - centre) * (1.0 / radius),
+            );
             let half = rng.range(0.01, core::f64::consts::PI);
             let mid = rng.range(-half, half) * 0.2;
             (circle, (mid - half, mid + half))

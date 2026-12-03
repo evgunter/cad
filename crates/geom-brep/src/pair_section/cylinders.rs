@@ -198,6 +198,7 @@ pub struct CylinderCylinderPose<T: Real> {
     second: Surface<T>,
     lines: [geom::Line<T>; 2],
     radii: [T; 2],
+    sizes: [geom_core::Size<T>; 2],
     region: ExtentBall<T>,
     stance: CcStance<T>,
     placed: RegionPlacement,
@@ -275,6 +276,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
                     second: b.clone(),
                     lines,
                     radii: [r1.get(), r2.get()],
+                    sizes: [r1.size(), r2.size()],
                     region,
                     stance,
                     placed,
@@ -397,6 +399,11 @@ impl<T: Decide> CylinderCylinderPose<T> {
     /// The radii, in that order, each decided positive.
     pub fn radii(&self) -> [T; 2] {
         self.radii
+    }
+
+    /// The radii as the cylinders' witnesses hold them, in that order.
+    pub fn sizes(&self) -> [geom_core::Size<T>; 2] {
+        self.sizes
     }
 
     /// The axes as the operands store them (unit only to their
@@ -711,13 +718,17 @@ fn bisector_normals<T: Real>((a1, a2): (Vec3<T>, Vec3<T>)) -> ([Vec3<T>; 2], [T;
 pub(crate) fn bisector_ellipses<T: Decide>(
     p: Point3<T>,
     (a1, a2): (Vec3<T>, Vec3<T>),
-    r: T,
-    band: Band,
+    r: geom_core::Size<T>,
 ) -> Result<[Curve3<T>; 2], SectionError> {
     let ([n1, n2], [sin_half, cos_half]) = bisector_normals((a1, a2));
+    // The minor semi-axis is the first wall's radius witness; the major
+    // is it over the half-angle's sine or cosine, at most one, which the
+    // node pose decided apart from zero (the axes meet off parallel).
     let mk = |n: Vec3<T>, c: T| -> Result<Curve3<T>, SectionError> {
         let u_major = tilted_section_major(n, a1.cross(n));
-        Ok(Curve3::ellipse(p, n, r / c, r, u_major, band)?)
+        let major =
+            crate::intersect::section_size(r.get() / c, "bisector ellipse's major semi-axis")?;
+        Ok(Curve3::ellipse(p, n, major, r, u_major)?)
     };
     Ok([mk(n1, sin_half)?, mk(n2, cos_half)?])
 }
@@ -866,7 +877,6 @@ pub(super) fn cylinder_cylinder<T: Decide>(
     pose: CylinderCylinderPose<T>,
     band: Band,
 ) -> Result<PairSection<T>, SectionError> {
-    let [r1, _] = pose.radii;
     let axis = pose.lines[0].dir;
     let mut decided = Vec::new();
     let component = SectionComponent::closed_form;
@@ -956,8 +966,11 @@ pub(super) fn cylinder_cylinder<T: Decide>(
                             margin,
                         });
                     }
-                    let [e1, e2] =
-                        bisector_ellipses(foot, (axis.get(), (pose.lines[1].dir).get()), r1, band)?;
+                    let [e1, e2] = bisector_ellipses(
+                        foot,
+                        (axis.get(), (pose.lines[1].dir).get()),
+                        pose.sizes[0],
+                    )?;
                     let (bisector, ends) =
                         bisector_nodes(&pose, normal, [&e1, &e2], &against, band);
                     nodes = bisector;

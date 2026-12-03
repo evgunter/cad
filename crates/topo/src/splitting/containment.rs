@@ -2160,8 +2160,8 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            2.0,
-            0.2,
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(0.2),
         ));
         let floor = |q: Point3<f64>| {
             arc_distance_floor(&e, (0.0, 1.0), q).expect("an ellipse's arc has a cover")
@@ -2213,8 +2213,8 @@ mod tests {
                     Vec3::new(at(0.0), at(0.0), at(1.0)),
                     Vec3::new(at(1.0), at(0.0), at(0.0)),
                 ),
-                at(a),
-                at(b),
+                geom_core::Size::fixture(at(a)),
+                geom_core::Size::fixture(at(b)),
             ))
         }
         let e: geom::Curve3<f64> = ellipse(a, b);
@@ -2288,7 +2288,7 @@ mod tests {
         let carrier = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            r,
+            geom_core::Size::fixture(r),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let at = |theta: f64| Point3::new(r * theta.cos(), r * theta.sin(), 0.0);
@@ -2348,7 +2348,7 @@ mod tests {
         let carrier = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let Ok(Some(k)) = conic_of(&carrier, (0.0, 1.0), WALK_ROWS.conic(), band) else {
@@ -2390,8 +2390,8 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            a,
-            b,
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
         ));
         // The arc from the minor vertex (π/2) round through the major
         // vertex at π to 3π/2.
@@ -2429,8 +2429,8 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            20.0,
-            1.0,
+            geom_core::Size::fixture(20.0),
+            geom_core::Size::fixture(1.0),
         ));
         conic_of(&carrier, (t0, t1), WALK_ROWS.conic(), band)
     }
@@ -2499,8 +2499,8 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                a,
-                1.0,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(1.0),
             ))
         };
         // The repro, as the review spelled it at ε = 1e-9.
@@ -2565,7 +2565,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            1.0,
+            geom_core::Size::fixture(1.0),
         ));
         let tau = core::f64::consts::TAU;
         assert!(matches!(
@@ -2601,8 +2601,8 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                a,
-                b,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
             ))
         };
         let over = |at: f64, dt: f64| (at - 0.5 * dt, at - 0.5 * dt + core::f64::consts::TAU + dt);
@@ -2734,8 +2734,8 @@ mod tests {
                 Vec3::new(p(0.0), p(0.0), p(1.0)),
                 Vec3::new(p(1.0), p(0.0), p(0.0)),
             ),
-            p(20.0),
-            p(1.0),
+            geom_core::Size::fixture(p(20.0)),
+            geom_core::Size::fixture(p(1.0)),
         ));
         let Ok(Some(k)) = conic_of(
             &carrier,
@@ -2839,8 +2839,8 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                a,
-                b,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
             ));
             let Ok(Some(k)) = conic_of(
                 &carrier,
@@ -2877,8 +2877,8 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(0.0, 1.0, 0.0),
             ),
-            b,
-            a,
+            geom_core::Size::fixture(b),
+            geom_core::Size::fixture(a),
         ))
     }
 
@@ -3130,7 +3130,7 @@ mod tests {
             geom::Curve3::circle(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
-                radius,
+                geom_core::Size::fixture(radius),
                 Vec3::new(1.0, 0.0, 0.0),
             )
         };
@@ -3140,8 +3140,8 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            16.0,
-            1.0,
+            geom_core::Size::fixture(16.0),
+            geom_core::Size::fixture(1.0),
         ));
         // (name, carrier, defect centre, inf rate, sup rate at the centre)
         let fixtures = [
@@ -3275,14 +3275,14 @@ mod tests {
                             Vec3::new(0.0, 0.0, 1.0),
                             Vec3::new(1.0, 0.0, 0.0),
                         ),
-                        a,
-                        b,
+                        geom_core::Size::fixture(a),
+                        geom_core::Size::fixture(b),
                     ))
                 } else {
                     geom::Curve3::circle(
                         Point3::new(0.0, 0.0, 0.0),
                         Vec3::new(0.0, 0.0, 1.0),
-                        a,
+                        geom_core::Size::fixture(a),
                         Vec3::new(1.0, 0.0, 0.0),
                     )
                 };
@@ -3499,8 +3499,8 @@ mod arc_ball_rows {
         let center = Point3::new(1.0, 0.0, 0.0) + Vec3::new(0.0, 0.0, a);
         let carrier = geom::Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(center, Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, -1.0)),
-            a,
-            b,
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
         ));
         let span = (-4.5e-4, 4.5e-4);
         let (mid, radius) = carrier

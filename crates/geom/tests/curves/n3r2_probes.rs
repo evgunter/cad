@@ -97,7 +97,7 @@ fn n3r2_dispatcher_is_its_two_arms() {
     let c: Curve3<f64> = Curve3::circle(
         Point3::new(1.0, 2.0, 3.0),
         Vec3::new(0.0, 0.0, 1.0),
-        2.0,
+        geom_core::Size::fixture(2.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let (t0, t1) = (0.2, 2.0);
@@ -111,8 +111,8 @@ fn n3r2_dispatcher_is_its_two_arms() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        2.0,
-        0.5,
+        geom_core::Size::fixture(2.0),
+        geom_core::Size::fixture(0.5),
     ));
     assert_eq!(
         format!("{:?}", conic_arc_aabb(&e, t0, t1, e.eval(t0), e.eval(t1))),
@@ -141,10 +141,15 @@ fn n3r2_dual_box_contains_a_dense_sample() {
             let carrier_d: Curve3<Dual64> = Curve3::circle(
                 Point3::new(d(0.0), d(0.0), d(0.0)),
                 axis.map(d),
-                Dual64::variable(r),
+                geom_core::Size::fixture(Dual64::variable(r)),
                 u_ref.map(d),
             );
-            let real: Curve3<f64> = Curve3::circle(Point3::new(0.0, 0.0, 0.0), axis, r, u_ref);
+            let real: Curve3<f64> = Curve3::circle(
+                Point3::new(0.0, 0.0, 0.0),
+                axis,
+                geom_core::Size::fixture(r),
+                u_ref,
+            );
             let v_ref = axis.cross(u_ref);
             let phi = (v_ref.z * r).atan2(u_ref.z * r);
             for (name, t0, t1) in spans(phi) {
@@ -196,7 +201,10 @@ fn n3r2_interval_box_dominates_every_realization_ascending() {
                     let carrier: Curve3<Interval> = Curve3::circle(
                         Point3::new(iv(0.0), iv(0.0), iv(0.0)),
                         axis.map(iv),
-                        Interval::from_bounds(r * (1.0 - w), r * (1.0 + w)),
+                        geom_core::Size::fixture(Interval::from_bounds(
+                            r * (1.0 - w),
+                            r * (1.0 + w),
+                        )),
                         Vec3::new(
                             Interval::from_bounds(u0.x - w, u0.x + w),
                             iv(u0.y),
@@ -212,7 +220,7 @@ fn n3r2_interval_box_dominates_every_realization_ascending() {
                         let real: Curve3<f64> = Curve3::circle(
                             Point3::new(0.0, 0.0, 0.0),
                             axis,
-                            rr,
+                            geom_core::Size::fixture(rr),
                             Vec3::new(ux, u0.y, u0.z),
                         );
                         // Every realization of the two span ends.
@@ -255,11 +263,16 @@ fn n3r2_interval_box_dominates_every_realization_descending() {
         let carrier: Curve3<Interval> = Curve3::circle(
             Point3::new(iv(0.0), iv(0.0), iv(0.0)),
             axis.map(iv),
-            iv(1.0),
+            geom_core::Size::fixture(iv(1.0)),
             u0.map(iv),
         );
         let b = conic_arc_aabb(&carrier, t0, t1, carrier.eval(t0), carrier.eval(t1)).unwrap();
-        let real: Curve3<f64> = Curve3::circle(Point3::new(0.0, 0.0, 0.0), axis, 1.0, u0);
+        let real: Curve3<f64> = Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            axis,
+            geom_core::Size::fixture(1.0),
+            u0,
+        );
         // The widest realization: from t1.lo() up to t0.hi().
         for j in 0..=4000u32 {
             let t = t1.lo() + (t0.hi() - t1.lo()) * f64::from(j) / 4000.0;
@@ -289,7 +302,12 @@ fn n3r2_extremal_angle_exactly_pi_stays_sound_and_is_tight() {
             let u_ref = Vec3::new(flip * alpha.cos(), 0.0, -flip * alpha.sin());
             let v_ref = axis.cross(u_ref);
             assert!(v_ref.x == 0.0 && v_ref.z == 0.0, "v is along y: {v_ref:?}");
-            let carrier: Curve3<f64> = Curve3::circle(Point3::new(0.0, 0.0, 0.0), axis, 1.0, u_ref);
+            let carrier: Curve3<f64> = Curve3::circle(
+                Point3::new(0.0, 0.0, 0.0),
+                axis,
+                geom_core::Size::fixture(1.0),
+                u_ref,
+            );
             for (name, t0, t1) in spans(core::f64::consts::PI) {
                 let b =
                     circle_arc_aabb(&carrier, t0, t1, carrier.eval(t0), carrier.eval(t1)).unwrap();
@@ -354,7 +372,7 @@ fn n3r2_bracket_rectangles_on_the_axes_stay_sound() {
         let carrier: Curve3<Interval> = Curve3::circle(
             Point3::new(iv(0.0), iv(0.0), iv(0.0)),
             Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
-            iv(1.0),
+            geom_core::Size::fixture(iv(1.0)),
             Vec3::new(ux, uy, iv(0.0)),
         );
         for &(t0c, t1c) in &[(0.0, 1.0), (1.0, 4.0), (2.5, 3.8), (0.0, 6.3), (3.0, 3.2)] {
@@ -365,7 +383,7 @@ fn n3r2_bracket_rectangles_on_the_axes_stay_sound() {
                 let real: Curve3<f64> = Curve3::circle(
                     Point3::new(0.0, 0.0, 0.0),
                     Vec3::new(0.0, 0.0, 1.0),
-                    1.0,
+                    geom_core::Size::fixture(1.0),
                     Vec3::new(a.cos(), a.sin(), 0.0),
                 );
                 for j in 0..=1000u32 {

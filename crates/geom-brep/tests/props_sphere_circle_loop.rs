@@ -39,7 +39,7 @@ fn sphere(c: Vec3<f64>) -> Surface<f64> {
 fn octant(c: Vec3<f64>) -> Vec<LoopEdge<f64>> {
     let arc = |axis: Vec3<f64>, u_ref: Vec3<f64>, s: u32, e: u32| {
         edge(
-            Curve3::circle(p3(c.x, c.y, c.z), axis, R, u_ref),
+            Curve3::circle(p3(c.x, c.y, c.z), axis, geom_core::Size::fixture(R), u_ref),
             0.0,
             FRAC_PI_2,
             s,
@@ -128,7 +128,7 @@ fn a_pole_free_tilted_cap_holds_its_sense_against_its_boundary() {
             Curve3::circle(
                 p3(0.5 * R, 0.0, 0.0),
                 v3(1.0, 0.0, 0.0),
-                rho,
+                geom_core::Size::fixture(rho),
                 v3(0.0, 1.0, 0.0),
             ),
             a,
@@ -185,7 +185,7 @@ fn holes_that_overlap_bound_no_face_under_either_bit() {
             Curve3::circle(
                 p3(th.cos(), 0.0, 0.0),
                 v3(1.0, 0.0, 0.0),
-                th.sin(),
+                geom_core::Size::fixture(th.sin()),
                 v3(0.0, 1.0, 0.0),
             ),
             0.0,
@@ -241,7 +241,7 @@ fn the_sphere_less_two_caps_measures_under_its_encoded_side() {
             Curve3::circle(
                 p3(0.0, 0.0, 0.0) + axis * (R * th.cos()),
                 axis,
-                R * th.sin(),
+                geom_core::Size::fixture(R * th.sin()),
                 u_ref,
             ),
             0.0,
@@ -284,7 +284,7 @@ fn general_cap(c: Vec3<f64>, r: f64, d: Vec3<f64>, theta: f64, n: usize) -> Vec<
                 Curve3::circle(
                     p3(c.x, c.y, c.z) + d * (r * theta.cos()),
                     d,
-                    r * theta.sin(),
+                    geom_core::Size::fixture(r * theta.sin()),
                     u,
                 ),
                 k as f64 * step,

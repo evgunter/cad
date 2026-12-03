@@ -368,7 +368,7 @@ mod tests {
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let ring = torus([0.0; 3], [0.0, 0.0, 1.0], 0.515, 0.01);
@@ -443,8 +443,8 @@ mod torus_rows {
         let center = Point3::new(0.0, 0.0, 0.0) + out;
         let e = geom::Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(center, n, (u - n * u.dot(n)).normalize()),
-            major,
-            minor,
+            geom_core::Size::fixture(major),
+            geom_core::Size::fixture(minor),
         ));
         let theta = rng.range(0.0, TAU);
         let p = e.eval(theta);
@@ -625,8 +625,8 @@ mod torus_rows {
             );
             let e = geom::Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::admitted(o, n, u).unwrap_or_else(|| geom::Frame::new(o, n, u)),
-                self.semi[0],
-                self.semi[1],
+                geom_core::Size::fixture(self.semi[0]),
+                geom_core::Size::fixture(self.semi[1]),
             ));
             let s = crate::curve_face::conic_oracle::torus(
                 Point3::from_array(self.hub),
@@ -1211,19 +1211,40 @@ mod torus_rows {
         let circles = [
             (
                 "across",
-                geom::Curve3::circle(Point3::new(2.3, 0.0, 0.0), n, 0.5, u),
+                geom::Curve3::circle(
+                    Point3::new(2.3, 0.0, 0.0),
+                    n,
+                    geom_core::Size::fixture(0.5),
+                    u,
+                ),
             ),
             (
                 "coaxial",
-                geom::Curve3::circle(Point3::new(0.0, 0.0, 0.1), axis, 2.4, u),
+                geom::Curve3::circle(
+                    Point3::new(0.0, 0.0, 0.1),
+                    axis,
+                    geom_core::Size::fixture(2.4),
+                    u,
+                ),
             ),
             (
                 "parallel",
-                geom::Curve3::circle(Point3::new(0.2, 0.1, 0.1), axis, 2.4, u),
+                geom::Curve3::circle(
+                    Point3::new(0.2, 0.1, 0.1),
+                    axis,
+                    geom_core::Size::fixture(2.4),
+                    u,
+                ),
             ),
         ];
-        let ellipse =
-            geom::Curve3::ellipse(Point3::new(2.0, 0.0, 0.0), n, 0.6, 0.4, u, band).unwrap();
+        let ellipse = geom::Curve3::ellipse(
+            Point3::new(2.0, 0.0, 0.0),
+            n,
+            geom_core::Size::fixture(0.6),
+            geom_core::Size::fixture(0.4),
+            u,
+        )
+        .unwrap();
         let read = |big: f64, small: f64| {
             let s = crate::curve_face::conic_oracle::torus(
                 c,

@@ -8786,8 +8786,8 @@ mod edge_span_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            1.0,
-            0.05,
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture(0.05),
         ));
         let root = core::f64::consts::FRAC_PI_2 - 2e-8;
         let p = ellipse.eval(root);
@@ -8984,7 +8984,7 @@ mod lying_on_rows {
         };
         geom::Circle::new(
             geom::Frame::new(center, axis, axis.cross(across).normalize()),
-            radius,
+            geom_core::Size::fixture(radius),
         )
     }
 
@@ -9488,7 +9488,7 @@ mod torn_hop_rows {
         // A circle far from every edge of the cube.
         let circle = geom::Circle::new(
             geom::Frame::new(Point3::new(0.5, 0.5, 10.0), Vec3::unit_z(), Vec3::unit_x()),
-            0.25,
+            geom_core::Size::fixture(0.25),
         );
         let circle = &circle;
         assert!(
@@ -10677,7 +10677,7 @@ mod conic_root_lane_tests {
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, z),
             Vec3::new(0.0, 0.0, 1.0),
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let got = crossing_mapped(&circle, (0.0, 1.0), surface, band);
@@ -10866,7 +10866,7 @@ mod junction_end_rows {
         crate::rim_wedge::Rim::about(
             center,
             geom_core::UnitVec3::exact_z(),
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::new(1.0, 0.0, 0.0),
         )
     }
@@ -10930,7 +10930,7 @@ mod junction_end_rows {
         let radius = (p - center).norm();
         let u = (p - center) / radius;
         let normal = if m.cross(u).dot(d) > 0.0 { m } else { -m };
-        let circle = geom::Curve3::circle(center, normal, radius, u);
+        let circle = geom::Curve3::circle(center, normal, geom_core::Size::fixture(radius), u);
         let apex = 1.0 / h;
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(
@@ -11098,7 +11098,7 @@ mod junction_end_rows {
         let sweep = geom::Curve3::circle(
             Point3::new(3.0, 0.0, 2.0),
             Vec3::new(0.0, 1.0, 0.0),
-            2.0,
+            geom_core::Size::fixture(2.0),
             Vec3::new(-1.0, 0.0, 0.0),
         );
         assert!(
@@ -11113,7 +11113,7 @@ mod junction_end_rows {
         let round = geom::Curve3::circle(
             Point3::new(1.2, 0.0, 2.0),
             Vec3::new(0.0, 1.0, 0.0),
-            0.2,
+            geom_core::Size::fixture(0.2),
             Vec3::new(-1.0, 0.0, 0.0),
         );
         assert!(
