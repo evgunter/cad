@@ -19673,16 +19673,19 @@ mod presentation_rows {
     /// end is out of reach. Up to `(0.9, 0.5)`: read, the line's face
     /// side. Down to `(1.05, −0.5)`, through `y = 0` at `x ≈ 1.003`, the
     /// line's continuation in `R`: not read; red if the wall check is
-    /// skipped. A wall lying on `y = 0` past the vertex: not read; red if
-    /// the check is not strict. A lone vertex in reach: not read; red if
+    /// skipped. A third wall lying on `y = 0` through the vertex: not
+    /// read; red if the check is not strict. A lone vertex in reach: not read; red if
     /// any vertex but `F` and the corner's is admitted. The first red if
     /// `F` is not admitted.
     #[test]
     fn a_planes_line_corner_whose_arc_is_short_reads_the_wall_from_its_far_end() {
         let f = (0.05_f64.cos(), 0.05_f64.sin());
         let p = |(x, y): (f64, f64)| Point3::new(iv0(x), iv0(y), iv0(0.0));
-        let with = |to: (f64, f64), extra: Vec<Rim>, lone: Option<(f64, f64)>| {
-            let mut edges = vec![segment(21, [2, 4], f, to)];
+        let with = |to: Option<(f64, f64)>, extra: Vec<Rim>, lone: Option<(f64, f64)>| {
+            let mut edges: Vec<Rim> = to
+                .map(|to| segment(21, [2, 4], f, to))
+                .into_iter()
+                .collect();
             edges.extend(extra);
             let mut b = quarter(segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)), edges);
             if let Some(e) = b.edges.first_mut() {
@@ -19692,7 +19695,7 @@ mod presentation_rows {
             if let Some(at) = lone {
                 b.vertices.insert(vertex(7), p(at));
             }
-            for e in b.edges.iter().skip(3) {
+            for e in b.edges.iter().skip(2).filter(|e| e.key != edge(21)) {
                 if let Some((c, (t0, t1))) = &e.arc {
                     b.vertices.insert(e.ends[0], c.eval(*t0));
                     b.vertices.insert(e.ends[1], c.eval(*t1));
@@ -19717,24 +19720,30 @@ mod presentation_rows {
         };
         let up = (0.9, 0.5);
         assert!(
-            matches!(with(up, Vec::new(), None), Read::Of(_, (0.0, _))),
+            matches!(with(Some(up), Vec::new(), None), Read::Of(_, (0.0, _))),
             "the wall up from the arc's end: the line's face side: {:?}",
-            with(up, Vec::new(), None)
+            with(Some(up), Vec::new(), None)
         );
         assert_eq!(
-            with((1.05, -0.5), Vec::new(), None),
+            with(Some((1.05, -0.5)), Vec::new(), None),
             Read::Local,
             "the wall through the line's continuation"
         );
         assert_eq!(
-            with(up, Vec::new(), Some((1.01, 0.03))),
+            with(Some(up), Vec::new(), Some((1.01, 0.03))),
             Read::Local,
             "a lone vertex in reach"
         );
-        // A wall on the line `y = 0` itself, from `(0.5, 0)` to `(1.5, 0)`,
-        // its ends far off: exactly on the line's continuation in `R`.
+        // A third wall on the line `y = 0` itself, from `(0.5, 0)` to
+        // `(1.5, 0)`, its ends far off: exactly on the line's continuation
+        // in `R`. (The arc's end is left with no wall from it: the cell
+        // reads three walls.)
         assert_eq!(
-            with(up, vec![segment(22, [5, 6], (0.5, 0.0), (1.5, 0.0))], None),
+            with(
+                None,
+                vec![segment(22, [5, 6], (0.5, 0.0), (1.5, 0.0))],
+                None
+            ),
             Read::Local,
             "a wall on the line's continuation"
         );
