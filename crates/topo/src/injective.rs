@@ -23589,7 +23589,7 @@ mod presentation_rows {
                     Curve3::circle(
                         origin(),
                         Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
-                        iv0(1.0),
+                        geom_core::Size::fixture(iv0(1.0)),
                         Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
                     ),
                     (iv0(0.0), iv0(core::f64::consts::FRAC_PI_2)),
