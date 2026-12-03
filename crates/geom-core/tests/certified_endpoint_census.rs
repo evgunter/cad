@@ -318,7 +318,6 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          that reached the fitted gate fails it, and `chart_image`'s domain door refuses one in a \
          span",
     ),
-    ("crates/geom-brep/src/curve_face/composite.rs", 12, 12, ""),
     (
         "crates/geom-brep/src/curve_face/spline_face.rs",
         35,
@@ -436,9 +435,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ("crates/geom-brep/src/patch_carrier.rs", 2, 2, ""),
     (
         "crates/geom-brep/src/pcurve_cache.rs",
-        7,
+        9,
         2,
-        "`certified_lower`/`certified_upper`'s 2 read only after asking by name. The remainder is \
+        "Pinned red at main's count since GERM's sizes merges (PRs 8014, 8015, 8043): 2 new reads are not yet dispositioned (`work/germ/the-endpoint-census-reads-seven-undispositioned-reads-in-germs-files`). \
+         `certified_lower`/`certified_upper`'s 2 read only after asking by name. The remainder is \
          5 schedule reads. `Parts::of`'s 3 are `ByTurn`'s count of a span's parts: its controls' \
          extent from their brackets' ends and their least axis distance's `lo`, compared to cut \
          the span finer. A refused bracket only moves the count (a NaN compares false and cuts \
@@ -461,7 +461,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          where the window is cut, never what a control encloses, and a NaN magnitude \
          refuses as no size (`PatchRefusal::NoWidth`)",
     ),
-    ("crates/geom-brep/src/pcurve_cache/projected.rs", 2, 2, ""),
+    ("crates/geom-brep/src/pcurve_cache/projected.rs", 3, 3, ""),
     (
         "crates/geom-brep/src/pcurve_cache/speed.rs",
         38,
@@ -481,9 +481,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/props/quad/net.rs",
-        4,
+        7,
         2,
-        "`widen`'s 2 refuse the bracket it reads by name. The remainder is `PatchNet::at`'s 1 and \
+        "Pinned red at main's count since PR 7881 (QUAD): 3 new reads are not yet dispositioned (`work/quad/the-endpoint-census-reads-eight-undispositioned-reads-in-the-quadrature-lane`). \
+         `widen`'s 2 refuse the bracket it reads by name. The remainder is `PatchNet::at`'s 1 and \
          `is_rational`'s 1, which read the weight channel that `PatchNet::new`, its one \
          constructor, fills with `pt` of a weight it has checked finite: a point bracket that \
          certifies, whose `lo` IS the weight",
@@ -495,17 +496,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
         "",
     ),
     (
-        "crates/geom-brep/src/props/quad/rational.rs",
-        3,
-        3,
-        "`rational_patch_face`'s 3 are weight reads (`net.rs`'s note) in a function that asks of \
-         other values",
-    ),
-    (
         "crates/geom-brep/src/props/quad/rotational.rs",
-        20,
+        22,
         19,
-        "19 read after asking by name. `rotational_cut_face_rounds`' 2 are the ring torus's \
+        "Pinned red at main's count since PRs 7873 and 7884 (QUAD): 2 new reads are not yet dispositioned (`work/quad/the-endpoint-census-reads-eight-undispositioned-reads-in-the-quadrature-lane`). \
+         19 read after asking by name. `rotational_cut_face_rounds`' 2 are the ring torus's \
          floor, `(R − r).lo()` and `r.lo()`; `torus_face`'s 14 are its count window, every one past a refusal \
          unless `x` and `A` both certify with `A.lo() > 0`, so `x + n·A` at the finite count `n` \
          certifies too. The remainder is `piece_reach`'s 1, the chart radius's \
@@ -516,9 +511,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/props/quad/trimmed.rs",
-        6,
+        9,
         3,
-        "`norm_lo` (1) and `cuts`' crossing bracket (2) refuse the bracket they read by name. The \
+        "Pinned red at main's count since PRs 7881 and 7884 (QUAD): 3 new reads are not yet dispositioned (`work/quad/the-endpoint-census-reads-eight-undispositioned-reads-in-the-quadrature-lane`). \
+         `norm_lo` (1) and `cuts`' crossing bracket (2) refuse the bracket they read by name. The \
          remainder is `composite_piece`'s 3: the located cell's containment test only picks \
          which cell's polynomial the rule reads, and the rule then integrates at `chord.ell` of \
          the same chord, whose slope's decoration rides into the piece's value (an uncertified \
@@ -572,9 +568,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/ssi/certify.rs",
-        23,
+        27,
         4,
-        "the 4 that ask are the chart tube's span-hull window (`chart_tube_windows` refuses \
+        "Pinned red at main's count since GERM's sizes merges (PRs 7998, 8014, 8015): 4 new reads are not yet dispositioned (`work/germ/the-endpoint-census-reads-seven-undispositioned-reads-in-germs-files`). \
+         the 4 that ask are the chart tube's span-hull window (`chart_tube_windows` refuses \
          either window hull by name before padding it — a refused hull is NaI, and its NaN ends \
          name no window). The other 19 are `T: Bounds` reads on the evaluation scalar and not \
          certification endpoints at all — blind spot 1: `nurbs_limbs`' 5 are its projection \
@@ -651,13 +648,14 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          caller, `one_arc_r3`, met with the slab through `Box3::intersection`, which refuses an \
          uncertified side by name, and of the pieces cut from those finite ends",
     ),
-    ("crates/geom-brep/src/ssi/residual.rs", 9, 9, ""),
+    ("crates/geom-brep/src/ssi/residual.rs", 8, 8, ""),
     ("crates/geom-brep/src/ssi/section.rs", 5, 5, ""),
     (
         "crates/geom-core/src/interval.rs",
-        52,
-        18,
-        "the type's own body. The 18 that ask are the two refusal doors (`certified_bracket`, \
+        54,
+        20,
+        "Two more reads, both asking, since PR 7659 (ONEHOME); the list that follows does not name them yet. \
+         the type's own body. The 18 that ask are the two refusal doors (`certified_bracket`, \
          `sign_within`, 2 each), the directed helpers `certified_hi`, `div_down`, `div_up` \
          and `add_up` (1 each), `stated_point`'s 2 (a frame's stated entries, taken as \
          points only where the reading is certified and its ends are one bit pattern), \
@@ -690,6 +688,13 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     ("crates/geom-core/src/spline/algebra.rs", 1, 1, ""),
     ("crates/geom-core/src/spline/blossom.rs", 2, 2, ""),
+    (
+        "crates/geom-core/src/spline/compose.rs",
+        1,
+        0,
+        "Pinned red at main's count since PR 7801 (INSIDE): the read is not yet dispositioned \
+         (`work/inside/the-endpoint-census-has-no-line-for-spline-compose`)",
+    ),
     ("crates/geom-core/src/spline/compose/patch.rs", 6, 6, ""),
     ("crates/geom-core/src/spline/compose/tensor.rs", 5, 5, ""),
     (
@@ -783,9 +788,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        223,
-        111,
-        "the 111 that ask are `exactly` (2), `forward` (2), `along` (4), `face_extent` (4), \
+        259,
+        103,
+        "Pinned red at main's count since EMBEDCHART's merges of 2026-12-02 and 03: 36 more reads and 8 fewer that ask, not yet dispositioned (`work/embedchart/the-endpoint-census-reads-injectives-count-moved-to-259-and-103`), so the list that follows is stale. \
+         the 111 that ask are `exactly` (2), `forward` (2), `along` (4), `face_extent` (4), \
          `ends_on_collapse` (3), the focal image's three (7, below), \
          `Psi::lipschitz` (2: the graph gradient's norm, its least end over its greatest, read \
          only behind its own `is_certified()` ask, and no worth of `ψ` in metres where it does \
@@ -865,9 +871,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/props.rs",
-        11,
+        12,
         3,
-        "the 3 that ask are `deciding_walk`'s confirmation reads, which refine on a re-derivation \
+        "Pinned red at main's count since PR 8019 or 8015 (GERM): 1 new read is not yet dispositioned (`work/germ/the-endpoint-census-reads-seven-undispositioned-reads-in-germs-files`). \
+         the 3 that ask are `deciding_walk`'s confirmation reads, which refine on a re-derivation \
          that does not certify. The other 8: `far_from`'s 2 read the distances that decide \
          whether a region is carried, a choice of reference point, and the carry it selects is \
          refused by name in `carry_of` unless it certifies; `SignCertificate::interval_volume`'s \

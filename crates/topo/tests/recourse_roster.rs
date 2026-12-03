@@ -243,6 +243,9 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("walk_slot_d", &UNIT_TEST),
     ("rh_straddle", &UNIT_TEST),
     ("t", &UNIT_TEST),
+    // `boolean::join`'s unit row that builds an ellipse frame's
+    // escalation by hand, under the curve door's own name.
+    ("ellipse_frame", &UNIT_TEST),
 ];
 
 /// The carriers that hand a name to a funnel from somewhere other than
@@ -350,6 +353,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("EE_OVERLAP_CHARGED"),
     NameCarrier::Const("END_VERTEX"),
     NameCarrier::Const("FACTORED_PLANE_SIDE"),
+    NameCarrier::Const("FACTORED_IN_BISECTOR"),
     NameCarrier::Const("FRAME_ARM"),
     NameCarrier::Const("FRAME_AXIS"),
     NameCarrier::Const("GAP_WITHIN_EPS"),

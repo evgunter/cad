@@ -573,6 +573,15 @@ const ROSTER: &[Site] = &[
         why: Selection("the C6 inventory gate's `is the trig channel exactly 0.0` read"),
     },
     Site {
+        path: "crates/topo/src/clearance.rs",
+        subject: "stated_conic",
+        why: Payload(
+            "a conic carrier copied into f64 at each scalar's bracket low end, the stored \
+             conic itself at a point scalar: the copy is what `injective`'s stated reading \
+             compares, and nothing here branches on a bracket",
+        ),
+    },
+    Site {
         path: "crates/topo/src/separation.rs",
         subject: "misses",
         why: Payload(
