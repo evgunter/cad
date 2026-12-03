@@ -2649,3 +2649,18 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - `radii()` sweep done; `SheetSide` routing filed.
   - The same reviewer was resumed to confirm.
 - 2026-12-03 — **U4d lane question answered:** "topo's map" is the decision-subject match at `topo/src/boolean/mod.rs` ~432 (R1 m-2).
+- 2026-12-03 00:35 — **U4d fix pass pushed** at `f5413541`.
+  - **Fixed:**
+    - `Selection` is sealed;
+    - `Debug` prints the value channel only;
+    - `FlatSlope` is typed;
+    - a carrier-moving row is added;
+    - the conic admit row is added;
+    - the decision words are added (checks renamed `conic_stored_root_on` / `spline_face_stored_root_on`);
+    - the 7920 row is back to `NoInterior`;
+    - the eager store is replaced by a `Store` closure called only where the trim places a crossing;
+    - the silent arms now fail loud.
+  - **Argued and filed:** deviation 4 (no cheap value-channel reject) and M12.
+  - The lane's tests: fast set green at three ε (main's two reds at 1e-12); slow set not re-run.
+  - **Overlap noted for SPLICE:** `ScalarLanes` beside `StoresCrossing`.
+  - Both reviewers were resumed to confirm.
