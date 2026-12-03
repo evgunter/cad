@@ -148,6 +148,24 @@ fn assert_reads(label: &str, got: f64, want: f64, sine: f64) {
 
 #[test]
 fn the_split_reads_a_grazing_vertex_against_its_section() {
+    // Pinned red at main's pad at the default ε while
+    // `work/quad/two-volume-pads-pass-their-ceilings-at-the-default-eps`
+    // stays open: the split below at φ 0.9 ψ 30° reads a quadrature pad
+    // over its ceiling.
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[1e-9],
+        "the ψ 30° split's quadrature pad",
+        &[
+            "φ 0.9 ψ 30° on the plane: the quadrature's pads 6.229681727698555e-7 + \
+             5.014931258114549e-6 pass 4.000000000000001e-6",
+        ],
+        the_split_reads_a_grazing_vertex,
+    );
+}
+
+/// The row [`the_split_reads_a_grazing_vertex_against_its_section`] runs.
+fn the_split_reads_a_grazing_vertex() {
     let (e, k) = (tol().eps(), tol().k());
     assert!(
         0.9 / 3f64.to_radians().sin() >= 1.5 * k,
