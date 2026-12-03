@@ -11183,7 +11183,14 @@ fn departure(
             };
         }
     }
-    if let (Some(at_x), Some(at_y)) = (stuck(x, &px), stuck(y, &py))
+    // A run along a shared next edge is stuck only against a part that
+    // is ([`runs_shared`]).
+    let (at_x, at_y) = match (stuck(x, &px), stuck(y, &py)) {
+        (Some(a), None) => (Some(a), runs_shared(y, &py, &ey)),
+        (None, Some(b)) => (runs_shared(x, &px, &ex), Some(b)),
+        both => both,
+    };
+    if let (Some(at_x), Some(at_y)) = (at_x, at_y)
         && stuck_together((x, &at_x), (y, &at_y), near)
     {
         let (shared, arm) = lens(x, y, near, band)
@@ -11502,6 +11509,47 @@ fn stuck(piece: &Piece<'_>, p: &Result<Presentation<'_>, Unpresented>) -> Option
         Ok(Presentation::Pair(..) | Presentation::Vacuous) => None,
         Err(Unpresented::Local | Unpresented::Collapsed(_)) => None,
     }
+}
+
+/// **Where a face read as a run along a shared next edge is stuck
+/// against a stuck partner**: the run's vertex, where `p` is a curve run
+/// on along a next edge the pair shares ([`Corner::both`]) and the cell
+/// holds that vertex; `None` otherwise.
+///
+/// Against a part stuck at that vertex, every cell of this face holding
+/// it is unread too. The pair's only arm with one part unpresented is the
+/// carrier arm, the stuck face's carrier signing this one, and it signs
+/// no run ([`sign_on`]). A smaller cell that reads the curve alone, its
+/// next edge decided onto the face's side, leaves that edge off its
+/// zero, while the edge, an edge of the stuck face, lies on that carrier:
+/// the arm reads its points as strictly signed off a zero the carrier
+/// vanishes on, which it cannot decide. So the locus is true and
+/// [`stuck_together`]'s guard refuses what exhaustion would. Not stuck
+/// against a presented partner: the graph run on along the edge parts
+/// two such runs ([`graph_of`]).
+fn runs_shared(
+    piece: &Piece<'_>,
+    p: &Result<Presentation<'_>, Unpresented>,
+    shared: &[usize],
+) -> Option<Stuck> {
+    let Ok(Presentation::Of(q)) = p else {
+        return None;
+    };
+    let Zero::Curve(_, c) = &q.zero else {
+        return None;
+    };
+    let run = c.run.filter(|_| c.past.is_none())?;
+    let b = piece.boundary;
+    let key = |i: &usize| b.edges.get(*i).map(|r| r.key);
+    if !shared.iter().any(|i| key(i) == Some(run.edge)) {
+        return None;
+    }
+    let &[edge] = c.along.edges.as_slice() else {
+        return None;
+    };
+    let own = b.edges.iter().find(|r| r.key == edge)?;
+    let v = run.end.pick((own.ends[0], own.ends[1]));
+    piece.holds(v).then(|| Stuck::at(v))
 }
 
 /// **The vertex of a lens the pair holds**, if any: a vertex `V` of
