@@ -2751,3 +2751,22 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - TRACE mints before its pose;
     - deviation 6 has an undisclosed twin (S2).
   - Awaiting R2.
+- 2026-12-03 — **S5 R2 (Opus): APPROVE-WITH-FIXES.** No MAJOR; rubric 4/3/3. The container restart interrupted it; it was resumed.
+  - `FamilyRefusal::Size` is reachable: a spindle or lemon apex gives a rounding `Negative`.
+  - Also: TRACE mints before its pose; Q6 is half done; audit #17 has no row; the apex arms are untested; stale TryLift sentences; the `LowerEnd` boundary is unpinned.
+- **S5 adjudicated** and sent to the lane.
+  - **Required:**
+    - pose before mint at the CPAIR parallel (point circle in band), plus rows;
+    - rows for all five CPAIR doors and a fixed CPAIR close note;
+    - TRACE pose first;
+    - Q6's dome re-pointed to Limit, or stop;
+    - `carried_alike` Beyond kept refusing or argued, with a row;
+    - NaN latitude escalates or aborts;
+    - audit #17's row;
+    - the apex arms rowed or disclosed;
+    - the stale TryLift sentences removed;
+    - the `LowerEnd` lo = 0 row;
+    - the vacuous assertions fixed;
+    - the check-1 straddle explained.
+  - **Filed:** the re-mint class; the raw-plus-Size twin-fields class.
+  - TryLift's relaxation needs no Ev: it was not ratified text.
