@@ -71,7 +71,7 @@ fn volume(ev: &editor_core::Evaluation<f64>, id: editor_core::RecipeNodeId) -> f
 #[test]
 fn each_pip_moved_into_its_neighbour_builds_its_union_and_meets_a_fillets_door() {
     // Pinned red at every ε: the pip moved to 0.58 refuses the fold at
-    // member five, on a hole loop it cannot place (`work/PIPS_OWNER`).
+    // member five, on a hole loop it cannot place (`work/lathe/the-tours-die-with-a-pip-run-into-its-neighbour-refuses-its-fold-at-member-five-since-7414.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &test_utils::pinned_red::EVERY_ROW,

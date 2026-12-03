@@ -187,7 +187,7 @@ fn compare<T: CertifiedPolicy + CertifiedBounds>(
 #[test]
 fn walked_and_lifted_agree_bitwise_on_door_built_bodies_and_moved_copies() {
     // Pinned red at every ε: three faces of the moved `Sym<Interval>`
-    // copies walk a wider box than they lift (`work/WALKED_OWNER`).
+    // copies walk a wider box than they lift (`work/onehome/moved-sym-interval-door-bodies-walk-wider-boxes-than-they-lift-since-7659.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &test_utils::pinned_red::EVERY_ROW,
