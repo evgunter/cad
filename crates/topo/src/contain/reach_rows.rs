@@ -10,6 +10,7 @@
 
 #![allow(clippy::expect_used, clippy::panic)]
 
+use geom_brep::curve_face::Candidates;
 use geom_core::solved::{Checked, Reach, decide_admit};
 use geom_core::{Band, Margin, Point3, Tol, Vec3};
 
@@ -64,18 +65,21 @@ fn placed<T: Scalar>(
     let plane = crate::face_normal::face_plane(&b, face).expect("a brick's face is a plane");
     let p = arc(0.5 * x).map(T::from_f64);
     let off = (p - plane.origin).dot(plane.normal);
-    let reach: Option<Reach> = reach.map(|along| {
+    // Read for itself, as a closed form's is, or with the reach its
+    // door admitted it with.
+    let candidates = reach.map_or(Candidates::Model, |along| {
         let (admitted, ()) =
-            decide_admit::<T, ()>("spline_composite_root_on", 0.5 * x, band(), |_| Checked {
+            decide_admit::<T, (), f64>("spline_composite_root_on", 0.5 * x, band(), |_| Checked {
                 residual: Margin::of(off),
                 reach: along,
                 witness: (),
             })
             .unwrap_or_else(|why| panic!("x = {x}: the arc's point reads ON the plane: {why:?}"));
-        admitted.into_parts().1
+        let reach: Reach = admitted.into_parts().1;
+        Candidates::Within(reach)
     });
     placed_within_reach(
-        reach,
+        candidates,
         band(),
         |band| contfp_decided(&b, face, plane.normal, p, band),
         |&(at, _)| {
@@ -161,5 +165,49 @@ fn a_crossing_reaching_less_than_the_zero_band_keeps_its_boundary_verdict() {
     assert!(
         matches!(got, Ok(Ok(FaceContainment::OnEdge(_)))),
         "over the trim edge: {got:?}"
+    );
+}
+
+/// **The stretch these rows state is the walk's reach**: the arc as the
+/// ring composite reads it against the face's plane, stored through the
+/// door, leaves with a reach along of the band's zero over the slope,
+/// `zero / H` and a little more: half the stretch [`stretch`] states,
+/// which is the reach about any parameter of it and not about the
+/// walk's own.
+#[test]
+fn the_walks_reach_for_the_arc_is_half_the_stretch_the_rows_state() {
+    use geom_brep::curve_face::{OnSpan, cross};
+    use geom_brep::curve_pair::Span;
+    let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+        .expect("a quadratic's knots");
+    let control = vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(1.0, 2.0 * H, 0.0),
+        Point3::new(2.0, 0.0, 0.0),
+    ];
+    let net = geom::NurbsCurve3::new(kv, control, vec![1.0; 3]).expect("the arc's net");
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+    let span = Span::new(&carrier, (0.0, 0.5));
+    let plane = geom::Surface::Plane {
+        frame: geom::Frame::new(arc(0.25), Vec3::unit_y(), Vec3::unit_x()),
+    };
+    let found = cross(&span, &plane, band()).expect("the arc crosses the plane once");
+    let [m] = found.meetings[..] else {
+        panic!("one crossing: {:?}", found.meetings);
+    };
+    assert!(matches!(m.on_span, OnSpan::Inside), "inside the span");
+    let (_, _, bounded) = m
+        .place
+        .stored(&span, &plane, band())
+        .expect("the door admits it")
+        .into_parts();
+    let Candidates::Within(reach) = bounded.candidates(band()) else {
+        panic!("the composite states its reach: {bounded:?}");
+    };
+    let half = 0.5 * stretch();
+    assert!(
+        half <= reach.along() && reach.along() <= 1.1 * half,
+        "the walk's reach {} against half the stretch {half}",
+        reach.along()
     );
 }

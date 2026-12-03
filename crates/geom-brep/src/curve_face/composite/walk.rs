@@ -881,12 +881,19 @@ fn near_end<T: Decide>(
             } else {
                 end - bracket.0
             };
+            // Each reading answers only where it is decided zero. One past
+            // the band, or in its gap, is not propagated: this arm only
+            // adds the end's answer, and without it the crossing is
+            // located like any other below and placed against the end
+            // for every candidate within its reach (`cross::place`),
+            // which is where a reading of the end in the gap refuses.
+            let is_zero = |read: Result<Sign, Indeterminate>| match read {
+                Ok(Sign::Zero) => true,
+                Ok(Sign::Positive | Sign::Negative) | Err(_) => false,
+            };
             if let Some(speed) = sup_speed(piece)
-                && matches!(decide(ROOT_ON, off(end).1, band), Ok(Sign::Zero))
-                && matches!(
-                    decide(STRETCH, Margin::of(reach_to_end * speed), band),
-                    Ok(Sign::Zero)
-                )
+                && is_zero(decide(ROOT_ON, off(end).1, band))
+                && is_zero(decide(STRETCH, Margin::of(reach_to_end * speed), band))
             {
                 return Ok(Meeting::End(end));
             }

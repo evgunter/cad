@@ -66,9 +66,9 @@
 //! });
 //! ```
 //!
-//! The door is one entry of this module; an entry for a value of another
-//! shape (a fitted net and its check) sits beside it and returns the same
-//! [`Admitted`], its bound the certificate's envelope. It is spelled
+//! The door is the one entry of this module. A check that states no
+//! reach says so by type ([`Unstated`]), and its value leaves beside
+//! that and never beside a [`Reach`] of zero. It is spelled
 //! `decide_*` so the predicate censuses read the row each caller hands
 //! it as decided, as they read any funnel's
 //! (`test_utils::source::predicate_census`).
@@ -78,8 +78,8 @@ use crate::real::Certifies;
 
 /// **An admitted value with what its check bounded.** Only a door of
 /// this module makes one, and the value leaves it only beside the bound
-/// ([`Self::into_parts`]): `B` is [`Reach`] for a number, and the
-/// certificate's envelope for a fitted image.
+/// ([`Self::into_parts`]): `B` is [`Reach`] where the check stated one,
+/// and [`Unstated`] where it stated none.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Admitted<V, B> {
     value: V,
@@ -110,12 +110,14 @@ pub struct Reach {
 }
 
 impl Reach {
-    /// **A reach stated again beside a value a door has stored**, for a
-    /// reader that decides against it ([`Self::bands`]): `across` the
-    /// zero of the band the value's check was decided in, `along` what
-    /// the check stated, in metres. A door that lifts a value another
-    /// build admitted (a dual's, which runs no check) states that
-    /// build's reach this way; nothing here admits a value.
+    /// **A base build's reach, stated for the dual lifted from it.** A
+    /// dual is not admitted (the module docs): its storing door runs no
+    /// check and takes the base build's value, bit for bit, so it states
+    /// the base build's reach beside it: `across` the zero of the band the
+    /// base's check is decided in, `along` what that check states, in
+    /// metres. Nothing here admits a value, and nothing but a dual's lift
+    /// calls it: a certifying scalar's reach is its door's
+    /// ([`decide_admit`]).
     #[must_use]
     pub const fn restated(across: f64, along: f64) -> Self {
         Self { across, along }
@@ -189,16 +191,61 @@ pub fn decide_reaching<T: Decide>(
 }
 
 /// **What a candidate's check read** ([`decide_admit`]): the residual's
-/// margin at the candidate, how far along another candidate the check
-/// would admit could lie from it ([`Reach::along`]), in metres, and
-/// whatever else the check computed there (the point it read, say).
-pub struct Checked<T, W> {
+/// margin at the candidate, what the check states of how far along
+/// another candidate it would admit could lie from it (`R`: a number of
+/// metres, [`Reach::along`], or [`Unstated`]), and whatever else the
+/// check computed there (the point it read, say).
+pub struct Checked<T, W, R = f64> {
     /// The residual at the candidate, decided against the door's band.
     pub residual: Margin<T>,
-    /// The check's bound on [`Reach::along`].
-    pub reach: f64,
+    /// The check's bound on [`Reach::along`], or that it states none.
+    pub reach: R,
     /// What else the check computed at the candidate.
     pub witness: W,
+}
+
+/// **A check that states no reach**, and the bound its value leaves
+/// beside: nothing is claimed of how far another candidate the check
+/// would admit lies. It is no [`Reach`], so no reader can move a band by
+/// it or take it for a reach of zero; a reader that decides on such a
+/// value decides on the candidate alone, and says so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unstated;
+
+mod states_seal {
+    pub trait Sealed {}
+    impl Sealed for f64 {}
+    impl Sealed for super::Unstated {}
+}
+
+/// **What a check may state of its reach** ([`Checked::reach`]): metres
+/// along, or [`Unstated`]. Sealed to those two.
+pub trait States: states_seal::Sealed {
+    /// What the admitted value leaves beside.
+    type Bound;
+
+    /// The bound, with the band's zero `across`; `None` where a stated
+    /// number bounds nothing (not finite, or negative).
+    fn bound(self, across: f64) -> Option<Self::Bound>;
+}
+
+impl States for f64 {
+    type Bound = Reach;
+
+    fn bound(self, across: f64) -> Option<Reach> {
+        (self.is_finite() && self >= 0.0).then_some(Reach {
+            across,
+            along: self,
+        })
+    }
+}
+
+impl States for Unstated {
+    type Bound = Self;
+
+    fn bound(self, _across: f64) -> Option<Self> {
+        Some(self)
+    }
 }
 
 /// **Why [`decide_admit`] refused a candidate**: its residual read
@@ -230,25 +277,24 @@ pub enum Unadmitted {
 /// **The one door a stored solved number enters `T` by**: the `f64`
 /// `candidate` an `f64` search proposed, and the `check` the site holds
 /// it to, read at `T` at the candidate. The check's residual is decided
-/// against `band` under `row`; a reading in the band's zero, with a
-/// finite reach, admits the candidate with that bound ([`Reach`]: the
-/// band's zero across, the check's reach along) and whatever else the
-/// check computed there (`W`); any other reading refuses
-/// ([`Unadmitted`]).
+/// against `band` under `row`; a reading in the band's zero admits the
+/// candidate with what the check stated: a finite reach as a [`Reach`]
+/// (the band's zero across, the check's reach along), no reach as
+/// [`Unstated`]; and whatever else the check computed there (`W`). Any
+/// other reading refuses ([`Unadmitted`]).
 ///
 /// # Errors
 ///
 /// [`Unadmitted::Off`] where the residual reads definitely past the
 /// band, [`Unadmitted::Undecided`] where it is in its escalation,
-/// [`Unadmitted::Unbounded`] where the check bounded no reach.
-// `!(r >= 0)` is deliberate: a NaN reach bounds nothing.
-#[allow(clippy::neg_cmp_op_on_partial_ord)]
-pub fn decide_admit<T: Certifies, W>(
+/// [`Unadmitted::Unbounded`] where the check stated a reach that bounds
+/// nothing.
+pub fn decide_admit<T: Certifies, W, R: States>(
     row: &'static str,
     candidate: f64,
     band: Band,
-    check: impl FnOnce(T) -> Checked<T, W>,
-) -> Result<(Admitted<T, Reach>, W), Unadmitted> {
+    check: impl FnOnce(T) -> Checked<T, W, R>,
+) -> Result<(Admitted<T, R::Bound>, W), Unadmitted> {
     let value = T::from_computed(candidate);
     let Checked {
         residual,
@@ -256,19 +302,10 @@ pub fn decide_admit<T: Certifies, W>(
         witness,
     } = check(value);
     match crate::k_stats::decide(row, residual, band) {
-        Ok(Sign::Zero) if !(reach.is_finite() && reach >= 0.0) => {
-            Err(Unadmitted::Unbounded { row, candidate })
-        }
-        Ok(Sign::Zero) => Ok((
-            Admitted {
-                value,
-                bound: Reach {
-                    across: band.zero(),
-                    along: reach,
-                },
-            },
-            witness,
-        )),
+        Ok(Sign::Zero) => match reach.bound(band.zero()) {
+            Some(bound) => Ok((Admitted { value, bound }, witness)),
+            None => Err(Unadmitted::Unbounded { row, candidate }),
+        },
         Ok(Sign::Positive | Sign::Negative) => Err(Unadmitted::Off { row, candidate }),
         Err(why) => Err(Unadmitted::Undecided(why)),
     }

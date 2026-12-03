@@ -4,6 +4,7 @@ kind: issue
 title: At f64 the ring composite's sign change stands a dozen zero bands along the edge from the metred residual's on a thin torus
 status: open
 opened: 2026-12-02
+priority: P1
 ---
 
 

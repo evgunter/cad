@@ -239,7 +239,10 @@ fn meetings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
         .into_iter()
         .filter_map(|m| match m.on_span {
             // The placement decided the crossing inside the piece for
-            // every candidate within its reach; the cut reads no more.
+            // every candidate within its reach, so the cut reads no more
+            // and drops the bound. A searched door that states no reach
+            // was placed on the candidate alone
+            // (`work/splice/a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach.md`).
             OnSpan::Inside => Some(
                 m.place
                     .stored(span, surface, band)

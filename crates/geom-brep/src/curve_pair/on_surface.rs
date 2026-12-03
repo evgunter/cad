@@ -1344,7 +1344,9 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 };
                 // A joined end's meeting is at the end's own point, which is
                 // the span's; any other is at its place, decided through the
-                // door.
+                // door. A searched meeting's side is read at the candidate's
+                // point alone, with no reach: not shown every candidate's
+                // (`work/scalar/a-legs-section-side-of-a-searched-crossing-is-read-at-the-candidate-alone.md`).
                 let joined_at = match m.on_span {
                     OnSpan::Joined { end, .. } => Some(
                         ends.get(usize::from(end == SpanEnd::Stop))

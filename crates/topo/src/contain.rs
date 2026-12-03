@@ -704,28 +704,38 @@ pub(crate) struct BeyondReach;
 /// DL5.2). `read` places the point against a face at a band, and
 /// `boundary` names the boundary cell it answered, if it did.
 ///
-/// A crossing with a closed form (`reach` is `None`) is read at `band`.
-/// One admitted by its check has every such parameter's point within
-/// `reach.along()` of this one, so it is read with the band's escalation
-/// moved out by that ([`geom_core::solved::Reach::bands`]): off every
-/// boundary cell there, each candidate is off it past `band` and stands
-/// in the one region the point does, so an interior or exterior answer
-/// is every candidate's. On a boundary cell, the point is read again
-/// with the band's zero moved in by the reach, which answers the same
-/// cell only where every candidate lies within the zero of it.
+/// - **The model's own parameter** (a closed form) has no other
+///   candidate, and is read at `band`.
+/// - **A crossing admitted with a reach** has every such parameter's
+///   point within `reach.along()` of this one, so it is read with the
+///   band's escalation moved out by that
+///   ([`geom_core::solved::Reach::bands`]): off every boundary cell
+///   there, each candidate is off it past `band` and stands in the one
+///   region the point does, so an interior or exterior answer is every
+///   candidate's. On a boundary cell, the point is read again with the
+///   band's zero moved in by the reach, which answers the same cell only
+///   where every candidate lies within the zero of it.
+/// - **A searched crossing whose door states no reach** is read at
+///   `band` on the candidate alone: nothing bounds its other candidates,
+///   and the answer is not shown to be theirs
+///   (`work/splice/a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach.md`).
 ///
 /// # Errors
 ///
 /// `read`'s; inside, [`BeyondReach`] where the reach is not inside the
 /// band's zero and the point reads on a boundary cell, or forms no band.
 pub(crate) fn placed_within_reach<V, E>(
-    reach: Option<geom_core::solved::Reach>,
+    candidates: geom_brep::curve_face::Candidates,
     band: Band,
     read: impl Fn(Band) -> Result<V, E>,
     boundary: impl Fn(&V) -> Option<FaceContainment>,
 ) -> Result<Result<V, BeyondReach>, E> {
-    let Some(reach) = reach else {
-        return read(band).map(Ok);
+    use geom_brep::curve_face::Candidates;
+    let reach = match candidates {
+        Candidates::Model => return read(band).map(Ok),
+        // Exposed: the candidate alone (the doc's third arm).
+        Candidates::Unbounded(_) => return read(band).map(Ok),
+        Candidates::Within(reach) => reach,
     };
     let Ok((clear, on)) = reach.bands(band) else {
         return Ok(Err(BeyondReach));

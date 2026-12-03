@@ -4,6 +4,7 @@ kind: issue
 title: The ring composite's reach is metered through the form's hull divisor, R/r too long on a thin torus
 status: open
 opened: 2026-12-02
+priority: P1
 ---
 
 

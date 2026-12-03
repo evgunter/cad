@@ -321,8 +321,9 @@ fn on_a_thin_torus_the_residuals_root_is_within_reach_and_a_near_end_refuses() {
 /// - Two candidates five escalations apart on a unit-speed carrier, each
 ///   with the reach of a crossing at a sine of `10⁻³`: neither is found, a
 ///   window over both. At `0.3` and `0.7`: two meetings inside.
-/// - A polyline that rises at 30° through the plane `2.4` escalations
-///   from its crease: no meeting is found, and a window refuses.
+/// - A polyline that rises at 30° through the plane `1.1` escalations
+///   from its crease, its reach a fifth of one: no meeting is found, and
+///   a window refuses by the crease's reading or by the reach.
 /// - A shallow line whose zero stands `10⁻¹³` inside the span's end: the
 ///   end's meeting or a window, never a crossing placed inside.
 /// - The thin torus of
@@ -376,8 +377,11 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
         "two crossings far past their reaches are two meetings"
     );
 
-    // A crease within the reach.
-    let (dip, rise) = (-1.2 * 10.0 * ZERO, core::f64::consts::FRAC_PI_6.tan());
+    // A crease the reach does not clear.
+    let (dip, rise) = (
+        -1.1 * 10.0 * ZERO * core::f64::consts::FRAC_PI_6.sin(),
+        core::f64::consts::FRAC_PI_6.tan(),
+    );
     let kv = KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
     let control = vec![
         Point3::new(0.0, 0.0, -1.0),
@@ -388,8 +392,19 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
     let span = Span::new(&carrier, unit_span);
     let creased = cross(&span, &ground, band());
     assert!(
-        matches!(&creased, Err(refused) if refused.found.is_empty() && !refused.windows.is_empty()),
-        "a crossing within its reach of a crease refuses"
+        matches!(
+            &creased,
+            Err(refused) if refused.found.is_empty()
+                && !refused.windows.is_empty()
+                && refused.windows.iter().all(|w| matches!(
+                    w.why,
+                    CrossWhy::Method {
+                        fault: MeetFault::Touch(_) | MeetFault::Unsettled(Unsettled::Reach),
+                        ..
+                    }
+                ))
+        ),
+        "a crossing whose reach does not clear a crease refuses by it: {creased:?}"
     );
 
     // A crossing bracketed within the zero of an end that reads ON.
@@ -443,7 +458,16 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
         "no crossing is placed inside an end within its reach"
     );
     assert!(
-        !placed.refused.is_empty() || !walked.windows.is_empty(),
-        "and a window refuses"
+        placed
+            .refused
+            .iter()
+            .any(|(_, why)| matches!(why, PlaceWhy::Reach | PlaceWhy::End(_)))
+            || walked.windows.iter().any(|(_, fault)| matches!(
+                fault,
+                MeetFault::Unsettled(Unsettled::Reach) | MeetFault::Touch(_)
+            )),
+        "and a window refuses by the end's reading or the reach: {:?} {:?}",
+        placed.refused,
+        walked.windows
     );
 }

@@ -960,12 +960,17 @@ fn a_run_whose_ball_is_off_an_edges_box_is_clear_without_its_arc() {
 /// band's zero over `H` either side: the crossing's reach.
 ///
 /// With the face's trim edge two escalations past the crossing, the
-/// crossing's own point reads `In`, and the reading refuses: the edge is
-/// within the reach. With the trim edge a unit away the crossing is
-/// inside the face.
+/// crossing's own point reads `In`, and the reading refuses by the
+/// containment's own escalation at the band the reach moved out: the
+/// edge is within the reach. With the trim edge through the crossing
+/// itself the point reads on the edge, and the reading refuses over the
+/// crossing's candidates ([`geom_brep::roots::Unsettled::Reach`]): the
+/// reach is not inside the band's zero, so no boundary answer is every
+/// candidate's. With the trim edge a unit away the crossing is inside the
+/// face.
 ///
 /// Mutant: the stored crossing placed with no reach, the near edge reads
-/// `In`.
+/// `In` and the edge through the crossing reads `OnEdge`.
 #[test]
 fn a_spline_crossing_within_its_reach_of_the_trim_refuses() {
     use crate::boolean::reduce::Placed;
@@ -1011,8 +1016,37 @@ fn a_spline_crossing_within_its_reach_of_the_trim_refuses() {
         "the crossing's own point, two escalations inside the edge, reads in"
     );
     assert!(
-        matches!(near, Err(_) | Ok(FaceCrossings::Refused(_))),
-        "the trim edge is within the crossing's reach"
+        matches!(
+            near,
+            Err(crate::boolean::BooleanError::Escalated {
+                decision: crate::boolean::BooleanDecision::Containment { .. },
+                ..
+            })
+        ),
+        "the trim edge is within the crossing's reach: the containment escalates"
+    );
+    let (alone, over) = read(0.5);
+    assert!(
+        matches!(alone, Ok(Placed::At(FaceContainment::OnEdge(_), _))),
+        "the crossing's own point, on the edge, reads on it"
+    );
+    // The window is the stretch that holds every candidate, `zero / H`
+    // either side in `x = 2t`, and no point.
+    let reach = 0.5 * band().zero() / H;
+    assert!(
+        matches!(
+            over,
+            Ok(FaceCrossings::Refused(geom_brep::curve_face::Undecided {
+                window: (lo, hi),
+                why: geom_brep::curve_face::CrossWhy::Method {
+                    fault: geom_brep::curve_pair::MeetFault::Unsettled(
+                        geom_brep::roots::Unsettled::Reach
+                    ),
+                    ..
+                },
+            })) if lo < 0.25 - 0.9 * reach && 0.25 + 0.9 * reach < hi && hi - lo < 1e-3
+        ),
+        "on the trim edge no boundary answer is every candidate's: a window over them"
     );
     let (_, far) = read(1.5);
     assert!(

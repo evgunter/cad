@@ -442,7 +442,10 @@ fn stored_crossing<T: Decide + geom_brep::curve_face::StoresCrossing>(
     place
         .stored(span, surface, band)
         // Inside the span at every candidate within its reach, by the
-        // table's placement: the split's interiority follows.
+        // table's placement: the split's interiority follows, and the
+        // bound is dropped. A searched door that states no reach was
+        // placed on the candidate alone
+        // (`work/splice/a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach.md`).
         .map(|stored| stored.into_parts().0)
         .map_err(|why| {
             let door = match place {

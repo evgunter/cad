@@ -89,7 +89,7 @@ use geom::{Curve3, NurbsSurface};
 use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::interval::dot;
 use geom_core::k_stats::decide;
-use geom_core::solved::{Checked, Reach, decide_admit, decide_reaching};
+use geom_core::solved::{Admitted, Checked, Reach, Unadmitted, decide_admit, decide_reaching};
 use geom_core::spline::Knots;
 use geom_core::{
     Band, Bounds, CertifiedBounds, Decide, Indeterminate, Interval, Margin, Point3, Real, Sign,
@@ -1132,6 +1132,44 @@ fn held(found: &[Found], ends: &[Cell], x: Cell) -> bool {
     found.iter().any(|f| f.holds(x)) || ends.iter().any(|e| x.within(*e))
 }
 
+/// A meeting's box that does not hold its own middle: the walk's fault.
+const BOX_MISSES_ITS_MIDDLE: &str = "spline face: a meeting's box does not hold its middle";
+
+/// **The check a meeting's stored parameter is admitted by**
+/// ([`settle`]): `candidate` lies in `within`, the parameters of the box
+/// the walk proved the meeting the one solution of, and the carrier's
+/// point there is within the band's zero of `foot`, the chart's point at
+/// the box's middle (`spline_face_root_on`).
+///
+/// The reach it states is the span's length over the box, `speed` times
+/// its width, and it is the check's own: no parameter outside the box is
+/// admitted, whatever its point reads, so every candidate the check
+/// admits lies within that length of any other. `None` for a candidate
+/// outside the box, which is no candidate of this meeting.
+fn admit_in_box<T: geom_core::Certifies>(
+    carrier: &Curve3<T>,
+    foot: Point3<T>,
+    within: (f64, f64),
+    speed: f64,
+    candidate: f64,
+    band: Band,
+) -> Option<Result<(Admitted<T, Reach>, Point3<T>), Unadmitted>> {
+    if !(within.0 <= candidate && candidate <= within.1) {
+        return None;
+    }
+    let along = (exact(speed) * (exact(within.1) - exact(within.0))).hi();
+    // Definitely off at the located meeting: the enclosure's point is not
+    // resolved to the band.
+    Some(decide_admit("spline_face_root_on", candidate, band, |t| {
+        let point = carrier.eval(t);
+        Checked {
+            residual: Margin::of((point - foot).norm()),
+            reach: along,
+            witness: point,
+        }
+    }))
+}
+
 /// **The meetings strictly inside the span**, ascending, from what
 /// [`isolate`] found: each read ON the chart, then placed in metres
 /// against the span's ends and the meeting before it. A meeting at an
@@ -1139,8 +1177,9 @@ fn held(found: &[Found], ends: &[Cell], x: Cell) -> bool {
 /// parameter whose point reads ON the chart, with the chart point it was
 /// found at, not an enclosure of the true meeting.
 ///
-/// The stored parameter is the middle of the meeting's box, one of the
-/// parameters the box holds, so each placing is decided for all of them
+/// The stored parameter is the middle of the meeting's box, and its
+/// check admits no parameter outside the box ([`admit_in_box`]), so each
+/// placing is decided for all the box holds
 /// ([`geom_core::solved::decide_reaching`]): the span's length over the
 /// box is the meeting's reach, and a meeting is apart from an end, or
 /// from the meeting before it, only where the nearest point of its reach
@@ -1170,18 +1209,9 @@ pub fn settle<T: geom_core::Certifies>(
         }
         let [tm, um, vm] = root.mid();
         let foot = chart.eval_at(um, vm);
-        let along = (exact(isolated.speed) * (exact(root.0[0].1) - exact(root.0[0].0))).hi();
-        // Definitely off at the located meeting: the enclosure's point
-        // is not resolved to the band.
-        let (t, point) = decide_admit("spline_face_root_on", tm, band, |t| {
-            let point = carrier.eval(t);
-            Checked {
-                residual: Margin::of((point - foot).norm()),
-                reach: along,
-                witness: point,
-            }
-        })
-        .map_err(|refused| unadmitted(refused, SplineFaceRefusal::Escalated))?;
+        let (t, point) = admit_in_box(carrier, foot, root.0[0], isolated.speed, tm, band)
+            .ok_or(SplineFaceRefusal::Fault(BOX_MISSES_ITS_MIDDLE))?
+            .map_err(|refused| unadmitted(refused, SplineFaceRefusal::Escalated))?;
         let (t, reach) = t.into_parts();
         let along = reach.along();
         let mut at_end = false;

@@ -226,7 +226,13 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
             // meeting, two inside ones by their parameters in the span's
             // direction.
             // Two inside meetings are ordered by a decision on their places
-            // ([`Place::decide`]), which stores neither.
+            // ([`Place::decide`]), which stores neither. The order of the
+            // candidates read is every candidate's: the table's placement
+            // put the apex and each searched meeting apart for every
+            // candidate within its reach (`curve_face::cross::place`), or
+            // refused over both; a searched door that states no reach is
+            // ordered on the candidate alone
+            // (`work/splice/a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach.md`).
             let after = |a: &Meeting<T>, b: &Meeting<T>| -> bool {
                 use geom_brep::curve_pair::SpanEnd::{Start, Stop};
                 let descending = t1.hi() < t0.hi();
@@ -324,10 +330,10 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
                 // A searched crossing is placed for every parameter its
                 // check admits: a placement that is not all of theirs
                 // refuses, as the crossing's own window.
-                let reach = stored.reach(band);
-                let (t, p, _) = stored.into_parts();
+                let window = stored.window(span, band);
+                let (t, p, bounded) = stored.into_parts();
                 let placed = crate::contain::placed_within_reach(
-                    reach,
+                    bounded.candidates(band),
                     band,
                     |band| place_meeting(y, face_is, face, surface, p, nappe, band),
                     |placed| match *placed {
@@ -342,9 +348,10 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
                     let Place::Proposed(found) = &m.place else {
                         unreachable!("a root in closed form is placed at the band")
                     };
-                    let at = t.without_tangent();
+                    // Over every candidate's parameter, as the placement
+                    // records its own reach refusals.
                     return Ok(FaceCrossings::Refused(Undecided {
-                        window: (at, at),
+                        window: (window.0.without_tangent(), window.1.without_tangent()),
                         why: CrossWhy::Method {
                             door: found.door(),
                             fault: geom_brep::curve_pair::MeetFault::Unsettled(
@@ -701,13 +708,16 @@ pub(super) type JoinedEnd<'a, T> = (
 ///
 /// Where the boundary may reach the run, the stretch reading reads the
 /// face's side of the run's part on the span ([`walk_joined`]). A solved
-/// root is read there directly. A root a search found is read through its
-/// place's one door ([`Place::decide`]): the walk runs on the root's
-/// parameter as the search computed it, and only its verdict leaves, a
-/// selection that holds no `T`. A meeting inside is handed back as its
-/// place, for a reader that splits there to store through the door. A run
-/// joining several roots that the guard does not clear refuses as unbuilt
-/// ([`JOINED_RUN_UNWALKED`]).
+/// root is read there directly. A root a search found, whose door states
+/// its reach, refuses there ([`geom_brep::roots::Unsettled::Reach`]): the
+/// run holds every candidate, and which side of the boundary the root
+/// stands on is not the same at each. One whose door states none is read
+/// through its place's one door ([`Place::decide`]): the walk runs on the
+/// root's parameter as the search computed it, and only its verdict
+/// leaves, a selection that holds no `T`. A meeting inside is handed back
+/// as its place, for a reader that splits there to store through the
+/// door. A run joining several roots that the guard does not clear
+/// refuses as unbuilt ([`JOINED_RUN_UNWALKED`]).
 ///
 /// # Errors
 ///
@@ -734,8 +744,26 @@ pub(super) fn joined_on_face<T: geom_brep::ScalarLanes + Bounds>(
             }),
         )));
     }
+    // A searched root with a reach stands anywhere on its stretch, which
+    // the run holds: where the boundary may reach the run, which side of
+    // it the root is on is not the same at every candidate, and the
+    // stretch reading of the one proposed (`walk_joined`: past the run,
+    // in the end's stretch, off the face, or a meeting inside) answers
+    // for that one alone. Both its answers are refused here: the end
+    // vertex's has no containment after it to refuse it.
+    if let Place::Proposed(found) = place
+        && found.along().is_some()
+    {
+        return Ok(JoinedRead::Refused(CrossWhy::Method {
+            door: found.door(),
+            fault: geom_brep::curve_pair::MeetFault::Unsettled(geom_brep::roots::Unsettled::Reach),
+        }));
+    }
     let walked = match *place {
         Place::Solved { t, .. } => walk_joined(y, (face, surface), span, end, t, band),
+        // A searched door that states no reach: read on the candidate
+        // alone
+        // (`work/splice/a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach.md`).
         Place::Proposed(_) => {
             place.decide(|t, _| walk_joined(y, (face, surface), span, end, t, band))
         }

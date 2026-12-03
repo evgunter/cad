@@ -200,6 +200,39 @@ fn an_arc_crossing_a_plane_face_once_is_split_where_it_crosses() {
     assert!(lands_at(&got, &want), "on the face at {want:?}: {got:?}");
 }
 
+/// **An arc crossing a face on the face's trim edge refuses: two aligned
+/// bodies.** The arc and brick of
+/// [`an_arc_crossing_a_plane_face_once_is_split_where_it_crosses`], the
+/// brick now resting on the sheet's own plane (`z ∈ [0, 1]`), so the arc
+/// crosses the face `x = 1.5` on that face's bottom edge. The crossing is
+/// the ring composite's, a searched root, and its reach along the arc is
+/// the band's zero over the crossing's sine: never under the zero. On a
+/// boundary cell an answer is every candidate's only where the reach is
+/// inside the band's zero, so the placement refuses
+/// ([`geom_brep::roots::Unsettled::Reach`]), here and at any crossing
+/// angle: every searched crossing that lands on a trim edge or vertex of
+/// the face does
+/// (`work/scalar/a-spline-crossing-on-a-trim-edge-within-its-reach-refuses.md`).
+/// Before the reach travelled with the crossing the sweep split the arc
+/// and the edge there.
+#[test]
+fn an_arc_crossing_a_face_on_its_trim_edge_refuses_within_its_reach() {
+    let (mx, h) = (0.4, 1.0);
+    let b: Body<f64> = brick((1.5, 4.5), (-1.0, 3.0), (0.0, 1.0), Tol::witness());
+    let (a, _) = bezier_arc_sheet(mx, h, Tol::witness());
+    let got = sweep_a(&a, &b).map(|_| ());
+    assert!(
+        matches!(
+            got,
+            Err(BooleanError::SplineCrossingUnsettled {
+                why: geom_brep::roots::Unsettled::Reach,
+                ..
+            })
+        ),
+        "the crossing on the trim edge is not placed for every candidate: {got:?}"
+    );
+}
+
 /// **A spiric that dips through a plane face and back refuses.** Its ends
 /// (`v = ±π/2`) lie at `y = √3.75 ≈ 1.94`, below the brick's face
 /// `y = 2.5`, and its middle (`v = 0`) at `y = √8.75 ≈ 2.96`, above it;
