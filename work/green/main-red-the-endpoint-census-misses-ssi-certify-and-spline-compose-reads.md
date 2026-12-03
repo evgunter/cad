@@ -52,7 +52,7 @@ that moved is pinned at main's count (GREEN's probe run 47051226843, main
 - QUAD: `props/quad/net.rs` 7/2, `rotational.rs` 22/19 and `trimmed.rs` 9/3.
   `work/quad/the-endpoint-census-reads-eight-undispositioned-reads-in-the-quadrature-lane`
   (P1).
-- EMBEDCHART: topo `injective.rs` 273/105 (it moved again between two of GREEN's runs).
+- EMBEDCHART: topo `injective.rs` 275/105 (it moved twice more across GREEN's runs).
   `work/embedchart/the-endpoint-census-reads-injectives-count-moved-to-259-and-103`
   (P1).
 - INSIDE: `spline/compose.rs` 1/0, a new line (this row's other ask).

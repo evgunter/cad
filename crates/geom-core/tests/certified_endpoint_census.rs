@@ -788,9 +788,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        273,
+        275,
         105,
-        "Pinned red at main's count since EMBEDCHART's merges of 2026-12-02 and 03: 50 more reads and 6 fewer that ask, not yet dispositioned (`work/embedchart/the-endpoint-census-reads-injectives-count-moved-to-259-and-103`), so the list that follows is stale. \
+        "Pinned red at main's count since EMBEDCHART's merges of 2026-12-02 and 03: 52 more reads and 6 fewer that ask, not yet dispositioned (`work/embedchart/the-endpoint-census-reads-injectives-count-moved-to-259-and-103`), so the list that follows is stale. \
          the 111 that ask are `exactly` (2), `forward` (2), `along` (4), `face_extent` (4), \
          `ends_on_collapse` (3), the focal image's three (7, below), \
          `Psi::lipschitz` (2: the graph gradient's norm, its least end over its greatest, read \

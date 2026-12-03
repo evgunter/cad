@@ -56,3 +56,4 @@ CIW (P1, since the pin hides any later arrival):
 `work/ciw/the-source-reader-takes-a-path-attribute-spelled-in-a-string-for-a-mount`.
 `point_touch`'s `GAP`, `KAPPA` and `SIDE` and `face_reading`'s
 `RUN_BOX_APART` are declared Const carriers.
+`side_reader::SIDE` (`side_read`) goes in EXCEPTIONS under BOOLEAN.

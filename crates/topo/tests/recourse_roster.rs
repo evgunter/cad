@@ -187,6 +187,9 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     // where the walk came round to the kept edge's start.
     ("edge_join_far_a_turn_on", &BOOLEAN),
     ("edge_join_far_short_of_a_turn", &BOOLEAN),
+    // `side_reader`'s record of which side the rays read
+    // (`side_reader::SIDE`), the side the boolean's shells sort by.
+    ("side_read", &BOOLEAN),
     ("sector_apex_tilt", &BOOLEAN),
     ("sector_apex_window", &BOOLEAN),
     ("session_box_reach", &BOOLEAN),

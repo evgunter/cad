@@ -170,6 +170,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("TANGENT_DRIFT_COAXIAL"),
     NameCarrier::Call("past_band"),
     NameCarrier::Call("ends_as"),
+    NameCarrier::Call("extremes_as"),
     NameCarrier::Const("AT_THE_END"),
     NameCarrier::Const("BASIN_HELD"),
     NameCarrier::Const("CENTRES"),
