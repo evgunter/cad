@@ -8134,80 +8134,83 @@ mod seated_windows {
     #[test]
     fn a_cylinder_window_holds_its_face_and_ends_where_it_does_across_the_seam() {
         use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, set_sheet_sense};
-        fn read<T: geom_core::Decide + crate::props::AtRestPolicy + super::CertifiedBounds>(
-            lane: &str,
-        ) {
-            let turn = core::f64::consts::TAU;
-            let tol = Tol::witness();
-            let mid = |x: T| {
-                let (lo, hi) = x.certified_bracket().expect("a certified frame");
-                0.5 * (lo + hi)
-            };
-            let vs = (-0.3, 0.8);
-            let frames = [
-                CylFrame::canonical(0.7),
-                CylFrame {
-                    origin: Point3::new(0.3, -1.2, 0.5),
-                    ..CylFrame::tilted(0.7, 0.9)
-                },
-            ];
-            for (fi, frame) in frames.into_iter().enumerate() {
-                for us in [(4.5, turn), (5.8, 6.9), (-0.4, 0.4)] {
-                    for (sense, rev) in [(false, true), (true, false)] {
-                        let what = format!("{lane} frame {fi} {us:?} sense={sense} rev={rev}");
-                        let mut body = crate::Body::<T>::new();
-                        let face = cyl_wall_sheet(&mut body, frame, us, vs, tol);
-                        set_sheet_sense(&mut body, face, sense, tol);
-                        let body = if rev { body.revert().unwrap() } else { body };
-                        let w = super::window_of(&body, face, Which::First, None).unwrap();
-                        assert!(
-                            w.u.1 - w.u.0 < us.1 - us.0 + 1e-9,
-                            "{what}: the window ends where the face does: {:?}",
-                            w.u
-                        );
-                        let chart = match body.proven_face(face).surface() {
-                            Ok(geom::Surface::Cylinder { frame, .. }) => Some(*frame),
-                            _ => None,
-                        }
-                        .expect("a cylinder face");
-                        let (o, x, y) = (chart.origin(), chart.u_ref(), chart.v_ref());
-                        let (o, x, y) = (o.map(mid), x.map(mid), y.map(mid));
-                        for i in 0..=64 {
-                            for j in 0..=4 {
-                                let p: Point3<f64> = frame.at(
-                                    us.0 + (us.1 - us.0) * f64::from(i) / 64.0,
-                                    vs.0 + (vs.1 - vs.0) * f64::from(j) / 4.0,
-                                );
-                                let d = p - o;
-                                let u = d.dot(y).atan2(d.dot(x));
-                                let lifted = u + ((w.u.0 - u) / turn).ceil() * turn;
-                                assert!(
-                                    lifted <= w.u.1,
-                                    "{what}: the face's azimuth {u} lies outside {:?}",
-                                    w.u
-                                );
+        macro_rules! read {
+            ($T:ty, $lane:expr) => {{
+                type T = $T;
+                let lane: &str = $lane;
+                let turn = core::f64::consts::TAU;
+                let tol = Tol::witness();
+                let mid = |x: T| {
+                    let (lo, hi) = geom_core::CertifiedEnclosure::certified_bracket(x)
+                        .expect("a certified frame");
+                    0.5 * (lo + hi)
+                };
+                let vs = (-0.3, 0.8);
+                let frames = [
+                    CylFrame::canonical(0.7),
+                    CylFrame {
+                        origin: Point3::new(0.3, -1.2, 0.5),
+                        ..CylFrame::tilted(0.7, 0.9)
+                    },
+                ];
+                for (fi, frame) in frames.into_iter().enumerate() {
+                    for us in [(4.5, turn), (5.8, 6.9), (-0.4, 0.4)] {
+                        for (sense, rev) in [(false, true), (true, false)] {
+                            let what = format!("{lane} frame {fi} {us:?} sense={sense} rev={rev}");
+                            let mut body = crate::Body::<T>::new();
+                            let face = cyl_wall_sheet(&mut body, frame, us, vs, tol);
+                            set_sheet_sense(&mut body, face, sense, tol);
+                            let body = if rev { body.revert().unwrap() } else { body };
+                            let w = super::window_of(&body, face, Which::First, None).unwrap();
+                            assert!(
+                                w.u.1 - w.u.0 < us.1 - us.0 + 1e-9,
+                                "{what}: the window ends where the face does: {:?}",
+                                w.u
+                            );
+                            let chart = match body.proven_face(face).surface() {
+                                Ok(geom::Surface::Cylinder { frame, .. }) => Some(*frame),
+                                _ => None,
+                            }
+                            .expect("a cylinder face");
+                            let (o, x, y) = (chart.origin(), chart.u_ref(), chart.v_ref());
+                            let (o, x, y) = (o.map(mid), x.map(mid), y.map(mid));
+                            for i in 0..=64 {
+                                for j in 0..=4 {
+                                    let p: Point3<f64> = frame.at(
+                                        us.0 + (us.1 - us.0) * f64::from(i) / 64.0,
+                                        vs.0 + (vs.1 - vs.0) * f64::from(j) / 4.0,
+                                    );
+                                    let d = p - o;
+                                    let u = d.dot(y).atan2(d.dot(x));
+                                    let lifted = u + ((w.u.0 - u) / turn).ceil() * turn;
+                                    assert!(
+                                        lifted <= w.u.1,
+                                        "{what}: the face's azimuth {u} lies outside {:?}",
+                                        w.u
+                                    );
+                                }
                             }
                         }
                     }
                 }
-            }
-            let drum = crate::test_support_fixtures::seamless_drum::<T>(0.7, 0.5, tol);
-            let mut walls = 0;
-            for (face, _) in drum.faces() {
-                if let Ok(geom::Surface::Cylinder { .. }) = drum.proven_face(face).surface() {
-                    walls += 1;
-                    let w = super::window_of(&drum, face, Which::First, None).unwrap();
-                    assert_eq!(
-                        w.u,
-                        crate::injective::full_turn(),
-                        "{lane}: the drum's wall"
-                    );
+                let drum = crate::test_support_fixtures::seamless_drum::<T>(0.7, 0.5, tol);
+                let mut walls = 0;
+                for (face, _) in drum.faces() {
+                    if let Ok(geom::Surface::Cylinder { .. }) = drum.proven_face(face).surface() {
+                        walls += 1;
+                        let w = super::window_of(&drum, face, Which::First, None).unwrap();
+                        assert_eq!(
+                            w.u,
+                            crate::injective::full_turn(),
+                            "{lane}: the drum's wall"
+                        );
+                    }
                 }
-            }
-            assert_eq!(walls, 1, "{lane}: the drum has one wall");
+                assert_eq!(walls, 1, "{lane}: the drum has one wall");
+            }};
         }
-        read::<f64>("f64");
-        read::<geom_core::interval::Interval>("Interval");
+        read!(f64, "f64");
+        read!(geom_core::interval::Interval, "Interval");
     }
 
     /// **A brick beside a seam-crossing cylinder patch is read at either
