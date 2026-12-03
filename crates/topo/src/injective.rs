@@ -1513,7 +1513,7 @@ fn tied_side(
             Axis::U => ((b, b), p.y),
             Axis::V => (p.x, (b, b)),
         };
-        psi.value(p.image(x, y)).is_some_and(|z| is_zero(z, band))
+        on_side(psi, p, x, y).is_some_and(|z| is_zero(z, band))
     };
     let side = match (on(s), on(t)) {
         (true, false) => s,
