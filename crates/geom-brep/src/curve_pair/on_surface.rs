@@ -402,8 +402,8 @@ pub enum FamilyRefusal {
     /// The circle through the point is decided a point: the point stands
     /// on the circle's axis (a cone's apex, a sphere's pole on its own
     /// axis), so it has no seam (`on_surface_circle_frame`, decided zero),
-    /// or a torus parallel's radius `R + r·cos v` is decided zero, at a
-    /// spindle sheet's apex (`on_surface_parallel_radius`).
+    /// or a spindle sheet's parallel radius `R + r·cos v` is decided zero,
+    /// at the sheet's apex (`on_surface_parallel_radius`).
     PointCircle {
         /// The family asked for.
         family: &'static str,
@@ -427,10 +427,10 @@ pub enum FamilyRefusal {
         error: geom_core::OrthonormalizeError,
     },
     /// The circle's radius, as the surface states it at the point, is no
-    /// size ([`geom_core::Size`]'s mint) where its frame was decided off
-    /// the axis: past what the representation carries, not a number, or
-    /// a torus parallel's radius `R + r·cos v` decided negative, the
-    /// point past a spindle sheet's apex, off the sheet.
+    /// size ([`geom_core::Size`]'s mint, read before the frame): past what
+    /// the representation carries, not a number, or a spindle sheet's
+    /// parallel radius `R + r·cos v` decided negative, the point past the
+    /// sheet's apex, off the sheet.
     Size {
         /// The family asked for.
         family: &'static str,
@@ -480,8 +480,9 @@ impl<T: Decide> SurfaceCurve<T> {
     ///
     /// `radius` is minted first ([`geom_core::Size::new`]), its pose
     /// already settled by the door: every door's radius is a magnitude
-    /// (a held size, an absolute value, a norm) but a torus parallel's,
-    /// whose sign the parallel door decides before it calls here. A
+    /// (a held size, an absolute value, a norm, a ring torus's `R + r·cos v`
+    /// positive by its ring) but a spindle sheet's parallel, whose sign the
+    /// parallel door decides before it calls here. A
     /// radius that is exactly zero is the circle's point
     /// ([`FamilyRefusal::PointCircle`], a cone's apex), and one past the
     /// range, not a number, or decided negative is
@@ -572,30 +573,34 @@ impl<T: Decide> SurfaceCurve<T> {
                 // The tube side `uv` lies on, as a unit: a root's `ρ − R`
                 // is read along it in metres.
                 let side = cos.select_le_zero(-T::one(), T::one());
-                // The parallel's radius `R + r·cos v` is a difference
-                // where `cos v < 0`: at a spindle sheet's apex it reads
-                // rounding of either sign, not zero. Its pose is decided
-                // before the mint, over the larger of the two terms that
-                // formed it, `max(|R|, r)`, which no sum overflows
-                // (`on_surface_parallel_radius`, at the rounding a sum
-                // carries): in the band it is the apex's point
-                // circle, unsettled it escalates, and only a radius
-                // decided past it reaches the mint.
+                // The parallel's radius `R + r·cos v`. On a ring torus it is
+                // positive by the ring's own decision (`R > r`, held by its
+                // witness), so nothing is decided again. On a spindle sheet
+                // it is a difference where `cos v < 0`: at the sheet's apex
+                // it reads rounding of either sign, not zero. Its pose is
+                // decided there before the mint, over the larger of the two
+                // terms that formed it, `max(|R|, r)`, which no sum
+                // overflows (`on_surface_parallel_radius`, at the rounding a
+                // sum carries): in the band it is the apex's point circle,
+                // unsettled it escalates, and only a radius decided past it
+                // reaches the mint.
                 let rho = major + minor * cos;
-                match geom_core::k_stats::decide(
-                    "on_surface_parallel_radius",
-                    Margin::over_lever(rho, major.abs().max(minor)),
-                    Band::rounding(),
-                ) {
-                    Ok(Sign::Positive | Sign::Negative) => {}
-                    Ok(Sign::Zero) => {
-                        return Err(FamilyRefusal::PointCircle { family: "parallel" });
-                    }
-                    Err(diag) => {
-                        return Err(FamilyRefusal::Escalated {
-                            family: "parallel",
-                            diag,
-                        });
+                if matches!(chart.arm(), ChartArm::Spindle { .. }) {
+                    match geom_core::k_stats::decide(
+                        "on_surface_parallel_radius",
+                        Margin::over_lever(rho, major.abs().max(minor)),
+                        Band::rounding(),
+                    ) {
+                        Ok(Sign::Positive | Sign::Negative) => {}
+                        Ok(Sign::Zero) => {
+                            return Err(FamilyRefusal::PointCircle { family: "parallel" });
+                        }
+                        Err(diag) => {
+                            return Err(FamilyRefusal::Escalated {
+                                family: "parallel",
+                                diag,
+                            });
+                        }
                     }
                 }
                 (
@@ -1704,6 +1709,17 @@ mod tests {
             seam(&great, "great circle"),
             "a great circle at the top of the range refuses at its seam: {}",
             told(&great)
+        );
+        // A sheet's parallel is posed over `max(|R|, r)`, which holds at
+        // the top of the range where `|R| + r` does not: at `v = π/2` on
+        // the sheet `(1e308, 1.5e308)` its radius `R` reads positive, and
+        // refuses at its seam, never as the apex's point.
+        let wide = sheet(1e308, 1.5e308);
+        let side = SurfaceCurve::parallel(&on(&wide), Point2::new(0.0, FRAC_PI_2), true);
+        assert!(
+            seam(&side, "parallel"),
+            "a sheet's parallel at the top of the range refuses at its seam: {}",
+            told(&side)
         );
         let unit = geom::Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), z(), x()),
