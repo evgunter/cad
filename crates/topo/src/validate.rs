@@ -9591,13 +9591,14 @@ fn pinch_corners_at<T: Decide>(
             order(out_he, he).map_err(escalated)?,
             order(he, in_he).map_err(escalated)?,
         ];
-        let crossed = wedge_holds_tied(&PINCH_CORNER, nrm, a, b, d, tied, band).map_err(|source| {
-            ValidationError::PinchCornerEscalated {
-                face: face_key,
-                vertex,
-                source,
-            }
-        })?;
+        let crossed =
+            wedge_holds_tied(&PINCH_CORNER, nrm, a, b, d, tied, band).map_err(|source| {
+                ValidationError::PinchCornerEscalated {
+                    face: face_key,
+                    vertex,
+                    source,
+                }
+            })?;
         if crossed {
             return Err(ValidationError::PinchCornerCrossed {
                 face: face_key,
@@ -9746,9 +9747,7 @@ pub(crate) fn wedge_holds_tied<T: Decide>(
     let off = |x: geom_core::Vec3<T>, y: geom_core::Vec3<T>| n.dot(x.cross(y)) / x.norm();
     let left_as = |name, x, y, tied: RayPair| match tied {
         RayPair::Ordered(sign) => Ok(sign == Sign::Positive),
-        RayPair::Unread | RayPair::Apart => {
-            read_as(name, x, y, &off).map(|s| s == Sign::Positive)
-        }
+        RayPair::Unread | RayPair::Apart => read_as(name, x, y, &off).map(|s| s == Sign::Positive),
     };
     let (after_a, before_b) = (
         left_as(names.after_leaving(), a, d, after),

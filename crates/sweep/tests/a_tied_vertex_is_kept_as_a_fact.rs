@@ -86,7 +86,11 @@ fn posed(what: &str, body: &AtRestBody<f64>) -> Vec<(String, Body<f64>, Pose)> {
     .into_body();
     let nn = normal.normalize();
     vec![
-        (format!("{what}, as built"), body.clone().into_body(), Box::new(|p| p)),
+        (
+            format!("{what}, as built"),
+            body.clone().into_body(),
+            Box::new(|p| p),
+        ),
         (
             format!("{what}, turned"),
             moved(&turn),
@@ -145,7 +149,10 @@ fn a_plane_tangent_to_a_hole_keeps_its_tied_vertices() {
         assert_eq!(got.len(), 4, "{label}: two horns at each end: {got:?}");
         for z in [0.0, 1.0] {
             let at = pose(Point3::new(1.0, 0.0, z));
-            let here: Vec<_> = got.iter().filter(|(p, ..)| (*p - at).norm() < 1e-9).collect();
+            let here: Vec<_> = got
+                .iter()
+                .filter(|(p, ..)| (*p - at).norm() < 1e-9)
+                .collect();
             assert_eq!(here.len(), 2, "{label}: two ties at {at:?}: {got:?}");
             for (_, horn, kappa) in here {
                 assert_eq!(*horn, Some(geom_brep::WedgeEnd::Cusp), "{label}: a horn");
@@ -197,7 +204,10 @@ fn a_plane_touching_a_bore_rim_keeps_the_lens_ties() {
                 assert!(*kappa > 1e-3, "{label}: κ_rel {kappa} at {q:?}");
             }
             if label.ends_with("as built") {
-                at_p += got.iter().filter(|(q, ..)| (*q - pose(p)).norm() < 1e-9).count();
+                at_p += got
+                    .iter()
+                    .filter(|(q, ..)| (*q - pose(p)).norm() < 1e-9)
+                    .count();
             }
         }
     }
