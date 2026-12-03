@@ -629,7 +629,8 @@ fn at_a_dual_the_walls_paths_are_the_f64_ones_across_the_band() {
                         let (CarrierPath::Wall(f), CarrierPath::Wall(d)) = (f, d) else {
                             panic!("lift {lift}: a wall's path is a wall path");
                         };
-                        let (f, d): (geom_core::Vec3<f64>, geom_core::Vec3<f64>) = (f.arrival, d.arrival);
+                        let (f, d): (geom_core::Vec3<f64>, geom_core::Vec3<f64>) =
+                            (f.arrival, d.arrival);
                         for (x, y) in [(f.x, d.x), (f.y, d.y), (f.z, d.z)] {
                             assert_eq!(x.to_bits(), y.to_bits(), "lift {lift}: arrival");
                         }

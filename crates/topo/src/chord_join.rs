@@ -141,11 +141,9 @@ use crate::geometry::SurfaceKey;
 use crate::live::Proven;
 use crate::loop_side;
 use crate::null::CurveGeom;
-use crate::ring_path::{
-    Carrier, CarrierPath, LoopArc, LoopSplit, PathRefusal, Quadric, SplineArc,
-};
 #[cfg(test)]
 use crate::ring_path::path_parity;
+use crate::ring_path::{Carrier, CarrierPath, LoopArc, LoopSplit, PathRefusal, Quadric, SplineArc};
 use crate::splitting::containment::{LoopContainment, PointInLoopError, point_in_loop};
 use crate::unresolved::Unresolved;
 use crate::validate::decide;
@@ -4563,11 +4561,7 @@ impl<T: Decide> IslandReading<T> {
     /// The winding `path` reads: its lean against the left normal
     /// (**`split_ring_path_lean`**) and its parity across the closed
     /// curve; `None` where either is in the zero band.
-    pub(crate) fn read(
-        &self,
-        path: CarrierPath<T>,
-        band: Band,
-    ) -> Result<Option<Sign>, PathRefusal>
+    pub(crate) fn read(&self, path: CarrierPath<T>, band: Band) -> Result<Option<Sign>, PathRefusal>
     where
         T: geom_brep::ScalarLanes,
     {
@@ -4576,16 +4570,14 @@ impl<T: Decide> IslandReading<T> {
             return Ok(None);
         }
         let arrives_on = self.arcs.len() - 1;
-        Ok(path
-            .parity(&self.arcs, Some(arrives_on), band)?
-            .map(|odd| {
-                let w_left = (lean == Sign::Positive) != odd;
-                if w_left {
-                    Sign::Negative
-                } else {
-                    Sign::Positive
-                }
-            }))
+        Ok(path.parity(&self.arcs, Some(arrives_on), band)?.map(|odd| {
+            let w_left = (lean == Sign::Positive) != odd;
+            if w_left {
+                Sign::Negative
+            } else {
+                Sign::Positive
+            }
+        }))
     }
 }
 

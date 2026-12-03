@@ -298,10 +298,7 @@ impl<V: Decide<Value = V>> IsoPiece<V> {
             params: self.span,
             // No longer than its span at the curve's greatest speed: a
             // chord says nothing of the length of a curve that turns.
-            extent: Margin::metered_sup(
-                self.span.1 - self.span.0,
-                self.curve.speed_upper_bound(),
-            ),
+            extent: Margin::metered_sup(self.span.1 - self.span.0, self.curve.speed_upper_bound()),
             stop: if self.forward {
                 geom_brep::curve_pair::SpanEnd::Stop
             } else {

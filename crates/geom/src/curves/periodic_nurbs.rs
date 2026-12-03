@@ -1100,9 +1100,8 @@ mod tests {
         use geom_core::Dual64;
         let plain = PeriodicNurbs3::interpolate(&loop_points(11)).unwrap();
         // The loop's control points moved along an affine field by `h`.
-        let moved = |h: f64| {
-            plain.map_points(|p| Point3::new(p.x + h * p.y, p.y - h * p.x, p.z + 0.3 * h))
-        };
+        let moved =
+            |h: f64| plain.map_points(|p| Point3::new(p.x + h * p.y, p.y - h * p.x, p.z + 0.3 * h));
         let dual = plain.map_scalar(Dual64::constant).map_points(|p| {
             Point3::new(
                 Dual64::new(p.x.value, p.y.value),
@@ -1124,10 +1123,7 @@ mod tests {
                 let t = t0 + (t1 - t0) * f64::from(k) / 8.0;
                 let at = Dual64::new(t, rate);
                 let (on_view, on_loop) = (view.eval(at), dual.eval(at));
-                let (ahead, behind) = (
-                    moved(h).eval(t + rate * h),
-                    moved(-h).eval(t - rate * h),
-                );
+                let (ahead, behind) = (moved(h).eval(t + rate * h), moved(-h).eval(t - rate * h));
                 for (name, v, l, a, b) in [
                     ("x", on_view.x, on_loop.x, ahead.x, behind.x),
                     ("y", on_view.y, on_loop.y, ahead.y, behind.y),
