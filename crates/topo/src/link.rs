@@ -2769,7 +2769,10 @@ impl<T: Decide> FaceSector<T> {
         p: Point3<T>,
         holds: &[Hold],
         band: Band,
-    ) -> Result<Vec<Self>, TouchUnread> {
+    ) -> Result<Vec<Self>, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let face = body.face(f).ok_or(TouchUnread::Corrupt)?;
         let surface = face
             .surface()
@@ -2846,7 +2849,10 @@ impl<T: Decide> FaceSector<T> {
         p: Point3<T>,
         holds: &[Hold],
         band: Band,
-    ) -> Result<Vec<Self>, TouchUnread> {
+    ) -> Result<Vec<Self>, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let face = body.face(f).ok_or(TouchUnread::Corrupt)?;
         let surface = face
             .surface()
@@ -3461,7 +3467,10 @@ impl<T: Decide> Link<T> {
     ///
     /// The [`TouchUnread`] a sector's build refused with: a curved face
     /// or edge at the vertex is [`crate::CurvedUnread::Unreadable`].
-    pub fn at_point(body: &Body<T>, v: VertexKey, band: Band) -> Result<Self, TouchUnread> {
+    pub fn at_point(body: &Body<T>, v: VertexKey, band: Band) -> Result<Self, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let p = position(body, v)?;
         let mut sectors = Vec::new();
         for f in body.faces_of_vertex(v).ok_or(TouchUnread::Corrupt)? {
@@ -3489,7 +3498,10 @@ impl<T: Decide> Link<T> {
         e: EdgeKey,
         p: Point3<T>,
         band: Band,
-    ) -> Result<Self, TouchUnread> {
+    ) -> Result<Self, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         if !crate::census::edge_is_line(body, e) {
             return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
         }
@@ -3528,7 +3540,10 @@ impl<T: Decide> Link<T> {
         f: FaceKey,
         p: Point3<T>,
         band: Band,
-    ) -> Result<Self, TouchUnread> {
+    ) -> Result<Self, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         Self::of(
             p,
             FaceSector::of_body_face(body, f, p, &[Hold::Inside], band)?,

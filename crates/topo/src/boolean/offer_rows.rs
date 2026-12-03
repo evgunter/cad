@@ -419,7 +419,7 @@ cases! {
     neighbours_bent_at_the_band: "Neighbours(Parallel)", D, GATE_SITE, Valued =>
         bent_neighbours(D);
     // A disc bent about a diameter: its one edge is a closed circle,
-    // whose chord is 0, so the angle reads over the circle's extent.
+    // whose chord is 0, so the angle reads over the pair's reach.
     neighbours_bent_across_a_circle: "Neighbours(Parallel)", D, GATE_SITE, Valued =>
         bent_disc(D);
     // A split top's half lifted off its plane by an offset in band,
@@ -1539,15 +1539,16 @@ fn planar_flank_membership_at(against: bool, rest: bool, arm: f64) -> Result<(),
 }
 
 /// A unit prism's top split on its diagonal, one half bent about it by
-/// an angle whose sine over the diagonal is `margin`: the operand's
-/// maximal-faces gate.
+/// an angle whose sine over the pair's reach is `margin`: the operand's
+/// maximal-faces gate, which reads the pair over the ball enclosing both
+/// halves, the top's, of radius half its diagonal.
 fn bent_neighbours(margin: f64) -> Result<(), BooleanError> {
     let body = super::tests::top_split_redescribed(|p0, along, diagonal| {
-        let theta = margin / diagonal;
+        let theta = margin / (diagonal / 2.0);
         let up = Vec3::new(0.0, 0.0, 1.0);
         plane_through(p0, along, up * theta.cos() + along.cross(up) * theta.sin())
     });
-    super::super::reduce::gate_maximal_faces(&body, Operand::A, band())
+    super::super::reduce::gate_maximal_faces(&body, Operand::A, band(), geom_core::Tol::witness())
 }
 
 /// A unit prism's top split on its diagonal, one half re-described on
@@ -1558,13 +1559,14 @@ fn lifted_neighbours(offset: f64) -> Result<(), BooleanError> {
         let up = Vec3::new(0.0, 0.0, 1.0);
         plane_through(p0 + up * offset, along, up)
     });
-    super::super::reduce::gate_maximal_faces(&body, Operand::A, band())
+    super::super::reduce::gate_maximal_faces(&body, Operand::A, band(), geom_core::Tol::witness())
 }
 
 /// A brick's top with a disc of radius ½ planted in it, the disc bent
-/// about its diameter along `x` by an angle whose sine over the
-/// circle's extent, its diameter, is `margin`: the operand's
-/// maximal-faces gate.
+/// about its diameter along `x` by an angle whose sine over the pair's
+/// reach is `margin`: the operand's maximal-faces gate, which reads the
+/// pair over the ball enclosing both faces, the 2 × 2 top's, of radius
+/// half its diagonal, √2.
 fn bent_disc(margin: f64) -> Result<(), BooleanError> {
     let tol = Tol::witness();
     let square = [(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)];
@@ -1578,7 +1580,7 @@ fn bent_disc(margin: f64) -> Result<(), BooleanError> {
     let disc = crate::test_support_fixtures::plant_disc_face(&mut body, first, center, 0.5, tol);
     let up = Vec3::new(0.0, 0.0, 1.0);
     let along = Vec3::new(1.0, 0.0, 0.0);
-    let theta = margin.asin();
+    let theta = (margin / std::f64::consts::SQRT_2).asin();
     // Lifts RechartStrandsDescriptions: the bent disc is the gate's input; its circle is not the row.
     body.set_face_surface_unvouched_for_tests(
         disc.face,
@@ -1592,7 +1594,7 @@ fn bent_disc(margin: f64) -> Result<(), BooleanError> {
         },
     )
     .unwrap();
-    super::super::reduce::gate_maximal_faces(&body, Operand::A, band())
+    super::super::reduce::gate_maximal_faces(&body, Operand::A, band(), geom_core::Tol::witness())
 }
 
 /// The public op `k` (0 union, 1 subtract, else intersect) of `a` and
@@ -2991,7 +2993,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "slit.rs",
         "conic_or_line_on",
         "Coincide::EdgeOnCurvedFace",
-        2,
+        1,
     ),
     ("slit.rs", "conic_or_line_on", "Coincide::EdgeOnPlane", 2),
     ("slit.rs", "coplanar_wall_inside", "Coincide::Sectors", 1),
@@ -3011,12 +3013,6 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ),
     ("slit.rs", "spline_floor", "BooleanDecision::Containment", 1),
     ("slit.rs", "spline_floor", "BooleanDecision::of_normal", 1),
-    (
-        "slit.rs",
-        "villarceau_certificate",
-        "Coincide::EdgeOnCurvedFace",
-        1,
-    ),
     ("slit.rs", "walls_inside", "BooleanDecision::of_normal", 1),
     ("slit.rs", "walls_inside", "Coincide::Sectors", 1),
     (

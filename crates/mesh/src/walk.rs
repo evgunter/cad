@@ -1710,8 +1710,7 @@ mod tests {
             },
             ChartKind::Spindle { major, minor } => Surface::Spindle {
                 frame: geom::Frame::new(o, axis, u_ref),
-                major_radius: major,
-                minor_radius: minor,
+                sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
             },
         };
         Chart::of(&surface).unwrap()

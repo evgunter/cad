@@ -474,27 +474,42 @@ fn a_twelve_kilometre_edge_refuses_as_the_kernel_limit_at_its_extent() {
     );
 }
 
-/// **A torus's composite is the limit**: a circle where a level plane
-/// cuts a torus with `R/r = 50`, at the gate's finest band, reads a bound far above the
-/// net's own rounding (the quartic composite's conditioning). It refuses
-/// as the kernel's approximation limit with the last-resort story, which
-/// claims no cause it cannot read off the bound and the width.
+/// **A torus's composite is the limit**: on a torus with `R/r = 50`, at
+/// the gate's finest band, a Villarceau arc, which no closed form of the
+/// within-band reader reads, reads a bound far above the net's own
+/// rounding (the quartic composite's conditioning). It refuses as the
+/// kernel's approximation limit with the last-resort story, which claims
+/// no cause it cannot read off the bound and the width. The circle where
+/// a level plane cuts the same torus is coaxial with it, and the
+/// reader's closed form certifies it.
 #[test]
 fn a_thin_torus_circle_refuses_as_the_kernel_limit_of_its_composite() {
+    let (big, small) = (10.0_f64, 0.2_f64);
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        ring: geom::RingTorus::fixture(10.0, 0.2, geom_core::Tol::witness()),
+        ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
     };
     let level = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.1), Vec3::unit_z(), Vec3::unit_x()),
     };
-    let outer = Curve3::circle(
+    let coaxial = Curve3::circle(
         Point3::new(0.0, 0.0, 0.1),
         Vec3::unit_z(),
-        10.0 + 0.03_f64.sqrt(),
+        big + 0.03_f64.sqrt(),
         Vec3::unit_x(),
     );
-    let got = certify(&torus, &level, &outer, (0.25, 1.75), fine_band());
+    let read = certify(&torus, &level, &coaxial, (0.25, 1.75), fine_band());
+    assert!(read.is_ok(), "the coaxial circle: {read:?}");
+    let tilt = (small / big).asin();
+    let (m, u) = (
+        Vec3::new(-tilt.sin(), 0.0, tilt.cos()),
+        Vec3::new(tilt.cos(), 0.0, tilt.sin()),
+    );
+    let bitangent = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), m, u),
+    };
+    let outer = Curve3::circle(Point3::new(0.0, small, 0.0), m, big, u);
+    let got = certify(&torus, &bitangent, &outer, (0.25, 1.75), fine_band());
     let Some((operand, bound, width, extent)) = kernel_limit(&got) else {
         panic!("the kernel's limit: {got:?}");
     };
@@ -518,8 +533,7 @@ fn a_thin_torus_circle_refuses_as_the_kernel_limit_of_its_composite() {
 fn lemon_and_its_meridian_plane() -> (Surface<f64>, Surface<f64>) {
     let sheet = Surface::Spindle {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: -0.5,
-        minor_radius: 1.0,
+        sheet: geom::SpindleSheet::fixture(-0.5, 1.0, geom_core::Tol::witness()),
     };
     let plane = Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
@@ -587,8 +601,7 @@ fn past_a_thin_lemons_apex_limb_2_reads_the_sheet_not_its_circle() {
     let h = geom::sheet_apex(major, minor).height;
     let sheet = Surface::Spindle {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: minor,
+        sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
     };
     let (_, plane) = lemon_and_its_meridian_plane();
     let line = Curve3::Line(geom::Line {
@@ -624,8 +637,7 @@ fn past_a_thin_lemons_apex_limb_2_reads_the_sheet_not_its_circle() {
 fn limb_2_against_a_horn_reads_the_sheet_up_to_its_cusp() {
     let horn = Surface::Spindle {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 1.0,
-        minor_radius: 1.0,
+        sheet: geom::SpindleSheet::fixture(1.0, 1.0, geom_core::Tol::witness()),
     };
     let (_, plane) = lemon_and_its_meridian_plane();
     for band in [
@@ -652,8 +664,7 @@ fn a_wide_apples_pcurves_name_v_as_its_chart_does() {
     let (major, minor) = (0.8_f64, 1.0_f64);
     let sheet = Surface::Spindle {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: minor,
+        sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
     };
     let band = Band::new(1e-9, 3e-9).unwrap();
     let at = |v: f64| Point3::new(major + minor * v.cos(), 0.0, minor * v.sin());

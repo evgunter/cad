@@ -28,9 +28,8 @@ fn deg(d: f64) -> f64 {
 /// numbers: root at the origin heading +z (in the xz-plane), left turn
 /// of 22 degrees on a 5 m ring — so the ring centre is (-5, 0, 0), the
 /// start radial +x, the axis -y (`tube_arc`'s left-turn sense).
-/// The stem, or `None` at ε = 1e-12, where its torus wall is past limb
-/// 2's reach: the kernel's limit
-/// (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
+/// The stem: its torus wall's meridian and coaxial circles certify at
+/// every ε through the within-band reader's closed forms.
 pub(crate) fn stem() -> Option<AtRestBody<f64>> {
     let stem = tube_along_arc(
         tube_frame(
@@ -47,8 +46,7 @@ pub(crate) fn stem() -> Option<AtRestBody<f64>> {
         STEM_TUBE,
         Tol::witness(),
     );
-    let stem =
-        test_utils::kernel_limit::pinned(stem, Tol::witness().eps(), &[1e-12], "the stem")?.body;
+    let stem = test_utils::kernel_limit::pinned(stem, Tol::witness().eps(), &[], "the stem")?.body;
     Some(finished("the stem", stem, Tol::witness()))
 }
 
@@ -500,8 +498,7 @@ fn an_arch_started_inside_the_stem_glues_to_the_same_volume() {
 /// tangency, and the accounting over the smaller torus's ball refuses
 /// `CellBudget` at the compiled ε, on the tube at 1e-6
 /// (`work/secttorus/the-torus-doors-tube-straddles-transverse-poses-at-a-coarse-band.md`)
-/// and on the thin stem's limb 2 at 1e-12 (the kernel limit [`stem`]
-/// names),
+/// and at 1e-12 on the thin stem's torus,
 /// as a cylinder × sphere pose near its node does
 /// (`work/sect/a-cylinder-sphere-march-near-its-node-costs-seconds-and-refuses-by-budget.md`).
 /// This row pins that stop: it goes red the day the door carries the

@@ -828,7 +828,7 @@ fn candidate<X>(items: &[X], i: usize) -> &X {
 impl Candidates {
     /// `plant` names a face whose box is the empty box instead of its
     /// own (the planted degradation; `None` in production).
-    fn build<T: Decide + Bounds>(
+    fn build<T: geom_brep::ScalarLanes + Bounds>(
         body: &Body<T>,
         geo: &Geo<T>,
         band: Band,
@@ -1327,7 +1327,7 @@ impl Declared {
     /// where none does; `None` where none does and a pair's reading
     /// refused (pushed).
     #[allow(clippy::too_many_arguments)] // the touch, its two sides and the run's state
-    fn holds<T: Decide>(
+    fn holds<T: geom_brep::ScalarLanes>(
         &self,
         body: &Body<T>,
         geo: &Geo<T>,
@@ -1357,7 +1357,7 @@ impl Declared {
     /// in the closure of its overlap. A reading that refuses holds
     /// nothing.
     #[allow(clippy::too_many_arguments)] // the touch, its two sides and the run's state
-    fn overlap_holds<T: Decide>(
+    fn overlap_holds<T: geom_brep::ScalarLanes>(
         &self,
         body: &Body<T>,
         geo: &Geo<T>,
@@ -1389,7 +1389,7 @@ impl Declared {
     /// open run lies in the closure wholly or not at all (the two cones
     /// are the same along it), so its middle answers for it.
     #[allow(clippy::too_many_arguments)] // the touch, its two sides, the lane and the run's state
-    fn confine<T: Decide>(
+    fn confine<T: geom_brep::ScalarLanes>(
         &self,
         body: &Body<T>,
         geo: &Geo<T>,
@@ -1678,7 +1678,7 @@ fn planar_face<T: Real>(geo: &Geo<T>, key: FaceKey) -> Option<&FaceGeo<T>> {
 /// question and a shared name would let one site's distribution mask
 /// another's in the k-report; if any spelling changes, the other two
 /// do not follow it — each row is its own contract.
-fn pair_holds_point<T: Decide>(
+fn pair_holds_point<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     fa: &FaceGeo<T>,
     fb: &FaceGeo<T>,
@@ -2034,7 +2034,7 @@ fn face_cone<T: Decide>(
 /// breaks the caller's premise, the kernel's fault ([`census_fault`]),
 /// as the boolean's held door answers it. `Some(None)` where no door
 /// reads it; `None` where the door refused (pushed).
-fn placed<T: Decide>(
+fn placed<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     f: FaceKey,
     held: crate::held::Held<T>,
@@ -2104,7 +2104,7 @@ const OVERLAP_CLOSURE_NORMAL_FAULT: &str = concat!(
 /// ([`OVERLAP_CLOSURE_NORMAL_FAULT`]), where `x`'s normal at `q` aborts
 /// ([`at_rest_fault`]).
 #[allow(clippy::too_many_arguments)] // the pair, the touch and the run's state
-fn in_overlap_closure<T: Decide>(
+fn in_overlap_closure<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     (fx, fy): (FaceKey, FaceKey),
@@ -2331,7 +2331,12 @@ enum OneCarrier {
 }
 
 /// [`OneCarrier`] of `fx` and `fy`.
-fn one_carrier<T: Decide>(body: &Body<T>, fx: FaceKey, fy: FaceKey, band: Band) -> OneCarrier {
+fn one_carrier<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    fx: FaceKey,
+    fy: FaceKey,
+    band: Band,
+) -> OneCarrier {
     use geom_brep::{CarrierEqError, CarrierRelation};
     match crate::boolean::carrier_pair_relation(body, fx, body, fy, band) {
         Ok(
@@ -2356,7 +2361,7 @@ fn one_carrier<T: Decide>(body: &Body<T>, fx: FaceKey, fy: FaceKey, band: Band) 
 
 /// The contact a confirmed pair's carriers make, read as the confirm
 /// pass reads it ([`confirm_face_pair`]); `None` where it reads none.
-fn pair_contact<T: Decide>(
+fn pair_contact<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     fx: FaceKey,
@@ -3146,7 +3151,7 @@ fn gap_zero_reading<T: Decide>(
 /// Census pass 1: vertex–vertex coincidence (candidate pairs, arena
 /// order).
 #[allow(clippy::too_many_arguments)] // the sweep's inputs, the unread pairs' pass state and its outputs
-fn sweep_vertex_vertex<T: Decide>(
+fn sweep_vertex_vertex<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
@@ -3174,7 +3179,7 @@ fn sweep_vertex_vertex<T: Decide>(
 }
 
 /// One vertex pair of pass 1.
-fn pair_vertex_vertex<T: Decide>(
+fn pair_vertex_vertex<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
@@ -3219,7 +3224,7 @@ fn pair_vertex_vertex<T: Decide>(
 /// `(vertex, edge)` record or the face rung (module docs, D4), and
 /// otherwise a hard finding.
 #[allow(clippy::too_many_arguments)] // the sweep's inputs, the unread pairs' pass state and its outputs
-fn sweep_vertex_edge<T: Decide>(
+fn sweep_vertex_edge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
@@ -3254,7 +3259,7 @@ fn sweep_vertex_edge<T: Decide>(
 }
 
 /// One non-adjacent vertex–edge pair of pass 2.
-fn pair_vertex_edge<T: Decide>(
+fn pair_vertex_edge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
@@ -3301,7 +3306,7 @@ fn pair_vertex_edge<T: Decide>(
 /// with no decision pushed, so an edge the reading would refuse is
 /// refused only for a vertex that reaches it.
 #[allow(clippy::too_many_arguments)] // the sweep's inputs, the unread pairs' pass state and its outputs
-fn sweep_vertex_curved_edge<T: Decide>(
+fn sweep_vertex_curved_edge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
@@ -3368,7 +3373,7 @@ fn sweep_vertex_curved_edge<T: Decide>(
 
 /// One non-adjacent vertex–curved-edge pair of pass 2′.
 #[allow(clippy::type_complexity)] // the edge's key, ends and sides, read once per edge
-fn pair_vertex_curved_edge<T: Decide>(
+fn pair_vertex_curved_edge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     declared: &Declared,
     geo: &Geo<T>,
@@ -3527,7 +3532,7 @@ fn signed_zero_reading<T: Decide>(
 
 /// `contfp` with census escalation plumbing (`None` = escalated,
 /// already pushed).
-fn contain<T: Decide>(
+fn contain<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (face, normal): (FaceKey, Vec3<T>),
     q: Point3<T>,
@@ -3603,7 +3608,7 @@ fn read_containment<V>(
 /// Census pass 3: vertex on a face's **interior** (strictly inside the
 /// region — boundary coincidences are pass-1/2 findings).
 #[allow(clippy::too_many_arguments)] // the sweep's inputs, the unread pairs' pass state and its outputs
-fn sweep_vertex_face<T: Decide>(
+fn sweep_vertex_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
@@ -3641,7 +3646,7 @@ fn sweep_vertex_face<T: Decide>(
 /// A residual in the band's edge is read by [`read_undecided`]: off the
 /// plane the pair finds nothing, so it escalates only where the vertex
 /// on the plane would find something.
-fn pair_vertex_face<T: Decide>(
+fn pair_vertex_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
@@ -3823,7 +3828,7 @@ fn any_boundary_vertex_at<T: Decide>(
 /// which refuses the body on its own, and it is the arm's caveat rather
 /// than the module docs' because it is a property of this call site.
 #[allow(clippy::too_many_arguments)] // the rung's whole state, no less
-fn ef_bound_backed<T: Decide>(
+fn ef_bound_backed<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     e: &EdgeGeo<T>,
     f: &FaceGeo<T>,
@@ -3889,7 +3894,7 @@ fn ef_bound_backed<T: Decide>(
 /// Census pass 4: edge × face — transversal pierces (undeclarable) and
 /// in-plane overlap segments (D3-certified).
 #[allow(clippy::too_many_arguments)] // the census's fixed sweep signature plus the region door the rung consults
-fn sweep_edge_face<T: Decide>(
+fn sweep_edge_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
@@ -3937,7 +3942,7 @@ fn sweep_edge_face<T: Decide>(
 /// [`read_undecided`], under every sign it could take
 /// ([`EfPair::on_signs`]).
 #[allow(clippy::too_many_arguments)] // one pair of pass 4, the region door riding to the rung
-fn pair_edge_face<T: Decide>(
+fn pair_edge_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
@@ -4102,7 +4107,9 @@ impl<T: Decide> EfPair<'_, T> {
         signs: [Sign; 2],
         margin: Option<MarginDiag>,
         errors: &mut Vec<ValidationError>,
-    ) {
+    ) where
+        T: geom_brep::ScalarLanes,
+    {
         let (body, e, f) = (self.body, self.e, self.f);
         match signs {
             [Sign::Positive, Sign::Negative] | [Sign::Negative, Sign::Positive] => {
@@ -4254,7 +4261,7 @@ fn residual_charge<T: Real>(f: &FaceGeo<T>, p: Point3<T>) -> T {
 ///   (`pm_census_ef_pierce_place`), either pushed. It reads at most ε
 ///   only below ε's rounding of `L`, where the ends coincide and an arm
 ///   above has answered.
-fn pierce_inside<T: Decide>(
+fn pierce_inside<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     e: &EdgeGeo<T>,
@@ -4552,7 +4559,7 @@ fn span_reach<T: Real>(e: &EdgeGeo<T>, [lo, hi]: [T; 2], lever: T, band: Band) -
 /// A backed cell whose edge and face belong to one solid is then read
 /// for sides at its midpoint ([`edge_in_own_face`]).
 #[allow(clippy::too_many_arguments)] // the lane's whole state, the region door riding to the rung
-fn ef_overlap_lane<T: Decide>(
+fn ef_overlap_lane<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (e, f, margin): (&EdgeGeo<T>, &FaceGeo<T>, Option<MarginDiag>),
     geo: &Geo<T>,
@@ -4731,7 +4738,7 @@ fn order_cuts<X: Copy, T: Decide>(
 /// face, or a reading in band, its undecided twin. A wedge clear of the
 /// face's material is a touch from outside, which this arm leaves to the
 /// records.
-fn sweep_edge_in_curved_face<T: Decide>(
+fn sweep_edge_in_curved_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     band: Band,
@@ -4770,7 +4777,7 @@ fn sweep_edge_in_curved_face<T: Decide>(
 /// edge cut at its ends and at every vertex of `f` on its interior, each
 /// cell whose midpoint `f` holds `In`. A residual, a cut's order, or a
 /// containment the door leaves unread refuses (pushed).
-fn curved_overlap_cells<T: Decide>(
+fn curved_overlap_cells<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     e: &EdgeGeo<T>,
@@ -4964,7 +4971,7 @@ const EF_CROSS_CONIC: crate::rows::ConicRows = crate::rows::EF_CROSS_CONIC;
 /// cell lies inside or outside the face whole and its midpoint answers
 /// for all of it. A crossing that could not be decided refuses the
 /// pair's lane (pushed) rather than leave a cell straddling it.
-fn ef_overlap_cells<T: Decide>(
+fn ef_overlap_cells<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     e: &EdgeGeo<T>,
     f: &FaceGeo<T>,
@@ -5312,7 +5319,7 @@ fn shares_an_end<T: Real>(body: &Body<T>, e: &EdgeGeo<T>, g: EdgeKey) -> bool {
 /// at the unified strength through [`ee_cross_backed`]) and collinear
 /// positive-length overlaps ([`ee_collinear_lane`]).
 #[allow(clippy::too_many_arguments)] // the census's fixed sweep signature plus the region door the rung consults
-fn sweep_edge_edge<T: Decide>(
+fn sweep_edge_edge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
@@ -5341,7 +5348,7 @@ fn sweep_edge_edge<T: Decide>(
 
 /// One edge pair of pass 5.
 #[allow(clippy::too_many_arguments)] // one pair of pass 5, the region door riding to the rung
-fn pair_edge_edge<T: Decide>(
+fn pair_edge_edge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
@@ -5428,7 +5435,7 @@ fn ee_meeting<T: Decide>(
 /// stretch. Edges sharing a vertex are read like any pair: their meeting
 /// there is at an end of both.
 #[allow(clippy::too_many_arguments)] // the sweep's inputs, the unread pairs' pass state and its outputs
-fn sweep_curved_edge_edge<T: Decide>(
+fn sweep_curved_edge_edge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
@@ -5498,7 +5505,7 @@ fn sweep_curved_edge_edge<T: Decide>(
 }
 
 /// One curved edge–edge pair of pass 5′.
-fn pair_curved_edge_edge<T: Decide>(
+fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
@@ -5703,7 +5710,7 @@ enum CrossingBacking {
 /// `EdgeFacePierce` takes NO rung at all: a transverse dive is
 /// interpenetration.
 #[allow(clippy::too_many_arguments)] // the rung's whole state, no less
-fn ee_cross_backed<T: Decide>(
+fn ee_cross_backed<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
@@ -6062,7 +6069,7 @@ fn gap_reading<T: Decide>(gap: [T; 2], band: Band) -> Result<Option<MarginDiag>,
 /// finding, with the side verdict NAMED in the witness when a
 /// region-holding pair refused it.
 #[allow(clippy::too_many_arguments)] // the lane's whole state, no less
-fn ee_crossing_lane<T: Decide>(
+fn ee_crossing_lane<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
@@ -6440,7 +6447,7 @@ fn projected_overlap<T: Decide>(
 /// [`ee_bound_backed`] does not back, is an `UnrecordedContact`; a
 /// bound is never inferred. `true` where the overlap is certified, for
 /// its caller to read its sides ([`ee_overlap_sides`]).
-fn ee_collinear_lane<T: Decide>(
+fn ee_collinear_lane<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (ea, eb): (&EdgeGeo<T>, &EdgeGeo<T>),
     ((lo, hi), margin): ((T, T), MarginDiag),
@@ -6523,7 +6530,7 @@ fn ee_overlap_sides<T: Decide>(
 /// (its `(vertex, edge)` record, or the same declared face pair one
 /// incidence step further out).
 #[allow(clippy::too_many_arguments)] // the bound, its two edges and the run's state
-fn ee_bound_backed<T: Decide>(
+fn ee_bound_backed<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     ea: &EdgeGeo<T>,
     eb: &EdgeGeo<T>,
@@ -6855,7 +6862,7 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
 /// pair, then, where those find no meeting, a containment reading per
 /// piece of each edge between its meetings. `trace` counts the pairs
 /// that reach the reading ([`CensusTrace::aligned`]).
-fn curved_same_side_pairs<T: Decide>(
+fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     band: Band,
@@ -6962,7 +6969,7 @@ enum InBand {
 /// gate refuses a pair standing off in band), and
 /// [`Undecidable::MayOverlap`] where neither is read; anything else
 /// Door 1 refused may hide an overlap.
-fn in_band_reading<T: Decide>(
+fn in_band_reading<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     read: impl Fn(
@@ -7079,7 +7086,7 @@ enum SameSideUnread {
 /// carrier Door 1 decided Zero (`premise` the run's band): the reading places points
 /// of one face in the other, which a carrier in band does not hold. A
 /// refusal is the first order's.
-fn same_side_overlap<T: Decide>(
+fn same_side_overlap<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     read: impl Fn(
@@ -7163,7 +7170,7 @@ fn report_found_pairs(found: &[FoundPair], declared: &Declared, errors: &mut Vec
 /// is not inside the band (a lens shallower than the zero reads as a
 /// meeting), so there, and where it reads nothing, the region door's
 /// refusal stands.
-fn one_record_overlap<T: Decide>(
+fn one_record_overlap<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     read: Result<crate::chart_region::ChartOverlap, ChartRegionError>,
@@ -7577,7 +7584,7 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
 /// # Panics
 ///
 /// As [`face_reach_in`], to which it forwards.
-pub(crate) fn face_reach<T: Decide>(
+pub(crate) fn face_reach<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     f: crate::entity::FaceKey,
     band: Band,
@@ -7611,7 +7618,7 @@ pub(crate) fn point_hull<T: Decide>(
 /// rest (the census, the split's gate), or mid-operation (the split's
 /// crossing insertion), where the links hold by
 /// [`crate::live::OPERATORS_KEEP_LINKS`].
-pub(crate) fn face_reach_in<T: Decide>(
+pub(crate) fn face_reach_in<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     f: crate::entity::FaceKey,
     band: Band,
@@ -7630,7 +7637,7 @@ pub(crate) fn face_reach_in<T: Decide>(
 /// # Panics
 ///
 /// As [`face_reach_in`].
-pub(crate) fn face_reach_toward<T: Decide>(
+pub(crate) fn face_reach_toward<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     f: crate::entity::FaceKey,
     band: Band,
@@ -9025,7 +9032,7 @@ impl TouchSite {
     /// the cells are separate pieces of the face, so no one of them
     /// answers for another. With it, the point it was read at, where a
     /// link there built.
-    fn verdict_at<T: Decide>(
+    fn verdict_at<T: geom_brep::ScalarLanes>(
         self,
         body: &Body<T>,
         geo: &Geo<T>,
@@ -9059,7 +9066,7 @@ impl TouchSite {
 
     /// [`Self::verdict_at`]'s verdict alone.
     #[cfg(test)]
-    fn verdict<T: Decide>(
+    fn verdict<T: geom_brep::ScalarLanes>(
         self,
         body: &Body<T>,
         geo: &Geo<T>,
@@ -9072,7 +9079,7 @@ impl TouchSite {
     /// The two links the site compares at each point it reads, each as
     /// built or as the verdict its build refused with; `Err` where no
     /// touch point reads.
-    fn links<T: Decide>(
+    fn links<T: geom_brep::ScalarLanes>(
         self,
         body: &Body<T>,
         geo: &Geo<T>,
@@ -9128,7 +9135,7 @@ impl TouchSite {
 
 /// A touch's reading, taken once per unit ([`TouchSite::unit`]) and kept
 /// in `read`: every site of a unit shares its verdict.
-fn read_touch<T: Decide>(
+fn read_touch<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     ties: &Ties,
@@ -9161,7 +9168,7 @@ fn read_touch<T: Decide>(
 /// ([`Link::chord_on_edge`]). Every other verdict leaves the side unread
 /// and refuses as that verdict names. `None` for a rest, or for an edge
 /// of another solid, whose touch arm 2 reads.
-fn edge_in_own_face<T: Decide>(
+fn edge_in_own_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     edge: EdgeKey,
@@ -9225,7 +9232,7 @@ fn edge_in_own_face<T: Decide>(
 /// decides, or the cones do not build, the point refuses undecided with
 /// the reading's cause (the classes: `crates/topo/README.md`, tier 3′'s
 /// self-touch reading).
-fn sweep_self_touch_points<T: Decide>(
+fn sweep_self_touch_points<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
@@ -9300,7 +9307,7 @@ fn sweep_self_touch_points<T: Decide>(
 /// ([`gather`]). What the tangent cones leave unread is
 /// [`TouchVerdict::Unread`] with the reading's cause.
 #[allow(clippy::too_many_arguments)] // the snapshot, the ties, whose link, and where
-fn self_touch_verdict<T: Decide>(
+fn self_touch_verdict<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     ties: &Ties,
@@ -9345,7 +9352,10 @@ impl<T: Decide> FaceSector<T> {
         p: Point3<T>,
         holds: &[Hold],
         band: Band,
-    ) -> Result<Vec<Self>, TouchUnread> {
+    ) -> Result<Vec<Self>, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         // A face that does not resolve, or a loop that does not walk, is
         // a defect (tier 1 admits none); a lone-vertex loop is no ring of
         // the polygon; a face that resolves off a plane is curved.
@@ -9393,7 +9403,10 @@ impl<T: Decide> Link<T> {
         holds: &std::collections::BTreeMap<FaceKey, Vec<Held>>,
         p: Point3<T>,
         band: Band,
-    ) -> Result<Self, TouchUnread> {
+    ) -> Result<Self, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         match Germ::of_holds(body, geo, holds, p, band)? {
             Germ::Link(link) => Ok(link),
             Germ::Round { .. } => Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
@@ -9412,7 +9425,10 @@ impl<T: Decide> Link<T> {
         keys: &BTreeSet<PointKey>,
         p: Point3<T>,
         band: Band,
-    ) -> Result<Self, TouchUnread> {
+    ) -> Result<Self, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         Self::planar_of(body, geo, &gather(body, geo, ties, solid, keys)?, p, band)
     }
 }
@@ -9522,7 +9538,10 @@ impl<T: Decide> Germ<T> {
         keys: &BTreeSet<PointKey>,
         p: Point3<T>,
         band: Band,
-    ) -> Result<Self, TouchUnread> {
+    ) -> Result<Self, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         Self::of_holds(body, geo, &gather(body, geo, ties, solid, keys)?, p, band)
     }
 
@@ -9537,7 +9556,10 @@ impl<T: Decide> Germ<T> {
         holds: &std::collections::BTreeMap<FaceKey, Vec<Held>>,
         p: Point3<T>,
         band: Band,
-    ) -> Result<Self, TouchUnread> {
+    ) -> Result<Self, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let mut faces: Vec<(FaceKey, Vec<Hold>)> = Vec::with_capacity(holds.len());
         for (&f, all) in holds {
             let mut hs: Vec<Hold> = Vec::with_capacity(all.len());
@@ -9608,7 +9630,10 @@ impl<T: Decide> Link<T> {
         holds: &std::collections::BTreeMap<FaceKey, Vec<Held>>,
         p: Point3<T>,
         band: Band,
-    ) -> Result<Self, TouchUnread> {
+    ) -> Result<Self, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let mut pieces = Vec::new();
         for (&f, all) in holds {
             pieces.extend(tangent_sectors(body, geo, f, p, all, band)?);
@@ -9625,7 +9650,7 @@ impl<T: Decide> Link<T> {
 /// an edge it is held inside whose ends are no such corner, and where
 /// neither holds it, its whole tangent plane. A lone-vertex loop at a
 /// corner held is [`TouchUnread::LoneLoop`].
-fn tangent_sectors<T: Decide>(
+fn tangent_sectors<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     f: FaceKey,
@@ -9906,7 +9931,7 @@ fn half_edge_tangent<T: Decide>(
     ))
 }
 
-impl<T: Decide> Link<T> {
+impl<T: geom_brep::ScalarLanes> Link<T> {
     /// The link at a point `p` inside a line edge: the edge's two faces.
     fn touch_on_edge(
         body: &Body<T>,
@@ -11274,7 +11299,7 @@ fn conventional_vertices<T: Real>(geo: &Geo<T>, edge: EdgeKey) -> Vec<VertexKey>
 ///   touch of the two carriers ([`point::edge_face`]). A circle lying in
 ///   a plane away from such a vertex is a curve touch, refused typed:
 ///   the census builds no lane for it.
-fn confirm_edge_face<T: Decide>(
+fn confirm_edge_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     edge: EdgeKey,
@@ -11529,7 +11554,7 @@ pub(crate) fn in_both<E>(
 /// [`placed`]. `Some(None)` where the curved door
 /// leaves the point unread; `None` where a decision escalated or the door
 /// refused (pushed).
-pub(crate) fn face_holds<T: Decide>(
+pub(crate) fn face_holds<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
@@ -11556,7 +11581,7 @@ pub(crate) fn face_holds<T: Decide>(
 /// for a planar face, inside its trim by the curved containment door
 /// ([`crate::contain::curved_face_containment`], which puts a point off
 /// the carrier `Out`) for a curved one.
-fn confirm_vertex_on_face<T: Decide>(
+fn confirm_vertex_on_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     vertex: VertexKey,
@@ -11963,7 +11988,7 @@ pub(crate) fn segment_cross_point<T: Real>(
 /// decided the one carrier. A ruling contradicts the record
 /// ([`crate::contact::ContactVerdict::Rest`]), and a refusal is the
 /// census finding it raises, the pair carried in its own order.
-fn rest_door_one<T: Decide>(
+fn rest_door_one<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face_a: FaceKey,
     face_b: FaceKey,
@@ -11984,7 +12009,7 @@ fn rest_door_one<T: Decide>(
 
 /// The `Rest` door's verdict on a face pair at rest, its refusal the
 /// census finding it raises.
-fn rest_door<T: Decide>(
+fn rest_door<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face_a: FaceKey,
     face_b: FaceKey,
@@ -12004,7 +12029,7 @@ fn rest_door<T: Decide>(
 /// # Errors
 ///
 /// The finding the census raises for the pair where Door 1 refuses it.
-pub fn census_rest_decision<T: Decide>(
+pub fn census_rest_decision<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face_a: FaceKey,
     face_b: FaceKey,
@@ -12534,7 +12559,7 @@ enum PlanarProbe<'g, T: Real> {
 /// share material ([`corners_meet`]). Where the interiors meet, a point
 /// of the meeting's boundary is one of the three, so `Ok(false)` is a
 /// certificate that they do not.
-fn planar_interiors_meet<T: Decide>(
+fn planar_interiors_meet<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     fa: &FaceGeo<T>,
@@ -12594,7 +12619,7 @@ fn planar_interiors_meet<T: Decide>(
 /// shared interior (`work/atrest/an-in-band-lens-reads-as-shared-interior.md`),
 /// loud rather than silent. Two circular arcs bounding a lens shallower
 /// than the zero meet in one touch, by C5, and read `false`.
-fn face_interiors_meet<T: Decide>(
+fn face_interiors_meet<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     fa: FaceKey,
@@ -12647,7 +12672,7 @@ enum WitnessProbe<On, T: Real> {
 /// [`InteriorsUnread::Unbuilt`] otherwise. A cone at a vertex the face
 /// meets twice (a seam's end) does not read; a seam's midpoint, which
 /// its face holds on both sides, reads the whole plane.
-fn shared_interior_witness<T: Decide>(
+fn shared_interior_witness<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     fa: FaceKey,
@@ -12756,7 +12781,7 @@ fn shared_interior_witness<T: Decide>(
 /// [`InteriorsUnread::Unbuilt`] where an edge is not read, the meeting
 /// reader refuses a pair, a face has no edges, or a containment or cone
 /// reading is not built.
-fn arc_interiors_meet<T: Decide>(
+fn arc_interiors_meet<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     fa: FaceKey,
@@ -12988,7 +13013,7 @@ fn face_vertices<T: Real>(body: &Body<T>, f: FaceKey) -> BTreeSet<VertexKey> {
 /// `q` inside, or on its boundary with the two cones sharing material
 /// ([`cones_meet`]). `Ok(false)` where `y` holds `q` out or the cones
 /// share none.
-fn meets_at<T: Decide>(
+fn meets_at<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     (x, at): (FaceKey, FaceContainment),

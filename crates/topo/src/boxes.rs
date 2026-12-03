@@ -299,7 +299,7 @@ pub(crate) fn sweep_pad(band: Band) -> f64 {
 /// # Panics
 ///
 /// As [`face_cover`].
-pub(crate) fn face_box<T: Decide + Bounds>(
+pub(crate) fn face_box<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     face: FaceKey,
     pad: f64,
@@ -471,46 +471,15 @@ pub(crate) mod tests {
         circle_sector(r, 0.0, span, phi)
     }
 
-    /// [`arc_sector_from`] at the witness band, or `None` where the
-    /// sector is pinned to refuse its rim's certification.
-    ///
-    /// **At ε ≤ 1e-12 the sector of radius 250 whose seam is off the
-    /// world axes (`u_ref` at 45° or 137°) and whose span is 90° or more
-    /// refuses**, as `AnalyticRung3Refusal::KernelLimit` against the
-    /// cylinder, bound in `(1.0e-12, 1.1e-12]` over an extent of 353 to
-    /// 707 m (measured 1.019e-12 to 1.062e-12). Cause: a stored frame
-    /// read as its polar enclosure (decision 1, #7131). The seam
-    /// `(cos φ, sin φ, 0)` is a rounding off unit, so the carrier's frame
-    /// is about an ulp wide per entry at `Interval`, and limb 2 reads that
-    /// width at the arc's extent. With the stored entries read as points
-    /// (mutation A) every one of these builds, which turns this pin red.
-    /// At ε 1e-9 and 1e-6 every sector builds.
+    /// [`arc_sector_from`] at the witness band. Every sector builds at
+    /// every ε: its rims, circles on the cylinder, certify through the
+    /// within-band reader's first-harmonic closed form, where limb 2's
+    /// enclosure alone read the seam's off-unit rounding at the arc's
+    /// extent past ε 1e-12 on a radius-250 sector off the world axes.
     fn sector_at_its_band(r: f64, span: f64, phi_deg: f64) -> Option<(Body<f64>, FaceKey)> {
-        let pinned = geom_core::test_support::at_the_frame_cost_band(Tol::witness())
-            && r >= 250.0
-            && phi_deg != 0.0
-            && span >= 90.0_f64.to_radians();
-        match (try_arc_sector_from(r, span, phi_deg.to_radians()), pinned) {
-            (Ok(built), false) => Some(built),
-            (
-                Err(crate::euler::EulerOpError::DescriptionUncertified {
-                    error:
-                        geom_brep::certify::CertifyError::AnalyticRung3(
-                            geom_brep::edge_nurbs::AnalyticRung3Refusal::KernelLimit {
-                                operand: geom::SurfaceKind::Cylinder,
-                                bound,
-                                ..
-                            },
-                        ),
-                    ..
-                }),
-                true,
-            ) if bound > 1.0e-12 && bound <= 1.1e-12 => None,
-            (got, pinned) => panic!(
-                "r {r}, span {span} rad, u_ref at {phi_deg}°: pinned to refuse \
-                 KernelLimit (bound in (1e-12, 1.1e-12]): {pinned}; got {:?}",
-                got.map(|_| ())
-            ),
+        match try_arc_sector_from(r, span, phi_deg.to_radians()) {
+            Ok(built) => Some(built),
+            Err(got) => panic!("r {r}, span {span} rad, u_ref at {phi_deg}°: {got:?}"),
         }
     }
 
@@ -1757,8 +1726,7 @@ pub(crate) mod tests {
         let torus = body.add_surface(if sheet {
             Surface::Spindle {
                 frame,
-                major_radius: major,
-                minor_radius: minor,
+                sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
             }
         } else {
             Surface::Torus {
@@ -2368,11 +2336,9 @@ pub(crate) mod tests {
     /// look at it at all.
     #[test]
     fn a_real_torus_faces_box_holds_its_locus_and_stays_near_the_oracle() {
-        // Pinned to limb 2's kernel limit at ε = 1e-12: the torus composite's conditioning
-        // (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
         test_utils::kernel_limit::pinned_row(
             geom_core::Tol::witness().eps(),
-            &[1e-12],
+            &[],
             "a_real_torus_faces_box_holds_its_locus_and_stays_near_the_oracle",
             || {
                 let (major, minor) = (5.0, 0.06);
@@ -2664,11 +2630,9 @@ pub(crate) mod tests {
     /// rows by.
     #[test]
     fn the_torus_window_is_the_edges_own_span_and_its_chart_box_hull() {
-        // Pinned to limb 2's kernel limit at ε = 1e-12: the torus composite's conditioning
-        // (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
         test_utils::kernel_limit::pinned_row(
             geom_core::Tol::witness().eps(),
-            &[1e-12],
+            &[],
             "the_torus_window_is_the_edges_own_span_and_its_chart_box_hull",
             || {
                 let (major, minor) = (5.0, 0.06);
@@ -2732,11 +2696,9 @@ pub(crate) mod tests {
     /// own parameters, on all six faces in both directions.
     #[test]
     fn the_torus_arms_box_is_exactly_the_construction_its_rule_states() {
-        // Pinned to limb 2's kernel limit at ε = 1e-12: the torus composite's conditioning
-        // (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
         test_utils::kernel_limit::pinned_row(
             geom_core::Tol::witness().eps(),
-            &[1e-12],
+            &[],
             "the_torus_arms_box_is_exactly_the_construction_its_rule_states",
             || {
                 let pad = pad();
@@ -3525,11 +3487,9 @@ pub(crate) mod tests {
     /// hole in every door that prunes on one.
     #[test]
     fn the_conic_edge_box_contains_a_dense_sample_of_adversarial_arcs() {
-        // Pinned to limb 2's kernel limit at ε = 1e-12: a part near 1 km rounds at its own
-        // extent past the band (`work/shell/eps-min-leaves-no-certification-headroom-at-the-box-edge.md`).
         test_utils::kernel_limit::pinned_row(
             geom_core::Tol::witness().eps(),
-            &[1e-12],
+            &[],
             "the_conic_edge_box_contains_a_dense_sample_of_adversarial_arcs",
             || {
                 for (what, body, scale) in adversarial_conic_sectors() {
@@ -3564,11 +3524,9 @@ pub(crate) mod tests {
     /// doors that read it.
     #[test]
     fn the_conic_edge_box_is_the_exact_extremal_construction() {
-        // Pinned to limb 2's kernel limit at ε = 1e-12: a part near 1 km rounds at its own
-        // extent past the band (`work/shell/eps-min-leaves-no-certification-headroom-at-the-box-edge.md`).
         test_utils::kernel_limit::pinned_row(
             geom_core::Tol::witness().eps(),
-            &[1e-12],
+            &[],
             "the_conic_edge_box_is_the_exact_extremal_construction",
             || {
                 for (what, body, scale) in adversarial_conic_sectors() {
@@ -4500,12 +4458,13 @@ pub(crate) mod sphere_rect_rows {
     /// at every tilt and every ε.
     #[test]
     fn a_zone_axis_near_a_box_row_keeps_its_radial_share() {
-        // Pinned to limb 2's kernel limit at ε = 1e-12: a part near 1 km rounds at its own
-        // extent past the band (`work/shell/eps-min-leaves-no-certification-headroom-at-the-box-edge.md`).
-        test_utils::kernel_limit::pinned_row(
+        // Pinned at ε = 1e-12 to the pcurve mint's envelope escalation on the 1 km zone
+        // (`work/pcert/a-km-sphere-zones-pcurve-envelope-escalates-its-radius-term-at-1e-12.md`).
+        test_utils::pinned_red::row(
             geom_core::Tol::witness().eps(),
             &[1e-12],
             "a_zone_axis_near_a_box_row_keeps_its_radial_share",
+            &["pcurve_envelope", "EnvelopeTerm(Radius)"],
             || {
                 let tol = Tol::witness();
                 let band = Band::linear(tol).unwrap();

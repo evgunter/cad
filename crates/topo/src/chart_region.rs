@@ -731,7 +731,7 @@ pub struct RegionLane<T: geom_core::Certifies> {
     ) -> Result<ChartOverlap, ChartRegionError>,
 }
 
-impl<T: geom_core::Certifies + CertifiedBounds> RegionLane<T> {
+impl<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes> RegionLane<T> {
     /// The certified chart-region doors — the whole inventory of this
     /// value, and the only constructor there is.
     #[must_use]
@@ -880,8 +880,9 @@ mod wiring_rows {
 
     /// `Ok(())` when both fields hold their door; otherwise the name of
     /// the first field that does not, so a red says which pointer moved.
-    fn holds_the_certified_region_doors<T: geom_core::Certifies + geom_core::CertifiedBounds>()
-    -> Result<(), &'static str> {
+    fn holds_the_certified_region_doors<
+        T: geom_core::Certifies + geom_core::CertifiedBounds + geom_brep::ScalarLanes,
+    >() -> Result<(), &'static str> {
         let lane = RegionLane::<T>::certified();
         if !std::ptr::fn_addr_eq(
             lane.chart_overlap,
@@ -1094,7 +1095,7 @@ fn in_band_premise(band: Band) -> Band {
 ///
 /// [`ChartRegionError`], as [`chart_region_overlap`], plus
 /// [`ChartRegionError::CarrierTilt`].
-pub fn glued_pair_overlap<T: Decide + CertifiedBounds>(
+pub fn glued_pair_overlap<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
     body_b: &Body<T>,
@@ -1361,7 +1362,7 @@ fn plane_frame<T: Decide>(
 /// extent its carrier gates read. A face with no cover refuses with its
 /// reason ([`ChartRegionError::FaceUncovered`]); a face that does not
 /// resolve is [`ChartRegionError::Corrupt`].
-fn pair_cover<T: Decide>(
+fn pair_cover<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,
@@ -1457,7 +1458,7 @@ fn face_area<T: geom_core::Real>(
 ///
 /// [`ChartRegionError`] — the tilt refusal, an escalation, or
 /// unwalkable topology.
-fn carrier_agreement<T: Decide + Bounds>(
+fn carrier_agreement<T: geom_brep::ScalarLanes + Bounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
     body_b: &Body<T>,
@@ -1708,7 +1709,7 @@ fn cyl_frame<T: Decide>(
 /// [`ChartRegionError`] — the carrier-gate refusals and escalations,
 /// the fold decline, and everything the shared pipeline
 /// ([`overlap_of_uv`]) can refuse.
-fn cylinder_pair_overlap<T: Decide + Bounds>(
+fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
     body_b: &Body<T>,
@@ -2190,7 +2191,7 @@ fn band_overlap<T: Decide + Bounds>(
 /// have sufficed even where the clip does run: a non-convex piece's
 /// centroid need not lie in the piece.
 #[allow(clippy::too_many_arguments)] // the rung's whole state, no less
-fn interior_witness<T: Decide + Bounds>(
+fn interior_witness<T: geom_brep::ScalarLanes + Bounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
     body_b: &Body<T>,
@@ -2857,9 +2858,15 @@ fn extract_face_uv<T: Decide + Bounds>(
 /// `r` at every latitude. Nothing about them is certified here and
 /// nothing about them moves.
 ///
-/// The rest are genuine bounds, and every one but the torus's is gated
-/// by the `chart_region_arm_inf` row before it is used, so a collapsed
-/// arm refuses `ArmUnbounded` and an in-band one escalates:
+/// The rest are genuine bounds. Each arm that varies over the window is
+/// gated by the `chart_region_arm_inf` row before it is used, so a
+/// collapsed arm refuses `ArmUnbounded` and an in-band one escalates: the
+/// sphere's and a spindle sheet's latitude arm, the cone's azimuth arm and
+/// both spline arms. The arms the surface holds are taken as held, with
+/// no gate: the sphere's polar arm `r` and a sheet's tube (each decided
+/// positive where the surface was minted, [`geom::Radius`],
+/// [`geom::SpindleSheet`]), a torus's two (its ring), and the cone's `v`
+/// arm, exactly `1`:
 ///
 /// - **Sphere** `(r·inf|cos v|, r)`. The chart is orthogonal, so the
 ///   per-axis infs ARE the metric bound. `cos` is even and decreasing
@@ -2930,19 +2937,17 @@ fn certified_arms<T: Decide + Bounds>(
         // `R + r·cos v` at the window's largest `|v|`, as the sphere's
         // latitude arm, on the range `[0, π]` where `cos` is monotone;
         // a window reaching an apex reads zero there and the gate
-        // refuses it.
-        Surface::Spindle {
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        // refuses it. The polar arm is the tube, decided positive past
+        // the band where the sheet was minted ([`geom::SpindleSheet`]).
+        Surface::Spindle { sheet, .. } => {
+            let (major_radius, minor_radius) = sheet.radii();
             let v_abs = v_lo.abs().max(v_hi.abs());
             if v_abs.hi() > core::f64::consts::PI || v_abs.hi().is_nan() {
                 return Err(ChartRegionError::ArmUnbounded { chart: "spindle" });
             }
             (
                 gate(major_radius + minor_radius * v_abs.cos(), "spindle")?,
-                gate(minor_radius, "spindle")?,
+                minor_radius,
             )
         }
         Surface::Cone { half_angle, .. } => {
@@ -5961,13 +5966,42 @@ mod inf_arms {
         assert_eq!(arm_v, 1.0);
         let horn = Surface::Spindle {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 1.0,
-            minor_radius: 1.0,
+            sheet: geom::SpindleSheet::fixture(1.0, 1.0, geom_core::Tol::witness()),
         };
         assert!(matches!(
             arm_values(certified_arms(&horn, -3.5, 3.5, band())),
             Err(ChartRegionError::ArmUnbounded { chart: "spindle" })
         ));
+    }
+
+    /// **A spindle sheet's polar arm is its tube, decided nothing
+    /// further**: a lemon's window certifies `(R + r·cos v_max, r)`, the
+    /// latitude arm gated once under `chart_region_arm_inf` and the tube
+    /// taken as the sheet holds it (`geom::SpindleSheet`), no margin equal
+    /// to it classified under any row (`geom_core::k_stats::margin_watch`,
+    /// bit for bit).
+    ///
+    /// Mutant: the tube's gate restored, under its row or another,
+    /// classifies the watched tube and logs a second gate.
+    #[test]
+    fn a_sheets_tube_arm_is_its_held_tube() {
+        let lemon = Surface::Spindle {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            sheet: geom::SpindleSheet::fixture(-0.5, 1.25, geom_core::Tol::witness()),
+        };
+        let log = geom_core::k_stats::Bracket::open();
+        let watch = geom_core::k_stats::margin_watch::watch(&[1.25]);
+        let (arm_u, arm_v) = arm_values(certified_arms(&lemon, -0.5, 0.5, band())).unwrap();
+        assert_eq!(watch.finish(), [], "the tube decided again");
+        let gates = log
+            .finish()
+            .verdicts
+            .iter()
+            .filter(|v| v.predicate == super::ARM_INF)
+            .count();
+        assert_eq!(gates, 1, "the latitude arm alone is gated");
+        assert!((arm_u - (-0.5 + 1.25 * 0.5_f64.cos())).abs() < 1e-15);
+        assert_eq!(arm_v, 1.25);
     }
 
     /// **A NURBS chart that used to refuse now certifies**, at the
