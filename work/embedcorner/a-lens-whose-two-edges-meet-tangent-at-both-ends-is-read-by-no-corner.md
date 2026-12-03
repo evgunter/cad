@@ -40,3 +40,8 @@ A lens read at one of its ends with the other end's piece decided onto the
 face's side as `horn_parts` decides it, the piece leaving each vertex taken
 separately (the spike's second pitfall: the hull of the rim circle's
 parameters in the cell encloses `|C′|²` to zero).
+
+Since PR 8097's delta fixes (`34f45b58c`), `departure` names such a pair
+at the lens's vertex: where both parts are stuck together there, `lens`
+types the refusal `Uncertified { Vertex(v), SecondOrder }` rather than
+`Departure`. It is still a refusal: this row is the reading it waits on.

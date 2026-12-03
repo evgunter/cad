@@ -19,11 +19,12 @@ pass (the dual review's M-1/m-2 and MINOR-2/3/4).
   it reads Zero at both, the two curve alike at second order, and tier
   3 refuses `TiedVertexUnread { cause: TieRefused::HigherOrder }`. The
   one exception is two straight edges, the census's collinear overlap
-  (`census::ee_collinear_lane`). A pair that parts at third order (an
+  (`census::ee_collinear_lane`). A pair that parts past second order (an
   ellipse at the end of its major axis against its osculating circle,
-  `tied_vertex::rows::two_that_curve_alike_refuse_as_higher_order`) is
-  jet-determinate one order further up, and is refused rather than
-  read. No body in the topo or sweep suites holds one: the trace on
+  `tied_vertex::rows::two_that_curve_alike_refuse_as_higher_order`:
+  four-point contact, parting at fourth order, so a third-jet reading
+  reads Zero there too) is jet-determinate some orders further up, and
+  is refused rather than read. No body in the topo or sweep suites holds one: the trace on
   `embedcorner/tied-vertex-measure` found every Zero parting to be two
   coincident lines or two coincident arcs.
 - **An edge leaving a vertex tangent into another face's corner** is
@@ -35,8 +36,9 @@ pass (the dual review's M-1/m-2 and MINOR-2/3/4).
 
 ## The shape to give
 
-The first: read the parting one order further up (the third jets, at
-the arm cubed), deciding apart there or refusing in band; two arcs of
+The first: read the parting at the first order past the second where
+it does not read Zero (the third jets at the arm cubed, then the
+fourth), deciding apart there or refusing in band; two arcs of
 one circle coincide and are the census's to read, which today it does
 for lines only. The second: read each edge leaving `v` against each
 other face's corner at `v` whose tangent plane holds it, one order down
