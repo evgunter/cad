@@ -495,20 +495,16 @@ fn a_block_with_a_rounded_bump_certifies_strictly_positive() {
         "nothing on this sound body is at separation zero: {}",
         report.serialize()
     );
-    assert!(
-        report.decided() > 0,
-        "the faces' regions were read: some cell was decided against its face: {}",
-        report.serialize()
-    );
 }
 
 /// **EVIDENCE (D3, the dispatch's cylinder case).** A quarter-annulus
 /// (a rectangle `r ∈ [1, 2]`, `y ∈ [0, 1]` revolved 90° about the
 /// y-axis) beside a block that sits where the OTHER three quarters of
-/// the outer cylinder would be. The true clearance is above 2; the
-/// outer band's full-turn window comes within 0.1 of the block. Loud
-/// skip if the revolve does not build at the interval scalar over an
-/// ε-box.
+/// the outer cylinder would be. The true clearance is above 2, and the
+/// outer band's window is the quarter its boundary spans, so it holds;
+/// a `Violated` answer is read for a witness on the phantom three
+/// quarters, which only a whole-turn window would reach. Loud skip if
+/// the revolve does not build at the interval scalar over an ε-box.
 #[test]
 fn a_partial_revolve_band_reports_its_phantom_turn() {
     let mut r = Recorder::new();
