@@ -20028,7 +20028,7 @@ mod presentation_rows {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            1.0,
+            geom_core::Size::fixture(1.0),
         ));
         let arc = Rim {
             stated: Some(circle.clone()),
@@ -20090,7 +20090,7 @@ mod presentation_rows {
                 Curve3::circle(
                     Point3::new(iv0(2.0), iv0(0.3), iv0(0.0)),
                     z,
-                    iv0(r),
+                    geom_core::Size::fixture(iv0(r)),
                     Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
                 ),
                 (iv0(tv), iv0(tv + 0.5)),

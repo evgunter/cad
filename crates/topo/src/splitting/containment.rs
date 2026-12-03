@@ -2160,8 +2160,8 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            2.0,
-            0.2,
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(0.2),
         ));
         let floor = |q: Point3<f64>| {
             arc_distance_floor(&e, (0.0, 1.0), q).expect("an ellipse's arc has a cover")
@@ -2213,8 +2213,8 @@ mod tests {
                     Vec3::new(at(0.0), at(0.0), at(1.0)),
                     Vec3::new(at(1.0), at(0.0), at(0.0)),
                 ),
-                at(a),
-                at(b),
+                geom_core::Size::fixture(at(a)),
+                geom_core::Size::fixture(at(b)),
             ))
         }
         let e: geom::Curve3<f64> = ellipse(a, b);
