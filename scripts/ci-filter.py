@@ -381,6 +381,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import itertools
 import json
 import os
 import re
@@ -1356,7 +1357,7 @@ def _comment_seeds(old_text: str, new_text: str, members: set[str]) -> set[str]:
     pkgs: set[str] = set()
     for line in changed:
         toks = line.lstrip().lstrip("#").split()
-        for binary, name in zip(toks, toks[1:]):
+        for binary, name in itertools.pairwise(toks):
             if (slow_set._BINARY_RE.fullmatch(binary) and slow_set._NAME_RE.fullmatch(name)
                     and binary.split("::")[0] in members):
                 pkgs.add(binary.split("::")[0])
