@@ -4367,13 +4367,21 @@ fn beside_line<'a>(
         };
         (axis, past)
     });
-    paths
+    let within = paths
         .iter()
-        .all(|(h, span)| {
-            wall_within(h, *span, periodic, cell, (r.x, r.y))
-                && line.is_none_or(|(axis, past)| wall_past(h, *span, periodic, cell, axis, past))
-        })
-        .then(|| rebind(read, piece.surface))
+        .all(|(h, span)| wall_within(h, *span, periodic, cell, (r.x, r.y)));
+    let strict = within
+        && paths.iter().all(|(h, span)| {
+            line.is_none_or(|(axis, past)| wall_past(h, *span, periodic, cell, axis, past))
+        });
+    if std::env::var_os("TMP_STRICT").is_some() {
+        eprintln!(
+            "TMPSTRICT site=beside_line test={} relaxed={within} strict={strict} zero_side={} cell={cell:?}",
+            std::thread::current().name().unwrap_or("?"),
+            line.is_some()
+        );
+    }
+    strict.then(|| rebind(read, piece.surface))
 }
 
 /// **A presentation read off a cell other than `piece`'s own**
@@ -8397,7 +8405,27 @@ fn present_line_corner<'a>(
         };
         let periodic = periodic_axes(surface);
         let on_face_side = |h: &ChartCurve, span| wall_past(h, span, periodic, whole, held, past);
-        if !walls_read(piece, &beside, band, on_face_side) {
+        let strict = walls_read(piece, &beside, band, on_face_side);
+        if std::env::var_os("TMP_STRICT").is_some() {
+            let (h0, h1) = held.of(whole);
+            let face = if sigma > 0.0 {
+                (line.hi(), h1)
+            } else {
+                (h0, line.lo())
+            };
+            let r = match held {
+                Axis::U => (face, whole.1),
+                Axis::V => (whole.0, face),
+            };
+            let relaxed = walls_read(piece, &beside, band, |h: &ChartCurve, span| {
+                wall_within(h, span, periodic, whole, r)
+            });
+            eprintln!(
+                "TMPSTRICT site=line_corner test={} relaxed={relaxed} strict={strict} cell={cell:?} whole={whole:?} line={line:?}",
+                std::thread::current().name().unwrap_or("?")
+            );
+        }
+        if !strict {
             return Err(Unpresented::Local);
         }
     }
@@ -35588,4 +35616,9 @@ mod chart_curve_rows {
             }
         }
     }
+}
+
+/// MEASUREMENT ONLY: the census door's exit note (none here).
+pub(crate) fn tmp_last_note() -> String {
+    String::new()
 }
