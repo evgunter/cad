@@ -99,12 +99,6 @@ fn zero_verdict(margin: f64) -> Refused {
     })
 }
 
-/// A spindle sheet of tube radius 1 whose major radius misses its
-/// range: decided at `0` (the sphere), undecided a hair past the horn.
-fn spindle_miss(major: f64) -> geom::SpindleMiss {
-    geom::spindle_sheet(major, 1.0, band()).expect_err("the major radius misses the range")
-}
-
 /// A positive-passing gate's rejection of a reading past the band on
 /// the refused side.
 fn rejected_negative_as(predicate: &'static str) -> Indeterminate {
@@ -1564,14 +1558,6 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             face,
             verdict: negative_verdict(-1e-3),
         },
-        ValidationError::DegenerateSpindle {
-            face,
-            miss: spindle_miss(0.0),
-        },
-        ValidationError::DegenerateSpindle {
-            face,
-            miss: spindle_miss(1.0 + 0.5 * band().escalate()),
-        },
         ValidationError::SheetApexReached {
             face,
             point: geom_brep::chart_singularity::Singularity::SheetApexUp,
@@ -1602,6 +1588,21 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                     geom_brep::IsoFamilyRefusal::Undecided(diag()),
                 ),
             },
+        },
+        ValidationError::MergeableFacesAtRest {
+            edge,
+            faces: [face, face],
+        },
+        ValidationError::MergeUndecidedAtRest {
+            edge,
+            refusal: Box::new(crate::merge_faces::MergeCoplanarError::Escalated {
+                decision: crate::merge_faces::MergeDecision::NeighbourCoincidence,
+                diag: diag(),
+            }),
+        },
+        ValidationError::MergeUndecidedAtRest {
+            edge,
+            refusal: Box::new(crate::merge_faces::MergeCoplanarError::PairExtentUnread { face }),
         },
         ValidationError::TangentNotIntrinsic { edge },
         ValidationError::LaminaWedge { edge },

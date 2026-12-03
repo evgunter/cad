@@ -891,8 +891,9 @@ fn a_spindle_profile_revolves_to_a_sheet_and_no_torus() {
     assert!(
         kinds.iter().any(|s| matches!(
             s,
-            geom::Surface::Spindle { major_radius, minor_radius, .. }
-                if (major_radius - big_r).abs() < 1e-12 && (minor_radius - r).abs() < 1e-12
+            geom::Surface::Spindle { sheet, .. }
+                if (sheet.major_radius() - big_r).abs() < 1e-12
+                    && (sheet.minor_radius() - r).abs() < 1e-12
         )),
         "its arc sweeps the apple sheet R = {big_r}, r = {r}: {kinds:?}"
     );
@@ -927,15 +928,15 @@ fn spindle_between_discs() -> topo::AtRestBody<f64> {
 #[test]
 fn the_spindle_profiles_two_bands_are_embedded_within_a_small_budget() {
     let body = spindle_between_discs();
-    let side = topo::clearance::Side {
-        body: &body,
-        faces: body.faces().map(|(k, _)| k).collect(),
-    };
     let budgets = topo::clearance::Budgets {
         max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 256,
     };
-    let report = topo::clearance::embedded(&side, band(), budgets);
+    let of = topo::geometric(&body, Tol::witness()).unwrap_or_else(|findings| {
+        panic!("tier 3 refuses the body, so it is not asked: {findings:?}")
+    });
+    let report =
+        topo::clearance::embedded(&of, body.faces().map(|(k, _)| k).collect(), band(), budgets);
     assert_eq!(
         report.verdict,
         topo::clearance::Embedding::Embedded,
@@ -1029,15 +1030,15 @@ fn a_spindle_copy_crossing_beside_the_rim_reads_its_crossing() {
     };
     let mut body: Body<f64> = at(0.0);
     topo::graft_disjoint(&mut body, &at(0.996)).expect("the copy grafts");
-    let side = topo::clearance::Side {
-        body: &body,
-        faces: body.faces().map(|(k, _)| k).collect(),
-    };
     let budgets = topo::clearance::Budgets {
         max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 65_536,
     };
-    let report = topo::clearance::embedded(&side, band(), budgets);
+    let of = topo::geometric(&body, Tol::witness()).unwrap_or_else(|findings| {
+        panic!("tier 3 refuses the body, so it is not asked: {findings:?}")
+    });
+    let report =
+        topo::clearance::embedded(&of, body.faces().map(|(k, _)| k).collect(), band(), budgets);
     assert!(
         matches!(report.verdict, topo::clearance::Embedding::Crosses(_)),
         "{:?} {:?}",

@@ -15,8 +15,7 @@ fn the_sheet_has_a_singular_set_its_tips_are_read_against() {
     );
     let sheet = |major_radius: f64| Surface::Spindle {
         frame: geom::Frame::new(o, z, x),
-        major_radius,
-        minor_radius: 1.0,
+        sheet: geom::SpindleSheet::fixture(major_radius, 1.0, geom_core::Tol::witness()),
     };
     for (surface, has) in [
         (sheet(-0.4), true),
