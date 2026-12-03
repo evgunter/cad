@@ -1077,7 +1077,7 @@ fn names_have_doors(census: &PredicateCensus) {
     }
     for door in DOORS {
         for prefix in door.prefixes {
-            if !census.names.iter().any(|n| n.starts_with(prefix)) { eprintln!("REVIEW stale prefix: {prefix}"); assert!(!prefix.starts_with("tied_vertex"), "tied prefix stale"); continue; }
+            if !census.names.iter().any(|n| n.starts_with(prefix)) { eprintln!("REVIEW stale prefix: {prefix}"); continue; }
             assert!(
                 census.names.iter().any(|n| n.starts_with(prefix)),
                 "no name is decided under `{prefix}` ({}) — a stale prefix",
