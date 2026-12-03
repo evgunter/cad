@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-03
 priority: P0
 cost: C
-blocked_on: [a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung, a-torus-face-bounded-by-a-projected-spline-image-has-no-chord-bound, cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm, an-unread-rider-related-only-by-its-own-vertices-refuses, a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero, lily-wall-8-at-1e-12-spends-the-stem-sections-march-on-limb-2-against-the-thin-torus]
+blocked_on: [a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung, a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm, a-torus-face-bounded-by-a-projected-spline-image-has-no-chord-bound, cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm, an-unread-rider-related-only-by-its-own-vertices-refuses, a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero, lily-wall-8-at-1e-12-spends-the-stem-sections-march-on-limb-2-against-the-thin-torus]
 ---
 
 

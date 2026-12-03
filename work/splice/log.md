@@ -1962,3 +1962,10 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Letter L; tier single STYLE review.** The reason: demo plumbing (the montage, the exports and the gallery row draw the joined union where it builds). It can be believed by reading it; whether the joined body meshes is measured, not reasoned.
   - Branch `splice/teapot-joined-montage`. The implementer is drawn after this commit.
 - 2026-12-03 03:20Z — **Teapot montage unit dispatched.** The implementer draw is byte 2, Opus, on the analysis branch. Lane `session_01VyvYnHDE6Y6y59qoq8SAza`, branch `splice/teapot-joined-montage`. The joined body's mesh is to be measured at each ε, with any mesh stop filed rather than drawn over.
+- 2026-12-03 05:15Z — **PR 8068 (teapot montage) reported** (head `c88ffcd3`, CI run 47037230381; lint green; demos red only on main's impeller digest, filed by GREEN).
+  - **The joined teapot does NOT mesh** at 1e-6 or 1e-9: `chords::chart_image` refuses `UnsupportedCurve` on the sphere × NURBS section edge. That is wall 2's stop, `tesslane/cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm`. At 1e-12 the join refusal is unchanged.
+  - **Nothing ships joined.** The PR pins the mesh stop (`wall3_mesh_pinned`), makes the prose true, and parks the unit on the tesslane row.
+  - **Filed:** splice `the-umbrellas-join-stop-check-never-runs-and-main-has-drifted-from-it`. The tour lib's `test = false` means `walls.rs`'s umbrella check never compiles.
+- 2026-12-03 05:15Z — **My slip, found by that lane:** 8039's state sync took the closed seam row off `curved-demo-joins-build`'s blocked_on without adding klein's new stop. `sectarms/a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm` is added here. The code side (`CURVED_JOIN_STOPS` naming the closed row) is in the lane's filing.
+  - **Class:** a state sync that moves a witness past a stop must re-point the umbrella's blocked_on at the new stop, not only remove the old one.
+- 2026-12-03 05:15Z — **PR 8068's single STYLE review** is drawn after this commit, on frozen head `c88ffcd3`.
