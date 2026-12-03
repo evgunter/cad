@@ -409,3 +409,4 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
 - **Yours to judge:** whether the pin is stale or main certifies too much.
 - Note that EMBEDCORNER's second-order arm (`embedcorner/second-order-arm`, in flight) may later read the lens at second order.
 - EMBEDCORNER leaves the pin as main has it.
+- 2026-12-03 19:04Z check-in. lens-pencil started (session_01BJC3B4owrbQLjmSfuaJuW7), probing tier 3's ties at the node. both-shared (8129, 0b71b65e82) merged main after 8073, re-running rows. vertex-curves (8138) bisecting a cone-cut regression its main merge exposed. No reports yet.
