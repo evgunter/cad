@@ -149,9 +149,10 @@ reads the Markdown directly, so the documentation cannot rot).
 
 The runner is `run_suite.py`, which ci.yml's and nightly.yml's `python
 suite` jobs call against the installed wheel. It discovers what
-`unittest discover` would and runs the TestCase classes across worker
-processes (`--jobs`, one per core by default), then prints the slowest
-tests, classes and modules.
+`unittest discover` would and runs it across worker processes
+(`--jobs`, one per core by default): a class with a `setUpClass` stays
+whole in one worker, and every other test is scheduled on its own. It
+then prints the slowest tests, units and modules.
 
 ## License
 

@@ -5,9 +5,11 @@
 Discovery is `unittest discover` over TESTS_DIR (start and top-level
 directory alike), so the set of tests is the one a serial
 `python -m unittest discover` runs. The unit of work is a TestCase
-class: its tests run in order in one worker, so `setUpClass` runs once
-per class as it does serially. Workers are spawned, not forked, and
-take the next class as they free up.
+class with a `setUpClass` or `tearDownClass` (or in a module with a
+`setUpModule`), whose tests run in order in one worker so the fixture
+runs once as it does serially; every other test is a unit of its own.
+Workers are spawned, not forked, and take the next unit as they free
+up. A unit that fails, or runs 10 s or more, is reported as it ends.
 
 Each test's output is buffered and shown only with its failure. The
 log ends the way unittest's does, with `Ran N tests in Xs` and `OK` or
@@ -40,8 +42,20 @@ def _discover(top):
     units = {}
     for test in _flatten(suite):
         cls = type(test)
-        units.setdefault(f"{cls.__module__}.{cls.__qualname__}", []).append(test.id())
+        name = f"{cls.__module__}.{cls.__qualname__}"
+        if not _has_shared_fixture(cls):
+            name = test.id()
+        units.setdefault(name, []).append(test.id())
     return loader.errors, units
+
+
+def _has_shared_fixture(cls):
+    """Whether a test's class or module sets up state its tests share."""
+    base = unittest.TestCase
+    if any(getattr(cls, hook).__func__ is not getattr(base, hook).__func__ for hook in ("setUpClass", "tearDownClass")):
+        return True
+    module = sys.modules[cls.__module__]
+    return hasattr(module, "setUpModule") or hasattr(module, "tearDownModule")
 
 
 def _init_worker(top):
@@ -79,7 +93,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("tests_dir", nargs="?", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "tests"))
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
-    parser.add_argument("--durations", type=int, default=25, help="print the K slowest tests and classes")
+    parser.add_argument("--durations", type=int, default=25, help="print the K slowest tests, units and modules")
     args = parser.parse_args()
     top = os.path.abspath(args.tests_dir)
 
@@ -91,11 +105,11 @@ def main():
         print(f"FAILED: {len(errors)} module(s) did not import", file=sys.stderr)
         return 1
     total = sum(len(ids) for ids in units.values())
-    print(f"{total} tests in {len(units)} classes over {args.jobs} workers", flush=True)
+    print(f"{total} tests in {len(units)} units over {args.jobs} workers", flush=True)
 
     start = time.perf_counter()
     results = []
-    # The biggest classes go first so a long one does not start last.
+    # The biggest units go first so a long one does not start last.
     order = sorted(units, key=lambda name: -len(units[name]))
     context = multiprocessing.get_context("spawn")
     with concurrent.futures.ProcessPoolExecutor(args.jobs, mp_context=context, initializer=_init_worker, initargs=(top,)) as pool:
@@ -104,12 +118,13 @@ def main():
             for future in concurrent.futures.as_completed(pending):
                 outcome = future.result()
                 results.append(outcome)
-                mark = "FAIL" if outcome["reports"] else "ok  "
-                print(f"{mark} {outcome['name']} ({outcome['run']} tests, {outcome['elapsed']:.1f}s)", flush=True)
+                if outcome["reports"] or outcome["elapsed"] >= 10:
+                    mark = "FAIL" if outcome["reports"] else "ok  "
+                    print(f"{mark} {outcome['name']} ({outcome['run']} tests, {outcome['elapsed']:.1f}s)", flush=True)
         except concurrent.futures.process.BrokenProcessPool:
             done = {outcome["name"] for outcome in results}
             lost = sorted(set(pending.values()) - done)
-            print(f"FAILED: a worker process died; {len(lost)} class(es) did not finish:", file=sys.stderr)
+            print(f"FAILED: a worker process died; {len(lost)} unit(s) did not finish:", file=sys.stderr)
             for name in lost:
                 print(f"  {name}", file=sys.stderr)
             return 1
@@ -127,12 +142,12 @@ def main():
         print(f"\nSlowest {args.durations} tests:")
         for test, seconds in durations[: args.durations]:
             print(f"  {seconds:8.2f}s  {test}")
-        print(f"\nSlowest {args.durations} classes (setUpClass included):")
+        print(f"\nSlowest {args.durations} units (class fixtures included):")
         for outcome in sorted(results, key=lambda o: -o["elapsed"])[: args.durations]:
             print(f"  {outcome['elapsed']:8.2f}s  {outcome['name']} ({outcome['run']} tests)")
         modules = {}
         for outcome in results:
-            module = outcome["name"].rsplit(".", 1)[0]
+            module = outcome["name"].split(".", 1)[0]
             modules[module] = modules.get(module, 0.0) + outcome["elapsed"]
         print("\nModules by time:")
         for module, seconds in sorted(modules.items(), key=lambda m: -m[1]):
