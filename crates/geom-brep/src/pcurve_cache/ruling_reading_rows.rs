@@ -378,6 +378,22 @@ fn a_shifted_ruling_takes_the_general_lane() {
 /// levered by the span's 40 m. Every span certifies at ε 1e-9 and 1e-6.
 #[test]
 fn a_true_ruling_keeps_the_closed_form_on_both_nappes() {
+    // Pinned red at 1e-12: the long span's `Interval` certificate now
+    // certifies where the frame-cost pin above wants it to escalate
+    // (`work/onehome/a-true-rulings-long-span-certifies-at-interval-where-its-frame-cost-pin-wants-an-escalation.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[1e-12],
+        "a true ruling on both nappes",
+        &[
+            "σ 1, φ 1, over (0.5, 40.0): pinned to escalate pcurve_envelope in (1.05e-12, 1.2e-12) at Interval at ε 1e-12: Ok(())",
+        ],
+        a_true_ruling_keeps_the_closed_form_on_both_nappes_row,
+    );
+}
+
+/// The row [`a_true_ruling_keeps_the_closed_form_on_both_nappes`] runs, under its pin.
+fn a_true_ruling_keeps_the_closed_form_on_both_nappes_row() {
     let surface = cone();
     for sigma in [1.0, -1.0] {
         let nappe = if sigma > 0.0 { Nappe::Pos } else { Nappe::Neg };

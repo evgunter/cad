@@ -116,7 +116,7 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
     let carrier = span.carrier();
     let speed = geom::carrier_speed::speed_range(carrier).1;
     let half = T::from_f64(0.5);
-    let escalate = T::from_f64(band.escalate());
+    let escalate = band.escalate_width().at::<T>();
     // A piece's ball: about its middle's foot on the carrier, holding
     // every meeting of the piece within the band (module docs). The radius
     // is a bound: a meeting's foot lies within `ℓ` of the middle's foot,
@@ -255,7 +255,8 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
             speed: geom::carrier_speed::speed_range(carrier).1,
             bend,
             rho,
-            floor: geom_core::bisect::tangency_floor(parting(rho, bend), band.escalate()).hi(),
+            floor: geom_core::bisect::tangency_floor(parting(rho, bend), band.escalate_width())
+                .hi(),
             ends: span.ends().map(|(_, p)| p).collect(),
             band,
         }
@@ -395,8 +396,12 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
     /// # Errors
     ///
     /// [`BooleanError::ClassificationInvariant`] for a kernel fault of the
-    /// boundary pass's or the placement's; a ball's escalation; a stale
-    /// face.
+    /// boundary pass's, the face's boundary or the placement's, and no
+    /// other error: a stale face is a kernel bug, which the placement's
+    /// driver fails loud on ([`crate::contain::driver_face_stale`]).
+    /// [`super::face_reading`]'s `walk_joined` carries a fault out of a
+    /// searched root's door by its words alone, and is `unreachable!` on
+    /// any other error, so a new error here is a change there too.
     pub(super) fn read_run(
         y: &Body<T>,
         face: FaceKey,
@@ -408,6 +413,8 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
         let Some(rho) = reach(surface) else {
             return Ok(RunOutcome::Held);
         };
+        // Every `?` and `Err` below is a `ClassificationInvariant`:
+        // `face_reading::walk_joined`'s `unreachable!` depends on it.
         let mut run = match RunWalk::new(y, face, span, window, rho, band)? {
             Ok(run) => run,
             Err(outcome) => return Ok(outcome),
