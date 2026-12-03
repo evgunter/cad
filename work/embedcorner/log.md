@@ -278,3 +278,27 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
 - PR 8059 merged at head `85b01727b1`. It is docs only, and its gate is green.
 - **Tied-vertex** (`tier-3-decides-a-tied-vertex-and-keeps-it-as-a-fact`) is dispatched on `embedcorner/tied-vertex` (`session_013QoYWXLGUZkhgCgtmjgbEc`). Brief: `briefs/tied-vertex.md`. It gets a dual review.
 - **The second-order spike** is dispatched on `embedcorner/second-order-spike` (`session_013QoYWYG5joQ4zTpMN2gEHq`). Brief: `briefs/second-order-spike.md`. It is a measurement and is never merged.
+
+## 2026-12-03 08:15Z: short-other-edge fix pass in; past-corner reports; three reviews out (EMBEDCORNER orchestrator)
+
+- **Short-other-edge (PR 8062), fix pass at `a4e399dbdb`:**
+  - **Merge:** main merged in. Sites that ask which end are expressed in `End`.
+  - **M6/M7/M9:** B's parity reading was chosen. A's seam probe has three uses at `F`. The filters are kept as defence under the new row `the-far-end-filters-of-the-curve-reading-are-pinned-by-no-row` (P3). The `passes` and re-clear comments now state the pair.
+  - **M10:** pinned by `a_line_corner_refuses_its_lines_own_far_end_in_reach`.
+  - **Fixtures:** fixed at the source (`quarter`, `ruling_corner`). This exposed `an_edge_in_reach_of_the_widened_corner_refuses` as refusing by accident; it is re-read as `a_widened_line_corner_reads_a_wall_clear_of_it_and_refuses_a_lone_vertex`.
+  - **One spelling:** `walls_within`; `corner_beside` as the plane corner's preamble; `alone` as `beside_of`.
+  - **Checks:** `injective::` 314 green. Tour: no verdict moved; the `cutaway_*` split rise comes from main.
+  - **Kernel red:** only the cone-legs row.
+  - A single delta review is out (`session_013QoYWVMh12orhMBh28syaH`, `briefs/review-short-other-edge-delta.md`). It should check that the fixture change moved no other row's meaning unseen.
+- **Past-corner (PR 8075, `333e53eb0f`):**
+  - **Premise:** the row's premise does not hold. The arc lies about 0.1 m from the cells. What held it near was `arc_distance_floor` reading only a conic's cover, which is its annulus.
+  - **Fix:** a conic's floor falls back to its pieces where the cover does not clear. No `injective.rs` change.
+  - **Readers moved:** three readers move together: `Local::of`, `cell_region`, and the boolean touch gate (GERM's `carrier_touch`).
+  - **Census door:**
+    - The witness goes from 11 to 15 `Embedded`.
+    - The convex-overrun test: `Budget` 46 → 26, `Uncertified` 4 → 0.
+    - One window-cut solid refuses later.
+    - No `Crosses` verdict anywhere. The tour verdicts are unchanged.
+  - **Mutants:** M2 and M4 survive, argued as safe.
+  - **On main:** the lane reports seven slow-set topo rows red locally with and without its change. Main's nightly is red; that is GREEN's ground.
+  - **Review:** the lane asked whether the owning programs should review the floor change. My answer: the review is raised to dual Opus, and the brief puts the boolean reader's soundness in scope (A `session_013QoYWVentc6RRa5zS9wMWv`, B `session_013QoYWXrfaiSMBEnMhwyuwz`, `briefs/review-past-corner.md`). The seam is announced on GERM's log.
