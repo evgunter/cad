@@ -5340,6 +5340,7 @@ fn through_of(
         span,
         conic,
         stops,
+        relaxed: false,
     }))
 }
 
@@ -5478,6 +5479,13 @@ fn present_curved<'a>(
         (t0, t1),
         !chart.extends_past_span(),
     )?;
+
+    // MEASUREMENT ONLY: PR 8050's refusal, for the before/after.
+    if std::env::var_os("TMP_PR8050").is_some()
+        && let Some(th) = through.as_ref().filter(|_| !chart.extends_past_span())
+    {
+        return Err(Unpresented::Structural(Stuck::at(th.corner.vertex)));
+    }
     // Why no axis so far gave a graph: the first's answer, then the two
     // together. Stuck only where both are, at the common part of their
     // loci; an axis a smaller cell may read leaves the part unstuck.
@@ -5491,7 +5499,29 @@ fn present_curved<'a>(
             above,
             t,
             run,
-        } = match graph(piece, ei, u.plus, &pieces, through.as_ref(), band) {
+        } = match graph(piece, ei, u.plus, &pieces, through.as_ref(), band).or_else(|e| {
+            // MEASUREMENT ONLY: a closed form's run not asked past the vertex.
+            match through.as_ref() {
+                Some(th) if std::env::var_os("TMP_RELAX").is_some() && !th.stops && !th.conic => {
+                    let relaxed = Through {
+                        corner: th.corner,
+                        start: th.start,
+                        t: th.t,
+                        span: (t0, t1),
+                        conic: false,
+                        stops: true,
+                        relaxed: true,
+                    };
+                    let pieces = Pieces::of(&chart, column, (t0, t1), continued);
+                    let g = graph(piece, ei, u.plus, &pieces, Some(&relaxed), band);
+                    if g.is_ok() {
+                        eprintln!("TMPRELAX moved face={:?} column={column:?} cell={:?}", piece.face, (piece.u, piece.v));
+                    }
+                    g.map_err(|_| e)
+                }
+                _ => Err(e),
+            }
+        }) {
             Ok(g) => g,
             // No graph over this axis, here (`Local`) or at any depth
             // (`Structural`: the run's line does not advance along this
@@ -6325,6 +6355,9 @@ struct Through {
     /// `span` is the edge's own, and the curve is read up to the vertex
     /// and no further, by any extension ([`graph_read`]).
     stops: bool,
+    /// MEASUREMENT ONLY (TMP_RELAX): a closed form's run stopped at the
+    /// vertex, read as one run only.
+    relaxed: bool,
 }
 
 /// **The pair's one shared vertex**: the shared vertex, where the cells
@@ -8028,6 +8061,7 @@ fn graph_read(
                     );
                 }
                 if th.stops
+                    && !th.relaxed
                     && !th.corner.run
                     && l.leaves == Leaves::Face
                     && stays_behind(&l, column, onward, band)
