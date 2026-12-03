@@ -2228,6 +2228,19 @@ struct Clip {
 /// A sphere face the stored chart does not present is read in a pose
 /// ([`present_posed`]), held in `poses`; a pose's `Local` stands for the
 /// stored chart's `Structural`, as a smaller cell may be read in it.
+///
+/// A sphere face the stored chart presents beside a curve read by its
+/// enclosures alone ([`by_enclosure`]) is read in a pose where one
+/// presents it, since a pose reads the circle as a parallel, along which
+/// a carrier is read. Where no pose presents it, the stored presentation
+/// stands. Both are the face's part of the cell, so the choice is cost
+/// only, and so are the arm's two guards; neither is a premise of
+/// soundness. A pose is not tried beside any other stored presentation:
+/// that only saves the pose's cost. A pose's `Structural` or `Local`
+/// never replaces a stored presentation, a defence of liveness: a pose's
+/// failure is its wider rectangle's ([`present_posed`]), not the cell's,
+/// so it would turn a presented cell unpresented, a split or a refusal,
+/// never a certificate.
 fn present<'a: 'h, 'h>(
     piece: &Piece<'a>,
     near_edges: &[usize],
@@ -2262,11 +2275,26 @@ fn present<'a: 'h, 'h>(
                     _ => Err(stored),
                 }
             }
+            Ok(stored) if by_enclosure(&stored) => {
+                match present_posed(piece, near_edges, near_vertices, band, poses) {
+                    Some(Ok(posed)) => Ok(posed),
+                    _ => Ok(stored),
+                }
+            }
             read => read,
         },
         // No chart is read on an approximated carrier, in any cell.
         Surface::Approx(_) => Err(Unpresented::Structural(Stuck::Face)),
     }
+}
+
+/// **Whether a presentation has a side read by its chart curve's
+/// enclosures alone** ([`Form::Row`]): no separator's value is read along
+/// it, so the carrier arm signs no piece it bounds.
+fn by_enclosure(read: &Presentation<'_>) -> bool {
+    read.pieces()
+        .iter()
+        .any(|p| matches!(&p.zero, Zero::Curve(_, c) if matches!(c.form, Form::Row(_))))
 }
 
 /// **Why a face is unpresented where its stored chart answered `stored`
@@ -2275,8 +2303,9 @@ fn present<'a: 'h, 'h>(
 /// the stored chart was, or where the two are stuck at different cells:
 /// a cell that has shed the stored chart's cells may be presented by it,
 /// one that has shed the poses' by a pose. [`present`] hands it the
-/// stored chart's `Structural` or `Local` only (a collapsed chart or a
-/// presentation never reaches the poses), and `Local` passes through.
+/// stored chart's `Structural` or `Local` only (a collapsed chart never
+/// reaches the poses, and a stored presentation the poses do not
+/// replace stands), and `Local` passes through.
 fn stuck_in_both(stored: Unpresented, posed: &Stuck, b: &Boundary) -> Unpresented {
     match stored {
         Unpresented::Structural(at) => at
@@ -4209,8 +4238,9 @@ fn unread_corner(
     })
 }
 
-/// **Present a sphere face in a pose** where its stored chart does not:
-/// a sphere is its own image under every rotation about its centre, so
+/// **Present a sphere face in a pose** where its stored chart does not,
+/// or presents it beside a circle by the row's enclosures alone
+/// ([`present`]): a sphere is its own image under every rotation about its centre, so
 /// the face is a region of the sphere's chart about any axis, bounded by
 /// its edges' images there ([`posed_use`]). A circle on the sphere is a
 /// parallel of the chart about its own axis, and a great circle through
@@ -4252,7 +4282,9 @@ fn unread_corner(
 /// only splits further before the pair refuses. A pose's rectangle
 /// and ball are wider than the cell's, so what it finds unread in reach
 /// may lie outside the cell, and a smaller cell is placed tighter: no
-/// pose's own failure decides `Structural`.
+/// pose's own failure decides `Structural`. Beside a stored presentation
+/// by enclosure, [`present`] discards a pose's `Structural` and `Local`
+/// alike, and the stored presentation stands.
 fn present_posed<'h>(
     piece: &Piece<'_>,
     near_edges: &[usize],
@@ -31428,13 +31460,35 @@ mod posed_rows {
     /// misses part of the face's cell.
     #[test]
     fn a_cone_crossing_a_posed_sphere_face_past_its_circle_is_not_certified() {
-        let (sf, bf) = (sphere(), triangle());
+        let bf = triangle();
+        let (sf, (fu, fv)) = (sphere(), ((1.15, 1.28), (0.6, 0.66)));
+        assert!(
+            posed(&sf, &bf, (fu, fv), (&[0], &[])).is_ok(),
+            "the triangle is presented in its pose there"
+        );
+        let (crossing, short) = across_the_strip(&bf);
+        assert!(
+            !matches!(crossing, Outcome::Certified { .. }),
+            "cells reaching the crossing: {crossing:?}"
+        );
+        assert!(
+            matches!(short, Outcome::Certified { .. }),
+            "cells short of the crossing: {short:?}"
+        );
+    }
+
+    /// The triangle `bf` against the cone strip on its edge 1, which
+    /// crosses the sphere at `x = B`, 0.05 past the circle: the cell pair
+    /// reaching the crossing, and one short of it, about edge 1's point
+    /// at `t = 0.6548`.
+    fn across_the_strip(bf: &Boundary) -> (Outcome, Outcome) {
+        let sf = sphere();
         let (sg, bg) = strip();
-        let shared = Shared::of(&bf, &bg, false);
+        let shared = Shared::of(bf, &bg, false);
         let (c, alpha) = cone_apex();
         let slant = |x: f64| (c - x) / alpha.cos();
         let outcome = |fu: (f64, f64), fv: (f64, f64), gu: (f64, f64), gv: (f64, f64)| {
-            let (lf, ballf) = reach(&sf, &bf, (fu, fv));
+            let (lf, ballf) = reach(&sf, bf, (fu, fv));
             let (lg, ballg) = reach(&sg, &bg, (gu, gv));
             let piece = |surface, boundary, u, v, local, ball| Piece {
                 face: face(1),
@@ -31447,7 +31501,7 @@ mod posed_rows {
                 ball,
             };
             let (x, y) = (
-                piece(&sf, &bf, fu, fv, &lf, ballf),
+                piece(&sf, bf, fu, fv, &lf, ballf),
                 Piece {
                     face: face(2),
                     ..piece(&sg, &bg, gu, gv, &lg, ballg)
@@ -31457,24 +31511,88 @@ mod posed_rows {
             assert!(!near.is_empty(), "the cells touch across edge 1");
             certify_pair(&x, &y, &near, band())
         };
-        // About edge 1's point at t = 0.6548: the triangle's cell reaches
-        // x = B at its azimuth's low end, the strip's its slant's low end.
-        let (fu, fv) = ((1.15, 1.28), (0.6, 0.66));
-        let gu = (-0.70, -0.61);
-        assert!(
-            posed(&sf, &bf, (fu, fv), (&[0], &[])).is_ok(),
-            "the triangle is presented in its pose there"
-        );
-        let crossing = outcome(fu, fv, gu, (slant(B) - 0.02, slant(A) + 0.02));
-        assert!(
-            !matches!(crossing, Outcome::Certified { .. }),
-            "cells reaching the crossing: {crossing:?}"
+        // The triangle's cell reaches x = B at its azimuth's low end, the
+        // strip's its slant's low end.
+        let crossing = outcome(
+            (1.15, 1.28),
+            (0.6, 0.66),
+            (-0.70, -0.61),
+            (slant(B) - 0.02, slant(A) + 0.02),
         );
         let short = outcome(
             (1.24, 1.27),
             (0.625, 0.637),
             (-0.66, -0.65),
             (slant(A) - 0.005, slant(A) + 0.005),
+        );
+        (crossing, short)
+    }
+
+    /// **The triangle with the circle `x = A` holding its stored row**:
+    /// the projected image the sphere's chart mints for it
+    /// (`geom_brep::chart_pcurve_over`), which the stored chart reads by
+    /// its enclosures alone ([`Form::Row`]).
+    fn triangle_with_row() -> Boundary {
+        let mut b = triangle();
+        let rim = &mut b.edges[0];
+        let (carrier, (t0, t1)) = rim.arc.clone().unwrap();
+        let row = geom_brep::chart_pcurve_over(&carrier, t0, t1, &sphere(), band())
+            .expect("the circle's row on the sphere");
+        rim.uses[0].curve = ChartCurve::of(row, (t0.lo(), t1.hi()), false);
+        assert!(
+            rim.uses[0]
+                .curve
+                .as_ref()
+                .is_some_and(ChartCurve::is_enclosed_only),
+            "the circle's row is read by its enclosures alone"
+        );
+        b
+    }
+
+    /// **A sphere face its stored chart reads beside an off-axis circle by
+    /// the row's enclosures alone is read in the circle's pose**
+    /// ([`present`]): along the row no separator's value is read, so the
+    /// sphere's carrier parts no cell beside it, and in the pose about
+    /// `x` the circle is the parallel `asin A`, along which it is. Beside
+    /// `E1` the stored chart presents the face by the row; [`present`]
+    /// gives the pose's presentation. Against the cone strip, the pair
+    /// short of the crossing is certified and the pair reaching it is
+    /// not. Red if the stored reading is kept where a pose reads the
+    /// cell, or if the pose's reading certifies the crossing.
+    #[test]
+    fn a_sphere_face_beside_a_circle_its_row_reads_by_enclosure_is_read_in_its_pose() {
+        let (s, b) = (sphere(), triangle_with_row());
+        let cell = ((1.15, 1.28), (0.6, 0.66));
+        let (local, ball) = reach(&s, &b, cell);
+        let piece = Piece {
+            face: face(1),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u: cell.0,
+            v: cell.1,
+            local: &local,
+            ball,
+        };
+        let stored = present_chart(&piece, &[0], &[], band());
+        assert!(
+            stored.as_ref().is_ok_and(by_enclosure),
+            "the stored chart presents the face by the row: {:?}",
+            stored.map(|p| p
+                .pieces()
+                .iter()
+                .map(|q| q.zero.clone())
+                .collect::<Vec<_>>())
+        );
+        let (_, _, _, axis) = posed(&s, &b, cell, (&[0], &[])).expect("presented");
+        assert!(
+            (axis.x - 1.0).abs() < 1e-12,
+            "read in the pose about x, not the stored chart: {axis:?}"
+        );
+        let (crossing, short) = across_the_strip(&b);
+        assert!(
+            !matches!(crossing, Outcome::Certified { .. }),
+            "cells reaching the crossing: {crossing:?}"
         );
         assert!(
             matches!(short, Outcome::Certified { .. }),
