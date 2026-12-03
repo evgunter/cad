@@ -329,18 +329,28 @@ fn two_roots_within_the_band_of_each_other_on_the_face_refuse() {
         &span,
         answer,
         band(),
-        (&super::door_escalates, &|why| {
-            super::plane_refused(
-                why,
-                |diag| BooleanError::Escalated {
-                    decision: super::super::BooleanDecision::of_plane_coincidence(
-                        super::super::DeclarationRead::Moot,
-                    ),
-                    diag,
-                },
-                || BooleanError::TangencyUnsupported,
-            )
-        }),
+        (
+            &super::door_escalates,
+            &|why| {
+                super::plane_refused(
+                    why,
+                    |diag| BooleanError::Escalated {
+                        decision: super::super::BooleanDecision::of_plane_coincidence(
+                            super::super::DeclarationRead::Moot,
+                        ),
+                        diag,
+                    },
+                    || BooleanError::TangencyUnsupported,
+                )
+            },
+            &|why| {
+                super::crossing_unstored(
+                    why,
+                    (super::super::Operand::B, face),
+                    &super::door_escalates,
+                )
+            },
+        ),
     );
     assert!(
         matches!(got, Err(BooleanError::TangencyUnsupported)),

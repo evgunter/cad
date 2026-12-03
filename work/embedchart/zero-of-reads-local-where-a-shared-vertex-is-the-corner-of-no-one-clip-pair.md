@@ -2,11 +2,10 @@
 id: zero-of-reads-local-where-a-shared-vertex-is-the-corner-of-no-one-clip-pair
 kind: issue
 title: present_chart_in reads Local at the end of a clip's edge: the clip's edges run on past their ends do not cover the cell's side, so a cell at or past that end refuses at every depth
-status: dispatched
+status: open
 opened: 2026-11-21
 priority: P0
 cost: M
-branch: embedchart/clip-end-cover
 ---
 
 
@@ -154,3 +153,11 @@ documented reflex refusal, at every depth); and the wedge union
 turned at `Interval`, where an arc's end enclosure reaches `6e-15`
 into the cell past it
 (`a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it`).
+
+## The convex half landed; the reflex corner stays (EMBEDCHART, 2026-12-03)
+
+PR 8046 (`embedchart/clip-end-cover`, merged at head `4e63deded7`) covers the cell's side by the clip's edges run on through their joints, so a cell at or past a convex end now presents.
+
+What stays open is the reflex corner: whether to keep it `Local` or to present the cell there. The implementer raised this question. The orchestrator treats it as follow-up work on this row, not as a design fork.
+
+Filed against PR 8046 and still open: `meets`' slack is taken after a whole-turn shift, so a range stored near 2π is short of its end by about 1e-14 at a cell near 0 (the bore/wedge `Interval` pose). The issue records the mechanism and why it was not fixed in the unit.
