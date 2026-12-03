@@ -2578,14 +2578,13 @@ fn ball_in_half_spaces(slabs: &[(f64, f64, f64)]) -> Body<f64> {
 /// five unions of balls whose waists are circles off both spheres' axes,
 /// and a spherical triangle and a lens cut from the unit ball by tilted
 /// half-spaces. Each holds, within a ceiling of its measured split count
-/// (measured + 25% + 8). On main, where each full revolve's ball is two
-/// π-bands, each union and the triangle refuse `Departure` at once: a
-/// ball's cell holds a line of its stored chart with no place at any
-/// depth (the two bands' shared meridian). Main's counts, at
-/// `704ed655`'s merge base, were 0, 253, 0, 259 and 275 for the unions,
-/// 536 for the triangle and 115 for the lens. A full revolve's ball is
-/// one band, with no meridian two of its faces share, and the walk
-/// proves each body. Red if any refuses, or costs more than its ceiling.
+/// (measured + 25% + 8). A full revolve's ball is one band, with no
+/// meridian two of its faces share, and the walk proves each body.
+/// Beside a waist circle each sphere is read in the circle's pose, where
+/// the circle is a parallel and the other sphere's carrier is read along
+/// it, not by its stored row's enclosures, along which no carrier is
+/// read: read by the row, the first union costs nearly twice its
+/// ceiling. Red if any refuses, or costs more than its ceiling.
 #[test]
 fn off_axis_sphere_bodies_hold_within_a_small_walk() {
     type Balls = Vec<(f64, [f64; 3])>;
