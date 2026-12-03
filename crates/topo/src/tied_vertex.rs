@@ -176,6 +176,7 @@ pub(crate) fn read_tie<T: Decide>(
     let Some((face, normal)) = horn else {
         return Ok(TiedVertex {
             sides: [x.he, y.he],
+            edges: [x.edge, y.edge],
             ray: x.dir,
             across,
             kappa_rel: size,
@@ -205,6 +206,7 @@ pub(crate) fn read_tie<T: Decide>(
     };
     Ok(TiedVertex {
         sides: [x.he, y.he],
+        edges: [x.edge, y.edge],
         ray: x.dir,
         across,
         kappa_rel: (y.bend - x.bend).dot(across),

@@ -341,6 +341,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SELF_INTERSECTION_CUSP"),
     NameCarrier::Const("SELF_INTERSECTION_DEPARTURE"),
     NameCarrier::Const("SELF_INTERSECTION_DEPARTURE_SIDE"),
+    NameCarrier::Const("SELF_INTERSECTION_SECOND_ORDER"),
     NameCarrier::Const("SELF_INTERSECTION_SPANS"),
     NameCarrier::Const("DEPTH_GAP"),
     NameCarrier::Const("EE_OVERLAP_CHARGED"),
