@@ -1,0 +1,24 @@
+test sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges ... TMPGATE test=sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded 
+TMPGATE test=sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded 
+TMPGATE test=sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded 
+TMPGATE test=sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(1v1), b: FaceKey(9v1) }) 
+TMPGATE test=sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(1v1), b: FaceKey(9v1) }) 
+TMPGATE test=sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded 
+TMPGATE test=sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded 
+TMPGATE test=sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded 
+TMPGATE test=sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(1v1), b: FaceKey(9v1) }) 
+TMPGATE test=sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges door=validate f64 solid=SolidKey(1v1) faces=10 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(1v1), b: FaceKey(9v1) }) 
+TMPGATE test=sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded 
+TMPGATE test=sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded 
+TMPGATE test=sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges door=validate f64 solid=SolidKey(1v1) faces=5 verdict=Embedded 
+TMPGATE test=sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded 
+TMPGATE test=sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded 
+TMPGATE test=sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges door=validate f64 solid=SolidKey(1v1) faces=4 verdict=Embedded 
+
+      8 TMPRPE face=FaceKey(6v1) column=U leaves=face back=false run=false
+     12 TMPRPE face=FaceKey(6v1) column=U leaves=face back=true run=false
+     42 TMPRPE face=FaceKey(6v1) column=V leaves=face back=false run=false
+      8 TMPRPE face=FaceKey(7v1) column=U leaves=face back=false run=false
+      8 TMPRPE face=FaceKey(7v1) column=V leaves=face back=true run=false
+     10 TMPRPE face=FaceKey(9v1) column=U leaves=undecided back=true run=false
+    216 TMPRPE face=FaceKey(9v1) column=V leaves=face back=true run=false
