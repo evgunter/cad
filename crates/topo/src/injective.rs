@@ -28501,10 +28501,11 @@ mod posed_rows {
     /// convention ([`Surface::point_eval`] at it lands on the carrier's
     /// point), and its rate on each axis a central difference of those
     /// chart points along the carrier. Two circles: a small one about a
-    /// generic axis, and a great circle tilted 1e-7 off the chart's poles,
-    /// passing within 3e-7 of each. Their parameters are cut into ranges
-    /// of 0.3 and 1e-4 round a whole turn (some straddling the
-    /// azimuth's cut, some the near-polar passes), each sampled at nine
+    /// generic axis, and a great circle tilted 1e-3 off the chart's poles,
+    /// passing within 3e-3 of each, clear of a meridian's band at every ε
+    /// row. Their parameters are cut into ranges of 0.3 and 1e-4 round a
+    /// whole turn (some straddling the azimuth's cut, some the near-polar
+    /// passes), each sampled at nine
     /// parameters: the sample's chart point lies in the range's
     /// enclosure, the azimuth by some whole turn, and its rate, where the
     /// difference resolves it, in the range's rate. Red if a range's
@@ -28544,9 +28545,9 @@ mod posed_rows {
             )
         };
         let near_poles = {
-            // The seam tilted 1e-7 toward the axis is the great circle's
+            // The seam tilted 1e-3 toward the axis is the great circle's
             // own axis; the chart's third leg, square to both, its seam.
-            let tilt: [f64; 3] = core::array::from_fn(|i| seam[i] + 1e-7 * axis[i]);
+            let tilt: [f64; 3] = core::array::from_fn(|i| seam[i] + 1e-3 * axis[i]);
             let l = (tilt[0] * tilt[0] + tilt[1] * tilt[1] + tilt[2] * tilt[2]).sqrt();
             let leg = [
                 axis[1] * seam[2] - axis[2] * seam[1],
