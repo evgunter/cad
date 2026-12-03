@@ -1023,7 +1023,59 @@ pub(crate) fn certify_pair_in(
     band: Band,
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
-    departure(x, y, near, band, true, faces)
+    let got = departure(x, y, near, band, true, faces);
+    if std::env::var_os("TMP_TIE_TRACE").is_some() {
+        let tied: Vec<_> = near
+            .vertices
+            .iter()
+            .filter(|v| {
+                [x, y]
+                    .iter()
+                    .any(|p| p.boundary.facts.as_ref().is_some_and(|f| f.tied.contains(v)))
+            })
+            .collect();
+        if !tied.is_empty() {
+            let kind = match &got {
+                Outcome::Certified { .. } => "Certified".to_string(),
+                Outcome::Split { arm, shared, .. } => format!("Split {arm:?} {shared:?}"),
+                Outcome::Refuse(r) => format!("Refuse {r:?}"),
+                Outcome::Cusp { shared } => format!("Cusp {shared:?}"),
+            };
+            eprintln!(
+                "TMPTIED test={} tied={tied:?} near={:?} x={:?} {:?} y={:?} {:?} xu={:.3e} xv={:.3e} yu={:.3e} yv={:.3e} => {kind}",
+                std::thread::current().name().unwrap_or("?"),
+                near.vertices,
+                x.face,
+                x.surface.kind_name_tmp(),
+                y.face,
+                y.surface.kind_name_tmp(),
+                x.u.1 - x.u.0,
+                x.v.1 - x.v.0,
+                y.u.1 - y.u.0,
+                y.v.1 - y.v.0,
+            );
+        }
+    }
+    got
+}
+
+trait TmpKind {
+    fn kind_name_tmp(&self) -> &'static str;
+}
+
+impl TmpKind for Surface<Interval> {
+    fn kind_name_tmp(&self) -> &'static str {
+        match self {
+            Surface::Plane { .. } => "plane",
+            Surface::Cylinder { .. } => "cyl",
+            Surface::Cone { .. } => "cone",
+            Surface::Sphere { .. } => "sph",
+            Surface::Torus { .. } => "tor",
+            Surface::Spindle { .. } => "spin",
+            Surface::Nurbs(_) => "nurbs",
+            Surface::Approx(_) => "approx",
+        }
+    }
 }
 
 // ------------------------------------------------------------ helpers
@@ -11301,7 +11353,7 @@ fn departure(
                 .is_some_and(|f| f.tied.contains(v))
         })
     };
-    if let Some(&v) = near.vertices.iter().find(|v| tied(v)) {
+    if std::env::var_os("TMP_NO_TIE").is_none() && let Some(&v) = near.vertices.iter().find(|v| tied(v)) {
         return Outcome::Refuse(EngineRefusal::Uncertified {
             a: x.face,
             b: y.face,

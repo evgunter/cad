@@ -8524,6 +8524,32 @@ pub(crate) fn tmp_gate<T: geom_core::Certifies + CertifiedBounds + crate::props:
         .filter(|&v| !of.facts().ties(v).is_empty())
         .map(|v| format!("{v:?}"))
         .collect();
+    for v in body.vertices.keys() {
+        for tie in of.facts().ties(v) {
+            let sides: Vec<String> = tie
+                .sides()
+                .iter()
+                .map(|&he| {
+                    let e = body.half_edges.get(he).map(|h| h.edge);
+                    let fs = e
+                        .and_then(|e| body.edges.get(e))
+                        .map(|r| {
+                            [Some(r.he_plus), body.mate(r.he_plus)]
+                                .into_iter()
+                                .flatten()
+                                .filter_map(|h| body.face_of_half_edge(h))
+                                .collect::<Vec<_>>()
+                        })
+                        .unwrap_or_default();
+                    format!("{e:?}{fs:?}")
+                })
+                .collect();
+            eprintln!(
+                "TMPTIE test={test} vertex={v:?} sides={sides:?} horn={:?}",
+                tie.horn()
+            );
+        }
+    }
     if ties.is_empty() && std::env::var_os("TMP_GATE_ALL").is_none() {
         eprintln!("TMPGATE test={test} door={door} {scalar} untied");
         return;
