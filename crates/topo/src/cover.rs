@@ -889,14 +889,15 @@ pub(crate) struct WindowLoop<'a, T: Real> {
     pub(crate) closes: bool,
 }
 
-/// **A torus face's chart window, from its boundary's stored certified
-/// pcurves — one fold of its loops' lift, for every lane.**
+/// **A periodic face's chart window, from its boundary's stored
+/// certified pcurves — one fold of its loops' lift, for every lane.**
 ///
 /// The caller hands over its own arena traversal as loops of
 /// [`WindowStep`]s and nothing else. The face cover's torus arm and the
-/// embedding walk's torus and sheet windows enter through
-/// [`bounded_torus_window`] and [`bounded_sheet_latitude`]; the
-/// construction rows enter here directly.
+/// embedding walk's torus, sheet and cylinder windows enter through
+/// [`bounded_torus_window`], [`bounded_sheet_latitude`] and
+/// [`bounded_cylinder_azimuth`]; the construction rows enter here
+/// directly.
 ///
 /// # Why the window is a superset of the face's chart region
 ///
@@ -950,7 +951,8 @@ pub(crate) struct WindowLoop<'a, T: Real> {
 /// the axis, `R − r` the tube's nearest approach to it (`δ ≤ π`, each
 /// angle taken modulo a turn). A chord is at least `(2/π)` of its arc,
 /// so `δv ≤ π·envelope/r` and `δu ≤ π·envelope/(R − r)` ([`chord_slack`]),
-/// at any envelope. The arc length alone, `r·δ`, would claim `2·envelope/r`,
+/// at any envelope. On a cylinder of radius `r` both points lie on
+/// circles of radius `r` about the axis, so `δu ≤ π·envelope/r`. The arc length alone, `r·δ`, would claim `2·envelope/r`,
 /// which is short of the chord's `2·asin(envelope/r)`.
 ///
 /// [`torus_window_slack`] still refuses an envelope past `(R − r)/2` or
@@ -1018,10 +1020,10 @@ impl<T: SpanLocate> TorusChartWindow<T> {
         }
     }
 
-    /// One half-edge of the open loop. The window reads a torus chart's
-    /// harmonic images; any other image (a Villarceau circle's focal
-    /// section among them) abandons it — which widens the box to the
-    /// whole tube, never narrows it.
+    /// One half-edge of the open loop. The window reads a periodic
+    /// chart's harmonic images; any other image (a Villarceau circle's
+    /// focal section among them) abandons it — which widens the box to
+    /// the whole tube or turn, never narrows it.
     pub(crate) fn step(&mut self, step: &WindowStep<'_, T>) {
         let Some((cache, image, _)) = step else {
             self.ok = false;
@@ -1069,6 +1071,19 @@ impl<T: SpanLocate> TorusChartWindow<T> {
             return None;
         }
         widened(self.v?, chord_slack(self.envelope, minor))
+    }
+
+    /// **The `u` window alone on a cylinder of radius `radius`**,
+    /// widened by its slack: the type docs' superset argument about the
+    /// axis, where both surface points lie on circles of the one radius,
+    /// so the slack is the chord bound `π·envelope/radius` at any
+    /// envelope. `v` is not read: the caller bounds a cylinder's axial
+    /// coordinate by the boundary's own enclosure.
+    pub(crate) fn finish_azimuth(self, radius: T) -> Option<(T, T)> {
+        if !self.ok {
+            return None;
+        }
+        widened(self.u?, chord_slack(self.envelope, radius))
     }
 
     /// The window, widened by the certificate slack — see the type
@@ -1186,8 +1201,8 @@ pub(crate) fn face_window_steps<T: Decide>(
 ///
 /// `None` for a face with a ring, a loop that does not close, an image
 /// that is not straight, an area whose sign is not decided, and a face
-/// on the complement's side: each leaves the window the whole tube or
-/// sheet, which only costs cells.
+/// on the complement's side: each leaves the window the whole tube,
+/// sheet or turn, which only costs cells.
 fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<WindowLoop<'_, T>>> {
     let loops = face_window_steps(body, face);
     let [only] = loops.as_slice() else {
@@ -1251,6 +1266,18 @@ pub(crate) fn bounded_sheet_latitude<T: Decide>(body: &Body<T>, face: FaceKey) -
         return None;
     };
     fold_window(&bounded_side_loops(body, face)?).finish_latitude(sheet.minor_radius())
+}
+
+/// **A cylinder face's azimuth window**, folded over its loops as
+/// [`torus_chart_window`] folds a torus face's
+/// ([`TorusChartWindow::finish_azimuth`]), and read only where the face
+/// is its loop's bounded side ([`bounded_side_loops`]). `None` for a face
+/// off a cylinder and for every face that guard refuses.
+pub(crate) fn bounded_cylinder_azimuth<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<(T, T)> {
+    let Ok(&Surface::Cylinder { radius, .. }) = body.proven_face(face).surface() else {
+        return None;
+    };
+    fold_window(&bounded_side_loops(body, face)?).finish_azimuth(radius.get())
 }
 
 fn fold_window<T: SpanLocate>(loops: &[WindowLoop<'_, T>]) -> TorusChartWindow<T> {

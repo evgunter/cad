@@ -3783,7 +3783,12 @@ fn sheet_latitude(major_radius: Interval, minor_radius: Interval) -> (f64, f64) 
 ///   frame, both affine — the rectangle hull of the boundary's `(u, v)`
 ///   enclosure is the window.
 /// - **Cylinder**: `v` is the axial coordinate, affine, and takes the
-///   boundary's range; `u` is the azimuth and takes the whole turn.
+///   boundary's range. `u` is the azimuth: where the face is the side
+///   of its one loop that the loop bounds in the chart, it takes the
+///   range its boundary's chart images span, widened by their
+///   certificate slack ([`crate::cover::bounded_cylinder_azimuth`]), on
+///   the torus's terms; any other face, and one whose range spans a
+///   period, takes the whole turn.
 /// - **Cone**: `v` is the signed slant arc length from the apex, and
 ///   `(p − apex)·axis = v·cos α`, so `v` is an affine function of
 ///   position with no critical point on the carrier but the apex: it
@@ -3868,10 +3873,11 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
         return unsupported("a face whose carrier does not certify");
     };
     let superset = |u, v| (u, v, Region::Trimmed);
-    // The chart windows a torus or sheet face's boundary reads, each
-    // `None` off its own carrier.
+    // The chart windows a torus, sheet or cylinder face's boundary
+    // reads, each `None` off its own carrier.
     let torus_rect = || crate::cover::bounded_torus_window(body, face);
     let sheet_lat = || crate::cover::bounded_sheet_latitude(body, face);
+    let azimuth = || crate::cover::bounded_cylinder_azimuth(body, face);
     let (u, v, region) = match &charted {
         Surface::Plane { frame } => {
             let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
@@ -3879,7 +3885,8 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
         }
         Surface::Cylinder { frame, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
-            superset(full_turn(), along(origin, axis))
+            let u = azimuth().map_or(full_turn(), |(lo, hi)| within_turn(lo, hi));
+            superset(u, along(origin, axis))
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -8111,6 +8118,157 @@ mod seated_windows {
                     assert_eq!(w.v, sheet, "the holed sheet rev={rev}: the whole sheet");
                 }
             }
+        }
+    }
+
+    /// **A cylinder face's window holds the face and ends where it does,
+    /// across the seam.** Wall patches of radius `0.7`, upright and on a
+    /// generic frame, over azimuths ending at the turn and wrapping it
+    /// from either side, under each sense, one of them reverted, at both
+    /// scalars: the stored azimuth of every sampled point of the
+    /// face lies in the window modulo a turn, and the window is no wider
+    /// than the face's span past a hair. A drum's wall, the whole turn,
+    /// keeps the whole turn. Red if the window misses part of the face (a
+    /// span read off the images without their lift across the seam, or
+    /// without its slack), or if a patch's window is the whole turn again.
+    #[test]
+    fn a_cylinder_window_holds_its_face_and_ends_where_it_does_across_the_seam() {
+        use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, set_sheet_sense};
+        fn read<T: geom_core::Decide + crate::props::AtRestPolicy + super::CertifiedBounds>(
+            lane: &str,
+        ) {
+            let turn = core::f64::consts::TAU;
+            let tol = Tol::witness();
+            let mid = |x: T| {
+                let (lo, hi) = x.certified_bracket().expect("a certified frame");
+                0.5 * (lo + hi)
+            };
+            let vs = (-0.3, 0.8);
+            let frames = [
+                CylFrame::canonical(0.7),
+                CylFrame {
+                    origin: Point3::new(0.3, -1.2, 0.5),
+                    ..CylFrame::tilted(0.7, 0.9)
+                },
+            ];
+            for (fi, frame) in frames.into_iter().enumerate() {
+                for us in [(4.5, turn), (5.8, 6.9), (-0.4, 0.4)] {
+                    for (sense, rev) in [(false, true), (true, false)] {
+                        let what = format!("{lane} frame {fi} {us:?} sense={sense} rev={rev}");
+                        let mut body = crate::Body::<T>::new();
+                        let face = cyl_wall_sheet(&mut body, frame, us, vs, tol);
+                        set_sheet_sense(&mut body, face, sense, tol);
+                        let body = if rev { body.revert().unwrap() } else { body };
+                        let w = super::window_of(&body, face, Which::First, None).unwrap();
+                        assert!(
+                            w.u.1 - w.u.0 < us.1 - us.0 + 1e-9,
+                            "{what}: the window ends where the face does: {:?}",
+                            w.u
+                        );
+                        let chart = match body.proven_face(face).surface() {
+                            Ok(geom::Surface::Cylinder { frame, .. }) => Some(*frame),
+                            _ => None,
+                        }
+                        .expect("a cylinder face");
+                        let (o, x, y) = (chart.origin(), chart.u_ref(), chart.v_ref());
+                        let (o, x, y) = (o.map(mid), x.map(mid), y.map(mid));
+                        for i in 0..=64 {
+                            for j in 0..=4 {
+                                let p: Point3<f64> = frame.at(
+                                    us.0 + (us.1 - us.0) * f64::from(i) / 64.0,
+                                    vs.0 + (vs.1 - vs.0) * f64::from(j) / 4.0,
+                                );
+                                let d = p - o;
+                                let u = d.dot(y).atan2(d.dot(x));
+                                let lifted = u + ((w.u.0 - u) / turn).ceil() * turn;
+                                assert!(
+                                    lifted <= w.u.1,
+                                    "{what}: the face's azimuth {u} lies outside {:?}",
+                                    w.u
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            let drum = crate::test_support_fixtures::seamless_drum::<T>(0.7, 0.5, tol);
+            let mut walls = 0;
+            for (face, _) in drum.faces() {
+                if let Ok(geom::Surface::Cylinder { .. }) = drum.proven_face(face).surface() {
+                    walls += 1;
+                    let w = super::window_of(&drum, face, Which::First, None).unwrap();
+                    assert_eq!(
+                        w.u,
+                        crate::injective::full_turn(),
+                        "{lane}: the drum's wall"
+                    );
+                }
+            }
+            assert_eq!(walls, 1, "{lane}: the drum has one wall");
+        }
+        read::<f64>("f64");
+        read::<geom_core::interval::Interval>("Interval");
+    }
+
+    /// **A brick beside a seam-crossing cylinder patch is read at either
+    /// end.** The patch `u ∈ [5.8, 6.9]` of radius `1` wraps the seam; a
+    /// brick `0.05` off its wall inside either end is never read to hold
+    /// `≥ 0.2`, and one `0.4` past its far end is. The verifier confirms
+    /// nothing, so only a walk that certified every cell pair clear says
+    /// `Holds`; the far brick and any brick a window misses are cleared
+    /// at the root, so a small budget keeps the row's power. Red if the
+    /// walk's window misses the stretch on either side of the seam: the
+    /// brick there then reads `Holds`.
+    #[test]
+    fn a_brick_beside_a_seam_crossing_cylinder_patch_is_read_at_either_end() {
+        use crate::test_support_fixtures::{CylFrame, brick, cyl_wall_sheet, set_sheet_sense};
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let mut patch = crate::Body::<f64>::new();
+        let face = cyl_wall_sheet(
+            &mut patch,
+            CylFrame::canonical(1.0),
+            (5.8, 6.9),
+            (0.0, 1.0),
+            tol,
+        );
+        set_sheet_sense(&mut patch, face, true, tol);
+        let wall = Side {
+            body: &patch,
+            faces: vec![face],
+        }
+        .windows(Which::First)
+        .unwrap();
+        let sweep = Sweep {
+            bound: ClearanceBound::at_least(0.2),
+            band,
+            budgets: Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 64,
+            },
+        };
+        for (azimuth, holds) in [(5.85_f64, false), (6.85, false), (7.3, true)] {
+            let at = Point3::origin() + Vec3::new(azimuth.cos(), azimuth.sin(), 0.0) * 1.05;
+            let near: crate::Body<f64> = brick(
+                (at.x - 0.02, at.x + 0.02),
+                (at.y - 0.02, at.y + 0.02),
+                (0.48, 0.52),
+                tol,
+            );
+            let wn = Side {
+                body: &near,
+                faces: near.faces().map(|(k, _)| k).collect(),
+            }
+            .windows(Which::Second)
+            .unwrap();
+            let report = sweep.run(&wall, &wn, false, |_| Err::<(), _>("no witness".to_owned()));
+            assert_eq!(
+                matches!(report.verdict, super::BoundVerdict::Holds),
+                holds,
+                "a brick at azimuth {azimuth}: {:?} {:?}",
+                report.verdict,
+                report.receipt
+            );
         }
     }
 
