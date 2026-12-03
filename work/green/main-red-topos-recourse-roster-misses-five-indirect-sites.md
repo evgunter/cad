@@ -45,3 +45,5 @@ What the roster met after those on main:
   (`boolean::join`, `offset_axial`), go under UNIT_TEST.
 - `FACTORED_IN_BISECTOR` is a declared Const carrier beside
   `FACTORED_PLANE_SIDE`.
+- `curve_face_window_piece_clear` and `curve_face_window_piece_off_axis`
+  are no longer decided in topo's src, so their exceptions are deleted.

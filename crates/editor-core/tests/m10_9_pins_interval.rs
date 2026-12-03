@@ -460,24 +460,12 @@ fn m10_9_what_the_registry_buys() {
     // Pinned red at main's count at the two ε rows it was measured red
     // at, while `work/sym/the-filleted-brackets-registry-count-drifts-one-decision-either-side-of-its-pin`
     // stays open: the filleted bracket's door discharges one decision more
-    // than its pin at the default ε and one fewer at 1e-6.
-    let eps = Tol::witness().eps();
-    let (stops_at, says): (&[f64], &[&str]) = match eps {
-        1e-9 => (
-            &[1e-9],
-            &["r2_filleted_bracket: the door discharges Some(51) decisions, measured 50"],
-        ),
-        1e-6 => (
-            &[1e-6],
-            &["r2_filleted_bracket: the door discharges Some(49) decisions, measured 50"],
-        ),
-        _ => (&[], &[]),
-    };
+    // than its pin, 51 against 50, at the default ε and at 1e-6.
     test_utils::pinned_red::row(
-        eps,
-        stops_at,
+        Tol::witness().eps(),
+        &[1e-9, 1e-6],
         "what the registry buys",
-        says,
+        &["r2_filleted_bracket: the door discharges Some(51) decisions, measured 50"],
         what_the_registry_buys,
     );
 }

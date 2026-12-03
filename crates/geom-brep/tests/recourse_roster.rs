@@ -157,6 +157,12 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("extremes_residual_as"),
     NameCarrier::Call("torus_lift_as"),
     NameCarrier::Call("within_as"),
+    // The composite walk's and the line × patch reader's names.
+    NameCarrier::Const("AT_CREASE"),
+    NameCarrier::Const("ROOT_ON"),
+    NameCarrier::Const("STRETCH"),
+    NameCarrier::Const("NARROW"),
+    NameCarrier::Const("WINDING"),
     NameCarrier::Const("AT_THE_END"),
     NameCarrier::Const("BASIN_HELD"),
     NameCarrier::Const("CENTRES"),

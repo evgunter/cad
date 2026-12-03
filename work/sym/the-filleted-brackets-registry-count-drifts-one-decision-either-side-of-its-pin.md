@@ -1,7 +1,7 @@
 ---
 id: the-filleted-brackets-registry-count-drifts-one-decision-either-side-of-its-pin
 kind: issue
-title: m10_9_what_the_registry_buys: r2_filleted_bracket's door discharges 51 decisions at the default eps and 49 at 1e-6 against a pin of 50 (r2_link's 68-vs-60 has since come back)
+title: m10_9_what_the_registry_buys: r2_filleted_bracket's door discharges 51 decisions against a pin of 50 at the default eps and at 1e-6 (49 on the nightly of 2026-12-02); r2_link has since read its pin again
 status: open
 opened: 2026-12-02
 priority: P1
@@ -22,9 +22,9 @@ Filed by GREEN (lane `green-p1-batch-a`) from
   door discharges Some(51) decisions, measured 50: SymCounts { symbolic:
   1336, …, numeric: 1596, …, frozen: 375 } vs SymCounts { symbolic: 1285,
   …, numeric: 1647, …, frozen: 375 }`.
-- 1e-6, nightly run 46817639255 (main `0bc2bfd6e2`): `r2_filleted_bracket:
-  the door discharges Some(49) decisions, measured 50` (1304/1568 vs
-  1255/1617).
+- 1e-6: the same 51 against 50, to the decision, on GREEN's probe run
+  47089951975 (main `e3e6351a96`). A day earlier the nightly read 49
+  (run 46817639255, main `0bc2bfd6e2`: 1304/1568 vs 1255/1617).
 
 The GREEN row's own reading, r2_link at 68 against 60 (main `e0ec409b2`,
 2026-11-24), no longer shows at the default ε. The count drifts with
@@ -32,8 +32,8 @@ main, and no merge is named for any of the moves.
 
 ## Held by
 
-`test_utils::pinned_red::row` at 1e-9 and at 1e-6, each pinned to its own
-text above. At 1e-12 the row runs as written.
+`test_utils::pinned_red::row` at 1e-9 and at 1e-6, pinned to `Some(51)
+decisions, measured 50`. At 1e-12 the row runs as written.
 
 ## Done when
 

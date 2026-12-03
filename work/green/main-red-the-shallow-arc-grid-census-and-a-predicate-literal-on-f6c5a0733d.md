@@ -63,3 +63,11 @@ it or the name is not a predicate literal.
   `bool_factored_in_bisector` (topo's `FACTORED_IN_BISECTOR`, now a
   declared Const carrier) and `curve_face_pose_meridian` (already read on
   main through `circle_torus_shape_as`).
+
+  A later probe (run 47089951975) named two more literals. One is
+  `spline_composite_root_on`, the composite walk's `ROOT_ON`: geom-brep's
+  roster now declares it and the walk's and line × patch reader's other
+  consts (`AT_CREASE`, `STRETCH`, `NARROW`, `WINDING`), which that roster's
+  own row also reported. The other, `curve_face_pose_meridian`, is still
+  red. It is named at `circle_torus_shape_as`, a declared carrier, and it
+  arrived after this row; it is left to the coverage row's next sighting.
