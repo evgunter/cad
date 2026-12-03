@@ -10131,34 +10131,36 @@ fn pencil_cut<T: Scalar>(
 /// four tilts, both sides: the cut cap's boundary runs from the
 /// cylinder's section ellipse onto the cone's at a vertex on the seam
 /// circle. The two are stated as two ellipses of different semi-axes
-/// (asserted), so `one_stated_conic` reads two and the corner has no
-/// reading: every one refuses `Departure` on a pair that holds a plane,
-/// at `f64` and at `Interval`. The bodies are honest; the refusal is the
-/// missing reading of a corner of two curves
-/// (`work/embedchart/departure-reads-no-curved-corner-off-its-shared-edge.md`),
-/// and when that corner is read these bodies are embedded and the pin
-/// moves. The cut tilted toward `+x` does not split at `Interval`, a
-/// build limit matched by its variant
+/// (asserted), so `one_stated_conic` reads two. The bodies are honest.
+/// Where the corner is read as two curves, the shared arc alone with the
+/// other decided onto its face side (`leaves_curve`), a body is
+/// `Embedded`; where it is not, it refuses `Departure` on a pair that
+/// holds a plane, at `f64` and at `Interval`. Above each cut, the
+/// corner read from the cylinder's arc, every body is `Embedded`; below,
+/// read from the cone's, every one refuses. The cut tilted toward `+x` does
+/// not split at `Interval`, a build limit matched by its variant
 /// (`work/select/an-interval-pencil-cut-toward-a-ruling-escalates-a-minted-edges-parameter-span.md`),
 /// so the day it builds this row is red and takes its leg.
 ///
-/// What it pins is the refusal. It does NOT pin `one_stated_conic`'s
-/// ellipse arm: with that arm admitting every pair of ellipses these
-/// bodies still refuse, since the cone's arc is presented as a curve by
-/// no reading
-/// (`work/embedcone/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`).
-/// The row is that arm's negative on two curves from the day the cone's
-/// arc is read.
+/// It does NOT pin `one_stated_conic`'s ellipse arm: the cone's arc is
+/// presented as a curve by no reading
+/// (`work/embedcone/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`),
+/// so a cut whose corner is read from that arc refuses either way.
 #[test]
 fn a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner() {
     use geom_brep::certify::{CertCheck, CertifyError};
     use topo::clearance::Embedding;
     use topo::splitting::SplitError;
     use topo::{EulerOpError, JoinError};
-    fn refuses<T: Scalar + geom_core::Certifies>(what: &str, body: &Body<T>) {
+    /// `Embedded`, or the corner's refusal; `true` where embedded.
+    fn refuses<T: Scalar + geom_core::Certifies>(what: &str, body: &Body<T>) -> bool {
         let verdict = door(body, DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict;
+        println!("[pencil] {what}: {verdict:?}");
+        if matches!(verdict, Embedding::Embedded) {
+            return true;
+        }
         let Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, .. }) = verdict else {
-            panic!("{what}: refuses uncertified: {verdict:?}")
+            panic!("{what}: embedded or refuses uncertified: {verdict:?}")
         };
         assert_eq!(arm, CertificateArm::Departure, "{what}");
         assert!(
@@ -10167,7 +10169,9 @@ fn a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner() {
                 .any(|&f| matches!(surface(body, f), Surface::Plane { .. })),
             "{what}: the refused pair holds a plane: {a:?} {b:?}"
         );
+        false
     }
+    let mut embedded = Vec::new();
     for (cut, splits_at_interval) in [
         ((1.0, 0.4, 0.0), false),
         ((1.0, 0.4, 0.7), true),
@@ -10188,10 +10192,16 @@ fn a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner() {
                 semis.len() >= 2,
                 "{what}: its section arcs are of two ellipses: {semis:?}"
             );
-            refuses(&what, &body);
+            if refuses(&what, &body) {
+                embedded.push(what.clone());
+            }
             let what = format!("{what} at Interval");
             match (splits_at_interval, pencil_cut::<Interval>(cut, above)) {
-                (true, Ok(twin)) => refuses(&what, &twin),
+                (true, Ok(twin)) => {
+                    if refuses(&what, &twin) {
+                        embedded.push(what);
+                    }
+                }
                 (
                     false,
                     Err(SplitError::Join(JoinError::Euler(EulerOpError::DescriptionUncertified {
@@ -10210,4 +10220,15 @@ fn a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner() {
             }
         }
     }
+    // Above the cut the corner is read from the cylinder's arc, the cone's
+    // decided onto its side; below it, from the cone's arc, which no
+    // reading presents.
+    for what in &embedded {
+        assert!(what.contains("above true"), "{what}: only above the cut");
+    }
+    assert_eq!(
+        embedded.len(),
+        7,
+        "every cut above, at f64 and wherever it splits at Interval: {embedded:?}"
+    );
 }
