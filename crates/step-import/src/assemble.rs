@@ -979,71 +979,120 @@ fn build_one_shell(
     let mut door = body.begin_surgery();
     let faces = assemble_solid(&mut door, &shell, tol, band, file)?;
     door.sweep_and_close();
-    moves.extend(join(&mut body, solid.id, &faces, tol, band, file)?);
+    moves.extend(merge(&mut body, solid.id, &faces, tol, file)?);
     Ok((body, moves, shell.holders))
 }
 
-/// **The import ends with the join** every finisher ends with
-/// (`docs/DESIGN.md`, maximal edges; Ev's PR 4251 ruling): where the
-/// file stops an edge at a vertex the next edge runs on through along
-/// the same carrier, the kernel joins the two. Each join is reported,
-/// never silent, as a [`NormalizationKind::JoinedEdges`] record keyed
-/// by the least `ADVANCED_FACE` the joined edge bounds.
+/// **The import ends with the merge** every door that can leave two
+/// faces the merge would glue ends with (`docs/DESIGN.md`, maximal faces; Ev's
+/// PR 7891 ruling), and the merge ends with the join every finisher ends
+/// with (maximal edges; Ev's PR 4251 ruling). A file can state one
+/// face as several on one plane — `crate::one_record` leaves faces the
+/// file states on one plane on one record — and the kernel merges them
+/// ([`topo::Body::merge_coplanar_faces`]: a curved run the merge
+/// records as skipped, a period cut among them, stays as the file
+/// states it); where the file stops an
+/// edge at a vertex the next edge runs on through along the same
+/// carrier, the kernel joins the two.
+/// Each act is reported, never silent: one
+/// [`NormalizationKind::MergedFaces`] record per merged run, keyed by
+/// the least `ADVANCED_FACE` in it, then one
+/// [`NormalizationKind::JoinedEdges`] record per join, keyed by the least
+/// `ADVANCED_FACE` the joined edge bounds, a merged region read by its
+/// own key, so one region carries one key in both kinds. The keys are
+/// the file's entity ids, which name what the file states whatever the
+/// merge did to the faces that carried them.
 ///
-/// A file finer than the run can state such a vertex inside the band,
-/// and the join refuses that typed, with the tighten-ε recourse, rather
-/// than guessing. (A vertex in the band of a chart pole or apex is
-/// refused before the join, by the normalization that makes the pole a
-/// vertex: `NormalizationKind::ChartSingularityVertex`.)
-fn join(
+/// A file finer than the run can state such a pair or vertex inside the
+/// band, and the merge or the join refuses that typed, with the
+/// tighten-ε recourse, rather than guessing. (A vertex in the band of a
+/// chart pole or apex is refused before the join, by the normalization
+/// that makes the pole a vertex: `NormalizationKind::ChartSingularityVertex`.)
+fn merge(
     body: &mut Body<f64>,
     solid: u64,
     faces: &BTreeMap<FaceKey, u64>,
     tol: Tol,
-    band: geom_core::Band,
     file: FileCoincidence,
 ) -> Result<Vec<StructureNormalization>, StepImportError> {
-    let refused = |refusal: &topo::BooleanError| StepImportError::Join {
-        solid,
-        refusal: topo::JoinRefusal::of(refusal),
-        file,
+    let outcome = body
+        .merge_coplanar_faces(tol)
+        .map_err(|refusal| match refusal {
+            topo::MergeCoplanarError::Join { refusal } => StepImportError::Join {
+                solid,
+                refusal,
+                file,
+            },
+            refusal => StepImportError::Merge {
+                solid,
+                refusal: Box::new(refusal),
+                file,
+            },
+        })?;
+    // A merged region is named by the least `ADVANCED_FACE` the file
+    // states in it, whichever record names it: its kept face stands for
+    // all of them.
+    let mut region: BTreeMap<FaceKey, u64> = BTreeMap::new();
+    let least = |keys: &mut dyn Iterator<Item = FaceKey>, region: &BTreeMap<FaceKey, u64>| {
+        keys.filter_map(|f| region.get(&f).or_else(|| faces.get(&f)).copied())
+            .min()
+            .ok_or(StepImportError::Topology {
+                id: solid,
+                what: "internal: a merged run or a joined edge holds no assembled face",
+            })
     };
-    let joins = body.join_edges(band, tol).map_err(|e| refused(&e))?;
-    joins
-        .iter()
-        .enumerate()
-        .map(|(i, j)| {
-            // A later join may kill this one's kept edge (a chain of
-            // joins along one carrier): the record is keyed by the edge
-            // that survives them all.
-            let survivor = topo::joined_edge(&joins[i + 1..], j.kept);
-            let face = body
+    let mut moves = Vec::new();
+    for group in &outcome.groups {
+        let face = least(
+            &mut core::iter::once(group.kept).chain(group.absorbed.iter().copied()),
+            &region,
+        )?;
+        region.insert(group.kept, face);
+        moves.push(StructureNormalization {
+            face,
+            kind: NormalizationKind::MergedFaces,
+            file_census: FaceCensus {
+                faces: 1 + group.absorbed.len(),
+                edges: group.killed_edges.len(),
+                vertices: group.killed_vertices.len(),
+            },
+            kernel_census: FaceCensus {
+                faces: 1,
+                edges: 0,
+                vertices: 0,
+            },
+        });
+    }
+    let joins = &outcome.joins;
+    for (i, j) in joins.iter().enumerate() {
+        // A later join may kill this one's kept edge (a chain of joins
+        // along one carrier): the record is keyed by the edge that
+        // survives them all.
+        let survivor = topo::joined_edge(&joins[i + 1..], j.kept);
+        let face = least(
+            &mut body
                 .get_edge(survivor)
                 .into_iter()
                 .flat_map(|e| [e.he_plus, e.he_minus])
-                .filter_map(|h| body.face_of_half_edge(h))
-                .filter_map(|f| faces.get(&f).copied())
-                .min()
-                .ok_or(StepImportError::Topology {
-                    id: solid,
-                    what: "internal: a joined edge bounds no assembled face",
-                })?;
-            Ok(StructureNormalization {
-                face,
-                kind: NormalizationKind::JoinedEdges,
-                file_census: FaceCensus {
-                    faces: 0,
-                    edges: 2,
-                    vertices: 1,
-                },
-                kernel_census: FaceCensus {
-                    faces: 0,
-                    edges: 1,
-                    vertices: 0,
-                },
-            })
-        })
-        .collect()
+                .filter_map(|h| body.face_of_half_edge(h)),
+            &region,
+        )?;
+        moves.push(StructureNormalization {
+            face,
+            kind: NormalizationKind::JoinedEdges,
+            file_census: FaceCensus {
+                faces: 0,
+                edges: 2,
+                vertices: 1,
+            },
+            kernel_census: FaceCensus {
+                faces: 0,
+                edges: 1,
+                vertices: 0,
+            },
+        });
+    }
+    Ok(moves)
 }
 
 #[cfg(test)]

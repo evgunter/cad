@@ -167,8 +167,7 @@ mod tests {
                 "spindle",
                 Surface::Spindle {
                     frame: geom::Frame::new(O, Z, X),
-                    major_radius: -0.4,
-                    minor_radius: 1.0,
+                    sheet: geom::SpindleSheet::fixture(-0.4, 1.0, geom_core::Tol::witness()),
                 },
                 (5.0, 0.2),
             ),

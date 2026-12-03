@@ -1847,7 +1847,7 @@ fn carrier_pose<T: geom_brep::ScalarLanes>(
         }
         // The within-band reader's kernel limit: nothing decided whether
         // the carrier lies on the surface.
-        Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_) | PoseRefusal::KernelLimit(_)) => {
+        Err(PoseRefusal::Unbuilt(_) | PoseRefusal::KernelLimit(_)) => {
             Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread))
         }
         Err(PoseRefusal::Fault(what)) => Err(BooleanError::ClassificationInvariant { what }),
@@ -3945,8 +3945,11 @@ mod curved_carrier_rows {
     fn sheet(frame: geom::Frame<f64>, major_radius: f64, minor_radius: f64) -> geom::Surface<f64> {
         geom::Surface::Spindle {
             frame,
-            major_radius,
-            minor_radius,
+            sheet: geom::SpindleSheet::fixture(
+                major_radius,
+                minor_radius,
+                geom_core::Tol::witness(),
+            ),
         }
     }
 

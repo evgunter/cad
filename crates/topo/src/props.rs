@@ -8167,8 +8167,12 @@ mod wiring_rows {
 ///
 /// The lanes geom-brep reads off the scalar ride along as a supertrait
 /// ([`geom_brep::ScalarLanes`]): the within-band reader the pose's `Lies`
-/// comes from, at the scalar's value channel.
-pub trait AtRestPolicy: Decide + geom_brep::ScalarLanes {
+/// comes from, at the scalar's value channel. So does the storing door
+/// ([`geom_brep::curve_face::StoresCrossing`]): how the scalar stores a
+/// searched crossing it splits at.
+pub trait AtRestPolicy:
+    Decide + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing
+{
     /// What this scalar holds [`AtRestPolicy::offset_fit_lane`]'s lane as: the
     /// lane where the scalar certifies, [`geom_core::NoLane`] at a dual.
     type OffsetFitLane: geom_brep::OffsetFitLaneOf<Self>;
@@ -9474,7 +9478,10 @@ where
 /// pairing obligation.
 impl<T> AtRestPolicy for geom_core::Dual<T>
 where
-    geom_core::Dual<T>: Decide + geom_core::TangentTransport + geom_brep::ScalarLanes,
+    geom_core::Dual<T>: Decide
+        + geom_core::TangentTransport
+        + geom_brep::ScalarLanes
+        + geom_brep::curve_face::StoresCrossing,
 {
     type OffsetFitLane = geom_core::NoLane;
 
@@ -10909,13 +10916,18 @@ mod shell_reference_rows {
                     mass_properties(&finished, tol, crate::test_support::pinned_resolution(tol))
                 }
                 Err(errors) => {
+                    let errors = crate::test_support::but_mergeable_at(
+                        Err(errors),
+                        &crate::test_support::glued_edges(body, geom_core::Tol::witness()),
+                    );
                     assert!(
                         errors.iter().all(|e| matches!(
                             e,
                             ValidationError::ScaffoldAtRest { .. }
                                 | ValidationError::LoopRoleInverted { .. }
                         )),
-                        "{name}: tier 3 refuses the body for more than its scaffolding: {errors:?}"
+                        "{name}: tier 3 refuses the body for more than its scaffolding and \
+                         its planted faces: {errors:?}"
                     );
                     // Raw door: a body still carrying construction scaffolding or a loop flipped against its role, which tier 3 refuses (ScaffoldAtRest, LoopRoleInverted), as the assert above admits.
                     crate::test_support::measure_unvalidated(
