@@ -1881,3 +1881,13 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Filed:** P3 grazing-at-1e-4 and green `main-red-short-arcs-at-a-crescents-tip-...`.
   - **Lane's doubts:** the grouping of unordered cut points; the ball arm's removal; M3 has no killing row.
   - **Confirming review** sent to the same pair concurrently (R1 `session_01VyvYnKEHtoLRfMTW1Mx4PP`, R2 `session_01VyvYnHZrp9r9Hbm2d6Ukdx`), with those three doubts named.
+- 2026-12-03 00:15Z — **PR 8039 confirming review, R2** (Opus, `session_01VyvYnHZrp9r9Hbm2d6Ukdx`, @ `62a53c55`): **APPROVE-WITH-FIXES**, MAJOR 0 / MINOR 2 / NOTE 4.
+  - **The round-1 MAJOR:** CONFIRMED-FIXED, DEMONSTRATED (mutant R1 killed by both adopted rows).
+  - **NEW MINOR:** M7 survives. The far-end half of `Cut::of`'s fix has no row.
+  - **NEW MINOR:** `RunRead::side_at`'s `None` conflates "past the run" with "unproved", and `joined_on_face` maps it to `Vertex`. That is permissive at Interval. By inspection.
+  - **NOTEs:**
+    - the cancelled python suite and gate jobs need a re-run before merge;
+    - the `sort_by` comparator answers Equal on undecided pairs, so it may panic at Interval;
+    - the grouped sliver is unread and not documented;
+    - M10 has no row.
+  - Adjudication waits for R1.
