@@ -650,9 +650,8 @@ jobs:
           PNCAD_TY: ${{ runner.temp }}/venv/bin/ty
         run: |
           set -o pipefail
-          "$RUNNER_TEMP/venv/bin/python" -m unittest discover \
-            --start-directory crates/pncad-py/tests \
-            --top-level-directory crates/pncad-py/tests 2>&1 | tee "$RUNNER_TEMP/py.log"
+          "$RUNNER_TEMP/venv/bin/python" crates/pncad-py/run_suite.py --jobs 4 \
+            crates/pncad-py/tests 2>&1 | tee "$RUNNER_TEMP/py.log"
           grep -qE '^Ran [1-9][0-9]* test' "$RUNNER_TEMP/py.log"
 
   topo-release:
