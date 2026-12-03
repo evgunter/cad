@@ -63,7 +63,12 @@ fn meridian_sharing_tori() -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
     };
     // θ = 0 at the outer equator point (1 + r, 0, 0); station i of the
     // schedule sits at θ = i·π/4.
-    let carrier = Curve3::circle(Point3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), r, x);
+    let carrier = Curve3::circle(
+        Point3::new(1.0, 0.0, 0.0),
+        Vec3::new(0.0, 1.0, 0.0),
+        geom_core::Size::fixture(r),
+        x,
+    );
     (a, b, carrier)
 }
 
@@ -143,7 +148,7 @@ fn an_edge_decided_at_the_second_station_spends_two_samples() {
     let carrier = Curve3::circle(
         pt(1.0, 0.0, 0.0),
         v(0.0, 1.0, 0.0),
-        pr(0.25),
+        geom_core::Size::fixture(pr(0.25)),
         v(1.0, 0.0, 0.0),
     );
     k_stats::start_recording();

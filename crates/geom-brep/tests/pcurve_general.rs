@@ -164,7 +164,7 @@ fn an_analytic_chart_refuses_a_fitted_grade_image() {
     let circle = Curve3::circle(
         Point3::origin(),
         geom_core::Vec3::new(0.6_f64.sin(), 0.0, 0.6_f64.cos()),
-        1.0,
+        geom_core::Size::fixture(1.0),
         geom_core::Vec3::new(0.6_f64.cos(), 0.0, -0.6_f64.sin()),
     );
     let got = PcurveCache::certify_general(
@@ -342,7 +342,7 @@ fn circle(z: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, z),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -358,8 +358,8 @@ fn ellipse() -> Curve3<f64> {
             Vec3::new(-k / s, 0.0, 1.0 / s),
             Vec3::new(1.0 / s, 0.0, k / s),
         ),
-        s,
-        1.0,
+        geom_core::Size::fixture(s),
+        geom_core::Size::fixture(1.0),
     ))
 }
 
@@ -385,8 +385,8 @@ fn a_circle_and_an_ellipse_certify_on_a_spline_chart() {
             let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(center + Vec3::new(0.0, 0.0, 1e-3), axis, u_ref),
-                semi_u,
-                semi_v,
+                geom_core::Size::fixture(semi_u),
+                geom_core::Size::fixture(semi_v),
             ))
         }),
     ] {

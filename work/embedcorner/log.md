@@ -554,3 +554,75 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - **Review tier: dual Opus.** It is a new E7 local certificate; a wrong one certifies a self-intersection.
   - **Why now:** dispatched alongside the interim rather than after it, for latency. The design is settled (8059 plus the spike's five pitfalls), and the interim's refusal shape is kept identical so their merge is mechanical.
   - **Known gap carried into the brief:** `kappa_rel` holds only its in-plane part. The arm refuses where the out-of-plane part is unread.
+
+## 2026-12-03 18:16Z: tied-vertex landed (EMBEDCORNER orchestrator)
+
+- **PR 8097 merged at `28c09a070a`**, from head `34f45b58c2`.
+  - **Last fixes:**
+    - the reviewer's `d4` is a row (`the_lower_bound_at_the_edge_with_a_wider_upper_refuses_in_band`), red under `order2_lower`;
+    - `TiedVertex::parting()` keeps the whole curvature difference, so no row was filed for the in-plane gap;
+    - `turn_about` is one home for a tie's turn;
+    - `Settled::StraightPair` names both straight cases;
+    - docs.
+  - **CI run 47166926132:** kernel red only on main's four rows (cone-legs, `offer_rows`, `square_search`, `recourse_roster`).
+  - The unit row closed in the PR. Lane archived.
+- **Unparked by the merge:** `a-tangent-contact-…` and `a-cell-holding-a-tied-vertex-refuses-second-order-at-once`, now dispatched on `second-order-arm` and `tied-interim`. Both lanes were told to merge main, retarget to main, and read `parting()` and `turn_about`.
+
+## 2026-12-03 19:04Z: wall-strict fix pass in; delta review out (EMBEDCORNER orchestrator)
+
+- **PR 8128 at `1b112a1c4b`.**
+  - **MAJOR-1:** one `wall_past(…, side, line: Interval)` asks past the near bound, and all three readings use it.
+  - **MAJOR-2:** `beside_line` asks S's line over hull(R, cell).
+  - **`wall_within`:** its relaxed rule is re-argued without "the cell holds R": it keeps only cell \ R free.
+  - **Class sweep:** every other site asks over R, its hull or its footprint.
+  - **Mutants:** bracketed-line rows red M7–M10, and every mutant reds.
+  - **Beyond the brief:** the P3 row is fixed rather than raised. `beside_line` asks S strictly whatever the zero (M10 reds the zero-gated rule), and the row file is removed.
+  - **Moved:** nothing at a body. Tour and census are identical.
+  - **CI:** red only on the cone-legs row.
+- **Delta review:** the same reviewer (`session_013QoYWVXrRsqg8v3NfX3E9n`). Claim 5 asks whether the zero-less strictness could refuse an unshared S's own adjacent edges.
+
+## 2026-12-03 19:19Z: wall-strict's delta review approves (EMBEDCORNER orchestrator)
+
+- **Delta review of PR 8128** (`1b112a1c4b`; `review/wall-strict-delta.md`, `ed9428a9c6`): APPROVE.
+  - Both MAJORs are fixed, and their mutants red.
+  - `wall_within`'s relaxed rule holds with R poking out, because R grows only along S's held axis.
+  - Asking S whatever the zero refuses nothing valid: an unshared S alone is never presented, so `beside_line` is never reached there.
+  - The ±1e-14 bracket is a real limit of the corner reading at eps 1e-12, not a dodge.
+  - Nothing moved.
+- **NOTE-1:** the sweep's count of cell sites is short by two (`present_wall` :6787, `graph_read` :9559). Both widen to the vertex first, so nothing is unsound.
+- **Style, a class:** `beside_line` :4403 is a third derivation of "S's line as placed" (after :3348 and `face_extent` :2441). It lacks `is_certified` and the same-side merge, and agrees with the others only by call order. The lane makes one home or files a P2 row.
+- **Next:** the last fixes, then land on the orchestrator's read. Reviewer archived.
+
+## 2026-12-03 19:25Z: short-shared-edge reports (EMBEDCORNER orchestrator)
+
+- **PR 8126 at `bae7c46f6`.**
+  - **The reading:** `far_corner` in the line corner and the plane corner reads a short read edge from both ends. `leaves_line` runs from V and from V', and walls are read strictly with `wall_told`.
+  - **Results:**
+    - the winding witness goes from 14 E 3 R to 17 E 0 R;
+    - the window cut goes from 621 E 69 R to 626 E 64 R. 5 asks reach Embedded, and 15 move to a new exit, filed P0 as `a-coordinate-line-corner-of-two-lines-whose-other-is-short-is-read-by-no-corner-reading`;
+    - the tour is unchanged (82/85), with chute splitting 206 → 68;
+    - the body row is 20/20 Embedded.
+  - **Mutants:** all red but M6 (first edge at V', defended by the strict wall test) and M7 (closed E, unreachable).
+- **Held before review:** the lane waits for 8128 to land, then moves `far_corner`'s wall test onto `wall_past` (near bound, hull) and adds a bracketed-line row and an R-pokes-out row. The dual review goes out on that frozen head, which saves a delta round.
+- **Routed:** two inherited slow-set reds on main, notes left on EMBEDCONE's and EMBEDCHART's logs.
+  - EMBEDCONE: `BASE_CUT_BESIDE_THE_WRAP`, pinned refusing, reads Embedded.
+  - EMBEDCHART: the node lens "on the grid, ∪, mirrored" at Interval, pinned refusing, Holds.
+
+- 2026-12-03 — **Seam note from EMBEDCHART.** Since PR 8075 (`embedcorner/past-corner`), `sweep::all self_intersection_proves_injectivity::a_nodes_corners_hold_and_its_lens_refuses` (slow set) is red on main: its ∪, mirrored, at `Interval` leg Holds against a pin of refusing away from the nodes (found by EMBEDCHART's PR 8129; row `work/green/main-red-the-nodes-union-at-interval-holds-mirrored-against-its-pin-since-past-corner.md`). EMBEDCHART's trace lane `embedchart/nodes-union-trace` is checking whether the new certificate is sound; if it is not, it files the defect here against 8075's reading.
+
+## 2026-12-03 19:55Z: wall-strict landed (EMBEDCORNER orchestrator)
+
+- **PR 8128 merged at `50f8bebdc0`**, from head `793ca591a2`.
+- **Last fixes:**
+  - `placed_line` is one home for an edge use's placed line, with the certified check. It replaces four derivations: the clip loop, `beside_line`, `face_extent`, and the line corner's own placement, which also lacked the check.
+  - `hull_of` replaces both hull closures.
+  - The sweep's site list is complete.
+  - The unguarded-measurement comment sits at both wall checks.
+- **Behaviour changes, stated in the PR:**
+  - The line corner refuses an uncertified placed line (`Local`).
+  - Where both side and sheet fail, it now gives `Local` where it gave `Structural`.
+  - `face_extent` skips an uncertified line. Its doc already excluded such lines from the check, so the code now matches its contract; the extent falls back to the stored lift, as documented.
+  - The orchestrator read these and judged them safe without another review.
+- **CI run 47185850862:** red only on the cone-legs row.
+- The unit row closed in the PR. Lane archived.
+- **Next:** short-shared-edge merges main, moves onto `wall_past`, and freezes for its dual review.

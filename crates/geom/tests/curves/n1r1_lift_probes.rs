@@ -338,7 +338,7 @@ mod interval_probes {
         let c = Curve3::circle(
             Point3::new(1.0, -2.0, 0.5),
             Vec3::new(0.0, 0.0, 1.0),
-            2.25,
+            geom_core::Size::fixture(2.25),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let composed = c
@@ -365,7 +365,7 @@ mod interval_probes {
                 Dual::constant(axis.y),
                 Dual::constant(axis.z),
             ),
-            Dual::constant(radius),
+            geom_core::Size::fixture(Dual::constant(radius)),
             Vec3::new(
                 Dual::constant(u_ref.x),
                 Dual::constant(u_ref.y),

@@ -488,7 +488,12 @@ fn a_cylinder_rim_only_face_is_extent_less() {
     let cyl = surf::cylinder::<f64>(RS);
     for (u0, u1) in [(0.0, TAU), (TAU, 0.0)] {
         let edges = vec![topo::edge(
-            Curve3::circle(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), RS, v3(1.0, 0.0, 0.0)),
+            Curve3::circle(
+                p3(0.0, 0.0, 0.0),
+                v3(0.0, 0.0, 1.0),
+                geom_core::Size::fixture(RS),
+                v3(1.0, 0.0, 0.0),
+            ),
             u0,
             u1,
             0,
@@ -591,7 +596,12 @@ fn half_cap_with_a_pole_off_its_equator(th: f64, off: f64) -> (Surface<f64>, Vec
         radius: geom::Radius::fixture(RS, geom_core::Tol::witness()),
     };
     let equator = LoopEdge::hand_built(
-        Curve3::circle(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), RS, v3(1.0, 0.0, 0.0)),
+        Curve3::circle(
+            p3(0.0, 0.0, 0.0),
+            v3(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(RS),
+            v3(1.0, 0.0, 0.0),
+        ),
         HALF - th,
         HALF + th,
         true,
@@ -602,7 +612,7 @@ fn half_cap_with_a_pole_off_its_equator(th: f64, off: f64) -> (Surface<f64>, Vec
         Curve3::circle(
             p3(0.0, RS * th.cos(), 0.0),
             v3(0.0, 1.0, 0.0),
-            RS * th.sin(),
+            geom_core::Size::fixture(RS * th.sin()),
             v3(1.0, 0.0, 0.0),
         ),
         PI,

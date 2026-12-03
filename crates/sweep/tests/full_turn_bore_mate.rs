@@ -292,7 +292,7 @@ fn split_collar() -> Body<f64> {
                 Some(geom::Curve3::circle(
                     Point3::new(center.x, 1.5, center.z),
                     axis,
-                    conic_k.radius(),
+                    conic_k.radius_size(),
                     u_ref,
                 ))
             }

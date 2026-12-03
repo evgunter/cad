@@ -7,6 +7,7 @@ closed: 2026-12-03
 opened: 2026-12-02
 priority: P0
 cost: H
+pr: 8142
 ---
 
 ## Decided (PR 8059, Ev, 2026-12-03)

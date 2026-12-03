@@ -1346,40 +1346,6 @@ pub enum ValidationError {
         /// The datum that describes no locus.
         datum: geom::CurveDatum,
     },
-    /// Tier 3: an edge's analytic carrier stores a finite datum outside
-    /// its variant's convention — a circle radius, an ellipse semi-axis
-    /// or a spiric tube radius that is not definitely positive
-    /// ([`geom::Curve3::representability_margins`]) — the curve half of
-    /// [`ValidationError::UnrepresentableSurfaceDatum`], with that
-    /// variant's posture: refused on representability (a circle of
-    /// radius zero is a point; a negative one is unrepresentable,
-    /// [`geom::Circle::new`]), and not a metered predicate.
-    UnrepresentableCurveDatum {
-        /// The edge whose carrier stores the datum.
-        edge: EdgeKey,
-        /// The carrier kind.
-        kind: geom::CurveKind,
-        /// The datum outside its convention.
-        datum: geom::CurveDatum,
-        /// Which end of the convention it fails.
-        end: geom::ConventionEnd,
-    },
-    /// Tier 3: whether a datum an edge's carrier stores lies inside its
-    /// convention is undecided — its margin's bracket straddles zero
-    /// ([`analytic_datum_verdicts`]). Reported as undecided, not as
-    /// outside.
-    CurveDatumUndecided {
-        /// The edge whose carrier stores the datum.
-        edge: EdgeKey,
-        /// The carrier kind.
-        kind: geom::CurveKind,
-        /// The datum.
-        datum: geom::CurveDatum,
-        /// Which end of the convention it may fail.
-        end: geom::ConventionEnd,
-        /// The reading.
-        verdict: geom_core::Indeterminate,
-    },
     /// Tier 3: an edge's carrier re-certification failed at rest — the
     /// stored cache no longer satisfies D4 ¶2's `residual ≤ ε` against
     /// its description and endpoints (or its certification is not
@@ -4803,19 +4769,6 @@ impl ValidationError {
                 convention_question(datum.name()),
                 undecided_scalar_recourse(&verdict.margin),
             ),
-            Self::CurveDatumUndecided {
-                kind,
-                datum,
-                verdict,
-                ..
-            } => write!(
-                f,
-                "{} edge's curve stores {}, and whether {} is undecided at this scalar. {}",
-                with_article(kind.adjective()),
-                with_article(&datum_words(datum.name())),
-                convention_question(datum.name()),
-                undecided_scalar_recourse(&verdict.margin),
-            ),
             Self::PoisonedCurveDatum { kind, datum, .. } => write!(
                 f,
                 "{} edge's curve stores {} that is {}, so it describes no curve",
@@ -4825,15 +4778,6 @@ impl ValidationError {
                     datum,
                     geom::CurveDatum::Dir | geom::CurveDatum::Axis | geom::CurveDatum::URef
                 )),
-            ),
-            Self::UnrepresentableCurveDatum {
-                kind, datum, end, ..
-            } => write!(
-                f,
-                "{} edge's curve stores {}, so it does not describe the curve its kind \
-                 names",
-                with_article(kind.adjective()),
-                convention_breach(datum.name(), *end),
             ),
             Self::EdgeCertification { error, .. } => {
                 let (why, recourse) = classify_certify(error);
@@ -6140,9 +6084,8 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    [`ValidationError::DegenerateTorusEscalated`]). Then the same
 ///    datum read over every edge's carrier, a `Nurbs` carrier's control
 ///    net included (edges, arena order):
-///    [`ValidationError::PoisonedCurveDatum`] and
-///    [`ValidationError::UnrepresentableCurveDatum`], the bounds being
-///    [`geom::Curve3::representability_margins`]'s.
+///    [`ValidationError::PoisonedCurveDatum`]; a carrier's sizes are held
+///    by their types, so none is read against a convention.
 /// 2. **Carrier re-certification** (edges, arena order): every edge's
 ///    stored [`geom_brep::EdgeCurve`] re-runs its full D4 ¶2
 ///    certification — endpoint pinning against the edge's own vertices'
@@ -6402,8 +6345,7 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   frame, whose locus movement grows with the face's extent rather
 ///   than with any stored datum. Check 1 refuses a zero one and
 ///   certifies the rest of the frame for the axisymmetric kinds
-///   ([`geom::Surface::representability_margins`],
-///   [`geom::Curve3::representability_margins`]); these are not
+///   ([`geom::Surface::representability_margins`]); these are not
 ///   certified: `work/restfront/unlevered-frame-conventions-are-uncertified-at-rest.md`.
 ///   An ellipse's semi-axes carry no order to certify: its `u_ref` is
 ///   either principal direction.
@@ -7549,8 +7491,7 @@ pub(crate) enum PlusVCheck<T: crate::props::AtRestPolicy> {
 ///    the convention is not read over any of them — a margin of poison
 ///    is poison.
 /// 2. **The convention, on REPRESENTABILITY**: each of `margins`
-///    ([`geom::Surface::representability_margins`] or
-///    [`geom::Curve3::representability_margins`]) must be definitely
+///    ([`geom::Surface::representability_margins`]) must be definitely
 ///    positive. A datum outside its variant's convention describes no
 ///    locus of the kind its variant names. The first margin definitely
 ///    outside (its bracket at or below zero) is named, with the end of the
@@ -7788,34 +7729,19 @@ pub(crate) fn surface_datum_errors<T: geom_core::Bounds>(
 }
 
 /// Check 1's datum findings on one edge carrier, named for `edge` —
-/// the carrier half of [`surface_datum_errors`].
-pub(crate) fn curve_datum_errors<T: geom_core::Bounds>(
+/// the carrier half of [`surface_datum_errors`]: each datum that is
+/// poison. A carrier's sizes are held by their types (a conic's
+/// [`geom_core::Size`]s, a spiric's [`geom::RingTorus`]), so no datum is
+/// read against a convention.
+pub(crate) fn curve_datum_errors<T: Real>(
     edge: EdgeKey,
     carrier: &geom::Curve3<T>,
-    band: Band,
 ) -> Vec<ValidationError> {
     let kind = carrier.kind();
-    DatumVerdict::into_errors(
-        analytic_datum_verdicts(
-            poisoned_curve_datums(carrier),
-            carrier.representability_margins(),
-            band,
-        ),
-        |datum| ValidationError::PoisonedCurveDatum { edge, kind, datum },
-        |datum, end| ValidationError::UnrepresentableCurveDatum {
-            edge,
-            kind,
-            datum,
-            end,
-        },
-        |datum, end, verdict| ValidationError::CurveDatumUndecided {
-            edge,
-            kind,
-            datum,
-            end,
-            verdict,
-        },
-    )
+    poisoned_curve_datums(carrier)
+        .into_iter()
+        .map(|datum| ValidationError::PoisonedCurveDatum { edge, kind, datum })
+        .collect()
 }
 
 /// [`tier3_local_checks`] with the check-4 contact marks KEPT (the
@@ -8021,7 +7947,7 @@ pub(crate) fn tier3_local_checks_marked<
         let Some(curve) = body.curves.get(edge.curve).and_then(CurveGeom::certified) else {
             continue;
         };
-        errors.extend(curve_datum_errors(edge_key, curve.carrier(), band));
+        errors.extend(curve_datum_errors(edge_key, curve.carrier()));
     }
 
     // One wedge reader for checks 2 and 4: each face's boundary is
@@ -10359,8 +10285,8 @@ enum MeetSegment<T: Real> {
         /// The circle's frame, as its carrier holds it: its centre, its
         /// axis and its seam.
         frame: geom::Frame<T>,
-        /// Its radius.
-        radius: T,
+        /// Its radius, the size the circle holds.
+        radius: geom_core::Size<T>,
         /// The window's start.
         t0: T,
         /// The window's end.
@@ -10384,7 +10310,7 @@ fn meet_segment<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<(EdgeKey, Me
             MeetSegment::Line { a, b }
         }
         geom::Curve3::Circle(circle) => {
-            let radius = circle.radius();
+            let radius = circle.radius_size();
             let (t0, t1) = geom.params();
             MeetSegment::Arc {
                 frame: circle.frame(),
@@ -10441,6 +10367,7 @@ fn segments_meet<T: Decide>(
             // either side of it.
             let foot = geom::Line { origin: a, dir: e }.foot(center);
             let h = (center - foot).norm();
+            let radius = radius.get();
             let half_chord = ((radius - h) * (radius + h)).max(T::zero()).sqrt();
             let (existence, candidates) =
                 match decide("ring_outer_meet_reach", Margin::of(radius - h), band) {
@@ -10492,7 +10419,7 @@ fn segments_meet<T: Decide>(
             },
         ) => {
             let (c1, c2) = (f1.origin(), f2.origin());
-            let circles = circles_of(c1, r1, c2, r2);
+            let circles = circles_of(c1, r1.get(), c2, r2.get());
             let (existence, tangent) = match circle_pair(circles, band) {
                 Ok(CirclePair::Apart | CirclePair::Nested) => return EdgePair::Apart,
                 Ok(CirclePair::Crossing) => (None, false),
@@ -15592,7 +15519,12 @@ mod tests {
                     pair: geom_brep::SurfacePair::new(cyl, plane),
                     selector: geom_brep::CurveSelector::Witness(frame.at((u0 + u1) * 0.5, v0)),
                 },
-                carrier: geom::Curve3::circle(centre, axis, frame.radius, seam),
+                carrier: geom::Curve3::circle(
+                    centre,
+                    axis,
+                    geom_core::Size::fixture(frame.radius),
+                    seam,
+                ),
                 param_start: t0,
                 param_end: t1,
             }
@@ -15985,7 +15917,7 @@ mod tests {
         let u_ref = (s - center) / radius;
         let carrier = geom::Curve3::Circle(geom::Circle::new(
             geom::Frame::new(center, axis, u_ref),
-            radius,
+            geom_core::Size::fixture(radius),
         ));
         let spec =
             geom_brep::EdgeCurveSpec::arc_of_circle(carrier, 0.0, std::f64::consts::TAU).unwrap();
@@ -16731,8 +16663,8 @@ mod tests {
             .expect("one sense of the ellipse is the short arc");
         let carrier = geom::Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), axis, u_ref),
-            m,
-            1.0,
+            geom_core::Size::fixture(m),
+            geom_core::Size::fixture(1.0),
         ));
         let spec = geom_brep::EdgeCurveSpec {
             description: geom_brep::EdgeDescriptionSpec::Intersection {
@@ -17341,7 +17273,7 @@ mod tests {
             .expect("one sense of the circle is the arc asked for");
         let carrier = geom::Curve3::Circle(geom::Circle::new(
             geom::Frame::new(center, axis, u_ref),
-            radius,
+            geom_core::Size::fixture(radius),
         ));
         let spec = geom_brep::EdgeCurveSpec::arc_of_circle(carrier, t0, t1).unwrap();
         let curve = geom_brep::EdgeCurve::certify(
@@ -17862,7 +17794,7 @@ mod tests {
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius,
+            radius: geom_core::Size::fixture(radius),
             t0: from.to_radians(),
             t1: to.to_radians(),
         }
@@ -18090,7 +18022,7 @@ mod tests {
                     geom_core::Vec3::new(T::zero(), T::zero(), T::one()),
                     geom_core::Vec3::new(T::one(), T::zero(), T::zero()),
                 ),
-                radius: T::from_f64(r),
+                radius: geom_core::Size::fixture(T::from_f64(r)),
                 t0: T::from_f64(t0),
                 t1: T::from_f64(t1),
             }
@@ -18199,7 +18131,7 @@ mod tests {
                     n,
                     geom_core::Vec3::new(T::one(), T::zero(), T::zero()),
                 ),
-                radius: T::one(),
+                radius: geom_core::Size::one(),
                 t0: T::from_f64(from.to_radians()),
                 t1: T::from_f64(to.to_radians()),
             };

@@ -207,7 +207,7 @@ mod tests {
         let carrier = Curve3::circle(
             Point3::new(0.0, 0.0, -HUGE),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let p = Point3::new(1.0, 0.0, HUGE);
@@ -231,7 +231,7 @@ mod tests {
         let carrier = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let seam = Point3::new(1.0, 0.0, 0.0);

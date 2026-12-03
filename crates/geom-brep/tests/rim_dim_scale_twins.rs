@@ -71,7 +71,7 @@ fn cone_interior_rim(scale: f64, vm_frac: f64) -> (Surface<Probe>, Vec<LoopEdge<
             Curve3::circle(
                 p(0.0, 0.0, v * cos_a),
                 v3(0.0, 0.0, 1.0),
-                Probe(v * sin_a),
+                geom_core::Size::fixture(Probe(v * sin_a)),
                 v3(1.0, 0.0, 0.0),
             ),
             Probe(t0),
@@ -122,7 +122,7 @@ fn sphere_interior_rim(scale: f64, vm_frac: f64) -> (Surface<Probe>, Vec<LoopEdg
             Curve3::circle(
                 p(0.0, 0.0, scale * v.sin()),
                 v3(0.0, 0.0, 1.0),
-                Probe(scale * v.cos()),
+                geom_core::Size::fixture(Probe(scale * v.cos())),
                 v3(1.0, 0.0, 0.0),
             ),
             Probe(t0),
@@ -137,7 +137,7 @@ fn sphere_interior_rim(scale: f64, vm_frac: f64) -> (Surface<Probe>, Vec<LoopEdg
             Curve3::circle(
                 p(0.0, 0.0, 0.0),
                 v3(u.sin(), -u.cos(), 0.0),
-                Probe(scale),
+                geom_core::Size::fixture(Probe(scale)),
                 v3(u.cos(), u.sin(), 0.0),
             ),
             Probe(t0),
@@ -354,7 +354,7 @@ fn cone_trunc_loop(scale: f64, verts: &[(f64, f64)]) -> Vec<LoopEdge<Probe>> {
                 Curve3::circle(
                     p(0.0, 0.0, va * cos_a),
                     v3(0.0, 0.0, 1.0),
-                    Probe(va * sin_a),
+                    geom_core::Size::fixture(Probe(va * sin_a)),
                     v3(1.0, 0.0, 0.0),
                 ),
                 Probe(t0),
@@ -395,7 +395,7 @@ fn whole_rim(scale: f64, h: f64, forward: bool) -> Vec<LoopEdge<Probe>> {
         Curve3::circle(
             p(0.0, 0.0, v * cos_a),
             v3(0.0, 0.0, 1.0),
-            Probe(v * sin_a),
+            geom_core::Size::fixture(Probe(v * sin_a)),
             v3(1.0, 0.0, 0.0),
         ),
         Probe(0.0),
@@ -524,7 +524,7 @@ fn torus_axis_margins(scale: f64) -> Vec<f64> {
     let meridian = Curve3::circle(
         p(3.0 * scale, 0.0, 0.0),
         v3(0.0, 1.0, 0.0),
-        s(1.0),
+        geom_core::Size::fixture(s(1.0)),
         v3(1.0, 0.0, 0.0),
     );
     let edges = vec![LoopEdge::hand_built(

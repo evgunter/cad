@@ -124,8 +124,12 @@ fn harmonic<T: CertifiedBounds>(carrier: &Curve3<T>, frame: Option<&Frame>) -> O
     match carrier {
         Curve3::Circle(_) | Curve3::Ellipse(_) => {
             let lifted = match carrier {
-                Curve3::Circle(c) => Curve3::Circle(c.map_scalar(|at| at.map_scalar(i), i)),
-                Curve3::Ellipse(e) => Curve3::Ellipse(e.map_scalar(|at| at.map_scalar(i), i)),
+                Curve3::Circle(c) => {
+                    Curve3::Circle(c.map_scalar(|at| at.map_scalar(i), &geom_core::lift::Certified))
+                }
+                Curve3::Ellipse(e) => Curve3::Ellipse(
+                    e.map_scalar(|at| at.map_scalar(i), &geom_core::lift::Certified),
+                ),
                 _ => return None,
             };
             let (u, v) = lifted.conic()?.semi_axis_vectors();
@@ -1096,7 +1100,7 @@ mod tests {
             Curve3::circle(
                 Point3::new(0.3, -1.1, 2.7),
                 Vec3::new(0.0, 0.6, 0.8),
-                1.7,
+                geom_core::Size::fixture(1.7),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             Curve3::Ellipse(geom::Ellipse::new(
@@ -1105,8 +1109,8 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(0.6, 0.8, 0.0),
                 ),
-                3.0,
-                0.7,
+                geom_core::Size::fixture(3.0),
+                geom_core::Size::fixture(0.7),
             )),
             Curve3::Spiric {
                 frame: geom::Frame::new(
@@ -1211,13 +1215,16 @@ mod tests {
                     geom_core::UnitVec3::squared(Vec3::new(0.2, 0.7, -0.1)),
                 ),
             ),
-            ("circle", Curve3::circle(center, axis, 0.8, u_ref)),
+            (
+                "circle",
+                Curve3::circle(center, axis, geom_core::Size::fixture(0.8), u_ref),
+            ),
             (
                 "ellipse",
                 Curve3::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(center, axis, u_ref),
-                    1.2,
-                    0.4,
+                    geom_core::Size::fixture(1.2),
+                    geom_core::Size::fixture(0.4),
                 )),
             ),
             (
@@ -1258,11 +1265,11 @@ mod tests {
         let (axis, u_ref) = (Vec3::new(0.0, 0.6, 0.8), Vec3::new(1.0, 0.0, 0.0));
         let center = Point3::new(0.3, -0.2, 0.5);
         let kinds = [
-            Curve3::circle(center, axis, 0.8, u_ref),
+            Curve3::circle(center, axis, geom_core::Size::fixture(0.8), u_ref),
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(center, axis, u_ref),
-                1.2,
-                0.4,
+                geom_core::Size::fixture(1.2),
+                geom_core::Size::fixture(0.4),
             )),
             Curve3::Spiric {
                 frame: geom::Frame::new(center, axis, u_ref),
@@ -1337,7 +1344,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::new(0.3, -0.2, 0.5),
             Vec3::new(0.0, 0.0, 1.0),
-            0.8,
+            geom_core::Size::fixture(0.8),
             Vec3::new(1.0, 0.0, 0.0),
         );
         for breaks in [
@@ -1444,7 +1451,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let net = carrier_net(&circle, (0.0, 1.0), &[0.5]).unwrap();

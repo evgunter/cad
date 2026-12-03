@@ -430,7 +430,7 @@ fn a_signed_zero_lands_in_the_mirrored_image_and_never_in_its_certificate() {
     let circle = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::unit_z(),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::unit_x(),
     );
     let image = Pcurve::free_harmonic(

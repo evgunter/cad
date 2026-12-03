@@ -1767,43 +1767,13 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         }
     }
 
-    // A carrier datum, poisoned or outside its range: every datum, at
-    // each end of the range.
+    // A carrier datum, poisoned: every datum.
     for datum in geom::CurveDatum::iter() {
         let kind = geom::CurveKind::Ellipse;
         s.push((
             label("PoisonedCurveDatum", &datum),
             ValidationError::PoisonedCurveDatum { edge, kind, datum },
         ));
-        // Every end: the renderings differ by end, so each is
-        // budget-checked.
-        for end in geom::ConventionEnd::iter() {
-            s.push((
-                label("UnrepresentableCurveDatum", &datum),
-                ValidationError::UnrepresentableCurveDatum {
-                    edge,
-                    kind,
-                    datum,
-                    end,
-                },
-            ));
-        }
-        for verdict in [diags()[1], diags()[0]] {
-            s.push((
-                format!(
-                    "{}/{:?}",
-                    label("CurveDatumUndecided", &datum),
-                    verdict.margin.kind()
-                ),
-                ValidationError::CurveDatumUndecided {
-                    edge,
-                    kind,
-                    datum,
-                    end: geom::ConventionEnd::Lower,
-                    verdict,
-                },
-            ));
-        }
     }
 
     // Tier 3 arms that render something nested: one sample per variant.
