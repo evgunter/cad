@@ -734,6 +734,18 @@ pub(super) fn joined_on_face<T: geom_brep::ScalarLanes + Bounds>(
             }),
         )));
     }
+    // A searched root with a reach stands anywhere on its run: where the
+    // boundary may reach the run, which side of it the root is on is not
+    // the same at every candidate, and no reading of the one proposed
+    // answers for the rest.
+    if let Place::Proposed(found) = place
+        && found.along().is_some()
+    {
+        return Ok(JoinedRead::Refused(CrossWhy::Method {
+            door: found.door(),
+            fault: geom_brep::curve_pair::MeetFault::Unsettled(geom_brep::roots::Unsettled::Reach),
+        }));
+    }
     let walked = match *place {
         Place::Solved { t, .. } => walk_joined(y, (face, surface), span, end, t, band),
         Place::Proposed(_) => {

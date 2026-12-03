@@ -77,12 +77,14 @@ struct Read {
     stored: Option<f64>,
 }
 
-/// `lo` reads a parameter and `metres` a reach at the scalar.
+/// A scalar's reading of a parameter and of a reach in metres.
+type At<T> = (fn(T) -> f64, fn(Along<T>) -> f64);
+
 fn read<T: crate::ScalarLanes + crate::curve_face::StoresCrossing>(
     net: &NurbsCurve3<T>,
     surface: &Surface<T>,
     stop: f64,
-    (lo, metres): (fn(T) -> f64, fn(Along<T>) -> f64),
+    (lo, metres): At<T>,
 ) -> Read {
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
     let span = Span::new(&carrier, (T::zero(), T::from_f64(stop)));
@@ -283,7 +285,7 @@ fn on_a_thin_torus_the_residuals_root_is_within_reach_and_a_near_end_refuses() {
         "the residual's root: {}",
         off(root)
     );
-    let at_f64: (fn(f64) -> f64, fn(Along<f64>) -> f64) = (|t| t, |r| r.metres(ZERO));
+    let at_f64: At<f64> = (|t| t, |r| r.metres(ZERO));
     let whole = read(&net, &ring, 1.0, at_f64);
     let Some(found) = whole.stored else {
         panic!(

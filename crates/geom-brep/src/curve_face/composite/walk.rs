@@ -36,7 +36,8 @@
 //! against the piece's far side:
 //!
 //! - **opposite**: the crossing between is located, a crossing like any
-//!   other;
+//!   other, or the end's meeting where the end reads ON and the crossing
+//!   is bracketed within the band's zero of it along the carrier;
 //! - **zero**: the end is the meeting, a root at the end;
 //! - **the same side**: the piece holds no crossing, so a meeting is
 //!   where the surface comes within the band at the end itself
@@ -872,6 +873,24 @@ fn near_end<T: Decide>(
         Ok(s @ (Sign::Positive | Sign::Negative)) if s != far => {
             let left = if at_start { s } else { far };
             let (t, bracket) = bisect_row(piece, left, off, band)?;
+            // A crossing bracketed within the band's zero of the end, by
+            // its arc, where the end's own point reads ON, is the end's
+            // meeting: read of the end, whichever parameter of the bracket
+            // the halving closed on.
+            let reach_to_end = if at_start {
+                bracket.1 - end
+            } else {
+                end - bracket.0
+            };
+            if let Some(speed) = sup_speed(piece)
+                && matches!(decide(ROOT_ON, off(end).1, band), Ok(Sign::Zero))
+                && matches!(
+                    decide(STRETCH, Margin::of(reach_to_end * speed), band),
+                    Ok(Sign::Zero)
+                )
+            {
+                return Ok(Meeting::End(end));
+            }
             let along = reach(piece, left, t, divisor, read)?;
             Ok(Meeting::Crossing(t, bracket, along))
         }

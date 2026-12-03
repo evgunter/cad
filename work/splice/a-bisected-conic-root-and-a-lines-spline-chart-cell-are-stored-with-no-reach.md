@@ -1,0 +1,20 @@
+---
+id: a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach
+kind: issue
+title: A conic's bisected root and a line's cell on a spline chart are stored with no bound on where along the carrier their check admits
+status: open
+opened: 2026-12-02
+---
+
+
+
+Found by SCALAR's crossing-parameter unit, 2026-12-02 (`work/scalar/a-crossing-parameters-check-bounds-across-the-face-and-its-readers-decide-along-the-edge.md`). BY-INSPECTION; no fixture was built.
+
+`geom-core`'s README, DL5.2: nothing is decided from an admitted proposal beyond what its check bounded, and the door returns the value with how far another admissible candidate could lie from it. The curve × face table's placement (`curve_face::cross::place`) and the storing door (`curve_face::Stored`) now carry that reach (`curve_face::Along`) for the ring composite's crossings. Two other doors propose roots through the same storing door and state none (`cross::Walked::reaches` says so), so their readers decide on the candidate alone, as before:
+
+- **A conic's bisected root** (`half_angle`'s walk, `ReadPast::brackets`; `Door::ConicQuadric`, `Door::ConicTorus`). Its bracket is the two adjacent scalars about the residual's sign change. Its stored check (`conic_stored_root_on`) admits any parameter whose point reads ON, a stretch of the band over the sine of the crossing either side. The walk holds what would bound it: `least_slope`, `speed_hi` and `f_per_metre_hi` on the monotone piece the root was bisected in.
+- **A line's cell on a spline chart** (`line_patch`, `Door::SplineFace`). Its bracket is the cell the search closed on, as long as the band's escalation along the line, and the storing door moves the candidate inside it before the check (`NurbsLane::admit_stored`). The stored parameter can stand anywhere in the cell. Stating the cell's length as the reach refuses `store_rows::a_candidate_beside_another_sheet_is_stored_within_its_own_bracket` (two sheets a cell apart), so it was not stated: that is a body that builds today, and whether it should is this row's question.
+
+Who reads them: `cross::place`'s at-end and roots-apart readings, `topo::boolean::face_reading`'s containment of the stored point in the face's trim (`contain::placed_within_reach` reads these at the band, with no reach), the split (`splitting::classify::stored_crossing`) and the trace's cut.
+
+What it asks: each door states its reach as the composite's walk does (`composite::walk::reach`), or its stored check is narrowed to what its search bounds and that is stated.

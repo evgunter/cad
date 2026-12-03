@@ -22,8 +22,9 @@ use geom_core::{Band, Point3, Tol, Vec3};
 /// they are.
 fn solved(
     place: &geom_brep::curve_face::Place<f64>,
-) -> Result<(f64, geom_core::Point3<f64>), geom_brep::curve_face::StoreRefusal> {
-    Ok(place.solved().expect("a closed form's place is solved"))
+) -> Result<geom_brep::curve_face::Stored<f64>, geom_brep::curve_face::StoreRefusal> {
+    let (t, point) = place.solved().expect("a closed form's place is solved");
+    Ok(geom_brep::curve_face::Stored::solved(t, point))
 }
 
 fn tol() -> Tol {
@@ -890,7 +891,7 @@ fn a_crossing_past_the_first_the_face_holds_is_never_stored() {
     });
     let store = |place: &geom_brep::curve_face::Place<f64>| match place.solved() {
         Some((t, _)) if t > 1.0 => Err(geom_brep::curve_face::StoreRefusal::Desync),
-        Some(at) => Ok(at),
+        Some((t, point)) => Ok(geom_brep::curve_face::Stored::solved(t, point)),
         None => panic!("the row's places are solved"),
     };
     let got = face_crossings(

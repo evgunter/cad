@@ -147,6 +147,16 @@ impl<T: geom_core::Bounds> Stored<T> {
 }
 
 impl<T: geom_core::Real> Stored<T> {
+    /// A root in closed form, stored as it is: the model's own parameter
+    /// and its point, with no other candidate.
+    pub const fn solved(t: T, point: Point3<T>) -> Self {
+        Self {
+            t,
+            point,
+            along: None,
+        }
+    }
+
     /// The parameter, its point, and the reach of a searched crossing:
     /// `None` for a root in closed form, which is the model's own
     /// parameter and no candidate among others, and for a searched door
@@ -171,11 +181,7 @@ impl<T: StoresCrossing> Place<T> {
         band: Band,
     ) -> Result<Stored<T>, StoreRefusal> {
         match self {
-            Self::Solved { t, point } => Ok(Stored {
-                t: *t,
-                point: *point,
-                along: None,
-            }),
+            Self::Solved { t, point } => Ok(Stored::solved(*t, *point)),
             Self::Proposed(found) => {
                 let t = T::store(found, span, surface, band)?;
                 Ok(Stored {
