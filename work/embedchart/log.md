@@ -336,3 +336,7 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 ## 2026-12-03 09:18Z
 
 - Fold-back: reviewer A done (report read when B is in); B running mutants (M1, M4 survive all rows so far). Sphere-corner: census at head matches base; tour walk running, merge after. Node-corner fix pass: census and head CI running. Sphere-split-cost: tour walk identical before and after; checking its merge against 8049.
+
+## 2026-12-03 09:50Z
+
+- Sphere-corner: head tour walk 82/85 (main's count); base walk building to compare verdicts. Fold-back: B's 15 mutants done, building a merge with 8052 for the conflict note. Node-corner fix pass: census and head CI running. Sphere-split-cost: census before/after done; clippy and the conic-centre census running.
