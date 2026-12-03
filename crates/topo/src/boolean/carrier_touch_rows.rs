@@ -821,7 +821,7 @@ fn stepped_sheet(uc: f64, h: f64) -> (Body<f64>, crate::entity::FaceKey) {
                 pair: SurfacePair::new(cyl, plane),
                 selector: geom_brep::CurveSelector::Witness(frame.at((u0 + u1) * 0.5, v)),
             },
-            carrier: Curve3::circle(centre, axis, frame.radius, seam),
+            carrier: Curve3::circle(centre, axis, geom_core::Size::fixture(frame.radius), seam),
             param_start: t0,
             param_end: t1,
         }
@@ -1329,7 +1329,7 @@ fn an_arc_with_both_ends_on_the_edge_is_no_ends() {
             let Some(c) = [Vec3::unit_z(), -Vec3::unit_z()]
                 .into_iter()
                 .find_map(|axis| {
-                    let c = Curve3::circle(centre, axis, r, seam);
+                    let c = Curve3::circle(centre, axis, geom_core::Size::fixture(r), seam);
                     (c.eval(alpha / 2.0).y < 0.0).then_some(c)
                 })
             else {
