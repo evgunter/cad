@@ -3697,8 +3697,7 @@ mod coaxial_spine_rows {
             } else {
                 Surface::Spindle {
                     frame,
-                    major_radius: major,
-                    minor_radius: minor,
+                    sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
                 }
             }
         };
@@ -3763,12 +3762,16 @@ mod coaxial_spine_rows {
                     (major_radius + s).abs() < 1e-12,
                     "r = {r}: the spine at |s|"
                 );
-                // The signed form's surface, chart for chart.
-                let signed = revolved(geom::Frame::new(center, axis, radial), s, minor_radius);
+                // The signed form's chart, point for point: the revolved
+                // circle's formula at the signed major `s`, which at
+                // `r = 0.5` (`s < −r`) is no surface a face holds.
+                let signed = |u: f64, v: f64| {
+                    let out = radial * u.cos() + axis.cross(radial) * u.sin();
+                    center + out * (s + minor_radius * v.cos()) + axis * (minor_radius * v.sin())
+                };
                 for (i, j) in (0..6).flat_map(|i| (0..6).map(move |j| (i, j))) {
                     let (u, v) = (f64::from(i) * 1.1, f64::from(j) * 1.1);
-                    let gap =
-                        (surface.eval(u, core::f64::consts::PI - v) - signed.eval(u, v)).norm();
+                    let gap = (surface.eval(u, core::f64::consts::PI - v) - signed(u, v)).norm();
                     assert!(
                         gap < 1e-12,
                         "r = {r}: the chart at ({u}, {v}) moved by {gap}"

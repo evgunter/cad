@@ -1225,11 +1225,10 @@ impl<T: Decide> TorusCarrier<T> {
                 let minor_radius = torus_ring.minor_radius();
                 (frame, major_radius, minor_radius, false)
             }
-            geom::Surface::Spindle {
-                frame,
-                major_radius,
-                minor_radius,
-            } => (frame, major_radius, minor_radius, true),
+            geom::Surface::Spindle { frame, sheet, .. } => {
+                let (major_radius, minor_radius) = sheet.radii();
+                (frame, major_radius, minor_radius, true)
+            }
             _ => unreachable!("a torus carrier is a torus's or a sheet's"),
         };
         Self {

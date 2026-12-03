@@ -51,12 +51,10 @@ impl<T: Real> Surface<T> {
             // The sheet lies on its whole revolved circle, which is the
             // tube about the circle of radius `|R|`: the signed centre
             // and its mirror across the axis sweep the same set.
-            Surface::Spindle {
-                frame,
-                major_radius,
-                minor_radius,
-            } => Cover::torus(frame, major_radius.abs(), *minor_radius)
-                .ok_or_else(|| refuse(Unknown::NonFinite)),
+            Surface::Spindle { frame, sheet } => {
+                Cover::torus(frame, sheet.major_magnitude().get(), sheet.minor_radius())
+                    .ok_or_else(|| refuse(Unknown::NonFinite))
+            }
             Surface::Nurbs(patch) => net(entity, patch.control()),
             Surface::Approx(approx) => net(entity, approx.fit().control()),
         }
