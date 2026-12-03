@@ -129,3 +129,7 @@ path = "tests/ce_mini.rs"
 [[test]]
 name = "ce_probe"
 path = "tests/ce_probe.rs"
+
+[[test]]
+name = "rv_mini"
+path = "tests/rv_mini.rs"
