@@ -694,3 +694,16 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
 - 22:53Z: **PR 8153 tied-interim review dispatched**, single FULL (one Opus), on frozen head `1ebad3427d`. Brief: `briefs/review-tied-interim.md` at `0225c93fcb`, with claim 1 narrowed to the ruled cost. Probe branch: `embedcorner/review-tied-interim`.
   - The lane's census: no walk reaches depth 40 now. The 4 boss walks are the only certified ones that move. Five guards, each red under its mutant.
   - The walk-order row is filled (P2).
+
+## 2026-12-03 23:00Z: the interim and the arm, composed (EMBEDCORNER orchestrator)
+
+- **Review A of PR 8142** (`review/second-order-arm.md` at `e21d2ae504` on `embedcorner/review-second-order-arm-a`): APPROVE-WITH-FIXES.
+- **MAJOR-1, demonstrated.** A ported 8153's wrapper (refuse where `departure` would split near a kept tie) onto the arm's head. All three arm witnesses go red: the kiss, the box over the cusp line, the tangent hole. They certify only after splitting.
+  - So the 21:26Z placement composes with first order but not with the arm.
+  - The 8142 PR body's claim ("the refusal stays only where `tied_apart` does not certify") is false as built.
+- **Ruled (the composed rule).** Once the arm is in, the interim refuses at once only at a tied vertex that no reading can decide at any depth. That is the arm's own refuse-at-once path: no shape applies, no analytic carrier, or no run (A's S-3, `extent: None`, which today splits to depth 40).
+  - Where an arm shape applies, the pair splits as the arm says.
+  - The boss's 4 walks are recovered if `tied_apart` reads them; otherwise they stay the ruled cost.
+  - This is a faithful reading of Ev's interim ("until the second-order arm lands"), not a new fork.
+- **Sequencing:** 8153 lands on its own review (it is first to land). 8142's fix pass merges main and narrows the exit to the composed rule. It re-measures the census (the arm's 34 gains kept, the interim's time saving kept where no shape applies), and pins it with a mutant that puts the 8153 placement back.
+- **Class, fourth sighting:** a guard no row can red. A's MINOR-1 finds five of the arm's soundness guards surviving their mutants (`noonside`, `noalong`, `noopp`, `noslope`, `vbigrun`), because tier 3 refuses every near miss before the arm sees it. Fix: unit rows over hand-built `Presented` pieces. A's S-9 asks the same of other E7 arms that lean on tier 3 refusing first; that goes in a row.
