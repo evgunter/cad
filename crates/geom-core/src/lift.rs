@@ -199,3 +199,45 @@ impl<T, U, F: Fn(T) -> Option<U>> TryLift<T, U> for StatedTry<F> {
         (self.0)(x)
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod tests {
+    use super::{Bracket, Lift, LowerEnd, TryLift};
+    use crate::{Bounds, Interval, Real, Size};
+
+    /// **`LowerEnd` answers only where the bracket holds one side of
+    /// zero**: a point is its own `f64`, a positive bracket its lower end,
+    /// a negative one its lower end, and a bracket across zero has none,
+    /// so a size crosses only as a size. Red with the straddle answered
+    /// (`Size::try_lifted` then panics on `[−1, 2]`'s `−1`).
+    #[test]
+    fn the_lower_end_answers_on_one_side_of_zero_only() {
+        let lo = |x: Interval| LowerEnd.try_of(x);
+        assert_eq!(lo(Interval::from_f64(0.5)), Some(0.5), "a point");
+        assert_eq!(lo(Interval::from_bounds(0.25, 2.0)), Some(0.25), "positive");
+        assert_eq!(
+            lo(Interval::from_bounds(-3.0, -1.0)),
+            Some(-3.0),
+            "negative"
+        );
+        assert_eq!(lo(Interval::from_bounds(-1.0, 2.0)), None, "across zero");
+        let straddle = Size::new(Interval::from_bounds(-1.0, 2.0)).unwrap();
+        assert!(
+            straddle.try_lifted(&LowerEnd).is_none(),
+            "a straddling size"
+        );
+        let size = Size::new(Interval::from_bounds(0.25, 2.0)).unwrap();
+        assert_eq!(size.try_lifted(&LowerEnd).unwrap().get(), 0.25);
+    }
+
+    /// **`Bracket` keeps a value's ends**: the enclosure of a bracket is
+    /// that bracket, so a size lifts to a size.
+    #[test]
+    fn the_bracket_keeps_the_ends() {
+        let x = Interval::from_bounds(0.25, 2.0);
+        let y = Bracket.of(x);
+        assert_eq!((y.lo(), y.hi()), (0.25, 2.0));
+        assert_eq!(Size::new(0.5_f64).unwrap().lifted(&Bracket).get().hi(), 0.5);
+    }
+}
