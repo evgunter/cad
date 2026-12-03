@@ -9456,6 +9456,9 @@ impl FarCorner {
 /// path, straight or curved. `None` where `E` is closed, or the face has
 /// other than one edge at `V'` beside `E`: none is chosen.
 fn far_corner(piece: &Piece<'_>, c: Corner, band: Band) -> Option<FarCorner> {
+    if std::env::var_os("TMP_NO_FAR").is_some() {
+        return None;
+    }
     let b = piece.boundary;
     let vertex = far_end(b.edges.get(c.read)?, c.vertex).filter(|&v| v != c.vertex)?;
     let mut at = b
