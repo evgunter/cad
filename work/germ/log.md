@@ -2685,3 +2685,11 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - decide the slope as a sign;
     - the doc and body fixes.
   - Merge follows with no new round, unless the box reject changes an answer.
+- 2026-12-03 03:15 — **U4d last pass pushed** at `70b8e895`.
+  - The box reject is restored (`bool_touch_run_box_apart`) with a row and a mutant; the issue is closed.
+  - The lift slope is decided as a sign, with the reparameterized row.
+  - Docs and body fixed. No existing row's answer changed.
+  - **Hosted, this PR's red:** the lint doc-gate, on broken intra-doc links in topo region.rs (`Real::Value`, `Course::place`).
+  - The PR is also dirty again.
+  - **To attribute:** the sweep `a_ruling_lying_on_a_wall` fast-set bar (5.77 s).
+  - All three were sent back to the lane.
