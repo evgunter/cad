@@ -671,3 +671,8 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - make the ruling rows' cells producible by `Local::of`, or document them as presentation fixtures;
   - pin the oblique cut's `cornered` as a lower bound.
 - **Not taken:** `Structural` → `Local` at V′ (sound, cost unmeasured); the seam counted at V′ (a lost certificate, no witness); `far_corner`'s filter restating `corner_of`.
+- 22:20Z, tied-interim, second question. The after-separators placement still moves the boss's 4 walks (`a_boss_over_a_hole_by_pose`, 8v1/11v1). Main certifies them by first order only at depth 6–8 (cells about 0.39 × 0.06), so "first order fails at depth 0, therefore doomed" is false there.
+  - **Ruled (e):** keep the placement. The 4 walks are the interim's stated cost, under their own heading in the PR body for Ev's retroactive read.
+  - **Not taken:** (c), renaming only main's stuck-together refusal, which is sound but gives back the 865 s → 22 s saving the interim exists for; (d), opposite-turn horns read as parted, which drops the plane-tangent-to-a-hole witness.
+  - The second-order arm (8142) is asked to measure whether its "vertex shared alone" shape recovers the boss at depth 0. The arm's row names the boss as a witness it must recover.
+  - The `Crosses` pre-emption cause is walk order: the first finding ends the ask (`clearance.rs` near :2236, ruled on PR 7309), not the ranking (near :1909). Filed as `a-depth-0-typed-refusal-ends-the-walk-before-a-crossing-elsewhere-is-reached`.
