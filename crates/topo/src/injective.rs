@@ -7307,10 +7307,12 @@ fn vertex_alone<E>(near_edges: &[E], near_vertices: &[VertexKey]) -> Option<Vert
 /// is the shared cell alone (`alone`). Two edges meeting at both
 /// ends, a lens, make a corner at the one of its ends among `at` (the
 /// cell's local vertices), where exactly one is; `None` for anything
-/// else. A lens is read at one end like any corner: its other end lies
-/// outside `R`: the curve reading's run passes both column ends, and a
-/// line reading admits it only as the other edge's far end, which
-/// [`leaves_line`] does not place strictly off the line it lies on.
+/// else. A lens is read at one end like any corner, and its other end is
+/// refused by every reading: the curve reading's run passes both column
+/// ends, and a line reading that admits it, as the other edge's far end
+/// or as the line's own ([`far_corner`]), reads the other edge from the
+/// vertex by [`leaves_line`], which does not place it strictly off the
+/// line it comes back to.
 /// Keeping a shared `other` off is not needed for soundness — it would
 /// only be left off the zero, which costs a certificate, never a wrong
 /// one — and keeps such cells to the readings they had.
@@ -7394,15 +7396,16 @@ fn corner_of(
 ///    and [`graph_beside`] for a curve; [`corner_beside`] and
 ///    [`walls_read`] for a line, in a plane's affine frame), and `O`
 ///    leaves `V` strictly into `E`'s face side and stays there within
-///    `R` ([`leaving`], [`leaves_curve`], [`leaves_line`]): over its whole length in `R`,
-///    so its far end `F`, where it is in `R`, is strictly there too
-///    ([`far_end`]). The vertices admitted in reach are `V` and `F`, and
+///    `R` ([`leaving`], [`leaves_curve`], [`leaves_line`]; a line corner
+///    reads it, and its walls, over `R` and the cell together): over its
+///    whole length in `R`, so its far end `F`, where it is in `R`, is
+///    strictly there too ([`far_end`]). The vertices admitted in reach are `V` and `F`, and
 ///    for a curve `E`'s other end, which the run read passes outside `R`.
-///    A line's other end `V'` is refused, as in `R` the face could come
-///    round it, unless the edge leaving it is read from `V'` as `O` is
-///    from `V` ([`far_corner`]); then `V'` and that edge's far end are
-///    admitted too. So `D`, and the continuation of `E` past `V` (and
-///    past `V'`), hold no point of the boundary. `F` is admitted only
+///    A line's other end `V′` is refused, as in `R` the face could come
+///    round it, unless the edge leaving it is read from `V′` as `O` is
+///    from `V` ([`corner_reach`], [`far_corner`]). So `D`, and the
+///    continuation of `E` past `V` (and past `V′`), hold no point of the
+///    boundary. `F` is admitted only
 ///    where `O` is read that way, not where `O` is on the run read (a
 ///    conic's next arc, or one run through `V`, below), whose
 ///    continuation past `F` would be no boundary.
@@ -8449,11 +8452,9 @@ fn curve_onward(
 /// the face but the line's edge, the other one, whose chart curve
 /// leaves the vertex into the face's side ([`leaves_line`]), and walls
 /// beside decided strictly on that side wherever the cell stops
-/// ([`corner_beside`], [`walls_read`] through [`wall_past`]);
-/// every vertex in reach is the corner's or the other edge's far end
-/// ([`far_end`]). Where the line's own far end is in reach, `R` holds it
-/// too, and the edge leaving it is read from it as the other is from the
-/// vertex ([`far_corner`]).
+/// ([`corner_beside`], [`walls_read`] through [`wall_past`]), each read
+/// over `R` and the cell together, which holds the cell's part across the
+/// line; the vertices in reach are [`corner_reach`]'s.
 fn present_line_corner<'a>(
     piece: &Piece<'a>,
     c: Corner,
@@ -8485,7 +8486,9 @@ fn present_line_corner<'a>(
     let [i0, i1] = ue.image.ok_or(Unpresented::Local)?;
     let (mlo, mhi) = moving.of(cell);
     let at_vertex = End::of(e, c.vertex).ok_or(Unpresented::Local)?;
-    // The line's edge lifted whole to the sheet nearest the cell.
+    // The line's edge lifted whole to the sheet nearest the cell: both
+    // ends moved by the turns that [`wrap`] would move `V` by, so that `V′`
+    // is lifted with `V` onto one sheet and not wrapped on its own.
     let k = if periodic(surface, moving) {
         turns_toward(
             iso.moving(at_vertex.pick((i0, i1))),
@@ -8542,36 +8545,30 @@ fn present_line_corner<'a>(
             along,
         ))
     };
-    // The vertices admitted are the corner's and the other edge's far end,
-    // which `leaves_line` puts strictly on the face's side if it is in `R`.
-    // The line's own far end is admitted only with the edge leaving it,
-    // read the same way from that end ([`far_corner`]); otherwise, in `R`,
-    // the face could come round it. A wall beside is admitted where every
-    // point of it in `R` or the cell is decided on the line's face side:
-    // then the cell's part past the line, and the line's continuation in
-    // `R`, hold none of it.
-    let far_o = far_end(o, c.vertex).ok_or(Unpresented::Local)?;
-    let (reach, along) = rect(&[vm])?;
-    let (reach, along, beside, second) =
-        match corner_beside(piece, &reach, &[c.read, c.other], &[c.vertex, far_o], band) {
-            Some(beside) => (reach, along, beside, None),
-            None => {
-                let f = far_corner(piece, c, band).ok_or(Unpresented::Local)?;
-                let (reach, along) = rect(&[vm, vm_far])?;
-                let beside = corner_beside(
-                    piece,
-                    &reach,
-                    &[c.read, c.other, f.other],
-                    &[c.vertex, far_o, f.vertex, f.far],
-                    band,
-                )
-                .ok_or(Unpresented::Local)?;
-                (reach, along, beside, Some(f))
-            }
-        };
+    let (reach, along, beside, second) = corner_reach(piece, c, o, band, |far| {
+        if far {
+            rect(&[vm, vm_far])
+        } else {
+            rect(&[vm])
+        }
+    })?;
+    // `R` stops at the line, so the cell's part across it is not in `R`:
+    // the edges and the walls beside are all read over `R` and the cell
+    // together, one domain, so that part holds no boundary either and,
+    // meeting `E`'s outside, none of the face.
+    let (wx, wy) = hull_of((reach.x, reach.y), cell);
+    let walked = Presented {
+        surface,
+        map: Map::Chart,
+        x: wx,
+        y: wy,
+        zero: Zero::None,
+        corner: true,
+        cache: Cache::default(),
+    };
     leaves_line(
         c.vertex,
-        &reach,
+        &walked,
         false,
         &h,
         (span.0.lo(), span.1.hi()),
@@ -8581,15 +8578,15 @@ fn present_line_corner<'a>(
         band,
     )?;
     if let Some(f) = &second {
-        f.leaves(&reach, false, (held, sigma), point(vm_far), band)?;
+        f.leaves(&walked, &f.path, (held, sigma), point(vm_far), band)?;
     }
     if !beside.is_empty() {
         // Only presentation rows reach this with a wall beside; no body
         // row of `topo`'s suite does, a measurement nothing guards.
-        let whole = hull_of((reach.x, reach.y), cell);
         let side = Side::of(held, sigma > 0.0);
         let periodic = periodic_axes(surface);
-        let on_face_side = |h: &ChartCurve, span| wall_past(h, span, periodic, whole, side, line);
+        let on_face_side =
+            |h: &ChartCurve, span| wall_past(h, span, periodic, (wx, wy), side, line);
         if !walls_read(piece, &beside, band, on_face_side) {
             return Err(Unpresented::Local);
         }
@@ -8621,9 +8618,7 @@ fn present_line_corner<'a>(
 /// vertex's outside, lie outside the face: the face's part of the cell
 /// is in `R` at `y ≥ 0`, and its points on the line are the line's edge.
 /// The line's own far end needs no span check: out of `R` it is refused
-/// in reach, and where it is in reach `R` is widened to hold it and the
-/// edge leaving it is read from it as the other is from the vertex
-/// ([`far_corner`]).
+/// in reach, and in reach it is [`corner_reach`]'s.
 fn present_plane_corner<'a>(
     piece: &Piece<'a>,
     c: Corner,
@@ -8686,30 +8681,17 @@ fn present_plane_corner<'a>(
         corner: true,
         cache: Cache::default(),
     };
-    // The vertices admitted are the corner's and the other edge's far end,
-    // which `leaves_line` puts strictly at `y > 0` if it is in `R`; the
-    // line's own far end only with the edge leaving it, read the same way
-    // from that end ([`far_corner`]). A wall beside is admitted where every
-    // point of it in `R`, which holds the cell, is decided at `y > 0`.
-    let far_o = far_end(o, c.vertex).ok_or(Unpresented::Local)?;
-    let reach = rect(&[vx]);
-    let (reach, beside, second) =
-        match corner_beside(piece, &reach, &[c.read, c.other], &[c.vertex, far_o], band) {
-            Some(beside) => (reach, beside, None),
-            None => {
-                let f = far_corner(piece, c, band).ok_or(Unpresented::Local)?;
-                let reach = rect(&[vx, 1.0 - vx]);
-                let beside = corner_beside(
-                    piece,
-                    &reach,
-                    &[c.read, c.other, f.other],
-                    &[c.vertex, far_o, f.vertex, f.far],
-                    band,
-                )
-                .ok_or(Unpresented::Local)?;
-                (reach, beside, Some(f))
-            }
-        };
+    // `R` holds the cell, so the edges and walls beside are read over `R`.
+    let (reach, (), beside, second) = corner_reach(piece, c, o, band, |far| {
+        Ok((
+            if far {
+                rect(&[vx, 1.0 - vx])
+            } else {
+                rect(&[vx])
+            },
+            (),
+        ))
+    })?;
     let x = reach.x;
     // A plane's chart has no copies.
     leaves_line(
@@ -8723,12 +8705,9 @@ fn present_plane_corner<'a>(
         [at(vx), at(0.0)],
         band,
     )?;
-    if let Some(f) = second {
-        FarCorner {
-            path: f.path.in_frame(p, lin),
-            ..f
-        }
-        .leaves(&reach, false, (Axis::V, 1.0), [at(1.0 - vx), at(0.0)], band)?;
+    if let Some(f) = &second {
+        let path = f.path.in_frame(p, lin);
+        f.leaves(&reach, &path, (Axis::V, 1.0), [at(1.0 - vx), at(0.0)], band)?;
     }
     // Any path is read in the affine frame ([`ChartCurve::in_frame`]).
     let above = |h: &ChartCurve, span| {
@@ -9376,13 +9355,13 @@ struct FarCorner {
 }
 
 impl FarCorner {
-    /// [`leaves_line`] from this end, `path` in `reach`'s frame. Not read
-    /// so is `Local`: the corner at this end is its own corner reading's
-    /// to type, in a cell that holds it alone.
+    /// [`leaves_line`] from this end over `reach`, `path` this edge's path
+    /// in `reach`'s frame. Not read so is `Local`: the corner at this end
+    /// is its own corner reading's to type, in a cell that holds it alone.
     fn leaves(
         &self,
         reach: &Presented<'_>,
-        copies_read: bool,
+        path: &ChartCurve,
         side: (Axis, f64),
         vertex: [Interval; 2],
         band: Band,
@@ -9390,8 +9369,8 @@ impl FarCorner {
         leaves_line(
             self.vertex,
             reach,
-            copies_read,
-            &self.path,
+            false,
+            path,
             self.span,
             self.end,
             side,
@@ -9402,18 +9381,65 @@ impl FarCorner {
     }
 }
 
+/// **A line corner's reach** ([`present_line_corner`],
+/// [`present_plane_corner`]): `R` as `rect(false)` builds it, holding the
+/// vertex `V`, and the walls beside in reach of it and of the cell
+/// ([`corner_beside`]), the edges admitted `E` and `O` and the vertices
+/// `V` and `O`'s far end `F`. Where that refuses and the read edge's far
+/// end `V′` is read as a second corner ([`far_corner`]), `R` as
+/// `rect(true)` builds it, holding `V′` too, the edges admitted `E`, `O`
+/// and the edge `O′` leaving `V′`, and the vertices `V`, `F`, `V′` and
+/// `O′`'s far end `F′`. Each corner then reads `O` (and `O′`) by
+/// [`leaves_line`] from its end, which puts `F` (and `F′`) strictly on
+/// the face's side if it is in `R`. With neither, `Local`.
+#[allow(clippy::type_complexity)]
+fn corner_reach<'a, T>(
+    piece: &Piece<'a>,
+    c: Corner,
+    o: &Rim,
+    band: Band,
+    rect: impl Fn(bool) -> Result<(Presented<'a>, T), Unpresented>,
+) -> Result<(Presented<'a>, T, Vec<usize>, Option<FarCorner>), Unpresented> {
+    let far_o = far_end(o, c.vertex).ok_or(Unpresented::Local)?;
+    let (reach, extra) = rect(false)?;
+    if let Some(beside) = corner_beside(piece, &reach, &[c.read, c.other], &[c.vertex, far_o], band)
+    {
+        return Ok((reach, extra, beside, None));
+    }
+    let f = far_corner(piece, c, band).ok_or(Unpresented::Local)?;
+    let (reach, extra) = rect(true)?;
+    let beside = corner_beside(
+        piece,
+        &reach,
+        &[c.read, c.other, f.other],
+        &[c.vertex, far_o, f.vertex, f.far],
+        band,
+    )
+    .ok_or(Unpresented::Local)?;
+    Ok((reach, extra, beside, Some(f)))
+}
+
 /// **The far end of a line corner's read edge, read as a second corner**
-/// ([`present_line_corner`], [`present_plane_corner`]): where a cell
-/// holds both ends of a short read edge `E`, the line reading's argument
-/// ([`present_corner`], steps 1 to 3) goes through from both ends at
-/// once if the edge `O'` leaving `E`'s far end `V'` is read as `O` is:
-/// leaving `V'` strictly into `E`'s face side and staying there within
-/// `R` ([`leaves_line`] from `V'`), its far end with it. Then `D` and
-/// the line's continuation past either end hold no boundary, and near
-/// `V'` too the face is the part of a small disc between `E` and `O'`,
-/// which `D` does not meet. `O'` is any edge [`wall_paths`] reads as one
-/// path, straight or curved. `None` where `E` is closed, or the face has
-/// other than one edge at `V'` beside `E`: none is chosen.
+/// ([`present_line_corner`], [`present_plane_corner`], through
+/// [`corner_reach`]): where a cell holds both ends of a short read edge
+/// `E`, the line reading's argument ([`present_corner`], steps 1 to 3)
+/// goes through from both ends at once if the edge `O′` leaving `E`'s far
+/// end `V′` is read as `O` is: leaving `V′` strictly into `E`'s face side
+/// and staying there wherever the reading walks it ([`leaves_line`] from
+/// `V′`), its far end with it. Then `D` and the line's continuation past
+/// either end hold no boundary, and near `V′` too the face is the part of
+/// a small disc between `E` and `O′`, which `D` does not meet. `O′` is any
+/// edge [`wall_paths`] reads as one path, straight or curved.
+///
+/// `None` where `E` is closed, or the face has other than one edge at
+/// `V′` beside `E`. Neither is load-bearing; each states the premise of
+/// one corner at `V′`, and each is held a second way, so no row reds
+/// without it. [`corner_of`] makes no corner of a closed edge. A second
+/// edge at `V′` is a wall beside that touches the line at `V′`, which
+/// [`wall_past`] refuses. So is `V′`'s refusal in the one-ended reach
+/// itself (in `R`, the face could come round `V′`): wherever the edge
+/// leaving `V′` is in reach with a path, it is a wall beside touching the
+/// line, and the strict wall test refuses it there too.
 fn far_corner(piece: &Piece<'_>, c: Corner, band: Band) -> Option<FarCorner> {
     let b = piece.boundary;
     let vertex = far_end(b.edges.get(c.read)?, c.vertex).filter(|&v| v != c.vertex)?;
@@ -9427,13 +9453,15 @@ fn far_corner(piece: &Piece<'_>, c: Corner, band: Band) -> Option<FarCorner> {
     };
     let [(path, span)]: [(ChartCurve, (f64, f64)); 1] =
         wall_paths(piece.surface, rim, band)?.try_into().ok()?;
+    // Never `None`: the filter keeps only edges that end at `vertex`.
+    let end = End::of(rim, vertex)?;
     Some(FarCorner {
         vertex,
         other,
-        far: far_end(rim, vertex)?,
+        far: end.pick((rim.ends[1], rim.ends[0])),
         path,
         span,
-        end: End::of(rim, vertex)?,
+        end,
     })
 }
 
@@ -23445,8 +23473,11 @@ mod presentation_rows {
     ///   `v ∈ [½, 0.52]` and the curve `u = 1 + t`, `v = 0.52 + t` leaving
     ///   `Q = (1, 0.52)` into `u > 1`, the cell `(0.95, 1) × (0.45, 0.55)`.
     ///
-    /// Each red if the line corner admits `Q` without reading the edge
-    /// leaving it from `Q` ([`far_corner`]).
+    /// Each red if the line corner admits `Q` and the edge leaving it as
+    /// an edge of the corner without reading that edge from `Q`
+    /// ([`far_corner`]). Admitting `Q` alone does not red it: the edge
+    /// leaving `Q` is then a wall beside touching the line, which
+    /// [`wall_past`] refuses.
     #[test]
     fn a_line_corner_refuses_its_lines_own_far_end_in_reach() {
         let mut plane = quarter(
@@ -23634,13 +23665,12 @@ mod presentation_rows {
     /// - The other edge turned to reach `(1, ½)` from `u > 1`: not read.
     ///   Red if [`leaves_line`] is not asked from the corner's own vertex.
     /// - A wall on `u = 1` from `v = 0.53` up, past `Q`, the cell stopping
-    ///   at the ruling and holding it in place of `O'`: not read. Red if the wall check is [`wall_within`]'s
-    ///   or is not strict at the line.
+    ///   at the ruling and holding it in place of `O'`: not read. Red if
+    ///   the wall check is [`wall_within`]'s or is not strict at the line.
     /// - `O'` short, to `F' = (0.98, 0.54)` in the cell, and a wall from
     ///   `F'` out of reach whose own far end is out of the cell: read; in
-    ///   it: not. The
-    ///   first red if `F'` is not admitted, the second if any vertex but
-    ///   the corner's two and the two far ends is.
+    ///   it: not. The first red if `F'` is not admitted, the second if any
+    ///   vertex but the corner's two and the two far ends is.
     /// - `O'` the parallel `v = 0.52` to `F' = (0.98, 0.52)`, and a wall
     ///   from `F'`: read. Red if `F'` is not admitted: the corner at `Q`
     ///   is two coordinate lines, which no line corner reads from `Q`.
@@ -23653,6 +23683,14 @@ mod presentation_rows {
     ///
     /// `O'` leaving `Q` into `u > 1` is
     /// [`a_line_corner_refuses_its_lines_own_far_end_in_reach`]'s.
+    ///
+    /// The wall cases are presentation-level fixtures. They list the wall
+    /// among the cell's edges and leave `O'` out, though `O'` meets the
+    /// cell at `Q`: [`Local::of`] would list both, and a cell of four
+    /// walls goes to no corner arm ([`beside_wall`]). The walls' carriers
+    /// lie far off, so they are in reach by the cell's list alone. In a
+    /// body the two-ended wall test meets a wall in reach of `R` past the
+    /// cell, which the short-cell case stands for.
     #[test]
     fn a_rulings_short_ruling_between_two_corners_is_read_from_both_ends() {
         // `bracket`: the ruling stored as `[1 − d, 1 + d]`; `v`: the cell's.
@@ -23850,6 +23888,113 @@ mod presentation_rows {
             ),
             Read::Local,
             "the wall's own far end in the cell"
+        );
+    }
+
+    /// A ruling corner's edge whose chart image is `u = u₀ + bu·sin t +
+    /// lu·t`, `v = v₀ + av·cos t + lv·t` over `t`, from vertex `ends[0]`
+    /// to `ends[1]`.
+    fn looping(
+        n: u64,
+        ends: [u64; 2],
+        u: (f64, f64, f64),
+        v: (f64, f64, f64),
+        t: (f64, f64),
+    ) -> Rim {
+        let zero = iv0(0.0);
+        let mut rim = harmonic_rim(n, ends, harmonic([0.0, 0.0], 0.0, (0.0, 0.0, 0.0)), t);
+        rim.uses[0].curve = Some(ChartCurve::harmonic_for_tests(Harmonic {
+            p0: [iv0(u.0), iv0(v.0)],
+            pa: [zero, iv0(v.1)],
+            pb: [iv0(u.1), zero],
+            pl: [iv0(u.2), iv0(v.2)],
+        }));
+        rim
+    }
+
+    /// [`looping`]'s point at `t`.
+    fn looping_at(u: (f64, f64, f64), v: (f64, f64, f64), t: f64) -> (f64, f64) {
+        (u.0 + u.1 * t.sin() + u.2 * t, v.0 + v.1 * t.cos() + v.2 * t)
+    }
+
+    /// **A ruling's corner whose other edge loops round into the cell's
+    /// part across the ruling is not read there** ([`present_line_corner`]):
+    /// `R` stops at the ruling, so the other edge is walked over `R` and
+    /// the cell together. The edge `u = 1 + 0.03·sin t − 0.003·t`,
+    /// `v = 0.35 + 0.15·cos t − 0.02·t` over `t ∈ [−6.6, 0]` leaves
+    /// `(1, ½)` into `u < 1`, loops below the cell, and comes up through
+    /// its part across the ruling at `u ≈ 1.04`, the face beside it there.
+    /// In a cell across the ruling: not read. Red if the edge is walked
+    /// over `R` alone. In a cell stopping at the ruling, which that part
+    /// is not in: read.
+    #[test]
+    fn a_rulings_other_edge_looping_into_the_cells_part_across_the_line_is_not_read() {
+        let (u, v) = ((1.0, 0.03, -0.003), (0.35, 0.15, -0.02));
+        let t0 = -6.6;
+        let o = looping(11, [3, 1], u, v, (t0, 0.0));
+        let at = |cell: (f64, f64)| {
+            by_ruling_holding(
+                ruling_corner(o.clone(), vec![], looping_at(u, v, t0)),
+                vec![0, 1],
+                &[vertex(1)],
+                &[vertex(1)],
+                (cell, (0.45, 0.55)),
+            )
+        };
+        assert_eq!(at((0.95, 1.05)), Read::Local, "a cell across the ruling");
+        assert!(
+            matches!(at((0.95, 1.0)), Read::Of(..)),
+            "a cell stopping at the ruling: {:?}",
+            at((0.95, 1.0))
+        );
+    }
+
+    /// **The same of the edge leaving the ruling's far end**
+    /// ([`far_corner`]): [`ruling_corner`]'s ruling cut to `Q = (1, 0.52)`
+    /// and the edge `u = 1 − 0.03·sin t + 0.003·t`,
+    /// `v = 0.67 − 0.15·cos t − 0.02·t` over `t ∈ [0, 5.8]` leaving `Q`
+    /// into `u < 1`, looping above the cell and coming down through its
+    /// part across the ruling at `u ≈ 1.04`. In a cell across the ruling:
+    /// not read. Red if the edge is walked over `R` alone. In a cell
+    /// stopping at the ruling: read.
+    #[test]
+    fn a_rulings_far_edge_looping_into_the_cells_part_across_the_line_is_not_read() {
+        let (u, v) = ((1.0, -0.03, 0.003), (0.67, -0.15, -0.02));
+        let t1 = 5.8;
+        let f = looping_at(u, v, t1);
+        let at = |cell: (f64, f64)| {
+            let other = harmonic_rim(
+                11,
+                [3, 1],
+                harmonic([0.0, 1.5], 1.0, (0.0, 0.0, -1.0)),
+                (0.5, 1.0),
+            );
+            let mut b = ruling_corner(
+                other,
+                vec![looping(12, [2, 5], u, v, (0.0, t1))],
+                (0.5, 1.0),
+            );
+            if let Some(e) = b.edges.first_mut() {
+                e.arc = e.arc.take().map(|(c, (t0, _))| (c, (t0, iv0(0.02))));
+                if let Some(us) = e.uses.first_mut() {
+                    us.image = Some([p2((1.0, 0.5)), p2((1.0, 0.52))]);
+                }
+            }
+            b.vertices.insert(vertex(2), on_cyl(1.0, 0.52));
+            b.vertices.insert(vertex(5), on_cyl(f.0, f.1));
+            by_ruling_holding(
+                b,
+                vec![0, 1, 2],
+                &[vertex(1), vertex(2)],
+                &[vertex(1), vertex(2)],
+                (cell, (0.45, 0.55)),
+            )
+        };
+        assert_eq!(at((0.95, 1.05)), Read::Local, "a cell across the ruling");
+        assert!(
+            matches!(at((0.95, 1.0)), Read::Of(..)),
+            "a cell stopping at the ruling: {:?}",
+            at((0.95, 1.0))
         );
     }
 

@@ -2,11 +2,13 @@
 id: a-short-shared-edge-between-two-corners-is-read-by-no-corner-reading
 kind: issue
 title: a cell holding both ends of a short shared edge, a corner at each, is read by no presentation: every corner reading admits the read edge's own far end nowhere in reach
-status: dispatched
+status: closed
 opened: 2026-12-03
 priority: P0
 cost: M
 branch: embedcorner/short-shared-edge
+pr: 8126
+closed: 2026-12-03
 ---
 
 
@@ -78,7 +80,7 @@ cell holds it, with the one other edge `O'` at it (`far_corner`):
 `R` is widened to hold `V'`, `O'` is read by `leaves_line` from `V'`
 (a straight `O'` by its segment, `wall_paths`), `V'` and `O'`'s far end
 are admitted, and the walls beside are read strictly off the line
-(`wall_told`, not `wall_within`'s side rule). The mixed kinds the row
+(`wall_past`, past the line's near bound). The mixed kinds the row
 names are carried: the plane's line-line end (the line `19v1` at `14v1`,
 the line `18v3`/`25v1` at `9v1`) and the cylinder's parallel end
 (`7v1` at `7v1`) are each the far end of a corner whose other edge is
