@@ -12,11 +12,9 @@ cost: M
 ## Finding
 
 The residue of `a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth`
-after the second-order arm (`embedcorner/second-order-arm`). The arm reads
-a kept horn at a plane face's corner (`injective.rs`: `horn_leaves`,
-called from `graph_read` through a `Corner`). A lens has no corner to read:
-`corner_of` returns `None` where the two edges' two common ends are both
-among the cell's local vertices, so the horn reading is never asked.
+after the second-order arm (`embedcorner/second-order-arm`). A lens has no
+corner to read: `corner_of` returns `None` where the two edges' two common
+ends are both among the cell's local vertices.
 
 ## Evidence
 
@@ -36,9 +34,10 @@ the touching ellipse), not re-traced on the arm's head.
 
 ## What a fix needs
 
-A lens read at one of its ends with the other end's piece decided onto the
-face's side as `horn_parts` decides it, the piece leaving each vertex taken
-separately (the spike's second pitfall: the hull of the rim circle's
+A lens read at one of its ends with the other edge decided onto the read
+edge's face side at second order (its height over the read curve's graph,
+`H″ = b_O″ − g″·a_O′² − g′·a_O″`, decided toward the face and levered at
+the tie's arm), the piece leaving each vertex taken separately (the spike's second pitfall: the hull of the rim circle's
 parameters in the cell encloses `|C′|²` to zero).
 
 Since PR 8097's delta fixes (`34f45b58c`), `departure` names such a pair

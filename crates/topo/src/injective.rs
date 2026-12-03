@@ -141,7 +141,7 @@
 //! vertex: the stored vertex's own tolerance, not a new one.
 //!
 //! The second-order arm concedes the first-order terms of its Taylor
-//! reading ([`curving`], [`horn_leaves`], [`tied_apart`]): the zero lies
+//! reading ([`curving`], [`tied_apart`]): the zero lies
 //! on the separator, or the two tied curves meet, only to the band, and
 //! the two leave it, or each other, at a sine zero only to the band, as
 //! tier 3 decided their class or tie. A point within reach of those two
@@ -526,16 +526,18 @@ pub(crate) struct Facts {
 
 /// **A tie tier 3 kept at a vertex of the face** ([`crate::TiedVertex`]),
 /// as the question reads it: the two edges leaving the vertex along one
-/// ray, the direction the second stands past the first, the arm the
-/// parting was decided at, and the face it is the horn of, if any. The
-/// two directions are unit at the body's scalar, unit to a rounding here.
+/// ray, the direction the second stands past the first, and the arm the
+/// parting was decided at. The two directions are unit at the body's
+/// scalar, unit to a rounding here. Only a tie that is no face's horn is
+/// carried: a horn's parting direction is kept in the face's plane, and
+/// where the pair is a second face's corner at an angle, part of the
+/// parting lies out of it, which no reading here may stand on.
 #[derive(Clone, Copy, Debug)]
 struct Tie {
     edges: [EdgeKey; 2],
     ray: Vec3<Interval>,
     across: Vec3<Interval>,
     arm: Lever<Interval>,
-    horn: Option<(FaceKey, geom_brep::WedgeEnd)>,
 }
 
 impl Facts {
@@ -588,13 +590,13 @@ impl Facts {
                     let ties = kept
                         .ties(v)
                         .iter()
+                        .filter(|t| t.horn().is_none())
                         .filter_map(|t| {
                             Some(Tie {
                                 edges: t.edges(),
                                 ray: t.ray().map(Interval::from_certified),
                                 across: t.across().map(Interval::from_certified),
                                 arm: lever(t.arm())?,
-                                horn: t.horn(),
                             })
                         })
                         .collect();
@@ -602,16 +604,6 @@ impl Facts {
                 })
                 .collect(),
         }
-    }
-
-    /// The tie kept at `v` between the edges `e` and `o`, in either
-    /// order; `None` where tier 3 kept none.
-    fn tie(&self, v: VertexKey, e: EdgeKey, o: EdgeKey) -> Option<Tie> {
-        self.ties
-            .get(&v)?
-            .iter()
-            .find(|t| t.edges == [e, o] || t.edges == [o, e])
-            .copied()
     }
 
     /// The stations' `run` from the edge on `carrier`, or the spanned
@@ -8283,161 +8275,6 @@ fn leaving(
     })
 }
 
-/// How many pieces [`horn_leaves`] cuts the other edge's span into to
-/// find the piece of it that leaves the vertex inside `R`.
-const HORN_PIECES: usize = 64;
-
-/// **A horn's other edge, decided onto the read curve's face side at
-/// second order** ([`present_corner`]'s step 1, at a plane face's corner
-/// whose two edges leave the vertex along one ray): `None` where the
-/// corner is no horn tier 3 kept as this face's ([`Tie::horn`],
-/// `Cusp`), `Some(true)` where it is decided, `Some(false)` where it is
-/// not here.
-///
-/// **The reading.** On the plane's chart, which is affine, the other
-/// edge `O` is read by its height over the curve `E`'s graph across the
-/// columns, `H(t) = b_O(t) − g(a_O(t))`, `g` the graph over `E`'s
-/// parameters `ts` in `R`. Its value at the vertex is the two ends' gap,
-/// decided one point ([`on_vertex`]); its rate there is the two edges'
-/// sine, zero to the band (the tie); so by Taylor's theorem `O` stands
-/// strictly on the face's side wherever `H″`, enclosed over the piece of
-/// `O` that leaves the vertex inside `R`, is decided one strict sign
-/// toward the face, but within the conceded first-order terms (a point
-/// of `O` within the band of `E`'s graph). The piece is `O`'s parameters
-/// from the vertex through the last of a run of pieces each of which
-/// meets `R`, every later piece missing it: never the hull of the
-/// edge's parameters in `R`. The side read is the face's, which is the
-/// side tier 3's fact puts `O` on (`Cusp`: the face is the horn between
-/// them); it is not chosen from the edges. Its relative curvature,
-/// `H″·|S_b| / |C_O′|²`, is levered at the tie's arm, tier 3's, never at
-/// the cell's ([`SELF_INTERSECTION_SECOND_ORDER`]).
-///
-/// Only the face tier 3 kept as the horn reads it: a second face whose
-/// corner the same two edges are, at an angle, would part them partly
-/// out of its plane, which the kept fact does not hold, and that corner
-/// stays unread.
-#[allow(clippy::too_many_arguments)]
-fn horn_leaves(
-    piece: &Piece<'_>,
-    th: &Through,
-    column: Axis,
-    above: bool,
-    vertex: [Interval; 2],
-    ts: Interval,
-    r: ((f64, f64), (f64, f64)),
-    band: Band,
-) -> Option<bool> {
-    let Surface::Plane { .. } = piece.surface else {
-        return None;
-    };
-    let b = piece.boundary;
-    let (e, o) = (b.edges.get(th.corner.read)?, b.edges.get(th.corner.other)?);
-    let tie = b.facts.as_ref()?.tie(th.corner.vertex, e.key, o.key)?;
-    if tie.horn != Some((piece.face, geom_brep::WedgeEnd::Cusp)) {
-        return None;
-    }
-    Some(
-        horn_parts(
-            piece,
-            &tie,
-            (e, o),
-            th.corner.vertex,
-            column,
-            above,
-            vertex,
-            ts,
-            r,
-            band,
-        )
-        .is_some(),
-    )
-}
-
-/// [`horn_leaves`]'s reading of a kept horn: `Some` where it is decided.
-#[allow(clippy::too_many_arguments)]
-fn horn_parts(
-    piece: &Piece<'_>,
-    tie: &Tie,
-    (e, o): (&Rim, &Rim),
-    v: VertexKey,
-    column: Axis,
-    above: bool,
-    vertex: [Interval; 2],
-    ts: Interval,
-    r: ((f64, f64), (f64, f64)),
-    band: Band,
-) -> Option<()> {
-    let surface = piece.surface;
-    let ((ce, _), (co, span)) = (e.arc.as_ref()?, o.arc.as_ref()?);
-    // The plane's chart as two linear functionals: the dual basis of its
-    // constant derivatives, about the chart point of `R`'s low corner.
-    let (fu, fv, _) = rect_jet(surface, r.0, r.1);
-    let (guu, guv, gvv) = (fu.dot(fu), fu.dot(fv), fv.dot(fv));
-    let det = guu * gvv - guv * guv;
-    let du = (fu * gvv - fv * guv) / det;
-    let dv = (fv * guu - fu * guv) / det;
-    let origin = surface.eval(at(r.0.0), at(r.1.0));
-    let chart = |p: Point3<Interval>| {
-        let w = p - origin;
-        [at(r.0.0) + du.dot(w), at(r.1.0) + dv.dot(w)]
-    };
-    let (da, db) = match column {
-        Axis::U => (du, dv),
-        Axis::V => (dv, du),
-    };
-    let end = End::of(o, v)?;
-    let (t0, t1) = (span.0.lo(), span.1.hi());
-    if !(t0 < t1 && (t1 - t0).is_finite()) {
-        return None;
-    }
-    let at_vertex = end.pick((span.0, span.1));
-    if !on_vertex(
-        chart(co.eval(at_vertex)),
-        vertex,
-        speeds((fu, fv, fu)),
-        band,
-    ) {
-        return None;
-    }
-    // The piece of `O` that leaves the vertex inside `R`.
-    let mut pieces = pieces_of((t0, t1), HORN_PIECES);
-    if end == End::Finish {
-        pieces.reverse();
-    }
-    let inside: Vec<bool> = pieces
-        .iter()
-        .map(|&t| meets_rect(chart(co.eval(t)), r))
-        .collect();
-    let leaving = inside.iter().take_while(|&&m| m).count();
-    if leaving == 0 || inside[leaving..].iter().any(|&m| m) {
-        return None;
-    }
-    let last = pieces.get(leaving - 1)?;
-    let t = match end {
-        End::Start => Interval::from_bounds(t0, last.hi()),
-        End::Finish => Interval::from_bounds(last.lo(), t1),
-    };
-    // `E`'s graph over the columns, its slope and bend over `ts`.
-    let (e1, e2) = (ce.deriv(ts), ce.deriv2(ts));
-    let (ea1, eb1, ea2, eb2) = (da.dot(e1), db.dot(e1), da.dot(e2), db.dot(e2));
-    let slope = eb1 / ea1;
-    let bend = (eb2 * ea1 - eb1 * ea2) / ea1.powi(3);
-    let (o1, o2) = (co.deriv(t), co.deriv2(t));
-    let (oa1, ob2, oa2) = (da.dot(o1), db.dot(o2), da.dot(o2));
-    let height = ob2 - bend * oa1.powi(2) - slope * oa2;
-    let speed_b = match column {
-        Axis::U => fv.norm(),
-        Axis::V => fu.norm(),
-    };
-    let kappa = height * speed_b / o1.norm_squared() * at(if above { 1.0 } else { -1.0 });
-    let decided = definite_as(
-        SELF_INTERSECTION_SECOND_ORDER,
-        Margin::sagitta(kappa, tie.arm),
-        band,
-    ) == Some(Sign::Positive);
-    decided.then_some(())
-}
-
 /// **The corner's other edge leaves the curve read through it toward
 /// the face's side** ([`leaving`]), for a reading with no run through
 /// the vertex ([`present_wall`]): `None` where this is not decided; a
@@ -10142,17 +9979,9 @@ fn graph_read(
             Axis::V => [held, ends.along(th.t)],
         };
         let tau = (p.chart.rate(column, ts), p.chart.rate(other, ts));
-        // A horn tier 3 kept as this face's: its other edge decided onto
-        // the face's side at second order, or not here.
-        let horn = (!th.conic)
-            .then(|| horn_leaves(piece, th, column, above, vertex, ts, (x, y), band))
-            .flatten();
-        if horn == Some(false) {
-            return None;
-        }
         // An arc of the curve's own conic is on the run read: nothing
         // leaves it ([`Reading::Conic`]).
-        if !th.conic && horn.is_none() {
+        if !th.conic {
             let o = piece.boundary.edges.get(th.corner.other)?;
             // An edge that runs on from the vertex crosses the columns the
             // way the curve came to it.

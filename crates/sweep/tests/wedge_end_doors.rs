@@ -1015,8 +1015,7 @@ fn a_box_over_the_cusp_line_answers_every_op() {
                 Ok(()),
                 "{name} {op}: tier 3"
             );
-            // The cusp strut is read at second order, and each cap's
-            // horn at its ends by its other edge's height over its arc.
+            // The cusp strut is read at second order.
             crate::band_open_mixed_chain::embedded_in_every_pose(
                 &format!("{name} {op}"),
                 finished("the result", body.clone(), tol()),
