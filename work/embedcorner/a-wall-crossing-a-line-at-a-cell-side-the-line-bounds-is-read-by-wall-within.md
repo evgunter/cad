@@ -63,14 +63,16 @@ Not soundly: the line corner's zero claims its side on the line in
 `R`, the line's continuation past the vertex, as the line's edge, and
 a wall touching or crossing the continuation there lets the face come
 round it, whether or not that side is the cell's own.
-`present_line_corner` now asks every point of a wall beside in the hull
-of `R` and the cell strictly on the line's face side (`wall_past`, the
-plane corner's test, which now reads through it too). `beside_line`
-had the same hole at its zero's side, `S`'s line, where the cell stops
-there: a wall on `S` read `Of`. It asks that side strictly too, and
-keeps `wall_within`'s relaxed rule at the cell's other sides, where
-its `R`, within the cell, claims nothing and a wall runs on through.
-The review's probe is a row
-(`a_rulings_corner_reads_a_wall_only_strictly_on_its_face_side_wherever_the_cell_stops`),
-in a cell across the ruling and one at it, with one-ulp mutants on
-each side red.
+
+PR 8128 adds one test, `wall_past`: every point of a wall in a
+rectangle strictly past a chart line's near bound, on the side a
+rectangle's side on it faces into. `present_line_corner` asks it over
+the hull of `R` and the cell; `present_plane_corner`'s `above` reads
+through it. `beside_line` had the same hole and two more (its review,
+`review/wall-strict.md` on `embedcorner/review-wall-strict`): it asks
+`S`'s own placed line, over the hull of `R` and the cell (its `R` is
+widened past the cell to a line the cell stops short of), whatever the
+zero. `wall_within` keeps its relaxed rule at the cell's own sides for
+`beside_line`, re-argued at the site. Rows pin each strictness with
+bracketed lines and cells across, at and short of the line, and the
+plane row records that its frame's rounding absorbs a one-ulp mutant.
