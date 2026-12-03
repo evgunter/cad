@@ -61,3 +61,14 @@ The same row is red on main `61a3d77a0b`'s sources on seed `0x856e9c81e4b404d1` 
 - 2026-11-23 (GERM, PR 7553's fix pass): another seed. At `CAD_FUZZ_SEED=0xabba8ad2f01a1859`, ε 1e-12, `each_window_reading_holds_on_a_dense_distance` reads draw 34 at `f64` as `Recedes` on `(1.68e-8, 2.66e-8)` where the dense distance contradicts it. It does the same on main `9eb483e0c7`.
 - 2026-11-23 (GERM, PR 7553): seed `0x1` reds the row too, at ε 1e-12. Draw 58 at `f64` is read `Recedes` against the dense distance, the same on main `64aeba04f9`.
 - 2026-11-30 (ONEROUND, PR 7661's hosted run 46493441575, slow-set step): seed `0xb0b8f23e852c2ff1`, at ε 1e-12. Draw 17 is read `Recedes` at `f64` on `(-4.43e-8, -4.31e-8)`, an ellipse about 202 m out. Replayed locally on main `43a63ae34a`, it reds the same way. The diff's one edit in `curve_pair/pose.rs` (`span_reaches`) is a refactor onto `span_reach_bounds`, which has the same body.
+
+**Measured failure rate, left enabled (GREEN U27, 2026-12-03).** Over
+the ten nightlies from 11-23 to 12-02 (45095384717 to 46817639255), the
+random sweep ran on 25 legs that reported it and failed on 2: the 11-28
+1e-6 leg (46111899439, seed `0x3ce4a83aae5e47ac`) and the 11-29 1e-12
+leg (46228948040, seed `0xb2f5a516b6952492`), both at `oracle.rs:406`.
+That is about 8%, under the 20% Ev set for leaving a fuzzer enabled
+(2026-12-02, "fuzzers that fail < 20%ish of the time can be left
+as-is"), so the sweep stays in the slow set unchanged and GREEN's row
+`main-red-the-window-oracle-fuzzer-is-red-at-random-seeds-at-every-eps-since-7131`
+is closed onto this one.
