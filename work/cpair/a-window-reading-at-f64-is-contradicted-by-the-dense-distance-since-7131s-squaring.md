@@ -72,3 +72,14 @@ The slow-set step of `test (kernel)` on PR 7721's head 178df821 (the `from_f64` 
         u_ref: (0.013641054092152391, 0.9999069564930805, 1.2817826317515264e-9) }, radius: 513.1685708671345 }) b (121.2632798098247, 7.154933522639548)" ]
 
 That PR edits `curve_pair/pose/window.rs` (six band widths now enter through `BandWidth::at`, the same `f64` each), so the row ran on it. Replayed locally with that seed at ε 1e-12 on that head and on main `f21ca495`: both fail, with the same contradicted reading to the last digit, so the draw is main's and the PR moves nothing in it.
+
+**Measured failure rate, left enabled (GREEN U27, 2026-12-03).** Over
+the ten nightlies from 11-23 to 12-02 (45095384717 to 46817639255), the
+random sweep ran on 25 legs that reported it and failed on 2: the 11-28
+1e-6 leg (46111899439, seed `0x3ce4a83aae5e47ac`) and the 11-29 1e-12
+leg (46228948040, seed `0xb2f5a516b6952492`), both at `oracle.rs:406`.
+That is about 8%, under the 20% Ev set for leaving a fuzzer enabled
+(2026-12-02, "fuzzers that fail < 20%ish of the time can be left
+as-is"), so the sweep stays in the slow set unchanged and GREEN's row
+`main-red-the-window-oracle-fuzzer-is-red-at-random-seeds-at-every-eps-since-7131`
+is closed onto this one.

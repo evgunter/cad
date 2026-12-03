@@ -1144,6 +1144,22 @@ fn footballs_through_one_another_never_read_embedded() {
 /// a sheet's window falls short of its apexes by more than that.
 #[test]
 fn footballs_crossing_beside_an_apex_never_read_embedded() {
+    // Pinned red at 1e-6: one crossing's walk runs out of cell pairs
+    // (`work/embedwalk/footballs-crossing-beside-an-apex-run-out-of-cell-pairs-at-1e-6.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "footballs crossing beside an apex",
+        &[
+            "footballs of R = -0.9 and -0.5 moved 1.3019022789855246 read their crossing at f64",
+            "Refused(Budget { stop: Pairs { max_cell_pairs: 1024 }",
+        ],
+        footballs_crossing_beside_an_apex_never_read_embedded_row,
+    );
+}
+
+/// The row [`footballs_crossing_beside_an_apex_never_read_embedded`] runs, under its pin.
+fn footballs_crossing_beside_an_apex_never_read_embedded_row() {
     let h = |big: f64| ((1.0 - big) * (1.0 + big)).sqrt();
     for (first, copy, short) in [(-0.5, -0.5, 1e-3), (-0.5, -0.9, 1e-3), (-0.9, -0.5, 1e-5)] {
         let by = (h(first) + h(copy)) * (1.0 - short);
@@ -7666,6 +7682,22 @@ fn a_budget_refusal_names_its_two_faces_and_ends_the_ask() {
 /// refusal as the embedding question does.
 #[test]
 fn a_metric_bound_reads_a_violation_past_a_refusal() {
+    // Pinned red at 1e-12: the walk meets no refusal on this body there
+    // (`work/embedwalk/a-metric-bound-meets-no-refusal-on-its-body-at-1e-12.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-12],
+        "a metric bound past a refusal",
+        &[
+            "a refusal is met, and the walk ends after the violation",
+            "refused: 0",
+        ],
+        a_metric_bound_reads_a_violation_past_a_refusal_row,
+    );
+}
+
+/// The row [`a_metric_bound_reads_a_violation_past_a_refusal`] runs, under its pin.
+fn a_metric_bound_reads_a_violation_past_a_refusal_row() {
     fn at<T: Scalar>() -> String {
         use sweep::test_support::{brick, finished};
         let mut plate = void_touching_plate::<T>().into_body();
@@ -9593,6 +9625,22 @@ fn a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_a_rounded_quar
 /// measured with the refusal taken out).
 #[test]
 fn a_split_cone_refuses_on_a_pair_holding_its_wall() {
+    // Pinned red at 1e-12: the mirrored wall cut refuses uncertified at
+    // `Interval`
+    // (`work/lathe/a-split-cones-mirrored-wall-cut-refuses-uncertified-at-interval-at-1e-12.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-12],
+        "a split cone's wall pair",
+        &[
+            "the wall cut on the grid Mirrored at Interval: embedded: Refused(Uncertified { a: FaceKey(1v3), b: FaceKey(6v1), shared: Edge(EdgeKey(7v3)), arm: Departure })",
+        ],
+        a_split_cone_refuses_on_a_pair_holding_its_wall_row,
+    );
+}
+
+/// The row [`a_split_cone_refuses_on_a_pair_holding_its_wall`] runs, under its pin.
+fn a_split_cone_refuses_on_a_pair_holding_its_wall_row() {
     use topo::clearance::Embedding;
     /// More splits than the walk makes before it first asks the stuck
     /// pair (3 measured), far fewer than a walk to the depth floor.

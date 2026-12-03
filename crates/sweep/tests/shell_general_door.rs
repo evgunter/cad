@@ -51,6 +51,23 @@ fn only_the_fitted_caps_quadrature(refusals: &[topo::ValidationError]) -> bool {
 /// sections of it, and tier 3 refuses only the fitted cap's quadrature.
 #[test]
 fn a_spline_capped_box_moves_every_chart_onto_its_closed_form() {
+    // Pinned red at every ε: the moved body's validation finds the
+    // cap's pcurve unminted, beside the fitted cap's quadrature refusal
+    // the row expects (`work/walks/a-spline-capped-boxs-chart-move-leaves-its-caps-pcurve-unminted.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        "a spline-capped box's chart move",
+        &[
+            "expected only the fitted cap's quadrature refusal",
+            "Pcurve { finding: Unminted { face: FaceKey(1v1) } }",
+        ],
+        a_spline_capped_box_moves_every_chart_onto_its_closed_form_row,
+    );
+}
+
+/// The row [`a_spline_capped_box_moves_every_chart_onto_its_closed_form`] runs, under its pin.
+fn a_spline_capped_box_moves_every_chart_onto_its_closed_form_row() {
     let eps = Tol::witness().eps();
     let (mut body, cap) = box_with_bumped_cap(0.0);
     let moves = inward(&body, T);

@@ -3,11 +3,11 @@ id: an-off-axis-sphere-body-costs-247-splits-against-its-ceiling-of-129-since-ch
 kind: issue
 title: Since PR 8050 (chart-image) the off-axis sphere body's walk costs 247 splits against its measured ceiling of 129, and the slow-set row is red on main
 status: review
+pr: 8108
 opened: 2026-12-03
 priority: P0
 cost: M
 branch: embedchart/sphere-split-cost
-pr: 8108
 refs: [8050, curved-presentation-reads-plane-and-cylinder-images-only]
 ---
 
