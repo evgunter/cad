@@ -51,3 +51,115 @@ seam's joint charged as the chart's rounding (as `chart_slack` charges
 an extent's copy), or have the rim row's image and the seam's joint
 agree. The whole-patch case never meets it: there the row is the
 domain's exact bound.
+
+## Re-measured on main (lane `embedsmooth/seam-corner`, 2026-12-03)
+
+At `2e60acaa5a` (PRs 8027, 8028/8029/8036, 8054 and 8114 in),
+`topo::clearance::embedded` asked directly over every face, default
+budgets, ε 1e-9. The vase as `vase()` builds it ("dyadic"), and the
+same loft with its heights and radii scaled by 1.1 and raised 0.1
+("non-dyadic"):
+
+| | as built | turned (generic axis, 0.7) | turned, then 100 out | mirrored, rows completed |
+|---|---|---|---|---|
+| dyadic, unmoved | Embedded | Embedded | Embedded | Embedded |
+| dyadic, cap moved | refuses | refuses | refuses | refuses |
+| non-dyadic, unmoved | Embedded | Embedded | Embedded | Embedded |
+| non-dyadic, cap moved | refuses | refuses | refuses | refuses |
+
+Every refusal is this row's: `Uncertified { a: FaceKey(3v1), b:
+FaceKey(4v1), shared: Edge(EdgeKey(6v1)), arm: Departure }`. Non-dyadic,
+the rim rows store `v = 0.022727272727260814` against the seams' joint
+`0.02272727272727273`: the same 1.2e-14 shape. At `Interval` the vase
+does not loft (`Skin(Section { section: 0, source:
+Segment(Structure(Built(CarrierWeightNotAPoint { index: 1 }))) })`, the
+semicircle's weight), so it pins there, before any move.
+
+## Where the 2.5e-14 is born
+
+The door computes the row once. `topo::replace_face_offset` moves the
+cap, and `offset_derive::level_row` reads the wall's net level in the
+plane's normal, bisects the plane's root along the wall's column at
+`u0` to the last bit and extracts the row there (`wall_row`): `v =
+0.024999999999999998`. Each corner is `plane_spline_root`, the same
+bisection along the seam's carrier, which is that column: the same
+`0.024999999999999998`, so the seams start at it (traced with prints:
+four `level_row` and four `plane_spline_root` calls, all with that
+value and the same bracket). The rim is stored as the cap and wall's
+`Intersection`, its carrier the extracted row; its z rounds to
+`0.049999999999999996`.
+
+The rim's row on the wall is then a second computation. The door drops
+the rows on edges at a moved vertex and leaves them to completion
+(`topo::test_support::completed`, or the finish). Completion's NURBS
+arm (`pcurves::mint::nurbs_iso_derive`) offers the boundary rows `v =
+0, 1` and the columns, which the probe refuses, then measures the map:
+the chart foot of the carrier's two ends (`derive_chart_foot` →
+`edge_nurbs::chart_foot` → `NurbsSurface::project`), and offers the row
+at the start foot's `v`. The projection stops once the point is within
+`projection_policy::PROJECT_EPS_POINT` (1e-13 m) of the wall, and the
+wall moves 2 m per unit `v` there, so the foot's `v` is good to about
+5e-14: it reads `0.024999999999974973` at both ends, and the probe
+takes that row. The seam's joint is the door's root, read off the
+seam's own `Chart` description (column `u = 0`, `at0 = 0`, `rate =
+1`).
+
+So the row's stored value and the seam's joint are two computations
+of one quantity (where the plane meets the seam, in the wall's chart):
+an exact bisection the door ran, and a foot measured again from the
+carrier the door extracted at that bisection's value.
+
+The defect reproduces and closes on that alone: with the measured
+row's fixed channel replaced by `0.024999999999999998` (an experiment
+in the mint, not a fix), the moved vase reads `Embedded` as built.
+
+## For the orchestrator: the fix is a fork
+
+Every fix crosses into another program's construction, so the lane
+stopped at the trace. Viable answers:
+
+- **(b1) Completion reads the corner the body states.** In
+  `nurbs_iso_derive`'s measured arm, the fixed channel of a measured
+  row (or column) is offered first at the chart value the neighbouring
+  edge's image states at the shared vertex (the seam's `Chart` column
+  on its own wall; on the other wall, the stated map the wall-seam arm
+  already offers), and the foot only where none states it. The probe
+  still judges each candidate. One value, the door's. Ground:
+  CHARTTAIL (`crates/topo/src/pcurves/*`). It moves every measured row
+  whose neighbour states its corner, body-wide, by up to the foot's
+  ~1e-13 m, and the order of completion matters where the neighbour's
+  own row is minted too.
+- **(b2) The door states the row.** The level-row lane knows `v`, so
+  the plan carries it and the door writes the wall's row for the rim.
+  Ground: SHELL (`replace_face.rs`'s mutation) and `offset_derive.rs`.
+  It reverses the door's "drop, and let the finish complete" and reads
+  against `[one-way.places]`' "so no producer mints to close", so it
+  is a ratified clause's question.
+- **(b3) The rim is described as the wall's row.** The rim is exactly
+  the wall's row at `v`, so `Chart { surface: wall, IsoLine row v }`
+  describes it, and completion takes the stated image. It changes what
+  the level-row lane records (an `Intersection` today, which the vase's
+  own test asserts, and which readers of the pair use).
+- **(a) Read the gap as the chart's rounding** at the reading
+  (`injective.rs`). It leaves the two computations in place; the
+  program's preference is against it.
+- **(c) Converge the foot to the bit** on a carrier that is an exact
+  iso. Two computations that agree by precision, not one value.
+
+**Sweep for the shape** (a stored image measured by a foot while the
+joint it meets is computed exactly elsewhere), with `grep -rn
+"derive_chart_foot(\|\.chart_foot("` over `crates/`:
+
+- `pcurves/mint.rs`, the measured row/column arm (`f0`, `f1`): this
+  row.
+- `pcurves/mint.rs`, the wall-seam arm's `at_foot` column (a chart
+  wider than the face it trims): the same shape on a column, whose
+  value is measured while the row across it states the corner.
+  Unmeasured.
+- `pcurves/from_computed_rows.rs`: a test row, not a mint.
+
+Blind spot: the general image's feet (`derive_general_image` →
+`edge_nurbs::chart_image`) and the analytic charts' closed-form
+inversions are no `chart_foot` call, so the grep cannot see a general
+image or an analytic row whose end misses a stated joint by its
+inversion's rounding.
