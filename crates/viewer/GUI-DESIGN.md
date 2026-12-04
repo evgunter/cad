@@ -98,11 +98,7 @@ mated one.
   exceptions or strings. Presentation is decided case by case. Which
   feature that is, is the payload's own answer: a row a failure merely
   reached draws POISONED and quiet, pointing at the row that carries
-  the cause (`crate::tree`). So is anything else that follows from a
-  failure, wherever it is drawn: it is quiet and points at that row.
-  The toolbar names each failed feature as a link to its row, so the
-  row is reachable from anywhere. How each surface draws this is still
-  decided case by case.
+  the cause (`crate::tree`).
 - Preview fidelity may degrade the chordal display tolerance, never ε,
   so preview cannot disagree with commit.
 - Typing a value mints a free variable (VARIABLES-DESIGN VR6) and
