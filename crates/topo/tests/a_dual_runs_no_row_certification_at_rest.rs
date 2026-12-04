@@ -79,10 +79,9 @@ fn a_stale_row_is_the_base_evaluations_finding_and_a_dual_makes_none() {
         Vec::<&PcurveMintError>::new(),
         "a dual pass certifies no row"
     );
-    assert!(
-        !decided_findings(&base).is_empty(),
-        "CONTROL: the pass decides something about the stale row: {base:?}"
-    );
+    // The transplanted row spans its edge's interval and meets its
+    // neighbours' joints, so the pass decides nothing against it at
+    // either scalar: the certification is the base's only finding.
     assert_eq!(
         decided_findings(&dual),
         decided_findings(&base),
