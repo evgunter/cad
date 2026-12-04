@@ -4285,6 +4285,19 @@ fn present_chart_in<'a>(
         if !ok {
             return Err(Unpresented::Local);
         }
+        let shared_uncovered = merged.iter().any(|c| {
+            let axis = c.side.axis().other();
+            let covers = run_on(b, lines, c, &merged).is_some_and(|ranges| {
+                covered(axis.of((x, y)), &ranges, lines.periodic[axis.index()])
+            });
+            !covers && !c.edges.is_empty() && c.edges.iter().all(|e| near_edges.contains(e))
+        });
+        if shared_uncovered {
+            eprintln!("RX shared-uncovered face={:?} cell={:?}", piece.face, cell);
+            if std::env::var("TMP_RXP").is_ok() {
+                return Err(Unpresented::Local);
+            }
+        }
         RX_USED.with(|f| f.set(true));
     }
     let zero = match zero_of(piece.surface, b, &merged, near_edges, near_vertices) {
