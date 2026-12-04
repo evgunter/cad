@@ -1577,3 +1577,11 @@ No ratified text changes, and the answer follows a principle Ev ratified. So it 
 **Class, logged:** a ratified clause misread as agent text. Both designers ran `git log -S` with a citation that did not touch `DESIGN.md`, or took a merge as the origin. Checking the commit and its PR moved both finals. When a designer's argument rests on a provenance claim, the orchestrator checks it before reconciling.
 
 Designers A (session_013QoYWUknXPgY2WoDnVRHuB) and B (session_013QoYWXw3zsnabAJXX11HZ5) are archived.
+
+## 2026-12-04 23:45Z — lune-width: a brief error, and the design as built
+
+- **Brief error, mine.** `briefs/lune-width.md` put 30000 zeros in band. But the lune's true width there is d²/2 = 4.5e-10, under the zero. It is the tie's 2d² = 1.8e-9 that reads in band. The in-band range runs from about 44700 zeros to √(2Kε) ≈ 1.41e-4. The lane pins 45000 zeros and 1e-4 as in band, and 15, 3000 and 30000 as Zero.
+- **Design as built** (flagged in the PR as a reviewable choice):
+  - `geom_brep::span_height`, over spans (line, circle, ellipse) and carriers (line, circle). Any other pair gives `None`, which falls back to today's per-vertex read; that gap gets a row.
+  - Tier 3 decides a both-ends-shared pair's width first, which only adds refusals.
+  - `HigherOrder` → `CurveAlike` (curvatures agree at the vertex, or both edges straight). Otherwise `Narrow(Gap::{Zero, InBand})`, with the pose as recourse. The lane tells gate-standing the names and their taxonomy rows.
