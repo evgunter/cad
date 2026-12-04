@@ -22390,6 +22390,138 @@ mod presentation_rows {
         );
     }
 
+    /// [`present_plane`] of `b` about `(x, 0)`, a vertex of the circle,
+    /// both arcs shared.
+    fn on_both<'a>(
+        s: &'a Surface<Interval>,
+        b: &'a Boundary,
+        local: &'a Local,
+        x: f64,
+    ) -> Result<Presentation<'a>, Unpresented> {
+        let piece = Piece {
+            u: (x - 0.02, x + 0.02),
+            ..piece_on(s, b, local, 1)
+        };
+        present_plane(&piece, &[0, 1], &[], band())
+    }
+
+    /// **Two shared arcs of one circle are read as the circle**
+    /// ([`Corner::both`]): about either vertex, the disc and the face
+    /// outside the circle are presented on the circle's side their loops
+    /// name, the circle read over its whole span (its parameters straddle
+    /// the vertex at `(1, 0)`), its zero both arcs and nothing `past`. So
+    /// the carrier arm reads it, where the curve run on past one shared
+    /// arc it does not ([`past_read`]). Red if two shared walls make no
+    /// corner, if the conic is read over the read arc's span alone, or if
+    /// the zero is the read arc alone, or past.
+    #[test]
+    fn two_shared_arcs_of_one_circle_are_read_as_the_circle() {
+        let s = floor();
+        for inside in [true, false] {
+            let face = halves(inside, 11, None);
+            for (x, v) in [(1.0, vertex(1)), (-1.0, vertex(2))] {
+                let local = Local {
+                    edges: vec![0, 1],
+                    vertices: vec![v],
+                };
+                // The face's side of the circle's column through the vertex.
+                let side = if (x > 0.0) == inside {
+                    Side::XHi
+                } else {
+                    Side::XLo
+                };
+                match on_both(&s, &face, &local, x) {
+                    Ok(Presentation::Of(q)) => match &q.zero {
+                        Zero::Curve(got, c) => {
+                            assert_eq!(*got, side, "inside {inside} at {x}: the loop's side");
+                            assert_eq!(
+                                (c.past, c.run.is_none(), c.along.edges.as_slice()),
+                                (None, true, [edge(10), edge(11)].as_slice()),
+                                "inside {inside} at {x}: the zero is both arcs, nothing past"
+                            );
+                            if x > 0.0 {
+                                assert!(
+                                    c.t.0 < 0.0 && 0.0 < c.t.1,
+                                    "inside {inside}: the circle read through the vertex: {:?}",
+                                    c.t
+                                );
+                            }
+                        }
+                        other => panic!("inside {inside} at {x}: the circle: {other:?}"),
+                    },
+                    other => panic!("inside {inside} at {x}: presented: {:?}", read(other)),
+                }
+            }
+        }
+        let disc = halves(true, 11, None);
+        let local = both_arcs();
+        let Ok(Presentation::Of(p)) = on_both(&s, &disc, &local, 1.0) else {
+            panic!("the disc is presented about (1, 0)");
+        };
+        let cylinder = Psi::Carrier(Implicit::Cylinder {
+            o: origin(),
+            axis: geom_core::UnitVec3::exact_z(),
+            r: iv0(1.0),
+        });
+        assert!(
+            signed(&cylinder, None, &p, None, arm(1.0), band()).is_some(),
+            "the carrier arm reads the circle"
+        );
+    }
+
+    /// **Two shared arcs are read as one conic only where the face's
+    /// loop runs one way round it** ([`one_way`]): the disc with its lower
+    /// arc's use turned, so its loop names the inside along the upper arc
+    /// and the outside along the lower, is read by no presentation as the
+    /// circle. Red if the face's side is taken from the read arc alone.
+    #[test]
+    fn two_shared_arcs_the_loop_runs_two_ways_round_are_not_read_as_one() {
+        let s = floor();
+        let local = both_arcs();
+        for turned in [0, 1] {
+            let mut b = halves(true, 11, None);
+            b.edges[turned].uses[0].plus = !b.edges[turned].uses[0].plus;
+            let got = on_both(&s, &b, &local, 1.0);
+            assert!(
+                !matches!(&got, Ok(Presentation::Of(q)) if matches!(&q.zero,
+                    Zero::Curve(_, c) if c.along.edges.len() == 2)),
+                "edge {turned} turned: not the circle: {:?}",
+                read(got)
+            );
+        }
+    }
+
+    /// **Two shared arcs of two circles are not read as one**
+    /// ([`both_arcs`], [`continues`] at both joins): a lower arc through
+    /// both vertices on a circle centred `c` above the origin, kinked at
+    /// both joins by about `2c`, from a coarse kink to one a band wide.
+    /// Red if the joins are not read.
+    #[test]
+    fn two_shared_arcs_of_two_circles_are_not_read_as_one() {
+        let s = floor();
+        let local = both_arcs();
+        for c in [0.1, 1e-9] {
+            let r = (1.0 + c * c).sqrt();
+            let lower = Curve3::circle(
+                Point3::new(iv0(0.0), iv0(c), iv0(0.0)),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+                geom_core::Size::fixture(iv0(r)),
+                Vec3::new(iv0(1.0 / r), iv0(-c / r), iv0(0.0)),
+            );
+            let end = core::f64::consts::PI - 2.0 * c.atan();
+            let b = halves(true, 11, Some((lower, end)));
+            for x in [1.0, -1.0] {
+                let got = on_both(&s, &b, &local, x);
+                assert!(
+                    !matches!(&got, Ok(Presentation::Of(q)) if matches!(&q.zero,
+                        Zero::Curve(_, c) if c.along.edges.len() == 2)),
+                    "kink {c} at {x}: not one circle: {:?}",
+                    read(got)
+                );
+            }
+        }
+    }
+
     /// **A curve run on past the shared cell reads only where admitted**
     /// ([`sign_on`], [`past_read`]): against a presentation whose zero set
     /// is on the shared cell, under a separator that lists the shared
