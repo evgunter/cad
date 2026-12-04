@@ -1,0 +1,1 @@
+        PASS [   9.473s] (1/1) sweep::all a_closed_conic_in_the_partners_face::a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent

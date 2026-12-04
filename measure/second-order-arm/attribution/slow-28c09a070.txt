@@ -1,0 +1,4 @@
+        FAIL [   0.755s] (1/1) sweep::all a_closed_conic_in_the_partners_face::a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent
+    thread 'a_closed_conic_in_the_partners_face::a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent' (18288) panicked at crates/sweep/tests/a_closed_conic_in_the_partners_face.rs:1580:46:
+    θ = 0.5, ρ = 0.1, the boss's vertex at 0: A ∪ B: ResultInvalid { findings: NotFinished { findings: [TiedVertexUnread { vertex: VertexKey(7v1), edges: [EdgeKey(4v1), EdgeKey(27v1)], cause: HigherOrder }, TiedVertexUnread { vertex: VertexKey(8v1), edges: [EdgeKey(3v1), EdgeKey(27v1)], cause: HigherOrder }] } }
+        FAIL [   0.755s] (1/1) sweep::all a_closed_conic_in_the_partners_face::a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent
