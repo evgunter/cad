@@ -325,7 +325,10 @@ fn p5_the_interval_witness_reports_the_declared_end_of_a_widened_parameter() {
     // `[t−w, t+w]`, reported at its infimum.
     let (doc, node) = shelled_at(-0.125);
     match refused(&doc, node) {
-        ShellError::Thickness { thickness } => {
+        ShellError::Thickness {
+            thickness,
+            refusal: Some(geom_core::SizeRefusal::Negative { .. }),
+        } => {
             assert_eq!(
                 thickness,
                 -0.125 - width,

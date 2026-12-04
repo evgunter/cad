@@ -79,7 +79,7 @@
 //! one field over. A quantity the caller REQUESTED — a blend radius, a
 //! chamfer size — stays a bare `f64`: it is thin by construction at
 //! every scalar, there is no enclosure of it to report, and
-//! [`BlendError::NonpositiveSize`]'s `size` has said so all along.
+//! [`BlendError::Size`]'s told value has said so all along.
 //!
 //! Beside them sits one **routing** decision, which is not a validity
 //! predicate and is named apart for that reason:
@@ -1587,7 +1587,7 @@ pub enum BlendError {
         /// `fillet3_radius_headroom` classified it.
         margin: ClassifiedMargin,
         /// The blend radius, meters — the lever arm. A bare `f64`
-        /// deliberately, as [`BlendError::NonpositiveSize`]'s `size`
+        /// deliberately, as [`BlendError::Size`]'s told value
         /// is: this is the REQUEST, the number the caller handed in,
         /// thin by construction at every scalar. It is not a
         /// measurement and there is no enclosure of it to report.
@@ -1857,47 +1857,34 @@ pub enum BlendError {
         /// The edge the request repeats.
         edge: EdgeKey,
     },
-    /// **The band's size is not definitely positive** (D2 addendum row
-    /// 1: invalid input, checked at the door before anything resolves).
+    /// **The band's size is not a size** (DESIGN `[sizes]`): the
+    /// request's radius or setback refused at the one mint, as given
+    /// ([`geom_core::Size::given`]), at the door before anything
+    /// resolves. A zero, a negative (at an enclosure scalar, an enclosure
+    /// at or below zero at every point) and NaN are invalid input (D2
+    /// addendum row 1); a size past the float range is a limit (row
+    /// 1(b)), whose lever is the size itself. An enclosure that straddles
+    /// zero is a size, and the battery's predicates read it on the band.
     ///
-    /// A zero or negative size is not a small blend, and neither is
-    /// one whose bracket straddles zero: there is no band to build and
-    /// no margin to meter. It is refused at the door because a
-    /// nonpositive size silently LEVERS the margins that quote it —
+    /// It is refused at the door because a nonpositive size silently
+    /// LEVERS the margins that quote it —
     /// `fillet3_corner_independence`'s `|det(n₁,n₂,n₃)|·d` collapses
     /// to zero at `d = 0`, so the consumer would read "a trihedron
     /// with dependent support normals" about a cube corner whose
-    /// normals are exactly orthonormal. A false fact about the BODY is
-    /// worse than no diagnosis.
+    /// normals are exactly orthonormal — and the arms build their
+    /// conics from it and from sums of it, which no unbounded length is.
     ///
     /// **Not a metered predicate, deliberately.** Whether the caller
-    /// handed in a positive number is a fact about the REQUEST, not a
-    /// geometric quantity of the body, so it takes no `k_stats` name
-    /// and no band — a K-corpus row here would meter the caller.
-    NonpositiveSize {
-        /// The size as handed in, meters: its bracket's low end, so a
-        /// straddling or poisoned enclosure reports the end that fails.
-        size: f64,
-    },
-    /// **The band's size is positive and beyond the representable
-    /// range**: its bracket's upper end is not finite. A limit (D2
-    /// addendum row 1(b)), not invalid input: the request is a size,
-    /// and the kernel's arms build their conics from it and from sums
-    /// of it, which no unbounded length is. Its lever is the size
-    /// itself. Checked at the door with [`Self::NonpositiveSize`], and
-    /// for the reason that variant gives: it is a fact about the
-    /// request.
-    SizeBeyondRange {
-        /// The size as handed in, meters: its bracket's upper end, the
-        /// end that fails.
-        size: f64,
+    /// handed in a size is a fact about the REQUEST, not a geometric
+    /// quantity of the body, so it takes no `k_stats` name and no band —
+    /// a K-corpus row here would meter the caller.
+    Size {
+        /// The mint's refusal, its value told as given.
+        refusal: geom_core::SizeRefusal,
     },
     /// **A size of the band is not a size** (DESIGN `[sizes]`), refused
     /// at the one mint ([`geom_core::Size`]), and where:
     ///
-    /// - the ball's radius, at its arm, before the battery: the
-    ///   request's own number, gated at the doors, so only a caller of
-    ///   the bare battery reaches it (a negative, a zero, `∞`, NaN);
     /// - a circular spine's radius, where predicate 3 decides it
     ///   `Positive` and it is past the float range;
     /// - a trim circle's radius, at the post-battery mint, where every
@@ -1911,8 +1898,7 @@ pub enum BlendError {
         at: EntityId,
         /// Which size.
         size: arms::ArmSize,
-        /// The mint's refusal, its value told in its role: the ball's as
-        /// given, every other as computed.
+        /// The mint's refusal, its value told as computed.
         refusal: geom_core::SizeRefusal,
     },
     /// **Frontier** (D2 addendum row 2): a property of the requested
@@ -2193,8 +2179,7 @@ impl BlendError {
             | Self::ChainNotG1 { .. }
             | Self::UnbuiltEnd(_)
             | Self::Escalated { .. }
-            | Self::NonpositiveSize { .. }
-            | Self::SizeBeyondRange { .. }
+            | Self::Size { .. }
             | Self::NotFinished { .. }
             | Self::Carry { .. }
             | Self::RingClearance { .. }
@@ -2396,15 +2381,15 @@ impl BlendError {
                 f,
                 "the request names one edge twice. Recourse: request each edge once"
             ),
-            Self::NonpositiveSize { size } => write!(
+            Self::Size { refusal } => write!(
                 f,
-                "the band size {size} m is not definitely positive. Recourse: supply a \
-                 positive radius or setback"
-            ),
-            Self::SizeBeyondRange { size } => write!(
-                f,
-                "the band size {size} m is beyond the representable range. Recourse: supply a \
-                 finite radius or setback"
+                "the band's {refusal}. Recourse: supply a {supply} radius or setback",
+                supply = match refusal {
+                    geom_core::SizeRefusal::Unbounded { .. } => "finite",
+                    geom_core::SizeRefusal::Zero { .. }
+                    | geom_core::SizeRefusal::Negative { .. }
+                    | geom_core::SizeRefusal::NaN => "positive",
+                },
             ),
             Self::ComputedSize { size, refusal, .. } => write!(
                 f,
@@ -2625,7 +2610,7 @@ mod recourse_tests {
     ///
     /// **What `Recourse::None` means, exactly.** It says the variant
     /// appends no named CONSTANT — not that it offers the caller
-    /// nothing. `NonpositiveSize` and `RepeatedEdge` both route here
+    /// nothing. `Size` and `RepeatedEdge` both route here
     /// and both end their own `Display` arm in a second request
     /// ("supply a positive radius or setback", "request each edge
     /// once"), which is a recourse by the definition issue 1278 uses.
@@ -2708,9 +2693,9 @@ mod recourse_tests {
             BlendError::WhollyInside { .. } => Recourse::Exactly(FILLET3_INSIDE_RECOURSE),
             // Invalid input (row 1), and the two forwarding variants.
             BlendError::RepeatedEdge { .. } => Recourse::None,
-            BlendError::NonpositiveSize { .. } => Recourse::None,
-            // A limit whose own Display ends on its lever, the size.
-            BlendError::SizeBeyondRange { .. } => Recourse::None,
+            // Invalid input or a limit, whose own Display ends on its
+            // lever, the size.
+            BlendError::Size { .. } => Recourse::None,
             BlendError::ComputedSize { .. } => Recourse::None,
             BlendError::BodyNotIntact { .. } => Recourse::None,
             BlendError::NotFinished { .. } => Recourse::None,
@@ -2846,9 +2831,11 @@ mod recourse_tests {
             BlendError::RepeatedEdge {
                 edge: EdgeKey::default(),
             },
-            BlendError::NonpositiveSize { size: 0.0 },
-            BlendError::SizeBeyondRange {
-                size: f64::INFINITY,
+            BlendError::Size {
+                refusal: geom_core::Size::given(0.0).expect_err("zero refuses"),
+            },
+            BlendError::Size {
+                refusal: geom_core::Size::given(f64::INFINITY).expect_err("an infinite size refuses"),
             },
             BlendError::ComputedSize {
                 at: EntityId::Edge(EdgeKey::default()),

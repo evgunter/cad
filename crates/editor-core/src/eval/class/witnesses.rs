@@ -230,7 +230,9 @@ fn witness(class: C, tol: Tol) -> K {
             } else {
                 BlendKind::Chamfer
             },
-            error: sweep::blend::BlendError::NonpositiveSize { size: 0.0 },
+            error: sweep::blend::BlendError::Size {
+                refusal: geom_core::SizeRefusal::NaN,
+            },
             site: Box::default(),
         },
         C::Boolean => K::Boolean {
@@ -375,7 +377,10 @@ fn witness(class: C, tol: Tol) -> K {
             read: crate::VarId::new(2, 2),
             refusal: Box::new(K::UnschedulableCycle),
         },
-        C::Shell => K::Shell(Box::new(topo::ShellError::Thickness { thickness: -0.5 })),
+        C::Shell => K::Shell(Box::new(topo::ShellError::Thickness {
+            thickness: -0.5,
+            refusal: geom_core::Size::given(-0.5).err(),
+        })),
         C::ShellLaneUnsupported => K::ShellLaneUnsupported { scalar: "interval" },
         C::WitnessBifurcation => K::WitnessBifurcation(crate::WitnessBifurcation {
             kind: crate::BifurcationKind::FoldProximity,

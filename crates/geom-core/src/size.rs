@@ -11,10 +11,8 @@
 //!   is a finite number. At `Interval` an enclosure with an end at `±∞`
 //!   is unbounded even where its width is not poison (`[MAX, ∞]` from
 //!   an overflow), which [`crate::is_finite_length`] would wave
-//!   through. In the clause's end state finiteness is decided here and
-//!   nowhere else; until then two second places remain, each scheduled
-//!   to retire onto this mint: the blend door's `nonpositive_size_gate`
-//!   and `shell`'s `is_finite_length` read of the thickness.
+//!   through. Finiteness is decided here and nowhere else: the blend
+//!   doors' size and the shell's thickness are minted here too.
 //! - **Not at or below zero at every point** ([`Real::select_le_zero`]).
 //!   At `f64` that is `x > 0`, so both signed zeros refuse. At
 //!   `Interval` it is `hi > 0`: an enclosure that straddles zero is a

@@ -522,7 +522,10 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
     let e = refusal(&doc, n);
     match &e {
         NodeErrorKind::Shell(inner) => match **inner {
-            ShellError::Thickness { thickness } => assert_eq!(thickness, -0.125),
+            ShellError::Thickness {
+                thickness,
+                refusal: Some(geom_core::SizeRefusal::Negative { .. }),
+            } => assert_eq!(thickness, -0.125),
             ref other => panic!("expected the thickness gate, got {other:?}"),
         },
         other => panic!("expected the shell op's refusal, got {other:?}"),

@@ -1388,9 +1388,6 @@ pub enum FindingFamily {
     /// A stored description disagrees with the geometry it describes,
     /// or holds numbers that describe nothing.
     Description,
-    /// A surface's stored size breaks its kind's convention (a ring
-    /// torus, a datum in range): a size the user may intend.
-    Convention,
     /// A certificate re-derived at rest failed, or the lane that derives
     /// it does not run at this scalar.
     Certificate,
@@ -1443,7 +1440,6 @@ impl FindingFamily {
             | Self::Structure
             | Self::Scaffolding
             | Self::Description
-            | Self::Convention
             | Self::Certificate
             | Self::Planar
             | Self::Dihedral
@@ -1500,13 +1496,12 @@ impl FindingFamily {
     }
 
     /// Every family, in declaration order.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 16] = [
         Self::SessionBox,
         Self::Tolerance,
         Self::Structure,
         Self::Scaffolding,
         Self::Description,
-        Self::Convention,
         Self::Certificate,
         Self::Planar,
         Self::Dihedral,
@@ -1529,7 +1524,6 @@ impl FindingFamily {
             Self::Structure => "the topology is broken",
             Self::Scaffolding => "construction scaffolding is left at rest",
             Self::Description => "a stored description does not describe its geometry",
-            Self::Convention => "a surface breaks its kind's convention",
             Self::Certificate => "a certificate does not hold at rest",
             Self::Planar => "a flat face leaves its plane",
             Self::Dihedral => "faces meet badly at an edge",
@@ -1555,8 +1549,7 @@ impl FindingFamily {
             Self::Structure | Self::Scaffolding | Self::Description => {
                 Some(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
             }
-            Self::Convention
-            | Self::Certificate
+            Self::Certificate
             | Self::Planar
             | Self::Dihedral
             | Self::Join
@@ -1626,10 +1619,6 @@ impl ValidationError {
             | Self::DescriptionNotAdjacent { .. }
             | Self::TransverseNotIntrinsic { .. }
             | Self::TangentNotIntrinsic { .. } => F::Description,
-            Self::UnrepresentableSurfaceDatum { .. }
-            | Self::SurfaceDatumUndecided { .. }
-            | Self::DegenerateTorus { .. }
-            | Self::DegenerateTorusEscalated { .. } => F::Convention,
             Self::ApproxCertification { .. }
             | Self::ApproxLaneUnsupported { .. }
             | Self::EdgeCertification { .. }

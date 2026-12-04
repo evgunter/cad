@@ -68,11 +68,14 @@ use geom::Surface;
 use geom::{Curve3, EllipseInvalid};
 use geom_brep::SurfaceSide;
 use geom_core::UnitVec3;
-use geom_core::{Band, Bounds, Decide, Lever, Margin, MarginDiag, Point3, Real, Sign, Size, Vec3};
+use geom_core::{
+    Band, Bounds, Decide, Lever, Margin, MarginDiag, OrthonormalizeError, Point3, Real, Sign, Size,
+    Vec3,
+};
 use topo::{Body, EdgeKey, EntityId, FaceKey, SurfaceKey, VertexKey};
 
 use super::arms::{
-    ArmMiss, ArmRecord, ArmRefusal, BallSection, BandRecord, BlendArm, Branch, Meridian, Ruling,
+    ArmRecord, BallSection, BandRecord, BlendArm, Branch, Meridian, Ruling,
     Spine, SupportTrace, TrimRecord, TrimShape, Unminted, chamfer_feet, chamfer_frustum,
     chamfer_setback_point, chamfer_strip, inward_unit, line_meet, offset_room, plane_plane_blend,
     plane_sphere_blend, plane_sphere_room, refused_at,
@@ -282,8 +285,9 @@ pub struct BlendRequest<'a, T: Real> {
     pub edges: Vec<EdgeKey>,
     /// The band's size, meters: the constant rolling-ball radius under
     /// [`BlendKind::Fillet`], the equal setback under
-    /// [`BlendKind::Chamfer`].
-    pub size: T,
+    /// [`BlendKind::Chamfer`]. Minted once, where the request is made
+    /// (the doors mint the caller's number, [`Size::given`]).
+    pub size: Size<T>,
 }
 
 /// A chain as the battery holds it: its bands the arms' records.
@@ -389,7 +393,7 @@ pub struct BatteryVerdict<T: Real> {
     pub chains: Vec<Chain<T>>,
     /// The band size that was judged (the fillet's radius, or the
     /// chamfer's setback).
-    pub size: T,
+    pub size: Size<T>,
     /// Which band the request grafts — carried so the assembly reads
     /// it off the verdict instead of being told a second time.
     pub kind: BlendKind,
@@ -847,17 +851,17 @@ impl BallRoom {
         plane_u_ref: Vec3<T>,
         sphere_c: Point3<T>,
         sphere_r: T,
-        radius: T,
+        size: Size<T>,
         (sphere_convex, convexity): (bool, Convexity),
         band: Band,
-    ) -> Result<ArmRecord<T>, ArmMiss> {
+    ) -> Result<ArmRecord<T>, OrthonormalizeError> {
         plane_sphere_blend(
             origin,
             n,
             plane_u_ref,
             sphere_c,
             sphere_r,
-            radius,
+            size,
             sphere_convex,
             convexity,
             band,
@@ -869,10 +873,10 @@ impl BallRoom {
         self,
         sheet: &Meridian<T>,
         traces: (SupportTrace<T>, SupportTrace<T>),
-        radius: T,
+        size: Size<T>,
         branch: Branch<T>,
-    ) -> Result<ArmRecord<T>, ArmRefusal> {
-        sheet.blend(traces.0, traces.1, radius, branch)
+    ) -> ArmRecord<T> {
+        sheet.blend(traces.0, traces.1, size, branch)
     }
 
     /// [`Ruling::blend`], on a ball decided to exist.
@@ -880,28 +884,18 @@ impl BallRoom {
         self,
         sheet: &Ruling<T>,
         traces: (SupportTrace<T>, SupportTrace<T>),
-        radius: T,
+        size: Size<T>,
         branch: Branch<T>,
         band: Band,
-    ) -> Result<ArmRecord<T>, ArmMiss> {
-        sheet.blend(traces.0, traces.1, radius, branch, band)
+    ) -> Result<ArmRecord<T>, OrthonormalizeError> {
+        sheet.blend(traces.0, traces.1, size, branch, band)
     }
 }
 
-/// **An arm's refusal at `edge`**: a size it computed that is not one.
-fn arm_refused(edge: EdgeKey) -> impl Fn(ArmRefusal) -> BlendError {
-    refused_at(EntityId::Edge(edge))
-}
-
-/// **An arm's miss at `edge`**: its ball no size ([`arm_refused`]), or a
-/// frame it decided undecided (`carrier_frame_refused`).
-fn arm_missed(edge: EdgeKey) -> impl Fn(ArmMiss) -> BlendError {
-    move |miss| match miss {
-        ArmMiss::Size(refusal) => arm_refused(edge)(refusal),
-        ArmMiss::Frame(e) => {
-            carrier_frame_refused(BlendSite::Link { edge }, EntityId::Edge(edge))(e)
-        }
-    }
+/// **An arm's miss at `edge`**: a frame it decided undecided
+/// (`carrier_frame_refused`).
+fn arm_missed(edge: EdgeKey) -> impl Fn(OrthonormalizeError) -> BlendError {
+    carrier_frame_refused(BlendSite::Link { edge }, EntityId::Edge(edge))
 }
 
 // ---------------------------------------------------------------
@@ -1071,7 +1065,7 @@ pub(crate) enum Resolved<T: Real> {
 pub(crate) fn resolve_link<T: Decide + Bounds>(
     body: &Body<T>,
     edge: EdgeKey,
-    radius: T,
+    size: Size<T>,
     band: Band,
     kind: BlendKind,
 ) -> Result<Resolved<T>, BlendError> {
@@ -1180,7 +1174,7 @@ pub(crate) fn resolve_link<T: Decide + Bounds>(
         p,
         tau,
         extent,
-        radius,
+        size,
         convexity,
         branch,
         (edge, (face_a, face_b)),
@@ -1343,7 +1337,7 @@ fn classify_arm<T: Decide + Bounds>(
     p: Point3<T>,
     tau: Vec3<T>,
     extent: Lever<T>,
-    radius: T,
+    size: Size<T>,
     convexity: Convexity,
     branch: Branch<T>,
     // The edge and its two support faces, in `(sa, sb)` order.
@@ -1351,6 +1345,7 @@ fn classify_arm<T: Decide + Bounds>(
     kind: BlendKind,
     band: Band,
 ) -> Result<(BlendArm, ArmRecord<T>, Option<SupportAxis>), BlendError> {
+    let radius = size.get();
     if matches!(kind, BlendKind::Chamfer) {
         let unsupported = || BlendError::ChamferArmUnsupported {
             edge,
@@ -1400,7 +1395,7 @@ fn classify_arm<T: Decide + Bounds>(
     // every other knife's room is decided ([`super::arms::offset_room`]).
     if let Branch::Knife(_) = branch {
         return curved_arm(
-            sa, sb, senses, convexity, branch, carrier, p, extent, radius, edge, band,
+            sa, sb, senses, convexity, branch, carrier, p, extent, size, edge, band,
         )
         .map(|(arm, blend, axis)| (arm, blend, Some(axis)));
     }
@@ -1413,7 +1408,7 @@ fn classify_arm<T: Decide + Bounds>(
     match (sa, sb) {
         (Surface::Plane { .. }, Surface::Plane { .. }) => Ok((
             BlendArm::PlanePlaneCylinder,
-            plane_plane_blend(p, UnitVec3::squared(tau), n_a, n_b, radius, convexity, band)
+            plane_plane_blend(p, UnitVec3::squared(tau), n_a, n_b, size, convexity, band)
                 .map_err(arm_missed(edge))?,
             None,
         )),
@@ -1438,7 +1433,7 @@ fn classify_arm<T: Decide + Bounds>(
                     plane_u(sa),
                     center,
                     r.get(),
-                    radius,
+                    size,
                     (senses.1, convexity),
                     band,
                 )
@@ -1466,7 +1461,7 @@ fn classify_arm<T: Decide + Bounds>(
                     plane_u(sb),
                     center,
                     r.get(),
-                    radius,
+                    size,
                     (senses.0, convexity),
                     band,
                 )
@@ -1475,7 +1470,7 @@ fn classify_arm<T: Decide + Bounds>(
             Ok((BlendArm::PlaneSphereTorus, b, None))
         }
         _ => curved_arm(
-            sa, sb, senses, convexity, branch, carrier, p, extent, radius, edge, band,
+            sa, sb, senses, convexity, branch, carrier, p, extent, size, edge, band,
         )
         .map(|(arm, blend, axis)| (arm, blend, Some(axis))),
     }
@@ -1644,10 +1639,11 @@ fn curved_arm<T: Decide + Bounds>(
     carrier: &Curve3<T>,
     p: Point3<T>,
     extent: Lever<T>,
-    radius: T,
+    size: Size<T>,
     edge: EdgeKey,
     band: Band,
 ) -> Result<(BlendArm, ArmRecord<T>, SupportAxis), BlendError> {
+    let radius = size.get();
     // The ball exists only where the offset traces cross
     // (`fillet3_knife_room` at a knife, away from the rim;
     // `fillet3_ball_room` at a rim), decided once the pair is known to be
@@ -1676,8 +1672,7 @@ fn curved_arm<T: Decide + Bounds>(
             let room = room(ta, tb)?;
             let arm = arm.ok_or_else(|| unsupported(ARM_ROSTER))?;
             let record = room
-                .meridian(&sheet, (ta, tb), radius, branch)
-                .map_err(arm_refused(edge))?;
+                .meridian(&sheet, (ta, tb), size, branch);
             Ok((arm, record, axis))
         }
         Curve3::Line(geom::Line { dir, .. }) => {
@@ -1701,7 +1696,7 @@ fn curved_arm<T: Decide + Bounds>(
             let room = room(ta, tb)?;
             let arm = arm.ok_or_else(|| unsupported(ARM_ROSTER))?;
             let record = room
-                .ruling(&sheet, (ta, tb), radius, branch, band)
+                .ruling(&sheet, (ta, tb), size, branch, band)
                 .map_err(arm_missed(edge))?;
             Ok((arm, record, axis))
         }
@@ -1988,7 +1983,8 @@ pub fn run_battery_for<T: Decide + Bounds>(
     kind: BlendKind,
 ) -> Result<BatteryVerdict<T>, BlendError> {
     let body = req.body;
-    let r = req.size;
+    let size = req.size;
+    let r = size.get();
     let rolling_ball = matches!(kind, BlendKind::Fillet);
     // Resolve first, in request order, each link whole before the next
     // is read: its wedge (predicate 5's per-link sign), its pair's row
@@ -2003,7 +1999,7 @@ pub fn run_battery_for<T: Decide + Bounds>(
     let mut links = Vec::with_capacity(req.edges.len());
     let mut smooth = Vec::new();
     for edge in &req.edges {
-        match resolve_link(body, *edge, r, band, kind)? {
+        match resolve_link(body, *edge, size, band, kind)? {
             Resolved::Link(link) => links.push(link),
             Resolved::Smooth(edge, margin) => smooth.push((edge, margin)),
         }
@@ -2097,7 +2093,7 @@ pub fn run_battery_for<T: Decide + Bounds>(
         if let ChainClosure::Open { head, tail } = chain.closure {
             let last = chain.rest().last().unwrap_or(chain.first());
             for (v, link) in [(head, chain.first()), (tail, last)] {
-                match corner_at(body, v, link, (&blended, &turns), r, band, kind)? {
+                match corner_at(body, v, link, (&blended, &turns), size, band, kind)? {
                     Some(BandEnd::CutOff(section)) => end_faces.push((v, section)),
                     // Both chains a turn ends reach it; it is one turn,
                     // decided once.
@@ -2704,10 +2700,11 @@ fn corner_at<T: Decide + Bounds>(
     vertex: VertexKey,
     link: &Link<T, ArmRecord<T>>,
     (requested, turns): (&[EdgeKey], &[Turn<T>]),
-    radius: T,
+    size: Size<T>,
     band: Band,
     kind: BlendKind,
 ) -> Result<Option<BandEnd<T>>, BlendError> {
+    let radius = size.get();
     let refuse = |end: UnbuiltEnd| Err(unbuilt_end(end));
     // In key order, so the supports below are gathered — and their
     // normals reach the independence determinant — in an order that
@@ -2793,7 +2790,7 @@ fn corner_at<T: Decide + Bounds>(
     // on. That is the end's situation whatever the link's arm, and it is
     // read before anything a cut-off or a corner would read.
     for e in edges.iter().filter(|e| !requested.contains(e)) {
-        if let Ok(Resolved::Smooth(..)) = resolve_link(body, *e, radius, band, kind) {
+        if let Ok(Resolved::Smooth(..)) = resolve_link(body, *e, size, band, kind) {
             let sides = topo::readback::edge_sides(body, *e).map_err(|_| {
                 unresolved(
                     EntityId::Edge(*e),
@@ -2858,7 +2855,7 @@ fn corner_at<T: Decide + Bounds>(
     let mut faces: Vec<FaceKey> = Vec::new();
     let mut resolved: Vec<Link<T, ArmRecord<T>>> = Vec::with_capacity(edges.len());
     for e in &edges {
-        match resolve_link(body, *e, radius, band, kind) {
+        match resolve_link(body, *e, size, band, kind) {
             Ok(Resolved::Link(l)) => {
                 if matches!(l.convexity, Convexity::Convex) {
                     convex += 1;

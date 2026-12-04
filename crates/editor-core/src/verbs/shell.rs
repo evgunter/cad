@@ -185,8 +185,9 @@ pub(crate) fn fold_shell_error<T: Real>(
     match error {
         E::Band { error } => E::Band { error },
         // The wall at its thinnest is what failed to clear zero.
-        E::Thickness { thickness } => E::Thickness {
+        E::Thickness { thickness, refusal } => E::Thickness {
             thickness: end(thickness, Infimum),
+            refusal,
         },
         E::NoSolid => E::NoSolid,
         E::Roles { error } => E::Roles { error },
@@ -532,7 +533,10 @@ mod tests {
     /// the claim is about the inner error).
     #[test]
     fn the_fold_at_f64_is_the_identity_on_display() {
-        let e: ShellError<f64> = ShellError::Thickness { thickness: -0.25 };
+        let e: ShellError<f64> = ShellError::Thickness {
+            thickness: 1e-12,
+            refusal: None,
+        };
         let text = e.render(geom_brep::recourse::Reading::Build);
         assert_eq!(
             fold_shell_error_at(e).render(geom_brep::recourse::Reading::Build),
@@ -590,9 +594,10 @@ mod tests {
         }
         let e: ShellError<Interval> = ShellError::Thickness {
             thickness: Interval::from_bounds(-0.2, 0.1),
+            refusal: None,
         };
         match fold_shell_error_at(e) {
-            ShellError::Thickness { thickness } => {
+            ShellError::Thickness { thickness, .. } => {
                 assert_eq!(thickness, -0.2, "the thickness reports its infimum");
             }
             other => panic!("the arm moved: {other:?}"),

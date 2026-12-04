@@ -1,31 +1,9 @@
-//! **The datum conventions a stored analytic datum must lie inside**, as
-//! quantities: the margin type the representability door returns
-//! ([`crate::Surface::representability_margins`]). A carrier states
-//! none: its sizes are held by their types. A frame has no margin: it is
-//! a [`crate::Frame`], rigid by its type.
-//!
-//! Nothing here decides. Each margin is strictly positive exactly when
-//! its datum is inside that end of its convention; whether it is, and
-//! with what posture, is the consumer's question (`topo`'s tier-3
-//! check 1 reads each one's lower bracket end against zero).
+//! **A stored frame squared** ([`SquareFrame`]). No analytic datum
+//! states a convention margin: a radius, a ring, a sheet, a half-angle
+//! and a conic's sizes are held inside their conventions by their types,
+//! and a frame is a [`crate::Frame`], rigid by its type.
 
 use geom_core::{Real, Vec3};
-
-use crate::SurfaceDatum;
-
-/// One representability margin: the datum it bounds, which end of its
-/// value's convention, and the margin itself — strictly positive
-/// exactly when the datum is inside that end. `D` is [`SurfaceDatum`] for a surface and
-/// [`crate::CurveDatum`] for a carrier.
-#[derive(Clone, Copy, Debug)]
-pub struct RepresentabilityMargin<T, D = SurfaceDatum> {
-    /// The datum the margin bounds.
-    pub datum: D,
-    /// Which end of the datum's convention the margin measures.
-    pub end: ConventionEnd,
-    /// The margin itself, at the datum's scalar.
-    pub margin: T,
-}
 
 /// **A stored frame squared** ([`crate::Frame::square`]): the unit axis
 /// along a stored `axis`, and the unit seam square to it
@@ -61,35 +39,4 @@ pub struct SquareFrame<T: Real> {
     pub u_ref: Vec3<T>,
     /// The sine of the stored seam's angle off the axis.
     pub width: T,
-}
-
-/// Which end of a datum's convention a margin measures. Every margin
-/// the representability doors return bounds a datum below (a radius of
-/// zero); a cone's half-angle, the one datum bounded above too, is held
-/// inside both ends by its type ([`crate::HalfAngle`]).
-///
-/// One variant is left, and it stays an enum rather than going: its
-/// carriers are [`RepresentabilityMargin`] and four of `topo`'s public
-/// `ValidationError` variants (the surface and curve datum findings,
-/// unrepresentable and undecided), and taking the field out of those is
-/// a change to the error's public shape that GERM `[sizes]` S7
-/// (`retire-rechecks`) makes whole when it retires check 1's radius
-/// half and, with it, these margins.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-// Every value, for `topo`'s samples (this crate's `test-support`
-// feature, test builds only).
-#[cfg_attr(feature = "test-support", derive(strum::EnumIter))]
-pub enum ConventionEnd {
-    /// The quantity must lie above this end (`radius > 0`).
-    Lower,
-}
-
-/// A value convention's margin at its lower end: the datum itself,
-/// positive exactly when the datum is.
-pub(crate) fn lower<T, D>(datum: D, margin: T) -> RepresentabilityMargin<T, D> {
-    RepresentabilityMargin {
-        datum,
-        end: ConventionEnd::Lower,
-        margin,
-    }
 }

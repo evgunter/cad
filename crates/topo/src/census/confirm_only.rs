@@ -230,12 +230,8 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::PoisonedSurfaceDescription { .. }
         | ValidationError::ApproxCertification { .. }
         | ValidationError::ApproxLaneUnsupported { .. }
-        | ValidationError::DegenerateTorus { .. }
-        | ValidationError::DegenerateTorusEscalated { .. }
         | ValidationError::SheetApexReached { .. }
         | ValidationError::PoisonedSurfaceDatum { .. }
-        | ValidationError::UnrepresentableSurfaceDatum { .. }
-        | ValidationError::SurfaceDatumUndecided { .. }
         | ValidationError::PoisonedCurveDatum { .. }
         | ValidationError::EdgeCertification { .. }
         | ValidationError::DescriptionNotAdjacent { .. }

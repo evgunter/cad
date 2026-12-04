@@ -62,8 +62,8 @@ pub enum CompositeRefusal {
     /// chart frame does not read (a reference direction along its axis, a
     /// zero or non-finite direction), or the form's distance divisor is
     /// not shown positive over the net's hull. A surface tier 3 refuses
-    /// ([`geom::Surface::representability_margins`]), read here because
-    /// the arm does not re-validate its inputs.
+    /// (a poisoned datum), read here because the arm does not re-validate
+    /// its inputs.
     FaceDegenerate(&'static str),
     /// The composite could not be formed: the face has no canonical form
     /// (a spline face), a weight of the carrier is not shown positive, or

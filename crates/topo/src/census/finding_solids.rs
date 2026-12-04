@@ -105,13 +105,9 @@ pub fn census_finding_solids<T: Real>(
         | E::PoisonedSurfaceDescription { .. }
         | E::ApproxCertification { .. }
         | E::ApproxLaneUnsupported { .. }
-        | E::DegenerateTorus { .. }
-        | E::DegenerateTorusEscalated { .. }
         | E::SheetApexReached { .. }
         | E::PoisonedSurfaceDatum { .. }
-        | E::UnrepresentableSurfaceDatum { .. }
         | E::PoisonedCurveDatum { .. }
-        | E::SurfaceDatumUndecided { .. }
         | E::EdgeCertification { .. }
         | E::DescriptionNotAdjacent { .. }
         | E::PlanarFaceResidual { .. }

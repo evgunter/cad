@@ -1393,8 +1393,9 @@ fn a_nonpositive_thickness_refuses_typed() {
     }
 }
 
-/// An infinite wall decides positive, so the gate asks finiteness
-/// first and says so: no offset door can move a face by it.
+/// An infinite wall decides positive, so the gate mints the thickness
+/// first and the mint refuses it unbounded: no offset door can move a
+/// face by it.
 #[test]
 fn an_infinite_thickness_refuses_at_the_gate() {
     let e = topo::shell(
@@ -1408,7 +1409,13 @@ fn an_infinite_thickness_refuses_at_the_gate() {
     )
     .expect_err("an infinite wall must not build");
     assert!(
-        matches!(e, ShellError::Thickness { thickness } if thickness == f64::INFINITY),
+        matches!(
+            e,
+            ShellError::Thickness {
+                thickness,
+                refusal: Some(geom_core::SizeRefusal::Unbounded { .. }),
+            } if thickness == f64::INFINITY
+        ),
         "expected the thickness gate, got {e_at}",
         e_at = e.render(geom_brep::recourse::Reading::Build)
     );
