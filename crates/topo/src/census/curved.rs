@@ -557,7 +557,7 @@ fn reads_meet<T: Decide>(
 }
 
 /// A meeting on two edges' interiors, as pass 5′ reports it.
-pub(super) struct Interior<T: Real> {
+pub(crate) struct Interior<T: Real> {
     /// The meeting's point.
     pub(super) point: Point3<T>,
     /// The margin the first edge's reading put it on that edge by.

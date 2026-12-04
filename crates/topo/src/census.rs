@@ -5549,31 +5549,83 @@ fn sweep_curved_edge_edge<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// **Whether pass 5′ reads `a` and `b` overlapping along one curve**:
-/// [`curved::interiors_meeting`] places a meeting on both interiors and
-/// reads the two carriers as one curve ([`curved::one_curve_overlap`]),
-/// so the pair is owed its edge-edge record here and, recorded, its two
+/// **Where pass 5′ reads `a` and `b` overlapping along one curve**: the
+/// meeting [`curved::interiors_meeting`] places on both interiors where
+/// it reads the two carriers as one curve ([`curved::one_curve_overlap`]),
+/// so the pair is owed its edge-edge record here and, certified, its two
 /// wedges are read for overlap ([`pair_curved_edge_edge`],
-/// [`curved_overlap_sides`]). Tier 3 passes two curved sides that curve
-/// alike at a vertex by this reading alone
-/// ([`crate::tied_vertex::settle`]), so every pair it passes is one this
-/// pass reads wherever the census runs; a gate that stops at tier 3 ships
-/// it unread, as it does two coincident lines. A reading that escalates
-/// or refuses is `false`. Tier 3 asks before its own verdict on the
-/// carriers, so an edge whose stored ends are off its carrier's, which
-/// this pass never meets, is `false` unread
-/// ([`curved::ends_on_carrier`]).
+/// [`curved_overlap_sides`]). The one reading tier 3's tie
+/// ([`curved_tie`]) and ∖'s check before it reverts
+/// ([`curved_overlaps`]) act on. A reading that escalates or refuses is
+/// `None`. Tier 3 asks before its own verdict on the carriers, so an edge
+/// whose stored ends are off its carrier's, which this pass never meets,
+/// is `None` unread ([`curved::ends_on_carrier`]).
 pub(crate) fn curved_overlap<T: Decide>(
     body: &Body<T>,
     a: EdgeKey,
     b: EdgeKey,
     band: Band,
-) -> bool {
-    curved::ends_on_carrier(body, a, band)
-        && curved::ends_on_carrier(body, b, band)
-        && curved::one_curve_overlap(
-            curved::interiors_meeting(body, a, b, band, &mut Vec::new()).as_ref(),
-        )
+) -> Option<curved::Interior<T>> {
+    if !(curved::ends_on_carrier(body, a, band) && curved::ends_on_carrier(body, b, band)) {
+        return None;
+    }
+    let met = curved::interiors_meeting(body, a, b, band, &mut Vec::new());
+    if !curved::one_curve_overlap(met.as_ref()) {
+        return None;
+    }
+    met.flatten()
+}
+
+/// **What the census reads of two curved edges tied at a vertex**: `None`
+/// where they are not one curve ([`curved_overlap`]); otherwise their two
+/// wedges' finding ([`curved_overlap_sides`]), `None` where the wedges are
+/// disjoint. Tier 3 leaves the tie to the census only on `Some(None)`
+/// ([`crate::tied_vertex::settle`]): a pair whose wedges overlap, or do
+/// not read, refuses there with this finding, so no door that finishes a
+/// body ships one, whatever it reverted (`Body::revert` and the void door
+/// read coincident lines by structure alone, and hold no band to read a
+/// curve by). Where the census runs, pass 5′ reads the same wedges again
+/// on the pair's record.
+pub(crate) fn curved_tie<T: Decide>(
+    body: &Body<T>,
+    a: EdgeKey,
+    b: EdgeKey,
+    band: Band,
+) -> Option<Option<ValidationError>> {
+    let met = curved_overlap(body, a, b, band)?;
+    Some(curved_overlap_sides(body, (a, b), &met, band))
+}
+
+/// **Every two curved edges of `body` [`curved_overlap`] reads overlapping
+/// along one curve**, each pair in arena order with the point they meet
+/// at, candidates by their padded boxes as pass 5′'s: the curved twin of
+/// [`collinear_overlaps`], which ∖ refuses before it reverts an operand
+/// part (`boolean::ops::no_unjoined_line`). A pair whose reading
+/// escalates is not one: tier 3 refuses such a pair where its edges tie
+/// at a vertex ([`crate::tied_vertex::settle`]).
+pub(crate) fn curved_overlaps<T: Decide + Bounds>(
+    body: &Body<T>,
+    band: Band,
+) -> Vec<([EdgeKey; 2], Point3<T>)> {
+    let pad = sweep_pad(band);
+    let curved: Vec<(EdgeKey, Aabb)> = body
+        .edges
+        .keys()
+        .filter(|&k| !edge_is_line(body, k))
+        .map(|k| (k, edge_box(body, k, pad)))
+        .collect();
+    let mut found = Vec::new();
+    for (i, &(a, box_a)) in curved.iter().enumerate() {
+        for &(b, box_b) in &curved[i + 1..] {
+            if !box_a.overlaps(&box_b) {
+                continue;
+            }
+            if let Some(met) = curved_overlap(body, a, b, band) {
+                found.push((ordered(a, b), met.point));
+            }
+        }
+    }
+    found
 }
 
 /// One curved edge–edge pair of pass 5′.

@@ -28,9 +28,11 @@
 //! two material wedges, and keeps no fact: two straight edges along one
 //! ray (`census::ee_collinear_lane`, `census::ee_overlap_sides`), and two
 //! edges whose carriers its curved pass reads as one curve overlapping
-//! on both interiors (`census::curved_overlap`, whose wedges
-//! `census::curved_overlap_sides` reads). A gate that stops at tier 3
-//! ships either unread. Two that curve alike on two curves refuse.
+//! on both interiors (`census::curved_overlap`) and whose two wedges it
+//! reads disjoint (`census::curved_tie`); where it reads them
+//! overlapping, or cannot read them, the tie refuses with the census's
+//! own finding. A gate that stops at tier 3 ships either unread of its
+//! record. Two that curve alike on two curves refuse.
 //!
 //! **What is not read.** A side on an uncertified carrier (check 2's);
 //! and a ray one side leaves along inside another face's corner rather
@@ -280,7 +282,7 @@ pub(crate) fn turn_of<T: Decide>(
 }
 
 /// What tier 3 does with a tie it read ([`settle`]).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) enum Settled<T: geom_core::Real> {
     /// Decided: kept as a fact of the vertex.
     Kept(TiedVertex<T>),
@@ -292,8 +294,11 @@ pub(crate) enum Settled<T: geom_core::Real> {
     /// Two sides whose parting reads Zero and whose edges the census's
     /// curved pass reads overlapping along one curve
     /// (`census::curved_overlap`), which it owes the pair's edge-edge
-    /// record at tier 3′ and whose wedges it reads there.
+    /// record at tier 3′, its two wedges read disjoint.
     OneCurve,
+    /// Two sides whose parting reads Zero on one curve whose two wedges
+    /// the census reads overlapping, or cannot read: its finding.
+    Sides(crate::ValidationError),
     /// Refused, typed.
     Refused(TieRefused),
 }
@@ -307,23 +312,29 @@ pub(crate) enum Settled<T: geom_core::Real> {
 /// or their shorter is below the band, so their sense is not decided
 /// either way (two opposed lines there pass too): two straight sides
 /// leave nothing for a tie to read beyond their direction.
-/// Any other pair whose parting reads Zero passes only where
-/// `one_curve` holds: the census's curved pass reads the two edges
-/// overlapping along one curve (`census::curved_overlap`, the one
-/// reading both act on), and owes them their record at tier 3′, then
-/// reads their two wedges for overlap (`census::curved_overlap_sides`).
-/// Two that curve alike on two curves (an ellipse against its osculating
-/// circle) refuse [`TieRefused::HigherOrder`].
+/// Any other pair whose parting reads Zero is read by `one_curve`
+/// (`census::curved_tie`): where the census's curved pass reads the two
+/// edges overlapping along one curve (`census::curved_overlap`, the one
+/// reading both act on), it owes them their record at tier 3′, and their
+/// two wedges are read here (`census::curved_overlap_sides`, the line
+/// overlap's wedge test). Disjoint, the pair passes; overlapping or
+/// unread, it refuses with that finding, as tier 3′ would. Two that curve
+/// alike on two curves (an ellipse against its osculating circle) refuse
+/// [`TieRefused::HigherOrder`].
 pub(crate) fn settle<T: geom_core::Real>(
     x: &Leaving<T>,
     y: &Leaving<T>,
     decided: Result<TiedVertex<T>, TieRefused>,
-    one_curve: impl FnOnce() -> bool,
+    one_curve: impl FnOnce() -> Option<Option<crate::ValidationError>>,
 ) -> Settled<T> {
     match decided {
         Ok(tie) => Settled::Kept(tie),
         Err(TieRefused::HigherOrder) if x.straight && y.straight => Settled::StraightPair,
-        Err(TieRefused::HigherOrder) if one_curve() => Settled::OneCurve,
+        Err(TieRefused::HigherOrder) => match one_curve() {
+            Some(None) => Settled::OneCurve,
+            Some(Some(finding)) => Settled::Sides(finding),
+            None => Settled::Refused(TieRefused::HigherOrder),
+        },
         Err(cause) => Settled::Refused(cause),
     }
 }
@@ -393,10 +404,11 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                         })
                         .map_or(read[0], |r| *r),
                 };
-                let one_curve = || crate::census::curved_overlap(body, x.edge, y.edge, band);
+                let one_curve = || crate::census::curved_tie(body, x.edge, y.edge, band);
                 match settle(x, y, decided, one_curve) {
                     Settled::Kept(tie) => facts.keep_tie(vertex, tie),
                     Settled::StraightPair | Settled::OneCurve => {}
+                    Settled::Sides(finding) => errors.push(finding),
                     Settled::Refused(cause) => {
                         errors.push(crate::ValidationError::TiedVertexUnread {
                             vertex,
@@ -767,7 +779,7 @@ mod rows {
             straight(side::<f64>(2, [1.0, 0.0, 0.0], [0.0; 3], 2.0)),
         );
         assert!(matches!(
-            settle(&a, &b, read_tie(&a, &b, None, band()), || false),
+            settle(&a, &b, read_tie(&a, &b, None, band()), || None),
             Settled::StraightPair
         ));
         let (c, d) = (
@@ -775,15 +787,25 @@ mod rows {
             side::<f64>(4, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0),
         );
         assert!(matches!(
-            settle(&c, &d, read_tie(&c, &d, None, band()), || false),
+            settle(&c, &d, read_tie(&c, &d, None, band()), || None),
             Settled::Refused(TieRefused::HigherOrder)
         ));
         assert!(matches!(
-            settle(&c, &d, read_tie(&c, &d, None, band()), || true),
+            settle(&c, &d, read_tie(&c, &d, None, band()), || Some(None)),
             Settled::OneCurve
         ));
+        let finding = crate::ValidationError::CoincidentWedgesOverlap {
+            edges: [c.edge, d.edge],
+            witness: String::new(),
+        };
         assert!(matches!(
-            settle(&a, &c, read_tie(&a, &c, None, band()), || true),
+            settle(&c, &d, read_tie(&c, &d, None, band()), || Some(Some(
+                finding
+            ))),
+            Settled::Sides(crate::ValidationError::CoincidentWedgesOverlap { .. })
+        ));
+        assert!(matches!(
+            settle(&a, &c, read_tie(&a, &c, None, band()), || Some(None)),
             Settled::Kept(_)
         ));
     }
@@ -815,7 +837,7 @@ mod rows {
                 &ellipse,
                 &circle,
                 read_tie(&ellipse, &circle, None, band()),
-                || false
+                || None
             ),
             Settled::Refused(TieRefused::HigherOrder)
         ));
@@ -911,7 +933,20 @@ mod one_curve_rows {
         (
             errors,
             kept,
-            crate::census::curved_overlap(body, a, b, band()),
+            crate::census::curved_overlap(body, a, b, band()).is_some(),
+        )
+    }
+
+    /// Whether tier 3 refused the one tie with the census's reading of the
+    /// two wedges: a wire's edges have one pending face on both sides, so
+    /// their sheets do not read.
+    fn refused_by_the_sides(errors: &[ValidationError]) -> bool {
+        matches!(
+            errors,
+            [ValidationError::CoincidentWedgesOverlapUndecided {
+                why: crate::link::TouchUnread::PendingFace,
+                ..
+            }]
         )
     }
 
@@ -930,14 +965,16 @@ mod one_curve_rows {
         circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x())
     }
 
-    /// **Two arcs of one circle leaving a vertex together pass tier 3 as
-    /// the census reads them**: a quarter and an eighth of the unit
-    /// circle from `(1, 0, 0)` overlap along the eighth; their parting is
-    /// zero, the census's curved pass reads them overlapping along one
-    /// curve, and tier 3 neither keeps nor refuses the tie. Red if the
-    /// curved pass is not consulted, or does not read the overlap.
+    /// **Two arcs of one circle leaving a vertex together are left to the
+    /// census's reading of their sides**: a quarter and an eighth of the
+    /// unit circle from `(1, 0, 0)` overlap along the eighth; their parting
+    /// is zero, the census's curved pass reads them overlapping along one
+    /// curve, and tier 3 refuses the tie with the census's reading of the
+    /// two wedges, which a wire's pending face leaves undecided, not
+    /// `HigherOrder`. Red if the curved pass is not consulted, or does not
+    /// read the overlap, or its side reading is skipped.
     #[test]
-    fn arcs_of_one_circle_leaving_a_vertex_pass_as_the_census_reads_them() {
+    fn arcs_of_one_circle_leaving_a_vertex_are_left_to_the_census_sides() {
         let c = unit();
         let pair = fan(
             Point3::new(1.0, 0.0, 0.0),
@@ -945,7 +982,10 @@ mod one_curve_rows {
         );
         let (errors, kept, overlap) = read(&pair.0, pair.1);
         assert!(overlap, "the census reads the overlap");
-        assert!(errors.is_empty(), "tier 3 passes the pair: {errors:?}");
+        assert!(
+            refused_by_the_sides(&errors),
+            "tier 3 reads the sides: {errors:?}"
+        );
         assert_eq!(kept, 0, "no tie is kept");
     }
 
@@ -1004,9 +1044,10 @@ mod one_curve_rows {
     /// cut to a half-radian arc, over which a parting of `δ` reads Zero
     /// for every `δ` searched. Bisected over `δ` to the two neighbouring
     /// `f64`s where the census's curved pass stops reading one curve,
-    /// which lie inside the band: at the lower tier 3 passes the pair,
-    /// at the upper it refuses `HigherOrder`. Red if tier 3 decides a
-    /// coincidence by a reading of its own.
+    /// which lie inside the band: at the lower tier 3 leaves the pair to the
+    /// census's side reading (undecided on a wire's pending face), at the
+    /// upper it refuses `HigherOrder`. Red if tier 3 decides a coincidence
+    /// by a reading of its own.
     #[test]
     fn the_one_curve_reading_decides_tier_3_and_the_census_at_one_ulp() {
         let v = Point3::new(1.0, 0.0, 0.0);
@@ -1038,8 +1079,8 @@ mod one_curve_rows {
         let (body, edges) = pair(lo);
         let (errors, kept, overlap) = read(&body, edges);
         assert!(
-            overlap && errors.is_empty() && kept == 0,
-            "δ = {lo:e}: passes: {errors:?}"
+            overlap && refused_by_the_sides(&errors) && kept == 0,
+            "δ = {lo:e}: left to the sides: {errors:?}"
         );
         let (body, edges) = pair(hi);
         let (errors, kept, overlap) = read(&body, edges);

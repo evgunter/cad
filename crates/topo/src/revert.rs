@@ -449,6 +449,16 @@ pub enum RevertError {
         /// Where it ends.
         to: String,
     },
+    /// **Two distinct edges lie along one curve**: the curved twin of
+    /// [`Self::CoincidentEdges`], read where ∖ reverts an operand part
+    /// (`boolean::ops::no_unjoined_line`) by the census's one-curve
+    /// reading. The re-pairing is not built, so the reversal refuses.
+    CoincidentArcs {
+        /// The two edges, in arena order.
+        edges: [EdgeKey; 2],
+        /// A point of their common run.
+        at: String,
+    },
 }
 
 impl core::fmt::Display for RevertError {
@@ -457,6 +467,11 @@ impl core::fmt::Display for RevertError {
             Self::CoincidentEdges { from, to, .. } => write!(
                 f,
                 "two edges lie on one line from {from} to {to}: the complement pairs the faces \
+                 meeting there differently, and that re-pairing is not built"
+            ),
+            Self::CoincidentArcs { at, .. } => write!(
+                f,
+                "two edges lie along one curve through {at}: the complement pairs the faces \
                  meeting there differently, and that re-pairing is not built"
             ),
         }
