@@ -1120,7 +1120,10 @@ fn probe_key_of(
     node: RecipeNodeId,
 ) -> Result<FrameKey, Unplaced> {
     let key = handle_key(doc, standing, node)?;
-    if eval.is_some_and(|eval| eval.value(node).is_none()) {
+    // A node that built stands, a family as its members do
+    // (`Evaluation::built`, as `box_check` asks); one that did not is
+    // refused.
+    if eval.is_some_and(|eval| eval.built(node).is_err()) {
         return Err(Unplaced::Refused);
     }
     if key == FrameKey::Space(VarId::WORLD) {
@@ -1196,14 +1199,19 @@ fn box_check(
             if doc.node_space(drawn.node) != Some(space) {
                 continue;
             }
-            let Some(value) = eval.value(drawn.node) else {
+            if eval.built(drawn.node).is_err() {
                 continue;
-            };
+            }
             // A count the recipe cannot read refuses the node at
             // evaluation, which then has no value, above.
             let count = crate::world::body_count(doc, drawn.node).unwrap_or(0);
             for index in (0..count).filter(|&index| drawn.covers.covers(index)) {
-                let Ok(framed) = value.payload.output_body(index) else {
+                // A value's output body, or a family's member at its place
+                // (`Evaluation::read_body`, through the one door).
+                let Some(framed) = eval
+                    .body_read_of(drawn.node, index)
+                    .and_then(|(var, at)| eval.read_body(var, at).ok()?.ok())
+                else {
                     continue;
                 };
                 let drawn_at =

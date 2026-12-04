@@ -368,13 +368,15 @@ pub(crate) fn body_of<T: geom_core::Decide + topo::AtRestPolicy>(
         };
         Arc::new(crate::fixture::in_space(b))
     };
+    if let Some(editor_core::NodeResult::Members(_)) = ev.result(id) {
+        return one(&crate::fixture::gathered(ev, id));
+    }
     match &ev
         .value(id)
         .unwrap_or_else(|| panic!("{id:?} evaluated: {:?}", ev.node_error(id)))
         .payload
     {
         ValuePayload::Body(b) => Arc::new(crate::fixture::in_space(b)),
-        ValuePayload::Instances(bodies) => one(bodies),
         other => panic!("{id:?} is a {}, not a body", other.kind_name()),
     }
 }

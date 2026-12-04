@@ -2,10 +2,12 @@
 id: main-red-a-cones-frame-census-reads-30-against-its-pin-of-29
 kind: issue
 title: Main red on the hosted runner only: topo's cone frame census reads 30 there and 29 on a lane's box (KEPT_CONE), its fixture's points built with the system libm
-status: open
+status: closed
 opened: 2026-12-01
 priority: P0
 cost: E
+closed: 2026-12-04
+pr: 7985
 ---
 
 
@@ -38,3 +40,7 @@ Filed by the ONEROUND orchestrator on 2026-12-01.
 **The fix (PR 7985, in work):** the two sites take `hypot` from the workspace's `libm`, as D9 has the transcendentals do; both pins re-taken; its hosted kernel job agreeing with the box on both counts is the gate. **The wider class is its own row on ONEROUND** (`library-f64-calls-reach-the-system-libm`): kernel library code in geom, geom-brep and topo calls the system libm on concrete `f64` at dozens of sites (`hypot`, `powf`, `cbrt`, `exp`, `ln`, and std trig that bypasses `Real`); none of the rest is on these two rows' path.
 
 **Sixth reading, 2026-12-02 (GREEN, `green/slab-pins`): still red on the hosted runner, not re-pinned.** The latest completed nightly (run 46817639255, main `0bc2bfd6e2`) reads "left: 30, right: 29" at ε 1e-6 (job 143290860211, `ruled_region_rows.rs:902`). The default-ε job was killed at its budget with no report, so the 09:47Z "main is green" is a lane-box reading only. The fix has not landed. PR 7985's head `7873fced4c` (last push 2026-12-01 12:10Z) holds the libm fixtures but not the `hypot` swap at `geom-core/src/real.rs:2678` and `exact.rs:483`, which are still `f64::hypot` on main. Its kernel job reads 33 against 32 at every ε. What is owed is still PR 7985 with that swap, and its hosted kernel job agreeing with the box.
+
+## Closed
+
+Fixed by PR 7985 (merged 2026-12-04, main `dc7409d60e`): the belly's two `hypot` sites and the census fixtures read the pinned `libm`, and both pins are re-taken (cone 33, torus 19); a hosted kernel job read both rows green before the merge. The class behind it is `work/oneround/library-f64-calls-reach-the-system-libm.md`.

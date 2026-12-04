@@ -893,6 +893,12 @@ tiers".
      only where the tangency is jet-determinate, and so is a **tied
      vertex**, where two faces' corners leave it along one ray or one
      face's two edges do, each kept as a fact of its edge or vertex;
+     two edges leaving a vertex along one carrier (one line, or arcs
+     of one curve) are not a tie but a **coincidence**: tier 3 finds
+     it and keeps no fact of it, and the at-rest gate reads its two
+     material wedges as tier 3′ reads a touch's sides, backed by a
+     record and nothing else (D1 and the finished body's records,
+     `crates/topo/README.md`);
      **maximal edges** (no
      joinable vertex at rest); **one region per face**: a face's
      loops bound one region of its surface. An edge the face lies on
@@ -1813,7 +1819,9 @@ in a face's chart, or what reads a datum's frame; written slides
 included), is within the
 run's band, or its lever on its own two directions, twice the arm over
 that chord, passes the run's rounding reach (`crates/geom-core/README.md`,
-"Float rounding"). So no edit that keeps the face outside that band
+"Float rounding"). Where even the orientation nearest the target
+leaves the lever past the rounding reach, no orientation clears it,
+and the chart refuses as its lever does, naming none. So no edit that keeps the face outside that band
 moves a held value's meaning, or the copy's place on the face. The
 orientation and a mate's `Flip` are two facts, the copy's attitude and
 the contact's sense; only the pole band refuses. Where no direction is
