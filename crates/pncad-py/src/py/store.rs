@@ -180,7 +180,9 @@ fn workspace_err(py: Python<'_>, err: &ws::WorkspaceError) -> PyErr {
 /// digest: its first eight bytes, which are as good a hash as any
 /// function of the whole.
 fn digest_hash(hex: &str) -> u64 {
-    u64::from_str_radix(&hex[..16], 16).expect("a digest's canonical hex is 64 hex digits")
+    hex.chars().take(16).fold(0, |hash, digit| {
+        (hash << 4) | u64::from(digit.to_digit(16).unwrap_or_default())
+    })
 }
 
 /// A document version's content pin: the SHA-256 of its canonical
