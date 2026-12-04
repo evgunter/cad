@@ -17,23 +17,19 @@ the head, four `tied_rows::probe_*` rows, two mutants of my own (`onebefore`, `h
    - The bend is enclosed per arm. `y″` is invariant under reversing the arm, so the arm before
      reads the same formula. A run through zero is not decided: probe 4 gives `[−1e-9, 1]` and
      `[0, 1]` runs, both undecided.
-   - The lever is the tie's arm: `vlever` reds both rows.
-   - The concession at a sagitta just past K·ε is covered by the near-miss row (2× and ½×,
-     every arm shape).
+   - The lever is the tie's arm (`vlever` reds both rows). The concession just past K·ε: the
+     near-miss row (2× and ½×, every arm shape).
 2. **Both halves: HOLDS (likely).**
    - The S-curve is unpresentable. `zero_of` names `Through` only where `a.whole` holds, so on an
      analytic chart line, which is a line or a circle. Every iso-line of a plane, cylinder,
      cone, sphere or torus is one of those. No inflection or knot can sit at `v`.
-   - Circle against line through `v`: the through/through control, and probe 2 at r = 0.5 and
-     0.9.
-   - "Parts on one half, in-band on the other": impossible on a circle, whose curvature is
-     constant. A one-arm extent (place at an end) is in the near-miss row and probe 3.
+   - Circle against line: the control and probe 2 (r = 0.5, 0.9). "Parts on one half, in band on
+     the other" is impossible on a circle; one-arm extents are in the near-miss row and probe 3.
 3. **No hull across the vertex: HOLDS (sure).** The code takes `(lo, place)` and `(place, hi)`
    separately.
    - The brief's premise is corrected here: a hull that decides cannot disagree with the true
      halves. Enclosures are valid, and the hull contains both.
-   - `hullboth` (the hull read beside the two arms) reds only the completeness control, as
-     `hull` does. The hull is completeness, as the PR says.
+   - `hullboth` (hull beside the arms) reds only the completeness control, as `hull` does.
 4. **Direction from the fact: HOLDS (likely).**
    - Probe 2 mirrors across `y = 0` (bore(−x), parting −y), swaps A/B with the fact flipped,
      and reverses the plane's chart. All combinations, over a control, the hull control and
@@ -62,12 +58,9 @@ the head, four `tied_rows::probe_*` rows, two mutants of my own (`onebefore`, `h
    - The refusal multiset differs only in the witness. Every non-witness line is identical.
    - Witness, re-run here (one binary, `nothrough` against `none`): **1304 E / 96 C / 56 R → 1360 E / 96 C / 0 R**, `Crosses` lines identical. All 56 move, as claimed.
    - The tour walk: not re-run. I rely on the lane's `walk-*.txt` (byte-identical).
-9. **CI: HOLDS (sure).** Run 47316735526 kernel reds are:
-   - the cone-legs row, ×3 ε, which is also red on `embedcorner/arc-overlap-tie`
-     (47305949836);
-   - the timing bar on `a_cylinder_resting…`, 1.019 s, which is 1.040 s on 47308948004.
-
-   Nothing else is red. Main's push CI runs no kernel job, so "red on main" is shown through
+9. **CI: HOLDS (sure).** Run 47316735526 kernel reds only the cone-legs row (×3 ε, also red on
+   `embedcorner/arc-overlap-tie`, 47305949836) and the timing bar on `a_cylinder_resting…`
+   (1.019 s; 1.040 s on 47308948004). Main's push CI runs no kernel job, so "red on main" is shown through
    sibling PRs, as the lane did.
 
 ## Findings
@@ -84,9 +77,7 @@ the head, four `tied_rows::probe_*` rows, two mutants of my own (`onebefore`, `h
   - Under `TMP_MUT=throughon` alone, `tied_parted` certifies it.
   - The same false claim is in the off-plane row's doc (`:39522`), in the PR body's mutant
     table ("nothing alone"), and in the 8159 disclosure.
-  - Owed:
-    - a row of this shape that reds `throughon` singly;
-    - corrected text at all three sites.
+  - Owed: a row of this shape that reds `throughon` singly, and corrected text at all three sites.
 
   Fixture-only, like the lane's other negatives: tier 3 would not tie an edge leaving off the
   ray. Nothing false certifies at this head.
@@ -122,8 +113,6 @@ Q5: the module doc's concession paragraph only.
 - `TiedSide.bends: Vec<Interval>` (`:1639`) holds one or two arms, and the type dropped `Copy`
   for it. An array or an enum (`Corner(b) | Through(b_before, b_after)`) would type the arm
   count that the argument's step 3 depends on. **unsure** (taste).
-- `tied_parted` computes `level` eagerly before the `&&` chain (`:1613`). This is harmless but
-  reads as if order mattered. **unsure.**
 - The PR body and the module doc argue soundness at length for `anylo`, `onehalf` and
   `throughon`. Two of the three needed correcting (MAJOR-1, NOTE-1). That fits Q2's "long
   justification" signal. **likely.**
