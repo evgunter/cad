@@ -906,3 +906,25 @@ This needs routing to EMBEDSMOOTH as a note on its log, once 8142 lands, citing 
 - **Filed:** P1 `a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses`, with a fork: build an arc-overlap lane, or re-pin the row to the ruled refusal.
 
 **Class.** A slow-set row that a PR's diff does not name is run only by the nightly. 8097's own CI was green while it reddened this row.
+
+## 2026-12-04 08:03Z — 8142 landed; zero-through and arc-overlap-tie dispatched
+
+**8142 landed.** The delta check said LAND with no fixes owed (`78082ca77`).
+- The lane merged main after 8159. The only conflict was the slow-set line in `.config/nextest.toml`, resolved mechanically.
+- On the merge, `injective::`, `tied_vertex::` and `tier3_tests::` ran 469 tests, all green, and the sweep witnesses pass.
+- PR 8142 merged at `e2c120fcd`; the merge commit is `b4101776a9`.
+- This closes:
+  - the vertex half, `a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth`;
+  - the edge half, EMBEDSMOOTH's `the-second-order-arm-certifies-a-declared-wedge-0-edge`.
+- Archived the lane and the delta reviewer.
+
+**Dispatched from main `b4101776a9`.**
+- **zero-through** (P1 `a-vertex-shared-alone-presented-through-the-vertex-is-not-read-at-second-order`). Dual Opus review, because it is a new presentation for the E7 second-order certificate. Brief `zero-through.md` at `8b335ce2a9`.
+- **arc-overlap-tie** (P1 `a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses`, main's red slow row from 8097). Single FULL review. Brief `arc-overlap-tie.md` at `8b335ce2a9`.
+  - **Ruled option 1:** a census arc–arc overlap lane, and `settle` passes a coincident curved pair exactly where that lane reads it, through one shared predicate.
+  - **Not a fork for Ev:** both options refuse the union, so neither changes what is certified. Option 1 keeps the row's and the test's claim.
+  - **Fallback:** re-pinning the row (option 2) only if the lane hits a design call.
+
+**Lens lane.** Told to merge main and retarget its PR to main.
+
+**Routed to EMBEDSMOOTH:** the note on 8114's cost, on its log.
