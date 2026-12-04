@@ -566,7 +566,7 @@ pub enum Refusal {
         /// Which.
         fault: editor_core::continuation::SpliceFault,
     },
-    /// The tree's `remove` asked of a value: a freedom is always set,
+    /// A `remove` asked of a value: a freedom is always set,
     /// and its only edit is its number.
     ValueNotRemoved {
         /// The placement, as the document held it at the refusal.
