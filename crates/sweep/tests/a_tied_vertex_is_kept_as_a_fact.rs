@@ -8,10 +8,10 @@
 //! asked as built, turned about a generic axis, a hundred units out on
 //! non-dyadic coordinates, and mirrored across a generic plane.
 //!
-//! The embedding question reads the tie from the verdict and, the
-//! second-order arm not built, refuses a solid holding one
-//! `Uncertified { shared: Vertex(v), arm: SecondOrder }`, naming a
-//! vertex the tie is kept at.
+//! The embedding question reads the tie from the verdict: the
+//! second-order arm parts the plane tangent to a hole at the vertex it
+//! shares alone with the wall, so that solid is embedded in every pose,
+//! and the lens halves, which no arm reads, refuse typed.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::bores::halves_at_rest;
@@ -239,14 +239,13 @@ fn bore_rim_halves() -> (Vec<AtRestBody<f64>>, Point3<f64>) {
     )
 }
 
-/// Each solid of `body` that holds a tied vertex refuses the embedding
-/// question `SecondOrder` naming one, before the depth floor, and their
-/// count.
-fn refuses_at_its_ties(label: &str, body: &Body<f64>) -> usize {
+/// The embedding question's verdict on each solid of `body` that holds a
+/// tied vertex.
+fn at_its_ties(label: &str, body: &Body<f64>) -> Vec<(topo::SolidKey, Embedding)> {
     let geometric =
         topo::geometric(body, tol()).unwrap_or_else(|e| panic!("{label}: tier 3 {e:?}"));
     let band = geom_core::Band::linear(tol()).unwrap();
-    let mut refused = 0;
+    let mut out = Vec::new();
     for (solid, _) in body.solids() {
         let faces = body.faces_of_solid(solid).unwrap();
         let tied = body.vertices().any(|(v, _)| {
@@ -267,46 +266,55 @@ fn refuses_at_its_ties(label: &str, body: &Body<f64>) -> usize {
                 max_cell_pairs: 1 << 16,
             },
         );
-        // A refusal at the depth floor is reached through a chain of that
-        // many splits: fewer, and the tie refused before the floor.
-        assert!(
-            got.receipt.splits < DEFAULT_MAX_CELL_DEPTH as usize,
-            "{label}, {solid:?}: refused after {} splits, not at once",
-            got.receipt.splits
+        println!(
+            "[tied] {label}, {solid:?}: {:?} {:?}",
+            got.verdict, got.receipt
         );
-        match got.verdict {
-            Embedding::Refused(EngineRefusal::Uncertified {
-                shared: SharedCell::Vertex(v),
-                arm: CertificateArm::SecondOrder,
-                ..
-            }) => assert!(
-                !geometric.facts().ties(v).is_empty(),
-                "{label}, {solid:?}: refused naming {v:?}, which holds no tie"
-            ),
-            other => panic!("{label}, {solid:?}: want a SecondOrder refusal at a tie: {other:?}"),
-        }
-        refused += 1;
+        out.push((solid, got.verdict));
     }
-    refused
+    out
 }
 
-/// **A solid holding a tied vertex refuses the embedding question
-/// `SecondOrder` at once, naming it**, the second-order arm not built:
-/// the plane tangent to a hole, its four horns at the two ends of the
-/// ruling the walls touch along, and the bore rim's lens halves, in
-/// every pose. Red if the tie walks to the depth floor and refuses
-/// there, typed or not, or the refusal names a vertex with no tie.
+/// **A solid holding a tied vertex is read at second order where the arm
+/// reads its tie**: the plane tangent to a hole, its four horns at the two
+/// ends of the ruling the walls touch along, is embedded in every pose.
+/// The second-order arm reads the wall and the hole at the vertex they
+/// share alone, and the first-order separators read the horns in smaller
+/// cells, where those pairs split rather than refuse at once. The bore
+/// rim's lens halves, which no arm reads, refuse typed. Red if a tie
+/// refuses at once where the arm reads it, or a lens half is certified.
 #[test]
-fn a_solid_holding_a_tied_vertex_refuses_second_order_naming_it() {
+fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
     for (label, body, _) in posed("plate ∪ cutter", &plane_tangent_to_a_hole()) {
-        assert_eq!(refuses_at_its_ties(&label, &body), 1, "{label}: one solid");
-    }
-    let (halves, _) = bore_rim_halves();
-    let mut refused = 0;
-    for (i, half) in halves.iter().enumerate() {
-        for (label, body, _) in posed(&format!("half {i}"), half) {
-            refused += refuses_at_its_ties(&label, &body);
+        let got = at_its_ties(&label, &body);
+        assert_eq!(got.len(), 1, "{label}: one solid");
+        for (solid, verdict) in got {
+            assert!(
+                matches!(verdict, Embedding::Embedded),
+                "{label}, {solid:?}: {verdict:?}"
+            );
         }
     }
-    assert!(refused > 0, "a lens half refuses at its tie");
+    // The bore rim's lens halves: no arm reads a lens
+    // (`work/embedcorner/a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner.md`),
+    // and a tie whose arm the question reads does not refuse at once, so
+    // each half walks and refuses typed, `Departure` at a shared edge.
+    let (halves, _) = bore_rim_halves();
+    for (i, half) in halves.iter().enumerate() {
+        for (label, body, _) in posed(&format!("half {i}"), half) {
+            for (solid, verdict) in at_its_ties(&label, &body) {
+                assert!(
+                    matches!(
+                        verdict,
+                        Embedding::Refused(EngineRefusal::Uncertified {
+                            shared: SharedCell::Edge(_),
+                            arm: CertificateArm::Departure,
+                            ..
+                        })
+                    ),
+                    "{label}, {solid:?}: a lens half refuses typed: {verdict:?}"
+                );
+            }
+        }
+    }
 }

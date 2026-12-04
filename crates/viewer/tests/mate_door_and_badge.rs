@@ -1,14 +1,61 @@
 //! **The mate door and a space of a copy's own, through the session**
 //! (ASSEMBLY.md A11 (2)): a committed mate through undo, redo and
-//! replay, and the at-rest badge over a space other than the world.
+//! replay; and **what the at-rest badge reads**: each `⊔`'s census,
+//! over a space other than the world, over the document's own bodies,
+//! and counted bin for bin as the kernel counts it ([`census`]).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
 
 use common::asm;
+use pncad::document::{
+    AssertionRelation, CheckEvidence, CheckId, ChecksConfig, ChecksReport, Doc, DocRef,
+    MeasureVerb, Node, ProfileProgram, Stop, content_pin, run_checks,
+};
 use pncad::geom_core::Tol;
-use viewer::session::SessionOp;
+use pncad::workspace::Workspace;
+use viewer::session::{AssertedClaim, AssertedSeat, AtRestBadge, DocSession, Landing, SessionOp};
+use viewer::test_support::CLEARANCE_SIDE as SIDE;
+
+/// **The kernel's at-rest findings in `report`, counted by evidence**:
+/// each overlap, a part's carried ones among them, loud or quiet as the
+/// kernel's own `is_loud` reads it, and each pair the census could not
+/// look at. Counted off the evidence rather than through
+/// `AtRestBadge::of`, so a row holding the session's badge to it pins
+/// every bin.
+pub(crate) fn census(report: &ChecksReport) -> AtRestBadge {
+    let mut counted = AtRestBadge {
+        loud: 0,
+        quiet: 0,
+        could_not_look: 0,
+    };
+    for finding in report
+        .findings
+        .iter()
+        .filter(|f| f.check == CheckId::AtRest)
+    {
+        let loud = match &finding.evidence {
+            CheckEvidence::Interference { finding } => finding.is_loud(),
+            CheckEvidence::CarriedInterference { finding } => finding.finding.is_loud(),
+            evidence => {
+                assert!(
+                    evidence.could_not_look(),
+                    "an at-rest finding is an overlap or a pair the census could not look at: \
+                     {evidence:?}"
+                );
+                counted.could_not_look += 1;
+                continue;
+            }
+        };
+        if loud {
+            counted.loud += 1;
+        } else {
+            counted.quiet += 1;
+        }
+    }
+    counted
+}
 
 /// **The mate door through the session's history**: committing a mate
 /// between post_b, in a space of its own, and the shelf writes post_b's
@@ -74,9 +121,7 @@ fn the_mate_door_commits_through_undo_redo_and_replay() {
 /// counts it rather than report the product clear.
 #[test]
 fn the_at_rest_badge_checks_a_space_of_its_own() {
-    use pncad::document::{
-        CancelToken, CheckEvidence, ChecksConfig, EvalOptions, evaluate, load, run_checks, save,
-    };
+    use pncad::document::{CancelToken, EvalOptions, evaluate, load, save};
     let tol = Tol::witness();
     let bench = asm::bench("r2badge", tol);
     let text = std::fs::read_to_string(&bench.asm_path).unwrap();
@@ -100,18 +145,7 @@ fn the_at_rest_badge_checks_a_space_of_its_own() {
         doc = crate::fixture::mated(doc, post, seat(post), &asm::middle_seat_values()).0;
     }
     let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &opts, tol);
-    let loud = |kernel: &Result<pncad::document::ChecksReport, _>| {
-        match kernel {
-        Ok(report) => Some(
-            report
-                .findings
-                .iter()
-                .filter(|f| matches!(&f.evidence, CheckEvidence::Interference { finding } if finding.is_loud()))
-                .count(),
-        ),
-        Err(_) => None,
-    }
-    };
+    let loud = |kernel: &Result<ChecksReport, _>| kernel.as_ref().ok().map(|r| census(r).loud);
     let kernel = run_checks(
         &doc,
         &ev,
@@ -178,4 +212,178 @@ fn the_at_rest_badge_checks_a_space_of_its_own() {
         }),
         "the badge counts the space's overlap with the kernel"
     );
+}
+
+/// **A plate and a bolt through it, both the document's own bodies**,
+/// each placed into the world, so the product is their `⊔` and nothing
+/// in the document instantiates a part. The bolt stands inside the
+/// plate's footprint and through its thickness, with no face of either
+/// on a carrier of the other's: one overlap of their material.
+fn plate_and_bolt(tol: Tol) -> Doc<ProfileProgram> {
+    let doc: Doc<ProfileProgram> = Doc::empty_derived("plate-and-bolt", tol);
+    let (doc, plate_profile) = common::square_profile(&doc, 0.04, tol);
+    let (doc, plate) = common::inserted(
+        &doc,
+        Node::Extrude {
+            profile: plate_profile.into(),
+            distance: common::len(0.01),
+        },
+        tol,
+    );
+    let (doc, bolt_profile) = common::square_profile(&doc, 0.01, tol);
+    let (doc, bolt) = common::inserted(
+        &doc,
+        Node::Extrude {
+            profile: bolt_profile.into(),
+            distance: common::len(0.04),
+        },
+        tol,
+    );
+    let (doc, _) = common::placed_at(&doc, plate, [0.0; 3], tol);
+    let (doc, _) = common::placed_at(&doc, bolt, [0.01, 0.01, -0.01], tol);
+    assert!(
+        !doc.ids()
+            .iter()
+            .any(|&id| matches!(doc.node(id), Some(Node::InstantiatePart { .. }))),
+        "the premise: the document instantiates no part"
+    );
+    doc
+}
+
+/// **A `⊔` of the document's own bodies takes the at-rest badge**, and
+/// its interference is on it: the census is each `⊔`'s, whatever the
+/// document instantiates.
+#[test]
+fn a_union_of_the_documents_own_bodies_takes_the_at_rest_badge() {
+    let tol = Tol::witness();
+    let mut session = DocSession::inline(plate_and_bolt(tol), tol);
+    assert_eq!(session.pump(), vec![Landing::Landed]);
+
+    assert!(
+        session.product_fault().is_none(),
+        "the premise: the product gathers: {:?}",
+        session.product_fault()
+    );
+    assert!(
+        matches!(session.at_rest(), Some(AtRestBadge { loud, .. }) if *loud > 0),
+        "the bolt's overlap with the plate is on the badge: {:?}",
+        session.at_rest()
+    );
+}
+
+/// `xs.len()` blocks, `SIDE` square and 10 mm tall, their left walls at
+/// `x` in `xs` and at `y`, each placed into the world once.
+fn blocks(mut doc: Doc<ProfileProgram>, xs: &[f64], y: f64, tol: Tol) -> Doc<ProfileProgram> {
+    for &x in xs {
+        let (with, profile) = common::inserted(&doc, common::rectangle([x, y], SIDE, SIDE), tol);
+        let (with, block) = common::inserted(
+            &with,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: common::len(0.01),
+            },
+            tol,
+        );
+        doc = common::placed(&with, block, tol).0;
+    }
+    doc
+}
+
+/// **The badge is the census's verdict, bin for bin.** A document
+/// whose census fills every bin: an instance of a part whose own two
+/// blocks overlap (a carried, loud overlap); and four blocks of its own
+/// in a row — the first two overlapping 2 mm, quieted by the `Gap` the
+/// overlap's own pair offers; the third three ε beside the second,
+/// inside the sliver band, a pair the census could not look at; the
+/// fourth overlapping the third, loud. The session's badge is
+/// [`census`] of the kernel's own run over the landed evaluation.
+///
+/// Red if the badge drops a bin, moves a finding from one bin to
+/// another, or reads anything but the census.
+#[test]
+fn the_at_rest_badge_counts_each_bin_of_its_census() {
+    let tol = Tol::witness();
+    let dir = common::tempdir("badge-bins");
+    let mut store = Workspace::open(&dir).expect("the empty workspace opens");
+    let part = blocks(
+        Doc::empty_derived("badge-bins-part", tol),
+        &[0.0, SIDE - 0.002],
+        0.0,
+        tol,
+    );
+    store
+        .save_at(&part, "part.pncad", pncad::workspace::Replaces::Overwrite, &[], tol)
+        .expect("the part stores");
+    let mut doc = Doc::empty_derived("badge-bins", tol);
+    common::insert_into(
+        &mut doc,
+        crate::fixture::mated_instance(DocRef {
+            id: part.id(),
+            pin: content_pin(&part, tol).expect("the pin computes"),
+        }),
+        tol,
+    );
+    let second = SIDE - 0.002;
+    let third = second + SIDE + 3.0 * tol.eps();
+    let doc = blocks(doc, &[0.0, second, third, third + SIDE - 0.002], 0.1, tol);
+    let path = store
+        .save_at(&doc, "own.pncad", pncad::workspace::Replaces::Overwrite, &[], tol)
+        .expect("the document stores");
+    let mut session = DocSession::inline(Doc::empty_derived("badge-bins-boot", tol), tol);
+    let outcome = session.perform(SessionOp::Open(path));
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    session.pump();
+
+    let pair = session
+        .checks()
+        .expect("the registry reports")
+        .findings
+        .iter()
+        .find_map(|f| match &f.evidence {
+            CheckEvidence::Interference { finding } if finding.is_loud() => {
+                finding.quieting.clone()
+            }
+            _ => None,
+        })
+        .expect("the premise: an overlap of the document's own blocks offers its pair");
+    let [outer, inner] = pair.references.clone();
+    let outcome = session.perform(SessionOp::AddAssertion {
+        a: AssertedSeat::Minted(outer),
+        b: AssertedSeat::Minted(inner),
+        claim: AssertedClaim::Value {
+            measure: MeasureVerb::Gap,
+            relation: AssertionRelation::AtMost,
+            bound: common::len(-0.001),
+        },
+    });
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    assert_eq!(session.pump(), vec![Landing::Landed]);
+
+    let evaluation = session.evaluation_arc().expect("a run landed");
+    let report = run_checks(
+        session.committed_doc(),
+        &**evaluation,
+        &ChecksConfig::default(),
+        &Stop::default(),
+        tol,
+    )
+    .expect("the registry runs");
+    let kernel = census(&report);
+    assert!(
+        kernel.loud > 0 && kernel.quiet > 0 && kernel.could_not_look > 0,
+        "the premise: every bin holds a finding: {kernel:?}\n{report}"
+    );
+    assert!(
+        report
+            .findings
+            .iter()
+            .any(|f| matches!(f.evidence, CheckEvidence::CarriedInterference { .. })),
+        "the premise: the part's overlap is carried up: {report}"
+    );
+    assert_eq!(
+        session.at_rest(),
+        Some(&kernel),
+        "the badge is the census's verdict"
+    );
+    std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
 }

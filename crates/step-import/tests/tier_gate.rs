@@ -1319,7 +1319,7 @@ fn assert_adoption_reading(who: &str, e: &StepImportError, exposure: &mut Exposu
         "{who}: an adoption refusal ends as if read at a build: {msg}"
     );
     let band = Band::linear(Tol::witness()).expect("the run's band");
-    let k = band.escalate() / band.zero();
+    let k = band.k();
     let pieces: Vec<&str> = msg.split("tighten the tolerance below ").collect();
     for (before, offer) in pieces.iter().zip(&pieces[1..]) {
         exposure.note(OFFERS);

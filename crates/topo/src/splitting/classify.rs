@@ -618,7 +618,7 @@ mod tests {
     #[test]
     fn a_joined_end_is_read_by_its_own_vertexs_record() {
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
-        let (zero, k) = (band.zero(), band.escalate() / band.zero());
+        let (zero, k) = (band.zero(), band.k());
         let along = 0.5 * k * zero;
         let sin = 0.5 * zero / along;
         let line = geom::Curve3::line(

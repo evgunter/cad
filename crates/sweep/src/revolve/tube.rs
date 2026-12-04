@@ -229,11 +229,12 @@ impl TubeDecision {
     /// where [`Self::sized`], the lever alone otherwise (D4 ¶1 (i)).
     #[must_use]
     pub fn ending(self, diag: &Indeterminate) -> String {
-        if self.sized() {
-            diag.ending(geom_core::COINCIDENCE_RECOURSE)
+        let kind = if self.sized() {
+            geom_core::EndingKind::Sized(geom_core::COINCIDENCE_RECOURSE)
         } else {
-            diag.lever_ending(geom_core::COINCIDENCE_RECOURSE)
-        }
+            geom_core::EndingKind::Lever(geom_core::COINCIDENCE_RECOURSE)
+        };
+        kind.end(diag)
     }
 }
 

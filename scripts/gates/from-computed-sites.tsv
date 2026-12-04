@@ -81,7 +81,6 @@ crates/topo/src/chart_region.rs	1	owed(a-place-read-inside-a-reading-held-at-t-n
 crates/topo/src/face_normal.rs	1	owed(places-held-at-t-re-enter-through-from-computed)	spline_outward_normal_at	u	spline_outward_normal_at: a foot the normal is read at, to decide; a place held at T
 crates/topo/src/face_normal.rs	1	owed(places-held-at-t-re-enter-through-from-computed)	spline_outward_normal_at	v	spline_outward_normal_at: as u
 crates/topo/src/link.rs	2	owed(places-held-at-t-re-enter-through-from-computed)	lowest_on	<fn>	Link::lowest_on, Round::lowest_on: a closed-form root at T read down to its point and re-entered (a place, decided on; reached by a dual)
-crates/topo/src/link.rs	1	owed(bounds-re-enter-t-through-from-computed-with-no-row)	crossing	rd.band.zero()	crossing: the band's zero as a T operand, a bound
 crates/topo/src/pcurves/mint.rs	1	owed(stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door)	computed_foot	<fn>	computed_foot: a measured chart foot a candidate iso line is built on, checked as the whole candidate at the probe
 crates/topo/src/pcurves_rings.rs	1	owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel)	side	room[1]	Ring::side: the v window a chart's arms are read over
 crates/topo/src/props.rs	1	owed(volume-bracket-ends-are-t-fields-built-from-f64-bounds)	quadrature_contribution	ac	quadrature_contribution: an f64 area held as T
