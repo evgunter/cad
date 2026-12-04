@@ -1504,7 +1504,7 @@ fn at_rest(doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -> AtRest {
 /// that stopped being typed, stopped naming its subject, or stopped
 /// ending on its recourse breaks this walk.
 fn refusals(ws: &Workspace, parts: &Parts, tol: Tol) {
-    let (post, shelf) = (parts.post, parts.shelf);
+    let shelf = parts.shelf;
     println!("\n-- the v1 boundary, walked: three refusals an author actually hits --");
 
     // (1) UNDER-DETERMINED. One planar rest between two parts fixes

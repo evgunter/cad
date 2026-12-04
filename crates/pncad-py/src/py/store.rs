@@ -281,7 +281,7 @@ fn replaces(arg: &Bound<'_, PyAny>) -> PyResult<ws::Replaces> {
     if let Ok(pin) = arg.extract::<ContentPin>() {
         return Ok(ws::Replaces::Head(pin.0));
     }
-    if arg.extract::<&str>().is_ok_and(|text| text == "overwrite") {
+    if arg.extract::<String>().is_ok_and(|text| text == "overwrite") {
         return Ok(ws::Replaces::Overwrite);
     }
     Err(pyo3::exceptions::PyValueError::new_err(format!(
