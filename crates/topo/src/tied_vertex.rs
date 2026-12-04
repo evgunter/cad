@@ -22,12 +22,13 @@
 //! **What refuses** ([`TieRefused`]): a parting the band leaves
 //! undecided at either bound, a corner normal whose reading escalated,
 //! a curvature that does not read, and a parting that reads Zero at
-//! both bounds, which no order read here decides. One exception
-//! ([`settle`]): two straight edges along one ray coincide, and the
-//! census reads two overlapping line edges, a shared bound included,
-//! against the body's records at tier 3′ (`census::ee_collinear_lane`);
-//! no fact is kept for them. It has no lane for two overlapping arcs, so
-//! two arcs that curve alike refuse.
+//! both bounds, which no order read here decides. Two exceptions
+//! ([`settle`]), each a coincidence the census reads against the body's
+//! records at tier 3′, a shared bound included, and keeps no fact: two
+//! straight edges along one ray (`census::ee_collinear_lane`), and two
+//! edges whose carriers its curved pass reads as one curve overlapping
+//! on both interiors (`census::curved_overlap`). Two that curve alike
+//! on two curves refuse.
 //!
 //! **What is not read.** A side on an uncertified carrier (check 2's);
 //! and a ray one side leaves along inside another face's corner rather
@@ -286,6 +287,11 @@ pub(crate) enum Settled<T: geom_core::Real> {
     /// census's collinear overlap), or, on an arm shorter than the band,
     /// two whose sense it does not decide.
     StraightPair,
+    /// Two sides whose parting reads Zero and whose edges the census's
+    /// curved pass reads overlapping along one curve
+    /// (`census::curved_overlap`), which it owes the pair's edge-edge
+    /// record at tier 3′.
+    OneCurve,
     /// Refused, typed.
     Refused(TieRefused),
 }
@@ -299,16 +305,22 @@ pub(crate) enum Settled<T: geom_core::Real> {
 /// or their shorter is below the band, so their sense is not decided
 /// either way (two opposed lines there pass too): two straight sides
 /// leave nothing for a tie to read beyond their direction.
-/// The census has no lane for two arcs that overlap, so two curved sides
-/// that curve alike refuse [`TieRefused::HigherOrder`].
+/// Any other pair whose parting reads Zero passes only where
+/// `one_curve` holds: the census's curved pass reads the two edges
+/// overlapping along one curve (`census::curved_overlap`, the one
+/// reading both act on), and owes them their record at tier 3′. Two that
+/// curve alike on two curves (an ellipse at its vertex against its
+/// osculating circle) refuse [`TieRefused::HigherOrder`].
 pub(crate) fn settle<T: geom_core::Real>(
     x: &Leaving<T>,
     y: &Leaving<T>,
     decided: Result<TiedVertex<T>, TieRefused>,
+    one_curve: impl FnOnce() -> bool,
 ) -> Settled<T> {
     match decided {
         Ok(tie) => Settled::Kept(tie),
         Err(TieRefused::HigherOrder) if x.straight && y.straight => Settled::StraightPair,
+        Err(TieRefused::HigherOrder) if one_curve() => Settled::OneCurve,
         Err(cause) => Settled::Refused(cause),
     }
 }
@@ -316,7 +328,7 @@ pub(crate) fn settle<T: geom_core::Real>(
 /// **Every tie at every vertex, decided**: each decided one kept in
 /// `facts`, each undecided one refused as
 /// [`crate::ValidationError::TiedVertexUnread`], in vertex-arena order,
-/// but two coincident lines ([`settle`]). Where the
+/// but two coincident lines or arcs of one curve ([`settle`]). Where the
 /// pair is the corner of more than one face, every corner is read, and
 /// the horn kept is the face's that is the horn between them.
 pub(crate) fn tied_vertex_errors<T: Decide>(
@@ -378,9 +390,10 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                         })
                         .map_or(read[0], |r| *r),
                 };
-                match settle(x, y, decided) {
+                let one_curve = || crate::census::curved_overlap(body, x.edge, y.edge, band);
+                match settle(x, y, decided, one_curve) {
                     Settled::Kept(tie) => facts.keep_tie(vertex, tie),
-                    Settled::StraightPair => {}
+                    Settled::StraightPair | Settled::OneCurve => {}
                     Settled::Refused(cause) => {
                         errors.push(crate::ValidationError::TiedVertexUnread {
                             vertex,
@@ -731,15 +744,17 @@ mod rows {
         }
     }
 
-    /// **Two lines that curve alike are the census's; two arcs refuse.**
-    /// Two straight sides along one ray read `HigherOrder` and are left
-    /// to the census's collinear overlap, neither kept nor refused; two
-    /// arcs of one circle along one ray read the same and refuse
-    /// `HigherOrder`, the census having no lane for them; a line and an
-    /// arc that part decide and are kept. Red if the exception is
-    /// widened past two lines, or dropped.
+    /// **Two lines that curve alike are the census's; two arcs are only
+    /// where it reads them on one curve.** Two straight sides along one
+    /// ray read `HigherOrder` and are left to the census's collinear
+    /// overlap whatever it reads; two arcs read the same and pass where
+    /// the census reads them overlapping along one curve, and refuse
+    /// `HigherOrder` where it does not; a line and an arc that part
+    /// decide and are kept. Red if the straight exception is widened past
+    /// two lines or dropped, or the curved one passes without the
+    /// census's reading.
     #[test]
-    fn two_lines_that_curve_alike_pass_and_two_arcs_refuse() {
+    fn two_lines_that_curve_alike_pass_and_two_arcs_only_on_one_curve() {
         let straight = |mut s: Leaving<f64>| {
             s.straight = true;
             s
@@ -749,7 +764,7 @@ mod rows {
             straight(side::<f64>(2, [1.0, 0.0, 0.0], [0.0; 3], 2.0)),
         );
         assert!(matches!(
-            settle(&a, &b, read_tie(&a, &b, None, band())),
+            settle(&a, &b, read_tie(&a, &b, None, band()), || false),
             Settled::StraightPair
         ));
         let (c, d) = (
@@ -757,11 +772,15 @@ mod rows {
             side::<f64>(4, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0),
         );
         assert!(matches!(
-            settle(&c, &d, read_tie(&c, &d, None, band())),
+            settle(&c, &d, read_tie(&c, &d, None, band()), || false),
             Settled::Refused(TieRefused::HigherOrder)
         ));
         assert!(matches!(
-            settle(&a, &c, read_tie(&a, &c, None, band())),
+            settle(&c, &d, read_tie(&c, &d, None, band()), || true),
+            Settled::OneCurve
+        ));
+        assert!(matches!(
+            settle(&a, &c, read_tie(&a, &c, None, band()), || true),
             Settled::Kept(_)
         ));
     }
@@ -781,5 +800,216 @@ mod rows {
         ));
         let alone = read_at_corner(Ok(None), face(), &line, &arc, band()).unwrap();
         assert_eq!(alone.horn(), None);
+    }
+}
+
+/// Rows of two arcs leaving one vertex in a wire body: tier 3 passes the
+/// pair where the census's curved pass reads it overlapping along one
+/// curve ([`crate::census::curved_overlap`]), and only there.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod one_curve_rows {
+    use core::f64::consts::FRAC_PI_2;
+
+    use geom::Curve3;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    use crate::EdgeCurveSpec;
+    use crate::body::Body;
+    use crate::construction::MevSite;
+    use crate::entity::EdgeKey;
+    use crate::rest_facts::Tier3Facts;
+    use crate::{TieRefused, ValidationError};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// A circle about `centre` in the plane square to `normal`, its
+    /// parameter 0 at `centre + r·x`.
+    fn circle(centre: Point3<f64>, normal: Vec3<f64>, r: f64, x: Vec3<f64>) -> Curve3<f64> {
+        Curve3::circle(centre, normal, geom_core::Size::fixture(r), x)
+    }
+
+    /// Two arcs leaving `v`, each of its circle from parameter 0 (at `v`)
+    /// to its own end, in one wire body.
+    fn fan(v: Point3<f64>, arcs: [(&Curve3<f64>, f64); 2]) -> (Body<f64>, [EdgeKey; 2]) {
+        let tol = Tol::witness();
+        let mut body = Body::<f64>::new();
+        let born = body.mvfs(v, true).unwrap();
+        let [(c, t), (d, s)] = arcs;
+        let a = body
+            .mev(
+                MevSite::Lone {
+                    r#loop: born.r#loop,
+                },
+                c.eval(t),
+                EdgeCurveSpec::arc_of_circle(c.clone(), 0.0, t).unwrap(),
+                tol,
+            )
+            .unwrap()
+            .edge;
+        let at_v = body.get_edge(a).unwrap().he_plus;
+        let b = body
+            .mev(
+                MevSite::Fan {
+                    he1: at_v,
+                    he2: at_v,
+                },
+                d.eval(s),
+                EdgeCurveSpec::arc_of_circle(d.clone(), 0.0, s).unwrap(),
+                tol,
+            )
+            .unwrap()
+            .edge;
+        (body, [a, b])
+    }
+
+    /// Tier 3's tied-vertex findings on `body`, the ties it kept, and
+    /// whether the census's curved pass reads `a` and `b` overlapping.
+    fn read(body: &Body<f64>, [a, b]: [EdgeKey; 2]) -> (Vec<ValidationError>, usize, bool) {
+        let mut facts = Tier3Facts::default();
+        let mut errors = Vec::new();
+        super::tied_vertex_errors(body, band(), &mut facts, &mut errors);
+        let kept = body.vertices.keys().map(|v| facts.ties(v).len()).sum();
+        (
+            errors,
+            kept,
+            crate::census::curved_overlap(body, a, b, band()),
+        )
+    }
+
+    fn refused_higher_order(errors: &[ValidationError]) -> bool {
+        matches!(
+            errors,
+            [ValidationError::TiedVertexUnread {
+                cause: TieRefused::HigherOrder,
+                ..
+            }]
+        )
+    }
+
+    /// The unit circle in `xy`, its parameter 0 at `v = (1, 0, 0)`.
+    fn unit() -> Curve3<f64> {
+        circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x())
+    }
+
+    /// **Two arcs of one circle leaving a vertex together pass tier 3 as
+    /// the census reads them**: a quarter and an eighth of the unit
+    /// circle from `(1, 0, 0)` overlap along the eighth; their parting is
+    /// zero, the census's curved pass reads them overlapping along one
+    /// curve, and tier 3 neither keeps nor refuses the tie. Red if the
+    /// curved pass is not consulted, or does not read the overlap.
+    #[test]
+    fn arcs_of_one_circle_leaving_a_vertex_pass_as_the_census_reads_them() {
+        let c = unit();
+        let pair = fan(
+            Point3::new(1.0, 0.0, 0.0),
+            [(&c, FRAC_PI_2), (&c, 0.5 * FRAC_PI_2)],
+        );
+        let (errors, kept, overlap) = read(&pair.0, pair.1);
+        assert!(overlap, "the census reads the overlap");
+        assert!(errors.is_empty(), "tier 3 passes the pair: {errors:?}");
+        assert_eq!(kept, 0, "no tie is kept");
+    }
+
+    /// **Two arcs of one circle touching only at the vertex are no
+    /// overlap**: a quarter of the unit circle from `(1, 0, 0)` turning
+    /// counterclockwise and one turning clockwise share their carrier and
+    /// their vertex and nothing else. The census reads no overlap, and
+    /// tier 3 no tie. Red if the census's reading is taken from the
+    /// carriers alone.
+    #[test]
+    fn arcs_of_one_circle_touching_only_at_the_vertex_are_no_overlap() {
+        let (c, d) = (
+            unit(),
+            circle(Point3::origin(), -Vec3::unit_z(), 1.0, Vec3::unit_x()),
+        );
+        let pair = fan(
+            Point3::new(1.0, 0.0, 0.0),
+            [(&c, FRAC_PI_2), (&d, FRAC_PI_2)],
+        );
+        let (errors, kept, overlap) = read(&pair.0, pair.1);
+        assert!(!overlap, "the census reads no overlap");
+        assert!(
+            errors.is_empty() && kept == 0,
+            "no tie: {errors:?}, {kept} kept"
+        );
+    }
+
+    /// **Two circles of one radius on two carriers, tangent at the
+    /// vertex, refuse higher order**: the unit circle in `xy` and the unit
+    /// circle through `(1, 0, 0)` with the same tangent, its plane turned
+    /// `φ = 1e-3` about that tangent. Their arcs are cut where the
+    /// parting's sagitta is half the band's zero, so the tie reads Zero;
+    /// their centres stand `φ` apart, far past the band, so the census
+    /// reads no overlap, and tier 3 refuses `HigherOrder`. Red if tier 3
+    /// passes a curved `HigherOrder` the census does not read.
+    #[test]
+    fn two_circles_of_one_radius_tangent_at_the_vertex_refuse_higher_order() {
+        let phi = 1e-3_f64;
+        let v = Point3::new(1.0, 0.0, 0.0);
+        let (s, c) = phi.sin_cos();
+        let inward = Vec3::new(-c, 0.0, -s);
+        let turned = circle(v + inward, Vec3::new(-s, 0.0, c), 1.0, -inward);
+        let arm = (band().zero() / phi).sqrt();
+        let pair = fan(v, [(&unit(), arm), (&turned, arm)]);
+        let (errors, kept, overlap) = read(&pair.0, pair.1);
+        assert!(!overlap, "the census reads no overlap");
+        assert!(
+            refused_higher_order(&errors) && kept == 0,
+            "tier 3 refuses HigherOrder: {errors:?}, {kept} kept"
+        );
+    }
+
+    /// **The one-curve reading decides tier 3 and the census at one
+    /// ulp**: the unit circle in `xy` against the circle of radius
+    /// `1 + δ` about `(−δ, 0, 0)`, tangent inside it at `(1, 0, 0)`, each
+    /// cut to a half-radian arc, over which a parting of `δ` reads Zero
+    /// for every `δ` searched. Bisected over `δ` to the two neighbouring
+    /// `f64`s where the census's curved pass stops reading one curve,
+    /// which lie inside the band: at the lower tier 3 passes the pair,
+    /// at the upper it refuses `HigherOrder`. Red if tier 3 decides a
+    /// coincidence by a reading of its own.
+    #[test]
+    fn the_one_curve_reading_decides_tier_3_and_the_census_at_one_ulp() {
+        let v = Point3::new(1.0, 0.0, 0.0);
+        let arm = 0.5;
+        let pair = |delta: f64| {
+            let outer = circle(
+                Point3::new(-delta, 0.0, 0.0),
+                Vec3::unit_z(),
+                1.0 + delta,
+                Vec3::unit_x(),
+            );
+            fan(v, [(&unit(), arm), (&outer, arm / (1.0 + delta))])
+        };
+        let overlap = |delta: f64| {
+            let (body, edges) = pair(delta);
+            read(&body, edges).2
+        };
+        let (mut lo, mut hi) = (0.0_f64, band().escalate());
+        assert!(overlap(lo) && !overlap(hi), "the search brackets the flip");
+        while lo.next_up() < hi {
+            let mid = 0.5 * (lo + hi);
+            let mid = if mid <= lo { lo.next_up() } else { mid };
+            if overlap(mid) { lo = mid } else { hi = mid }
+        }
+        assert!(
+            lo > 0.0 && hi < band().escalate(),
+            "the flip lies in the band: {lo:e}"
+        );
+        let (body, edges) = pair(lo);
+        let (errors, kept, overlap) = read(&body, edges);
+        assert!(
+            overlap && errors.is_empty() && kept == 0,
+            "δ = {lo:e}: passes: {errors:?}"
+        );
+        let (body, edges) = pair(hi);
+        let (errors, kept, overlap) = read(&body, edges);
+        assert!(
+            !overlap && refused_higher_order(&errors) && kept == 0,
+            "δ = {hi:e}: refuses HigherOrder: {errors:?}"
+        );
     }
 }

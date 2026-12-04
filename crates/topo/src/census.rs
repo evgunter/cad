@@ -5504,6 +5504,25 @@ fn sweep_curved_edge_edge<T: geom_brep::ScalarLanes>(
     }
 }
 
+/// **Whether pass 5′ reads `a` and `b` overlapping along one curve**:
+/// [`curved::interiors_meeting`] places a meeting on both interiors and
+/// reads the two carriers as one curve, so the pair is owed its
+/// edge-edge record here ([`pair_curved_edge_edge`]). Tier 3 passes two
+/// curved sides that curve alike at a vertex by this reading alone
+/// ([`crate::tied_vertex::settle`]), so every pair it passes is one this
+/// pass reads; a reading that escalates or refuses is `false`.
+pub(crate) fn curved_overlap<T: Decide>(
+    body: &Body<T>,
+    a: EdgeKey,
+    b: EdgeKey,
+    band: Band,
+) -> bool {
+    matches!(
+        curved::interiors_meeting(body, a, b, band, &mut Vec::new()),
+        Some(Some(curved::Interior { overlap: true, .. }))
+    )
+}
+
 /// One curved edge–edge pair of pass 5′.
 fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
