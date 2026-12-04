@@ -7772,9 +7772,9 @@ struct Corner {
     /// The two walls meet at both ends and the cell holds both: a lens,
     /// read at `vertex`, `read`'s start, by [`lens_leaves`] alone.
     lens: bool,
-    /// Both walls are on the shared cell and meet at both ends: read only
-    /// as two arcs of one conic, the whole conic the shared cell
-    /// ([`both_arcs`]).
+    /// Both walls are on the shared cell: read only as two arcs of one
+    /// conic, continuing each other through every common end
+    /// ([`both_arcs`]), the conic's part on the two the shared cell.
     both: bool,
 }
 
@@ -7824,8 +7824,8 @@ fn vertex_alone<E>(near_edges: &[E], near_vertices: &[VertexKey]) -> Option<Vert
 /// one edge is on the shared cell, a [`Corner::lens`] at that edge's
 /// start, which only [`lens_leaves`] reads. Two such edges both on the
 /// shared cell make a [`Corner::both`], at the lower key's first end in
-/// the cell, which only [`both_arcs`] reads. `None` for anything
-/// else. A lens is read at one end like any corner, and its other end is
+/// the cell, which only [`both_arcs`] reads; so do two shared edges with
+/// one end in common, there. `None` for anything else. A lens is read at one end like any corner, and its other end is
 /// refused by every reading: the curve reading's run passes both column
 /// ends, and a line reading that admits it, as the other edge's far end
 /// or as the line's own ([`far_corner`]), reads the other edge from the
@@ -7885,17 +7885,21 @@ fn corner_of(
             lens,
             both: false,
         }),
-        (true, true) if common.len() == 2 => {
-            // The arc read is the one of lower key, at its first end in
-            // the cell, so the reading does not depend on the order the
-            // walls come in.
+        (true, true) => {
+            // The arc read is the one of lower key, at its first common
+            // end in the cell, so the reading does not depend on the order
+            // the walls come in.
             let (read, other, r) = if re.key <= rf.key {
                 (e, f, re)
             } else {
                 (f, e, rf)
             };
             Some(Corner {
-                vertex: r.ends.iter().copied().find(|v| at.contains(v))?,
+                vertex: r
+                    .ends
+                    .iter()
+                    .copied()
+                    .find(|v| common.contains(v) && at.contains(v))?,
                 read,
                 other,
                 alone: false,
@@ -7992,16 +7996,16 @@ fn corner_of(
 /// shared cell, and this is the one reading: the region is argued as
 /// above, and only `V` of the run is on the shared cell.
 ///
-/// **Both arcs on the shared cell** ([`Corner::both`]): `E` and `O` meet
-/// at both ends, `V` and `W`, and each continues the other through
-/// both ([`both_arcs`]), so together they are the conic once round,
-/// G1 at both joins. The region is argued as above with `W` among
-/// `E`'s ends, which [`beside_of`] admits: the run followed from `V`
-/// either way stays on `E` or `O`, through `W` too, until it leaves
-/// `R`. The face's side is the one `E`'s traversal names, and `O`'s
-/// names the same ([`one_way`]): the loop's, not the cell's. Every point
-/// of the run is on `E` or `O`, so the zero is the shared cell, listing
-/// both, and nothing of it is `past`.
+/// **Both arcs on the shared cell** ([`Corner::both`]): `O` continues
+/// `E` through `V`, and where the two meet at both ends, `V` and `W`,
+/// `E` continues `O` through `W` ([`both_arcs`]): together they are then
+/// the conic once round, G1 at both joins. The region is argued as
+/// above, `W` being one of `E`'s ends, which [`beside_of`] admits: the
+/// run followed from `V` either way stays on `E` or `O`, through `W`
+/// too, until it leaves `R`. The face's side is the one `E`'s traversal
+/// names, and `O`'s names the same ([`one_way`]): the loop's, not the
+/// cell's. Every point of the run in `R` is on `E` or `O`, so the zero
+/// is the shared cell, listing both, and nothing of it is `past`.
 ///
 /// **One run through the vertex** ([`RunOn`]): where `O` is not decided
 /// to leave onto `E`'s face side ([`Departs`]) — it continues `E` at
@@ -8461,18 +8465,21 @@ fn lies_back(e: &Rim, o: &Rim, v: VertexKey) -> bool {
 
 /// **Two shared arcs read as their one conic** ([`Corner::both`]): `e`
 /// a curve a presentation reads, `o` its continuation through `v`
-/// ([`continues`]) and `e` the continuation of `o` through their other
-/// common end `w` — one conic, under a turn together, G1 at both joins,
-/// so the two are the whole conic once round — and the face's loop runs
-/// on from `e` into `o` at `v` ([`one_way`]).
+/// ([`continues`]), and where the two meet at both ends, `e` the
+/// continuation of `o` through the other, `w` — one conic, under a turn
+/// together, G1 at every join, so two arcs meeting at both ends are the
+/// whole conic once round — and the face's loop runs on from `e` into
+/// `o` at `v` ([`one_way`]).
 fn both_arcs(s: &Surface<Interval>, e: &Rim, o: &Rim, v: VertexKey, band: Band) -> bool {
-    let Some(w) = e.ends.iter().copied().find(|&w| w != v) else {
-        return false;
-    };
+    let w = e
+        .ends
+        .iter()
+        .copied()
+        .find(|&w| w != v && o.ends.contains(&w));
     is_curved(s, e)
         && reads_curve(s, e, band)
         && continues(e, o, v)
-        && continues(o, e, w)
+        && w.is_none_or(|w| continues(o, e, w))
         && one_way(e, o, v)
 }
 
