@@ -1126,3 +1126,14 @@ Not dispatched yet. A lane that shards the set, or caches the "before" side per 
 - **CI kernel:** red only on the cone-legs row.
 
 **The review.** A full delta review goes to the same reviewer (`session_013QoYWUSuk7X2izBpt7r6nP`). The dispatch carries the relaxed-refusal class question explicitly: what 8097's refusal stopped beyond its row.
+
+## 2026-12-04 13:40Z — crease fork to Ev on PR 8191
+
+PR 8191 is retitled `[ev]`, with the question at the top of its body and both designers' final `For Ev` sections verbatim, labelled A and B.
+- **Recommendation (agreed):** the carrier outcome at a point corner's tied side, chosen by P2.
+- **`tied_parted`:** retired after a census shows the carrier outcome certifies its 42 pairs.
+- **Open before retirement:** the 4 same-side ties, and the near misses.
+- **The unit row** on the branch states the question.
+- **Fork row:** `docs/DESIGN-FORK-LOG.md` row 8191 (labels only).
+- **Subscribed** to PR activity for Ev's answer.
+- **Held:** the 8191 lane, and the designers, idle for any follow-up.
