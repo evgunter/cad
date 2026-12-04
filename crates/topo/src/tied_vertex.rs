@@ -23,12 +23,14 @@
 //! undecided at either bound, a corner normal whose reading escalated,
 //! a curvature that does not read, and a parting that reads Zero at
 //! both bounds, which no order read here decides. Two exceptions
-//! ([`settle`]), each a coincidence the census reads against the body's
-//! records at tier 3′, a shared bound included, and keeps no fact: two
-//! straight edges along one ray (`census::ee_collinear_lane`), and two
+//! ([`settle`]), each a coincidence the census reads at tier 3′, a
+//! shared bound included, against the body's records and then by its
+//! two material wedges, and keeps no fact: two straight edges along one
+//! ray (`census::ee_collinear_lane`, `census::ee_overlap_sides`), and two
 //! edges whose carriers its curved pass reads as one curve overlapping
-//! on both interiors (`census::curved_overlap`). Two that curve alike
-//! on two curves refuse.
+//! on both interiors (`census::curved_overlap`, whose wedges
+//! `census::curved_overlap_sides` reads). A gate that stops at tier 3
+//! ships either unread. Two that curve alike on two curves refuse.
 //!
 //! **What is not read.** A side on an uncertified carrier (check 2's);
 //! and a ray one side leaves along inside another face's corner rather
@@ -290,7 +292,7 @@ pub(crate) enum Settled<T: geom_core::Real> {
     /// Two sides whose parting reads Zero and whose edges the census's
     /// curved pass reads overlapping along one curve
     /// (`census::curved_overlap`), which it owes the pair's edge-edge
-    /// record at tier 3′.
+    /// record at tier 3′ and whose wedges it reads there.
     OneCurve,
     /// Refused, typed.
     Refused(TieRefused),
@@ -308,9 +310,10 @@ pub(crate) enum Settled<T: geom_core::Real> {
 /// Any other pair whose parting reads Zero passes only where
 /// `one_curve` holds: the census's curved pass reads the two edges
 /// overlapping along one curve (`census::curved_overlap`, the one
-/// reading both act on), and owes them their record at tier 3′. Two that
-/// curve alike on two curves (an ellipse at its vertex against its
-/// osculating circle) refuse [`TieRefused::HigherOrder`].
+/// reading both act on), and owes them their record at tier 3′, then
+/// reads their two wedges for overlap (`census::curved_overlap_sides`).
+/// Two that curve alike on two curves (an ellipse against its osculating
+/// circle) refuse [`TieRefused::HigherOrder`].
 pub(crate) fn settle<T: geom_core::Real>(
     x: &Leaving<T>,
     y: &Leaving<T>,
@@ -800,6 +803,39 @@ mod rows {
         assert!(matches!(
             settle(&a, &c, read_tie(&a, &c, None, band()), || true),
             Settled::Kept(_)
+        ));
+    }
+
+    /// **An ellipse and its osculating circle tie at higher order**: the
+    /// ellipse `a = 2`, `b = 1` and its osculating circle at `θ = π/4`, off
+    /// its vertices, leaving that point together. Their curvature vectors
+    /// there are one, so the tie reads `HigherOrder`, and `settle` refuses
+    /// it unless the census reads the two as one curve, which it does not
+    /// (`census::curved::tests::an_ellipse_and_its_osculating_circle_cross_again_and_are_no_overlap`:
+    /// they cross again on both interiors). Red if the parting is read
+    /// past second order here, or passed without the census's reading.
+    #[test]
+    fn an_ellipse_and_its_osculating_circle_tie_at_higher_order() {
+        let e = geom::Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(geom_core::Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(1.0),
+        ));
+        let theta = core::f64::consts::FRAC_PI_4;
+        let (d1, d2) = (e.deriv(theta), e.deriv2(theta));
+        let bend = geom_brep::curvature_vector(d1, d2);
+        let ellipse = side_between::<f64>(1, d1, bend, 1.0, 1.0);
+        let circle = side_between::<f64>(2, d1, bend, 1.0, 1.0);
+        let read = read_tie(&ellipse, &circle, None, band());
+        assert_eq!(read.err(), Some(TieRefused::HigherOrder));
+        assert!(matches!(
+            settle(
+                &ellipse,
+                &circle,
+                read_tie(&ellipse, &circle, None, band()),
+                || false
+            ),
+            Settled::Refused(TieRefused::HigherOrder)
         ));
     }
 

@@ -2,9 +2,10 @@
 id: tier-3-prime-reads-no-side-between-coincident-curved-edges
 kind: issue
 title: Tier 3′ certifies coincident curved edges by their bounds and never reads their wedges
-status: open
+status: closed
+closed: 2026-12-04
 opened: 2026-10-21
-priority: P3
+priority: P1
 cost: M
 ---
 
@@ -59,3 +60,28 @@ the pair recorded, would pass both tiers (by reading; not built). A row reaching
 (the shared rim, unrecorded there, so tier 3′ refuses it on the
 record). Pass 5 reads the sides of two straight sides in the same
 position (`ee_overlap_sides`).
+
+## Closed (2026-12-04, EMBEDCORNER `embedcorner/arc-overlap-tie`, PR 8189)
+
+Raised to P1 and taken into PR 8189 by necessity. That PR lets tier 3
+pass two curved sides that curve alike where pass 5′ reads them as one
+curve. Its FULL review then built a wrong-side body that certified
+`Embedded` with this row open (MAJOR-1): the curved keel's slit half
+grafted reversed into a brick, or built by `subtract(brick, half)`,
+with its one true record. Main refused that body only at tier 3's tie,
+for want of a reading.
+
+Pass 5′ now reads the sides. Where it certifies an overlap of two
+curved edges along one curve (its record, or a confirmed face pair
+answering), and no aligned pair holds it, it reads the two edges'
+material wedges with `line_wedges`' own wedge test
+(`census::curved_overlap_sides` over `wedges_overlap_at`). Each wedge
+is read by `wedge` at a point of the run on both interiors, its sheets
+square to the carrier's tangent there, levered at the edge's extent.
+An overlap refuses `CoincidentWedgesOverlap`, a reading not taken its
+undecided twin, as for two lines. Pinned by
+`crates/sweep/tests/a_curved_keel_in_the_plane.rs`
+`a_curved_keels_lips_are_read_by_their_sides_right_side_and_wrong`:
+the slit halves pass with their records complete, and the reverted
+graft and the `∖` cavity refuse `CoincidentWedgesOverlap` alone, at all
+six poses.
