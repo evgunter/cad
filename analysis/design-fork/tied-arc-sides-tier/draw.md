@@ -17,3 +17,19 @@
 - **Proposed changing ratified text:** no. The 4795 sentence stays, and the code catches up with it.
 - **Cost named.** The keel refuses `UnrecordedContact` until `split` records its lips.
 - **Commit trailer.** The first commit, 20ce097deb, carries a trailer naming the model. The branch is never merged.
+
+**B** (`embedcorner/design-tied-arc-sides-tier-b` @ 46036057; probe 329511dc5e; about 17:12Z).
+- **Answer.** C: tier 3 finds a tied coincidence, lines and one-curve arcs alike, and keeps no fact of it. The at-rest gate (`finish`) reads each one for sides with the census's wedge test. The gate refuses one that nothing backs: a record, or shared point keys for lines.
+- **Argument.** No door stops at tier 3 by design. `finish`'s record confirmation reads no sides at any door. D1 has no owner at the gate. The unit's arc-only reading at tier 3 makes lines and arcs follow opposite rules.
+- **Confidence.** Likely.
+- **Rejected the framing:** yes, partly (the "doors that stop at tier 3" premise).
+- **Proposed changing ratified text:** yes, as an extension only. Keep the 4795 sentence and add one sentence after it. Add a clause to DESIGN `[topology.tiers]` item 3. It notes that `StraightPair` already contradicts item 3 (PR 8059: a tied vertex is legal only where jet-determinate).
+- **Probe.** 59 topo/sweep tests reach a tied coincidence. At most 4 are candidates to flip.
+
+## Agreement
+
+**Converged on the first reports. No rounds were run.**
+- Both recommend C.
+- Both say lines and arcs are treated alike, and the keel finishes once `split` records its slit arcs (the dispatched heldrecords row).
+- Both treat ∖'s `CoincidentArcs` and the unit's wedge test as worth keeping.
+- They differ in wording only. A keeps the README sentence and changes the "where the code stands" paragraph with the code. B adds one sentence after it plus a clause in DESIGN item 3. The final state is the same.
