@@ -1224,3 +1224,33 @@ The lane and reviewer A are archived. The 8188 lane was asked to merge main: the
 - **Review tier: dual (two Opus).**
 
 Designers A and B are archived.
+
+## 2026-12-04 16:35Z — 8195 adjudicated; 8191's base still unmerged
+
+**8195 (two-shared-arcs).** Both reviews are in.
+
+- A approves (`embedcorner/review-two-shared-arcs-a`, 0a332a6996).
+- B approves with fixes (`-b`, b715b9f0b5).
+- No MAJOR. The census is unchanged at 2887 / 97 / 187. The `Budget{Depth}` refusal is honest: it stops at the cap × wall pair, which is the crease P1.
+- The reviewers disagreed on the `g1w` cover:
+  - A judged it TRUE, on geometry whose arc ends sit at their keyed vertices.
+  - B demonstrated it false (`probe_b_g1w_alone`): one conic, under a turn, G1 at v, with the far end off key w.
+  - **Ruled for B.** The cover's real premise is tier 3's end certification, not `g1v`.
+- **Class: false cover, fourth this sitting** (8159, 8188, 8190, 8195). The dispatch rule logged at 14:35Z ("build the input that reds the covered guard with the cover intact") caught this one in review, not in the lane. Next lane briefs ask the lane to run that build itself before writing a cover paragraph.
+- **Fixes relayed (12 items):**
+  - the true premise at the claim site, with B's probe as a row;
+  - the `g1v` disclosure reworded;
+  - the census prose for the 4 Edge→Vertex moves;
+  - the fallthrough layers stated once;
+  - the stale `Along::params` / `Along::stops` docs, with the two-edge invariant at the claim site;
+  - the two negative rows pinning their exact outcome;
+  - `Corner`'s four bools made an enum if they are exclusive, or else a P2 row;
+  - the lower-key helper;
+  - `one_way` added to the private-spelling class row;
+  - the unit-only guards checked against 8142's P2 class row;
+  - the slow-set comment given its measured range;
+  - S8 left to the lane.
+- Reviewer A is archived. B is kept for a delta check of the enum refactor and MINOR-1.
+- **Known red, new to the list:** `band_closed_mixed_chain::every_edge_of_a_rounded_pocket_filleted_is_embedded_in_every_pose`. It is a slow-set row, red on main 9c83233b, already filed as `work/green/the-rounded-pocket-embedding-row-pins-an-edge-and-reads-a-vertex-on-main.md`.
+
+**8191.** The lane pushed phase-1 commits through 900b8c3394 but has still not merged its base `embedcorner/lens-second-order` (f5b658517). Hence the repeated "merge ref" reds. The 15:47Z instruction was probably lost in transit, so it was re-sent at 16:29Z.
