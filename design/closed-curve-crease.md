@@ -425,3 +425,101 @@ keys never reach `tied_apart`, so the general form gains nothing measured.
 - **The 4 same-side ties in `a_nested_aligned_touch_answers_every_op`.** List which body each
   sits on. A new certificate on the Crosses body is a soundness red.
 - **Review tier: dual.**
+
+## Round 4
+
+### For Ev
+
+**Recommendation (likely).** One vertex reading: the tie reading, (ii). It reads a tied side
+wherever the face's presentation has one at the vertex:
+- a corner (`Zero::Point`);
+- a closed edge's join;
+- an open curve or side running through the vertex (`Zero::Curve` past it, or `Zero::Through`).
+
+The carrier outcome, (i), is not kept. Before this goes to Ev as settled, one measurement must show
+the extended (ii) certifying everything (i) and (ii) certify together.
+
+**Correction first.** My last answer said (i) certifies nothing (ii) does not. That is false for
+(ii) as built: on PR 8195's four tests, (i) certifies 26 asks that (ii) does not. My claim rested
+on a census that moved only the two witness rows.
+
+**Why the 26 are (ii)'s gap and not a carrier's territory (likely).**
+- **Which pairs refuse.** In the 26, the cap's corner is read. The wall's face is presented as one
+  open arc through the tied vertex (`Curve`, past the vertex): its corner there is a straight
+  angle, and the arc carries the tied side.
+- **Why (ii) reads nothing there.** (ii)'s `tied_side` reads only a corner, plus a closed edge's
+  join since the measurement branch. The wall's side reads nothing, and the pair splits to depth
+  40.
+- **Why a tie reading can certify them.** (i) certifies them, so one face's carrier separates them
+  at second order. That makes the two second-order germs disjoint, which is exactly "the parting
+  lies outside cone(h_A, −h_B)", the criterion the tie reading decides. Nothing in those pairs is
+  out of a tie reading's reach. Only the form of the presentation is.
+- **The converse does not hold.** At a plane tangent to a hole (the 82 asks), the faces' tangent
+  planes coincide. No carrier separates there, and the tie reading does.
+
+So (ii)'s certified set contains (i)'s in principle, once every presentation of a tied side is
+read. The reverse is false.
+
+**The one reading, as a final state.**
+- The tie reading decides the cone criterion in both cases:
+  - faces on opposite sides of the plane of the ray and the parting;
+  - faces on the same side, where the face whose tied side stands past also leans further along
+    the parting.
+- It reads each face's tied side from whatever its presentation has at the vertex. Each source
+  gives three things:
+  - the side's path: the corner's side, the join's branch, or the curve's branch on the ray's side;
+  - its slope and bend over the ray, as jets;
+  - the direction the face leaves it, read over the presented region.
+- `tied_parted` is that reading, not a second one beside it.
+- This is easily reversed: each new presentation source is one arm of `tied_side`.
+
+**If both are kept instead.** The territory between them would be divided by which faces happen to
+present as corners. That is an accident of presentation coverage, not a semantic split: both answer
+the same question, whether two germs at a tied vertex are disjoint. Two readings of one question,
+each with its own guards, is what Ev asked to remove. I would keep (i) only if the measurement below
+shows a pair that (ii) cannot read for a reason other than presentation.
+
+**What would confirm it.** An arm (e): (ii) with the open-curve and through-side tied sides, (i)
+off.
+- On 8195's four tests it must match arm (d): 112 Embedded, and only the 8 edge `Departure`
+  refusals.
+- On the five tests where `tied_parted` certifies today, the 82 asks must stay Embedded.
+- No ask may move from Crosses in the census, and the near misses must refuse.
+
+**Confidence.**
+- The 26 are a presentation gap in (ii): likely. This rests on the lane's trace and on "a carrier
+  separates ⇒ the criterion holds".
+- That implication: sure, at second order.
+- That (e) covers all 26 and the 82: unsure until measured.
+
+### For the orchestrator
+
+- **The tallies are checked**, with 123 asks per arm, not 120:
+  - (a) 77 / 22 / 24;
+  - (b) 112 / 0 / 8;
+  - (c) 89 / 22 / 12;
+  - (d) 112 / 0 / 8.
+
+  (c)'s residue beyond (d) is:
+  - 22 Budget on 4v1×7v1, 1v9×4v1, 1v9×9v3 and 2v7×8v1;
+  - 4 `Vertex` Departure at 6v3 and 12v1.
+- **How to build (e).** `tied_side` takes three zero shapes:
+  - `Zero::Point`, as today;
+  - `Zero::Curve(_, c)` with `c.past == Some(v)`;
+  - `Zero::Through(side, _, v)`.
+
+  For a curve or a through-side, the tied side is the branch leaving v along `tie.ray`: choose it
+  by the sign of the branch's tangent against the ray, decided, or refuse. The 84b7973b join is
+  this same case for a closed edge. Fold it in rather than keep it separate.
+- **What each reading takes from the presentation.**
+  - The slope and bend come from the branch's 3-D jets, with the same y″ formula.
+  - The leaving direction (sine and lean) comes from the chart's transverse derivative toward the
+    face's side, enclosed over the region `R` that `present_curved` argues.
+- **8195's filed P1 "accept a curve read through the tied vertex in tied_side" is this change.**
+  Run it as arm (e) on the measurement branch before anything lands.
+- **What (e) owes.** Everything round 3 listed, plus:
+  - a mutant that picks the wrong branch, with its red row;
+  - a row showing that a curve through a vertex the pair does not share still refuses.
+- **If (e) leaves any of the 26 refusing**, trace why before choosing. Only a refusal that is not a
+  presentation gap is evidence for keeping (i).
+- **No retraction is needed on 8195's base.** Nothing here touches its own alone reading.
