@@ -41861,19 +41861,35 @@ fn tied_curve(
         return None;
     };
     let e = b.edges.iter().find(|r| r.key == key)?;
-    let (carrier, (t_v, _)) = e.arc.as_ref()?;
-    if e.ends != [v, v] || !matches!(carrier, Curve3::Circle(_) | Curve3::Ellipse(_)) {
+    let (carrier, span) = e.arc.as_ref()?;
+    if !matches!(carrier, Curve3::Circle(_) | Curve3::Ellipse(_)) {
         return None;
     }
-    if !c.psi(psi).is_some_and(|x| is_zero(x, band)) {
-        return None;
-    }
+    let closed = e.ends == [v, v];
+    let t_v = if tmp_mut("ext") {
+        // (e): v at either end; a closed edge's join G1 to the band; the
+        // edge one of the tie's.
+        let on_conic = tmp_mut("ext2")
+            && tie.edges.iter().any(|&k| {
+                b.edges.iter().find(|r| r.key == k).is_some_and(|o| one_conic(e, o))
+            });
+        if !tie.edges.contains(&key) && !on_conic { if std::env::var_os("TMP_TIED").is_some() { eprintln!("TMPWHY notie key={key:?} tie={:?} ends={:?}", tie.edges, e.ends); } return None; }
+
+        if closed && !join_smooth(p.surface, e, band) { if std::env::var_os("TMP_TIED").is_some() { eprintln!("TMPWHY nosmooth key={key:?} tie={:?} ends={:?}", tie.edges, e.ends); } return None; }
+
+        &End::of(e, v)?.pick(*span)
+    } else {
+        if !closed {
+            return None;
+        }
+        &span.0
+    };
+    if !c.psi(psi).is_some_and(|x| is_zero(x, band)) { if std::env::var_os("TMP_TIED").is_some() { eprintln!("TMPWHY offpsi key={key:?} tie={:?} ends={:?}", tie.edges, e.ends); } return None; }
+
     let f = p.leaving(s);
     let Some(Departs::At(side, sine)) =
         departing(psi.rate(p.whole(), f) / (psi.gradient_norm() * f.norm()))
-    else {
-        return None;
-    };
+    else { if std::env::var_os("TMP_TIED").is_some() { eprintln!("TMPWHY nodepart key={key:?} tie={:?} ends={:?}", tie.edges, e.ends); } return None; };
     let (r, a) = (tie.ray, tie.parting_dir);
     let ts = hull(iv(c.t), *t_v);
     let (g1, g2) = (carrier.deriv(ts), carrier.deriv2(ts));
