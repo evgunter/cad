@@ -22506,7 +22506,11 @@ mod presentation_rows {
     /// over a turn and a half of its parameter, ending where it did, is
     /// not: red if [`span_width`]'s bound is dropped. A cubic spline
     /// leaving `(1, 0)` straight down to `(-1, 0)`, at the same straight
-    /// angle, is not: red if the conic carriers are not asked.
+    /// angle, is not: red if the conic carriers are not asked. A lens's
+    /// tip of the semicircle and an arc of the circle through both ends
+    /// centred at `(0, 1)`, at a decided 135°, is not a run and is read as
+    /// its quadrant ([`curves_corner`]): red if the run's guard does not
+    /// ask the lean undecided.
     #[test]
     fn a_run_through_a_vertex_alone_is_read_off_two_conics_under_a_turn_only() {
         use core::f64::consts::PI;
@@ -22545,6 +22549,25 @@ mod presentation_rows {
             "the spline is a curve the plane reads"
         );
         assert!(!run(&b), "a spline at the same straight angle");
+        let r = core::f64::consts::SQRT_2;
+        let lens = Curve3::circle(
+            Point3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+            geom_core::Size::fixture(iv0(r)),
+            Vec3::new(iv0(1.0 / r), iv0(-1.0 / r), iv0(0.0)),
+        );
+        let tip = halves(true, 11, Some((lens, core::f64::consts::FRAC_PI_2)));
+        assert!(!run(&tip), "a lens's tip at 135°, its lean decided");
+        let local = both_arcs();
+        let got = at_the_vertex_alone(&s, &tip, &local).map(|p| match p {
+            Presentation::Of(q) => matches!(q.zero, Zero::Point(..)),
+            _ => false,
+        });
+        assert!(
+            matches!(got, Ok(true)),
+            "the tip is its quadrant, not a run: {:?}",
+            got.map_err(|e| read(Err(e)))
+        );
     }
 
     /// A face on [`floor`] bounded by the unit circle's arc from `(1, 0)`
@@ -27353,14 +27376,15 @@ mod presentation_rows {
         let (du, dv) = (vmid(jet.du), vmid(jet.dv));
         let metric = |w: [f64; 2]| du * w[0] + dv * w[1];
         let (am, bm, tm) = (metric(a.map(mid)), metric(bv.map(mid)), metric(t));
-        let along = |lean: f64| {
-            let w = bm + am * lean;
-            w.cross(tm).norm() / (w.norm() * tm.norm())
-        };
+        // `B = c·T − μ·A` in the tangent plane; its lean off `T`, as a
+        // share of `A` against `T` in metres, is `μ|A| / (c|T|)`.
+        let ta = tm.cross(am);
+        let c = bm.cross(am).dot(ta) / ta.dot(ta);
+        let mu = bm.cross(tm).dot(ta) / ta.dot(ta);
+        let lean = mu * am.norm() / (c * tm.norm());
         assert!(
-            LEANS.iter().any(|&l| along(l) < 1e-9),
-            "B + λA along the arc's tangent in the metric, for some λ of the ladder: {:?}",
-            LEANS.map(along)
+            LEANS.iter().any(|&l| (lean - l).abs() < 1e-9),
+            "B leans off the arc's tangent by a rung of the ladder in the metric: {lean}"
         );
     }
 
