@@ -1,4 +1,4 @@
-//! **The placement editor's snap** ([`crate::matetool::MateTool::proposal`]):
+//! **The placement editor's snap** ([`crate::matetool::PlacementEditor::proposal`]):
 //! where a draft's copy stands once its mates hold, moved the least way
 //! from where it stands now, and the numbers its value rows read there.
 //!

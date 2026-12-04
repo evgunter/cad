@@ -63,7 +63,7 @@ pub enum SessionOp {
     },
     /// **Take one mate out of its placement's bundle**, as the
     /// placement editor does: the mate struck out of the placement's
-    /// draft (`MateTool::edit_striking`) and the draft applied
+    /// draft (`PlacementEditor::edit_striking`) and the draft applied
     /// (`SessionOp::SetBundle`) — each freedom it frees measured where
     /// the copy stands, a loaded turn carried where the kernel states it
     /// the same rotation about the same line, so the copy stays where it
@@ -533,7 +533,7 @@ pub enum SessionOp {
     /// history state, one undo. The viewer's Place names the body's own
     /// space ([`SessionOp::place_where_it_stands`]), so the copy stands
     /// where the body is; the placement editor
-    /// ([`crate::matetool::MateTool`]) then opens on the placement it
+    /// ([`crate::matetool::PlacementEditor`]) then opens on the placement it
     /// made, and every mate is added there. A `body` that is itself a
     /// copy refuses [`Refusal::PlaceOnACopy`]: a copy is edited by its
     /// own placement.
@@ -1005,7 +1005,7 @@ pub enum SessionOp {
     },
     /// Commit **exactly one** `DocEdit` inserting an instance of
     /// another document — the assembly-authoring door, and the second
-    /// insert door after the mate tool's.
+    /// insert door after the placement editor's.
     ///
     /// **The pin is minted HERE, not carried in.** The op names only
     /// which part (`id`); the version it pins is the store's content
@@ -1025,7 +1025,7 @@ pub enum SessionOp {
     /// placement, inserted and placed at the identity by the "place
     /// part" gesture (the identity bundle), with its reference and an empty
     /// interface record (an authored instance crosses no split seam).
-    /// Hiding, the free-move probe and the mate tool take it from
+    /// Hiding, the free-move probe and the placement editor take it from
     /// there.
     AddInstance {
         /// Which document in the open document's own directory.

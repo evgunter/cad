@@ -4,7 +4,7 @@
 //!
 //! Two things this file is here for that the shipped suites do not do:
 //!
-//! 1. **The mate tool's world→part pull-back is re-derived here.** The
+//! 1. **The placement editor's world→part pull-back is re-derived here.** The
 //!    shipped rows assert the mated frames COINCIDE in world after the
 //!    solve — but the solve derives the placement FROM the authored
 //!    alignment, so that assertion holds for any alignment the tool
@@ -45,7 +45,7 @@ use pncad::geom_core::{Point3, Tol};
 use pncad::select::face_frame;
 use pncad::workspace::Workspace;
 use viewer::display::{AdmissionFault, DisplayFault};
-use viewer::matetool::MateTool;
+use viewer::matetool::PlacementEditor;
 use viewer::scene::SceneMesh;
 use viewer::session::{DocSession, Refusal, SessionOp};
 use viewer::tree::RowStatus;
@@ -59,7 +59,7 @@ fn close(got: [f64; 3], want: [f64; 3], eps: f64, what: &str) {
     }
 }
 
-// ── 1. The mate tool's pull-back, re-derived ──────────────────────
+// ── 1. The placement editor's pull-back, re-derived ──────────────────────
 
 /// The mate the tool mints reads each picked face by its part's own
 /// name, whatever the picked instance's placement is — a rotated one
@@ -132,7 +132,9 @@ fn r1_the_minted_mate_reads_the_parts_own_faces_under_a_rotated_placement() {
     // The post's world mate comes off before the editor loads its
     // bundle.
     asm::unpin(&mut session, rot_post);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), post_a_top.clone());
     tool.pick(session.doc(), post_a_top.clone());
     tool.pick(session.doc(), shelf_bottom.clone());
     common::into_to_space(&session, &mut tool);
@@ -739,13 +741,15 @@ fn r1_two_faces_of_one_instance_refuse_before_any_edit() {
     assert_eq!(bottom.node, bench.post_b);
     assert_ne!(top.name, bottom.name, "two DIFFERENT faces of one instance");
 
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), top.clone());
     tool.pick(session.doc(), top);
     tool.pick(session.doc(), bottom);
     // A pick on the copy is its on pick, so the second replaces the
     // first and the to seat stays empty.
     match common::proposed(&session, &tool, asm::seat_choice()) {
-        Err(viewer::matetool::MateToolError::SeatEmpty {
+        Err(viewer::matetool::PlacementError::SeatEmpty {
             side: pncad::document::MateSide::To,
             ..
         }) => {}

@@ -3,7 +3,7 @@
 //! directory, then builds a windmill out of them entirely through the
 //! session's typed op vocabulary: instances through the workspace door
 //! (with its typed refusals), hide and the free-move probe as display
-//! state, mates through the mate tool's two-pick flow (a plane rest and
+//! state, mates through the placement editor's two-pick flow (a plane rest and
 //! its values; the second sail spun a quarter turn, so the blades land
 //! crossed), camera framing and a real ray pick feeding the selection,
 //! undo/redo across the assembly edits — the tree-shaped history
@@ -40,7 +40,7 @@ use pncad::select::{Resolution, RunCtx, face_frame};
 use viewer::camera::{self, Camera, CameraOp};
 use viewer::display::{AdmissionFault, DisplayFault};
 use viewer::input::ViewportSize;
-use viewer::matetool::{MateSeat, MateTool};
+use viewer::matetool::{MateSeat, PlacementEditor};
 use viewer::parts::PartChooser;
 use viewer::session::{
     AtRestBadge, DocSession, FaceSelection, Hovered, Refusal, Selection, SessionOp,
@@ -540,7 +540,9 @@ fn the_windmill_story() {
         tower_top.node,
         common::copy_of(session.committed_doc(), tower_i)
     );
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), hub_bottom.clone());
     tool.pick(session.doc(), hub_bottom.clone());
     tool.pick(session.doc(), tower_top);
     common::into_to_space(&session, &mut tool);
@@ -740,7 +742,9 @@ fn the_windmill_story() {
     );
     assert_ne!(front_wall.name, back_wall.name, "two distinct walls");
 
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), sail_a_bottom.clone());
     tool.pick(session.doc(), sail_a_bottom.clone());
     tool.pick(session.doc(), front_wall.clone());
     // The sail is in a space of its own: its "into" row set to the
@@ -789,7 +793,9 @@ fn the_windmill_story() {
         "the first blade lies along the hub's x, unspun",
     );
 
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), sail_b_bottom.clone());
     tool.pick(session.doc(), sail_b_bottom.clone());
     tool.pick(session.doc(), back_wall.clone());
     // The sail is in a space of its own: its "into" row set to the

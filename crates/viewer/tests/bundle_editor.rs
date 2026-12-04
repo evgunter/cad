@@ -16,7 +16,7 @@ use pncad::document::{
     VarName,
 };
 use pncad::geom_core::Tol;
-use viewer::matetool::{MateChoice, MateTool, MateToolEvent, ValueFrom};
+use viewer::matetool::{MateChoice, PlacementEditor, PlacementEvent, ValueFrom};
 use viewer::session::{DocSession, Refusal, SessionOp};
 
 /// post_b's bundle as authored.
@@ -50,9 +50,11 @@ fn value_on(
 }
 
 /// The seat's plane rest, through the editor on post_b's copy.
-fn seated(session: &DocSession, bench: &asm::Bench) -> MateTool {
+fn seated(session: &DocSession, bench: &asm::Bench) -> PlacementEditor {
     let (post_top, shelf_bottom) = asm::seat_picks(session, bench);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), post_top.clone());
     assert!(tool.pick(session.doc(), post_top).is_none());
     assert!(tool.pick(session.doc(), shelf_bottom).is_none());
     tool
@@ -149,7 +151,7 @@ fn a_stale_draft_reloads_and_its_bundle_is_refused() {
     let (doc, ev) = session.landed_pair().expect("landed");
     let events = tool.reconcile(session.committed_doc(), (doc, ev));
     assert!(
-        matches!(&events[..], [MateToolEvent::Reloaded { placement }] if placement.id() == bench.post_b),
+        matches!(&events[..], [PlacementEvent::Reloaded { placement }] if placement.id() == bench.post_b),
         "the draft reloads, said: {events:?}"
     );
     assert!(
@@ -321,7 +323,7 @@ fn removing_a_mate_from_a_turned_copy_keeps_it_where_it_stands() {
         refused.refusal
     );
     let (doc, ev) = session.landed_pair().expect("landed");
-    let struck = MateTool::edit_striking(doc, mate).expect("the rest is a mate");
+    let struck = PlacementEditor::edit_striking(doc, mate).expect("the rest is a mate");
     assert!(
         struck.rows()[0].struck(),
         "the tree's remove opens it struck"
@@ -428,7 +430,7 @@ fn place_lands_where_the_body_stands_with_zero_values() {
         pncad::document::Frame::IDENTITY,
         "where the body stands"
     );
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
     tool.placed(doc, copy);
     assert_eq!(
         tool.door().map(|door| door.placement),
@@ -469,7 +471,7 @@ fn an_untouched_draft_over_a_tilted_target_keeps_its_slides() {
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
     let (doc, ev) = session.landed_pair().expect("landed");
-    let draft = MateTool::edit(doc, bench.post_b)
+    let draft = PlacementEditor::edit(doc, bench.post_b)
         .expect("post_b is a placement")
         .proposal(doc, ev, tol)
         .expect("the loaded bundle proposes");
@@ -588,7 +590,9 @@ fn a_carried_turn_writes_the_quarter_turns_between_the_zeros() {
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top);
     tool.pick(session.doc(), shelf_bottom);
     let proposal = common::proposed(&session, &tool, rest()).expect("the rest proposes");
@@ -645,14 +649,16 @@ fn a_turn_at_the_chains_pole_is_said_dropped() {
         &session,
         &common::along_x(-1.0, asm::POST_SECTION / 2.0, asm::POST_HEIGHT / 2.0),
     );
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), side.clone());
     tool.pick(session.doc(), side);
     tool.pick(session.doc(), asm::shelf_underside(&session));
     let proposal = common::proposed(&session, &tool, rest()).expect("the rest proposes");
     let mate = common::commit_mate(&mut session, proposal.op());
     reads_angle(&mut session, &bench, Coord::SPIN, "pa", 0.3);
     let (doc, ev) = session.landed_pair().expect("landed");
-    let struck = MateTool::edit_striking(doc, mate)
+    let struck = PlacementEditor::edit_striking(doc, mate)
         .expect("the rest is a mate")
         .proposal(doc, ev, tol)
         .expect("the struck draft proposes");

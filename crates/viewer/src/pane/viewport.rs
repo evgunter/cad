@@ -650,8 +650,10 @@ mod composed {
         // One tool is open at a time, so the placement editor's active
         // row's two held faces, the mirror's or the split's plane and
         // the assertion tool's face seats share these two slots.
-        // The mate tool's edge and vertex picks are drawn as geometry.
-        let mate = tools.mate().map(crate::matetool::MateTool::active_picks);
+        // The placement editor's edge and vertex picks are drawn as geometry.
+        let mate = tools
+            .placement()
+            .map(crate::matetool::PlacementEditor::active_picks);
         let plane = tools
             .mirror()
             .and_then(crate::combine::MirrorTool::face)

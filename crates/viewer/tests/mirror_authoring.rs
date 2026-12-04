@@ -426,7 +426,7 @@ fn a_mirror_on_one_of_two_copies_is_that_copys_part_alone() {
 
 /// **A mated copy becomes its part where the mate seats it**: a small
 /// block standing 0.1 m along x is rested on the plane of the block's
-/// top by the mate tool's flow (its slides keep their 0.1 and 0), then
+/// top by the placement editor's flow (its slides keep their 0.1 and 0), then
 /// mirrored across its own `−x` wall. The mate still places the copy,
 /// and the part, which reads the copy, is drawn seated on that plane.
 #[test]

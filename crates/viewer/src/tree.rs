@@ -2092,7 +2092,10 @@ mod picked_name {
         };
         let mut mirror = crate::combine::MirrorTool::new();
         mirror.pick_plane(&doc, cap_on(place));
-        let mut mate = crate::matetool::MateTool::new();
+        let mut mate = crate::matetool::PlacementEditor::new();
+        // The first pick opens the copy's placement; the next starts
+        // the mate.
+        mate.pick(&doc, cap_on(place));
         mate.pick(&doc, cap_on(place));
         mate.pick(&doc, cap_on(second));
         let plane = mirror.line(by);
@@ -2101,7 +2104,7 @@ mod picked_name {
             "the mirror says the cap on the copy clicked: {plane}"
         );
         assert_eq!(
-            mate.line(mate.active(), by),
+            mate.line(mate.active().expect("the pick started a row"), by),
             format!("on: {}; to: {}", cap(place), cap(second)),
             "the mate says it alike, and the two copies apart"
         );

@@ -2,10 +2,12 @@
 id: a-pick-opening-the-edit-door-starts-a-mate-row
 kind: issue
 title: Opening the Edit door by a pick appends a fresh mate row, so the loaded bundle alone has no Apply until it is struck
-status: open
+status: closed
 opened: 2026-11-02
 cost: M
 priority: P3
+closed: 2026-12-04
+branch: doors/place-tool
 ---
 
 
@@ -61,3 +63,7 @@ So the ruling is withdrawn, and the row is a design fork again. A designer pair 
 ## Folded into a wider question (2026-12-04)
 
 This row's question is the opening-pick ruling of `the-transform-tool-and-the-placement-editor-are-one-editor-under-two-names` (its `## The question`, ruling 1), which the two palette doors disagree on. It is ruled there, and built with that row.
+
+## Closed
+
+Built with `the-transform-tool-and-the-placement-editor-are-one-editor-under-two-names` (Ev's ruling 1 on PR 8205): the opening pick seats nothing, and no row is focused on load, so the next pick starts a new row rather than re-seating loaded mate 0 (the case this row's trial left open). A new row's empty seat no longer holds the draft, so the loaded bundle commits without striking it.

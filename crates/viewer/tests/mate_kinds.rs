@@ -1,6 +1,6 @@
 //! **Every one-pick mate kind, picked through the cursor and committed.**
 //!
-//! The mate tool reads a plane off a face, an axis off a face's carrier
+//! The placement editor reads a plane off a face, an axis off a face's carrier
 //! or an edge's line, a point off a vertex or a carrier's or a circle's
 //! centre, and a direction off a flat face's normal, a round face's
 //! axis or an edge's line. Each
@@ -23,7 +23,7 @@ use pncad::select::EntityKind;
 use viewer::camera::Camera;
 use viewer::display::DisplayView;
 use viewer::input::ViewportSize;
-use viewer::matetool::{MateChoice, MateToolError};
+use viewer::matetool::{MateChoice, PlacementError};
 use viewer::pickindex::{PickIndex, PickKinds, PickedKind};
 use viewer::session::{DocSession, Hovered, SessionOp};
 use viewer::tools::{ToolKind, Tools};
@@ -110,11 +110,11 @@ fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1.0e-6
 }
 
-/// The mate tool opened, fed `picks` by the selection ops a click on
+/// The placement editor opened, fed `picks` by the selection ops a click on
 /// each makes, as the frame feeds them.
 fn mate_fed(session: &DocSession, index: &PickIndex, picks: &[Hovered]) -> Tools {
     let mut tools = Tools::new();
-    tools.open(ToolKind::Mate);
+    tools.open(ToolKind::Place);
     let ops: Vec<SessionOp> = picks
         .iter()
         .map(|pick| SessionOp::Select(pick.selection()))
@@ -136,13 +136,13 @@ fn choice(kind: VarKind, flip: bool) -> MateChoice {
 /// for every offered kind, the entities the rule may answer are the
 /// entities the kind's poses read (`matetool::reads`, the kernel's
 /// seats), so a plane's cursor can never land on an edge and a point's
-/// can always land on a vertex; with no mate tool open the kind chosen
+/// can always land on a vertex; with no placement editor open the kind chosen
 /// changes nothing.
 #[test]
 fn the_cursors_rule_admits_what_the_chosen_kind_reads() {
     let mut tools = Tools::new();
     assert_eq!(tools.pick_kinds_choosing(VarKind::Point), PickKinds::Any);
-    tools.open(ToolKind::Mate);
+    tools.open(ToolKind::Place);
     let entities = [EntityKind::Face, EntityKind::Edge, EntityKind::Vertex];
     for (kind, _) in viewer::matetool::MATE_KINDS {
         let rule = tools.pick_kinds_choosing(kind);
@@ -210,13 +210,13 @@ fn two_straight_edges_mated_as_axes_are_collinear() {
     assert_eq!((b_edge.node, a_edge.node), (bench.post_b, bench.post_a));
     asm::unpin(&mut session, bench.post_b);
     let tools = mate_fed(&session, &index, &picks);
-    let mut tool = tools.mate().expect("the mate tool is open").clone();
+    let mut tool = tools.placement().expect("the Place tool is open").clone();
     // post_b is in a space of its own: its "into" row set to the other
     // body's.
     common::into_to_space(&session, &mut tool);
     let tool = &tool;
     match common::proposed(&session, tool, choice(VarKind::Plane, true)) {
-        Err(MateToolError::KindDoesNotRead {
+        Err(PlacementError::KindDoesNotRead {
             side, kind, entity, ..
         }) => {
             assert_eq!(
@@ -292,7 +292,7 @@ fn a_vertex_mated_on_a_vertex_coincides() {
     );
     asm::unpin(&mut session, bench.post_b);
     let tools = mate_fed(&session, &index, &picks);
-    let mut tool = tools.mate().expect("the mate tool is open").clone();
+    let mut tool = tools.placement().expect("the Place tool is open").clone();
     // post_b is in a space of its own: its "into" row set to the other
     // body's.
     common::into_to_space(&session, &mut tool);
@@ -300,7 +300,7 @@ fn a_vertex_mated_on_a_vertex_coincides() {
     assert!(
         matches!(
             common::proposed(&session, tool, choice(VarKind::Point, true)),
-            Err(MateToolError::NoSense {
+            Err(PlacementError::NoSense {
                 kind: VarKind::Point
             })
         ),
@@ -348,7 +348,7 @@ fn an_edge_mated_as_a_direction_runs_parallel() {
     assert!(along.len() >= 2, "the shelf's edge is drawn");
     asm::unpin(&mut session, bench.post_b);
     let tools = mate_fed(&session, &index, &picks);
-    let mut tool = tools.mate().expect("the mate tool is open").clone();
+    let mut tool = tools.placement().expect("the Place tool is open").clone();
     common::into_to_space(&session, &mut tool);
     let proposal = common::proposed(&session, &tool, choice(VarKind::Direction, false))
         .expect("two edges mate as directions");
@@ -417,7 +417,7 @@ fn a_circular_edge_is_coaxial_with_a_cylinder_face() {
     let tools = mate_fed(&session, &index, &picks);
     let proposal = common::proposed(
         &session,
-        tools.mate().expect("the mate tool is open"),
+        tools.placement().expect("the Place tool is open"),
         choice(VarKind::Axis, false),
     )
     .expect("a rim and a cylinder mate as axes");
@@ -488,7 +488,7 @@ fn a_cylinder_face_mated_as_a_direction_runs_parallel() {
     let tools = mate_fed(&session, &index, &picks);
     let proposal = common::proposed(
         &session,
-        tools.mate().expect("the mate tool is open"),
+        tools.placement().expect("the Place tool is open"),
         choice(VarKind::Direction, false),
     )
     .expect("a cylinder's face and an edge mate as directions");
@@ -528,7 +528,7 @@ fn a_cylinder_face_mated_as_a_direction_runs_parallel() {
 #[test]
 fn a_frame_mated_on_a_frame_coincides() {
     use pncad::document::{Operand, pose::PoseDef};
-    use viewer::matetool::{MateSeat, MateTool};
+    use viewer::matetool::{MateSeat, PlacementEditor};
     const INSIDE: f64 = 2.0e-4;
     let tol = Tol::witness();
     let bench = asm::bench("matekinds-frame", tol);
@@ -569,7 +569,8 @@ fn a_frame_mated_on_a_frame_coincides() {
     asm::unpin(&mut session, bench.post_b);
     // The frame chosen before its seats are picked: under one seat a
     // second pick would replace the first.
-    let mut tool = MateTool::edit(session.doc(), bench.post_b).expect("post_b is a placement");
+    let mut tool =
+        PlacementEditor::edit(session.doc(), bench.post_b).expect("post_b is a placement");
     tool.add_mate(VarKind::Frame);
     for pick in &picks {
         let event = match pick.selection() {
@@ -579,7 +580,7 @@ fn a_frame_mated_on_a_frame_coincides() {
         };
         assert!(event.is_none(), "the pick is taken: {event:?}");
     }
-    let row = &tool.rows()[tool.active()];
+    let row = &tool.rows()[tool.active().expect("a pick focused a row")];
     for side in [MateSide::On, MateSide::To] {
         for seat in [MateSeat::Axis, MateSeat::Point] {
             assert!(
@@ -618,7 +619,8 @@ fn a_frame_mated_on_a_frame_coincides() {
     // the edge's line: the corner moves along the edge, by the offset,
     // up: the sign this edge's own direction gives its `z`.
     const OFFSET: f64 = 0.005;
-    let mut tool = MateTool::edit(session.doc(), bench.post_b).expect("post_b is a placement");
+    let mut tool =
+        PlacementEditor::edit(session.doc(), bench.post_b).expect("post_b is a placement");
     tool.set_offset(0, Some(common::len(OFFSET)));
     let proposal = common::proposed(&session, &tool, choice(VarKind::Frame, false))
         .expect("the frame stood off proposes");
@@ -650,7 +652,7 @@ fn a_frame_mated_on_a_frame_coincides() {
 #[test]
 fn striking_a_point_or_a_direction_drops_nothing_silently() {
     use pncad::document::{Coord, Dimension, SlotId, VarName};
-    use viewer::matetool::{MateTool, ValueFrom};
+    use viewer::matetool::{PlacementEditor, ValueFrom};
     let tol = Tol::witness();
     let bench = asm::bench("matekinds-strike", tol);
     let mut session = asm::open_bench(&bench, tol);
@@ -665,7 +667,8 @@ fn striking_a_point_or_a_direction_drops_nothing_silently() {
         panic!("a cursor on each corner picks the vertex")
     };
     let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
-    let mut tool = MateTool::edit(session.doc(), bench.post_b).expect("post_b is a placement");
+    let mut tool =
+        PlacementEditor::edit(session.doc(), bench.post_b).expect("post_b is a placement");
     tool.add_mate(VarKind::Direction);
     tool.pick(session.doc(), post_top);
     tool.pick(session.doc(), shelf_bottom);
@@ -726,7 +729,7 @@ fn striking_a_point_or_a_direction_drops_nothing_silently() {
         .collect();
     let (doc, ev) = session.landed_pair().expect("landed");
     for mate in mates {
-        let struck = MateTool::edit_striking(doc, mate)
+        let struck = PlacementEditor::edit_striking(doc, mate)
             .expect("a mate of the bundle")
             .proposal(doc, ev, tol)
             .unwrap_or_else(|error| panic!("striking {mate:?} proposes: {error}"));

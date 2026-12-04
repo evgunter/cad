@@ -421,7 +421,7 @@ impl BooleanTool {
 /// **A body seat and the plane read beside it** — what the split and
 /// the mirror tools hold, one value for both.
 ///
-/// The plane is a FACE pick, held as the mate tool holds its picks and
+/// The plane is a FACE pick, held as the placement editor holds its picks and
 /// marked as they are (`crate::marks::Held`): a face is a name, so it
 /// survives by resolving against the landed evaluation
 /// ([`Self::reconcile_plane`]) and is re-seated by a rename, where the
@@ -564,7 +564,7 @@ impl PlaneSeats {
     }
 
     /// **The plane's survival step**: a held face re-read against the
-    /// landed pair, as the mate tool re-reads its picks, and a held
+    /// landed pair, as the placement editor re-reads its picks, and a held
     /// variable looked up in the landed document; each dropped when it
     /// no longer resolves.
     fn reconcile_plane(
@@ -1294,47 +1294,6 @@ impl core::fmt::Display for AssertionEvent {
                 let held = HeldNodes::of_nodes(None, [node.clone()]);
                 pncad::document::display_said(self, Speaker::held(&held), f)
             }
-        }
-    }
-}
-
-/// **The Transform tool before its door opens**: a pick opens the
-/// placement editor in its place ([`crate::matetool::MateTool::moving`]),
-/// and a split picked whole waits here for the half that is the body.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct TransformTool {
-    split: Option<SpokenNode>,
-}
-
-impl TransformTool {
-    /// A tool waiting for its pick.
-    pub const fn new() -> Self {
-        Self { split: None }
-    }
-
-    /// The split picked whole, waiting for its half.
-    pub fn awaiting_half(&self) -> Option<&SpokenNode> {
-        self.split.as_ref()
-    }
-
-    /// Wait on `split` for its half.
-    pub(crate) fn await_half(&mut self, split: SpokenNode) {
-        self.split = Some(split);
-    }
-
-    /// The split, spoken again from `doc` ([`SpokenNode::respoken`]).
-    pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
-        self.split = self.split.take().map(|split| split.respoken(doc));
-    }
-
-    /// The survival step: a split `doc` no longer holds stops waiting.
-    pub fn reconcile(&mut self, doc: &Doc<ProfileProgram>) {
-        if self
-            .split
-            .as_ref()
-            .is_some_and(|split| doc.node(split.id()).is_none())
-        {
-            self.split = None;
         }
     }
 }

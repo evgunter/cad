@@ -2,10 +2,12 @@
 id: the-transform-tool-and-the-placement-editor-are-one-editor-under-two-names
 kind: issue
 title: viewer: the transform tool and editing a placement are the same editor under two tool names, and nothing says so
-status: open
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: M
+closed: 2026-12-04
+branch: doors/place-tool
 ---
 
 **Ev reported this** (in chat, 2026-11-22): "unclear what the relation between the 'transform tool' and editing a placement is".
@@ -43,3 +45,7 @@ This settles `a-pick-opening-the-edit-door-starts-a-mate-row` too (its question 
 2. **The tool is named "Place"** (the palette entry "Place…").
 
 Everything the designers agreed is built as stated in `## The question`: one tool; one opening rule; a pattern member opens the pattern's placement from every door, and the panel names it as the pattern; a new row with an empty seat is marked incomplete and left out of the commit; a loaded mate whose pick was lost still holds the draft; no row is focused on load. The code names follow the tool's name. Ev added that choices like these are easy to change later and visible to the person using the tool, so an orchestrator may pick and continue on such cases rather than ask.
+
+## Closed
+
+Built on `doors/place-tool`. One palette tool, `Place…` (`ToolKind::Place`, `OpenTool::Place`); `MateTool` is `PlacementEditor`, `MateToolError` `PlacementError`, `MateToolEvent` `PlacementEvent` (the module file stays `matetool.rs`, so neighbouring programs' citations and branches keep their path). `ToolKind::Transform`, `TransformTool`, `OpenTool::Transform`, `Purpose::Moving`, `PlacementEditor::moving`/`moving_picked` and the `PatternFamily`/`HalfUnchosen` events are gone. `door_on` is the one opening rule for the picture and the tree (`PlacementEditor::pick`, `PlacementEditor::pick_node`); the editor holds the split-half wait itself (`awaiting_half`, `choose_half`, `Tools::place_half`). The opening pick seats nothing; `PlaceDraft::active` is an `Option`, `None` on every load; a pick with none focused starts a row. A new row with an empty seat is incomplete (`PlacementEditor::incomplete`), marked in the panel, left out of the bundle, and kept across a landing; a loaded row never is. The panel's prompt is `PlacementEditor::prompt`, which names a pattern's placement as the pattern from every door.

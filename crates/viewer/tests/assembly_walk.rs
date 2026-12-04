@@ -43,7 +43,7 @@ use pncad::document::Frame;
 use pncad::geom_core::{Tol, Vec3};
 use pncad::select::face_frame;
 use viewer::display::AdmissionFault;
-use viewer::matetool::{MateSeat, MateTool};
+use viewer::matetool::{MateSeat, PlacementEditor};
 use viewer::scene::SceneMesh;
 use viewer::session::SessionOp;
 use viewer::tree::RowStatus;
@@ -146,7 +146,7 @@ fn the_exit_demo_walk() {
     // single-select vocabulary, held in tool state. The first pick is
     // the probed post's top cap AT ITS DRAWN (probed) position; the
     // second is the shelf's underside, picked from below.
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
     let post_top = common::displayed_face_at(
         &session,
         &index,

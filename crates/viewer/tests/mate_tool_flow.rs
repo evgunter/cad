@@ -1,6 +1,8 @@
-//! **The mate tool, replayed headlessly** (GUI-4 deliverable 4): two
-//! sequential picks through the real cursor path, the typed refusals, one committed action (the mate and
-//! its values), and the pick-vanish degradation.
+//! **The Place tool, replayed headlessly** (GUI-4 deliverable 4): the
+//! opening pick and the two seats through the real cursor path, the
+//! one opening rule at every door, the typed refusals, one committed
+//! action (the mate and its values), incomplete rows, and the
+//! pick-vanish degradation.
 
 // Panicking is a test's failure mechanism (workspace lint note).
 #![allow(clippy::expect_used)]
@@ -13,7 +15,7 @@ use common::{ang, len};
 use pncad::document::{MateSide, RecipeNodeId, Said};
 use pncad::geom_core::Tol;
 use pncad::select::{RoleSeg, face_frame};
-use viewer::matetool::{MateSeat, MateTool, MateToolError, MateToolEvent, ValueFrom};
+use viewer::matetool::{MateSeat, PlacementEditor, PlacementError, PlacementEvent, ValueFrom};
 use viewer::session::{DocSession, FaceSelection, PatternRuleSpec, SessionOp};
 
 #[test]
@@ -27,9 +29,11 @@ fn two_picks_one_choice_one_committed_edit() {
     // empty one.
     asm::unpin(&mut session, bench.post_b);
 
-    // The first pick, on post_b's copy, opens the editor on it and
-    // fills a fresh row's on seat; the second, elsewhere, its to seat.
-    let mut tool = MateTool::new();
+    // The first pick, on post_b's copy, only opens the editor on it:
+    // it seats nothing and focuses no row. The next, on the copy again,
+    // starts a mate row with its on seat; the third, elsewhere, its to
+    // seat.
+    let mut tool = PlacementEditor::new();
     assert!(tool.door().is_none(), "no pick, no door");
     assert!(tool.pick(session.doc(), post_top.clone()).is_none());
     assert!(
@@ -37,8 +41,19 @@ fn two_picks_one_choice_one_committed_edit() {
             .is_some_and(|door| door.placement == bench.post_b),
         "a pick on a copy opens its placement"
     );
+    assert!(
+        tool.rows().is_empty() && tool.active().is_none(),
+        "the opening pick seats nothing: {:?}",
+        tool.rows()
+    );
+    assert!(tool.pick(session.doc(), post_top.clone()).is_none());
+    assert_eq!(
+        tool.active(),
+        Some(0),
+        "a pick with no row focused starts one"
+    );
     assert!(tool.pick(session.doc(), shelf_bottom.clone()).is_none());
-    let row = &tool.rows()[tool.active()];
+    let row = &tool.rows()[tool.active().expect("a pick focused a row")];
     assert_eq!(
         row.side(MateSide::On)
             .pick(MateSeat::One)
@@ -160,31 +175,41 @@ fn the_tool_refuses_typed_what_the_picks_do_not_admit() {
     let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
 
     // No picks yet: no door.
-    let tool = MateTool::new();
+    let tool = PlacementEditor::new();
     assert!(matches!(
         common::proposed(&session, &tool, asm::seat_choice()),
-        Err(MateToolError::NoDoor)
+        Err(PlacementError::NoDoor)
     ));
 
     // Both picks on ONE instance: a pick on the copy is its on pick,
     // whatever its order, so the second replaces the first and the to
-    // seat stays empty — no mate of the copy on itself is authored.
-    let mut tool = MateTool::new();
+    // seat stays empty — no mate of the copy on itself is authored. The
+    // new row is incomplete, and the bundle leaves it out.
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
     tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top.clone());
-    assert!(matches!(
-        common::proposed(&session, &tool, asm::seat_choice()),
-        Err(MateToolError::SeatEmpty {
-            side: MateSide::To,
-            seat: MateSeat::One,
-            ..
-        })
-    ));
+    tool.pick(session.doc(), post_top.clone());
+    let new = tool.active().expect("the pick started a row");
+    assert!(
+        tool.rows()[new].loaded().is_none() && tool.incomplete(new),
+        "the new row's to seat is empty: {:?}",
+        tool.rows()[new]
+    );
+    let proposal = common::proposed(&session, &tool, asm::seat_choice())
+        .expect("an incomplete row holds nothing back");
+    assert_eq!(
+        proposal.mates.len(),
+        new,
+        "the bundle writes the loaded mates alone"
+    );
 
     // A vanished pick refuses typed when asked WITHOUT a reconcile
     // (the reconcile row below is the graceful path): the deleted
     // instance is no longer in the document, and the refusal says so.
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top);
     tool.pick(session.doc(), shelf_bottom);
     let mut session2 = asm::open_bench(&bench, tol);
@@ -194,7 +219,7 @@ fn the_tool_refuses_typed_what_the_picks_do_not_admit() {
     session2.pump();
     assert!(matches!(
         common::proposed(&session2, &tool, asm::seat_choice()),
-        Err(MateToolError::PickGone {
+        Err(PlacementError::PickGone {
             side: MateSide::To,
             ..
         })
@@ -215,7 +240,9 @@ fn the_tool_refuses_the_choices_own_faults_before_any_pick() {
     let bench = asm::bench("matetable", tol);
     let session = asm::open_bench(&bench, tol);
     let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top);
     tool.pick(session.doc(), shelf_bottom);
     let mut gone = asm::open_bench(&bench, tol);
@@ -228,7 +255,7 @@ fn the_tool_refuses_the_choices_own_faults_before_any_pick() {
     assert!(
         matches!(
             common::proposed(&gone, &tool, choice),
-            Err(MateToolError::KindNotOffered {
+            Err(PlacementError::KindNotOffered {
                 kind: VarKind::Length
             })
         ),
@@ -239,7 +266,7 @@ fn the_tool_refuses_the_choices_own_faults_before_any_pick() {
     assert!(
         matches!(
             common::proposed(&gone, &tool, choice),
-            Err(MateToolError::NoSense {
+            Err(PlacementError::NoSense {
                 kind: VarKind::Point
             })
         ),
@@ -249,7 +276,7 @@ fn the_tool_refuses_the_choices_own_faults_before_any_pick() {
     // which is what "before any pick" means here.
     assert!(matches!(
         common::proposed(&gone, &tool, asm::seat_choice()),
-        Err(MateToolError::PickGone {
+        Err(PlacementError::PickGone {
             side: MateSide::To,
             ..
         })
@@ -279,7 +306,9 @@ fn a_vanished_pick_degrades_the_tool_one_step_typed() {
     let bench = asm::bench("matevanish", tol);
     let mut session = asm::open_bench(&bench, tol);
     let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), shelf_bottom.clone());
     let held_line = tool.line(0, viewer::frame::landed_speaker(session.landed_pair()));
@@ -296,7 +325,7 @@ fn a_vanished_pick_degrades_the_tool_one_step_typed() {
     assert_eq!(events.len(), 1);
     assert!(matches!(
         &events[0],
-        MateToolEvent::PickLost {
+        PlacementEvent::PickLost {
             row: 0,
             side: MateSide::To,
             seat: MateSeat::One,
@@ -350,8 +379,8 @@ fn a_vanished_pick_degrades_the_tool_one_step_typed() {
         matches!(
             &events[..],
             [
-                MateToolEvent::PickLost { side: MateSide::On, .. },
-                MateToolEvent::PlacementGone { placement },
+                PlacementEvent::PickLost { side: MateSide::On, .. },
+                PlacementEvent::PlacementGone { placement },
             ] if placement.id() == bench.post_b
         ),
         "the on pick's drop, then the door's: {events:?}"
@@ -430,7 +459,9 @@ fn shelf_on(
     shelf_bottom: &FaceSelection,
     target: &FaceSelection,
 ) -> viewer::matetool::MateProposal {
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), shelf_bottom.clone());
     tool.pick(session.doc(), shelf_bottom.clone());
     tool.pick(session.doc(), target.clone());
     // Where the shelf is in a space of its own, its "into" row is set to
@@ -652,13 +683,12 @@ fn a_pick_on_a_union_of_instances_stands_on_the_member() {
     );
 }
 
-/// **The Transform tool reads a pick through a union by A11's member
-/// walk**, as the editor's first pick does: one rule decides which door
-/// a pick opens. A face of the union's own body, named as post_b's
+/// **The Place tool reads a pick through a union by A11's member
+/// walk**: one rule decides which door a pick opens. A face of the union's own body, named as post_b's
 /// member face, opens the editor on the copy the walk reaches — not
 /// Place on the union.
 #[test]
-fn the_transform_tool_reaches_an_instance_through_a_unions_name() {
+fn the_place_tool_reaches_an_instance_through_a_unions_name() {
     let tol = Tol::witness();
     let bench = asm::bench("transformunion", tol);
     let session = asm::open_bench(&bench, tol);
@@ -711,8 +741,8 @@ fn the_transform_tool_reaches_an_instance_through_a_unions_name() {
     )
     .expect("the walk reaches post_b's member")
     .instance;
-    let editor = viewer::matetool::MateTool::moving_picked(doc, on_union)
-        .unwrap_or_else(|event| panic!("a door opens: {event}"));
+    let editor =
+        common::view_picked(doc, on_union).unwrap_or_else(|event| panic!("a door opens: {event}"));
     std::fs::remove_dir_all(&bench.dir).expect("removable");
     assert!(
         editor.door().is_some_and(|door| door.placement == walked),
@@ -1091,7 +1121,9 @@ fn a_mate_refusal_names_the_picked_node_as_the_panel_does() {
     let bench = asm::bench("mate-refusal", tol);
     let mut session = asm::open_bench(&bench, tol);
     let (post_top, _) = asm::seat_picks(&session, &bench);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top);
     let renamed = session.perform(SessionOp::SetLabel {
@@ -1175,7 +1207,9 @@ fn a_freshly_mated_copy_moves_only_by_the_snap() {
             .expect("post_b has a pose")
     };
     let before = pose(&session);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), shelf_bottom.clone());
     let proposal = common::proposed(
@@ -1238,7 +1272,9 @@ fn a_face_on_a_splits_lower_half_is_mated_on_that_half() {
     );
     // The upper half is drawn in the block's own space, so the copy's
     // "into" row is set to it with the rest.
-    let mut mate = viewer::matetool::MateTool::new();
+    let mut mate = viewer::matetool::PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    mate.pick(session.doc(), underside.clone());
     mate.pick(session.doc(), underside);
     mate.pick(session.doc(), top);
     common::into_to_space(&session, &mut mate);
@@ -1351,7 +1387,9 @@ fn the_snap_moves_a_turned_copy_only_by_the_snap() {
                 .expect("post_b has a pose")
         };
         let before = pose(&session);
-        let mut tool = MateTool::new();
+        let mut tool = PlacementEditor::new();
+        // The opening pick only chooses the placement.
+        tool.pick(session.doc(), post_top.clone());
         tool.pick(session.doc(), post_top.clone());
         tool.pick(session.doc(), shelf_bottom.clone());
         let proposal = common::proposed(
@@ -1408,4 +1446,237 @@ fn the_snap_moves_a_turned_copy_only_by_the_snap() {
         assert_faces_rest(&session, &post_top, &shelf_bottom, "r1 snapped seat");
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// **A pattern's member opens the pattern's placement from every door,
+/// and the panel names it as the pattern**: a pick on member 1 in the
+/// picture, the family picked in the tree, and the Properties'
+/// `edit placement` each open the family's placement, and each says
+/// "editing the pattern …: 2 members, its values read …".
+#[test]
+fn a_pattern_member_opens_the_patterns_placement_from_every_door() {
+    let tol = Tol::witness();
+    let bench = asm::bench("placepattern", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    let (pattern, _) = patterned_post(&mut session, &bench);
+    let member = copy_pick(&session, 1);
+    let doc = session.committed_doc();
+    let doors = [
+        (
+            "a pick on a member",
+            common::view_picked(doc, member).unwrap_or_else(|event| panic!("{event}")),
+        ),
+        (
+            "a tree pick on the family",
+            common::tree_picked(doc, pattern).unwrap_or_else(|event| panic!("{event}")),
+        ),
+        (
+            "edit placement",
+            PlacementEditor::edit(doc, pattern).expect("the family is a placement"),
+        ),
+    ];
+    let prompts: Vec<String> = doors
+        .iter()
+        .map(|(door, tool)| {
+            assert_eq!(
+                tool.door().map(|door| door.placement),
+                Some(pattern),
+                "{door} opens the pattern's placement"
+            );
+            assert!(tool.rows().iter().all(|row| row.loaded().is_some()) && tool.active().is_none(),
+                "{door} seats nothing and focuses no row: {:?}", tool.rows());
+            tool.prompt(doc)
+        })
+        .collect();
+    assert!(
+        prompts[0].starts_with("editing the pattern ")
+            && prompts[0].contains(": 2 members, its values read "),
+        "the panel names it as the pattern: {}",
+        prompts[0]
+    );
+    assert!(
+        prompts.iter().all(|prompt| *prompt == prompts[0]),
+        "every door says it alike: {prompts:?}"
+    );
+}
+
+/// **A tree pick opens the copy's placement, as a pick in the picture
+/// does, and seats nothing**: the Place tool fed a tree pick on post_b
+/// is the editor on its bundle as written, no row focused.
+#[test]
+fn a_tree_pick_opens_the_copys_placement_and_seats_nothing() {
+    let tol = Tol::witness();
+    let bench = asm::bench("placetree", tol);
+    let session = asm::open_bench(&bench, tol);
+    let doc = session.committed_doc();
+    let mut tools = viewer::tools::Tools::new();
+    tools.open(viewer::tools::ToolKind::Place);
+    let notices = tools.feed(
+        doc,
+        Err(viewer::pickcache::NotIndexed::Absent),
+        &[SessionOp::Select(viewer::session::Selection::Node(
+            bench.post_b,
+        ))],
+    );
+    assert!(notices.is_empty(), "{notices:?}");
+    let loaded = PlacementEditor::edit(doc, bench.post_b).expect("a placement");
+    assert_eq!(
+        tools.placement(),
+        Some(&loaded),
+        "the tree pick opens post_b's placement, its bundle as written"
+    );
+    assert_eq!(loaded.active(), None, "no row is focused on load");
+}
+
+/// **The opening pick seats nothing, and a loaded mate is re-seated
+/// only once its row is focused**: a pick on post_b's copy opens its
+/// bundle as written; the next pick on the copy starts a new row rather
+/// than re-seating the loaded mate; with the loaded mate's row clicked,
+/// a pick re-seats it.
+#[test]
+fn the_opening_pick_seats_nothing_and_a_loaded_mate_is_re_seated_once_focused() {
+    let tol = Tol::witness();
+    let bench = asm::bench("placeopen", tol);
+    let session = asm::open_bench(&bench, tol);
+    let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
+    let doc = session.committed_doc();
+    let loaded = PlacementEditor::edit(doc, bench.post_b).expect("a placement");
+    let n = loaded.rows().len();
+    assert!(n >= 1, "post_b's bundle holds a mate: {:?}", loaded.rows());
+
+    let mut tool =
+        common::view_picked(doc, post_top.clone()).unwrap_or_else(|event| panic!("{event}"));
+    assert_eq!(
+        (tool.rows(), tool.active()),
+        (loaded.rows(), None),
+        "the opening pick only chooses the placement"
+    );
+    assert!(tool.pick(doc, post_top.clone()).is_none());
+    assert_eq!(tool.rows().len(), n + 1, "a pick with no row focused starts one");
+    assert_eq!(tool.active(), Some(n));
+    assert_eq!(
+        &tool.rows()[..n],
+        loaded.rows(),
+        "the loaded mates are untouched"
+    );
+
+    tool.focus(0);
+    assert!(tool.pick(doc, shelf_bottom.clone()).is_none());
+    assert_eq!(tool.rows().len(), n + 1, "a focused row takes the pick");
+    assert_eq!(
+        tool.rows()[0]
+            .side(MateSide::To)
+            .pick(MateSeat::One)
+            .and_then(|pick| pick.pick().face()),
+        Some(&shelf_bottom),
+        "the loaded mate is re-seated once focused"
+    );
+}
+
+/// **A new row with a seat still empty is incomplete and left out of
+/// the bundle, so a typed value commits at once**: on post_b's bundle of
+/// values alone, a new row holding only its `on` pick is marked
+/// incomplete and the bundle writes no mate; a value typed beside it is
+/// one `SetBundle` that lands, and the row stays in the draft, focused,
+/// still incomplete.
+#[test]
+fn a_new_row_with_an_empty_seat_is_left_out_and_a_typed_value_commits_at_once() {
+    let tol = Tol::witness();
+    let bench = asm::bench("placeincomplete", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    let (post_top, _) = asm::seat_picks(&session, &bench);
+    asm::unpin(&mut session, bench.post_b);
+    session.pump();
+    let doc = session.committed_doc();
+    let mut tool =
+        common::view_picked(doc, post_top.clone()).unwrap_or_else(|event| panic!("{event}"));
+    assert!(tool.rows().is_empty(), "the bundle holds values alone");
+    assert!(tool.pick(doc, post_top.clone()).is_none());
+    assert!(tool.incomplete(0), "its to seat is empty: {:?}", tool.rows());
+
+    let (doc, ev) = session.landed_pair().expect("landed");
+    let proposal = tool.proposal(doc, ev, tol).expect("an incomplete row holds nothing back");
+    assert!(proposal.mates.is_empty(), "the bundle leaves the row out");
+    let coord = proposal.values[0].coord.clone();
+    tool.type_value(coord.clone(), len(0.01));
+    let op = tool
+        .offer(doc, ev, tol, |op| session.bundle_door(op))
+        .unwrap_or_else(|| panic!("the typed value commits: {:?}", tool.pending()));
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    session.pump();
+    tool.landed(session.committed_doc());
+    assert_eq!(tool.rows().len(), 1, "the incomplete row is kept");
+    assert!(tool.incomplete(0) && tool.active() == Some(0));
+    assert_eq!(
+        tool.rows()[0]
+            .side(MateSide::On)
+            .pick(MateSeat::One)
+            .and_then(|pick| pick.pick().face()),
+        Some(&post_top),
+        "with its pick"
+    );
+    let (doc, ev) = session.landed_pair().expect("landed");
+    let written = tool
+        .proposal(doc, ev, tol)
+        .expect("the landed draft proposes")
+        .values
+        .into_iter()
+        .find(|row| row.coord == coord)
+        .expect("the typed freedom");
+    assert_eq!(
+        written.from,
+        ValueFrom::Loaded(written_id(session.committed_doc(), bench.post_b, &coord)),
+        "the typed value landed in the bundle"
+    );
+}
+
+/// The id of the value on `coord` in `placement`'s bundle.
+fn written_id(
+    doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    placement: RecipeNodeId,
+    coord: &pncad::document::Coord<pncad::document::Operand>,
+) -> pncad::document::ConstraintId {
+    doc.node(placement)
+        .and_then(pncad::document::Node::bundle)
+        .and_then(|bundle| {
+            bundle
+                .iter()
+                .find(|c| c.value().is_some_and(|v| v.coord == *coord))
+        })
+        .map(|c| c.id)
+        .expect("the bundle writes the freedom")
+}
+
+/// **A loaded mate whose seat is emptied still holds the draft**: it is
+/// a mate of the bundle, so it is never incomplete, and leaving it out
+/// would delete it. Re-kinding post_b's loaded mate empties its sides as
+/// written; the bundle refuses `SeatEmpty` rather than dropping it.
+#[test]
+fn a_loaded_mate_with_an_empty_seat_holds_the_draft() {
+    let tol = Tol::witness();
+    let bench = asm::bench("placeloaded", tol);
+    let session = asm::open_bench(&bench, tol);
+    let doc = session.committed_doc();
+    let mut tool = PlacementEditor::edit(doc, bench.post_b).expect("a placement");
+    let kind = tool.rows().first().expect("post_b's bundle holds a mate").kind();
+    let other = if kind == pncad::document::VarKind::Plane {
+        pncad::document::VarKind::Axis
+    } else {
+        pncad::document::VarKind::Plane
+    };
+    tool.choose_kind(0, other);
+    assert!(
+        tool.rows()[0].loaded().is_some() && !tool.incomplete(0),
+        "a loaded row is never incomplete: {:?}",
+        tool.rows()[0]
+    );
+    let (doc, ev) = session.landed_pair().expect("landed");
+    assert!(
+        matches!(
+            tool.proposal(doc, ev, tol),
+            Err(PlacementError::SeatEmpty { row: 0, .. })
+        ),
+        "its empty seat holds the draft"
+    );
 }

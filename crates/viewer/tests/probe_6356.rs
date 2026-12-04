@@ -8,7 +8,7 @@ use crate::common;
 use common::{len, session_insert};
 use pncad::document::{Doc, DocEdit, Node, Operand, RecipeNodeId};
 use pncad::geom_core::Tol;
-use viewer::matetool::MateTool;
+use viewer::matetool::PlacementEditor;
 use viewer::session::{DocSession, PatternRuleSpec, SessionOp};
 
 const A: [f64; 3] = [0.04, 0.02, 0.01];
@@ -18,7 +18,7 @@ fn session(tol: Tol) -> DocSession {
 }
 
 fn door_of(doc: &Doc<pncad::document::ProfileProgram>, node: RecipeNodeId) -> String {
-    match MateTool::moving(doc, node, None) {
+    match crate::common::tree_picked(doc, node) {
         Ok(mut tool) => {
             let place = tool.take_place(doc);
             format!("{:?} / {place:?}", tool.door())
@@ -27,10 +27,10 @@ fn door_of(doc: &Doc<pncad::document::ProfileProgram>, node: RecipeNodeId) -> St
     }
 }
 
-/// P1: the Transform tool picked on a PROFILE (no body) — does it open
+/// P1: the Place tool picked on a PROFILE (no body) — does it open
 /// a door, or say `NotPlaceable`?
 #[test]
-fn p1_transform_on_a_profile_opens_no_door() {
+fn p1_place_tool_on_a_profile_opens_no_door() {
     let tol = Tol::witness();
     let mut session = session(tol);
     let (profile, _) = common::box_in(&mut session, A);
@@ -38,14 +38,14 @@ fn p1_transform_on_a_profile_opens_no_door() {
     let said = door_of(doc, profile);
     eprintln!("P1 profile -> {said}");
     assert!(
-        MateTool::moving(doc, profile, None).is_err(),
-        "a profile is no body to place, yet the Transform tool opened {said}"
+        crate::common::tree_picked(doc, profile).is_err(),
+        "a profile is no body to place, yet the Place tool opened {said}"
     );
 }
 
-/// P2: the Transform tool picked on a whole SPLIT in the tree.
+/// P2: the Place tool picked on a whole SPLIT in the tree.
 #[test]
-fn p2_transform_on_a_whole_split() {
+fn p2_place_tool_on_a_whole_split() {
     let tol = Tol::witness();
     let mut session = session(tol);
     let body = common::xy_box_in(&mut session, A);
@@ -60,7 +60,7 @@ fn p2_transform_on_a_whole_split() {
     let doc = session.committed_doc();
     let said = door_of(doc, split);
     eprintln!("P2 split -> {said}");
-    if let Ok(mut tool) = MateTool::moving(doc, split, None)
+    if let Ok(mut tool) = crate::common::tree_picked(doc, split)
         && let Some(place) = tool.take_place(doc)
     {
         let outcome = session.perform(place);
@@ -68,9 +68,9 @@ fn p2_transform_on_a_whole_split() {
     }
 }
 
-/// P3: the Transform tool picked on a body a PATTERN reads.
+/// P3: the Place tool picked on a body a PATTERN reads.
 #[test]
-fn p3_transform_on_a_patterned_body() {
+fn p3_place_tool_on_a_patterned_body() {
     let tol = Tol::witness();
     let mut session = session(tol);
     let body = common::xy_box_in(&mut session, A);
@@ -92,7 +92,7 @@ fn p3_transform_on_a_patterned_body() {
     );
     eprintln!("P3 body -> {}", door_of(doc, body));
     eprintln!("P3 family -> {}", door_of(doc, family));
-    let edit = MateTool::moving(doc, body, None).ok();
+    let edit = crate::common::tree_picked(doc, body).ok();
     eprintln!(
         "P3 body door == family's Edit: {}",
         edit.as_ref()

@@ -339,7 +339,7 @@ pub(crate) struct Dropped {
 pub(crate) enum Editor {
     /// The profile editor.
     Profile,
-    /// The placement editor (`crate::matetool::MateTool`).
+    /// The placement editor (`crate::matetool::PlacementEditor`).
     Placement,
 }
 
@@ -1534,7 +1534,7 @@ impl Drafts {
                 None
             }
             crate::recourse::Lead::EditPlacement { placement, .. } => {
-                tools.open_mate_or_news(crate::matetool::MateTool::edit(doc, placement))
+                tools.open_placement_or_news(crate::matetool::PlacementEditor::edit(doc, placement))
             }
         }
     }
@@ -1548,11 +1548,14 @@ impl Drafts {
         heard: crate::recourse::Heard,
         tools: &mut crate::tools::Tools,
         doc: &Doc<ProfileProgram>,
-    ) {
+    ) -> Option<crate::frame::Message> {
         match heard {
-            crate::recourse::Heard::CreateVariable { name } => self.offer_variable(name),
+            crate::recourse::Heard::CreateVariable { name } => {
+                self.offer_variable(name);
+                None
+            }
             crate::recourse::Heard::HoldTarget { placement, target } => {
-                tools.hold_target(placement, target, doc);
+                tools.hold_target(placement, target, doc)
             }
         }
     }

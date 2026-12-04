@@ -2,7 +2,7 @@
 //!
 //! Every modal tool here holds picks in tool state and commits exactly
 //! one ACTION — one history state, one undo (G1's preview-vs-commit
-//! rule; the mate tool set the shape and the creation tools took it).
+//! rule; the first placement tool set the shape and the creation tools took it).
 //! For most tools that action is one `DocEdit`; a declaring boolean's
 //! is two, recorded as one. The placement editor is the exception that
 //! stays open: it places a body, then commits each change live
@@ -43,9 +43,9 @@ use pncad::select::SplitHalf;
 use crate::blend::{BlendEvent, BlendTool};
 use crate::combine::{
     AssertionEvent, AssertionTool, BooleanTool, MirrorTool, PartTool, PatternTool, PlaneEvent,
-    SplitTool, TransformTool,
+    SplitTool,
 };
-use crate::matetool::{MateTool, MateToolEvent};
+use crate::matetool::{PlacementEditor, PlacementEvent};
 use crate::pickcache::NotIndexed;
 use crate::pickindex::{PickIndex, PickKinds};
 use crate::seats::SeatEvent;
@@ -57,16 +57,15 @@ vocabulary! {
     /// notice are addressed in.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub enum ToolKind {
-        /// The mate tool: two picks, a face, an edge or a vertex each.
-        Mate,
+        /// The Place tool: the placement editor
+        /// ([`PlacementEditor`]). A pick places a body, or opens a
+        /// copy's placement; its mates are then added in it.
+        Place,
         /// The boolean tool: any number of bodies for union and
         /// intersect, two for subtract.
         Boolean,
         /// The split tool: a body and its cutting plane's numbers.
         Split,
-        /// The transform tool: one body or copy picked, which opens the
-        /// placement editor on it ([`MateTool::moving`]).
-        Transform,
         /// The pattern tool: a body and its rule's numbers.
         Pattern,
         /// The blend tool: one body and a SET of its edges.
@@ -101,10 +100,9 @@ impl ToolKind {
     /// composed from.
     pub fn label(self) -> &'static str {
         match self {
-            Self::Mate => "mate",
+            Self::Place => "place",
             Self::Boolean => "boolean",
             Self::Split => "split",
-            Self::Transform => "transform",
             Self::Pattern => "pattern",
             Self::Blend => "blend",
             Self::Part => "projection",
@@ -139,8 +137,13 @@ impl ToolKind {
     /// **The words on the button that opens this tool**: its name,
     /// capitalised, as a tool, with the ellipsis of a button that opens
     /// a panel rather than acting.
+    /// The Place tool's is its verb alone ("Place…"): it is named for
+    /// the gesture, as the tree's `edit placement` is.
     pub fn button(self) -> String {
-        format!("{} tool…", capitalised(self.label()))
+        match self {
+            Self::Place => format!("{}…", capitalised(self.label())),
+            _ => format!("{} tool…", capitalised(self.label())),
+        }
     }
 
     /// The words on the button that commits this tool's edit. The
@@ -152,7 +155,7 @@ impl ToolKind {
     /// **What the cursor may pick while this tool is open** — an open
     /// tool narrows the priority rule, it does not re-decide it.
     ///
-    /// The mate tool's rule is its panel's chosen kind's
+    /// The Place tool's rule is its panel's chosen kind's
     /// ([`Tools::pick_kinds_choosing`]); its own is a plane's, the kind
     /// the panel opens on. A plane takes faces, and on a real part whole faces sit
     /// within the edge radius of their own boundary — a narrow shelf, a
@@ -170,16 +173,14 @@ impl ToolKind {
             // The mirror's and the split's plane is a face or a datum's
             // xy plane, and their body is picked by a face or in the
             // tree; the placement editor's far side may be a datum too.
-            Self::Mate | Self::Mirror | Self::Split => PickKinds::FacesAndDatums,
+            Self::Place | Self::Mirror | Self::Split => PickKinds::FacesAndDatums,
             // The assertion tool's face seats are faces, and its body
             // seats are picked in the tree.
             Self::Assertion => PickKinds::FacesOnly,
             Self::Blend => PickKinds::EdgesOnly,
             // Their seats read bodies, picked through a face or an
             // edge; none reads a profile, so none is offered one.
-            Self::Boolean | Self::Transform | Self::Pattern | Self::Part => {
-                PickKinds::FacesAndEdges
-            }
+            Self::Boolean | Self::Pattern | Self::Part => PickKinds::FacesAndEdges,
         }
     }
 
@@ -192,10 +193,9 @@ impl ToolKind {
     pub fn offers_label(self) -> bool {
         match self {
             Self::Mirror => false,
-            Self::Mate
+            Self::Place
             | Self::Boolean
             | Self::Split
-            | Self::Transform
             | Self::Pattern
             | Self::Blend
             | Self::Part
@@ -210,10 +210,9 @@ impl ToolKind {
     /// this match's.
     pub fn commits(self, op: &SessionOp) -> bool {
         match self {
-            Self::Mate
+            Self::Place
             | Self::Boolean
             | Self::Split
-            | Self::Transform
             | Self::Pattern
             | Self::Blend
             | Self::Part
@@ -318,9 +317,10 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
 /// behind one door that could not tell them apart.
 #[derive(Debug)]
 pub enum ToolNotice {
-    /// The mate tool lost a pick — its own event vocabulary, which
-    /// degrades by STEP rather than by seat.
-    Mate(MateToolEvent),
+    /// The placement editor lost a pick, or a pick opened nothing —
+    /// its own event vocabulary, which degrades by STEP rather than by
+    /// seat.
+    Place(PlacementEvent),
     /// The blend tool has something to say about a pick or its
     /// target — its own event vocabulary, which is about a SET rather
     /// than about seats.
@@ -358,7 +358,7 @@ pub enum ToolNotice {
 impl Say for ToolNotice {
     fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         match self {
-            Self::Mate(event) => ToolKind::Mate.says_into(f, Said(event, by)),
+            Self::Place(event) => ToolKind::Place.says_into(f, Said(event, by)),
             Self::Blend(event) => ToolKind::Blend.says_into(f, Said(event, by)),
             Self::Mirror(event) => ToolKind::Mirror.says_into(f, Said(event, by)),
             Self::Split(event) => ToolKind::Split.says_into(f, Said(event, by)),
@@ -506,15 +506,12 @@ impl ToolNotice {
 /// tool, and "two tools open" has no spelling.
 #[derive(Debug)]
 pub enum OpenTool {
-    /// The mate tool.
-    Mate(MateTool),
+    /// The Place tool: the placement editor.
+    Place(PlacementEditor),
     /// The boolean tool.
     Boolean(BooleanTool),
     /// The split tool.
     Split(SplitTool),
-    /// The transform tool, before its pick: the pick opens the
-    /// placement editor in its place ([`MateTool::moving`]).
-    Transform(TransformTool),
     /// The pattern tool.
     Pattern(PatternTool),
     /// The blend tool.
@@ -531,10 +528,9 @@ impl OpenTool {
     /// The tool of `kind`, holding nothing.
     fn fresh(kind: ToolKind) -> Self {
         match kind {
-            ToolKind::Mate => Self::Mate(MateTool::new()),
+            ToolKind::Place => Self::Place(PlacementEditor::new()),
             ToolKind::Boolean => Self::Boolean(BooleanTool::new()),
             ToolKind::Split => Self::Split(SplitTool::new()),
-            ToolKind::Transform => Self::Transform(TransformTool::new()),
             ToolKind::Pattern => Self::Pattern(PatternTool::new()),
             ToolKind::Blend => Self::Blend(BlendTool::new()),
             ToolKind::Part => Self::Part(PartTool::new()),
@@ -547,10 +543,9 @@ impl OpenTool {
     /// the tool's own state are addressed in.
     pub fn kind(&self) -> ToolKind {
         match self {
-            Self::Mate(_) => ToolKind::Mate,
+            Self::Place(_) => ToolKind::Place,
             Self::Boolean(_) => ToolKind::Boolean,
             Self::Split(_) => ToolKind::Split,
-            Self::Transform(_) => ToolKind::Transform,
             Self::Pattern(_) => ToolKind::Pattern,
             Self::Blend(_) => ToolKind::Blend,
             Self::Part(_) => ToolKind::Part,
@@ -590,7 +585,7 @@ fn on_body_pick(selection: &Selection, pick: impl FnOnce(RecipeNodeId, Option<u3
 ///
 /// **The read door hands a tool back by value iff that tool is
 /// `Copy`.** The seated tools are small `Copy` values and answer by
-/// value; the mate tool holds picked faces and the blend tool holds a
+/// value; the placement editor holds picked faces and the blend tool holds a
 /// SET of edges, so those two answer by reference. That is the whole
 /// rule, and the accessors below name which side of it they are on
 /// rather than each re-arguing it.
@@ -631,19 +626,19 @@ impl Tools {
         self.open.as_ref().map(OpenTool::kind)
     }
 
-    /// The open mate tool, by reference (the read-door rule on
+    /// The open placement editor, by reference (the read-door rule on
     /// [`Tools`]).
-    pub fn mate(&self) -> Option<&MateTool> {
+    pub fn placement(&self) -> Option<&PlacementEditor> {
         match &self.open {
-            Some(OpenTool::Mate(tool)) => Some(tool),
+            Some(OpenTool::Place(tool)) => Some(tool),
             _ => None,
         }
     }
 
     /// The open placement editor, to change its draft.
-    pub fn mate_mut(&mut self) -> Option<&mut MateTool> {
+    pub fn placement_mut(&mut self) -> Option<&mut PlacementEditor> {
         match &mut self.open {
-            Some(OpenTool::Mate(tool)) => Some(tool),
+            Some(OpenTool::Place(tool)) => Some(tool),
             _ => None,
         }
     }
@@ -652,23 +647,23 @@ impl Tools {
     /// placement or a body rather than by a first pick (the Properties'
     /// `edit placement` and `remove`, a finding's lead), closing
     /// whatever was open.
-    pub fn open_mate(&mut self, tool: MateTool) {
-        self.open = Some(OpenTool::Mate(tool));
+    pub fn open_placement(&mut self, tool: PlacementEditor) {
+        self.open = Some(OpenTool::Place(tool));
     }
 
     /// **The placement editor a door opened, open**
-    /// ([`Self::open_mate`]), or the news of why the door refused it:
+    /// ([`Self::open_placement`]), or the news of why the door refused it:
     /// `None` when it opened.
-    pub fn open_mate_or_news(
+    pub fn open_placement_or_news(
         &mut self,
-        opened: Result<MateTool, crate::matetool::MateToolError>,
+        opened: Result<PlacementEditor, crate::matetool::PlacementError>,
     ) -> Option<crate::frame::Message> {
         match opened {
             Ok(tool) => {
-                self.open_mate(tool);
+                self.open_placement(tool);
                 None
             }
-            Err(error) => Some(crate::frame::tool_news(&ToolKind::Mate.refuses(&error))),
+            Err(error) => Some(crate::frame::tool_news(&ToolKind::Place.refuses(&error))),
         }
     }
 
@@ -704,35 +699,18 @@ impl Tools {
         }
     }
 
-    /// The open Transform tool, before its pick opened the editor.
-    pub fn transform(&self) -> Option<&TransformTool> {
-        match &self.open {
-            Some(OpenTool::Transform(tool)) => Some(tool),
-            _ => None,
-        }
-    }
-
-    /// **The half the Transform tool's waiting split is moved as**: the
-    /// placement editor opened on that half
-    /// ([`MateTool::moving`]), or what it says instead.
+    /// **The half the placement editor's waiting split is placed as**:
+    /// the editor opened on that half ([`PlacementEditor::choose_half`]),
+    /// or what it says instead.
     #[must_use = "a refused half is only reported if its notice is shown"]
-    pub fn transform_half(
-        &mut self,
-        doc: &Doc<ProfileProgram>,
-        half: SplitHalf,
-    ) -> Vec<ToolNotice> {
-        let Some(OpenTool::Transform(tool)) = &self.open else {
-            return Vec::new();
-        };
-        let Some(split) = tool.awaiting_half() else {
-            return Vec::new();
-        };
-        match MateTool::moving(doc, split.id(), Some(u32::from(half.port()))) {
-            Ok(editor) => {
-                self.open = Some(OpenTool::Mate(editor));
-                Vec::new()
-            }
-            Err(event) => vec![ToolNotice::Mate(*event)],
+    pub fn place_half(&mut self, doc: &Doc<ProfileProgram>, half: SplitHalf) -> Vec<ToolNotice> {
+        match &mut self.open {
+            Some(OpenTool::Place(tool)) => tool
+                .choose_half(doc, half)
+                .map(ToolNotice::Place)
+                .into_iter()
+                .collect(),
+            _ => Vec::new(),
         }
     }
 
@@ -793,19 +771,19 @@ impl Tools {
     /// carries the rule); the bare cursor's rule with nothing open.
     pub fn pick_kinds(&self) -> PickKinds {
         match &self.open {
-            Some(OpenTool::Mate(tool)) => crate::matetool::pick_kinds(tool.active_kind()),
+            Some(OpenTool::Place(tool)) => crate::matetool::pick_kinds(tool.active_kind()),
             _ => self
                 .open_kind()
                 .map_or(PickKinds::Any, ToolKind::pick_kinds),
         }
     }
 
-    /// [`Tools::pick_kinds`] with the mate panel's chosen kind `mate`
-    /// narrowing the mate tool's rule ([`crate::matetool::pick_kinds`]):
+    /// [`Tools::pick_kinds`] with the placement panel's chosen kind
+    /// `mate` narrowing the Place tool's rule ([`crate::matetool::pick_kinds`]):
     /// what the viewport's cursor picks with.
     pub fn pick_kinds_choosing(&self, mate: pncad::document::VarKind) -> PickKinds {
         match self.open_kind() {
-            Some(ToolKind::Mate) => crate::matetool::pick_kinds(mate),
+            Some(ToolKind::Place) => crate::matetool::pick_kinds(mate),
             _ => self.pick_kinds(),
         }
     }
@@ -820,11 +798,11 @@ impl Tools {
     }
 
     /// **The Place the open placement editor's pick asked for**, taken
-    /// ([`MateTool::take_place`]): queued in the batch of the pick that
+    /// ([`PlacementEditor::take_place`]): queued in the batch of the pick that
     /// asked for it.
     pub fn take_place(&mut self, doc: &Doc<ProfileProgram>) -> Option<SessionOp> {
         match &mut self.open {
-            Some(OpenTool::Mate(tool)) => tool.take_place(doc),
+            Some(OpenTool::Place(tool)) => tool.take_place(doc),
             _ => None,
         }
     }
@@ -833,9 +811,9 @@ impl Tools {
     /// if one formed this frame and has not been performed: an undo in
     /// the same batch takes it back before it lands, as the profile
     /// editor's (`ViewerApp::perform_batch`).
-    pub fn mate_landing(&self) -> Option<&SessionOp> {
+    pub fn placement_landing(&self) -> Option<&SessionOp> {
         match &self.open {
-            Some(OpenTool::Mate(tool)) => tool.landing(),
+            Some(OpenTool::Place(tool)) => tool.landing(),
             _ => None,
         }
     }
@@ -843,12 +821,12 @@ impl Tools {
     /// **Undo takes back the placement editor's held draft first**, as
     /// the profile editor's (`Drafts::undo_pending`): when the open
     /// editor holds changes the document does not
-    /// ([`MateTool::holds_changes`]), they are dropped — the editor shows
+    /// ([`PlacementEditor::holds_changes`]), they are dropped — the editor shows
     /// the bundle as `doc`, the committed document, holds it — and the
     /// undo is spent on them. Answers the placement the dropped draft
     /// edited, for the notice that says so.
     pub fn undo_pending(&mut self, doc: &Doc<ProfileProgram>) -> Option<RecipeNodeId> {
-        let Some(OpenTool::Mate(tool)) = &mut self.open else {
+        let Some(OpenTool::Place(tool)) = &mut self.open else {
             return None;
         };
         if !tool.holds_changes() {
@@ -863,8 +841,8 @@ impl Tools {
     /// or was refused, leaving `doc` the committed document: a landed
     /// [`SessionOp::Place`] opens the placement editor on the placement
     /// it made, and the editor's own [`SessionOp::SetBundle`] landing or
-    /// refused settles its draft ([`MateTool::landed`],
-    /// [`MateTool::refused`]). Any other op, and an op the editor did not
+    /// refused settles its draft ([`PlacementEditor::landed`],
+    /// [`PlacementEditor::refused`]). Any other op, and an op the editor did not
     /// form, leaves the tools alone.
     pub fn answered(
         &mut self,
@@ -873,7 +851,7 @@ impl Tools {
         committed: bool,
         doc: &Doc<ProfileProgram>,
     ) {
-        let Some(OpenTool::Mate(tool)) = &mut self.open else {
+        let Some(OpenTool::Place(tool)) = &mut self.open else {
             return;
         };
         match (op, made) {
@@ -919,29 +897,32 @@ impl Tools {
             .datum_kind
             .take()
             .unwrap_or(pncad::document::VarKind::Plane);
-        if let Ok(mut tool) = MateTool::edit(doc, datum) {
-            tool.add_mate(kind);
-            self.open_mate(tool);
-        }
+        // The datum was just made a placement: an editor refusing it is
+        // a broken invariant, not a person's mistake.
+        let mut tool = PlacementEditor::edit(doc, datum)
+            .unwrap_or_else(|error| panic!("a datum just made is a placement: {error}"));
+        tool.add_mate(kind);
+        self.open_placement(tool);
     }
 
     /// **A door's target change held** ([`crate::session::Refusal::TargetHeld`]'s
     /// lead, [`crate::recourse::Heard::HoldTarget`]): the placement editor
     /// opens on `placement` with `target` set, so the change is held
     /// there as the editor holds one — the rows reading the old space
-    /// marked, and the strike offered. Answers whether it opened.
+    /// marked, and the strike offered. Answers the news of why it did
+    /// not open ([`Self::open_placement_or_news`]).
+    #[must_use = "a refused door is only reported if its news is shown"]
     pub fn hold_target(
         &mut self,
         placement: RecipeNodeId,
         target: PlaceTarget,
         doc: &Doc<ProfileProgram>,
-    ) -> bool {
-        let Ok(mut tool) = MateTool::edit(doc, placement) else {
-            return false;
-        };
-        tool.set_target(target);
-        self.open_mate(tool);
-        true
+    ) -> Option<crate::frame::Message> {
+        let opened = PlacementEditor::edit(doc, placement).map(|mut tool| {
+            tool.set_target(target);
+            tool
+        });
+        self.open_placement_or_news(opened)
     }
 
     /// **A document replaced this one**: the open tool starts over,
@@ -971,7 +952,7 @@ impl Tools {
     ///
     /// A selection is the only op a tool consumes, and the two
     /// vocabularies are the ones the tools were written against: the
-    /// mate tool takes the FACE (its poses are read off the picked
+    /// placement editor takes the FACE (its poses are read off the picked
     /// faces, so an edge pick is not one of its picks), the
     /// blend tool takes the EDGE (it blends edges, and its target is
     /// the drawn body the edge was picked on rather than the feature
@@ -1018,19 +999,17 @@ impl Tools {
             };
             match &mut self.open {
                 None => {}
-                Some(OpenTool::Mate(tool)) => {
+                Some(OpenTool::Place(tool)) => {
                     let event = match selection {
                         Selection::Face(face) => tool.pick(doc, face.clone()),
                         Selection::Edge(edge) => tool.pick(doc, edge.clone()),
                         Selection::Vertex(vertex) => tool.pick(doc, vertex.clone()),
-                        // A datum picked whole is a far side.
-                        Selection::Node(node) => {
-                            tool.pick_datum(doc, *node);
-                            None
-                        }
+                        // A tree pick opens the editor; once it is open,
+                        // a datum picked whole is a far side.
+                        Selection::Node(node) => tool.pick_node(doc, *node),
                         Selection::None | Selection::Variable(_) => None,
                     };
-                    notices.extend(event.map(ToolNotice::Mate));
+                    notices.extend(event.map(ToolNotice::Place));
                 }
                 Some(OpenTool::Blend(tool)) => {
                     if let Some(edge) = selection.edge() {
@@ -1042,25 +1021,6 @@ impl Tools {
                 }
                 Some(OpenTool::Split(tool)) => {
                     notices.extend(tool.feed(doc, selection).map(ToolNotice::Split));
-                }
-                Some(OpenTool::Transform(tool)) => {
-                    let opened = match selection {
-                        Selection::Face(face) => Some(MateTool::moving_picked(doc, face.clone())),
-                        Selection::Edge(edge) => Some(MateTool::moving_picked(doc, edge.clone())),
-                        Selection::Vertex(vertex) => {
-                            Some(MateTool::moving_picked(doc, vertex.clone()))
-                        }
-                        Selection::Node(node) => Some(MateTool::moving(doc, *node, None)),
-                        Selection::None | Selection::Variable(_) => None,
-                    };
-                    match opened {
-                        Some(Ok(editor)) => self.open = Some(OpenTool::Mate(editor)),
-                        Some(Err(event)) => match *event {
-                            MateToolEvent::HalfUnchosen { split } => tool.await_half(split),
-                            event => notices.push(ToolNotice::Mate(event)),
-                        },
-                        None => {}
-                    }
                 }
                 Some(OpenTool::Pattern(tool)) => {
                     on_body_pick(selection, |node, body| tool.pick_at(doc, node, body));
@@ -1090,8 +1050,7 @@ impl Tools {
     pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
         match &mut self.open {
             None => {}
-            Some(OpenTool::Transform(tool)) => tool.respeak(doc),
-            Some(OpenTool::Mate(tool)) => tool.respeak(doc),
+            Some(OpenTool::Place(tool)) => tool.respeak(doc),
             Some(OpenTool::Blend(tool)) => tool.respeak(doc),
             Some(OpenTool::Boolean(tool)) => tool.respeak(doc),
             Some(OpenTool::Split(tool)) => tool.respeak(doc),
@@ -1103,22 +1062,18 @@ impl Tools {
     }
 
     /// **The picks the open tool holds** ([`crate::session::Holds`]):
-    /// the mate tool's faces, the mirror's plane and the blend's edges;
+    /// the placement editor's faces, the mirror's plane and the blend's edges;
     /// the seated tools hold bodies, whose reads a takeover keeps.
     pub fn held(&mut self) -> Vec<crate::session::select::Held<'_>> {
         match &mut self.open {
-            Some(OpenTool::Mate(tool)) => tool.held(),
+            Some(OpenTool::Place(tool)) => tool.held(),
             Some(OpenTool::Blend(tool)) => tool.held(),
             Some(OpenTool::Mirror(tool)) => tool.held(),
             Some(OpenTool::Split(tool)) => tool.held(),
             Some(OpenTool::Assertion(tool)) => tool.held(),
-            None
-            | Some(
-                OpenTool::Boolean(_)
-                | OpenTool::Transform(_)
-                | OpenTool::Pattern(_)
-                | OpenTool::Part(_),
-            ) => Vec::new(),
+            None | Some(OpenTool::Boolean(_) | OpenTool::Pattern(_) | OpenTool::Part(_)) => {
+                Vec::new()
+            }
         }
     }
 
@@ -1129,9 +1084,8 @@ impl Tools {
         match &mut self.open {
             None
             | Some(
-                OpenTool::Mate(_)
+                OpenTool::Place(_)
                 | OpenTool::Blend(_)
-                | OpenTool::Transform(_)
                 | OpenTool::Part(_)
                 | OpenTool::Assertion(_),
             ) => {}
@@ -1150,9 +1104,8 @@ impl Tools {
         match &mut self.open {
             None
             | Some(
-                OpenTool::Mate(_)
+                OpenTool::Place(_)
                 | OpenTool::Blend(_)
-                | OpenTool::Transform(_)
                 | OpenTool::Part(_)
                 | OpenTool::Assertion(_)
                 | OpenTool::Split(_)
@@ -1167,12 +1120,12 @@ impl Tools {
     /// every tool's module docs state, discharged in one place.
     ///
     /// `doc` is the committed document. The seated tools answer from it
-    /// alone (a held node is there or it is not); the mate tool needs the
+    /// alone (a held node is there or it is not); the placement editor needs the
     /// landed PAIR, because a face pick's survival is a question about a
     /// name and an evaluation together, and judges its draft's bundle
     /// against `doc`, which its live changes are committed to. A session
     /// with nothing landed yet therefore reconciles the seated tools and
-    /// leaves the mate tool alone, which is the honest answer: "we
+    /// leaves the placement editor alone, which is the honest answer: "we
     /// cannot tell" is not "it is gone".
     ///
     /// The blend tool needs BOTH: the document says whether its target
@@ -1190,12 +1143,12 @@ impl Tools {
         };
         let kind = open.kind();
         let dropped = match open {
-            OpenTool::Mate(tool) => {
+            OpenTool::Place(tool) => {
                 return match landed {
                     Some(landed) => tool
                         .reconcile(doc, landed)
                         .into_iter()
-                        .map(ToolNotice::Mate)
+                        .map(ToolNotice::Place)
                         .collect(),
                     None => Vec::new(),
                 };
@@ -1216,14 +1169,10 @@ impl Tools {
                     .map(ToolNotice::Split);
                 return seat.chain(plane).collect();
             }
-            OpenTool::Transform(tool) => {
-                tool.reconcile(doc);
-                Vec::new()
-            }
             OpenTool::Pattern(tool) => tool.reconcile(doc),
             OpenTool::Part(tool) => tool.reconcile(doc),
             // The body seat answers from the document; the plane, a
-            // face, from the landed pair, as the mate tool's picks do.
+            // face, from the landed pair, as the placement editor's picks do.
             OpenTool::Mirror(tool) => {
                 let seat = tool
                     .reconcile(doc)

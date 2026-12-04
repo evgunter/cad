@@ -1763,7 +1763,7 @@ impl DocSession {
     /// **The options this session's document evaluates under**: its
     /// resolver (the directory rule, above), the defaults otherwise —
     /// the same options the evaluation seam submits, so a caller that
-    /// solves the document outside a run (the mate tool's proposal,
+    /// solves the document outside a run (the placement editor's proposal,
     /// a suite reading the solve back) resolves each mated part the
     /// way the landed evaluation resolved it.
     pub fn eval_options(&self) -> EvalOptions {
@@ -5171,7 +5171,7 @@ impl DocSession {
                 node: doc.spoken(mate.placement),
             });
         }
-        let op = crate::matetool::MateTool::edit_striking(doc, mate)
+        let op = crate::matetool::PlacementEditor::edit_striking(doc, mate)
             .map_err(|error| Refusal::Draft(Box::new(error)))
             .and_then(|tool| self.drafted(&tool));
         self.perform_bundle(op)
@@ -5187,7 +5187,7 @@ impl DocSession {
         values: Vec<(pncad::document::Coord<Operand>, Formula)>,
     ) -> OpOutcome {
         let doc = self.committed_doc();
-        let op = crate::matetool::MateTool::edit(doc, placement)
+        let op = crate::matetool::PlacementEditor::edit(doc, placement)
             .map(|mut tool| {
                 tool.add_written(doc, mate);
                 for (coord, by) in values {
@@ -5202,7 +5202,7 @@ impl DocSession {
 
     /// **The bundle the placement editor's draft `tool` writes**,
     /// derived against the committed document and its evaluation.
-    fn drafted(&self, tool: &crate::matetool::MateTool) -> Result<SessionOp, Refusal> {
+    fn drafted(&self, tool: &crate::matetool::PlacementEditor) -> Result<SessionOp, Refusal> {
         let doc = self.committed_doc();
         let ev: Evaluation<f64> = pncad::document::evaluate(
             doc,
@@ -5269,7 +5269,7 @@ impl DocSession {
         let doc = self.committed_doc();
         let Some(base) = held_placement(doc, placement) else {
             return OpOutcome::refused(Refusal::Draft(Box::new(
-                crate::matetool::MateToolError::NotAPlacement {
+                crate::matetool::PlacementError::NotAPlacement {
                     node: doc.spoken(placement),
                 },
             )));
@@ -5431,14 +5431,14 @@ impl DocSession {
         })
     }
 
-    /// **The placement editor's bundle** ([`crate::matetool::MateTool::proposal`])
+    /// **The placement editor's bundle** ([`crate::matetool::PlacementEditor::proposal`])
     /// against the landed pair, kept per landed generation and the draft
     /// `tool` holds, so the panel's frames, the picture and the offer
     /// derive one draft state once; with the landed document it was
     /// derived against. `None` before any run lands.
     pub fn mate_proposal(
         &self,
-        tool: &crate::matetool::MateTool,
+        tool: &crate::matetool::PlacementEditor,
     ) -> Option<crate::matetool::LandedProposal<'_>> {
         let landed = self.landed_generation()?;
         let (doc, ev) = self.landed_pair()?;
@@ -6736,7 +6736,7 @@ pub(crate) fn picked_selection(
 }
 
 /// **The entity a pick selects, as an operand** — a face, or for the
-/// mate tool an edge or a vertex: its name on the body the pick is read
+/// placement editor an edge or a vertex: its name on the body the pick is read
 /// on ([`picked_body`]); `None` where no selection reads it.
 pub(crate) fn pick_read(
     doc: &Doc<ProfileProgram>,

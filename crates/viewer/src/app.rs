@@ -1341,7 +1341,7 @@ impl ViewerApp {
     /// `None` draws every copy where it is.
     fn placement_preview(&self) -> Option<crate::display::PreviewedPlacement> {
         let session = &self.session;
-        let held = self.tools.mate().map(|tool| {
+        let held = self.tools.placement().map(|tool| {
             tool.draft_standing(
                 session.busy(),
                 |tool| session.mate_proposal(tool).map(|landed| landed.proposed),
@@ -1562,7 +1562,7 @@ impl ViewerApp {
             }
         }
         // The placement editor's change, the same way.
-        if let Some(landing) = self.tools.mate_landing().cloned()
+        if let Some(landing) = self.tools.placement_landing().cloned()
             && let Some(undo) = ops.iter().position(|op| matches!(op, SessionOp::Undo))
             && let Some(edit) = ops.iter().position(|op| *op == landing)
             && self.undo_placement_draft()
@@ -1648,8 +1648,11 @@ impl ViewerApp {
             for heard in outcome.refusal.iter().flat_map(|refused| {
                 crate::recourse::offers(crate::recourse::Failure::Refused(refused)).heard
             }) {
-                self.drafts
-                    .take_heard(heard, &mut self.tools, self.session.committed_doc());
+                notices.extend(self.drafts.take_heard(
+                    heard,
+                    &mut self.tools,
+                    self.session.committed_doc(),
+                ));
             }
             // The placement editor opens on the placement a Place made,
             // and settles the draft whose change landed or was refused.
@@ -4661,7 +4664,7 @@ mod properties_pane_tests {
         use crate::pane::create::{ASSEMBLE_PARTS, BLEND_EDGES, COMBINE_BODIES, REQUIREMENTS};
         use crate::tools::ToolKind;
         match kind {
-            ToolKind::Mate | ToolKind::Transform => ASSEMBLE_PARTS,
+            ToolKind::Place => ASSEMBLE_PARTS,
             ToolKind::Boolean
             | ToolKind::Split
             | ToolKind::Pattern
@@ -4760,7 +4763,7 @@ mod properties_pane_tests {
     /// way the seated panels say a pick.
     #[test]
     fn the_mate_panel_shows_its_held_picks() {
-        let (_, painted) = painted_with_tool(crate::tools::ToolKind::Mate, |_| {
+        let (_, painted) = painted_with_tool(crate::tools::ToolKind::Place, |_| {
             vec![Selection::Face(cap_of(pncad::prelude::CapEnd::End))]
         });
         // A pick is the face in its words, on the copy clicked.
@@ -4793,9 +4796,10 @@ mod properties_pane_tests {
         };
         let mut driven = Driven::with(Vec::new());
         driven.settle();
-        let tool = crate::matetool::MateTool::edit(driven.app.session.committed_doc(), placement())
-            .expect("the startup copy is a placement");
-        driven.app.tools.open_mate(tool);
+        let tool =
+            crate::matetool::PlacementEditor::edit(driven.app.session.committed_doc(), placement())
+                .expect("the startup copy is a placement");
+        driven.app.tools.open_placement(tool);
         driven.click(crate::pane::create::ASSEMBLE_PARTS);
         let painted = driven.quiet();
         let words: Vec<String> = pncad::document::TargetAxis::ALL
@@ -4891,7 +4895,7 @@ mod properties_pane_tests {
             {
                 let session = &driven.app.session;
                 let (doc, eval) = session.landed_pair().expect("landed");
-                let mut editor = crate::matetool::MateTool::edit(doc, placement())
+                let mut editor = crate::matetool::PlacementEditor::edit(doc, placement())
                     .expect("the startup copy is a placement");
                 let by = crate::matetool::typed_value(doc, x.clone(), "w / 2")
                     .unwrap_or_else(|error| panic!("`w / 2` is a value: {error}"));
@@ -4903,10 +4907,12 @@ mod properties_pane_tests {
                 driven.app.perform_batch(vec![op]);
             }
             driven.settle();
-            let tool =
-                crate::matetool::MateTool::edit(driven.app.session.committed_doc(), placement())
-                    .expect("the startup copy is a placement");
-            driven.app.tools.open_mate(tool);
+            let tool = crate::matetool::PlacementEditor::edit(
+                driven.app.session.committed_doc(),
+                placement(),
+            )
+            .expect("the startup copy is a placement");
+            driven.app.tools.open_placement(tool);
             driven.click(crate::pane::create::ASSEMBLE_PARTS);
             let row = |driven: &mut Driven| {
                 let view = driven.landed();
@@ -5020,7 +5026,7 @@ mod properties_pane_tests {
                 note,
             );
 
-            let mut tool = crate::matetool::MateTool::edit(doc, placement())
+            let mut tool = crate::matetool::PlacementEditor::edit(doc, placement())
                 .expect("the startup copy is a placement");
             tool.add_mate(pncad::document::VarKind::Plane);
             let at = tool.rows().len() - 1;
@@ -5073,13 +5079,14 @@ mod properties_pane_tests {
     fn frames_over_one_placement_draft_derive_one_proposal() {
         let mut driven = Driven::with(Vec::new());
         driven.settle();
-        let tool = crate::matetool::MateTool::edit(driven.app.session.committed_doc(), placement())
-            .expect("the startup copy is a placement");
-        driven.app.tools.open_mate(tool);
+        let tool =
+            crate::matetool::PlacementEditor::edit(driven.app.session.committed_doc(), placement())
+                .expect("the startup copy is a placement");
+        driven.app.tools.open_placement(tool);
         driven.click(crate::pane::create::ASSEMBLE_PARTS);
         let painted = driven.quiet();
         let proposed = |driven: &Driven| {
-            let tool = driven.app.tools.mate().expect("the editor is open");
+            let tool = driven.app.tools.placement().expect("the editor is open");
             driven
                 .app
                 .session
@@ -8879,7 +8886,7 @@ mod properties_pane_tests {
     /// with its button.
     ///
     /// *Breaks if* `remove` opens the editor as the placement stands
-    /// (`MateTool::edit` for `MateTool::edit_striking`), strikes
+    /// (`PlacementEditor::edit` for `PlacementEditor::edit_striking`), strikes
     /// another mate than the one beside its button, or a pick on the
     /// copy lists no mate.
     #[test]
@@ -9737,7 +9744,7 @@ mod properties_pane_tests {
     fn an_open_tools_pick_on_a_taken_over_copy_follows() {
         use pncad::select::Resolution;
         let (mut driven, top, boss) = Driven::holding_the_top_cap_by_a_boss();
-        driven.app.tools.open(crate::tools::ToolKind::Mate);
+        driven.app.tools.open(crate::tools::ToolKind::Place);
         driven.click_through(vec![Selection::Face(top.clone()), Selection::None]);
         let on = |driven: &Driven| {
             driven
@@ -10353,7 +10360,7 @@ mod properties_pane_tests {
         );
     }
 
-    /// **The mate tool's two picks are marked once the selection moves
+    /// **The placement editor's two picks are marked once the selection moves
     /// on, and not once the tool closes.**
     #[test]
     fn the_mate_tools_held_picks_are_marked_until_it_closes() {
@@ -10365,7 +10372,7 @@ mod properties_pane_tests {
         let a = cap_of(CapEnd::End);
         let b = cap_of(CapEnd::Start);
         let b_id = driven.patch_of(&b);
-        driven.app.tools.open(crate::tools::ToolKind::Mate);
+        driven.app.tools.open(crate::tools::ToolKind::Place);
         driven.click_through(vec![
             Selection::Face(a),
             Selection::Face(b),
@@ -10726,7 +10733,7 @@ mod properties_pane_tests {
             label: label("base"),
         }]);
         driven.settle();
-        driven.app.tools.open(crate::tools::ToolKind::Mate);
+        driven.app.tools.open(crate::tools::ToolKind::Place);
         driven.click_through(vec![
             Selection::Face(cap_of(pncad::prelude::CapEnd::End)),
             Selection::Face(cap_of(pncad::prelude::CapEnd::Start)),
@@ -10828,7 +10835,7 @@ mod properties_pane_tests {
     fn waiting_behind_a_rename(
         driven: &mut Driven,
         open: &std::sync::atomic::AtomicBool,
-        edit: impl FnOnce(&mut crate::matetool::MateTool),
+        edit: impl FnOnce(&mut crate::matetool::PlacementEditor),
     ) -> Vec<String> {
         open.store(false, std::sync::atomic::Ordering::SeqCst);
         driven.app.perform_batch(vec![SessionOp::SetLabel {
@@ -10837,10 +10844,10 @@ mod properties_pane_tests {
         }]);
         assert!(driven.app.session.busy(), "the picture is behind");
         let mut tool =
-            crate::matetool::MateTool::edit(driven.app.session.committed_doc(), placement())
+            crate::matetool::PlacementEditor::edit(driven.app.session.committed_doc(), placement())
                 .expect("the startup copy is a placement");
         edit(&mut tool);
-        driven.app.tools.open_mate(tool);
+        driven.app.tools.open_placement(tool);
         driven.click(crate::pane::create::ASSEMBLE_PARTS);
         driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
         driven
@@ -10851,7 +10858,7 @@ mod properties_pane_tests {
     }
 
     /// The startup copy's slide along x, typed as `metres`.
-    fn slide_x(tool: &mut crate::matetool::MateTool, metres: f64) {
+    fn slide_x(tool: &mut crate::matetool::PlacementEditor, metres: f64) {
         tool.type_value(
             <pncad::document::Coord<pncad::document::Operand>>::slide(
                 pncad::document::TargetAxis::X,
@@ -11039,7 +11046,7 @@ mod properties_pane_tests {
                     .app
                     .tools
                     .mate()
-                    .is_some_and(crate::matetool::MateTool::differs_from_base),
+                    .is_some_and(crate::matetool::PlacementEditor::differs_from_base),
             "the premise: the picture is idle and the draft unoffered"
         );
         assert!(
@@ -11195,7 +11202,7 @@ mod properties_pane_tests {
         let mut driven = Driven::with(Vec::new());
         driven.settle();
         let mut tool =
-            crate::matetool::MateTool::edit(driven.app.session.committed_doc(), placement())
+            crate::matetool::PlacementEditor::edit(driven.app.session.committed_doc(), placement())
                 .expect("the startup copy is a placement");
         tool.add_mate(pncad::document::VarKind::Plane);
         let (doc, ev) = driven.app.session.landed_pair().expect("landed");
@@ -11206,7 +11213,7 @@ mod properties_pane_tests {
             "a row with empty seats writes no bundle"
         );
         assert!(tool.holds_changes(), "premise: the draft is held");
-        driven.app.tools.open_mate(tool);
+        driven.app.tools.open_placement(tool);
         let state = driven.app.session.history().current();
         driven.app.perform_batch(vec![SessionOp::Undo]);
         assert_eq!(
@@ -11214,7 +11221,7 @@ mod properties_pane_tests {
             state,
             "the history did not step"
         );
-        let editor = driven.app.tools.mate().expect("the editor stays open");
+        let editor = driven.app.tools.placement().expect("the editor stays open");
         assert!(
             editor.rows().is_empty() && !editor.holds_changes(),
             "the draft went"
@@ -11246,7 +11253,7 @@ mod properties_pane_tests {
             pncad::document::TargetAxis::X,
         );
         let mut tool =
-            crate::matetool::MateTool::edit(driven.app.session.committed_doc(), placement())
+            crate::matetool::PlacementEditor::edit(driven.app.session.committed_doc(), placement())
                 .expect("the startup copy is a placement");
         tool.type_value(slide_x.clone(), crate::test_support::len(0.005));
         let (doc, ev) = driven.app.session.landed_pair().expect("landed");
@@ -11254,7 +11261,7 @@ mod properties_pane_tests {
         let op = tool
             .offer(doc, ev, session.tol(), |op| session.bundle_door(op))
             .expect("a typed value passes");
-        driven.app.tools.open_mate(tool);
+        driven.app.tools.open_placement(tool);
         let (states, state) = (
             driven.app.session.history().len(),
             driven.app.session.history().current(),
@@ -11336,7 +11343,7 @@ mod properties_pane_tests {
                 body: 0,
             })
         };
-        driven.app.tools.open(crate::tools::ToolKind::Mate);
+        driven.app.tools.open(crate::tools::ToolKind::Place);
         driven.click_through(vec![edge(copy), edge(placement()), Selection::None]);
         driven.click(crate::pane::create::ASSEMBLE_PARTS);
         driven.click("direction");
@@ -15136,7 +15143,7 @@ mod properties_pane_tests {
             );
         }
 
-        /// **The mate tool picks no profile under any mate kind**: neither
+        /// **The placement editor picks no profile under any mate kind**: neither
         /// a lone outline nor one lying on the plate's bottom face (seen
         /// from below).
         #[test]
@@ -15144,7 +15151,7 @@ mod properties_pane_tests {
             for kind in 0..crate::matetool::MATE_KINDS.len() {
                 let (mut driven, _) = lone([0.010, 0.010]);
                 let on = window_pos_of(&driven, [0.030, 0.010, 0.0]);
-                driven.app.tools.open(crate::tools::ToolKind::Mate);
+                driven.app.tools.open(crate::tools::ToolKind::Place);
                 driven
                     .app
                     .tools
@@ -15157,12 +15164,12 @@ mod properties_pane_tests {
                 let s = click(&mut driven, on);
                 assert!(
                     !matches!(hover, Some(Hovered::Profile(_))),
-                    "mate kind {kind}: the mate tool is offered no profile to hover"
+                    "mate kind {kind}: the placement editor is offered no profile to hover"
                 );
                 assert_eq!(
                     s,
                     Selection::None,
-                    "mate kind {kind}: a click on a lone outline picks nothing the mate tool would drop"
+                    "mate kind {kind}: a click on a lone outline picks nothing the placement editor would drop"
                 );
                 let (mut driven, _) = with_profile_added(vec![SessionOp::AddProfile {
                     loops: vec![crate::test_support::rectangle_loop(
@@ -15178,7 +15185,7 @@ mod properties_pane_tests {
                     )
                     .expect("an orbit applies");
                 }
-                driven.app.tools.open(crate::tools::ToolKind::Mate);
+                driven.app.tools.open(crate::tools::ToolKind::Place);
                 driven
                     .app
                     .tools
@@ -15667,7 +15674,7 @@ mod properties_pane_tests {
         ) {
             let session = &driven.app.session;
             let (doc, eval) = session.landed_pair().expect("landed");
-            let mut editor = crate::matetool::MateTool::edit(doc, row)
+            let mut editor = crate::matetool::PlacementEditor::edit(doc, row)
                 .expect("the placement editor opens on the pattern");
             let by = crate::matetool::typed_value(doc, coord.clone(), text)
                 .unwrap_or_else(|error| panic!("{text:?} is a value: {error}"));

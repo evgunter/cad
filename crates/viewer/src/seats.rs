@@ -2,7 +2,7 @@
 //! node picks is built out of — its pick rule and survival step — and
 //! the sentences a seated tool says about a held pick: the still-empty
 //! refusal ([`SeatError`]), the drop notice ([`SeatEvent`]) and the
-//! panel line ([`seat_line`]). The mate tool's panel line is composed
+//! panel line ([`seat_line`]). The placement editor's panel line is composed
 //! by the same function (`picks_line`); its drop notice and refusals
 //! are its own (`crate::matetool`), and the blend tool's held-picks
 //! line is drawn in its panel (`crate::pane`), not here.
@@ -14,7 +14,7 @@
 //! ([`FaceRole::DrawnOn`]). Those commits are drawn by
 //! `crate::pane::create`'s one withheld commit row, which takes the
 //! formed op and reads the fault off it, so none of those forms has a
-//! string of its own to say it with. The mate tool, the add-variable
+//! string of its own to say it with. The placement editor, the add-variable
 //! form and the selection's own buttons gate their controls apart.
 //!
 //! # Why one value and not one per tool
@@ -43,7 +43,7 @@
 //! in without promoting the survivor: moving a node between seats that
 //! mean different things is not a correction, it is a different edit.
 //!
-//! **The mate tool is the deliberate exception and stays outside this
+//! **The placement editor is the deliberate exception and stays outside this
 //! module**: its two picks are an interchangeable pair (`a`/`b` of one
 //! mate), so its survival step promotes the survivor into the one-pick
 //! step — meaningful there, wrong here. Its picks are also faces rather
@@ -928,7 +928,7 @@ fn admits_pick(
 }
 
 /// **Each held node spoken again from `doc`** ([`SpokenNode::respoken`]):
-/// the seats' picks and the mate tool's.
+/// the seats' picks and the placement editor's.
 pub(crate) fn respeak_each(held: &mut [Option<SpokenNode>], doc: &Doc<ProfileProgram>) {
     for node in held.iter_mut().flatten() {
         *node = node.respoken(doc);
@@ -954,11 +954,11 @@ pub fn seat_line(seats: &Seats, by: Speaker<'_>) -> String {
     picks_line((0..seats.arity()).map(|i| (seats.roles[i].name(), seats.said(by, i))))
 }
 
-/// **The composition of the seated tools' and the mate tool's
+/// **The composition of the seated tools' and the placement editor's
 /// held-picks line**: [`NONE_PICKED`] while nothing is held, else one
 /// `role: pick` item per seat, [`NONE_PICKED`] for an open one, joined on `"; "`.
 /// [`seat_line`] reaches it for the seated tools and
-/// [`crate::matetool::MateTool::line`] for the mate tool, whose
+/// [`crate::matetool::PlacementEditor::line`] for the placement editor, whose
 /// picks are faces and whose state is not [`Seats`] (module docs) but
 /// whose line has this shape. Each caller spells its own items; the
 /// shape, the empty sentence and the mark are this function's.

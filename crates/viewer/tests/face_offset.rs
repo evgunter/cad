@@ -22,7 +22,7 @@ use pncad::document::{
     TargetAxis, VarKind,
 };
 use pncad::geom_core::Tol;
-use viewer::matetool::MateTool;
+use viewer::matetool::PlacementEditor;
 use viewer::session::{DocSession, SessionOp};
 use viewer::tools::{ToolKind, Tools};
 
@@ -60,20 +60,20 @@ fn scene(label: &str) -> (DocSession, Tools, RecipeNodeId, RecipeNodeId) {
     session.pump();
     let (tool, copy) = common::place_and_edit(&mut session, block.into());
     let mut tools = Tools::new();
-    tools.open(ToolKind::Mate);
-    *tools.mate_mut().expect("open") = tool;
+    tools.open(ToolKind::Place);
+    *tools.placement_mut().expect("open") = tool;
     (session, tools, base, copy)
 }
 
-fn editor(tools: &mut Tools) -> &mut MateTool {
-    tools.mate_mut().expect("the editor is open")
+fn editor(tools: &mut Tools) -> &mut PlacementEditor {
+    tools.placement_mut().expect("the editor is open")
 }
 
 /// **The editor's change offered as the panel offers it**: against the
 /// landed pair, judged by the session's door.
 // The door answers the session's own `Refusal`, whatever its width.
 #[allow(clippy::result_large_err)]
-fn offered(session: &DocSession, tool: &mut MateTool) -> Option<SessionOp> {
+fn offered(session: &DocSession, tool: &mut PlacementEditor) -> Option<SessionOp> {
     let (doc, ev) = session.landed_pair().expect("landed");
     tool.offer(doc, ev, session.tol(), |op| session.bundle_door(op))
 }
@@ -289,7 +289,7 @@ fn a_block_placed_off_a_face_follows_the_face() {
     );
     assert_eq!(offset.on, rest.on, "the near side is untouched");
 
-    let fresh = MateTool::edit(session.committed_doc(), copy).expect("a placement");
+    let fresh = PlacementEditor::edit(session.committed_doc(), copy).expect("a placement");
     assert_eq!(
         fresh.rows()[0].offset(),
         Some(&common::len(GAP)),
@@ -318,7 +318,7 @@ fn a_block_placed_off_a_face_follows_the_face() {
         BASE[2] + GAP,
         "flush keeps the far plane",
     );
-    let reread = MateTool::edit(session.committed_doc(), copy).expect("a placement");
+    let reread = PlacementEditor::edit(session.committed_doc(), copy).expect("a placement");
     assert_eq!(
         (reread.rows()[0].flip(), reread.rows()[0].offset()),
         (false, Some(&common::len(GAP))),
@@ -703,9 +703,9 @@ fn foreign_rest(label: &str, d: f64) -> (DocSession, Tools, RecipeNodeId, Mate<F
         "the foreign slide sinks by d",
     );
     let mut fresh = Tools::new();
-    fresh.open(ToolKind::Mate);
+    fresh.open(ToolKind::Place);
     *fresh.mate_mut().expect("open") =
-        MateTool::edit(session.committed_doc(), copy).expect("a placement");
+        PlacementEditor::edit(session.committed_doc(), copy).expect("a placement");
     (session, fresh, copy, foreign_mate)
 }
 
@@ -771,7 +771,7 @@ fn review_a_foreign_slide_survives_the_editors_other_gestures() {
 }
 
 /// One change of the editor's draft.
-type Step = Box<dyn Fn(&mut MateTool)>;
+type Step = Box<dyn Fn(&mut PlacementEditor)>;
 
 /// **Each offset change leaves no unread unnamed variable behind**
 /// (VR7) and is one undo step: set, changed, toggled, cleared.

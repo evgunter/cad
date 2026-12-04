@@ -31,7 +31,7 @@ use pncad::geom_core::Point3;
 use pncad::mesh::TessellateError;
 use test_utils::refusal::tagged;
 use viewer::camera::{Camera, CameraError, CameraOp, CameraOpError};
-use viewer::matetool::MateToolError;
+use viewer::matetool::PlacementError;
 use viewer::pickindex::{
     EdgeNameFault, EdgeNamesRefused, IdMapError, PatchId, PickError, PickIndexError,
 };
@@ -286,7 +286,7 @@ fn scene_error_forwards_its_tessellation_arm() {
 #[test]
 fn mate_tool_error_names_the_freedom_it_cannot_write() {
     type Coord = pncad::document::Coord<pncad::document::Operand>;
-    let outer = MateToolError::Unwritable {
+    let outer = PlacementError::Unwritable {
         coord: Coord::SPIN,
         by: f64::INFINITY,
     }

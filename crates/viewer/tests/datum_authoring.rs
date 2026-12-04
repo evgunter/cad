@@ -11,7 +11,7 @@ use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{Node, Operand, VarKind};
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-use viewer::matetool::MateTool;
+use viewer::matetool::PlacementEditor;
 use viewer::session::{DocSession, FaceSelection, SessionOp};
 
 #[test]
@@ -33,7 +33,8 @@ fn a_new_plane_is_a_datum_its_editor_mates_flush_on_a_picked_face() {
         "in the block's space"
     );
 
-    let mut tool = MateTool::edit(session.doc(), datum).expect("the editor opens on a datum");
+    let mut tool =
+        PlacementEditor::edit(session.doc(), datum).expect("the editor opens on a datum");
     tool.add_mate(VarKind::Plane);
     let top = FaceSelection {
         name: StableName {
@@ -155,7 +156,7 @@ fn a_datum_picked_whole_is_a_mates_far_side_through_its_role() {
                 .is_some_and(|read| doc.operation_of(doc.through_sources(read).read) == Some(block))
         })
         .expect("the block's copy");
-    let mut tool = MateTool::moving(doc, copy, None).expect("the editor opens on the copy");
+    let mut tool = crate::common::tree_picked(doc, copy).expect("the editor opens on the copy");
     tool.add_mate(VarKind::Plane);
     let bottom = FaceSelection {
         name: StableName {
@@ -265,7 +266,8 @@ fn a_datum_offset_from_a_face_stands_off_it_along_its_normal() {
         .perform(SessionOp::AddDatum { space })
         .made
         .expect("the op makes the datum");
-    let mut tool = MateTool::edit(session.doc(), datum).expect("the editor opens on a datum");
+    let mut tool =
+        PlacementEditor::edit(session.doc(), datum).expect("the editor opens on a datum");
     tool.add_mate(VarKind::Plane);
     let top = FaceSelection {
         name: StableName {

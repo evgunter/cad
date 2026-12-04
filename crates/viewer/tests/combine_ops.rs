@@ -8,7 +8,7 @@
 //!
 //! [`two_boxes`] authors an overlapping pair through the creation
 //! vocabulary alone (rectangle profile → extrude, and a second one
-//! placed and moved by the Transform tool, Place then the editor): a
+//! placed and moved by the Place tool, Place then the editor): a
 //! 40 × 20 × 10 mm block and
 //! a 20 × 10 × 6 mm block offset so that they overlap in a
 //! 5 × 10 × 6 mm brick and share NO plane. The constants below are
@@ -66,7 +66,7 @@ fn session(tol: Tol) -> DocSession {
 }
 
 /// The two overlapping blocks (module docs), the second moved by the
-/// Transform tool and its copy's "into" row set to the first block's
+/// Place tool and its copy's "into" row set to the first block's
 /// space (a combine moves no copy), each then given a world copy by
 /// hand, the product left empty: a document these rows combine over,
 /// which the product door would not write — it moves the Transform
@@ -881,7 +881,7 @@ fn several_bodies_are_not_one_body_at_a_seat() {
     }
 }
 
-/// **The Transform tool places a body rigidly**: on a body nothing
+/// **The Place tool places a body rigidly**: on a body nothing
 /// places, Place with no mate, into the body's own space, and the editor
 /// on the placement it made; the slides and the spin about `z` typed on
 /// its value rows, the copy stands at the frame they make, and the
@@ -1009,22 +1009,22 @@ fn the_transform_door_places_a_body_with_values() {
     ));
 }
 
-/// **The Transform tool opens the placement editor on its pick**, in
-/// the tool's place and with no mate row: on a copy, that copy's
-/// placement, its bundle as written; on a body picked as itself, Place —
+/// **A tree pick opens the Place tool's placement editor**, with no
+/// mate row and none focused: on a copy, that copy's placement, its
+/// bundle as written; on a body picked as itself, Place —
 /// whether nothing places it, one copy does, or two do — so a body shown
 /// again beside its copy is placed a second time the way it was placed
 /// the first.
 #[test]
-fn the_transform_tool_opens_the_placement_editor_on_its_pick() {
-    use viewer::matetool::MateTool;
+fn a_tree_pick_opens_the_place_tools_editor() {
+    use viewer::matetool::PlacementEditor;
     let tol = Tol::witness();
     let (mut session, a, _) = two_boxes(tol);
     let fresh = common::xy_box_in(&mut session, B);
     let doc = session.committed_doc().clone();
     let opened = |doc: &Doc<ProfileProgram>, node: RecipeNodeId| {
         let mut tools = Tools::new();
-        tools.open(ToolKind::Transform);
+        tools.open(ToolKind::Place);
         let notices = tools.feed(
             doc,
             Err(viewer::pickcache::NotIndexed::Absent),
@@ -1035,12 +1035,12 @@ fn the_transform_tool_opens_the_placement_editor_on_its_pick() {
     let placed = |doc: &Doc<ProfileProgram>, body: RecipeNodeId| {
         let (mut tools, notices) = opened(doc, body);
         assert!(notices.is_empty(), "{notices:?}");
-        let editor = tools.mate().expect("the editor opened in the tool's place");
+        let editor = tools.placement().expect("the editor is open");
         assert!(editor.door().is_none(), "no placement until Place lands");
         // A placed body's Place asks the shared source's name first.
         let place = tools.take_place(doc).or_else(|| {
             tools
-                .mate_mut()?
+                .placement_mut()?
                 .place_named(pncad::document::VarName::from_static("bracket"))
         });
         assert_eq!(
@@ -1052,11 +1052,11 @@ fn the_transform_tool_opens_the_placement_editor_on_its_pick() {
 
     placed(&doc, fresh);
     let copy = common::copy_of(&doc, a);
-    let edit = MateTool::edit(&doc, copy).expect("a copy is a placement");
+    let edit = PlacementEditor::edit(&doc, copy).expect("a copy is a placement");
     let (mut tools, notices) = opened(&doc, copy);
     assert!(notices.is_empty(), "{notices:?}");
     assert_eq!(
-        tools.mate(),
+        tools.placement(),
         Some(&edit),
         "a pick on the copy opens its placement, its bundle as written"
     );
@@ -1074,22 +1074,23 @@ fn the_transform_tool_opens_the_placement_editor_on_its_pick() {
     );
     assert!(
         matches!(
-            tools.mate().and_then(MateTool::asking),
+            tools.placement().and_then(PlacementEditor::asking),
             Some(viewer::matetool::PlaceAsk::Source { sources, .. }) if sources.len() == 2
         ),
         "a button per source: {:?}",
-        tools.mate().and_then(MateTool::asking)
+        tools.placement().and_then(PlacementEditor::asking)
     );
 }
 
-/// **The Transform tool opens no door on what is no body**, typed: a
-/// profile is not placeable, a pattern's family is moved by its rule
-/// (the body it reads, picked as itself, is a body and is placed), and
-/// a split picked whole waits for the half that is the body, whose
-/// choice then asks for that half's Place.
+/// **A tree pick on the Place tool opens no door on what is no body**,
+/// typed: a profile is not placeable. A pattern's family opens the
+/// pattern's placement, which the panel names as the pattern (the body
+/// it reads, picked as itself, is a body and is placed), and a split
+/// picked whole waits for the half that is the body, whose choice then
+/// asks for that half's Place.
 #[test]
-fn the_transform_tool_refuses_what_is_no_body_and_asks_a_split_for_its_half() {
-    use viewer::matetool::MateToolEvent;
+fn a_tree_pick_refuses_what_is_no_body_opens_a_pattern_and_asks_a_split_for_its_half() {
+    use viewer::matetool::PlacementEvent;
     use viewer::tools::ToolNotice;
     let tol = Tol::witness();
     let mut session = session(tol);
@@ -1117,7 +1118,7 @@ fn the_transform_tool_refuses_what_is_no_body_and_asks_a_split_for_its_half() {
     let doc = session.committed_doc().clone();
     let picked = |node: RecipeNodeId| {
         let mut tools = Tools::new();
-        tools.open(ToolKind::Transform);
+        tools.open(ToolKind::Place);
         let notices = tools.feed(
             &doc,
             Err(viewer::pickcache::NotIndexed::Absent),
@@ -1128,17 +1129,25 @@ fn the_transform_tool_refuses_what_is_no_body_and_asks_a_split_for_its_half() {
 
     let (tools, notices) = picked(profile);
     assert!(
-        matches!(&notices[..], [ToolNotice::Mate(MateToolEvent::NotPlaceable { node })] if node.id() == profile),
+        matches!(&notices[..], [ToolNotice::Place(PlacementEvent::NotPlaceable { node })] if node.id() == profile),
         "a profile: {notices:?}"
     );
-    assert_eq!(tools.open_kind(), Some(ToolKind::Transform));
+    assert_eq!(tools.open_kind(), Some(ToolKind::Place));
 
     let (tools, notices) = picked(family);
-    assert!(
-        matches!(&notices[..], [ToolNotice::Mate(MateToolEvent::PatternFamily { family: f })] if f.id() == family),
-        "the family is moved by its pattern's rule: {notices:?}"
+    assert!(notices.is_empty(), "{notices:?}");
+    let editor = tools.placement().expect("the editor is open");
+    assert_eq!(
+        editor.door().map(|door| door.placement),
+        Some(family),
+        "the family opens the pattern's placement"
     );
-    assert!(tools.mate().is_none(), "no door opens on the family");
+    let prompt = editor.prompt(&doc);
+    assert!(
+        prompt.starts_with("editing the pattern ")
+            && prompt.contains(": 3 members, its values read "),
+        "the panel names it as the pattern: {prompt}"
+    );
     // The body the pattern reads, picked as itself, is a body: Place.
     let (mut tools, notices) = picked(patterned);
     assert!(notices.is_empty(), "{notices:?}");
@@ -1146,7 +1155,7 @@ fn the_transform_tool_refuses_what_is_no_body_and_asks_a_split_for_its_half() {
     // again shares that source, named first.
     let place = tools.take_place(&doc).or_else(|| {
         tools
-            .mate_mut()?
+            .placement_mut()?
             .place_named(pncad::document::VarName::from_static("bracket"))
     });
     assert_eq!(
@@ -1163,13 +1172,13 @@ fn the_transform_tool_refuses_what_is_no_body_and_asks_a_split_for_its_half() {
     assert!(notices.is_empty(), "{notices:?}");
     assert_eq!(
         tools
-            .transform()
+            .placement()
             .and_then(|tool| tool.awaiting_half())
             .map(|s| s.id()),
         Some(split),
         "the split waits for its half"
     );
-    let notices = tools.transform_half(&doc, SplitHalf::Below);
+    let notices = tools.place_half(&doc, SplitHalf::Below);
     assert!(notices.is_empty(), "{notices:?}");
     assert_eq!(
         tools.take_place(&doc),
@@ -1686,7 +1695,7 @@ fn a_bolt_circle_turns_about_another_bodys_axis() {
 }
 
 /// **A ring of a moved body's copy reads its axis where the copy
-/// stands**: the second block, moved by the Transform tool and placed
+/// stands**: the second block, moved by the Place tool and placed
 /// into the world, ringed about its own vertical edge picked on the
 /// world copy — the ring reads the copy it was picked on (Ev, PR 6353),
 /// and the copy's axis in the copied block's own coordinates, those a
@@ -1806,7 +1815,7 @@ fn the_placement_editor_keeps_a_rings_mated_slide() {
     let mut session = DocSession::inline(doc, tol);
     session.pump();
     let (doc, ev) = session.landed_pair().expect("landed");
-    let draft = viewer::matetool::MateTool::edit(doc, ring)
+    let draft = viewer::matetool::PlacementEditor::edit(doc, ring)
         .expect("the ring is a placement")
         .proposal(doc, ev, tol)
         .expect("the loaded bundle proposes");
@@ -2581,10 +2590,9 @@ fn each_combining_tool_holds_its_picks_and_survives_a_vanished_one() {
 /// with no count and no order written out twice.
 fn open_flags(tools: &Tools) -> [bool; ToolKind::ALL.len()] {
     ToolKind::ALL.map(|kind| match kind {
-        ToolKind::Mate => tools.mate().is_some(),
+        ToolKind::Place => tools.placement().is_some(),
         ToolKind::Boolean => tools.boolean().is_some(),
         ToolKind::Split => tools.split().is_some(),
-        ToolKind::Transform => tools.transform().is_some(),
         ToolKind::Pattern => tools.pattern().is_some(),
         ToolKind::Blend => tools.blend().is_some(),
         ToolKind::Part => tools.part().is_some(),
@@ -3044,7 +3052,7 @@ fn a_tool_closes_on_its_own_committed_edit() {
         }
     }
     // A creation op no modal tool authors closes nothing, whatever is
-    // open — the mate tool included, which closes at its own click.
+    // open — the placement editor included, which closes at its own click.
     for op in [
         SessionOp::AddExtrude {
             profile: RecipeNodeId::new(0, tagged(1)),
@@ -3464,7 +3472,7 @@ fn shelled(
 /// can actually use**, and a tool that can use either kind narrows
 /// nothing.
 ///
-/// Two tools narrow, in opposite directions: the mate tool's alignment
+/// Two tools narrow, in opposite directions: the placement editor's alignment
 /// frames come off FACE geometry, and the blend tool blends EDGES. The
 /// seated tools hold node picks, which a face and an edge answer
 /// equally well, so they leave the bare cursor's rule alone.
@@ -3482,13 +3490,11 @@ fn each_tool_narrows_the_cursor_to_what_it_can_use() {
             // The mirror's and the split's plane is a face or a datum,
             // and their body is picked by a face too; the placement
             // editor's far side may be a datum.
-            ToolKind::Mate | ToolKind::Mirror | ToolKind::Split => PickKinds::FacesAndDatums,
+            ToolKind::Place | ToolKind::Mirror | ToolKind::Split => PickKinds::FacesAndDatums,
             // The assertion tool seats faces, and bodies from the tree.
             ToolKind::Assertion => PickKinds::FacesOnly,
             ToolKind::Blend => PickKinds::EdgesOnly,
-            ToolKind::Boolean | ToolKind::Transform | ToolKind::Pattern | ToolKind::Part => {
-                PickKinds::FacesAndEdges
-            }
+            ToolKind::Boolean | ToolKind::Pattern | ToolKind::Part => PickKinds::FacesAndEdges,
         };
         assert_eq!(tools.pick_kinds(), want, "{kind:?}");
     }
@@ -3564,7 +3570,7 @@ fn box_and_pattern(tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId) {
 }
 
 /// **A split's half is a body at a seat, read by its port**: the
-/// Transform tool's placement of the split's `below` output, picked on
+/// Place tool's placement of the split's `below` output, picked on
 /// that half, reads that output's variable, and its body is the lower
 /// half.
 #[test]
@@ -3583,11 +3589,10 @@ fn a_split_half_is_read_by_its_port_at_a_body_seat() {
     let (above, below) = split_volumes(&mut session, split, tol);
     session.pump();
     let (doc, _) = session.landed_pair().expect("landed");
-    let place =
-        viewer::matetool::MateTool::moving(doc, split, Some(u32::from(SplitHalf::Below.port())))
-            .expect("the half is a body")
-            .take_place(doc)
-            .expect("a half picked as itself is Place");
+    let place = common::half_picked(doc, split, SplitHalf::Below)
+        .expect("the half is a body")
+        .take_place(doc)
+        .expect("a half picked as itself is Place");
     let moved = common::placed_by(&mut session, place);
     let doc = session.committed_doc();
     assert!(
@@ -3597,7 +3602,7 @@ fn a_split_half_is_read_by_its_port_at_a_body_seat() {
                 if Some(doc.through_sources(source.read).read)
                     == doc.output(split, SplitHalf::Below.port())
         ),
-        "the Transform tool's placement reads the split's below output"
+        "the Place tool's placement reads the split's below output"
     );
     let read = body_volume(&mut session, moved, tol);
     assert!(near(read, below), "the lower half {read} vs {below}");
@@ -3992,7 +3997,7 @@ fn at_rest_findings(session: &mut DocSession) -> usize {
 }
 
 /// Box `A` placed, and the copy moved two widths along +x and `lift`
-/// along +y by the Transform tool, its editor — the workflow the gesture
+/// along +y by the Place tool, its editor — the workflow the gesture
 /// exists for. Answers the session, the moved copy's node and where its
 /// centre now is in plan.
 fn a_moved_copy(tol: Tol, lift: f64) -> (DocSession, RecipeNodeId, [f64; 2]) {
@@ -4065,7 +4070,10 @@ fn a_viewport_pick_seats_the_drawn_body_in_every_body_seat() {
             ToolKind::Boolean => tools.boolean().and_then(|t| t.picks().first().copied()),
             ToolKind::Split => tools.split().and_then(|t| t.body()),
             // The placement editor opened on the copy's placement.
-            ToolKind::Transform => tools.mate().and_then(|t| t.door()).map(|d| d.placement),
+            ToolKind::Place => tools
+                .placement()
+                .and_then(|t| t.door())
+                .map(|d| d.placement),
             ToolKind::Pattern => tools.pattern().and_then(|t| t.input()),
             ToolKind::Mirror => tools.mirror().and_then(|t| t.body()),
             // Seats a split or a pattern, never a body: its own row
@@ -4073,7 +4081,7 @@ fn a_viewport_pick_seats_the_drawn_body_in_every_body_seat() {
             ToolKind::Part => continue,
             // Faces and edges, taken whole rather than as a node; and
             // a profile and an axis, which a face pick never is.
-            ToolKind::Mate | ToolKind::Blend => continue,
+            ToolKind::Blend => continue,
             // A face pick seats the face itself, not its body.
             ToolKind::Assertion => continue,
         };

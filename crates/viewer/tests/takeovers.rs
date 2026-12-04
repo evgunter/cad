@@ -41,7 +41,7 @@ const BESIDE: f64 = 0.1;
 
 /// The block, its drawn copy at [`AT`], the small block's copy, and a
 /// landed session in which the small block's underside is rested on
-/// `face` of the block's copy by the mate tool's flow.
+/// `face` of the block's copy by the placement editor's flow.
 fn seated(face: impl FnOnce(&DocSession) -> FaceSelection) -> Seated {
     let tol = Tol::witness();
     let mut session = common::inline_without_door(Doc::empty_derived("takeover", tol), tol);
@@ -778,7 +778,7 @@ fn rv2_a_fresh_pick_off_the_older_picture() {
 /// document is in hand), both undone before they land, and the top
 /// picked afresh. The shown document is the
 /// one the landed run answers again, so that run judges the pick: an
-/// open mate tool keeps it, and the selection stands live. Goes red if a
+/// open placement editor keeps it, and the selection stands live. Goes red if a
 /// name is judged by a run of a document that is no longer shown (the
 /// newer, undone one).
 #[test]
@@ -820,7 +820,7 @@ fn rv3_a_fresh_pick_after_undoing_an_unlanded_takeover() {
         "the fresh pick resolves in the shown document: {shown:?}"
     );
     let mut tools = Tools::new();
-    tools.open(ToolKind::Mate);
+    tools.open(ToolKind::Place);
     let _ = tools.feed(
         session.committed_doc(),
         Err(viewer::pickcache::NotIndexed::Absent),
@@ -865,7 +865,7 @@ fn a_selection_keeps_its_verdict_while_no_run_answers_the_shown_document() {
 }
 
 /// **A pick downstream of a rebound reader survives the window**: the
-/// small block mated on the copy's top, a mate tool holding the small
+/// small block mated on the copy's top, a placement editor holding the small
 /// block's top, and the selection on it. A fillet takes the copy over;
 /// its door evaluated once and then rebound the mate, so its run is of
 /// the document before the rebind, in which the small block's placement
@@ -888,7 +888,7 @@ fn rv4_a_pick_downstream_of_a_rebound_reader_while_seeded() {
     session.perform(SessionOp::Select(Selection::Face(small_top.clone())));
     assert!(session.standing().live(), "the small top stands before");
     let mut tools = Tools::new();
-    tools.open(ToolKind::Mate);
+    tools.open(ToolKind::Place);
     let _ = tools.feed(
         session.committed_doc(),
         Err(viewer::pickcache::NotIndexed::Absent),

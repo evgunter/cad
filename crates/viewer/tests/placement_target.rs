@@ -19,7 +19,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-use viewer::matetool::MateTool;
+use viewer::matetool::PlacementEditor;
 use viewer::session::{BooleanSpec, DocSession, PlaceTarget, Refusal, SessionOp};
 use viewer::tree::RowStatus;
 
@@ -79,7 +79,7 @@ fn mated_bolts(tag: &str, tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId, 
 /// The editor's change offered as the panel offers it.
 // The door answers the session's own `Refusal`, whatever its width.
 #[allow(clippy::result_large_err)]
-fn offered(session: &DocSession, tool: &mut MateTool) -> Option<SessionOp> {
+fn offered(session: &DocSession, tool: &mut PlacementEditor) -> Option<SessionOp> {
     let (doc, ev) = session.landed_pair().expect("landed");
     tool.offer(doc, ev, session.tol(), |op| session.bundle_door(op))
 }
@@ -156,7 +156,7 @@ fn the_target_row_re_targets_a_placement_in_one_step() {
     let was = stands(&session, copy).expect("the copy stands");
 
     // In the draft: the world, then back where it is, writes nothing.
-    let mut tool = MateTool::edit(session.committed_doc(), copy).expect("a placement");
+    let mut tool = PlacementEditor::edit(session.committed_doc(), copy).expect("a placement");
     assert_eq!(
         tool.target(),
         Some(&PlaceTarget::space(own)),
@@ -216,7 +216,7 @@ fn the_target_row_re_targets_a_placement_in_one_step() {
     );
     let now = stands(&session, copy).expect("the copy stands");
     assert!(near(&now, &was), "on the world's axes: {now:?} vs {was:?}");
-    let mut back = MateTool::edit(session.committed_doc(), copy).expect("a placement");
+    let mut back = PlacementEditor::edit(session.committed_doc(), copy).expect("a placement");
     back.set_target(PlaceTarget::space(own));
     let op = offered(&session, &mut back).expect("back passes");
     assert!(session.perform(op).refusal.is_none());
@@ -253,7 +253,7 @@ fn a_re_target_holds_on_an_old_space_mate_until_it_is_struck() {
     let (mut session, _, _, c2) = mated_bolts("target-old-mate", tol);
     let old = session.committed_doc().node_space(c2).expect("placed");
     let was = stands(&session, c2).expect("copy 2 stands on copy 1");
-    let mut tool = MateTool::edit(session.committed_doc(), c2).expect("a placement");
+    let mut tool = PlacementEditor::edit(session.committed_doc(), c2).expect("a placement");
     tool.set_target(PlaceTarget::space(VarId::WORLD));
     assert_eq!(
         offered(&session, &mut tool),
@@ -318,7 +318,7 @@ fn a_re_target_admits_and_reports_a_stranded_reader() {
         tol,
     );
     let before = session.committed_doc().clone();
-    let mut tool = MateTool::edit(session.committed_doc(), c1).expect("a placement");
+    let mut tool = PlacementEditor::edit(session.committed_doc(), c1).expect("a placement");
     tool.set_target(PlaceTarget::space(VarId::WORLD));
     let op = offered(&session, &mut tool).expect("the re-target is admitted");
     let outcome = session.perform(op);
@@ -356,7 +356,7 @@ fn held_in_editor(
     op: SessionOp,
     placement: RecipeNodeId,
     target: &PlaceTarget,
-) -> MateTool {
+) -> PlacementEditor {
     let states = session.history().len();
     let refused = session.perform(op);
     let Some(refusal) = refused.refusal else {
@@ -379,11 +379,12 @@ fn held_in_editor(
         panic!("the held change leads to the editor: {leads:?}")
     };
     let mut tools = viewer::tools::Tools::new();
-    assert!(
-        tools.hold_target(*led, held.clone(), session.committed_doc()),
-        "the editor opens"
-    );
-    let tool = tools.mate().expect("the placement editor is open").clone();
+    let news = tools.hold_target(*led, held.clone(), session.committed_doc());
+    assert!(news.is_none(), "the editor opens: {news:?}");
+    let tool = tools
+        .placement()
+        .expect("the placement editor is open")
+        .clone();
     assert_eq!(tool.door().map(|door| door.placement), Some(placement));
     assert_eq!(tool.target(), Some(target), "with the door's target set");
     tool
@@ -394,7 +395,7 @@ fn held_in_editor(
 /// that read <old>" lands it as one step. Answers the step's outcome.
 fn struck_and_landed(
     session: &mut DocSession,
-    mut tool: MateTool,
+    mut tool: PlacementEditor,
     old: VarId,
 ) -> viewer::session::OpOutcome {
     assert_eq!(offered(session, &mut tool), None, "the change is held");
@@ -623,7 +624,7 @@ fn a_value_read_off_the_old_space_is_marked_and_struck() {
     let tol = Tol::witness();
     let (mut session, c2, space) = valued_off_the_bolts_space("target-value", tol);
     let was = stands(&session, c2).expect("copy 2 stands");
-    let mut tool = MateTool::edit(session.committed_doc(), c2).expect("a placement");
+    let mut tool = PlacementEditor::edit(session.committed_doc(), c2).expect("a placement");
     tool.set_target(PlaceTarget::space(VarId::WORLD));
     assert_eq!(offered(&session, &mut tool), None, "the change is held");
     let (doc, ev) = session.landed_pair().expect("landed");
@@ -663,13 +664,13 @@ fn a_retarget_and_a_struck_value_each_derive_a_fresh_proposal() {
     use viewer::matetool::ValueFrom;
     let tol = Tol::witness();
     let (session, c2, space) = valued_off_the_bolts_space("target-fresh-proposal", tol);
-    let kept = |tool: &MateTool| {
+    let kept = |tool: &PlacementEditor| {
         session
             .mate_proposal(tool)
             .expect("a run has landed")
             .proposed
     };
-    let mut tool = MateTool::edit(session.committed_doc(), c2).expect("a placement");
+    let mut tool = PlacementEditor::edit(session.committed_doc(), c2).expect("a placement");
     let loaded = kept(&tool);
     assert!(
         std::sync::Arc::ptr_eq(&loaded, &kept(&tool)),
@@ -818,7 +819,7 @@ fn into_the_loaded_space_keeps_the_typed_value() {
     let tol = Tol::witness();
     let (mut session, _, _, _, c2) = bolts_and_plate("target-into-back", tol);
     let old = session.committed_doc().node_space(c2).expect("placed");
-    let mut tool = MateTool::edit(session.committed_doc(), c2).expect("a placement");
+    let mut tool = PlacementEditor::edit(session.committed_doc(), c2).expect("a placement");
     tool.set_target(PlaceTarget::space(VarId::WORLD));
     assert_eq!(offered(&session, &mut tool), None, "held");
     let (x, by) = common::slides([0.003, 0.0, 0.0]).remove(0);
@@ -838,12 +839,12 @@ fn into_the_loaded_space_keeps_the_typed_value() {
         "{op:?}"
     );
     let mut tools = viewer::tools::Tools::new();
-    tools.open_mate(tool);
+    tools.open_placement(tool);
     let outcome = session.perform(op.clone());
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
     tools.answered(&op, outcome.made, true, session.committed_doc());
-    let editor = tools.mate_mut().expect("open");
+    let editor = tools.placement_mut().expect("open");
     assert!(
         !editor.differs_from_base(),
         "nothing waits to be made again"
@@ -867,7 +868,7 @@ fn a_refused_into_counts_and_puts_back_what_it_set_aside() {
         .expect("in a space");
     let before = session.committed_doc().clone();
     let states = session.history().len();
-    let mut tool = MateTool::edit(session.committed_doc(), c2).expect("a placement");
+    let mut tool = PlacementEditor::edit(session.committed_doc(), c2).expect("a placement");
     tool.strike(0, true);
     tool.add_written(
         session.committed_doc(),
@@ -918,7 +919,7 @@ fn a_refused_into_counts_and_puts_back_what_it_set_aside() {
 
 /// **An undo between "Into" and the held mate reloads the editor**
 /// (PR 6850's review, N1; the editor's rule for any draft over a bundle
-/// an undo changed, `MateToolEvent::Reloaded`): the target lands as step
+/// an undo changed, `PlacementEvent::Reloaded`): the target lands as step
 /// one and the held rest is made again over it; one undo restores the
 /// document exactly, and the editor reloads the bundle as it now is, the
 /// held rest gone with the step it waited on.
@@ -931,7 +932,7 @@ fn an_undo_between_into_and_the_held_mate_reloads_the_editor() {
         .node_space(plate)
         .expect("in a space");
     let before = session.committed_doc().clone();
-    let mut tool = MateTool::edit(session.committed_doc(), c1).expect("a placement");
+    let mut tool = PlacementEditor::edit(session.committed_doc(), c1).expect("a placement");
     tool.add_written(
         session.committed_doc(),
         &rest_on(
@@ -941,9 +942,12 @@ fn an_undo_between_into_and_the_held_mate_reloads_the_editor() {
     );
     assert_eq!(offered(&session, &mut tool), None, "held");
     let mut tools = viewer::tools::Tools::new();
-    tools.open_mate(tool);
-    tools.mate_mut().expect("open").retarget_into(plate_space);
-    let into = offered(&session, tools.mate_mut().expect("open")).expect("the target alone");
+    tools.open_placement(tool);
+    tools
+        .placement_mut()
+        .expect("open")
+        .retarget_into(plate_space);
+    let into = offered(&session, tools.placement_mut().expect("open")).expect("the target alone");
     let out = session.perform(into.clone());
     session.pump();
     tools.answered(
@@ -954,7 +958,7 @@ fn an_undo_between_into_and_the_held_mate_reloads_the_editor() {
     );
     assert_eq!(session.committed_doc().node_space(c1), Some(plate_space));
     assert_eq!(
-        tools.mate().expect("open").rows().len(),
+        tools.placement().expect("open").rows().len(),
         1,
         "the held mate is made again over it"
     );
@@ -969,10 +973,10 @@ fn an_undo_between_into_and_the_held_mate_reloads_the_editor() {
     assert!(
         events
             .iter()
-            .any(|event| matches!(event, viewer::matetool::MateToolEvent::Reloaded { .. })),
+            .any(|event| matches!(event, viewer::matetool::PlacementEvent::Reloaded { .. })),
         "the reload is said: {events:?}"
     );
-    let editor = tools.mate().expect("open");
+    let editor = tools.placement().expect("open");
     assert!(editor.rows().is_empty(), "the bundle as it now is");
     assert!(!editor.differs_from_base());
 }
@@ -995,18 +999,25 @@ fn into_made_while_a_change_lands_is_a_step_of_its_own() {
         .node_space(plate)
         .expect("in a space");
     let mut tools = viewer::tools::Tools::new();
-    tools.open_mate(MateTool::edit(session.committed_doc(), copy).expect("a placement"));
+    tools
+        .open_placement(PlacementEditor::edit(session.committed_doc(), copy).expect("a placement"));
     let [x, y, _] = <[_; 3]>::try_from(common::slides([0.003, 0.004, 0.0])).expect("three slides");
-    tools.mate_mut().expect("open").type_value(x.0, x.1);
-    let first = offered(&session, tools.mate_mut().expect("open")).expect("x passes");
-    tools.mate_mut().expect("open").retarget_into(plate_space);
-    tools.mate_mut().expect("open").type_value(y.0.clone(), y.1);
+    tools.placement_mut().expect("open").type_value(x.0, x.1);
+    let first = offered(&session, tools.placement_mut().expect("open")).expect("x passes");
+    tools
+        .placement_mut()
+        .expect("open")
+        .retarget_into(plate_space);
+    tools
+        .placement_mut()
+        .expect("open")
+        .type_value(y.0.clone(), y.1);
     let states = session.history().len();
     let out = session.perform(first.clone());
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     session.pump();
     tools.answered(&first, out.made, true, session.committed_doc());
-    let into = offered(&session, tools.mate_mut().expect("open")).expect("the target alone");
+    let into = offered(&session, tools.placement_mut().expect("open")).expect("the target alone");
     let SessionOp::SetBundle {
         target,
         constraints,
@@ -1022,7 +1033,7 @@ fn into_made_while_a_change_lands_is_a_step_of_its_own() {
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     session.pump();
     tools.answered(&into, out.made, true, session.committed_doc());
-    let then = offered(&session, tools.mate_mut().expect("open")).expect("y passes");
+    let then = offered(&session, tools.placement_mut().expect("open")).expect("y passes");
     let SessionOp::SetBundle { constraints, .. } = &then else {
         panic!("{then:?}")
     };

@@ -14,7 +14,7 @@ use pncad::document::{
     Coord, Dimension, Formula, MateRef, Node, RecipeNodeId, SlotId, TargetAxis, VarKind, VarName,
 };
 use pncad::geom_core::Tol;
-use viewer::matetool::{MateChoice, MateTool};
+use viewer::matetool::{MateChoice, PlacementEditor};
 use viewer::session::{DocSession, SessionOp};
 
 fn authored(
@@ -72,9 +72,11 @@ fn rest() -> MateChoice {
     }
 }
 
-fn seated(session: &DocSession, bench: &asm::Bench) -> MateTool {
+fn seated(session: &DocSession, bench: &asm::Bench) -> PlacementEditor {
     let (post_top, shelf_bottom) = asm::seat_picks(session, bench);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), post_top.clone());
     assert!(tool.pick(session.doc(), post_top).is_none());
     assert!(tool.pick(session.doc(), shelf_bottom).is_none());
     tool
@@ -285,7 +287,7 @@ fn r2_turning_a_loaded_rests_sense_keeps_a_slide_reading_a_variable() {
     session.pump();
     let px = by_on(&session, bench.post_b, Coord::slide(TargetAxis::X));
     let (doc, ev) = session.landed_pair().expect("landed");
-    let mut edit = MateTool::edit(doc, bench.post_b).expect("a placement");
+    let mut edit = PlacementEditor::edit(doc, bench.post_b).expect("a placement");
     edit.set_sense(0, false);
     let flushed = edit.proposal(doc, ev, tol).expect("a flush proposes");
     let row = flushed
@@ -328,7 +330,7 @@ fn r2_a_pick_where_a_placed_body_stood_edits_its_copy() {
     eprintln!("body {body:?} copy {copy:?} drawn {drawn:?}");
     let index = common::index_of(&session, asm::delta());
     let face = common::displayed_face_at(&session, &index, &common::down_at(0.0, 0.0));
-    let mut fresh = MateTool::new();
+    let mut fresh = PlacementEditor::new();
     let event = fresh.pick(session.doc(), face.clone());
     assert!(event.is_none(), "{event:?}");
     assert!(
@@ -358,7 +360,9 @@ fn r2_a_placed_copy_reopens_through_a_pick_and_its_untouched_draft_stands() {
     let index = common::index_of(&session, asm::delta());
     let top_small = common::displayed_face_at(&session, &index, &common::down_at(0.0, 0.0));
     assert_eq!(top_small.node, small, "premise: the small box's top");
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), top_small.clone());
     assert!(tool.pick(session.doc(), top_small).is_none());
     let place = tool
         .take_place(session.doc())
@@ -392,7 +396,9 @@ fn r2_a_placed_copy_reopens_through_a_pick_and_its_untouched_draft_stands() {
     // its underside, at z = -0.005, is what an up ray meets first.
     let index = common::index_of(&session, asm::delta());
     let again = common::displayed_face_at(&session, &index, &asm::up_at(0.0, 0.0));
-    let mut edit = MateTool::new();
+    let mut edit = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    edit.pick(session.doc(), again.clone());
     assert!(edit.pick(session.doc(), again.clone()).is_none());
     assert!(
         edit.door().is_some_and(|door| door.placement == copy),
@@ -433,7 +439,7 @@ fn r2_the_panels_value_rows_are_editable_numbers() {
     let proposal = common::proposed(&session, &tool, rest()).expect("the rest proposes");
     common::commit_mate(&mut session, proposal.op());
     let (doc, ev) = session.landed_pair().expect("landed");
-    let edit = MateTool::edit(doc, bench.post_b).expect("a placement");
+    let edit = PlacementEditor::edit(doc, bench.post_b).expect("a placement");
     let loaded = edit
         .proposal(doc, ev, tol)
         .expect("the loaded bundle proposes");

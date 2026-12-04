@@ -15,7 +15,7 @@ use pncad::document::{
     Coord, Dimension, Formula, Frame, Node, RecipeNodeId, SlotId, TargetAxis, VarKind, VarName,
 };
 use pncad::geom_core::Tol;
-use viewer::matetool::{MateChoice, MateTool};
+use viewer::matetool::{MateChoice, PlacementEditor};
 use viewer::session::{DocSession, SessionOp};
 
 fn authored(
@@ -129,7 +129,9 @@ fn rc_removing_a_rest_whose_spin_reads_a_variable_at_zero_keeps_what_it_turns() 
     let bench = asm::bench("rc-remove-zero", tol);
     let mut session = asm::open_bench(&bench, tol);
     let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top);
     tool.pick(session.doc(), shelf_bottom);
     let proposal = common::proposed(&session, &tool, rest()).expect("the rest proposes");
@@ -179,7 +181,9 @@ fn rc_adding_a_rest_carries_the_turn_about_its_normal_not_one_that_agrees_in_num
     );
     let before = read(&session, bench.post_b);
     let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top);
     tool.pick(session.doc(), shelf_bottom);
     let proposal = common::proposed(&session, &tool, rest()).expect("the rest proposes");

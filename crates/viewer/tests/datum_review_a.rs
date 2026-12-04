@@ -13,7 +13,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-use viewer::matetool::{MateTool, MateToolError};
+use viewer::matetool::{PlacementEditor, PlacementError};
 use viewer::session::{DocSession, FaceSelection, SessionOp};
 
 fn copy_of(doc: &Doc<ProfileProgram>, block: RecipeNodeId) -> RecipeNodeId {
@@ -45,7 +45,7 @@ fn add_datum(session: &mut DocSession, space: VarId, _kind: VarKind) -> RecipeNo
     outcome.made.expect("the datum")
 }
 
-fn commit(session: &mut DocSession, tool: &MateTool, what: &str) {
+fn commit(session: &mut DocSession, tool: &PlacementEditor, what: &str) {
     session.pump();
     let mut tool = tool.clone();
     let tol = session.tol();
@@ -89,7 +89,7 @@ fn rested_on_datum(label: &str, gap: f64) -> (DocSession, RecipeNodeId, RecipeNo
     let datum = add_datum(&mut session, VarId::WORLD, VarKind::Plane);
     let doc = session.doc();
     let copy = copy_of(doc, block);
-    let mut tool = MateTool::moving(doc, copy, None).expect("opens");
+    let mut tool = crate::common::tree_picked(doc, copy).expect("opens");
     tool.add_mate(VarKind::Plane);
     assert!(tool.pick(doc, cap(block, copy, CapEnd::Start)).is_none());
     tool.pick_datum(doc, datum);
@@ -117,7 +117,7 @@ fn a_copy_offset_off_a_datum_stands_on_its_z_side() {
 fn a_datum_far_sides_offset_reloads_and_replaces() {
     let (mut session, copy, _) = rested_on_datum("review-a-reload", 0.005);
     let before = at(&session, copy)[2];
-    let mut tool = MateTool::edit(session.doc(), copy).expect("reopens");
+    let mut tool = PlacementEditor::edit(session.doc(), copy).expect("reopens");
     let loaded = tool.rows()[0].offset().cloned();
     tool.set_offset(0, Some(viewer::test_support::len(0.01)));
     commit(&mut session, &tool, "the new offset");
@@ -139,7 +139,7 @@ fn a_datum_offset_off_a_bottom_cap_stands_below_and_follows_edits() {
     let datum = add_datum(&mut session, VarId::WORLD, VarKind::Plane);
     let doc = session.doc();
     let copy = copy_of(doc, block);
-    let mut tool = MateTool::edit(doc, datum).expect("opens");
+    let mut tool = PlacementEditor::edit(doc, datum).expect("opens");
     tool.add_mate(VarKind::Plane);
     assert!(tool.pick(doc, cap(block, copy, CapEnd::Start)).is_none());
     tool.set_offset(0, Some(viewer::test_support::len(0.005)));
@@ -150,7 +150,7 @@ fn a_datum_offset_off_a_bottom_cap_stands_below_and_follows_edits() {
         "{o:?} {z:?}"
     );
     // The top cap, and the block grown: the datum follows.
-    let mut tool = MateTool::edit(session.doc(), datum).expect("opens");
+    let mut tool = PlacementEditor::edit(session.doc(), datum).expect("opens");
     let doc = session.doc();
     tool.add_mate(VarKind::Plane);
     tool.strike(0, true);
@@ -188,7 +188,7 @@ fn a_datum_picked_whole_reads_through_each_rows_role() {
         port: 0,
     };
     for (kind, want) in [(VarKind::Axis, Some(PoseRole::Z)), (VarKind::Frame, None)] {
-        let mut tool = MateTool::edit(session.doc(), datum).expect("opens");
+        let mut tool = PlacementEditor::edit(session.doc(), datum).expect("opens");
         tool.add_mate(kind);
         tool.pick_datum(session.doc(), other);
         let (doc, ev) = session.landed_pair().expect("landed");
@@ -210,7 +210,7 @@ fn a_point_rows_datum_side_is_never_a_flipped_origin() {
     let (doc, block, _) = viewer::test_support::boss_on_block("review-a-point", tol);
     let mut session = DocSession::inline(doc, tol);
     let datum = add_datum(&mut session, VarId::WORLD, VarKind::Point);
-    let mut tool = MateTool::edit(session.doc(), datum).expect("opens");
+    let mut tool = PlacementEditor::edit(session.doc(), datum).expect("opens");
     // A datum's own editor: a frame row on another datum, then a point.
     let other = add_datum(&mut session, VarId::WORLD, VarKind::Point);
     let doc = session.doc();
@@ -257,13 +257,13 @@ fn a_direction_row_on_a_datum_is_refused_typed() {
     let datum = add_datum(&mut session, VarId::WORLD, VarKind::Plane);
     let other = add_datum(&mut session, VarId::WORLD, VarKind::Plane);
     let _ = block;
-    let mut tool = MateTool::edit(session.doc(), datum).expect("opens");
+    let mut tool = PlacementEditor::edit(session.doc(), datum).expect("opens");
     tool.add_mate(VarKind::Direction);
     tool.pick_datum(session.doc(), other);
     let (doc, ev) = session.landed_pair().expect("landed");
     let e = tool.proposal(doc, ev, tol).err();
     assert!(
-        matches!(e, Some(MateToolError::DatumKind { row: 0 })),
+        matches!(e, Some(PlacementError::DatumKind { row: 0 })),
         "typed: {e:?}"
     );
 }
@@ -280,7 +280,7 @@ fn a_datum_in_the_blocks_space_picks_the_copys_face() {
     let datum = add_datum(&mut session, space, VarKind::Plane);
     let doc = session.doc();
     let copy = copy_of(doc, block);
-    let mut tool = MateTool::edit(doc, datum).expect("opens");
+    let mut tool = PlacementEditor::edit(doc, datum).expect("opens");
     tool.add_mate(VarKind::Plane);
     let event = tool.pick(doc, cap(block, copy, CapEnd::End));
     let (doc, ev) = session.landed_pair().expect("landed");
@@ -308,12 +308,12 @@ fn a_copy_rested_on_a_datum_built_on_it_is_refused() {
     let datum = add_datum(&mut session, VarId::WORLD, VarKind::Plane);
     let doc = session.doc();
     let copy = copy_of(doc, block);
-    let mut tool = MateTool::edit(doc, datum).expect("opens");
+    let mut tool = PlacementEditor::edit(doc, datum).expect("opens");
     tool.add_mate(VarKind::Plane);
     assert!(tool.pick(doc, cap(block, copy, CapEnd::End)).is_none());
     commit(&mut session, &tool, "the datum on the copy");
     let doc = session.doc();
-    let mut tool = MateTool::moving(doc, copy, None).expect("opens");
+    let mut tool = crate::common::tree_picked(doc, copy).expect("opens");
     tool.add_mate(VarKind::Plane);
     assert!(tool.pick(doc, cap(block, copy, CapEnd::Start)).is_none());
     tool.pick_datum(doc, datum);
@@ -355,7 +355,7 @@ fn new_axis_opens_its_editor_and_each_step_undoes_alone() {
     let mut tools = viewer::tools::Tools::new();
     tools.awaiting_datum(VarKind::Axis);
     tools.datum_made(&op, Some(datum), session.committed_doc());
-    let tool = tools.mate_mut().expect("the editor opened").clone();
+    let tool = tools.placement_mut().expect("the editor opened").clone();
     assert_eq!(tool.door().map(|d| d.placement), Some(datum));
     assert_eq!(tool.rows().len(), 1);
     assert_eq!(tool.rows()[0].kind(), VarKind::Axis);
@@ -424,7 +424,7 @@ fn a_datum_mates_on_a_datum_at_zero_by_every_kind() {
             let mut session = DocSession::inline(doc, tol);
             let datum = add_datum(&mut session, VarId::WORLD, kind);
             let other = add_datum(&mut session, VarId::WORLD, VarKind::Frame);
-            let mut tool = MateTool::edit(session.doc(), datum).expect("opens");
+            let mut tool = PlacementEditor::edit(session.doc(), datum).expect("opens");
             tool.add_mate(kind);
             tool.pick_datum(session.doc(), other);
             tool.set_sense(0, flip);
@@ -455,7 +455,7 @@ fn a_datum_flush_on_a_cap_through_its_spaces_origin_lands_at_each_sense() {
         let datum = add_datum(&mut session, VarId::WORLD, VarKind::Plane);
         let doc = session.doc();
         let copy = copy_of(doc, block);
-        let mut tool = MateTool::edit(doc, datum).expect("opens");
+        let mut tool = PlacementEditor::edit(doc, datum).expect("opens");
         tool.add_mate(VarKind::Plane);
         assert!(tool.pick(doc, cap(block, copy, CapEnd::Start)).is_none());
         tool.set_sense(0, flip);
@@ -491,7 +491,7 @@ fn a_datum_offset_off_a_top_cap_follows_the_block() {
     let datum = add_datum(&mut session, VarId::WORLD, VarKind::Plane);
     let doc = session.doc();
     let copy = copy_of(doc, block);
-    let mut tool = MateTool::edit(doc, datum).expect("opens");
+    let mut tool = PlacementEditor::edit(doc, datum).expect("opens");
     tool.add_mate(VarKind::Plane);
     assert!(tool.pick(doc, cap(block, copy, CapEnd::End)).is_none());
     tool.set_offset(0, Some(viewer::test_support::len(0.005)));

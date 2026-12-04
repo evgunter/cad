@@ -189,8 +189,8 @@ pub use input::{
 };
 pub use marks::{EdgeOverlay, Highlight, edge_id_segments, edge_overlay, edge_segments, highlight};
 pub use matetool::{
-    MATE_KINDS, MateChoice, MatePick, MateProposal, MateRow, MateSeat, MateTool, MateToolError,
-    MateToolEvent, PlaceDoor, ProposedMate, ValueFrom, ValueRow,
+    MATE_KINDS, MateChoice, MatePick, MateProposal, MateRow, MateSeat, PlaceDoor, PlacementEditor,
+    PlacementError, PlacementEvent, ProposedMate, ValueFrom, ValueRow,
 };
 pub use narrowing::Narrow;
 pub use parts::{PartChooser, PartEntry};

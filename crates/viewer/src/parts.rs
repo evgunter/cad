@@ -471,7 +471,7 @@ impl PartCensus {
 ///
 /// Layer-3 state and nothing else — it never enters the document,
 /// never enters the history, and dies with the chooser (G1's
-/// transient-state rule, the mate tool's posture one size down).
+/// transient-state rule, the placement editor's posture one size down).
 #[derive(Debug)]
 pub struct PartChooser {
     /// The listing this chooser draws.

@@ -18,7 +18,7 @@ use pncad::document::{
     Constraint, Coord, Doc, Formula, Node, ProfileProgram, RecipeNodeId, TargetAxis,
 };
 use pncad::geom_core::Tol;
-use viewer::matetool::MateTool;
+use viewer::matetool::PlacementEditor;
 use viewer::session::{DocSession, Refusal, Selection, SessionOp};
 use viewer::tools::{ToolKind, Tools};
 
@@ -76,7 +76,7 @@ fn session(label: &str, tol: Tol) -> DocSession {
 /// landed pair, judged by the session's door.
 // The door answers the session's own `Refusal`, whatever its width.
 #[allow(clippy::result_large_err)]
-fn offered(session: &DocSession, tool: &mut MateTool) -> Option<SessionOp> {
+fn offered(session: &DocSession, tool: &mut PlacementEditor) -> Option<SessionOp> {
     let (doc, ev) = session.landed_pair().expect("landed");
     tool.offer(doc, ev, session.tol(), |op| session.bundle_door(op))
 }
@@ -123,7 +123,7 @@ fn a_body_shown_again_and_picked_is_placed_a_second_time() {
     let body = common::xy_box_in(&mut session, SMALL);
     session.pump();
     let mut tools = Tools::new();
-    tools.open(ToolKind::Mate);
+    tools.open(ToolKind::Place);
     let place = fed(&session, &mut tools, face_at(&session, [0.0, 0.0]))
         .expect("a pick on an unplaced body asks for Place");
     assert_eq!(
@@ -158,7 +158,7 @@ fn a_body_shown_again_and_picked_is_placed_a_second_time() {
     };
     assert_eq!(face.node, body, "premise: the ray meets the body as itself");
 
-    tools.open(ToolKind::Mate);
+    tools.open(ToolKind::Place);
     // Placing it again shares its anonymous source, so the editor asks
     // for the name first, the field empty (VR2).
     assert_eq!(
@@ -166,7 +166,7 @@ fn a_body_shown_again_and_picked_is_placed_a_second_time() {
         None,
         "the name is asked first"
     );
-    let editor = tools.mate_mut().expect("the editor");
+    let editor = tools.placement_mut().expect("the editor");
     assert!(
         matches!(
             editor.asking(),
@@ -226,7 +226,7 @@ fn a_body_shown_again_and_picked_is_placed_a_second_time() {
 
     // A pick on a copy still opens that copy's placement.
     tools.close();
-    tools.open(ToolKind::Mate);
+    tools.open(ToolKind::Place);
     let on_copy = face_at(&session, [0.1, 0.0]);
     assert!(fed(&session, &mut tools, on_copy).is_none(), "no Place");
     assert_eq!(
@@ -242,7 +242,7 @@ fn a_body_shown_again_and_picked_is_placed_a_second_time() {
 /// The small box placed and the editor open on its copy, the wide box
 /// beside it in a space of its own: the session, the editor and the
 /// copy's placement.
-fn small_placed_beside_wide(label: &str, tol: Tol) -> (DocSession, MateTool, RecipeNodeId) {
+fn small_placed_beside_wide(label: &str, tol: Tol) -> (DocSession, PlacementEditor, RecipeNodeId) {
     let mut session = session(label, tol);
     let small = common::xy_box_in(&mut session, SMALL);
     let _wide = common::xy_box_in(&mut session, WIDE);
@@ -255,7 +255,7 @@ fn small_placed_beside_wide(label: &str, tol: Tol) -> (DocSession, MateTool, Rec
 /// change and each change offered: the first pick holds a draft whose
 /// `to` seat is empty, and the second one the door refuses, the wide box
 /// standing in another space. Answers the editor holding that refusal.
-fn flushed_across_spaces(session: &DocSession, mut tool: MateTool) -> MateTool {
+fn flushed_across_spaces(session: &DocSession, mut tool: PlacementEditor) -> PlacementEditor {
     let Selection::Face(top) = face_at(session, [0.0, 0.0]) else {
         unreachable!("a face pick")
     };
@@ -315,10 +315,13 @@ fn a_held_cross_space_mate_lands_after_into_its_space_in_two_steps() {
     assert_ne!(wide_space, own, "premise: two spaces");
 
     let mut tools = Tools::new();
-    tools.open(ToolKind::Mate);
-    *tools.mate_mut().expect("open") = tool;
-    tools.mate_mut().expect("open").retarget_into(wide_space);
-    let into = offered(&session, tools.mate_mut().expect("open")).expect("the target passes");
+    tools.open(ToolKind::Place);
+    *tools.placement_mut().expect("open") = tool;
+    tools
+        .placement_mut()
+        .expect("open")
+        .retarget_into(wide_space);
+    let into = offered(&session, tools.placement_mut().expect("open")).expect("the target passes");
     assert!(
         matches!(&into, SessionOp::SetBundle { placement, target, constraints, base }
             if *placement == copy
@@ -333,7 +336,8 @@ fn a_held_cross_space_mate_lands_after_into_its_space_in_two_steps() {
         Some(wide_space),
         "the copy is into the wide box's space"
     );
-    let flush = offered(&session, tools.mate_mut().expect("open")).expect("the held flush passes");
+    let flush =
+        offered(&session, tools.placement_mut().expect("open")).expect("the held flush passes");
     assert!(
         matches!(&flush, SessionOp::SetBundle { placement, constraints, .. }
             if *placement == copy && constraints.iter().filter(|c| c.mate().is_some()).count() == 1),
@@ -341,7 +345,7 @@ fn a_held_cross_space_mate_lands_after_into_its_space_in_two_steps() {
     );
     assert!(landed(&mut session, &mut tools, flush), "the flush lands");
     assert_eq!(session.history().len(), states + 2, "the second undo step");
-    let editor = tools.mate().expect("the editor stays open");
+    let editor = tools.placement().expect("the editor stays open");
     assert!(editor.pending().is_none(), "nothing held once it passes");
     assert_eq!(
         editor.rows().len(),
@@ -363,8 +367,8 @@ fn each_passing_change_is_one_undo_step() {
     let tol = Tol::witness();
     let (mut session, tool, copy) = small_placed_beside_wide("place-live-steps", tol);
     let mut tools = Tools::new();
-    tools.open(ToolKind::Mate);
-    *tools.mate_mut().expect("open") = tool;
+    tools.open(ToolKind::Place);
+    *tools.placement_mut().expect("open") = tool;
     let slide = |axis| Coord::slide(axis);
     let at = |session: &DocSession, axis| slide_of(session.committed_doc(), copy, axis);
     assert_eq!(
@@ -374,11 +378,11 @@ fn each_passing_change_is_one_undo_step() {
     );
     let states = session.history().len();
     for (step, axis) in [(1, TargetAxis::X), (2, TargetAxis::Y)] {
-        let editor = tools.mate_mut().expect("open");
+        let editor = tools.placement_mut().expect("open");
         editor.type_value(slide(axis), common::len(0.01));
         let op = offered(&session, editor).expect("a typed value passes");
         assert!(
-            offered(&session, tools.mate_mut().expect("open")).is_none(),
+            offered(&session, tools.placement_mut().expect("open")).is_none(),
             "one change, one offer"
         );
         assert!(landed(&mut session, &mut tools, op), "it lands");
@@ -444,21 +448,21 @@ fn an_undo_spends_the_held_draft_not_the_committed_change() {
     let tol = Tol::witness();
     let (mut session, tool, copy) = small_placed_beside_wide("place-live-undo", tol);
     let mut tools = Tools::new();
-    tools.open(ToolKind::Mate);
-    *tools.mate_mut().expect("open") = tool;
-    let editor = tools.mate_mut().expect("open");
+    tools.open(ToolKind::Place);
+    *tools.placement_mut().expect("open") = tool;
+    let editor = tools.placement_mut().expect("open");
     editor.type_value(Coord::slide(TargetAxis::X), common::len(0.005));
     let op = offered(&session, editor).expect("a typed value passes");
     assert!(landed(&mut session, &mut tools, op), "it lands");
     let states = session.history().len();
-    let held = flushed_across_spaces(&session, tools.mate().expect("open").clone());
-    *tools.mate_mut().expect("open") = held;
+    let held = flushed_across_spaces(&session, tools.placement().expect("open").clone());
+    *tools.placement_mut().expect("open") = held;
     assert_eq!(
         tools.undo_pending(session.committed_doc()),
         Some(copy),
         "the undo is spent on the held draft"
     );
-    let editor = tools.mate().expect("open");
+    let editor = tools.placement().expect("open");
     assert!(
         editor.rows().is_empty() && editor.pending().is_none(),
         "the flush went"
@@ -486,16 +490,16 @@ fn a_change_made_while_the_last_lands_is_made_over_it() {
     let tol = Tol::witness();
     let (mut session, tool, copy) = small_placed_beside_wide("place-live-deferred", tol);
     let mut tools = Tools::new();
-    tools.open(ToolKind::Mate);
-    *tools.mate_mut().expect("open") = tool;
-    let editor = tools.mate_mut().expect("open");
+    tools.open(ToolKind::Place);
+    *tools.placement_mut().expect("open") = tool;
+    let editor = tools.placement_mut().expect("open");
     editor.type_value(Coord::slide(TargetAxis::X), common::len(0.01));
     let first = offered(&session, editor).expect("x passes");
     editor.type_value(Coord::slide(TargetAxis::Y), common::len(0.02));
     assert!(editor.landing().is_some(), "x is still landing");
     assert!(landed(&mut session, &mut tools, first), "x lands");
     assert_eq!(slide_of(session.committed_doc(), copy, TargetAxis::Y), 0.0);
-    let editor = tools.mate_mut().expect("open");
+    let editor = tools.placement_mut().expect("open");
     assert!(editor.holds_changes(), "y is held over what x wrote");
     let second = offered(&session, editor).expect("y passes, over x");
     assert!(landed(&mut session, &mut tools, second), "y lands");
@@ -513,13 +517,13 @@ fn a_change_drafted_before_an_undo_is_refused_stale() {
     let tol = Tol::witness();
     let (mut session, tool, _copy) = small_placed_beside_wide("place-live-stale", tol);
     let mut tools = Tools::new();
-    tools.open(ToolKind::Mate);
-    *tools.mate_mut().expect("open") = tool;
-    let editor = tools.mate_mut().expect("open");
+    tools.open(ToolKind::Place);
+    *tools.placement_mut().expect("open") = tool;
+    let editor = tools.placement_mut().expect("open");
     editor.type_value(Coord::slide(TargetAxis::X), common::len(0.01));
     let first = offered(&session, editor).expect("x passes");
     assert!(landed(&mut session, &mut tools, first));
-    let editor = tools.mate_mut().expect("open");
+    let editor = tools.placement_mut().expect("open");
     editor.type_value(Coord::slide(TargetAxis::Y), common::len(0.01));
     let second = offered(&session, editor).expect("y passes");
     assert!(session.perform(SessionOp::Undo).refusal.is_none());
@@ -530,7 +534,7 @@ fn a_change_drafted_before_an_undo_is_refused_stale() {
         outcome.refusal
     );
     tools.answered(&second, None, false, session.committed_doc());
-    assert!(tools.mate().expect("open").landing().is_none());
+    assert!(tools.placement().expect("open").landing().is_none());
 }
 
 /// **The editor's draft is judged against the committed document while
@@ -546,7 +550,7 @@ fn a_draft_opened_while_a_run_is_held_is_kept_by_reconcile() {
     let op = offered(&session, &mut tool).expect("x passes");
     assert!(session.perform(op).refusal.is_none(), "x lands");
     assert!(session.busy(), "premise: its run has not landed");
-    let mut editor = MateTool::edit(session.committed_doc(), copy).expect("a placement");
+    let mut editor = PlacementEditor::edit(session.committed_doc(), copy).expect("a placement");
     editor.add_mate(pncad::document::VarKind::Plane);
     let landed_pair = session.landed_pair().expect("an older run is landed");
     assert_ne!(

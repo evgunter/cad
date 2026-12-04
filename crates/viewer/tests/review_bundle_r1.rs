@@ -13,7 +13,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::geom_core::linalg::{Affine3, Mat3, Vec3};
-use viewer::matetool::{MateChoice, MateTool};
+use viewer::matetool::{MateChoice, PlacementEditor};
 use viewer::session::{DocSession, SessionOp};
 
 fn authored(
@@ -62,7 +62,9 @@ fn r1_a_faulting_verdict_is_an_op_that_does_not_land() {
     let bench = asm::bench("r1-fault", tol);
     let mut session = asm::open_bench(&bench, tol);
     let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top);
     tool.pick(session.doc(), shelf_bottom);
     let proposal = common::proposed(&session, &tool, choice(VarKind::Point, false))
@@ -95,7 +97,9 @@ fn r1_removing_a_rest_that_stands_x_on_z_keeps_the_copy_where_it_stands() {
     );
     assert_eq!(side.node, bench.post_b, "the +x side face is post_b's");
     let shelf_bottom = asm::shelf_underside(&session);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), side.clone());
     tool.pick(session.doc(), side);
     tool.pick(session.doc(), shelf_bottom);
     let proposal =
@@ -236,7 +240,9 @@ fn r1_a_number_typed_on_a_freedom_a_later_kind_takes_does_not_wedge_the_draft() 
     let bench = asm::bench("r1-typed", tol);
     let session = asm::open_bench(&bench, tol);
     let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top);
     tool.pick(session.doc(), shelf_bottom);
     let mut tool = tool.chosen(choice(VarKind::Plane, true)).expect("a rest");

@@ -576,7 +576,7 @@ pub enum Refusal {
         node: SpokenNode,
     },
     /// The placement editor could not derive a bundle from its draft.
-    Draft(Box<crate::matetool::MateToolError>),
+    Draft(Box<crate::matetool::PlacementError>),
     /// The placement editor's bundle would place a copy that does not
     /// stand: its placement's fault, or `None` where what it reads does
     /// not evaluate. It is not written, and the editor holds the draft.

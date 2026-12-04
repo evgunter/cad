@@ -604,7 +604,7 @@ pub enum Standing {
 
 /// **Whether a picked name's verdict still denotes its entity** — the
 /// one reading of a [`Resolution`] every surface that holds a pick
-/// makes: a live selection, an unresolved one, and a mate tool pick
+/// makes: a live selection, an unresolved one, and a placement editor pick
 /// that survives a landing.
 ///
 /// A name that no longer denotes and a run that cannot say are both
