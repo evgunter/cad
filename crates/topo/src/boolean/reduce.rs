@@ -9813,7 +9813,7 @@ mod spline_face_rows {
         let point = Point3::new((u + off).cos(), (u + off).sin(), 0.5);
         let meeting = |along: f64| {
             let (admitted, ()) =
-                decide_admit::<f64, (), f64, _>("spline_face_root_on", 0.5, band(), |_| Checked {
+                decide_admit::<f64, ()>("spline_face_root_on", 0.5, band(), |_| Checked {
                     residual: geom_core::Margin::of(0.0),
                     reach: along,
                     witness: (),
