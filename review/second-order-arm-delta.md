@@ -88,3 +88,36 @@ Exercised Q1 (copies, constants grep), Q2, Q3 (mutants), Q4, Q5, Q6. Q8 **not** 
 - **S-7** `injective.rs:36-42`: the module's arm list names `second_order_edge`, not the vertex reading.
   Predates the delta. **likely**.
 - **S-8** `injective.rs:1595`: `Sign` → `±1.0` re-spelled inline. **unsure** (taste).
+
+## Delta check (`143cc0d38..9a930c5c0`): LAND
+
+All nine items verified; nothing more is owed. Mutants were re-applied at `9a930c5c0` (`REVD_MUT`, as before).
+1. **MINOR-1: HOLDS.** Disclosed at `departure` and `Facts::ties` as a fail-closed defence that no body
+   reaches. The stated reason is the one this review demonstrated: the funnel refuses NaN (`f64`) or
+   sub-`Def` (`Interval`) arms, which are exactly the arms `lever` drops.
+2. **MINOR-2: HOLDS.** `an_end_with_no_run_is_never_read_at_second_order` calls `second_order_edge`
+   (Parted with a run, Never without). `norun` turns it red, and only it.
+3. **Moved-tie row: HOLDS.** It passes at base. `nodirneg` and `noswap` each turn it red.
+4. **`tied_rows` doc: HOLDS.** The list is right: `along` is the only real-body negative. `norun` is
+   rightly a fixture.
+5. **Depth pin: HOLDS.** `noexit` reds the refuse cases (":18661, kept on the wall: Split"). `interim`
+   reds the split case (":18689, a tie the question reads … splits: Refuse").
+6. **NOTE-1: HOLDS**, by my own run of `rods_across_the_wall_join_along_their_rulings` through the
+   census door:
+   - 84/84 `Embedded` at `f42bbc603`, 8114's first parent, which has no crate diff from `d80b9497d`;
+   - 78/84 at `2e60acaa5` (8114), the six lost asks refusing `Uncertified{Edge,…}`.
+   The lane's data for all three tests matches this.
+7. **NOTE-2 row: HOLDS.**
+   - The lane's runs show PASS at `bf5682378` and FAIL from `28c09a070`.
+   - The cause is stated truly: `settle` (`tied_vertex.rs:304`) passes only two straight `HigherOrder`
+     sides, so two coincident arcs refuse `TiedVertexUnread HigherOrder`. That matches the panic.
+8. **Style: HOLDS.**
+   - S-2: `moved` returns `TransformError::Corrupt { found }`, which is the documented "reference that
+     does not resolve" variant. It is surfaced as `MoveError::Map`, so it is fail-loud and correctly typed.
+   - S-6: `across` is now `Horn::across`, and `across()` returns `parting_dir` off a horn. That is what was
+     stored before, so it changes no reading.
+   - Base runs pass for the moved-tie row (the adopted probe), the tangent hole, the box, the kiss and
+     the four tied-vertex rows.
+   - S-1 and S-5 are fixed.
+9. **CI (run 47285757408, head `9a930c5c0`): HOLDS.** Kernel is red only on cone-legs ×3 ε, the two
+   inherited slow rows and the timing bar (main's, claim 9 above). `recourse_roster` no longer reds.
