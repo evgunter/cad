@@ -6,6 +6,7 @@ status: open
 opened: 2026-11-22
 priority: P1
 cost: M
+design: true
 ---
 
 **Ev reported this** (in chat, 2026-11-22): "if a boolean fails, there appears to be no error displayed at all (?), parts just disappear. oh actually i see it, i had to go up to the list of parts and scroll down".
