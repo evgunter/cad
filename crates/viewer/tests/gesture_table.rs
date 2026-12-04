@@ -285,6 +285,17 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             minor_radius: len(0.005),
             wall: len(0.001),
         },
+        SessionOp::AddLoft {
+            first: node,
+            then: vec![(
+                node,
+                vec![pncad::document::StationMove::Slide {
+                    along: pncad::document::Axis3::Z,
+                    by: len(0.01),
+                }],
+            )],
+            v_degree: Formula::count(1),
+        },
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![node.into(), node.into()]),
         },
@@ -534,6 +545,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::AddRevolve { .. } => (32, false),
         SessionOp::AddTube { .. } => (69, false),
         SessionOp::AddHollowTube { .. } => (70, false),
+        SessionOp::AddLoft { .. } => (71, false),
         SessionOp::AddBoolean { .. } => (33, false),
         SessionOp::AddSplit { .. } => (34, false),
         SessionOp::AddPattern { .. } => (36, false),
@@ -1123,6 +1135,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AddRevolve { .. }
         | SessionOp::AddTube { .. }
         | SessionOp::AddHollowTube { .. }
+        | SessionOp::AddLoft { .. }
         | SessionOp::AddBoolean { .. }
         | SessionOp::AddSplit { .. }
         | SessionOp::AddMirror { .. }

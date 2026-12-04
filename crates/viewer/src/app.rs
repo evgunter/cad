@@ -4677,9 +4677,12 @@ mod properties_pane_tests {
     /// activation button**. The one answer every row here that opens a
     /// tool reads.
     fn section_of(kind: crate::tools::ToolKind) -> &'static str {
-        use crate::pane::create::{ASSEMBLE_PARTS, BLEND_EDGES, COMBINE_BODIES, REQUIREMENTS};
+        use crate::pane::create::{
+            ADD_FEATURE, ASSEMBLE_PARTS, BLEND_EDGES, COMBINE_BODIES, REQUIREMENTS,
+        };
         use crate::tools::ToolKind;
         match kind {
+            ToolKind::Loft => ADD_FEATURE,
             ToolKind::Mate | ToolKind::Transform => ASSEMBLE_PARTS,
             ToolKind::Boolean
             | ToolKind::Split
@@ -15477,10 +15480,11 @@ mod properties_pane_tests {
         /// How many members the placement's family evaluates to.
         fn members(driven: &Driven, row: RecipeNodeId) -> usize {
             let eval = driven.app.session.evaluation().expect("landed");
-            match &eval.value(row).expect("the family evaluated").payload {
-                pncad::prelude::ValuePayload::Instances(members) => members.len(),
-                other => panic!("a family evaluates to its members: {other:?}"),
-            }
+            eval.result(row)
+                .and_then(|result| result.members())
+                .expect("a family evaluates to its members")
+                .members
+                .len()
         }
 
         /// **The index's count is one row, reached with nothing selected

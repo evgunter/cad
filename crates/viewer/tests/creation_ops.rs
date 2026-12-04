@@ -1372,3 +1372,191 @@ fn a_hollow_tube_is_inserted_alone_and_its_wall_refuses_at_evaluation() {
         error.kind
     );
 }
+
+/// **A loft is authored by picking its sections in skin order**: the
+/// loft tool holds each node pick as the next section, withholds its
+/// commit while it holds one, and commits `AddLoft` through the held
+/// profiles, each later one slid a step further up the first's `z`.
+/// The door inserts the one `Node::Loft`, its sections in pick order
+/// and their ids minted; it evaluates to a body, and its stations and
+/// degree are slot rows. The sections are picked OUT of the order they
+/// were made in, so a tool that sorts its picks by node is caught.
+/// Breaks if the pick order is not the skin order, the commit goes out
+/// with one section, or a station is not the step the tool says.
+#[test]
+fn a_loft_is_picked_in_skin_order_committed_and_edited_in_its_slot_rows() {
+    use pncad::document::{Axis3, StationMove};
+    use viewer::combine::{LOFT_SECTION_STEP, loft_op};
+    use viewer::tools::{ToolKind, Tools};
+
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let made = [
+        common::rectangle_in(&mut session, 0.02, 0.02),
+        common::rectangle_in(&mut session, 0.01, 0.01),
+        common::rectangle_in(&mut session, 0.02, 0.01),
+    ];
+    // Picked in the order 3, 1, 2 of their making: the skin follows the
+    // picks, not the nodes' ids.
+    let sections = [made[2], made[0], made[1]];
+    let mut tools = Tools::new();
+    tools.open(ToolKind::Loft);
+    let pick = |tools: &mut Tools, session: &DocSession, node| {
+        let notices = tools.feed(
+            session.committed_doc(),
+            Err(viewer::pickcache::NotIndexed::Absent),
+            &[SessionOp::Select(Selection::Node(node))],
+        );
+        assert!(
+            notices.is_empty(),
+            "a section pick says nothing: {notices:?}"
+        );
+    };
+    pick(&mut tools, &session, sections[0]);
+    let one = tools.loft().expect("the loft tool is open").sections();
+    assert!(
+        matches!(
+            one,
+            Err(viewer::seats::SeatError::OnlyOne {
+                seat: Seat::LoftSection
+            })
+        ),
+        "one section is withheld, as one and not as none: {one:?}"
+    );
+    assert_eq!(
+        one.map(|_| ()).map_err(|fault| fault.to_string()),
+        Err("one loft section picked: pick a second".to_owned()),
+        "the withheld commit's reason"
+    );
+    for &node in &sections[1..] {
+        pick(&mut tools, &session, node);
+    }
+    let (first, then) = tools
+        .loft()
+        .expect("the loft tool is open")
+        .sections()
+        .expect("three sections");
+    assert_eq!(first, sections[0], "the first pick is the first section");
+    assert_eq!(then, sections[1..], "the later picks, in pick order");
+
+    let op = loft_op(first, &then, Notation::CANONICAL).expect("the steps are lengths");
+    assert!(
+        tools.commits_open_tool(&op),
+        "the loft is the loft tool's edit"
+    );
+    assert!(op.selects_what_it_makes(), "the loft is selected once made");
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    let [loft] = outcome.minted[..] else {
+        panic!("the loft alone: {:?}", outcome.minted)
+    };
+    let doc = session.committed_doc();
+    let read: Vec<_> = doc
+        .operand_reads(loft)
+        .into_iter()
+        .map(|read| (read.seat, read.reaches))
+        .collect();
+    assert_eq!(
+        read,
+        sections
+            .iter()
+            .enumerate()
+            .map(|(i, &node)| (pncad::document::OperandSlot::Section(i), vec![node]))
+            .collect::<Vec<_>>(),
+        "the sections read the picked profiles, in skin order"
+    );
+    let Some(loft_node @ Node::Loft { then: stations, .. }) = doc.node(loft) else {
+        panic!("a loft: {:?}", doc.node(loft))
+    };
+    assert_eq!(
+        loft_node
+            .loft_section_ids()
+            .map(|ids| ids.iter().all(Option::is_some)),
+        Some(true),
+        "every section's id is minted"
+    );
+    for (k, section) in stations.iter().enumerate() {
+        let [StationMove::Slide { along, .. }] = section.station[..] else {
+            panic!("section {}: one slide: {:?}", k + 1, section.station)
+        };
+        assert_eq!(along, Axis3::Z, "section {}: along the first's z", k + 1);
+    }
+    session.pump();
+    let eval = session.evaluation().expect("the inline seam landed");
+    assert!(
+        eval.value(loft)
+            .and_then(|value| value.payload.one_body().flatten())
+            .is_some(),
+        "the loft is a body: {:?}",
+        eval.node_error(loft)
+    );
+
+    session.perform(SessionOp::Select(Selection::Node(loft)));
+    let rows = session.slot_rows();
+    let slides: Vec<_> = rows
+        .iter()
+        .filter(|row| matches!(row.slot, SlotId::StationSlide { .. }))
+        .collect();
+    assert_eq!(slides.len(), 2, "one slide row per later section: {rows:?}");
+    for (k, row) in slides.iter().enumerate() {
+        let want = LOFT_SECTION_STEP * (k + 1) as f64;
+        let doc = session.committed_doc();
+        let written = doc
+            .slot_expansion(loft, row.slot)
+            .as_ref()
+            .and_then(Formula::literal_value);
+        assert!(
+            written.is_some_and(|written| near(written, want)),
+            "section {}'s slide is {want}: {written:?}",
+            k + 1
+        );
+    }
+    assert!(
+        rows.iter().any(|row| row.slot == SlotId::VDegree),
+        "the degree is a slot row: {rows:?}"
+    );
+}
+
+/// **A loft section whose profile is deleted leaves the tool's list**,
+/// loudly: the survival step drops it with a `PickLost` naming the loft
+/// section, and the sections after it close up. Breaks if a deleted
+/// section is carried to the commit, or dropped silently.
+#[test]
+fn a_deleted_loft_section_leaves_the_tool_loudly() {
+    use viewer::tools::{ToolKind, ToolNotice, Tools};
+
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let [a, b, c] = [0.02, 0.01, 0.015].map(|side| common::rectangle_in(&mut session, side, side));
+    let mut tools = Tools::new();
+    tools.open(ToolKind::Loft);
+    let picks: Vec<SessionOp> = [a, b, c]
+        .map(|node| SessionOp::Select(Selection::Node(node)))
+        .into();
+    let _ = tools.feed(
+        session.committed_doc(),
+        Err(viewer::pickcache::NotIndexed::Absent),
+        &picks,
+    );
+    let out = session.perform(SessionOp::DeleteNode { node: b });
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    let notices = tools.reconcile(session.committed_doc(), None);
+    assert!(
+        matches!(
+            &notices[..],
+            [ToolNotice::Seated {
+                tool: ToolKind::Loft,
+                event: viewer::seats::SeatEvent::PickLost {
+                    seat: Seat::LoftSection,
+                    node,
+                },
+            }] if node.id() == b
+        ),
+        "the deleted section is dropped, said: {notices:?}"
+    );
+    assert_eq!(
+        tools.loft().expect("still open").picks(),
+        vec![a, c],
+        "the sections after it close up"
+    );
+}

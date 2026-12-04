@@ -696,6 +696,10 @@ failure-output = "immediate-final"
 # bar on hosted runners without this branch touching it (PR 7959's gate:
 # 1.12 s alone; this branch's: 1.46 s alone):
 #    1.46 s  sweep::all bodies_that_touch_nowhere_hold_no_record::no_record_between_bodies_that_touch_nowhere_is_held
+# Rows in value_chart_sweeps.rs, timed by the gate on PR 8013 (hosted
+# runner, alone):
+#    0.34 s  editor-core::all value_chart_sweeps::every_orientation_written_backwards_refuses_and_its_write_places
+#    0.27 s  editor-core::all value_chart_sweeps::a_wedge_resting_at_a_few_stations_stays_on_a_tilting_floor
 # A cone cavity's cap and wall across their hyperbola: two cavities
 # shelled in five poses, their cap and cone asked alone, and each whole
 # hollow walked to the depth budget (this box, dev profile, opt-level 1):
@@ -721,6 +725,11 @@ failure-output = "immediate-final"
 # 45279932512 and 45288991940):
 #    1.30 s  sweep::all issue93_az_intersect::az_stencil_intersects_exact (1.01 s on the first run)
 #    1.10 s  sweep::all issue93_az_intersect::az_plain_interval_refuses_or_encloses
+# The cone frame census, 480 queries on six chart frames, past the bar for
+# a test its diff edits (PR 7985's kernel job 145235225458; the gate's
+# build, alone). Its torus twin stays in the fast set and reads the same
+# belly on every pull request:
+#    0.33 s  topo ruled_region::ruled_region_rows::a_cones_circle_legs_read_no_chart_frame_at_the_escalation (0.265 s scaled)
 default-filter = """
 not (
   (binary_id(sweep::all) & (test(=review_3701_probes::a_joined_run_blends_as_one_edge_at_every_radius_it_does_unjoined) | test(=review_3701_probes::joined_bands_build_across_link_counts_and_by_corners) | test(=blend_junction_verdict::a_band_crossing_a_period_cut_carries_on_as_one_face) | test(=blend_junction_verdict::a_rim_on_one_support_pair_across_its_period_cuts_carves_whole) | test(=blend_recourse_followability::the_assembly_recourse_names_four_doors_that_all_carve) | test(=review_3701_probes::a_joint_anywhere_in_a_corners_reach_is_construction_state_and_builds_joined) | test(=band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face) | test(=band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face_at_interval) | test(=band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face) | test(=band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face_at_interval))) |
@@ -1126,6 +1135,7 @@ not (
   (binary_id(sweep::all) & (test(=join_pierce_runs_sweep::a_cube_less_a_pinched_operand_whose_splits_cross_the_seams_faces_builds) | test(=join_pierce_runs_sweep::a_six_crossing_pair_at_the_notchs_shared_corner_builds_in_both_orders))) |
   (binary_id(topo::all) & (test(=clearance_windows_on_a_spline_chart::the_separation_of_two_trimmed_spline_faces_reads_their_faces_alone) | test(=clearance_windows_on_a_spline_chart::a_lamina_through_the_unused_half_of_a_trimmed_spline_chart_is_embedded) | test(=clearance_windows_on_a_spline_chart::no_cell_of_a_trimmed_spline_face_is_dropped_holding_a_face_point))) |
   (binary_id(topo) & test(=injective::presentation_rows::every_cell_the_rim_passes_beside_is_read_on_the_faces_side)) |
+  (binary_id(topo) & test(=ruled_region::ruled_region_rows::a_cones_circle_legs_read_no_chart_frame_at_the_escalation)) |
   (binary_id(topo) & test(=injective::presentation_rows::a_corner_at_a_vertex_mid_circle_never_certifies_where_it_crosses_the_wall)) |
   (binary_id(topo) & (test(=boolean::face_reading::face_reading_rows::the_face_reading_never_sets_aside_a_window_a_face_point_stands_in_on_a_cap_or_a_wall) | test(=boolean::face_reading::face_reading_rows::the_tiled_reading_never_sets_aside_a_window_a_face_point_stands_in))) |
   (binary_id(geom-brep) & (test(=curve_face::cull_rows::the_cull_never_decides_apart_where_the_conic_meets_the_band) | test(=curve_face::cull_rows::at_the_boxs_scale_the_cull_never_decides_apart_within_k_eps))) |
@@ -1134,6 +1144,7 @@ not (
   (binary_id(sweep::all) & test(=pi_seam_and_kiss_through_the_boolean::a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders)) |
   (binary_id(sweep::all) & test(=pi_seam_and_kiss_through_the_boolean::a_lens_turned_by_any_angle_builds_or_refuses_where_its_rim_vertices_read)) |
   (binary_id(sweep::all) & (test(=band_turn_overrun_fillet::the_overrun_carves_at_the_certified_scalar) | test(=review_blend4_r2_probes::r2_no_sliver_wedge_pose_is_silently_wrong_on_the_corner_path) | test(=band_turn_overrun_chamfer::the_witnesses_build_at_every_pose) | test(=band_turn_overrun_fillet::the_needle_builds_then_refuses_at_the_turn_as_it_flattens))) |
+  (binary_id(editor-core::all) & (test(=value_chart_sweeps::every_orientation_written_backwards_refuses_and_its_write_places) | test(=value_chart_sweeps::a_wedge_resting_at_a_few_stations_stays_on_a_tilting_floor))) |
   (binary_id(sweep::all) & (test(=a_tied_vertex_is_kept_as_a_fact::a_plane_tangent_to_a_hole_keeps_its_tied_vertices) | test(=a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties))) |
   (binary_id(geom-brep) & test(=pcurve_cache::envelope_lemma_fuzz::the_envelope_dominates_where_no_circle_reaches)) |
   (binary_id(sweep::all) & test(=a_ruling_lying_on_a_wall::a_ruling_in_band_of_the_wall_but_not_on_it_is_not_on)) |

@@ -293,8 +293,66 @@ enum Mint {
 enum ChartRefusal {
     /// The least turn's pole verdict or conditioning refused.
     Pole,
+    /// The least turn's conditioning refused under every orientation:
+    /// its lever passes the run's rounding reach even at the one nearest
+    /// the target ([`super::LeverRefusal::PastRoundingReach`]).
+    Lever(Box<super::LeverRefusal>),
     /// The chart's own refusal.
     Kind(Box<NodeErrorKind>),
+}
+
+/// **The orientation nearest `orient` that puts the copy's mated
+/// direction `copy_d` nearest the target's `d`** ([`Orientation::toward`],
+/// read off their quoted midpoints: a choice, not a claim).
+fn nearest<T: SolveScalar>(
+    orient: Orientation,
+    copy_d: UnitVec3<T>,
+    d: UnitVec3<T>,
+) -> Orientation {
+    let q = |v: Vec3<T>| Vec3::new(v.x.quoted(), v.y.quoted(), v.z.quoted());
+    orient.toward(q(copy_d.get()), q(d.get()))
+}
+
+/// **Whether no orientation decides the least turn's conditioning**: the
+/// least turn minted at the orientation nearest the target ([`nearest`]),
+/// whose chord from the pole is the longest any orientation gives, over
+/// the same `lever`, refuses its conditioning
+/// ([`RigidMotion::least_turn`]: `2·arm/|n + d|` against the run's rounding
+/// reach, on its enclosure). Where it does, past the reach or straddling
+/// it, the refusal is the lever's, not the pole band's (`[placement.values]`:
+/// that band is about one pole, and its recourse is an orientation to
+/// write, which here would refuse too).
+fn past_rounding_reach<T: SolveScalar>(
+    copy_d: UnitVec3<T>,
+    d: UnitVec3<T>,
+    orient: Orientation,
+    lever: geom_core::Lever<T>,
+    band: Band,
+    tol: geom_core::Tol,
+) -> Option<super::LeverRefusal> {
+    let from = copy_d
+        .signed_permutation(nearest(orient, copy_d, d).signed_permutation())
+        .unwrap_or_else(|| unreachable!("an orientation is a permutation of the axes"));
+    let about = geom_core::linalg::Point3::origin();
+    match RigidMotion::least_turn(from, d, about, lever, "mate_chart_nearest", band, tol) {
+        Err(geom_core::TurnError::IllConditioned { lever, reach }) => {
+            Some(super::LeverRefusal::PastRoundingReach { lever, reach })
+        }
+        // Straddling the reach: the lever's midpoint, read for the report.
+        Err(geom_core::TurnError::ConditioningUndecided(_)) => {
+            let chord = (from.get() + d.get()).norm().quoted();
+            Some(super::LeverRefusal::PastRoundingReach {
+                lever: 2.0 * lever.length().quoted() / chord,
+                reach: tol.rounding_reach(),
+            })
+        }
+        Ok(_)
+        | Err(
+            geom_core::TurnError::Opposed
+            | geom_core::TurnError::Undecided(_)
+            | geom_core::TurnError::NonFinite(_),
+        ) => None,
+    }
 }
 
 /// **Why [`Chart::read`] refused**, before its caller names whose chart
@@ -309,8 +367,10 @@ pub(crate) enum ChartFault {
         /// mated direction nearest the mated one.
         write: Orientation,
     },
-    /// The arm is too short to decide an angle over
-    /// ([`Arm::decides_over`]).
+    /// The turn cannot be levered: its arm is too short to decide an
+    /// angle over ([`Arm::decides_over`]), or its lever passes the run's
+    /// rounding reach under every orientation
+    /// ([`super::LeverRefusal::PastRoundingReach`]).
     Unleverable(Box<super::LeverRefusal>),
     /// The chart's own refusal.
     Kind(Box<NodeErrorKind>),
@@ -351,7 +411,8 @@ impl<T: SolveScalar> Chart<T> {
     ///
     /// [`MateFault::Backwards`] in the band about the least turn's pole;
     /// [`MateFault::Unleverable`] over an arm too short to decide an
-    /// angle; a direction the band cannot mint.
+    /// angle, or a lever past the rounding reach under every orientation;
+    /// a direction the band cannot mint.
     #[allow(clippy::too_many_arguments)] // the mate's two poses and its seat, the arm, and the run
     pub(crate) fn of(
         mate: MateRef,
@@ -396,7 +457,9 @@ impl<T: SolveScalar> Chart<T> {
     /// # Errors
     ///
     /// [`ChartFault::Backwards`] in the band about the least turn's pole,
-    /// naming the orientation to write; [`ChartFault::Kind`] a direction
+    /// naming the orientation to write; [`ChartFault::Unleverable`] over
+    /// an arm too short to decide an angle, or a lever past the rounding
+    /// reach under every orientation; [`ChartFault::Kind`] a direction
     /// the band cannot mint.
     pub(crate) fn read(
         on: &PoseValue<T>,
@@ -459,12 +522,10 @@ impl<T: SolveScalar> Chart<T> {
         Self::charted(d, copy_d, seat, to_flipped, orient, arm, lever, band, tol)
             .map(Some)
             .map_err(|refusal| match refusal {
-                ChartRefusal::Pole => {
-                    let q = |v: Vec3<T>| Vec3::new(v.x.quoted(), v.y.quoted(), v.z.quoted());
-                    ChartFault::Backwards {
-                        write: orient.toward(q(copy_d.get()), q(d.get())),
-                    }
-                }
+                ChartRefusal::Pole => ChartFault::Backwards {
+                    write: nearest(orient, copy_d, d),
+                },
+                ChartRefusal::Lever(refusal) => ChartFault::Unleverable(refusal),
                 ChartRefusal::Kind(kind) => ChartFault::Kind(kind),
             })
     }
@@ -489,7 +550,13 @@ impl<T: SolveScalar> Chart<T> {
     /// `lever` (its pole verdict and, against `tol`, its conditioning,
     /// [`RigidMotion::least_turn`]; as a selection under a site its pole verdict alone,
     /// [`RigidMotion::least_turn_selected`]), refusing
-    /// [`ChartRefusal::Pole`] where either refuses.
+    /// [`ChartRefusal::Pole`] where either refuses, or
+    /// [`ChartRefusal::Lever`] where no orientation clears the
+    /// conditioning over `lever` ([`past_rounding_reach`]). `lever` is
+    /// every decision the turn makes; `arm` is the settle's, which the
+    /// chart holds for its slides and spin ([`Self::settled_over`]). A
+    /// placement levers the turn over its own arm; a gesture's read-back,
+    /// with no bundle's arm in hand, over the session box.
     #[allow(clippy::too_many_arguments)]
     fn charted(
         d: UnitVec3<T>,
@@ -527,9 +594,13 @@ impl<T: SolveScalar> Chart<T> {
                     RigidMotion::least_turn_selected(from, d, about, lever, site, band)
                 }
             }
-            .map_err(|e| match e {
-                geom_core::TurnError::NonFinite(_) => degenerate(),
-                _ => ChartRefusal::Pole,
+            .map_err(|e| match (e, tol) {
+                (geom_core::TurnError::NonFinite(_), _) => degenerate(),
+                // Any other refusal, at the pole or about it, is the band's
+                // unless no orientation clears the conditioning.
+                (_, Mint::Decided(tol)) => past_rounding_reach(copy_d, d, orient, lever, band, tol)
+                    .map_or(ChartRefusal::Pole, |r| ChartRefusal::Lever(Box::new(r))),
+                (_, Mint::Selection(_)) => ChartRefusal::Pole,
             })?;
             // A pair one direction at every point the scalar stands for
             // turns by the identity's own axes, exactly: nothing to
@@ -1777,7 +1848,8 @@ impl<T: SolveScalar> FaceChart<T> {
     /// [`crate::pose::PoseConstruction::FaceChartBackwards`] within the
     /// band about the least turn's pole, naming the orientation to write;
     /// [`crate::pose::PoseConstruction::FaceChartUnleverable`] for a
-    /// carried body with no reach, or an arm past the format's reach; a
+    /// carried body with no reach, an arm past the format's reach, or a
+    /// lever past the run's rounding reach under every orientation; a
     /// direction the band cannot mint; a motion's overflow.
     pub(crate) fn mint(
         self,
@@ -1888,8 +1960,9 @@ impl<T: SolveScalar> DatumChart<T> {
     ///
     /// [`MateFault::Backwards`] naming the datum's mate within the band
     /// about the least turn's pole; [`MateFault::Unleverable`] for a
-    /// reader with no reach, or an arm past the format's reach; a
-    /// direction the band cannot mint.
+    /// reader with no reach, an arm past the format's reach, or a lever
+    /// past the run's rounding reach under every orientation; a direction
+    /// the band cannot mint.
     fn decided(
         &self,
         reach: Result<f64, super::LeverRefusal>,
@@ -2127,6 +2200,43 @@ mod tests {
     use crate::node::{ConstraintId, RecipeNodeId};
     use geom_core::linalg::{Affine3, Point3, UnitVec3, Vec3};
     use geom_core::predicate::Band;
+
+    /// **A turn refused at its pole asks whether any orientation clears
+    /// its conditioning**: `−z` written onto `+z` under the identity, an
+    /// exact pole, over a lever of twice the run's rounding reach, refuses
+    /// as the lever ([`super::ChartRefusal::Lever`]), since even the
+    /// orientation nearest (a chord of 2) levers the turn past the reach;
+    /// over a quarter of the reach it is the pole band's. At every `ε`.
+    #[test]
+    fn an_exact_pole_past_the_rounding_reach_refuses_as_its_lever() {
+        let tol = geom_core::Tol::witness();
+        let band = Band::linear(tol).expect("a band");
+        let reach = tol.rounding_reach();
+        let chart = |lever: f64| {
+            Chart::charted(
+                UnitVec3::exact_z(),
+                -UnitVec3::exact_z(),
+                Seat::Depth(0.0),
+                false,
+                Orientation::IDENTITY,
+                Arm::of(1.0, 0.0).expect("an arm"),
+                geom_core::test_support::fixture_lever(lever),
+                band,
+                Mint::Decided(tol),
+            )
+        };
+        let past = chart(2.0 * reach);
+        assert!(
+            matches!(&past, Err(super::ChartRefusal::Lever(r))
+                if matches!(**r, crate::mate::LeverRefusal::PastRoundingReach { .. })),
+            "a lever of 2R at the pole refuses as the lever: {past:?}"
+        );
+        let short = chart(reach / 4.0);
+        assert!(
+            matches!(short, Err(super::ChartRefusal::Pole)),
+            "a lever of R/4 at the pole is the band's: {short:?}"
+        );
+    }
 
     /// **A selected face chart's pole band is levered at the session
     /// box's reach about the frame's origin**: a face 5 m off the origin,

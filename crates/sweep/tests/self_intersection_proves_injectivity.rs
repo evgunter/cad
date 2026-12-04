@@ -5049,10 +5049,15 @@ fn a_wall_and_a_cap_sharing_two_arcs_of_one_ellipse_hold() {
 /// is [`a_nodes_lens_refuses_at_second_order`]'s, so no leg here masks
 /// it.
 ///
-/// `∪` at `Interval` is pinned refusing away from the nodes, its walk
-/// run to the depth floor at a cap against its own rod's wall across the
-/// rim, or between the two walls near a node, or uncertified across the
-/// rim (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`):
+/// `∪` at `Interval` holds on the grid mirrored across a generic plane.
+/// On the grid each rod's seam line meets the other's on a section
+/// ellipse, and two faces of different walls meet at that point alone;
+/// a cell of one past that corner, where the carriers cross, is placed
+/// off its face by `cell_region` once the ellipse arc beside it is read
+/// clear piece by piece (`splitting::containment::arc_distance_floor`).
+/// Every other pose is pinned refusing away from the nodes, its walk run
+/// to the depth floor or uncertified across a cap's rim or a seam line
+/// (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`):
 /// red when that is read, and then the pin goes.
 ///
 /// Red if either corner is read by no presentation.
@@ -5089,6 +5094,12 @@ fn a_nodes_corners_hold() {
                     "∪" => {
                         assert_holds(&what, &injective(&float, None, BUDGET), &float);
                         let at_interval = injective(&twin, None, BUDGET);
+                        if grid == "on the grid"
+                            && what.ends_with("mirrored across a generic plane")
+                        {
+                            assert_holds(&format!("{what} at Interval"), &at_interval, &twin);
+                            continue;
+                        }
                         assert!(
                             matches!(
                                 at_interval.verdict,
@@ -10599,8 +10610,9 @@ fn twin_class(cut: SplitCone, pose: SplitPose, fine: Fine) -> Option<String> {
 ///
 /// **What rests on the reading, traced.** With no reading at that
 /// corner the wall is `Structural` in its whole-face cell, the base is
-/// too, and the pair is refused there before any split: all thirty-two
-/// refuse `Departure`. With the reading the wall answers `Local` in
+/// too, and the pair is refused there before any split: all forty
+/// refuse `Departure`. What follows is the first four cuts' route; the
+/// fifth's is below. With the reading the wall answers `Local` in
 /// that cell and the walk splits. In the cell at a rim vertex the
 /// base's carrier is then signed over the wall's line-corner rectangle,
 /// which is what fires first; the wall's carrier over the base's own
@@ -10619,9 +10631,15 @@ fn twin_class(cut: SplitCone, pose: SplitPose, fine: Fine) -> Option<String> {
 /// **Where the wall's wrap edge ends on the kept rim**, tilted toward
 /// azimuth 0.4 ([`BASE_CUT_BESIDE_THE_WRAP`]), the section is one arc
 /// and the rim is two arcs, the wall and the base piece sharing both
-/// and the wrap edge's vertex between them: the base reads that corner
-/// as the rim's circle on through the vertex. Every pose is `Embedded`
-/// at both scalars too.
+/// and the wrap edge's vertex between them. Every pose is `Embedded` at
+/// both scalars too, by either of two readings. The base reads that
+/// corner as the rim's circle on through the vertex, and the wall's
+/// carrier signs it. Or the wall's cell at that vertex is clear of the
+/// section arc, which leaves the vertex beside it the long way round:
+/// read piece by piece (`splitting::containment::arc_distance_floor`),
+/// not by the cover of its sector, which holds that cell. The wall is
+/// then presented by its chart's lines, and `departure`'s carrier arm
+/// signs it by the base's carrier, zero on the rim alone.
 ///
 /// **Where the wrap edge crosses the section**, tilted toward azimuth
 /// 1.0 ([`BASE_CUT_WRAPPED`]), the section is two arcs, the wall and the
@@ -10682,23 +10700,14 @@ fn a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim() {
             "{what}: the refused pair holds the wall: {a:?} {b:?}"
         );
     }
-    for (cut, arcs, fine) in [(BASE_CUT_WRAPPED, 2, [Unbuilt; 4])] {
-        for (pose, fine) in SPLIT_POSES.into_iter().zip(fine) {
-            let what = format!("{cut:?}, {pose:?}");
-            let body = split_cone::<f64>(cut, pose);
-            assert_eq!(section_arcs(&body).len(), arcs, "{what}: its section arcs");
-            refuses(&what, &body);
-            if let Some(twin) = twin(cut, pose, fine) {
-                // Finer than `1e-11` the pair refused may hold no wall.
-                if tol().eps() >= 1e-11 {
-                    refuses(&what, &twin);
-                } else {
-                    assert!(
-                        door_class(&twin).starts_with("Uncertified Departure"),
-                        "{what} at Interval"
-                    );
-                }
-            }
+    let cut = BASE_CUT_WRAPPED;
+    for pose in SPLIT_POSES {
+        let what = format!("{cut:?}, {pose:?}");
+        let body = split_cone::<f64>(cut, pose);
+        assert_eq!(section_arcs(&body).len(), 2, "{what}: its section arcs");
+        refuses(&what, &body);
+        if let Some(twin) = twin(cut, pose, Unbuilt) {
+            refuses(&what, &twin);
         }
     }
 }

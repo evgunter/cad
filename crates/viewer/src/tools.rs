@@ -42,8 +42,8 @@ use pncad::select::SplitHalf;
 
 use crate::blend::{BlendEvent, BlendTool};
 use crate::combine::{
-    AssertionEvent, AssertionTool, BooleanTool, MirrorTool, PartTool, PatternTool, PlaneEvent,
-    SplitTool, TransformTool,
+    AssertionEvent, AssertionTool, BooleanTool, LoftTool, MirrorTool, PartTool, PatternTool,
+    PlaneEvent, SplitTool, TransformTool,
 };
 use crate::matetool::{MateTool, MateToolEvent};
 use crate::pickcache::NotIndexed;
@@ -79,6 +79,8 @@ vocabulary! {
         /// The assertion tool: a claim's two seats, a body or a face
         /// each, and the measure it bounds.
         Assertion,
+        /// The loft tool: two or more profiles, in skin order.
+        Loft,
     }
 
     /// Every kind, for the test suites that sweep them — which are
@@ -110,6 +112,7 @@ impl ToolKind {
             Self::Part => "projection",
             Self::Mirror => "mirror",
             Self::Assertion => "assertion",
+            Self::Loft => "loft",
         }
     }
 
@@ -164,7 +167,11 @@ impl ToolKind {
     /// NODE picks, which a face and an edge answer equally well
     /// ([`Selection::seat_node`] reaches the drawn body either way); a
     /// profile's outline answers only a tool whose seat reads a profile,
-    /// so a body tool is never handed a node it cannot seat.
+    /// so a body tool is never handed a node it cannot seat. The loft
+    /// tool's sections read profiles, so its rule is the bare cursor's
+    /// ([`PickKinds::Any`]): no rule picks profiles alone, so a face or
+    /// an edge still lands a body as a section, which its commit door
+    /// refuses by kind (`Refusal::WrongNodeKind`) rather than the pick.
     pub fn pick_kinds(self) -> PickKinds {
         match self {
             // The mirror's and the split's plane is a face or a datum's
@@ -175,6 +182,9 @@ impl ToolKind {
             // seats are picked in the tree.
             Self::Assertion => PickKinds::FacesOnly,
             Self::Blend => PickKinds::EdgesOnly,
+            // Its sections are profiles, picked by their drawn outlines
+            // (or in the tree), which only the bare cursor's rule offers.
+            Self::Loft => PickKinds::Any,
             // Their seats read bodies, picked through a face or an
             // edge; none reads a profile, so none is offered one.
             Self::Boolean | Self::Transform | Self::Pattern | Self::Part => {
@@ -191,7 +201,7 @@ impl ToolKind {
     /// under the rule joins the list here.
     pub fn offers_label(self) -> bool {
         match self {
-            Self::Mirror => false,
+            Self::Mirror | Self::Loft => false,
             Self::Mate
             | Self::Boolean
             | Self::Split
@@ -218,7 +228,8 @@ impl ToolKind {
             | Self::Blend
             | Self::Part
             | Self::Mirror
-            | Self::Assertion => committed_by(op) == Some(self),
+            | Self::Assertion
+            | Self::Loft => committed_by(op) == Some(self),
         }
     }
 }
@@ -235,6 +246,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         SessionOp::AddSplit { .. } => Some(ToolKind::Split),
         SessionOp::AddMirror { .. } => Some(ToolKind::Mirror),
         SessionOp::AddAssertion { .. } => Some(ToolKind::Assertion),
+        SessionOp::AddLoft { .. } => Some(ToolKind::Loft),
         // Two ops, one tool: the output choice picks the door, and
         // either one landing is this tool's edit committed. The blend
         // tool's kind choice does the same.
@@ -533,6 +545,8 @@ pub enum OpenTool {
     Mirror(MirrorTool),
     /// The assertion tool.
     Assertion(AssertionTool),
+    /// The loft tool.
+    Loft(LoftTool),
 }
 
 impl OpenTool {
@@ -548,6 +562,7 @@ impl OpenTool {
             ToolKind::Part => Self::Part(PartTool::new()),
             ToolKind::Mirror => Self::Mirror(MirrorTool::new()),
             ToolKind::Assertion => Self::Assertion(AssertionTool::new()),
+            ToolKind::Loft => Self::Loft(LoftTool::default()),
         }
     }
 
@@ -564,6 +579,7 @@ impl OpenTool {
             Self::Part(_) => ToolKind::Part,
             Self::Mirror(_) => ToolKind::Mirror,
             Self::Assertion(_) => ToolKind::Assertion,
+            Self::Loft(_) => ToolKind::Loft,
         }
     }
 }
@@ -793,6 +809,24 @@ impl Tools {
     pub fn blend_mut(&mut self) -> Option<&mut BlendTool> {
         match &mut self.open {
             Some(OpenTool::Blend(tool)) => Some(tool),
+            _ => None,
+        }
+    }
+
+    /// The open loft tool, by reference (the read-door rule on
+    /// [`Tools`]: it holds a list).
+    pub fn loft(&self) -> Option<&LoftTool> {
+        match &self.open {
+            Some(OpenTool::Loft(tool)) => Some(tool),
+            _ => None,
+        }
+    }
+
+    /// The open loft tool, mutably — the door its `Clear picks` drops
+    /// the held sections through, a tool-state operation.
+    pub fn loft_mut(&mut self) -> Option<&mut LoftTool> {
+        match &mut self.open {
+            Some(OpenTool::Loft(tool)) => Some(tool),
             _ => None,
         }
     }
@@ -1084,6 +1118,9 @@ impl Tools {
                 Some(OpenTool::Mirror(tool)) => {
                     notices.extend(tool.feed(doc, selection).map(ToolNotice::Mirror));
                 }
+                Some(OpenTool::Loft(tool)) => {
+                    on_node_pick(selection, |node| tool.pick(doc, node));
+                }
                 Some(OpenTool::Assertion(tool)) => match selection.face() {
                     Some(face) => tool.seat_face(doc, face.clone()),
                     None => on_node_pick(selection, |node| {
@@ -1112,6 +1149,7 @@ impl Tools {
             Some(OpenTool::Part(tool)) => tool.respeak(doc),
             Some(OpenTool::Mirror(tool)) => tool.respeak(doc),
             Some(OpenTool::Assertion(tool)) => tool.respeak(doc),
+            Some(OpenTool::Loft(tool)) => tool.respeak(doc),
         }
     }
 
@@ -1130,7 +1168,8 @@ impl Tools {
                 OpenTool::Boolean(_)
                 | OpenTool::Transform(_)
                 | OpenTool::Pattern(_)
-                | OpenTool::Part(_),
+                | OpenTool::Part(_)
+                | OpenTool::Loft(_),
             ) => Vec::new(),
         }
     }
@@ -1146,7 +1185,8 @@ impl Tools {
                 | OpenTool::Blend(_)
                 | OpenTool::Transform(_)
                 | OpenTool::Part(_)
-                | OpenTool::Assertion(_),
+                | OpenTool::Assertion(_)
+                | OpenTool::Loft(_),
             ) => {}
             Some(OpenTool::Boolean(tool)) => tool.choose_half(seat, half),
             Some(OpenTool::Split(tool)) => tool.choose_half(seat, half),
@@ -1170,7 +1210,8 @@ impl Tools {
                 | OpenTool::Assertion(_)
                 | OpenTool::Split(_)
                 | OpenTool::Pattern(_)
-                | OpenTool::Mirror(_),
+                | OpenTool::Mirror(_)
+                | OpenTool::Loft(_),
             ) => {}
             Some(OpenTool::Boolean(tool)) => tool.choose_member(seat, at),
         }
@@ -1235,6 +1276,7 @@ impl Tools {
             }
             OpenTool::Pattern(tool) => tool.reconcile(doc),
             OpenTool::Part(tool) => tool.reconcile(doc),
+            OpenTool::Loft(tool) => tool.reconcile(doc),
             // The body seat answers from the document; the plane, a
             // face, from the landed pair, as the mate tool's picks do.
             OpenTool::Mirror(tool) => {
