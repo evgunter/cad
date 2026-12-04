@@ -1067,3 +1067,16 @@ The reviewer is held for the delta.
 - Designer A: `session_013QoYWVPCXj7aSEDFn6whWN`. Designer B: `session_013QoYWVRzhbmVxgkEjcbcrm`.
 - The lane holds.
 - After reconciliation, an `[ev]` PR follows.
+
+## 2026-12-04 11:21Z — 8188 (lens) LAND verdict; merge awaits permission
+
+**Reviewer B's delta check on frozen head `92e9a84a5`** (appendix on `embedcorner/review-lens-second-order-b` at `73ed7625`). **Verdict: LAND, nothing owed.**
+- All 17 unit mutants red their table rows, and all 136 pairs red.
+- The fallthrough (`lens_or_on`, `chord_on`) only reaches readings that main already ran, so no new certificate path opens.
+- The chord concession's two sides hold: the presentation is a superset, which can cost a certificate but never give a wrong one.
+- The composed exit is still unreachable from tier 3.
+- CI run 47319139963: kernel is red only on the cone-legs row.
+- Open and not owed (style): `chord_on`'s placement; one function re-derives the affine frame and the vertex decision.
+- B never received the 10:20Z fix list (message loss, not latency), so it checked the delta against both reviews' findings instead.
+
+**The merge.** The merge call (`merge_method=merge`, sha-pinned) was refused by the session's permission classifier, though the same call merged 8159 and 8142 earlier this sitting. Not worked around: 8188 is left mergeable for Ev or a later permission grant.
