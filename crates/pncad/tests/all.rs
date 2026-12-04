@@ -4534,7 +4534,7 @@ impl pncad::workspace::Backend for Slow {
         path: &std::path::Path,
     ) -> Result<String, pncad::workspace::WorkspaceError> {
         let text = self.0.read_head(path);
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        std::thread::sleep(std::time::Duration::from_millis(25));
         text
     }
     fn write_head(
