@@ -639,9 +639,8 @@ struct Graze<T: Real> {
     /// Its parameter on the carrier, within half a turn of the span's
     /// middle on a conic.
     at: T,
-    /// The arm's form there (in band), and the bound on its error.
-    value: T,
-    noise: T,
+    /// The arm's form there (in band), with the bound on its error.
+    form: Rounded<T>,
     /// The magnitude of the form's second derivative in the carrier's
     /// parameter there.
     bend: T,
@@ -695,7 +694,7 @@ impl<T: Real> Reaching<T> {
 /// angle's arc is held to half a turn ([`Graze::turn`]): a line's runs as
 /// far as its quadratic does.
 fn arc<T: Real>(g: &Graze<T>, width: T) -> T {
-    let z = width + g.value.abs() + g.noise;
+    let z = width + g.form.magnitude();
     if g.harmonic {
         let two = T::from_f64(2.0);
         return two * (z / (two * g.bend.abs())).min(T::one()).sqrt().asin();
@@ -1022,8 +1021,7 @@ pub(super) fn plane_conic<T: ScalarLanes>(
     };
     let graze = |at: T| Graze {
         at,
-        value: depth,
-        noise: T::zero(),
+        form: Rounded::exact(depth),
         bend: r,
         speed: conic.speed_at(at),
         // The conic's diameter at the touch.
@@ -1381,8 +1379,7 @@ impl<T: Decide> LineQuadric<T> {
     {
         let graze = |at, value, bend, radius| Graze {
             at,
-            value,
-            noise: T::zero(),
+            form: Rounded::exact(value),
             bend,
             speed: span.speeds().1.get(),
             // The wall's or the sphere's radius.
@@ -1898,8 +1895,7 @@ fn line_cone<T: ScalarLanes>(
         } => {
             let graze = Graze {
                 at,
-                value,
-                noise: T::zero(),
+                form: Rounded::exact(value),
                 bend,
                 speed: line.dir.get().norm(),
                 // The vertex's distance from the apex.
@@ -2275,8 +2271,7 @@ fn first_harmonic<T: ScalarLanes>(
         let at = turn.near(at, near);
         Graze {
             at,
-            value: extreme.value,
-            noise: extreme.error,
+            form: extreme,
             bend: a1,
             speed: conic.speed_at(at),
             // The conic's diameter at the touch.

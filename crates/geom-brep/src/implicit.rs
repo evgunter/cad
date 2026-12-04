@@ -1485,11 +1485,7 @@ pub fn conic_cone_residual<T: Real>(
     let h = dot(q, axis);
     let w: [Rounded<T>; 3] = core::array::from_fn(|i| q[i] - axis[i] * h);
     let rho = (w[0].square() + w[1].square() + w[2].square()).sqrt();
-    let h_abs = Rounded {
-        value: h.value.abs(),
-        error: h.error,
-    };
-    rho * cos_a - h_abs * sin_a
+    rho * cos_a - h.abs() * sin_a
 }
 
 /// The torus's implicit `F = (|q|² + R² − r²)² − 4R²(|q|² − (q·â)²)`,
@@ -2013,7 +2009,7 @@ pub fn circle_sphere_harmonic<T: Real>(
         e_v: e_v.value,
         lo,
         hi,
-        phase_error: e_u.error + e_v.error,
+        phase_error: geom_core::running::summed_bound([e_u, e_v]),
         frame_error: (e_sq[0] + e_sq[1] + e_sq[2] + radius.powi(2)) * defect / (two * s_radius),
     }
 }

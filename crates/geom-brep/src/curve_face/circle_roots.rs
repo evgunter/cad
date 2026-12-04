@@ -181,7 +181,7 @@ impl<T: Decide> FirstHarmonic<T> {
     /// larger of the extremes' error bounds, a bound on the residual's
     /// error at every `θ`.
     pub fn noise(&self) -> T {
-        self.lo.error.max(self.hi.error)
+        geom_core::running::widest_bound([self.lo, self.hi])
     }
 }
 
@@ -218,7 +218,8 @@ pub fn harmonic_roots_as<T: Decide>(
     // moves the root itself; `|R′| = √(−lo·hi)` at both roots.
     let swing = hi_value - lo_value;
     let slope = ((T::zero() - lo_value) * hi_value).max(T::zero()).sqrt();
-    let at_root = (hi_value * lo.error - lo_value * hi.error) / swing;
+    let at_root =
+        geom_core::running::weighted_bound([(hi_value / swing, lo), (lo_value / swing, hi)]);
     let phase = phase_noise / (cos_part.powi(2) + sin_part.powi(2)).sqrt();
     let angle = at_root / slope + phase + geom_core::rounding_charge(T::tau());
     let held = matches!(

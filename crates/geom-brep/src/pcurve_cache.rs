@@ -13934,7 +13934,7 @@ mod incidence {
             }
             _ => {}
         }
-        let error = off[0].error + off[1].error + off[2].error;
+        let error = geom_core::running::summed_bound(off);
         let anchor = geom_core::Point3::new(off[0].value, off[1].value, off[2].value);
         if let Some(frame) = moved.frame_mut() {
             *frame = frame.with_origin(anchor);
