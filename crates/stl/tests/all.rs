@@ -65,5 +65,7 @@ mod review_m2_pr7;
 mod review_m3_pr55_e2e;
 #[path = "review_m3_pr6_e2e.rs"]
 mod review_m3_pr6_e2e;
+#[path = "solid_boundary.rs"]
+mod solid_boundary;
 
 test_utils::every_suite_file_is_aggregated!();

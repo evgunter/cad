@@ -36,6 +36,8 @@ test-utils = { path = "../test-utils" }
 # CI-facing acceptance-export example (examples compile against
 # dev-dependencies).
 geom-core = { path = "../geom-core" }
+# The door's rows find the bored ball's seam by its carrier.
+geom = { path = "../geom" }
 # `test-support` ON for the `profile::RawLoop` fixture door (that
 # trait's docs carry the argument); dev-only, so no shipped build of
 # this crate reaches it.
