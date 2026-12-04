@@ -31,7 +31,7 @@ The MINORs:
 - **D1.** The plane-cover panic is reachable from an input: at ε = 1e-12 a
   brick 1e6 from the origin panics the reader through a public function.
   Inside the session box it holds with about a hundred-fold margin.
-- **D2.** `Acts` is a declaration nothing ties to the caller's code: six of
+- **D2.** `Acts` is a declaration nothing ties to the caller's code: four of
   the eight decisions through the door can declare a Zero one action with a
   Positive, against their own `match`, and nothing in geom-brep's or topo's
   `ci` set goes red.
