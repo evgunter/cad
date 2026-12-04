@@ -535,7 +535,7 @@ pub(crate) struct Facts {
 struct Tie {
     edges: [EdgeKey; 2],
     ray: Vec3<Interval>,
-    across: Vec3<Interval>,
+    parting_dir: Vec3<Interval>,
     arm: Lever<Interval>,
 }
 
@@ -590,11 +590,10 @@ impl Facts {
                         .ties(v)
                         .iter()
                         .filter_map(|t| {
-                            let parting = t.parting().map(Interval::from_certified);
                             Some(Tie {
                                 edges: t.edges(),
                                 ray: t.ray().map(Interval::from_certified),
-                                across: parting * (at(1.0) / parting.norm()),
+                                parting_dir: t.parting_dir().map(Interval::from_certified),
                                 arm: lever(t.arm())?,
                             })
                         })
@@ -1318,12 +1317,7 @@ fn parts(
 fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
     let axis = match &p.zero {
         Zero::Side(s, _) => {
-            let b = p.bound(*s);
-            let (x, y) = match s.axis() {
-                Axis::U => ((b, b), p.y),
-                Axis::V => (p.x, (b, b)),
-            };
-            if !on_side(psi, p, x, y).is_some_and(|v| is_zero(v, band)) {
+            if !side_on(psi, p, *s, band) {
                 return None;
             }
             s.axis()
@@ -1364,6 +1358,41 @@ fn curves_off(kappa: Interval, extent: Option<Lever<Interval>>, band: Band) -> b
     ) == Some(Sign::Positive)
 }
 
+/// **What the second-order arm at a wedge-0/2π edge read** ([`second_order_edge`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EndRead {
+    /// Some face's carrier parts the other's every piece: certified.
+    Parted,
+    /// Not decided here; a smaller cell may decide it (an enclosure that
+    /// is not one sign, a cylinder's wide cell whose `sin² + cos²`
+    /// encloses to zero).
+    Undecided,
+    /// No depth decides it: neither face has an analytic carrier, or the
+    /// pair has no run to lever at.
+    Never,
+}
+
+/// What [`departure`] does with an end's reading.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EndExit {
+    Certify,
+    Split,
+    Refuse,
+}
+
+/// **An end's exit** ([`departure`]): certified where the arm parted
+/// it; split where it is undecided and neither face is stuck
+/// ([`stuck`]), since a smaller cell may decide it; refused at once
+/// where no depth decides it, or a face is stuck, which no smaller cell
+/// near the edge changes.
+fn end_exit(read: EndRead, stuck: bool) -> EndExit {
+    match read {
+        EndRead::Parted => EndExit::Certify,
+        EndRead::Undecided if !stuck => EndExit::Split,
+        EndRead::Undecided | EndRead::Never => EndExit::Refuse,
+    }
+}
+
 /// **The second-order arm at a wedge-0/2π edge** ([`departure`]): one
 /// face's carrier `ψ` ([`implicit_of`]), every piece of the other face
 /// presented with its zero on `edge` and curving off `ψ` strictly
@@ -1371,11 +1400,6 @@ fn curves_off(kappa: Interval, extent: Option<Lever<Interval>>, band: Band) -> b
 /// from the edge, [`extent_of`]). The separating face lies on `ψ`, and
 /// the other is off it but on its zero, the shared edge, so the two
 /// meet only there.
-///
-/// `Ok(true)` certifies; `Ok(false)` is unread here and a smaller cell
-/// may read it (an enclosure that is not decided, a cylinder's wide cell
-/// whose `sin² + cos²` encloses to zero); `Err` where neither face has an
-/// analytic carrier, which no depth changes.
 fn second_order_edge(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -1384,25 +1408,47 @@ fn second_order_edge(
     edge: EdgeKey,
     extent: Option<Lever<Interval>>,
     band: Band,
-) -> Result<bool, ()> {
+) -> EndRead {
+    let Some(extent) = extent else {
+        return EndRead::Never;
+    };
     let mut carried = false;
     for (sep, other) in [(x, py), (y, px)] {
         let Some(imp) = implicit_of(sep, band) else {
             continue;
         };
         carried = true;
-        let Ok(other) = other else {
-            continue;
-        };
-        let psi = Psi::Carrier(imp);
-        if every_piece(&other.pieces(), |p| {
-            p.zero.along(edge)
-                && curving(&psi, p, band).is_some_and(|k| curves_off(k, extent, band))
-        }) {
-            return Ok(true);
+        if let Ok(other) = other
+            && end_parted(&Psi::Carrier(imp), other, edge, extent, band)
+        {
+            return EndRead::Parted;
         }
     }
-    if carried { Ok(false) } else { Err(()) }
+    if carried {
+        EndRead::Undecided
+    } else {
+        EndRead::Never
+    }
+}
+
+/// **Whether `psi`, the separating face's carrier, parts every piece of
+/// `other` across `edge`** ([`second_order_edge`]): each piece's zero
+/// lies along `edge` ([`Zero::along`]), on `ψ` at the band, and the
+/// piece curves off `ψ` past the band at `extent` ([`curving`],
+/// [`curves_off`]). The zero's being on `edge`, a wedge-0/2π edge, is
+/// what puts its first-order rate at zero to the band: across any other
+/// zero the rate is not conceded.
+fn end_parted(
+    psi: &Psi,
+    other: &Presentation<'_>,
+    edge: EdgeKey,
+    extent: Lever<Interval>,
+    band: Band,
+) -> bool {
+    every_piece(&other.pieces(), |p| {
+        p.zero.along(edge)
+            && curving(psi, p, band).is_some_and(|k| curves_off(k, Some(extent), band))
+    })
 }
 
 /// **The second-order arm at a vertex the pair shares alone, where an
@@ -1411,21 +1457,7 @@ fn second_order_edge(
 /// both leave it along the ray (Gordan), so the plane through it spanned
 /// by the ray and the tie's parting direction, both tier 3's, signs each
 /// face weakly, zero on its tied side alone, and the two tied sides are
-/// read apart at second order.
-///
-/// Each piece is presented with its corner at the vertex
-/// ([`Zero::Point`]); one of the corner's two sides lies on `ψ` at the
-/// band, and the face leaves `ψ` across it at a sine decided one strict
-/// sign over the rectangle ([`departing`]), the two faces to opposite
-/// sides. So a point of both lies on both tied sides. Those two curves
-/// leave the vertex along one ray (their slopes over it at the vertex,
-/// levered at the tie's arm, decided one at the band), each a graph
-/// over it, and the height of the second over the first along the
-/// parting direction has a second derivative decided strictly toward
-/// the side tier 3 put the second on, its sagitta at the tie's arm past
-/// the band ([`SELF_INTERSECTION_SECOND_ORDER`]): by Taylor's theorem
-/// they meet only at the vertex, but within the conceded first-order
-/// terms, as [`curving`] concedes them.
+/// read apart at second order ([`tied_parted`]).
 fn tied_apart(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -1448,9 +1480,9 @@ fn tied_apart(
         .find_map(|t| {
             let [a, b] = t.edges;
             if has(x, a) && has(y, b) {
-                Some((t, 1.0))
+                Some((t, Sign::Positive))
             } else if has(x, b) && has(y, a) {
-                Some((t, -1.0))
+                Some((t, Sign::Negative))
             } else {
                 None
             }
@@ -1461,19 +1493,64 @@ fn tied_apart(
     let Some(&q) = x.boundary.vertices.get(&v) else {
         return false;
     };
+    tied_parted(qx, qy, v, q, tie, toward, band)
+}
+
+/// **Two faces' pieces at a tied vertex, read apart under the plane of
+/// the tie's ray and parting through it** ([`tied_apart`]): `q` the
+/// vertex's point, `toward` the side of the first face's tied side the
+/// tie puts the second's on, along the parting.
+///
+/// 1. Each piece is presented with its corner at the vertex
+///    ([`Zero::Point`]), one of the corner's two sides on `ψ` at the band
+///    ([`tied_side`]), and leaves `ψ` across it at a sine decided one
+///    strict sign over the rectangle ([`departing`]), the two to
+///    opposite sides. So a point of both lies on both tied sides.
+/// 2. The two sines, summed, levered at the tie's arm, part past the
+///    band ([`parts`]), as every first-order separator in [`departure`]
+///    holds the pair's opening.
+/// 3. The two tied sides leave the vertex along one ray: their slopes
+///    over it, at the vertex, levered at the tie's arm, decided one at
+///    the band.
+/// 4. Each a graph over the ray, the second's height over the first
+///    along the parting has a second derivative decided strictly toward
+///    `toward`, its sagitta at the tie's arm past the band
+///    ([`SELF_INTERSECTION_SECOND_ORDER`]). By Taylor's theorem the two
+///    sides meet only at the vertex, but within the conceded first-order
+///    terms, which steps 3 and 4 together hold within `ε/(4K)` of each
+///    other.
+///
+/// The side found on `ψ` is not checked to be the tie's edge, and need
+/// not be: the heights read are the side's own jets, and step 1 holds
+/// for any side on `ψ`. The tie's edges only choose the tie, and so the
+/// plane and `toward`. `toward` is tier 3's, but the reading's soundness
+/// does not rest on it: either strict sign of the bend parts the sides.
+/// Reading tier 3's sign only refuses a pair whose sides part the other
+/// way than the fact says, which a valid body does not present.
+fn tied_parted(
+    qx: &Presented<'_>,
+    qy: &Presented<'_>,
+    v: VertexKey,
+    q: Point3<Interval>,
+    tie: &Tie,
+    toward: Sign,
+    band: Band,
+) -> bool {
     let psi = Psi::Linear {
-        n: tie.ray.cross(tie.across),
+        n: tie.ray.cross(tie.parting_dir),
         q,
     };
-    let (Some((sx, lx, hx)), Some((sy, ly, hy))) = (
+    let (Some(x), Some(y)) = (
         tied_side(&psi, qx, v, tie, band),
         tied_side(&psi, qy, v, tie, band),
     ) else {
         return false;
     };
-    let bend = (hy - hx) * at(toward);
-    sx == flip(sy)
-        && is_zero((ly - lx) * tie.arm.length(), band)
+    let toward = at(if toward == Sign::Negative { -1.0 } else { 1.0 });
+    let bend = (y.bend - x.bend) * toward;
+    x.side == flip(y.side)
+        && parts([x.sine, y.sine], &psi, Some(tie.arm), band)
+        && is_zero((y.slope - x.slope) * tie.arm.length(), band)
         && definite_as(
             SELF_INTERSECTION_SECOND_ORDER,
             Margin::sagitta(bend, tie.arm),
@@ -1481,11 +1558,24 @@ fn tied_apart(
         ) == Some(Sign::Positive)
 }
 
-/// **A face's tied side under [`tied_apart`]'s plane**: of its corner
-/// at `v`, the side on `ψ` at the band, the side of `ψ` the face leaves
-/// it to, and the side's height along the tie's parting direction as a
-/// graph over its ray: its slope at the vertex, and its second
-/// derivative over the side:
+/// **A face's tied side** ([`tied_parted`]).
+#[derive(Clone, Copy, Debug)]
+struct TiedSide {
+    /// The side of `ψ` the face leaves it to.
+    side: Sign,
+    /// The magnitude of the sine it leaves at, over its rectangle.
+    sine: Interval,
+    /// The side's slope over the ray along the parting, at the vertex.
+    slope: Interval,
+    /// That height's second derivative over the side.
+    bend: Interval,
+}
+
+/// **A face's tied side under [`tied_parted`]'s plane**: of its corner
+/// at `v`, the side on `ψ` at the band ([`side_on`]), the side of `ψ`
+/// the face leaves it to and at what sine, and the side's height along
+/// the tie's parting as a graph over its ray: its slope at the vertex,
+/// and its second derivative over the side,
 /// `y″ = ((γ″·a)(γ′·r) − (γ′·a)(γ″·r)) / (γ′·r)³`. `None` where the
 /// piece is not so presented, or no one side is on `ψ`.
 fn tied_side(
@@ -1494,43 +1584,50 @@ fn tied_side(
     v: VertexKey,
     tie: &Tie,
     band: Band,
-) -> Option<(Sign, Interval, Interval)> {
+) -> Option<TiedSide> {
     let Zero::Point(s, t, w) = p.zero else {
         return None;
     };
     if w != v {
         return None;
     }
-    let on = |side: Side| {
-        let b = p.bound(side);
-        let (x, y) = match side.axis() {
-            Axis::U => ((b, b), p.y),
-            Axis::V => (p.x, (b, b)),
-        };
-        on_side(psi, p, x, y).is_some_and(|z| is_zero(z, band))
-    };
+    let on = |side: Side| side_on(psi, p, side, band);
     let side = match (on(s), on(t)) {
         (true, false) => s,
         (false, true) => t,
         _ => return None,
     };
     let f = p.leaving(side);
-    let Some(Departs::At(sign, _)) =
+    let Some(Departs::At(sign, sine)) =
         departing(psi.rate(p.whole(), f) / (psi.gradient_norm() * f.norm()))
     else {
         return None;
     };
-    let (r, a) = (tie.ray, tie.across);
+    let (r, a) = (tie.ray, tie.parting_dir);
     let (g1, g2) = p.side_twice(side);
     let run = g1.dot(r);
     let (xs, ys) = Side::by_axis(s, t);
     let (cx, cy) = (p.bound(xs), p.bound(ys));
     let (c1, _) = p.along_twice_on(side.axis().other(), (cx, cx), (cy, cy));
-    Some((
-        sign,
-        c1.dot(a) / c1.dot(r),
-        (g2.dot(a) * run - g1.dot(a) * g2.dot(r)) / run.powi(3),
-    ))
+    Some(TiedSide {
+        side: sign,
+        sine,
+        slope: c1.dot(a) / c1.dot(r),
+        bend: (g2.dot(a) * run - g1.dot(a) * g2.dot(r)) / run.powi(3),
+    })
+}
+
+/// **Whether side `s` of `p`'s rectangle lies on `ψ` at the band**: `ψ`
+/// over the side ([`on_side`]) decided `Zero` ([`is_zero`]). The one
+/// reading of a zero side's membership, for [`sign_on`] and the
+/// second-order arm alike.
+fn side_on(psi: &Psi, p: &Presented<'_>, s: Side, band: Band) -> bool {
+    let b = p.bound(s);
+    let (x, y) = match s.axis() {
+        Axis::U => ((b, b), p.y),
+        Axis::V => (p.x, (b, b)),
+    };
+    on_side(psi, p, x, y).is_some_and(|v| is_zero(v, band))
 }
 
 fn is_zero(x: Interval, band: Band) -> bool {
@@ -11397,14 +11494,7 @@ fn sign_on(
     against: Option<&Presented<'_>>,
     band: Band,
 ) -> Option<Departs> {
-    let read = |s: Side| {
-        let b = p.bound(s);
-        let (x, y) = match s.axis() {
-            Axis::U => ((b, b), p.y),
-            Axis::V => (p.x, (b, b)),
-        };
-        on_side(psi, p, x, y).is_some_and(|v| is_zero(v, band))
-    };
+    let read = |s: Side| side_on(psi, p, s, band);
     let piece = match *psi {
         Psi::Graph { piece, .. } => Some(piece),
         _ => None,
@@ -11757,14 +11847,16 @@ fn departure(
             shared: SharedCell::Edge(edge),
             arm: CertificateArm::SecondOrder,
         });
-        return match second_order_edge(x, y, &px, &py, edge, extent, band) {
-            Ok(true) => Outcome::Certified {
+        let read = second_order_edge(x, y, &px, &py, edge, extent, band);
+        let stuck = stuck(x, &px).is_some() || stuck(y, &py).is_some();
+        return match end_exit(read, stuck) {
+            EndExit::Certify => Outcome::Certified {
                 corner: [&px, &py]
                     .into_iter()
                     .filter_map(|p| p.as_ref().ok())
                     .any(|p| p.pieces().iter().any(|q| q.corner)),
             },
-            Ok(false) if stuck(x, &px).is_none() && stuck(y, &py).is_none() => Outcome::Split {
+            EndExit::Split => Outcome::Split {
                 arm: CertificateArm::SecondOrder,
                 shared: SharedCell::Edge(edge),
                 refine: match (needs_smaller(x, &ex, &px), needs_smaller(y, &ey, &py)) {
@@ -11773,7 +11865,7 @@ fn departure(
                     _ => None,
                 },
             },
-            Ok(false) | Err(()) => refused,
+            EndExit::Refuse => refused,
         };
     }
     // One face's carrier, the other departing it: a separator only
@@ -37535,6 +37627,314 @@ mod second_order_rows {
         assert!(
             !curves_off(k, Some(fixture_lever(iv0(0.25))), band()),
             "a quarter run"
+        );
+    }
+}
+
+#[cfg(test)]
+mod tied_rows {
+    //! The second-order arm's guards over hand-built pieces: each row a
+    //! pair the arm parts (the control) or one it must not, which it
+    //! would part with that guard dropped.
+    //!
+    //! The vertex arm's pair: the plane `y = 0` above the ray `+x`
+    //! (`(u, v) ↦ (u, 0, v)`), its side `v = 0` on the separator `z = 0`,
+    //! against a cylinder of radius `R` about the `z` axis through
+    //! `(0, R, 0)` below it, its rim `v = 0` leaving the origin along `+x`
+    //! and bending toward `+y`. The tie: ray `+x`, parting `+y`, the
+    //! cylinder's edge second.
+    use super::margin_rows::{band, iv0};
+    use super::*;
+    use geom_core::Tol;
+    use geom_core::test_support::fixture_lever;
+
+    fn v3(x: f64, y: f64, z: f64) -> Vec3<Interval> {
+        Vec3::new(iv0(x), iv0(y), iv0(z))
+    }
+
+    fn p3(x: f64, y: f64, z: f64) -> Point3<Interval> {
+        Point3::new(iv0(x), iv0(y), iv0(z))
+    }
+
+    fn key<K: From<slotmap::KeyData>>(n: u64) -> K {
+        slotmap::KeyData::from_ffi((1u64 << 32) | n).into()
+    }
+
+    /// A plane through the origin: `(u, v) ↦ u·a + v·b`, `a` and `b`
+    /// unit and square.
+    fn plane(a: Vec3<Interval>, b: Vec3<Interval>) -> Surface<Interval> {
+        Surface::Plane {
+            frame: geom::Frame::new(p3(0.0, 0.0, 0.0), a.cross(b), a),
+        }
+    }
+
+    /// A cylinder of radius `r` about the `z` axis through `c`, its
+    /// chart's `u = 0` at the origin and running along `t` there.
+    fn cylinder(c: Point3<Interval>, t: Vec3<Interval>, r: f64) -> Surface<Interval> {
+        Surface::Cylinder {
+            frame: geom::Frame::new(c, v3(0.0, 0.0, 1.0), t.cross(v3(0.0, 0.0, 1.0))),
+            radius: geom::Radius::fixture(iv0(r), Tol::witness()),
+        }
+    }
+
+    fn piece(
+        surface: &Surface<Interval>,
+        x: (f64, f64),
+        y: (f64, f64),
+        zero: Zero,
+    ) -> Presented<'_> {
+        Presented {
+            surface,
+            map: Map::Chart,
+            x,
+            y,
+            zero,
+            corner: false,
+            cache: Cache::default(),
+        }
+    }
+
+    fn tie(arm: f64) -> Tie {
+        Tie {
+            edges: [key(1), key(2)],
+            ray: v3(1.0, 0.0, 0.0),
+            parting_dir: v3(0.0, 1.0, 0.0),
+            arm: fixture_lever(iv0(arm)),
+        }
+    }
+
+    /// The pair read at the tie's vertex, the cylinder's edge second.
+    fn parted(x: &Presented<'_>, y: &Presented<'_>, tie: &Tie) -> bool {
+        tied_parted(x, y, key(1), p3(0.0, 0.0, 0.0), tie, Sign::Positive, band())
+    }
+
+    /// The plane `y = 0`, `(u, v) ↦ (u, 0, v)`.
+    fn wall() -> Surface<Interval> {
+        plane(v3(1.0, 0.0, 0.0), v3(0.0, 0.0, 1.0))
+    }
+
+    /// The cylinder below the separator (`v ∈ [−1, 0]`), its rim the
+    /// side `v = 0`, of radius `r`, leaving the origin along `t`.
+    fn bore(t: Vec3<Interval>, r: f64) -> Surface<Interval> {
+        let left = v3(0.0, 0.0, 1.0).cross(t);
+        cylinder(Point3::origin() + left * iv0(r), t, r)
+    }
+
+    /// **The control**: the plane above, the cylinder below, their sides
+    /// leaving the vertex along one ray and parting at curvature 1: read
+    /// apart.
+    #[test]
+    fn a_tied_pair_on_opposite_sides_parting_at_second_order_is_read_apart() {
+        let (w, b) = (wall(), bore(v3(1.0, 0.0, 0.0), 1.0));
+        let x = piece(
+            &w,
+            (0.0, 1.0),
+            (0.0, 1.0),
+            Zero::Point(Side::YLo, Side::XLo, key(1)),
+        );
+        let y = piece(
+            &b,
+            (0.0, 0.5),
+            (-1.0, 0.0),
+            Zero::Point(Side::YHi, Side::XLo, key(1)),
+        );
+        assert!(parted(&x, &y, &tie(1.0)), "the control");
+    }
+
+    /// **The faces must leave the plane to opposite sides**: the cylinder
+    /// above it too, beside the plane: the two meet along the `z` axis,
+    /// off their tied sides. Red if the sides are not compared (`opp`).
+    #[test]
+    fn two_faces_on_one_side_of_the_plane_are_not_read_apart() {
+        let (w, b) = (wall(), bore(v3(1.0, 0.0, 0.0), 1.0));
+        let x = piece(
+            &w,
+            (0.0, 1.0),
+            (0.0, 1.0),
+            Zero::Point(Side::YLo, Side::XLo, key(1)),
+        );
+        let y = piece(
+            &b,
+            (0.0, 0.5),
+            (0.0, 1.0),
+            Zero::Point(Side::YLo, Side::XLo, key(1)),
+        );
+        assert!(!parted(&x, &y, &tie(1.0)), "one side of the plane");
+    }
+
+    /// **The two sides must leave along one ray**: the rim leaves the
+    /// vertex 0.3 rad below the ray and bends back up through the plane's
+    /// side, crossing it. Red if the slopes are not compared (`slope`).
+    #[test]
+    fn a_side_leaving_off_the_ray_is_not_read_apart() {
+        let t = v3(0.3_f64.cos(), -(0.3_f64.sin()), 0.0);
+        let (w, b) = (wall(), bore(t, 1.0));
+        let x = piece(
+            &w,
+            (0.0, 1.0),
+            (0.0, 1.0),
+            Zero::Point(Side::YLo, Side::XLo, key(1)),
+        );
+        let y = piece(
+            &b,
+            (0.0, 0.5),
+            (-1.0, 0.0),
+            Zero::Point(Side::YHi, Side::XLo, key(1)),
+        );
+        assert!(!parted(&x, &y, &tie(1.0)), "off the ray");
+    }
+
+    /// **The bend is levered at the tie's arm**: a rim of radius 1e9
+    /// parts by 5e-10 over a unit arm, under the band, and is not read
+    /// apart; at an arm of 1e3 it would be. Red if the lever is longer
+    /// than the tie's arm (`vlever`).
+    #[test]
+    fn a_bend_under_the_band_at_the_ties_arm_is_not_read_apart() {
+        let (w, b) = (wall(), bore(v3(1.0, 0.0, 0.0), 1e9));
+        let x = piece(
+            &w,
+            (0.0, 1.0),
+            (0.0, 1.0),
+            Zero::Point(Side::YLo, Side::XLo, key(1)),
+        );
+        let y = piece(
+            &b,
+            (0.0, 1e-9),
+            (-1.0, 0.0),
+            Zero::Point(Side::YHi, Side::XLo, key(1)),
+        );
+        assert!(!parted(&x, &y, &tie(1.0)), "under the band at a unit arm");
+        assert!(parted(&x, &y, &tie(1e3)), "past it at 1e3");
+    }
+
+    /// **A tied side must lie on the plane**: the plane's piece starting
+    /// 0.1 above it, so neither side of its corner is on the plane. Red if
+    /// a side off the plane is taken (`sideon`).
+    #[test]
+    fn a_piece_with_no_side_on_the_plane_is_not_read_apart() {
+        let (w, b) = (wall(), bore(v3(1.0, 0.0, 0.0), 1.0));
+        let x = piece(
+            &w,
+            (0.0, 1.0),
+            (0.1, 1.0),
+            Zero::Point(Side::YLo, Side::XLo, key(1)),
+        );
+        let y = piece(
+            &b,
+            (0.0, 0.5),
+            (-1.0, 0.0),
+            Zero::Point(Side::YHi, Side::XLo, key(1)),
+        );
+        assert!(
+            !parted(&x, &y, &tie(1.0)),
+            "the plane's piece off the separator"
+        );
+    }
+
+    /// **The opening is banded**: a plane tilted `1e-9` off the
+    /// separator above it, its far side `100` long and so off the
+    /// separator, against a sphere's small circle of radius `1e-6` on a
+    /// sphere of radius `1e3` below it. The sphere leaves the separator
+    /// at a sine of `1e-9`, so the two sines sum under the band over the
+    /// unit arm, though the circle bends at `1e6`. Red if the opening is
+    /// read for sign alone (`parts`).
+    #[test]
+    fn an_opening_under_the_band_is_not_read_apart() {
+        let tilt = 1e-9_f64;
+        let w = plane(v3(1.0, 0.0, 0.0), v3(0.0, -tilt.cos(), tilt.sin()));
+        let (rho, big) = (1e-6_f64, 1e3_f64);
+        let h = (big * big - rho * rho).sqrt();
+        let lat = h.atan2(rho);
+        let ball = Surface::Sphere {
+            frame: geom::Frame::new(p3(0.0, rho, -h), v3(0.0, 0.0, 1.0), v3(0.0, -1.0, 0.0)),
+            radius: geom::Radius::fixture(iv0(big), Tol::witness()),
+        };
+        let x = piece(
+            &w,
+            (0.0, 1.0),
+            (0.0, 100.0),
+            Zero::Point(Side::YLo, Side::XLo, key(1)),
+        );
+        let y = piece(
+            &ball,
+            (0.0, 0.5),
+            (lat - 1e-3, lat),
+            Zero::Point(Side::YHi, Side::XLo, key(1)),
+        );
+        let psi = Psi::Linear {
+            n: v3(0.0, 0.0, 1.0),
+            q: p3(0.0, 0.0, 0.0),
+        };
+        for (what, p) in [("the plane", &x), ("the sphere", &y)] {
+            assert!(
+                tied_side(&psi, p, key(1), &tie(1.0), band()).is_some(),
+                "{what}'s tied side is read: the row reaches the opening"
+            );
+        }
+        assert!(!parted(&x, &y, &tie(1.0)), "the opening under the band");
+    }
+
+    /// The wedge-0 arm's pair: the separator `ψ` is the plane `y = 0`'s
+    /// carrier; the other face the cylinder above, its ruling `u = 0` on
+    /// the shared edge (key 1), curving off at `1/R`.
+    fn end_read(x0: f64, along: u64) -> bool {
+        let b = bore(v3(1.0, 0.0, 0.0), 1.0);
+        let psi = Psi::Carrier(Implicit::Plane {
+            o: p3(0.0, 0.0, 0.0),
+            n: v3(0.0, 1.0, 0.0),
+        });
+        let zero = Zero::Side(
+            Side::XLo,
+            Along {
+                edges: vec![key(along)],
+                ..Along::default()
+            },
+        );
+        let other = Presentation::Of(Box::new(piece(&b, (x0, 0.5), (0.0, 1.0), zero)));
+        end_parted(&psi, &other, key(1), fixture_lever(iv0(1.0)), band())
+    }
+
+    /// **The wedge-0 arm's control**: the cylinder curving off the plane
+    /// across the shared edge, read apart.
+    #[test]
+    fn a_face_curving_off_the_carrier_across_the_end_is_read_apart() {
+        assert!(end_read(0.0, 1), "the control");
+    }
+
+    /// **The zero must lie along the end**: the same piece, its zero side
+    /// on another edge, where no first-order rate is conceded. Red if the
+    /// zero's edge is not checked (`along`).
+    #[test]
+    fn a_zero_along_another_edge_is_not_read_at_second_order() {
+        assert!(!end_read(0.0, 9), "a zero along another edge");
+    }
+
+    /// **The zero must lie on the carrier**: the piece from `u = 0.2`, its
+    /// side a ruling `0.02` off the plane. Red if the zero side's
+    /// membership is not read (`onside`).
+    #[test]
+    fn a_zero_side_off_the_carrier_is_not_read_at_second_order() {
+        assert!(!end_read(0.2, 1), "a zero side off the carrier");
+    }
+
+    /// **An end's exit**: certified where parted, split where undecided
+    /// and neither face stuck, refused at once where no depth decides it
+    /// or a face is stuck. Red if a stuck face is split (`stuck`), or a
+    /// pair with no carrier or no run walks to the floor.
+    #[test]
+    fn an_end_splits_only_where_a_smaller_cell_may_read_it() {
+        assert_eq!(end_exit(EndRead::Parted, false), EndExit::Certify);
+        assert_eq!(end_exit(EndRead::Parted, true), EndExit::Certify);
+        assert_eq!(end_exit(EndRead::Undecided, false), EndExit::Split);
+        assert_eq!(
+            end_exit(EndRead::Undecided, true),
+            EndExit::Refuse,
+            "a stuck face"
+        );
+        assert_eq!(
+            end_exit(EndRead::Never, false),
+            EndExit::Refuse,
+            "no carrier, or no run"
         );
     }
 }
