@@ -12444,49 +12444,74 @@ mod properties_pane_tests {
                     "{window:?}: `w / 2` is said whole, then its value: {:?}",
                     &texts[head..(head + 2).min(texts.len())]
                 );
-                // Each held field with a unit picker after it: a point's
-                // `y` and the circle's `radius`, each followed by its
-                // value and the picker.
-                let pickered: Vec<usize> = texts
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, text)| *text == &"y = " || *text == &"radius = ")
-                    .map(|(at, _)| at)
-                    .collect();
-                assert!(
-                    pickered.len() >= 4 && texts.contains(&"radius = "),
-                    "{window:?}: the held rows' fields are painted: {texts:?}"
-                );
+                // The pane as it first stands, then scrolled to its
+                // foot: at 800 high the editor's later rows (the
+                // circle's) are below the fold.
+                let over = egui::pos2(landed[head].rows[0].center().x, window.y / 2.0);
+                driven.frame(vec![
+                    egui::Event::PointerMoved(over),
+                    egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: egui::vec2(0.0, -4000.0),
+                        phase: egui::TouchPhase::Move,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ]);
+                for _ in 0..40 {
+                    driven.frame(vec![egui::Event::PointerMoved(over)]);
+                }
+                let scrolled = driven.landed();
                 let inside = |run: &crate::pane::headless::Landed| {
                     run.rows
                         .iter()
                         .all(|rect| rect.right() <= run.clip.right() + crate::pane::headless::SLACK)
                 };
-                for &at in &pickered {
-                    let picker = landed.get(at + 2).map(|run| run.text.as_str());
-                    assert!(
-                        picker.is_some_and(|text| units.contains(&text)),
-                        "{window:?}: `{}` has its value and then its unit picker: {:?}",
-                        texts[at],
-                        &texts[at..(at + 3).min(texts.len())]
-                    );
-                    for run in &landed[at..at + 3] {
+                let mut seen: Vec<String> = Vec::new();
+                for view in [&landed, &scrolled] {
+                    let texts: Vec<&str> = view.iter().map(|run| run.text.as_str()).collect();
+                    // Each held field with a unit picker after it: a
+                    // point's `y` and the circle's `radius`, each
+                    // followed by its value and the picker.
+                    for (at, _) in texts
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, text)| **text == "y = " || **text == "radius = ")
+                    {
+                        let picker = view.get(at + 2).map(|run| run.text.as_str());
+                        assert!(
+                            picker.is_some_and(|text| units.contains(&text)),
+                            "{window:?}: `{}` has its value and then its unit picker: {:?}",
+                            texts[at],
+                            &texts[at..(at + 3).min(texts.len())]
+                        );
+                        for run in &view[at..at + 3] {
+                            assert!(
+                                inside(run),
+                                "{window:?}: `{}` is painted past the pane: {:?} against {:?}",
+                                run.text,
+                                run.rows,
+                                run.clip
+                            );
+                        }
+                        seen.push(format!("{} {}", texts[at], texts[at + 1]));
+                    }
+                    for run in view.iter().filter(|run| run.text.starts_with("x = ")) {
                         assert!(
                             inside(run),
-                            "{window:?}: `{}` is painted past the pane: {:?} against {:?}",
-                            run.text,
-                            run.rows,
-                            run.clip
+                            "{window:?}: `{}` is painted past the pane",
+                            run.text
                         );
                     }
                 }
-                for run in landed.iter().filter(|run| run.text.starts_with("x = ")) {
-                    assert!(
-                        inside(run),
-                        "{window:?}: `{}` is painted past the pane",
-                        run.text
-                    );
-                }
+                assert!(
+                    seen.len() >= 4 && seen.iter().any(|field| field.starts_with("radius = ")),
+                    "{window:?}: the held rows' fields are painted, the circle's radius \
+                     among them: {seen:?}; scrolled: {:?}",
+                    scrolled
+                        .iter()
+                        .map(|run| run.text.as_str())
+                        .collect::<Vec<_>>()
+                );
             }
         }
 
