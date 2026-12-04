@@ -606,3 +606,36 @@ fn a_planar_face_holding_the_arch_rim_is_no_edge_plane_holder() {
         );
     }
 }
+
+/// MEASUREMENT ONLY: the coaxial seam with A's sweep off the dyadic
+/// grid of B's window, so the reflex vertex lies inside its cells.
+#[test]
+fn tmp_probe_coaxial_seam_off_grid() {
+    let tol = Tol::witness();
+    let contour = B_MAJOR + (B_MINOR.powi(2) - A_HEIGHT.powi(2)).sqrt();
+    for sweep in [0.7_f64, core::f64::consts::FRAC_PI_4] {
+        let a = tube(
+            Point3::new(0.0, A_HEIGHT, 0.0),
+            Vec3::new(0.0, -1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            contour + A_MINOR,
+            A_MINOR,
+            sweep,
+        );
+        let b = b_quarter();
+        let (a, b) = (
+            sweep::test_support::finished("A", a, tol),
+            sweep::test_support::finished("B", b, tol),
+        );
+        for (op, r) in [
+            ("A ∪ B", topo::union(&a, &b, tol)),
+            ("A − B", topo::subtract(&a, &b, tol)),
+            ("B − A", topo::subtract(&b, &a, tol)),
+        ] {
+            let ok = r
+                .ok()
+                .and_then(|o| o.body().map(|b| topo::validate_geometric(&b.body, tol).is_ok()));
+            eprintln!("TMPPROBE sweep={sweep} {op}: {ok:?}");
+        }
+    }
+}
