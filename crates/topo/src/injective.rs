@@ -6206,7 +6206,7 @@ fn lens_or_on<'a>(
     c: Corner,
     read: Option<Result<Presentation<'a>, Unpresented>>,
 ) -> Option<Result<Presentation<'a>, Unpresented>> {
-    read.filter(|r| !c.lens || r.is_ok())
+    read.filter(|r| tmp_mut("lfall") || !c.lens || r.is_ok())
 }
 
 /// **A curve with a wall beside it**: a cell holding two walls and no
@@ -7862,7 +7862,8 @@ fn corner_of(
         [v, w] => match (at.contains(&v), at.contains(&w)) {
             (true, false) => (v, false),
             (false, true) => (w, false),
-            (true, true) => (v, true),
+            (true, true) if !tmp_mut("nolens") => (v, true),
+            (true, true) => return None,
             (false, false) => return None,
         },
         _ => return None,
@@ -9476,7 +9477,7 @@ fn chord_on(
         )
     };
     let ((x0, y0), (x1, y1)) = (place(line.eval(*t0)), place(line.eval(*t1)));
-    if !(one(y0) && one(y1)) {
+    if !(one(y0) && one(y1)) && !tmp_mut("lchord") {
         return None;
     }
     // `W` runs on past `V` away from `E`: its far end lies past `V` along
@@ -9497,7 +9498,7 @@ fn chord_on(
         Margin::sign_of(away(far_x) * away(xe)),
         Band::enclosure_sign(),
     );
-    (opposite == Some(Sign::Negative)).then_some((f, w))
+    (opposite == Some(Sign::Negative) || tmp_mut("lback")).then_some((f, w))
 }
 
 /// **Whether a cell's corner at a vertex the pair shares alone is read
@@ -10408,7 +10409,7 @@ fn lens_leaves(
             let end = End::of(o, w)?;
             let start = h.at(at(end.pick(span)));
             let k = turns_to(periodic, start, point);
-            on_vertex(shifted(start, k), point, speed, band).then_some((end, k))
+            (tmp_mut("lvertex") || on_vertex(shifted(start, k), point, speed, band)).then_some((end, k))
         },
     );
     let [Some(lv), Some(lw)] = legs else {
@@ -10433,8 +10434,8 @@ fn lens_leaves(
         read.push(LensEnd {
             t,
             leaving: carrier.deriv(at(end.pick(span))) * at(end.away()),
-            past: tie.parting_dir * at(past),
-            arm: tie.arm,
+            past: tie.parting_dir * at(if tmp_mut("lorder") { 1.0 } else { past }),
+            arm: if tmp_mut("lcellarm") { Lever::session_box() } else { tie.arm },
         });
     }
     lens_parts(carrier, (n, face), &read, band)
@@ -10467,13 +10468,17 @@ fn lens_parts(
     band: Band,
 ) -> bool {
     let face = at(face.signum());
+    let flip = at(if tmp_mut("ltoward") { -1.0 } else { 1.0 });
+    let take = if tmp_mut("loneend") { 1 } else { usize::MAX };
+    let skip = usize::from(tmp_mut("lsecond"));
     !ends.is_empty()
-        && ends.iter().all(|end| {
-            definite_as(
-                SELF_INTERSECTION_DEPARTURE_SIDE,
-                Margin::sign_of(end.past.dot(n) * face),
-                Band::enclosure_sign(),
-            ) == Some(Sign::Positive)
+        && ends.iter().skip(skip).take(take).all(|end| {
+            (tmp_mut("lnofact")
+                || definite_as(
+                    SELF_INTERSECTION_DEPARTURE_SIDE,
+                    Margin::sign_of(end.past.dot(n) * face * flip),
+                    Band::enclosure_sign(),
+                ) == Some(Sign::Positive))
                 && lens_bends(carrier, n, end.t, end.leaving, face, end.arm, band)
         })
 }
@@ -10597,13 +10602,19 @@ fn lens_runs(
     for k in lifts {
         for (i, &t) in pieces.iter().enumerate() {
             let runs = in_run(k, i);
-            if runs > 1 || (runs == 0 && meets(k, t)) {
+            if (runs > 1 && !tmp_mut("loverlap"))
+                || (runs == 0 && meets(k, t) && !tmp_mut("lmiddle"))
+            {
                 return None;
             }
         }
     }
+    if tmp_mut("lhull") {
+        let whole = Interval::from_bounds(span.0, span.1);
+        return Some([whole, whole]);
+    }
     let params = |(end, _): (End, [f64; 2]), run: &Vec<usize>| -> Option<Interval> {
-        let far = pieces[*run.last()?];
+        let far = if tmp_mut("lfirst") { pieces[*run.first()?] } else { pieces[*run.last()?] };
         Some(match end {
             End::Start => Interval::from_bounds(span.0, far.hi()),
             End::Finish => Interval::from_bounds(far.lo(), span.1),
@@ -10639,6 +10650,9 @@ fn lens_bends(
         Ok(Sign::Negative) | Err(_)
     );
     let bend = n.dot(carrier.deriv2(t)) / (size * carrier.deriv(t).norm_squared()) * face;
+    let bend = if tmp_mut("lsign") { bend.abs() } else { bend };
+    let bend = if tmp_mut("llever") { bend * at(1e12) } else { bend };
+    let off = off && !tmp_mut("lslope");
     !off && definite_as(
         SELF_INTERSECTION_SECOND_ORDER,
         Margin::sagitta(bend, arm),
@@ -40363,4 +40377,9 @@ mod lens_reading_rows {
         let r = ((-0.2, 0.2), (-0.25, 0.05));
         assert!(lens_runs(&hoop(0.1), (0.0, TURN), ENDS, [false; 2], r).is_none());
     }
+}
+
+/// MUTANTS ONLY: whether `name` is among `TMP_MUT`'s comma-separated set.
+fn tmp_mut(name: &str) -> bool {
+    std::env::var("TMP_MUT").is_ok_and(|m| m.split(',').any(|x| x == name))
 }
