@@ -122,7 +122,7 @@ const OFFER_GRID_STEP: f64 = 1e-3;
 ///   inside the window passes this half.
 #[must_use]
 pub fn is_offer_of_a_margin_within(band: Band, offered: f64, margin: f64, slack: f64) -> bool {
-    let k = band.escalate() / band.zero();
+    let k = band.k();
     let (lo, hi) = (margin.abs() - slack, margin.abs() + slack);
     let independent =
         offered > 0.0 && offered <= hi / k && offered >= (1.0 - OFFER_GRID_STEP) * lo / k;
