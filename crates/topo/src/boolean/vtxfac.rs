@@ -818,12 +818,15 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                     cause: geom_brep::ChartArmRefusal::NoLane,
                 })?;
                 crate::face_normal::spline_pierce_normal(
-                    lane,
                     pierced_body,
                     contact.face,
-                    uv,
                     p,
                     band,
+                    |chart, sense, reach, name| {
+                        geom_brep::NurbsLaneOf::chart_point_normal(
+                            lane, chart, sense, uv, p, reach, name, band,
+                        )
+                    },
                 )
                 .map_err(|e| match e {
                     SplineNormalError::At(refusal) => refused(refusal),

@@ -732,12 +732,15 @@ pub(crate) fn spline_outward_normal_at<T: Decide>(
     })
 }
 
-/// **[`spline_outward_normal_at`] at the build's own scalar, through
-/// its lane**: the normal a pierce of a spline face builds its germs
-/// on. A scalar that holds a lane certifies, so it carries no tangent
-/// ([`geom_core::Certifies`]), and the normal read at the place `uv`
-/// claims none; a dual's lane has no values, so a dual build holds no
-/// such normal.
+/// **[`spline_outward_normal_at`] at the build's own scalar, read by
+/// the caller's lane**: the normal a pierce of a spline face builds its
+/// germs on. `read` is the pass's lane reading the chart point it
+/// placed `p` at ([`geom_brep::NurbsLaneOf::chart_point_normal`]),
+/// handed the face's chart, its sense, the chart's farthest reach from
+/// `p` and the site's name. A scalar that holds a lane certifies, so it
+/// carries no tangent ([`geom_core::Certifies`]), and the normal read
+/// at a place claims none; a dual's lane has no values, so a dual build
+/// holds no such normal.
 ///
 /// # Errors
 ///
@@ -747,17 +750,22 @@ pub(crate) fn spline_outward_normal_at<T: Decide>(
 ///
 /// As [`spline_outward_normal_at`].
 pub(crate) fn spline_pierce_normal<T: Decide>(
-    lane: impl geom_brep::NurbsLaneOf<T>,
     body: &Body<T>,
     face: FaceKey,
-    uv: (f64, f64),
     p: Point3<T>,
     band: Band,
+    read: impl FnOnce(
+        &geom::NurbsSurface<T>,
+        bool,
+        geom_core::Lever<T>,
+        &'static str,
+    )
+        -> Result<(OutwardNormal<T>, geom_core::Lever<T>), geom_brep::ChartPointRefusal>,
 ) -> Result<OutwardNormal<T>, SplineNormalError> {
     let (surface, sense) = charted(body, face)?;
     let chart = surface.spline_chart().ok_or(SplineNormalError::NotSpline)?;
     placed_normal(chart, p, band, |reach| {
-        lane.chart_point_normal(chart, sense, uv, p, reach, PIERCE_NORMAL_ON_SPLINE, band)
+        read(chart, sense, reach, PIERCE_NORMAL_ON_SPLINE)
     })
 }
 
@@ -1810,8 +1818,25 @@ mod tests {
                     Err(_) => "refused",
                 });
                 let lane = <f64 as crate::props::AtRestPolicy>::nurbs_lane().unwrap();
-                let through_the_lane =
-                    super::spline_pierce_normal(lane, &body, face, uv, q, band()).map(|n| n.vec());
+                let through_the_lane = super::spline_pierce_normal(
+                    &body,
+                    face,
+                    q,
+                    band(),
+                    |chart, sense, reach, name| {
+                        geom_brep::NurbsLaneOf::chart_point_normal(
+                            lane,
+                            chart,
+                            sense,
+                            uv,
+                            q,
+                            reach,
+                            name,
+                            band(),
+                        )
+                    },
+                )
+                .map(|n| n.vec());
                 assert_eq!(
                     format!("{:?}", through_the_lane.map(bits)),
                     format!("{:?}", at_f64.map(bits)),
