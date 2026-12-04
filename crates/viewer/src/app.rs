@@ -8882,21 +8882,21 @@ mod properties_pane_tests {
         );
     }
 
-    /// **Two profiles drawn on the held face through the form leave both
-    /// picks resolving**: the plate copy's top cap held by the
-    /// profile-on-a-face form and selected, then a profile committed by
-    /// the form's own button, the form reopened on the same latched face
-    /// and a second committed, and the run landed. A profile drawn on a
-    /// face writes no placement, so the selection and the held face
-    /// still name the cap on the copy, both resolve, and every row is
-    /// well. Goes red if drawing on a face starts re-pointing the copy it
-    /// reads without its held picks following.
+    /// **Two profiles drawn on the held face through the form leave the
+    /// face resolving**: the plate copy's top cap held by the
+    /// profile-on-a-face form, then a profile committed by the form's own
+    /// button, the form reopened on the same latched face and a second
+    /// committed, and the run landed. Each commit selects the profile it
+    /// drew. A profile drawn on a face writes no placement, so the form's
+    /// held face still names the cap on the copy and resolves, the cap
+    /// clicked again resolves as the selection, and every row is well.
+    /// Goes red if drawing on a face starts re-pointing the copy it reads
+    /// without its held picks following.
     #[test]
     fn profiles_drawn_on_the_held_face_leave_the_selection_and_the_held_face_resolving() {
         use crate::session::Standing;
         use pncad::select::Resolution;
         let (mut driven, top) = Driven::holding_the_top_cap();
-        driven.select(Selection::Face(top.clone()));
         for nth in ["first", "second"] {
             driven.app.drafts.on_face_open = true;
             driven.click(crate::pane::create::NEW_PROFILE_ON_FACE);
@@ -8916,13 +8916,10 @@ mod properties_pane_tests {
             )
             .count();
         assert_eq!(drawn, 2, "two profiles drawn on the face");
-        let Standing::Face { face, resolution } = session.standing() else {
-            panic!("a face is selected: {:?}", session.standing())
-        };
-        assert_eq!(face, top, "the selection still names the cap on the copy");
         assert!(
-            matches!(resolution.as_deref(), Some(Resolution::Resolved(_))),
-            "the selection resolves: {resolution:?}"
+            matches!(session.standing(), Standing::Node { present: true, .. }),
+            "the last commit selected its profile: {:?}",
+            session.standing()
         );
         let held = driven
             .app
@@ -8942,6 +8939,15 @@ mod properties_pane_tests {
         for row in session.tree_rows() {
             assert_eq!(row.status, crate::tree::RowStatus::Ok, "{row:?}");
         }
+        driven.select(Selection::Face(top.clone()));
+        let Standing::Face { face, resolution } = driven.app.session.standing() else {
+            panic!("a face is selected: {:?}", driven.app.session.standing())
+        };
+        assert_eq!(face, top, "the click selects the cap on the copy");
+        assert!(
+            matches!(resolution.as_deref(), Some(Resolution::Resolved(_))),
+            "the selection resolves: {resolution:?}"
+        );
     }
 
     /// **An open tool's held pick follows a takeover too**: the mate
