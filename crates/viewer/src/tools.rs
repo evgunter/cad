@@ -925,30 +925,37 @@ impl Tools {
     /// [`SessionOp::Place`] opens the placement editor on the placement
     /// it made, and the editor's own [`SessionOp::SetBundle`] landing or
     /// refused settles its draft ([`PlacementEditor::landed`],
-    /// [`PlacementEditor::refused`]). Any other op, and an op the editor did not
-    /// form, leaves the tools alone.
+    /// [`PlacementEditor::refused`]), answering what a landing could not
+    /// make. Any other op, and an op the editor did not form, leaves the
+    /// tools alone.
+    #[must_use = "a change the landing could not make is said by its notice"]
     pub fn answered(
         &mut self,
         op: &SessionOp,
         made: Option<RecipeNodeId>,
         committed: bool,
         doc: &Doc<ProfileProgram>,
-    ) {
+    ) -> Vec<ToolNotice> {
         let Some(OpenTool::Place(tool)) = &mut self.open else {
-            return;
+            return Vec::new();
         };
         match (op, made) {
             (SessionOp::Place { .. }, Some(placement)) if committed && tool.door().is_none() => {
                 tool.placed(doc, placement);
+                Vec::new()
             }
             (SessionOp::SetBundle { .. }, _) if tool.landing() == Some(op) => {
                 if committed {
-                    tool.landed(doc);
+                    tool.landed(doc)
+                        .into_iter()
+                        .map(ToolNotice::Place)
+                        .collect()
                 } else {
                     tool.refused(doc);
+                    Vec::new()
                 }
             }
-            _ => {}
+            _ => Vec::new(),
         }
     }
 

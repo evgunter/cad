@@ -2339,7 +2339,8 @@ pub fn tool_notice(
             PlacementEvent::PickLost { .. }
             | PlacementEvent::Reloaded { .. }
             | PlacementEvent::PlacementGone { .. }
-            | PlacementEvent::NotPlaceable { .. },
+            | PlacementEvent::NotPlaceable { .. }
+            | PlacementEvent::ChangeDropped { .. },
         ) => Retold::Never,
         ToolNotice::Mirror(
             crate::combine::PlaneEvent::PlaneLost { .. }

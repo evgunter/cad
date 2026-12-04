@@ -1666,8 +1666,18 @@ impl ViewerApp {
                 accepted_op,
                 SessionOp::Place { .. } | SessionOp::SetBundle { .. }
             ) {
-                self.tools
-                    .answered(&accepted_op, made, committed, self.session.committed_doc());
+                let answered = self.tools.answered(
+                    &accepted_op,
+                    made,
+                    committed,
+                    self.session.committed_doc(),
+                );
+                let landed = self.session.landed_pair();
+                notices.extend(
+                    answered
+                        .iter()
+                        .map(|notice| frame::tool_notice(notice, landed)),
+                );
             }
             if committed {
                 self.tools

@@ -843,7 +843,11 @@ fn into_the_loaded_space_keeps_the_typed_value() {
     let outcome = session.perform(op.clone());
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
-    tools.answered(&op, outcome.made, true, session.committed_doc());
+    let dropped = tools.answered(&op, outcome.made, true, session.committed_doc());
+    assert!(
+        dropped.is_empty(),
+        "the landing made every change: {dropped:?}"
+    );
     let editor = tools.placement_mut().expect("open");
     assert!(
         !editor.differs_from_base(),
@@ -950,11 +954,15 @@ fn an_undo_between_into_and_the_held_mate_reloads_the_editor() {
     let into = offered(&session, tools.placement_mut().expect("open")).expect("the target alone");
     let out = session.perform(into.clone());
     session.pump();
-    tools.answered(
+    let dropped = tools.answered(
         &into,
         out.made,
         out.refusal.is_none(),
         session.committed_doc(),
+    );
+    assert!(
+        dropped.is_empty(),
+        "the landing made every change: {dropped:?}"
     );
     assert_eq!(session.committed_doc().node_space(c1), Some(plate_space));
     assert_eq!(
@@ -1016,7 +1024,11 @@ fn into_made_while_a_change_lands_is_a_step_of_its_own() {
     let out = session.perform(first.clone());
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     session.pump();
-    tools.answered(&first, out.made, true, session.committed_doc());
+    let dropped = tools.answered(&first, out.made, true, session.committed_doc());
+    assert!(
+        dropped.is_empty(),
+        "the landing made every change: {dropped:?}"
+    );
     let into = offered(&session, tools.placement_mut().expect("open")).expect("the target alone");
     let SessionOp::SetBundle {
         target,
@@ -1032,7 +1044,11 @@ fn into_made_while_a_change_lands_is_a_step_of_its_own() {
     let out = session.perform(into.clone());
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     session.pump();
-    tools.answered(&into, out.made, true, session.committed_doc());
+    let dropped = tools.answered(&into, out.made, true, session.committed_doc());
+    assert!(
+        dropped.is_empty(),
+        "the landing made every change: {dropped:?}"
+    );
     let then = offered(&session, tools.placement_mut().expect("open")).expect("y passes");
     let SessionOp::SetBundle { constraints, .. } = &then else {
         panic!("{then:?}")

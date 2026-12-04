@@ -84,7 +84,11 @@ fn landed(session: &mut DocSession, tools: &mut Tools, op: SessionOp) {
     let outcome = session.perform(op.clone());
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
-    tools.answered(&op, outcome.made, true, session.committed_doc());
+    let dropped = tools.answered(&op, outcome.made, true, session.committed_doc());
+    assert!(
+        dropped.is_empty(),
+        "the landing made every change: {dropped:?}"
+    );
 }
 
 /// **The open change offered and landed**, checked to be one history

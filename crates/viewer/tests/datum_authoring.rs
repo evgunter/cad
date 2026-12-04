@@ -307,3 +307,58 @@ fn a_datum_offset_from_a_face_stands_off_it_along_its_normal() {
         "its z is the cap's outward normal: {z:?}"
     );
 }
+
+/// **The datum door's row stays focused across its landings**: every
+/// pick fills its far side (create, then edit). The block's top picked
+/// and landed, then its bottom picked: still one row, its far side
+/// re-seated on the bottom.
+#[test]
+#[allow(clippy::result_large_err)]
+fn the_datum_doors_row_takes_every_pick_across_its_landings() {
+    let tol = Tol::witness();
+    let (doc, block, _) = viewer::test_support::boss_on_block("datum-refocus", tol);
+    let space = doc.node_space(block).expect("the block is in its space");
+    let mut session = DocSession::inline(doc, tol);
+    let datum = session
+        .perform(SessionOp::AddDatum { space })
+        .made
+        .expect("the op makes the datum");
+    session.pump();
+    let mut tool =
+        PlacementEditor::edit(session.doc(), datum).expect("the editor opens on a datum");
+    tool.add_mate(VarKind::Plane);
+    let cap = |end| FaceSelection {
+        name: StableName {
+            kind: EntityKind::Face,
+            node: block,
+            path: vec![RoleSeg::Cap(end)],
+        },
+        node: block,
+        body: 0,
+    };
+    assert!(tool.pick(session.doc(), cap(CapEnd::End)).is_none());
+    let (doc, ev) = session.landed_pair().expect("landed");
+    let op = tool
+        .offer(doc, ev, tol, |op| session.bundle_door(op))
+        .unwrap_or_else(|| panic!("the datum's mate commits: {:?}", tool.pending()));
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    session.pump();
+    let dropped = tool.landed(session.committed_doc());
+    assert!(dropped.is_empty(), "{dropped:?}");
+    assert_eq!(tool.active(), Some(0), "the datum's row stays focused");
+    assert!(
+        tool.pick(session.committed_doc(), cap(CapEnd::Start))
+            .is_none()
+    );
+    assert_eq!(tool.rows().len(), 1, "still one row: {:?}", tool.rows());
+    assert_eq!(
+        tool.rows()[0]
+            .side(pncad::document::MateSide::To)
+            .pick(viewer::placement::MateSeat::One)
+            .and_then(|held| held.pick().face())
+            .map(|face| face.name.clone()),
+        Some(cap(CapEnd::Start).name),
+        "its far side re-seated on the bottom"
+    );
+}

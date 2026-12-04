@@ -2186,7 +2186,8 @@ is its preview.
   open the placement editor on it with one mate row of that kind. The
   datum is a frame whatever the button: a row's near side is the
   datum's own xy plane, z axis, origin or frame (`placement::datum_side`),
-  every pick fills its far side, and a fresh row opens flush rather than
+  every pick fills its far side (its row stays focused across each
+  landing, `PlacementEditor::landed`), and a fresh row opens flush rather than
   turned to face it. A datum is drawn in its space as its xy plane's
   square with its x and y axes and a z leg (`sketch::DATUM_HALF`), and
   that square is picked under every tool rule but edges-only
@@ -2595,9 +2596,13 @@ step. A **new row with a seat still empty is incomplete**
 (`PlacementEditor::incomplete`), marked "incomplete: not part of the
 placement yet", and left out of the bundle, so a value typed beside it
 commits at once and the row is kept, in its place, after the change
-lands. A landing keeps every row's number, and the row it wrote is a
-loaded mate after it, not focused: the next pick starts another row, and
-only a focused incomplete row stays focused. A loaded
+lands. A landing keeps the rows in order: a struck row is gone, the rows
+after it moving up one, and a change made while it landed is made at the
+row it named, renumbered; a change on a row the landing dropped is not
+made and is said (`PlacementEvent::ChangeDropped`). The row it wrote is
+a loaded mate after it, not focused, so the next pick starts another
+row; a focused incomplete row stays focused, as do a row clicked while
+the change landed and a datum's row. A loaded
 mate whose pick was lost is never left out, since that would delete it:
 its empty seat holds the draft (`PlacementError::SeatEmpty`). A change
 the door refuses, or one that writes no bundle yet, is not applied: the editor

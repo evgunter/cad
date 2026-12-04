@@ -1192,6 +1192,9 @@ struct PlaceDraft {
     /// a new row; a row the person clicks, or the new row a pick or
     /// `add a mate` started.
     active: Option<usize>,
+    /// Whether `active` was clicked while a change landed: the landing
+    /// keeps that focus where its row survives ([`PlacementEditor::landed`]).
+    focused_while_landing: bool,
     /// The space the copy is placed into: the loaded target until the
     /// first row is re-seated.
     target: PlaceTarget,
@@ -1318,14 +1321,35 @@ enum Change {
 }
 
 impl Change {
-    /// The change made at the row `at` says a row it named moved to,
-    /// or `None` when that row is gone.
-    fn moved(self, at: impl Fn(usize) -> Option<usize>) -> Option<Self> {
+    /// The change made at the row `at` says a row it named moved to;
+    /// `gone` hears each row it named that a landing dropped, and the
+    /// change is `None` when nothing of it is left to make.
+    fn moved(self, at: impl Fn(usize) -> Option<usize>, gone: &mut Vec<usize>) -> Option<Self> {
+        let mut to = |row: usize| {
+            let now = at(row);
+            if now.is_none() {
+                gone.push(row);
+            }
+            now
+        };
         Some(match self {
-            Self::ChooseKind(row, kind) => Self::ChooseKind(at(row)?, kind),
-            Self::Sense(row, flip) => Self::Sense(at(row)?, flip),
-            Self::Offset(row, by) => Self::Offset(at(row)?, by),
-            Self::Strike(row, struck) => Self::Strike(at(row)?, struck),
+            Self::ChooseKind(row, kind) => Self::ChooseKind(to(row)?, kind),
+            Self::Sense(row, flip) => Self::Sense(to(row)?, flip),
+            Self::Offset(row, by) => Self::Offset(to(row)?, by),
+            Self::Strike(row, struck) => Self::Strike(to(row)?, struck),
+            Self::StrikeReading(reading) => {
+                let reading: Vec<Reading> = reading
+                    .into_iter()
+                    .filter_map(|reading| match reading {
+                        Reading::Mate(row) => to(row).map(Reading::Mate),
+                        value @ Reading::Value(_) => Some(value),
+                    })
+                    .collect();
+                if reading.is_empty() {
+                    return None;
+                }
+                Self::StrikeReading(reading)
+            }
             other => other,
         })
     }
@@ -1553,7 +1577,7 @@ impl core::fmt::Display for PlacementError {
                     .join(", ")
             ),
             Self::NoSense { kind } => write!(f, "a {kind} has no sense to turn round"),
-            Self::NoRowToTurn => write!(f, "no mate is chosen to turn round"),
+            Self::NoRowToTurn => write!(f, "no mate is focused to turn round"),
             Self::Unwritable { coord, by } => {
                 write!(
                     f,
@@ -1677,6 +1701,14 @@ pub enum PlacementEvent {
         /// The node the pick's body belongs to.
         node: SpokenNode,
     },
+    /// A change made to a mate row while an earlier change landed was
+    /// not made: the landing dropped the row (it was struck, or the
+    /// bundle no longer holds it).
+    ChangeDropped {
+        /// The row, 0-based, as it was numbered when the change was
+        /// made.
+        row: usize,
+    },
     /// A tree pick while a placement is open is on no datum: the tree
     /// seats only a datum, as a mate's far side.
     NotADatum {
@@ -1718,6 +1750,14 @@ impl Say for PlacementEvent {
                 by.mention(node),
                 ", which is no copy and no body to place"
             ),
+            Self::ChangeDropped { row } => say!(
+                f,
+                format_args!(
+                    "a change to mate {} made while the last one landed was not made: \
+                     the landing dropped that mate",
+                    row + 1
+                )
+            ),
             Self::NotADatum { node } => say!(
                 f,
                 by.mention(node),
@@ -1737,6 +1777,7 @@ impl core::fmt::Display for PlacementEvent {
             Self::Reloaded { .. }
             | Self::PlacementGone { .. }
             | Self::NotPlaceable { .. }
+            | Self::ChangeDropped { .. }
             | Self::NotADatum { .. } => pncad::document::display_said(self, Speaker::TAG, f),
         }
     }
@@ -2373,6 +2414,7 @@ impl PlacementEditor {
                 rows,
                 typed: Vec::new(),
                 active: None,
+                focused_while_landing: false,
                 struck_values: Vec::new(),
                 held_back: None,
                 offer: Offer::Quiet,
@@ -2877,6 +2919,7 @@ impl PlacementEditor {
             && row < draft.rows.len()
         {
             draft.active = Some(row);
+            draft.focused_while_landing = draft.offer.landing().is_some();
         }
     }
 
@@ -3313,14 +3356,20 @@ impl PlacementEditor {
     }
 
     /// **The draft's change landed**: the editor loads the bundle `doc`
-    /// now holds, each incomplete row the bundle left out kept where it
-    /// stood, so a row keeps its number and every change made while it
-    /// landed is made over it at its row. A row the landing wrote is a
-    /// loaded mate now and is not focused: the next pick starts a row,
-    /// and only an incomplete row that was focused stays focused.
-    pub fn landed(&mut self, doc: &Doc<ProfileProgram>) {
+    /// now holds, each incomplete row the bundle left out kept in its
+    /// place among the loaded mates and each struck row gone (the rows
+    /// after it move up one), and every change made while it landed is
+    /// made over it at the row it named. A change on a row the landing
+    /// dropped is not made, and is said: the answer.
+    ///
+    /// A row the landing wrote is a loaded mate now and is not focused,
+    /// so the next pick starts a row; a focused incomplete row stays
+    /// focused, as do a row focused while the change landed and a
+    /// datum's row, every pick of which fills its far side.
+    #[must_use = "a change the landing could not make is said by its event"]
+    pub fn landed(&mut self, doc: &Doc<ProfileProgram>) -> Vec<PlacementEvent> {
         let Some(draft) = self.draft.as_mut() else {
-            return;
+            return Vec::new();
         };
         let deferred = match core::mem::replace(&mut draft.offer, Offer::Quiet) {
             Offer::Landing { deferred, .. } => deferred,
@@ -3344,12 +3393,13 @@ impl PlacementEditor {
             })
             .collect();
         let focused = draft.active;
+        let kept_focus = datum || draft.focused_while_landing;
         let placement = draft.door.placement;
         if !self.reload(doc, placement) {
-            return;
+            return Vec::new();
         }
         let Some(draft) = self.draft.as_mut() else {
-            return;
+            return Vec::new();
         };
         let mut loaded = core::mem::take(&mut draft.rows).into_iter();
         let mut moved = Vec::with_capacity(slots.len());
@@ -3375,13 +3425,19 @@ impl PlacementEditor {
         };
         draft.active = focused
             .and_then(at)
-            .filter(|&now| draft.rows[now].incomplete(datum));
+            .filter(|&now| kept_focus || draft.rows[now].incomplete(datum));
+        let mut gone = Vec::new();
         let deferred = deferred
             .into_iter()
-            .filter_map(|change| change.moved(at))
+            .filter_map(|change| change.moved(at, &mut gone))
             .collect();
         draft.offer = Offer::Deferred(deferred);
         self.make_deferred(doc);
+        gone.sort_unstable();
+        gone.dedup();
+        gone.into_iter()
+            .map(|row| PlacementEvent::ChangeDropped { row })
+            .collect()
     }
 
     /// **The draft's change was refused where it landed** (the document
@@ -3810,6 +3866,7 @@ impl PlacementEditor {
                 loaded_rows: _,
                 typed,
                 active: _,
+                focused_while_landing: _,
                 target,
                 loaded_target: _,
                 struck_values,

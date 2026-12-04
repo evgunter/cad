@@ -88,7 +88,11 @@ fn landed(session: &mut DocSession, tools: &mut Tools, op: SessionOp) -> bool {
     let outcome = session.perform(op.clone());
     session.pump();
     let committed = outcome.refusal.is_none();
-    tools.answered(&op, outcome.made, committed, session.committed_doc());
+    let dropped = tools.answered(&op, outcome.made, committed, session.committed_doc());
+    assert!(
+        dropped.is_empty(),
+        "the landing made every change: {dropped:?}"
+    );
     committed
 }
 
@@ -534,7 +538,11 @@ fn a_change_drafted_before_an_undo_is_refused_stale() {
         "{:?}",
         outcome.refusal
     );
-    tools.answered(&second, None, false, session.committed_doc());
+    let dropped = tools.answered(&second, None, false, session.committed_doc());
+    assert!(
+        dropped.is_empty(),
+        "the landing made every change: {dropped:?}"
+    );
     assert!(tools.placement().expect("open").landing().is_none());
 }
 

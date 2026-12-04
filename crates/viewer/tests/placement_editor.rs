@@ -1728,7 +1728,11 @@ fn a_new_row_with_an_empty_seat_is_left_out_and_a_typed_value_commits_at_once() 
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
-    tool.landed(session.committed_doc());
+    let dropped = tool.landed(session.committed_doc());
+    assert!(
+        dropped.is_empty(),
+        "the landing made every change: {dropped:?}"
+    );
     assert_eq!(tool.rows().len(), 1, "the incomplete row is kept");
     assert!(tool.incomplete(0) && tool.active() == Some(0));
     assert_eq!(
@@ -1863,7 +1867,11 @@ fn a_landing_focuses_no_row_it_wrote_and_keeps_every_rows_number() {
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
-    tool.landed(session.committed_doc());
+    let dropped = tool.landed(session.committed_doc());
+    assert!(
+        dropped.is_empty(),
+        "the landing made every change: {dropped:?}"
+    );
     assert_eq!(tool.rows().len(), 2, "{:?}", tool.rows());
     assert!(
         tool.incomplete(0) && tool.rows()[0].loaded().is_none(),
@@ -1913,7 +1921,11 @@ fn a_fourth_pick_after_a_landed_mate_starts_a_second_row() {
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
-    tool.landed(session.committed_doc());
+    let dropped = tool.landed(session.committed_doc());
+    assert!(
+        dropped.is_empty(),
+        "the landing made every change: {dropped:?}"
+    );
     assert_eq!(tool.rows().len(), 1);
     assert!(
         tool.rows()[0].loaded().is_some() && tool.active().is_none(),
@@ -1963,4 +1975,91 @@ fn a_tree_pick_on_no_datum_with_a_placement_open_says_why() {
         "{said:?}"
     );
     assert!(said.is_some_and(|event| event.to_string().contains("is no datum")));
+}
+
+/// **A change made while a strike lands is made at its renumbered row**:
+/// post_b's bundle holds one mate (row 1) and the draft a new incomplete
+/// row 2. Mate 1 is struck and offered; while that lands row 2 is
+/// re-kinded and mate 1 un-struck. Landed, mate 1 is gone and row 2 is
+/// row 1, re-kinded — the change followed its row rather than its old
+/// number — and the un-strike of the dropped mate is said.
+#[test]
+#[allow(clippy::result_large_err)]
+fn a_change_made_while_a_strike_lands_follows_its_row() {
+    let tol = Tol::witness();
+    let bench = asm::bench("placestrike", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    let (post_top, _) = asm::seat_picks(&session, &bench);
+    seat_post_b(&mut session, &bench);
+    let doc = session.committed_doc();
+    let mut tool = PlacementEditor::edit(doc, bench.post_b).expect("a placement");
+    assert_eq!(tool.rows().len(), 1, "post_b's bundle holds one mate");
+    assert!(tool.pick(doc, post_top.clone()).is_none());
+    assert!(tool.incomplete(1), "the pick started an incomplete row 2");
+    let kind = tool.rows()[1].kind();
+    let other = if kind == pncad::document::VarKind::Axis {
+        pncad::document::VarKind::Plane
+    } else {
+        pncad::document::VarKind::Axis
+    };
+
+    tool.strike(0, true);
+    let (doc, ev) = session.landed_pair().expect("landed");
+    let op = tool
+        .offer(doc, ev, tol, |op| session.bundle_door(op))
+        .unwrap_or_else(|| panic!("the strike commits: {:?}", tool.pending()));
+    tool.choose_kind(1, other);
+    tool.strike(0, false);
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    session.pump();
+    let dropped = tool.landed(session.committed_doc());
+    assert_eq!(tool.rows().len(), 1, "mate 1 is gone: {:?}", tool.rows());
+    assert!(tool.incomplete(0), "row 2 is row 1 now");
+    assert_eq!(
+        tool.rows()[0].kind(),
+        other,
+        "the kind chosen while it landed is on the old row 2"
+    );
+    assert!(
+        matches!(&dropped[..], [PlacementEvent::ChangeDropped { row: 0 }]),
+        "the un-strike of the dropped mate is said: {dropped:?}"
+    );
+}
+
+/// **A row clicked while a change lands stays focused once it lands**,
+/// so the panel's selected row and the next pick agree: the mate being
+/// written is clicked while it lands, and landed it is still focused.
+#[test]
+#[allow(clippy::result_large_err)]
+fn a_row_focused_while_a_change_lands_stays_focused() {
+    let tol = Tol::witness();
+    let bench = asm::bench("placefocusland", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
+    asm::unpin(&mut session, bench.post_b);
+    session.pump();
+    let doc = session.committed_doc();
+    let mut tool = PlacementEditor::new();
+    for pick in [&post_top, &post_top, &shelf_bottom] {
+        assert!(tool.pick(doc, pick.clone()).is_none());
+    }
+    let mut tool = tool.chosen(asm::seat_choice()).expect("a seat choice");
+    common::into_to_space(&session, &mut tool);
+    let (doc, ev) = session.landed_pair().expect("landed");
+    let op = tool
+        .offer(doc, ev, tol, |op| session.bundle_door(op))
+        .unwrap_or_else(|| panic!("the mate commits: {:?}", tool.pending()));
+    tool.focus(0);
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    session.pump();
+    let dropped = tool.landed(session.committed_doc());
+    assert!(dropped.is_empty(), "{dropped:?}");
+    assert!(tool.rows()[0].loaded().is_some(), "mate 1 landed");
+    assert_eq!(
+        tool.active(),
+        Some(0),
+        "the click made while it landed holds"
+    );
 }
