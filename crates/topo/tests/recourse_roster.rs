@@ -167,6 +167,9 @@ const DOORS: &[&Door] = &[
 /// The names under no door's prefix, or under another door's, with the
 /// door that decides each.
 const EXCEPTIONS: &[(&str, &Door)] = &[
+    // A unit test's lever in `splitting::containment`'s own tests
+    // (`2f5ace802a`), named without the fixture prefix.
+    ("containment_test_gap", &UNIT_TEST),
     // The face normal's reads, which the boolean's pierce point takes.
     ("cone_at_apex", &BOOLEAN),
     ("cone_off_axis", &BOOLEAN),
