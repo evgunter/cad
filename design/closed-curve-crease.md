@@ -407,3 +407,106 @@ counterexample. It should not be applied silently.
   - each piece of the cap's `Pair` is read as its own corner.
 - **The spike's pitfalls 1–5 and the dual review tier**, as for the second-order arm itself.
 - **Removing (i)'s code from the branch**, so nothing remains that the census does not use.
+
+## Round 4
+
+### For Ev
+
+**Recommendation (likely): one vertex reading, the general tie reading (ii), extended to read an
+open arc through the tied vertex.** Don't land the carrier outcome (i) beside it, unless one
+measurement, set out below, leaves asks that only (i) reads. If it does, keep (i) for exactly
+those asks, as a named, temporary second outcome with an issue to remove it. Do not treat it as a
+division of territory.
+
+**What was measured.** PR 8195's four tests, 120 asks per arm, on the measure branch at
+`b16ffe795f`:
+
+| Arm | Embedded | Refused at depth 40 | Refused at a vertex | Refused at an edge |
+|---|---|---|---|---|
+| 8195 alone | 77 | 22 | 16 | 8 |
+| plus (i) | 112 | 0 | 0 | 8 |
+| plus (ii) | 89 | 22 | 4 | 8 |
+| plus both | 112 | 0 | 0 | 8 |
+
+(i) certifies 26 asks that (ii) as built does not. (ii) certifies none that (i) does not.
+Separately, (i) cannot replace `tied_parted` (today's plane of the tie's ray and parting). At a
+plane tangent to a hole, no carrier separates the faces. So neither reading, as built, covers the
+other.
+
+**Why one reading still covers both (sure in principle; likely in practice).**
+- At a tied vertex, look in the slice square to the ray. Each face leaves its tied side at
+  direction w, and the tied sides stand apart by tier 3's parting d. The pair meets only at the
+  vertex exactly when d lies outside the cone of w_X and −w_Y.
+- (ii) decides that criterion directly, on any carriers, in both the flat and the creased case.
+- (i) decides a strict subset of it. It needs the two faces' directions not parallel, so it misses
+  every flat pair, including the plane tangent to a hole.
+- So every ask (i) certifies satisfies the criterion (ii) reads. Where (ii) refuses one of them,
+  (ii) failed to *read* a face; the geometry did not defeat it.
+
+**The 26 are a reading gap in (ii) (likely, checked in the code for the example).**
+- In the lane's example, the cap is a corner and is read.
+- The bore wall's tied side is an *open* arc, read on along its own conic past the vertex: 8195's
+  "alone" reading.
+- (ii)'s curve side reads only a closed edge through its own join. Its guard is
+  `e.ends != [v, v]` in `tied_curve`, so the wall's side reads nothing, and the pair walks to depth
+  40.
+
+(i) reaches the pair only because it never presents the wall: the wall's cylinder is the
+separator. That is a difference in what each reading has to present, not in what each one
+answers.
+
+**The extension, to build.**
+- (ii)'s curve side accepts a zero curve read past the tied vertex v on a conic carrier, when its
+  edge has v as either end. An open arc's carrier is analytic through v, so its closed form *is*
+  the edge's jets there.
+- The closed edge's extra test (its join smooth to the band) stays for closed edges only.
+- The curve's past part is read only where 8195's own guard admits it: against a partner whose zero
+  lies on the shared cell.
+- The curve's edge must be one of the tie's two edges. Today that is not checked, and it should be.
+- Jets, sine, slope and bend are read as now. They are enclosed over the curve's parameters in the
+  cell, hulled with v's.
+
+**The measurement that settles it.** Add a fifth arm: (ii) with the extension, and no (i).
+- **On 8195's four tests,** diff each ask against the "plus (i)" arm. All 26 must flip: the 22
+  refused at depth 40 and the 4 refused at a vertex. The lane's example explains only the first
+  group, so the 4 need their own cause named.
+- **On the census,** the 82 asks `tied_parted` certifies today stay certified, and nothing leaves
+  `Crosses`.
+- **Near misses,** none run yet: the crossing lookalike (the wall's edge bent toward the cap), the
+  ordering flipped on the same side, and curvatures one band apart, both ways.
+
+**If asks remain after that.** For each one, name what (ii) fails to read. Each residual is a
+presentation gap, and the right fix is a presentation. Keeping (i) for them is acceptable only as
+an interim step that is named and filed. Its territory ("one face cannot be presented") is an
+accident of what the presentation reads today. It is not a different question, so it should not
+become permanent.
+
+**Confidence.**
+- (ii)'s criterion contains (i)'s certified set: sure.
+- The 22 refused at depth 40 are the open-arc gap: likely. The example was traced in the code, and
+  the rest were not.
+- The extension closes all 26: unsure until the fifth arm runs.
+- One reading as the final state: likely.
+
+### For the orchestrator
+
+- **I verified the tallies myself.** I counted the four arm files by verdict: 77, 112, 89 and 112
+  `Embedded`. Arm (c) has 12 asks refused at a vertex against (b)'s 8, so there are 4 extra beyond
+  the 22 at depth 40, both on the off-seam row. Their cause is not in your summary, and I did not
+  trace them.
+- **The code.** The gap is `tied_curve` at `84b7973b`, the guard `e.ends != [v, v]`. `join_of` holds
+  the same closed-only test, but it is a presentation of the closed edge and stays as it is. 8195's
+  filed fix, "accept a curve read through the tied vertex in `tied_side`", is this extension.
+- **Guards the extension adds:**
+  - a mutant that accepts a non-conic carrier;
+  - a mutant that skips the past-read gate;
+  - a mutant that drops the check that the curve's edge is one of the tie's edges;
+  - a mutant that reads only the edge's own parameters rather than the hull through v.
+- **Everything round 3 listed still applies:**
+  - the bend-sign guard;
+  - the first-order gap as one helper, with the folded case refusing;
+  - the join presentation's guards;
+  - pitfalls 1–5 under dual review;
+  - (i)'s code removed if the fifth arm closes all 26.
+- **Correction to my round 3.** I wrote that (i) adds nothing (ii) misses. That held for (ii) in
+  principle, not for (ii) as built. Ev should see the table above, not my round-3 sentence.
