@@ -11452,7 +11452,15 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
             records: self.records.clone(),
             bar: self.bar,
             sign: std::sync::Arc::new(self.sign.moved(&iso.to_affine())),
-            facts: std::sync::Arc::clone(&self.facts),
+            facts: std::sync::Arc::new(
+                self.facts
+                    .moved(
+                        &self.body,
+                        &iso.to_affine(),
+                        matches!(iso, crate::Isometry::Improper(_)),
+                    )
+                    .map_err(crate::MoveError::Map)?,
+            ),
             held: self.held.clone(),
         })
     }
