@@ -1137,3 +1137,20 @@ PR 8191 is retitled `[ev]`, with the question at the top of its body and both de
 - **Fork row:** `docs/DESIGN-FORK-LOG.md` row 8191 (labels only).
 - **Subscribed** to PR activity for Ev's answer.
 - **Held:** the 8191 lane, and the designers, idle for any follow-up.
+
+## 2026-12-04 14:07Z — 8189 delta review: MAJOR-2 (`∖` ships a wrong-side keel), fixed in-PR
+
+**The review** (`caf24600`). The side reading holds: the witness both ways at 12 new poses, one wedge test, the gating, CI.
+
+**MAJOR-2 (DEMONSTRATED).** `subtract(brick, slit half)` returns `Ok(Body)`, a wrong-side body that tier 3 passes and only tier 3′ refuses.
+- On main the half was refused as an operand, so `∖` never ran.
+- **Ruled:** `revert`'s coincident-edge refusal is extended to arcs in this PR, via `curved_overlap`, and the P2 row closes there.
+- Shipping a body main refuses is a regression, not a deferral. It is the line twin's rule, so it is no design fork.
+
+**Also owed:**
+- MINOR-3: a row for the `answered` branch;
+- NOTE-4: topo rows for the tangent-orientation mutant and the arm mutant;
+- the one-point side reading, argued or read at both ends;
+- two style items.
+
+**Class (the second instance today).** The relaxed-refusal class held again, one layer out: the refusal being relaxed was guarding a downstream door (`∖`), not only the census. When a refusal is relaxed, ask what its callers' callers now receive, not only what the refusing function now certifies.
