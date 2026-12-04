@@ -730,3 +730,29 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - the guard-no-row-reds class across other E7 arms that lean on tier 3 refusing first (A S-9);
   - `link/second_order` charging the first-order residue where `tied_apart` concedes it, with the sagitta decided at four K sites (B Q1), P2.
 - **Delta review:** single FULL, on the fix pass's frozen head.
+- 00:31Z: **PR 8126 fix pass frozen at `acaf013eaf`.**
+  - **MAJOR-1:** the line corner walks O, O′ and its walls over one domain, hull_of(R, cell). Main's one-ended hole for O is closed too.
+  - **Class sweep:** no other site has an edge walk and a wall test over different domains.
+  - **MINORs and taken style done;** `present_walls` filed P3.
+  - **Census and tour unchanged.** CI is red only on the known three.
+  - **Delta review:** a single FULL, by reviewer B (unarchived, session `013QoYWVuLWUDZ42jL4J6kEj`).
+
+## 2026-12-04 00:46Z: short-shared-edge landed (EMBEDCORNER orchestrator)
+
+- **PR 8126 merged at `842cb9990b`**, from head `57c2fce541`. That head is acaf013eaf plus one text-only row commit, so it merged on acaf013eaf's CI: red only on cone-legs and the two inherited slow-set rows.
+- **Delta review B:** APPROVE, `review/short-shared-edge-delta.md` at `d75678cd19`, with no MAJOR or MINOR.
+- **B's one NOTE is filed** P2, cost E: `the-line-corners-chart-defences-are-asked-of-r-but-its-edges-are-walked-over-the-hull-of-r-and-the-cell`.
+  - `rect`'s `wraps`/`chart_regular` (`injective.rs:8532`) are asked of R only.
+  - Wrap is argued harmless.
+  - Regularity is not shown: a cone or sphere whose line is a parallel may have the cell's part across the line reach an apex or pole that R does not reach.
+- **Lane and reviewers archived.**
+- **Rows:**
+  - unit row closed;
+  - new: the `present_walls` instance (P3), the chart-defence row (P2), and the coordinate-line-corner P0 filed in the PR.
+- 00:47Z: **Dispatched `coordinate-line-corner`** (P0, the row 8126 filed). Lane session `013QoYWVZepshpTygmhWm4zh`; brief `briefs/coordinate-line-corner.md` at `0826827d6e`.
+  - Tier: dual. It is a new corner reading, and every corner-reading dual review this sitting found a MAJOR.
+  - The brief binds the edge walk, wall test and chart defences to one domain, hull_of(R, cell). It asks the lane to settle the P2 chart-defence row if the fix is the same line.
+- **Closed** `a-line-corners-other-edge-in-the-cells-part-past-the-line-is-read-by-nothing` (P2, filed by the short-other-edge lane) as fixed by 8126. It was the hole 8126's review found at MAJOR: a known hole filed below its weight is one a reviewer has to find again.
+- **Remaining P0s:**
+  - the two parked rows: the converging shared walls (blocked on another program's row), and the thin-face arc+line, which 8142 closes on its branch;
+  - the arm (8142) and the interim (8153), both in flight.

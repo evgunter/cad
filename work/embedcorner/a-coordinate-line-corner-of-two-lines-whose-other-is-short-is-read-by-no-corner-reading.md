@@ -2,10 +2,11 @@
 id: a-coordinate-line-corner-of-two-lines-whose-other-is-short-is-read-by-no-corner-reading
 kind: issue
 title: a cell at a curved chart's corner of two coordinate lines, the other line short and a curve leaving its far end, is read by no presentation: the line corner reads a curved other edge only
-status: open
+status: dispatched
 opened: 2026-12-03
 priority: P0
 cost: M
+branch: embedcorner/coordinate-line-corner
 ---
 
 ## Finding
