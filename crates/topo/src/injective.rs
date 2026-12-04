@@ -1675,6 +1675,10 @@ fn tied_side(
             };
             (side, p.bound(other), vec![p.span(side)])
         }
+        // `on(s)` and the place's check cover each other: a side off `ψ`
+        // does not pass `q`, so either refuses it alone
+        // (`a_side_through_the_vertex_off_the_plane_is_not_read_apart`
+        // reds only with both dropped).
         Zero::Through(s, _, w) if w == v && on(s) => {
             let place = p.place(s, q, tie.ray, band)?;
             let (lo, hi) = p.span(s);
