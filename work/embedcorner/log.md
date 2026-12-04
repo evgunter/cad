@@ -887,3 +887,21 @@ The coordinate-line-corner row and the P2 hull-defence row close with it.
 - evidence added to EMBEDCHART's sliver P0.
 
 Archived the lane and reviewer B.
+
+## 2026-12-04 07:28Z — 8142 fix pass done; delta check sent to the delta reviewer
+
+The frozen head is `9a930c5c0`. Every item from 05:33Z was taken.
+
+**NOTE-1 is not ours.** The 26 asks lost in three ruling tests (all now `Uncertified{Edge, Departure}`) were lost at **8114** (EMBEDSMOOTH cylinder-window, `2e60acaa5`). The measurement:
+- 60/73/84 Embedded at every main commit before 8114;
+- 48/65/78 at 8114 and after;
+- 8126 and 8153 move nothing.
+
+This needs routing to EMBEDSMOOTH as a note on its log, once 8142 lands, citing measure `b6832634d`.
+
+**NOTE-2 is ours, from 8097.** The slow row `a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent` passes at `bf5682378` and fails from the 8097 merge (`28c09a070`) on.
+- **Cause:** `tied_vertex::settle` refuses two coincident curved sides, because there is no arc-overlap census lane.
+- **Why it went unseen:** the row is in the slow set, and 8097's diff neither edited its file nor named it, so only the nightly runs it.
+- **Filed:** P1 `a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses`, with a fork: build an arc-overlap lane, or re-pin the row to the ruled refusal.
+
+**Class.** A slow-set row that a PR's diff does not name is run only by the nightly. 8097's own CI was green while it reddened this row.
