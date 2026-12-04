@@ -57,7 +57,7 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
             &super::snapshot(body),
             contacts,
             band,
-            (region, super::Sides::Read),
+            (region, super::Reading::Sides),
             &mut errors,
         );
     }
@@ -210,8 +210,11 @@ fn reading(finding: &ValidationError) -> Reading {
         },
         // What the confirmation says of a record it read: no touch
         // behind it, a different contact than recorded, in the band, or
-        // undecided.
+        // undecided; or, of an edge–edge overlap it confirmed, two
+        // wedges that overlap or do not read.
         ValidationError::StaleContactDeclaration { .. }
+        | ValidationError::CoincidentWedgesOverlap { .. }
+        | ValidationError::CoincidentWedgesOverlapUndecided { .. }
         | ValidationError::ContactContradicted { .. }
         | ValidationError::CensusEscalated { .. }
         | ValidationError::CensusUndecidable { .. }
@@ -287,8 +290,6 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::UnrecordedContact { .. }
         | ValidationError::FaceThroughEdgeWedge { .. }
         | ValidationError::FaceThroughEdgeWedgeUndecided { .. }
-        | ValidationError::CoincidentWedgesOverlap { .. }
-        | ValidationError::CoincidentWedgesOverlapUndecided { .. }
         | ValidationError::BoundaryCrossesItself { .. }
         | ValidationError::BoundaryCrossesItselfUndecided { .. }
         | ValidationError::ArcEndOffCorner { .. }

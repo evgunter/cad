@@ -27,10 +27,13 @@ points apart:
 - dropping all three (M6+M7) reds the gate row
   `a_cylinder_and_an_annulus_pinched_along_one_circle`.
 
-**Why.** Every curved run a suite reaches lies on a circle whose faces
-are surfaces of revolution about it (cylinder, plane, annulus), so the
-two wedges are one pair of sectors all along the run, and any one of the
-three points decides the pair.
+**Why.** Every curved run the suites reach today lies on a circle whose
+faces are surfaces of revolution about it (cylinder, plane, annulus),
+so the two wedges are one pair of sectors all along the run, and any one
+of the three points decides the pair. No door is known to build a face
+that turns about a circle (a torus meridian and a sphere's small circle
+keep a constant sheet angle too; a Villarceau circle or a spline face
+would turn).
 
 **The band route, tried.** The cylinder and the annulus as sectors (the
 cylinder over 90°, the annulus over 60°), one end of the annulus's arc
@@ -42,7 +45,16 @@ as on the other span, so no point read unread where another decided.
 ## Owed
 
 A row whose curved run reads different wedges at its meeting and at an
-end: a face that turns about the curve along the run (a torus through
-one of its Villarceau circles, or a spline face), or a run one of whose
-points reads unread where another decides. Each of M6–M9 should then
-red it at the gate.
+end, so that each of M6–M9 reds it at the gate. Candidates:
+
+- **An ellipse run** (PR 8222's review, NOTE 3, not built): two
+  cylinders of one radius `b`, their axes tilted `±θ`, share one plane
+  section, an ellipse. Their sheets are tangent at its minor vertices
+  and swap between them, so `A` (below the plane, inside cylinder 1) and
+  `B` (below the plane, outside cylinder 2) read overlapping about one
+  major vertex and disjoint about the other. A run whose ends and
+  meeting lie in the disjoint half passes the three-point read while
+  overlapping between them; whether a door reaches it is not known.
+- a face that turns about a circle along the run (a torus through one
+  of its Villarceau circles, or a spline face);
+- a run one of whose points reads unread where another decides.

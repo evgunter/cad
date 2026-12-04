@@ -6678,20 +6678,25 @@ impl<'a> Held<'a> {
 /// **The result gate every [`BooleanBody`] passes**, at the site that
 /// built it: the body is sorted one solid per piece of material
 /// ([`crate::pieces`]), and no shell holds both faces of a face–face
-/// record an operand carried in ([`Held::apart`]), then finished
-/// ([`AtRestPolicy::finish`]) holding the records the op decided, each
-/// confirmed there, so the finish rides the result and is taken on the
-/// bits the caller receives. A solid whose only shell check 7 certified
-/// in band passes: how thin a result is gets judged by its pairs alone
-/// (D10, Booleans). Last, the edges on every line where two or more lie
-/// are read for disjoint material ([`coincident_wedges_disjoint`]), at
-/// every scalar.
+/// record an operand carried in ([`Held::apart`]). The edges on every
+/// line where two or more lie are then read for disjoint material
+/// ([`coincident_wedges_disjoint`]), at every scalar. Two that overlap
+/// are a re-pairing the door does not build, and refuse as that limit
+/// at once, whether or not a record backs them. A reading that did not
+/// decide waits for the finish: a body tier 3 refuses (a lamina's
+/// degenerate wedge) answers with tier 3's finding. The body is then
+/// finished ([`AtRestPolicy::finish`]) holding the records the op
+/// decided, each confirmed there, so the finish rides the result and is
+/// taken on the bits the caller receives. A solid whose only shell
+/// check 7 certified in band passes: how thin a result is gets judged by
+/// its pairs alone (D10, Booleans).
 ///
 /// # Errors
 ///
 /// [`BooleanError::Pieces`] where the body's pieces cannot be read;
-/// [`BooleanError::ResultInvalid`] carrying the gate's findings;
-/// [`coincident_wedges_disjoint`]'s.
+/// [`coincident_wedges_disjoint`]'s overlap; [`BooleanError::ResultInvalid`]
+/// carrying the gate's findings; [`coincident_wedges_disjoint`]'s other
+/// refusals.
 pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     body: Body<T>,
     held: &Held<'_>,
@@ -6715,6 +6720,19 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
         crate::finish::Fed::Read(e) => BooleanError::Pieces(e),
     })?;
     held.apart(&body)?;
+    // A wrong-side pair the line read finds refuses as the limit it is
+    // (`LineWedges`) ahead of the finish, which would read the same pair
+    // where it is recorded and report only a body it refuses.
+    let line = coincident_wedges_disjoint(&body, band);
+    if let Err(
+        overlap @ BooleanError::LineWedges {
+            fault: LineWedgeFault::Overlap { .. },
+            ..
+        },
+    ) = line
+    {
+        return Err(overlap);
+    }
     #[cfg(feature = "door-tier3-meter")]
     let from = std::time::Instant::now();
     #[cfg(any(test, feature = "test-support"))]
@@ -6733,7 +6751,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
             .map_err(crate::NotFinished::as_slice),
     ));
     let finished = finished.map_err(|findings| BooleanError::ResultInvalid { findings })?;
-    coincident_wedges_disjoint(&finished, band)?;
+    line?;
     Ok(finished)
 }
 

@@ -32,6 +32,11 @@ These record confirms still read only that the cells meet:
   that is not one curve) and reads no side. What the sides of a
   crossing are (the two edges' material wedges about the point, each
   about its own line) is a question of its own, with no wedge test yet.
+  The census's own readers of a recorded crossing read no side either
+  (PR 8222's review, Claim 9): `Declared::at_conventional` (a recorded
+  pair backs a vertex touch at a conventional vertex), the edge–face
+  cuts a recorded crossing backs (`census.rs`, the edge-through-face
+  lane), and `ee_crossing_lane`, which returns on a recorded crossing.
 - the vertex records' confirms (`confirm_vertex_vertex`,
   `confirm_vertex_on_edge`, `confirm_vertex_on_face`) confirm that the
   vertex lies there and read neither cell's material.

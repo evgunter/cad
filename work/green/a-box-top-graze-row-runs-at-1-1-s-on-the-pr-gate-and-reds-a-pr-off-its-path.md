@@ -2,8 +2,9 @@
 id: a-box-top-graze-row-runs-at-1-1-s-on-the-pr-gate-and-reds-a-pr-off-its-path
 kind: issue
 title: sweep's a_box_face_ending_inside_the_wall_builds_every_op_at_its_closed_form ran 1.10 s against the fast set's 1.0 s bar on a hosted runner and redded a PR that changes no source
-status: open
+status: closed
 opened: 2026-12-01
+closed: 2026-12-04
 refs: [the-one-second-bar-reds-prs-off-their-path-several-times-a-day]
 ---
 
@@ -57,3 +58,11 @@ container:
 The same cost on both, so that PR (the belly's `hypot` on the pinned
 `libm`) does not move it: it is this row's drift, read off a PR that
 does not touch its path.
+
+## Closed (2026-12-04)
+
+Fixed by `embedcorner/confirm-reads-sides` (PR 8222), which moved the
+row to the slow set (`.config/nextest.toml`'s `ci` filter) after it ran
+1.05 s on that PR's gate. Timed locally there with the PR's change on
+and off, 4.85 s and 4.80 s in dev: the cost is the row's own, not the
+PR's.
