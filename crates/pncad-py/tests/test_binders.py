@@ -13,16 +13,19 @@ family to every reader outside. The preset writers
 import unittest
 
 from pncad import (
+    Coord,
     Doc,
+    DocEdit,
+    Each,
     EditError,
     Formula,
+    MateValue,
     Node,
     VarName,
     deg,
     evaluate,
     m,
 )
-
 from test_part_select import box, mass_of, still
 from test_pattern import COUNT, PITCH, slab, z_axis
 
@@ -127,6 +130,9 @@ class TheBinderDoor(unittest.TestCase):
                 ),
             )
         self.assertEqual(caught.exception.variant, "two_binders")
+        self.assertIsNone(
+            doc.var(VarName("k")), "the outer binder's index went with it"
+        )
 
     def test_a_family_at_a_one_body_seat_is_refused_by_kind(self):
         """A one-body seat handed a family refuses at the door, with the
@@ -136,6 +142,109 @@ class TheBinderDoor(unittest.TestCase):
         with self.assertRaises(EditError) as caught:
             doc.insert(Node.subtract(family, box(doc)))
         self.assertEqual(caught.exception.variant, "slot_var_kind")
+
+
+class TheDoorsOwnRefusals(unittest.TestCase):
+    """What `Doc.each` raises itself, in its own words, each leaving the
+    document as it was."""
+
+    def unchanged(self, doc, before):
+        self.assertEqual(doc.save(), before, "the document is as it was")
+
+    def test_a_count_that_is_no_count_is_refused_as_an_index(self):
+        doc = Doc()
+        before = doc.save()
+        with self.assertRaises(EditError) as caught:
+            doc.each(Formula.length_in(2, m), lambda k: None)
+        self.assertEqual(caught.exception.variant, "index")
+        self.assertEqual(caught.exception.inner_variant, "count_not_count")
+        self.unchanged(doc, before)
+
+    def test_an_empty_sequence_of_counts_ranges_over_nothing(self):
+        doc = Doc()
+        before = doc.save()
+        with self.assertRaisesRegex(ValueError, "at least one count"):
+            doc.each([], lambda k: None)
+        self.unchanged(doc, before)
+
+    def test_a_node_that_is_no_family_names_no_keys(self):
+        doc = Doc()
+        cube = box(doc)
+        before = doc.save()
+        with self.assertRaisesRegex(ValueError, "no family a binder yields"):
+            doc.each(cube, lambda k: None)
+        self.unchanged(doc, before)
+
+    def test_a_name_with_a_family_names_nothing(self):
+        doc = Doc()
+        family = doc.each(COUNT, lambda k: row(doc, k, box(doc)))
+        before = doc.save()
+        with self.assertRaisesRegex(
+            ValueError, "re-entered with the indices it already has"
+        ):
+            doc.each(family, lambda k: None, name=VarName("j"))
+        self.unchanged(doc, before)
+
+    def test_a_body_that_answers_no_node_or_variable_is_refused(self):
+        doc = Doc()
+        before = doc.save()
+        with self.assertRaisesRegex(
+            TypeError, "a binder yields nodes and variables, got str"
+        ):
+            doc.each(COUNT, lambda k: "a row")
+        self.unchanged(doc, before)
+        self.assertIsNone(doc.var(VarName("k")), "the index went with the body")
+
+    def test_a_domain_of_another_type_is_refused_in_the_doors_words(self):
+        doc = Doc()
+        with self.assertRaisesRegex(TypeError, "a binder ranges over a count"):
+            doc.each("three", lambda k: None)
+
+    def test_a_block_is_entered_once_and_left_once(self):
+        doc = Doc()
+        cube = box(doc)
+        block = doc.each(COUNT)
+        self.assertIsInstance(block, Each)
+        with self.assertRaisesRegex(ValueError, "left once, after it is entered"):
+            block.__exit__(None, None, None)
+        with block as k:
+            row(doc, k, cube)
+        with self.assertRaisesRegex(ValueError, "entered once"):
+            with block:
+                pass
+        self.assertIsNotNone(doc.var(VarName("k")), "the first binder stands")
+        self.assertIsNone(doc.var(VarName("k_2")), "no second binder was written")
+
+    def test_last_maintenance_reports_the_whole_action(self):
+        """`Doc.each` is one action, so `last_maintenance` after it is
+        every edit's maintenance, not its last edit's. The body writes a
+        placement's bundle over its identity, retiring the six anonymous
+        zeros. Red if the binder's closing `SetYields`, which strands
+        nothing, overwrites that record."""
+        doc = Doc()
+        cube = box(doc)
+        zero = [MateValue(Coord.slide(a), 0) for a in ("x", "y", "z")] + [
+            MateValue(Coord.spin(a), 0) for a in ("x", "y", "z")
+        ]
+        copy = doc.insert(Node.place(cube, doc.space(cube), zero))
+
+        def body(k):
+            doc.apply(DocEdit.set_constraints(copy, zero))
+            return row(doc, k, cube)
+
+        doc.each(COUNT, body)
+        self.assertEqual(
+            [m.variant for m in doc.last_maintenance],
+            ["anonymous_var_removed"] * 6,
+            "the bundle's retirements, reported for the whole action",
+        )
+
+
+class TheDocstrings(unittest.TestCase):
+    def test_each_and_insert_say_what_they_do(self):
+        self.assertIn("A binder", Doc.each.__doc__ or "")
+        self.assertIn("Insert a node", Doc.insert.__doc__ or "")
+        self.assertNotIn("Insert a node", Doc.each.__doc__ or "")
 
 
 class ThePresetWriters(unittest.TestCase):
@@ -180,12 +289,35 @@ class ThePresetWriters(unittest.TestCase):
                 self.assertEqual(doc.recognise(ring).kind, "circular")
 
     def test_a_ring_by_step_turns_its_members_that_far_apart(self):
+        """Four members turned 10° apart, not the full ring's 90°: they
+        overlap, so their union holds less than four blocks. Red if the
+        writer ignores `step`, which writes the full ring, four disjoint
+        blocks of volume 4."""
         doc = Doc()
         block = slab(doc, (2, 3), (-0.5, 0.5), (0, 1))
         axis = z_axis(doc, block)
-        ring = doc.circular_pattern(4, block, doc.space(block), (axis, axis), step=Formula.angle_in(90, deg))
+        step = Formula.angle_in(10, deg)
+        ring = doc.circular_pattern(4, block, doc.space(block), (axis, axis), step=step)
         group = doc.insert(Node.union(ring))
-        self.assertEqual(mass_of(evaluate(doc), group).volume, 4.0)
+        volume = mass_of(evaluate(doc), group).volume
+        self.assertGreater(volume, 1.0)
+        self.assertLess(volume, 3.9, "members 10° apart overlap")
+        self.assertEqual(doc.recognise(ring).step, step)
+
+    def test_a_bolt_circle_is_the_full_ring_circular_pattern_writes(self):
+        """`Doc.bolt_circle` is `Doc.circular_pattern` without `step`:
+        the same full ring, its step a quarter turn for four."""
+        steps = []
+        for write in ("ring", "bolt"):
+            doc = Doc()
+            block = slab(doc, (2, 3), (-0.5, 0.5), (0, 1))
+            axis = z_axis(doc, block)
+            if write == "ring":
+                ring = doc.circular_pattern(4, block, doc.space(block), (axis, axis))
+            else:
+                ring = doc.bolt_circle(4, block, doc.space(block), (axis, axis))
+            steps.append(str(doc.recognise(ring).step))
+        self.assertEqual(steps[0], steps[1])
 
 
 if __name__ == "__main__":

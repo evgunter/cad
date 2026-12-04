@@ -1097,8 +1097,15 @@ pub(crate) struct Doc {
     /// Python wrapper owns the document and swaps it, so the record
     /// is held here for the same span the document it describes is —
     /// an invariant [`Doc::take_up`] holds by being the only place
-    /// either of the two is written.
+    /// either of the two is written (a binder door's rollback,
+    /// `each::Snapshot::restore`, puts both back through it too).
     pub(crate) maintenance: Vec<d::Maintenance>,
+    /// **The maintenance of the action a binder door has open**
+    /// (`Doc.each`, its block and the preset writers): every edit the
+    /// action takes up adds its record here, and the door makes the
+    /// whole of it `last_maintenance` when the action lands. `None`
+    /// outside such an action.
+    pub(crate) action: Option<Vec<d::Maintenance>>,
 }
 
 /// The wrapper's own plumbing: the ONE place an accepted document is
@@ -1190,7 +1197,10 @@ impl Doc {
     /// [`Doc::accept`]'s swap, for a kernel door that applied a whole
     /// action and answers its document and maintenance already paired
     /// (a [`d::Recorded`]) rather than one edit's [`d::Applied`].
-    fn take_up(&mut self, doc: d::ProfileDoc, maintenance: Vec<d::Maintenance>) {
+    pub(crate) fn take_up(&mut self, doc: d::ProfileDoc, maintenance: Vec<d::Maintenance>) {
+        if let Some(action) = &mut self.action {
+            action.extend(maintenance.iter().cloned());
+        }
         self.inner = doc;
         self.maintenance = maintenance;
     }
@@ -1295,6 +1305,7 @@ impl Doc {
         Ok(Self {
             inner,
             maintenance: Vec::new(),
+            action: None,
         })
     }
 
@@ -1706,16 +1717,10 @@ impl Doc {
             })
     }
 
-    /// Insert a node and return its minted id — the common case,
-    /// spelled without the intermediate `DocEdit`.
-    ///
-    /// `label=` labels the new node in the same call: the insert and a
-    /// `DocEdit.set_label`, both applied or neither. A text that is not
-    /// a label refuses before anything is applied (`label_blank`,
-    /// `label_line_break`, `label_control_character`,
-    /// `label_direction_control`).
-    /// **A binder** `{k in domain: …}` (D10 `[repetition]`): the one
-    /// way repetition is written. `domain` is a count (an `int`, a count
+    /// **A binder** `{k in domain: …}` (D10 `[repetition]`), written as
+    /// one action: the index, the steps and the yields, landing together
+    /// or not at all (`DocEdit.set_yields` and `VarDecl.index` write the
+    /// same binder edit by edit). `domain` is a count (an `int`, a count
     /// `Formula` or a variable), a sequence of counts for a binder of
     /// several indices (outermost first, a grid), or a family — a
     /// pattern's node or a yield's `Var` — whose own binder is
@@ -1735,14 +1740,22 @@ impl Doc {
     /// the binder or its yields (`EditError` `index`, `yields`,
     /// `slot_var_kind`), the document is as it was and the error
     /// propagates. A binder that yields nothing is refused there too
-    /// (`yields`); an assertion is its own yield.
+    /// (`yields`); an assertion in a block is no yield. A family's
+    /// binder is re-entered with its own indices, so `name=` with a
+    /// family raises `ValueError`; so does an empty sequence of counts,
+    /// and a node that is no family a binder yields. A body's return
+    /// that is not a node, a variable or a sequence of them raises
+    /// `TypeError`, as does a `domain` of any other type.
+    /// `last_maintenance` afterwards reports the whole action: every
+    /// edit the door and the body applied.
     #[pyo3(signature = (domain, body=None, *, name=None))]
     fn each<'py>(
         slf: &Bound<'py, Self>,
-        domain: super::each::Domain,
+        domain: &Bound<'py, PyAny>,
         body: Option<&Bound<'py, PyAny>>,
         name: Option<&VarName>,
     ) -> PyResult<Bound<'py, PyAny>> {
+        let domain = super::each::Domain::of(domain)?;
         let name = name.map(|n| n.0.as_str().to_owned());
         match body {
             Some(body) => super::each::each_call(slf, &domain, body, name.as_deref()),
@@ -1872,6 +1885,14 @@ impl Doc {
         Self::circular_pattern(slf, count, source, target, axis, None, None, name)
     }
 
+    /// Insert a node and return its minted id — the common case,
+    /// spelled without the intermediate `DocEdit`.
+    ///
+    /// `label=` labels the new node in the same call: the insert and a
+    /// `DocEdit.set_label`, both applied or neither. A text that is not
+    /// a label refuses before anything is applied (`label_blank`,
+    /// `label_line_break`, `label_control_character`,
+    /// `label_direction_control`).
     #[pyo3(signature = (node, *, label=None))]
     fn insert(&mut self, py: Python<'_>, node: &Node, label: Option<&str>) -> PyResult<NodeId> {
         let label = label.map(|text| label_from_text(py, text)).transpose()?;
@@ -3742,10 +3763,13 @@ impl Node {
     /// along a read direction, the two it does not run most along), or
     /// `x`, `y` and `z` in order.
     ///
-    /// `index` names an index the document declares
-    /// (`DocEdit.declare_var(k, VarDecl.index(n))`), so the placement
-    /// is a family of `n` members: `Node.union(row)` fuses them, and
-    /// `row[i]` reads one. Each pitch is a length (`ValueError`
+    /// `index` is the index the placement repeats over: a `Var` (the
+    /// handle `Doc.each` hands its body) or the name of one the document
+    /// declares. This is the step a binder holds; `Doc.linear_pattern`
+    /// writes it inside one that yields it, and a binder written edit by
+    /// edit (`VarDecl.index`, then `DocEdit.set_yields`) holds it the
+    /// same way. Yielded, the placement is a family of `n` members:
+    /// `Node.union(row)` fuses them, and `row[i]` reads one. Each pitch is a length (`ValueError`
     /// otherwise, as `MateValue`'s); the insert refuses a name the
     /// document does not hold (`unlowered_name`) as any formula's.
     #[staticmethod]
@@ -3772,8 +3796,9 @@ impl Node {
     }
 
     /// **A grid**: `Node.linear_pattern` over two indices, each
-    /// `(index, direction, pitch)`, `inner`'s index declared within
-    /// `outer`'s (`VarDecl.index(n, within=outer)`), member `(i, j)`
+    /// `(index, direction, pitch)`, `inner`'s index the binder's second
+    /// after `outer`'s (`Doc.grid`, or `VarDecl.index(n, within=outer)`
+    /// edit by edit), member `(i, j)`
     /// slid along both — the family indexed `[outer, inner]`. Along two
     /// read directions, a parallelogram lattice.
     #[staticmethod]
@@ -5443,6 +5468,7 @@ pub(crate) fn load(py: Python<'_>, text: &str) -> PyResult<Doc> {
     Ok(Doc {
         inner,
         maintenance: Vec::new(),
+        action: None,
     })
 }
 

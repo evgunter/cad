@@ -1,5 +1,6 @@
-//! **The binder door** (D10 `[repetition]`): `Doc.each`, the one way
-//! Python writes repetition.
+//! **The binder door** (D10 `[repetition]`): `Doc.each`, the way Python
+//! writes repetition as one action. `DocEdit.set_yields` and
+//! `VarDecl.index` stay public, and write a binder edit by edit.
 //!
 //! A binder `{k in D: …}` is a scope in the recipe. Python opens one
 //! with `Doc.each(domain, body)`: the door declares the binder's index
@@ -36,23 +37,64 @@ pub(crate) enum Domain {
     One(SlotArg),
 }
 
-/// The document as it stood before the door: put back on any error.
+impl Domain {
+    /// **`domain` as a binder ranges over it**, or a `TypeError` in the
+    /// door's own words for anything that is neither a count, a
+    /// sequence of counts nor a family.
+    pub(crate) fn of(domain: &Bound<'_, PyAny>) -> PyResult<Self> {
+        domain.extract::<Self>().map_err(|_| {
+            let kind = domain
+                .get_type()
+                .name()
+                .map_or_else(|_| "?".to_owned(), |name| name.to_string());
+            PyTypeError::new_err(format!(
+                "a binder ranges over a count (an int, a count Formula or a variable), a \
+                 sequence of counts, or a family (a pattern's node or a yield's Var); got {kind}"
+            ))
+        })
+    }
+}
+
+/// **The document as it stood before the door**, and the action the
+/// door opens: put back whole on any error, or landed as one action.
 struct Snapshot {
     inner: d::ProfileDoc,
     maintenance: Vec<d::Maintenance>,
+    /// The action open before this door: `Some` where this door runs
+    /// inside another's (a body that writes a binder of its own), which
+    /// then lands the whole.
+    outer: Option<Vec<d::Maintenance>>,
 }
 
 impl Snapshot {
-    fn of(doc: &Doc) -> Self {
-        Self {
+    /// Take the snapshot and open the door's action: every edit taken
+    /// up from here on adds its maintenance to it ([`Doc::action`]).
+    fn open(doc: &mut Doc) -> Self {
+        let snapshot = Self {
             inner: doc.inner.clone(),
             maintenance: doc.maintenance.clone(),
+            outer: doc.action.clone(),
+        };
+        if doc.action.is_none() {
+            doc.action = Some(Vec::new());
+        }
+        snapshot
+    }
+
+    /// The action landed: an outermost door makes its whole maintenance
+    /// `last_maintenance`; a door inside another leaves it to that one.
+    fn land(self, doc: &mut Doc) {
+        if self.outer.is_none() {
+            doc.maintenance = doc.action.take().unwrap_or_default();
         }
     }
 
+    /// Put the document back as it stood, through the one swap point
+    /// ([`Doc::take_up`]), with the action open before this door.
     fn restore(self, doc: &mut Doc) {
-        doc.inner = self.inner;
-        doc.maintenance = self.maintenance;
+        doc.action = None;
+        doc.take_up(self.inner, self.maintenance);
+        doc.action = self.outer;
     }
 }
 
@@ -88,6 +130,14 @@ fn family_binder(doc: &d::ProfileDoc, var: d::VarId) -> Option<Opened> {
 /// Open the binder `domain` names in `doc`: declare its indices, or
 /// find the family's binder.
 fn open(py: Python<'_>, doc: &mut Doc, domain: &Domain, name: Option<&str>) -> PyResult<Opened> {
+    let re_entered = matches!(domain, Domain::Family(_))
+        || matches!(domain, Domain::One(SlotArg::Var(var)) if doc.inner.yielding(var.0).is_some());
+    if re_entered && let Some(name) = name {
+        return Err(PyValueError::new_err(format!(
+            "a family's binder is re-entered with the indices it already has, so `name={name}` \
+             names nothing. Recourse: drop `name=`; the body is handed the family's own indices"
+        )));
+    }
     let counts: Vec<&SlotArg> = match domain {
         Domain::Family(node) => {
             let outputs = doc.inner.outputs(node.0);
@@ -185,23 +235,15 @@ fn yields_of(doc: &d::ProfileDoc, value: &Bound<'_, PyAny>) -> PyResult<Vec<d::V
     )))
 }
 
-/// Write `added` after the binder's yields, skipping one it yields.
+/// Write `added` after the binder's yields, skipping one it yields
+/// ([`d::DocEdit::yielding_more`], the one spelling).
 fn write_yields(
     py: Python<'_>,
     doc: &mut Doc,
     opened: &Opened,
     added: &[d::VarId],
 ) -> PyResult<()> {
-    let mut yields: Vec<d::VarId> = doc.inner.yields(opened.binder).to_vec();
-    for &var in added {
-        if !yields.contains(&var) {
-            yields.push(var);
-        }
-    }
-    let edit = d::DocEdit::SetYields {
-        binder: opened.binder.into(),
-        yields: yields.into_iter().map(d::VarRef::from).collect(),
-    };
+    let edit = d::DocEdit::yielding_more(&doc.inner, opened.binder, added);
     let applied = d::apply(&doc.inner, &edit, Tol::witness()).map_err(|err| edit_err(py, &err))?;
     doc.accept(applied);
     Ok(())
@@ -247,7 +289,7 @@ pub(crate) fn each_with<'py>(
     body: impl FnOnce(Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = slf.py();
-    let snapshot = Snapshot::of(&slf.borrow());
+    let snapshot = Snapshot::open(&mut slf.borrow_mut());
     let run = || -> PyResult<Bound<'py, PyAny>> {
         let opened = open(py, &mut slf.borrow_mut(), domain, name)?;
         let k = handle(py, &slf.borrow().inner, &opened)?;
@@ -256,7 +298,16 @@ pub(crate) fn each_with<'py>(
         write_yields(py, &mut slf.borrow_mut(), &opened, &added)?;
         Ok(value)
     };
-    run().inspect_err(|_| snapshot.restore(&mut slf.borrow_mut()))
+    match run() {
+        Ok(value) => {
+            snapshot.land(&mut slf.borrow_mut());
+            Ok(value)
+        }
+        Err(err) => {
+            snapshot.restore(&mut slf.borrow_mut());
+            Err(err)
+        }
+    }
 }
 
 /// `Doc.each(domain, body)` with a Python `body`.
@@ -292,15 +343,19 @@ pub(crate) fn preset<'py>(
 /// **A binder over a block**: `with doc.each(domain) as k:`. The block
 /// inserts the binder's steps; on leaving it, the binder yields the
 /// block's ends — each node inserted inside the binder whose outputs no
-/// other node of the block reads. An assertion is its own yield. If the
-/// block raises, or the kernel refuses the yields, the document is as
-/// it was before `with`.
+/// other node of the block reads. An assertion in the block is no yield:
+/// it states a fact of each member, and nothing reads it. If the block
+/// raises, or the kernel refuses the yields, the document is as it was
+/// before `with`. A block is entered once.
 #[pyclass(module = "pncad", unsendable)]
 pub(crate) struct Each {
     doc: Py<Doc>,
     domain: Domain,
     name: Option<String>,
     entered: Option<(Snapshot, Opened, Vec<d::RecipeNodeId>)>,
+    /// Whether the block was ever entered: a block is one binder, so it
+    /// is entered once, and never again after it is left.
+    used: bool,
 }
 
 impl Each {
@@ -310,6 +365,7 @@ impl Each {
             domain,
             name,
             entered: None,
+            used: false,
         }
     }
 }
@@ -317,11 +373,15 @@ impl Each {
 #[pymethods]
 impl Each {
     fn __enter__<'py>(&mut self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        if self.entered.is_some() {
-            return Err(PyValueError::new_err("a binder's block is entered once"));
+        if self.used {
+            return Err(PyValueError::new_err(
+                "a binder's block is entered once: it writes one binder. Recourse: call \
+                 `doc.each(…)` again for another",
+            ));
         }
+        self.used = true;
         let doc = self.doc.bind(py);
-        let snapshot = Snapshot::of(&doc.borrow());
+        let snapshot = Snapshot::open(&mut doc.borrow_mut());
         let before = doc.borrow().inner.ids();
         let opened = open(
             py,
@@ -336,7 +396,13 @@ impl Each {
                 return Err(err);
             }
         };
-        let k = handle(py, &doc.borrow().inner, &opened)?;
+        let k = match handle(py, &doc.borrow().inner, &opened) {
+            Ok(k) => k,
+            Err(err) => {
+                snapshot.restore(&mut doc.borrow_mut());
+                return Err(err);
+            }
+        };
         self.entered = Some((snapshot, opened, before));
         Ok(k)
     }
@@ -345,9 +411,11 @@ impl Each {
         &mut self,
         py: Python<'_>,
         kind: Option<&Bound<'_, PyAny>>,
-        _value: Option<&Bound<'_, PyAny>>,
-        _traceback: Option<&Bound<'_, PyAny>>,
+        value: Option<&Bound<'_, PyAny>>,
+        traceback: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<bool> {
+        // Only the kind says whether the block raised.
+        let _ = (value, traceback);
         let Some((snapshot, opened, before)) = self.entered.take() else {
             return Err(PyValueError::new_err(
                 "a binder's block is left once, after it is entered",
@@ -364,6 +432,7 @@ impl Each {
             snapshot.restore(&mut doc.borrow_mut());
             return Err(err);
         }
+        snapshot.land(&mut doc.borrow_mut());
         Ok(false)
     }
 
