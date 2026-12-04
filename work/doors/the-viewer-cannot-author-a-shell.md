@@ -2,11 +2,14 @@
 id: the-viewer-cannot-author-a-shell
 kind: issue
 title: viewer: a shell (Node::Shell) has no create path; it needs a body and an ordered set of its faces
-status: open
+status: closed
 opened: 2026-12-04
 priority: P1
 cost: H
 parent: the-viewer-cannot-author-a-loft-tube-shell-or-sweep
+closed: 2026-12-04
+pr: PRNUM
+branch: doors/create-shell
 ---
 
 
@@ -38,3 +41,17 @@ the create gesture rather than edited in afterwards.
 `InsertNode` through `Node::shell`, and the takeover rule a fillet
 already follows (A10: the shell takes the body's place where it was
 seen).
+
+## Closed
+
+2026-12-04, PR PRNUM (stacked on 8225). The shell tool
+(`ToolKind::Shell`, `shelltool::ShellTool`) holds one body and its
+faces in pick order, which is the order `Node::Shell` opens them in. A
+face picked again closes, and a face on another body is refused. A
+tree pick holds the body alone, for the sealed hollow. Its commit,
+`SessionOp::AddShell`, inserts through `Node::shell` at a millimetre's
+wall (`blend::default_size`) and takes over what read the body, as a
+fillet does. The wall is a slot row from there.
+- **Residue:** `the-shell-tools-held-faces-are-not-marked-in-the-viewport`
+  (the held faces have no viewport mark; the held-face lane is three
+  slots).
