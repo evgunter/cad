@@ -2,10 +2,13 @@
 id: the-tier-gates-xsplit-control-imports-with-four-faces-merged-since-7941
 kind: issue
 title: Since PR 7941 merges coplanar faces at import, tier_gate's iso-rect xsplit control ships 14 faces where its table says 18
-status: open
+status: closed
 opened: 2026-12-02
 priority: P1
 cost: E
+closed: 2026-12-04
+pr: 8167
+branch: strut/xsplit-census-is-crosss-since-the-import-merges
 ---
 
 Filed by GREEN U27 (PR 8085), from GREEN's main-red row for the tier
@@ -47,3 +50,14 @@ census (and at the default ε on halfcap's margin).
 If the merged body is what the import should ship, re-take xsplit's
 census (and the comment above it that calls xsplit "the same solid as
 `cross` authored with rectangular sub-faces") and lift the 1e-6 pin.
+
+## Closed
+
+PR #8167. The merged body is right: the import's `MergedFaces` records
+fuse each cylindrical wall's three sub-faces (`s58_iso_rectangle.rs`,
+two records of three), so xsplit ships `cross`'s census
+`(1, 1, 14, 36, 24)`; `tier_gate.rs` `CORPUS` re-takes it and the
+1e-6/1e-12 xsplit pin is lifted. Both legs now stop next on
+`poleband_eps12.step`'s radius, one ulp off its table text, and are
+re-pinned there under IMPORTGATE's
+`the-tier-gates-table-quotes-float-digits-an-ulp-moves`.

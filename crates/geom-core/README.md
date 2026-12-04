@@ -278,9 +278,29 @@ A certificate's verdict never selects a construction: its refusal is a
 finding, or the gap of its lane. A door that both builds and certifies
 is two functions (derive, generic over every deciding scalar; certify,
 over `Certifies`), so a dual derives what the model determines and
-holds no certificate. A proposal (DL5.2) has no derivative the model
-determines, so the variants that hold one have no values at a dual, and
-nothing at run time says so. A solved value the model does determine (a
+holds no certificate.
+
+Construction that runs at every scalar reaches a certify half only
+through the scalar. `Real::certified` takes the half as a value whose
+one method is bounded `Certifies + CertifiedBounds`, runs it where the
+scalar certifies, and holds its record as the scalar holds one
+(`Real::Carries`); at a dual it runs nothing and holds `Uncertified`.
+The dual's side is that one impl and is written for no door. A record
+is opened only by code bounded on a certifying trait. The refusal of a
+certify half is a finding: construction propagates it and never
+branches on it. What a certificate measured is read only by
+certification: a construction or a decision that needs an allowance
+from a check takes the bound the check decides against (the band),
+never the number it measured. A door whose dual side builds something
+(a stored crossing's tangent) is not a certify half: it is a per-scalar
+trait with a body on each side.
+
+A proposal (DL5.2) has no derivative the model determines, so the
+variants that hold one hold it in a type that is the value where the
+scalar certifies and has no values at a dual (`Real::Admits`). Only the
+door that admits a proposal makes one; its readers are written for
+every scalar, a dual's arm being unreachable because there is nothing
+to reach it with; and nothing at run time says so. A solved value the model does determine (a
 crossing parameter a body stores) is owed to a dual with the tangent of
 the equation it solves; where that construction is not built, the dual
 build refuses there as not implemented.
@@ -294,7 +314,10 @@ Code that certifies is closed to a dual by these:
 - Every lane type is declared over `T: Certifies`, so every function
   that names a lane carries the bound.
 - A scalar's lanes are an associated type with no values at a dual,
-  never an `Option` a dual answers `None` to.
+  never an `Option` a dual answers `None` to. This is said of a lane
+  absent because the scalar does not certify. A lane absent because
+  its derivation is written at some scalars only (the offset fit, at
+  `f64`) is a different fact, and refuses as not built.
 - In a file listed as certification code, a generic item without
   `Certifies` fails the gate.
 - A bound says which scalars the code has a meaning for. It is not
