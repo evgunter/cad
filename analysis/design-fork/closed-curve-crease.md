@@ -78,3 +78,10 @@ Each designer was shown the other's first report.
 - **A's caveat:** the carrier arm's end-to-end verdict on the witness rows is not measured.
 
 **To Ev:** PR 8191, retitled `[ev]` at 13:40Z. Its body carries both `For Ev (final)` sections verbatim, labelled A and B. Row 8191 is in `docs/DESIGN-FORK-LOG.md` on the branch (`807a87e9b8`), labels only.
+
+## Ev's decision (2026-12-04 15:36Z, comment on PR 8191)
+
+"sounds good! nice to be able to unify and remove tied_parted as another implementation of a similar thing"
+
+- **Adopted:** the agreed recommendation. Match: both, after reconciliation; neither first report as delivered.
+- **The row's second half,** including the label→model mapping (both Opus), is committed on PR 8191 at `2cb4564038`.
