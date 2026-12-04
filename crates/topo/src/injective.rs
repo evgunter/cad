@@ -8309,9 +8309,12 @@ fn reading_in(
     // plane the arcs' tangents span, the lens [`lens`] names, which no
     // first-order reading parts; it is left unread. Where the lean is
     // undecided within the band (a straight angle, or a G1 joint), the
-    // two curves are read as one run ([`runs_through`]); with neither a
-    // wall image, where [`present_wall`] reads one, nor the next edge
-    // lying back over the curve, which no run reads.
+    // two curves are read as one run ([`runs_through`]). Two guards type
+    // what no cell reads as `Structural` rather than `Local`: a periodic
+    // chart, where no run is read, and a next edge lying back over the
+    // curve. The wall-image guard is scope only: a torus's two shared
+    // walls are left to [`present_wall`]'s readings, none of which takes
+    // them, and no row reaches the case.
     if c.on == OnShared::Both {
         let run = curved(e)
             && reads_curve(s, e, band)
@@ -22411,10 +22414,9 @@ mod presentation_rows {
             Curve3::ellipse(
                 origin(),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
-                iv0(1.0),
-                iv0(r),
+                geom_core::Size::fixture(iv0(1.0)),
+                geom_core::Size::fixture(iv0(r)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
-                band(),
             )
             .expect("the half-ellipse")
         };
@@ -22439,7 +22441,7 @@ mod presentation_rows {
         let lens = Curve3::circle(
             Point3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
             Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
-            iv0(r),
+            geom_core::Size::fixture(iv0(r)),
             Vec3::new(iv0(1.0 / r), iv0(-1.0 / r), iv0(0.0)),
         );
         let tip = halves(true, 11, Some((lens, core::f64::consts::FRAC_PI_2)));
@@ -22474,10 +22476,9 @@ mod presentation_rows {
         let flat = Curve3::ellipse(
             origin(),
             Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
-            iv0(1.0),
-            iv0(0.5),
+            geom_core::Size::fixture(iv0(1.0)),
+            geom_core::Size::fixture(iv0(0.5)),
             Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
-            band(),
         )
         .expect("the half-ellipse");
         let pi = core::f64::consts::PI;
@@ -22591,7 +22592,7 @@ mod presentation_rows {
             true,
             11,
             Some((
-                Curve3::circle(origin(), z, iv0(1.0), x),
+                Curve3::circle(origin(), z, geom_core::Size::fixture(iv0(1.0)), x),
                 core::f64::consts::FRAC_PI_2,
             )),
         );
