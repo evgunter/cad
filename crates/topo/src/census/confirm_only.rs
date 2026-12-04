@@ -224,6 +224,8 @@ fn reading(finding: &ValidationError) -> Reading {
         // here by whoever adds it; none is a lane's "not mine", so
         // each refuses.
         ValidationError::OutsideSessionBox { .. }
+        | ValidationError::SessionBoxUnshown { .. }
+        | ValidationError::SessionBoxUncovered { .. }
         | ValidationError::Band { .. }
         | ValidationError::DanglingDescription { .. }
         | ValidationError::UncertifiableSurface { .. }

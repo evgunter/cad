@@ -3282,10 +3282,12 @@ fn a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds() {
     }
     // The sheet and its flap are construction state tier 3 refuses, so
     // the pair is asked on fixture facts: the runs tier 3 would keep,
-    // and no class.
+    // and no class. Its seed face is still pending, and tier 3's first
+    // word on a body with a pending face is the session box's: the face
+    // has no surface described yet (`NotDescribed`).
     let (body, wall, flap) = pierced::<f64>();
     let report = injective_on(
-        &sheet(&body, "UncertifiableSurface"),
+        &sheet(&body, "NotDescribed"),
         Some(vec![wall, flap]),
         BUDGET,
     );
@@ -3293,11 +3295,7 @@ fn a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds() {
     same_class(
         "the seam-crossing wall and its flap",
         &report,
-        &injective_on(
-            &sheet(&twin, "UncertifiableSurface"),
-            Some(vec![tw, tf]),
-            BUDGET,
-        ),
+        &injective_on(&sheet(&twin, "NotDescribed"), Some(vec![tw, tf]), BUDGET),
     );
     println!(
         "[selfx] the seam-crossing wall and its flap: {:?} {:?}",
