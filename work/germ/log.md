@@ -2824,3 +2824,6 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - a before/after capture of tier 3 for claim 2;
     - a dangling-reference check for claim 3;
     - mutant hygiene before each push.
+- 2026-12-04 17:40 — **Usage is back** (user). The outage ended before the 12-06 reset.
+  - **S7:** its session hit the account-wide weekly limit at 2026-12-03 21:33 UTC, about 26 minutes in, with nothing pushed. It is resumed in the same session. Its first dispatch fell in the outage, so it records no row (rule 12), and a fresh draw would not change that.
+  - Draws resume with the next new unit. Noted on the model-compare branch.
