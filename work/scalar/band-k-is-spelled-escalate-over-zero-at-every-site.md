@@ -2,10 +2,11 @@
 id: band-k-is-spelled-escalate-over-zero-at-every-site
 kind: issue
 title: A band's K has no accessor and is spelled escalate()/zero() by hand at each site that reads it
-status: open
+status: closed
 opened: 2026-10-20
 priority: P4
 cost: E
+closed: 2026-12-04
 ---
 
 Found by review 2 of `restread/ef-pierce-charge` (PR 5421).
@@ -46,3 +47,9 @@ Give `Band` a `k()` (and, if a second derived band appears, a door for
 it. The pattern `escalate() / zero()` matches only the quotient; a
 second pass for `escalate() - zero()` and `zero() / (escalate()` found
 the census site above and no other.
+
+## Closed
+
+`geom_core::Band::k()` is the one spelling of `escalate / zero`. `Band`'s own three uses (`tolerance_deciding`, `offer_told`, `a_step_finer`), `Indeterminate::offered_band`, `step-import`'s five `interpret.rs` sites and 38 test sites read it; each fold is the same division of the same two fields, so no bit moves. The production site this row named in `topo/src/validate.rs` was already gone. `census::span_clear`'s derived band is the only one of its kind and keeps its spelling.
+
+Not folded: a scaled quotient (`a * band.escalate() / band.zero()`), which multiplies first, and the two rows in a live lane's files, on `two-curve-face-rows-spell-the-bands-k-by-hand`.
