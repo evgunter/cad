@@ -20,12 +20,15 @@ working tree and restores the file after the run, so run it on a clean tree.
 """
 
 import os
+import re
 import subprocess
 import sys
 import time
 
 R = "crates/geom-brep/src/reach.rs"
 EN = "crates/geom-brep/src/enters.rs"
+DH = "crates/geom-brep/src/dihedral.rs"
+SL = "crates/topo/src/boolean/slit.rs"
 W = "crates/topo/src/wedge_reach.rs"
 D = "crates/topo/src/pcurves/decision.rs"
 C = "crates/topo/src/cover.rs"
@@ -47,13 +50,13 @@ ZERO_REFUSED = """        return Err(geom_core::k_stats::gate_rejection(
             band,
             SizedPass::NonZero,
         ));"""
-STRADDLES = """        (Sign::Positive, _) => Err(geom_core::k_stats::straddle(
+STRADDLES = """        Sign::Positive => Err(geom_core::k_stats::straddle(
             rows.straddle,
             lower,
             upper,
             band,
         )),
-        (Sign::Negative, _) => Err(geom_core::k_stats::straddle(
+        Sign::Negative => Err(geom_core::k_stats::straddle(
             rows.straddle,
             upper,
             lower,
@@ -67,6 +70,20 @@ UNFINISHED = "let reach_read = crate::wedge_reach::wedge_reach_unfinished("
 PLANE_PANIC = """    assert!(
         !matches!(surface, Some(Surface::Plane { .. })),"""
 
+def declared(path, const, to):
+    """A rows constant re-declared `to` (`EverySign` or `ZeroAsPositive`,
+    with its path), its type and its value alike, so the build fails, where
+    it fails, at the caller that acts on the answer: the delta reviews'
+    `Acts` mutants. The anchor is the constant's block as the tree holds it."""
+    with open(path) as fh:
+        text = fh.read()
+    i = text.index(f"const {const}:")
+    old = text[i:text.index("};", i) + 2]
+    new = re.sub(r"(?:crate::|geom_brep::)?(?:EverySign|ZeroAsPositive)\b", to, old)
+    assert new != old, (path, const)
+    return (path, old, new)
+
+
 M = [
     ("bounds_swapped", [
         (R, "decide_reported(rows.name, reading.at(reach.below()), band)?;",
@@ -74,15 +91,20 @@ M = [
         (R, "decide_reported(rows.name, reading.at(above), band)?;",
          "decide_reported(rows.name, reading.at(reach.below()), band)?;")], [GB]),
     ("zero_served_below_only", [(R, ZERO_REFUSED, "        return Ok(lower);")], [GB, TW]),
-    ("sign_served_above_only", [(R, STRADDLES, "        (_, _) => Ok(lower),")], [GB, TW]),
+    ("sign_served_above_only", [(R, STRADDLES, "        _ => Ok(A::answer(lower)),")], [GB, TW]),
     ("r2_every_zero_served_from_below", [(R, "    if reach.is_exact() {", "    if true || reach.is_exact() {")],
      [GB, TW, SLIT, SW]),
-    ("acts_ignored", [(R, "        (sign, Acts::ZeroAs(alike)) if sign == alike => Ok(lower),\n", "")], [GB, TW]),
+    ("acts_ignored", [(R, "        sign if A::alike(sign) => Ok(A::answer(lower)),\n", "")], [GB, TW]),
     ("gate_rows_every_sign", [
-        ("crates/topo/src/boolean/join.rs", "acts: geom_brep::Acts::ZeroAs(Sign::Positive),",
-         "acts: geom_brep::Acts::EverySign,"),
-        ("crates/topo/src/boolean/reduce.rs", "acts: geom_brep::Acts::ZeroAs(Sign::Positive),",
-         "acts: geom_brep::Acts::EverySign,")], [TW]),
+        declared("crates/topo/src/boolean/join.rs", "RIM_FACE_OPPOSED", "geom_brep::EverySign"),
+        declared("crates/topo/src/boolean/reduce.rs", "TOUCH_SHEETS_PART", "geom_brep::EverySign")], [TW]),
+    ("acts_second_order_zero_as", [declared(DH, "TANGENT_SECOND_ORDER_ROWS", "crate::ZeroAsPositive")], [GB]),
+    ("acts_tube_margin_zero_as", [declared(DH, "TANGENT_TUBE_MARGIN_ROWS", "crate::ZeroAsPositive")], [GB]),
+    ("acts_wedge_zero_as", [declared(DH, "DIHEDRAL_WEDGE_ROWS", "crate::ZeroAsPositive")], [GB]),
+    ("acts_enters_material_zero_as", [declared(EN, "ENTERS_MATERIAL_ROWS", "crate::ZeroAsPositive")], [GB]),
+    ("acts_rider_wall_side_zero_as", [declared(SL, "RIDER_WALL_SIDE_ROWS", "geom_brep::ZeroAsPositive")], [TW]),
+    ("acts_rider_wall_bend_zero_as", [declared(SL, "RIDER_WALL_BEND_ACROSS_ROWS", "geom_brep::ZeroAsPositive")], [TW]),
+    ("acts_singular_turn_zero_as", [declared(D, "SINGULAR_TURN", "geom_brep::ZeroAsPositive")], [TW]),
     ("cap_no_bound_without_a_cover", [
         (R, "        Some(cover(self.above).map_or(cap, |read| read.min(cap)))",
          "        cover(self.above).map(|read| read.min(cap))")], [GB]),
