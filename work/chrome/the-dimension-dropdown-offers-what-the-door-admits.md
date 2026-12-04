@@ -2,7 +2,7 @@
 id: the-dimension-dropdown-offers-what-the-door-admits
 kind: issue
 title: viewer: a variable row's dimension dropdown changes the dimension wherever the door admits it
-status: open
+status: parked
 opened: 2026-12-04
 priority: P2
 cost: E
