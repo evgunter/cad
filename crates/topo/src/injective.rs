@@ -22733,10 +22733,9 @@ mod presentation_rows {
             Curve3::ellipse(
                 origin(),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
-                iv0(1.0),
-                iv0(r),
+                geom_core::Size::fixture(iv0(1.0)),
+                geom_core::Size::fixture(iv0(r)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
-                band(),
             )
             .expect("the half-ellipse")
         };
@@ -22761,7 +22760,7 @@ mod presentation_rows {
         let lens = Curve3::circle(
             Point3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
             Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
-            iv0(r),
+            geom_core::Size::fixture(iv0(r)),
             Vec3::new(iv0(1.0 / r), iv0(-1.0 / r), iv0(0.0)),
         );
         let tip = halves(true, 11, Some((lens, core::f64::consts::FRAC_PI_2)));
