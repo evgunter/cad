@@ -3772,6 +3772,22 @@ fn sheet_latitude(major_radius: Interval, minor_radius: Interval) -> (f64, f64) 
     (-apex, apex)
 }
 
+/// **The largest envelope the stored rows of a face's boundary hold**,
+/// in metres ([`geom_brep::PcurveCertificate::envelope`]): each row's
+/// carrier sits no farther than it off the row's chart image. A
+/// certificate's measure, read here because the engine certifies.
+fn boundary_envelope<T: Decide + CertifiedBounds>(body: &Body<T>, f: FaceView<'_, T>) -> T {
+    f.boundary_by_loop()
+        .flat_map(|(_, members, _)| members)
+        .filter_map(|member| match member {
+            BoundaryMember::Edge { he, .. } => body.pcurve(he),
+            BoundaryMember::Isolated { .. } => None,
+        })
+        .fold(T::zero(), |widest, row| {
+            widest.max(row.certificate().envelope)
+        })
+}
+
 /// **Which carriers are admitted, and the argument for each window.**
 ///
 /// A window must be a SUPERSET of the face's region in carrier
@@ -3878,8 +3894,14 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
     };
     let superset = |u, v| (u, v, Region::Trimmed);
     // The chart window a torus, sheet or cylinder face's boundary
-    // reads, in the channels its carrier reads; `None` off those.
-    let chart = || crate::cover::bounded_chart_window(body, face);
+    // reads, in the channels its carrier reads; `None` off those. Its
+    // allowance is the envelope the rows' certificates measured: this
+    // engine certifies, and the band of its question is not the band
+    // the rows were certified on.
+    let chart = || {
+        let measured = crate::cover::RowAllowance::measured(boundary_envelope(body, f));
+        crate::cover::bounded_chart_window(body, face, measured)
+    };
     let (u, v, region) = match &charted {
         Surface::Plane { frame } => {
             let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());

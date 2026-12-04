@@ -281,7 +281,8 @@ pub(crate) fn hull_of_covers<T: Real>(
 ///   its boundary spans ([`sphere_window`]), and with the pole-side cut
 ///   along an aim where one is read ([`face_cover_toward`]).
 /// - **Torus**: the tube, met with the chart rectangle its boundary's
-///   certified pcurves span ([`bounded_chart_window`]) on a ring torus.
+///   certified pcurves span, widened by `band`'s zero width
+///   ([`bounded_chart_window`]), on a ring torus.
 /// - **Spindle**: its tube; the chart window's closed form reads a ring
 ///   torus, so a spindle reads none.
 /// - **Spline**: its control net (the fit's, for an approximation).
@@ -395,7 +396,11 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
             and_proven(and_proven(carrier, zone), cut)
         }
         Surface::Torus { frame, ring } => {
-            let rect = bounded_chart_window(body, face)
+            // The rows' check 4 decided each envelope within the run's
+            // band, so its zero width bounds them all; the cover builds
+            // at every scalar and reads no certificate.
+            let allowance = RowAllowance::decided_within(band.zero_width());
+            let rect = bounded_chart_window(body, face, allowance)
                 .and_then(ChartWindow::both)
                 .and_then(|(u, v)| {
                     Cover::patch(
@@ -873,21 +878,21 @@ fn hull_of<T: Real>((a, b): (T, T), (c, d): (T, T)) -> (T, T) {
     (a.min(c), b.max(d))
 }
 
-/// One HALF-EDGE, as the window walk reads it: its stored certified
-/// pcurve cache, its image as the loop's lift places it
+/// One HALF-EDGE, as the window walk reads it: the span `(t₀, t₁)` its
+/// stored row is certified over, its image as the loop's lift places it
 /// ([`crate::Body::loop_lift`]), and whether the loop traverses it
-/// FORWARD (the `he_plus` side, so the certified span runs `t₀ → t₁`).
-/// `None` for a half-edge of a loop with no lift.
-pub(crate) type WindowStep<'a, T> =
-    Option<(&'a geom_brep::PcurveCache<T>, geom_brep::Pcurve<T>, bool)>;
+/// FORWARD (the `he_plus` side, so the span runs `t₀ → t₁`). `None` for
+/// a half-edge of a loop with no lift. The step holds the row's span and
+/// not the row, so the fold has no certificate to read.
+pub(crate) type WindowStep<T> = Option<((T, T), geom_brep::Pcurve<T>, bool)>;
 
 /// One LOOP, as the window walk reads it: its half-edges' steps, and
 /// whether its stored lift closes in the chart
 /// ([`crate::pcurves::Lift::closes_in_chart`]): `false` for a loop that
 /// winds a channel, and for one with no lift to read.
 #[derive(Clone)]
-pub(crate) struct WindowLoop<'a, T: Real> {
-    pub(crate) steps: Vec<WindowStep<'a, T>>,
+pub(crate) struct WindowLoop<T: Real> {
+    pub(crate) steps: Vec<WindowStep<T>>,
     pub(crate) closes: bool,
 }
 
@@ -940,20 +945,22 @@ pub(crate) struct WindowLoop<'a, T: Real> {
 ///
 /// # The slack, and the bound it holds under
 ///
-/// A cache certifies `sup |S(P(t)) − C(t)| ≤ envelope` in METRES
-/// ([`geom_brep::PcurveCertificate::envelope`]), so the carrier can
-/// sit up to `envelope` off the chart image's surface points. The
-/// boundary point `C(t)` pulls back through its nearest point `q` of
-/// the surface, no farther from it than `S(P(t))` is, so `q` and
-/// `S(P(t))` are two surface points at most `2·envelope` apart.
+/// The caller hands the fold an **allowance** `a` in METRES: a bound on
+/// `sup |S(P(t)) − C(t)|` over every row the window reads, so the
+/// carrier sits at most `a` off the chart image's surface points. The
+/// fold reads no certificate, and each caller says which bound it hands
+/// ([`RowAllowance`]). The boundary point `C(t)` pulls back
+/// through its nearest point `q` of the surface, no farther from it
+/// than `S(P(t))` is, so `q` and `S(P(t))` are two surface points at
+/// most `2a` apart.
 ///
 /// Two surface points are at least their CHORD apart in each channel
 /// the window reads, on the circle that channel turns a point along: a
 /// chord of angle `δ` on a circle of radius `ρ` is `2ρ·sin(δ/2)` long
 /// (`δ ≤ π`, the angle taken modulo a turn), and a chord is at least
-/// `(2/π)` of its arc, so `δ ≤ π·envelope/ρ` ([`chord_slack`]) at any
-/// envelope. The arc length alone, `ρ·δ`, would claim `2·envelope/ρ`,
-/// which is short of the chord's `2·asin(envelope/ρ)`. Each carrier
+/// `(2/π)` of its arc, so `δ ≤ π·a/ρ` ([`chord_slack`]) at any
+/// allowance. The arc length alone, `ρ·δ`, would claim `2a/ρ`,
+/// which is short of the chord's `2·asin(a/ρ)`. Each carrier
 /// names its circles ([`ChartChannels::of`]):
 ///
 /// - a ring torus: `v` on the meridian circle, `ρ = r`; `u` about the
@@ -964,8 +971,8 @@ pub(crate) struct WindowLoop<'a, T: Real> {
 ///   of the one radius, `ρ = r`.
 ///
 /// **The guard, one way for every channel**: [`chord_slack`] refuses an
-/// envelope past `ρ/2`, and the face keeps its whole tube, sheet or
-/// turn. The bound above holds at any envelope, so the guard is not
+/// allowance past `ρ/2`, and the face keeps its whole tube, sheet or
+/// turn. The bound above holds at any allowance, so the guard is not
 /// what makes a window sound; it is what keeps every channel's slack
 /// under a quarter turn a side, where a window still says something
 /// about the face, and it refuses a radius that is not positive (a
@@ -976,7 +983,6 @@ pub(crate) struct WindowLoop<'a, T: Real> {
 pub(crate) struct PeriodicChartWindow<T: Real> {
     u: Option<(T, T)>,
     v: Option<(T, T)>,
-    envelope: T,
     loops: usize,
     ok: bool,
 }
@@ -995,7 +1001,6 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
         Self {
             u: None,
             v: None,
-            envelope: T::zero(),
             loops: 0,
             ok: true,
         }
@@ -1014,13 +1019,12 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
     /// chart's harmonic images; any other image (a Villarceau circle's
     /// focal section among them) abandons it — which widens the box to
     /// the whole tube or turn, never narrows it.
-    pub(crate) fn step(&mut self, step: &WindowStep<'_, T>) {
-        let Some((cache, image, _)) = step else {
+    pub(crate) fn step(&mut self, step: &WindowStep<T>) {
+        let Some(((t0, t1), image, _)) = step else {
             self.ok = false;
             return;
         };
-        let (t0, t1) = cache.params();
-        let Some(b) = image.closed_form_span_box(t0, t1) else {
+        let Some(b) = image.closed_form_span_box(*t0, *t1) else {
             self.ok = false;
             return;
         };
@@ -1031,7 +1035,6 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
         }
         self.u = Some(self.u.map_or(u, |a| hull_of(a, u)));
         self.v = Some(self.v.map_or(v, |a| hull_of(a, v)));
-        self.envelope = self.envelope.max(cache.certificate().envelope);
     }
 
     /// Close the open loop: it must return to where it entered the
@@ -1050,22 +1053,26 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
 
     /// **The window, widened by its slack**, in each channel its
     /// carrier reads ([`ChartChannels`]): the type docs' superset
-    /// argument, with the chord slack on that channel's circle. `None`
+    /// argument, with the chord slack of `allowance` (metres, the type
+    /// docs) on that channel's circle. `None`
     /// whenever a guard fired, in any channel read, and the reader then
     /// keeps the whole tube, sheet or turn: a window widens, never
     /// narrows. A channel the carrier does not read is `None` in the
     /// result; a turn of `u` on a spindle sheet moves an apex by
     /// nothing, and a cylinder's `v` is affine, bounded by the
     /// boundary's own enclosure.
-    pub(crate) fn finish(self, channels: ChartChannels<T>) -> Option<ChartWindow<T>> {
+    pub(crate) fn finish(
+        self,
+        channels: ChartChannels<T>,
+        RowAllowance(allowance): RowAllowance<T>,
+    ) -> Option<ChartWindow<T>> {
         if !self.ok {
             return None;
         }
-        let envelope = self.envelope;
         let read = |span: Option<(T, T)>, radius: Option<T>| match radius {
             None => Some(None),
             Some(radius) => {
-                let (lo, hi) = widened(span?, chord_slack(envelope, radius)?)?;
+                let (lo, hi) = widened(span?, chord_slack(allowance, radius)?)?;
                 Some(Some(ParamWindow::new(lo, hi)))
             }
         };
@@ -1073,6 +1080,32 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
             u: read(self.u, channels.u)?,
             v: read(self.v, channels.v)?,
         })
+    }
+}
+
+/// **How far the rows a window reads may sit off their carriers**, in
+/// metres: the fold's allowance ([`PeriodicChartWindow`], "the slack").
+/// What a row's certificate measured is read only by code that
+/// certifies, so the number has two doors and the scalar's bound says
+/// which a caller can reach: at every scalar, the width the rows' check
+/// decided their envelopes within; at a scalar that certifies, an
+/// envelope the caller read off the rows.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RowAllowance<T>(T);
+
+impl<T: Real> RowAllowance<T> {
+    /// The width the rows' check 4 decided each envelope within: the
+    /// zero width of the band they were certified on, the run's.
+    pub(crate) fn decided_within(width: geom_core::BandWidth) -> Self {
+        Self(width.at())
+    }
+}
+
+impl<T: geom_core::CertifiedBounds> RowAllowance<T> {
+    /// An envelope read off the rows by the caller: at least the
+    /// largest the window's rows hold.
+    pub(crate) fn measured(envelope: T) -> Self {
+        Self(envelope)
     }
 }
 
@@ -1141,23 +1174,23 @@ fn widened<T: Real>((lo, hi): (T, T), slack: T) -> Option<(T, T)> {
 }
 
 /// **The chord slack**: how far in angle a point of a circle of radius
-/// `radius` can move while staying within `2·envelope` of where it was
-/// — `π·envelope/radius` — or `None` past the guard, an envelope above
+/// `radius` can move while staying within `2·allowance` of where it was
+/// — `π·allowance/radius` — or `None` past the guard, an allowance above
 /// `radius/2` ([`PeriodicChartWindow`], "the slack").
 ///
-/// `envelope` is in metres and `radius` a length, so the guard is a
+/// `allowance` is in metres and `radius` a length, so the guard is a
 /// comparison of lengths and reads no angle.
-pub(crate) fn chord_slack<T: Real>(envelope: T, radius: T) -> Option<T> {
+pub(crate) fn chord_slack<T: Real>(allowance: T, radius: T) -> Option<T> {
     // **The comparison, in the terms [`Real`] has.** There is no
     // ordering on a generic scalar here — an interval scalar cannot
     // answer `<=` — so the guard is spelled through the totality
     // policy the module already builds [`geom_core::poison`] with:
-    // `√(radius/2 − envelope)` is poison exactly when the envelope
+    // `√(radius/2 − allowance)` is poison exactly when the allowance
     // exceeds the bound, and at a bracketed scalar it is poison as
     // soon as it MIGHT, which refuses in the direction that costs the
     // whole turn rather than a wrong window.
-    let exceeded = (radius * T::from_f64(0.5) - envelope).sqrt().is_poison();
-    (!exceeded).then(|| T::from_f64(core::f64::consts::PI) * envelope / radius)
+    let exceeded = (radius * T::from_f64(0.5) - allowance).sqrt().is_poison();
+    (!exceeded).then(|| T::from_f64(core::f64::consts::PI) * allowance / radius)
 }
 
 /// **The face's loops, as [`WindowLoop`]s**, read a loop at a time
@@ -1175,10 +1208,7 @@ pub(crate) fn chord_slack<T: Real>(envelope: T, radius: T) -> Option<T> {
 /// names. The bodies are at rest (the census's) or the boolean's
 /// working copies, whose links hold by
 /// [`crate::live::OPERATORS_KEEP_LINKS`].
-pub(crate) fn face_window_steps<T: Decide>(
-    body: &Body<T>,
-    face: FaceKey,
-) -> Vec<WindowLoop<'_, T>> {
+pub(crate) fn face_window_steps<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec<WindowLoop<T>> {
     body.proven_face(face)
         .boundary_by_loop()
         .map(|(lk, members, _)| {
@@ -1189,10 +1219,10 @@ pub(crate) fn face_window_steps<T: Decide>(
                     BoundaryMember::Isolated { .. } => None,
                 })
                 .collect();
-            // The window's slack is each STORED row's certified envelope
-            // ([`PeriodicChartWindow::step`]), so the lift read is the stored
+            // The window's allowance bounds the STORED rows' images
+            // ([`RowAllowance`]), so the lift read is the stored
             // one: a lift decided at the band, as the cone arm's
-            // ([`cone_may_hold_apex`]), has no certificate to widen by. A
+            // ([`cone_may_hold_apex`]), has no row the allowance is of. A
             // loop with a gap in its rows has no lift (`LiftGap`, the
             // read's one refusal), and says so in its steps: every one is
             // `None`, which abandons the window for the whole tube.
@@ -1218,7 +1248,7 @@ pub(crate) fn face_window_steps<T: Decide>(
                     };
                     body.pcurve(he)
                         .zip(image)
-                        .map(|(c, image)| (c, image, claim.plus))
+                        .map(|(c, image)| (c.params(), image, claim.plus))
                 })
                 .collect();
             WindowLoop { steps, closes }
@@ -1250,7 +1280,7 @@ pub(crate) fn face_window_steps<T: Decide>(
 /// that is not straight, an area whose sign is not decided, and a face
 /// on the complement's side: each leaves the window the whole tube,
 /// sheet or turn, which only costs cells.
-fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<WindowLoop<'_, T>>> {
+fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<WindowLoop<T>>> {
     let loops = face_window_steps(body, face);
     let [only] = loops.as_slice() else {
         return None;
@@ -1261,7 +1291,7 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
     let zero = |x: T| x.structure_bracket() == Some((0.0, 0.0));
     let mut ends = Vec::with_capacity(2 * only.steps.len());
     for step in &only.steps {
-        let (cache, image, forward) = step.as_ref()?;
+        let ((t0, t1), image, forward) = step.as_ref()?;
         let straight = image.iso_line_form().is_some()
             || image.iso_arc_segment().is_some()
             || image
@@ -1270,8 +1300,7 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
         if !straight {
             return None;
         }
-        let (t0, t1) = cache.params();
-        let (a, b) = (image.eval(t0), image.eval(t1));
+        let (a, b) = (image.eval(*t0), image.eval(*t1));
         ends.extend(if *forward { [a, b] } else { [b, a] });
     }
     let twice = ends
@@ -1292,24 +1321,29 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
 /// The one door for every carrier with such a window: a torus reads
 /// both channels, a spindle sheet its `v`, a cylinder its `u`. `None`
 /// for a face on any other carrier and for every face a guard refuses.
+///
+/// `allowance` bounds how far each stored row of the face's boundary
+/// sits off its carrier ([`RowAllowance`]).
 pub(crate) fn bounded_chart_window<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
+    allowance: RowAllowance<T>,
 ) -> Option<ChartWindow<T>> {
     let channels = ChartChannels::of(body.proven_face(face).surface().ok()?)?;
-    periodic_chart_window(&bounded_side_loops(body, face)?, channels)
+    periodic_chart_window(&bounded_side_loops(body, face)?, channels, allowance)
 }
 
 /// **The periodic chart window, folded** over a face's loops
-/// ([`WindowLoop`]) and finished on `channels` — see
+/// ([`WindowLoop`]) and finished on `channels` at `allowance` — see
 /// [`PeriodicChartWindow`]. It reads the loops' stored lift and decides
 /// no branch. A loop that yields NO half-edge (a lone vertex) abandons
 /// the window: it carries no chart image, so the walk cannot see what
 /// bounds the face's chart region. It reads no side: a construction row
 /// enters here only on a face known to be its loop's bounded side.
 pub(crate) fn periodic_chart_window<T: SpanLocate>(
-    loops: &[WindowLoop<'_, T>],
+    loops: &[WindowLoop<T>],
     channels: ChartChannels<T>,
+    allowance: RowAllowance<T>,
 ) -> Option<ChartWindow<T>> {
     let mut acc = PeriodicChartWindow::new();
     for lp in loops {
@@ -1323,7 +1357,7 @@ pub(crate) fn periodic_chart_window<T: SpanLocate>(
             acc.close_loop(lp.closes);
         }
     }
-    acc.finish(channels)
+    acc.finish(channels, allowance)
 }
 
 /// **Topo's reading of the region an edge can occupy** (DESIGN
@@ -1591,8 +1625,89 @@ mod cover_reach_rows;
 
 #[cfg(test)]
 mod chart_window_slack_rows {
-    use super::{ChartChannels, PeriodicChartWindow};
-    use geom_core::{CertifiedEnclosure, Real};
+    use super::{
+        ChartChannels, ChartWindow, PeriodicChartWindow, RowAllowance, WindowLoop,
+        periodic_chart_window,
+    };
+    use geom_brep::{Channel, Pcurve};
+    use geom_core::{Band, CertifiedEnclosure, Dual64, Real, Tol};
+
+    /// A ring torus wall's loop as the fold reads it, two of its sides
+    /// (a parallel run in `u`, a meridian run in `v`), and its channels:
+    /// every number `at(value, tangent)`.
+    fn wall<T: Real>(at: impl Fn(f64, f64) -> T) -> (WindowLoop<T>, ChartChannels<T>) {
+        let free = |c: T, l: T| Channel::Free {
+            c,
+            a: at(0.0, 0.0),
+            b: at(0.0, 0.0),
+            l,
+        };
+        let parallel = Pcurve::Harmonic {
+            u: free(at(0.3, 1.1), at(1.0, 0.5)),
+            v: free(at(-0.7, 0.3), at(0.0, 0.0)),
+        };
+        let meridian = Pcurve::Harmonic {
+            u: free(at(1.9, -0.6), at(0.0, 0.0)),
+            v: free(at(-0.7, 0.3), at(1.0, 0.2)),
+        };
+        let steps = vec![
+            Some(((at(0.0, 0.2), at(1.6, -0.4)), parallel, true)),
+            Some(((at(0.0, 0.0), at(1.5, 0.9)), meridian, true)),
+        ];
+        let channels = ChartChannels::ring(at(2.0, 0.7), at(0.5, -0.3));
+        (
+            WindowLoop {
+                steps,
+                closes: true,
+            },
+            channels,
+        )
+    }
+
+    /// **A dual's window is its base build's.** With a tangent on every
+    /// number the fold reads (the spans, the images, the radii), the
+    /// window at `Dual64` has the `f64` window's ends in its value
+    /// channel, bit for bit: the allowance is the band's width, which no
+    /// parameter of the model moves, and nothing a certificate measured.
+    #[test]
+    fn a_duals_window_is_its_base_builds_at_the_bands_allowance() {
+        let width = Band::linear(Tol::witness()).unwrap().zero_width();
+        let dual_allowance = RowAllowance::<Dual64>::decided_within(width);
+        assert!(
+            dual_allowance.0.value.to_bits() == width.get().to_bits()
+                && dual_allowance.0.deriv.to_bits() == 0,
+            "the allowance at a dual is the band's width with no tangent: {dual_allowance:?}"
+        );
+        let (base_loop, base_channels) = wall(|x, _| x);
+        let (dual_loop, dual_channels) = wall(Dual64::new);
+        let (bu, bv) = periodic_chart_window(
+            &[base_loop],
+            base_channels,
+            RowAllowance::decided_within(width),
+        )
+        .and_then(ChartWindow::both)
+        .expect("the wall windows at f64");
+        let (du, dv) = periodic_chart_window(&[dual_loop], dual_channels, dual_allowance)
+            .and_then(ChartWindow::both)
+            .expect("the wall windows at a dual");
+        let ends = [
+            ("u lo", bu.lo, du.lo),
+            ("u hi", bu.hi, du.hi),
+            ("v lo", bv.lo, dv.lo),
+            ("v hi", bv.hi, dv.hi),
+        ];
+        for (what, base, dual) in ends {
+            assert!(
+                dual.value.to_bits() == base.to_bits(),
+                "the {what} end at a dual is {}, the base build's {base}",
+                dual.value
+            );
+        }
+        assert!(
+            ends.iter().any(|(_, _, dual)| dual.deriv.abs() > 0.0),
+            "the row's tangents reached no window end, so it shows nothing about a dual"
+        );
+    }
 
     /// **The slack holds every point the envelope lets the boundary
     /// reach, at the certifying scalar.** A cylinder face's `u` hull
@@ -1615,7 +1730,6 @@ mod chart_window_slack_rows {
                 let window = PeriodicChartWindow::<$T> {
                     u: Some((at(hull.0), at(hull.1))),
                     v: None,
-                    envelope: at(envelope),
                     loops: 1,
                     ok: true,
                 };
@@ -1623,7 +1737,9 @@ mod chart_window_slack_rows {
                     u: Some(at(radius)),
                     v: None,
                 };
-                let w = window.finish(channels).expect("inside the guard");
+                let w = window
+                    .finish(channels, RowAllowance::measured(at(envelope)))
+                    .expect("inside the guard");
                 assert!(w.v.is_none(), "{}: a cylinder reads no v", $lane);
                 let u = w.u.expect("a cylinder reads its u");
                 let bracket = |x: $T| CertifiedEnclosure::certified_bracket(x).expect("certified");
@@ -1651,23 +1767,24 @@ mod chart_window_slack_rows {
     /// the face keeps its whole turn; a channel not read is no guard.
     #[test]
     fn an_envelope_past_half_the_radius_refuses_the_channel_it_reads() {
-        let window = |envelope: f64| PeriodicChartWindow::<f64> {
+        let window = || PeriodicChartWindow::<f64> {
             u: Some((1.0, 2.0)),
             v: Some((0.0, 0.1)),
-            envelope,
             loops: 1,
             ok: true,
         };
+        let past = RowAllowance::measured(0.25 + 1e-9);
+        let inside = RowAllowance::measured(0.25 - 1e-9);
         let cylinder = ChartChannels {
             u: Some(0.5),
             v: None,
         };
-        assert!(window(0.25 + 1e-9).finish(cylinder).is_none());
-        assert!(window(0.25 - 1e-9).finish(cylinder).is_some());
+        assert!(window().finish(cylinder, past).is_none());
+        assert!(window().finish(cylinder, inside).is_some());
         let sheet = ChartChannels {
             u: None,
             v: Some(10.0),
         };
-        assert!(window(0.25 + 1e-9).finish(sheet).is_some());
+        assert!(window().finish(sheet, past).is_some());
     }
 }
