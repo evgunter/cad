@@ -204,12 +204,9 @@ be green having EXECUTED nothing: `cargo clippy --all-targets` and
 `cargo check --all-targets` compile the test targets and run none of
 them, so a root whose only gate row is one of those has its assertions
 type-checked and never evaluated — read a row for what it *runs*, not
-for what it names. So: every push cancels
-the run in flight (`cancel-in-progress`; on 2026-12-02 about half of all CI
-job-minutes were runs cancelled this way, 72% of PR runs never finishing), so
-hold tracker and log commits until the run in flight concludes, then push
-them together;
-after any push, confirm jobs are actually RUNNING by reading the
+for what it names. Every push cancels the run
+in flight, so hold tracker and log commits until it concludes, then push them
+together. After any push, confirm jobs are actually RUNNING by reading the
 workflow **runs** list, not the PR's checks list; re-roll with a real
 code commit (an empty commit classifies docs-only); and verify coverage
 at the STEP level (`gh api .../jobs`, step conclusions). **The run record is
