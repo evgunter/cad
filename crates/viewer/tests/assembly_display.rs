@@ -64,7 +64,9 @@ fn a_session_with_no_backing_file_resolves_nothing_and_refuses_typed() {
     let bench = asm::bench("noresolver", tol);
     // The same document VALUE, held in memory: no file, so no store —
     // the viewer's no-file refusal renders as the tree's badges.
-    let history = viewer::docio::open(&bench.asm_path, tol).expect("the file opens");
+    let history = viewer::docio::open(&bench.asm_path, tol)
+        .expect("the file opens")
+        .0;
     let mut session = DocSession::inline(history.doc().clone(), tol);
     session.pump();
     for row in asm::instance_rows(&session) {
@@ -82,8 +84,9 @@ fn a_session_with_no_backing_file_resolves_nothing_and_refuses_typed() {
 fn a_missing_part_document_refuses_typed_and_badges_the_row() {
     let tol = Tol::witness();
     let bench = asm::bench("missing", tol);
-    // Remove the post document from the store: both post instances
-    // must refuse typed; the shelf still evaluates.
+    // Remove the post document from a folder without its store: both
+    // post instances must refuse typed; the shelf still evaluates.
+    asm::drop_store(&bench);
     std::fs::remove_file(bench.dir.join(format!("{}.pncad", bench.post.id)))
         .expect("the post file removes");
     let session = asm::open_bench(&bench, tol);
@@ -275,7 +278,9 @@ fn fused_pair(tag: &str, tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId, R
         tol,
     );
     let (doc, place) = common::placed_read(&doc, weld.into(), tol);
-    let path = ws.create(&doc, tol).expect("the fused assembly stores");
+    let path = ws
+        .create(&doc, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("the fused assembly stores");
     let mut session = DocSession::inline(
         pncad::document::Doc::empty_derived(&format!("gui4-{tag}-boot"), tol),
         tol,
@@ -691,7 +696,8 @@ fn two_copies_in_one_space_free_move_as_one() {
     assert!(
         matches!(
             &withdrawn.cause,
-            AdmissionFault::NotShown { space: said, .. } if said.id() == space
+            AdmissionFault::NotShown { space: said, .. }
+                if display::FrameKey::Space(said.id()) == space
         ),
         "{}",
         withdrawn.cause
@@ -775,8 +781,10 @@ fn gesture_on_a_non_root_copy(name: &str, tol: Tol) -> (asm::Bench, DocSession, 
         session.space_evaluation(),
         bench.post_b,
     )
-    .expect("the mated post is in the shelf's space");
-    assert_eq!(Some(space), session.doc().node_space(bench.shelf_i));
+    .expect("the mated post is in the shelf's space")
+    .space();
+    assert_eq!(space, session.doc().node_space(bench.shelf_i));
+    let space = space.expect("a space");
     let outcome = session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     (bench, session, space)
@@ -1128,7 +1136,7 @@ fn an_undo_that_moves_a_gestures_copy_kills_it_at_the_edit() {
             session.space_evaluation(),
             bench.post_b
         ),
-        Ok(shelf_space),
+        Ok(display::FrameKey::Space(shelf_space)),
         "post_b is placed into the second shelf's space"
     );
     let outcome = session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
@@ -1620,7 +1628,8 @@ fn a_frame_whose_bodies_are_fused_goes_once_nothing_draws_them() {
     assert!(
         matches!(
             &withdrawn.cause,
-            AdmissionFault::NotShown { space: left, .. } if left.id() == space
+            AdmissionFault::NotShown { space: left, .. }
+                if display::FrameKey::Space(left.id()) == space
         ),
         "the cause names the space the union reads: {}",
         withdrawn.cause

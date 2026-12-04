@@ -119,17 +119,18 @@ impl Fnv {
             }
             Curve3::Spiric {
                 frame,
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
             } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(44);
                 self.p3(&center);
                 self.v3(&axis);
                 self.v3(&u_ref);
-                self.s(*major_radius);
-                self.s(*minor_radius);
+                self.s(major_radius);
+                self.s(minor_radius);
                 self.s(*offset);
             }
             Curve3::Nurbs(n) => {
@@ -172,7 +173,7 @@ impl Fnv {
                 self.u64(61);
                 self.p3(&origin);
                 self.v3(&axis);
-                self.s(*radius);
+                self.s(radius.get());
                 self.v3(&u_ref);
             }
             Surface::Cone { frame, half_angle } => {
@@ -180,41 +181,36 @@ impl Fnv {
                 self.u64(62);
                 self.p3(&apex);
                 self.v3(&axis);
-                self.s(*half_angle);
+                self.s(half_angle.get());
                 self.v3(&u_ref);
             }
             Surface::Sphere { frame, radius } => {
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(63);
                 self.p3(&center);
-                self.s(*radius);
+                self.s(radius.get());
                 self.v3(&axis);
                 self.v3(&u_ref);
             }
-            Surface::Torus {
-                frame,
-                major_radius,
-                minor_radius,
-            } => {
+            Surface::Torus { frame, ring } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(64);
                 self.p3(&center);
                 self.v3(&axis);
-                self.s(*major_radius);
-                self.s(*minor_radius);
+                self.s(major_radius);
+                self.s(minor_radius);
                 self.v3(&u_ref);
             }
-            Surface::Spindle {
-                frame,
-                major_radius,
-                minor_radius,
-            } => {
+            Surface::Spindle { frame, sheet, .. } => {
+                let (major_radius, minor_radius) = sheet.radii();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(67);
                 self.p3(&center);
                 self.v3(&axis);
-                self.s(*major_radius);
-                self.s(*minor_radius);
+                self.s(major_radius);
+                self.s(minor_radius);
                 self.v3(&u_ref);
             }
             Surface::Nurbs(n) => {
@@ -282,7 +278,9 @@ fn deep_digest<T: topo::AtRestPolicy + Decide + Bounds>(ev: &Evaluation<T>) -> u
             Some(NodeResult::Members(family)) if family.of_bodies() => {
                 d.u64(3);
                 d.u64(18);
-                let bodies = family.bodies(0).expect("a family of bodies gathers");
+                let bodies = family
+                    .bodies_of_family()
+                    .expect("a family of bodies gathers");
                 d.u64(bodies.places.len() as u64);
                 for place in &bodies.places {
                     match &place.body {

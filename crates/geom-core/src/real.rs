@@ -419,9 +419,44 @@ pub trait Real:
     ///
     /// Declared, never defaulted, as [`Real::WITNESS`] is: a new scalar
     /// says which side of the partition it is on. A record is held only
-    /// through [`CertifiedEnclosure::carried`], so a scalar that holds
-    /// records and cannot certify is not constructible from this side.
+    /// through [`CertifiedEnclosure::carried`] or by the bridge
+    /// ([`Real::certified`]), so a scalar that holds records and cannot
+    /// certify is not constructible from this side.
     type Carries<C: Copy + Debug + Send + Sync + 'static>: Copy + Debug + Send + Sync + 'static;
+
+    /// **A certify half, reached from construction that runs at every
+    /// scalar** (the crate README, DL5.3): `half` is run where the
+    /// scalar certifies and its record held as the scalar holds one
+    /// ([`Real::Carries`]); a scalar that does not certify (a dual) runs
+    /// nothing and holds [`Uncertified`]. That impl is the dual's side
+    /// of every such door, so no door has a body written for a dual.
+    ///
+    /// The refusal is a finding. A caller propagates it and never
+    /// branches on it (every call ends in `?`;
+    /// `scripts/gates/certify-half-refusals-propagate.sh`), since a
+    /// dual's call always succeeds and a branch would build there what
+    /// its base did not.
+    ///
+    /// # Errors
+    ///
+    /// The half's own finding, where it ran.
+    fn certified<D: crate::CertifyHalf<Self>>(
+        half: D,
+    ) -> Result<Self::Carries<D::Record>, D::Finding>;
+
+    /// **What a variant that holds a proposal holds it as** (DL5.2,
+    /// DL5.3): the value in its wrapper ([`Admission`]) where the scalar
+    /// certifies, and a type with no values ([`Unadmitted`]) where it
+    /// does not. A proposal is admitted by its check, which a dual never
+    /// runs, so a dual body has no such variant to hold, by type and
+    /// with nothing said at run time. Made only by the admitting door
+    /// ([`CertifiedEnclosure::admit`]): the wrapper's field is this
+    /// crate's, so a bare `C` is not one.
+    type Admits<C: Clone + Debug + Send + Sync + 'static>: Clone + Debug + Send + Sync + 'static;
+
+    /// The value `held` holds. Written for every scalar: where the
+    /// scalar does not certify there is no `held` to hand in.
+    fn admitted<C: Clone + Debug + Send + Sync + 'static>(held: &Self::Admits<C>) -> &C;
 
     /// **The expression this scalar carries**: at [`crate::Sym`] its
     /// node in the document's expression graph, and at every numeric
@@ -477,14 +512,47 @@ pub trait Real:
 
     /// Embeds an `f64` exactly (a point interval, a constant dual number).
     ///
-    /// **For a constant only**: a literal, a count, a tolerance, data
-    /// that is a constant of the model. At [`crate::Sym`] it is an exact
-    /// rational, so a value the kernel COMPUTED and re-entered here is a
-    /// different function of the parameters than the one it came from,
-    /// and a symbolic `Zero` over it is a theorem about the wrong
-    /// function (ERROR-DESIGN E12). A computed value stays in `Self`, or
-    /// enters through [`Real::from_computed`].
+    /// **For a constant only**, and a constant enters by where it comes
+    /// from (DL5.2): a number the source wrote through [`Real::lit`], a
+    /// count through [`Real::count`], a band through
+    /// [`crate::BandWidth::at`], an authored value through the
+    /// document's parameter door. This is the step those doors and a
+    /// scalar's own impl take; which other calls still stand, and the
+    /// work item each is owed to, is `scripts/gates/from-f64-allowlist.sh`.
+    ///
+    /// At [`crate::Sym`] it is an exact rational, so a value the kernel
+    /// COMPUTED and re-entered here is a different function of the
+    /// parameters than the one it came from, and a symbolic `Zero` over
+    /// it is a theorem about the wrong function (ERROR-DESIGN E12). A
+    /// computed value stays in `Self`, or enters through
+    /// [`Real::from_computed`].
     fn from_f64(x: f64) -> Self;
+
+    /// **A number the source wrote**, at this scalar
+    /// ([`crate::constant`]): the number at `f64`, its point at an
+    /// enclosure scalar, a literal at [`crate::Sym`], a zero tangent at
+    /// a dual. The door a compile-time constant enters by (DL5.2).
+    #[must_use]
+    fn lit(c: crate::Lit) -> Self {
+        crate::constant::lit(c)
+    }
+
+    /// **A count**, at this scalar ([`crate::Count`]): a number of
+    /// pieces, an index, a degree. The integer itself at every scalar,
+    /// a literal at [`crate::Sym`], a zero tangent at a dual.
+    #[must_use]
+    fn count<N: crate::Count>(n: N) -> Self {
+        crate::constant::count(n)
+    }
+
+    /// **The `f64` quotient of two counts**, at this scalar: a
+    /// schedule's fraction `i/n` as the one `f64` the schedule names,
+    /// a point at an enclosure scalar and never the enclosure of the
+    /// rational. The same number at every valuation, as its counts are.
+    #[must_use]
+    fn count_ratio<N: crate::Count, D: crate::Count>(num: N, den: D) -> Self {
+        crate::constant::count_ratio(num, den)
+    }
 
     /// Embeds an `f64` that a NUMERICAL routine computed: the value is
     /// [`Real::from_f64`]'s, and at [`crate::Sym`] each call is its own
@@ -691,6 +759,21 @@ pub trait Real:
     #[must_use]
     fn stated_point(self) -> Option<f64> {
         None
+    }
+
+    /// **A point of this value, chosen**: at a scalar whose value is an
+    /// enclosure, one real it encloses, stated exactly; elsewhere (the
+    /// default) the value itself. It is a choice, not a reading: the
+    /// result encloses a real the value encloses, not the real the value
+    /// stands for, so it serves only a caller to whom any point of the
+    /// enclosure is as good as the true one, such as an anchor whose
+    /// foot on a carrier's orbit is a point of the same carrier wherever
+    /// it is taken (`geom_brep::surface_anchored_at`, a face's anchor).
+    /// The default keeps every point scalar's value and every lane's
+    /// derivative.
+    #[must_use]
+    fn chosen_point(self) -> Self {
+        self
     }
 
     /// **The meet of two readings of one real**, where `first` and the
@@ -2130,9 +2213,7 @@ pub mod bounds_allowlist {
     //! [`Bounds::lo`](super::Bounds::lo) of each representability margin an
     //! analytic surface's or edge carrier's conventions state (`geom`'s
     //! `Surface::representability_margins` — a cylinder's, sphere's or
-    //! torus tube's radius, and a cone half-angle's distance from each end
-    //! of `(0, π/2)` — and `Curve3::representability_margins`, a circle's
-    //! radius, an ellipse's semi-axes and a spiric's tube radius; a
+    //! torus tube's radius; a carrier's sizes are held by their types; a
     //! carrier's frame has no margin, being a `geom::Frame`, rigid by its
     //! type, so no bracket of it is read), the representability read. Its `hi` decides nothing either: the datum
     //! passes on `lo` alone, and `hi` only says which refusal a margin not
@@ -2193,6 +2274,42 @@ pub mod bounds_allowlist {
     //! by the trait NAME, so it reads `Decide + CertifiedBounds` as compound
     //! in either operand order, and a **sole** [`CertifiedBounds`](super::CertifiedBounds) does not
     //! fire.
+    //!
+    //! **2026-11-30 (Ev, `[ev]` PR 7898, "sounds good!") — `geom_brep::within_band`**,
+    //! the within-band reader C5's `Lies` and C2's limbs 1 and 2 read:
+    //! "bounded on certifying scalars with both bracket doors", as the
+    //! ruling's final state states it. It decides (its measured miss,
+    //! `within_band_miss`, and the enclosure's verdicts), and the bracket
+    //! READ is its callees': limb 2's composite
+    //! (`pcurve_cache::limb2_offset_sup`, the C2 2026-10-24 entry) and
+    //! limb 2's twin, whose reference direction is the coordinate axis
+    //! least along the surface's read on the axis's brackets
+    //! (`pcurve_cache::limb2_twin`), at the same bound. Drop either term and
+    //! neither call compiles: the delegation rule, resting on those
+    //! entries. The rows' file (`within_band/rows.rs`) reads limb 2 alone at
+    //! that bound, the closed forms' retirement gate. No dual reaches it: a
+    //! dual reaches the reader's answer through `ScalarLanes::within_band`
+    //! on its value view (DL5.3's selection), which carries no scalar back.
+    //!
+    //! **2026-12-03 (Ev's ruling on `[ev]` PR 8100; the crate README,
+    //! DL5.3) — a certify half's `run`.** Construction that runs at every
+    //! scalar reaches certification through the scalar
+    //! ([`Real::certified`](super::Real::certified)), which takes the half
+    //! as a value ([`CertifyHalf`](crate::CertifyHalf)) whose one
+    //! method is declared `where T: Certifies + CertifiedBounds`. The
+    //! clause is on the method and not on the impl, so the impl is written
+    //! for every scalar and the method is no function at a dual; it is the
+    //! pair because the certifying routines a half names are bounded on
+    //! the pair (the lane constructors, the 2026-10-25 entry's doors), and
+    //! because the symbolic tier certifies where the scalar under it has
+    //! both bracket doors. The trait and the tier's forwarding of a half
+    //! (`geom_core::certify_half`) read no bracket. An impl that calls a
+    //! certifying routine restates the clause to call it (one that
+    //! omitted it would still compile, and still be uncallable at a
+    //! dual by the trait's own clause), and is counted in its own file:
+    //! `geom_brep::pcurve_cache`'s `RowAtRest`, a stored row's
+    //! certification at rest, which hands its arguments to
+    //! `PcurveCache::recertify`.
 }
 
 /// **"May this value enter certified code?"** — the other half of what
@@ -2269,14 +2386,23 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     fn certified_bracket(self) -> Option<(f64, f64)>;
 
     /// `record`, held as this scalar holds a certifying door's record
-    /// ([`Real::Carries`]): the one constructor of a held record, on the
-    /// trait a dual does not implement.
+    /// ([`Real::Carries`]): a constructor of a held record on the trait
+    /// a dual does not implement. The other is the bridge
+    /// ([`Real::certified`]), which holds the record of the half it ran.
     fn carried<C: Copy + Debug + Send + Sync + 'static>(record: C) -> <Self as Real>::Carries<C>
     where
         Self: Real;
 
     /// The record `held` holds.
     fn held<C: Copy + Debug + Send + Sync + 'static>(held: &<Self as Real>::Carries<C>) -> &C
+    where
+        Self: Real;
+
+    /// `value`, admitted: the one constructor of what a proposal's
+    /// variant holds ([`Real::Admits`]), on the trait a dual does not
+    /// implement, for the door that ran the proposal's check. It takes
+    /// no evidence that a check ran: that is its caller's to have done.
+    fn admit<C: Clone + Debug + Send + Sync + 'static>(value: C) -> <Self as Real>::Admits<C>
     where
         Self: Real;
 }
@@ -2298,6 +2424,92 @@ mod enclosure_seal {
 /// (DUAL-DESIGN DL1), and a dual body carries no certificate (DL3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Uncertified;
+
+/// **An admitted proposal, as a certifying scalar holds it**
+/// ([`Real::Admits`]): the value, made only by the admitting door
+/// ([`CertifiedEnclosure::admit`]) and opened only by
+/// [`Real::admitted`]. A bare value is not one, at a scalar or at the
+/// symbolic tier over it:
+///
+/// ```compile_fail,E0308
+/// use geom_core::Real;
+/// let held: <f64 as Real>::Admits<Vec<u8>> = vec![1, 2];
+/// ```
+///
+/// ```compile_fail,E0308
+/// use geom_core::{Real, Sym};
+/// let held: <Sym<f64> as Real>::Admits<Vec<u8>> = vec![1, 2];
+/// ```
+///
+/// and its field is not another crate's to fill:
+///
+/// ```compile_fail,E0423
+/// let held = geom_core::Admission(vec![1_u8, 2]);
+/// ```
+///
+/// ```
+/// use geom_core::{CertifiedEnclosure, Real, Sym};
+/// let held: <f64 as Real>::Admits<Vec<u8>> = <f64 as CertifiedEnclosure>::admit(vec![1, 2]);
+/// assert_eq!(<f64 as Real>::admitted(&held), &vec![1, 2]);
+/// let held: <Sym<f64> as Real>::Admits<Vec<u8>> =
+///     <Sym<f64> as CertifiedEnclosure>::admit(vec![3]);
+/// assert_eq!(<Sym<f64> as Real>::admitted(&held), &vec![3]);
+/// ```
+#[derive(Clone, Debug)]
+pub struct Admission<C>(C);
+
+impl<C> Admission<C> {
+    /// The admitting door's body ([`CertifiedEnclosure::admit`]).
+    pub(crate) fn of(value: C) -> Self {
+        Self(value)
+    }
+
+    /// The reader's body ([`Real::admitted`]).
+    pub(crate) fn value(&self) -> &C {
+        &self.0
+    }
+}
+
+/// **What a scalar that does not certify holds where a certifying one
+/// holds an admitted proposal** ([`Real::Admits`]): a type with no
+/// values, so a variant that holds one has none there, and a reader
+/// written for every scalar opens it by an arm nothing reaches
+/// ([`Real::admitted`]).
+///
+/// A dual cannot make one, the admitting door being on the trait it
+/// does not implement:
+///
+/// ```compile_fail,E0277
+/// use geom_core::{CertifiedEnclosure, Dual64};
+/// let _ = <Dual64 as CertifiedEnclosure>::admit(1_u32);
+/// ```
+///
+/// ```compile_fail,E0277
+/// use geom_core::{CertifiedEnclosure, Dual64, Sym};
+/// let _ = <Sym<Dual64> as CertifiedEnclosure>::admit(1_u32);
+/// ```
+///
+/// and a value admitted at a certifying scalar is not one a dual holds:
+///
+/// ```compile_fail,E0308
+/// use geom_core::{CertifiedEnclosure, Dual64, Real};
+/// let admitted: <Dual64 as Real>::Admits<u32> = <f64 as CertifiedEnclosure>::admit(1_u32);
+/// ```
+///
+/// ```
+/// use geom_core::{CertifiedEnclosure, Interval, Real, Sym};
+/// fn reads<T: Real>(held: &T::Admits<u32>) -> u32 {
+///     *T::admitted(held)
+/// }
+/// assert_eq!(reads::<f64>(&<f64 as CertifiedEnclosure>::admit(1)), 1);
+/// assert_eq!(reads::<Interval>(&<Interval as CertifiedEnclosure>::admit(2)), 2);
+/// assert_eq!(reads::<Sym<f64>>(&<Sym<f64> as CertifiedEnclosure>::admit(3)), 3);
+/// // The reader is a function at a dual too; there is no value to call it on.
+/// let _ = reads::<geom_core::Dual64>;
+/// let _ = reads::<Sym<geom_core::Dual64>>;
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unadmitted {}
 
 /// **What a scalar that does not certify holds where a certifying one
 /// holds a lane**: a type with no values (the crate README, DL5.3). A
@@ -2414,6 +2626,10 @@ impl CertifiedEnclosure for f64 {
 
     fn held<C: Copy + Debug + Send + Sync + 'static>(held: &C) -> &C {
         held
+    }
+
+    fn admit<C: Clone + Debug + Send + Sync + 'static>(value: C) -> crate::real::Admission<C> {
+        crate::real::Admission::of(value)
     }
 }
 
@@ -2563,8 +2779,7 @@ const LESS_SIN_LAST_TERM: u16 = 10;
 pub(crate) fn less_sin_series<T: Real>(x: T, tail: T) -> T {
     let q = x.powi(2);
     let nested = (1..=LESS_SIN_LAST_TERM).rev().fold(tail, |inner, k| {
-        let ratio = f64::from((2 * k + 2) * (2 * k + 3));
-        T::one() - q / T::from_f64(ratio) * inner
+        T::one() - q / T::count((2 * k + 2) * (2 * k + 3)) * inner
     });
     x * q / T::from_f64(6.0) * nested
 }
@@ -2591,6 +2806,18 @@ impl Real for f64 {
     const NAME: &'static str = "f64";
 
     type Carries<C: Copy + Debug + Send + Sync + 'static> = C;
+
+    fn certified<D: crate::CertifyHalf<Self>>(
+        half: D,
+    ) -> Result<Self::Carries<D::Record>, D::Finding> {
+        half.run()
+    }
+
+    type Admits<C: Clone + Debug + Send + Sync + 'static> = crate::real::Admission<C>;
+
+    fn admitted<C: Clone + Debug + Send + Sync + 'static>(held: &crate::real::Admission<C>) -> &C {
+        held.value()
+    }
 
     type Expression = NoExpression;
 

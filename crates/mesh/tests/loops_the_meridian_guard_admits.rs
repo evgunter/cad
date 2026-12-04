@@ -45,7 +45,7 @@ fn unit_sphere() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -54,7 +54,7 @@ fn meridian_by_latitude() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, -1.0, 0.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -115,7 +115,7 @@ fn cap_with_a_spur(tip: f64) -> Body<f64> {
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, z),
         Vec3::new(0.0, 0.0, 1.0),
-        (1.0 - z * z).sqrt(),
+        geom_core::Size::fixture((1.0 - z * z).sqrt()),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let disc = Surface::Plane {

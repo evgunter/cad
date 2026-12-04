@@ -83,6 +83,7 @@ fn carried<T: Decide>(
 /// one read off a body is in that body's, and a definition computes in
 /// its first read's frame, reading every other through `relative`, as
 /// an operation reads its operands.
+#[derive(Clone)]
 pub(crate) struct Posed<T: Decide> {
     value: PoseValue<T>,
     frame: Frame<T>,
@@ -192,14 +193,14 @@ pub(crate) fn on_frame<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         slides: [a, c],
     })) = doc.var(read).map(crate::Var::def)
     else {
-        let PoseValue::Frame(frame) =
-            eval_pose(doc, results, slot, RoleRead { read, role: None }, env, tol)?
-        else {
+        let whole = RoleRead { read, role: None };
+        let PoseValue::Frame(frame) = eval_pose(doc, results, slot, whole, env, tol)? else {
             unreachable!("the frame seat admits a frame alone")
         };
-        return Ok(OnFrame::Drawn(DrawnFrame::Posed(std::sync::Arc::new(
-            frame,
-        ))));
+        return Ok(OnFrame::Drawn(DrawnFrame::Posed(
+            std::sync::Arc::new(frame),
+            datum_charts(doc, results, whole).into(),
+        )));
     };
     let scalar = |var: VarId, dim| {
         eval_var(var, dim, env).map_err(|source| NodeErrorKind::PoseScalar { var, source })
@@ -217,6 +218,80 @@ pub(crate) fn on_frame<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     Ok(OnFrame::Chart(crate::mate::value::FaceChart::new(
         to, *orient, spin, slides,
     )))
+}
+
+/// **The datums' charts `read` holds** (D10 `[placement.datums]`), for
+/// the reader that carries it to decide: those of each datum it reads,
+/// plainly, through a role or inside a definition, each once
+/// ([`crate::mate::value::distinct`]). A read of a datum's `z` axis,
+/// `xy` plane or origin uses its own turn at its origin; every other read
+/// of it, through its roll, at the reader's own points
+/// ([`crate::mate::DatumFrame::read`]). Inside a definition, a spin's
+/// axis levers the turn twice (a spin about a tilted line moves a point
+/// by up to twice its offset times the tilt), and a carried pose holds
+/// the datum's origin where its copy carries it. A read that evaluated
+/// has its datum's value, and its copies' motion, in `results`.
+pub(crate) fn datum_charts<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    results: &Results<T>,
+    read: RoleRead<VarId>,
+) -> Vec<crate::mate::value::Pending<T>> {
+    use crate::pose::{PoseRead, PoseRole};
+    let evaluated = "a read that evaluated reads its datum's frame and its copies' motion";
+    match doc.var(read.read).map(crate::Var::def) {
+        Some(VarDef::Output { node, port: 0 })
+            if matches!(doc.node(*node), Some(Node::Datum { .. })) =>
+        {
+            let Ok(ValuePayload::Datum(datum)) =
+                value_as(results, *node, super::super::phrase::FRAME_POSE).map(|v| &v.payload)
+            else {
+                unreachable!("{evaluated}")
+            };
+            let at_origin = matches!(
+                read.role,
+                Some(PoseRole::Z | PoseRole::Xy | PoseRole::Origin)
+            );
+            datum.read(at_origin)
+        }
+        Some(VarDef::Pose(def)) => {
+            let carried = match def {
+                PoseDef::Carried { copy, .. } => {
+                    let placement = super::super::read_at(doc, OperandSlot::Frame, *copy)
+                        .unwrap_or_else(|_| unreachable!("{evaluated}"));
+                    // A family of placements carries no one motion
+                    // (`placed_family`); in a member's view the placement
+                    // is that member's, with its motion.
+                    if super::placed_family(results, placement) {
+                        None
+                    } else {
+                        value_as(results, placement, super::super::family::BODY)
+                            .unwrap_or_else(|_| unreachable!("{evaluated}"))
+                            .motion
+                    }
+                }
+                _ => None,
+            };
+            let spun = matches!(def, PoseDef::Spin { .. });
+            let charts = def
+                .reads()
+                .into_iter()
+                .flat_map(|(which, &inner, role, _)| {
+                    datum_charts(doc, results, RoleRead { read: inner, role })
+                        .into_iter()
+                        .map(move |chart| match spun && which == PoseRead::About {
+                            true => chart.doubled(),
+                            false => chart,
+                        })
+                })
+                .map(|chart| match &carried {
+                    Some(motion) => chart.moved(motion),
+                    None => chart,
+                })
+                .collect();
+            crate::mate::value::distinct(charts)
+        }
+        _ => Vec::new(),
+    }
 }
 
 /// **A pose read bound against an evaluation's results**, with no
@@ -346,8 +421,8 @@ fn output<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             })
         }
         // A datum's frame: its target's axes where its bundle placed them.
-        (ValuePayload::Datum(frame), Some(Node::Datum { .. })) if port == 0 => Ok(Posed {
-            value: PoseValue::Frame(*frame),
+        (ValuePayload::Datum(datum), Some(Node::Datum { .. })) if port == 0 => Ok(Posed {
+            value: PoseValue::Frame(*datum.frame()),
             frame: Frame::Own,
         }),
         // A read the door would have refused, in a document built past
@@ -678,7 +753,7 @@ pub(crate) fn read_directly_off<P>(
 ///
 /// [`read_off_body`]'s, where the cell has no such pose; the direction
 /// door's refusal of a carried direction.
-pub(crate) fn read_off_cell<T: crate::mate::SolveScalar>(
+pub(crate) fn read_off_cell<T: crate::mate::SolveScalar + geom_brep::ScalarLanes>(
     seat: crate::eval::Seat<'_, T>,
     ent: names::EntityRef,
     kind: VarKind,

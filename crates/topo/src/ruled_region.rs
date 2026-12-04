@@ -143,6 +143,8 @@ enum Ruled<T: geom_core::Real> {
         axis: Vec3<T>,
         radius: T,
         u_ref: Vec3<T>,
+        /// The frame the fields are read from, held as stored.
+        frame: geom::Frame<T>,
     },
     /// Generators through `apex` at `half_angle` to the axis.
     Cone {
@@ -150,6 +152,8 @@ enum Ruled<T: geom_core::Real> {
         axis: Vec3<T>,
         half_angle: T,
         u_ref: Vec3<T>,
+        /// The frame the fields are read from, held as stored.
+        frame: geom::Frame<T>,
     },
 }
 
@@ -175,6 +179,13 @@ impl<T: Decide> Ruled<T> {
         }
     }
 
+    /// The surface's frame, as it is stored.
+    fn frame(&self) -> geom::Frame<T> {
+        match *self {
+            Self::Cylinder { frame, .. } | Self::Cone { frame, .. } => frame,
+        }
+    }
+
     /// A cylinder's or a cone's own fields, or `None` on any other
     /// surface.
     fn of(surface: &geom::Surface<T>) -> Option<Self> {
@@ -184,8 +195,9 @@ impl<T: Decide> Ruled<T> {
                 Self::Cylinder {
                     origin,
                     axis,
-                    radius,
+                    radius: radius.get(),
                     u_ref,
+                    frame,
                 }
             }
             geom::Surface::Cone { frame, half_angle } => {
@@ -193,8 +205,9 @@ impl<T: Decide> Ruled<T> {
                 Self::Cone {
                     apex,
                     axis,
-                    half_angle,
+                    half_angle: half_angle.get(),
                     u_ref,
+                    frame,
                 }
             }
             _ => return None,
@@ -257,7 +270,7 @@ pub(crate) enum LegShape<T: geom_core::Real> {
     Ruling(Line<T>),
 }
 
-impl<T: Decide> region::Course<T> for LegShape<T> {
+impl<T: Decide> region::Placing<T> for LegShape<T> {
     fn place(&self, y: Point3<T>, at: &'static str, band: Band) -> Result<Option<T>, Fault> {
         match self {
             Self::Parallel(round) => round.place(y, at, band),
@@ -276,6 +289,15 @@ impl<T: Decide> region::Course<T> for LegShape<T> {
         match self {
             Self::Parallel(round) => round.heading(y),
             Self::Ruling(line) => line.heading(y),
+        }
+    }
+}
+
+impl<T: Decide> region::Course<T> for LegShape<T> {
+    fn values(&self) -> region::Places<T::Value> {
+        match self {
+            Self::Parallel(round) => round.values(),
+            Self::Ruling(line) => line.values(),
         }
     }
 
@@ -404,7 +426,10 @@ impl<T: Decide> RuledFaceRegion<T> {
     /// [`RegionRefusal`]: `p` in the band of an edge, `p`'s distance from
     /// the axis or the apex in band, no path decided ([`ray_walk::walk`]),
     /// or an arc that bounds nothing.
-    pub(crate) fn contains(&self, p: Point3<T>, band: Band) -> Result<Option<bool>, RegionRefusal> {
+    pub(crate) fn contains(&self, p: Point3<T>, band: Band) -> Result<Option<bool>, RegionRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let esc = RegionRefusal::Escalated;
         // A point on a cylinder's axis has no foot of its own: every
         // azimuth names one, so it is refused before any foot is read.
@@ -531,40 +556,39 @@ impl<T: Decide> RuledFaceRegion<T> {
         )
     }
 
-    /// The surface's frame.
+    /// The surface's frame, as the face's surface stores it: nothing
+    /// re-minted.
     fn frame(&self) -> geom::Frame<T> {
-        geom::Frame::new(
-            self.surface.base(),
-            self.surface.axis(),
-            self.surface.u_ref(),
-        )
+        self.surface.frame()
     }
 
     /// The parallel through `p`, run `forward` (right-handed about the
     /// axis) or back: at the surface's own radius at `p`'s height.
-    fn parallel(&self, p: QueryFoot<T>, forward: bool) -> Leg<T> {
+    fn parallel(&self, p: QueryFoot<T>, forward: bool) -> Result<Leg<T>, Fault> {
         let curve =
             SurfaceCurve::parallel(&self.charted, p.uv(), forward).map(|c| c.starting_at(p.at()));
-        Leg::whole(LegShape::Parallel(Round::on(region::built(curve))))
+        Ok(Leg::whole(LegShape::Parallel(Round::on(region::built(
+            curve,
+        )?))))
     }
 
     /// The ruling through `p`, a point clear of a cone's apex on the
     /// nappe `opening`, run `outward` or back; back toward a cone's apex
     /// it ends there.
-    fn ruling(&self, p: QueryFoot<T>, opening: bool, outward: bool) -> Leg<T> {
+    fn ruling(&self, p: QueryFoot<T>, opening: bool, outward: bool) -> Result<Leg<T>, Fault> {
         let end = match self.surface {
             Ruled::Cylinder { .. } => None,
             Ruled::Cone { apex, .. } => (!outward).then(|| (p.at() - apex).norm()),
         };
         let curve = SurfaceCurve::ruling(&self.charted, p.uv(), opening, outward);
-        Leg {
-            course: LegShape::Ruling(Line::on(region::built(curve))),
+        Ok(Leg {
+            course: LegShape::Ruling(Line::on(region::built(curve)?)),
             end: end.map(|place| End {
                 place,
                 row: END,
                 open: true,
             }),
-        }
+        })
     }
 
     /// From a `p` at the cone's apex, the generator through `target`: it
@@ -578,7 +602,9 @@ impl<T: Decide> RuledFaceRegion<T> {
         let surface = self.charted.surface();
         let target = QueryFoot::read(surface, target, band);
         let curve = SurfaceCurve::from_apex(&self.charted, target.uv(), opening);
-        Ok(Leg::whole(LegShape::Ruling(Line::on(region::built(curve)))))
+        Ok(Leg::whole(LegShape::Ruling(Line::on(region::built(
+            curve,
+        )?))))
     }
 }
 
@@ -614,11 +640,11 @@ impl<T: Decide> Paths<T> for RuledFaceRegion<T> {
         forward: bool,
         band: Band,
     ) -> Result<Leg<T>, Fault> {
-        Ok(if parallel {
+        if parallel {
             self.parallel(p, forward)
         } else {
             self.ruling(p, self.opening(p, band)?, forward)
-        })
+        }
     }
 
     /// A first leg from `p` to a corner on `target`'s ruling
@@ -635,7 +661,7 @@ impl<T: Decide> Paths<T> for RuledFaceRegion<T> {
         first_forward: bool,
         then_forward: bool,
         band: Band,
-    ) -> Result<(LegShape<T>, End<T>, impl FnOnce() -> Leg<T>), Fault> {
+    ) -> Result<(LegShape<T>, End<T>, impl FnOnce() -> Result<Leg<T>, Fault>), Fault> {
         let surface = self.charted.surface();
         let opening = self.opening(p, band)?;
         let target = QueryFoot::read(surface, target, band);
@@ -644,7 +670,7 @@ impl<T: Decide> Paths<T> for RuledFaceRegion<T> {
         // the target lies: it only steers.
         let (first, end, corner) = if parallel_first {
             let corner = QueryFoot::of_chart(surface, geom_core::Point2::new(ut, vp));
-            let LegShape::Parallel(round) = self.parallel(p, first_forward).course else {
+            let LegShape::Parallel(round) = self.parallel(p, first_forward)?.course else {
                 unreachable!("a parallel leg is round")
             };
             (LegShape::Parallel(round), round.arc(corner.at()), corner)
@@ -670,7 +696,7 @@ impl<T: Decide> Paths<T> for RuledFaceRegion<T> {
                     Sign::Zero => return Err(RayFault::Unread),
                 };
             // The corner lies short of the apex: the leg ends there.
-            (self.ruling(p, opening, outward).course, gap.abs(), corner)
+            (self.ruling(p, opening, outward)?.course, gap.abs(), corner)
         };
         let then = move || {
             if parallel_first {
@@ -722,6 +748,11 @@ impl<T: Decide> Legs<T> for RuledFaceRegion<T> {
 
     fn outward(&self, y: Point3<T>) -> Vec3<T> {
         geom_brep::implicit_outward_normal(self.charted.surface(), self.sense, y).vec()
+    }
+
+    fn outward_value(&self, y: Point3<T::Value>) -> Vec3<T::Value> {
+        let surface = self.charted.surface().value_view();
+        geom_brep::implicit_outward_normal(&surface, self.sense, y).vec()
     }
 }
 

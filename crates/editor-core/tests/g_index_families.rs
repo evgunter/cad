@@ -86,6 +86,82 @@ fn bodies(ev: &Evaluation<f64>, id: RecipeNodeId) -> usize {
     }
 }
 
+/// **A family's gather is made once per port and shared**: two reads of
+/// `bodies(0)` answer the one gather, so does a clone of the family (a
+/// member's view of it is one), and so does a reader of the family's
+/// variable in the same run (`Evaluation::family_bodies`). Red if a read,
+/// a clone or another reader gathers the family again.
+#[test]
+fn a_familys_gather_is_made_once_and_shared_by_its_clones_and_readers() {
+    let (doc, _, ring) = ring(4);
+    let ev = run(&doc);
+    let Some(editor_core::NodeResult::Members(family)) = ev.result(ring) else {
+        panic!("the ring is a family: {:?}", ev.result(ring));
+    };
+    let first = family.bodies(0).expect("the ring gathers");
+    let again = family.bodies(0).expect("the ring gathers");
+    assert!(
+        std::ptr::eq(first, again),
+        "a second read is the first gather"
+    );
+    let clone = family.clone();
+    assert!(
+        std::ptr::eq(first, clone.bodies(0).expect("the clone gathers")),
+        "a clone shares the gather"
+    );
+    let var = doc.output(ring, 0).expect("the ring's read");
+    let read = ev
+        .family_bodies(var)
+        .expect("the ring's variable reads a family")
+        .expect("the ring gathers");
+    assert!(
+        std::ptr::eq(first, read),
+        "a reader of the variable reads the one gather"
+    );
+}
+
+/// **A member's names are the family's at the member's place**: for
+/// each member `i` of a ring, the table a read of it holds (`xs[i]`,
+/// `wire::member_projected`, named by `names::name_member`) and the
+/// family's one table at body `i` (`names::name_family`) name the same
+/// entities by the same names, both ways: every row of `xs[i]`'s table
+/// is the family's row at body `i` on the same entity, and every row of
+/// the family's at body `i` is in `xs[i]`'s. The two are named by one
+/// rule, over one `member_rows`. Red if a member read and the family
+/// disagree on any name of the member, either way.
+#[test]
+fn a_members_names_are_the_familys_rows_at_its_place() {
+    let (doc, _, ring) = ring(3);
+    let ev = run(&doc);
+    let family = fixture::table(&ev, ring);
+    for i in 0..3_u32 {
+        let read = editor_core::test_support::projected_table(&ev, ring, 0, &[i64::from(i)])
+            .expect("member i reads");
+        let theirs: std::collections::BTreeMap<_, _> = family
+            .iter()
+            .filter_map(|(name, entry)| match entry {
+                editor_core::Entry::Unique(e) if e.body == i => Some((name.clone(), e.key)),
+                _ => None,
+            })
+            .collect();
+        let mine: std::collections::BTreeMap<_, _> = read
+            .iter()
+            .map(|(name, entry)| {
+                let editor_core::Entry::Unique(e) = entry else {
+                    panic!("member {i}: {name:?} is unique in its read");
+                };
+                assert_eq!(e.body, 0, "member {i}: a read of one member is body 0");
+                (name.clone(), e.key)
+            })
+            .collect();
+        assert!(!mine.is_empty(), "member {i} has names");
+        assert_eq!(
+            mine, theirs,
+            "member {i}: its read's rows are the family's at body {i}, both ways"
+        );
+    }
+}
+
 /// **A ring is one placement whose spin reads the index**: twelve
 /// copies, each one `Arc` with the block's (built once and mapped,
 /// §10 row 16), each member's names `Member { (k), of }`, and member

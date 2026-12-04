@@ -2,8 +2,10 @@
 id: main-red-inert-deny-on-the-qualifier-enums
 kind: issue
 title: Main red: the deny_unknown_fields census finds the two Qualifier enums inert since 'nothing is ranked'
-status: open
+status: closed
 opened: 2026-10-26
+closed: 2026-12-03
+pr: 8176
 priority: P4
 cost: C
 ---
@@ -60,3 +62,7 @@ Reproduce: `cargo nextest run -p test-utils --profile ci
 --ignore-default-filter -E 'test(/deny_unknown_fields_census|hand_written_impl_census/)'`.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+## Closed
+
+`#[serde(deny_unknown_fields)]` is removed from both `Qualifier` enums (`names/nest_reference.rs`, `names/role.rs`); neither has a named field, and no doc reasoned from the attribute. The pin (`PINNED_INERT` and its per-file allowance in `deny_unknown_fields_census.rs`) is removed with them, so the census row reads every site again.

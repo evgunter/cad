@@ -101,8 +101,7 @@ fn carrier<T: Decide>(
     let v3 = |v: Vec3<f64>| Vec3::new(f(v.x), f(v.y), f(v.z));
     geom::Curve3::Spiric {
         frame: geom::Frame::new(Point3::new(f(c.x), f(c.y), f(c.z)), v3(axis), v3(u)),
-        major_radius: f(t.big),
-        minor_radius: f(t.r),
+        ring: geom::RingTorus::fixture(f(t.big), f(t.r), geom_core::Tol::witness()),
         offset: f(t.o),
     }
 }
@@ -112,8 +111,7 @@ fn oval<T: Decide>(t: Torus, c: Point3<f64>, (axis, u): (Vec3<f64>, Vec3<f64>)) 
     let v3 = |v: Vec3<f64>| Vec3::new(f(v.x), f(v.y), f(v.z));
     Oval {
         frame: geom::Frame::new(Point3::new(f(c.x), f(c.y), f(c.z)), v3(axis), v3(u)),
-        major: f(t.big),
-        minor: f(t.r),
+        ring: geom::RingTorus::fixture(f(t.big), f(t.r), geom_core::Tol::witness()),
         offset: f(t.o),
     }
 }
@@ -127,16 +125,22 @@ fn oval<T: Decide>(t: Torus, c: Point3<f64>, (axis, u): (Vec3<f64>, Vec3<f64>)) 
 fn the_rate_bounds_hold_over_every_admitted_regime() {
     let mut rng = test_utils::fuzz::start("spiric_bounds");
     let (mut worst_a, mut worst_s) = (0.0_f64, 0.0_f64);
-    for _ in 0..test_utils::fuzz::scaled(200) {
+    let (draws, mut ran) = (test_utils::fuzz::scaled(200), 0usize);
+    for _ in 0..draws {
         let t = torus(&mut rng, true);
+        // Only a ring the run's band reads is a torus (`geom::RingTorus`).
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        if geom::RingTorus::new(t.big, t.r, band).is_err() {
+            continue;
+        }
+        ran += 1;
         let k = SpiricArc::new(
             oval::<f64>(t, Point3::new(0.0, 0.0, 0.0), frame(&mut rng)),
             (0.0, 1.0),
         );
         let c = geom::Curve3::Spiric {
             frame: k.oval.frame,
-            major_radius: t.big,
-            minor_radius: t.r,
+            ring: geom::RingTorus::fixture(t.big, t.r, geom_core::Tol::witness()),
             offset: t.o,
         };
         let mut windows = vec![(0.0, core::f64::consts::TAU)];
@@ -170,6 +174,8 @@ fn the_rate_bounds_hold_over_every_admitted_regime() {
             }
         }
     }
+    // A skip that took every draw would pass vacuously.
+    assert!(2 * ran >= draws, "only {ran} of {draws} draws were rings");
     println!("worst |P″|/A = {worst_a}, worst |P′|/S = {worst_s}");
 }
 
@@ -197,7 +203,7 @@ struct Case {
 /// across a torus whose tube, ring or cut clearance is under a few
 /// `√(ε·R)` may be set aside wherever it lies. The ceiling on rays set
 /// aside reads only the cases whose thinnest feature is `CLEAR` of that.
-fn random_arcs<T: Decide>(lane: &str, cases: usize) {
+fn random_arcs<T: geom_brep::ScalarLanes>(lane: &str, cases: usize) {
     /// Measured over 1000 seeds a row: clear rays are set aside at
     /// 0.5% (ε = 1e-6), 0.3% (1e-9), 0.2% (1e-12), at most 15% on a
     /// seed; at ε = 1e-6 thinner cases reach 29%.
@@ -250,7 +256,16 @@ fn random_arcs<T: Decide>(lane: &str, cases: usize) {
         // A cut the mint refuses at this band (its regime in band, or
         // read past the inner equator): a ray across it is refused typed
         // on the regime's margin, never read and never a fault.
-        if geom::Curve3::<f64>::spiric(c, fr.0, fr.1, t.big, t.r, t.o, band).is_err() {
+        if geom::Curve3::<f64>::spiric(
+            c,
+            fr.0,
+            fr.1,
+            geom::RingTorus::fixture(t.big, t.r, Tol::witness()),
+            t.o,
+            band,
+        )
+        .is_err()
+        {
             unminted += 1;
             let got = k.crossings(
                 crate::geometry::SurfaceKey::default(),

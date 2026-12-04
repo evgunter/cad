@@ -188,15 +188,6 @@ impl FieldWriting {
         }
     }
 
-    /// A field whose dimension is not chosen yet: the bare number, at
-    /// [`props::drag_tick`]'s tick for no dimension.
-    pub const fn unpicked() -> Self {
-        Self {
-            unit: None,
-            tick: props::drag_tick(None),
-        }
-    }
-
     /// One canonical value as this field SHOWS it.
     pub fn shown(self, canonical: f64) -> f64 {
         props::shown_in(self.unit, canonical)

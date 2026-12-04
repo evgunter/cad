@@ -90,9 +90,8 @@ pub struct Blended<T: topo::AtRestPolicy> {
     /// entity for entity.
     pub shells: Vec<ShellKey>,
     /// The blend faces — the fillet's quarter-cylinder patches or
-    /// the chamfer's flat strips, one per open chain (one per original
-    /// edge, save where a chain joins several links on one support
-    /// pair into one band), in lowest-original-edge order.
+    /// the chamfer's flat strips, one per original edge of an open
+    /// chain, in lowest-original-edge order.
     pub blend_faces: Vec<FaceKey>,
     /// The corner faces — the fillet's sphere patches or the
     /// chamfer's planar patches, one per original vertex, in
@@ -393,6 +392,18 @@ pub(super) fn octant_chart<T: Decide + Bounds>(
         }
     }
     Ok(best.1)
+}
+
+/// **A corner ball's miss at `vertex`**: its radius no size, at the
+/// vertex ([`super::BlendError::ComputedSize`]), or its chart's frame
+/// ([`corner_frame_refused`]).
+pub(super) fn corner_missed(vertex: VertexKey) -> impl Fn(super::arms::ArmMiss) -> BlendError {
+    move |miss| match miss {
+        super::arms::ArmMiss::Size(refusal) => {
+            super::arms::refused_at(topo::EntityId::Vertex(vertex))(refusal)
+        }
+        super::arms::ArmMiss::Frame(e) => corner_frame_refused(vertex)(e),
+    }
 }
 
 /// **A corner chart's refusal at `vertex`**: its frame is minted over

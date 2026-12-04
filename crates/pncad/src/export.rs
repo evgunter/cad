@@ -85,7 +85,7 @@ pub enum ExportError {
     /// The node has no value in this evaluation.
     Standing(NodeStanding),
     /// The node's value is not a single body (`profile`, `pose`,
-    /// `split`, `instances`, ...).
+    /// `split`, a `family`, ...).
     NotABody {
         /// The node whose value was refused.
         node: RecipeNodeId,

@@ -106,14 +106,14 @@ fn face_shapes(body: &Body<f64>) -> Vec<String> {
     let mut out: Vec<String> = body
         .faces()
         .map(|(fk, _)| match body.face_surface(fk) {
-            Ok(Surface::Torus {
-                major_radius,
-                minor_radius,
-                ..
-            }) => format!("torus {major_radius:.17e} {minor_radius:.17e}"),
-            Ok(Surface::Sphere { radius, .. }) => format!("sphere {radius:.17e}"),
-            Ok(Surface::Cylinder { radius, .. }) => format!("cyl {radius:.17e}"),
-            Ok(Surface::Cone { half_angle, .. }) => format!("cone {half_angle:.17e}"),
+            Ok(Surface::Torus { ring, .. }) => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
+                format!("torus {major_radius:.17e} {minor_radius:.17e}")
+            }
+            Ok(Surface::Sphere { radius, .. }) => format!("sphere {:.17e}", radius.get()),
+            Ok(Surface::Cylinder { radius, .. }) => format!("cyl {:.17e}", radius.get()),
+            Ok(Surface::Cone { half_angle, .. }) => format!("cone {:.17e}", half_angle.get()),
             Ok(Surface::Plane { .. }) => "plane".to_string(),
             other => format!("{:?}", other.map(Surface::kind)),
         })
@@ -297,7 +297,8 @@ fn p3_the_boundary_refusal_names_the_split_exactly_when_it_is_splittable() {
 /// dome-topped boss (`ring_clearance_forms`).
 #[test]
 fn p4_a_ball_subtracted_into_a_revolves_cap_builds_its_closed_form() {
-    let vase = pncad::topo::finish(pncad::topo::Built::of(vase().0), tol()).expect("the vase is a finished body");
+    let vase = pncad::topo::finish(pncad::topo::Built::of(vase().0), tol())
+        .expect("the vase is a finished body");
     let out = subtract(&vase, &ball(0.45, 1.8, 0.08), tol())
         .expect("a ball subtracted into the vase's top annulus builds");
     let body = &out.body().expect("material remains").body;

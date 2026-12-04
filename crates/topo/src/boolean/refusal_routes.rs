@@ -17,9 +17,7 @@
 //!   apart, its subject and its lever alone; a residual or a kernel
 //!   self-check its subject and the defect ending
 //!   (`geom_brep::recourse::Unsized`). A decision with a decided
-//!   refusal of its own ends it from the same table: the torus
-//!   convention's (`BooleanError::DegenerateTorus`) reads
-//!   [`TorusConvention::sized`], the pierce curvature's
+//!   refusal of its own ends it from the same table: the pierce curvature's
 //!   (`BooleanError::CurvedSectorSideUnsupported`) [`PIERCE_CURVATURE`]
 //!   and the maximal-faces gate's (`BooleanError::CoplanarNeighbours`)
 //!   [`NEIGHBOUR_OFFSET`], as their escalations do.
@@ -43,11 +41,10 @@ use crate::contact::GlueClass;
 
 use crate::face_normal::NormalDecision;
 use geom_brep::PlaneRung;
+pub use geom_brep::TorusConvention;
 pub use geom_brep::curve_face::line_quadric::WallRung;
-use geom_brep::curve_face::plane_crossing::ConicRootFault;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use geom_brep::sector_shape::SectorRung;
-pub use geom_brep::{SectionRadius, TorusConvention};
 
 /// The proximity lever as a literal, for `concat!`: the move a
 /// coincidence every verdict of which passes names.
@@ -120,8 +117,6 @@ pub enum BooleanDecision {
     /// the piercing solid that the contact sweep already placed on that
     /// face, so this is a residual re-asking a decision taken upstream.
     PierceOnFace,
-    /// A half of a pierced torus's ring convention.
-    Torus(TorusConvention),
     /// Whether a point lies inside a face, on its boundary, or outside
     /// it (`ContainError::Escalated`): the walk's own decision where the
     /// refusal carries it, and how its reading stood. `None` is a rung
@@ -152,9 +147,6 @@ pub enum BooleanDecision {
     /// Whether a length to measure an angle over is positive, at a gate
     /// that meters a reading by it.
     LeverArm(LeverArm),
-    /// Whether a section operand's radius is positive, the arm's guard
-    /// before it classifies any pose.
-    Radius(SectionRadius),
     /// Where a straight edge crosses a cylinder wall: a rung of the line
     /// × wall quadratic.
     WallRoots(WallRung),
@@ -1252,7 +1244,6 @@ impl BooleanDecision {
     /// The decision a pierce point's face normal escalated on.
     pub(crate) const fn of_normal(decision: NormalDecision) -> Self {
         match decision {
-            NormalDecision::Torus(half) => Self::Torus(half),
             NormalDecision::OnSurface => Self::PierceOnFace,
         }
     }
@@ -1262,6 +1253,7 @@ impl BooleanDecision {
     /// refuses on it): both rungs ask the maximal-faces question. A norm
     /// read definitely negative is poisoned input, which no move of the
     /// parts reads.
+    #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
     pub(crate) const fn of_plane_rung(rung: PlaneRung) -> Self {
         match rung {
             PlaneRung::Norm => Self::SelfCheck(SelfCheck::Normals),
@@ -1269,15 +1261,12 @@ impl BooleanDecision {
         }
     }
 
-    /// The decision a conic root lane's escalation came from: a
-    /// crossing decision as the fault routes it, and otherwise a
-    /// coincidence between the plane and the conic, with what the door
-    /// read of the declaration ahead of it.
-    pub(crate) fn of_conic_root(fault: ConicRootFault, read: DeclarationRead) -> Self {
-        fault.decision().map_or(
-            Self::Coincidence(Coincide::EdgeOnPlane, read),
-            Self::Crossing,
-        )
+    /// The decision the planar lane escalates a curved edge's coincidence
+    /// with a face's plane on (a pose rung read in band against the plane:
+    /// its plane parallel to the face's at an offset in band, its belly
+    /// grazing it), with what the door read of the declaration ahead of it.
+    pub(crate) const fn of_plane_coincidence(read: DeclarationRead) -> Self {
+        Self::Coincidence(Coincide::EdgeOnPlane, read)
     }
 
     /// The decision a lever-armed reading escalated on at `gate`: its arm
@@ -1308,7 +1297,6 @@ impl BooleanDecision {
             Self::PierceOnFace => {
                 "whether a point lies on a curved face, so the face's normal can be read there"
             }
-            Self::Torus(half) => half.subject(),
             Self::Containment { .. } => {
                 "whether a point lies inside a face, on its boundary, or outside it"
             }
@@ -1319,7 +1307,6 @@ impl BooleanDecision {
                 "which way a ring that the cut of a coincident face closes winds"
             }
             Self::LeverArm(gate) => gate.subject(),
-            Self::Radius(radius) => radius.subject(),
             Self::WallRoots(WallRung::AxisParallel) => {
                 "whether an edge runs parallel to a cylinder's axis"
             }
@@ -1446,7 +1433,6 @@ impl BooleanDecision {
             // point definitely off) is a broken classification
             // invariant.
             Self::PierceOnFace | Self::SplitPointOnCircle => Ending::Unsized(Unsized::Defect),
-            Self::Torus(half) => Ending::Sized(half.sized()),
             // The walk's decision ends as it gives itself, the one table
             // every containment refusal reads (`contain::placement_ending`).
             Self::Containment {
@@ -1474,14 +1460,6 @@ impl BooleanDecision {
             // is a size a smaller tolerance decides positive
             // (`geom_brep::enters`'s arm gate carries its margin).
             Self::LeverArm(gate) => gate.ending(),
-            Self::Radius(SectionRadius::Cylinder) => Ending::Sized(SectionRadius::Cylinder.sized()),
-            // The cylinder's guard asks first, and a cylinder meeting a
-            // coaxial sphere is the narrower, so an in-band sphere radius
-            // here belongs to a pair that does not meet, which the frame
-            // refuses at every smaller tolerance.
-            Self::Radius(SectionRadius::Sphere) => {
-                Ending::Lever(SectionRadius::Sphere.sized().lever)
-            }
             // The margin is the edge's drift off its distance from the
             // axis over its own length. A positive one has roots to find;
             // a zero one is a constant residual, which every edge-sweep
@@ -1756,10 +1734,6 @@ pub(in crate::boolean) mod tests {
                                     (merge_coplanar_faces), or tilt one to meet at a clear angle \
                                     along an edge spanning clearly more than the tolerance";
 
-    const TUBE_LEVER: &str =
-        "Recourse: reshape the torus so its tube is clearly thicker than the tolerance";
-    const RING_LEVER: &str = "Recourse: make the tube radius clearly smaller than the ring radius";
-
     const CROSSING_LEVER_ENDING: &str =
         "Recourse: move the geometry so the crossing lands clearly away from the edge's ends";
 
@@ -1866,9 +1840,6 @@ pub(in crate::boolean) mod tests {
                     .map(BooleanDecision::Corner)
                     .collect(),
                 BooleanDecisionKind::PierceOnFace => vec![BooleanDecision::PierceOnFace],
-                BooleanDecisionKind::Torus => TorusConvention::iter()
-                    .map(BooleanDecision::Torus)
-                    .collect(),
                 BooleanDecisionKind::Containment => crate::boolean::CONTAINMENT_RAISED
                     .map(|(decision, escalation)| BooleanDecision::Containment {
                         decision,
@@ -1885,9 +1856,6 @@ pub(in crate::boolean) mod tests {
                 BooleanDecisionKind::CutRingWinding => vec![BooleanDecision::CutRingWinding],
                 BooleanDecisionKind::LeverArm => {
                     LeverArm::iter().map(BooleanDecision::LeverArm).collect()
-                }
-                BooleanDecisionKind::Radius => {
-                    SectionRadius::iter().map(BooleanDecision::Radius).collect()
                 }
                 BooleanDecisionKind::WallRoots => {
                     WallRung::iter().map(BooleanDecision::WallRoots).collect()
@@ -2178,19 +2146,6 @@ pub(in crate::boolean) mod tests {
                     SizedPass::Positive,
                 ),
             ),
-            BooleanDecision::Radius(SectionRadius::Cylinder) => (
-                "whether a cylinder's radius is positive",
-                Ending::Sized(
-                    "Recourse: make the cylinder's radius clearly larger than the tolerance",
-                    SizedPass::Positive,
-                ),
-            ),
-            BooleanDecision::Radius(SectionRadius::Sphere) => (
-                "whether a sphere's radius is positive",
-                Ending::Lever(
-                    "Recourse: make the sphere's radius clearly larger than the tolerance",
-                ),
-            ),
             BooleanDecision::WallRoots(WallRung::AxisParallel) => (
                 "whether an edge runs parallel to a cylinder's axis",
                 Ending::Sized(
@@ -2423,14 +2378,6 @@ pub(in crate::boolean) mod tests {
                 (NEIGHBOURS, Ending::Lever(NEIGHBOUR_ENDING))
             }
             BooleanDecision::Neighbours(PlaneRung::Norm) => (NEIGHBOURS, Ending::Defect),
-            BooleanDecision::Torus(TorusConvention::Tube) => (
-                "whether a torus's tube radius is positive",
-                Ending::Sized(TUBE_LEVER, SizedPass::Positive),
-            ),
-            BooleanDecision::Torus(TorusConvention::Ring) => (
-                "whether a torus's tube radius is smaller than its ring radius",
-                Ending::Sized(RING_LEVER, SizedPass::Positive),
-            ),
             BooleanDecision::Containment {
                 decision: Some(decision),
                 escalation,
@@ -2811,18 +2758,28 @@ pub(in crate::boolean) mod tests {
     #[test]
     fn an_ellipse_carrier_escalation_is_routed_by_door() {
         let b = band();
-        let rows = [(
-            "ellipse_minor_positive",
-            "whether the curve's minor semi-axis is positive",
+        // The frame mint's escalation (its normal's or seam's length
+        // undecided in band) takes the route.
+        let frame = |diag| {
+            geom::EllipseInvalid::Frame(geom_core::OrthonormalizeError {
+                axis: geom_core::OrthoAxis::V,
+                error: geom_core::UnitVec3Error::Escalated(diag),
+            })
+        };
+        type Carrier = fn(Indeterminate) -> geom::EllipseInvalid;
+        let rows: [(&str, &str, Carrier); 1] = [(
+            "ellipse_frame",
+            "whether the ellipse's frame has a basis",
+            frame,
         )];
-        for (predicate, subject) in rows {
+        for (predicate, subject, carrier) in rows {
             let diag = Indeterminate {
                 predicate: Some(predicate),
                 ..diag_of(MarginDiag::value((b.zero() + b.escalate()) / 2.0))
             };
             let join = || crate::JoinError::Section {
                 face: crate::entity::FaceKey::default(),
-                source: geom_brep::SectionError::Carrier(geom::EllipseInvalid::Escalated(diag)),
+                source: geom_brep::SectionError::Carrier(carrier(diag)),
             };
             let split = crate::SplitError::Join(join()).render(geom_brep::recourse::Reading::Build);
             let boolean = BooleanError::from(join()).render(geom_brep::recourse::Reading::Build);
@@ -2849,8 +2806,8 @@ pub(in crate::boolean) mod tests {
         }
     }
 
-    /// **The conic root lane ends alike at the split and the Boolean**,
-    /// rung by rung, through the one routing ([`ConicRootFault::decision`]):
+    /// **The planar lane ends alike at the split and the Boolean**, rung
+    /// by rung, through its one map ([`crate::boolean::reduce::plane_refused`]):
     /// a crossing rung renders the same sentence at both doors, its
     /// subject and its decision's ending; a rung that asks whether the
     /// plane coincides with the conic states its own subject at the split,
@@ -2870,36 +2827,42 @@ pub(in crate::boolean) mod tests {
         );
         let faults = [
             (
-                ConicRootFault::PlaneParallel(diag),
                 pose(PoseRung::PlaneParallel),
                 "whether a curved edge's plane is parallel to the plane that cuts it",
+                false,
             ),
             (
-                ConicRootFault::BellyGraze(diag),
                 pose(PoseRung::BellyGraze),
                 "whether a plane cuts a curved edge, grazes it or misses it",
+                false,
             ),
             (
-                ConicRootFault::CrossingInterior(diag),
                 method(MeetFault::Escalated(diag)),
                 "whether a crossing lands strictly inside its edge",
+                true,
             ),
             (
-                ConicRootFault::RootOrder(diag),
                 method(MeetFault::Touch(diag)),
                 "which of two crossings on an edge comes first",
+                true,
             ),
         ];
-        for (fault, why, subject) in faults {
+        for (why, subject, crossing) in faults {
+            let fault = why;
             let split = SplitReduceError::CrossingEscalated {
                 edge: EdgeKey::default(),
                 fault: why,
             }
             .render(geom_brep::recourse::Reading::Build);
-            let boolean = BooleanError::Escalated {
-                decision: BooleanDecision::of_conic_root(fault, DeclarationRead::Moot),
-                diag,
-            }
+            let boolean = crate::boolean::reduce::plane_refused::<f64>(
+                why,
+                |diag| BooleanError::Escalated {
+                    decision: BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
+                    diag,
+                },
+                || panic!("{why:?}: a plane window with a margin reads as the frontier"),
+            )
+            .expect_err("the map refuses every window")
             .render(geom_brep::recourse::Reading::Build);
             for text in [&split, &boolean] {
                 let problems = short_of_the_guard(text, &[]);
@@ -2909,9 +2872,9 @@ pub(in crate::boolean) mod tests {
                 split.starts_with(&format!("{subject} is undecided: {}. ", diag.payload())),
                 "{fault:?}: {split}"
             );
-            match fault.decision() {
-                Some(_) => assert_eq!(split, boolean, "{fault:?}"),
-                None => {
+            match crossing {
+                true => assert_eq!(split, boolean, "{fault:?}"),
+                false => {
                     assert!(
                         split.ends_with(&format!("Recourse: {}", geom_core::SPLIT_PLANE_RECOURSE))
                             && !split.contains("declare"),
@@ -2925,98 +2888,6 @@ pub(in crate::boolean) mod tests {
                         "{fault:?}: the sweep reads no declaration ahead of it: {boolean}"
                     );
                 }
-            }
-        }
-    }
-
-    /// A one-face skeletal body whose face carries `surface`.
-    fn face_on(surface: crate::Surface<f64>) -> (crate::body::Body<f64>, crate::entity::FaceKey) {
-        let st = crate::fixtures::mvfs_state();
-        let mut body = st.body;
-        body.set_face_surface(
-            st.face,
-            crate::euler::FaceSurface::New {
-                surface,
-                sense: true,
-            },
-        )
-        .expect("a skeletal face takes any surface");
-        (body, st.face)
-    }
-
-    /// **A pierced torus tells one story per half of its ring
-    /// convention, on every arm** (D4 ¶1 (iv)), each a real raise: the
-    /// pierce point's normal door refuses a torus face and the Boolean
-    /// routes that refusal as `vtxfac` does. In band, decided at zero
-    /// (with a margin and exactly on), and definitely negative, each
-    /// half names its own lever and passes the refusal-shape guard;
-    /// an arm with a positive margin offers the tolerance the margin
-    /// gives; no arm offers a declaration or calls the torus a pairing
-    /// not supported yet. (No offer on a nonpositive margin is not
-    /// asserted: `Refused::Negative` is sign-certain and a zero margin
-    /// leaves no size, so no single edit makes one offer.)
-    #[test]
-    fn a_pierced_torus_tells_one_story_per_convention_half() {
-        use crate::face_normal::face_outward_normal_at;
-        let b = band();
-        let (z, e) = (b.zero(), b.escalate());
-        let mid = (z + e) / 2.0;
-        // (half, R, r, the half's margin, whether the arm is in band).
-        let rows = [
-            (TorusConvention::Tube, 0.75, mid, mid, true),
-            (TorusConvention::Tube, 0.75, 0.5 * z, 0.5 * z, false),
-            (TorusConvention::Tube, 0.75, -0.3, -0.3, false),
-            (TorusConvention::Ring, 0.5 + mid, 0.5, 0.5 + mid - 0.5, true),
-            (
-                TorusConvention::Ring,
-                0.5 + 0.5 * z,
-                0.5,
-                0.5 + 0.5 * z - 0.5,
-                false,
-            ),
-            (TorusConvention::Ring, 0.5, 0.5, 0.0, false),
-            (TorusConvention::Ring, 0.4, 0.5, 0.4 - 0.5, false),
-        ];
-        for (half, big_r, r, margin, in_band) in rows {
-            let label = format!("{half:?} at R = {big_r}, r = {r}");
-            let (body, face) = face_on(crate::Surface::Torus {
-                frame: geom::Frame::new(
-                    Point3::new(0.0, 0.0, 0.0),
-                    Vec3::new(0.0, 0.0, 1.0),
-                    Vec3::new(1.0, 0.0, 0.0),
-                ),
-                major_radius: big_r,
-                minor_radius: r,
-            });
-            let refusal = face_outward_normal_at(&body, face, Point3::new(big_r + r, 0.0, 0.0), b)
-                .expect_err("a torus outside the ring convention has no normal");
-            let err = BooleanError::of_pierced_normal(refusal, Operand::B, face);
-            match (&err, in_band) {
-                (BooleanError::Escalated { decision, .. }, true) => {
-                    assert_eq!(*decision, BooleanDecision::Torus(half), "{label}");
-                }
-                (BooleanError::DegenerateTorus { convention, .. }, false) => {
-                    assert_eq!(*convention, half, "{label}");
-                }
-                _ => panic!("{label}: the arm's own refusal: {err:?}"),
-            }
-            let text = err.render(geom_brep::recourse::Reading::Build);
-            let problems = short_of_the_guard(&text, &[]);
-            assert!(problems.is_empty(), "{label}: {problems:?}: {text}");
-            let lever = match half {
-                TorusConvention::Tube => TUBE_LEVER,
-                TorusConvention::Ring => RING_LEVER,
-            };
-            assert!(
-                text.contains(lever) && !text.contains("declare") && !text.contains("supported"),
-                "{label}: the half's one lever, no declaration, no gap: {text}"
-            );
-            if margin > 0.0 {
-                assert_eq!(
-                    offered_below(&text),
-                    offer_at(Some(margin)),
-                    "{label}: the tolerance a positive margin gives: {text}"
-                );
             }
         }
     }
@@ -3053,8 +2924,13 @@ pub(in crate::boolean) mod tests {
                 along,
             ),
         });
-        let err = super::super::reduce::gate_maximal_faces(&body, Operand::A, band())
-            .expect_err("an infinite offset is no plane apart from its neighbour");
+        let err = super::super::reduce::gate_maximal_faces(
+            &body,
+            Operand::A,
+            band(),
+            geom_core::Tol::witness(),
+        )
+        .expect_err("an infinite offset is no plane apart from its neighbour");
         let BooleanError::PoisonedCarrierDatum { pair, diag } = err else {
             panic!("the gate refuses the poisoned datum: {err:?}");
         };
@@ -3079,8 +2955,13 @@ pub(in crate::boolean) mod tests {
                 ),
             }
         });
-        let err = super::super::reduce::gate_maximal_faces(&body, Operand::A, b)
-            .expect_err("the bent neighbours are too flat to call");
+        let err = super::super::reduce::gate_maximal_faces(
+            &body,
+            Operand::A,
+            b,
+            geom_core::Tol::witness(),
+        )
+        .expect_err("the bent neighbours are too flat to call");
         let BooleanError::Escalated { decision, diag } = err else {
             panic!("the gate escalates: {err:?}");
         };
@@ -3102,12 +2983,12 @@ pub(in crate::boolean) mod tests {
         );
     }
 
-    /// **The maximal-faces gate reads a pair at the edge they share,
+    /// **The maximal-faces gate reads a pair over its own faces,
     /// wherever the operand stands** (F7): the split top's half tilted
-    /// about the diagonal by an angle whose sweep over the edge's extent
-    /// reads zero is one plane with its neighbour, on the unit prism and
-    /// on the prism moved hundreds of metres across the diagonal, where
-    /// the planes part by many bands at the world origin.
+    /// about the diagonal by an angle whose sweep over the ball enclosing
+    /// both halves reads zero is one plane with its neighbour, on the unit
+    /// prism and on the prism moved hundreds of metres across the
+    /// diagonal, where the planes part by many bands at the world origin.
     #[test]
     fn the_maximal_faces_gate_reads_a_tilted_neighbour_alike_wherever_it_stands() {
         let b = band();
@@ -3133,7 +3014,12 @@ pub(in crate::boolean) mod tests {
                     &geom_core::RigidMotion::translation(shift).unwrap(),
                 )
                 .expect("a translation is rigid");
-                let read = super::super::reduce::gate_maximal_faces(&moved, Operand::A, b);
+                let read = super::super::reduce::gate_maximal_faces(
+                    &moved,
+                    Operand::A,
+                    b,
+                    geom_core::Tol::witness(),
+                );
                 assert!(
                     matches!(read, Err(BooleanError::NonMaximalFaces { .. })),
                     "a {share} band tilt moved by {shift:?}: {read:?}"
@@ -3142,14 +3028,15 @@ pub(in crate::boolean) mod tests {
         }
     }
 
-    /// **The maximal-faces gate levers a bend at a ball holding the
-    /// shared edge** (F7): a disc on a block's top, its circle split
-    /// into arcs of 270° and 90°, the disc bent about its diameter
-    /// along `x` by an angle whose sweep reads just past the zero band
-    /// over the circle's diameter. The 270° arc reaches the diameter from
-    /// its start, so the gate reads the bend in band and refuses it as
-    /// its own escalation, where the arc's chord or sagitta (1.71 r)
-    /// would read it zero and call the two faces one plane.
+    /// **The maximal-faces gate levers a bend at a ball holding both
+    /// faces** (F7): a disc on a block's top, its circle split into arcs
+    /// of 270° and 90°, the disc bent about its diameter along `x` by an
+    /// angle whose sweep reads just past the zero band over the circle's
+    /// diameter. The pair is read over the ball enclosing the disc and
+    /// the top, wider still, so the gate reads the bend in band and
+    /// refuses it as its own escalation, where the arc's chord or
+    /// sagitta (1.71 r) would read it zero and call the two faces one
+    /// plane.
     #[test]
     fn the_maximal_faces_gate_reads_an_arc_past_a_half_turn_at_its_diameter() {
         let (b, tol) = (band(), Tol::witness());
@@ -3181,8 +3068,13 @@ pub(in crate::boolean) mod tests {
             },
         )
         .unwrap();
-        let err = super::super::reduce::gate_maximal_faces(&body, Operand::A, b)
-            .expect_err("a bend in band refuses");
+        let err = super::super::reduce::gate_maximal_faces(
+            &body,
+            Operand::A,
+            b,
+            geom_core::Tol::witness(),
+        )
+        .expect_err("a bend in band refuses");
         assert!(
             matches!(
                 err,
@@ -3209,9 +3101,18 @@ pub(in crate::boolean) mod tests {
     pub(in crate::boolean) fn top_split_redescribed_face(
         plane: impl FnOnce(Point3<f64>, Vec3<f64>, f64) -> crate::Surface<f64>,
     ) -> (crate::body::Body<f64>, crate::entity::FaceKey) {
+        top_split_redescribed_sized(1.0, plane)
+    }
+
+    /// [`top_split_redescribed_face`] on a prism whose square and height
+    /// are `side`.
+    pub(in crate::boolean) fn top_split_redescribed_sized(
+        side: f64,
+        plane: impl FnOnce(Point3<f64>, Vec3<f64>, f64) -> crate::Surface<f64>,
+    ) -> (crate::body::Body<f64>, crate::entity::FaceKey) {
         let tol = Tol::witness();
-        let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
-        let prism = crate::test_support_fixtures::prism_z::<f64>(&square, 0.0, 1.0, tol);
+        let square = [(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)];
+        let prism = crate::test_support_fixtures::prism_z::<f64>(&square, 0.0, side, tol);
         let mut body = prism.body;
         let outer = body.get_face(prism.top_face).expect("the top face").outer;
         let crate::LoopBoundary::Cycle { first } =
@@ -3260,6 +3161,133 @@ pub(in crate::boolean) mod tests {
         (body, half.face)
     }
 
+    /// The split top's diagonal edge: the one edge both of whose faces
+    /// are planes facing up.
+    fn the_diagonal(body: &crate::body::Body<f64>, half: crate::entity::FaceKey) -> EdgeKey {
+        body.edges()
+            .map(|(k, _)| k)
+            .find(|&k| {
+                let (a, b) = crate::readback::edge_sides(body, k)
+                    .expect("a live edge")
+                    .faces();
+                a != b && (a == half || b == half) && {
+                    let other = if a == half { b } else { a };
+                    matches!(
+                        crate::face_normal::face_plane(body, other),
+                        Some(plane) if plane.normal.z > 0.5
+                    )
+                }
+            })
+            .expect("the diagonal")
+    }
+
+    /// **Check 12's band arm is present at rest**: the split top's half
+    /// bent about the diagonal by an angle whose sine over the pair's
+    /// reach (half the top's diagonal) lies in the middle of the band.
+    /// The merge's test reads the pair undecided, so tier 3 refuses it
+    /// `MergeUndecidedAtRest` at the diagonal, carrying the merge's own
+    /// escalation, and the operand gate refuses it as the same reading.
+    #[test]
+    fn a_pair_bent_in_band_is_merge_undecided_at_rest() {
+        let b = band();
+        let mid = (b.zero() + b.escalate()) / 2.0;
+        let up = Vec3::new(0.0, 0.0, 1.0);
+        let (body, half) = top_split_redescribed_face(|p0, along, diagonal| {
+            let theta = mid / (diagonal / 2.0);
+            crate::Surface::Plane {
+                frame: geom::Frame::new(
+                    p0,
+                    up * theta.cos() + along.cross(up) * theta.sin(),
+                    along,
+                ),
+            }
+        });
+        let edge = the_diagonal(&body, half);
+        let found = crate::validate::mergeable_at_rest_errors(&body, b, geom_core::Tol::witness());
+        assert!(
+            matches!(
+                found.as_slice(),
+                [crate::ValidationError::MergeUndecidedAtRest { edge: e, refusal }]
+                    if *e == edge
+                        && matches!(**refusal, crate::MergeCoplanarError::Escalated { .. })
+            ),
+            "check 12 reads the bent pair in band: {found:?}"
+        );
+        assert!(
+            crate::validate_geometric(&body, geom_core::Tol::witness())
+                .is_err_and(|all| all.iter().any(|f| f == &found[0])),
+            "and tier 3 carries it"
+        );
+    }
+
+    /// **A slit passes check 12 and the gate**: the split top's half
+    /// re-described on its own plane facing down. One plane, opposed:
+    /// the merge's test reads the pair as no continuation (a slit is two
+    /// sides of one sheet, never one face), so check 12 finds nothing and
+    /// the operand gate passes.
+    #[test]
+    fn a_slit_passes_check_12_and_the_gate() {
+        let b = band();
+        let down = Vec3::new(0.0, 0.0, -1.0);
+        let body = top_split_redescribed(|p0, along, _| crate::Surface::Plane {
+            frame: geom::Frame::new(p0, down, along),
+        });
+        assert_eq!(
+            crate::validate::mergeable_at_rest_errors(&body, b, geom_core::Tol::witness()),
+            [],
+            "a slit is no pair the merge glues"
+        );
+        let gate = super::super::reduce::gate_maximal_faces(
+            &body,
+            Operand::A,
+            b,
+            geom_core::Tol::witness(),
+        );
+        assert!(gate.is_ok(), "the gate passes the slit: {gate:?}");
+    }
+
+    /// **Two tiny faces leave the pair undecided**, the over-acceptance
+    /// guard the edge-cover lever row stood for: the reading is levered
+    /// at the pair's own reach, so on a prism of side `4·m` (`m` the
+    /// middle of the band) a half bent by a large angle, near 20°,
+    /// reads in band, and both check 12 and the gate refuse it
+    /// undecided rather than gluing it or passing it as two planes.
+    #[test]
+    fn two_tiny_faces_leave_a_sizable_bend_undecided() {
+        let b = band();
+        let mid = (b.zero() + b.escalate()) / 2.0;
+        let up = Vec3::new(0.0, 0.0, 1.0);
+        let side = 4.0 * mid;
+        let mut bend = 0.0;
+        let (body, half) = top_split_redescribed_sized(side, |p0, along, diagonal| {
+            bend = (mid / (diagonal / 2.0)).asin();
+            crate::Surface::Plane {
+                frame: geom::Frame::new(p0, up * bend.cos() + along.cross(up) * bend.sin(), along),
+            }
+        });
+        assert!(bend > 0.3, "a sizable bend: {bend} rad");
+        let edge = the_diagonal(&body, half);
+        let found = crate::validate::mergeable_at_rest_errors(&body, b, geom_core::Tol::witness());
+        assert!(
+            matches!(
+                found.as_slice(),
+                [crate::ValidationError::MergeUndecidedAtRest { edge: e, .. }] if *e == edge
+            ),
+            "check 12 reads the tiny pair in band: {found:?}"
+        );
+        let err = super::super::reduce::gate_maximal_faces(
+            &body,
+            Operand::A,
+            b,
+            geom_core::Tol::witness(),
+        )
+        .expect_err("the gate refuses the tiny pair");
+        assert!(
+            !matches!(err, BooleanError::NonMaximalFaces { .. }),
+            "undecided, not glued: {err:?}"
+        );
+    }
+
     /// **Two neighbouring faces of one operand an offset in band apart
     /// end in the gate's lever and offer no declaration** (F7), on real
     /// raises: the split top's half re-described on a parallel plane an
@@ -3278,8 +3306,13 @@ pub(in crate::boolean) mod tests {
             let body = top_split_redescribed(|p0, along, _| crate::Surface::Plane {
                 frame: geom::Frame::new(p0 + up * offset, up, along),
             });
-            let err = super::super::reduce::gate_maximal_faces(&body, Operand::A, b)
-                .expect_err("neighbours decided on one plane are not maximal");
+            let err = super::super::reduce::gate_maximal_faces(
+                &body,
+                Operand::A,
+                b,
+                geom_core::Tol::witness(),
+            )
+            .expect_err("neighbours decided on one plane are not maximal");
             assert!(
                 matches!(err, BooleanError::NonMaximalFaces { .. }),
                 "offset {offset:e}: a decided plane is the merge's to glue: {err:?}"
@@ -3288,8 +3321,13 @@ pub(in crate::boolean) mod tests {
         let body = top_split_redescribed(|p0, along, _| crate::Surface::Plane {
             frame: geom::Frame::new(p0 + up * mid, up, along),
         });
-        let err = super::super::reduce::gate_maximal_faces(&body, Operand::A, b)
-            .expect_err("neighbours an offset in band apart refuse");
+        let err = super::super::reduce::gate_maximal_faces(
+            &body,
+            Operand::A,
+            b,
+            geom_core::Tol::witness(),
+        )
+        .expect_err("neighbours an offset in band apart refuse");
         let BooleanError::CoplanarNeighbours {
             operand,
             offset: refused,
@@ -3482,6 +3520,25 @@ pub(in crate::boolean) mod tests {
             );
             let offer = (rung == PlaneRung::Parallel).then(|| point_margin(&diag));
             assert_eq!(offered_below(&text), offer_at(offer), "{rung:?}: {text}");
+        }
+    }
+
+    /// The storing door's decisions (`geom_brep::certify`'s admit side and
+    /// `geom_brep::curve_face::store`'s lift) have words of their own: a
+    /// refusal or a flip under either never reads as a bare name.
+    #[test]
+    fn the_storing_doors_decisions_have_their_words() {
+        for name in [
+            "conic_stored_root_on",
+            "spline_face_stored_root_on",
+            "curve_face_lift_slope",
+            super::super::face_reading::RUN_BOX_APART,
+        ] {
+            let words = super::super::decision_words(name);
+            assert!(
+                words.is_some_and(|w| w.starts_with("whether ") && !w.contains(':')),
+                "{name}: {words:?}"
+            );
         }
     }
 }

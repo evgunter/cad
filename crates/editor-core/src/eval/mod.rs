@@ -33,9 +33,12 @@ use crate::say;
 use crate::sentence;
 pub use parts::PartFault;
 pub(crate) mod schedule;
+mod site;
 pub(crate) mod slots;
 mod wire;
 pub(crate) use wire::pose::{read_directly_off, read_off_cell, read_pose};
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use wire::projected_table;
 pub(crate) use wire::{DECISION_WORDS, EVAL_DIRECTION_NORM};
 
 pub(crate) use wire::unit as unit_direction;
@@ -49,6 +52,7 @@ pub use counters::EvalCounters;
 pub(crate) use framed::{Frame, GraftIn};
 pub use framed::{Framed, Held};
 pub use memo::{ContentBits, ContentKey, KeyHasher, NamingKey};
+pub use site::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 pub(crate) use topo::Seat;
 pub use wire::DirectionRefusal;
 
@@ -352,10 +356,8 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
                     payload: family.kind_name(),
                 }));
             };
-            return Ok(usize::try_from(index)
-                .ok()
-                .and_then(|k| bodies.places.get(k))
-                .and_then(|place| place.body.as_ref())
+            return Ok(bodies
+                .body_at(index)
                 .ok_or(crate::InterrogateError::NoSuchBody { index }));
         }
         let value = self.usable(node)?;
@@ -410,7 +412,11 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         let (node, port) = self.read_port(var)?;
         match self.result(node)? {
             // A family's variable names the family of bodies its port
-            // yields, gathered through the one door.
+            // yields, gathered through the one door. A port its members
+            // hold no body at names nothing, as a value's missing output
+            // does: the door refuses there by kind alone, since a family
+            // whose names do not gather failed when it was made
+            // (`FamilyResult::ports`).
             NodeResult::Members(family) => family.bodies(port).ok().map(|bodies| &bodies.names),
             result => result.value()?.output(port),
         }
@@ -1114,18 +1120,39 @@ impl<T: topo::AtRestPolicy + Decide> FamilyResult<T> {
             .all(|(_, member)| member.payload.one_body().is_some())
     }
 
+    /// **The ports its members hold bodies at**: port 0 for a family
+    /// of bodies, ports 0 and 1 (a split's two halves) for a family of
+    /// splits, none for a family of anything else. Each is gathered when
+    /// the family is made ([`members::family_value`]), so a naming
+    /// refusal fails the node then, as one value's would.
+    pub fn ports(&self) -> &'static [u8] {
+        let splits = |(_, member): &(Vec<u32>, NodeValue<T>)| {
+            matches!(member.payload, ValuePayload::Split { .. })
+        };
+        if self.of_bodies() {
+            &[0]
+        } else if self.members.members.iter().all(splits) {
+            &[0, 1]
+        } else {
+            &[]
+        }
+    }
+
     /// **The family of bodies its output `port` yields** (D10
     /// `[repetition]`): each member's body at that port, at its place in
     /// index order, `None` at a place that holds none (a boolean's empty
     /// result, a split's empty half), with each place's carry and own
     /// names, and the one name table over them all. The one door a reader
-    /// of a family of bodies takes; gathered once per port and kept.
+    /// of a family's bodies takes; gathered when the family is made, at
+    /// each of its [`Self::ports`], and kept.
     ///
     /// # Errors
     ///
-    /// A member that holds no body at `port` (a measure, an assertion, a
-    /// profile, a datum) refuses as the operand it is not, in its own
-    /// word; a family whose names do not gather refuses as naming does.
+    /// A port its members hold no body at (a measure's, an assertion's,
+    /// a profile's or a datum's family, or a family of bodies' port 1)
+    /// refuses as the operand it is not, in its own word. Nothing else
+    /// refuses here: a family whose names do not gather failed when it
+    /// was made.
     pub fn bodies(&self, port: u8) -> Result<&FamilyBodies<T>, NodeErrorKind> {
         let slot = self.gathered.0.get(usize::from(port)).unwrap_or_else(|| {
             unreachable!(
@@ -1138,6 +1165,22 @@ impl<T: topo::AtRestPolicy + Decide> FamilyResult<T> {
         }
         let gathered = wire::gather_bodies(self, port)?;
         Ok(slot.get_or_init(|| gathered))
+    }
+
+    /// **Its bodies, as a family of bodies**: [`Self::bodies`] at port 0,
+    /// where each member is one body ([`Self::of_bodies`]). The door a
+    /// reader takes that addresses a family's bodies by place alone — a
+    /// `(node, index)` body address, a node's sources — which a family of
+    /// splits, two halves at two ports, does not answer.
+    ///
+    /// # Errors
+    ///
+    /// A family that is not of bodies refuses as the operand it is not.
+    pub fn bodies_of_family(&self) -> Result<&FamilyBodies<T>, NodeErrorKind> {
+        if !self.of_bodies() {
+            return Err(wire::not_of_bodies(self));
+        }
+        self.bodies(0)
     }
 }
 
@@ -1175,6 +1218,15 @@ impl<T: topo::AtRestPolicy + Decide> FamilyBodies<T> {
     /// Its bodies, `None` at a place that holds none, in place order.
     pub fn bodies(&self) -> impl Iterator<Item = Option<&Framed<T>>> {
         self.places.iter().map(|place| place.body.as_ref())
+    }
+
+    /// **The body at place `k`**, `None` where the place holds none or
+    /// is past the family's places: the body a `(node, k)` address reads.
+    pub fn body_at(&self, k: u32) -> Option<&Framed<T>> {
+        usize::try_from(k)
+            .ok()
+            .and_then(|k| self.places.get(k))
+            .and_then(|place| place.body.as_ref())
     }
 
     /// The family's one name table.
@@ -1609,8 +1661,9 @@ pub enum ValuePayload<T: topo::AtRestPolicy + Decide> {
     Assertion(crate::measure::AssertionVerdict<T>),
     /// A [`crate::Node::Datum`]'s frame, in its target's coordinates: the
     /// target's axes moved by the motion its bundle solved to
-    /// ([`NodeValue::motion`]). Not body-denoting.
-    Datum(geom_core::RigidMotion<T>),
+    /// ([`NodeValue::motion`]), its chart left to its readers. Not
+    /// body-denoting.
+    Datum(crate::mate::DatumFrame<T>),
 }
 
 /// **One family word, as a literal** — so [`concat!`] can compose a
@@ -2016,13 +2069,20 @@ pub enum NodeErrorKind {
         verb: sweep::blend::BlendKind,
         /// The kernel's own refusal.
         error: sweep::blend::BlendError,
-        /// The name, in the operand's table, of the edge the refusal is
-        /// about ([`sweep::blend::BlendError::edge`]); `None` where it
-        /// names no edge, or one the table does not name.
-        edge: Option<Box<StableName>>,
+        /// Where it stands: at most one entry, the edge it is about
+        /// ([`sweep::blend::BlendError::edge`], one key, which reads as
+        /// one edge) in the operand's names, or said unnamed; empty
+        /// where it names no edge.
+        site: Box<Site>,
     },
     /// The boolean op refused.
-    Boolean(BooleanError),
+    Boolean {
+        /// The kernel's own refusal.
+        error: Box<BooleanError>,
+        /// Where it stands ([`topo::BooleanError::site`]), in the
+        /// operands' names, and which of a combine's runs refused.
+        site: Box<Site>,
+    },
     /// The rigid-transform op refused.
     Transform(TransformError),
     /// The mirror refused: the kernel's reflection door
@@ -2595,6 +2655,19 @@ impl NodeErrorKind {
             findings,
         }
     }
+
+    /// **Where this refusal stands**, in its operands' names
+    /// ([`SiteEntry`]): a boolean's and a blend's own site, a fold
+    /// step's refusal's. Empty for every other arm, and for a refusal
+    /// that cites no entity.
+    #[must_use]
+    pub fn site(&self) -> &[SiteEntry] {
+        match self {
+            Self::Blend { site, .. } | Self::Boolean { site, .. } => &site.entries,
+            Self::FoldStep { refusal, .. } => refusal.site(),
+            _ => &[],
+        }
+    }
 }
 
 // LIB-DOORS F6 (reopened on review): the human-readable rendering the
@@ -2730,28 +2803,23 @@ impl crate::spoken::Say for NodeErrorKind {
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::ContactCarry { refusal } => refusal.write_at_a_door(f),
-            Self::Blend {
-                verb,
-                error,
-                edge: Some(edge),
-            } => say!(
-                f,
-                format_args!("the {verb} op refused at "),
-                by.name(edge),
-                format_args!(": {}", error.render(geom_brep::recourse::Reading::Build))
-            ),
-            Self::Blend {
-                verb,
-                error,
-                edge: None,
-            } => write!(
-                f,
-                "the {verb} op refused: {}",
-                error.render(geom_brep::recourse::Reading::Build)
-            ),
+            // A blend's site is its one edge, or nothing.
+            Self::Blend { verb, error, site } => match site.entries.first().map(|e| &e.cited) {
+                Some(SiteName::Named(edge)) => say!(
+                    f,
+                    format_args!("the {verb} op refused at "),
+                    by.name(edge),
+                    format_args!(": {}", error.render(geom_brep::recourse::Reading::Build))
+                ),
+                _ => write!(
+                    f,
+                    "the {verb} op refused: {}",
+                    error.render(geom_brep::recourse::Reading::Build)
+                ),
+            },
             // No cause is guessed here: the kernel's refusal names its
             // own, and a coincidence refusal carries its own recourse.
-            Self::Boolean(e) => write!(
+            Self::Boolean { error: e, .. } => write!(
                 f,
                 "the Boolean op refused: {}",
                 e.render(geom_brep::recourse::Reading::Build)
@@ -3179,6 +3247,34 @@ impl NodeErrorKind {
             Self::Mate(fault) => fault.carried(),
             _ => None,
         }
+    }
+
+    /// **The reference this node could not resolve, and the seam rule
+    /// that refused it**: `None` for every arm but a part whose
+    /// resolver refused ([`PartFault::Unresolved`]). A part that
+    /// resolved and then failed inside, or was never tried, did not fail
+    /// on its reference.
+    #[must_use]
+    pub fn unresolved_reference(
+        &self,
+    ) -> Option<(&crate::ident::DocRef, crate::part::ResolveFault)> {
+        match self {
+            Self::Part {
+                doc_ref,
+                fault: parts::PartFault::Unresolved { fault, .. },
+            } => Some((doc_ref, *fault)),
+            _ => None,
+        }
+    }
+
+    /// **Whether this node failed on its pin**: the store holds no
+    /// version the reference pins ([`crate::ResolveFault::NotHeld`]).
+    #[must_use]
+    pub fn fails_on_its_pin(&self) -> bool {
+        matches!(
+            self.unresolved_reference(),
+            Some((_, crate::part::ResolveFault::NotHeld))
+        )
     }
 
     /// **Every refusal this one carries, outermost first**, each with
@@ -4401,7 +4497,7 @@ fn probe_env<'e, T: EvalScalar>(
                 Some(&crate::doc::FreeVar::Continuous { dim, value, .. }) => {
                     crate::expr::ParamValue::Continuous {
                         dim,
-                        value: T::from_f64(value),
+                        value: crate::expr::authored(value),
                     }
                 }
                 Some(&crate::doc::FreeVar::Count { value }) => {
@@ -5766,8 +5862,10 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
             // A family's tables are the families of bodies its ports
             // gather, through the one door, as a value's are its outputs'.
             if let Some(NodeResult::Members(family)) = nodes.get(&id) {
-                let tables = (0u8..2)
-                    .map_while(|port| {
+                let tables = family
+                    .ports()
+                    .iter()
+                    .filter_map(|&port| {
                         let bodies = family.bodies(port).ok()?;
                         Some((u32::from(port), bodies.table()))
                     })
@@ -5894,20 +5992,25 @@ where
     Ok(step)
 }
 
-/// The names' `OWN_BODIES` invariant over a step's value: a body's
-/// tables seat rows at body 0 alone (a family's members are each such
-/// a value).
+/// The names' `OWN_BODIES` invariant over a step's result: a body's
+/// tables seat rows at body 0 alone, a family's gathered table at each
+/// of its ports below its count of places.
 #[cfg(debug_assertions)]
 fn own_bodies<T: topo::AtRestPolicy + Decide>(id: RecipeNodeId, step: &NodeStep<T>) {
-    let Some(value) = step.result.value() else {
-        return;
-    };
-    let Some(Some(_)) = value.payload.one_body() else {
-        return;
-    };
-    let count = 1;
-    for names in value.outputs.iter() {
-        crate::names::assert_own_bodies(names.table(), count, id);
+    match &step.result {
+        NodeResult::Ok(value) if matches!(value.payload.one_body(), Some(Some(_))) => {
+            for names in value.outputs.iter() {
+                crate::names::assert_own_bodies(names.table(), 1, id);
+            }
+        }
+        NodeResult::Members(family) => {
+            for &port in family.ports() {
+                if let Ok(bodies) = family.bodies(port) {
+                    crate::names::assert_own_bodies(bodies.table(), bodies.places.len(), id);
+                }
+            }
+        }
+        NodeResult::Ok(_) | NodeResult::Failed(_) | NodeResult::Poisoned { .. } => {}
     }
 }
 

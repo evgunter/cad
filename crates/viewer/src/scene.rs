@@ -390,7 +390,8 @@ pub struct SceneMesh {
     /// [`SceneMesh::FLAG_PROBE`] for a corner drawn from a free-moved
     /// part, [`SceneMesh::FLAG_OUTSIDE`] for one of a body outside the
     /// product, [`SceneMesh::FLAG_STAND_IN`] for one of a stand-in,
-    /// [`SceneMesh::FLAG_FOCUS`] for one of a focused patch.
+    /// [`SceneMesh::FLAG_FOCUS`] for one of a focused patch,
+    /// [`SceneMesh::FLAG_SITE`] for one a failure's site names.
     ///
     /// **This is the G3 visual-distinctness requirement as a value.**
     /// A probed placement must be distinguishable from a mated or
@@ -506,6 +507,11 @@ impl SceneMesh {
     /// a union that worked.
     pub const FLAG_STAND_IN: u32 = 8;
 
+    /// The per-corner flag marking a patch a failure's site names
+    /// (`crate::marks::site`): a face of a drawn body a failed node
+    /// reads, where that failure stands, drawn in the site's own lane.
+    pub const FLAG_SITE: u32 = 16;
+
     /// **The picture with no parts in it**: what a document that
     /// denotes no geometry draws (which documents those are is
     /// `ProductErrorKind::means_no_body`'s), and what one whose every
@@ -599,6 +605,23 @@ impl SceneMesh {
         delta: DisplayTolerance,
         focus: &BTreeSet<u32>,
     ) -> Result<Self, SceneError> {
+        Self::build_parts_marked(parts, delta, focus, &BTreeSet::new())
+    }
+
+    /// [`SceneMesh::build_parts_focused`], marking the patches whose id
+    /// is in `site` with [`SceneMesh::FLAG_SITE`] as well: a failure's
+    /// site is a set of no bounded size, carried per corner for the
+    /// focus's reason.
+    ///
+    /// # Errors
+    ///
+    /// As [`SceneMesh::build_parts`].
+    pub fn build_parts_marked(
+        parts: &[ScenePart<'_>],
+        delta: DisplayTolerance,
+        focus: &BTreeSet<u32>,
+        site: &BTreeSet<u32>,
+    ) -> Result<Self, SceneError> {
         for part in parts {
             if !part.ids.is_empty() && part.ids.len() != part.mesh.patches.len() {
                 return Err(SceneError::MispairedIds {
@@ -654,11 +677,16 @@ impl SceneMesh {
                 // The probe flag is the PART's; the focus flag is the
                 // PATCH's, which is why it is computed here rather than
                 // beside `flag` above.
-                let flags_word = if id != crate::pickindex::IdMap::NOTHING && focus.contains(&id) {
+                let drawn = id != crate::pickindex::IdMap::NOTHING;
+                let flags_word = if drawn && focus.contains(&id) {
                     focus_patches += 1;
                     flag | Self::FLAG_FOCUS
                 } else {
                     flag
+                } | if drawn && site.contains(&id) {
+                    Self::FLAG_SITE
+                } else {
+                    0
                 };
                 for corners in &patch.triangles {
                     let Some(mut corner_points) = fetch(&mesh.positions, corners) else {

@@ -809,7 +809,7 @@ fn axes_parallel<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 /// ([`crate::eval::measure::gap_value`]), `None` where it refuses or
 /// the decision does. Both halves of the quieting rule ask it of a pair
 /// an assertion could be written over.
-fn gap_sign_as<T: Decide>(
+fn gap_sign_as<T: geom_brep::ScalarLanes>(
     outer: &crate::eval::measure::Carrier<'_, T>,
     inner: &crate::eval::measure::Carrier<'_, T>,
     site: &'static str,
@@ -820,7 +820,7 @@ fn gap_sign_as<T: Decide>(
 
 /// [`gap_sign_as`] for a `Gap` or a `Distance`
 /// ([`crate::eval::measure::value_of`]).
-fn measure_sign_as<T: Decide>(
+fn measure_sign_as<T: geom_brep::ScalarLanes>(
     verb: crate::measure::MeasureVerb,
     a: &crate::eval::measure::Carrier<'_, T>,
     b: &crate::eval::measure::Carrier<'_, T>,
@@ -882,10 +882,9 @@ fn saying(row: &crate::coincide::NamedCoincidence) -> Option<Saying> {
     };
     let mut tool_role = None;
     let mut cell = |c: &crate::coincide::NamedCell| match c {
-        crate::coincide::NamedCell::Entity { input, name } => Some(RowCell::Entity(
-            *input,
-            keyed_by(name, *input).unwrap_or(name).clone(),
-        )),
+        crate::coincide::NamedCell::Entity { input, name } => {
+            Some(RowCell::Entity(*input, name.clone()))
+        }
         // A tool read plainly, or a frame read as its xy plane, which a
         // measure reads a frame as.
         crate::coincide::NamedCell::Tool {
@@ -1320,7 +1319,7 @@ fn face_read<P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy>(
 
 /// **Whether the rule takes a `Gap` over two faces of the product**:
 /// faces of two different copies, [`opposed`].
-fn pair_takes<T: Decide>(
+fn pair_takes<T: geom_brep::ScalarLanes>(
     aggregate: &Body<T>,
     outer: CopyFace,
     inner: CopyFace,
@@ -1331,7 +1330,7 @@ fn pair_takes<T: Decide>(
 
 /// **Whether a `Gap ≤ −δ` over two faces could hold**: the rule takes
 /// the pair ([`pair_takes`]) and the gap between them reads negative.
-fn pair_holds<T: Decide>(
+fn pair_holds<T: geom_brep::ScalarLanes>(
     aggregate: &Body<T>,
     outer: CopyFace,
     inner: CopyFace,
@@ -1417,7 +1416,12 @@ fn written_pair<P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy>(
 /// pair the measure reads in no pose (two planes not parallel, a cone)
 /// or whose facing does not decide is not opposed, and its finding stays
 /// loud.
-fn opposed<T: Decide>(body: &Body<T>, outer: FaceKey, inner: FaceKey, band: Band) -> bool {
+fn opposed<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    outer: FaceKey,
+    inner: FaceKey,
+    band: Band,
+) -> bool {
     let carrier = |key| {
         crate::eval::measure::carrier_of(
             crate::eval::Seat::own(body),
@@ -1636,14 +1640,10 @@ pub(crate) fn copy_cell<T: Decide + topo::AtRestPolicy>(
         topo::Cell::Vertex(v) => EntityKey::Vertex(v),
     };
     let copy = *groups.get(&topo::census_cell_solid(body, cell)?)? as usize;
-    let name = names.name_of(&EntityRef { body: 0, key })?.clone();
-    Some((
-        copy,
-        crate::coincide::NamedCell::Entity {
-            input: copies[copy].var,
-            name,
-        },
-    ))
+    let input = copies[copy].var;
+    let name = names.name_of(&EntityRef { body: 0, key })?;
+    let name = keyed_by(name, input).unwrap_or(name).clone();
+    Some((copy, crate::coincide::NamedCell::Entity { input, name }))
 }
 
 /// **The census's rows between two copies, named** (D1 (iii), D10):

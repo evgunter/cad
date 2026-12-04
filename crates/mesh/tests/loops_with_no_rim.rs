@@ -69,7 +69,7 @@ fn x_axis() -> Vec3<f64> {
 fn unit_sphere() -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -79,7 +79,7 @@ fn meridian_from_the_pole() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 1.0, 0.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         z_axis(),
     )
 }
@@ -89,7 +89,7 @@ fn meridian_by_latitude() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, -1.0, 0.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         x_axis(),
     )
 }
@@ -163,13 +163,12 @@ fn sphere_slit_on_two_coincident_edges() -> Body<f64> {
 fn torus_on_one_meridian_circle() -> Body<f64> {
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     let minor = Curve3::circle(
         Point3::new(2.0, 0.0, 0.0),
         Vec3::new(0.0, -1.0, 0.0),
-        0.5,
+        geom_core::Size::fixture(0.5),
         x_axis(),
     );
     one_circle_cut(&minor, torus, None)
@@ -186,7 +185,7 @@ fn one_seam_cylinder() -> Body<f64> {
     let tol = Tol::witness();
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let mut body = Body::<f64>::new();
     let start = body.mvfs(Point3::new(1.0, 0.0, 0.0), true).unwrap();
@@ -215,7 +214,7 @@ fn one_seam_cone() -> Body<f64> {
     let tol = Tol::witness();
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
     let mut body = Body::<f64>::new();
     let start = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();

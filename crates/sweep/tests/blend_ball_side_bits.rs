@@ -34,6 +34,8 @@ use geom_core::Bounds;
 use geom_core::{Point3, Vec3};
 use sweep::blend::Convexity;
 use sweep::blend::arms::{Branch, Meridian, Ruling, plane_plane_blend};
+use sweep::test_support::Minted;
+use sweep::test_support::minted_arm;
 
 const RADIUS: f64 = 0.25;
 
@@ -74,7 +76,7 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
             Vec3::new(1.0, 0.0, 0.0),
         )
         .expect("a rigid fixture frame"),
-        radius: 2.0,
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     let sph1 = Surface::Sphere {
         frame: geom::Frame::admitted(
@@ -83,7 +85,7 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
             Vec3::new(1.0, 0.0, 0.0),
         )
         .expect("a rigid fixture frame"),
-        radius: 5.0f64.sqrt(),
+        radius: geom::Radius::fixture(5.0f64.sqrt(), geom_core::Tol::witness()),
     };
     let sph2 = Surface::Sphere {
         frame: geom::Frame::admitted(
@@ -92,7 +94,7 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
             Vec3::new(1.0, 0.0, 0.0),
         )
         .expect("a rigid fixture frame"),
-        radius: 8.0f64.sqrt(),
+        radius: geom::Radius::fixture(8.0f64.sqrt(), geom_core::Tol::witness()),
     };
     // (pairing, side_a, side_b, torus centre, major radius, setbacks)
     #[allow(clippy::type_complexity)]
@@ -204,18 +206,17 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
         let (a, b) = supports(name);
         let (ta, _) = m.trace(a, side_a).expect("a coaxial support traces");
         let (tb, _) = m.trace(b, side_b).expect("a coaxial support traces");
-        let blend = m.blend(ta, tb, RADIUS, Branch::Rim);
-        let Surface::Torus {
-            frame,
-            major_radius,
-            ..
-        } = blend.surface
-        else {
+        let blend = minted_arm(
+            m.blend(ta, tb, RADIUS, Branch::Rim),
+            geom_core::Tol::witness(),
+        );
+        let Surface::Torus { frame, ring, .. } = blend.surface else {
             panic!(
                 "{name}: the coaxial arm mints a torus, got {:?}",
                 blend.surface
             );
         };
+        let major_radius = ring.major_radius();
         let c = frame.origin();
         let what = format!("{name} sides ({side_a:?}, {side_b:?})");
         assert_bits(c.x, center[0], &format!("{what} centre.x"));
@@ -232,11 +233,15 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
         let both = |side: SurfaceSide| {
             let (ta, _) = m.trace(a, side).expect("traces");
             let (tb, _) = m.trace(b, side).expect("traces");
-            m.blend(ta, tb, RADIUS, Branch::Rim)
+            minted_arm(
+                m.blend(ta, tb, RADIUS, Branch::Rim),
+                geom_core::Tol::witness(),
+            )
         };
         let (convex, concave) = (both(Inner), both(Outer));
         assert!(
-            convex.spine_curvature.to_bits() != concave.spine_curvature.to_bits()
+            convex.record.band.spine().curvature().to_bits()
+                != concave.record.band.spine().curvature().to_bits()
                 || convex.trim_a.1.to_bits() != concave.trim_a.1.to_bits(),
             "{name}: the two ball sides must not reduce to the same blend"
         );
@@ -283,7 +288,7 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
             Vec3::new(1.0, 0.0, 0.0),
         )
         .expect("a rigid fixture frame"),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     // (pairing, side_a, side_b, cylinder origin, u_ref, setbacks)
     #[allow(clippy::type_complexity)]
@@ -361,7 +366,7 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
                 Branch::Rim,
                 geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
             )
-            .expect("the cylinder's frame mints");
+            .minted(geom_core::Tol::witness());
         let Surface::Cylinder {
             frame: carrier_frame,
             ..
@@ -409,7 +414,7 @@ fn the_plane_plane_bands_u_ref_is_its_first_supports_foot_direction() {
             convexity,
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
-        .expect("the cylinder's frame mints");
+        .minted(geom_core::Tol::witness());
         let Surface::Cylinder {
             frame: carrier_frame,
             ..
@@ -438,7 +443,12 @@ fn the_plane_plane_bands_u_ref_is_its_first_supports_foot_direction() {
             convexity,
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
-        .expect("the cylinder's frame mints");
+        .expect("the arm records")
+        .mint(
+            None,
+            geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
+        )
+        .expect("a cylinder needs no token");
         let Surface::Cylinder { frame, .. } = blend.surface else {
             panic!("{convexity}: the plane–plane arm mints a cylinder at Interval");
         };

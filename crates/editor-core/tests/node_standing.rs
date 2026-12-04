@@ -557,7 +557,9 @@ const READERS: [(&str, &str); 27] = [
          the value it resolves to (`reads_projected`), every read still through `value_of`; a \
          placement's solve fault reads whether its placer FAILED, a standing and not a value \
          (`placement_fault`); a placement's fold holds its copy before placement as a scratch \
-         result, and reads a target's motion off the target's written value",
+         result, and reads a target's motion off the target's written value; a datum's chart \
+         asks only whether its copy's placement stands as a family, which carries no one \
+         motion (`placed_family`)",
     ),
     (
         "crates/editor-core/src/eval/measure.rs",

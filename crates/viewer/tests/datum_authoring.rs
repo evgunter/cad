@@ -84,7 +84,7 @@ fn a_new_plane_is_a_datum_its_editor_mates_flush_on_a_picked_face() {
     assert_eq!(
         row.constraints.iter().filter(|c| c.is_mate).count(),
         1,
-        "the datum's row lists its mate, which the edit placement button edits"
+        "the datum's row holds its mate, which the edit placement button edits"
     );
     let outcome = session.perform(SessionOp::DeleteNode { node: datum });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
@@ -290,9 +290,10 @@ fn a_datum_offset_from_a_face_stands_off_it_along_its_normal() {
     let Some(pncad::document::NodeResult::Ok(value)) = ev.nodes.get(&datum) else {
         panic!("the datum evaluates: {:?}", ev.nodes.get(&datum))
     };
-    let pncad::document::ValuePayload::Datum(frame) = &value.payload else {
+    let pncad::document::ValuePayload::Datum(held) = &value.payload else {
         panic!("a datum's value is its frame: {:?}", value.payload)
     };
+    let frame = held.frame();
     let origin = frame.origin();
     let z = frame.w().get();
     assert!(

@@ -65,8 +65,9 @@ impl<T: crate::mate::SolveScalar> OnFrame<T> {
 /// value computed in it holds its one map.
 #[derive(Debug, Clone)]
 pub(crate) enum DrawnFrame<T: geom_core::Real> {
-    /// A frame pose.
-    Posed(Arc<RigidMotion<T>>),
+    /// A frame pose, and the charts of the datums it reads, which each
+    /// carriage decides ([`Self::carry`]).
+    Posed(Arc<RigidMotion<T>>, Arc<[crate::mate::value::Pending<T>]>),
     /// A face's chart.
     Charted(crate::mate::value::MintedChart<T>),
 }
@@ -75,7 +76,7 @@ impl<T: geom_core::Real> DrawnFrame<T> {
     /// The frame's map.
     pub(crate) fn map(&self) -> &Arc<RigidMotion<T>> {
         match self {
-            Self::Posed(map) => map,
+            Self::Posed(map, _) => map,
             Self::Charted(chart) => chart.motion(),
         }
     }
@@ -88,7 +89,9 @@ impl<T: geom_core::Real> DrawnFrame<T> {
 
 impl<T: crate::mate::SolveScalar> DrawnFrame<T> {
     /// **The frame, carrying what reaches `reach` from its origin**: a
-    /// face's chart's verdict over that reach, and its one map.
+    /// face's chart's verdict over that reach, or the verdicts of the
+    /// datums' charts a frame pose reads over it, measured from the
+    /// frame's origin; and its one map.
     ///
     /// # Errors
     ///
@@ -98,8 +101,21 @@ impl<T: crate::mate::SolveScalar> DrawnFrame<T> {
         reach: Result<f64, crate::mate::LeverRefusal>,
         tol: Tol,
     ) -> Result<Frame<T>, NodeErrorKind> {
-        if let Self::Charted(chart) = self {
-            chart.carries(reach, super::band(tol)?, tol)?;
+        match self {
+            Self::Charted(chart) => chart.carries(reach, super::band(tol)?, tol)?,
+            Self::Posed(map, charts) if !charts.is_empty() => {
+                let b = super::band(tol)?;
+                let at = map.origin();
+                for chart in charts.iter() {
+                    let about = |o| {
+                        reach
+                            .clone()
+                            .map(|r| crate::mate::value::reach_past(r, at, o))
+                    };
+                    chart.carries(about, b, tol)?;
+                }
+            }
+            Self::Posed(..) => {}
         }
         Ok(self.frame())
     }

@@ -1472,27 +1472,21 @@ impl<T: AtRestPolicy> GroupParts<T> {
     }
 }
 
-/// **`a − b`, `b` read as its material**, where `b`'s solids rest on each
-/// other (`crates/topo/README.md`, `[topo.cut-material]`): the tool's
-/// parts ([`tool_parts`]) united by the fold, every step given the
-/// verdicts its records mean, then the ordinary cut by that material,
-/// stated in the tool's own cells ([`super::material::Through`]). `None`
-/// where `b`'s solids do not rest on each other, and the cut reads `b`
-/// as it stands.
+/// **`b` as its material**: its parts united by the fold, read back to
+/// `b` ([`super::material::assembled`]); `None` where `b`'s solids do not
+/// rest on each other.
 ///
 /// # Errors
 ///
-/// [`tool_parts`]'s; a fold step's refusal, the union's own for a seat
-/// it has no glue arm for; the cut's; the read-back's.
-pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
-    a: &T::Finished,
+/// As [`cut_by_material`], before its cut.
+pub(super) fn tool_material<T: Decide + Bounds + AtRestPolicy>(
     b: &T::Finished,
-    inputs: &BooleanInputs,
+    records: &OperandRecords,
     sweep: SweepStrategy,
     tol: Tol,
-) -> Result<Option<BooleanResult<T>>, BooleanError> {
-    super::validate_carried(b, &inputs.records_b, Operand::B)?;
-    let Some(parts) = tool_parts::<T>(b, &inputs.records_b, tol)? else {
+) -> Result<Option<(T::Finished, OperandRecords, super::material::Through)>, BooleanError> {
+    super::validate_carried(b, records, Operand::B)?;
+    let Some(parts) = tool_parts::<T>(b, records, tol)? else {
         return Ok(None);
     };
     let ToolParts {
@@ -1538,8 +1532,32 @@ pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
         let through = super::material::Through::of(&material)?;
         folded.push((material, through));
     }
-    let (fused, records_b, through) =
-        super::material::assembled(b, &standing, &standing_records, folded, &riding, tol)?;
+    super::material::assembled(b, &standing, &standing_records, folded, &riding, tol).map(Some)
+}
+
+/// **`a − b`, `b` read as its material**, where `b`'s solids rest on each
+/// other (`crates/topo/README.md`, `[topo.cut-material]`): the tool's
+/// parts ([`tool_parts`]) united by the fold, every step given the
+/// verdicts its records mean, then the ordinary cut by that material,
+/// stated in the tool's own cells ([`super::material::Through`]). `None`
+/// where `b`'s solids do not rest on each other, and the cut reads `b`
+/// as it stands.
+///
+/// # Errors
+///
+/// [`tool_parts`]'s; a fold step's refusal, the union's own for a seat
+/// it has no glue arm for; the cut's; the read-back's.
+pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
+    a: &T::Finished,
+    b: &T::Finished,
+    inputs: &BooleanInputs,
+    sweep: SweepStrategy,
+    tol: Tol,
+) -> Result<Option<BooleanResult<T>>, BooleanError> {
+    let Some((fused, records_b, through)) = tool_material::<T>(b, &inputs.records_b, sweep, tol)?
+    else {
+        return Ok(None);
+    };
     let cut = boolean_op_given(
         BooleanOp::Subtract,
         a,
@@ -1551,7 +1569,13 @@ pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
         (None, None),
         sweep,
         tol,
-    )?;
+    )
+    // Every `B` key the cut cites is the material's: a refusal in the
+    // tool's own keys (`ToolSeatUnread`) is raised before it, never by it.
+    .map_err(|mut refused| {
+        refused.read_back_b(&through);
+        refused
+    })?;
     let BooleanResult::Body(mut out) = cut else {
         return Ok(Some(cut));
     };
