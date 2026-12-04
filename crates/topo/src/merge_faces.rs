@@ -2059,18 +2059,16 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 work.proven_face(kept).record(),
                 work.proven_face(other).record(),
             );
-            let stated = crate::boolean::CarrierUse::fixture_on(
-                geom_brep::CarrierRelation::SameOriented,
-                (&work, kept),
-                (&work, other),
-            );
             let token = crate::one_record::OneRecord::retiring(
                 k.surface,
                 vec![crate::one_record::Retired::read_by(
                     o.surface,
                     crate::one_record::charts_agree(true, [k.sense, o.sense]),
                     crate::one_record::moved_closure(&work, &[other]),
-                    crate::one_record::Reading::Used(vec![stated]),
+                    crate::one_record::Reading::Unread(crate::one_record::ReadOn {
+                        faces: [kept, other],
+                        records: [k.surface, o.surface],
+                    }),
                 )],
             );
             work.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)

@@ -1,13 +1,13 @@
-# Production sites of the one reading-less one-carrier use,
-# `CarrierUse::restated_unread` (scripts/gates/unread-carrier-use.sh):
-# path count. Each is a site with no reading behind it, and waits on the
+# Production sites of a one-carrier act on no reading,
+# `CarrierUse::restated_unread` and `one_record::Reading::Unread`
+# (scripts/gates/unread-carrier-use.sh): path count. Each is a site with no reading behind it, and waits on the
 # one-record-per-set rule (PR 7926) and on where a Boolean acts (PR 8220).
 #
 # boolean/mod.rs: `OneCarrierGlue::used_on`, a pair an n-ary fold step is
 # given, whose step faces the deciding reading need not have enclosed
 # (`work/oneround/a-given-one-carrier-verdict-is-used-over-faces-it-was-not-read-over.md`).
 crates/topo/src/boolean/mod.rs 1
-# one_record.rs: `Body::one_record_of_run`, a coplanar merge's run, which
+# one_record.rs: `Body::run_token`, a coplanar merge's run, which
 # its own margins decided outside the face-pair door
 # (`work/topo/the-merge-reads-two-planes-beside-the-face-pair-door-and-acts-on-a-bare-relation.md`).
 crates/topo/src/one_record.rs 1

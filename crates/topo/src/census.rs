@@ -6968,7 +6968,7 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
             }
             let verdict =
                 match crate::boolean::carrier_pair_decided(body, fa.key, body, fb.key, band)
-                    .map(|reading| reading.map(crate::boolean::PairVerdict::one))
+                    .map(|reading| reading.map(|verdict| verdict.one()))
                 {
                     Ok(Ok(Some(one))) => one,
                     Ok(Err(err)) => {
@@ -7143,7 +7143,7 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
             };
             let Ok(Ok(Some(verdict))) =
                 crate::boolean::carrier_pair_decided(body, fa, body, fb, band)
-                    .map(|reading| reading.map(crate::boolean::PairVerdict::one))
+                    .map(|reading| reading.map(|verdict| verdict.one()))
             else {
                 continue;
             };
@@ -12561,7 +12561,7 @@ fn flush_pairs<T: crate::props::AtRestPolicy>(
                 continue;
             }
             let margin = match crate::boolean::carrier_pair_decided(body, fa, body, fb, band)
-                .map(|reading| reading.map(crate::boolean::PairVerdict::one))
+                .map(|reading| reading.map(|verdict| verdict.one()))
             {
                 Ok(Ok(Some(verdict))) if verdict.aligned() => verdict.margin(),
                 _ => continue,

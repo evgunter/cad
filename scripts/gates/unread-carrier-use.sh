@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# unread-carrier-use.sh — counts the production sites of the one
-# reading-less mint of a one-carrier use,
-# `topo::boolean::CarrierUse::restated_unread`. ONE home; ci.yml's `lint`
-# job runs every gate in this directory.
+# unread-carrier-use.sh — counts the production sites where a
+# one-carrier act stands on no reading: the reading-less mint of a use,
+# `topo::boolean::CarrierUse::restated_unread`, and a one-record token's
+# reading restated with none behind it, `one_record::Reading::Unread`.
+# ONE home; ci.yml's `lint` job runs every gate in this directory.
 #
 # THE RULE it serves (`docs/DESIGN.md` `[coincidence.door]`: "a verdict
 # decided from values moves only the faces it was read over"): what acts
 # on two faces as one carrier takes a use of a verdict the face-pair door
 # read over them, checked by keys (`SameCarrier::used_on`). Two acts
-# have no such verdict yet and restate a use with no reading behind it: a
-# pair an n-ary fold step is given (`OneCarrierGlue::Given`) and a
-# coplanar merge's run (`Body::one_record_of_run`). Each site is counted
+# have no such verdict yet and restate one with no reading behind it: a
+# pair an n-ary fold step is given (`OneCarrierGlue::Given`, through
+# `restated_unread`) and a coplanar merge's run (`Body::run_token`,
+# through `Reading::Unread`). Each site is counted
 # per file at THE PINS (`unread-carrier-use.counts`): a new site reds
 # until it is registered with why no reading backs it, and a count that
 # falls reds until it is lowered.
@@ -18,14 +20,15 @@
 # WHAT THE MATCHER CANNOT SEE: a call through a `use` that renames the
 # function or its type, or through a function pointer taken of it; a
 # call in a `#[cfg(test)]` module, which is no production site. The
-# matcher reads `CarrierUse::restated_unread(` and `Self::restated_unread(`
-# on the code view, comments and strings stripped.
+# matcher reads `CarrierUse::restated_unread(`, `Self::restated_unread(`
+# and `Reading::Unread(` on the code view, comments and strings
+# stripped; a `Reading::Unread` matched by a pattern is counted too.
 set -euo pipefail
 # shellcheck source=scripts/gates/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 REGISTER=scripts/gates/unread-carrier-use.counts
-SITE_RE='(CarrierUse|Self)::restated_unread[[:space:]]*\('
+SITE_RE='((CarrierUse|Self)::restated_unread|(^|[^[:alnum:]_])Reading::Unread)[[:space:]]*\('
 
 gate() {
   gate_require_crate_sources
@@ -80,6 +83,12 @@ plant_in_a_test_module() {
     > "$1/crates/planted/src/lib.rs"
 }
 
+plant_unread_reading() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'pub fn f() { let _ = Reading::Unread(ReadOn { faces, records }); }\n' \
+    > "$1/crates/planted/src/lib.rs"
+}
+
 plant_in_a_comment() {
   mkdir -p "$1/crates/planted/src"
   printf '/// see [`CarrierUse::restated_unread`]\n// CarrierUse::restated_unread(true, a, b)\npub fn f() {}\n' \
@@ -92,11 +101,12 @@ gate_selftest() {
   gate_selftest_without_tool grep "it is grep saying it could not search"
   gate_selftest_case "$want" plant_unregistered
   gate_selftest_case "$want" plant_wrapped
+  gate_selftest_case "$want" plant_unread_reading
   gate_selftest_case "$want" plant_stale_entry
   gate_selftest_passes "a registered site" plant_registered
   gate_selftest_passes "a site inside a #[cfg(test)] module" plant_in_a_test_module
   gate_selftest_passes "a mention in a comment" plant_in_a_comment
-  printf '%s selftest OK: passes a clean tree, a registered site, one in a test module and one in a comment; fires on an unregistered site (one line or wrapped) and on a register entry the tree no longer carries, and stays RED when grep cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean tree, a registered site, one in a test module and one in a comment; fires on an unregistered site (one line, wrapped, or an unread token reading) and on a register entry the tree no longer carries, and stays RED when grep cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Applies the per-decision meter to a checkout (argv[1]): every
 classification through `geom_core::k_stats`'s one classification body
-is tallied per thread by (predicate, scalar, outcome) and appended to the
-file `VU_METER` names when the thread ends. Not product code: applied to
+is tallied per thread by (thread name, predicate, scalar, outcome) and
+appended to the file `VU_METER` names when the thread ends. The test
+harness names each test's thread for the test, so a row one side adds
+is told apart from the rows both run. Not product code: applied to
 the base and the head alike, never committed to either."""
 import sys
 
@@ -32,6 +34,10 @@ mod vu_meter {
 
     struct Tally(HashMap<Key, u64>);
 
+    fn thread() -> String {
+        std::thread::current().name().unwrap_or("-").replace('\\t', " ")
+    }
+
     impl Drop for Tally {
         fn drop(&mut self) {
             use std::io::Write;
@@ -39,8 +45,9 @@ mod vu_meter {
                 return;
             };
             let mut out = String::new();
+            let who = thread();
             for ((name, ty, outcome), n) in &self.0 {
-                out.push_str(&format!("{name}\\t{ty}\\t{outcome}\\t{n}\\n"));
+                out.push_str(&format!("{who}\\t{name}\\t{ty}\\t{outcome}\\t{n}\\n"));
             }
             if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
                 let _ = f.write_all(out.as_bytes());

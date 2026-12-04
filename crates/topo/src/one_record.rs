@@ -63,6 +63,17 @@ pub(crate) struct Retired {
     reading: Reading,
 }
 
+/// **The keys a reading was checked on**: two faces, each in its
+/// body's keys, the first on the kept record's side, and the records
+/// they wore when checked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ReadOn {
+    /// The two faces.
+    pub(crate) faces: [FaceKey; 2],
+    /// The records they wore.
+    pub(crate) records: [SurfaceKey; 2],
+}
+
 /// **What decided a retired record's faces one carrier with the kept
 /// record.**
 #[derive(Clone, Debug)]
@@ -74,9 +85,20 @@ pub(crate) struct Retired {
     )
 )]
 pub(crate) enum Reading {
-    /// A one-carrier verdict, used on each face it moves
-    /// ([`crate::boolean::CarrierUse`]).
-    Used(Vec<crate::boolean::CarrierUse>),
+    /// A one-carrier verdict the face-pair door read, used on each face
+    /// it moves: the keys each use was checked on.
+    Used(
+        #[expect(
+            dead_code,
+            reason = "the one-record-per-set rule reads a token's readings"
+        )]
+        Vec<ReadOn>,
+    ),
+    /// A coplanar merge's run, which its own margins decided outside the
+    /// face-pair door: the kept face and the retired one, restated with
+    /// no reading behind them. Its sites are counted
+    /// (`scripts/gates/unread-carrier-use.sh`).
+    Unread(ReadOn),
     /// The wedge reading across an edge between two faces
     /// ([`SmoothAcross`]), on the margin it decided the join smooth on.
     Across {
@@ -561,17 +583,23 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
                 .copied()
                 .filter(|&g| self.get_face(g).is_some_and(|face| face.surface == k))
                 .collect();
-            let unread =
-                crate::boolean::CarrierUse::restated_unread(true, (self, kept_face), (self, f))
+            let worn = |face: FaceKey| {
+                self.get_face(face)
+                    .map(|g| g.surface)
                     .ok_or(EulerOpError::Argument(crate::euler::BadArgument::Stale {
                         role: "run",
-                        key: crate::entity::EntityId::Face(f),
-                    }))?;
+                        key: crate::entity::EntityId::Face(face),
+                    }))
+            };
+            let unread = ReadOn {
+                faces: [kept_face, f],
+                records: [worn(kept_face)?, worn(f)?],
+            };
             retired.push(Retired::read_by(
                 k,
                 charts_agree(true, [sense, kept.1]),
                 wearing,
-                Reading::Used(vec![unread]),
+                Reading::Unread(unread),
             ));
         }
         Ok(Some(OneRecord::retiring(kept.0, retired)))

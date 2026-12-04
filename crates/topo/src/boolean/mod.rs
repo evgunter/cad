@@ -1702,7 +1702,7 @@ enum Glued<T: Real> {
 /// **What a pair glued one carrier is one carrier on**, as the
 /// declaration door records it ([`VerifiedGlue::one_carrier`]).
 #[derive(Clone, Debug)]
-pub(crate) enum OneCarrierGlue<T: Real> {
+pub(in crate::boolean) enum OneCarrierGlue<T: Real> {
     /// The face-pair door's verdict, read in this operation.
     Read(SameCarrier<T>),
     /// A pair a fold step was given (or a test row's bare pair): the
@@ -1715,7 +1715,7 @@ pub(crate) enum OneCarrierGlue<T: Real> {
 
 impl<T: Real> OneCarrierGlue<T> {
     /// Whether the two faces' outward normals agree.
-    pub(crate) fn aligned(&self) -> bool {
+    pub(in crate::boolean) fn aligned(&self) -> bool {
         match self {
             Self::Read(verdict) => verdict.aligned(),
             Self::Given { aligned } => *aligned,
@@ -1726,7 +1726,7 @@ impl<T: Real> OneCarrierGlue<T> {
     /// read verdict's key check ([`SameCarrier::used_on`]); a given
     /// pair's orientation restated on the two faces with no reading
     /// ([`CarrierUse::restated_unread`]). None where the check fails.
-    pub(crate) fn used_on(
+    pub(in crate::boolean) fn used_on(
         &self,
         a: (&Body<T>, FaceKey),
         b: (&Body<T>, FaceKey),
@@ -2235,7 +2235,8 @@ pub(crate) struct VerifiedGlue<T: Real> {
     /// `Rest` and continuation pairs the face-pair door decided ONE
     /// carrier, each with that verdict, and the pairs a fold step was
     /// given one carrier.
-    pub(crate) one_carrier: std::collections::BTreeMap<(FaceKey, FaceKey), OneCarrierGlue<T>>,
+    pub(in crate::boolean) one_carrier:
+        std::collections::BTreeMap<(FaceKey, FaceKey), OneCarrierGlue<T>>,
     /// Tangencies the witness lane verified, with what the cover reads
     /// of each.
     pub(crate) tangent: std::collections::BTreeMap<(FaceKey, FaceKey), TangentCert>,

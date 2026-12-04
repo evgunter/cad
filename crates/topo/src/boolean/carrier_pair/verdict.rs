@@ -211,7 +211,7 @@ impl CarrierUse {
     /// Where they are not: an actor is handed the use of the pair it acts
     /// on, minted on that pair's own keys, so a miss is a kernel defect.
     #[track_caller]
-    pub(crate) fn on(self, fa: FaceKey, fb: FaceKey) -> Self {
+    pub(in crate::boolean) fn on(self, fa: FaceKey, fb: FaceKey) -> Self {
         if self.faces != [fa, fb] {
             unreachable!(
                 "a one-carrier use checked on {:?} is acted on {:?}",
@@ -222,18 +222,23 @@ impl CarrierUse {
         self
     }
 
+    /// The keys the use was checked on, as a one-record token holds them.
+    pub(in crate::boolean) const fn read_on(self) -> crate::one_record::ReadOn {
+        crate::one_record::ReadOn {
+            faces: self.faces,
+            records: self.records,
+        }
+    }
+
     /// **A use with no reading behind it**: `aligned` restated on `fa`
     /// of `a` and `fb` of `b` and the records they wear. Nothing is read,
     /// and nothing ties the faces to any reading: a fold step's given
     /// pair (`GivenDecision`), whose faces need not be the ones the
     /// deciding reading enclosed
-    /// (`work/oneround/a-given-one-carrier-verdict-is-used-over-faces-it-was-not-read-over.md`),
-    /// and a merge's run, which its own margins decided outside the
-    /// face-pair door
-    /// (`work/topo/the-merge-reads-two-planes-beside-the-face-pair-door-and-acts-on-a-bare-relation.md`).
+    /// (`work/oneround/a-given-one-carrier-verdict-is-used-over-faces-it-was-not-read-over.md`).
     /// Its sites are counted (`scripts/gates/unread-carrier-use.sh`).
     /// None where either face does not resolve.
-    pub(crate) fn restated_unread<T: Real>(
+    pub(in crate::boolean) fn restated_unread<T: Real>(
         aligned: bool,
         (a, fa): (&Body<T>, FaceKey),
         (b, fb): (&Body<T>, FaceKey),
@@ -245,29 +250,6 @@ impl CarrierUse {
         })
     }
 
-    /// A row's stated use on `fa` of `a` and `fb` of `b`, with no
-    /// verdict behind it.
-    ///
-    /// # Panics
-    ///
-    /// On `Distinct`, which is no one carrier, or a face that does not
-    /// resolve.
-    #[cfg(test)]
-    #[allow(clippy::panic)]
-    pub(crate) fn fixture_on<T: Real>(
-        relation: CarrierRelation,
-        (a, fa): (&Body<T>, FaceKey),
-        (b, fb): (&Body<T>, FaceKey),
-    ) -> Self {
-        let mut stated = Self::fixture(relation);
-        stated.faces = [fa, fb];
-        stated.records = [
-            a.proven_face(fa).record().surface,
-            b.proven_face(fb).record().surface,
-        ];
-        stated
-    }
-
     /// A row's stated use on `faces`, on no records, with no verdict
     /// behind it.
     ///
@@ -275,7 +257,10 @@ impl CarrierUse {
     ///
     /// On `Distinct`, which is no one carrier.
     #[cfg(test)]
-    pub(crate) fn fixture_between(relation: CarrierRelation, faces: [FaceKey; 2]) -> Self {
+    pub(in crate::boolean) fn fixture_between(
+        relation: CarrierRelation,
+        faces: [FaceKey; 2],
+    ) -> Self {
         Self {
             faces,
             ..Self::fixture(relation)
@@ -289,7 +274,7 @@ impl CarrierUse {
     /// On `Distinct`, which is no one carrier.
     #[cfg(test)]
     #[allow(clippy::panic)]
-    pub(crate) fn fixture(relation: CarrierRelation) -> Self {
+    pub(in crate::boolean) fn fixture(relation: CarrierRelation) -> Self {
         let aligned = match relation {
             CarrierRelation::SameOriented => true,
             CarrierRelation::SameOpposite => false,
@@ -415,3 +400,7 @@ pub(super) fn read<T: geom_brep::ScalarLanes>(
         CarrierVerdict::TwoKinds => PairVerdict::TwoKinds,
     }))
 }
+
+#[cfg(test)]
+#[path = "verdict_rows.rs"]
+mod rows;

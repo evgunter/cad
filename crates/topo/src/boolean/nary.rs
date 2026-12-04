@@ -240,7 +240,7 @@ impl MemberLineage {
 
 /// **A member record**: the member's place in the list and a surface
 /// record in that member's keys.
-pub(crate) type MemberRecord = (usize, crate::SurfaceKey);
+pub(in crate::boolean) type MemberRecord = (usize, crate::SurfaceKey);
 
 /// **Which member records each surface record of an accumulation is**,
 /// beside the faces' lineage ([`MemberLineage`]): a record is the record
@@ -258,7 +258,7 @@ pub(crate) type MemberRecord = (usize, crate::SurfaceKey);
         reason = "read by the one-record-per-set rule, which keeps one record of a set's copies"
     )
 )]
-pub(crate) struct RecordLineage {
+pub(in crate::boolean) struct RecordLineage {
     records: BTreeMap<crate::SurfaceKey, BTreeSet<MemberRecord>>,
 }
 
@@ -272,7 +272,10 @@ pub(crate) struct RecordLineage {
 impl RecordLineage {
     /// The member records `record` is; none for a record no face of the
     /// accumulation wears.
-    pub(crate) fn of(&self, record: crate::SurfaceKey) -> Option<&BTreeSet<MemberRecord>> {
+    pub(in crate::boolean) fn of(
+        &self,
+        record: crate::SurfaceKey,
+    ) -> Option<&BTreeSet<MemberRecord>> {
         self.records.get(&record)
     }
 }
@@ -295,7 +298,11 @@ impl MemberLineage {
     /// Where a face of `acc` has no lineage, or a member face its
     /// lineage names is no face of that member: the lineage is read off
     /// each step's naming from the members' own faces.
-    pub(crate) fn records<T: Real>(&self, acc: &Body<T>, members: &[&Body<T>]) -> RecordLineage {
+    pub(in crate::boolean) fn records<T: Real>(
+        &self,
+        acc: &Body<T>,
+        members: &[&Body<T>],
+    ) -> RecordLineage {
         let mut records: BTreeMap<crate::SurfaceKey, BTreeSet<MemberRecord>> = BTreeMap::new();
         for (f, face) in acc.faces() {
             let into = records.entry(face.surface).or_default();

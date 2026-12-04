@@ -6558,7 +6558,9 @@ impl OneRecordTokens {
                             other,
                             charts_agree,
                             moved,
-                            crate::one_record::Reading::Used(uses),
+                            crate::one_record::Reading::Used(
+                                uses.into_iter().map(super::CarrierUse::read_on).collect(),
+                            ),
                         )],
                     ))
                 })()

@@ -6,6 +6,7 @@ set -uo pipefail
 tree="$1"; out="$2"; shift 2
 crates=("$@"); [ ${#crates[@]} -eq 0 ] && crates=(topo sweep editor-core step-import)
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:?set a target dir of your own}"
+export CARGO_INCREMENTAL=0
 export CAD_FUZZ_SEED="${CAD_FUZZ_SEED:-20261204}"
 mkdir -p "$out"
 cd "$tree"
