@@ -1371,10 +1371,10 @@ fn a_needle_funnel_cut_at_its_apex_meshes_at_every_delta() {
 /// span a quarter turn, where no triangle reaches past one, so the
 /// trimmed lane grades none of their gaps (`trimmed::reach_graded`), and
 /// each half meshes to the triangle count it had before the grading
-/// existed, but for what the join splits (`mesh::join`): 1220 above, where
-/// the lane's own shared-side insert, retired, made 1226. The count is
-/// held at the default ε; off it each half meshes, and a split that
-/// refuses is printed and skipped.
+/// existed, but for one point the trimmed lane's shared-side insert laid
+/// above, retired with `mesh::join` (1214 above where main had 1226; the
+/// join splits nothing here). The count is held at the default ε; off it
+/// each half meshes, and a split that refuses is printed and skipped.
 #[test]
 fn a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice() {
     let n = Vec3::new(0.3f64.sin(), 0.3f64.cos(), 0.0);
@@ -1418,7 +1418,7 @@ fn a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice() {
     if tol().eps() == geom_core::tolerance::DEFAULT_EPS {
         assert_eq!(
             counts,
-            vec![1220, 420],
+            vec![1214, 420],
             "the halves' triangles, above and below"
         );
     }
@@ -1434,7 +1434,7 @@ fn a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice() {
 /// cone face is one or two lattice cells across, so its triangulation
 /// joins boundary points too. A side both make would be an edge of four
 /// triangles, which only `check_mesh` sees; the
-/// join splits, in each face that has it inside, every side two patches both make, and, on a curved face, every side both of whose ends it shares with one face across (`mesh::join`). Each cell meshes, passes
+/// join splits, in each face that has it inside, every side two patches both make, and every side of a triangle all of whose corners are points two faces share where both lay such a triangle (`mesh::join`). Each cell meshes, passes
 /// `check_mesh` and is the body's ([`geometry`]).
 ///
 /// Before any of that, with the cone arm reading the ear alone, `xf = 0`,
@@ -2131,7 +2131,7 @@ fn a_cone_face_met_on_its_axis_meshes_at_every_delta() {
 /// triangles (`check_mesh`'s `NonManifoldEdge { count: 4 }`), one plane
 /// face and the cylinder face each using one chord of an arc as an
 /// interior edge; now the
-/// join splits, in each face that has it inside, every side two patches both make, and, on a curved face, every side both of whose ends it shares with one face across (`mesh::join`).
+/// join splits, in each face that has it inside, every side two patches both make, and every side of a triangle all of whose corners are points two faces share where both lay such a triangle (`mesh::join`).
 #[test]
 fn a_rod_sliver_between_two_plane_faces_meshes_manifold() {
     let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), 0.05);
@@ -2171,7 +2171,7 @@ fn a_rod_sliver_between_two_plane_faces_meshes_manifold() {
 /// plane face joins the circle's points freely. With the sphere arm
 /// reading the ear alone it meshed at δ `2·10⁻²` with an edge of four
 /// triangles; now the
-/// join splits, in each face that has it inside, every side two patches both make, and, on a curved face, every side both of whose ends it shares with one face across (`mesh::join`).
+/// join splits, in each face that has it inside, every side two patches both make, and every side of a triangle all of whose corners are points two faces share where both lay such a triangle (`mesh::join`).
 #[test]
 fn a_ball_less_a_half_space_under_its_pole_meshes_manifold() {
     let ball = posed(
@@ -2208,9 +2208,9 @@ fn a_ball_less_a_half_space_under_its_pole_meshes_manifold() {
 /// intersection curve, and the face across each arc joins its points
 /// freely at a coarse δ. With the cylinder arm reading the ear alone each
 /// cell here meshed with an edge of four triangles; now the join splits,
-/// in each face that has it inside, every side two patches both make, and,
-/// on a curved face, every side both of whose ends it shares with one
-/// face across (`mesh::join`).
+/// in each face that has it inside, every side two patches both make, and
+/// every side of a triangle all of whose corners are points two faces
+/// share where both lay such a triangle (`mesh::join`).
 ///
 /// **What this row holds, and what it does not.** Each cylinder face is
 /// held to `n − 2 + 2h + 2p` triangles (`common::rowless::Count`), `p`

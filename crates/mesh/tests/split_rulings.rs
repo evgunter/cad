@@ -668,14 +668,10 @@ fn is_line(body: &Body<f64>, ek: topo::EdgeKey) -> bool {
 /// **No walked triangle has an edge a neighbouring face also makes**, on
 /// the tightest bodies with a neighbour holding both of a walked face's
 /// sides: a side between the corners of a one-chord face, which its
-/// neighbour holds both ends of. No neighbour here makes such a side;
-/// where a walked face's side has both its ends on chord points it shares
-/// with one face, the join splits it (`mesh::join`'s census), which on
-/// these bodies is the band's narrow face at δ 1 and 0.1, two to seven
-/// points a cell, measured: its walk joins two corners the wide face holds
-/// both of. Each cell passes `check_mesh` (an edge of four triangles fails
-/// it), is the body's, and holds the count relation with those points
-/// ([`holds_the_relation`]). The bored ball
+/// neighbour holds both ends of. No neighbour here makes such a side, so
+/// nothing is split where the patches join: each cell passes `check_mesh`
+/// (an edge of four triangles fails it), is the body's, and holds the
+/// count relation exactly ([`holds_the_count_relation`]). The bored ball
 /// ([`a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge`]) is
 /// the case of a neighbour holding both rims.
 ///
@@ -748,16 +744,7 @@ fn no_walked_triangle_has_an_edge_a_neighbour_makes() {
                 let what = format!("{name}, {which} split at {fracs:?}");
                 let split = split_and_placed(body, edges, fracs);
                 for &delta in *deltas {
-                    // The band's narrow face, split where its walk joins
-                    // two corners the wide face holds (measured).
-                    let cuts = match (*name, which.as_str(), fracs.len(), delta) {
-                        ("a band of 0.5 rad", "every line edge", 1, 1.0 | 0.1) => 3,
-                        ("a band of 0.5 rad", "every line edge", _, 1.0 | 0.1) => 7,
-                        ("a band of 0.5 rad", "line edge 1" | "line edge 2", 1, 1.0 | 0.1) => 2,
-                        ("a band of 0.5 rad", "line edge 1" | "line edge 2", _, 1.0 | 0.1) => 4,
-                        _ => 0,
-                    };
-                    holds_the_relation(&what, &split, &solid, delta, cuts);
+                    holds_the_count_relation(&what, &split, &solid, delta);
                 }
                 cells += deltas.len();
             }
@@ -1333,15 +1320,17 @@ fn bored_ball_of(r: f64, sign: f64) -> Body<f64> {
 /// it has inside.** A ball of radius 1.05 bored by a coaxial cylinder of
 /// radius 1 ([`bored_ball`]), its bore's seam split at its middle and at
 /// five points, placed obliquely, with a sphere face round the bore and
-/// with a torus face. The neighbour holds every point of both rims, so
-/// every side the walk lays between the rims has both its ends on chord
-/// points the bore shares with that one face, and the join splits each
-/// (`mesh::join`'s census: a curved face's side held by one face); so is
-/// each side both faces make. Each cell pins the points the bore's patch
-/// gained there ([`holds_the_relation`]), measured: 15 a cell at δ 3 and
-/// 1, rising as δ falls and the rims take more chords, to 37 (sign −1)
-/// and 79 (sign +1) at δ 0.03; on a second, thicker ball (radius 1.3, a
-/// shell of 0.3) 15 at δ 3, to 23 and 47 at δ 0.1. Every cell passes
+/// with a torus face. The neighbour holds every point of both rims, and
+/// where it lays no point between them (δ past the shell's thickness, 0.05)
+/// its own triangles join the rims as the walk does; each side both make is
+/// split in both patches where they join, and so is each side of a
+/// triangle whose corners are all rim points where both faces lay such a
+/// triangle (`mesh::join`'s census). Each cell pins the points the bore's
+/// patch gained there ([`holds_the_relation`]): 15 to 25 a cell at δ 3 to
+/// 0.3 (and 21 at δ 0.1 for sign −1), none at δ 0.04, where the neighbour
+/// lays a row between the rims and no triangle of rim points alone. A
+/// second, thicker ball (radius 1.3, a shell of 0.3) gains none at any δ:
+/// its neighbour never makes the bore's sides. Every cell passes
 /// `check_mesh` and is the body's
 /// (`work/tesslane/a-strip-against-a-neighbour-holding-both-rims-makes-an-edge-of-four-triangles.md`).
 ///
@@ -1350,24 +1339,11 @@ fn bored_ball_of(r: f64, sign: f64) -> Body<f64> {
 fn a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge() {
     // The points the bore's patch gains where the patches join, per (ball's
     // radius, sign, δ), the same for either split.
-    let cuts = |r: f64, sign: f64, delta: f64| -> usize {
-        let table: &[(f64, f64, &[usize])] = &[
-            // (radius, sign, the cuts at the row's δ in order)
-            (1.05, 1.0, &[15, 15, 25, 43, 69, 73, 79]),
-            (1.05, -1.0, &[15, 15, 15, 21, 33, 35, 37]),
-            (1.3, 1.0, &[15, 21, 29, 33, 47]),
-            (1.3, -1.0, &[15, 15, 15, 15, 23]),
-        ];
-        let deltas: &[f64] = if r == 1.05 {
-            &[3.0, 1.0, 0.3, 0.1, 0.04, 0.035, 0.03]
-        } else {
-            &[3.0, 0.5, 0.25, 0.2, 0.1]
-        };
-        let (_, _, row) = table
-            .iter()
-            .find(|(tr, ts, _)| *tr == r && *ts == sign)
-            .expect("a pinned ball");
-        row[deltas.iter().position(|&d| d == delta).expect("a pinned δ")]
+    let cuts = |r: f64, sign: f64, delta: f64| match (r == 1.05, sign > 0.0, delta) {
+        (true, _, 3.0 | 1.0) | (true, false, 0.3) => 15,
+        (true, true, 0.3) => 25,
+        (true, false, 0.1) => 21,
+        _ => 0,
     };
     let mut cells = 0usize;
     for (r, deltas) in [
@@ -1405,9 +1381,8 @@ fn a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge() {
 /// split at its middle, δ 3 to 0.03, so the shell is thinner than δ at
 /// every cell but the last, each as built and under two rigid placements.
 /// Where the sphere's or torus's patch and the bore's both lay a side
-/// between the rims, or either lays a side between two points of one rim
-/// it shares with the other, the join splits it in each face that has it
-/// inside (`mesh::join`), and the mesh is a closed manifold by
+/// between the rims, or both lay a triangle of rim points alone, the join
+/// splits it in each (`mesh::join`), and the mesh is a closed manifold by
 /// `check_mesh`.
 ///
 /// The unsplit bore's two seam-side edges join the rims' two vertices:
@@ -1421,7 +1396,7 @@ fn a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge() {
 /// sheets would cover the shell with the same points; a split point of
 /// each face's own surface moves each sheet toward its own face. Every
 /// cell encloses between [`SHELL_MARGIN`] of the body's volume and all of
-/// it. Measured 0.523 to 0.909 at ε default, `10⁻⁶` and `10⁻¹²` alike (the
+/// it. Measured 0.523 to 0.897 at ε default, `10⁻⁶` and `10⁻¹²` alike (the
 /// least on the torus sign's unsplit shell at δ 0.3 to 3, in every pose):
 /// a relation measured on these cells, not a promise of the mesher's.
 #[test]
@@ -1788,8 +1763,8 @@ fn a_thin_d_prism_split_on_every_line_edge_refuses_as_its_split_caps_do() {
 /// no ε moves it.** DESIGN `[tolerance.chordal]`: an ε flip never moves
 /// emitted coordinates with δ held fixed. The bored ball of sign +1
 /// ([`bored_ball`]), its seam split at its middle, placed obliquely, at δ
-/// 0.3 and 0.04, where its bore's patch gains 25 and 69 points: the census
-/// reads shared ids and the split the face's chart and
+/// 0.3, where its bore's patch gains 25 points, and at 0.04, where it gains
+/// none: the census reads shared ids and the split the face's chart and
 /// certificate, and the mesh's bytes are the same pinned digest at ε
 /// `10⁻⁹`, `10⁻⁶` and `10⁻¹²` alike.
 #[test]
@@ -1803,7 +1778,7 @@ fn the_join_splits_the_same_at_every_eps() {
     let solid = split_and_placed(&body, &[], &[]);
     for (delta, cuts, digest) in [
         (0.3, 25, 0x3d77_e08a_d06d_ff71_u64),
-        (0.04, 69, 0xe009_dfcc_53dc_2c15),
+        (0.04, 0, 0x882f_0997_46ad_3e90),
     ] {
         let what = "the ball bored with sign 1, its seam split at [0.5]";
         holds_the_relation(what, &split, &solid, delta, cuts);

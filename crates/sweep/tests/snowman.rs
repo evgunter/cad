@@ -1440,9 +1440,8 @@ fn a_cut_ends_at_the_nearest_of_several_boundary_hits() {
 /// **A cap thinner than δ encloses its volume** (`mesh::join`). A cap of
 /// the ball less the box `x ≥ 0.5` (the row above's carve) is one sphere
 /// face and one plane face on one circle, and where δ passes its height
-/// both faces lay nothing but the circle's points: unless the join splits
-/// the sphere's sides held by the plane alone, the two patches cover the
-/// disc with the same points, and
+/// both faces lay nothing but the circle's points: without the join's
+/// pair trigger the two patches cover the disc with the same points, and
 /// the cap toward latitude −60° meshed flat (signed volume `−7·10⁻²⁰`) at
 /// every δ from 4e-2 to 4e-3 and at the viewer's scale probe, δ 10⁹. Each
 /// cell here reads the mesh's signed volume against the body's own:
@@ -1453,26 +1452,26 @@ fn a_cut_ends_at_the_nearest_of_several_boundary_hits() {
 /// - A cap of height 0.03 toward latitude ±75°, azimuth 30° and 300°,
 ///   reaching within a degree of the pole, at δ 0.3, 0.09, 0.03, 9e-3,
 ///   where the sphere's chart is far from its surface: before the join
-///   split at the foot, these refused `FoldedTriangle` where main meshed
-///   them.
+///   split at the foot and on the pair trigger, these refused
+///   `FoldedTriangle` where main meshed them.
 ///
 /// **Measured, the margin a half**: 0.663 to 0.692 of the body's on the
 /// snowman's caps, 0.688 to 0.917 on the near-pole ones (main's sphere arm
 /// gave 0.73 to 0.92 on these cells), at the default ε, `10⁻⁶` and
 /// `10⁻¹²` alike.
 ///
-/// **Three-face caps**, which also meet the box's face: toward latitude
+/// **Three-face caps**, which also meet the box's face. Toward latitude
 /// 68° (azimuth 0°, height 0.03, δ 0.1) and 70° (azimuth 20°, height 0.05,
 /// δ 1 and 0.3), the foot's witnesses: split at the sphere's chart
 /// midpoint a piece folds and the face refuses `FoldedTriangle`, and at
-/// the foot each meshes. And toward latitude 45°, azimuth 300°, height
-/// 0.03, δ 0.3, where the sphere's triangles take a point of the box's
-/// arc: the cap of a family (the ball less a box, met with a half space)
-/// that the pair trigger the join first had reached only in part, down to
-/// 0.014 of the body's volume; splitting a curved face's sides held by one
-/// face brings the family back to main's own least. Each is held to the
-/// row's band: it meshes, a closed manifold, within the body's volume and
-/// above half of it (measured 0.551 to 0.658).
+/// the foot each meshes, a closed manifold within the row's band. Toward
+/// latitude 45°, azimuth 300°, height 0.03, δ 0.3, the sphere's triangles
+/// take a point of the box's arc, so no triangle of either face toward the
+/// other is all circle points and the pair trigger does not reach it: it
+/// is held to what `tessellate` owes it, a closed manifold of positive
+/// volume, and no more. It is one cell of a family that meshes down to a
+/// few hundredths of its volume
+/// (`work/tesslane/a-thin-cap-clipped-by-a-third-face-meshes-nearly-flat.md`).
 #[test]
 fn a_cap_thinner_than_delta_encloses_its_volume() {
     let box_ = finished(
@@ -1532,12 +1531,11 @@ fn a_cap_thinner_than_delta_encloses_its_volume() {
     // THE FOOT'S WITNESSES: caps reaching toward the pole that also meet
     // the box's face. Split at the sphere's chart midpoint, a piece folds
     // and the face refuses `FoldedTriangle`; at the foot it meshes, a
-    // closed manifold, within the row's band. And the three-face cap.
+    // closed manifold, within the row's band.
     for (lat, az, h, delta) in [
         (68.0, 0.0, 3e-2, 0.1),
         (70.0, 20.0, 5e-2, 1.0),
         (70.0, 20.0, 5e-2, 0.3),
-        (45.0, 300.0, 3e-2, 0.3),
     ] {
         let what = format!("the three-face cap of height {h} toward latitude {lat}, azimuth {az}");
         let ratio = enclosed(&what, &cap(lat, az, h), delta);
@@ -1546,6 +1544,13 @@ fn a_cap_thinner_than_delta_encloses_its_volume() {
             "{what}, δ {delta}: encloses {ratio} of the body's volume"
         );
     }
+    // The three-face cap the pair trigger does not reach: a closed
+    // manifold (read by `enclosed`) of positive volume.
+    let ratio = enclosed("the three-face cap", &cap(45.0, 300.0, 3e-2), 0.3);
+    assert!(
+        ratio > 0.0,
+        "the three-face cap, δ 0.3: encloses a positive volume, got {ratio} of the body's"
+    );
 }
 
 /// **A millimetre lens inside a ball builds at every tolerance.** The

@@ -95,10 +95,10 @@
 //! the shared chord points, which the one chord rule in [`chords`] sizes
 //! from both faces, never as the neighbour's identity or its geometry. A
 //! patch is a function of its face and δ, and the join adds the split
-//! points: a side two patches both have inside, and a side of a curved
-//! face both of whose ends it shares with one face across, is split in
-//! each patch that has it inside where they join (`join`), at the foot on
-//! that face's own surface of the side's straight midpoint.
+//! points: a side two patches both have inside, and a side of a triangle
+//! two faces both lay on only the points they share, is split in each
+//! patch that has it inside where they join (`join`), at the foot on that
+//! face's own surface of the side's straight midpoint.
 
 //! # Structure kept, structure dropped
 //!
