@@ -45,7 +45,7 @@ spec raised. None is open.
     P3's (`fillet3_spine_regularity`) passed decision mints.
 
 **Difficulty letters and tiers.** The letters are the review protocols'
-H / M / L / S (`docs/MODEL-COMPARE-PROTOCOL.md` step 2,
+H / M / L / S (`docs/SECOND-REVIEWER-PROTOCOL.md` rule 2,
 `docs/DUAL-REVIEW-PROTOCOL.md` rule 1). The protocols fix only the arm
 each letter takes, so this spec reads them as follows:
 
