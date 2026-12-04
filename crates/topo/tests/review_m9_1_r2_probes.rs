@@ -48,7 +48,7 @@ fn probe_crossing_cylinder_through_plane_contradicts() {
             Vec3::new(1.0, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let flat = plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
     // The intersection line y = 1, z = 0: on the plane and on the
@@ -93,7 +93,7 @@ fn probe_separated_pair_contradicts() {
             Vec3::new(1.0, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let flat = plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
     let locus = line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
@@ -263,7 +263,7 @@ fn probe_in_band_gap_escalates() {
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(0.0, 1.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         tangent_locus_relation(&cyl, true, &flat, true, &locus, -1.0, 1.0, band())
     };

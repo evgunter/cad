@@ -157,7 +157,7 @@ fn hole_circle(body: &Body<f64>) -> (f64, f64, f64) {
     for (fk, _) in body.faces() {
         if let Ok(Surface::Cylinder { frame, radius, .. }) = body.face_surface(fk) {
             let origin = frame.origin();
-            let seen = (origin.x, origin.y, *radius);
+            let seen = (origin.x, origin.y, radius.get());
             if let Some(prev) = found {
                 assert_eq!(
                     prev, seen,

@@ -17,3 +17,7 @@ The viewer README says "a profile with no loops is the empty region: it evaluate
 Two things are wrong:
 - the recourse sentence does not describe the cause;
 - the chart's leverability depends on the loops, which a chart should not.
+
+## Evidence: the GUI's empty on-face profile meets it (CHROME, 2026-12-04)
+
+Yes. In PR 8180's first draft of the held-face row, the startup plate's top cap was held by the profile-on-a-face form, and `NEW_PROFILE_ON_FACE` was clicked twice. The form commits `SessionOp::DrawOnFace` with no chains when no face is traced (`Drafts::on_face_op`, `crates/viewer/src/drafts.rs`). After landing, the drawn profile's tree row read `Failed`: "Profile 2 failed: the face's chart's turn cannot be levered over what it carries: the body this node, carried through a frame's turn, has no faces, so it has no extent to lever a verdict over. Recourse: mate a part that has a body" (hosted run 47287443846, job 144888154048, `app.rs:8940`). So every New profile on a face the GUI makes shows as failed until a loop is drawn into it. The row now draws a square instead.

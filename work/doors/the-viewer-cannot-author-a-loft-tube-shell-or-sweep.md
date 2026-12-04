@@ -15,3 +15,12 @@ The kernel's `Node` has `Tube`, `HollowTube`, `Loft`, `Sweep` and `Shell` (`crat
 The viewer's create vocabulary (`crates/viewer/src/session/op.rs`: `AddProfile` 612, `AddExtrude` 721, `AddRevolve` 733, `AddBoolean` 777, `AddSplit` 804, `AddMirror` 828, `AddClearance` 839, `AddPattern` 863, `AddFusedPattern` 894, `AddFillet` 934, `AddChamfer` 953, …) and its tools (`crates/viewer/src/tools.rs:59-82`) have no arm for any of these. The viewer only classifies these nodes when a document already holds them (`crates/viewer/src/session/refuse.rs:134-140`, `crates/viewer/src/session.rs:6371-6377`).
 
 This is the same shape as the closed `work/doors/the-viewer-cannot-author-a-mirror.md` (PR 5683), so that row's create-commits-then-edits pattern (FORMS, merged into FORMWORDS) is the template. A taker should split this into one unit per verb. Each new `SessionOp` touches VSEAM's vocabulary in `session/op.rs` and `tools.rs`, and the exhaustive op tables (`tests/gesture_table.rs`'s `OP_COUNT`).
+
+## Split (2026-12-04)
+
+One row per verb, each naming its inputs and what it needs:
+`the-viewer-cannot-author-a-tube`, `the-viewer-cannot-author-a-hollow-tube`,
+`the-viewer-cannot-author-a-loft`, `the-viewer-cannot-author-a-shell`
+(viewer-only work) and `the-viewer-cannot-author-a-sweep` (blocked on
+editor-core: `Node::Sweep` evaluates to `SWEEP_FRONTIER`, and Python
+binds no constructor). This row closes when they have.

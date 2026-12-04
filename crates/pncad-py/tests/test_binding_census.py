@@ -750,7 +750,7 @@ BOUND_AS = {
     # impl) and is passed as itself to `evaluate(doc, resolver=...)`;
     # `PartFault`'s arms and the `ResolveFault` classification inside
     # them cross as `EvaluationError.kind` tags — `part_no_resolver`,
-    # `part_pin_mismatch`, `part_epsilon_seam`, `part_unresolved`,
+    # `part_not_held`, `part_epsilon_seam`, `part_unresolved`,
     # `part_product_failed`, `part_product_poisoned`,
     # `part_product_failure_unrecorded`, `part_product`,
     # `part_reference_cycle`, `part_depth_exceeded`, `part_not_entered` —
@@ -1883,7 +1883,7 @@ FAMILIES: dict[str, str] = {
 #:   Python's refusals carry theirs in the exception's message.
 #:
 #:   `UNDER_RECOURSE` left this bullet at LIB-G18b and is bound
-#:   top-level, on `PIN_MISMATCH_RECOURSE`'s precedent: an assembly
+#:   top-level, on `NOT_HELD_RECOURSE`'s precedent: an assembly
 #:   author's most-hit refusal is an under-determined mate, and a test
 #:   that wants to say "the refusal ends on its recourse" must not do it
 #:   by re-typing the sentence. `OVERCONSTRAINED_RECOURSE` is bound for
@@ -4112,6 +4112,7 @@ MEMBERS_BOUND_AS = {
     "StepImportError::WallColumnStructure": "StepImportError.variant",
     "StepImportError::RecognitionAmbiguous": "StepImportError.variant",
     "StepImportError::Join": "StepImportError.variant",
+    "StepImportError::Merge": "StepImportError.variant",
     "StepImportError::Interpretation": "StepImportError.variant",
     "StepImportError::SingularityUndecided": "StepImportError.variant",
     "StepImportError::SingularitySideUndecided": "StepImportError.variant",
@@ -4165,7 +4166,6 @@ MEMBERS_BOUND_AS = {
     "ValidationError::Band": "ValidationFinding.variant",
     "ValidationError::Unmovable": "ValidationFinding.variant",
     "ValidationError::SurfaceDatumUndecided": "ValidationFinding.variant",
-    "ValidationError::CurveDatumUndecided": "ValidationFinding.variant",
     "ValidationError::DanglingDescription": "ValidationFinding.variant",
     "ValidationError::UncertifiableSurface": "ValidationFinding.variant",
     "ValidationError::PoisonedSurfaceDescription": "ValidationFinding.variant",
@@ -4173,12 +4173,10 @@ MEMBERS_BOUND_AS = {
     "ValidationError::ApproxLaneUnsupported": "ValidationFinding.variant",
     "ValidationError::DegenerateTorus": "ValidationFinding.variant",
     "ValidationError::DegenerateTorusEscalated": "ValidationFinding.variant",
-    "ValidationError::DegenerateSpindle": "ValidationFinding.variant",
     "ValidationError::SheetApexReached": "ValidationFinding.variant",
     "ValidationError::PoisonedSurfaceDatum": "ValidationFinding.variant",
     "ValidationError::UnrepresentableSurfaceDatum": "ValidationFinding.variant",
     "ValidationError::PoisonedCurveDatum": "ValidationFinding.variant",
-    "ValidationError::UnrepresentableCurveDatum": "ValidationFinding.variant",
     "ValidationError::EdgeCertification": "ValidationFinding.variant",
     "ValidationError::DescriptionNotAdjacent": "ValidationFinding.variant",
     "ValidationError::PlanarFaceResidual": "ValidationFinding.variant",
@@ -4205,6 +4203,8 @@ MEMBERS_BOUND_AS = {
     "ValidationError::WrapTipWithoutChartSingularity": "ValidationFinding.variant",
     "ValidationError::NegativeVolume": "ValidationFinding.variant",
     "ValidationError::SliverInsideOut": "ValidationFinding.variant",
+    "ValidationError::MergeableFacesAtRest": "ValidationFinding.variant",
+    "ValidationError::MergeUndecidedAtRest": "ValidationFinding.variant",
     "ValidationError::VolumeUncomputable": "ValidationFinding.variant",
     "ValidationError::VolumeSignUnresolved": "ValidationFinding.variant",
     "ValidationError::OrientationUndecided": "ValidationFinding.variant",
@@ -4220,6 +4220,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::RingPairContactEscalated": "ValidationFinding.variant",
     "ValidationError::PinchCornerCrossed": "ValidationFinding.variant",
     "ValidationError::PinchCornerEscalated": "ValidationFinding.variant",
+    "ValidationError::TiedVertexUnread": "ValidationFinding.variant",
     "ValidationError::ShellWinding": "ValidationFinding.variant",
     "ValidationError::SolidOuterShells": "ValidationFinding.variant",
     "ValidationError::ShellRoleUndecided": "ValidationFinding.variant",

@@ -2,12 +2,13 @@
 id: a-ring-path-through-a-point-on-its-axis-is-set-aside-as-a-frame-cause
 kind: unit
 title: Carrier frames (ii), ring_path rest: parallel and the crest meet mint their frames decided, a degenerate path set aside as a Frame cause
-status: parked
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: M
 parent: carrier-frames-the-production-mints
-blocked_on: [7631]
+closed: 2026-12-01
+branch: onehome/ring-path-frame-cause
 ---
 
 
@@ -38,3 +39,16 @@ Each site's frame is decided where it has no decision today (the
 decided mint, then the frame stated, in one local helper per file, as the
 rest of the topo mints are), with a row feeding each its degenerate input
 and a mutant.
+
+## Done
+
+Both sites mint their frames decided (`ring_path::decided_direction`):
+`parallel`'s seam (**`split_ring_path_parallel_seam`**) and the crest
+meet's radial (**`split_ring_path_crest_radial`**). A degenerate piece
+is `ring_path::PathRefusal::Frame`, kept behind every in-band reading
+(`PathRefusal::rung`, `Rung::Unsettled`), so `chord_join` refuses
+`JoinError::DegeneratePath` only where every path left unanswered is
+degenerate, and `JoinError::Escalated` wherever one was in band
+(orchestrator, 2026-12-01). Rows:
+`ring_path::frame_cause_rows::a_piece_with_no_frame_is_its_paths_frame_cause`
+and `chord_join::side_ladder_rows::a_degenerate_path_is_named_only_where_no_path_is_in_band`.

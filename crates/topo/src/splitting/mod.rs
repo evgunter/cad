@@ -128,24 +128,21 @@ impl<T: Real> SplitPlane<T> {
     /// the plane's own frame ([`geom::cover::BoxAxes::aimed`], the frame
     /// the carrier gate reads reaches in).
     pub(in crate::splitting) fn surface(&self) -> geom::Surface<T> {
-        // The normal is the witness the caller minted, and the seam its
-        // own orthonormal basis's first row: the frame they state
-        // ([`geom_core::RigidMotion::squared`]), its stated-point read at an
-        // enclosure scalar kept, with nothing left to decide.
         geom::Surface::Plane {
-            frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared(
-                self.origin,
-                self.normal.get(),
-                geom::cover::BoxAxes::aimed(self.normal).rows()[1],
-            )),
+            frame: self.frame(),
         }
     }
 
     /// The plane's frame for reading loops in it: its axis the normal,
-    /// bit for bit, and its `u_ref` the one [`Self::surface`] charts
-    /// with.
+    /// the witness the caller minted, held bit for bit, and its `u_ref`
+    /// the normal's own orthonormal basis's first row, the one
+    /// [`Self::surface`] charts with. The frame is the one they state
+    /// about the held normal
+    /// ([`geom_core::RigidMotion::squared_about_stated`]), its
+    /// stated-point read at an enclosure scalar kept, with nothing left
+    /// to decide.
     pub(in crate::splitting) fn frame(&self) -> geom::Frame<T> {
-        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about(
+        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
             self.origin,
             self.normal,
             geom::cover::BoxAxes::aimed(self.normal).rows()[1],
@@ -219,10 +216,7 @@ fn window_reading(why: CrossWhy) -> CrossingReading {
         },
         CrossWhy::Pose(PoseRefusal::Fault(what)) => CrossingReading::Fault(what),
         CrossWhy::Pose(
-            PoseRefusal::Meter { .. }
-            | PoseRefusal::Enclosed
-            | PoseRefusal::Unbuilt(_)
-            | PoseRefusal::Torus(_),
+            PoseRefusal::Meter { .. } | PoseRefusal::KernelLimit(_) | PoseRefusal::Unbuilt(_),
         ) => CrossingReading::Unread,
         CrossWhy::Method {
             door: geom_brep::curve_face::Door::SplineComposite,
@@ -1054,7 +1048,7 @@ where
 }
 
 /// [`vertex_sides`] behind the finished-body gate.
-pub(crate) fn carrier_gate_and_sides<T: geom_core::Decide>(
+pub(crate) fn carrier_gate_and_sides<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     tol: Tol,

@@ -335,8 +335,13 @@ fn point_touches_off_the_doors_lanes_refuse_typed() {
         }
     }
     // Two balls pole to pole: the seam meridian of each ends tangent to
-    // the other, which the crossing layer refuses before the door's touch
-    // is read (`work/tang/two-balls-touching-pole-to-pole-refuse-at-the-crossing-layer.md`).
+    // the other at its pole, beside the other's seam meridian, which it
+    // stays within the band of over the whole run it stays within the band
+    // of the other sphere: the boundary pass reads that run as the stretch
+    // of the meridian's end meeting the pole, the end's (C5's curve × face
+    // clause), so the crossing layer reads the touch as the end vertex's.
+    // Every op then stops at the curved door, which reads no sphere here
+    // (`work/tang/two-balls-touching-pole-to-pole-refuse-at-the-crossing-layer.md`).
     let stacked = finished(
         "the lower ball",
         ball_poled_y(0.5, Vec3::new(0.0, -1.5, 0.0), tol()),
@@ -344,7 +349,13 @@ fn point_touches_off_the_doors_lanes_refuse_typed() {
     );
     for e in refusals(&self::ball(None), &stacked) {
         assert!(
-            matches!(e, BooleanError::CurvedPierceUnsupported { .. }),
+            matches!(
+                e,
+                BooleanError::CurvedBooleanUnsupported {
+                    kind: geom::SurfaceKind::Sphere,
+                    ..
+                }
+            ),
             "pole to pole: {e:?}"
         );
     }
