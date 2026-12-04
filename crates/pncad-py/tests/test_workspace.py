@@ -203,11 +203,12 @@ class TestAReferenceNamesAVersion(StoreCase):
         first's save, naming the head it read, refuses and writes
         nothing; "overwrite" replaces whatever is there. `replaces` is
         required, and nothing else spells it."""
-        first, second = self.store(), self.store()
+        first = self.store()
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
         first.create(doc)
         read = content_pin(doc)
+        second = self.store()
 
         theirs = pncad.load(doc.save())
         box(theirs, 2 * m, 2 * m, 2 * m)
@@ -509,6 +510,9 @@ class TestTheStoreRefusesLoudly(StoreCase):
         box(held, 1 * m, 1 * m, 1 * m)
         ws.create(held)
         absent = random_document_id()
+        # A version no save wrote, so the id's absence is all there is:
+        # a held version is served under any id that asks.
+        box(held, 2 * m, 2 * m, 2 * m)
         stale = DocRef(absent, content_pin(held))
         for name, door in (
             ("current_pin", lambda: ws.current_pin(absent)),

@@ -328,6 +328,16 @@ pub fn store_place_over(bench: &Bench, copy: RecipeNodeId, tol: Tol) -> RecipeNo
     placement
 }
 
+/// **The bench's folder without its store**: its `*.pncad` files
+/// alone, as a hand copy of the documents would leave it. A part's
+/// file then removed or rewritten by hand leaves the version it held
+/// kept nowhere, which is how a fixture reaches a part that does not
+/// resolve: while the store keeps a version, it serves it.
+pub fn drop_store(bench: &Bench) {
+    std::fs::remove_dir_all(bench.dir.join(pncad::workspace::STORE_DIR))
+        .expect("the bench's store is removed");
+}
+
 /// A session opened on the bench's assembly through the typed `Open`
 /// door (which is what wires the resolver), evaluated and landed.
 pub fn open_bench(bench: &Bench, tol: Tol) -> DocSession {

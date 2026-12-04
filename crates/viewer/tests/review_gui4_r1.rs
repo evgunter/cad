@@ -460,8 +460,10 @@ fn r1_the_memo_bounds_scan_at_resolution_a_changed_store_is_not_re_read() {
         assert_eq!(row.status, RowStatus::Ok, "the open resolves: {row:?}");
     }
 
-    // Take the post document out of the store WITHOUT touching the
-    // session, then ask for as many fresh evaluations as you like.
+    // Take the post document out of the folder, its store with it,
+    // WITHOUT touching the session, then ask for as many fresh
+    // evaluations as you like.
+    asm::drop_store(&bench);
     let post_file = bench.dir.join(format!("{}.pncad", bench.post.id));
     let saved = std::fs::read_to_string(&post_file).expect("the post file reads");
     std::fs::remove_file(&post_file).expect("the post file removes");
@@ -526,13 +528,11 @@ fn r1_the_memo_bounds_scan_at_resolution_a_changed_store_is_not_re_read() {
 /// resolver, by `Arc` identity, so a rebind's next run consults the
 /// new directory for every reference).
 ///
-/// This row pinned the opposite as shipped — the rebind was inert
-/// because the memo answered every instantiate node — and went red
-/// when the memo gained its resolver gate, exactly as its own comment
-/// said it would. It now asserts the stated intent: saving the
-/// assembly into a directory holding no parts turns the live session's
-/// instance rows RED, typed, naming the missing ids; a fresh open of
-/// the moved file says the same.
+/// Saving the assembly into a directory holding no parts' files
+/// carries every version it pins into that folder's store (ASSEMBLY
+/// AQ1, the write doors), so the live session, re-resolving against
+/// the new directory, stays whole, and a fresh open of the moved file
+/// does too, with the old directory's parts and store gone.
 #[test]
 fn r1_save_as_rebinds_the_directory_and_the_rebind_re_resolves() {
     let tol = Tol::witness();
@@ -553,23 +553,18 @@ fn r1_save_as_rebinds_the_directory_and_the_rebind_re_resolves() {
         elsewhere,
         "the resolver followed the file"
     );
-    let mut failed = 0usize;
     for row in session.tree_rows() {
-        if let RowStatus::Failed { message, .. } = &row.status {
-            assert!(
-                message.to_string().contains("no document with id"),
-                "the LIVE session re-resolved against the new directory and \
-                 says what it lacks: {message}"
-            );
-            failed += 1;
-        }
+        assert_eq!(
+            row.status,
+            RowStatus::Ok,
+            "the LIVE session re-resolved against the new directory, which \
+             the save gave the parts' versions: {row:?}"
+        );
     }
-    assert_eq!(
-        failed, 3,
-        "every instance re-resolved against the partless directory and refused"
-    );
 
-    // What the file actually means in its new home.
+    // What the file actually means in its new home, with nothing left
+    // of the old one.
+    std::fs::remove_dir_all(&bench.dir).expect("the old directory removes");
     let mut reopened = DocSession::inline(pncad::document::Doc::empty_derived("r1-boot", tol), tol);
     assert!(
         reopened.perform(SessionOp::Open(moved)).refusal.is_none(),
@@ -577,16 +572,11 @@ fn r1_save_as_rebinds_the_directory_and_the_rebind_re_resolves() {
     );
     reopened.pump();
     for row in asm::instance_rows(&reopened) {
-        match &row.status {
-            RowStatus::Failed { message, .. } => assert!(
-                message.to_string().contains("no document with id"),
-                "the new directory has no parts, and a fresh open says so: {message}"
-            ),
-            other => panic!(
-                "reopening the saved file in its partless directory must refuse \
-                 typed, got {other:?}"
-            ),
-        }
+        assert_eq!(
+            row.status,
+            RowStatus::Ok,
+            "the new directory's store holds every pinned version: {row:?}"
+        );
     }
     let _ = std::fs::remove_dir_all(&elsewhere);
 }

@@ -635,7 +635,7 @@ fn post_file(bench: &asm::Bench) -> PathBuf {
 /// held nowhere, and A4's Cargo.lock semantics mean the assembly is NOT
 /// retargeted.
 fn move_the_posts_pin(bench: &asm::Bench, tol: Tol) {
-    drop_the_store(bench);
+    asm::drop_store(bench);
     let file = post_file(bench);
     let text = std::fs::read_to_string(&file).expect("the post reads");
     let loaded = pncad::document::load(&text, tol).expect("the post loads");
@@ -644,16 +644,12 @@ fn move_the_posts_pin(bench: &asm::Bench, tol: Tol) {
     std::fs::write(&file, saved).expect("the post rewrites");
 }
 
-/// The bench's folder without its store: its heads alone, as a copy of
-/// its `*.pncad` files would leave it.
-fn drop_the_store(bench: &asm::Bench) {
-    std::fs::remove_dir_all(bench.dir.join(pncad::workspace::STORE_DIR))
-        .expect("the bench's store is removed");
-}
-
 /// The post document as a process at a different ε wrote it: one
 /// process, one ε, so the seam refuses at resolution (A2).
 fn record_another_epsilon(bench: &asm::Bench) {
+    // Without its store, so the version the assembly pins is the
+    // rewritten file's alone.
+    asm::drop_store(bench);
     // **Editing the saved text is the only door, and this is why.** ε
     // is a process-global commitment: a document records the ε of the
     // process that authored it, `Tol` cannot be re-witnessed at a
@@ -741,6 +737,7 @@ fn an_authored_instance_whose_pinned_version_is_not_held_badges_it() {
 fn an_authored_instance_whose_part_vanished_badges_unresolved() {
     let tol = Tol::witness();
     let (bench, path, instance) = one_instance("gauth3-gone", "gauth3-gone-asm", tol);
+    asm::drop_store(&bench);
     std::fs::remove_file(post_file(&bench)).expect("the post is removed");
 
     let message = failed_badge(&path, instance, tol);
@@ -784,6 +781,7 @@ fn every_unresolved_part_badge_meets_the_refusal_standard() {
     // part's file put back, and the held assembly saved beside its
     // parts, each resolves.
     let (bench, path, instance) = one_instance("std-gone", "std-gone-asm", tol);
+    asm::drop_store(&bench);
     let file = post_file(&bench);
     let kept = std::fs::read_to_string(&file).expect("the post reads");
     std::fs::remove_file(&file).expect("the post is removed");
@@ -1226,7 +1224,7 @@ fn a_gesture_under_a_root_that_comes_to_refuse_dies_at_the_landing() {
     }
     // The shelf's file moves on past the store, in a folder whose store
     // is gone: the version the saved reference pins is held nowhere.
-    drop_the_store(&bench);
+    asm::drop_store(&bench);
     let shelf_file = Workspace::open(&bench.dir)
         .expect("the directory scans")
         .documents()
