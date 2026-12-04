@@ -2,10 +2,11 @@
 id: a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses
 kind: issue
 title: A union whose rims share an arc refuses at tier 3: the two coincident rims tie at the arc's ends with no parting (TiedVertexUnread HigherOrder), red on main since 8097
-status: dispatched
+status: closed
 opened: 2026-12-04
 priority: P1
 branch: embedcorner/arc-overlap-tie
+closed: 2026-12-04
 ---
 
 **Witness:** the slow row
@@ -55,3 +56,17 @@ lands, the slow set is red on main.
 
 **Priority P1:** a red row on main whose cause is this program's own
 landed work.
+
+## Closed (2026-12-04, `embedcorner/arc-overlap-tie`): option 1
+
+`tied_vertex::settle` passes two sides whose parting reads Zero, past
+two straight ones, only where the census's curved pass reads their
+edges overlapping along one curve (`census::curved_overlap`, the
+reading `pair_curved_edge_edge` acts on), and refuses `HigherOrder`
+elsewhere. Pass 5′ was already that lane: it reads two curved edges
+whose carriers are one curve, shared vertex included, and owes the pair
+its edge-edge record. The witness passes again: its 18 unions build in
+one shell and fail tier 3′ `UnrecordedContact { EdgeEdgeOverlap }`
+alone. Pass 5′ reads no side of the pair, as pass 5 does for two lines
+(`work/censusread/tier-3-prime-reads-no-side-between-coincident-curved-edges.md`,
+which carries the evidence).
