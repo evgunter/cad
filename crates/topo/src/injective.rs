@@ -1600,14 +1600,26 @@ fn tied_parted(
         n: tie.ray.cross(tie.parting_dir),
         q,
     };
-    let (Some(x), Some(y)) = (
+    let (sx, sy) = (
         tied_side(&psi, qx, bx, v, tie, band),
         tied_side(&psi, qy, by, v, tie, band),
-    ) else {
+    );
+    if std::env::var_os("TMP_TIED").is_some() && (sx.is_none() || sy.is_none()) {
+        eprintln!("TMPTIED none x={} y={}", sx.is_some(), sy.is_some());
+    }
+    let (Some(x), Some(y)) = (sx, sy) else {
         return false;
     };
     let toward = at(if toward == Sign::Negative { -1.0 } else { 1.0 });
     let bend = (y.bend - x.bend) * toward;
+    if std::env::var_os("TMP_TIED").is_some() {
+        eprintln!(
+            "TMPTIED x={x:?} y={y:?} parts={} slope0={} sag={:?}",
+            parts([x.sine, y.sine], &psi, Some(tie.arm), band),
+            is_zero((y.slope - x.slope) * tie.arm.length(), band),
+            definite_as(SELF_INTERSECTION_SECOND_ORDER, Margin::sagitta(bend, tie.arm), band)
+        );
+    }
     x.side == flip(y.side)
         && parts([x.sine, y.sine], &psi, Some(tie.arm), band)
         && is_zero((y.slope - x.slope) * tie.arm.length(), band)
