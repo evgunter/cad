@@ -499,14 +499,13 @@ fn hide_survives_the_mate_that_discards_the_probe() {
     );
 }
 
-/// **Save-as into a directory without the parts.** The resolver
-/// follows the file (the disclosed judgment call); what the session
-/// then SHOWS is pinned here: the landed picture answers the landed
-/// run, and the memo's pin-verified reuse means an already-resolved
-/// part does not go red merely because the new directory lacks it —
-/// but a FRESH session over the moved file refuses every resolution
-/// typed (the directory rule, enforced where resolution actually
-/// happens).
+/// **Save-as into a directory without the parts' files.** The
+/// resolver follows the file (the disclosed judgment call), and the
+/// save carries every version the document pins into the new folder's
+/// store, so a FRESH session over the moved file resolves every
+/// instance there, and only there: the old directory's part files and
+/// store are removed first (the directory rule, enforced where
+/// resolution actually happens).
 #[test]
 fn save_as_rebinds_the_resolver_and_a_fresh_open_enforces_the_rule() {
     let tol = Tol::witness();
@@ -523,17 +522,21 @@ fn save_as_rebinds_the_resolver_and_a_fresh_open_enforces_the_rule() {
         "the resolver followed the file"
     );
     session.pump();
-    // A fresh session over the moved file: every resolution refuses
-    // typed — the parts are not beside THIS file.
+    // A fresh session over the moved file, with the old directory's
+    // parts and store gone: every resolution is THIS folder's.
+    for part in [bench.post.id, bench.shelf.id] {
+        std::fs::remove_file(bench.dir.join(format!("{part}.pncad"))).expect("the part removes");
+    }
+    asm::drop_store(&bench);
     let mut fresh = DocSession::inline(pncad::document::Doc::empty_derived("r2-boot", tol), tol);
     let outcome = fresh.perform(SessionOp::Open(moved));
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     fresh.pump();
     for row in asm::instance_rows(&fresh) {
-        assert!(
-            matches!(row.status, RowStatus::Failed { .. }),
-            "the moved document must not resolve against the old \
-             directory: {row:?}"
+        assert_eq!(
+            row.status,
+            RowStatus::Ok,
+            "the moved document resolves against its own folder's store: {row:?}"
         );
     }
 }

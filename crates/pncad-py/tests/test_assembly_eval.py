@@ -220,10 +220,23 @@ class CorpusCase(unittest.TestCase):
             self.assertAlmostEqual(found[index], expected, delta=self.DELTA)
 
     def scratch(self):
+        """A copy of the store's documents, its `*.pncad` files alone: a
+        folder of heads whose store holds no other version yet, so a
+        file removed or rewritten by hand leaves its pinned version
+        held nowhere."""
         directory = Path(tempfile.mkdtemp()) / "bench"
-        shutil.copytree(written(), directory)
+        directory.mkdir()
+        for head in Path(written()).glob("*.pncad"):
+            shutil.copy(head, directory / head.name)
         self.addCleanup(shutil.rmtree, directory.parent, ignore_errors=True)
         return directory
+
+    @staticmethod
+    def rewrite_by_hand(directory, doc):
+        """`doc` written over its file in `directory` past every store
+        door, as another tool or a hand copy would: the store never
+        sees the write, so the version the file held is kept nowhere."""
+        (directory / f"{doc.id}.pncad").write_text(doc.save())
 
 
 class TestTheSeamIsCrossedOrRefused(CorpusCase):
@@ -300,7 +313,7 @@ class TestTheResolutionRefusals(CorpusCase):
     """The seam's refusal family, each reached THROUGH `resolver=`.
 
     THREE arms are exercised here — `part_no_resolver` (the class
-    above), `part_pin_mismatch` and `part_unresolved` — and three more
+    above), `part_not_held` and `part_unresolved` — and three more
     below: `part_product_failed`, by `TestAPartWhosePieceFails`, whose
     part's piece is an instance that fails on its own;
     `part_product_poisoned`, by it one level down and by
@@ -312,35 +325,49 @@ class TestTheResolutionRefusals(CorpusCase):
     kernel bugs no document reaches; `part_reference_cycle` needs an instantiate node
     pointing back up its own chain — and an honest store cannot hold
     one at all, since a cycle with valid pins wants a content hash
-    containing its own hash, and with invalid pins `part_pin_mismatch`
+    containing its own hash, and with invalid pins `part_not_held`
     fires first, so hand-crafted bytes do not get there either.
     `part_depth_exceeded` is reached by `TestNestingPastTheBound`, with
     an acyclic chain one document deeper than the bound. Authoring any
     of the others is G18b's half.
     """
 
-    def test_a_pin_that_moved_refuses_rather_than_retargeting(self):
-        """The resave goes through the SAME store the evaluation then
-        resolves against — no second `Workspace` is built, because the
-        scan is not frozen at construction and a fresh one here would
-        teach that it is."""
+    def test_a_pin_the_store_does_not_hold_refuses_rather_than_retargeting(self):
+        """The file changes under the SAME store the evaluation then
+        resolves against — no second `Workspace` is built, because a
+        head is read at resolution and not frozen at construction."""
         directory = self.scratch()
         store, docs = opened(directory)
-        # A part legitimately changes on disk: the shelf is re-authored
-        # thicker under the same label, so it keeps its identity and
-        # moves its pin — which is the version the assemblies hold.
-        store.resave(bench_scene.shelf(thickness=SHELF_THICKNESS * 1.5))
+        # The shelf's file is rewritten thicker by hand under the same
+        # label, so it keeps its identity and moves its pin, and no store
+        # door kept the version the assemblies hold.
+        self.rewrite_by_hand(directory, bench_scene.shelf(thickness=SHELF_THICKNESS * 1.5))
 
         refusals = failures(evaluate(docs["layout"], resolver=store))
         self.assertEqual(
             [(r.kind, r.reason) for r in refusals.values()],
-            [("part_pin_mismatch", "node_failed"), ("part_pin_mismatch", "poisoned")],
+            [("part_not_held", "node_failed"), ("part_not_held", "poisoned")],
             "only the shelf instance refuses — it is its own placement; the "
             "posts still resolve — and the product's `⊔` reading it is "
             "poisoned through it",
         )
         refusal = next(iter(refusals.values()))
-        self.assertIn(pncad.PIN_MISMATCH_RECOURSE, str(refusal))
+        self.assertIn(pncad.NOT_HELD_RECOURSE, str(refusal))
+
+    def test_a_resaved_part_leaves_every_assembly_resolving_its_pin(self):
+        """A save through the store keeps the head it replaces, so the
+        same edit made through the store's door refuses nothing: every
+        assembly goes on drawing the version it pins."""
+        directory = self.scratch()
+        store, docs = opened(directory)
+        before = evaluate(docs["layout"], resolver=store)
+        shelf_node = docs["layout"].order()[3]
+        thicker = bench_scene.shelf(thickness=SHELF_THICKNESS * 1.5)
+        store.resave(thicker, replaces=store.current_pin(thicker.id))
+
+        after = evaluate(docs["layout"], resolver=store)
+        self.assertEqual(failures(after), {})
+        self.assertVolumes(volumes(after, shelf_node), volumes(before, shelf_node))
 
     def test_a_document_the_store_does_not_hold_refuses_naming_the_reference(self):
         directory = self.scratch()
@@ -437,7 +464,7 @@ class TestAPartWhosePieceFails(unittest.TestCase):
         # takes that version.
         (extrude,) = [n for n in boss.order() if boss.node_kind(n) == "extrude"]
         boss.apply(DocEdit.set_param(extrude, "distance", Formula.length_in(0.0, m)))
-        self.store.resave(boss)
+        self.store.resave(boss, replaces=building.pin)
         self.boss_ref = DocRef(boss.id, pncad.content_pin(boss))
         for edit in pncad.update_references(bracket, boss.id, self.boss_ref.pin):
             bracket.apply(edit)
@@ -624,7 +651,7 @@ class TestAPartWhosePieceIsPoisoned(unittest.TestCase):
             self.part.apply(
                 DocEdit.set_param(self.extrude, "distance", Formula.length_in(length, m))
             )
-            self.store.resave(self.part)
+            self.store.resave(self.part, replaces=self.store.current_pin(self.part.id))
             return pncad.content_pin(self.part)
 
         building = DocRef(self.part.id, at_length(0.01))
@@ -959,7 +986,7 @@ class TestTheMemoServesWithoutTheSeamsGates(CorpusCase):
     the unstated contract) and `lib/g18a-r2-probes` (`R2P1`).
     """
 
-    def test_a_prior_serves_a_moved_pin_without_refusing(self):
+    def test_a_prior_serves_a_version_not_held_without_refusing(self):
         directory = self.scratch()
         store, docs = opened(directory)
         before = evaluate(docs["layout"], resolver=store)
@@ -967,14 +994,14 @@ class TestTheMemoServesWithoutTheSeamsGates(CorpusCase):
         shelf_node = docs["layout"].order()[3]
         pinned_body = volumes(before, shelf_node)
 
-        store.resave(bench_scene.shelf(thickness=SHELF_THICKNESS * 1.5))
+        self.rewrite_by_hand(directory, bench_scene.shelf(thickness=SHELF_THICKNESS * 1.5))
 
         # The same call, the same store, differing only in the prior.
         fresh = evaluate(docs["layout"], resolver=store)
         self.assertEqual(
             [r.kind for r in failures(fresh).values()],
-            ["part_pin_mismatch"] * 2,
-            "an evaluation that ASKS still refuses the moved pin",
+            ["part_not_held"] * 2,
+            "an evaluation that ASKS refuses the version not held",
         )
 
         memoized = evaluate(docs["layout"], resolver=store, prior=before)
@@ -990,7 +1017,7 @@ class TestTheMemoServesWithoutTheSeamsGates(CorpusCase):
 
     def test_a_prior_serves_a_missing_document_without_refusing(self):
         """The same contract on the other availability arm — the class
-        is `part_pin_mismatch` AND `part_unresolved`, so fixing or
+        is `part_not_held` AND `part_unresolved`, so fixing or
         pinning only one would be a half-answer."""
         directory = self.scratch()
         store, docs = opened(directory)
@@ -1039,15 +1066,16 @@ class TestTheResolverSnapshot(CorpusCase):
     def test_a_resave_through_the_same_object_is_seen_by_a_later_evaluate(self):
         directory = self.scratch()
         store, docs = opened(directory)
-        store.resave(bench_scene.shelf(thickness=SHELF_THICKNESS * 1.5))
+        thicker = bench_scene.shelf(thickness=SHELF_THICKNESS * 1.5)
+        store.resave(thicker, replaces=store.current_pin(thicker.id))
+        layout = docs["layout"]
+        for edit in store.update_to_store(layout, thicker.id):
+            layout.apply(edit)
         self.assertEqual(
-            [
-                r.kind
-                for r in failures(evaluate(docs["layout"], resolver=store)).values()
-            ],
-            ["part_pin_mismatch"] * 2,
-            "the store a resave went through sees its own write: the shelf "
-            "instance, its own placement",
+            failures(evaluate(layout, resolver=store)),
+            {},
+            "the store a resave went through sees its own write: the "
+            "layout moved onto the new version resolves it",
         )
 
     def test_a_create_before_the_call_is_inside_the_snapshot(self):

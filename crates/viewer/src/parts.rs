@@ -369,7 +369,7 @@ impl StoreRead {
             return false;
         }
         match fault {
-            ResolveFault::PinMismatch => self.standing(doc_ref) != Some(Standing::Behind),
+            ResolveFault::NotHeld => self.standing(doc_ref) != Some(Standing::Behind),
             ResolveFault::Unresolved => self.head(doc_ref.id).is_some(),
             ResolveFault::EpsilonSeam => false,
         }

@@ -1799,8 +1799,8 @@ pub enum InlineError {
     },
     /// The reference did not resolve — the resolver's own classified
     /// refusal (A4's pin gate arrives here as
-    /// [`crate::ResolveFault::PinMismatch`]: inline of a stale pin is
-    /// refused, never silently retargeted).
+    /// [`crate::ResolveFault::NotHeld`]: inline of a pin the store does
+    /// not hold is refused, never silently retargeted).
     Unresolved {
         /// The resolver's classified failure.
         failure: ResolveFailure,
@@ -1957,7 +1957,13 @@ impl crate::Say for InlineError {
                     &failure.message,
                     format_args!(". {}", Recourse(crate::part::EPSILON_SEAM_RECOURSE))
                 ),
-                crate::ResolveFault::PinMismatch | crate::ResolveFault::Unresolved => say!(
+                crate::ResolveFault::NotHeld => say!(
+                    f,
+                    "inline: the referenced version is not held: ",
+                    &failure.message,
+                    format_args!(". {}", Recourse(crate::part::NOT_HELD_RECOURSE))
+                ),
+                crate::ResolveFault::Unresolved => say!(
                     f,
                     "inline: the reference did not resolve: ",
                     &failure.message
@@ -4730,8 +4736,8 @@ fn read_at<P: crate::ProfilePayload>(
 /// instance's own bundle, verbatim; the instance is deleted. No motion
 /// is composed, every variable keeps driving its copy, and no landing
 /// refuses for its numbers. The pin resolves through `resolver` (a
-/// stale pin is the resolver's typed `PinMismatch`, never a silent
-/// retarget); ids remap into fresh host mints in the part's document
+/// pin it does not hold is the resolver's typed `NotHeld`, never a
+/// silent retarget); ids remap into fresh host mints in the part's document
 /// order. Every host read of the instance's copy reads the new
 /// placement's, a selection of them authored afresh there with each
 /// part name re-anchored onto the placement's copy, and a
