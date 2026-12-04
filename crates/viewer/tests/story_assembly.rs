@@ -323,7 +323,7 @@ fn the_windmill_story() {
         "the slip's branch is still a child"
     );
     assert_eq!(
-        history.entry(abandoned).doc().len(),
+        history.doc_at(abandoned).expect("held").len(),
         4,
         "the abandoned two-tower document is intact, each tower in its own space"
     );

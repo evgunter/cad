@@ -12213,7 +12213,7 @@ mod properties_pane_tests {
                 tol,
             )
             .expect("saves");
-            let reopened = crate::docio::open(&path, tol).expect("reopens");
+            let reopened = crate::docio::open(&path, tol).expect("reopens").0;
             assert!(*reopened.doc() == after, "a save reopens as written");
         }
 
