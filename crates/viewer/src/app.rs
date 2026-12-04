@@ -61,7 +61,7 @@ use crate::drafts::{Drafts, ProfileDoors};
 use crate::evalseam::FitService;
 #[cfg(not(target_family = "wasm"))]
 use crate::evalseam::ThreadEvaluator;
-use crate::frame::{self, RankedVerdict};
+use crate::frame::{self, RankedVerdict, StartupNotice};
 use crate::gpu::{DEPTH_BITS, ViewportRenderer};
 use crate::idpass::{IdChannel, IdQueryLog};
 use crate::input::InputMap;
@@ -974,11 +974,17 @@ impl ViewerApp {
         // and the defaults.
         let (saved, mut notices) = match store.load() {
             Ok(Some(text)) => match Prefs::from_toml(&text) {
-                Ok((prefs, notices)) => (prefs, notices.iter().map(ToString::to_string).collect()),
-                Err(error) => (Prefs::default(), vec![error.to_string()]),
+                Ok((prefs, notices)) => (
+                    prefs,
+                    notices
+                        .into_iter()
+                        .map(StartupNotice::Preferences)
+                        .collect(),
+                ),
+                Err(error) => (Prefs::default(), vec![StartupNotice::Unparsed(error)]),
             },
             Ok(None) => (Prefs::default(), Vec::new()),
-            Err(error) => (Prefs::default(), vec![error.to_string()]),
+            Err(error) => (Prefs::default(), vec![StartupNotice::Unread(error)]),
         };
         let (theme, theme_notice) = saved.resolve_theme();
         let (input, keys_notice) = saved.resolve_keys();
@@ -988,7 +994,7 @@ impl ViewerApp {
                 .into_iter()
                 .flatten()
                 .chain(notation_notices)
-                .map(|n| n.to_string()),
+                .map(StartupNotice::Preferences),
         );
         // The launch directory, read once for the same reason the
         // preferences path is: an environment reading belongs to the
@@ -999,10 +1005,7 @@ impl ViewerApp {
         let launch_dir = match platform::launch_dir() {
             Ok(dir) => Some(dir),
             Err(error) => {
-                notices.push(format!(
-                    "launch directory unreadable ({error}); a file dialog opens where its \
-                     backend chooses until one is used"
-                ));
+                notices.push(StartupNotice::LaunchDirUnreadable(error));
                 None
             }
         };

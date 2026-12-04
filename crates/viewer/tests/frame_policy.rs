@@ -36,14 +36,14 @@ use viewer::display::{AdmissionFault, DisplayFault, DisplayView, PruneReport, Wi
 use viewer::evalseam::{
     FitService, IndexDone, IndexRequest, IndexService, InlineFitter, InlineIndexer, MemoReport,
 };
-use viewer::frame::{self, RankedVerdict, StatusUpdate};
+use viewer::frame::{self, RankedVerdict, StartupNotice, StatusUpdate};
 use viewer::generation::Generation;
 use viewer::idpass::{self, IdQueryLog, IdStep, IdSubject};
 use viewer::input::{self, InputMap, ViewportSize};
 use viewer::pickcache::{self, CacheStep, IndexLanding, IndexSeam, PickCache};
 use viewer::pickindex::{self, IdMap, PatchNameFault, PictureKey};
 use viewer::platform;
-use viewer::prefs::{Absent, Prefs, PrefsStore};
+use viewer::prefs::{Absent, Notice, Prefs, PrefsStore};
 use viewer::props::SlotValue;
 use viewer::scene::{self, DisplayTolerance, FittedDelta, PLATE_EXTENT};
 use viewer::session::{
@@ -572,9 +572,8 @@ fn a_withdrawals_cause_list_splits_back_into_its_causes() {
 /// a theme the registry does not hold AND an input preset it does not
 /// hold parses cleanly, both names resolve to `None`, and both arms
 /// report — which `prefs`'s module docs call the ordinary recovery.
-/// Three of `prefs::Notice`'s four arms write a `frame::LIST_SEPARATOR`
-/// inside one sentence, so a flat join on that mark made a two-notice
-/// line read as four items.
+/// Both arms write a `frame::LIST_SEPARATOR` inside one sentence, so a
+/// flat join on that mark made a two-notice line read as four items.
 ///
 /// The boundary is `frame::NOTICE_SEPARATOR` because these are several
 /// notices, not the items of a list ONE notice carries: nothing counts
@@ -590,11 +589,12 @@ fn a_startup_line_splits_back_into_the_preferences_notices_it_was_made_from() {
     );
     let (_, theme_notice) = prefs.resolve_theme();
     let (_, keys_notice) = prefs.resolve_keys();
-    let notices: Vec<String> = [theme_notice, keys_notice]
+    let resolved: Vec<StartupNotice> = [theme_notice, keys_notice]
         .into_iter()
         .flatten()
-        .map(|notice| notice.to_string())
+        .map(StartupNotice::Preferences)
         .collect();
+    let notices: Vec<String> = resolved.iter().map(ToString::to_string).collect();
     assert_eq!(
         notices.len(),
         2,
@@ -608,7 +608,7 @@ fn a_startup_line_splits_back_into_the_preferences_notices_it_was_made_from() {
          which is what a flat join on that mark cannot survive: {notices:?}"
     );
 
-    let line = frame::startup_notices(&notices).expect("two notices are news");
+    let line = frame::startup_notices(&resolved).expect("two notices are news");
     assert_eq!(
         line.text()
             .split(frame::NOTICE_SEPARATOR)
@@ -633,6 +633,7 @@ fn a_startup_notice_echoing_a_key_that_holds_the_boundary_mark_still_splits_back
     let key = format!("a{}b", frame::NOTICE_MARK);
     let (_, parsed) = Prefs::from_toml(&format!("\"{key}\" = 1\n\"{key}2\" = 1\n"))
         .expect("a quoted key is well-formed TOML");
+    let parsed: Vec<StartupNotice> = parsed.into_iter().map(StartupNotice::Preferences).collect();
     let notices: Vec<String> = parsed.iter().map(ToString::to_string).collect();
     assert_eq!(notices.len(), 2, "two unknown keys are two notices");
     assert!(
@@ -642,7 +643,7 @@ fn a_startup_notice_echoing_a_key_that_holds_the_boundary_mark_still_splits_back
         "each echoes the user's key, boundary mark and all: {notices:?}"
     );
 
-    let line = frame::startup_notices(&notices).expect("two notices are news");
+    let line = frame::startup_notices(&parsed).expect("two notices are news");
     assert_eq!(
         line.text().matches(frame::NOTICE_SEPARATOR).count(),
         1,
@@ -708,8 +709,10 @@ fn every_writer_this_unit_assigned_carries_the_subject_its_door_states() {
         frame::Subject::Preferences,
         "a preferences file that could not be written is about that file"
     );
-    let startup = frame::startup_notices(&["preferences: unknown setting `x`".to_owned()])
-        .expect("a notice at startup is news");
+    let startup = frame::startup_notices(&[StartupNotice::Preferences(Notice::UnknownKey(
+        "x".to_owned(),
+    ))])
+    .expect("a notice at startup is news");
     assert_eq!(startup.subject(), frame::Subject::Preferences);
     assert_eq!(
         frame::startup_notices(&[]),
