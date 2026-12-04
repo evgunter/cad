@@ -15428,10 +15428,11 @@ mod properties_pane_tests {
         /// How many members the placement's family evaluates to.
         fn members(driven: &Driven, row: RecipeNodeId) -> usize {
             let eval = driven.app.session.evaluation().expect("landed");
-            match &eval.value(row).expect("the family evaluated").payload {
-                pncad::prelude::ValuePayload::Instances(members) => members.len(),
-                other => panic!("a family evaluates to its members: {other:?}"),
-            }
+            eval.result(row)
+                .and_then(|result| result.members())
+                .expect("a family evaluates to its members")
+                .members
+                .len()
         }
 
         /// **The index's count is one row, reached with nothing selected
