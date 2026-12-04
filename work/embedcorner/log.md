@@ -1154,3 +1154,22 @@ PR 8191 is retitled `[ev]`, with the question at the top of its body and both de
 - two style items.
 
 **Class (the second instance today).** The relaxed-refusal class held again, one layer out: the refusal being relaxed was guarding a downstream door (`∖`), not only the census. When a refusal is relaxed, ask what its callers' callers now receive, not only what the refusing function now certifies.
+
+## 2026-12-04 14:35Z — 8190 dual review: APPROVE-WITH-FIXES ×2
+
+**The reviews.** A (`review-zero-through-a`) and B (`-b`) both found no false certificate at `54ad57000c`; the witness re-ran 56 → Embedded. Both reports landed about 13:14Z and 13:25Z. Neither reviewer's message reached this session: the second message loss today, after 8188 B's fix list. Read from the probe branches.
+
+**Fixes owed** (rows and text):
+- A MAJOR-1: `throughon` is a single soundness guard. A side through `q` tilted out of ψ shows it.
+- B M1 and A MINOR-1: "both arms read" is a soundness guard, not completeness. A NURBS corner partners a Through side and crosses on one arm alone. Pin both directions.
+- The doc claims restated within the concession.
+- `place`'s liveness gap recorded.
+- Mutant names removed from the row docs.
+- Style.
+
+**Class (the third instance this sitting).** A disclosed subsumption or "completeness only" label was false, and found only by a mutant built for it: 8159 cover, then 8188 credit, now 8190.
+- Reviewers' dispatches already ask for pair mutants.
+- What caught these was a fixture built to make the disclosed-covered guard red alone.
+- Future dispatches should ask for that explicitly: for each "X covers Y" or "completeness only", build the input that reds Y with X intact.
+
+**Friction.** Two reviewer reports were lost in transit this sitting. At each check-in, read child sessions that are idle and `completed`, and do not wait for their message.
