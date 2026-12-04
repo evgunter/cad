@@ -1332,3 +1332,19 @@ Their premise correction, shared by both:
 2. **The tier-3 hand-off**, filed P1 and parked: `work/embedcorner/tier-3-hands-a-coincident-tie-to-the-gate.md`, blocked on PR 7481 and on (1).
 
 **Friction / blocker.** PR 7481 (`heldrecords/split-on`: the split records the coincident edges it mints) has been open and untouched since 2026-11-25. The keel and the hand-off both wait on it. HELDRECORDS is not this program, so this goes to Ev rather than to a dispatch.
+
+## 2026-12-04 18:08Z — confirm-reads-sides: 12 Boolean refusals move; ruled (a)
+
+**The interim finding** (`embedcorner/confirm-reads-sides` @ f9479f0c). The gate's confirm now reads a recorded overlap's wedges. A's two probes refuse, and a curved row passes right side and refuses reversed.
+- 12 topo rows move, all of one class, refusal to refusal, none from finished.
+- A Boolean result whose recorded pinch overlap `coincident_wedges_disjoint` refused (`LineWedges { Overlap }`) now refuses one step earlier, at the same door's `T::finish`, as `ResultInvalid { CoincidentWedgesOverlap }`.
+
+**Ruled (a): re-pin.**
+- The gate is the reader per 8208, and its step 5 folds the Boolean's sweep into the gate.
+- Rejected (b), running `coincident_wedges_disjoint` before `finish`. It would read lines on a body tier 3 has not passed, moving other refusals, and works against the ruled direction.
+- **Conditions on the re-pin:**
+  - `LineWedges` stays live on an unrecorded overlap, with a row pinning it;
+  - the gate's finding names the pair;
+  - the editor-core refusal rows and pncad-py tags are checked, and their moves listed under "public error moves";
+  - each re-pinned row carries a one-line note.
+- **Not counted a design question.** The public error variant moves as a consequence of the ruled reader, not a new decision, and the variant stays.
