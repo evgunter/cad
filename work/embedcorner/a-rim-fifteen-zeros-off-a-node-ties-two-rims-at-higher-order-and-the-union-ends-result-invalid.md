@@ -5,6 +5,8 @@ title: A cap fifteen zeros off a node ties two rims at higher order that are not
 status: open
 opened: 2026-12-04
 priority: P1
+design: true
+cost: M
 ---
 
 

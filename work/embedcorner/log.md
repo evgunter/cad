@@ -1504,3 +1504,13 @@ The lane's reason is that a plane tangent to a hole and the hole's cylinder meet
   - 7481 is unowned (asked of Ev).
 
   The gate item is parked on 7481, and no other P0/P1 row is dispatchable.
+
+## 2026-12-04 23:00Z — the bisector_nodes P1 goes to designers
+
+`a-rim-fifteen-zeros-off-a-node-ties-two-rims-at-higher-order-and-the-union-ends-result-invalid` was an open P1 with no dispatch decision recorded. The 22:58Z entry missed it when it said nothing else was dispatchable.
+
+- **Not waiting on 8191:** its two rims are distinct circles parting below the band, so no tie reading would certify them. What the union should return then is a separate question.
+- **The row's question has several viable answers.** It could be the boolean's construction, the door's `ResultInvalid`, tier 3, or the test's verdict. The row is marked `design: true`, `cost: M`.
+- **Designers:** two Opus, by Ev's all-Opus instruction. The draw is 177, 216 (two designers, Opus is A), on `analysis/design-fork/rim-near-a-node` at `ec3e134af4`. The brief is `briefs/design-rim-near-a-node.md` at `0e08c03fd3`.
+  - A: session_013QoYWUknXPgY2WoDnVRHuB.
+  - B: session_013QoYWXw3zsnabAJXX11HZ5.
