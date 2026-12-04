@@ -423,7 +423,7 @@ fn turn_at_reach<T: Decide>(
     let Some([lower, _]) = stop.astride else {
         return Err(stop);
     };
-    let mark = gap - (T::from_f64(f64::from(lower)) + T::from_f64(0.5)) * period.length();
+    let mark = gap - (T::count(lower) + T::from_f64(0.5)) * period.length();
     match geom_brep::decide_past_a_zero(
         SINGULAR_TURN,
         zero,

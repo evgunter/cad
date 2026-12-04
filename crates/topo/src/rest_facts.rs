@@ -383,10 +383,7 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
     where
         T: geom_core::Decide,
     {
-        // Runs read no cover, so the reader's band decides nothing here.
-        let band = geom_core::Band::linear(geom_core::Tol::witness())
-            .expect("the witness tolerance is a band");
-        let wedges = crate::WedgeReach::new(body, band);
+        let wedges = crate::WedgeReach::for_runs(body);
         let mut facts = Tier3Facts::default();
         for (edge, record) in body.edges() {
             let Some(curve) = body
@@ -419,10 +416,7 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
         T: geom_core::Decide,
     {
         let body = self.body;
-        // Runs read no cover, so the reader's band decides nothing here.
-        let band = geom_core::Band::linear(geom_core::Tol::witness())
-            .expect("the witness tolerance is a band");
-        let wedges = crate::WedgeReach::new(body, band);
+        let wedges = crate::WedgeReach::for_runs(body);
         let mut runs = Vec::new();
         for (edge, record) in body.edges() {
             let Some(curve) = body

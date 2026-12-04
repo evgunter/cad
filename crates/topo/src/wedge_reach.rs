@@ -209,6 +209,16 @@ struct FaceRead<T: geom_core::Real> {
 }
 
 impl<'a, T: Decide> WedgeReach<'a, T> {
+    /// A reader of `body`'s faces' runs alone ([`Self::run_from_edge`],
+    /// [`Self::run_from_vertex`]): its stations read no cover, so it is
+    /// handed no band, and the band it holds (the enclosure's) decides
+    /// nothing. A reach read through it would read its covers at that
+    /// band, so a reader of reaches takes [`Self::new`].
+    #[must_use]
+    pub fn for_runs(body: &'a Body<T>) -> Self {
+        Self::new(body, Band::enclosure_sign())
+    }
+
     /// A reader of `body`'s wedges, its faces' covers read under
     /// `band`; nothing read yet.
     #[must_use]

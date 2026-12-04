@@ -136,6 +136,16 @@ re-posing that empties a file lowers or drops its row in the same change.
   the nesting reads `curve_pair::meet`).
 - `topo::injective::few_ulps`, `topo::separation::image`'s slop,
   `topo::props::rounding_bound`, `topo::props::quad_lane::end_slack`.
+- `topo::cover::holds_points` (`re-pose`): whether a face's cover holds
+  its stored vertices, decided on the nearest distance moved toward zero
+  by a short chain's charge at the point's distance from the origin plus
+  the cover's far distance (`geom_core::running::distance_toward_zero`).
+  Added by PR 7262 (the turn lever) at its delta review's ruling V2,
+  after a brick 1e6 from the origin at ε 1e-12 read a plane face's cover
+  as missing a vertex by rounding, and the reader panicked. Owed: the
+  cover read in a frame at the face (its balls' centres and its boxes
+  relative to a point of it), so the distance is posed well-conditioned
+  and the charge can go.
 
 ## Not this row
 
