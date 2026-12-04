@@ -10970,9 +10970,10 @@ fn a_band_across_a_rods_seam_is_embedded_in_every_pose() {
 /// `reach_split_gate_window`'s rounded cylinder: the profile `(0, 0)`,
 /// `(1, 0)`, `(1, 1)`, the quarter arc about `(¾, 1)` to `(¾, 1¼)`,
 /// `(0, 1¼)`, revolved 2 rad about `y`, and cut by the plane `n·p = d`,
-/// `n` that test's first direction and `d` `10⁻⁴ + 20 ε` below the torus
-/// face's least support along it; the half above, which holds the torus
-/// face whole. The cut meets the cylinder wall along an ellipse, a
+/// `n` that test's first direction and `d` its cut at the default ε,
+/// `10⁻⁴ + 2·10⁻⁸` below the torus face's least support along it, a
+/// fixture held at every ε; the half above, which holds the torus face
+/// whole. The cut meets the cylinder wall along an ellipse, a
 /// ruling's length short of the parallel the wall shares with the torus.
 fn cut_rounded_cylinder<T: Scalar + geom_core::Certifies>() -> topo::AtRestBody<T> {
     use profile::{ArcSweep, bulge_from_center};
