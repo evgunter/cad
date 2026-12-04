@@ -8,7 +8,7 @@ priority: P0
 cost: X
 points: 30
 refs: [7462]
-blocked_on: [the-session-reuses-carried-parts-ungated-and-reevaluate-re-reads-the-store, python-reads-heads-and-history-and-holds-an-in-memory-workspace, the-wasm-viewer-takes-the-in-memory-store]
+blocked_on: [python-reads-heads-and-history-and-holds-an-in-memory-workspace, the-wasm-viewer-takes-the-in-memory-store]
 ---
 
 Ruled into existence by Ev on PR 7462 (2026-11-23): "maybe open a new program for it where it just has an extra hard P0 like 'figure out how to do this and then do it'". Ev on what the version control was meant to be: "i don't think it was entirely planned out, just that it should allow arbitrary non-destructive undo". Filed by the VSEAM orchestrator.
