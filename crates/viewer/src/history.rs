@@ -1,14 +1,13 @@
-//! Undo as a TREE, walked linearly.
+//! Undo as a TREE, walked linearly, over the folder's history area.
 //!
 //! # The invariant this module exists for
 //!
 //! **Nothing is ever destroyed.** An edit made after an undo mints a
 //! SIBLING of the state redo would have reached; the abandoned branch
-//! stays in the arena, reachable by id, with its own edits intact. The
-//! chrome above exposes only undo/redo along the current branch, which
-//! is the degenerate walk of that tree — the branch picker is future
-//! work, and this shape is what makes it additive rather than a
-//! rewrite.
+//! stays in the tree, reachable by id. The chrome above exposes only
+//! undo/redo along the current branch, which is the degenerate walk of
+//! that tree — the branch picker is future work, and this shape is what
+//! makes it additive rather than a rewrite.
 //!
 //! # What "the current branch" means
 //!
@@ -17,38 +16,100 @@
 //! the entry it left, so undo-then-redo returns where it was; a commit
 //! makes the new entry active, so undo-edit-undo-redo returns to the
 //! NEW work rather than to the branch the edit walked away from. Both
-//! branches remain.
+//! branches remain. A node read from the store redoes to its only
+//! child, and to none where it has several.
 //!
 //! # An entry is ONE USER ACTION, which may be several edits
 //!
-//! [`Entry`] holds the edits its action performed, in the order they
-//! were applied, and undo steps over the whole group. A cascading
-//! delete is one action and one undo; a slider drag is one action and
-//! one undo; nothing here privileges the count.
+//! An entry is a history node of the store (ASSEMBLY AQ1): the document,
+//! the node it was taken from and the version it reached, named by the
+//! hash of those. It holds no edits, so undo steps over a whole action
+//! however many edits it applied. An action that reaches the version a
+//! sibling already holds reaches that sibling's node.
 //!
-//! # A history is a session's, and ends at an open
+//! # The history is the folder's
 //!
-//! A save file holds the document's state and no history (GQ3), so an
-//! opened file is a history of one state ([`History::new`]) and undo
-//! stops there.
+//! A history bound to a folder's store ([`History::open`]) writes each
+//! action's node and state there as it is taken ([`History::commit`]),
+//! so undo reaches across a reopen and unsaved work survives a crash.
+//! [`History::keep`] is the one write an action makes; a save also sets
+//! the cursor ([`History::set_cursor`]) or copies the whole history
+//! ([`History::rehome`]). A history with no folder ([`History::new`])
+//! writes nothing until a save gives it one. Reopening attaches at the
+//! head's node ([`pncad::workspace::HistoryArea::attach`]).
 //!
-//! # Documents are values, so the tree is free
+//! # The history never costs the document
 //!
-//! Each entry retains the `Doc` its action produced and the edits
-//! that produced it. `apply` is pure and never mutates its input, so
-//! keeping the old value costs a clone of a document, not a
-//! reconstruction — which is why the tree is parent pointers over
-//! states a linear stack already had to hold.
+//! The head depends on nothing else (GUI-DESIGN GQ3), so a history that
+//! cannot be read or written is said, never refused: a history the
+//! folder cannot read opens the head alone, a node file that is not a
+//! node is passed over and undo stops at the gap it leaves, and an
+//! action the folder cannot keep is kept in the session, unwritten,
+//! until a write succeeds ([`HistoryNotice`]).
+//!
+//! # States are loaded when they are needed
+//!
+//! The tree is the store's nodes; an entry's document is a cache,
+//! filled when an action makes it or a step reaches it, so a reopen
+//! reads the nodes and only the head's state.
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
-use pncad::document::{Doc, DocEdit, DocumentId, ProfileProgram};
+use std::collections::{BTreeMap, HashMap};
+use std::sync::OnceLock;
+
+use pncad::document::{ContentPin, Doc, DocumentId, ProfileProgram};
+use pncad::geom_core::Tol;
+use pncad::workspace::{HistoryArea, HistoryNode, NodeId, Version, WorkspaceError};
+
+/// **What of a document's history the folder did not read or keep**:
+/// said on the status line, and never a refusal of the open or the
+/// action that met it.
+#[derive(Debug)]
+pub enum HistoryNotice {
+    /// The folder's history could not be read, so the document opened
+    /// with no past and writes no history there until a save does.
+    Unread(Box<WorkspaceError>),
+    /// Node files passed over at the open, each with its refusal; undo
+    /// stops at the gap each leaves.
+    Skipped(Vec<WorkspaceError>),
+    /// The folder refused this action's history: the action is kept in
+    /// the session, and written with the next write that succeeds.
+    Unkept(Box<WorkspaceError>),
+}
+
+impl core::fmt::Display for HistoryNotice {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Unread(error) => write!(
+                f,
+                "history: the folder's history was not read ({error}), so the document opened with no undo past"
+            ),
+            Self::Skipped(errors) => {
+                write!(
+                    f,
+                    "history: {} node file{} passed over, and undo stops there",
+                    errors.len(),
+                    if errors.len() == 1 { "" } else { "s" }
+                )?;
+                if let Some(first) = errors.first() {
+                    write!(f, " ({first})")?;
+                }
+                Ok(())
+            }
+            Self::Unkept(error) => write!(
+                f,
+                "history: the folder is not keeping this document's history ({error}); this session keeps it, and writes it at the next write that succeeds"
+            ),
+        }
+    }
+}
 
 /// An entry's identity in the history arena.
 ///
 /// An index, deliberately opaque: entries are never removed, so an id
-/// stays valid for the session's life.
+/// stays valid for the history's life.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct HistoryId(usize);
 
@@ -59,35 +120,47 @@ impl HistoryId {
     }
 }
 
-/// One document state, and how it was reached.
+/// One document state, and where it sits in the tree.
 #[derive(Debug)]
 pub struct Entry {
-    doc: Doc<ProfileProgram>,
+    node: HistoryNode,
+    name: NodeId,
     parent: Option<HistoryId>,
-    edits: Vec<DocEdit<ProfileProgram>>,
+    doc: OnceLock<Doc<ProfileProgram>>,
     children: Vec<HistoryId>,
     active_child: Option<HistoryId>,
+    /// Whether the history's store holds this node.
+    written: bool,
 }
 
 impl Entry {
-    /// The document this state holds.
-    pub fn doc(&self) -> &Doc<ProfileProgram> {
-        &self.doc
+    /// The document this state holds, where it is loaded
+    /// ([`History::doc_at`] loads it).
+    pub fn doc(&self) -> Option<&Doc<ProfileProgram>> {
+        self.doc.get()
     }
 
-    /// The state this one was edited from; `None` for the root.
+    /// The store's node this state is.
+    pub fn node(&self) -> &HistoryNode {
+        &self.node
+    }
+
+    /// The node's name.
+    pub fn name(&self) -> NodeId {
+        self.name
+    }
+
+    /// The version this state is.
+    pub fn pin(&self) -> ContentPin {
+        self.node.pin
+    }
+
+    /// The state this one was edited from; `None` for a root.
     pub fn parent(&self) -> Option<HistoryId> {
         self.parent
     }
 
-    /// The edits that produced this state from its parent, in applied
-    /// order — one for most actions, several for a cascade. EMPTY for
-    /// the root, which is the one state no action reached.
-    pub fn edits(&self) -> &[DocEdit<ProfileProgram>] {
-        &self.edits
-    }
-
-    /// Every state edited from this one, in minting order.
+    /// Every state edited from this one, in arena order.
     pub fn children(&self) -> &[HistoryId] {
         &self.children
     }
@@ -98,36 +171,183 @@ impl Entry {
     }
 }
 
-/// The document's edit history: an arena of states plus a cursor.
+/// The document's edit history: an arena of states plus a cursor,
+/// over the folder's history area where it has one.
 #[derive(Debug)]
 pub struct History {
     entries: Vec<Entry>,
     current: HistoryId,
+    by_name: HashMap<NodeId, HistoryId>,
+    id: DocumentId,
+    store: Option<HistoryArea>,
+    tol: Tol,
+}
+
+/// **A history's every node, copied under an identity into a store**
+/// ([`History::rehome`]): written, and taken by [`History::rehomed`]
+/// once the save it belongs to has landed.
+#[derive(Debug)]
+#[must_use = "a rehome is taken once its save lands"]
+pub struct Rehome {
+    id: DocumentId,
+    store: HistoryArea,
+    nodes: Vec<(HistoryNode, NodeId)>,
 }
 
 impl History {
-    /// A history holding one state and no edits.
-    pub fn new(doc: Doc<ProfileProgram>) -> Self {
+    /// A history holding one state, `doc`, and bound to no store.
+    ///
+    /// # Errors
+    ///
+    /// [`WorkspaceError::Save`] for a document the shared validator
+    /// refuses.
+    pub fn new(doc: Doc<ProfileProgram>, tol: Tol) -> Result<Self, WorkspaceError> {
+        let pin = Version::of(&doc, tol)?.pin();
+        let mut history = Self::empty(doc.id(), None, tol);
+        history.current = history.push_root(pin, doc);
+        Ok(history)
+    }
+
+    /// **The history `store` holds of `head`**, the document a file
+    /// holds: every node of its document, the cursor on the node the
+    /// head is, and a new root where the store has never seen the head
+    /// (written with the first action, or the next save). The notice
+    /// says what of the history was not read: `store` itself, the
+    /// folder's refusal of its store, or its nodes
+    /// ([`HistoryArea::attach`]) open the head alone, bound to no store
+    /// ([`HistoryNotice::Unread`]); node files passed over leave gaps
+    /// ([`HistoryNotice::Skipped`]).
+    ///
+    /// # Errors
+    ///
+    /// [`WorkspaceError::Save`] for a head the shared validator
+    /// refuses, and nothing the history holds.
+    pub fn open(
+        store: Result<HistoryArea, WorkspaceError>,
+        head: Doc<ProfileProgram>,
+        tol: Tol,
+    ) -> Result<(Self, Option<HistoryNotice>), WorkspaceError> {
+        let id = head.id();
+        let pin = Version::of(&head, tol)?.pin();
+        let read = store.and_then(|store| store.attach(id, pin).map(|attached| (store, attached)));
+        let (store, attached) = match read {
+            Ok(read) => read,
+            Err(error) => {
+                let mut history = Self::empty(id, None, tol);
+                history.current = history.push_root(pin, head);
+                return Ok((history, Some(HistoryNotice::Unread(Box::new(error)))));
+            }
+        };
+        let notice =
+            (!attached.skipped.is_empty()).then(|| HistoryNotice::Skipped(attached.skipped));
+        let mut history = Self::empty(id, Some(store), tol);
+        history.read_tree(&attached.nodes);
+        history.current = match attached.at {
+            Some(at) => {
+                let current = history.by_name[&at];
+                history.entries[current.0]
+                    .doc
+                    .set(head)
+                    .unwrap_or_else(|_| unreachable!("no state is loaded yet"));
+                current
+            }
+            None => history.push_root(pin, head),
+        };
+        // Undo then redo along the path to the head returns to it.
+        let path = history.path();
+        for step in path.windows(2) {
+            history.entries[step[0].0].active_child = Some(step[1]);
+        }
+        Ok((history, notice))
+    }
+
+    fn empty(id: DocumentId, store: Option<HistoryArea>, tol: Tol) -> Self {
         Self {
-            entries: vec![Entry {
-                doc,
-                parent: None,
-                edits: Vec::new(),
-                children: Vec::new(),
-                active_child: None,
-            }],
+            entries: Vec::new(),
             current: HistoryId(0),
+            by_name: HashMap::new(),
+            id,
+            store,
+            tol,
         }
     }
 
-    /// **Every state, re-identified under `id`**, as one operation
-    /// and no undo step: the fork (DI4). No state keeps the old
-    /// identity, so no undo or redo can return the session to it.
-    /// Ids are not in the edits, so the edits stay as they were.
-    pub fn under_identity(&mut self, id: DocumentId) {
-        for entry in &mut self.entries {
-            entry.doc = entry.doc.clone().under_identity(id);
+    /// Adds `nodes` to the arena, each after its parent: roots by name,
+    /// then each node's children by name. A node whose parent the
+    /// store does not hold is a root of the arena, its node still
+    /// naming the parent: the gap undo stops at ([`Self::undo`]).
+    fn read_tree(&mut self, nodes: &BTreeMap<NodeId, HistoryNode>) {
+        let mut children: BTreeMap<Option<NodeId>, Vec<NodeId>> = BTreeMap::new();
+        for (&name, node) in nodes {
+            let parent = node.parent.filter(|p| nodes.contains_key(p));
+            children.entry(parent).or_default().push(name);
         }
+        let mut stack: Vec<NodeId> = children.get(&None).cloned().unwrap_or_default();
+        stack.reverse();
+        while let Some(name) = stack.pop() {
+            let node = nodes[&name];
+            let parent = node.parent.and_then(|p| self.by_name.get(&p).copied());
+            self.push(node, name, parent, true);
+            if let Some(kids) = children.get(&Some(name)) {
+                stack.extend(kids.iter().rev().copied());
+            }
+        }
+        for entry in &mut self.entries {
+            if let [only] = entry.children[..] {
+                entry.active_child = Some(only);
+            }
+        }
+    }
+
+    /// Adds an unwritten root holding `doc`, version `pin`.
+    fn push_root(&mut self, pin: ContentPin, doc: Doc<ProfileProgram>) -> HistoryId {
+        let node = HistoryNode {
+            id: self.id,
+            parent: None,
+            pin,
+        };
+        let at = self.push(node, node.name(), None, false);
+        let _ = self.entries[at.0].doc.set(doc);
+        at
+    }
+
+    /// Adds `node`, named `name`, under `parent`, or answers the entry
+    /// already holding it.
+    fn push(
+        &mut self,
+        node: HistoryNode,
+        name: NodeId,
+        parent: Option<HistoryId>,
+        written: bool,
+    ) -> HistoryId {
+        if let Some(&at) = self.by_name.get(&name) {
+            return at;
+        }
+        let at = HistoryId(self.entries.len());
+        self.entries.push(Entry {
+            node,
+            name,
+            parent,
+            doc: OnceLock::new(),
+            children: Vec::new(),
+            active_child: None,
+            written,
+        });
+        if let Some(parent) = parent {
+            self.entries[parent.0].children.push(at);
+        }
+        self.by_name.insert(name, at);
+        at
+    }
+
+    /// The document every state is of.
+    pub fn id(&self) -> DocumentId {
+        self.id
+    }
+
+    /// The history area this history writes into, where it has one.
+    pub fn store(&self) -> Option<&HistoryArea> {
+        self.store.as_ref()
     }
 
     /// The state the cursor is on.
@@ -137,13 +357,38 @@ impl History {
 
     /// The document the cursor is on.
     pub fn doc(&self) -> &Doc<ProfileProgram> {
-        &self.entry(self.current).doc
+        self.entry(self.current)
+            .doc
+            .get()
+            .unwrap_or_else(|| unreachable!("the state the cursor is on is loaded"))
     }
 
-    /// The root state: the document the session opened or started
-    /// with.
+    /// **The document state `at` holds**, loaded from the store where
+    /// it is not yet.
+    ///
+    /// # Errors
+    ///
+    /// [`HistoryArea::state`]'s refusal for a state the store cannot
+    /// serve.
+    pub fn doc_at(&self, at: HistoryId) -> Result<&Doc<ProfileProgram>, WorkspaceError> {
+        let entry = self.entry(at);
+        if let Some(doc) = entry.doc.get() {
+            return Ok(doc);
+        }
+        let Some(store) = &self.store else {
+            unreachable!("a history with no store made every state it holds")
+        };
+        let doc = store.state(self.id, entry.node.pin, self.tol)?;
+        Ok(entry.doc.get_or_init(|| doc))
+    }
+
+    /// The root of the tree the cursor is in.
     pub fn root(&self) -> HistoryId {
-        HistoryId(0)
+        let mut at = self.current;
+        while let Some(parent) = self.entry(at).parent {
+            at = parent;
+        }
+        at
     }
 
     /// One entry, by id.
@@ -157,73 +402,170 @@ impl History {
         &self.entries[id.0]
     }
 
-    /// How many states the history retains — the count that must NOT
-    /// go down when a sibling is minted.
+    /// How many states the history holds — the count that must NOT go
+    /// down when a sibling is minted.
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
-    /// Whether the history holds no EDIT — one state, the root, and
-    /// nothing to undo.
+    /// Whether the history holds no EDIT — one state, and nothing to
+    /// undo.
     ///
     /// The name is clippy's (`len_without_is_empty` pairs it with
     /// [`History::len`]) and it fights the arithmetic, because `len`
     /// counts STATES and a history's minimum is one. Read it as "empty
-    /// of edits", which is the question a caller actually asks and the
-    /// same thing [`History::can_undo`] answers from the cursor.
+    /// of edits".
     pub fn is_empty(&self) -> bool {
         self.entries.len() <= 1
     }
 
-    /// Record an applied edit as a new state, and move the cursor onto
-    /// it.
+    /// **Record an action** — the document the last of its edits
+    /// produced — as one state, write it into the store, and move the
+    /// cursor onto it. A store that refuses the write does not refuse
+    /// the action: it is kept here, unwritten, and the notice says so
+    /// ([`HistoryNotice::Unkept`]); the next [`Self::keep`] that
+    /// succeeds writes it.
     ///
     /// When the cursor already has children this MINTS A SIBLING: the
     /// existing children keep their subtrees, and only the parent's
     /// active child moves. The caller supplies the document `apply`
     /// produced, so this function never re-runs an edit.
-    pub fn commit(&mut self, edit: DocEdit<ProfileProgram>, doc: Doc<ProfileProgram>) -> HistoryId {
-        self.commit_group(vec![edit], doc)
-    }
-
-    /// Record a whole ACTION — the edits it applied, in order, and the
-    /// document the last of them produced — as ONE state, and move the
-    /// cursor onto it.
     ///
-    /// [`History::commit`] is this with a group of one; the branching
-    /// rule and the caller's obligation (the document is `apply`'s
-    /// output, never re-derived here) are identical for both.
+    /// # Errors
     ///
-    /// # Panics
-    ///
-    /// On an empty group. The root is the one state no edit reached,
-    /// and a second such state would give undo a step that changes
-    /// nothing.
-    pub fn commit_group(
+    /// [`WorkspaceError::Save`] for a document the shared validator
+    /// refuses; the history is then as it was.
+    pub fn commit(
         &mut self,
-        edits: Vec<DocEdit<ProfileProgram>>,
         doc: Doc<ProfileProgram>,
-    ) -> HistoryId {
-        assert!(!edits.is_empty(), "a committed action performs an edit");
-        let id = HistoryId(self.entries.len());
+    ) -> Result<(HistoryId, Option<HistoryNotice>), WorkspaceError> {
+        let version = Version::of(&doc, self.tol)?;
         let parent = self.current;
-        self.entries.push(Entry {
-            doc,
-            parent: Some(parent),
-            edits,
-            children: Vec::new(),
-            active_child: None,
-        });
-        let parent_entry = &mut self.entries[parent.0];
-        parent_entry.children.push(id);
-        parent_entry.active_child = Some(id);
-        self.current = id;
-        id
+        let node = HistoryNode {
+            id: self.id,
+            parent: Some(self.entry(parent).name),
+            pin: version.pin(),
+        };
+        let at = self.push(node, node.name(), Some(parent), false);
+        let _ = self.entries[at.0].doc.set(doc);
+        self.entries[parent.0].active_child = Some(at);
+        self.current = at;
+        let notice = self
+            .keep(Some(&version))
+            .err()
+            .map(|error| HistoryNotice::Unkept(Box::new(error)));
+        Ok((at, notice))
     }
 
-    /// Whether a parent exists to undo to.
+    /// **The one write an action makes**: every entry the store does
+    /// not hold yet, each after its parent, its state with it —
+    /// `fresh`, where given, is the cursor's. Nothing where the history
+    /// has no store.
+    ///
+    /// # Errors
+    ///
+    /// The store's refusal; what was written stays, and what was not is
+    /// written by the next keep.
+    pub fn keep(&mut self, fresh: Option<&Version>) -> Result<(), WorkspaceError> {
+        let Some(store) = self.store.clone() else {
+            return Ok(());
+        };
+        for at in 0..self.entries.len() {
+            if self.entries[at].written {
+                continue;
+            }
+            let state = match fresh {
+                Some(version) if at == self.current.0 => version.clone(),
+                _ => self.state_of(HistoryId(at))?,
+            };
+            store.write(&self.entries[at].node, &state)?;
+            self.entries[at].written = true;
+        }
+        Ok(())
+    }
+
+    /// The version state `at` is: its document's, where loaded, or
+    /// the bytes the history's store holds.
+    fn state_of(&self, at: HistoryId) -> Result<Version, WorkspaceError> {
+        let entry = self.entry(at);
+        match (entry.doc.get(), &self.store) {
+            (Some(doc), _) => Version::of(doc, self.tol),
+            (None, Some(store)) => store.state_bytes(self.id, entry.node.pin),
+            (None, None) => unreachable!("a history with no store made every state it holds"),
+        }
+    }
+
+    /// **Writes the store's cursor**: the node the cursor is on is the
+    /// head's. Written before the head, so a head the write then
+    /// refuses leaves a cursor whose node is not the head's, which a
+    /// reopen passes over.
+    ///
+    /// # Errors
+    ///
+    /// The store's refusal.
+    pub fn set_cursor(&self) -> Result<(), WorkspaceError> {
+        match &self.store {
+            Some(store) => store.set_cursor(self.id, self.entry(self.current).name),
+            None => Ok(()),
+        }
+    }
+
+    /// **Every node, copied under `id` into `store`**, states with
+    /// them, and the cursor: what a save into another folder (`id`
+    /// this history's) and a fork (`id` fresh, DI4) write before the
+    /// head. The history is unchanged until [`Self::rehomed`] takes the
+    /// answer, so a save that then refuses leaves it as it was; the
+    /// nodes it wrote stay, as everything a store is given does.
+    ///
+    /// # Errors
+    ///
+    /// The refusal of a state this history cannot read, or of the
+    /// store.
+    pub fn rehome(&self, id: DocumentId, store: HistoryArea) -> Result<Rehome, WorkspaceError> {
+        let mut nodes: Vec<(HistoryNode, NodeId)> = Vec::with_capacity(self.entries.len());
+        for (at, entry) in self.entries.iter().enumerate() {
+            let node = HistoryNode {
+                id,
+                parent: entry.parent.map(|p| nodes[p.0].1),
+                pin: entry.node.pin,
+            };
+            store.write(&node, &self.state_of(HistoryId(at))?)?;
+            nodes.push((node, node.name()));
+        }
+        store.set_cursor(id, nodes[self.current.0].1)?;
+        Ok(Rehome { id, store, nodes })
+    }
+
+    /// **Takes a [`Rehome`]** whose save landed: the history is now
+    /// the one it wrote, under its identity, in its store. No state
+    /// keeps the old identity, so no undo or redo can return the
+    /// session to it.
+    pub fn rehomed(&mut self, rehome: Rehome) {
+        let Rehome { id, store, nodes } = rehome;
+        assert_eq!(
+            nodes.len(),
+            self.entries.len(),
+            "a rehome is of this history"
+        );
+        let forked = id != self.id;
+        self.by_name.clear();
+        for (at, (entry, (node, name))) in self.entries.iter_mut().zip(nodes).enumerate() {
+            entry.node = node;
+            entry.name = name;
+            entry.written = true;
+            if forked && let Some(doc) = entry.doc.take() {
+                let _ = entry.doc.set(doc.under_identity(id));
+            }
+            self.by_name.insert(name, HistoryId(at));
+        }
+        self.id = id;
+        self.store = Some(store);
+    }
+
+    /// Whether the cursor's node has a parent: one to undo to, or a
+    /// gap [`Self::undo`] refuses at.
     pub fn can_undo(&self) -> bool {
-        self.entry(self.current).parent.is_some()
+        self.entry(self.current).node.parent.is_some()
     }
 
     /// Whether the current state has a branch to redo along.
@@ -232,20 +574,42 @@ impl History {
     }
 
     /// Move the cursor to the parent, remembering the branch left so
-    /// redo returns to it. `None` at the root.
-    pub fn undo(&mut self) -> Option<HistoryId> {
+    /// redo returns to it. `None` at a root.
+    ///
+    /// # Errors
+    ///
+    /// [`HistoryArea::missing_node`] for a parent the store held no
+    /// readable node of (a gap), and [`Self::doc_at`]'s for one whose
+    /// state it cannot serve; the cursor stays.
+    pub fn undo(&mut self) -> Result<Option<HistoryId>, WorkspaceError> {
         let leaving = self.current;
-        let parent = self.entry(leaving).parent?;
+        let entry = self.entry(leaving);
+        let Some(parent) = entry.parent else {
+            return match (entry.node.parent, &self.store) {
+                (Some(gap), Some(store)) => Err(store.missing_node(self.id, gap)),
+                (Some(_), None) => unreachable!("only a store's nodes leave gaps"),
+                (None, _) => Ok(None),
+            };
+        };
+        self.doc_at(parent)?;
         self.entries[parent.0].active_child = Some(leaving);
         self.current = parent;
-        Some(parent)
+        Ok(Some(parent))
     }
 
     /// Move the cursor along the current branch. `None` at a leaf.
-    pub fn redo(&mut self) -> Option<HistoryId> {
-        let child = self.entry(self.current).active_child?;
+    ///
+    /// # Errors
+    ///
+    /// [`Self::doc_at`]'s, for a child the store cannot serve; the
+    /// cursor stays.
+    pub fn redo(&mut self) -> Result<Option<HistoryId>, WorkspaceError> {
+        let Some(child) = self.entry(self.current).active_child else {
+            return Ok(None);
+        };
+        self.doc_at(child)?;
         self.current = child;
-        Some(child)
+        Ok(Some(child))
     }
 
     /// The states from the root to the cursor, root first.

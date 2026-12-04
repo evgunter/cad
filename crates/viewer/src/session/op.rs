@@ -2367,6 +2367,13 @@ pub struct OpOutcome {
     /// [`SessionOp::Save`], [`SessionOp::Overwrite`],
     /// [`SessionOp::SaveAsNewDocument`] and [`SessionOp::SaveAnyway`].
     pub layout: LayoutReport,
+    /// **What of the document's history the folder did not read or
+    /// keep** ([`crate::history::HistoryNotice`]): at an open, a
+    /// history not read or node files passed over; at an action, a
+    /// folder that refused to keep it, said at every action it refuses.
+    /// Neither refuses the open or the action: the head depends on
+    /// nothing else (GUI-DESIGN GQ3).
+    pub history: Option<crate::history::HistoryNotice>,
 }
 
 impl OpOutcome {

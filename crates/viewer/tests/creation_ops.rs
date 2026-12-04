@@ -42,7 +42,7 @@ use viewer::props;
 use viewer::props::Notation;
 use viewer::seats::{Seat, Seats};
 use viewer::session::{
-    DocSession, FaceSelection, Hovered, NodeKindWanted, Refusal, Selection, SessionOp, Step,
+    DocSession, FaceSelection, Hovered, NodeKindWanted, Refusal, Selection, SessionOp,
 };
 
 /// The ring demo's constants (`demos/tour/src/ring.rs`): mean radius,
@@ -322,13 +322,17 @@ fn a_bracket_block_authors_saves_reloads_and_undoes() {
     let v2 = body_volume(&mut session, extrude, tol);
     assert_eq!(v.to_bits(), v2.to_bits(), "same volume after reload");
 
-    // The file is the document's state: undo ends at the open.
-    assert!(matches!(
-        session.perform(SessionOp::Undo).refusal,
-        Some(Refusal::NothingToDo {
-            direction: Step::Undo
-        })
-    ));
+    // The folder keeps the history: undo reaches past the open, back
+    // to the empty document the authoring began from.
+    let mut undone = 0;
+    while session.perform(SessionOp::Undo).refusal.is_none() {
+        undone += 1;
+    }
+    assert_eq!(
+        undone, steps,
+        "every authoring step is undoable after the open"
+    );
+    assert!(session.committed_doc().is_empty(), "back to empty");
     std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
 }
 

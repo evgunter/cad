@@ -53,7 +53,7 @@ body the certified scalar cannot build, no wrong answer.
 
 ## Pin
 
-`self_intersection_proves_injectivity::a_cap_joining_arcs_of_two_ellipses_holds_above_its_cuts_and_refuses_below`
+`self_intersection_proves_injectivity::a_pencils_cut_holds_above_and_refuses_below_at_its_walls_seam`
 matches this refusal by variant on that one cut and fails on any other
 error, so the day the cut builds at `Interval` the row goes red and
 takes its `Interval` leg.
