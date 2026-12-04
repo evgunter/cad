@@ -975,7 +975,7 @@ pub(crate) fn step_rows_ui(
                     }
                 };
                 let verb = step.verb();
-                egui::ComboBox::from_id_salt((salt, "verb", index))
+                let combo = egui::ComboBox::from_id_salt((salt, "verb", index))
                     .selected_text(verb.to_string())
                     .width(120.0)
                     .show_ui(ui, |ui| {
@@ -995,17 +995,22 @@ pub(crate) fn step_rows_ui(
                                 Some(state) => {
                                     // The verb's `Display`, which is
                                     // the word the combo shows.
-                                    row.on_disabled_hover_text(sketch::not_well_typed(
-                                        option, state,
+                                    row.on_disabled_hover_text(format!(
+                                        "{}\n{}",
+                                        sketch::not_well_typed(option, state),
+                                        sketch::verb_hover(option),
                                     ));
                                 }
-                                None if row.clicked() && option != verb => {
-                                    reverb = Some((index, option, state));
+                                None => {
+                                    let row = row.on_hover_text(sketch::verb_hover(option));
+                                    if row.clicked() && option != verb {
+                                        reverb = Some((index, option, state));
+                                    }
                                 }
-                                None => {}
                             }
                         }
                     });
+                combo.response.on_hover_text(sketch::verb_hover(verb));
                 true
             })
             .inner;
@@ -1357,6 +1362,36 @@ mod tests {
         })
     }
 
+    /// Whether `painted` carries each line of `verb`'s hover.
+    fn says_its_hover(painted: &str, verb: Verb, what: &str) {
+        for line in sketch::verb_hover(verb).lines() {
+            assert!(
+                painted.lines().any(|painted| painted == line),
+                "{what} does not say {line:?}: {painted}"
+            );
+        }
+    }
+
+    /// **A row's verb says what it does and what it follows on hover**
+    /// — the closed combo showing the row's verb, and a choice its open
+    /// list offers, each read [`sketch::verb_hover`]'s two lines.
+    #[test]
+    fn a_verb_says_what_it_does_and_what_it_follows_on_hover() {
+        let mut steps = vec![crate::widgets::new_row_step(0)];
+        let closed = painted_while_hovering("at", 0, |ui| {
+            let _hovered_only = path_steps_ui(
+                ui,
+                "probe",
+                Tol::witness(),
+                &mut crate::widgets::WrittenIn(Notation::CANONICAL),
+                &mut steps,
+            );
+        });
+        says_its_hover(&closed, Verb::At, "the closed combo");
+        let offered = hovering_a_choice(vec![crate::widgets::new_row_step(0)], "at", "angle");
+        says_its_hover(&offered, Verb::Angle, "an offered choice");
+    }
+
     /// **Both pickers grey a refused choice with the one sentence** —
     /// the verb combo, at a lone row whose tip is the entry, and an arc
     /// spec's mode picker, at an `arc_to` off a plain point. Each is
@@ -1367,6 +1402,7 @@ mod tests {
         let said = "line_to is not well-typed here — the tip is at the entry, before any verb";
         assert_eq!(sketch::not_well_typed(Verb::LineTo, TipState::Entry), said);
         assert!(verb.lines().any(|line| line == said), "verb combo: {verb}");
+        says_its_hover(&verb, Verb::LineTo, "refused choice");
 
         let arc = sketch::fresh_step_at(Verb::ArcTo, Some(TipState::PlainPoint));
         assert!(
