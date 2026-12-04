@@ -619,6 +619,50 @@ impl NewDatum {
 /// What the revolve button says, before the selected profile's name.
 pub(crate) const REVOLVE: &str = "Revolve";
 
+crate::vocab::vocabulary! {
+    /// **The tube row's buttons**, in the row's order, each the window
+    /// kind its tube is inserted with ([`SessionOp::AddTube`]), chosen
+    /// here because no edit re-writes it.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(crate) enum TubeShape {
+        /// The full ring.
+        Ring = "New ring tube",
+        /// An arc of the ring, wedge caps closing its ends.
+        Elbow = "New elbow tube",
+    }
+
+    /// Every button, with its label.
+    pub(crate) const ALL;
+}
+
+impl TubeShape {
+    /// What the button's hover says: the tube it inserts, and that its
+    /// window kind is for good.
+    fn hover(self) -> &'static str {
+        match self {
+            Self::Ring => {
+                "a full ring about its own z axis; its two radii are its rows once \
+                 it is made, and it stays a ring: no edit makes it an elbow"
+            }
+            Self::Elbow => {
+                "a quarter of a ring about its own z axis, its two ends capped flat; \
+                 its radii and the angles its ends stand at are its rows once it is \
+                 made, and it stays an elbow: no edit makes it a full ring"
+            }
+        }
+    }
+}
+
+/// A tube's spine radius as inserted, metres.
+const DEFAULT_TUBE_MAJOR_RADIUS: f64 = 0.02;
+
+/// A tube's cross-sectional radius as inserted, metres.
+const DEFAULT_TUBE_MINOR_RADIUS: f64 = 0.005;
+
+/// An elbow's window as inserted, radians: a quarter turn from the
+/// tube's own `x`.
+const DEFAULT_ELBOW_WINDOW: [f64; 2] = [0.0, core::f64::consts::FRAC_PI_2];
+
 /// The depth an extrude is inserted at, metres.
 const DEFAULT_EXTRUDE_DISTANCE: f64 = 0.01;
 
@@ -659,6 +703,7 @@ const PROFILE_NOUN: &str = "Profile";
 const EXTRUDE_NOUN: &str = "Extrude";
 const REVOLVE_NOUN: &str = "Revolve";
 const DATUM_NOUN: &str = "Datum";
+const TUBE_NOUN: &str = "Tube";
 
 pub(crate) const INSTANCE_NOUN: &str = "InstantiatePart";
 
@@ -866,6 +911,26 @@ fn revolve_axis_x(lo: f64, hi: f64) -> Result<f64, NoAxis> {
     }
 }
 
+/// **The tube a New tube button commits**, at the default values in
+/// `notation`'s units.
+pub(crate) fn tube_op(notation: Notation, shape: TubeShape) -> Result<SessionOp, DimensionError> {
+    let window = match shape {
+        TubeShape::Ring => pncad::document::TubeWindow::Full,
+        TubeShape::Elbow => {
+            let [t0, t1] = DEFAULT_ELBOW_WINDOW;
+            pncad::document::TubeWindow::Arc {
+                t0: notation.angle_literal(t0)?,
+                t1: notation.angle_literal(t1)?,
+            }
+        }
+    };
+    Ok(SessionOp::AddTube {
+        major_radius: notation.length_literal(DEFAULT_TUBE_MAJOR_RADIUS)?,
+        window,
+        minor_radius: notation.length_literal(DEFAULT_TUBE_MINOR_RADIUS)?,
+    })
+}
+
 impl ViewerBehavior<'_> {
     /// The creation sections, each behind its own header and each tool
     /// or form in it behind its own button, so the pane at rest is the
@@ -881,6 +946,7 @@ impl ViewerBehavior<'_> {
             self.new_profile_ui(ui);
             self.profile_on_face_ui(ui);
             self.new_datum_ui(ui);
+            self.new_tube_ui(ui);
         });
         // The combining tools sit in their own section:
         // everything above makes a body out of nothing, everything
@@ -1563,6 +1629,31 @@ impl ViewerBehavior<'_> {
                 }
             }
         });
+    }
+
+    /// **New ring tube, New elbow tube**: two buttons, each inserting a
+    /// solid tube at default values ([`SessionOp::AddTube`]), labelled
+    /// `Tube N` and selected, so its Properties slot rows are where its
+    /// radii and an elbow's angles are written (create, then edit). It
+    /// reads no node, so it is offered whatever is selected.
+    pub(crate) fn new_tube_ui(&mut self, ui: &mut egui::Ui) {
+        let mut chosen = None;
+        ui.horizontal(|ui| {
+            for (shape, label) in TubeShape::ALL {
+                if ui.button(label).on_hover_text(shape.hover()).clicked() {
+                    chosen = Some(shape);
+                }
+            }
+        });
+        let Some(shape) = chosen else {
+            return;
+        };
+        match tube_op(*self.notation, shape) {
+            Ok(op) => self.push_labelled(TUBE_NOUN, op),
+            Err(error) => self
+                .notices
+                .push(frame::tool_news(&FormKind::Tube.refuses(&error))),
+        }
     }
 
     /// **The profile-on-a-face form** ([`SessionOp::DrawOnFace`]): the
@@ -2896,13 +2987,17 @@ mod revolve_default_axis {
 #[cfg(test)]
 mod creation_nouns {
     #![allow(clippy::expect_used)]
+    #![allow(clippy::panic)]
 
     use pncad::document::{
         ContentPin, Doc, DocRef, DocumentId, Node, ProfileProgram, node_kind_noun,
     };
     use pncad::geom_core::Tol;
 
-    use super::{DATUM_NOUN, EXTRUDE_NOUN, INSTANCE_NOUN, PROFILE_NOUN, REVOLVE_NOUN};
+    use super::{
+        DATUM_NOUN, EXTRUDE_NOUN, INSTANCE_NOUN, PROFILE_NOUN, REVOLVE_NOUN, TUBE_NOUN, TubeShape,
+        tube_op,
+    };
     use crate::session::{DocSession, SessionOp};
     use crate::test_support::{len, square_profile};
 
@@ -2941,6 +3036,53 @@ mod creation_nouns {
             space: pncad::document::VarId::WORLD,
         };
         assert_eq!(minted_noun(&mut session, datum), DATUM_NOUN);
+    }
+
+    /// **Each tube button mints a tube of its window kind, at defaults
+    /// that build**, under the tube's noun, and is selected: the ring a
+    /// full window, the elbow an arc, each evaluating to a body. Breaks
+    /// if a button commits the other kind, a default the tube refuses
+    /// (a minor radius at or past the major one), a noun that counts
+    /// another node kind's labels, or an op the chrome does not select.
+    #[test]
+    fn each_tube_button_mints_a_tube_of_its_window_kind() {
+        let tol = Tol::witness();
+        let doc: Doc<ProfileProgram> = Doc::empty_derived("creation-nouns-tube", tol);
+        let mut session = DocSession::inline(doc, tol);
+        for shape in [TubeShape::Ring, TubeShape::Elbow] {
+            let op = tube_op(pncad::quantity::Notation::DEFAULT, shape).expect("the defaults");
+            assert!(
+                op.selects_what_it_makes(),
+                "{shape:?}: the tube is selected"
+            );
+            let outcome = session.perform(op);
+            assert!(
+                outcome.refusal.is_none(),
+                "{shape:?}: {:?}",
+                outcome.refusal
+            );
+            let node = outcome.made.expect("the button made a node");
+            let made = session.doc().node(node).expect("the minted node is live");
+            assert_eq!(node_kind_noun(made), TUBE_NOUN, "{shape:?}: the noun");
+            let Node::Tube { window, .. } = made else {
+                panic!("{shape:?}: a tube, not {made:?}")
+            };
+            assert_eq!(
+                matches!(window, pncad::document::TubeWindow::Full),
+                shape == TubeShape::Ring,
+                "{shape:?}: the window kind: {window:?}"
+            );
+            session.pump();
+            let evaluation = session.evaluation().expect("the inline seam landed");
+            assert!(
+                evaluation
+                    .value(node)
+                    .and_then(|value| value.payload.one_body().flatten())
+                    .is_some(),
+                "{shape:?}: the defaults build a body: {:?}",
+                evaluation.node_error(node)
+            );
+        }
     }
 
     /// The part chooser's noun is the kind of the node `AddInstance`
