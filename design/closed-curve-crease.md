@@ -307,10 +307,8 @@ at second order wherever a face has an analytic carrier. Its one limit is two no
 - The lookalike must refuse, decided: the same germs with the wall's edge bent toward the cap.
   No near miss was run on either mechanism.
 
-**Also filed, off the question.** A closed edge through a vertex is read as having no end, and
-`sharing` refuses an unshared curve through a shared vertex. This leaves valid bodies
-unpresentable where the only separator is the other face's carrier. It is a separate presentation
-row (likely).
+**Filed apart:** a closed edge through a vertex reads as endless and `sharing` refuses it, so some
+valid bodies stay unpresentable; a separate presentation row (likely).
 
 **Confidence.**
 - The criterion, and that the carrier route is exact: sure. No ratified text changes; E7 already
