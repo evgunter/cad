@@ -173,7 +173,10 @@ fn a_bisected_conic_root_is_stored_only_inside_its_bracket() {
     let (circle, wall, wide) = shallow_circle();
     let found = proposed(&circle, wide, &wall);
     let (lo, hi) = found.bracket();
-    assert!(hi.to_bits() == lo.next_up().to_bits(), "adjacent: [{lo}, {hi}]");
+    assert!(
+        hi.to_bits() == lo.next_up().to_bits(),
+        "adjacent: [{lo}, {hi}]"
+    );
     a_parameter_outside_the_bracket_is_no_candidate(
         (circle, wall, wide),
         |p| ((p.x * p.x + p.y * p.y).sqrt() - 1.0).abs(),

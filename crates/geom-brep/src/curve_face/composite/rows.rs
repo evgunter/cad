@@ -719,10 +719,7 @@ fn a_roots_own_place_is_read_for_every_candidate_or_refuses() {
         "read for itself, a candidate answers by where it stands: {alone:?}"
     );
     let (t, along) = walked_crossing(&carrier);
-    let every = own(
-        &carrier,
-        Proposal::stated_within(&carrier, t, along),
-    );
+    let every = own(&carrier, Proposal::stated_within(&carrier, t, along));
     assert!(
         matches!(
             &every,
@@ -733,10 +730,7 @@ fn a_roots_own_place_is_read_for_every_candidate_or_refuses() {
     );
     let (carrier, _) = shallow(0.5);
     let (t, along) = walked_crossing(&carrier);
-    let middle = own(
-        &carrier,
-        Proposal::stated_within(&carrier, t, along),
-    );
+    let middle = own(&carrier, Proposal::stated_within(&carrier, t, along));
     assert!(
         matches!(middle, OwnPlace::Inside(_)),
         "the ends are far past the reach: {middle:?}"

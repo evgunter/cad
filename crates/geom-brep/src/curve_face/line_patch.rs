@@ -849,7 +849,9 @@ impl<T: Decide> Walk<T> {
                     .iter()
                     .enumerate()
                     .all(|(k, r)| k == holding || *r == Some(false));
-                others_clear.then(|| parts.into_iter().nth(holding)).flatten()
+                others_clear
+                    .then(|| parts.into_iter().nth(holding))
+                    .flatten()
             });
             match next {
                 Some(part) => region = part,
@@ -1610,9 +1612,9 @@ mod rows {
                 let mut me = Measure::default();
                 match read_measured(&l, (0.0, 6.0), &s, band(), &mut me) {
                     Ok(found)
-                        if !found
-                            .iter()
-                            .any(|c| c.advance.ends().0 <= 3.0 + 1e-5 && 3.0 - 1e-5 <= c.advance.ends().1) =>
+                        if !found.iter().any(|c| {
+                            c.advance.ends().0 <= 3.0 + 1e-5 && 3.0 - 1e-5 <= c.advance.ends().1
+                        }) =>
                     {
                         missed.push((u, v, tilt, found));
                     }

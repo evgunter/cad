@@ -755,9 +755,7 @@ pub(super) fn joined_on_face<T: geom_brep::ScalarLanes + Bounds>(
         Place::Proposed(found) => found.door(),
         Place::Solved { .. } => geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
     };
-    let walked = match place
-        .decide_each(|t| walk_joined(y, (face, surface), span, end, t, band))
-    {
+    let walked = match place.decide_each(|t| walk_joined(y, (face, surface), span, end, t, band)) {
         geom_brep::curve_face::Each::One(walked) => walked,
         // The stretch reading at each end of the bracket: past the run,
         // in the end's stretch, off the face, or a meeting inside. One

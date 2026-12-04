@@ -5601,9 +5601,7 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
         | StoreRefusal::FlatSlope(Some(diag))
         | StoreRefusal::Unbracketed(Some(diag)) => refuse(escalated(diag)),
         StoreRefusal::OutsideBracket { .. } | StoreRefusal::Unbracketed(None) => {
-            Err(BooleanError::ClassificationInvariant {
-                what: UNBRACKETED,
-            })
+            Err(BooleanError::ClassificationInvariant { what: UNBRACKETED })
         }
         StoreRefusal::Unadmitted(Unadmitted::Off { row, .. }) => {
             refuse(unsettled(geom_brep::roots::Unsettled::Meter { row })?)

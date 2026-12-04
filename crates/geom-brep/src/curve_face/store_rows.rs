@@ -783,7 +783,10 @@ fn a_bisected_conic_root_off_its_surface_refuses_at_f64() {
         store(0.3, (0.31, 0.95))
     );
     assert!(
-        matches!(store(0.6, (0.5, 0.95)), Err(StoreRefusal::Unbracketed(None))),
+        matches!(
+            store(0.6, (0.5, 0.95)),
+            Err(StoreRefusal::Unbracketed(None))
+        ),
         "a bracket with no sign change: {:?}",
         store(0.6, (0.5, 0.95))
     );
