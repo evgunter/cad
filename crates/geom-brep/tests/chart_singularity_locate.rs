@@ -40,7 +40,7 @@ fn section(n: Vec3<f64>, d: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, 0.0) + n * d,
         n,
-        (1.0 - d * d).sqrt(),
+        geom_core::Size::fixture((1.0 - d * d).sqrt()),
         u_ref / u_ref.norm(),
     )
 }
@@ -183,7 +183,7 @@ fn meridian_xz() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, -1.0, 0.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -195,7 +195,7 @@ fn poles_at_a_vertex_and_inside_an_edge() {
     let yz = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(1.0, 0.0, 0.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(0.0, 1.0, 0.0),
     );
     let lune = vec![
@@ -233,7 +233,7 @@ fn a_distance_in_band_is_undecided() {
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, 1.0),
         Vec3::new(0.0, 0.0, 1.0),
-        d,
+        geom_core::Size::fixture(d),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let located = lies(&unit_sphere(), &[closed(rim, true)], true);
@@ -255,8 +255,8 @@ fn a_sampled_carrier_through_the_pole_places_it_on_the_edge() {
     let ellipse = |center: Point3<f64>, semi: f64| {
         Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(center, Vec3::new(-1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)),
-            semi,
-            semi,
+            geom_core::Size::fixture(semi),
+            geom_core::Size::fixture(semi),
         ))
     };
     let through = lies(
@@ -305,7 +305,7 @@ fn a_cone_rim_holds_its_apex_on_one_side() {
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, 1.0),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let read = |forward| placed(&lies(&cone, &[closed(rim.clone(), forward)], true));
@@ -359,7 +359,7 @@ fn the_cap_reads_alike_at_interval() {
     let rim = Curve3::circle(
         lift(Point3::new(0.0, 0.0, z)),
         vlift(Vec3::new(0.0, 0.0, 1.0)),
-        i((1.0 - z * z).sqrt()),
+        geom_core::Size::fixture(i((1.0 - z * z).sqrt())),
         vlift(Vec3::new(1.0, 0.0, 0.0)),
     );
     let edges = [LoopEdge::hand_built(rim, i(0.0), i(TAU), true, 0, 0)];
@@ -428,7 +428,7 @@ fn parallel(z: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, z),
         Vec3::new(0.0, 0.0, 1.0),
-        z.abs(),
+        geom_core::Size::fixture(z.abs()),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -484,8 +484,8 @@ fn a_sampled_sliver_beside_a_pole_reads_outside_or_undecided() {
                 Vec3::new(dist.cos(), 0.0, dist.sin()),
                 Vec3::new(-dist.sin(), 0.0, dist.cos()),
             ),
-            1.0,
-            1.0,
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture(1.0),
         ))
     };
     let half = 0.05_f64;
@@ -498,7 +498,12 @@ fn a_sampled_sliver_beside_a_pole_reads_outside_or_undecided() {
                 q - Point3::new(0.0, 0.0, 0.0),
             );
             let n = u.cross(v);
-            Curve3::circle(Point3::new(0.0, 0.0, 0.0), n / n.norm(), 1.0, u)
+            Curve3::circle(
+                Point3::new(0.0, 0.0, 0.0),
+                n / n.norm(),
+                geom_core::Size::fixture(1.0),
+                u,
+            )
         };
         let ang = |p: Point3<f64>, q: Point3<f64>| {
             let (u, v) = (
@@ -587,8 +592,8 @@ fn a_loop_winding_twice_and_an_unsettled_carrier_are_exempt() {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
         ),
-        major,
-        minor,
+        geom_core::Size::fixture(major),
+        geom_core::Size::fixture(minor),
     ));
     let edge = vec![LoopEdge::hand_built(grazing, -0.5, 0.5, true, 0, 1)];
     let read = lies(&unit_sphere(), &[edge], true);
@@ -624,7 +629,7 @@ fn spurs_through_both_poles_leave_their_sides_to_the_rim() {
     let meridian = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         axis / axis.norm(),
-        1.0,
+        geom_core::Size::fixture(1.0),
         w / w.norm(),
     );
     let face = vec![
@@ -661,15 +666,15 @@ fn pole_sliver(w: f64) -> Vec<LoopEdge<f64>> {
                 Vec3::new(dist.cos(), 0.0, dist.sin()),
                 Vec3::new(-dist.sin(), 0.0, dist.cos()),
             ),
-            1.0,
-            1.0,
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture(1.0),
         ))
     };
     let half = 0.05_f64;
     let o = Point3::new(0.0, 0.0, 0.0);
     let rung = |p: Point3<f64>, q: Point3<f64>| {
         let n = (p - o).cross(q - o);
-        Curve3::circle(o, n / n.norm(), 1.0, p - o)
+        Curve3::circle(o, n / n.norm(), geom_core::Size::fixture(1.0), p - o)
     };
     let ang = |p: Point3<f64>, q: Point3<f64>| {
         let (u, v) = (p - o, q - o);
@@ -747,8 +752,8 @@ fn grazing_ellipse() -> Vec<LoopEdge<f64>> {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
         ),
-        major,
-        minor,
+        geom_core::Size::fixture(major),
+        geom_core::Size::fixture(minor),
     ));
     vec![LoopEdge::hand_built(grazing, -0.5, 0.5, true, 0, 1)]
 }

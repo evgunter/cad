@@ -1019,7 +1019,12 @@ mod tests {
         let rim = |at: f64| crate::entities::EdgeSpec {
             start: 1,
             end: 1,
-            carrier: geom::Curve3::circle(Point3::new(0.0, at, 0.0), y, 1.0, x),
+            carrier: geom::Curve3::circle(
+                Point3::new(0.0, at, 0.0),
+                y,
+                geom_core::Size::fixture(1.0),
+                x,
+            ),
             t0: 0.0,
             t1: std::f64::consts::TAU,
             reversed: false,
@@ -1066,7 +1071,7 @@ mod tests {
         let circle = |at: Point3<f64>| crate::entities::EdgeSpec {
             start: 1,
             end: 1,
-            carrier: geom::Curve3::circle(at, z, 1.0, x),
+            carrier: geom::Curve3::circle(at, z, geom_core::Size::fixture(1.0), x),
             t0: 0.0,
             t1: std::f64::consts::TAU,
             reversed: false,

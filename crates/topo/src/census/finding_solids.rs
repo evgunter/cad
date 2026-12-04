@@ -111,9 +111,7 @@ pub fn census_finding_solids<T: Real>(
         | E::PoisonedSurfaceDatum { .. }
         | E::UnrepresentableSurfaceDatum { .. }
         | E::PoisonedCurveDatum { .. }
-        | E::UnrepresentableCurveDatum { .. }
         | E::SurfaceDatumUndecided { .. }
-        | E::CurveDatumUndecided { .. }
         | E::EdgeCertification { .. }
         | E::DescriptionNotAdjacent { .. }
         | E::PlanarFaceResidual { .. }
@@ -157,6 +155,7 @@ pub fn census_finding_solids<T: Real>(
         | E::RingPairContactEscalated { .. }
         | E::PinchCornerCrossed { .. }
         | E::PinchCornerEscalated { .. }
+        | E::TiedVertexUnread { .. }
         | E::ShellWinding { .. }
         | E::SolidOuterShells { .. }
         | E::ShellRoleUndecided { .. }

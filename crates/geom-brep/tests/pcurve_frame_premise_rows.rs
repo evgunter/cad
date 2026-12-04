@@ -181,7 +181,7 @@ fn a_composed_frames_rounding_is_charged_at_a_large_radius() {
     };
     let square = frame.square();
     let twin = geom::Frame::new(frame.origin(), square.axis, square.u_ref);
-    let rim = Curve3::Circle(geom::Circle::new(twin, radius));
+    let rim = Curve3::Circle(geom::Circle::new(twin, geom_core::Size::fixture(radius)));
     let image = chart_pcurve(&rim, &cyl, b).expect("the rim images on its cylinder");
     let (t0, t1) = (0.0, core::f64::consts::TAU);
     let cache = PcurveCache::certify(image.clone(), t0, t1, &rim, &cyl, b)

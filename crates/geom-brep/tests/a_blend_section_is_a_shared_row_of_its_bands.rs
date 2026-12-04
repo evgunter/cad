@@ -70,7 +70,7 @@ fn junction(centre: Point3<f64>, big: f64, r: f64, heading: f64) -> Row<f64> {
                 ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
             },
         ],
-        carrier: Curve3::circle(spine, -d, r, n),
+        carrier: Curve3::circle(spine, -d, geom_core::Size::fixture(r), n),
         span: (0.0, FRAC_PI_2),
     }
 }
@@ -110,7 +110,7 @@ fn cylinder_through_sphere(angle: f64, span: (f64, f64)) -> Row<f64> {
         carrier: Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
         span,

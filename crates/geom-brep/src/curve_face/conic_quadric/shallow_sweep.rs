@@ -91,12 +91,12 @@ fn draw(rng: &mut Rng, family: usize) -> Pose {
     let center = on + normal * depth - toward * major;
     let axis = toward.cross(tangent).normalize();
     let carrier = if family == 0 {
-        geom::Curve3::circle(center, axis, major, toward)
+        geom::Curve3::circle(center, axis, geom_core::Size::fixture(major), toward)
     } else {
         geom::Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(center, axis, toward),
-            major,
-            minor,
+            geom_core::Size::fixture(major),
+            geom_core::Size::fixture(minor),
         ))
     };
     let (m, h) = (rng.range(-PI, PI), rng.range(0.01, PI));
@@ -137,7 +137,12 @@ fn lifted(pose: &Pose) -> (geom::Curve3<Interval>, geom::Surface<Interval>) {
                 conic_k.frame().u_ref(),
             );
             let radius = conic_k.radius();
-            geom::Curve3::circle(lift_p(center), lift_v(axis), at(radius), lift_v(u_ref))
+            geom::Curve3::circle(
+                lift_p(center),
+                lift_v(axis),
+                geom_core::Size::fixture(at(radius)),
+                lift_v(u_ref),
+            )
         }
         geom::Curve3::Ellipse(ellipse) => {
             let (center, axis, u_ref) = (
@@ -148,8 +153,8 @@ fn lifted(pose: &Pose) -> (geom::Curve3<Interval>, geom::Surface<Interval>) {
             let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
             geom::Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(lift_p(center), lift_v(axis), lift_v(u_ref)),
-                at(semi_u),
-                at(semi_v),
+                geom_core::Size::fixture(at(semi_u)),
+                geom_core::Size::fixture(at(semi_v)),
             ))
         }
         _ => panic!("the sweep draws circles and ellipses"),

@@ -237,8 +237,6 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::UnrepresentableSurfaceDatum { .. }
         | ValidationError::SurfaceDatumUndecided { .. }
         | ValidationError::PoisonedCurveDatum { .. }
-        | ValidationError::UnrepresentableCurveDatum { .. }
-        | ValidationError::CurveDatumUndecided { .. }
         | ValidationError::EdgeCertification { .. }
         | ValidationError::DescriptionNotAdjacent { .. }
         | ValidationError::PlanarFaceResidual { .. }
@@ -282,6 +280,7 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::RingPairContactEscalated { .. }
         | ValidationError::PinchCornerCrossed { .. }
         | ValidationError::PinchCornerEscalated { .. }
+        | ValidationError::TiedVertexUnread { .. }
         | ValidationError::ShellWinding { .. }
         | ValidationError::SolidOuterShells { .. }
         | ValidationError::ShellRoleUndecided { .. }
