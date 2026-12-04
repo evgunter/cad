@@ -418,7 +418,7 @@ mod tests {
     #[test]
     fn an_arcs_bulge_past_the_box_is_a_point_past_it() {
         let c = Point3::new(500.0, 0.0, 0.0);
-        let arc = Curve3::circle(c, Vec3::unit_z(), 600.0, Vec3::unit_x());
+        let arc = Curve3::circle(c, Vec3::unit_z(), geom_core::Size::fixture(600.0), Vec3::unit_x());
         let span = (-core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_2);
         let ends = (arc.eval(span.0), arc.eval(span.1));
         let Err(BoxRefusal::Point { margin }) = edge_in_box(&arc, span, ends, band()) else {
@@ -439,14 +439,14 @@ mod tests {
         let lever = || geom_core::test_support::fixture_lever(1.0);
         let lane = NurbsLane::certified;
         [
-            EdgeCurve::certify(spec.clone(), a, b, |_| None, lever(), band(), lane()).map(drop),
-            EdgeCurve::certify_stated(spec.clone(), a, b, |_| None, lever(), band(), lane(), None)
+            EdgeCurve::certify(spec.clone(), a, b, |_| Err(crate::SurfaceMiss::Stale), lever(), band(), lane()).map(drop),
+            EdgeCurve::certify_stated(spec.clone(), a, b, |_| Err(crate::SurfaceMiss::Stale), lever(), band(), lane(), None)
                 .map(drop),
             EdgeCurve::certify_carrying(
                 spec.clone(),
                 a,
                 b,
-                |_| None,
+                |_| Err(crate::SurfaceMiss::Stale),
                 lever(),
                 band(),
                 lane(),
@@ -454,9 +454,9 @@ mod tests {
                 &[],
             )
             .map(drop),
-            held.recertify(a, b, |_| None, lever(), band(), lane())
+            held.recertify(a, b, |_| Err(crate::SurfaceMiss::Stale), lever(), band(), lane())
                 .map(drop),
-            held.recertify_stated(a, b, |_| None, lever(), band(), lane(), None)
+            held.recertify_stated(a, b, |_| Err(crate::SurfaceMiss::Stale), lever(), band(), lane(), None)
                 .map(drop),
         ]
     }
@@ -480,7 +480,7 @@ mod tests {
             EdgeCurveSpec::line_between(Point3::origin(), Point3::new(1.0, 0.0, 0.0)),
             Point3::origin(),
             Point3::new(1.0, 0.0, 0.0),
-            |_| None,
+            |_| Err(crate::SurfaceMiss::Stale),
             geom_core::test_support::fixture_lever(1.0),
             band(),
             crate::NurbsLane::certified(),
@@ -627,8 +627,8 @@ mod tests {
     fn an_ellipses_crest_between_its_samples_is_a_point_past_the_box() {
         let carrier = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            1000.003,
-            1.0,
+            geom_core::Size::fixture(1000.003),
+            geom_core::Size::fixture(1.0),
         ));
         let span = (-0.03, 0.037);
         let ends = (carrier.eval(span.0), carrier.eval(span.1));
@@ -671,7 +671,7 @@ mod tests {
             EdgeCurveSpec::line_between(o, Point3::new(1.0, 0.0, 0.0)),
             o,
             Point3::new(1.0, 0.0, 0.0),
-            |_| None,
+            |_| Err(crate::SurfaceMiss::Stale),
             geom_core::test_support::fixture_lever(1.0),
             band(),
             crate::NurbsLane::certified(),
