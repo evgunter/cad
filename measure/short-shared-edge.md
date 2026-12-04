@@ -55,3 +55,26 @@ before is taken with `TMP_NO_FAR`, which makes `far_corner` return
 `frozen/mutants.log`: the mutant table re-run on the frozen head, with
 `wall_past`'s far bound (MA), non-strict (MS), and the line corner's
 walls over the cell alone (MB).
+
+## Fix pass (head `b99f90b55`, production code as at `acaf013ea`)
+
+Merged in as `96a123227`. The line corner now walks `O`/`O′` and reads
+its walls over hull(`R`, cell). Before and after are on one tree, the
+before taken with `TMP_NO_FAR`. Records under
+`measure/short-shared-edge/fix/`.
+
+| witness | before (`TMP_NO_FAR`) | after |
+|---|---|---|
+| winding `a_band_narrower_…` | 14 E 3 R | 17 E 0 R |
+| window `a_cut_clear_…` | 621 E 69 R | 626 E 64 R, the same 20 asks moving as on the frozen head |
+
+The `frozen/` window runs (head `a76bfb7b5`) are the pre-fix record.
+
+Tour walk (release, `TMP_NO_FAR` for before): 82 of 85 hold both
+times; `bench`, `bench60`, `bench90` `Crosses (1v1, 8v1)` both times.
+No verdict moved. The same seven bodies certify with fewer splits
+(`chute` 190 → 52).
+
+`fix/mutants.log`: the mutant table on the fix-pass head, with ML (the
+line corner's edges walked over `R` alone) and MR (its walls over `R`
+alone; that log has it green, and the row added after it reds it).
