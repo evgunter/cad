@@ -8,6 +8,7 @@ priority: P1
 cost: M
 closed: 2026-12-04
 branch: doors/place-tool
+pr: 8219
 ---
 
 **Ev reported this** (in chat, 2026-11-22): "unclear what the relation between the 'transform tool' and editing a placement is".

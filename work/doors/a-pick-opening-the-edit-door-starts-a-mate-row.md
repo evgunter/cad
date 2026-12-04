@@ -8,6 +8,7 @@ cost: M
 priority: P3
 closed: 2026-12-04
 branch: doors/place-tool
+pr: 8219
 ---
 
 

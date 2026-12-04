@@ -8,6 +8,7 @@ priority: P3
 closed: 2026-12-04
 branch: doors/place-tool
 parent: the-transform-tool-and-the-placement-editor-are-one-editor-under-two-names
+pr: 8219
 ---
 
 
