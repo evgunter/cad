@@ -1692,12 +1692,30 @@ pub struct VariableRow {
     pub unit: Option<UnitDef>,
 }
 
-/// Every NAMED free variable, declaration order — the order a rename
-/// leaves alone, so a row keeps its place when its label changes. An
-/// anonymous one shows at the slot that reads it.
+/// **Whether the variables list draws `var`'s row**: it is declared, a
+/// value — free, defined, or an index — and either named or an index.
+///
+/// An anonymous free or defined variable is written at the slot that
+/// reads it (`Doc::written` replaces it by what it holds), so no door
+/// names it and a row for it would repeat every literal in the
+/// document. An anonymous index is not written away — a placement
+/// reads it as itself — so it has a row, spelled by its tag, for its
+/// doors to land on (`pane::properties::edit_doors`).
+pub fn listed(doc: &Doc<ProfileProgram>, var: VarId) -> bool {
+    let Some(held) = doc.var(var) else {
+        return false;
+    };
+    let def = held.def();
+    def.index().is_some()
+        || (doc.var_name(var).is_some() && (def.free().is_some() || def.defined().is_some()))
+}
+
+/// Every free variable the list draws ([`listed`]), declaration order —
+/// the order a rename leaves alone, so a row keeps its place when its
+/// label changes.
 pub fn variable_rows(doc: &Doc<ProfileProgram>) -> Vec<VariableRow> {
     doc.free_vars()
-        .filter(|(var, _)| doc.var_name(*var).is_some())
+        .filter(|(var, _)| listed(doc, *var))
         .map(|(var, held)| VariableRow {
             var,
             label: doc.spoken_var(var),
@@ -1765,13 +1783,15 @@ pub fn source_rows(doc: &Doc<ProfileProgram>) -> Vec<SourceRow> {
         .collect()
 }
 
-/// Every NAMED defined variable, declaration order: an anonymous one
-/// shows at the slot that reads it.
+/// Every defined variable the list draws ([`listed`]), declaration
+/// order.
 pub fn defined_rows(doc: &Doc<ProfileProgram>) -> Vec<DefinedRow> {
     doc.var_ids()
         .iter()
         .filter_map(|&var| {
-            doc.var_name(var)?;
+            if !listed(doc, var) {
+                return None;
+            }
             let expr = doc.var(var)?.def().defined()?;
             Some(DefinedRow {
                 var,
@@ -1800,17 +1820,15 @@ pub fn index_count_row(doc: &Doc<ProfileProgram>, var: VarId) -> Option<DefinedR
     })
 }
 
-/// **Every NAMED index**, declaration order: each has its count row in
-/// the variables list ([`index_count_row`]).
+/// **Every index**, named or not, declaration order: each has its
+/// count row in the variables list ([`index_count_row`], [`listed`]).
 pub fn index_vars(doc: &Doc<ProfileProgram>) -> Vec<VarId> {
     doc.var_ids()
         .iter()
         .copied()
         .filter(|&var| {
-            doc.var_name(var).is_some()
-                && doc
-                    .var(var)
-                    .is_some_and(|held| held.def().index().is_some())
+            doc.var(var)
+                .is_some_and(|held| held.def().index().is_some())
         })
         .collect()
 }
@@ -2063,7 +2081,7 @@ pub fn variable_label(doc: &Doc<ProfileProgram>, var: VarId) -> String {
 }
 
 /// The `FreeVar` a dimension, a value and a NOTATION mint — the
-/// panel's CREATE-variable affordance, where a declaration really is
+/// add-variable form's declaration, where a declaration really is
 /// being authored from parts. Moving an existing variable's value is
 /// [`variable_edit`]'s door and re-noting it is [`variable_unit_edit`]'s;
 /// neither mints a declaration at all.
@@ -2083,14 +2101,13 @@ pub fn variable_label(doc: &Doc<ProfileProgram>, var: VarId) -> String {
 /// declaration would store a notation nobody asked for and report
 /// success, and the pairing has no run-time recourse at this seat, so
 /// it is `unreachable!` rather than a `Result` nobody could act on. The
-/// one caller hands over the unit `crate::forms::FieldWriting::of`
-/// wrote the field in, which is read off the same dimension.
+/// form hands over the working notation's unit for the dimension
+/// (`crate::forms::FieldWriting::of`), which is read off the same
+/// dimension.
 ///
 /// **No multiply.** The declaration attaches the notation to an
-/// already-canonical value, which is the form's shape: the draft behind
-/// a form field is canonical whatever the picker says
-/// (`crate::widgets::named_field`), so applying the factor here would
-/// apply it twice.
+/// already-canonical value: `value` is canonical whatever `unit` says,
+/// so applying the factor here would apply it twice.
 pub fn doc_variable(dimension: Dimension, value: SlotValue, unit: Option<UnitDef>) -> FreeVar {
     let value = match value {
         SlotValue::Count(value) => return FreeVar::Count { value },

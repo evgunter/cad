@@ -7340,28 +7340,46 @@ mod properties_pane_tests {
         (value - expected).abs() <= 1e-12 * expected.abs().max(1.0)
     }
 
-    /// The runs painted on the row whose first run `starts`, left to
-    /// right from it, each trimmed.
+    /// **The whole Properties line a run is on**: every run painted on
+    /// the line of the first run `on` picks, from the pane's left edge
+    /// (where its `variables` heading starts) rightward, left to right,
+    /// each trimmed — so a run drawn ahead of the picked one is on it
+    /// too.
     fn row_runs(
         painted: &[(String, egui::Rect)],
-        starts: impl Fn(&str) -> bool,
+        on: impl Fn(&str) -> bool,
     ) -> Vec<(String, egui::Rect)> {
         let at = painted
             .iter()
-            .find(|(run, _)| starts(run))
+            .find(|(run, _)| on(run))
             .map(|(_, rect)| *rect)
-            .unwrap_or_else(|| panic!("a run starts the row: {painted:?}"));
+            .unwrap_or_else(|| panic!("a run is on the row: {painted:?}"));
+        Driven::only(painted, "variables");
+        let pane = painted
+            .iter()
+            .find(|(run, _)| run == "variables")
+            .map_or(0.0, |(_, rect)| rect.min.x);
         let mut row: Vec<(String, egui::Rect)> = painted
             .iter()
             .filter(|(run, rect)| {
                 !run.trim().is_empty()
                     && (rect.center().y - at.center().y).abs() < 2.0
-                    && rect.min.x >= at.min.x
+                    && rect.min.x >= pane - 1.0
             })
             .map(|(run, rect)| (run.trim().to_owned(), *rect))
             .collect();
         row.sort_by(|a, b| a.1.min.x.total_cmp(&b.1.min.x));
         row
+    }
+
+    /// **`name` is said once on `row`** ([`row_runs`]): exactly one of
+    /// its runs has `name` among its words.
+    fn said_once(row: &[(String, egui::Rect)], name: &str) {
+        let saying = row
+            .iter()
+            .filter(|(run, _)| run.split_whitespace().any(|word| word == name))
+            .count();
+        assert_eq!(saying, 1, "{name} is said once on its row: {row:?}");
     }
 
     /// Select all of the focused field's text, type `text` over it and
@@ -7381,12 +7399,13 @@ mod properties_pane_tests {
     }
 
     /// **A variable's row is where it is edited**: `[ t = 20 ] [ length
-    /// ] [ mm ]` is painted on one line of the variables list with
+    /// ] [ mm ]` is the whole of its line in the variables list with
     /// nothing selected, and a value typed into its field lands on `t`.
     ///
     /// Red if the list goes back to a line that links to a separate
-    /// editor (no field beside the name), or the field's edit does not
-    /// reach the document.
+    /// editor (no field beside the name), says the name a second time
+    /// anywhere on the line, or the field's edit does not reach the
+    /// document.
     #[test]
     fn a_variables_row_is_edited_in_place() {
         let mut driven = Driven::with(vec![declare_t(0.02)]);
@@ -7395,15 +7414,116 @@ mod properties_pane_tests {
         let t_row = row_runs(&painted, |run| run.trim_end() == "t =");
         let runs: Vec<&str> = t_row.iter().map(|(run, _)| run.as_str()).collect();
         assert_eq!(runs, ["t =", "20", "length", "mm"], "{painted:?}");
+        said_once(&t_row, "t");
         let at = t_row[1].1.center();
         driven.click_at(at);
         type_over_focused(&mut driven, "35");
-        let (_, held) = t_held(&driven);
+        let (t, held) = t_held(&driven);
         assert!(
             near(value_of(&held), 0.035),
             "the typed value lands in t's unit: {held:?}"
         );
-        assert_eq!(driven.app.session.selection(), &Selection::None);
+        assert_eq!(
+            driven.app.session.selection(),
+            &Selection::Variable(t),
+            "the click into the row selected t"
+        );
+    }
+
+    /// **A click into a variable's row selects it, and the scene lights
+    /// what it moves**: with the extrude's depth driven by `t * 2`, a
+    /// click into `t`'s field selects `t`, the scene lights the
+    /// extrude's faces (`marks::focus` of the variable), and the row is
+    /// still on screen, its field holding the keyboard.
+    ///
+    /// Red if the row cannot select its variable (the lighting reached
+    /// only through mention links), or the selection does not light the
+    /// nodes the variable drives.
+    #[test]
+    fn a_click_into_a_variables_row_lights_what_it_moves() {
+        let mut driven = Driven::with(vec![
+            declare_t(0.02),
+            SessionOp::SetSlotExpression {
+                node: extrude(),
+                slot: SlotId::Distance,
+                text: "t * 2".to_owned(),
+            },
+        ]);
+        driven.select(Selection::None);
+        assert!(driven.app.scene_focus.is_empty(), "nothing is lit");
+        let painted = driven.quiet();
+        let at = row_runs(&painted, |run| run.trim_end() == "t =")[1].1.center();
+        driven.click_at(at);
+        driven.quiet();
+        let (t, _) = t_held(&driven);
+        assert_eq!(driven.app.session.selection(), &Selection::Variable(t));
+        let index = driven.app.picks.index().expect("the settled app has an index");
+        let the_extrude = crate::marks::focus(
+            index,
+            driven.app.session.doc(),
+            &Selection::Node(extrude()),
+        );
+        assert!(!the_extrude.is_empty(), "the extrude is drawn");
+        assert_eq!(
+            driven.app.scene_focus, the_extrude,
+            "the scene lights the extrude t drives, as selecting it would"
+        );
+        let painted = driven.quiet();
+        row_runs(&painted, |run| run.trim_end() == "t =");
+        type_over_focused(&mut driven, "5");
+        let (_, held) = t_held(&driven);
+        assert!(
+            near(value_of(&held), 0.005),
+            "the field kept the keyboard across the selection: {held:?}"
+        );
+    }
+
+    /// **A variable selected from elsewhere is scrolled into view**: in
+    /// a list longer than the pane, the last variable's row is off
+    /// screen until it is selected, and on screen the frame after.
+    ///
+    /// Red if the list does not scroll to a selection's row
+    /// (`Bring::apply`'s `scroll_to_rect`).
+    #[test]
+    fn a_selected_variables_row_is_scrolled_into_view() {
+        let names: Vec<String> = (0..120).map(|i| format!("v{i}")).collect();
+        let ops = names
+            .iter()
+            .map(|name| SessionOp::DeclareVar {
+                name: pncad::document::VarName::new(name.as_str()).expect("a name"),
+                value: crate::props::doc_variable(
+                    pncad::document::Dimension::Scalar,
+                    crate::props::SlotValue::Continuous(1.0),
+                    Some(pncad::quantity::ONE.def()),
+                ),
+            })
+            .collect();
+        let mut driven = Driven::with(ops);
+        driven.select(Selection::None);
+        let last = names.last().expect("named");
+        let label = format!("{last} =");
+        let on_screen = |painted: &[(String, egui::Rect)]| {
+            painted.iter().any(|(run, rect)| {
+                run.trim_end() == label && rect.max.y <= WINDOW.y && rect.min.y >= 0.0
+            })
+        };
+        let painted = driven.quiet();
+        assert!(
+            !on_screen(&painted),
+            "the premise: {last}'s row is past the pane's end: {painted:?}"
+        );
+        let var = driven
+            .app
+            .session
+            .committed_doc()
+            .var_named(last)
+            .expect("declared");
+        driven.select(Selection::Variable(var));
+        let painted = driven.quiet();
+        assert!(
+            on_screen(&painted),
+            "selected, {last}'s row is brought on screen: {painted:?}"
+        );
     }
 
     /// **An `edit <var>` door focuses the variable's row**, and selects
@@ -7631,6 +7751,7 @@ mod properties_pane_tests {
                 w_row.iter().any(|(run, _)| run == crate::props::NO_VALUE),
                 "{selection:?}: w's field says it reads nothing: {w_row:?}"
             );
+            said_once(&w_row, "w");
             let said = painted
                 .iter()
                 .filter(|(run, _)| run == &format!("w: {fault}"))
@@ -13697,16 +13818,26 @@ mod properties_pane_tests {
         /// the same way, in the witness's words.
         #[test]
         fn the_range_buttons_grey_from_the_admission_door() {
-            // The depth's `range?` is the first: `w`'s own row in the
-            // variables list, below the extrude's rows, has one too.
+            // The depth's `range?` is the one above the variables list:
+            // `w`'s own row in the list has one too.
+            let depths = |painted: &[(String, egui::Rect)]| {
+                let list = Driven::only(painted, "variables").y;
+                let above: Vec<egui::Pos2> = painted
+                    .iter()
+                    .filter(|(run, rect)| run == "range?" && rect.center().y < list)
+                    .map(|(_, rect)| rect.center())
+                    .collect();
+                assert_eq!(above.len(), 1, "one range? above the list: {painted:?}");
+                above[0]
+            };
             let hover_first = |driven: &mut Driven| {
                 let quiet = driven.quiet();
-                let at = driven.each("range?")[0];
+                let at = depths(&quiet);
                 let hovered = driven.hovered(at);
                 Driven::gained(&quiet, hovered)
             };
             let click_first = |driven: &mut Driven| {
-                let at = driven.each("range?")[0];
+                let at = depths(&driven.quiet());
                 driven.click_at(at);
             };
             let mut driven = with_w();
@@ -14505,25 +14636,30 @@ mod properties_pane_tests {
         use eframe::egui;
         use pncad::document::{Node, RecipeNodeId, VarId};
 
-        /// The count field beside the run reading `count of …`, typed
-        /// over with `text` and committed with Enter.
+        /// **The one count row**, `count of k = 3` with the name
+        /// inside its field and said once on its line, typed over with
+        /// `text` and committed with Enter. Panics if the pane draws
+        /// the count anywhere but once.
         fn type_count(driven: &mut Driven, text: &str) {
             let painted = driven.quiet();
-            let label = painted
+            let rows = painted
                 .iter()
-                .find(|(run, _)| run.starts_with("count of "))
-                .map(|(_, rect)| *rect)
-                .unwrap_or_else(|| panic!("a count row is drawn: {painted:?}"));
-            let field = painted
-                .iter()
-                .filter(|(run, rect)| {
-                    !run.is_empty()
-                        && (rect.center().y - label.center().y).abs() < 2.0
-                        && rect.min.x > label.max.x
-                })
-                .map(|(_, rect)| rect.center())
-                .min_by(|a, b| a.x.total_cmp(&b.x))
-                .unwrap_or_else(|| panic!("the count's field is beside it: {painted:?}"));
+                .filter(|(run, _)| run.contains("count of "))
+                .count();
+            assert_eq!(rows, 1, "the count is drawn once: {painted:?}");
+            let row = super::row_runs(&painted, |run| run.starts_with("count of "));
+            let index = row[0]
+                .0
+                .strip_prefix("count of ")
+                .and_then(|rest| rest.strip_suffix(" ="))
+                .unwrap_or_else(|| panic!("the field says `count of <index> =`: {row:?}"))
+                .to_owned();
+            super::said_once(&row, &index);
+            let field = row
+                .get(1)
+                .unwrap_or_else(|| panic!("the count's value is in its field: {row:?}"))
+                .1
+                .center();
             driven.click_at(field);
             let key = |key, modifiers| egui::Event::Key {
                 key,
@@ -14569,17 +14705,16 @@ mod properties_pane_tests {
             }
         }
 
-        /// **The index's count is one row, reached from the index and from
-        /// the pattern's placement**: the same widget on the index's own
-        /// row in the variables list, drawn with nothing selected, and on
-        /// the placement's rows, each writing
-        /// the count through `props::index_count_edit`, and the pattern
-        /// follows. A count is typed in both places and dragged on the
-        /// index's own field.
+        /// **The index's count is one row, reached with nothing selected
+        /// and with the pattern's placement selected**: the index's own
+        /// row in the variables list, drawn once whatever is selected,
+        /// writing the count through `props::index_count_edit`, and the
+        /// pattern follows. A count is typed under both selections and
+        /// dragged on the index's field.
         ///
-        /// Red if either place draws no count row, a count typed there
-        /// does not reach the index or the family, or a drag on the
-        /// index does not.
+        /// Red if the count row is missing or drawn twice under either
+        /// selection, a count typed there does not reach the index or
+        /// the family, or a drag on the index does not.
         #[test]
         fn the_index_count_row_edits_the_count_from_the_index_and_from_the_placement() {
             let mut driven = Driven::with(vec![SessionOp::AddPattern {
@@ -14609,7 +14744,7 @@ mod properties_pane_tests {
 
             driven.select(Selection::Node(row));
             type_count(&mut driven, "2");
-            assert_eq!(count(&driven), "2", "typed on the placement's row");
+            assert_eq!(count(&driven), "2", "typed with the placement selected");
             assert_eq!(members(&driven, row), 2, "the family follows");
 
             // The field's drag: a count dragged on an index is its count.
@@ -15159,7 +15294,7 @@ mod properties_pane_tests {
         }
 
         /// **The pattern's count field steps by one under a pointer
-        /// drag, and an arrow key leaves it alone** (`index_count_ui`,
+        /// drag, and an arrow key leaves it alone** (`variable_row_ui`,
         /// through `FieldWriting::of(Count, ..)`). The keyboard half is
         /// `value_field_ops`'s fixed-text rule — a defined variable's
         /// field shows its formula, and ArrowUp/ArrowDown there are put
@@ -15296,9 +15431,9 @@ mod properties_pane_tests {
                 other => panic!("a count: {other:?}"),
             }
         };
-        let at = row_runs(&driven.quiet(), |run| run.trim_end() == "n =")[1]
-            .1
-            .center();
+        let n_row = row_runs(&driven.quiet(), |run| run.trim_end() == "n =");
+        said_once(&n_row, "n");
+        let at = n_row[1].1.center();
         count_drive::bump(&mut driven, at);
         assert_eq!(count(&driven), 4, "one key is one");
         count_drive::drag(&mut driven, at, 20);

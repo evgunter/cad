@@ -85,16 +85,21 @@ slot whose variable has no name has a **name…** button that opens an
 empty field; nothing is stored until you type a name and press
 **Name** or Enter.
 
-In the Properties panel, every named variable is a row of the
-document-variables list, and the row is where it is edited:
+In the Properties panel, every named variable, and every index named
+or not, is a row of the document-variables list, and the row is where
+it is edited:
 `[ t = 20 ] [ length ] [ mm ]` — its value field, its dimension and the
 unit its value is written in — with its `range?` door under it. A
 defined variable's field says its formula and what it reads,
 `[ w = 2 * t = 40 mm ]`, and takes a new formula or a value; an index's
-row is its count. A variable's dimension is fixed when it is declared,
-so the dimension picker shows every other dimension disabled, saying
-why. An **edit t** door under a slot driven by `t` scrolls to `t`'s row
-and puts the cursor in its field; it does not change the selection.
+row is its count, `[ count of k = 3 ]`. A variable's dimension is fixed
+when it is declared, so the dimension picker shows every other
+dimension disabled, saying why. A click into a row's field selects its
+variable, which lights what it moves in the viewport. An **edit t**
+door under a slot driven by `t` scrolls to `t`'s row and puts the
+cursor in its field; it does not change the selection. A slot reading
+a variable the document no longer declares says so in place of the
+door.
 
 The list ends with **New variable…**, which opens the add-variable
 form (name + dimension), saying under it what **Create variable**
@@ -2209,11 +2214,12 @@ add-variable form and the selection's own buttons (re-point,
   the measured values bound, as it reads a value claim's payload, and a
   bound that does not evaluate fails the requirement as a slot fault
   naming its end (`NodeErrorKind::Expr` at `ClearanceBound`).
-- **The pattern count.** An index's count is one widget
-  (`index_count_ui`), drawn on the index variable's own row and on the
-  rows of every node that reads the index (`props::indices_read`),
-  such as a pattern's placement. A number, a drag or a formula writes
-  the count through `props::index_count_edit`.
+- **The pattern count.** An index's count is one widget, the index's
+  own row in the variables list (`ViewerBehavior::variables_ui`),
+  drawn once whatever is selected, so with a pattern's placement
+  selected the count is under the placement's rows, not among them. A
+  number, a drag or a formula writes the count through
+  `props::index_count_edit`.
 - **Split.** The form asks for the target and the plane it is cut
   along (`combine::SplitTool`), and the button is withheld, naming the
   missing pick, until both are held. The plane is a face pick, read as
