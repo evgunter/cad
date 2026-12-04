@@ -56,11 +56,11 @@ Measured on `embedcorner/two-shared-arcs-measure` (`TMP_LENS`, `TMP_GATE`):
 
 ## What a fix needs
 
-Accept a curve read through the tied vertex in `tied_side`, as
-`a-vertex-shared-alone-presented-through-the-vertex-is-not-read-at-second-order`
-asks for a side (`Zero::Through`): read the curve's height along the tie's
-parting as a graph over its ray, on both sides of the vertex, its slope at
-the vertex and its second derivative over each run. The sibling row
-`a-closed-curve-touching-a-face-at-a-vertex-shared-alone-is-read-by-no-corner`
-is the same pair where the ellipse is one closed edge, which no corner
-reads yet; once it is, it meets this gap too.
+The fix is PR 8191's `[ev]` question, the crease fork. The cap's
+`Pair(Point(P), Point(P))` against the bore wall at `P` is that fork's
+pair. Both designers recommend the carrier outcome: the cap's point
+corner read against the wall's cylinder, levered at the tie's arm, with
+`tied_parted` retired. That needs no wall presentation, so the wall's
+`Zero::Curve` past `P` does not matter to it. This row closes with that
+reading. PR 8195 (two-shared-arcs), which brought these asks to this pair,
+merges after it lands.
