@@ -216,8 +216,7 @@ fn held_field(
     refused: Option<&str>,
     notices: &mut Vec<frame::Message>,
 ) -> Option<HeldEntry> {
-    let mut showing = slot_showing(row, refused, notation);
-    showing.name = Some(name.to_owned());
+    let mut showing = slot_showing(row, Some(name), refused, notation);
     let driven = row.driver.is_driven();
     if !driven {
         showing.number = props::shown_value(showing.writing.unit, *held);

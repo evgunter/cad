@@ -5692,8 +5692,8 @@ mod properties_pane_tests {
 
     /// **A driven slot's row stays inside the Properties pane however
     /// long its expression** — drawn by the real `slot_group_ui`. The
-    /// field shows the value, and the source is said under the row,
-    /// wrapped inside the pane.
+    /// field says the expression ahead of its value, cut short, and the
+    /// value whole; the whole expression is never painted on the row.
     #[test]
     fn a_long_driven_source_stays_inside_the_properties_pane() {
         let source = vec!["1 mm"; 40].join(" + ");
@@ -5707,15 +5707,17 @@ mod properties_pane_tests {
         ]);
         let row = pane.row(extrude(), SlotId::Distance);
         assert_eq!(row.source.as_deref(), Some(source.as_str()));
-        let field = crate::props::field_text(&row, pane.app.session.notation())
-            .expect("a driven row shows its reading");
+        let showing =
+            crate::pane::properties::slot_showing(&row, None, None, pane.app.session.notation());
+        let lead = showing.lead.expect("a driven field says its expression");
+        let field = showing.text.expect("a driven row shows its reading");
         assert_eq!(field, "= 0.04 m");
-        let quoted = format!("{} = {source}", SlotId::Distance.label());
+        assert!(lead.ends_with('…'), "the expression is cut short: {lead}");
         let landed = pane.landed();
-        for text in [field.as_str(), quoted.as_str()] {
+        for text in [lead, field] {
             let run = landed
                 .iter()
-                .find(|landed| landed.text == text)
+                .find(|landed| landed.text.trim_end() == text)
                 .unwrap_or_else(|| panic!("`{text}` was never painted"));
             for line in &run.rows {
                 assert!(
@@ -5726,8 +5728,8 @@ mod properties_pane_tests {
             }
         }
         assert!(
-            !landed.iter().any(|landed| landed.text == source),
-            "the source is not the field's text"
+            !landed.iter().any(|landed| landed.text.contains(&source)),
+            "the whole source is not painted on the row"
         );
     }
 

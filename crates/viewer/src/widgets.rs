@@ -996,9 +996,14 @@ pub(crate) struct FieldVocabulary<Number, Text> {
 /// a number read out of it becomes.
 #[derive(Clone, Debug)]
 pub(crate) struct FieldShowing {
-    /// The quantity's name, written into the field ahead of its number
-    /// ([`named_field`]'s rule); `None` for a field whose row names it.
-    pub(crate) name: Option<String>,
+    /// What the field says ahead of its number, as its prefix: the
+    /// quantity's name ([`named_field`]'s rule), and the expression
+    /// driving it where one does ([`crate::props::Equation::lead`]).
+    /// `None` for a literal whose row names it.
+    pub(crate) lead: Option<String>,
+    /// What the field says whole, on hover, where its lead had to cut
+    /// the expression short.
+    pub(crate) hover: Option<String>,
     /// The notation the field shows and authors in, and its tick.
     pub(crate) writing: crate::forms::FieldWriting,
     /// What the value IS — [`crate::props::SlotValue::of`]'s argument,
@@ -1162,7 +1167,8 @@ pub(crate) fn value_field_ops<Op>(
     notices: &mut Vec<crate::frame::Message>,
 ) {
     let FieldShowing {
-        name,
+        lead,
+        hover,
         writing,
         dimension,
         number,
@@ -1180,8 +1186,8 @@ pub(crate) fn value_field_ops<Op>(
         // expression nobody typed.
         Err(unit) => {
             let marker = props::no_reading(unit);
-            ui.weak(match name {
-                Some(name) => format!("{name} {marker}"),
+            ui.weak(match lead {
+                Some(lead) => format!("{lead} {marker}"),
                 None => marker,
             });
             return;
@@ -1213,8 +1219,8 @@ pub(crate) fn value_field_ops<Op>(
             })
         });
     let mut field = number_field(&mut number, writing.tick, over);
-    if let Some(name) = name {
-        field = field.prefix(format!("{name} "));
+    if let Some(lead) = lead {
+        field = field.prefix(format!("{lead} "));
     }
     let widget = ui.add(
         field
@@ -1247,6 +1253,10 @@ pub(crate) fn value_field_ops<Op>(
                 number
             }),
     );
+    let widget = match hover {
+        Some(hover) => widget.on_hover_text(hover),
+        None => widget,
+    };
     // The drag half only. A typed value is dispatched below, by the
     // match that knows which door the text takes — [`drag_ops`]'s
     // typed arm would emit the number door's operation before that
@@ -4193,6 +4203,7 @@ mod value_field_tests {
                 }
                 Subject::Slot { .. } => crate::pane::properties::slot_showing(
                     &self.slot(),
+                    None,
                     None,
                     self.session.notation(),
                 ),
