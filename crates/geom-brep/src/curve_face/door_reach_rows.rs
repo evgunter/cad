@@ -194,17 +194,18 @@ fn a_lines_crossing_of_a_chart_is_stored_only_inside_its_bracket() {
 
 /// **At `Interval` a bisected root's bracket holds every member's
 /// crossing, and the door stores inside it.** Every datum is a point but
-/// the wall's radius, widened by `0.005` of the band's zero either way,
-/// so the members' crossings spread a third of a zero band along the
-/// circle. The bracket is at least that long and holds the `f64` build's
+/// the wall's radius and its frame's unit components, widened by `10⁻⁴` of the band's zero either way,
+/// so the members' crossings spread some seven thousandths of a zero
+/// band along the circle, thirty times the spread rounding alone gives a
+/// build of points. The bracket is at least that long and holds the `f64` build's
 /// crossing; the stored parameter is one number inside it, and its reach
 /// is the bracket's length.
 #[test]
 fn at_interval_a_bisected_roots_bracket_is_the_members_spread() {
     let point = |x: f64| Interval::from_bounds(x, x);
-    let fat = 0.005 * ZERO;
-    // The wall's radius is the fixture's one datum that is `1`... and the
-    // circle's; the circle is lifted as points.
+    let fat = 1e-4 * ZERO;
+    // Each datum of the wall that is `1` is widened: its radius, and the
+    // unit components of its frame. The circle is lifted as points.
     let widened = |x: f64| {
         if x.to_bits() == 1.0f64.to_bits() {
             Interval::from_bounds(x - fat, x + fat)

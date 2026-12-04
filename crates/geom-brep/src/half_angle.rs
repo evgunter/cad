@@ -989,9 +989,13 @@ fn subdivision<T: Decide>(
             // not the one the bisection read. The bracket is closed on the
             // piece moved by that turn (none, for a root reported where it
             // was found), on the scalars the root is reported at, so the
-            // sign change it states is read there.
-            let turn = lo - reported(lo);
-            let (lo, hi) = close(l - turn, r - turn);
+            // sign change it states is read there. The turn is the one a
+            // piece's end is reported by: the left end's for a root short
+            // of the half-turn past the arc's midpoint, where the
+            // reporting turns, and the right end's past it.
+            let (by_l, by_r) = (l - reported(l), r - reported(r));
+            let moved = (lo - (mid + turn.half())).select_le_zero(by_l, by_r);
+            let (lo, hi) = close(l - moved, r - moved);
             let root = nearer((lo, hi));
             let bracket = Bisected {
                 lo: reported(lo),
