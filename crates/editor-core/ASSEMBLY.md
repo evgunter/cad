@@ -753,9 +753,11 @@ only, so a failed assertion quiets nothing.
   a directory and an in-memory backend): the versions area, with the
   documents marked as holding each version, resolve by id and pin, and
   the write doors with their closure, `replaces` and `missing`, the
-  session's Save and its save anyway among them. Open: the history area's writer and the session's
-  history, copying from the parts the evaluation holds, an untitled
-  session's store copied in at its first save, and prune
+  session's Save and its save anyway among them, copying from the parts
+  the evaluation holds (`Evaluation::held_version`, a version only where
+  its canonical bytes hash to the pin). Open: the history area's writer
+  and the session's history, an untitled session's store copied in at
+  its first save, and prune
   (`work/versions/`), and what an id anchors to beyond one directory.*
 - **AQ2, AQ3, AQ7** — discharged into A13, A11, A12.
 - **AQ4 — per-instance arguments.** Not implemented. Intended form:

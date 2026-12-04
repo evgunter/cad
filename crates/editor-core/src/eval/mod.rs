@@ -249,14 +249,21 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         self.parts.keys()
     }
 
-    /// **The document this run holds for `doc_ref`**: the one a part it
-    /// built read, at any depth, or `None` where it built none of that
-    /// reference. It is what the resolver answered, which A4 says
-    /// hashes to the pin; a caller that writes it as that version
-    /// checks the hash itself.
+    /// **The version `doc_ref` pins, as this run holds it**: the document
+    /// a part it built read for that reference, at any depth, checked
+    /// against the pin here. `None` where it built none of that
+    /// reference. A resolver may answer a pin with other content (A4's
+    /// premise), so a document whose canonical bytes do not hash to the
+    /// pin is [`HeldVersion::OffPin`], never that version.
     #[must_use]
-    pub fn held_part(&self, doc_ref: &crate::ident::DocRef) -> Option<&Arc<crate::ProfileDoc>> {
-        self.parts.held(doc_ref)
+    pub fn held_version(&self, doc_ref: &crate::ident::DocRef, tol: Tol) -> Option<HeldVersion> {
+        let doc = self.parts.held(doc_ref)?;
+        Some(match crate::persist::canonical_bytes(doc, tol) {
+            Ok(bytes) if crate::ident::ContentPin::of_bytes(&bytes) == doc_ref.pin => {
+                HeldVersion::Version(bytes)
+            }
+            Ok(_) | Err(_) => HeldVersion::OffPin,
+        })
     }
 
     /// **The resolver this run crossed the document seam with**
@@ -4498,6 +4505,17 @@ pub enum PriorRefusal {
     /// unknowns. Another leaf of the same drive is another session on
     /// the same table, and its prior is read.
     Table,
+}
+
+/// **What an evaluation holds for one pinned version**
+/// ([`Evaluation::held_version`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HeldVersion {
+    /// The version's canonical bytes, which hash to its pin.
+    Version(Vec<u8>),
+    /// A document read for the pin whose canonical bytes do not hash to
+    /// it, or that does not serialize: no version of that pin.
+    OffPin,
 }
 
 impl PriorRefusal {

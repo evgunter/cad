@@ -59,9 +59,9 @@ use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{
     CheckId, ChecksConfig, ChecksReport, ContentPin, Dimension, DimensionError, Doc, DocEdit,
     DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue, FreeVar,
-    HeldNodes, Label, LoopProgram, Maintenance, Node, Operand, OperandSlot, PartResolver,
-    ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording, SlotId, StepId, Subject,
-    VarId, VarName, apply, parse_formula, product_recorded, run_checks_at_rest_on,
+    HeldNodes, HeldVersion, Label, LoopProgram, Maintenance, Node, Operand, OperandSlot,
+    PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording, SlotId, StepId,
+    Subject, VarId, VarName, apply, parse_formula, product_recorded, run_checks_at_rest_on,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -391,7 +391,6 @@ fn carry_unmoved(
     program.loops
 }
 
-/// A position in a profile program as the slot vocabulary spells it.
 /// The sources a save copies pinned versions from: the session's own
 /// store, where it has one and it scans, then the parts its evaluation
 /// holds.
@@ -408,20 +407,9 @@ fn sources<'a, E>(
 }
 
 /// **The parts the landed evaluation holds, as a source a save copies a
-/// pinned version from**: a part's document is that version only where
-/// its canonical bytes hash to the pin, and one whose bytes do not is
-/// no source.
+/// pinned version from** ([`Evaluation::held_version`]): a part held off
+/// its pin is no source.
 pub(crate) struct HeldParts(Option<Arc<Evaluation<f64>>>);
-
-/// What the evaluation holds for one version ([`HeldParts::held`]).
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Held {
-    /// The version's canonical bytes.
-    Version(Vec<u8>),
-    /// A document whose canonical bytes do not hash to the pin, or that
-    /// does not serialize.
-    OffPin,
-}
 
 impl HeldParts {
     /// The parts `evaluation` holds.
@@ -431,12 +419,8 @@ impl HeldParts {
 
     /// What the evaluation holds for `doc_ref`, `None` where it holds no
     /// document for it.
-    pub(crate) fn held(&self, doc_ref: &DocRef, tol: Tol) -> Option<Held> {
-        let doc = self.0.as_ref()?.held_part(doc_ref)?;
-        Some(match pncad::document::canonical_bytes(doc, tol) {
-            Ok(bytes) if ContentPin::of_bytes(&bytes) == doc_ref.pin => Held::Version(bytes),
-            Ok(_) | Err(_) => Held::OffPin,
-        })
+    pub(crate) fn held(&self, doc_ref: &DocRef, tol: Tol) -> Option<HeldVersion> {
+        self.0.as_ref()?.held_version(doc_ref, tol)
     }
 }
 
@@ -447,8 +431,8 @@ impl pncad::workspace::VersionSource for HeldParts {
         tol: Tol,
     ) -> Result<Option<Vec<u8>>, pncad::workspace::WorkspaceError> {
         Ok(match self.held(doc_ref, tol) {
-            Some(Held::Version(bytes)) => Some(bytes),
-            Some(Held::OffPin) | None => None,
+            Some(HeldVersion::Version(bytes)) => Some(bytes),
+            Some(HeldVersion::OffPin) | None => None,
         })
     }
 }
@@ -478,7 +462,7 @@ fn save_refusal(
                     pin: *wanted,
                 },
                 tol,
-            ) == Some(Held::OffPin);
+            ) == Some(HeldVersion::OffPin);
             Refusal::SaveNotHeld {
                 error: Arc::new(error),
                 off_pin,
@@ -490,6 +474,7 @@ fn save_refusal(
     }
 }
 
+/// A position in a profile program as the slot vocabulary spells it.
 fn program_index(i: usize) -> u32 {
     let Ok(narrowed) = u32::try_from(i) else {
         unreachable!("a collection of {i} elements does not fit in memory")
@@ -7300,51 +7285,62 @@ mod tests {
     }
 
     /// **The evaluation is a source of a part's version only where the
-    /// part's canonical bytes hash to the pin** ([`super::HeldParts`]): a
-    /// resolver that answers one pin with other content leaves a part the
-    /// evaluation holds that is no version of that pin, and a save refused
-    /// for that version says so. Red if the source hands back bytes under
-    /// a pin they do not hash to, or the refusal stops saying why.
+    /// part's canonical bytes hash to the pin** ([`super::HeldParts`]):
+    /// two versions of one part are each their own, by pin, and a
+    /// resolver that answers a pin with other content leaves a part the
+    /// evaluation holds that is no version of that pin, which a save
+    /// refused for that version says. Red if the source hands back bytes
+    /// under a pin they do not hash to, matches a part by its id alone,
+    /// or the refusal stops saying why.
     #[test]
     fn the_evaluation_is_a_source_only_of_parts_that_hash_to_their_pin() {
-        use super::{Held, HeldParts, SaveAct};
+        use super::{HeldParts, SaveAct};
         use pncad::document::{
-            ContentPin, DocRef, DocumentId, EvalOptions, Operand, PartResolver, ProfileDoc,
-            ResolveFailure, VarId,
+            ContentPin, DocRef, DocumentId, EvalOptions, HeldVersion, Operand, PartResolver,
+            ProfileDoc, ResolveFailure, VarId,
         };
         use pncad::workspace::{VersionSource, WorkspaceError};
+        use std::collections::BTreeMap;
 
-        /// Answers every pin with one document.
+        /// Answers each pin it knows with its document, and any other
+        /// with `rest`.
         #[derive(Debug)]
-        struct Lying(ProfileDoc);
+        struct Lying {
+            by_pin: BTreeMap<ContentPin, ProfileDoc>,
+            rest: ProfileDoc,
+        }
         impl PartResolver for Lying {
-            fn resolve(&self, _: &DocRef, _: Tol) -> Result<ProfileDoc, ResolveFailure> {
-                Ok(self.0.clone())
+            fn resolve(&self, doc_ref: &DocRef, _: Tol) -> Result<ProfileDoc, ResolveFailure> {
+                Ok(self.by_pin.get(&doc_ref.pin).unwrap_or(&self.rest).clone())
             }
         }
 
         let tol = Tol::witness();
-        let mut part = ProfileDoc::empty(DocumentId::derive("held-part"), tol);
-        let profile = crate::test_support::insert_into(
-            &mut part,
-            crate::test_support::rectangle([0.0, 0.0], 0.01, 0.01),
-            tol,
-        );
-        let extrude = crate::test_support::insert_into(
-            &mut part,
-            Node::Extrude {
-                profile: profile.into(),
-                distance: crate::test_support::len(0.01),
-            },
-            tol,
-        );
-        let part = crate::test_support::placed(&part, extrude, tol).0;
-        let honest = DocRef {
-            id: part.id(),
-            pin: pncad::document::content_pin(&part, tol).expect("pins"),
+        let block = |height: f64| {
+            let mut part = ProfileDoc::empty(DocumentId::derive("held-part"), tol);
+            let profile = crate::test_support::insert_into(
+                &mut part,
+                crate::test_support::rectangle([0.0, 0.0], 0.01, 0.01),
+                tol,
+            );
+            let extrude = crate::test_support::insert_into(
+                &mut part,
+                Node::Extrude {
+                    profile: profile.into(),
+                    distance: crate::test_support::len(height),
+                },
+                tol,
+            );
+            crate::test_support::placed(&part, extrude, tol).0
         };
-        let off = DocRef {
+        let versions = [block(0.01), block(0.02)];
+        let refs = versions.each_ref().map(|part| DocRef {
             id: part.id(),
+            pin: pncad::document::content_pin(part, tol).expect("pins"),
+        });
+        assert_ne!(refs[0].pin, refs[1].pin, "two versions of one part");
+        let off = DocRef {
+            id: versions[0].id(),
             pin: ContentPin::of_bytes(b"another version"),
         };
         let absent = DocRef {
@@ -7352,7 +7348,7 @@ mod tests {
             pin: ContentPin::of_bytes(b"absent"),
         };
         let mut asm = ProfileDoc::empty(DocumentId::derive("held-asm"), tol);
-        for doc_ref in [honest, off] {
+        for doc_ref in [refs[0], refs[1], off] {
             crate::test_support::insert_into(
                 &mut asm,
                 Node::instantiate_part(
@@ -7363,27 +7359,37 @@ mod tests {
                 tol,
             );
         }
+        let lying = Lying {
+            by_pin: refs
+                .iter()
+                .zip(&versions)
+                .map(|(doc_ref, part)| (doc_ref.pin, part.clone()))
+                .collect(),
+            rest: versions[0].clone(),
+        };
         let evaluation = pncad::document::evaluate::<f64>(
             &asm,
             None,
             &pncad::document::CancelToken::new(),
             &EvalOptions {
-                resolver: Some(Arc::new(Lying(part.clone()))),
+                resolver: Some(Arc::new(lying)),
                 ..EvalOptions::default()
             },
             tol,
         );
         let held = HeldParts::of(Some(Arc::new(evaluation)));
 
-        let bytes = pncad::document::canonical_bytes(&part, tol).expect("serializes");
-        assert_eq!(
-            held.version(&honest, tol).expect("reads"),
-            Some(bytes),
-            "the part whose bytes hash to its pin is that version"
-        );
+        for (doc_ref, part) in refs.iter().zip(&versions) {
+            let bytes = pncad::document::canonical_bytes(part, tol).expect("serializes");
+            assert_eq!(
+                held.version(doc_ref, tol).expect("reads"),
+                Some(bytes),
+                "each version the evaluation holds is its own, by pin"
+            );
+        }
         assert_eq!(
             held.held(&off, tol),
-            Some(Held::OffPin),
+            Some(HeldVersion::OffPin),
             "held, off its pin"
         );
         assert_eq!(

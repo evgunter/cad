@@ -1335,8 +1335,9 @@ impl<T: topo::AtRestPolicy + Decide> Carried<T> {
         self.rows.keys().copied()
     }
 
-    /// The document a carried row's build read for `doc_ref`, at any
-    /// depth below the top ([`Refusals::parts`]).
+    /// The document a carried row's build read for `doc_ref`: a carried
+    /// row's own, or one its build entered at any depth below it
+    /// ([`Refusals::parts`]).
     pub(crate) fn held(&self, doc_ref: &DocRef) -> Option<&Arc<ProfileDoc>> {
         let mut seen = BTreeSet::new();
         let mut stack: Vec<((DocRef, u64), &Refusals)> = self

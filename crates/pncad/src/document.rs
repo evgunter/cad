@@ -333,6 +333,8 @@ pub use editor_core::DocParamField;
 // it is the one payload every pairing door carries (DI3; which doors
 // those are is `editor-core`'s `ASSEMBLY.md` A2a), which is why it is
 // spelled for the QUESTION rather than for any one door.
+// `HeldVersion` rides with `Evaluation` by the same rule: it is
+// `Evaluation::held_version`'s answer.
 // `NodeStanding` rides with `Evaluation` by the same rule: it is
 // `Evaluation::usable`'s refusal and the payload every door that
 // needs a node's value refuses with, so a consumer can match those
@@ -356,9 +358,9 @@ pub use editor_core::DocParamField;
 pub use editor_core::{
     BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, ComputingTwist,
     DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation,
-    FamilyResult, Framed, Held, Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
-    NodeResult, NodeStanding, NodeValue, PoseValue, PriorRefusal, SplitSide, Stop, Stopped,
-    ValuePayload, Whole, evaluate,
+    FamilyResult, Framed, Held, HeldVersion, Mispaired, NodeError, NodeErrorClass, NodeErrorKind,
+    NodeRefusal, NodeResult, NodeStanding, NodeValue, PoseValue, PriorRefusal, SplitSide, Stop,
+    Stopped, ValuePayload, Whole, evaluate,
 };
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 // A dual evaluates bound to its build of record (DUAL-DESIGN DL3):

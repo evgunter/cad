@@ -24,6 +24,25 @@ fn ids_in(history: &History) -> Vec<DocumentId> {
     out
 }
 
+/// **The part `id`'s file in the bench, rewritten by hand** past its
+/// store: what that file held is no longer its head.
+fn rewrite_by_hand(bench: &asm::Bench, id: DocumentId, tol: Tol) {
+    let file = Workspace::open(&bench.dir).expect("scans").documents()[&id].clone();
+    let part =
+        pncad::document::load(&std::fs::read_to_string(&file).expect("reads"), tol).expect("loads");
+    let (edited, _) = common::square_profile(&part, 0.005, tol);
+    std::fs::write(&file, pncad::document::save(&edited, tol).expect("saves"))
+        .expect("the part rewrites");
+}
+
+/// Whether the store in `dir` serves exactly the version `doc_ref` pins.
+fn serves(dir: &std::path::Path, doc_ref: &pncad::document::DocRef, tol: Tol) -> bool {
+    Workspace::open(dir)
+        .expect("scans")
+        .resolve(doc_ref, tol)
+        .is_ok_and(|doc| pncad::document::content_pin(&doc, tol).ok() == Some(doc_ref.pin))
+}
+
 fn file_id(path: &std::path::Path, tol: Tol) -> DocumentId {
     docio::open(path, tol).expect("the file opens").doc().id()
 }
@@ -740,22 +759,9 @@ fn a_save_writes_back_a_version_only_the_evaluation_holds() {
     let bench = asm::bench("save-writes-back", tol);
     let mut session = asm::open_bench(&bench, tol);
     asm::drop_store(&bench);
-    let post_file = Workspace::open(&bench.dir).expect("scans").documents()[&bench.post.id].clone();
-    let post = pncad::document::load(&std::fs::read_to_string(&post_file).expect("reads"), tol)
-        .expect("loads");
-    let (edited, _) = common::square_profile(&post, 0.005, tol);
-    std::fs::write(
-        &post_file,
-        pncad::document::save(&edited, tol).expect("saves"),
-    )
-    .expect("the post rewrites");
+    rewrite_by_hand(&bench, bench.post.id, tol);
     assert!(
-        matches!(
-            Workspace::open(&bench.dir)
-                .expect("scans")
-                .resolve(&bench.post, tol),
-            Err(WorkspaceError::NotHeld { .. })
-        ),
+        !serves(&bench.dir, &bench.post, tol),
         "no store holds the pinned post"
     );
     session.perform(SessionOp::Reevaluate);
@@ -786,6 +792,104 @@ fn a_save_writes_back_a_version_only_the_evaluation_holds() {
         );
     }
     std::fs::remove_dir_all(&bench.dir).expect("removable");
+}
+
+/// **Save writes back a version the evaluation holds beneath a
+/// sub-assembly**: an outer assembly places the bench's, whose post is
+/// then rewritten by hand with the store gone, so the version the
+/// sub-assembly pins is held only in the outer evaluation's build of
+/// the sub-assembly. Save writes it back from there. Red if the
+/// evaluation is read for its top parts only.
+#[test]
+fn a_save_writes_back_a_version_held_beneath_a_sub_assembly() {
+    let tol = Tol::witness();
+    let bench = asm::bench("save-writes-back-nested", tol);
+    let mut outer = DocSession::inline(Doc::empty_derived("save-nested-outer", tol), tol);
+    let outer_path = bench.dir.join("save-nested-outer.pncad");
+    let saved = outer.perform(SessionOp::Save(outer_path.clone()));
+    assert!(saved.refusal.is_none(), "{:?}", saved.refusal);
+    outer.pump();
+    common::instance_in(&mut outer, file_id(&bench.asm_path, tol));
+    for row in asm::instance_rows(&outer) {
+        assert_eq!(
+            row.status,
+            viewer::tree::RowStatus::Ok,
+            "the sub-assembly builds: {row:?}"
+        );
+    }
+    asm::drop_store(&bench);
+    rewrite_by_hand(&bench, bench.post.id, tol);
+    assert!(
+        !serves(&bench.dir, &bench.post, tol),
+        "no store holds the post"
+    );
+
+    let out = outer.perform(SessionOp::Save(outer_path));
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    assert!(
+        serves(&bench.dir, &bench.post, tol),
+        "the post's pinned version, two levels down, is held again"
+    );
+    std::fs::remove_dir_all(&bench.dir).expect("removable");
+}
+
+/// **A session folder that stops scanning is read for nothing, and the
+/// evaluation is still read**: two sessions over one bench, the first
+/// opened while every part was held and the second after the shelf was
+/// rewritten by hand with the store gone, so its evaluation holds the
+/// posts and not the shelf; then the folder stops scanning (two files
+/// claim the post's id). The first saves into an empty folder from its
+/// evaluation alone, every pin held there. The second refuses with the
+/// scan's `DuplicateId`, the reason the shelf could not be looked for,
+/// and writes nothing. Red if a folder that does not scan blocks a save
+/// the evaluation completes, or is read as a folder holding nothing.
+#[test]
+fn a_folder_that_stops_scanning_leaves_the_evaluation_as_the_source() {
+    let tol = Tol::witness();
+    let bench = asm::bench("save-unscanned-mixed", tol);
+    let mut whole = asm::open_bench(&bench, tol);
+    asm::drop_store(&bench);
+    rewrite_by_hand(&bench, bench.shelf.id, tol);
+    let mut partial = asm::open_bench(&bench, tol);
+    let failed: Vec<bool> = asm::instance_rows(&partial)
+        .iter()
+        .map(|row| matches!(row.status, viewer::tree::RowStatus::Failed { .. }))
+        .collect();
+    assert_eq!(
+        failed.iter().filter(|f| **f).count(),
+        1,
+        "the second session holds the posts and not the shelf: {failed:?}"
+    );
+    let post_file = Workspace::open(&bench.dir).expect("scans").documents()[&bench.post.id].clone();
+    std::fs::copy(&post_file, bench.dir.join("post-copy.pncad")).expect("copies");
+
+    let elsewhere = common::tempdir("save-unscanned-mixed-whole");
+    let out = whole.perform(SessionOp::Save(elsewhere.join("assembly.pncad")));
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    for held in [bench.post, bench.shelf] {
+        assert!(
+            serves(&elsewhere, &held, tol),
+            "every pinned version is held where it saved: {held:?}"
+        );
+    }
+
+    let beside = common::tempdir("save-unscanned-mixed-partial");
+    let target = beside.join("assembly.pncad");
+    let refusal = partial
+        .perform(SessionOp::Save(target.clone()))
+        .refusal
+        .expect("refuses: the shelf is held by nothing it can read");
+    match &refusal {
+        Refusal::Workspace(error) => assert!(
+            matches!(&**error, WorkspaceError::DuplicateId { id, .. } if *id == bench.post.id),
+            "{error:?}"
+        ),
+        other => panic!("the scan's refusal, got {other:?}"),
+    }
+    assert!(!target.exists(), "nothing was written");
+    for dir in [elsewhere, beside, bench.dir] {
+        std::fs::remove_dir_all(&dir).expect("removable");
+    }
 }
 
 /// **A Save As into an empty folder carries the closure**: the
