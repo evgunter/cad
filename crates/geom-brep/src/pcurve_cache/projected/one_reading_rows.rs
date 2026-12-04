@@ -44,26 +44,25 @@ fn charts() -> Vec<(&'static str, Surface<f64>)> {
     };
     let torus = |major_radius, minor_radius| Surface::Torus {
         frame: geom::Frame::new(o, axis, u_ref),
-        major_radius,
-        minor_radius,
+        ring: geom::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
     };
     vec![
         (
             "sphere",
             Surface::Sphere {
                 frame: geom::Frame::new(o, axis, u_ref),
-                radius: 0.7,
+                radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
             },
         ),
         (
             "cylinder",
             Surface::Cylinder {
                 frame: geom::Frame::new(o, axis, u_ref),
-                radius: 0.7,
+                radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
             },
         ),
-        ("narrow cone", cone(0.4)),
-        ("wide cone", cone(1.3)),
+        ("narrow cone", cone(geom::HalfAngle::fixture(0.4))),
+        ("wide cone", cone(geom::HalfAngle::fixture(1.3))),
         ("ring torus", torus(2.0, 0.5)),
         ("near-horn torus", torus(1.0, 0.999)),
     ]
@@ -124,7 +123,7 @@ fn meet((a_lo, a_hi): (f64, f64), (b_lo, b_hi): (f64, f64), tol: f64) -> bool {
 fn compare<T: Decide>(lift: impl Fn(f64) -> T, bracket: Bracket<T>) -> usize {
     let mut compared = 0;
     for (name, surface) in charts() {
-        let surface_t = surface.map_scalar(&lift);
+        let surface_t = surface.map_scalar(geom_core::lift::Stated(&lift));
         let inverse = ChartInverse::of(&surface_t)
             .unwrap_or_else(|e| panic!("{name}: an analytic chart: {e}"));
         let (origin, e) = chart_frame(&surface_t).unwrap_or_else(|| panic!("{name}: a frame"));

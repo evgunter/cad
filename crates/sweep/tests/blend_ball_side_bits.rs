@@ -76,7 +76,7 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
             Vec3::new(1.0, 0.0, 0.0),
         )
         .expect("a rigid fixture frame"),
-        radius: 2.0,
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     let sph1 = Surface::Sphere {
         frame: geom::Frame::admitted(
@@ -85,7 +85,7 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
             Vec3::new(1.0, 0.0, 0.0),
         )
         .expect("a rigid fixture frame"),
-        radius: 5.0f64.sqrt(),
+        radius: geom::Radius::fixture(5.0f64.sqrt(), geom_core::Tol::witness()),
     };
     let sph2 = Surface::Sphere {
         frame: geom::Frame::admitted(
@@ -94,7 +94,7 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
             Vec3::new(1.0, 0.0, 0.0),
         )
         .expect("a rigid fixture frame"),
-        radius: 8.0f64.sqrt(),
+        radius: geom::Radius::fixture(8.0f64.sqrt(), geom_core::Tol::witness()),
     };
     // (pairing, side_a, side_b, torus centre, major radius, setbacks)
     #[allow(clippy::type_complexity)]
@@ -210,17 +210,13 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
             m.blend(ta, tb, RADIUS, Branch::Rim),
             geom_core::Tol::witness(),
         );
-        let Surface::Torus {
-            frame,
-            major_radius,
-            ..
-        } = blend.surface
-        else {
+        let Surface::Torus { frame, ring, .. } = blend.surface else {
             panic!(
                 "{name}: the coaxial arm mints a torus, got {:?}",
                 blend.surface
             );
         };
+        let major_radius = ring.major_radius();
         let c = frame.origin();
         let what = format!("{name} sides ({side_a:?}, {side_b:?})");
         assert_bits(c.x, center[0], &format!("{what} centre.x"));
@@ -292,7 +288,7 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
             Vec3::new(1.0, 0.0, 0.0),
         )
         .expect("a rigid fixture frame"),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     // (pairing, side_a, side_b, cylinder origin, u_ref, setbacks)
     #[allow(clippy::type_complexity)]

@@ -813,6 +813,9 @@ fn a_plane_tangent_to_a_hole_answers_every_op() {
             Ok(()),
             "{name}: tier 3"
         );
+        // The wall touches the hole at one vertex, tangent: read at
+        // second order under the plane of the tie's ray and parting.
+        crate::band_open_mixed_chain::embedded_in_every_pose(name, finished(name, body, tol()));
     }
 }
 
@@ -1011,6 +1014,11 @@ fn a_box_over_the_cusp_line_answers_every_op() {
                 topo::validate_geometric(&body, tol()),
                 Ok(()),
                 "{name} {op}: tier 3"
+            );
+            // The cusp strut is read at second order.
+            crate::band_open_mixed_chain::embedded_in_every_pose(
+                &format!("{name} {op}"),
+                finished("the result", body.clone(), tol()),
             );
             let on_line = tangent_edges(&body)
                 .iter()
@@ -1276,4 +1284,112 @@ fn a_wrap_seam_is_left_alone() {
         .collect();
     assert_eq!(wraps.len(), 1, "the drum's wall has one wrap strut");
     assert_eq!(topo::validate_geometric(&plate, tol()), Ok(()));
+}
+
+/// **A moved body's kept ties are what tier 3 reads afresh off the
+/// image, field for field**: the plane tangent to a hole
+/// (`plate ∪ cutter`) under a turn about a generic axis, a mirror across a
+/// generic plane, a mirror then a turn, a turn then a mirror, and two
+/// mirrors; its ties carried by the move (`Tier3Facts::moved`) against a
+/// fresh tier 3 read of the image.
+///
+/// At each vertex the carried and fresh ties are as many, and each carried
+/// one has a fresh one on the same two edges in the same order, agreeing on
+/// the sides, the ray with its sign, `across`, the parting, `parting_dir`
+/// (what the second-order arm reads), `kappa_rel`, the arm and the horn.
+/// Red if a move leaves a tie's directions where they were, a mirror leaves
+/// one direction un-negated (`parting_dir` included), or a mirror leaves its
+/// sides or edges in the order they arrived. Adopted from the delta
+/// review's probe.
+#[test]
+fn the_moved_tie_fact_matches_a_fresh_read_of_the_image() {
+    use geom_core::Affine3;
+    use topo::FinishedBody;
+    let plate = finished("the holed plate", plate_with_hole(), tol());
+    let cutter = finished(
+        "the cutter",
+        brick::<f64>((1.0, 4.0), (-4.0, 4.0), (-1.0, 2.0), tol()),
+        tol(),
+    );
+    let built = match topo::union(&plate, &cutter, tol()) {
+        Ok(topo::BooleanResult::Body(b)) => finished("plate ∪ cutter", b.body, tol()),
+        other => panic!("plate ∪ cutter: {other:?}"),
+    };
+    let axis = Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt());
+    let other = Vec3::new(-2.0, 0.5, 1.0) * (1.0 / 5.25_f64.sqrt());
+    let turn = |b: &topo::AtRestBody<f64>| {
+        b.moved(
+            &geom_core::test_support::rigid(
+                &Affine3::rotation_about_axis(Point3::new(0.3, 0.1, -0.2), axis, 0.7),
+                tol(),
+            ),
+            tol(),
+        )
+        .unwrap()
+    };
+    let mirror = |b: &topo::AtRestBody<f64>, n: Vec3<f64>| {
+        b.mirrored(
+            &topo::Reflection::across(Point3::new(0.1, -0.2, 0.3), n, tol()).unwrap(),
+            tol(),
+        )
+        .unwrap()
+    };
+    let poses = [
+        ("turned", turn(&built)),
+        ("mirrored", mirror(&built, axis)),
+        ("mirrored then turned", turn(&mirror(&built, axis))),
+        ("turned then mirrored", mirror(&turn(&built), other)),
+        ("mirrored twice", mirror(&mirror(&built, axis), other)),
+    ];
+    let close = |a: Vec3<f64>, b: Vec3<f64>| (a - b).norm() < 1e-9 * b.norm().max(1.0);
+    let mut read = 0;
+    let mut bad = Vec::new();
+    for (what, moved) in &poses {
+        let body: Body<f64> = moved.clone().into_body();
+        let fresh = topo::geometric(&body, tol()).expect("the image is at rest");
+        let carried = moved.geometric();
+        for (vertex, _) in body.vertices() {
+            let (cs, fs) = (carried.facts().ties(vertex), fresh.facts().ties(vertex));
+            if cs.len() != fs.len() {
+                bad.push(format!(
+                    "{what}: {vertex:?} carried {} fresh {}",
+                    cs.len(),
+                    fs.len()
+                ));
+            }
+            for c in cs {
+                read += 1;
+                let Some(f) = fs.iter().find(|f| f.edges() == c.edges()) else {
+                    bad.push(format!(
+                        "{what}: no fresh tie on {:?} in that order (fresh {:?})",
+                        c.edges(),
+                        fs.iter().map(|f| f.edges()).collect::<Vec<_>>()
+                    ));
+                    continue;
+                };
+                let mut no = |field: &str, ok: bool| {
+                    if !ok {
+                        bad.push(format!(
+                            "{what} {vertex:?}: {field}: carried {c:?} fresh {f:?}"
+                        ));
+                    }
+                };
+                no("sides", c.sides() == f.sides());
+                no("ray (signed)", close(c.ray(), f.ray()));
+                no("across", close(c.across(), f.across()));
+                no("parting", close(c.parting(), f.parting()));
+                no("parting_dir", close(c.parting_dir(), f.parting_dir()));
+                no("kappa_rel", (c.kappa_rel() - f.kappa_rel()).abs() < 1e-9);
+                no("arm", (c.arm().length() - f.arm().length()).abs() < 1e-9);
+                no("horn", c.horn() == f.horn());
+            }
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "{} mismatches:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
+    assert!(read >= 20, "the ties read: {read}");
 }

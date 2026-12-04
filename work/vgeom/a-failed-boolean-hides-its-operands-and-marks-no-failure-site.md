@@ -2,10 +2,11 @@
 id: a-failed-boolean-hides-its-operands-and-marks-no-failure-site
 kind: issue
 title: viewer: a failed boolean draws nothing, so its operands disappear, and the failure site it names is not marked
-status: open
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: H
+closed: 2026-12-01
 ---
 
 **Ev reported this** (in chat, 2026-11-22): "when a boolean fails, it'd be cool if the parts did not disappear but instead highlighted where the problem was".
@@ -66,3 +67,33 @@ half-edge as its edge. The mark lights those faces and edges, not "the
 solid". An entry on the accumulation before a fold step
 (`SiteOn::Accumulated`) or on a body the node was building
 (`SiteOn::Built`) lies on no stand-in, and the lane says it.
+
+## Closed
+
+The site lane landed in PR 7997 (`vgeom/site-mark`), so all three pieces
+are now in:
+- the picture half (stand-ins), PR 7925;
+- the evaluator's site, PR 7944;
+- the viewer's mark, PR 7997.
+
+What the viewer's mark does:
+- `marks::site` walks every failed node and lights each named
+  `SiteOn::Operand` entry on every drawn, unhidden part carrying that
+  operand's read (`Evaluation::body_read_of`), whichever reader the
+  part answers as a stand-in:
+  - faces through `FLAG_SITE`;
+  - edges, and vertices as crosses, in `EdgeLane::Site`;
+  - each in the theme's `site` tint, which holds apart in all three
+    palettes, under the probe and the focus too.
+- The mark is taken once a frame (`ViewerApp::sync_scene`); its legs
+  are drawn under the frame's display, so a free-move preview moves
+  them.
+- Hover names every failure a lit entity is the site of
+  (`marks::site_said`).
+- The failed row says every entry (`tree::site_lines`), and why a named
+  one lights nothing: hidden, not drawn, the whole body, or not on the
+  drawn body (`marks::Unlit`, `marks::say_unlit`).
+
+Two rows carry what is left:
+- `a-blend-refusal-citing-a-face-has-an-empty-site`;
+- `a-site-point-is-said-and-not-drawn`.

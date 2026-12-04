@@ -86,7 +86,7 @@ fn a_nested_ball_near_tangency_offers_a_tolerance_only_short_of_it() {
     let band = geom_core::Band::linear(tol).unwrap();
     const LEVER: &str = "Recourse: move the spheres so they clearly stand apart, or so one lies \
                          clearly inside the other";
-    let k = band.escalate() / band.zero();
+    let k = band.k();
     let offers = |text: &str, m: f64| {
         text.contains(&format!(
             "{LEVER}, or, if this clearance is intended, tighten the tolerance below "

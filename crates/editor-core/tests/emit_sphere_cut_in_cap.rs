@@ -292,7 +292,7 @@ fn the_cap_states_its_meridian_crossings_as_meetings() {
                 }
                 Ok(topo::Surface::Sphere { frame, radius, .. }) => {
                     let center = frame.origin();
-                    ((p - center).norm() - radius).abs() < 1e-9
+                    ((p - center).norm() - radius.get()).abs() < 1e-9
                 }
                 _ => false,
             }

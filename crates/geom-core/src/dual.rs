@@ -481,12 +481,34 @@ impl<T: KinkJacobian> Real for Dual<T> {
     fn view<F: crate::value_view::OverScalar>(
         x: &F::At<Self>,
     ) -> crate::value_view::ValueView<'_, F::At<T>> {
-        crate::value_view::ValueView::Stripped(F::map(x, |d: Self| d.value))
+        crate::value_view::ValueView::Stripped(F::map(
+            x,
+            crate::lift::Tangentless(|d: Self| d.value),
+        ))
     }
 
     /// **Nothing**: a dual never certifies (DL1), so a dual body
     /// carries no certificate (DL3).
     type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = crate::real::Uncertified;
+
+    /// **Runs nothing** (DL5.3): the half's checks are the base
+    /// evaluation's finding, and a dual pass does not make it again.
+    /// This is a dual's side of every certify half.
+    fn certified<D: crate::CertifyHalf<Self>>(
+        _half: D,
+    ) -> Result<crate::real::Uncertified, D::Finding> {
+        Ok(crate::real::Uncertified)
+    }
+
+    /// **No values**: a proposal is admitted by its check, and a dual
+    /// runs none.
+    type Admits<C: Clone + core::fmt::Debug + Send + Sync + 'static> = crate::real::Unadmitted;
+
+    fn admitted<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
+        held: &crate::real::Unadmitted,
+    ) -> &C {
+        match *held {}
+    }
 
     type Expression = crate::real::NoExpression;
 
@@ -698,7 +720,7 @@ impl<T: KinkJacobian> Real for Dual<T> {
             } else {
                 self.value.powi(n - 1)
             };
-            T::from_f64(f64::from(n)) * power * self.deriv
+            T::count(n) * power * self.deriv
         };
         Self { value, deriv }
     }

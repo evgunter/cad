@@ -1321,7 +1321,12 @@ mod tests {
             t.dot(bend).abs() < 1e-15,
             "the bend is square to the tangent"
         );
-        let carrier = geom::Curve3::circle(Point3::origin() + bend, t.cross(bend), 1.0, -bend);
+        let carrier = geom::Curve3::circle(
+            Point3::origin() + bend,
+            t.cross(bend),
+            geom_core::Size::fixture(1.0),
+            -bend,
+        );
         let extent = geom_brep::edge_extent_inf(&carrier, 0.0, span);
         let tangent = carrier.deriv(0.0);
         let bend = ConicBend::of(&carrier, tangent, carrier.deriv2(0.0), span);
@@ -1450,7 +1455,7 @@ mod tests {
         );
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(o, z, x),
-            half_angle: 0.5,
+            half_angle: geom::HalfAngle::fixture(0.5),
         };
         let apex = FaceDatum::of_face(
             OutwardNormal::from_chart(Vec3::new(0.5f64.cos(), 0.0, -0.5f64.sin()), true),
@@ -1722,29 +1727,28 @@ mod tests {
                 "cylinder",
                 geom::Surface::Cylinder {
                     frame: geom::Frame::new(o, a, u),
-                    radius: 0.7,
+                    radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
                 },
             ),
             (
                 "cone",
                 geom::Surface::Cone {
                     frame: geom::Frame::new(o, a, u),
-                    half_angle: 0.5,
+                    half_angle: geom::HalfAngle::fixture(0.5),
                 },
             ),
             (
                 "sphere",
                 geom::Surface::Sphere {
                     frame: geom::Frame::new(o, a, u),
-                    radius: 0.9,
+                    radius: geom::Radius::fixture(0.9, geom_core::Tol::witness()),
                 },
             ),
             (
                 "torus",
                 geom::Surface::Torus {
                     frame: geom::Frame::new(o, a, u),
-                    major_radius: 2.0,
-                    minor_radius: 0.6,
+                    ring: geom::RingTorus::fixture(2.0, 0.6, geom_core::Tol::witness()),
                 },
             ),
         ]
@@ -1819,8 +1823,12 @@ mod tests {
                         let radius = 1.0 / k;
                         let center = p + toward * radius;
                         let u_ref = (p - center).normalize();
-                        let carrier =
-                            geom::Curve3::circle(center, u_ref.cross(d).normalize(), radius, u_ref);
+                        let carrier = geom::Curve3::circle(
+                            center,
+                            u_ref.cross(d).normalize(),
+                            geom_core::Size::fixture(radius),
+                            u_ref,
+                        );
                         let span = 0.5 * k;
                         let extent = geom_brep::edge_extent_inf(&carrier, 0.0, span);
                         let tangent = carrier.deriv(0.0);
@@ -1843,7 +1851,7 @@ mod tests {
                         let c = p + n * (side * rad);
                         let own = geom::Surface::Sphere {
                             frame: geom::Frame::new(c, n.cross(d).normalize(), d),
-                            radius: rad,
+                            radius: geom::Radius::fixture(rad, geom_core::Tol::witness()),
                         };
                         let own_n = (p - c).normalize();
                         (
@@ -1930,7 +1938,12 @@ mod tests {
         // toward unit `c`, over `span` radians.
         let arc = |p: Point3<f64>, t: Vec3<f64>, c: Vec3<f64>, radius: f64, span: f64| {
             let u_ref = -c;
-            let carrier = geom::Curve3::circle(p + c * radius, u_ref.cross(t), radius, u_ref);
+            let carrier = geom::Curve3::circle(
+                p + c * radius,
+                u_ref.cross(t),
+                geom_core::Size::fixture(radius),
+                u_ref,
+            );
             let extent = geom_brep::edge_extent_inf(&carrier, 0.0, span);
             let tangent = carrier.deriv(0.0);
             let bend = ConicBend::of(&carrier, tangent, carrier.deriv2(0.0), span);
@@ -1985,7 +1998,7 @@ mod tests {
         );
         let cyl = geom::Surface::Cylinder {
             frame: geom::Frame::new(o, z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let p = pt(1.0, 0.0, 0.0);
         for (outward, across, wide, tight) in [(x, a, a, b), (-x, b, b, a)] {
@@ -2013,7 +2026,7 @@ mod tests {
         }
         let sph = geom::Surface::Sphere {
             frame: geom::Frame::new(o, z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let p = pt(0.0, 0.0, 1.0);
         assert_eq!(side(&sph, p, z, line(p, x, 0.3)), a, "ball line");
@@ -2027,7 +2040,7 @@ mod tests {
         );
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(o, z, x),
-            half_angle: q,
+            half_angle: geom::HalfAngle::fixture(q),
         };
         let p = pt(1.0, 0.0, 1.0);
         let n = v(1.0, 0.0, -1.0).normalize();
@@ -2052,8 +2065,7 @@ mod tests {
         assert_eq!(side(&cone, p, n, arc(p, y, -x, 2.0, q)), a, "cone wide arc");
         let tor = |minor| geom::Surface::Torus {
             frame: geom::Frame::new(o, z, x),
-            major_radius: 2.0,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(2.0, minor, geom_core::Tol::witness()),
         };
         let p = pt(3.0, 0.0, 0.0);
         assert_eq!(side(&tor(1.0), p, x, line(p, y, 0.3)), a, "outer parallel");
@@ -2133,7 +2145,12 @@ mod tests {
         span: f64,
     ) -> (Vec3<f64>, BoundSupport<f64>) {
         let (radius, u_ref) = (1.0 / k, -toward);
-        let carrier = geom::Curve3::circle(p + toward * radius, u_ref.cross(d), radius, u_ref);
+        let carrier = geom::Curve3::circle(
+            p + toward * radius,
+            u_ref.cross(d),
+            geom_core::Size::fixture(radius),
+            u_ref,
+        );
         let extent = geom_brep::edge_extent_inf(&carrier, 0.0, span);
         let tangent = carrier.deriv(0.0);
         let bend = ConicBend::of(&carrier, tangent, carrier.deriv2(0.0), span);
@@ -2158,7 +2175,7 @@ mod tests {
         let o = Point3::new(shift, 0.0, 0.0);
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(o, x, z),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let d = Vec3::new(1.0, 1.0, 0.0).normalize();
         let p = o + z;
@@ -2186,7 +2203,7 @@ mod tests {
     /// - Bending a little less, the circle is back outside at its arm,
     ///   against its parting's side: a typed refusal.
     /// - Each of these reads alike at 0, 10, 100 and 1000 m from the
-    ///   origin and at 1e4 m, at the default band and at `ε = 1e-12`.
+    ///   origin and at 1e4 m, at the run's band.
     #[test]
     fn a_partings_verdict_stands_on_the_edges_own_point_at_its_arm() {
         let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
@@ -2207,14 +2224,15 @@ mod tests {
             arc_offset_at_its_arm(across) > 1e-3 && (across - 0.5) * 0.5 > 1e-3,
             "the shallower circle stands outside at its arm while it parts inside"
         );
-        for b in [band(), Band::new(1e-12, 1e-11).unwrap()] {
+        {
+            let b = band();
             let r = 2.2 * b.escalate();
             for shift in [0.0, 10.0, 100.0, 1000.0, 1e4] {
                 let o = Point3::new(shift, 0.0, 0.0);
                 let what = format!("ε {:e}, {shift} m", b.zero());
                 let ball = geom::Surface::Sphere {
                     frame: geom::Frame::new(o - z * r, z, x),
-                    radius: r,
+                    radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                 };
                 let line = (
                     x * r,
@@ -2271,7 +2289,7 @@ mod tests {
         let w = z.cross(d);
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), z),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let descent = |cos_psi: f64, arm: f64| {
             let sin_psi = -(1.0 - cos_psi * cos_psi).sqrt();
@@ -2320,7 +2338,7 @@ mod tests {
             let d = match *s {
                 geom::Surface::Sphere { frame, radius, .. } => {
                     let center = frame.origin();
-                    (q - center).norm() - radius
+                    (q - center).norm() - radius.get()
                 }
                 geom::Surface::Cylinder { frame, radius, .. } => {
                     let (origin, axis) = (frame.origin(), frame.axis());
@@ -2329,7 +2347,7 @@ mod tests {
                         dir: geom::stated_direction(axis),
                     }
                     .distance(q)
-                        - radius
+                        - radius.get()
                 }
                 _ => unreachable!("a sphere or a cylinder"),
             };
@@ -2348,12 +2366,12 @@ mod tests {
                 let s = if cylinder {
                     geom::Surface::Cylinder {
                         frame: geom::Frame::new(o, a, u),
-                        radius: rad,
+                        radius: geom::Radius::fixture(rad, geom_core::Tol::witness()),
                     }
                 } else {
                     geom::Surface::Sphere {
                         frame: geom::Frame::new(o, a, u),
-                        radius: rad,
+                        radius: geom::Radius::fixture(rad, geom_core::Tol::witness()),
                     }
                 };
                 let t = Vec3::new(rng(&mut st) - 0.5, rng(&mut st) - 0.5, rng(&mut st) - 0.5);
@@ -2383,7 +2401,7 @@ mod tests {
                 let carrier = geom::Curve3::circle(
                     p + toward * radius_c,
                     (-toward).cross(d),
-                    radius_c,
+                    geom_core::Size::fixture(radius_c),
                     -toward,
                 );
                 let at_arm = off(&s, n, p, carrier.eval((arm / radius_c).min(span)));

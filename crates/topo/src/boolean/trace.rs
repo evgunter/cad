@@ -101,10 +101,6 @@ pub enum TraceFault {
     /// count the residual cannot have), and no line or circle in a
     /// sketch plane against a closed-form carrier lands on one.
     Unsettled(Unsettled),
-    /// A torus carrier outside its ring convention, the convention's
-    /// refusal carried whole ([`geom_brep::TorusRefusal`]): its root doors
-    /// read only a ring.
-    Torus(geom_brep::TorusRefusal),
 }
 
 impl core::fmt::Display for TraceFault {
@@ -132,7 +128,6 @@ impl core::fmt::Display for TraceFault {
                 "a root count the door cannot certify ({})",
                 why.sentence()
             ),
-            Self::Torus(refusal) => f.write_str(&refusal.said("the carrier's", None)),
             Self::Frame(refusal) => write!(f, "the circle names no frame ({refusal})"),
         }
     }
@@ -141,8 +136,7 @@ impl core::fmt::Display for TraceFault {
 impl core::error::Error for TraceFault {}
 
 /// **A crossing reading's refusal, as the trace's**: its first window's.
-/// A pose in band escalates, a torus outside the ring convention is the
-/// convention's, an unbuilt or a spline arm has no closed-form trace, a
+/// A pose in band escalates, an unbuilt or a spline arm has no closed-form trace, a
 /// meeting reading in band grazes, and a limit is the door's own
 /// (a tangency grazes, a root at a cone's apex is the apex's).
 ///
@@ -154,14 +148,16 @@ fn refused<T: Real>(surface: &Surface<T>, refusal: &CrossRefusal<T>) -> TraceFau
     let window = refusal.leading();
     match window.why {
         CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => TraceFault::Escalated(diag),
-        CrossWhy::Pose(PoseRefusal::Torus(torus)) => TraceFault::Torus(torus),
-        CrossWhy::Pose(PoseRefusal::Unbuilt(_) | PoseRefusal::Enclosed) => {
-            TraceFault::Unsupported {
-                carrier: surface.kind(),
-            }
-        }
+        CrossWhy::Pose(PoseRefusal::Unbuilt(_)) => TraceFault::Unsupported {
+            carrier: surface.kind(),
+        },
         CrossWhy::Pose(PoseRefusal::Meter { row, .. }) => {
             TraceFault::Unsettled(Unsettled::Meter { row })
+        }
+        // The within-band reader's kernel limit: nothing decides whether
+        // the piece lies on the carrier.
+        CrossWhy::Pose(PoseRefusal::KernelLimit(_)) => {
+            TraceFault::Unsettled(Unsettled::KernelLimit)
         }
         CrossWhy::Pose(PoseRefusal::Fault(what)) => {
             unreachable!("the curve × face pose faulted: {what}")
@@ -193,7 +189,7 @@ fn refused<T: Real>(surface: &Surface<T>, refusal: &CrossRefusal<T>) -> TraceFau
 /// (`curve_face::OnChart`), which a trace may read the sense off once it
 /// reads a spline section at all; until then the trace refuses a spline
 /// as it did before the arm.
-fn meetings<T: Decide>(
+fn meetings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     span: &Span<'_, T>,
     surface: &Surface<T>,
     skip: &[SpanEnd],
@@ -210,7 +206,7 @@ fn meetings<T: Decide>(
     // read skips).
     let touches = |m: &&geom_brep::curve_face::Meeting<T>| {
         matches!(m.kind, geom_brep::curve_face::MeetingKind::Touch { .. })
-            && !matches!(m.on_span, OnSpan::End(end) if skip.contains(&end))
+            && !m.on_span.end().is_some_and(|end| skip.contains(&end))
     };
     match found.pose {
         Pose::Lies => return Err(TraceFault::OnCarrier),
@@ -225,16 +221,82 @@ fn meetings<T: Decide>(
         Pose::Tangent(_) | Pose::Apart | Pose::Isolated(_) => {}
     }
     let (t0, t1) = span.params();
-    Ok(found
+    // A piece is cut at the crossing it takes, so each crossing inside the
+    // span is read as it is stored: a solved root as it is, a searched one
+    // through the storing door. One at an end is at the end's own
+    // parameter, with the root's point where it is solved and the end's
+    // where it is proposed.
+    let at_end = |t: T, place: &geom_brep::curve_face::Place<T>| {
+        (
+            t,
+            place
+                .solved()
+                .map_or_else(|| span.carrier().eval(t), |(_, point)| point),
+        )
+    };
+    found
         .meetings
         .into_iter()
         .filter_map(|m| match m.on_span {
-            OnSpan::Inside { t } => Some((t, m.point)),
+            // The placement decided the crossing inside the piece for
+            // every candidate within its reach, so the cut reads no more
+            // and drops the bound. A searched door that states no reach
+            // was placed on the candidate alone
+            // (`work/splice/a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach.md`).
+            OnSpan::Inside => Some(
+                m.place
+                    .stored(span, surface, band)
+                    .map(|stored| {
+                        let (t, p, _) = stored.into_parts();
+                        (t, p)
+                    })
+                    .map_err(|why| unstored(surface, why)),
+            ),
             OnSpan::End(end) if skip.contains(&end) => None,
-            OnSpan::End(SpanEnd::Stop) => Some((t1, m.point)),
-            OnSpan::End(SpanEnd::Start) => Some((t0, m.point)),
+            OnSpan::End(SpanEnd::Stop) => Some(Ok(at_end(t1, &m.place))),
+            OnSpan::End(SpanEnd::Start) => Some(Ok(at_end(t0, &m.place))),
+            // An end's meeting by a run on the carrier (which is no face):
+            // the piece's end stands on the carrier, whether the root the
+            // run joins to it lies inside the piece or past that end. It is
+            // at the end's own point.
+            OnSpan::Joined { end, .. } => match end {
+                end if skip.contains(&end) => None,
+                SpanEnd::Stop => Some(Ok((t1, span.carrier().eval(t1)))),
+                SpanEnd::Start => Some(Ok((t0, span.carrier().eval(t0)))),
+            },
         })
-        .collect())
+        .collect()
+}
+
+/// **The storing door's refusal, as the trace's**: a candidate read in
+/// the band escalates, one read off its carrier is the door's own limit,
+/// and a side of the door that is not built is a carrier the trace does
+/// not read at this scalar.
+///
+/// # Panics
+///
+/// On a kernel fault: a proposal handed to the door with a span or a
+/// surface its searched door does not read.
+fn unstored<T: Real>(surface: &Surface<T>, why: geom_brep::curve_face::StoreRefusal) -> TraceFault {
+    use geom_brep::curve_face::StoreRefusal;
+    use geom_core::solved::Unadmitted;
+    match why {
+        StoreRefusal::Unadmitted(Unadmitted::Undecided(diag))
+        | StoreRefusal::FlatSlope(Some(diag)) => TraceFault::Escalated(diag),
+        StoreRefusal::FlatSlope(None) => TraceFault::Unsettled(Unsettled::Tangency),
+        StoreRefusal::Unadmitted(Unadmitted::Off { row, .. }) => {
+            TraceFault::Unsettled(Unsettled::Meter { row })
+        }
+        StoreRefusal::Unadmitted(Unadmitted::Unbounded { .. }) => {
+            TraceFault::Unsettled(Unsettled::Reach)
+        }
+        StoreRefusal::NoFoot | StoreRefusal::NotBuilt { .. } => TraceFault::Unsupported {
+            carrier: surface.kind(),
+        },
+        StoreRefusal::Desync => {
+            unreachable!("a crossing's proposal was stored against another span or surface")
+        }
+    }
 }
 
 fn sign_as(
@@ -254,7 +316,7 @@ fn sign_as(
 /// # Errors
 ///
 /// [`TraceFault`].
-pub fn ray_crossings<T: Decide>(
+pub fn ray_crossings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
     sense: bool,
     ray: &geom::Ray<T>,
@@ -356,7 +418,7 @@ fn taken_over<T: Decide>(
 /// # Errors
 ///
 /// [`TraceFault`], past no crossing the piece takes.
-pub fn ray_crossings_to<T: Decide>(
+pub fn ray_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
     sense: bool,
     ray: &geom::Ray<T>,
@@ -386,12 +448,10 @@ pub fn ray_crossings_to<T: Decide>(
 
 /// **The frame a circle's stated axis and seam name, decided**: each is
 /// decided a direction at `trace_circle_frame`, the axis over its length
-/// and the seam's part square to it over its own
-/// ([`geom_core::RigidMotion::from_axis_and_reference`]), and the frame
-/// is then the one they state ([`geom_core::RigidMotion::squared`]):
+/// and the seam's part square to it over its own, and the frame is the
+/// one they state ([`geom_core::RigidMotion::from_axis_and_reference`]):
 /// where both are certified points it is minted at `f64` and read by
-/// its enclosure (DESIGN `[scalars]`), which the decided mint's
-/// arithmetic at the scalar would widen.
+/// its enclosure (DESIGN `[scalars]`).
 ///
 /// # Errors
 ///
@@ -402,44 +462,59 @@ fn circle_frame<T: Decide>(
     (center, axis, u_ref): (Point3<T>, Vec3<T>, Vec3<T>),
     band: Band,
 ) -> Result<geom::Frame<T>, TraceFault> {
-    geom_core::RigidMotion::from_axis_and_reference(
-        center,
-        axis,
-        u_ref,
-        "trace_circle_frame",
-        band,
-    )
-    .map_err(|refusal| match refusal.error {
-        // An in-band length is the band's, as every other sign the trace
-        // cannot call is: one spelling of undecided.
-        geom_core::UnitVec3Error::Escalated(diag) => TraceFault::Escalated(diag),
-        _ => TraceFault::Frame(refusal),
-    })?;
-    Ok(geom::Frame::of_motion(&geom_core::RigidMotion::squared(
-        center, axis, u_ref,
-    )))
+    geom_core::RigidMotion::from_axis_and_reference(center, axis, u_ref, "trace_circle_frame", band)
+        .map(|motion| geom::Frame::of_motion(&motion))
+        .map_err(|refusal| match refusal.error {
+            // An in-band length is the band's, as every other sign the trace
+            // cannot call is: one spelling of undecided.
+            geom_core::UnitVec3Error::Escalated(diag) => TraceFault::Escalated(diag),
+            _ => TraceFault::Frame(refusal),
+        })
 }
 
 /// **The crossings of the circle about `center` in the plane normal to
-/// `axis`, of `radius`, starting at `center + radius·u_ref` and turning
-/// right-handed about `axis`, with `surface`, up to the crossing the
-/// piece takes** ([`taken_over`]): each strictly past the start and short
-/// of a whole turn on, nearest first, the whole turn read for where they
-/// are, and each crossing levered at its read arc's reach from it.
-/// `axis` and `u_ref` are unit and orthogonal; a `taken` that takes none
-/// reads the whole turn's crossings.
+/// `axis`, starting at `center + radial` and turning right-handed about
+/// `axis`, with `surface`, up to the crossing the piece takes**
+/// ([`taken_over`]): each strictly past the start and short of a whole
+/// turn on, nearest first, the whole turn read for where they are, and
+/// each crossing levered at its read arc's reach from it. `radial` is
+/// square to `axis`, and its length is the radius. A `taken` that takes
+/// none reads the whole turn's crossings.
+///
+/// The frame is decided first ([`circle_frame`]), so a seam on the
+/// centre, or one whose length the format cannot square, refuses there,
+/// as no frame. The radius is minted after it ([`geom_core::Size::new`])
+/// as `radial`'s reach along the seam the frame decided, `radial · û`:
+/// in the plane, whatever part of `radial` lies along the axis.
 ///
 /// # Errors
 ///
 /// [`TraceFault`], past no crossing the piece takes.
-pub fn circle_crossings_to<T: Decide>(
+///
+/// # Panics
+///
+/// Where the radius's mint refuses: the frame decided `radial`'s part
+/// in the plane a finite direction whose square neither overflows nor
+/// underflows, and `radial · û` is that part's length, so it is finite
+/// and positive at a point, and an enclosure of it reaches zero
+/// throughout only if the frame's decision did not hold. A refusal is a
+/// kernel defect.
+pub fn circle_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
     sense: bool,
-    (center, axis, radius, u_ref): (Point3<T>, Vec3<T>, T, Vec3<T>),
+    (center, axis, radial): (Point3<T>, Vec3<T>, Vec3<T>),
     band: Band,
     taken: impl Fn(&[Crossing<T>]) -> Option<usize>,
 ) -> Result<Vec<Crossing<T>>, TraceFault> {
-    let frame = circle_frame((center, axis, u_ref), band)?;
+    let frame = circle_frame((center, axis, radial), band)?;
+    let radius = match geom_core::Size::new(radial.dot(frame.u_ref())) {
+        Ok(radius) => radius,
+        #[allow(clippy::panic)]
+        Err(refusal) => panic!(
+            "circle_crossings_to: the seam the frame decided a direction reaches no size \
+             along it ({refusal}): the frame refuses a seam it cannot square"
+        ),
+    };
     let (u_ref, v_ref) = (frame.u_ref(), frame.v_ref());
     let tau = geom::conic_period::<T>().length();
     let carrier = Curve3::Circle(geom::Circle::new(frame, radius));
@@ -584,7 +659,7 @@ pub fn plane_misses<T: Decide>(
                 Margin::levered(axis.dot(normal), geom_brep::uniform_curvature_arm(surface)),
                 band,
             )? {
-                Sign::Zero => off(origin, radius),
+                Sign::Zero => off(origin, radius.get()),
                 Sign::Positive | Sign::Negative => Ok(false),
             }
         }
@@ -613,7 +688,7 @@ mod arc_reach_rows {
         let u = Vec3::new(start.cos(), start.sin(), 0.0);
         let carrier = Curve3::Circle(geom::Circle::new(
             geom::Frame::new(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), u),
-            r,
+            geom_core::Size::fixture(r),
         ));
         let run = core::f64::consts::FRAC_PI_2 + 1.0;
         let arc = geom_brep::curve_pair::Span::new(&carrier, (0.0, run));

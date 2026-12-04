@@ -15,8 +15,9 @@ further than the site.
 
 ## What
 
-`crates/topo/src/ring_path.rs` meters a path's `Piece::Iso` at
-`Margin::metered_sup(p.span.1 - p.span.0, p.curve.speed_upper_bound())`:
+`crates/topo/src/ring_path/spline_wall.rs` meters a spline wall path's
+piece (`IsoPiece::spanned`) at
+`Margin::metered_sup(self.span.1 - self.span.0, self.curve.speed_upper_bound())`:
 its parameter span times the speed sup of the whole curve. Where the
 piece covers part of the curve, a faster stretch outside the piece
 lengthens it. The same shape in the planar winding sum read 85× to

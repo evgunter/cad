@@ -91,7 +91,7 @@ use geom_brep::CarrierEqError;
 ///
 /// [`ContactRefusal`] — escalation, or a configuration outside the
 /// class's certificate lane.
-pub fn rest_pair_verdict<T: Decide>(
+pub fn rest_pair_verdict<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
@@ -111,8 +111,7 @@ pub fn rest_pair_verdict<T: Decide>(
                     }
                 }
                 super::carrier_pair::PairUnread::Extent(_) => ContactRefusal::NotCertifiable {
-                    what: "a recorded face's consumed extent cannot be read (its box has no \
-                           claim to make, or its boundary cannot be walked)",
+                    what: crate::merge_faces::extent_unread!("a recorded face's"),
                     reach: crate::contact::ContactReach::Unread,
                 },
             }
@@ -128,18 +127,6 @@ pub fn rest_pair_verdict<T: Decide>(
         Err(CarrierEqError::Escalated { diag, .. }) => Err(ContactRefusal::Escalated { diag }),
         Err(CarrierEqError::Undecided { coincidence, .. }) => Err(ContactRefusal::Escalated {
             diag: coincidence.reported(),
-        }),
-        // Every caller reads a validated body, and tier 3 refuses such a
-        // torus first (`ValidationError::DegenerateTorus`), so no row
-        // reaches this arm through one; at a dual, `Replay`'s "A tier-3
-        // premise at a dual".
-        Err(CarrierEqError::OffRing { refusal, .. }) => Err(match refusal.standing() {
-            geom_brep::TorusStanding::Ranked(diag) => ContactRefusal::Escalated { diag },
-            geom_brep::TorusStanding::InvalidInput(_) => ContactRefusal::NotCertifiable {
-                what: "a recorded face's torus is outside the ring convention (a horn or \
-                       spindle torus, or one with no tube), which no carrier is compared on",
-                reach: crate::contact::ContactReach::Unread,
-            },
         }),
     }
 }
@@ -887,7 +874,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(0.0, 1.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let flat = plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let ruling = line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
@@ -909,13 +896,13 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let flat = plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let equator = geom::Curve3::circle(
             Point3::origin(),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let read = tangent_locus_relation(
@@ -953,13 +940,13 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let flat = plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let equator = geom::Curve3::circle(
             Point3::origin(),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let span = band().zero() * 1e-3;
@@ -999,7 +986,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: 0.5,
+            half_angle: geom::HalfAngle::fixture(0.5),
         };
         let flat = plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let along = line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
@@ -1062,14 +1049,13 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 1.0,
-            minor_radius: 0.1,
+            ring: geom::RingTorus::fixture(1.0, 0.1, geom_core::Tol::witness()),
         };
         let (near, far) = (torus(0.0), torus(2.0));
         let meridian = geom::Curve3::circle(
             Point3::new(1.0, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
-            0.1,
+            geom_core::Size::fixture(0.1),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let tau = core::f64::consts::TAU;
@@ -1136,8 +1122,7 @@ mod tests {
             let a = a.normalize();
             Surface::Torus {
                 frame: geom::Frame::new(c, a, a.orthonormal_basis().0),
-                major_radius: big,
-                minor_radius: r,
+                ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
             }
         };
         let first = torus(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), 2.0, 0.5);
@@ -1151,7 +1136,7 @@ mod tests {
         let rim = geom::Curve3::circle(
             Point3::new(2.0, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
-            0.5,
+            geom_core::Size::fixture(0.5),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let pose = geom_brep::TorusTorusPose::decide(&first, &bend, b).expect("two tori");
@@ -1198,7 +1183,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(0.0, 1.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let flat = plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let along = line([0.0, 0.0, witness], [1.0, 0.0, 0.0]);
@@ -1283,7 +1268,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         // `κ_rel = 1 − 1/R₂` across the touch, levered at the pin's
         // unit radius: the sagitta is `κ_rel / 2`.
@@ -1382,7 +1367,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let (fat, small) = (cyl(0.0, 2.0), cyl(1.0, 1.0));
         let at_two = line([2.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
@@ -1477,14 +1462,13 @@ mod tests {
         let mirror = |v: Vec3<f64>| v - m * (2.0 * v.dot(m));
         let torus = |axis: Vec3<f64>, u_ref: Vec3<f64>| Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-            major_radius: big,
-            minor_radius: small,
+            ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
         };
         let (z, x) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
         let circle = geom::Curve3::circle(
             Point3::new(0.0, small, 0.0),
             m,
-            big,
+            geom_core::Size::fixture(big),
             Vec3::new(tilt.cos(), 0.0, tilt.sin()),
         );
         let first = torus(z, x);
@@ -1602,21 +1586,20 @@ mod tests {
         };
         let cylinder = Surface::Cylinder {
             frame: frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let torus = Surface::Torus {
             frame: frame([3.0, 0.0, 2.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         };
         let sphere = Surface::Sphere {
             frame: frame([0.0, 0.0, 2.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let rim = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 2.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let turn = std::f64::consts::TAU;

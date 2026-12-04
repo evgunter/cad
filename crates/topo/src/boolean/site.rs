@@ -107,7 +107,6 @@ macro_rules! each_cited {
     ($err:expr, $c:ident) => {
         match $err {
             BooleanError::CurvedBooleanUnsupported { operand, face, .. }
-            | BooleanError::DegenerateTorus { operand, face, .. }
             | BooleanError::NormalAtConeApex { operand, face, .. }
             | BooleanError::VertexPairAtConeApex { operand, face }
             | BooleanError::VertexNearConeAxis { operand, face, .. }
@@ -118,7 +117,8 @@ macro_rules! each_cited {
             | BooleanError::NurbsExtentUnsupported { operand, face }
             | BooleanError::FallbackExtentUnsupported { operand, face, .. }
             | BooleanError::SpheresMeet { operand, face, .. }
-            | BooleanError::SlitFaceGlued { operand, face, .. } => $c!(*operand, Face, *face),
+            | BooleanError::SlitFaceGlued { operand, face, .. }
+            | BooleanError::CrossingNotStored { operand, face, .. } => $c!(*operand, Face, *face),
             BooleanError::JunctionEndUnread {
                 operand,
                 face,

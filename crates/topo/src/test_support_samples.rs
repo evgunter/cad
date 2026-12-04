@@ -99,12 +99,6 @@ fn zero_verdict(margin: f64) -> Refused {
     })
 }
 
-/// A spindle sheet of tube radius 1 whose major radius misses its
-/// range: decided at `0` (the sphere), undecided a hair past the horn.
-fn spindle_miss(major: f64) -> geom::SpindleMiss {
-    geom::spindle_sheet(major, 1.0, band()).expect_err("the major radius misses the range")
-}
-
 /// A positive-passing gate's rejection of a reading past the band on
 /// the refused side.
 fn rejected_negative_as(predicate: &'static str) -> Indeterminate {
@@ -1564,14 +1558,6 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             face,
             verdict: negative_verdict(-1e-3),
         },
-        ValidationError::DegenerateSpindle {
-            face,
-            miss: spindle_miss(0.0),
-        },
-        ValidationError::DegenerateSpindle {
-            face,
-            miss: spindle_miss(1.0 + 0.5 * band().escalate()),
-        },
         ValidationError::SheetApexReached {
             face,
             point: geom_brep::chart_singularity::Singularity::SheetApexUp,
@@ -1602,6 +1588,21 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                     geom_brep::IsoFamilyRefusal::Undecided(diag()),
                 ),
             },
+        },
+        ValidationError::MergeableFacesAtRest {
+            edge,
+            faces: [face, face],
+        },
+        ValidationError::MergeUndecidedAtRest {
+            edge,
+            refusal: Box::new(crate::merge_faces::MergeCoplanarError::Escalated {
+                decision: crate::merge_faces::MergeDecision::NeighbourCoincidence,
+                diag: diag(),
+            }),
+        },
+        ValidationError::MergeUndecidedAtRest {
+            edge,
+            refusal: Box::new(crate::merge_faces::MergeCoplanarError::PairExtentUnread { face }),
         },
         ValidationError::TangentNotIntrinsic { edge },
         ValidationError::LaminaWedge { edge },
@@ -1674,6 +1675,16 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         },
         ValidationError::EssentialCyclesUnpaired { face, essential: 1 },
         ValidationError::PinchCornerCrossed { face, vertex, edge },
+        ValidationError::TiedVertexUnread {
+            vertex,
+            edges: [edge, edge],
+            cause: crate::TieRefused::Unread,
+        },
+        ValidationError::TiedVertexUnread {
+            vertex,
+            edges: [edge, edge],
+            cause: crate::TieRefused::HigherOrder,
+        },
         ValidationError::CensusLaneUnsupported { subject: pair },
         ValidationError::InstanceInterference {
             outer: solid,
@@ -1749,50 +1760,20 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                     face,
                     kind,
                     datum,
-                    end: geom::ConventionEnd::Upper,
+                    end: geom::ConventionEnd::Lower,
                     verdict,
                 },
             ));
         }
     }
 
-    // A carrier datum, poisoned or outside its range: every datum, at
-    // each end of the range.
+    // A carrier datum, poisoned: every datum.
     for datum in geom::CurveDatum::iter() {
         let kind = geom::CurveKind::Ellipse;
         s.push((
             label("PoisonedCurveDatum", &datum),
             ValidationError::PoisonedCurveDatum { edge, kind, datum },
         ));
-        // Every end: the renderings differ by end, so each is
-        // budget-checked.
-        for end in geom::ConventionEnd::iter() {
-            s.push((
-                label("UnrepresentableCurveDatum", &datum),
-                ValidationError::UnrepresentableCurveDatum {
-                    edge,
-                    kind,
-                    datum,
-                    end,
-                },
-            ));
-        }
-        for verdict in [diags()[1], diags()[0]] {
-            s.push((
-                format!(
-                    "{}/{:?}",
-                    label("CurveDatumUndecided", &datum),
-                    verdict.margin.kind()
-                ),
-                ValidationError::CurveDatumUndecided {
-                    edge,
-                    kind,
-                    datum,
-                    end: geom::ConventionEnd::Upper,
-                    verdict,
-                },
-            ));
-        }
     }
 
     // Tier 3 arms that render something nested: one sample per variant.
@@ -1867,6 +1848,14 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                     face,
                     vertex,
                     source: cause,
+                },
+            ),
+            (
+                "TiedVertexUnread",
+                ValidationError::TiedVertexUnread {
+                    vertex,
+                    edges: [edge, edge],
+                    cause: crate::TieRefused::InBand(cause),
                 },
             ),
             (
@@ -2378,11 +2367,9 @@ const fn listed(why: crate::validate::EdgeTangentUnread) {
 /// passes the rest over).
 fn touch_reasons() -> impl Iterator<Item = crate::link::TouchUnread> {
     crate::link::TouchUnread::iter()
-        .chain(
-            core::iter::once(crate::face_normal::NormalAbort::KernelFault)
-                .chain(crate::face_normal::NORMAL_INVALID_INPUTS)
-                .map(crate::link::TouchUnread::NormalFault),
-        )
+        .chain(core::iter::once(crate::link::TouchUnread::NormalFault(
+            crate::face_normal::NormalAbort::KernelFault,
+        )))
         .chain(
             crate::link::CurvedUnread::iter()
                 .filter(|&c| c != crate::link::CurvedUnread::default())

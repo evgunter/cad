@@ -37,7 +37,7 @@ fn cone() -> Surface<f64> {
             v3(0.0, 0.0, 1.0),
             v3(1.0, 0.0, 0.0),
         ),
-        half_angle: ALPHA,
+        half_angle: geom::HalfAngle::fixture(ALPHA),
     }
 }
 
@@ -60,7 +60,7 @@ fn rim(v: f64, u0: f64, u1: f64, a: u32, b: u32) -> LoopEdge<f64> {
         Curve3::circle(
             p3(APEX.0, APEX.1, APEX.2 + v * c),
             v3(0.0, 0.0, 1.0),
-            v.abs() * s,
+            geom_core::Size::fixture(v.abs() * s),
             v3(v.signum(), 0.0, 0.0),
         ),
         u0,
@@ -492,7 +492,7 @@ fn an_edge_off_the_cone_refuses_as_incidence() {
         Curve3::circle(
             p3(APEX.0, APEX.1, APEX.2 + 2.0 * c),
             v3(0.0, 0.0, 1.0),
-            1.1 * 2.0 * s,
+            geom_core::Size::fixture(1.1 * 2.0 * s),
             v3(1.0, 0.0, 0.0),
         ),
         1.0,
@@ -840,7 +840,7 @@ fn wall_on<T: geom_core::Real>(
             Curve3::circle(
                 p3(o[0], o[1], o[2]),
                 v3(k[0], k[1], k[2]),
-                T::from_f64(v.abs() * s),
+                geom_core::Size::fixture(T::from_f64(v.abs() * s)),
                 v3(e1[0], e1[1], e1[2]),
             ),
             u0,
@@ -870,7 +870,7 @@ fn wall_on<T: geom_core::Real>(
             v3(k[0], k[1], k[2]),
             v3(e1[0], e1[1], e1[2]),
         ),
-        half_angle: T::from_f64(alpha),
+        half_angle: geom::HalfAngle::fixture(T::from_f64(alpha)),
     };
     let edges = vec![
         rim(v0, 0.0, 1.0, 0, 1),
@@ -1011,7 +1011,7 @@ fn a_rim_off_or_tilted_against_the_axis_refuses_as_incidence() {
             Curve3::circle(
                 p3(center[0], center[1], center[2]),
                 v3(axis[0], axis[1], axis[2]),
-                2.0 * s,
+                geom_core::Size::fixture(2.0 * s),
                 v3(1.0, 0.0, 0.0),
             ),
             1.0,

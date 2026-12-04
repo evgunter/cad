@@ -71,3 +71,11 @@ An argument, on both charts of the pair:
 (the cap cut, both scalars, every placement),
 and any body through a cap cut's wall, whose crossing is not reached
 because the body refuses here first.
+
+## Note (2026-12-03, `embedchart/chart-image`, PR 8050)
+
+The certificate's `plane_conic` is deleted by that PR: a plane's chart
+curve is the image `geom_brep::chart_pcurve_over` derives
+(`injective::plane_curve`), a harmonic row for a conic. The reading
+named above would continue that row across the vertex. The claim is
+unchanged.
