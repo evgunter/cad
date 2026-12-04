@@ -452,7 +452,7 @@ fn edge_names_refused_forwards_its_first_refusal() {
 /// **A pick waiting on a node says which, and nothing of the kernel's
 /// pairing**: a failed or poisoned standing names the row carrying the
 /// cause, an unevaluated one says it has not run, and a node the
-/// document does not hold reads as deleted — never "not a node of the
+/// document does not hold reads as not in it — never "not a node of the
 /// document this evaluation ran over".
 #[test]
 fn a_waiting_pick_names_its_node_and_never_the_evaluation_pairing() {
@@ -505,7 +505,7 @@ fn a_waiting_pick_names_its_node_and_never_the_evaluation_pairing() {
         (
             "not in the document",
             NodeStanding::NotInDocument { node: cause },
-            format!("this face was on {named}, which is deleted"),
+            format!("this face was on {named}, which is not in this document"),
         ),
     ] {
         let shown = said(standing);

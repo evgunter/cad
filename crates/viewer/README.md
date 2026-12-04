@@ -1287,7 +1287,7 @@ selection that no longer resolves is a state and never an error
 (`session::Standing::said`, drawn quiet by
 `pane::properties::standing_verdict`), saying `this face waits on
 "Intersect 1", which failed` with the node a link, and a pick whose
-node is gone reads as deleted; the pick is kept, and resolves again
+node is gone reads as not in the document; the pick is kept, and resolves again
 when its node does. `tree_badges`'
 `every_surface_names_the_row_the_tree_names_for_a_chained_node` holds
 it: only the failed row and the badge are loud. **A link followed is

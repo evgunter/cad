@@ -645,9 +645,10 @@ impl Standing {
     /// as the feature tree reads it
     /// ([`crate::tree::resolution_as_drawn`]), so a poisoned standing
     /// names the failed row it points at. A node the run does not hold
-    /// is read off `landed`'s mint, never as the run's pairing: one the
-    /// document minted and lost is deleted. A name that no longer
-    /// resolves says so in the resolution machinery's words.
+    /// is said against `landed`, never as the run's pairing: one the
+    /// document does not hold (deleted, undone) is not in it. A name
+    /// that no longer resolves says so in the resolution machinery's
+    /// words; no evaluation yet is said as that.
     pub fn said(
         &self,
         landed: Option<&pncad::document::Doc<pncad::document::ProfileProgram>>,
@@ -671,7 +672,10 @@ impl Standing {
             Self::Vertex { resolution, .. } => ("vertex", resolution.as_deref()),
         };
         let this = format_args!("this {noun}");
-        Some(match resolution? {
+        let Some(resolution) = resolution else {
+            return Some(sentence!("no evaluation yet to resolve this against"));
+        };
+        Some(match resolution {
             Resolution::Resolved(_) => return None,
             Resolution::Failed(failure) => {
                 Said(&AboutReference(&failure.error, this), by).sentence()
@@ -688,8 +692,8 @@ impl Standing {
                         ", which has not evaluated yet"
                     )
                 }
-                // The run did not hold the node. Which of three things
-                // that means is the document's to say, by its mint.
+                // The run did not hold the node: said against the
+                // landed document, never as the run's pairing.
                 NodeStanding::NotInDocument { node } => match landed {
                     // The pick's own node, still in the document, defines
                     // no body by the number it was picked on
@@ -700,15 +704,14 @@ impl Standing {
                         by.node(node),
                         " no longer defines"
                     ),
-                    // A name minted in a part's own document that the
-                    // instance no longer carries: its node is the part's.
-                    Some(doc) if !doc.has_minted(node) => {
-                        sentence!(this, " is no longer in the part it was picked on")
-                    }
-                    // Minted here and gone since: deleted, or undone.
-                    Some(_) | None => {
-                        sentence!(this, " was on ", by.node(node), ", which is deleted")
-                    }
+                    // Deleted, undone, or a part's own node: the document
+                    // does not hold it.
+                    Some(_) | None => sentence!(
+                        this,
+                        " was on ",
+                        by.node(node),
+                        ", which is not in this document"
+                    ),
                 },
                 NodeStanding::Members { .. } => {
                     sentence!(this, " cannot be resolved right now: ", Said(cause, by))

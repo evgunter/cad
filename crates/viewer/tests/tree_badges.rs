@@ -1399,8 +1399,8 @@ fn read_by_is_the_inverse_of_reads_over_the_corpus() {
     );
 }
 
-/// **A held pick whose node an undo took away reads as deleted, and
-/// quietly** — never as "not a node of the document this evaluation ran
+/// **A held pick whose node an undo took away reads as gone from the
+/// document, and quietly** — never as "not a node of the document this evaluation ran
 /// over", which describes the run's pairing and asks the person to
 /// "evaluate the document the node is in", which they cannot.
 ///
@@ -1409,10 +1409,10 @@ fn read_by_is_the_inverse_of_reads_over_the_corpus() {
 /// kept body's space, then the subtract, which refuses on this pair. The
 /// `Place` is drawn as the failed node's stand-in; a face picked on it
 /// and held, and the commit undone, leaves a pick on a node the document
-/// minted and no longer holds. The run's standing for it is
-/// `NotInDocument`, and the selection's words read the document's mint.
+/// no longer holds. The run's standing for it is `NotInDocument`, and
+/// the selection's words read the landed document, not the run.
 #[test]
-fn a_held_pick_on_a_node_an_undo_took_away_reads_as_deleted() {
+fn a_held_pick_on_a_node_an_undo_took_away_reads_as_gone() {
     use pncad::document::{Bodies, BodyRead, Doc, Node, NodeStanding, Operand};
     use pncad::select::Resolution;
     use viewer::session::{BooleanSpec, FaceSelection, Selection};
@@ -1490,14 +1490,14 @@ fn a_held_pick_on_a_node_an_undo_took_away_reads_as_deleted() {
         "the premise: the run does not hold the undone Place: {standing:?}"
     );
     let (doc, ev) = session.landed_pair().expect("the undo landed");
-    assert!(doc.node(place).is_none() && doc.has_minted(place), "undone");
+    assert!(doc.node(place).is_none(), "undone");
     let by = viewer::frame::landed_speaker(Some((doc, ev))).or_held(session.selection_said());
     let said = standing
         .said(Some(doc), by)
         .expect("a pick that does not resolve is said")
         .to_string();
     assert!(
-        said.starts_with("this face was on ") && said.ends_with(", which is deleted"),
+        said.starts_with("this face was on ") && said.ends_with(", which is not in this document"),
         "{said}"
     );
     assert!(

@@ -438,8 +438,8 @@ mod tests {
             crate::pane::headless::ops_after_clicking_at(at, |ui| {
                 toggles_ui(ui, &doc, &doc, &groups, label)
             }),
-            vec![SessionOp::Select(crate::session::Selection::Node(extrude))],
-            "the click selects the body"
+            vec![SessionOp::Follow(crate::session::Selection::Node(extrude))],
+            "the click follows the link to the body"
         );
     }
 
