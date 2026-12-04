@@ -151,7 +151,7 @@
 //! vertex: the stored vertex's own tolerance, not a new one.
 //!
 //! The second-order arm concedes the first-order terms of its Taylor
-//! reading ([`curving`], [`tied_parted`], [`lens_parts`]): the zero lies on the
+//! reading ([`curving`], [`tied_corner`], [`tied_parted`], [`lens_parts`]): the zero lies on the
 //! separator, or the two tied curves meet, only to the band, and the two
 //! leave it, or each other, at a sine zero only to the band.
 //!
@@ -4302,7 +4302,7 @@ fn present_chart_in<'a>(
     // presentation, where (i) the face has a carrier implicit
     // (`implicit_of`), (ii) the partner is presented, and (iii) the
     // partner lies on one side of the face's whole carrier in the cell.
-    // The code tests (iii) by `sign_on(carrier, None, p, None).is_some()`,
+    // The code tests (iii) by `sign_on(carrier, None, p, None, None).is_some()`,
     // which is sufficient and stricter: a tangent partner on one side is
     // refused, and a `Zero::Past` side is never read there. Two guards
     // come before it: the arm is not asked inside one face (`two`), and a
@@ -12483,7 +12483,9 @@ impl On {
 /// rests on `Φ_x` vanishing on the collapsed side. Between two regular
 /// sides it does not: there the face is tangent to the separator at the
 /// corner, the sine falls to zero at it while that quotient does not,
-/// and the reading answers nothing (the second-order arm's).
+/// and the reading answers nothing. A corner whose one side is tangent
+/// to a face's carrier is read at second order in the carrier arm alone,
+/// along that side, at a tie tier 3 kept there ([`tied_corner`]).
 ///
 /// **Where `ψ` is zero.** A separator the engine builds carries the
 /// cells it vanishes on (`on`), and a zero side, corner point or curve
