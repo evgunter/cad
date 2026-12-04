@@ -39513,6 +39513,19 @@ mod tied_rows {
         assert!(!parted(&x, &y, &tie(1.0)), "off the vertex");
     }
 
+    /// **A side through the vertex must lie on the plane**: the plane's
+    /// piece starting 0.1 above it, its side through the ray's line
+    /// `(t, 0, 0.1)`, off the plane. Red only with the place's check
+    /// dropped too (`throughon` with `place`): a side off the plane does
+    /// not pass the vertex, so either guard refuses it alone.
+    #[test]
+    fn a_side_through_the_vertex_off_the_plane_is_not_read_apart() {
+        let (w, b) = (wall(), bore(v3(1.0, 0.0, 0.0), 1.0));
+        let x = piece(&w, (-1.0, 1.0), (0.1, 1.0), through(Side::YLo));
+        let y = rim_through(&b, (-0.5, 0.5));
+        assert!(!parted(&x, &y, &tie(1.0)), "off the plane");
+    }
+
     /// **The slope is read at the vertex's place on the side**: the rim
     /// leaves the vertex 0.3 rad below the ray, levels at `u = 0.3`, the
     /// middle of its side, and crosses the plane's side at `u = 0.6`. Red
