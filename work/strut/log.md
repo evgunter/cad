@@ -268,3 +268,13 @@ ratified text, so the orchestrator adopted them rather than opening an
   - `a-blend-band-crosses-a-curved-supports-seam-inside-a-mixed-or-open-chain`: Ev's (b) from PR 7924. **Letter M, tier single FULL**: a blend carve gains the annulus's crossing move in the mixed and open chains. It is contained to blend surgery, with no public verdict change beyond a refusal becoming a build. Logged before the draw.
 
 - 2026-12-04: **PR 8167 merged** on the orchestrator's read, with hosted CI all green. xsplit's census is retaken to cross's (14, 36, 24) because the import merges its sub-faces. The merge is shown exact by s58's records and volume. The 1e-6/1e-12 pin is lifted, and both legs are re-pinned on the next stop, poleband_eps12's one-ulp radius, which IMPORTGATE tracks. That closes `the-tier-gates-xsplit-control-imports-with-four-faces-merged-since-7941`. The seam-crossing carve (Opus implementer, byte 60) is still running.
+
+- 2026-12-04: The seam-crossing carve is PR 8187 (Opus implementer, byte 60), head 917b79d7d3.
+  - **Built:** `junction::carry_through` is the one crossing move shared by the annulus, the mixed carve and the open carve. `junction::runs` gives one band face per run, and a run's face is recorded in `BlendNaming::bands`. `SeamCrossing` is deleted.
+  - **Witness:** stadium and slot on a round post, fillet and chamfer, f64 and Interval, three poses, with ΔV and ΔA checked by Pappus.
+  - **Mutants:** 6 of 7 killed. M4 (`run_middle` unweighted) survives, because no fixture has unequal arcs past a half turn.
+  - **Deviations, as the PR states them:** no slit, `bands` naming, witnesses built in the test file to avoid the Bounds gate, and refusal pins at Interval 1e-12.
+  - **CI:** green apart from the known cone pin.
+  - **Filed on GREEN:** a rounded-pocket embedding slow row that is red on main.
+
+  Reviewer draw: byte 30, Opus. The single FULL review is dispatched on the frozen head.
