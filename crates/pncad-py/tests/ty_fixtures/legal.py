@@ -499,7 +499,7 @@ spin_axis: PoseDef = PoseDef.axis(plate, evaluate(doc).all_edges(plate)[0])
 # `family[i]` (`family[i, j]` for a grid), the family whole a union's
 # one members argument.
 index_k: DocEdit = DocEdit.declare_var(VarName("k"), VarDecl.index(5))
-index_j: DocEdit = DocEdit.declare_var(VarName("j"), VarDecl.index(Formula.count(2), within=VarName("k")))
+index_j: DocEdit = DocEdit.declare_var(VarName("j"), VarDecl.index(Formula.count(2), after=VarName("k")))
 index_count: Formula | None = VarDecl.index(5).count
 family: NodeId = doc.insert(Node.linear_pattern(VarName("k"), plate, doc.world, [("x", Formula.length_in(0.5, m))]))
 grid: Node = Node.grid((VarName("k"), "x", 0.5 * m), (VarName("j"), "y", 0.5 * m), plate, doc.world)

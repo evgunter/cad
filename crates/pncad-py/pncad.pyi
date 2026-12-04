@@ -2541,7 +2541,7 @@ class Node:
     ) -> Node:
         """A GRID: `linear_pattern` over two indices, each
         `(index, direction, pitch)`, `inner`'s the binder's second index
-        after `outer`'s (`Doc.grid`, or `VarDecl.index(n, within=outer)`
+        after `outer`'s (`Doc.grid`, or `VarDecl.index(n, after=outer)`
         edit by edit) — the family indexed
         `[outer, inner]`; along two read directions, a parallelogram
         lattice."""
@@ -3674,15 +3674,17 @@ class VarDecl:
         moves, and it takes no value, unit or distribution of its
         own."""
     @staticmethod
-    def index(count: _CountArg, within: Optional[Var | VarName] = None) -> VarDecl:
+    def index(count: _CountArg, after: Optional[Var | VarName] = None) -> VarDecl:
         """An INDEX `k = index(count)` (D10 `[repetition]`): a count
         taking each value `0 .. count`, so a placement whose values read
-        it is a family of `count` members. `within` names the index this
-        one follows in one binder (a grid's first); an index within none
-        opens a binder of its own. `declare_var` refuses a count of
-        another dimension, a `within` that is no index, or one another
-        index already follows (`index`); one node reading the indices of
-        two binders refuses `two_binders`."""
+        it is a family of `count` members. `after` names the index this
+        one comes after in one binder (a grid's first); an index after
+        none opens a binder of its own. `Doc.each((m, n), …)` writes such
+        a binder as one action; this is its edit-by-edit spelling.
+        `declare_var` refuses a count of another dimension, an `after`
+        that is no index, or one another index already comes after
+        (`index`); one node reading the indices of two binders refuses
+        `two_binders`."""
     @staticmethod
     def source(body: _BodyArg) -> VarDecl:
         """A SOURCE `bracket = B` (VARIABLES VR4): a body variable defined
@@ -3702,9 +3704,9 @@ class VarDecl:
     def count(self) -> Formula | None:
         """An index's count, or None for any other declaration."""
     @property
-    def within(self) -> Formula | None:
-        """The index an index is declared within, read as a count, or
-        None."""
+    def after(self) -> Formula | None:
+        """The index an index comes after in its binder, read as a
+        count, or None for a binder's first index."""
     def __repr__(self) -> str: ...
 
 class FreeVar:
