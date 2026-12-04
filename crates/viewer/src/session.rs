@@ -4608,10 +4608,7 @@ impl DocSession {
         let declare = move |run: &mut Recording<'_, ProfileProgram>| {
             run.declare(
                 index,
-                pncad::document::VarDecl::Index {
-                    count: Formula::count(count),
-                    after: after.map(|at| Formula::var(at, pncad::document::Dimension::Count)),
-                },
+                pncad::pattern::index_def(Formula::count(count), after.as_ref()),
             )
         };
         let takeover = self.takeover(&input)?;

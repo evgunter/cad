@@ -49,10 +49,10 @@ COUNT = 3
 PITCH = 3.0
 
 
-def index(doc, name, count, within=None):
+def index(doc, name, count, after=None):
     """`name = index(count)`, declared in `doc`; answers its name."""
     k = VarName(name)
-    doc.apply(DocEdit.declare_var(k, VarDecl.index(count, within)))
+    doc.apply(DocEdit.declare_var(k, VarDecl.index(count, after)))
     return k
 
 
@@ -316,14 +316,23 @@ class TestTheRefusalsAreTyped(unittest.TestCase):
         self.assertTrue(evaluate(doc).succeeded(family), "the row is Ok at two")
         self.assertEqual(refusal(self, doc, live), "member_out_of_range")
 
-    def test_an_index_is_declared_as_a_count_within_an_index(self):
+    def test_an_index_says_the_index_it_comes_after(self):
+        """`VarDecl.index(n, after=…)` reads back as it is written: its
+        `after` is the outer index read as a count, its repr spells the
+        keyword, and a binder's first index comes after none."""
+        inner = VarDecl.index(3, after=VarName("k"))
+        self.assertEqual(str(inner.after), 'Formula("k", count)', "the outer index read as a count")
+        self.assertIn("after=k", repr(inner))
+        self.assertIsNone(VarDecl.index(3).after)
+
+    def test_an_index_is_declared_as_a_count_after_an_index(self):
         """`declare_var` refuses an index whose count is no count, or
-        which is declared within a variable that is no index."""
+        which is declared after a variable that is no index."""
         doc = Doc()
         doc.apply(DocEdit.declare_var(VarName("n"), FreeVar.count(2)))
         for decl, inner, found in (
             (VarDecl.index(Formula.length_in(2, m)), "count_not_count", "length"),
-            (VarDecl.index(2, within=VarName("n")), "after_no_index", None),
+            (VarDecl.index(2, after=VarName("n")), "after_no_index", None),
         ):
             with self.subTest(case=inner):
                 with self.assertRaises(EditError) as caught:
@@ -406,7 +415,7 @@ class TestTheGridAndTheRing(unittest.TestCase):
         doc = Doc()
         cube = box(doc)
         i = index(doc, "i", 2)
-        j = index(doc, "j", 3, within=i)
+        j = index(doc, "j", 3, after=i)
         grid = doc.insert(
             Node.grid(
                 (i, "x", Formula.length_in(PITCH, m)),
@@ -537,7 +546,7 @@ class TestTheReadSide(unittest.TestCase):
         doc = Doc()
         cube = box(doc)
         i = index(doc, "i", 2)
-        j = index(doc, "j", 3, within=i)
+        j = index(doc, "j", 3, after=i)
         grid = doc.insert(
             Node.grid(
                 (i, "x", Formula.length_in(PITCH, m)),
