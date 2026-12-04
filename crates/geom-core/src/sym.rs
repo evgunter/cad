@@ -5539,6 +5539,26 @@ impl<T: Real> Real for Sym<T> {
         Self::opaque(T::from_computed(x))
     }
 
+    /// **The lane scalar's point, as a literal.** The value channel's
+    /// [`Real::chosen_point`], so a run at `Sym<T>` anchors where one at
+    /// `T` does and its value channel stays the `T` run's bit for bit
+    /// (`work/onehome/moved-sym-interval-door-bodies-walk-wider-boxes-than-they-lift-since-7659.md`).
+    /// Where that point is an exact `f64` other than the value, its node
+    /// is that `f64`'s literal: the point is a choice, not a function of
+    /// the expression, and the literal states exactly the point it
+    /// carries. Unchanged where the value is a point already or `T`
+    /// chooses no exact one (a point scalar, a poisoned enclosure).
+    fn chosen_point(self) -> Self {
+        if self.value.stated_point().is_some() {
+            return self;
+        }
+        let point = self.value.chosen_point();
+        match point.stated_point() {
+            Some(x) => Self::literal(point, x),
+            None => self,
+        }
+    }
+
     /// The lane scalar's.
     fn told_reading(&self) -> crate::told::Reading {
         self.value.told_reading()
