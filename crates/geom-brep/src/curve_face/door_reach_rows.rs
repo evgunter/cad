@@ -11,7 +11,7 @@
 //! search's bracket is the crossing's, far inside the band's zero, and a
 //! parameter outside it is no candidate of the root.
 
-#![allow(clippy::unwrap_used, clippy::panic)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::{Curve3, Surface};
 use geom_core::{Band, Bounds, Interval, Point3, Vec3};
