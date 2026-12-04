@@ -1422,3 +1422,8 @@ The lane's reason is that a plane tangent to a hole and the hole's cylinder meet
   - The crease designers A and B are unarchived and sent round 4 with the table. Questions: is the diagnosis right; does one reading cover both populations (e.g. (ii) with an open-arc tied side); if not, which division of territory, and is it semantic; and what do they now recommend.
   - The hold note on PR 8191 now carries the table and says the recommendation is out of date.
 - **Trailer slip:** 8d8ced2a9a's `Claude-Session` names the lane's session instead of this one. It is pushed, so under merge-only it stays.
+
+## 2026-12-04 19:44Z — round 4: B in; fifth arm dispatched
+
+- **Designer B** (4f88d7b70) confirms the diagnosis for the 22 depth-40 asks: `tied_curve` rejects an open edge. B recounted 77/112/89/112. B's argument is that (ii)'s cone criterion contains everything (i) certifies (sure), so one reading is possible: (ii) extended to an open-arc tied side under 8195's gate (unsure until measured). If asks remain, (i) stays only as a named interim second outcome with an issue to remove it. Recommendation: one reading, (ii) extended, likely. A is still out.
+- **Fifth arm dispatched to the 8191 lane**, measure branch only, to run in parallel with A's answer. (e) = (ii) + the open-arc extension, without (i). It runs on 8195's tests with a per-ask diff of the 26, on the census door's 82 notied asks, on Crosses (byte-identical), and on the near-miss rows. The lane also traces arm (c)'s 4 extra Vertex refusals. This is a measurement, not a choice. Neither designer sees the lane's brief, which names only the extension.
