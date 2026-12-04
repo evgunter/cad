@@ -12,7 +12,7 @@ opened: 2026-12-04
 Filed by `embedchart/lens-pencil` on 2026-12-04.
 
 At a cylinder node's lens (two equal unit rods with meeting axes, the top
-piece of `A ∖ B`, `boolean::node_probe_rows::lens`), tier 3 keeps no
+piece of `A ∖ B`, `node_lens::node_lens`), tier 3 keeps no
 `TiedVertex` at either node: `Geometric::facts().ties(v)` is empty at both,
 and the three node arcs are classed `Crease(Convex)`. That is by
 construction, not a refusal: `tied_vertex::tied_vertex_errors` pairs

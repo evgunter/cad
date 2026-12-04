@@ -230,9 +230,8 @@ pub(crate) const SELF_INTERSECTION_CORNER: &str = "self_intersection_corner";
 pub(crate) const SELF_INTERSECTION_NAPPE: &str = "self_intersection_nappe";
 /// The funnel site of a lens's pencil ([`pencil`]), metres: the
 /// residual of one carrier's quadric against the other's and the
-/// product of the two arcs' planes, over the first carrier's distance
-/// from its axis plus its radius, where `Zero` is "one pencil to within
-/// the band"; and the sagitta of the relative curvature the product
+/// product of the two arcs' planes, over the first carrier's radius,
+/// where `Zero` is "one pencil to within the band"; and the sagitta of the relative curvature the product
 /// reads, at the pair's extent, where `Positive` parts the pair.
 pub(crate) const SELF_INTERSECTION_PENCIL: &str = "self_intersection_pencil";
 /// The funnel site of a wedge-0/2π shared edge: the length of the sum of
@@ -13054,8 +13053,8 @@ fn pencil_weights(s: &Quadratic, o: &Quadratic, p: &Quadratic) -> Option<(f64, f
         dot(&s, &o),
         dot(&s, &p),
     );
-    let det = oo * pp - op * op;
-    if !(det.is_finite() && det.abs() > f64::EPSILON * oo * pp) {
+    let det = oo * pp - op.powi(2);
+    if !(det.is_finite() && det != 0.0) {
         return None;
     }
     let (lambda, mu) = ((so * pp - sp * op) / det, (sp * oo - so * op) / det);
@@ -13136,14 +13135,15 @@ fn plane_side(
 ///   across the face at `v`.
 /// - **`R`** is a quadratic polynomial ([`Quadratic`]) whose
 ///   coefficients are enclosed from the stored carriers and planes, read
-///   over each presentation's image, and over `sep`'s distance from its
-///   axis plus its radius (`Q_sep` over that is `sep`'s carrier in
-///   metres) is decided within the band at `SELF_INTERSECTION_PENCIL`.
+///   over each presentation's image, and over `sep`'s radius (no less
+///   than `sep`'s carrier in metres reads it) is decided within the band
+///   at `SELF_INTERSECTION_PENCIL`.
 ///   Where it is not, the carriers are not one pencil to within the
 ///   band: the node has opened or crosses, and the pencil reads nothing.
 /// - **The parting** is the sagitta of the relative curvature the product
-///   reads, `2·|μ|·sinₑ·sin_f / (ρ + r)` (each sine the face's off its
-///   arc's plane), at the pair's extent ([`extent_of`]), decided past the
+///   reads, `2·|μ|·sinₑ·sin_f / 3r` (each sine the face's off its arc's
+///   plane; `3r` bounds `ρ + r` wherever the carrier is within a radius),
+///   at the pair's extent ([`extent_of`]), decided past the
 ///   band at the same site: the curvatures decided apart, levered as
 ///   `[topology.tiers]` reads a contact leaving along one tangent ray.
 /// - **The turn** each crease arc's carrier sign reads is tier 3's
@@ -13263,19 +13263,14 @@ fn pencil<'p>(
             continue;
         };
         let residual = qs.less(lambda, &qo).less(mu, &qp);
-        let axis_line = geom::Line {
-            origin: o,
-            dir: axis,
-        };
-        // `Q_sep` over `ρ + r`, `ρ` the distance from `sep`'s axis, is
-        // `sep`'s carrier in metres; both read over each image.
+        // `Q_sep` is `sep`'s carrier in metres times `ρ + r`, `ρ` the
+        // distance from its axis: over `r` it reads no less than the
+        // carrier, so `R` over `r` within the band is the carrier's.
         let within = [qe, qf].iter().all(|q| {
-            let image = q.whole();
-            let metres = axis_line.distance(image) + r;
             matches!(
                 decide(
                     SELF_INTERSECTION_PENCIL,
-                    Margin::of(residual.over(image) / metres),
+                    Margin::of(residual.over(q.whole()) / r),
                     band
                 ),
                 Ok(Sign::Zero)
@@ -13287,8 +13282,10 @@ fn pencil<'p>(
         let Some(extent) = extent else {
             continue;
         };
-        let metres = axis_line.distance(qe.whole()) + r;
-        let kappa = at(2.0 * mu.abs()) * sine_e * sine_f / metres;
+        // A point the carrier could meet stands within a radius of it, so
+        // `ρ + r ≤ 3r` there: the curvature read over `3r` is no more
+        // than the carrier's.
+        let kappa = at(2.0 * mu.abs()) * sine_e * sine_f / (r * at(3.0));
         if definite_as(
             SELF_INTERSECTION_PENCIL,
             Margin::sagitta(kappa, extent),

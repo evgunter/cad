@@ -8667,7 +8667,7 @@ mod first_finding_rows {
 /// **The lens's pencil, one cell pair about its node** (`injective`'s
 /// `pencil`): the top piece of two equal unit rods' difference, its wall
 /// and its lune a lens at each node, `B`'s radius moved by `delta`
-/// (`boolean::node_probe_rows::lens`), each face's cell the square of
+/// (`node_lens::node_lens`), each face's cell the square of
 /// side `2h` about the node `(1, 0, 0)` in its chart, asked of the
 /// departure at `band`, each face's run from the two arcs stated where
 /// `runs` says.
@@ -8691,7 +8691,7 @@ mod lens_pencil_rows {
     }
 
     fn ask(delta: f64, band: Band, runs: Option<f64>) -> Outcome {
-        let done = crate::boolean::node_probe_rows::lens(delta);
+        let done = crate::node_lens::node_lens(delta);
         let of = done.geometric();
         let body = of.body();
         let faces = body.faces().map(|(k, _)| k).collect();
@@ -8787,11 +8787,11 @@ mod lens_pencil_rows {
     /// **A carrier moved within the band is read; moved past it, or onto
     /// its edge, the lens refuses at the node**: `B`'s radius moved by
     /// `δ = ε/4`, which the at-rest gate admits. At the run's band the
-    /// residual, about `δ` in metres, is within it and the pencil parts
-    /// the lens: the carrier moved by ε the reading concedes. Asked at a
-    /// band whose escalation is `δ/10` the residual is decided past it,
-    /// the node is no tangency to that band, and at a band whose zero is
-    /// `δ/2` and escalation `2δ` it is in the band; both refuse
+    /// residual, read over the radius at about `2δ`, is within it and the
+    /// pencil parts the lens: the carrier moved by ε the reading concedes.
+    /// Asked at a band whose escalation is `δ/10` the residual is decided
+    /// past it, the node is no tangency to that band, and at a band whose
+    /// zero is `δ` and escalation `4δ` it is in the band; both refuse
     /// `SecondOrder` at the node, never certified. Red if the residual is
     /// not decided.
     #[test]
@@ -8804,7 +8804,7 @@ mod lens_pencil_rows {
         );
         let past = Band::new(delta / 100.0, delta / 10.0).unwrap();
         refuses_at_the_node("moved past the band", &ask(delta, past, None));
-        let straddle = Band::new(delta / 2.0, 2.0 * delta).unwrap();
+        let straddle = Band::new(delta, 4.0 * delta).unwrap();
         refuses_at_the_node("moved into the band", &ask(delta, straddle, None));
     }
 }
