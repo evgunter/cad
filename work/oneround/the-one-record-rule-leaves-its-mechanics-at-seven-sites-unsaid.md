@@ -7,6 +7,9 @@ opened: 2026-12-04
 priority: P1
 cost: M
 design: true
+pr: 8220
+branch: oneround/ev-door-acts
+refs: [8221]
 ---
 
 
@@ -21,3 +24,19 @@ Found on 2026-12-04 by a read-only scoping of PR 7926's approved text (branch `o
 7. **An unheld run at the merge.** The kept clause: "where no record holds the act refuses". The merge has two regimes (`GroupRegime::RefusesTheCall`, `RecordsASkip`); which an unheld run takes is unsaid. Beside it, the merge clause still says "keeping the record `kept_of` keeps, else its arena-first member's", which names a function the rule deletes and contradicts the kept clause's "for a merge, the run's face order" ("the run's face order" is undefined: arena order is what a run is collected in today).
 
 **Not a design question, recorded here so it is not lost: two approved texts collide.** PR 7926's T5 says "a definite sign over any extent that holds the one it was read over"; under PR 7948's accepted text a definite sign is the every-point claim, and that sentence is true only of the some-point one. The two branches also conflict textually in `crates/geom-core/README.md` "Float rounding" (both rewrite the sentence after "the least over all points is not owed"). The merged sentence is written when the texts meet, after the names are settled (`the-claims-over-an-extent-are-named-by-their-quantifier`).
+
+**Weighed, 2026-12-04** (two designers, six rounds; the record is the design-fork row on PR 8220's branch and `work/oneround/log.md`). The seven sites are two decisions for Ev and follow-through on approved text.
+
+- **With Ev, PR 8220:** the Boolean acts at its door, on its working copies of the operands, before it computes (sites 1, 6 and the in-operation readers of site 5 go away). Four sentences of mechanics change. The alternative, the act left in the fold with each in-step reader converted by hand, needs no ruling and is buildable.
+- **With Ev, PR 8221:** import (site 3) forms its sets first and keeps by the rule in the file's order; DESIGN `[import]` step 3 (PR 7074) is amended for records of one locus. Inside it, one case with no recommendation: an undecided pair that nothing joins stays as two records, or refuses the file as today. The build is IMPORTGATE's (`work/importgate/import-one-record-joins-or-refuses-by-the-files-order-and-moves-other-facing-faces-unread.md`).
+- **Settled without a ruling, to land with `one-record-per-set-of-faces-is-built`:**
+  - Site 2, the half revolve: two readings. The dihedral reading across the axis edge decides what the edge stores, at the shared reach; the rule's own reading (the end cap against the start cap's record, over the end cap) mints the token. `[topo.one-record.merge]`'s half-revolve sentence is re-worded to say so; the kept clause's "the first cap's" stands. Today `one_record_across` calls neither: it uses `kept_of` and a reading-less mint.
+  - Site 4, the tool-material fold: a union, so the same door decides its sets by the rule; the tool's contact records say which faces meet and never which record is kept.
+  - Site 5, the at-rest readers (the census, the contact check behind an assemble) move no face and keep their reading; `Holdings::of_records` is handed the working copies, not the operands as given (`ops.rs`).
+  - Site 7, the merge: a run no record holds refuses the call in both regimes; "the run's face order" is the body's face order; the stale `kept_of` sentence is re-worded with the code.
+  - An eighth site in the family: the Boolean's own output merge (`merge_coplanar_faces_unjoined`) takes one-key runs only and refuses a value run, typed.
+  - A gap the door-act opens: a member with two adjacent faces of its own in one set is not maximal after the act (`reduce::gate_maximal_faces`, `NonMaximalFaces`); the door follows the act with the merge's one-key surgery on its working copy.
+  - C4's "every face its census moves" names a census PR 7926 deletes and is re-worded with the code.
+- **Classes to count before the build lands (PR 7140's condition):** a member face certified whole where today only its surviving pieces are; an edge in a discarded part pushed into the band by the move; merge runs that drift.
+- **Corrections to this row's own list:** the slab pair at L = 15 refuses at the pair door's ball round both faces, not at `bool_vertex_face_side`, so the door-act is not what makes it build; site 5's `holdings::on_carrier` consequence at L = 100 is not a live defect today (the glue and the holdings read the same ball) and becomes one only if holdings reads the operands as given after the rule; "the run's face order" was never undefined.
+- **Also found, for the rows that own them:** `boolean/nary.rs` holds a private `struct PairVerdict<T>` beside the public `carrier_pair::PairVerdict` (two types, one name); `reduce::parents_distinct_from` acts on the ball reading's `Distinct`; after the rule the public merge's pair question (`faces_continue` over `pair_reach`) is stricter than the pair door's (`work/topo/the-merge-reads-two-planes-beside-the-face-pair-door-and-acts-on-a-bare-relation.md`).
