@@ -28,7 +28,7 @@ fn eps() -> f64 {
 
 /// The band's escalation in zero bands, `K`.
 fn k() -> f64 {
-    band().escalate() / band().zero()
+    band().k()
 }
 
 /// `meet` of the `x` axis from `from` zero bands along with a line

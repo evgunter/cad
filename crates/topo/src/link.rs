@@ -2486,7 +2486,7 @@ impl<T: Decide> Cone<T> {
             Some(Sign::Negative) => -oq.abs(),
             _ => oq,
         };
-        let zero = reach.unwrap_or(T::from_computed(rd.band.zero()) + rd.slack());
+        let zero = reach.unwrap_or(rd.band.zero_width().at::<T>() + rd.slack());
         let at = |t: T| q + (w - q) * t;
         let missed = |hit: bool| if hit { Ok(0) } else { Err(Unsettled::Unplaced) };
         match (sq, at_w) {

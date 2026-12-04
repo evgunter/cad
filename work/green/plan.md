@@ -34,8 +34,9 @@ cost:
 
 The CI analysis behind the cuts is in
 `~/.local/share/cad-work/green-ci-slowness-report.md`. Its untaken items:
-- GitHub Pro, which would raise the cap from 20 to 40 concurrent jobs, at a
-  cost: Ev's call.
+- GitHub Pro: taken (Ev, 2026-12-04), so the cap is 40 concurrent jobs, not
+  20. `docs/prompts/implementer-discipline.md`'s probe sentence still says
+  20; it is binding text, so the fix rides Ev's next sign-off.
 - Building once per code run: CIW's, medium risk.
 
 ## The slate

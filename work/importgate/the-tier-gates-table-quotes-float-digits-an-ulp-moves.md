@@ -28,10 +28,9 @@ entries miss by one ulp of a quoted number:
   `margin 9.99999999978924e-9`.
 - **`poleband_eps12.step`, at 1e-6** (the 12-02 nightly, 46817639255):
   `POLE_SIBLING_CIRCLE_UNREAD` wants `the file states
-  9.000006867897335e-13 m`, and the import prints `…334e-13 m`. Since
-  PR 7941 the 1e-6 leg stops earlier, on xsplit (STRUT's
-  `the-tier-gates-xsplit-control-imports-with-four-faces-merged-since-7941`),
-  so this one is not read today.
+  9.000006867897335e-13 m`, and the import prints `…334e-13 m`. The
+  1e-12 leg stops on the same entry (STRUT's xsplit lane, local run on
+  `e69accbb23`, after re-taking xsplit's census).
 
 On 11-21 the stop was `nist_ftc_09`'s `#4950` gap, which the
 four-hand-edits row records. That file has since been re-pinned.
@@ -46,8 +45,8 @@ No merge has been named.
 
 ## Held
 
-Since PR 8085 the whole row is `test_utils::pinned_red::row` at every ε:
-on halfcap's margin at the default ε, and on xsplit's census at 1e-6 and
+The whole row is `test_utils::pinned_red::row` at every ε: on halfcap's
+margin at the default ε, and on poleband_eps12's radius at 1e-6 and
 1e-12.
 
 ## Owed
@@ -55,5 +54,4 @@ on halfcap's margin at the default ε, and on xsplit's census at 1e-6 and
 Decide whether the table should quote a margin or a length to its last
 digit. If not, match the refusal's class and its decade. If so, find
 the merge that moved each one, say whether the move is right, and
-re-take the digits. Then lift the default-ε pin. The 1e-6 and 1e-12 pins
-belong to STRUT's row.
+re-take the digits. Then lift the pins.
