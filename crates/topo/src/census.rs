@@ -2771,15 +2771,33 @@ pub(crate) fn line_wedges<T: Decide>(
                         NAMES_ONLY_LIVE,
                     )
                 };
-                slot.insert(e);
+                slot.insert(EdgeAt::line(&e));
             }
         }
     }
+    wedges_overlap_at(body, pairs, band, |pair, side| {
+        Ok((
+            geo[&pair.edges[side]].clone(),
+            pair.ends[0].mid(pair.ends[1]),
+        ))
+    })
+}
+
+/// **[`wedges_overlap`] over pairs of edges read by [`wedge`]**: `at(pair,
+/// side)` names one of a pair's two edges and the point its sheets are
+/// read at. The one wedge test of two coincident edges, lines'
+/// ([`line_wedges`]) and curves' ([`curved_overlap_sides`]) alike.
+fn wedges_overlap_at<P, T: Decide>(
+    body: &Body<T>,
+    pairs: &[P],
+    band: Band,
+    mut at: impl FnMut(&P, usize) -> Result<(EdgeAt<T>, Point3<T>), WedgeRefusal>,
+) -> Result<Option<usize>, (usize, WedgeRefusal)> {
     wedges_overlap(
         pairs,
         |pair, side| {
-            let at = pair.ends[0].mid(pair.ends[1]);
-            wedge(body, &geo[&pair.edges[side]], at, band)
+            let (e, q) = at(pair, side)?;
+            wedge(body, &e, q, band)
         },
         |w| [w.own, w.next, w.inside],
         |w, v| strictly_inside(w, v, band),
@@ -2842,11 +2860,38 @@ fn is_pending<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
     body.face(face).is_some_and(|f| f.slot().is_pending())
 }
 
+/// **An edge as [`wedge`] reads it at a point of it**: its key, the
+/// faces of its plus and minus halves, the unit direction its plus half
+/// runs along there, and the arm its sheets are levered at. A line edge
+/// is one all along ([`EdgeAt::line`]); a curved one is read at a point
+/// of its interior ([`curved_edge_at`]).
+#[derive(Clone)]
+struct EdgeAt<T: Real> {
+    key: EdgeKey,
+    f_plus: FaceKey,
+    f_minus: FaceKey,
+    dir: Vec3<T>,
+    arm: T,
+}
+
+impl<T: Real> EdgeAt<T> {
+    /// A line edge: its direction, levered at its length.
+    fn line(e: &EdgeGeo<T>) -> Self {
+        Self {
+            key: e.key,
+            f_plus: e.f_plus,
+            f_minus: e.f_minus,
+            dir: e.dir.get(),
+            arm: e.len,
+        }
+    }
+}
+
 /// `e`'s material wedge ([`line_wedges`]), its sheets read at `at`, a
 /// point of the edge.
 fn wedge<T: Decide>(
     body: &Body<T>,
-    e: &EdgeGeo<T>,
+    e: &EdgeAt<T>,
     at: Point3<T>,
     band: Band,
 ) -> Result<Wedge<T>, WedgeRefusal> {
@@ -2875,10 +2920,10 @@ fn wedge<T: Decide>(
     // on `f_minus`; each sheet is the face's normal crossed with its
     // half's direction, which points into the face.
     let (n_plus, n_minus) = (normal(e.f_plus)?, normal(e.f_minus)?);
-    let own = n_plus.vec().cross(e.dir.get());
-    let next = n_minus.vec().cross(-e.dir.get());
-    let arm = e.len;
-    let shape = geom_brep::sector_shape::edge_wedge_shape(own * arm, next * arm, e.dir.get(), band)
+    let own = n_plus.vec().cross(e.dir);
+    let next = n_minus.vec().cross(-e.dir);
+    let arm = e.arm;
+    let shape = geom_brep::sector_shape::edge_wedge_shape(own * arm, next * arm, e.dir, band)
         .map_err(|fault| match fault {
             geom_brep::sector_shape::SectorFault::Rung {
                 rung: geom_brep::sector_shape::SectorRung::Straight { .. },
@@ -2895,7 +2940,7 @@ fn wedge<T: Decide>(
             }
         })?;
     Ok(Wedge {
-        axis: e.dir.get(),
+        axis: e.dir,
         own: shape.unit_own,
         next: shape.unit_next,
         inside: shape
@@ -4875,7 +4920,7 @@ fn edge_in_curved_face<T: Decide>(
             }));
         }
     };
-    let w = match wedge(body, e, p, band) {
+    let w = match wedge(body, &EdgeAt::line(e), p, band) {
         Ok(w) => w,
         Err(WedgeRefusal::Undecided(_)) => return Some(undecided(TouchUnread::InBand)),
         Err(WedgeRefusal::Unread(_, why)) => return Some(undecided(why)),
@@ -5541,23 +5586,31 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
     let Some(Some(met)) = curved::interiors_meeting(body, a, b, band, errors) else {
         return;
     };
-    if declared.ee_recorded(a, b) {
-        return;
-    }
     let cells = (EntityId::Edge(a), EntityId::Edge(b));
     let sides = (&[sides_a.0, sides_a.1][..], &[sides_b.0, sides_b.1][..]);
-    declared.confine(body, geo, cells, sides, met.point, band, errors, |errors| {
-        let contact = if met.overlap {
-            CensusContact::EdgeEdgeOverlap { a, b }
-        } else {
-            CensusContact::EdgeEdgeCross { a, b, side: None }
-        };
-        errors.push(ValidationError::UnrecordedContact {
-            contact,
-            witness: witness(met.point),
-            margin: Some(met.margin),
+    let recorded = declared.ee_recorded(a, b);
+    let answered = !recorded
+        && declared.confine(body, geo, cells, sides, met.point, band, errors, |errors| {
+            let contact = if met.overlap {
+                CensusContact::EdgeEdgeOverlap { a, b }
+            } else {
+                CensusContact::EdgeEdgeCross { a, b, side: None }
+            };
+            errors.push(ValidationError::UnrecordedContact {
+                contact,
+                witness: witness(met.point),
+                margin: Some(met.margin),
+            });
         });
-    });
+    // As pass 5's overlap: a record or a confirmed pair answers for the
+    // run, never for its sides (D1); an aligned pair holding it is that
+    // overlap, reported once as the pair's interference.
+    if met.overlap
+        && (recorded || answered)
+        && !declared.overlap_holds(body, geo, cells, sides, met.point, band)
+    {
+        errors.extend(curved_overlap_sides(body, (a, b), &met, band));
+    }
 }
 
 /// Two straight spans' collinear overlap behind the parallel screen:
@@ -6517,13 +6570,31 @@ fn ee_overlap_sides<T: Decide>(
     band: Band,
 ) -> Option<ValidationError> {
     let ends = [ea.p0 + ea.dir.get() * lo, ea.p0 + ea.dir.get() * hi];
-    let edges = if ea.key < eb.key {
-        [ea.key, eb.key]
-    } else {
-        [eb.key, ea.key]
-    };
-    let at = witness(ea.p0 + ea.dir.get() * geom::mid_param(lo, hi));
-    let (why, unread) = match line_wedges(body, &[CollinearOverlap { edges, ends }], band) {
+    let edges = ordered(ea.key, eb.key);
+    let at = ea.p0 + ea.dir.get() * geom::mid_param(lo, hi);
+    sides_finding(
+        edges,
+        at,
+        line_wedges(body, &[CollinearOverlap { edges, ends }], band),
+    )
+}
+
+/// `a` and `b` in key order, as a pair's findings name them.
+fn ordered(a: EdgeKey, b: EdgeKey) -> [EdgeKey; 2] {
+    if a < b { [a, b] } else { [b, a] }
+}
+
+/// **What a side reading of two coincident edges finds** at `at`: their
+/// wedges' overlap ([`wedges_overlap_at`]) as `CoincidentWedgesOverlap`,
+/// a reading not taken as its undecided twin, with the edge whose wedge
+/// did not read where one did not; `None` where the wedges are disjoint.
+fn sides_finding(
+    edges: [EdgeKey; 2],
+    at: Point3<impl Real>,
+    read: Result<Option<usize>, (usize, WedgeRefusal)>,
+) -> Option<ValidationError> {
+    let at = witness(at);
+    let (why, unread) = match read {
         Ok(None) => return None,
         Ok(Some(_)) => {
             return Some(ValidationError::CoincidentWedgesOverlap { edges, witness: at });
@@ -6536,6 +6607,67 @@ fn ee_overlap_sides<T: Decide>(
         unread,
         witness: at,
         why,
+    })
+}
+
+/// **Tier 3′'s side reading of a certified curved overlap**: the two
+/// edges' material wedges, read by [`wedge`] at `met`, a point of the
+/// run on both interiors, each about its carrier's tangent there. The
+/// material sectors about one curve are disjoint as about one line (D1),
+/// so the pair refuses as [`ee_overlap_sides`]' does.
+fn curved_overlap_sides<T: Decide>(
+    body: &Body<T>,
+    (a, b): (EdgeKey, EdgeKey),
+    met: &curved::Interior<T>,
+    band: Band,
+) -> Option<ValidationError> {
+    let read = wedges_overlap_at(
+        body,
+        &[[(a, met.params.0), (b, met.params.1)]],
+        band,
+        |pair, side| {
+            let (edge, t) = pair[side];
+            Ok((curved_edge_at(body, edge, t)?, met.point))
+        },
+    );
+    sides_finding(ordered(a, b), met.point, read)
+}
+
+/// **Curved edge `edge` as [`wedge`] reads it at its parameter `t`**:
+/// its faces, its carrier's unit tangent there, which its plus half runs
+/// along (the carrier's parameters run `he_plus` forward), and its
+/// extent from below as the arm. An edge with no certified curve, or a
+/// tangent that does not read, has no wedge here.
+fn curved_edge_at<T: Decide>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    t: T,
+) -> Result<EdgeAt<T>, WedgeRefusal> {
+    let unread = WedgeRefusal::Unread(edge, TouchUnread::Curved(CurvedUnread::Unreadable));
+    let (Ok(sides), Some(curve)) = (
+        crate::readback::edge_sides(body, edge),
+        body.edges
+            .get(edge)
+            .and_then(|d| body.get_curve_geom(d.curve))
+            .and_then(crate::null::CurveGeom::certified),
+    ) else {
+        return Err(unread);
+    };
+    let (f_plus, f_minus) = sides.faces();
+    let tangent = curve.carrier().deriv(t);
+    let length = tangent.norm();
+    // A certified carrier's speed is bounded below; a zero one would
+    // leave a non-finite direction, which the sector rungs refuse.
+    if !length.is_bounded() {
+        return Err(unread);
+    }
+    let (t0, t1) = curve.params();
+    Ok(EdgeAt {
+        key: edge,
+        f_plus,
+        f_minus,
+        dir: tangent / length,
+        arm: geom_brep::edge_extent_inf(curve.carrier(), t0, t1).length(),
     })
 }
 

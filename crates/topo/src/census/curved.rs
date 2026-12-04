@@ -561,6 +561,8 @@ pub(super) struct Interior<T: Real> {
     pub(super) point: Point3<T>,
     /// The margin the first edge's reading put it on that edge by.
     pub(super) margin: MarginDiag,
+    /// Its parameter on each edge's carrier, the first edge's first.
+    pub(super) params: (T, T),
     /// Whether the carriers are one curve: the edges then overlap
     /// along a run of it, rather than crossing or touching at a point.
     pub(super) overlap: bool,
@@ -594,9 +596,10 @@ fn interior_meeting<T: Decide>(
 ) -> Option<Option<Interior<T>>> {
     let interior = |points: &[Meeting<T>], shared: Option<_>| {
         points.iter().find_map(|m| match (m.on_a, m.on_b) {
-            (Hit::On { margin, .. }, Hit::On { .. }) => Some(Interior {
+            (Hit::On { t: ta, margin }, Hit::On { t: tb, .. }) => Some(Interior {
                 point: m.point,
                 margin,
+                params: (ta, tb),
                 overlap: shared.is_some(),
             }),
             _ => None,
