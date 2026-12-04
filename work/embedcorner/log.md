@@ -1454,3 +1454,93 @@ The lane's reason is that a plane tangent to a hole and the hole's cylinder meet
   - PR 8191 has an interim block under "What is still unproven", with (e′) labelled as the lane's proposal.
   - Told the lane that (e′) matches the guard's intent, the coincidence C names. When built, it owes a lookalike row (a different tangent conic must refuse) and one shared "same conic" spelling with `one_curve_overlap`.
 - **Still running:** the census for the 82 notied asks and Crosses identity, about 2 h. **Friction:** a census-door run on one side takes 1.5–3 h, beyond both bars. It is the instrument every vertex-reading question here waits on. It is logged before; this is now about six runs today.
+
+## 2026-12-04 21:21Z — confirm-reads-sides frozen; review dispatched
+
+- **PR 8222 is frozen at 431c115bf6**, with gate ok green on all jobs.
+  - Ruling (a) is applied to 21 rows: the 15, plus 6 `union_flush` rows that moved once main was merged.
+  - `LineWedges` is pinned live where no record exists.
+  - The finding names both edges. It loses `from`/`to`, and its witness is now the span's middle.
+  - Public error moves are listed: editor-core, and the pncad-py tag `line_wedges` → `result_invalid`.
+  - The M6–M9 survivors are filed at `work/censusread/no-gate-row-tells-a-curved-runs-meeting-from-its-ends.md` (P3).
+  - One test drifted past the 1 s bar on main and went to the slow set (local A/B 4.85 s vs 4.80 s).
+- **Review dispatched: single FULL review, Opus 5.5** (session_013QoYWUnJp2nqYid79ME3QJ), on `briefs/review-confirm-reads-sides.md` (33cbd77d99) plus four additions: the 6 extra rows' helper, the lost `from`/`to`, the filed issue, and the slow-set attribution. **Tier reason:** the change tightens the gate, and a wrong reading refuses valid bodies or passes wrong-side ones. Fable is out per Ev, so no second-reviewer row.
+
+## 2026-12-04 21:40Z — 8222 review: FIX; ruling (a) reversed to (b)
+
+- **The review** (e7be24cce2) found 0 MAJOR, 3 MINOR, 6 NOTE and 8 style. The source change holds: it adds refusals only, uses one wedge test, and `Unread` is sound.
+- **I reversed ruling (a) to (b)**, because (a) as built breaks `[failure.taxonomy]`. Under (a), the Boolean's own `LineWedges` refusal (`Refusal::Limit`, "not built", with its span) became `ResultInvalid` (`Aborts`, "a defect in what the door built") for 21 bodies the door knows it cannot yet re-pair. So the Boolean's check now runs before the result's finish, and the gate becomes the backstop. The 21 re-pins revert. The helper `refuses_the_overlap` is deleted: it passed either way, and its `LineWedges` arm was dead on all 57 calls (MINOR 2, demonstrated with M1). **My error:** I ruled (a) at 18:08Z on the moves' *tag*, without reading the class the tag carries.
+- **Also owed by the lane:**
+  - the PR's "Tier3Prime impossible" scoped to recorded line overlaps, with the `Bar::of_gate` unrecorded-pair finding added as evidence on `tier-3-hands-a-coincident-tie-to-the-gate`;
+  - the ellipse candidate on the M6–M9 issue;
+  - TMPSIDES restated honestly (taken pre-merge, on a set chosen for another gate, counting findings rather than reads);
+  - the work/green 1.1 s row closed with its fix cited;
+  - the extra sweep hits added to the censusread row;
+  - doc fixes S1, S2 and S6;
+  - S3 (`Sides` beside `Reading`) folded, or filed at P4.
+- **Class (again): a re-pin that accepts either answer.** That is the fourth face of "a test that cannot go red" this sitting. A re-pin ruling should require that each re-pinned row reds under the mutant that removes the new behaviour.
+- **Next:** a delta check by the same reviewer (session_013QoYWUnJp2nqYid79ME3QJ) on the fix head.
+
+## 2026-12-04 22:45Z — 8222 fix pass in; delta check dispatched
+
+- **Frozen at 94eaac68df**: fix commit c858ae16f5, plus a merge of main. CI is green.
+  - (b) is applied in a **narrow form**, which I accept provisionally: only a decided *overlap* from the line read refuses before finish. Undecided reads wait as before, because the whole read first would turn a lamina, a tier-3 defect, into `LineWedges{Unread}`.
+  - The 21 re-pins are reverted byte-identically and the helper is deleted. Nothing moves publicly.
+  - Mutants: M1 reds exactly the 4 gate rows, M10 all 21 Boolean rows, and M11 the lamina row.
+  - The rest of the review is taken. S3 folded `Sides` into `Reading::Sides`.
+- The delta check is sent to the reviewer (session_013QoYWUnJp2nqYid79ME3QJ) with six claims, including the narrow split's semantics and whether S3's fold is a new conflation.
+
+## 2026-12-04 22:58Z — PR 8222 merged
+
+- **PR 8222 (confirm-reads-sides) merged** at 241a8aecdc, head a5a993b321.
+  - The delta check came back LAND: 0 MAJOR, 0 MINOR, 3 NOTEs. NOTEs A and C were text fixes, taken. The last commit changed one message string and its doc, and I merged it over a running CI.
+  - The narrow (b) is confirmed: the line read and finish see the same body, and the lamina keeps its tier-3 answer.
+  - The lane and the reviewer are archived.
+- **`tier-3-hands-a-coincident-tie-to-the-gate` is re-parked on PR 7481 alone.** The edge–edge confirm it waited on has landed. The censusread row stays open for the point, edge–face, crossing and vertex lanes; a coincidence needs none of them.
+- **The track now:**
+  - 8191 waits on Ev, with the arm-(e′) census still running;
+  - 8195 is held on 8191;
+  - 8188 waits on Ev to merge;
+  - 7481 is unowned (asked of Ev).
+
+  The gate item is parked on 7481, and no other P0/P1 row is dispatchable.
+
+## 2026-12-04 23:00Z — the bisector_nodes P1 goes to designers
+
+`a-rim-fifteen-zeros-off-a-node-ties-two-rims-at-higher-order-and-the-union-ends-result-invalid` was an open P1 with no dispatch decision recorded. The 22:58Z entry missed it when it said nothing else was dispatchable.
+
+- **Not waiting on 8191:** its two rims are distinct circles parting below the band, so no tie reading would certify them. What the union should return then is a separate question.
+- **The row's question has several viable answers.** It could be the boolean's construction, the door's `ResultInvalid`, tier 3, or the test's verdict. The row is marked `design: true`, `cost: M`.
+- **Designers:** two Opus, by Ev's all-Opus instruction. The draw is 177, 216 (two designers, Opus is A), on `analysis/design-fork/rim-near-a-node` at `ec3e134af4`. The brief is `briefs/design-rim-near-a-node.md` at `0e08c03fd3`.
+  - A: session_013QoYWUknXPgY2WoDnVRHuB.
+  - B: session_013QoYWXw3zsnabAJXX11HZ5.
+
+## 2026-12-04 23:16Z — 8191: the extension's census is in
+
+The lane measured on `embedcorner/closed-curve-vertex-alone-measure` at `b0db1d37fa`: the 90 census tests on 8195's tree.
+
+| arm | Embedded | Crosses | Budget | Vertex | Edge |
+|---|---|---|---|---|---|
+| (a) 8195 alone | 2943 | 97 | 24 | 35 | 72 |
+| (e) as the designers specified it | 2963 | 97 | 18 | 21 | 72 |
+| (e′) the tie's edge on the curve's own conic | 2978 | 97 | 2 | 19 | 72 |
+
+- `Crosses` is byte-identical in both arms. No ask moves to a refusal.
+- The 82 asks that `tied_parted` certifies stay certified.
+- The 2 `Budget` left are in `parallel_cylinder_join`'s tipped rod, which is not this class.
+- (e′) equals (i) ask for ask on 8195's four tests. (i) over the whole census is not measured.
+
+So (e′) meets every pass criterion except the near-miss rows, which are part of the build, and no ask is left for (i). PR 8191's question block is updated with this. Phase 2 stays on hold for Ev.
+
+## 2026-12-04 23:30Z — rim-near-a-node: first reports, round 1 dispatched
+
+Both reports were in by 23:10Z, recorded on `analysis/design-fork/rim-near-a-node` at `fcf6a74c7f`.
+
+- **The premise was wrong, and both designers corrected it the same way.** Each tie is B's rim circle against a line (where B's cap plane cuts A's wall), not two circles. κ_rel = 1, so `HigherOrder`'s "curve alike" is false here. The 15-zero and 30000-zero refusals are one lune width, `d²/2`, read on either side of ε. 3000 zeros is red too. Neither 8191 nor 8208 bears on it.
+- **Where the refusal sits, split:**
+  - A: at the gate, typed, per result. `ResultInvalid` takes its standing from its findings, and the row is re-pinned per operation (∪ and B ∖ A refuse; ∩ and A ∖ B build).
+  - B: at the construction's crossing reading, per pose, so all six cells refuse alike. `ResultInvalid` stays a fault, and B proposes changing `[tolerance]`'s gate clause.
+- **Round 1 (23:27Z):** each designer was shown the other's report. Asked: whether a refusal is owed per pose or per result, and what settles that; whether the other's objections are met; and whether there is a final state both accept.
+- **Filed, P2:** `tier-3s-tie-reads-a-lunes-width-four-times-too-wide-so-a-union-keeps-an-in-band-lune`. Both designers found it: at `d` = 1e-4 a union keeps a 5e-9 lune and passes the gate. It is P2 rather than P0 because the body built is the true union. What is wrong is that the contract says to refuse it.
+
+**Class, logged:** a brief that restates a row's description inherits its errors. "Two circles" came from the row's own text, and neither I nor the lane that filed it checked which edges tie. Both designers caught it, because `designer.md` §1 tells them to check the framing first.
