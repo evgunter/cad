@@ -125,3 +125,53 @@ and should say which case it covers, or go.
   that refusal is what refuses a valid body.
 - **For the census.** Measure B against `tied_parted`'s witnesses (VS and VC). Then list any tie
   certified only by `tied_parted`, to settle whether it is retired.
+
+## Round 1
+
+**Position: changed. I now back A's answer (likely)**: one tie reading, with its criterion stated
+as "the parting lies outside cone(w_X, −w_Y)", plus the join presentation. I withdraw B as the
+recommendation.
+
+**What moved me.**
+- **Final state, not cost.** A's final state is an exact second-order reading on any carriers,
+  NURBS included. B's is exact only where some face has an analytic carrier and the *other* face
+  presents as a corner. A's set strictly contains B's once the presentation is fixed.
+- **The presentation fix is needed either way.** My own "cap edge bending into the bore" case is
+  valid, and B refuses it until the wall is presented as a corner. So B does not avoid the
+  presentation fix; it only puts it off. With the fix in, B's advantage disappears.
+- **Which arm is "one arm"?** B would unify the vertex half with the edge half under the carrier
+  reading. A unifies every tied vertex under the tie. Ev's ruling on 8059 was about the vertex half
+  and the edge half being read by one arm. That ruling does not choose between the two. It is not
+  decisive either way.
+
+**What I still hold against A's text.**
+- **A's objection to the carrier route is wrong** ("fails for a crease opening past the
+  carrier"). The arc of separating normals always contains one face's tangent-plane normal whenever
+  the parting lies outside the cone. So some face's carrier always separates at second order. This
+  does not change the ranking, but the report to Ev should not say the carrier route is inexact. Its
+  real limits are analytic carriers only, plus a presentation of the other face.
+- **The same-side disjunct makes the bend's sign load-bearing.** A says so. The guard must read
+  that sign from the sides' jets over the piece leaving the vertex (pitfall 2), split where it is
+  unbounded (pitfall 3), and refuse when it disagrees with tier 3's `toward`. It needs a mutant and
+  a red row: the lookalike with the wall's edge bent toward the cap must refuse.
+- **The first-order gap changes form.** For opposite sides it is the sum of the sines; for the same
+  side it is the lean difference. One helper should state both as the dihedral between h_A and h_B,
+  levered at the tie's arm. The folded case (h_A ≈ h_B) must refuse, decided by the band: it is the
+  kiss shape, not this arm.
+
+**Is my argument answered?**
+- **The reverted join presentation** is not evidence against A. It was reverted because the
+  *existing* opposite-sides arm still refused, which is exactly the disjunct A adds. Whether the
+  pair reads after the join plus the disjunct is the one open fact.
+- **Non-analytic coverage** cuts toward A, as the orchestrator says. I concede it.
+
+**What would settle it.** I built no probe: it needs the reverted join (84b7973b) plus the
+disjunct, which is the implementing lane's first step. The measurement is:
+1. On the two witness tests, both rows (seam and off-seam), the pair reads `Embedded`.
+2. The lookalike refuses.
+3. A census and tour list of which ties take the same-side disjunct. Any that are not valid by
+   construction falsify the disjunct.
+
+**Check on the cap's presentation.** It is presented as a `Pair` in some cells. `tied_side` reads
+`Zero::Point` only, so each piece of the pair must be read as its own corner, one per tie (+ray and
+−ray). Otherwise the pair still refuses after both changes.
