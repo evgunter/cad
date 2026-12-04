@@ -1,12 +1,13 @@
 ---
 id: the-from-f64-split-leaves-five-questions-dl5-2-does-not-settle
-kind: issue
+kind: unit
 title: The from_f64 split leaves five questions DL5.2 does not settle: count_ratio, a count a refinement fixed, a ratio's numerator, the fixture and concrete classes, a run option's frame
-status: open
+status: dispatched
 opened: 2026-11-24
 priority: P1
-design: true
 parent: from-f64-is-split-by-where-the-number-comes-from
+cost: H
+branch: scalar/a-constant-enters-by-its-evidence
 ---
 
 
