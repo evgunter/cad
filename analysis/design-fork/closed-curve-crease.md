@@ -31,3 +31,20 @@ Both designers had the same problem statement, `briefs/design-closed-curve-creas
 - **Agreement:**
   - On the criterion and on the premise error.
   - Not on the mechanism: A generalizes the tie reading and adds the join presentation; B extends the carrier arm and needs no presentation.
+
+## Round 1 (11:21Z–11:32Z)
+
+Each designer was shown the other's first report.
+- **A** (`730e668e`) changed to B's carrier arm as the main mechanism. It checked B's lemma and found it sure. It keeps the join presentation as its own row, and leaves `tied_parted`'s fate to a census (kept with the same-side disjunct for non-analytic pairs, or retired).
+- **B** (`f2a28a87`) changed to A's tie reading plus the join presentation, for its non-analytic coverage and because the presentation fix is needed anyway. It holds that A's objection to the carrier route was wrong; A conceded that in the same round.
+
+**What moved:** both positions, in opposite directions. They crossed and did not meet, so a round 2 is owed.
+
+## Round 2 (dispatched 11:36Z)
+
+- Each designer was shown the other's Round 1.
+- Each was asked: what criterion the choice of primary mechanism turns on; whether a final state exists that both accept; and how the outcomes of a lane measurement would move it.
+- In parallel, the 8191 lane measures on the measure branch, behind TMP gates:
+  - P1: the cap's corners under the cylinder carrier;
+  - P2: census counts of ties by analytic face, by `tied_parted` verdict and by side;
+  - P3: the join plus the same-side disjunct on the witnesses.
