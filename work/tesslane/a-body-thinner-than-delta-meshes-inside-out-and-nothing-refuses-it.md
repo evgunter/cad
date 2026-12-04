@@ -100,10 +100,20 @@ The build is the "Owed to close it" list above, with what Ev's answer asks: the 
   and positive from δ 0.05 down (+0.099 to +0.133); sign +1 is positive
   at every δ (+0.028 at δ 0.3 the least). The check refuses the four
   negative cells, and admesh reverses every facet of exactly those.
-- **No at-rest body refused at any δ.** The split ball does not finish,
-  and `tessellate` refuses the unsplit one `OverusedSide` at the δ where
-  the split one has no inside. Lenses of two unit balls 1.9 to 1.999
-  apart and caps 0.05 and 0.005 high pass from δ 1 to 0.001.
+- **An at-rest body the door refuses** (found by the review of PR 8233):
+  a rod of radius 1 over z 0 to 1, less a 16-gon prism of circumradius
+  0.99 over z 0.01 to 0.99, built by `extrude` and `topo::subtract`: one
+  solid, two shells, a wall 0.01 thick. At δ 10⁹ (the viewer's probe), 3,
+  1, 0.3 and 0.1 the outer cylinder meshes as an octagonal prism
+  (+2.82843) and the cavity is exact (−2.94053): the whole is −0.112, the
+  check answers `Inverted` on the cavity's shell, and admesh reverses all
+  88 facets. At δ 0.03 and below it passes (+0.097 and up). A 32-gon at
+  0.995 is refused at δ ≥ 0.1, a 64-gon at 0.999 at δ ≥ 0.03. It is the
+  door's row (`crates/stl/tests/solid_boundary.rs`).
+- Of this row's own bodies none reaches the door: the split ball does
+  not finish, and `tessellate` refuses the unsplit one `OverusedSide` at
+  the δ where the split one has no inside. Lenses of two unit balls 1.9
+  to 1.999 apart and caps 0.05 and 0.005 high pass from δ 1 to 0.001.
 - Meshes returned across the suites, and refused: `mesh` (whole suite)
   13,521, 41: the 8 split-ball cells, 2 of the hand-built two-face lens
   of `faces_that_bound_no_region` (volume exactly 0, unresolved), and 31
@@ -113,6 +123,6 @@ The build is the "Owed to close it" list above, with what Ev's answer asks: the 
 
 So the question left open above ("if the measurement shows no sign
 failure at the viewer's probe or down its fit ladder, whether the read
-could move into `tessellate`") has its measurement for at-rest bodies:
-none fails. It is not asked here; the bodies that fail are unfinished
-ones, which `tessellate` takes and the door does not.
+could move into `tessellate`") is answered: no. The thin-walled rod, an
+at-rest body, has no inside at the viewer's probe δ, and a read inside
+`tessellate` would refuse it there.

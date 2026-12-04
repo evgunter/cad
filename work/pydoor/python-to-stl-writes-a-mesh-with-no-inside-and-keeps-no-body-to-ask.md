@@ -4,7 +4,7 @@ kind: issue
 title: Mesh.to_stl_ascii / to_stl_binary write a mesh with no inside: the Python Mesh keeps no body and no δ, so the export door stl::solid_boundary has nothing to read
 status: open
 opened: 2026-12-04
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -63,8 +63,24 @@ Decide the three above; then `Mesh` keeps what it was tessellated from
 and raise `StlError` with the new variant, and a mesh from no body
 writes as today. Correct `Mesh.triangles`' doc in the same change.
 
-No at-rest body is known to reach the refusal today (the lane's count:
-the bored ball of `mesh`'s `split_rulings` meshes with no inside only
-with its seam split, which is no finished body, and `tessellate`
-refuses the unsplit one at those δ), so this is a door left open, not a
-wrong file known to have been written.
+## A body Python writes inside out today
+
+Found by the review of PR 8233. A rod of radius 1 over z 0 to 1, less a
+16-gon prism of circumradius 0.99 over z 0.01 to 0.99 (`extrude` twice
+and a subtraction, all public doors): one solid, two shells, at rest, a
+wall 0.01 thick. At δ 0.1 and coarser the outer cylinder meshes as an
+octagonal prism (+2.82843) and the cavity is exact (−2.94053), so the
+whole mesh encloses −0.112. `Body.tessellate` answers that mesh and
+`Mesh.to_stl_binary` writes it with no refusal (read off the binding's
+code, which hands the mesh to `stl::write_binary`; the Rust writer is
+held to writing it by the row below; the lane did not run it through
+Python); admesh reverses all 88 of its facets. From δ 0.03 down the file is right. A 32-gon at 0.995 goes
+wrong at δ ≥ 0.1, a 64-gon at 0.999 at δ ≥ 0.03. The Rust door refuses
+each of these cells (`crates/stl/tests/solid_boundary.rs`,
+`the_door_refuses_a_body_thinner_than_delta_and_hands_it_on_finer`).
+
+**Why P1**: a wrong file is written with no refusal, on a body a user
+can build, at a δ ten times its wall. Not P0: it takes a δ coarser than
+the body's thinnest wall, the file is closed and within δ of the body,
+and a finer δ writes it right. Not P2: it is no door left open against a
+case nobody has; the case is above.

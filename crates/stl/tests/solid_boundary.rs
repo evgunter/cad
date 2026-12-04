@@ -8,12 +8,12 @@ use geom_core::{Point2, Point3, Tol};
 use mesh::Mesh;
 use mesh::validate::{ShellSignError, triangle_count};
 use profile::test_support::bulge_loop;
+use profile::{Profile, ProfileLoop, SketchPlane};
 use stl::{BinaryOptions, NoInside, solid_boundary, write_binary};
-use sweep::{Revolution, revolve};
-use topo::construction::Construct;
+use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::{AtRestBody, Body};
 
-use crate::common::{axis_y, brick, validated};
+use crate::common::brick;
 
 fn tol() -> Tol {
     Tol::witness()
@@ -24,50 +24,35 @@ fn finished(what: &str, body: Body<f64>) -> AtRestBody<f64> {
         .unwrap_or_else(|e| panic!("{what}: at rest, got {e:?}"))
 }
 
-/// A ball of radius 1.05 bored through along `y` at radius 1, a shell
-/// 0.05 thick, with a sphere face round the bore (`sign` −1) or a torus
-/// face (+1): `mesh`'s `split_rulings::bored_ball`.
-fn bored_ball(sign: f64) -> Body<f64> {
-    let h = (1.05f64 * 1.05 - 1.0).sqrt();
-    let theta = 2.0 * h.atan2(1.0);
-    let lp = bulge_loop(vec![
-        (Point2::new(1.0, -h), 0.0),
-        (Point2::new(1.0, h), sign * (theta / 4.0).tan()),
-    ]);
-    revolve(&validated(vec![lp]), axis_y(), Revolution::Full, tol())
-        .unwrap()
-        .body
-        .into_body()
-}
-
-/// `ball` with its bore's seam split at its middle: the same faces under
-/// the same keys, and no finished body (the vertex `split_edge` leaves).
-fn seam_split(ball: &Body<f64>) -> Body<f64> {
-    let mut split = ball.clone();
-    let lines: Vec<_> = split
-        .edges()
-        .filter(|(_, e)| {
-            matches!(
-                split
-                    .get_curve_geom(e.curve)
-                    .and_then(|g| g.certified())
-                    .map(|c| c.carrier()),
-                Some(geom::Curve3::Line(..))
-            )
-        })
-        .map(|(ek, _)| ek)
-        .collect();
-    let [seam] = lines[..] else {
-        panic!("the bore has one seam");
+/// A rod of radius 1 over `z` 0 to 1, less a 16-gon prism of
+/// circumradius 0.99 inside it over `z` 0.01 to 0.99: one solid of two
+/// shells, a wall 0.01 thick, at rest.
+fn thin_walled_rod() -> AtRestBody<f64> {
+    let prism_on = |z0: f64, depth: f64, lp: ProfileLoop<f64>| {
+        let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, z0));
+        let profile = Profile::new(plane, vec![lp]).validate(tol()).unwrap();
+        let side = ExtrudeSide::Along;
+        let body = extrude(&profile, Extrusion::Distance { depth, side }, tol())
+            .unwrap()
+            .body
+            .into_body();
+        finished("an operand", body)
     };
-    let (t0, t1) = split
-        .get_curve_geom(split.get_edge(seam).unwrap().curve)
-        .unwrap()
-        .certified()
-        .unwrap()
-        .params();
-    split.split_edge(seam, t0 + (t1 - t0) * 0.5, tol()).unwrap();
-    split
+    let rod = prism_on(
+        0.0,
+        1.0,
+        profile::circle(Point2::new(0.0, 0.0), 1.0, tol())
+            .unwrap()
+            .into(),
+    );
+    let corners = (0..16).map(|k| {
+        let turn = core::f64::consts::TAU * f64::from(k) / 16.0;
+        (Point2::new(0.99 * turn.cos(), 0.99 * turn.sin()), 0.0)
+    });
+    let core = prism_on(0.01, 0.98, bulge_loop(corners.collect()));
+    let hollow = topo::subtract(&rod, &core, tol()).expect("the difference builds");
+    let hollow = hollow.body().expect("a body, not the empty result");
+    hollow.body.clone()
 }
 
 /// The bytes `write_binary` writes for `mesh`.
@@ -77,74 +62,69 @@ fn written(mesh: &Mesh) -> Vec<u8> {
     out
 }
 
-/// **The door refuses a ball thinner than δ, naming δ and its shell, and
-/// hands it on where δ is finer.** The bored ball (a shell 0.05 thick)
-/// at rest, with the mesh `tessellate` returns for it with its seam
-/// split: a closed manifold within δ of the ball's faces, under the
-/// ball's own face keys. With a sphere face round the bore, at δ 3, 1,
-/// 0.3 and 0.1 that mesh is one sheet counted twice with a negative
-/// volume: the door refuses [`ShellSignError::Inverted`] on the ball's
-/// shell, as an outer one, with the δ it was handed, and says a finer δ
-/// is the lever. At δ 0.05 and 0.01, and with a torus face round the
-/// bore at every δ, the mesh has an inside and the door answers the mesh,
-/// which writes.
-///
-/// The mesh is the split ball's because no at-rest body is known to mesh
-/// with no inside by itself: at those δ `tessellate` refuses the unsplit
-/// ball, and the split one does not finish. The door reads the mesh it
-/// is handed against the body it is handed.
+/// **The door refuses a body thinner than δ, naming δ and a shell, and
+/// hands it on where δ is finer.** The thin-walled rod
+/// ([`thin_walled_rod`]), at rest and built by public doors, its wall 0.01
+/// thick. At δ 10⁹ (the viewer's probe), 0.3 and 0.1 the outer
+/// cylinder meshes as an octagonal prism of volume 2√2 and the cavity is
+/// exact, a 16-gon prism of −2.9405: the whole mesh is negative, and the
+/// door refuses [`ShellSignError::Inverted`] on the cavity's shell, the
+/// larger of the two in the mesh, with the δ it was handed, and says a
+/// finer δ is the lever; a writer handed that mesh without the door writes
+/// it. At δ 0.03 and 0.01 the cylinder's polygon is outside the cavity's,
+/// and the door answers the mesh, which writes.
 ///
 /// *Breaks if* the door does not call the check (every cell is handed
 /// on), or carries another δ than its caller's.
 #[test]
-fn the_door_refuses_a_ball_thinner_than_delta_and_hands_it_on_finer() {
-    for sign in [-1.0, 1.0] {
-        let ball = bored_ball(sign);
-        let split = seam_split(&ball);
-        let at_rest: AtRestBody<f64> = finished("the bored ball", ball);
-        let [(shell, _)] = at_rest.shells().collect::<Vec<_>>()[..] else {
-            panic!("the ball has one shell");
-        };
-        for delta in [3.0, 1.0, 0.3, 0.1, 0.05, 0.01] {
-            let what = format!("the ball bored with sign {sign}, δ {delta}");
-            let mesh = mesh::tessellate(&split, delta, tol())
-                .unwrap_or_else(|e| panic!("{what}: meshes, got {e:?}"));
-            mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: {e:?}"));
-            let got = solid_boundary(&at_rest, &mesh, delta);
-            if sign < 0.0 && delta >= 0.1 {
-                let Err(NoInside {
-                    delta: named,
-                    found:
-                        ShellSignError::Inverted {
-                            shell: found,
-                            outer: true,
-                        },
-                }) = got
-                else {
-                    panic!("{what}: refuses its shell as inverted, got {got:?}");
-                };
-                assert_eq!(named.to_bits(), delta.to_bits(), "{what}: the δ named");
-                assert_eq!(found.shell, shell, "{what}: the shell named");
-                assert!(
-                    found.volume < -0.03,
-                    "{what}: its volume, got {}",
-                    found.volume
-                );
-                let said = got.unwrap_err().to_string();
-                assert!(
-                    said.contains(&format!("δ = {delta:e}"))
-                        && said.contains("a finer δ is the lever"),
-                    "{what}: the refusal names δ as the lever, got {said:?}"
-                );
-            } else {
-                let handed = got.unwrap_or_else(|e| panic!("{what}: has an inside, got {e}"));
-                assert!(core::ptr::eq(handed, &mesh), "{what}: the mesh handed on");
-                assert_eq!(
-                    written(handed).len(),
-                    84 + 50 * triangle_count(&mesh),
-                    "{what}: every triangle written"
-                );
-            }
+fn the_door_refuses_a_body_thinner_than_delta_and_hands_it_on_finer() {
+    let rod = thin_walled_rod();
+    assert_eq!((rod.solids().count(), rod.shells().count()), (1, 2));
+    for delta in [1e9, 0.3, 0.1, 0.03, 0.01] {
+        let what = format!("the thin-walled rod, δ {delta}");
+        let mesh = mesh::tessellate(&rod, delta, tol())
+            .unwrap_or_else(|e| panic!("{what}: meshes, got {e:?}"));
+        mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        let whole = mesh::validate::signed_volume(&mesh);
+        let got = solid_boundary(&rod, &mesh, delta);
+        if delta >= 0.1 {
+            let Err(NoInside {
+                delta: named,
+                found: ShellSignError::Inverted { shell: found, .. },
+            }) = got
+            else {
+                panic!("{what}: refuses a shell as inverted, got {got:?}");
+            };
+            assert_eq!(named.to_bits(), delta.to_bits(), "{what}: the δ named");
+            let cavity = 8.0 * 0.99 * 0.99 * (core::f64::consts::TAU / 16.0).sin() * 0.98;
+            assert!(
+                (found.volume + cavity).abs() < 1e-9,
+                "{what}: the cavity's volume, −{cavity}, got {}",
+                found.volume
+            );
+            assert!(
+                (whole - (2.0 * core::f64::consts::SQRT_2 - cavity)).abs() < 1e-9,
+                "{what}: an octagonal prism less the cavity, got {whole}"
+            );
+            let said = got.unwrap_err().to_string();
+            assert!(
+                said.contains(&format!("δ = {delta:e}")) && said.contains("a finer δ is the lever"),
+                "{what}: the refusal names δ as the lever, got {said:?}"
+            );
+            assert_eq!(
+                written(&mesh).len(),
+                84 + 50 * triangle_count(&mesh),
+                "{what}: a writer, not asked through the door, writes it"
+            );
+        } else {
+            let handed = got.unwrap_or_else(|e| panic!("{what}: has an inside, got {e}"));
+            assert!(core::ptr::eq(handed, &mesh), "{what}: the mesh handed on");
+            assert!(whole > 0.09, "{what}: the wall's volume, got {whole}");
+            assert_eq!(
+                written(handed).len(),
+                84 + 50 * triangle_count(&mesh),
+                "{what}: every triangle written"
+            );
         }
     }
 }
