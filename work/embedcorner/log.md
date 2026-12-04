@@ -1004,3 +1004,20 @@ Both reviewers approve with fixes and find no MAJOR: A at `310274cc`, B at `a3bc
 **Friction: message latency.** My 09:52Z "hold" reached the lens lane at 10:09Z, 17 minutes late. My 08:02Z "retarget" crossed with its report. Messages to a busy lane wait for its turn to end, so they arrive late. Instructions sent to a lane must still be right if they land late.
 
 Archived reviewer A. B is held for the delta check.
+
+## 2026-12-04 10:28Z — Lens siblings dispatched, both stacked on 8188
+
+Both P1s that 8188 filed are dispatched. Their briefs are at `efdd7b1163`.
+- **two-shared-arcs.** The two faces share both arcs of one conic, between the touch vertex and the seam vertex. It is to read the conic through both vertices as one curve.
+- **closed-curve-vertex-alone.** A closed edge's vertex is touched alone by another face. It is to read the closed form through the join, against the seam line.
+
+**Review:** dual Opus for each, since each is a new corner reading.
+
+**Why stack now:** 8188 is approved with fixes, and its fix pass adds rows and docs plus one possible fallback fix. Nothing in it reshapes the readings these two build beside.
+
+**Coordination:** the two lanes share bodies and `corner_of`. Each is told to keep its changes separable, and whichever lands second merges the other.
+
+**In flight:**
+- 8188 fix pass, with B to check the delta;
+- 8189 single FULL review;
+- the zero-through lane.
