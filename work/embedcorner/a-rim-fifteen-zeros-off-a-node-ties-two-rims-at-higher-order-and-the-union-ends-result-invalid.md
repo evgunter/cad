@@ -51,3 +51,15 @@ this test for other poses.
 should refuse typed at the boolean's door (a `TiedVertexUnread` the
 caller can act on) rather than as `ResultInvalid`, or whether the pose
 should part one order down; and in either case, re-pinning the row.
+
+## Past the higher-order ties, an in-band one (2026-12-04, PR 8189's review, NOTE-2)
+
+The FULL review of PR 8189 ran this row with every curved `HigherOrder`
+tie passed (a probe toggle in `settle`, `PRE8097`, on
+`embedcorner/review-arc-overlap-tie`). The pose at 15 zeros then clears.
+The row next fails at "one cap, 30000 zeros off" with
+`TiedVertexUnread { cause: InBand(tied_vertex_parting) }` (margin
+1.8e-9). So clearing `HigherOrder` alone does not make the row pass. The
+question above has two refusals to answer: a tie that parts past second
+order, at 15 zeros, and one whose parting is in band at its arm, at
+30000.
