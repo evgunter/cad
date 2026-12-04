@@ -74,12 +74,14 @@
 mod ascii;
 mod binary;
 pub mod options;
+mod solid;
 
 pub use ascii::write_ascii;
 pub use binary::write_binary;
 pub use options::{
     AsciiOptions, BinaryHeader, BinaryHeaderError, BinaryOptions, SolidName, SolidNameError,
 };
+pub use solid::{NoInside, solid_boundary};
 
 /// Typed export failure from the writers (closed enum, D4 ¶3).
 ///

@@ -19,10 +19,12 @@ workspace = true
 probe = ["mesh/probe"]
 
 [dependencies]
-# The writer consumes `mesh::Mesh` only (positions + per-patch
-# triangles; back-reference keys are dropped) — deliberately the sole
-# dependency: STL is the end of the display pipeline.
+# The writers consume `mesh::Mesh` only (positions + per-patch
+# triangles; back-reference keys are dropped): STL is the end of the
+# display pipeline.
 mesh = { path = "../mesh" }
+# `solid_boundary` takes the body whose shells it reads the mesh against.
+topo = { path = "../topo" }
 
 [dev-dependencies]
 # The agreement pin of a certificate read by its support (geom-brep's
@@ -43,7 +45,6 @@ profile = { path = "../profile", features = ["test-support"] }
 # default and named only from this table, so no shipped build of this
 # crate or of `sweep` reaches the module.
 sweep = { path = "../sweep", features = ["test-support"] }
-topo = { path = "../topo" }
 # The acceptance-export example states the resolution it reads the exact
 # volume at as a `quantity::Length`.
 quantity = { path = "../quantity" }
