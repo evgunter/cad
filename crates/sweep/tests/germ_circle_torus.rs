@@ -606,3 +606,195 @@ fn a_planar_face_holding_the_arch_rim_is_no_edge_plane_holder() {
         );
     }
 }
+
+/// MEASUREMENT ONLY: the coaxial seam with its tube ending off the grid.
+#[test]
+fn rx_probe_seam_ending_at_0_7() {
+    let tol = Tol::witness();
+    let contour = B_MAJOR + (B_MINOR.powi(2) - A_HEIGHT.powi(2)).sqrt();
+    let a = tube(
+        Point3::new(0.0, A_HEIGHT, 0.0),
+        Vec3::new(0.0, -1.0, 0.0),
+        Vec3::new(1.0, 0.0, 0.0),
+        contour + A_MINOR,
+        A_MINOR,
+        0.7_f64,
+    );
+    let b = b_quarter();
+    let seam = circle_edges(&a, contour);
+    assert_eq!(seam.len(), 1, "the seam on B's contour");
+    let walls = torus_faces(&b);
+    let (ab, _) = sweep_traces(&a, &b, SweepStrategy::Realized, None, tol)
+        .unwrap_or_else(|e| panic!("the sweep answers: {e:?}"));
+    let on_walls = |pairs: &[(EdgeKey, FaceKey)]| {
+        pairs
+            .iter()
+            .filter(|(e, f)| seam.contains(e) && walls.contains(f))
+            .count()
+    };
+    // Read once against B's wall and recorded there, never split: a
+    // split re-reads the seam's fragment against the same face.
+    assert_eq!(
+        (on_walls(ab.examined()), on_walls(ab.accepted())),
+        (1, 1),
+        "the whole seam arc is placed on B's wall by its ends: {ab:?}"
+    );
+    let (a, b) = (
+        sweep::test_support::finished("A", a, tol),
+        sweep::test_support::finished("B", b, tol),
+    );
+    let volume = |op: &str, r: Result<topo::BooleanResult<f64>, BooleanError>| {
+        let out = r.unwrap_or_else(|e| panic!("{op}: builds: {e:?}"));
+        let body = out.body().unwrap_or_else(|| panic!("{op}: a body"));
+        assert_eq!(topo::validate(&body.body), Ok(()), "{op}: tier 1");
+        assert_eq!(topo::validate_closed(&body.body), Ok(()), "{op}: tier 2");
+        assert_eq!(
+            topo::validate_geometric(&body.body, tol),
+            Ok(()),
+            "{op}: tier 3"
+        );
+        topo::test_support::pinned_volume(op, &body.body, tol).volume
+    };
+    let (va, vb) = (
+        topo::test_support::pinned_volume("A", &a, tol).volume,
+        topo::test_support::pinned_volume("B", &b, tol).volume,
+    );
+    let a_less_b = volume("A − B", topo::subtract(&a, &b, tol));
+    let shared = va - a_less_b;
+    assert!(shared > 0.0, "the tubes share volume: {shared}");
+    for (op, got, want) in [
+        (
+            "A ∪ B",
+            volume("A ∪ B", topo::union(&a, &b, tol)),
+            va + vb - shared,
+        ),
+        (
+            "B ∪ A",
+            volume("B ∪ A", topo::union(&b, &a, tol)),
+            va + vb - shared,
+        ),
+        (
+            "B − A",
+            volume("B − A", topo::subtract(&b, &a, tol)),
+            vb - shared,
+        ),
+    ] {
+        assert!(
+            (got - want).abs() <= 1e-9 * want,
+            "{op}: {got} against {want} by inclusion and exclusion"
+        );
+    }
+    for (op, x, y) in [("A ∩ B", &a, &b), ("B ∩ A", &b, &a)] {
+        let r = topo::intersect(x, y, tol);
+        assert!(
+            matches!(
+                &r,
+                Err(BooleanError::Merge(m)) if matches!(
+                    m.error(),
+                    topo::MergeCoplanarError::Escalated {
+                        decision: topo::MergeDecision::NeighbourCoincidence,
+                        ..
+                    }
+                )
+            ),
+            "{op}: escalates at the merge: {:?}",
+            r.err()
+        );
+    }
+}
+
+/// MEASUREMENT ONLY: the coaxial seam with its tube ending off the grid.
+#[test]
+fn rx_probe_seam_ending_at_0_9() {
+    let tol = Tol::witness();
+    let contour = B_MAJOR + (B_MINOR.powi(2) - A_HEIGHT.powi(2)).sqrt();
+    let a = tube(
+        Point3::new(0.0, A_HEIGHT, 0.0),
+        Vec3::new(0.0, -1.0, 0.0),
+        Vec3::new(1.0, 0.0, 0.0),
+        contour + A_MINOR,
+        A_MINOR,
+        0.9_f64,
+    );
+    let b = b_quarter();
+    let seam = circle_edges(&a, contour);
+    assert_eq!(seam.len(), 1, "the seam on B's contour");
+    let walls = torus_faces(&b);
+    let (ab, _) = sweep_traces(&a, &b, SweepStrategy::Realized, None, tol)
+        .unwrap_or_else(|e| panic!("the sweep answers: {e:?}"));
+    let on_walls = |pairs: &[(EdgeKey, FaceKey)]| {
+        pairs
+            .iter()
+            .filter(|(e, f)| seam.contains(e) && walls.contains(f))
+            .count()
+    };
+    // Read once against B's wall and recorded there, never split: a
+    // split re-reads the seam's fragment against the same face.
+    assert_eq!(
+        (on_walls(ab.examined()), on_walls(ab.accepted())),
+        (1, 1),
+        "the whole seam arc is placed on B's wall by its ends: {ab:?}"
+    );
+    let (a, b) = (
+        sweep::test_support::finished("A", a, tol),
+        sweep::test_support::finished("B", b, tol),
+    );
+    let volume = |op: &str, r: Result<topo::BooleanResult<f64>, BooleanError>| {
+        let out = r.unwrap_or_else(|e| panic!("{op}: builds: {e:?}"));
+        let body = out.body().unwrap_or_else(|| panic!("{op}: a body"));
+        assert_eq!(topo::validate(&body.body), Ok(()), "{op}: tier 1");
+        assert_eq!(topo::validate_closed(&body.body), Ok(()), "{op}: tier 2");
+        assert_eq!(
+            topo::validate_geometric(&body.body, tol),
+            Ok(()),
+            "{op}: tier 3"
+        );
+        topo::test_support::pinned_volume(op, &body.body, tol).volume
+    };
+    let (va, vb) = (
+        topo::test_support::pinned_volume("A", &a, tol).volume,
+        topo::test_support::pinned_volume("B", &b, tol).volume,
+    );
+    let a_less_b = volume("A − B", topo::subtract(&a, &b, tol));
+    let shared = va - a_less_b;
+    assert!(shared > 0.0, "the tubes share volume: {shared}");
+    for (op, got, want) in [
+        (
+            "A ∪ B",
+            volume("A ∪ B", topo::union(&a, &b, tol)),
+            va + vb - shared,
+        ),
+        (
+            "B ∪ A",
+            volume("B ∪ A", topo::union(&b, &a, tol)),
+            va + vb - shared,
+        ),
+        (
+            "B − A",
+            volume("B − A", topo::subtract(&b, &a, tol)),
+            vb - shared,
+        ),
+    ] {
+        assert!(
+            (got - want).abs() <= 1e-9 * want,
+            "{op}: {got} against {want} by inclusion and exclusion"
+        );
+    }
+    for (op, x, y) in [("A ∩ B", &a, &b), ("B ∩ A", &b, &a)] {
+        let r = topo::intersect(x, y, tol);
+        assert!(
+            matches!(
+                &r,
+                Err(BooleanError::Merge(m)) if matches!(
+                    m.error(),
+                    topo::MergeCoplanarError::Escalated {
+                        decision: topo::MergeDecision::NeighbourCoincidence,
+                        ..
+                    }
+                )
+            ),
+            "{op}: escalates at the merge: {:?}",
+            r.err()
+        );
+    }
+}
