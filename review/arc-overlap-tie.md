@@ -248,3 +248,51 @@ branch's disclosure. No new MAJOR; every claim below was run on the frozen head.
 one per pole, both at `met.point`; a tie finding names no vertex (Q7; likely). S7: `no_unjoined_line`
 now raises `CoincidentArcs` but still says "line" (Q5; sure). S8: `curved_overlaps` is an O(n²) box
 loop beside pass 5′'s candidate trees, a second candidate loop (Q1; likely).
+
+## Appendix 3: delta check `d33045a414..4388426bb6` (+ `dd305ee7ef`, head `348320a4c1`)
+
+**Verdict: FIX, text only.** Two work/ notes still credit the dropped tier-3 half (item 6). The
+code, the rows and CI hold; the code lands as is.
+
+1. **Revert clean: HOLDS.**
+   - `tied_vertex.rs` against base `4ef0e25e4` differs only by
+     `an_ellipse_and_its_osculating_circle_tie_at_higher_order`, which asserts main's `settle`.
+   - `OneCurve`, `Sides`, `curved_tie` and `ends_on_carrier` are gone from `crates/`.
+   - `validate.rs`, `bool5r1_probes` and `bool5r2_wedge_reach` are identical to the base.
+2. **What stays is self-standing: HOLDS.** Every added doc or line that names a tie says that
+   tier 3 refuses it `HigherOrder` (`curved_overlaps`, `revert.rs`, the keel row, the pinch
+   row). No surviving path reads a fact only (b) produced.
+3. **The pinch row pins its three doors: HOLDS.** It passes on the head. Spot-checked on it:
+   - S1 (pass 5′ reads no sides) reds at the void: tier 3′ `Ok(())`, the false certificate it
+     stops.
+   - MO (tangent reversed) reds at the right side: `CoincidentWedgesOverlap` on (4v1, 7v3).
+   - NU (`∖` skips the arc refusal) reds at `∖`: `Ok(())`.
+   - The keel row stays green under all three.
+4. **The renamed keel row: HOLDS.** It asserts `ResultNotAtRest` whose findings are all
+   `TiedVertexUnread{HigherOrder}`, at 9 poses × 2 normals: main's refusal, nothing from (b).
+5. **CI 47394617759 on `4388426bb6`: HOLDS.**
+   - Kernel reds are cone-legs, `offer_rows`, the keel split row and the rim witness.
+   - The last two fail with the same first panic as main's probe 47387882535 on `ec63a40f7c`
+     (an ancestor of main): `bores.rs:99` `TiedVertexUnread{21v1,[29v3,31v3],HigherOrder}`, and
+     `:1580` `TiedVertexUnread{7v1,[4v1,27v1],HigherOrder}`.
+   - The pinch row passed at default, 1e-6 and 1e-12. The keel row passed in the slow-set step.
+   - The merge head `348320a4c1` (run 47397821233) was still running when I checked.
+6. **work/ notes: FALSIFIED for two programs.**
+   - CIW, LATHE and HELDRECORDS each end on a withdrawal or correction.
+   - **CENSUSREAD:** the closed row keeps its dated section headed "Tier 3 now leaves coincident
+     curved ties to this pass", which is no longer true, with nothing marking it withdrawn. Its
+     log's second line says "PR 8189 lets tier 3 pass a coincident curved tie to pass 5′".
+   - **TOPO:** the log's "Closed" line says "tier 3 refuses a reversed one-curve tie on its
+     wedges". That was (b), and no line withdraws it.
+   - `dd305ee7ef` fixes the unit row (parked on `tier-3-hands-a-coincident-tie-to-the-gate`, which
+     exists; `work.py lint` ok). Other notes saying "the tier question went to Ev" now predate
+     8208's ruling.
+   - Owed: a withdrawal line on each of the CENSUSREAD and TOPO logs, and a one-line
+     "withdrawn, see Closed" on the CENSUSREAD row's section.
+
+**Style (delta, light).**
+- S9: the pinch row's right-side assertion ("every finding is `CensusUndecidable`") reds when a
+  side is misread, not when it goes unread. Only the void half pins that the sides are read. (Q3;
+  sure.)
+- S10: the pinch runs at one turn (50°). The 0° pose, with the seams' vertices on one point,
+  untied, is unpinned; my probe found it alike. (Q3; likely.)
