@@ -54,3 +54,19 @@ readouts' rulings and the close.
   it is handled as rule 12 handles an outage: no draws are taken, and
   no row is recorded for a unit with an agent dispatched in that
   sitting.
+- **Protocol change (Ev, in-chat, 2026-12-04, on readout 1): the
+  implementer and reviewer questions conclude, and a second-reviewer
+  question opens.** Readout 1 (2026-11-22, updated 2026-12-04 to the
+  168 rows then on main) is off-file, on
+  `analysis/model-compare/readout-1`. Ev's rulings: implementers and
+  their fix passes run on Opus 5.5 and single reviews on Fable 5.2,
+  with the orchestrator free to put an easy unit's review on Opus and
+  to run a low-risk single review on Opus during a Fable outage
+  without asking (`memories/orchestration-model.md`). The experiment
+  continues on dual-tier units only: the first reviewer is Fable and a
+  draw makes the second Opus or another Fable (protocol rule 2), and
+  both reports of every concurrent pair are kept for blind re-grading
+  (rule 7). No draws for implementers or single reviews from this
+  change on, and single-review units record no rows. Rows recorded
+  before it answer the concluded questions and are not pooled with
+  the new arms. The design-fork experiment is unchanged.

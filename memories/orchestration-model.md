@@ -30,9 +30,12 @@ Ev's standing instructions for implementation work:
 - The top-level agent is **orchestrator and (meta-)reviewer**: central
   planning and design decisions stay with it; coding and reviews are
   delegated to subagents, which may spawn their own. **Which model
-  runs a phase comes from the experiments** ([[experiments]]); where
-  none specifies it, use the default, or whatever you would normally
-  choose (Ev, 2026-11-10).
+  runs a phase**: an implementer and its fix pass run on Opus 5.5,
+  and a review on Fable 5.2 unless its tier below says otherwise (Ev,
+  2026-12-04, concluding the model comparison's implementer and
+  reviewer questions); an experiment that specifies a phase's model
+  governs it ([[experiments]]); anywhere else, use the default, or
+  whatever you would normally choose (Ev, 2026-11-10).
 - **Prioritize latency: parallelize whenever possible** (Ev,
   2026-11-14). Wall-clock time to done is the cost to minimize. Work
   that does not depend on other work — lanes, reviews, designers,
@@ -58,8 +61,15 @@ Ev's standing instructions for implementation work:
   - **Orchestrator's read**: a mechanical change, where neither
     correctness nor style is meaningfully at risk, merges on green CI
     and the orchestrator's own read — no review lane.
-  - **Single review** (the default): one reviewer, its model drawn
-    by the model comparison. A STYLE review
+  - **Single review** (the default): one reviewer, on Fable 5.2.
+    The orchestrator may put an easy unit's review on Opus 5.5
+    instead, where the change can be read and believed and a missed
+    defect would be cheap; the tier line names the model and why.
+    **When Fable's usage limit is exhausted**, a single review the
+    orchestrator judges low-risk runs on Opus without asking Ev, and
+    the unit's log says so; any other single review waits for Ev,
+    who is asked, with the reset time, whether to proceed on Opus or
+    pause. A STYLE review
     (`docs/prompts/reviewer-style-lane.md`), or a FULL review — claims
     to falsify alongside the style questions — where the unit carries
     a meaningful chance of correctness bugs. That is a feel for the
@@ -68,9 +78,9 @@ Ev's standing instructions for implementation work:
     it, the review carries the correctness claims too.
   - **Dual review**: logic that is especially tricky, or an
     architectural or design decision whose impact is broad or which
-    would be hard to change later. Its two reviewers are one Opus and
-    one Fable, and how they run is `docs/MODEL-COMPARE-PROTOCOL.md`'s
-    alone ([[experiments]]), so read it at dispatch.
+    would be hard to change later. Who its reviewers are and how they
+    run is `docs/MODEL-COMPARE-PROTOCOL.md`'s alone ([[experiments]]),
+    so read it at dispatch.
 - **Continue autonomously** to the next genuine branch point. High-
   confidence design PRs (dominant-argument conventions, faithful
   elaborations of a ratified plan) self-merge with their full writeups;
