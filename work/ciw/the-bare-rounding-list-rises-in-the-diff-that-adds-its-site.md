@@ -2,8 +2,9 @@
 id: the-bare-rounding-list-rises-in-the-diff-that-adds-its-site
 kind: issue
 title: bare-rounding-allowlist.sh says its list "only shrinks", but it holds the list only against itself
-status: open
+status: closed
 opened: 2026-11-09
+closed: 2026-12-03
 priority: P4
 cost: E
 ---
@@ -34,3 +35,7 @@ What would close it: the gate's message and header state what it enforces (falls
 PR 7183 also shaped an API to `cover-kind-match`'s `RAISED` rule (11-20).
 No incident of a wrong rise in this list is recorded. The grain worth keeping is the overclaim in the message `bare-rounding-allowlist.sh:550`.
 See `reform/the-bare-rounding-list-rises-in-the-diff-that-adds-its-site.md`.
+
+## Closed
+
+`scripts/gates/bare-rounding-allowlist.sh`: the `STALE` error no longer says the list "only shrinks". It says a fall is recorded and a rise is a reviewed edit to the list, with its reason. The header's `STALE` line and its compared-with-the-tree paragraph say the same, with the reason a base ratchet is declined, and the pointer to this row is dropped. No base comparison is added.
