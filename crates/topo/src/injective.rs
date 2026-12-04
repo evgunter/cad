@@ -4277,6 +4277,16 @@ fn present_chart_in<'a>(
         }
     }
     if !piece.whole && !sides_are_the_faces(b, lines, &merged, (x, y)) {
+        if std::env::var_os("TMP_TR").is_some() {
+            eprintln!(
+                "TMPRX face={:?} cell u{:?} v{:?} rect {:?} clips={:?} near_e={:?} near_v={:?}",
+                piece.face, piece.u, piece.v, (x, y),
+                merged.iter().map(|c| (c.side, c.at, c.edges.clone(), on_cell_side(c, cell), c.open,
+                    covers(b, lines, c, &merged, (x, y)),
+                    c.edges.iter().map(|&e| (b.edges[e].ends, edge_ranges(b, &[e], c.side.axis()))).collect::<Vec<_>>())).collect::<Vec<_>>(),
+                near_edges, near_vertices
+            );
+        }
         return Err(Unpresented::Local);
     }
     let zero = match zero_of(piece.surface, b, &merged, near_edges, near_vertices) {
