@@ -7,7 +7,7 @@
 //! and the shared [`crate::sector_face`] walk names the constructor
 //! itself for its curved arms.
 //!
-//! Nine doors, one flip. By key: [`face_outward_normal`] answers for
+//! Ten doors, one flip. By key: [`face_outward_normal`] answers for
 //! a PLANE, where the normal does not depend on where you stand
 //! ([`face_plane`] answers it with the plane's origin beside it, and
 //! [`face_carrier_desc`] with every carrier the `Rest` ladder compares,
@@ -17,7 +17,8 @@
 //! [`face_outward_normal_at_foot`] answers at the FOOT of a point on
 //! the face's carrier, the point on or off it, and
 //! [`spline_outward_normal_at`] answers on a spline face at the CHART
-//! POINT its caller placed a point at.
+//! POINT its caller placed a point at, on the value channel, as
+//! [`spline_pierce_normal`] does at the build's scalar through its lane.
 //! By value, for a caller that has already resolved the face and must
 //! not discard a failed lookup: [`plane_outward_normal`] takes the
 //! [`Face`] and its plane's chart normal, [`chart_outward_normal`]
@@ -684,16 +685,23 @@ pub(crate) enum FootNormalError {
 /// second foot on another in-trim sheet within the band is that
 /// placement's claim, not this door's.
 ///
+/// **`uv` is a place, so the normal is the value channel's**
+/// (`geom-core`'s README, DL5.2's place row and DL5.3): the chart is
+/// read on its value view and the normal comes back at `T::Value`,
+/// which a reader decides a side by and cannot enter as a `T`. A reader
+/// that builds on the normal at the build's own scalar holds that
+/// scalar's lane ([`spline_pierce_normal`]).
+///
 /// An `Approx` face's chart is its fit ([`geom::Surface::spline_chart`]),
 /// so this door would read the fit; the boolean admits no `Approx`
 /// operand (`boolean::reduce::boolean_arm_exists`), so no pierce reaches
 /// it with one.
 ///
-/// The chart point is read by [`geom_brep::chart_point_normal`], the one
-/// reading of a chart point, over the carrier's farthest reach from `p`,
-/// its control net's: regular, then `S(uv)` decided onto `p`, then the
-/// normal where it is continuous. The bit is handed to it, and it folds
-/// the bit through [`OutwardNormal::from_chart`].
+/// The chart point is read by [`geom_brep::chart_point_normal_at`], the
+/// one reading of a chart point at a place, over the carrier's farthest
+/// reach from `p`, its control net's: regular, then `S(uv)` decided onto
+/// `p`, then the normal where it is continuous. The bit is handed to
+/// it, and it folds the bit through [`OutwardNormal::from_chart`].
 ///
 /// # Errors
 ///
@@ -711,30 +719,78 @@ pub(crate) enum FootNormalError {
 pub(crate) fn spline_outward_normal_at<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
-    (u, v): (f64, f64),
+    uv: (f64, f64),
+    p: Point3<T>,
+    band: Band,
+) -> Result<OutwardNormal<T::Value>, SplineNormalError> {
+    let (surface, sense) = charted(body, face)?;
+    let values = surface.value_view();
+    let chart = values.spline_chart().ok_or(SplineNormalError::NotSpline)?;
+    let p = p.map(Real::without_tangent);
+    placed_normal(chart, p, band, |reach| {
+        geom_brep::chart_point_normal_at(chart, sense, uv, p, reach, PIERCE_NORMAL_ON_SPLINE, band)
+    })
+}
+
+/// **[`spline_outward_normal_at`] at the build's own scalar, through
+/// its lane**: the normal a pierce of a spline face builds its germs
+/// on. A scalar that holds a lane certifies, so it carries no tangent
+/// ([`geom_core::Certifies`]), and the normal read at the place `uv`
+/// claims none; a dual's lane has no values, so a dual build holds no
+/// such normal.
+///
+/// # Errors
+///
+/// [`spline_outward_normal_at`]'s.
+///
+/// # Panics
+///
+/// As [`spline_outward_normal_at`].
+pub(crate) fn spline_pierce_normal<T: Decide>(
+    lane: impl geom_brep::NurbsLaneOf<T>,
+    body: &Body<T>,
+    face: FaceKey,
+    uv: (f64, f64),
     p: Point3<T>,
     band: Band,
 ) -> Result<OutwardNormal<T>, SplineNormalError> {
-    use geom_brep::ChartPointRefusal;
+    let (surface, sense) = charted(body, face)?;
+    let chart = surface.spline_chart().ok_or(SplineNormalError::NotSpline)?;
+    placed_normal(chart, p, band, |reach| {
+        lane.chart_point_normal(chart, sense, uv, p, reach, PIERCE_NORMAL_ON_SPLINE, band)
+    })
+}
+
+/// The site a spline face's chart point is decided onto its point by.
+const PIERCE_NORMAL_ON_SPLINE: &str = "bool_pierce_normal_on_spline";
+
+/// `face`'s surface and sense, for the two spline doors.
+fn charted<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+) -> Result<(&geom::Surface<T>, bool), SplineNormalError> {
     let f = body.face(face).ok_or(SplineNormalError::StaleFace)?;
     let surface = f
         .surface()
         .map_err(|_| SplineNormalError::PlaceholderChart)?;
-    let chart = surface.spline_chart().ok_or(SplineNormalError::NotSpline)?;
-    let uv = (T::from_computed(u), T::from_computed(v));
+    Ok((surface, f.sense()))
+}
+
+/// The normal `read` reads of `chart` at a chart point of `p`, over the
+/// chart's farthest reach from `p`, with its refusal as this door's.
+fn placed_normal<S: Decide>(
+    chart: &geom::NurbsSurface<S>,
+    p: Point3<S>,
+    band: Band,
+    read: impl FnOnce(
+        geom_core::Lever<S>,
+    )
+        -> Result<(OutwardNormal<S>, geom_core::Lever<S>), geom_brep::ChartPointRefusal>,
+) -> Result<OutwardNormal<S>, SplineNormalError> {
+    use geom_brep::ChartPointRefusal;
     let net = geom::cover::Cover::net(chart.control().to_vec());
     let reach = geom_brep::ExtentBall::of_cover_from(net.as_ref(), p).lever();
-    geom_brep::chart_point_normal(
-        chart,
-        f.sense(),
-        uv,
-        p,
-        reach,
-        "bool_pierce_normal_on_spline",
-        band,
-    )
-    .map(|(normal, _)| normal)
-    .map_err(|refusal| {
+    read(reach).map(|(normal, _)| normal).map_err(|refusal| {
         SplineNormalError::At(match refusal {
             ChartPointRefusal::Irregular(reading) => {
                 NormalAtError::SplineIrregular { band, reading }
@@ -1701,6 +1757,73 @@ mod tests {
                 .vec();
             assert!((n - want).norm() < 1e-12, "{what}: {n:?}, want {want:?}");
         }
+    }
+
+    /// **At a dual a spline face's placed normal is the `f64` build's,
+    /// bit for bit, and its refusals are the `f64` build's.** The dual
+    /// body's chart, its vertex and the point each carry the tangent
+    /// `1e3·(0.37 − x)·(0.9 + x)` on every number `x`; the door reads the
+    /// chart's value view, so what comes back is bound as a `Vec3<f64>`.
+    /// The point is read on the chart, off it and in the band's gap, in
+    /// either sense. Red where a reading takes a number with its tangent
+    /// folded in (it then moves by hundreds), or the value view is not
+    /// the base build's bits. The lane's door at `f64` reads the same
+    /// normal at the build's scalar.
+    #[test]
+    fn at_a_dual_a_placed_spline_normal_is_the_f64_builds() {
+        use geom_core::{Dual64, lift::Stated};
+        let seeded = |x: f64| Dual64::new(x, 1e3 * (0.37 - x) * (0.9 + x));
+        let uv = (0.25, 0.5);
+        let p = Point3::new(0.25, 0.5, 1.0 + 0.4 * 0.25 * 0.75);
+        let (mut body, face) = face_on(smooth_bump());
+        let mut dual = crate::body::Body::<Dual64>::new();
+        let dual_face = dual.mvfs(Point3::origin().map(seeded), true).unwrap().face;
+        dual.set_face_surface(
+            dual_face,
+            FaceSurface::New {
+                surface: smooth_bump().map_scalar(Stated(seeded)),
+                sense: true,
+            },
+        )
+        .unwrap();
+        let gap = (band().zero() * band().escalate()).sqrt();
+        let mut read = std::collections::BTreeSet::new();
+        for sense in [true, false] {
+            body.set_face_sense(face, sense).unwrap();
+            dual.set_face_sense(dual_face, sense).unwrap();
+            for lift in [0.0, gap, 0.1] {
+                let q = p + Vec3::new(0.0, 0.0, lift);
+                let at_f64 =
+                    super::spline_outward_normal_at(&body, face, uv, q, band()).map(|n| n.vec());
+                let at_dual: Result<Vec3<f64>, _> =
+                    super::spline_outward_normal_at(&dual, dual_face, uv, q.map(seeded), band())
+                        .map(|n| n.vec());
+                let bits = |n: Vec3<f64>| [n.x, n.y, n.z].map(f64::to_bits);
+                assert_eq!(
+                    format!("{:?}", at_f64.map(bits)),
+                    format!("{:?}", at_dual.map(bits)),
+                    "sense {sense}, lift {lift}"
+                );
+                read.insert(match at_f64 {
+                    Ok(_) => "a normal",
+                    Err(super::SplineNormalError::At(NormalAtError::Escalated { .. })) => "in band",
+                    Err(_) => "refused",
+                });
+                let lane = <f64 as crate::props::AtRestPolicy>::nurbs_lane().unwrap();
+                let through_the_lane =
+                    super::spline_pierce_normal(lane, &body, face, uv, q, band()).map(|n| n.vec());
+                assert_eq!(
+                    format!("{:?}", through_the_lane.map(bits)),
+                    format!("{:?}", at_f64.map(bits)),
+                    "sense {sense}, lift {lift}: the lane's door"
+                );
+            }
+        }
+        assert_eq!(
+            read.into_iter().collect::<Vec<_>>(),
+            ["a normal", "in band", "refused"],
+            "the lifts read every way"
+        );
     }
 
     /// **A chart point on a crease refuses by name, and one beside it

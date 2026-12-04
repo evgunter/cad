@@ -805,10 +805,20 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             // second in-trim sheet within the band of `p`, so this reads
             // one sheet's normal as the face's
             // (`work/splice/the-spline-placement-read-certifies-no-second-in-trim-foot`).
+            // The chart point is a place, so the normal every germ and
+            // side below is built on exists at a scalar that holds the
+            // lane, which carries no tangent; a scalar with none reads no
+            // lever of this face either.
             Ok(None) => {
                 use crate::face_normal::SplineNormalError;
                 let uv = chart.ok_or_else(unbuilt)?;
-                crate::face_normal::spline_outward_normal_at(
+                let lane = T::nurbs_lane().ok_or(BooleanError::PierceLeverUnread {
+                    operand: pierced_op,
+                    face: contact.face,
+                    cause: geom_brep::ChartArmRefusal::NoLane,
+                })?;
+                crate::face_normal::spline_pierce_normal(
+                    lane,
                     pierced_body,
                     contact.face,
                     uv,

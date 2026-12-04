@@ -161,7 +161,7 @@
 //! degenerate results are netted at the component stage instead.
 
 use geom_brep::SectionPick;
-use geom_core::{Band, Decide, Margin, Point3, Sign, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 use slotmap::SecondaryMap;
 use std::collections::BTreeMap;
 
@@ -5648,8 +5648,13 @@ fn seam_germ_side<T: geom_brep::ScalarLanes>(
                 }
                 Err(e) => return Rung::Aborts(Err(e)),
             };
-            germ_side(into_region, n_f, extent, band)
-                .map_or(Rung::Passes, |read| Rung::Answers(Ok(read)))
+            germ_side(
+                into_region.map(Real::without_tangent),
+                n_f,
+                extent.without_tangent(),
+                band,
+            )
+            .map_or(Rung::Passes, |read| Rung::Answers(Ok(read)))
         };
     let pairs = region_halves(body, face, l)?;
     let same = |a: &Result<SideCode, BooleanError>, b: &Result<SideCode, BooleanError>| matches!((a, b), (Ok(x), Ok(y)) if x == y);
@@ -5692,7 +5697,8 @@ const SEAM_GERM_ON_PLANE: &str = "bool_join_seam_germ_on_plane";
 /// The outward normal at `q` of the one face of `other` that holds `q`
 /// strictly inside ([`crate::contain::face_placement_charted`]), a
 /// spline face's read at the in-trim foot that placement found
-/// ([`spline_held_normal`]); `Ok(None)`
+/// ([`spline_held_normal`]), on the value channel: the foot is a place,
+/// and the normal is read to decide a side ([`germ_side`]); `Ok(None)`
 /// where no face does, or two do, or `q` lies on a face's boundary; and
 /// the refusal, carried ([`HoldingUnread`]), where a placement or the
 /// holding face's normal did not read.
@@ -5711,7 +5717,7 @@ fn holding_face_normal<T: geom_brep::ScalarLanes>(
     (other, other_is): (&Body<T>, Operand),
     q: Point3<T>,
     band: Band,
-) -> Result<Result<Option<Vec3<T>>, HoldingUnread>, BooleanError> {
+) -> Result<Result<Option<Vec3<T::Value>>, HoldingUnread>, BooleanError> {
     use crate::contain::{CurvedPlacement, FaceContainment, PlacementError};
     let mut held = None;
     for (f, _) in other.faces() {
@@ -5751,7 +5757,7 @@ fn holding_face_normal<T: geom_brep::ScalarLanes>(
         (Err(HoldingUnread::Spline), Some(uv)) => {
             spline_held_normal(other, held, uv, q, band).map(|n| n.map(Some))
         }
-        (n, _) => Ok(n.map(Some)),
+        (n, _) => Ok(n.map(|n| Some(n.map(Real::without_tangent)))),
     }
 }
 
@@ -5774,7 +5780,7 @@ fn spline_held_normal<T: Decide>(
     uv: (f64, f64),
     q: Point3<T>,
     band: Band,
-) -> Result<Result<Vec3<T>, HoldingUnread>, BooleanError> {
+) -> Result<Result<Vec3<T::Value>, HoldingUnread>, BooleanError> {
     use crate::face_normal::SplineNormalError;
     match crate::face_normal::spline_outward_normal_at(other, held, uv, q, band) {
         Ok(n) => Ok(Ok(n.vec())),

@@ -355,6 +355,82 @@ pub fn chart_point_normal<T: Decide>(
     chart_normal_at(chart, sense, &jet, (u, v), reach, band).map_err(ChartPointRefusal::Crease)
 }
 
+/// **The step from a chart point that is a place to the chart's
+/// scalar**, at a scalar that carries no tangent. Private, and called
+/// only by [`chart_point_normal_at`]
+/// (`the_step_to_a_chart_place_is_this_files_own` pins both). What it
+/// means at each scalar the bound admits is what `geom::places`' step
+/// means: the number itself at `f64` and the probe, the point `[x, x]`
+/// at `Interval`, its own unknown at `Sym`. No dual meets the bound.
+fn at_place<T: Real<Value = T>>(x: f64) -> T {
+    T::from_computed(x)
+}
+
+/// **[`chart_point_normal`] at a chart point that is a place**: `(u, v)`
+/// is where the caller's placement chose to read the chart (a cell's
+/// centre the point was decided into), not a root the model determines,
+/// so it has no derivative and the normal read there has none
+/// (`geom-core`'s README, DL5.2's place row). The reading therefore
+/// exists only at a scalar that carries no tangent, `Value = T`: a
+/// build at another scalar reads its chart's value view here, and is
+/// handed the normal at `T::Value`, or holds this scalar's lane
+/// ([`NurbsLaneOf::chart_point_normal`]), which has no values there.
+///
+/// ```compile_fail,E0271
+/// use geom_core::{Band, Dual64, Lever, Point3};
+/// fn at_a_dual(chart: &geom::NurbsSurface<Dual64>, p: Point3<Dual64>, reach: Lever<Dual64>, band: Band) {
+///     let _ = geom_brep::chart_point_normal_at(chart, true, (0.5, 0.5), p, reach, "a_name", band);
+/// }
+/// ```
+///
+/// ```
+/// use geom_core::{Band, Lever, Point3};
+/// fn at_f64(chart: &geom::NurbsSurface<f64>, p: Point3<f64>, reach: Lever<f64>, band: Band) {
+///     let _ = geom_brep::chart_point_normal_at(chart, true, (0.5, 0.5), p, reach, "a_name", band);
+/// }
+/// ```
+///
+/// A dual's chart is read on its value view, and what comes back is the
+/// value scalar's:
+///
+/// ```
+/// use geom_core::{Band, Dual64, Lever, Point3, Real};
+/// fn on_its_values(
+///     chart: &geom::NurbsSurface<Dual64>,
+///     p: Point3<Dual64>,
+///     reach: Lever<f64>,
+///     band: Band,
+/// ) -> Option<geom_brep::OutwardNormal<f64>> {
+///     let p = p.map(Real::without_tangent);
+///     geom_brep::chart_point_normal_at(&chart.value_view(), true, (0.5, 0.5), p, reach, "a_name", band)
+///         .ok()
+///         .map(|(normal, _)| normal)
+/// }
+/// ```
+///
+/// # Errors
+///
+/// [`chart_point_normal`]'s.
+pub fn chart_point_normal_at<T: Decide<Value = T>>(
+    chart: &NurbsSurface<T>,
+    sense: bool,
+    (u, v): (f64, f64),
+    p: Point3<T>,
+    reach: Lever<T>,
+    name: &'static str,
+    band: Band,
+) -> Result<(OutwardNormal<T>, Lever<T>), ChartPointRefusal> {
+    chart_point_normal(
+        chart,
+        sense,
+        (at_place(u), at_place(v)),
+        p,
+        reach,
+        name,
+        band,
+    )
+}
+
 /// How near a point of a spline chart lies to where the chart's normal
 /// is not defined or not continuous (module docs): zero, or in band.
 pub type CreaseReading = Result<MarginDiag, Indeterminate>;
@@ -770,6 +846,121 @@ mod tests {
 
     fn lane() -> Option<NurbsLane<f64>> {
         Some(NurbsLane::certified())
+    }
+
+    /// **The step to a chart place is this file's own**: `at_place` is
+    /// declared once here, with no visibility and under the bound no
+    /// dual meets, it is called twice (the chart point's two parameters,
+    /// in [`chart_point_normal_at`]), and no other file of the crate
+    /// names it. Red on a `pub` of any kind, on a looser bound, on a
+    /// third call, and on a caller elsewhere.
+    #[test]
+    fn the_step_to_a_chart_place_is_this_files_own() {
+        let own = test_utils::source::code_only(include_str!("dihedral_side.rs"));
+        let body = own.split("#[cfg(test)]\n#[allow").next().unwrap();
+        let declared: Vec<&str> = body.lines().filter(|l| l.contains("fn at_place")).collect();
+        assert_eq!(
+            declared,
+            ["fn at_place<T: Real<Value = T>>(x: f64) -> T {"],
+            "at_place is declared once, at column zero, with no visibility"
+        );
+        assert_eq!(
+            body.matches("at_place(").count(),
+            2,
+            "a chart point's two parameters are the only places stepped"
+        );
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let sources = test_utils::source::rust_sources(&src);
+        assert!(
+            sources
+                .iter()
+                .any(|path| path.ends_with("dihedral_side.rs")),
+            "the crate's sources are read"
+        );
+        let elsewhere: Vec<std::path::PathBuf> = sources
+            .into_iter()
+            .filter(|path| {
+                !path.ends_with("dihedral_side.rs")
+                    && test_utils::source::code_only(&std::fs::read_to_string(path).unwrap())
+                        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                        .any(|word| word == "at_place")
+            })
+            .collect();
+        assert!(
+            elsewhere.is_empty(),
+            "at_place named outside dihedral_side.rs: {elsewhere:?}"
+        );
+    }
+
+    /// **A chart point that is a place reads the `f64` build's normal at
+    /// a dual, bit for bit, and through a lane the build's own.** The
+    /// chart and the point carry the tangent `1e3·(0.37 − x)·(0.9 + x)`
+    /// on every number `x` (not a similarity's velocity, which would move
+    /// no normal); the dual build reads its value view, so its normal and
+    /// arm are `f64`s (bound as such below) and are the `f64` build's.
+    /// Red where the value view is not the base build's bits. The same
+    /// chart point entered as a constant of the dual build is what a
+    /// place held as a `T` claims: its normal's tangent is the chart's
+    /// own at a foot that does not move, and it is not zero here, which
+    /// is the number no reader may take for the normal's derivative.
+    #[test]
+    fn a_placed_chart_normal_is_the_value_channels_at_a_dual() {
+        use geom_core::Dual64;
+        let Surface::Nurbs(chart) = floor_wall(1.0) else {
+            panic!("the wall is a spline");
+        };
+        let uv = (0.25, 0.5);
+        let p = chart.eval(uv.0, uv.1);
+        let reach = fixture_lever(1.0);
+        let at_f64 = chart_point_normal_at(&chart, true, uv, p, reach, "a_row", band()).unwrap();
+        let through_the_lane = NurbsLane::<f64>::certified()
+            .chart_point_normal(&chart, true, uv, p, reach, "a_row", band())
+            .unwrap();
+        let seeded = |x: f64| Dual64::new(x, 1e3 * (0.37 - x) * (0.9 + x));
+        let dual = chart.map_scalar(seeded);
+        let (normal, arm): (OutwardNormal<f64>, Lever<f64>) = chart_point_normal_at(
+            &dual.value_view(),
+            true,
+            uv,
+            p.map(seeded).map(Real::without_tangent),
+            reach,
+            "a_row",
+            band(),
+        )
+        .unwrap();
+        let bits = |n: OutwardNormal<f64>, arm: Lever<f64>| {
+            let v = n.vec();
+            [v.x, v.y, v.z, arm.length()].map(f64::to_bits)
+        };
+        assert_eq!(
+            bits(normal, arm),
+            bits(at_f64.0, at_f64.1),
+            "the dual build's reading"
+        );
+        assert_eq!(
+            bits(through_the_lane.0, through_the_lane.1),
+            bits(at_f64.0, at_f64.1),
+            "the lane's reading"
+        );
+        let frozen = chart_point_normal(
+            &dual,
+            true,
+            (Dual64::constant(uv.0), Dual64::constant(uv.1)),
+            p.map(seeded),
+            fixture_lever(Dual64::constant(1.0)),
+            "a_row",
+            band(),
+        )
+        .unwrap()
+        .0
+        .vec();
+        assert!(
+            [frozen.x, frozen.y, frozen.z]
+                .iter()
+                .any(|c| c.deriv.abs() > 1.0),
+            "a place held as a constant of the dual build reads a normal with a tangent: \
+             {frozen:?}"
+        );
     }
 
     fn face(surface: &Surface<f64>, sense: bool) -> SideFace<'_, f64> {
