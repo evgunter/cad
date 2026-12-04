@@ -205,7 +205,15 @@ fn r1_open_then_save_reproduces_the_file_bytes_exactly() {
     // One document has one file in a folder, so the first goes before
     // the second is written.
     std::fs::remove_file(&first).expect("first is removable");
-    docio::save(&second, reopened.doc(), tol).expect("the reopened document saves");
+    docio::save(
+        &second,
+        reopened.doc(),
+        pncad::workspace::Replaces::Overwrite,
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("the reopened document saves");
     assert_eq!(
         before,
         std::fs::read_to_string(&second).expect("second is readable"),

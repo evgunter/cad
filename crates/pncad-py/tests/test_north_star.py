@@ -4064,7 +4064,7 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
             # `random_document_id` LEFT this list when G15 closed
             # (LIB-G15) — the positive form is `tests/test_workspace.py`,
             # which opens a directory of documents, resolves a
-            # reference, and watches a moved pin refuse. What the row's
+            # reference, and watches a version not held refuse. What the row's
             # sentence still cannot say is the half below: two
             # documents a workspace accepts side by side, and no way to
             # assemble them.
