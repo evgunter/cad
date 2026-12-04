@@ -2043,7 +2043,7 @@ pub fn member_read(read: impl Into<Operand>, at: &[i64]) -> pncad::document::Bod
 /// which every count of sections admits. A station's SHAPE (which
 /// moves, along which axes) is not edited here: only
 /// `DocEdit::SetLoftSections` re-writes it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LoftTool {
     sections: Vec<SpokenNode>,
 }
@@ -2053,13 +2053,6 @@ pub struct LoftTool {
 pub const LOFT_SECTION_STEP: f64 = 0.01;
 
 impl LoftTool {
-    /// A loft tool holding nothing.
-    pub const fn new() -> Self {
-        Self {
-            sections: Vec::new(),
-        }
-    }
-
     /// Feed one node pick: the next section, in skin order.
     pub fn pick(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId) {
         self.sections.push(doc.spoken(node));

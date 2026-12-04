@@ -561,7 +561,7 @@ impl OpenTool {
             ToolKind::Part => Self::Part(PartTool::new()),
             ToolKind::Mirror => Self::Mirror(MirrorTool::new()),
             ToolKind::Assertion => Self::Assertion(AssertionTool::new()),
-            ToolKind::Loft => Self::Loft(LoftTool::new()),
+            ToolKind::Loft => Self::Loft(LoftTool::default()),
         }
     }
 
