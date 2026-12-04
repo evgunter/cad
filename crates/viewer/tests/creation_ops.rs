@@ -1615,7 +1615,11 @@ fn a_shell_opens_its_picked_faces_in_pick_order() {
         let notices = pick(&mut tools, face);
         assert!(notices.is_empty(), "a face pick says nothing: {notices:?}");
     }
-    assert_eq!(shell(&tools), [end.name.clone()], "[A, B, A] holds B");
+    assert_eq!(
+        shell(&tools),
+        std::slice::from_ref(&end.name),
+        "[A, B, A] holds B"
+    );
     // B closed and opened again goes last too: [start, end].
     for face in [end.clone(), start.clone(), end.clone()] {
         let notices = pick(&mut tools, face);
