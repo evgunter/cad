@@ -19,4 +19,4 @@ Both dispatched concurrently between 19:41Z and 19:42Z on 2026-12-04 as subagent
 |---|---|---|
 | first report | 175,343 tokens, 552 s, 36 tool uses | 122,766 tokens, 253 s, 22 tool uses |
 
-Round 1 (each shown the other's first report whole, and a disposition of the unclassified sites that landed meanwhile) dispatched 2026-12-04 at about 19:56Z. The files are in the directory of this name.
+Round 1 (each shown the other's first report whole, and a disposition of the unclassified sites that landed meanwhile) dispatched 2026-12-04 at 19:54Z. The files are in the directory of this name.
