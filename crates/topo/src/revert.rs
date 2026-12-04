@@ -103,9 +103,13 @@
 //! gate reads such pairs, holding a band: every collinear overlap of
 //! the result's edges ([`crate::census::collinear_overlaps`]), and the
 //! wedges on each ([`crate::census::line_wedges`]). Two curved edges
-//! on one curve are outside every reader, as they are outside the
-//! census's exact sweeps. A single cusp is one edge, so its revert, the
-//! knife slit, is unaffected.
+//! along one curve need a band to read, which this map does not hold, so
+//! it reverts them. ∖ reads them before it reverts an operand part
+//! (`crate::census::curved_overlaps`) and refuses
+//! [`RevertError::CoincidentArcs`]; where the two tie at a vertex, tier 3
+//! refuses the overlapping wedges a reversal leaves
+//! (`crate::census::curved_tie`), so no door finishes them. A single
+//! cusp is one edge, so its revert, the knife slit, is unaffected.
 //!
 //! Functional style (the plan's assumption, made concrete): `revert`
 //! takes `&self` and returns a **new body value** — the operand is
