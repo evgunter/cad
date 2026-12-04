@@ -12,8 +12,8 @@ triangle cannot be certified, the face refuses typed.
 volume, a mesh within δ of every face may enclose nothing: two faces
 closer together than δ can be met by one sheet. `tessellate` returns
 that mesh, as it returns any closed mesh that keeps the promise. A
-reader that needs a solid's boundary reads the sign of each shell
-(`[mesh.winding]`).
+reader that needs a solid's boundary asks whether each solid's mesh
+bounds a region (`[mesh.boundary]`).
 
 ## Every triangle has a winding
 
@@ -44,14 +44,33 @@ the mesh as a whole encloses the body.
 - **Checked from outside** by a public function beside `check_volume`
   that re-derives it over every triangle. `check_mesh` stays
   combinatorial.
-- **The sign of a shell is read where a solid is needed.** A public
-  check beside `check_volume` takes the body and reads, for each of
-  its shells, that the mesh's signed volume has that shell's sign and
-  is resolved above the rounding of its own sum. It reads no ε. The
-  export path calls it and refuses typed, naming δ as the lever.
-  `tessellate` does not call it: the viewer asks for every body at a
-  δ far above its size, and two faces closer than δ that share no
-  point give the join nothing to keep apart.
+
+## A solid's mesh bounds a region
+
+`[mesh.boundary]`
+
+**A solid's mesh bounds a region when it is closed, no two of its
+triangles meet but at an edge or corner they share, and each of its
+pieces is wound outward at even depth and inward at odd.** A piece is
+the triangles joined through shared edges; its depth is how many of
+the solid's other pieces enclose it. A cavity's wall is a piece at
+depth one, so no shell's role is read.
+
+- **The mesh carries what the read needs.** Each patch names its
+  solid, and the mesh its δ.
+- **The read is exact, on the coordinates a file holds.** It reads no
+  ε and no body. Corners are matched by coordinate, as a reader of the
+  file matches them.
+- **It is asked of each solid apart**, as the kernel asks embedding
+  (`[topology.tiers]`). Solids of one body may touch or overlap, and
+  the read says nothing between them.
+- **No volume's sign is read.** Two sheets can cross while every sum
+  stays positive.
+- **`tessellate` does not read it.** A mesh within δ of a body thinner
+  than δ may cross itself, and the viewer draws it.
+- **The STL writers take only a mesh that passed**, by type, and
+  refuse typed, naming δ and the two faces that meet. What is refused
+  is a δ for a body, not the body.
 
 ## The sizing rule
 
