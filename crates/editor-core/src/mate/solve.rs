@@ -1171,8 +1171,8 @@ pub(crate) fn admits<P>(
         && unpinned(placement, &equations).is_ok()
 }
 
-/// **One placement's bundle, solved.** `lever` is the arm and the band
-/// a bundle with no mate decides its read directions over. `equations` are the bundle's,
+/// **One placement's bundle, solved.** `band` is the band a bundle with
+/// no mate decides its read directions' independence in. `equations` are the bundle's,
 /// read once off its definitions ([`equations_of`]) — the reading the
 /// edit doors ask the rule of, so the door and the solve decide over
 /// one value. The bundle rule ([`overconstrained`]) refuses a
@@ -1195,16 +1195,14 @@ pub(crate) fn solve_bundle<T: SolveScalar>(
     mates: &[ReadMate<T>],
     values: &[super::value::ReadValue<T>],
     chart: Option<super::value::Chart<T>>,
-    lever: Option<(super::coset::Arm, geom_core::predicate::Band)>,
+    band: Option<geom_core::predicate::Band>,
 ) -> Result<Folded<T>, crate::NodeErrorKind> {
     let fault = |f: MateFault| crate::NodeErrorKind::Mate(Box::new(f));
     overconstrained(placement, equations).map_err(|f| fault(*f))?;
     unpinned(placement, equations).map_err(|f| fault(*f))?;
     match mates {
         [] => {
-            return Ok(Folded::Chained(super::value::unmated_motion(
-                values, lever,
-            )?));
+            return Ok(Folded::Chained(super::value::unmated_motion(values, band)?));
         }
         [
             ReadMate {
