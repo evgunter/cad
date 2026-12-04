@@ -852,3 +852,18 @@ The single FULL delta review (`c46405dbd`) found no false certificate. Every gua
 **CI.** The timing-bar red is main's: 1.036 s on green/p1-batch-a with no 8142.
 
 The delta reviewer is held to check the fix delta.
+
+## 2026-12-04 06:21Z — lens-second-order dispatched, stacked on 8142
+
+The lens P0 (`a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner`, filed on 8142's branch) is dispatched.
+- **Branch:** `embedcorner/lens-second-order`, stacked on `embedcorner/second-order-arm`.
+- **Brief:** `briefs/lens-second-order.md` at `046e768e15`.
+- **Review tier: dual Opus.** It is a new second-order reading at a corner none reaches, and a wrong reading certifies a self-intersection.
+- **Why stack:** 8142 is approved with fixes, and its fix pass is text and rows plus one fail-loud change, nothing that reshapes the arm. Stacking saves the land-then-dispatch latency.
+
+**The ask.**
+- Read the lens at each end, with H″ toward the face, levered at the tie's arm and taking each end's leaving piece separately.
+- Argue, or read, the middle between the two ends.
+- Run the guard mutants in pairs as well as singly. This is the lesson from 8159.
+
+8159's delta check went to reviewer B at 06:14Z, on head `ea8401c8c`.
