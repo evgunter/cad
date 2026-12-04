@@ -393,7 +393,16 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                 let one_curve = || crate::census::curved_overlap(body, x.edge, y.edge, band);
                 match settle(x, y, decided, one_curve) {
                     Settled::Kept(tie) => facts.keep_tie(vertex, tie),
-                    Settled::StraightPair | Settled::OneCurve => {}
+                    Settled::StraightPair => {}
+                    Settled::OneCurve => aot_log(format_args!("ONECURVE {vertex:?} {:?}", [x.edge, y.edge])),
+                    Settled::Refused(TieRefused::HigherOrder) if !(x.straight && y.straight) => {
+                        aot_log(format_args!("REFUSED_HIGHER {vertex:?} {:?}", [x.edge, y.edge]));
+                        errors.push(crate::ValidationError::TiedVertexUnread {
+                            vertex,
+                            edges: [x.edge, y.edge],
+                            cause: TieRefused::HigherOrder,
+                        });
+                    }
                     Settled::Refused(cause) => {
                         errors.push(crate::ValidationError::TiedVertexUnread {
                             vertex,
@@ -404,6 +413,17 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                 }
             }
         }
+    }
+}
+
+/// Measure harness: appends a line, with the test's name, to `$AOT_LOG`.
+fn aot_log(what: core::fmt::Arguments<'_>) {
+    use std::io::Write;
+    if let Ok(path) = std::env::var("AOT_LOG")
+        && let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path)
+    {
+        let name = std::thread::current().name().unwrap_or("?").to_owned();
+        let _ = writeln!(f, "{name}\t{what}");
     }
 }
 
