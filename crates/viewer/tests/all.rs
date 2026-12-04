@@ -185,6 +185,8 @@ mod place_live;
 mod placement_target;
 #[path = "prefs.rs"]
 mod prefs;
+#[path = "probe_boolean_held_face.rs"]
+mod probe_boolean_held_face;
 #[path = "probe_6356.rs"]
 mod probe_6356;
 #[path = "product_door.rs"]
