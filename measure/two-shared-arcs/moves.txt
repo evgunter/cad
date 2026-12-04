@@ -1,0 +1,10 @@
+before Counter({'Embedded': 2887, 'Refused': 187, 'Crosses': 97}) after Counter({'Embedded': 2887, 'Refused': 187, 'Crosses': 97})
+== a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties
+  before {'Embedded': 7, 'Refused(Uncertified { shared: Edge(E), arm: Departure })': 5}
+  after  {'Embedded': 7, 'Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: F, b: F })': 5}
+== a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order
+  before {'Embedded': 14, 'Refused(Uncertified { shared: Edge(E), arm: Departure })': 5}
+  after  {'Embedded': 14, 'Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: F, b: F })': 5}
+== split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal
+  before {'Embedded': 49, 'Refused(Uncertified { shared: Edge(E), arm: Departure })': 24, 'Refused(Uncertified { shared: Vertex(V), arm: Departure })': 8}
+  after  {'Embedded': 49, 'Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: F, b: F })': 12, 'Refused(Uncertified { shared: Edge(E), arm: Departure })': 8, 'Refused(Uncertified { shared: Vertex(V), arm: Departure })': 12}

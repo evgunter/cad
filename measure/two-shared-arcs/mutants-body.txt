@@ -1,0 +1,11 @@
+none: 0 fail
+noboth: 2 fail
+g1v: 0 fail
+g1w: 0 fail
+oneway: 0 fail
+bothspan: 2 fail
+bothpast: 2 fail
+bothone: 2 fail
+g1v,g1w: 0 fail
+g1v,oneway: 0 fail
+g1w,oneway: 0 fail
