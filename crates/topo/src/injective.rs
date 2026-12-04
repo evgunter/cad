@@ -1717,8 +1717,13 @@ fn tied_side(
         Zero::Through(s, _, w) if w == v && !tmp_mut("nothrough") && (tmp_mut("throughon") || on(s)) => {
             let place = p.place(s, q, tie.ray, band)?;
             let (lo, hi) = p.span(s);
+            let cyl = matches!(p.surface, Surface::Cylinder { .. });
             let arms = if tmp_mut("onehalf") {
                 vec![(place, hi)]
+            } else if tmp_mut("beforeonly") {
+                vec![(lo, place)]
+            } else if (tmp_mut("hullrim") && cyl) || (tmp_mut("hullwall") && !cyl) {
+                vec![(lo, hi)]
             } else if tmp_mut("hull") {
                 vec![(lo, hi)]
             } else {
@@ -39705,6 +39710,288 @@ mod tied_rows {
                     }
                 }
             }
+        }
+    }
+
+    // ===== REVIEW B PROBES (embedcorner/review-zero-through-b) =====
+
+    /// A rim of radius `r` through the origin, bending toward `sy·y`, its
+    /// chart axis `sz·z` (so its `u` runs along `sz·sy·x` at the origin),
+    /// the face on the `−m·z` side of `z = 0`, over `u ∈ x`.
+    fn rb_rim(r: f64, sy: f64, sz: f64) -> Surface<Interval> {
+        Surface::Cylinder {
+            frame: geom::Frame::new(p3(0.0, sy * r, 0.0), v3(0.0, 0.0, sz), v3(0.0, -sy, 0.0)),
+            radius: geom::Radius::fixture(iv0(r), Tol::witness()),
+        }
+    }
+
+    fn rb_rim_piece(s: &Surface<Interval>, x: (f64, f64), sz: f64, m: f64) -> Presented<'_> {
+        if sz * m > 0.0 {
+            piece(s, x, (-1.0, 0.0), through(Side::YHi))
+        } else {
+            piece(s, x, (0.0, 1.0), through(Side::YLo))
+        }
+    }
+
+    fn rb_tie(arm: f64, sr: f64, sp: f64) -> Tie {
+        Tie {
+            edges: [key(1), key(2)],
+            ray: v3(sr, 0.0, 0.0),
+            parting_dir: v3(0.0, sp, 0.0),
+            arm: fixture_lever(iv0(arm)),
+        }
+    }
+
+    /// Claim 4: mirror (across the parting and across ψ), reverse the
+    /// rim's orientation, reverse the ray, flip the parting's sense, swap
+    /// which face is first. The verdict must follow the true geometry.
+    #[test]
+    fn rb_direction_is_the_facts_under_every_symmetry() {
+        let e = band().escalate();
+        let mut n = 0;
+        for sy in [1.0, -1.0] {
+            for sz in [1.0, -1.0] {
+                for m in [1.0, -1.0] {
+                    for sr in [1.0, -1.0] {
+                        for sp in [1.0, -1.0] {
+                            for swap in [false, true] {
+                                let w = plane(v3(1.0, 0.0, 0.0), v3(0.0, 0.0, m));
+                                let wx = piece(&w, (-1.0, 1.0), (0.0, 1.0), through(Side::YLo));
+                                let b = rb_rim(1.0, sy, sz);
+                                let half = 1e-3;
+                                let rims = [
+                                    ("both", (-half, half)),
+                                    ("neg", (-half, 0.0)),
+                                    ("pos", (0.0, half)),
+                                    ("control", (-0.5, 0.5)),
+                                ];
+                                for (what, ext) in rims {
+                                    let ry = rb_rim_piece(&b, ext, sz, m);
+                                    // The rim stands past the wall toward sy·y; along
+                                    // the parting sp·y that is sign sy·sp.
+                                    let truth = if sy * sp > 0.0 { Sign::Positive } else { Sign::Negative };
+                                    let truth = if swap { flip(truth) } else { truth };
+                                    let cs: &[(f64, bool)] = if what == "control" {
+                                        &[(f64::NAN, true)]
+                                    } else {
+                                        &[(2.0, true), (0.5, false)]
+                                    };
+                                    for &(c, want) in cs {
+                                        let t = if c.is_nan() {
+                                            rb_tie(1.0, sr, sp)
+                                        } else {
+                                            rb_tie((2.0 * c * e).sqrt(), sr, sp)
+                                        };
+                                        let at = |toward| {
+                                            if swap {
+                                                tied_parted(&ry, &wx, key(1), p3(0.0, 0.0, 0.0), &t, toward, band())
+                                            } else {
+                                                tied_parted(&wx, &ry, key(1), p3(0.0, 0.0, 0.0), &t, toward, band())
+                                            }
+                                        };
+                                        let tag = format!("sy={sy} sz={sz} m={m} sr={sr} sp={sp} swap={swap} {what} c={c}");
+                                        assert_eq!(at(truth), want, "{tag}: with the fact");
+                                        assert!(!at(flip(truth)), "{tag}: against the fact");
+                                        n += 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        eprintln!("RB symmetry cells: {n}");
+    }
+
+    /// Claim 3 / dispatch item 3: a rim through the vertex leaving the
+    /// wall's line at an angle `δ` crosses it again at `u = −2rδ`, on ONE
+    /// arm only. Report where the head reads such a pair, and whether the
+    /// crossing lies within the tie's arm (the conceded region); and the
+    /// corner reading of the arm holding the crossing, for comparison.
+    #[test]
+    fn rb_near_tangent_rim_crosses_on_one_arm_alone() {
+        let w = wall();
+        let wx = wall_through(&w);
+        let e = band().escalate();
+        {
+            let b0 = bore(v3(1.0, 0.0, 0.0), 1.0);
+            let bd = bore(v3(1e-9_f64.cos(), 1e-9_f64.sin(), 0.0), 1.0);
+            eprintln!("RBTAN0 e={e:e} delta0={} delta1e-9={}", parted(&wx, &rim_through(&b0, (-0.5, 0.5)), &tie(0.2)), parted(&wx, &rim_through(&bd, (-0.5, 0.5)), &tie(0.2)));
+        }
+        for r in [0.5, 1.0, 4.0] {
+            for arm in [1e-3, 1e-2, 0.05, 0.2] {
+                for frac in [0.001, 0.01, 0.03, 0.05, 0.08, 0.1] {
+                    // slope difference times arm = frac · ε-ish
+                    let delta = frac * e / arm;
+                    let t = v3(delta.cos(), delta.sin(), 0.0);
+                    let b = bore(t, r);
+                    let cross = -2.0 * r * delta.sin(); // the crossing's x
+                    let ry = rim_through(&b, (-0.5, 0.5));
+                    let read = parted(&wx, &ry, &tie(arm));
+                    // the corner reading of the arm before (the crossing's arm)
+                    let rc = piece(&b, (-0.5, 0.0), (-1.0, 0.0), Zero::Point(Side::YHi, Side::XHi, key(1)));
+                    let wc = piece(&w, (-1.0, 0.0), (0.0, 1.0), Zero::Point(Side::YLo, Side::XHi, key(1)));
+                    let corner = parted(&wc, &rc, &tie(arm));
+                    eprintln!(
+                        "RBTAN r={r} arm={arm:.3e} delta={delta:.3e} cross_x={cross:.3e} |cross|/arm={:.3} through_read={read} corner_before_read={corner}",
+                        cross.abs() / arm
+                    );
+                    if read {
+                        assert!(cross.abs() <= arm * 1.0001, "a one-arm crossing past the tie's arm is read");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Claim 3 (no hull): a sweep of rims and extents; the verdicts are
+    /// printed so the head and the `hull*` / one-arm mutants can be diffed.
+    #[test]
+    fn rb_sweep_verdicts() {
+        let w = wall();
+        let wx = wall_through(&w);
+        let exts = [0.0, 0.2, 0.6, 0.9, 1.2, 1.6, 2.0, 3.0];
+        for r in [0.5, 1.0, 2.0] {
+            let b = bore(v3(1.0, 0.0, 0.0), r);
+            let b2 = bore(v3(1.0, 0.0, 0.0), r * 3.0);
+            for &lo in &exts {
+                for &hi in &exts {
+                    for arm in [1e-3, 0.1, 1.0] {
+                        let ry = rim_through(&b, (-lo, hi));
+                        let a = parted(&wx, &ry, &tie(arm));
+                        // rim against a second rim of a larger radius, same side
+                        let ry2 = rim_through(&b2, (-hi, lo));
+                        let bb = tied_parted(&ry2, &ry, key(1), p3(0.0, 0.0, 0.0), &tie(arm), Sign::Positive, band());
+                        eprintln!("RBSWEEP r={r} lo={lo} hi={hi} arm={arm} wall_rim={a} rim_rim={bb}");
+                    }
+                }
+            }
+        }
+    }
+
+
+    /// Dispatch item 3: a parabola `y = 2x²/R` (a degree-2 NURBS, the
+    /// plane's corner side at the vertex) inside a circle of radius `R`
+    /// through the vertex whose arm before turns past 4π/3: the parabola
+    /// leaves the disc across that arm at `(0.866R, 1.5R)`. A real
+    /// crossing, on the arm before alone. Read under each mutant.
+    #[test]
+    fn rb_a_parabola_crosses_the_rims_arm_before_alone() {
+        use geom_core::spline::{KnotVector, Knots};
+        let r = 1.0;
+        const XM: f64 = 15.0;
+        let xm = XM; // the parabola's net's x extent
+        let ku = Knots::from(KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap())
+            .lift(Interval::from_f64);
+        let kv = Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
+            .lift(Interval::from_f64);
+        let p = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
+        // Bezier of (x, 2x²/R): P0=(0,0), P1=(xm/2, 0), P2=(xm, 2xm²/R); z ∈ [0, 1] (above ψ)
+        let s = Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(
+                ku,
+                kv,
+                vec![
+                    p(0.0, 0.0, 0.0),
+                    p(0.0, 0.0, 1.0),
+                    p(xm / 2.0, 0.0, 0.0),
+                    p(xm / 2.0, 0.0, 1.0),
+                    p(xm, 2.0 * xm * xm / r, 0.0),
+                    p(xm, 2.0 * xm * xm / r, 1.0),
+                ],
+                vec![iv0(1.0); 6],
+            )
+            .unwrap(),
+        ));
+        let b = bore(v3(1.0, 0.0, 0.0), r);
+        let sm = Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(
+                Knots::from(KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap())
+                    .lift(Interval::from_f64),
+                Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
+                    .lift(Interval::from_f64),
+                vec![
+                    p(0.0, 0.0, 0.0),
+                    p(0.0, 0.0, 1.0),
+                    p(-xm / 2.0, 0.0, 0.0),
+                    p(-xm / 2.0, 0.0, 1.0),
+                    p(-xm, 2.0 * xm * xm / r, 0.0),
+                    p(-xm, 2.0 * xm * xm / r, 1.0),
+                ],
+                vec![iv0(1.0); 6],
+            )
+            .unwrap(),
+        ));
+        {
+            let n = piece(&sm, (0.0, 0.9 / XM), (0.0, 1.0), Zero::Point(Side::YLo, Side::XLo, key(1)));
+            let ry = rim_through(&b, (-1e-12, 4.3));
+            for arm in [1e-3, 0.1, 0.5] {
+                let read = |toward| tied_parted(&ry, &n, key(1), p3(0.0, 0.0, 0.0), &tie(arm), toward, band());
+                eprintln!("RBPARA mirrored wrap (arm after) arm={arm} read(+)={} read(-)={}", read(Sign::Positive), read(Sign::Negative));
+            }
+        }
+        for (name, xr, rx) in [
+            ("full parabola, rim to -4.3", (0.0, 1.0), (-4.3, 0.4)),
+            ("wrap: parabola to x=0.9, rim (-4.3, 1e-12)", (0.0, 0.9 / XM), (-4.3, 1e-12)),
+            ("wrap: parabola to x=0.9, rim (-4.3, 0)", (0.0, 0.9 / XM), (-4.3, 0.0)),
+            ("short parabola, short rim", (0.0, 0.003), (-0.05, 0.05)),
+        ] {
+            let n = piece(&s, xr, (0.0, 1.0), Zero::Point(Side::YLo, Side::XLo, key(1)));
+            let ry = rim_through(&b, rx);
+            let psi = Psi::Linear { n: v3(0.0, 0.0, 1.0), q: p3(0.0, 0.0, 0.0) };
+            let t = tie(0.1);
+            let ts = tied_side(&psi, &n, key(1), p3(0.0, 0.0, 0.0), &t, band());
+            let tr = tied_side(&psi, &ry, key(1), p3(0.0, 0.0, 0.0), &t, band());
+            eprintln!("RBPARA {name}: nurbs side {:?}", ts.as_ref().map(|x| (x.side, x.slope, x.bends.clone())));
+            eprintln!("RBPARA {name}: rim side {:?}", tr.as_ref().map(|x| (x.side, x.slope, x.bends.clone())));
+            for arm in [1e-3, 0.1, 0.5] {
+                // the rim bends toward +y; the parabola more so: it stands
+                // past the rim toward +y, so with the rim first the fact is +.
+                let read = |toward| tied_parted(&ry, &n, key(1), p3(0.0, 0.0, 0.0), &tie(arm), toward, band());
+                eprintln!("RBPARA {name} arm={arm} read(+)={} read(-)={}", read(Sign::Positive), read(Sign::Negative));
+            }
+        }
+    }
+
+    /// A NURBS corner partner: is its side's bend enclosure bounded? (The
+    /// PR says a NURBS jet over an interval comes back unbounded, so only
+    /// lines and circles partner a side through the vertex.)
+    #[test]
+    fn rb_a_nurbs_corner_sides_bend() {
+        use geom_core::spline::{KnotVector, Knots};
+        // degree 2 in u, 1 in v: (u, v) ↦ (u, u², v)-ish over [0,1]²
+        let ku = Knots::from(KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap())
+            .lift(Interval::from_f64);
+        let kv = Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
+            .lift(Interval::from_f64);
+        let p = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
+        let s = Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(
+                ku,
+                kv,
+                vec![
+                    p(0.0, 0.0, 0.0),
+                    p(0.0, 0.0, -1.0),
+                    p(0.5, 0.0, 0.0),
+                    p(0.5, 0.0, -1.0),
+                    p(1.0, 1.0, 0.0),
+                    p(1.0, 1.0, -1.0),
+                ],
+                vec![iv0(1.0); 6],
+            )
+            .unwrap(),
+        ));
+        let n = piece(&s, (0.0, 0.5), (0.0, 1.0), Zero::Point(Side::YLo, Side::XLo, key(1)));
+        let (g1, g2) = n.along_side(Side::YLo, (0.0, 0.5));
+        eprintln!("RBNURBS g1={g1:?} g2={g2:?}");
+        let w = wall();
+        let wx = wall_through(&w);
+        for arm in [1e-3, 0.1, 0.5] {
+            eprintln!(
+                "RBNURBS arm={arm} read={}",
+                tied_parted(&wx, &n, key(1), p3(0.0, 0.0, 0.0), &tie(arm), Sign::Positive, band())
+            );
         }
     }
 }
