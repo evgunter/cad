@@ -2331,6 +2331,18 @@ impl Real for Probe {
 
     type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = C;
 
+    fn certified<D: crate::Certification<Self>>(
+        half: D,
+    ) -> Result<Self::Carries<D::Record>, D::Finding> {
+        half.run()
+    }
+
+    type Admits<C: Clone + core::fmt::Debug + Send + Sync + 'static> = C;
+
+    fn admitted<C: Clone + core::fmt::Debug + Send + Sync + 'static>(held: &C) -> &C {
+        held
+    }
+
     type Expression = crate::real::NoExpression;
 
     fn expression(self) -> Option<crate::real::NoExpression> {
@@ -2511,6 +2523,10 @@ impl crate::real::CertifiedEnclosure for Probe {
 
     fn held<C: Copy + core::fmt::Debug + Send + Sync + 'static>(held: &C) -> &C {
         held
+    }
+
+    fn admit<C: Clone + core::fmt::Debug + Send + Sync + 'static>(value: C) -> C {
+        value
     }
 }
 

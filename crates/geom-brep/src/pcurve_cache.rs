@@ -6073,9 +6073,8 @@ impl<T: Decide> PcurveCache<T> {
     /// the row's span, the carrier past its edge's ends would wear an
     /// incidence ending instead.
     ///
-    /// `lane` is the pass's fitted door (`topo::AtRestPolicy::fitted_lane`),
-    /// or `None` where the scalar may not certify or the caller
-    /// withholds it. The arms whose check 4 reads it are those of
+    /// `lane` is the fitted door, which the at-rest pass holds
+    /// ([`RowAtRest`]), or `None` where the caller withholds it. The arms whose check 4 reads it are those of
     /// [`Pcurve::needs_fitted_door`]: the `Fitted | General` arm, where
     /// [`PcurveCache::certify_general`] does, and a projected net on a
     /// curved chart ([`PcurveCache::certify_projected`]). There `None`
@@ -6204,6 +6203,45 @@ impl<T: Decide> PcurveCache<T> {
             PcurveCertificate::same_as,
         )
         .map(Got::certificate)
+    }
+}
+
+/// **A stored row's certification at rest, as a certify half**
+/// ([`geom_core::Certification`]): [`PcurveCache::recertify`] of `row`
+/// against `carrier` over `span` on `surface` at `band`, through the
+/// fitted door. A pass that runs at every scalar hands it to the scalar
+/// ([`geom_core::Real::certified`]), so the row is read where the scalar
+/// certifies and nowhere else: a dual pass does not make the base
+/// evaluation's finding again.
+#[derive(Clone, Copy, Debug)]
+pub struct RowAtRest<'a, T: Real> {
+    /// The stored row.
+    pub row: &'a PcurveCache<T>,
+    /// The edge's carrier.
+    pub carrier: &'a Curve3<T>,
+    /// The edge's own interval.
+    pub span: (T, T),
+    /// The face's chart.
+    pub surface: &'a Surface<T>,
+    /// The band the checks decide against.
+    pub band: Band,
+}
+
+impl<T: Real> geom_core::Certification<T> for RowAtRest<'_, T> {
+    type Record = PcurveCertificate<T>;
+    type Finding = PcurveCertifyError;
+
+    fn run(self) -> Result<PcurveCertificate<T>, PcurveCertifyError>
+    where
+        T: geom_core::Certifies + geom_core::CertifiedBounds,
+    {
+        self.row.recertify(
+            self.carrier,
+            self.span,
+            self.surface,
+            self.band,
+            Some(crate::FittedLane::certified()),
+        )
     }
 }
 

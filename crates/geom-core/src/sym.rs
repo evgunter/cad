@@ -5486,6 +5486,20 @@ impl<T: Real> Real for Sym<T> {
     /// whether the scalar certifies.
     type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = T::Carries<C>;
 
+    /// The lane scalar's door, handed the half as it runs at `Sym<T>`.
+    fn certified<D: crate::Certification<Self>>(
+        half: D,
+    ) -> Result<Self::Carries<D::Record>, D::Finding> {
+        T::certified(crate::certification::UnderTheTier(half))
+    }
+
+    /// The lane scalar's, as [`Real::Carries`] is.
+    type Admits<C: Clone + core::fmt::Debug + Send + Sync + 'static> = T::Admits<C>;
+
+    fn admitted<C: Clone + core::fmt::Debug + Send + Sync + 'static>(held: &T::Admits<C>) -> &C {
+        T::admitted(held)
+    }
+
     /// The node, whatever the lane scalar: the tier reads no value.
     type Expression = SymId;
 
@@ -5715,6 +5729,12 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
         held: &<Self as Real>::Carries<C>,
     ) -> &C {
         T::held(held)
+    }
+
+    fn admit<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
+        value: C,
+    ) -> <Self as Real>::Admits<C> {
+        T::admit(value)
     }
 }
 

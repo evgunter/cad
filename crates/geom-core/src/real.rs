@@ -423,6 +423,37 @@ pub trait Real:
     /// records and cannot certify is not constructible from this side.
     type Carries<C: Copy + Debug + Send + Sync + 'static>: Copy + Debug + Send + Sync + 'static;
 
+    /// **A certify half, reached from construction that runs at every
+    /// scalar** (the crate README, DL5.3): `half` is run where the
+    /// scalar certifies and its record held as the scalar holds one
+    /// ([`Real::Carries`]); a scalar that does not certify (a dual) runs
+    /// nothing and holds [`Uncertified`]. That impl is the dual's side
+    /// of every such door, so no door has a body written for a dual.
+    ///
+    /// The refusal is a finding. A caller propagates it and never
+    /// branches on it (every call ends in `?`;
+    /// `scripts/gates/certify-half-refusals-propagate.sh`), since a
+    /// dual's call always succeeds and a branch would build there what
+    /// its base did not.
+    ///
+    /// # Errors
+    ///
+    /// The half's own finding, where it ran.
+    fn certified<D: crate::Certification<Self>>(half: D)
+    -> Result<Self::Carries<D::Record>, D::Finding>;
+
+    /// **What a variant that holds a proposal holds it as** (DL5.2,
+    /// DL5.3): the value where the scalar certifies, and a type with no
+    /// values ([`Unadmitted`]) where it does not. A proposal is admitted
+    /// by its check, which a dual never runs, so a dual body has no
+    /// such variant to hold, by type and with nothing said at run time.
+    /// Made only by the admitting door ([`CertifiedEnclosure::admit`]).
+    type Admits<C: Clone + Debug + Send + Sync + 'static>: Clone + Debug + Send + Sync + 'static;
+
+    /// The value `held` holds. Written for every scalar: where the
+    /// scalar does not certify there is no `held` to hand in.
+    fn admitted<C: Clone + Debug + Send + Sync + 'static>(held: &Self::Admits<C>) -> &C;
+
     /// **The expression this scalar carries**: at [`crate::Sym`] its
     /// node in the document's expression graph, and at every numeric
     /// scalar a type with no values ([`NoExpression`]). What is asked
@@ -2255,6 +2286,24 @@ pub mod bounds_allowlist {
     //! that bound, the closed forms' retirement gate. No dual reaches it: a
     //! dual reaches the reader's answer through `ScalarLanes::within_band`
     //! on its value view (DL5.3's selection), which carries no scalar back.
+    //!
+    //! **2026-12-03 (Ev's ruling on `[ev]` PR 8100; the crate README,
+    //! DL5.3) — a certify half's `run`.** Construction that runs at every
+    //! scalar reaches certification through the scalar
+    //! ([`Real::certified`](super::Real::certified)), which takes the half
+    //! as a value ([`Certification`](crate::Certification)) whose one
+    //! method is declared `where T: Certifies + CertifiedBounds`. The
+    //! clause is on the method and not on the impl, so the impl is written
+    //! for every scalar and the method is no function at a dual; it is the
+    //! pair because the certifying routines a half names are bounded on
+    //! the pair (the lane constructors, the 2026-10-25 entry's doors), and
+    //! because the symbolic tier certifies where the scalar under it has
+    //! both bracket doors. The trait and the tier's forwarding of a half
+    //! (`geom_core::certification`) read no bracket. Every impl restates
+    //! the clause, and is counted in its own file:
+    //! `geom_brep::pcurve_cache`'s `RowAtRest`, a stored row's
+    //! certification at rest, which hands its arguments to
+    //! `PcurveCache::recertify`.
 }
 
 /// **"May this value enter certified code?"** — the other half of what
@@ -2341,6 +2390,13 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     fn held<C: Copy + Debug + Send + Sync + 'static>(held: &<Self as Real>::Carries<C>) -> &C
     where
         Self: Real;
+
+    /// `value`, admitted: the one constructor of what a proposal's
+    /// variant holds ([`Real::Admits`]), on the trait a dual does not
+    /// implement, for the door that ran the proposal's check.
+    fn admit<C: Clone + Debug + Send + Sync + 'static>(value: C) -> <Self as Real>::Admits<C>
+    where
+        Self: Real;
 }
 
 /// The seal of [`CertifiedEnclosure`], and through it of [`Certifies`]:
@@ -2360,6 +2416,47 @@ mod enclosure_seal {
 /// (DUAL-DESIGN DL1), and a dual body carries no certificate (DL3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Uncertified;
+
+/// **What a scalar that does not certify holds where a certifying one
+/// holds an admitted proposal** ([`Real::Admits`]): a type with no
+/// values, so a variant that holds one has none there, and a reader
+/// written for every scalar opens it by an arm nothing reaches
+/// ([`Real::admitted`]).
+///
+/// A dual cannot make one, the admitting door being on the trait it
+/// does not implement:
+///
+/// ```compile_fail,E0277
+/// use geom_core::{CertifiedEnclosure, Dual64};
+/// let _ = <Dual64 as CertifiedEnclosure>::admit(1_u32);
+/// ```
+///
+/// ```compile_fail,E0277
+/// use geom_core::{CertifiedEnclosure, Dual64, Sym};
+/// let _ = <Sym<Dual64> as CertifiedEnclosure>::admit(1_u32);
+/// ```
+///
+/// and a value admitted at a certifying scalar is not one a dual holds:
+///
+/// ```compile_fail,E0308
+/// use geom_core::{CertifiedEnclosure, Dual64, Real};
+/// let admitted: <Dual64 as Real>::Admits<u32> = <f64 as CertifiedEnclosure>::admit(1_u32);
+/// ```
+///
+/// ```
+/// use geom_core::{CertifiedEnclosure, Interval, Real, Sym};
+/// fn reads<T: Real>(held: &T::Admits<u32>) -> u32 {
+///     *T::admitted(held)
+/// }
+/// assert_eq!(reads::<f64>(&<f64 as CertifiedEnclosure>::admit(1)), 1);
+/// assert_eq!(reads::<Interval>(&<Interval as CertifiedEnclosure>::admit(2)), 2);
+/// assert_eq!(reads::<Sym<f64>>(&<Sym<f64> as CertifiedEnclosure>::admit(3)), 3);
+/// // The reader is a function at a dual too; there is no value to call it on.
+/// let _ = reads::<geom_core::Dual64>;
+/// let _ = reads::<Sym<geom_core::Dual64>>;
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unadmitted {}
 
 /// **What a scalar that does not certify holds where a certifying one
 /// holds a lane**: a type with no values (the crate README, DL5.3). A
@@ -2476,6 +2573,10 @@ impl CertifiedEnclosure for f64 {
 
     fn held<C: Copy + Debug + Send + Sync + 'static>(held: &C) -> &C {
         held
+    }
+
+    fn admit<C: Clone + Debug + Send + Sync + 'static>(value: C) -> C {
+        value
     }
 }
 
@@ -2652,6 +2753,18 @@ impl Real for f64 {
     const NAME: &'static str = "f64";
 
     type Carries<C: Copy + Debug + Send + Sync + 'static> = C;
+
+    fn certified<D: crate::Certification<Self>>(
+        half: D,
+    ) -> Result<Self::Carries<D::Record>, D::Finding> {
+        half.run()
+    }
+
+    type Admits<C: Clone + Debug + Send + Sync + 'static> = C;
+
+    fn admitted<C: Clone + Debug + Send + Sync + 'static>(held: &C) -> &C {
+        held
+    }
 
     type Expression = NoExpression;
 

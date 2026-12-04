@@ -248,7 +248,9 @@ pub fn loop_windings<T: AtRestPolicy>(
 ///    half-minted one alike. A row's own certificate is read only
 ///    where its support (carrier, surface, band, fitted door) compares
 ///    the same, and derived again everywhere else, as
-///    [`geom_brep::EdgeCurve::recertify`] reads an edge's locus. A row is its placed image
+///    [`geom_brep::EdgeCurve::recertify`] reads an edge's locus. The
+///    re-certification is a certify half ([`geom_brep::RowAtRest`]): a
+///    scalar that does not certify runs none. A row is its placed image
 ///    (C4), or on a sphere its involution twin; where a loop's walk reads
 ///    it a whole period over, that is the row with its joint's deck
 ///    element, never a stored row of its own.
@@ -311,6 +313,17 @@ pub(crate) enum TipReading {
     Undecided(Indeterminate),
 }
 
+/// **A stored row certified at rest**, where the scalar certifies
+/// ([`geom_core::Real::certified`]): the finding is the row's, named by
+/// its half-edge. The record is not kept: the row holds its own.
+fn row_at_rest<T: geom_core::Real>(
+    half_edge: HalfEdgeKey,
+    at_rest: geom_brep::RowAtRest<'_, T>,
+) -> Result<(), PcurveMintError> {
+    T::certified(at_rest).map_err(|error| PcurveMintError::Certify { half_edge, error })?;
+    Ok(())
+}
+
 /// [`validate_pcurves`]' findings, and the wrap tips its joint reading
 /// places off their face's chart singularity.
 pub(crate) struct PcurvePass {
@@ -341,11 +354,6 @@ pub(crate) fn pcurve_pass<T: AtRestPolicy>(body: &Body<T>, band: Band) -> Pcurve
     };
     let mut tips = Vec::new();
     let mut findings = Vec::new();
-    // The fitted door every `Fitted`/`General` row re-derives through,
-    // read off the scalar's policy once: the certified and the
-    // structural validation doors reach this pass alike, so neither
-    // moves a verdict at any scalar.
-    let lane = T::fitted_lane();
     for face in body.face_views() {
         let face_key = face.key();
         let Some(chart) = face.surface().ok().and_then(DescribedChart::minting) else {
@@ -401,11 +409,15 @@ pub(crate) fn pcurve_pass<T: AtRestPolicy>(body: &Body<T>, band: Band) -> Pcurve
                 if let Err(e) = row_interval(body, he, cache, &carrier, band) {
                     findings.push(e);
                 }
-                if let Err(error) = cache.recertify(&carrier, (t0, t1), surface, band, lane) {
-                    findings.push(PcurveMintError::Certify {
-                        half_edge: he,
-                        error,
-                    });
+                let at_rest = geom_brep::RowAtRest {
+                    row: cache,
+                    carrier: &carrier,
+                    span: (t0, t1),
+                    surface,
+                    band,
+                };
+                if let Err(e) = row_at_rest(he, at_rest) {
+                    findings.push(e);
                 }
             }
         }
