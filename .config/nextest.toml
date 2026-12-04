@@ -69,6 +69,10 @@ failure-output = "immediate-final"
 # stand-ins (this box, debug):
 #    0.31 s  viewer::all failure_site::a_folds_accumulated_shell_lights_its_members_faces
 #    0.35 s  viewer::all failure_site::a_failures_operand_is_lit_where_its_stand_in_answers_another_reader
+# The windmill story, read at the gate when PR 8173 edited its file (its
+# two catalogue reads moved onto the chooser); the gate's build, three
+# runs alone at 0.317, 0.311, 0.753 s on a runner at 1.225x the median:
+#    0.25 s  viewer::all story_assembly::the_windmill_story
 # Eight collinear sites through every op, and every order of the flush
 # partner's fold onto the edge contact (PR 7782's hosted run):
 #    0.29 s  topo::all review_m3_pr55::e_eight_collinear_sites
@@ -741,6 +745,7 @@ not (
   (binary_id(sweep::all) & (test(=m5_s11_concave_sense::the_level_set_oracle_agrees_with_the_extruded_twin) | test(=one_segment_loop::one_segment_circles_revolve_at_interval) | test(=turning_orientation::an_inflecting_path_sweep_faces_out_through_the_reversal) | test(=vrev_acceptance_set::a_lofted_wall_reverses_exactly_at_every_section_count))) |
   (binary_id(sweep::all) & (test(=a_rim_arc_on_a_cylinder_beside_a_spline_wall::the_tube_walls_sub_arc_joints_are_smooth_edges) | test(=degree1_loft_slabs::an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two) | test(=encl_curved_loft_shell::shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_row) | test(=one_segment_loop::a_lofted_one_segment_section_is_four_quarter_walls) | test(=one_segment_loop::every_one_segment_circle_stack_builds_at_every_degree) | test(=pinned_corners_at_the_loft_door::a_full_turns_pinned_vertex_builds) | test(=pinned_corners_build::a_pinned_sub_arc_joint_builds_as_a_pinned_corner))) |
   (binary_id(sweep::all) & (test(=pair_doors_read_apart::a_spline_cap_beside_a_rods_wall_unions_until_it_touches) | test(=pair_doors_read_apart::the_lumps_of_a_bar_through_a_ball_union_with_a_spline_cap_between_them) | test(=pair_doors_read_apart::a_split_between_the_lumps_clears_their_sphere_patches))) |
+  (binary_id(viewer::all) & test(=story_assembly::the_windmill_story)) |
   (binary_id(viewer::all) & (test(=failure_site::a_folds_accumulated_shell_lights_its_members_faces) | test(=failure_site::a_failures_operand_is_lit_where_its_stand_in_answers_another_reader))) |
   (binary_id(editor-core::all) & (test(=a_node_failure_carries_its_site::a_fold_steps_accumulated_shell_reads_back_to_its_members_faces) | test(=a_node_failure_carries_its_site::a_folded_crossing_reads_as_member_cells_and_a_minted_vertex_is_said))) |
   (binary_id(editor-core::all) & (test(=member_read_shapes::keys_are_the_same_on_both_schedules) | test(=member_read_shapes::readers_across_ranks) | test(=member_read_shapes::a_familys_count_moves_under_its_readers) | test(=member_read_shapes::a_mirror_across_another_members_face) | test(=docm4_evaluation_identity::a_prior_under_the_other_symbols_setting_is_refused))) |
@@ -1015,6 +1020,7 @@ not (
   (binary_id(viewer::all) & test(=combine_ops::the_body_seats_admissions_evaluate_as_bodies)) |
   (binary_id(viewer::all) & (test(=offers::a_coincidences_commit_is_the_kernels_assertion_one_undo_and_quiets_it) | test(=offers::a_coincidence_drawn_with_its_commit_is_not_said_twice) | test(=offers::a_stale_run_offers_no_document_editing_op) | test(=offers::an_interferences_lead_seats_its_pair_and_the_persons_bound_quiets_it) | test(=offers::the_same_commit_taken_twice_authors_one_assertion) | test(=offers::a_previews_run_offers_no_document_editing_op) | test(=offers::an_interference_drawn_with_its_lead_is_not_said_twice))) |
   (binary_id(viewer) & (test(=app::properties_pane_tests::an_offer_an_earlier_op_of_its_frame_outran_is_dropped_and_said) | test(=app::properties_pane_tests::refused_slot_entry::the_range_buttons_grey_from_the_admission_door) | test(=app::properties_pane_tests::profile_editor_fields::a_held_step_field_lights_its_wall) | test(=app::properties_pane_tests::profile_editor_fields::a_held_steps_note_is_not_said_while_no_focus_is_built))) |
+  (binary_id(viewer) & test(=app::properties_pane_tests::squares_drawn_on_the_held_face_leave_it_held_and_resolving)) |
   (binary_id(viewer::all) & (test(=assertion_tool::a_gap_of_zero_between_touching_walls_quiets_their_contact_and_a_clearance_does_not) | test(=assertion_tool::every_claim_undone_leaves_no_trace) | test(=assertion_tool::a_value_claim_is_the_kernels_measure_and_assertion_pair_in_seat_order) | test(=assertion_tool::a_seat_the_measure_cannot_read_is_refused_in_the_kernels_words))) |
   (binary_id(viewer::all) & (test(=tree_badges::a_refused_bundle_badges_the_placement_that_evaluated_before_it) | test(=mate_tool_flow::a_nested_copy_pick_is_a_target_and_seats) | test(=mate_tool_flow::a_part_over_a_pattern_pick_is_a_target_and_seats) | test(=gesture_table::nothing_is_fenced_when_no_gesture_is_in_flight) | test(=gesture_table::every_op_behaves_as_the_table_says))) |
   (binary_id(viewer::all) & (test(=review_6302::review_6302_every_corpus_profile_round_trips_unmoved_unit_for_unit) | test(=review_6302::review_6302_a_moved_corner_keeps_every_neighbour_as_written))) |

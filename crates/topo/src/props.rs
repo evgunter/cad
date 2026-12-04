@@ -8210,9 +8210,12 @@ pub trait AtRestPolicy:
     /// values, so `None` is the only answer its type has) — the ONE seam the `Some` comes from, read by every
     /// consumer: the pcurve mint ([`crate::mint_pcurves`]: its general
     /// image, its chart-foot rim arms and its `certify_general` call)
-    /// and the tier-3 pcurve pass ([`crate::pcurves::validate_pcurves`],
-    /// through [`geom_brep::PcurveCache::recertify`]), whichever
-    /// validation door reaches it.
+    /// and the row carry ([`geom_brep::PcurveCache::restated`]). The
+    /// tier-3 pcurve pass ([`crate::pcurves::validate_pcurves`]) reads
+    /// it for the rows it derives on a face that is missing some
+    /// (`derive_face`), and no longer for a stored row: that
+    /// re-certification is a certify half naming the door itself
+    /// ([`geom_brep::RowAtRest`]).
     ///
     /// `None` is certification rights (DL1), the same fact as
     /// [`AtRestPolicy::shell_door`]'s: a fitted (rung-3) pcurve's
