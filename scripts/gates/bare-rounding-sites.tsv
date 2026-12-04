@@ -70,7 +70,7 @@ crates/geom-brep/src/pcurve_cache/radial_reader_rows.rs	test	3	oracle
 crates/geom-brep/src/pcurve_cache/projected.rs	prod	1	re-pose
 crates/geom-brep/src/pcurve_cache/radial_pair_rows.rs	test	1	oracle
 crates/geom-brep/src/pcurve_cache/spline_incidence.rs	prod	9	re-pose
-crates/geom-brep/src/pcurve_cache/spline_incidence/rows.rs	test	10	oracle
+crates/geom-brep/src/pcurve_cache/spline_incidence/rows.rs	test	11	oracle
 crates/geom-brep/src/piece.rs	test	3	oracle
 crates/geom-brep/src/props/curved.rs	prod	4	re-pose
 crates/geom-brep/src/props/curved.rs	test	3	oracle
@@ -124,7 +124,6 @@ crates/geom/src/curves/fit.rs	test	1	oracle
 crates/geom/src/frame.rs	prod	4	re-pose
 crates/geom/src/frame.rs	test	1	oracle
 crates/geom/src/pole_form.rs	test	2	oracle
-crates/geom/src/surfaces/nurbs.rs	test	1	oracle
 crates/geom/tests/curves/arc_window_adversarial.rs	test	6	oracle
 crates/geom/tests/curves/curve3_r1_probes.rs	test	1	oracle
 crates/geom/tests/curves/derivative_at_is_ders1s.rs	test	3	oracle
@@ -134,6 +133,7 @@ crates/geom/tests/curves/review_m5_pr2_e2e.rs	test	2	oracle
 crates/geom/tests/curves/swaying_corner_meter.rs	test	2	oracle
 crates/geom/tests/n3r1_probes.rs	test	1	oracle
 crates/geom/tests/r2_turn_probes.rs	test	1	oracle
+crates/geom/tests/reversal_contract/mod.rs	test	1	oracle
 crates/geom/tests/surfaces/review_m2_pr1_interval.rs	test	1	oracle
 crates/mesh/src/cert.rs	prod	1	re-pose
 crates/mesh/src/cert.rs	test	1	oracle
@@ -210,13 +210,13 @@ crates/sweep/tests/spiric_rim.rs	test	1	oracle
 crates/sweep/tests/split_through_a_ruling.rs	test	2	oracle
 crates/sweep/tests/the_football_revolves.rs	test	1	oracle
 crates/sweep/tests/volume_premises_door_bodies.rs	test	1	oracle
-crates/sweep/tests/vrev_acceptance_set.rs	test	1	oracle
 crates/topo/src/boolean/fan.rs	prod	1	pose
 crates/topo/src/boolean/fan.rs	test	1	oracle
+crates/topo/src/boolean/planar_lane_rows.rs	test	1	oracle
 crates/topo/src/boolean/section_cert/cone_pair_search.rs	test	8	oracle
 crates/topo/src/boolean/section_cert/cone_search.rs	test	1	oracle
 crates/topo/src/boolean/section_cert/square_search.rs	test	2	oracle
-crates/topo/src/boolean/section_cert_rows.rs	test	3	oracle
+crates/topo/src/boolean/section_cert_rows.rs	test	2	oracle
 crates/topo/src/boolean/vtxfac.rs	test	1	oracle
 crates/topo/src/boxes.rs	test	9	oracle
 crates/topo/src/census.rs	prod	10	re-pose

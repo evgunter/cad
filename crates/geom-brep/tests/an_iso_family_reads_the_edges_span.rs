@@ -40,7 +40,7 @@ fn a_partial_edge_reads_the_family_its_whole_carrier_does() {
     };
     let cone = Surface::Cone {
         frame: geom::Frame::new(o, z, x),
-        half_angle: PI / 6.0,
+        half_angle: geom::HalfAngle::fixture(PI / 6.0),
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(o, z, x),
@@ -48,10 +48,16 @@ fn a_partial_edge_reads_the_family_its_whole_carrier_does() {
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(o, z, x),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
-    let rim = |h: f64, rho: f64| Curve3::circle(Point3::new(0.0, 0.0, h), z, rho, x);
+    let rim = |h: f64, rho: f64| {
+        Curve3::circle(
+            Point3::new(0.0, 0.0, h),
+            z,
+            geom_core::Size::fixture(rho),
+            x,
+        )
+    };
     let (s30, c30) = (PI / 6.0).sin_cos();
     let rows: [Row<'_>; 7] = [
         (
@@ -93,7 +99,7 @@ fn a_partial_edge_reads_the_family_its_whole_carrier_does() {
             "a sphere meridian",
             geom::pole_form::sphere_meridian(
                 o,
-                1.0,
+                geom_core::Size::fixture(1.0),
                 geom::stated_direction(z),
                 geom::stated_direction(x),
             ),
@@ -115,7 +121,7 @@ fn a_partial_edge_reads_the_family_its_whole_carrier_does() {
             Curve3::circle(
                 Point3::new(2.0, 0.0, 0.0),
                 Vec3::new(0.0, -1.0, 0.0),
-                0.5,
+                geom_core::Size::fixture(0.5),
                 x,
             ),
             &torus,

@@ -41,7 +41,7 @@
 use std::collections::BTreeMap;
 
 use geom::{Curve3, Surface};
-use geom_brep::Pcurve;
+use geom_brep::{ChartLine, Pcurve};
 use geom_core::k_stats::decide;
 use geom_core::{Margin, Point3, Sign, Tol, Vec3};
 
@@ -241,13 +241,9 @@ enum Running {
         /// The chord's length.
         len: f64,
     },
-    /// The iso of the wall reversed along it, on `[lo, hi]`: `lo + hi − t`.
-    Mirror {
-        /// The domain's start.
-        lo: f64,
-        /// The domain's end.
-        hi: f64,
-    },
+    /// The carrier is the iso run back, reflected through 0
+    /// (`geom_brep::reversed_column`): `−t`, exactly.
+    Mirror,
 }
 
 /// **Builds one shell** (module docs). `moves` receives a record for each
@@ -362,11 +358,11 @@ pub(crate) fn build<'a>(
 
 impl IsoMap {
     fn image(self, t0: f64, t1: f64) -> Pcurve<f64> {
-        // Held to the iso's own ends where the map lands one unit of the
-        // last place past one: its arithmetic rounds once, so its image
-        // may step one place past the end, and that step is the end. A
-        // coordinate farther out is left as it lands, and certification
-        // reads it.
+        // A chord's coordinate is held to the iso's own ends where the
+        // map lands one unit of the last place past one: its arithmetic
+        // rounds, so its image may step one place past the end, and that
+        // step is the end. A coordinate farther out is left as it lands,
+        // and certification reads it.
         let held = |x: f64, a: f64, b: f64| {
             let (lo, hi) = (a.min(b), a.max(b));
             if x < lo && x >= lo.next_down() {
@@ -377,15 +373,46 @@ impl IsoMap {
                 x
             }
         };
-        let at = |t: f64| match self.running {
-            Running::Own => t,
-            Running::Chord { from, to, len } => held(from + (to - from) * (t / len), from, to),
-            Running::Mirror { lo, hi } => held(lo + hi - t, lo, hi),
+        let line = if self.column {
+            ChartLine::column(self.fixed)
+        } else {
+            ChartLine::row(self.fixed)
         };
+        // The carrier's own parameter and its reflection through 0 are
+        // the maps `t` and `0 − t`, stated: neither reads the span.
+        let (from, to, len) = match self.running {
+            Running::Own => {
+                return Pcurve::IsoLine {
+                    line,
+                    at0: 0.0,
+                    rate: 1.0,
+                };
+            }
+            Running::Mirror => {
+                return Pcurve::IsoLine {
+                    line,
+                    at0: 0.0,
+                    rate: -1.0,
+                };
+            }
+            Running::Chord { from, to, len } => (from, to, len),
+        };
+        let at = |t: f64| held(from + (to - from) * (t / len), from, to);
         if self.column {
             Pcurve::iso_column(self.fixed, (at(t0), at(t1)), (t0, t1))
         } else {
             Pcurve::iso_row(self.fixed, (at(t0), at(t1)), (t0, t1))
+        }
+    }
+
+    /// The image over the carrier's whole run, which an edge's
+    /// description states until its ends are built and
+    /// [`Self::image`] reads its span: a chord's `[0, len]`. The
+    /// carrier's own parameter and its reflection do not read a span.
+    fn whole(self) -> Pcurve<f64> {
+        match self.running {
+            Running::Own | Running::Mirror => self.image(0.0, 0.0),
+            Running::Chord { len, .. } => self.image(0.0, len),
         }
     }
 }
@@ -1191,7 +1218,7 @@ fn deferred_carrier(
 fn meridian(
     center: Point3<f64>,
     (radial, axis): (Vec3<f64>, Vec3<f64>),
-    radius: f64,
+    radius: geom_core::Size<f64>,
 ) -> Curve3<f64> {
     Curve3::Circle(geom::Circle::new(
         geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
@@ -1208,7 +1235,10 @@ fn meridian(
 /// torus's tube circle and parallel, each the surface's iso through the
 /// azimuth (and, on a sphere or a torus, the station or tube angle) of
 /// `p`. None where `p` stands on the axis, where no azimuth is read, or on
-/// a surface with no periodic chart coordinate.
+/// a surface with no periodic chart coordinate. A parallel whose radius
+/// is no size ([`geom_core::Size::new`]: a sphere's at a pole, where the
+/// station's cosine underflows, or a torus's past the floats) is not
+/// offered: it is no curve.
 fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>> {
     let Some(frame) = surface.frame() else {
         return Vec::new();
@@ -1254,20 +1284,27 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
             let Ok((dir, _)) = Vec3::new(rho, along, 0.0).checked_direction() else {
                 return Vec::new();
             };
-            vec![
-                meridian(center, (radial, axis), radius.get()),
+            let parallel = geom_core::Size::new(radius.get() * dir.x).ok().map(|size| {
                 Curve3::Circle(geom::Circle::new(
                     frame.with_origin(center + axis * (radius.get() * dir.y)),
-                    radius.get() * dir.x,
-                )),
+                    size,
+                ))
+            });
+            [
+                Some(meridian(center, (radial, axis), radius.size())),
+                parallel,
             ]
+            .into_iter()
+            .flatten()
+            .collect()
         }
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
         } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let center = carrier_frame.origin();
             // The tube's direction at `p` in the meridian half-plane,
             // (cos v, sin v) read as the unit vector it is, not an angle.
@@ -1276,13 +1313,25 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
                 return Vec::new();
             };
             let (cv, sv) = (tube.x, tube.y);
-            vec![
-                meridian(center + radial * major_radius, (radial, axis), minor_radius),
-                Curve3::Circle(geom::Circle::new(
-                    frame.with_origin(center + axis * (minor_radius * sv)),
-                    major_radius + minor_radius * cv,
+            let parallel = geom_core::Size::new(major_radius + minor_radius * cv)
+                .ok()
+                .map(|size| {
+                    Curve3::Circle(geom::Circle::new(
+                        frame.with_origin(center + axis * (minor_radius * sv)),
+                        size,
+                    ))
+                });
+            [
+                Some(meridian(
+                    center + radial * major_radius,
+                    (radial, axis),
+                    ring.minor(),
                 )),
+                parallel,
             ]
+            .into_iter()
+            .flatten()
+            .collect()
         }
         Surface::Plane { .. }
         | Surface::Spindle { .. }
@@ -1482,7 +1531,7 @@ fn iso_of_wall(
         ..Chosen::built(
             Description::Iso {
                 wall,
-                image: map.image(0.0, 1.0),
+                image: map.whole(),
             },
             carrier,
         )
@@ -1514,9 +1563,7 @@ fn iso_of_wall(
                 }
                 match column_match(spec, &iso, (p_start, p_end), file) {
                     Some(ColumnMatch::Column) => {
-                        if let Some((carrier, running)) =
-                            column_carrier(id, net, (column, end), iso, spec, file)?
-                        {
+                        if let Some((carrier, running)) = column_carrier(iso, spec, file) {
                             let map = IsoMap { running, ..own };
                             return Ok(Some(chosen(
                                 wall,
@@ -1556,8 +1603,8 @@ fn iso_of_wall(
 /// the rational iso lies in it) and the printed edge lies on, read at the
 /// file's band by the segment gap where the row is straight as a locus
 /// ([`segment_gap`]) and by [`description_gap`] otherwise. The wall's exact iso is the carrier, on its
-/// own parameter, or on the reversed wall's where the edge runs against
-/// it.
+/// own parameter, or reflected through 0 ([`Running::Mirror`]) where the
+/// edge runs against it.
 fn cap_row(
     id: u64,
     spec: &EdgeSpec,
@@ -1579,7 +1626,7 @@ fn cap_row(
         ..Chosen::built(
             Description::Iso {
                 wall,
-                image: map.image(0.0, 1.0),
+                image: map.whole(),
             },
             carrier,
         )
@@ -1680,9 +1727,7 @@ fn cap_row(
                 if file.read(STEP_EDGE_ON_DESCRIPTION, held) != Read::Zero {
                     continue;
                 }
-                let Some((carrier, running)) =
-                    column_carrier(id, net, (column, end), iso, spec, file)?
-                else {
+                let Some((carrier, running)) = column_carrier(iso, spec, file) else {
                     continue;
                 };
                 let map = IsoMap {
@@ -1722,47 +1767,22 @@ pub(crate) const STEP_ISO_STRAIGHT: &str = "step_iso_straight";
 pub(crate) const STEP_ISO_ENDS: &str = "step_iso_ends";
 
 /// **A wall's boundary column or row as the edge's carrier**, on the
-/// column's own parameter where the edge runs with it, or on the wall's
-/// reversed column, whose parameter `t` is the wall's running coordinate
-/// `lo + hi − t` ([`Running::Mirror`]; a knot vector that is its own
-/// reflection), where the edge runs against it. The one home of that
-/// choice for every rung that carries an edge on a column (the iso rung,
-/// a cap's rim). `None` where the edge runs along neither.
+/// column's own parameter where the edge runs with it, or on the column
+/// run back (`geom_brep::reversed_column`), whose parameter `t` is the
+/// wall's running coordinate `−t` ([`Running::Mirror`]), where the edge
+/// runs against it. The one home of that choice for every rung that
+/// carries an edge on a column (the iso rung, a cap's rim). `None` where
+/// the edge runs along neither.
 fn column_carrier(
-    id: u64,
-    net: &geom::NurbsSurface<f64>,
-    (column, end): (bool, bool),
     iso: geom::NurbsCurve3<f64>,
     spec: &EdgeSpec,
     file: FileBand,
-) -> Result<Option<(geom::NurbsCurve3<f64>, Running)>, StepImportError> {
+) -> Option<(geom::NurbsCurve3<f64>, Running)> {
     if runs_along(&iso, spec, file) {
-        return Ok(Some((iso, Running::Own)));
+        return Some((iso, Running::Own));
     }
-    let reversed = if column {
-        net.reversed_v()
-    } else {
-        net.reversed_u()
-    };
-    let Ok(reversed) = reversed else {
-        return Ok(None);
-    };
-    let back = if column {
-        geom_brep::boundary_iso_u(&reversed, end)
-    } else {
-        geom_brep::boundary_iso_v(&reversed, end)
-    }
-    .map_err(|source| StepImportError::WallColumnStructure { id, source })?;
-    if !runs_along(&back, spec, file) {
-        return Ok(None);
-    }
-    let running_domain = if column {
-        net.knot_values_v().domain()
-    } else {
-        net.knot_values_u().domain()
-    };
-    let (lo, hi) = running_domain;
-    Ok(Some((back, Running::Mirror { lo, hi })))
+    let back = geom_brep::reversed_column(&iso);
+    runs_along(&back, spec, file).then_some((back, Running::Mirror))
 }
 
 /// How the edge on a wall's column is carried ([`column_match`]).
@@ -2720,8 +2740,18 @@ mod tests {
     #[test]
     fn a_carriers_signature_parts_a_centre_from_an_anchor() {
         let (at, axis, u) = (Point3::new(0.3, -1.2, 2.5), Vec3::unit_z(), Vec3::unit_x());
-        let centred = Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(at, axis, u), 2.0, 0.75));
-        let anchored = Curve3::Ellipse(geom::Ellipse::anchored(at, axis, u, 2.0, 0.75));
+        let centred = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(at, axis, u),
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(0.75),
+        ));
+        let anchored = Curve3::Ellipse(geom::Ellipse::anchored(
+            at,
+            axis,
+            u,
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(0.75),
+        ));
         assert!(centred.eval(1.0).distance(anchored.eval(1.0)) > 0.5);
         assert_ne!(carrier_sig(&centred), carrier_sig(&anchored));
         assert_eq!(carrier_sig(&anchored), carrier_sig(&anchored.clone()));
@@ -3069,7 +3099,7 @@ mod tests {
         let disc = |centre: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>| {
             Curve3::Circle(geom::Circle::new(
                 geom::Frame::new(centre, axis, u_ref),
-                1.0,
+                geom_core::Size::fixture(1.0),
             ))
         };
         let edges = [
@@ -3331,12 +3361,15 @@ mod tests {
         let n = Vec3::new(fold.sin(), 0.0, fold.cos());
         let away = Vec3::new(fold.cos(), 0.0, -fold.sin());
         let rim = |centre: Point3<f64>| {
-            Curve3::Circle(geom::Circle::new(geom::Frame::new(centre, z, x), 1.0))
+            Curve3::Circle(geom::Circle::new(
+                geom::Frame::new(centre, z, x),
+                geom_core::Size::fixture(1.0),
+            ))
         };
         let lid_rim = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(second + z * (h - c0 * fold.tan()), n, away),
-            1.0 / fold.cos(),
-            1.0,
+            geom_core::Size::fixture(1.0 / fold.cos()),
+            geom_core::Size::fixture(1.0),
         ));
         let (first_span, second_span) = ((phi, 2.0 * pi - phi), (phi - pi, pi - phi));
         let edges = [
@@ -3499,8 +3532,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         };
         let v: f64 = 0.7;
         let q = Point3::new(0.0, 3.0 + v.cos(), v.sin());
@@ -3566,7 +3598,7 @@ mod tests {
             Curve3::circle(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
-                1.0,
+                geom_core::Size::fixture(1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             (0.0, core::f64::consts::FRAC_PI_2),

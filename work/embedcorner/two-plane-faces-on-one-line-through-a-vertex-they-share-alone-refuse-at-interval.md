@@ -2,10 +2,11 @@
 id: two-plane-faces-on-one-line-through-a-vertex-they-share-alone-refuse-at-interval
 kind: issue
 title: Two plane faces whose edges lie on one line on either side of a vertex they share alone hold at f64 and refuse Uncertified Departure at Interval, as built and translated, and hold turned
-status: open
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: M
+closed: 2026-12-02
 ---
 
 
@@ -72,3 +73,7 @@ at `Interval` as built and moved as well as turned: the whole-body
 is `Holds` in every pose there. **Not traced** which of the units in
 that branch reads the plane pair; this row closes when that branch
 lands, if the row's own two verdicts are re-read then.
+
+## Closed (2026-12-02): holds on main
+
+Re-measured on main `cff2be1fe6` through the census door (lane `embedcorner/remeasure-main`): both witnesses hold; the slow-set test now asserts `holds_at_both` for the whole body in every pose (28 `Embedded` asks at `f64`, 22 at `Interval`). The row's second body (the block reaching to x = 2) is not a test and was not built.

@@ -36,8 +36,7 @@ fn rod(s: f64) -> Surface<f64> {
 fn ring(s: f64) -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(pt(0.0, 4.15 * s, 1.6 * s), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 3.0 * s,
-        minor_radius: 0.5 * s,
+        ring: geom::RingTorus::fixture(3.0 * s, 0.5 * s, geom_core::Tol::witness()),
     }
 }
 
@@ -328,13 +327,19 @@ fn swollen(partner: &Surface<f64>, dr: f64) -> Surface<f64> {
         },
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
-        } => Surface::Torus {
-            frame: carrier_frame,
-            major_radius,
-            minor_radius: minor_radius + dr,
-        },
+            ring,
+        } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
+            Surface::Torus {
+                frame: carrier_frame,
+                ring: geom::RingTorus::fixture(
+                    major_radius,
+                    minor_radius + dr,
+                    geom_core::Tol::witness(),
+                ),
+            }
+        }
         other => panic!("the rows' partners are curved: {:?}", other.kind()),
     }
 }
@@ -594,7 +599,7 @@ fn an_arc_that_dips_past_the_walls_rim_between_two_nodes_is_refused_at_limb_2() 
         };
         let carrier = Curve3::Circle(geom::Circle::new(
             geom::Frame::new(pt(0.0, 1.0, centre_z), Vec3::unit_y(), -Vec3::unit_z()),
-            rho,
+            geom_core::Size::fixture(rho),
         ));
         at_rest(&carrier, (-at, 1.0 - at), &sphere, &wall, 1.0)
     };
@@ -651,7 +656,7 @@ fn a_general_row_whose_image_leaves_the_knot_rectangle_is_not_certified() {
     let row = |d: f64| {
         let carrier = Curve3::Circle(geom::Circle::new(
             geom::Frame::new(pt(0.0, 1.0, rho - d), Vec3::unit_y(), -Vec3::unit_z()),
-            rho,
+            geom_core::Size::fixture(rho),
         ));
         let lane = crate::FittedLane::<f64>::certified();
         let image = lane
@@ -702,7 +707,7 @@ fn a_general_row_whose_image_leaves_the_knot_rectangle_is_not_certified() {
 fn the_curved_lane_takes_no_plane_and_no_cone() {
     let cone = Surface::Cone {
         frame: geom::Frame::new(pt(0.0, 3.0, 1.0), -Vec3::unit_y(), Vec3::unit_x()),
-        half_angle: 0.3,
+        half_angle: geom::HalfAngle::fixture(0.3),
     };
     let plane = Surface::Plane {
         frame: geom::Frame::new(pt(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),

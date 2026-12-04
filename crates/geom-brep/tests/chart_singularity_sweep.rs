@@ -82,7 +82,7 @@ mod closed_form_and_walk {
         Curve3::circle(
             Point3::new(0.0, 0.0, 0.0) + n * d,
             n,
-            (1.0 - d * d).sqrt(),
+            geom_core::Size::fixture((1.0 - d * d).sqrt()),
             frame(n),
         )
     }
@@ -92,8 +92,8 @@ mod closed_form_and_walk {
         let r = (1.0 - d * d).sqrt();
         Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::new(0.0, 0.0, 0.0) + n * d, n, frame(n)),
-            r,
-            r,
+            geom_core::Size::fixture(r),
+            geom_core::Size::fixture(r),
         ))
     }
 
@@ -225,7 +225,12 @@ mod closed_form_and_walk {
 
     /// Great circle with unit normal `n`, parametrized from `u_ref`.
     fn great(n: Vec3<f64>, u_ref: Vec3<f64>) -> Curve3<f64> {
-        Curve3::circle(Point3::new(0.0, 0.0, 0.0), n, 1.0, u_ref)
+        Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            n,
+            geom_core::Size::fixture(1.0),
+            u_ref,
+        )
     }
 
     /// The great-circle arc from `p` to `q` (short way), as a loop edge.
@@ -329,7 +334,7 @@ mod closed_form_and_walk {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
         }
     }
 
@@ -337,7 +342,7 @@ mod closed_form_and_walk {
         Curve3::circle(
             Point3::new(0.0, 0.0, z),
             Vec3::new(0.0, 0.0, 1.0),
-            z.abs(),
+            geom_core::Size::fixture(z.abs()),
             Vec3::new(1.0, 0.0, 0.0),
         )
     }
@@ -440,7 +445,7 @@ mod closed_form_and_walk {
         let meridian = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, -1.0, 0.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let lat0 = 0.5_f64.asin();
@@ -497,7 +502,7 @@ mod sampled_and_fuzzed {
         Curve3::circle(
             Point3::new(0.0, 0.0, 0.0) + n * d,
             n,
-            (1.0 - d * d).sqrt(),
+            geom_core::Size::fixture((1.0 - d * d).sqrt()),
             u_ref / u_ref.norm(),
         )
     }
@@ -519,7 +524,7 @@ mod sampled_and_fuzzed {
         let arc = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, -1.0, 0.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         // B: an ellipse from P2 = (-sin a, 0, cos a) to P1 = (sin a, 0, cos a)
@@ -532,8 +537,8 @@ mod sampled_and_fuzzed {
         let axis = u_ref.cross(v_dir);
         let ellipse = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(c, axis, u_ref),
-            a.sin(),
-            semi_v,
+            geom_core::Size::fixture(a.sin()),
+            geom_core::Size::fixture(semi_v),
         ));
         // θ = 0 at P2, θ = π/2 at mid, θ = π at P1.
         let p_mid = ellipse.eval(FRAC_PI_2);
@@ -710,7 +715,12 @@ mod sampled_and_fuzzed {
         let axis = unit(a.cross(b));
         let ang = a.cross(b).norm().atan2(a.dot(b));
         (
-            Curve3::circle(Point3::new(0.0, 0.0, 0.0), axis, 1.0, a),
+            Curve3::circle(
+                Point3::new(0.0, 0.0, 0.0),
+                axis,
+                geom_core::Size::fixture(1.0),
+                a,
+            ),
             0.0,
             ang,
         )
@@ -862,7 +872,7 @@ mod sampled_and_fuzzed {
         let meridian = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             az.cross(Vec3::new(0.0, 0.0, 1.0)),
-            1.0,
+            geom_core::Size::fixture(1.0),
             az,
         );
         let lat0 = z.asin();
@@ -967,9 +977,13 @@ mod small_arc_fuzz {
             t1 += TAU;
         }
         let carrier = if sampled {
-            Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(c, n, u), r, r))
+            Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(c, n, u),
+                geom_core::Size::fixture(r),
+                geom_core::Size::fixture(r),
+            ))
         } else {
-            Curve3::circle(c, n, r, u)
+            Curve3::circle(c, n, geom_core::Size::fixture(r), u)
         };
         LoopEdge::hand_built(carrier, 0.0, t1, true, s, e)
     }

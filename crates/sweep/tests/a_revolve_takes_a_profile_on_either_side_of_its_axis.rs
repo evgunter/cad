@@ -160,9 +160,11 @@ fn faces(body: &topo::Body<f64>) -> Vec<FaceRead> {
                 size: match *surface {
                     geom::Surface::Cylinder { radius, .. }
                     | geom::Surface::Sphere { radius, .. } => radius.get(),
-                    geom::Surface::Torus { minor_radius, .. }
-                    | geom::Surface::Spindle { minor_radius, .. } => minor_radius,
-                    geom::Surface::Cone { half_angle, .. } => half_angle,
+                    geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {
+                        let (_, minor_radius) = surface.revolved_radii();
+                        minor_radius
+                    }
+                    geom::Surface::Cone { half_angle, .. } => half_angle.get(),
                     _ => 0.0,
                 },
             }

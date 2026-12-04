@@ -53,7 +53,7 @@ fn surface(chart: Chart, s: &mut fuzz::Rng) -> Surface<f64> {
         },
         Chart::Cone => Surface::Cone {
             frame: geom::Frame::new(o, axis, u_ref),
-            half_angle: s.range(0.2, 1.3),
+            half_angle: geom::HalfAngle::fixture(s.range(0.2, 1.3)),
         },
         Chart::Sphere => Surface::Sphere {
             frame: geom::Frame::new(o, axis, u_ref),
@@ -63,8 +63,11 @@ fn surface(chart: Chart, s: &mut fuzz::Rng) -> Surface<f64> {
             let major = s.range(0.8, 2.0);
             Surface::Torus {
                 frame: geom::Frame::new(o, axis, u_ref),
-                major_radius: major,
-                minor_radius: major * s.range(0.15, 0.7),
+                ring: geom::RingTorus::fixture(
+                    major,
+                    major * s.range(0.15, 0.7),
+                    geom_core::Tol::witness(),
+                ),
             }
         }
     }
@@ -179,11 +182,9 @@ fn on_chart(surf: &Surface<f64>, s: &mut fuzz::Rng) -> Curve3<f64> {
                 span,
             )
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-        } => {
+        Surface::Torus { frame, ring } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             if s.below(2) == 0 {
                 let v = s.range(0.0, TAU);
@@ -226,7 +227,7 @@ fn general_circle(sphere: &Surface<f64>, s: &mut fuzz::Rng) -> (Curve3<f64>, f64
         Curve3::circle(
             center + n * d,
             n,
-            (radius.get() * radius.get() - d * d).sqrt(),
+            geom_core::Size::fixture((radius.get() * radius.get() - d * d).sqrt()),
             u_ref,
         ),
         t0,
@@ -270,7 +271,7 @@ fn axis_clearance(c: &Curve3<f64>, surf: &Surface<f64>, t0: f64, t1: f64) -> f64
 }
 
 fn lift(c: &Curve3<f64>) -> Curve3<Interval> {
-    c.map_scalar(Interval::from_f64)
+    c.map_scalar(geom_core::lift::Embed)
 }
 
 /// **Exactness**: on each chart, random poses and carriers on the chart
@@ -1358,7 +1359,7 @@ fn a_broken_sector_and_an_arc_through_the_pole_refuse() {
     let circle = Curve3::circle(
         Point3::origin(),
         n,
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(tilt.cos(), 0.0, -tilt.sin()),
     );
     let image = project(&circle, Some((0.2, 1.4)), &sphere, b).expect("clear of the poles");
@@ -1390,7 +1391,7 @@ fn a_broken_sector_and_an_arc_through_the_pole_refuse() {
     let polar = Curve3::circle(
         Point3::origin(),
         Vec3::new(0.3, 0.9, 0.0).normalize(),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::unit_z(),
     );
     let err = project(&polar, Some((-0.5, 0.5)), &sphere, b).expect_err("through the pole");
@@ -1417,7 +1418,7 @@ fn wrong_nappe_refusal() -> PcurveCertifyError {
     let b = band();
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: 0.5,
+        half_angle: geom::HalfAngle::fixture(0.5),
     };
     let rim = arc(
         Point3::new(0.0, 0.0, 0.5_f64.cos()),
@@ -1467,8 +1468,7 @@ fn an_off_chart_spline_refuses_by_incidence() {
     let b = band();
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 1.0,
-        minor_radius: 0.3,
+        ring: geom::RingTorus::fixture(1.0, 0.3, geom_core::Tol::witness()),
     };
     let off = arc(
         Point3::origin(),
@@ -1733,7 +1733,7 @@ fn tilted_on(r: f64, tilt: f64, d: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::origin() + n * d,
         n,
-        (r * r - d * d).sqrt(),
+        geom_core::Size::fixture((r * r - d * d).sqrt()),
         Vec3::new(tilt.cos(), 0.0, -tilt.sin()),
     )
 }
@@ -1968,7 +1968,7 @@ fn parallel(chart: Chart, delta: f64) -> (Surface<f64>, Curve3<f64>) {
             (
                 Surface::Cone {
                     frame: geom::Frame::new(Point3::origin(), z, x),
-                    half_angle: alpha,
+                    half_angle: geom::HalfAngle::fixture(alpha),
                 },
                 arc(
                     Point3::new(0.0, 0.0, z0),
@@ -1985,8 +1985,7 @@ fn parallel(chart: Chart, delta: f64) -> (Surface<f64>, Curve3<f64>) {
             (
                 Surface::Torus {
                     frame: geom::Frame::new(Point3::origin(), z, x),
-                    major_radius: big,
-                    minor_radius: small,
+                    ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
                 },
                 arc(
                     Point3::new(0.0, 0.0, (small + delta) * v.sin()),
@@ -2097,7 +2096,7 @@ fn each_conversion_reads_its_stated_floors() {
     let alpha = 0.6_f64;
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let (inc, floor) = net_incidence(
         &hull(1.0, (0.5, 2.0)),
@@ -2152,8 +2151,7 @@ fn each_conversion_reads_its_stated_floors() {
         (
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 1.2,
-                minor_radius: 0.4,
+                ring: geom::RingTorus::fixture(1.2, 0.4, geom_core::Tol::witness()),
             },
             {
                 let outer = (rho + 1.2_f64).powi(2) - 0.4_f64.powi(2);
@@ -2282,8 +2280,7 @@ fn turned_piece_refusal(torus: bool) -> PcurveCertifyError {
         (
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 1.2,
-                minor_radius: 0.4,
+                ring: geom::RingTorus::fixture(1.2, 0.4, geom_core::Tol::witness()),
             },
             arc(
                 Point3::new(1.2, 0.0, 0.0),
@@ -2335,8 +2332,7 @@ fn grazing_piece_refusal(torus: bool) -> PcurveCertifyError {
         (
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 1.2,
-                minor_radius: 0.4,
+                ring: geom::RingTorus::fixture(1.2, 0.4, geom_core::Tol::witness()),
             },
             arc(
                 Point3::new(1.2, 0.0, 0.0),
@@ -2511,7 +2507,7 @@ fn a_cone_carrier_leaving_the_apex_is_dominated() {
     let alpha = 0.6_f64;
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let generator = Vec3::new(alpha.sin(), 0.0, alpha.cos());
     let normal = Vec3::new(alpha.cos(), 0.0, -alpha.sin());
@@ -2784,7 +2780,7 @@ fn a_spline_net_the_projected_lane_cannot_partition_ends_not_yet() {
     let half_angle = 0.5_f64;
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     // The beside-the-pole arc's plane is turned `mid` off the axis, so its
     // nearest approach to the pole is `mid`.
@@ -2923,7 +2919,7 @@ fn a_pole_ended_images_envelope_dominates_its_displacement() {
         let centre = center + n * d;
         let r = (radius.get() * radius.get() - d * d).sqrt();
         let u_ref = (pole - centre).normalize();
-        let circle = Curve3::circle(centre, n, r, u_ref);
+        let circle = Curve3::circle(centre, n, geom_core::Size::fixture(r), u_ref);
         let length = s.range(0.3, TAU);
         let (span, ends) = match s.range(0.0, 3.0) as u32 {
             0 => ((0.0, length), (true, false)),
