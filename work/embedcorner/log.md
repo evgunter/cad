@@ -730,3 +730,9 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - the guard-no-row-reds class across other E7 arms that lean on tier 3 refusing first (A S-9);
   - `link/second_order` charging the first-order residue where `tied_apart` concedes it, with the sagitta decided at four K sites (B Q1), P2.
 - **Delta review:** single FULL, on the fix pass's frozen head.
+- 00:31Z: **PR 8126 fix pass frozen at `acaf013eaf`.**
+  - **MAJOR-1:** the line corner walks O, O′ and its walls over one domain, hull_of(R, cell). Main's one-ended hole for O is closed too.
+  - **Class sweep:** no other site has an edge walk and a wall test over different domains.
+  - **MINORs and taken style done;** `present_walls` filed P3.
+  - **Census and tour unchanged.** CI is red only on the known three.
+  - **Delta review:** a single FULL, by reviewer B (unarchived, session `013QoYWVuLWUDZ42jL4J6kEj`).
