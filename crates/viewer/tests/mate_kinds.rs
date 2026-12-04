@@ -111,12 +111,15 @@ fn near(a: f64, b: f64) -> bool {
 }
 
 /// The placement editor opened, fed `picks` by the selection ops a click on
-/// each makes, as the frame feeds them.
+/// each makes, as the frame feeds them — the first twice: its opening
+/// click only chooses the placement.
 fn mate_fed(session: &DocSession, index: &PickIndex, picks: &[Hovered]) -> Tools {
     let mut tools = Tools::new();
     tools.open(ToolKind::Place);
     let ops: Vec<SessionOp> = picks
         .iter()
+        .take(1)
+        .chain(picks)
         .map(|pick| SessionOp::Select(pick.selection()))
         .collect();
     let notices = tools.feed(session.doc(), Ok(index), &ops);

@@ -253,9 +253,10 @@ fn a_rotating_probe_is_picked_at_its_drawn_position() {
     );
 }
 
-/// **Two picks on one instance — two DIFFERENT faces — still refuse
-/// `SamePick`** (the unit's row uses the same face twice; a mate
-/// between two faces of one body is just as much a self-mate).
+/// **Two picks on one instance — two DIFFERENT faces — author no
+/// mate** (the unit's row uses the same face twice; a mate between two
+/// faces of one body is just as much a self-mate): the row stays
+/// incomplete, its `to` seat empty, and the bundle leaves it out.
 #[test]
 fn two_different_faces_of_one_instance_refuse_same_pick() {
     let tol = Tol::witness();
@@ -275,14 +276,11 @@ fn two_different_faces_of_one_instance_refuse_same_pick() {
     tool.pick(session.doc(), top);
     tool.pick(session.doc(), side);
     assert!(
-        matches!(
-            common::proposed(&session, &tool, asm::seat_choice()),
-            Err(viewer::matetool::PlacementError::SeatEmpty {
-                side: pncad::document::MateSide::To,
-                ..
-            })
-        ),
-        "a mate needs a PAIR of instances"
+        tool.incomplete(0)
+            && common::proposed(&session, &tool, asm::seat_choice())
+                .is_ok_and(|proposal| proposal.mates.is_empty()),
+        "a mate needs a PAIR of instances: {:?}",
+        tool.rows()
     );
 }
 

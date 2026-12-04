@@ -991,13 +991,13 @@ impl ViewerBehavior<'_> {
         let waiting = tool
             .awaiting_half()
             .map(|split| (0, crate::tree::spelled(split)));
-        if let Some((_, half)) = half_rows(ui, waiting, &self.theme) {
-            if let Some(notice) = edited.choose_half(self.session.committed_doc(), half) {
-                self.notices.push(frame::tool_notice(
-                    &ToolNotice::Place(notice),
-                    self.session.landed_pair(),
-                ));
-            }
+        if let Some((_, half)) = half_rows(ui, waiting, &self.theme)
+            && let Some(notice) = edited.choose_half(self.session.committed_doc(), half)
+        {
+            self.notices.push(frame::tool_notice(
+                &ToolNotice::Place(notice),
+                self.session.landed_pair(),
+            ));
         }
         self.place_ask_ui(ui, &tool, &mut edited);
         if let Some(target) = tool.target() {

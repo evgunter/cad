@@ -252,8 +252,9 @@ fn small_placed_beside_wide(label: &str, tol: Tol) -> (DocSession, PlacementEdit
 }
 
 /// **The copy's top flushed with the wide box's**, picked change by
-/// change and each change offered: the first pick holds a draft whose
-/// `to` seat is empty, and the second one the door refuses, the wide box
+/// change and each change offered: the first pick starts a row whose
+/// `to` seat is empty, incomplete and held back from the bundle, and the
+/// second one the door refuses, the wide box
 /// standing in another space. Answers the editor holding that refusal.
 fn flushed_across_spaces(session: &DocSession, mut tool: PlacementEditor) -> PlacementEditor {
     let Selection::Face(top) = face_at(session, [0.0, 0.0]) else {
@@ -268,8 +269,8 @@ fn flushed_across_spaces(session: &DocSession, mut tool: PlacementEditor) -> Pla
         "half a mate lands nothing"
     );
     assert!(
-        matches!(tool.pending(), Some(Refusal::Draft(_))),
-        "a mate with an empty seat is held, said: {:?}",
+        tool.incomplete(0) && tool.pending().is_none(),
+        "a new mate with an empty seat is incomplete, not held: {:?}",
         tool.pending()
     );
     tool.set_sense(0, false);

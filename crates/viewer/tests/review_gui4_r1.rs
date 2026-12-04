@@ -724,10 +724,11 @@ fn r1_the_probe_gestures_order_and_identity_edges() {
 
 // ── 6. Two picks on one instance, through the real cursor path ───
 
-/// Both picks on ONE instance refuses at the tool, before any edit
-/// exists — driven through the cursor path rather than by re-feeding
-/// one `FaceSelection` twice, so the refusal is reached the way a user
-/// reaches it (two different faces of the same part).
+/// Both picks on ONE instance author no mate, before any edit exists —
+/// driven through the cursor path rather than by re-feeding one
+/// `FaceSelection` twice, so it is reached the way a user reaches it
+/// (two different faces of the same part): the row stays incomplete and
+/// the bundle leaves it out.
 #[test]
 fn r1_two_faces_of_one_instance_refuse_before_any_edit() {
     let tol = Tol::witness();
@@ -756,21 +757,22 @@ fn r1_two_faces_of_one_instance_refuse_before_any_edit() {
     tool.pick(session.doc(), top);
     tool.pick(session.doc(), bottom);
     // A pick on the copy is its on pick, so the second replaces the
-    // first and the to seat stays empty.
-    match common::proposed(&session, &tool, asm::seat_choice()) {
-        Err(viewer::matetool::PlacementError::SeatEmpty {
-            side: pncad::document::MateSide::To,
-            ..
-        }) => {}
-        other => panic!("a self-mate must refuse at the tool, got {other:?}"),
-    }
+    // first and the to seat stays empty: the row is incomplete.
+    assert!(
+        tool.incomplete(0),
+        "a self-mate is incomplete: {:?}",
+        tool.rows()
+    );
+    let proposal = common::proposed(&session, &tool, asm::seat_choice())
+        .expect("an incomplete row holds nothing back");
+    assert!(proposal.mates.is_empty(), "the bundle writes no self-mate");
     // Nothing entered the document.
     assert!(
         !session
             .tree_rows()
             .iter()
             .any(|r| r.spoken.kind() == Some("Mate")),
-        "a refused proposal authors nothing"
+        "an incomplete row authors nothing"
     );
 }
 

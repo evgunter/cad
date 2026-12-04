@@ -1129,8 +1129,8 @@ fn a_part_over_a_pattern_pick_is_a_target_and_seats() {
 /// rename that has not landed. The chrome speaks the landed document:
 /// the panel says a held pick's node as it holds it. Both picks on one
 /// instance are both its `on` pick, so the second replaces the first and
-/// the refusal says the empty `to` seat. Red if the panel says the
-/// rename before it lands.
+/// the new row is incomplete, its `to` seat empty: no part of the bundle,
+/// and no refusal. Red if the panel says the rename before it lands.
 #[test]
 fn a_mate_refusal_names_the_picked_node_as_the_panel_does() {
     let tol = Tol::witness();
@@ -1155,12 +1155,14 @@ fn a_mate_refusal_names_the_picked_node_as_the_panel_does() {
         None,
         "the premise: the landed pair predates it"
     );
-    let refused =
-        common::proposed(&session, &tool, asm::seat_choice()).expect_err("one instance is no pair");
-    assert_eq!(
-        refused.respoken(doc).to_string(),
-        "mate 1's to seat is empty"
+    assert!(
+        tool.incomplete(0),
+        "one instance is no pair: {:?}",
+        tool.rows()
     );
+    let proposal = common::proposed(&session, &tool, asm::seat_choice())
+        .expect("an incomplete row holds nothing back");
+    assert!(proposal.mates.is_empty(), "the bundle leaves it out");
     let spoken = format!(
         "InstantiatePart {}",
         test_utils::refusal::tag(bench.post_b.0.digest())
@@ -1547,6 +1549,17 @@ fn a_tree_pick_opens_the_copys_placement_and_seats_nothing() {
     assert_eq!(loaded.active(), None, "no row is focused on load");
 }
 
+/// **post_b seated under the shelf's middle**, its bundle one mate and
+/// the values it leaves, landed: a placement with a loaded mate.
+fn seat_post_b(session: &mut DocSession, bench: &asm::Bench) {
+    asm::unpin(session, bench.post_b);
+    common::commit_mate_in_one_change(
+        session,
+        asm::seat_op(bench, bench.post_b, asm::middle_seat_values()),
+    );
+    session.pump();
+}
+
 /// **The opening pick seats nothing, and a loaded mate is re-seated
 /// only once its row is focused**: a pick on post_b's copy opens its
 /// bundle as written; the next pick on the copy starts a new row rather
@@ -1556,8 +1569,9 @@ fn a_tree_pick_opens_the_copys_placement_and_seats_nothing() {
 fn the_opening_pick_seats_nothing_and_a_loaded_mate_is_re_seated_once_focused() {
     let tol = Tol::witness();
     let bench = asm::bench("placeopen", tol);
-    let session = asm::open_bench(&bench, tol);
+    let mut session = asm::open_bench(&bench, tol);
     let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
+    seat_post_b(&mut session, &bench);
     let doc = session.committed_doc();
     let loaded = PlacementEditor::edit(doc, bench.post_b).expect("a placement");
     let n = loaded.rows().len();
@@ -1667,7 +1681,8 @@ fn a_new_row_with_an_empty_seat_is_left_out_and_a_typed_value_commits_at_once() 
 fn a_loaded_mate_with_an_empty_seat_holds_the_draft() {
     let tol = Tol::witness();
     let bench = asm::bench("placeloaded", tol);
-    let session = asm::open_bench(&bench, tol);
+    let mut session = asm::open_bench(&bench, tol);
+    seat_post_b(&mut session, &bench);
     let doc = session.committed_doc();
     let mut tool = PlacementEditor::edit(doc, bench.post_b).expect("a placement");
     let kind = tool

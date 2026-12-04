@@ -142,7 +142,7 @@ fn the_exit_demo_walk() {
         "…and its corners carry the distinctness flag"
     );
 
-    // ── 6. TWO PICKS through the real cursor path — the GUI-2
+    // ── 6. THE PICKS through the real cursor path — the GUI-2
     // single-select vocabulary, held in tool state. The first pick is
     // the probed post's top cap AT ITS DRAWN (probed) position; the
     // second is the shelf's underside, picked from below.
@@ -159,6 +159,9 @@ fn the_exit_demo_walk() {
         post_top.node, bench.post_b,
         "the probed post is picked where it is drawn"
     );
+    // The opening pick only chooses the placement; the next starts the
+    // mate.
+    tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top.clone());
     let shelf_bottom = common::displayed_face_at(&session, &index, &asm::under_shelf());
     assert_eq!(shelf_bottom.node, bench.shelf_i);
