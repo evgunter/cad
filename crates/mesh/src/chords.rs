@@ -151,15 +151,14 @@ pub(crate) fn compute_chords(
             // Spiric arcs (the hollowed partial revolve's torus rim):
             // the curvature-bound step from the closed-form `sup|C″|`
             // (`spiric_step`).
-            Curve3::Spiric {
-                major_radius,
-                minor_radius,
-                offset,
-                ..
-            } => ceil_count(
-                span,
-                spiric_step(target, major_radius, minor_radius, offset),
-            )?,
+            Curve3::Spiric { ring, offset, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
+                ceil_count(
+                    span,
+                    spiric_step(target, major_radius, minor_radius, offset),
+                )?
+            }
             // B-spline carriers (rung-3 edges at rest, M5 PR 9):
             // the hull-bounded sagitta generalization (C9/PR 11) —
             // secant deviation on a parameter step h is ≤ h²·sup|C″|/8
@@ -559,9 +558,6 @@ impl FaceLattice {
                 // The spline row borrows the face's cell table, which this
                 // pass is the one to assemble (`face_bound`).
                 if let Some(payload) = surface.spline_chart() {
-                    if payload.is_placeholder() {
-                        return Err(TessellateError::UnsupportedSurface { face: fk });
-                    }
                     face_bound(bounds, payload, fk)?;
                 }
                 match ChartRow::of(body, fk, surface, bounds)? {
@@ -953,7 +949,7 @@ pub(crate) mod tests {
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let quarter = NurbsCurve3::new(
             KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
@@ -977,9 +973,9 @@ pub(crate) mod tests {
             other => panic!("a spline carrier's projected row was admitted: {other:?}"),
         }
         let line = Pcurve::IsoLine {
-            p0: geom_core::Point2::new(0.0, 0.0),
-            pl: geom_core::Vec2::new(1.0, 0.0),
-            ends: None,
+            line: geom_brep::ChartLine::row(0.0),
+            at0: 0.0,
+            rate: 1.0,
         };
         assert!(
             matches!(chart_image(&line, EdgeKey::default()),
@@ -1061,23 +1057,17 @@ pub(crate) mod tests {
                         geom::Surface::Sphere { radius, .. },
                     ) => {
                         let widest = sphere_face_widest_cos(body, s.face, surface).unwrap();
-                        sphere_grid_steps(target, *radius, widest)
+                        sphere_grid_steps(target, radius.get(), widest)
                     }
                     (
                         Reads::Iso(_) | Reads::ChartRows { .. },
-                        geom::Surface::Torus {
-                            major_radius,
-                            minor_radius,
-                            ..
-                        }
-                        | geom::Surface::Spindle {
-                            major_radius,
-                            minor_radius,
-                            ..
-                        },
-                    ) => torus_grid_steps(target, *major_radius, *minor_radius),
+                        geom::Surface::Torus { .. } | geom::Surface::Spindle { .. },
+                    ) => {
+                        let (major_radius, minor_radius) = surface.revolved_radii();
+                        torus_grid_steps(target, major_radius, minor_radius)
+                    }
                     (Reads::Iso(_), geom::Surface::Cylinder { radius, .. }) => {
-                        (sagitta_step(target, *radius), f64::INFINITY)
+                        (sagitta_step(target, radius.get()), f64::INFINITY)
                     }
                     (
                         Reads::Iso(_) | Reads::ChartRows { .. },
@@ -1085,8 +1075,8 @@ pub(crate) mod tests {
                     ) => (
                         cone_grid_step(
                             target,
-                            *half_angle,
-                            cone_face_rho_max(body, s.face, *half_angle).unwrap(),
+                            half_angle.get(),
+                            cone_face_rho_max(body, s.face, half_angle.get()).unwrap(),
                         ),
                         f64::INFINITY,
                     ),

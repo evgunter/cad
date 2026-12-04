@@ -585,6 +585,13 @@ macro_rules! nurbs_curve {
                 &self.control
             }
 
+            /// Is every control point a finite number, at the scalar's
+            /// own finiteness? A net that is not describes nothing: it
+            /// is corrupt.
+            pub fn is_finite(&self) -> bool {
+                crate::net::is_finite(&self.control)
+            }
+
             /// The weights, held in `T` (strictly positive on their
             /// value channel).
             pub fn weights(&self) -> &[T] {
@@ -1297,9 +1304,8 @@ macro_rules! nurbs_curve {
                 let per = pieces.len() / spans.len();
                 let held = self.knots.values();
                 let (lo, hi) = (a.min(b), a.max(b));
-                #[allow(clippy::cast_precision_loss)]
                 let at = |start: T, width: T, j: usize| {
-                    start + width * T::from_f64(j as f64 / per as f64)
+                    start + width * T::count_ratio(j, per)
                 };
                 spans
                     .iter()
@@ -2437,8 +2443,8 @@ mod tests {
         let rational = c.rational_speed_lower_bound();
         let integral = c.speed_lower_bound().get();
         let (mc, ml) = (
-            computed.speed_lower_bound().get().value,
-            literal.speed_lower_bound().get().value,
+            computed.speed_lower_bound().get().value(),
+            literal.speed_lower_bound().get().value(),
         );
         assert!(
             mc.to_bits() == rational.to_bits() && ml.to_bits() == integral.to_bits(),

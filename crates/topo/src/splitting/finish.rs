@@ -201,56 +201,51 @@ pub struct SplitResult<T: crate::props::AtRestPolicy> {
 }
 
 /// The operand's contact records carried onto the split's two sides
-/// ([`SplitResult::carry_contacts`]): each side's own list, each record
+/// ([`Sides::carried_across`]): each side's own list, each record
 /// citing the operand's record it is.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct SplitContacts {
+pub(in crate::splitting) struct SplitContacts {
     /// The records the above side holds.
     pub above: crate::boolean::ContactRecords,
     /// The records the below side holds.
     pub below: crate::boolean::ContactRecords,
 }
 
-impl<T: crate::props::AtRestPolicy + Decide> SplitResult<T> {
-    /// `records`, the operand's, carried onto the split's two sides
-    /// through [`Self::lineage`] ([`crate::ContactRecords::carried_through`],
-    /// at `band` through `region`), each side's records citing the
-    /// operand's.
+/// **The split's two sides and its naming, before or after the gate**:
+/// what its lineage and its record carry read.
+pub(in crate::splitting) struct Sides<'a, T: Real> {
+    pub(in crate::splitting) above: Option<&'a Body<T>>,
+    pub(in crate::splitting) below: Option<&'a Body<T>>,
+    pub(in crate::splitting) naming: &'a SplitNaming,
+}
+
+impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
+    /// **`records`, the operand's, carried onto the two sides** through
+    /// [`Self::lineage`] ([`crate::ContactRecords::carried_through`], at
+    /// `band` through `region`), each side's records citing the
+    /// operand's, **a record the cut parts across the cut retired**: a
+    /// record whose two cells the cut puts on different sides, each cell
+    /// with an image on the cut, is a touch between the two sides, as
+    /// their meeting across the cut is, and no one side's records state
+    /// it. An image is on the cut where it is a face its side holds of
+    /// the plane ([`SplitNaming::plane_pieces`]) or a cell bounding one.
     ///
     /// # Errors
     ///
-    /// As [`crate::ContactRecords::carried_through`]; [`CarryRefusal::Parted`]
-    /// for a record whose cells the cut put on different sides.
-    pub fn carry_contacts(
+    /// As [`crate::ContactRecords::carried_through`];
+    /// [`CarryRefusal::Parted`] for a parted record a cell of which has
+    /// no image on the cut.
+    pub(in crate::splitting) fn carried_across(
         &self,
         records: &crate::boolean::ContactRecords,
         band: geom_core::Band,
         region: Option<T::RegionLane>,
     ) -> Result<SplitContacts, CarryRefusal> {
-        self.carried(records, band, region, None)
-    }
-
-    /// **[`Self::carry_contacts`], a record the cut parts across the cut
-    /// retired**: a record whose two cells the cut puts on different
-    /// sides, each cell with an image on the cut, is a touch between the
-    /// two sides, as their meeting across the cut is, and no one side's
-    /// records state it. An image is on the cut where it is a face its
-    /// side holds of the plane ([`SplitNaming::plane_pieces`]) or a cell
-    /// bounding one. The records retired, by index in `records`.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::carry_contacts`], whose [`CarryRefusal::Parted`] stands
-    /// for a parted record a cell of which has no image on the cut.
-    pub fn carry_contacts_across(
-        &self,
-        records: &crate::boolean::ContactRecords,
-        band: geom_core::Band,
-        region: Option<T::RegionLane>,
-    ) -> Result<(SplitContacts, Vec<u32>), CarryRefusal> {
+        let sides = self.listed();
+        let bodies: Vec<&Body<T>> = sides.iter().map(|&(_, b)| b).collect();
         let mut parted = Vec::new();
-        let carried = self.carried(records, band, region, Some(&mut parted))?;
-        let sides = self.sides();
+        let lists =
+            records.carried_onto(0, &self.lineage(), &bodies, band, region, Some(&mut parted))?;
         let pieces: Vec<Vec<FaceKey>> = sides
             .iter()
             .map(|&(side, body)| self.naming.plane_pieces(side, body).faces)
@@ -271,7 +266,6 @@ impl<T: crate::props::AtRestPolicy + Decide> SplitResult<T> {
                     .is_some_and(|faces| faces.into_iter().any(piece)),
             }
         };
-        let mut retired = Vec::with_capacity(parted.len());
         for parting in parted {
             if !parting
                 .held
@@ -282,36 +276,9 @@ impl<T: crate::props::AtRestPolicy + Decide> SplitResult<T> {
                     record: parting.record,
                 });
             }
-            retired.push(parting.record);
         }
-        Ok((carried, retired))
-    }
-
-    /// The sides that hold material, each with its body.
-    fn sides(&self) -> Vec<(PlaneSide, &Body<T>)> {
-        [
-            (PlaneSide::Above, self.above.body()),
-            (PlaneSide::Below, self.below.body()),
-        ]
-        .into_iter()
-        .filter_map(|(side, body)| body.map(|b| (side, &**b)))
-        .collect()
-    }
-
-    /// `records` carried onto the sides, each record the cut parts
-    /// listed in `parted` where it is given.
-    fn carried(
-        &self,
-        records: &crate::boolean::ContactRecords,
-        band: geom_core::Band,
-        region: Option<T::RegionLane>,
-        parted: Option<&mut Vec<crate::boolean::Parting>>,
-    ) -> Result<SplitContacts, CarryRefusal> {
-        let sides = self.sides();
-        let bodies: Vec<&Body<T>> = sides.iter().map(|&(_, b)| b).collect();
-        let carried = records.carried_onto(0, &self.lineage(), &bodies, band, region, parted)?;
         let mut out = SplitContacts::default();
-        for ((side, _), list) in sides.iter().zip(carried) {
+        for ((side, _), list) in sides.iter().zip(lists) {
             match side {
                 PlaneSide::Above => out.above = list,
                 _ => out.below = list,
@@ -321,25 +288,21 @@ impl<T: crate::props::AtRestPolicy + Decide> SplitResult<T> {
     }
 }
 
-impl<T: crate::props::AtRestPolicy> SplitResult<T> {
-    /// **What the split made of each operand cell** (D1), in the scratch
-    /// keys both sides were carved from, read through each side's merges and joins:
-    /// a vertex the cut copied is kept under its key and its copies
-    /// (`SplitNaming::vertex_pairs`); an edge the cut split
-    /// (`SplitNaming::edge_pieces`) or a face it divided
-    /// (`SplitNaming::face_fragments`, the section faces excluded) is
-    /// divided, exhaustively, into its pieces and the cells the cut
-    /// minted between them, which are the cells of its pieces on a
-    /// section face. One plane made every cell the cut minted, so two
-    /// it minted on a record's two cells meet where the record puts them.
-    #[must_use]
-    pub fn lineage(&self) -> crate::Lineage {
-        use crate::lineage::{Descent, Division, Fate, Remainder, roots};
-        let bodies: Vec<&Body<T>> = [self.above.body(), self.below.body()]
-            .into_iter()
-            .flatten()
-            .map(|b| &**b)
-            .collect();
+impl<'a, T: Real> Sides<'a, T> {
+    /// The sides that hold material, each with its body.
+    fn listed(&self) -> Vec<(PlaneSide, &'a Body<T>)> {
+        [
+            (PlaneSide::Above, self.above),
+            (PlaneSide::Below, self.below),
+        ]
+        .into_iter()
+        .filter_map(|(side, body)| body.map(|b| (side, b)))
+        .collect()
+    }
+
+    fn lineage(&self) -> crate::Lineage {
+        use crate::lineage::{Descent, Division, Fate, roots};
+        let bodies: Vec<&Body<T>> = [self.above, self.below].into_iter().flatten().collect();
         let section = |f: FaceKey| self.naming.holds_section(f);
         let joins: Vec<crate::boolean::EdgeJoin> =
             self.naming.edge_joins.iter().map(|&(_, j)| j).collect();
@@ -398,7 +361,7 @@ impl<T: crate::props::AtRestPolicy> SplitResult<T> {
                 Fate::Divided(Division {
                     pieces: pieces.into_iter().map(Cell::Edge).collect(),
                     minted,
-                    remainder: Remainder::Exhaustive,
+                    removed: Vec::new(),
                 }),
             );
         }
@@ -432,11 +395,33 @@ impl<T: crate::props::AtRestPolicy> SplitResult<T> {
                 Fate::Divided(Division {
                     pieces: pieces.into_iter().map(Cell::Face).collect(),
                     minted,
-                    remainder: Remainder::Exhaustive,
+                    removed: Vec::new(),
                 }),
             );
         }
         lineage
+    }
+}
+
+impl<T: crate::props::AtRestPolicy> SplitResult<T> {
+    /// **What the split made of each operand cell** (D1), in the scratch
+    /// keys both sides were carved from, read through each side's merges and joins:
+    /// a vertex the cut copied is kept under its key and its copies
+    /// (`SplitNaming::vertex_pairs`); an edge the cut split
+    /// (`SplitNaming::edge_pieces`) or a face it divided
+    /// (`SplitNaming::face_fragments`, the section faces excluded) is
+    /// divided, exhaustively, into its pieces and the cells the cut
+    /// minted between them, which are the cells of its pieces on a
+    /// section face. One plane made every cell the cut minted, so two
+    /// it minted on a record's two cells meet where the record puts them.
+    #[must_use]
+    pub fn lineage(&self) -> crate::Lineage {
+        Sides {
+            above: self.above.body().map(|b| &**b),
+            below: self.below.body().map(|b| &**b),
+            naming: &self.naming,
+        }
+        .lineage()
     }
 }
 
@@ -650,8 +635,8 @@ impl SplitNaming {
 /// [`SplitFinishError::EdgeJoin`] where the merge's join refuses, and
 /// [`SplitFinishError::Merge`] for every other refusal of the merge or
 /// of the skipped faces' re-description. [`SplitFinishError::Desync`]
-/// where the merge names a placeholder face: a side carved from a
-/// finished operand has none.
+/// where the merge names a pending face: a side carved from a finished
+/// operand has none.
 pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     side: PlaneSide,
@@ -711,7 +696,7 @@ pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
 /// [`SplitFinishError::NestingContradiction`] where two rings each read
 /// as enclosing the other around an island; [`SplitFinishError::Desync`]
 /// where a loop does not walk.
-fn record_islands<T: Decide>(
+fn record_islands<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     side: PlaneSide,
     naming: &mut SplitNaming,
@@ -777,7 +762,7 @@ impl Default for SplitNaming {
 pub enum FinishDesync {
     /// A key the finish was reading does not resolve.
     Unresolved(Unresolved),
-    /// The coplanar merge a side ends with left placeholder faces.
+    /// The coplanar merge a side ends with left pending faces.
     MergePlaceholders {
         /// The side whose merge left them.
         side: PlaneSide,
@@ -822,7 +807,7 @@ impl core::fmt::Display for FinishDesync {
             Self::Unresolved(unresolved) => write!(f, "in the body being split, {unresolved}"),
             Self::MergePlaceholders { side } => write!(
                 f,
-                "the merge of the piece on the {} side of the plane left placeholder faces",
+                "the merge of the piece on the {} side of the plane left pending faces",
                 side.word()
             ),
             Self::NullEdgeUncopied { vertex } => write!(
@@ -1042,6 +1027,13 @@ pub enum SplitFinishError {
         side: PlaneSide,
         /// The validator's findings.
         errors: Vec<crate::validate::ValidationError>,
+    },
+    /// A contact record of the operand does not carry onto the sides
+    /// through the split's lineage
+    /// ([`crate::ContactRecords::carried_through`]).
+    Carry {
+        /// The carry's refusal.
+        refusal: CarryRefusal,
     },
     /// A side, sorted into its solids, is not a finished body
     /// ([`crate::AtRestPolicy::finish`], the gate the Boolean's result
@@ -1350,6 +1342,7 @@ impl SplitFinishError {
                 side.word(),
                 read_at(error, at)
             ),
+            Self::Carry { refusal } => refusal.write_at_a_door(f),
             Self::ResultNotAtRest { side, findings } => write!(
                 f,
                 "the piece on the {} side of the plane is not a finished body, so no body is \
@@ -1998,8 +1991,8 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
         let p0 = body.resolve_vertex_point(start, crate::live::Proven);
         let p1 = body.resolve_vertex_point(end, crate::live::Proven);
         let (surf_self, surf_other) = (
-            body.proven_face(face).surface(),
-            body.proven_face(other_face).surface(),
+            body.proven_face(face).expect_described(),
+            body.proven_face(other_face).expect_described(),
         );
         let existing = body.proven_edge(edge).certified().cloned();
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
@@ -2059,7 +2052,7 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
                     geom_brep::WedgeClass::Crease => {
                         return Err(SplitFinishError::SmoothJoinRefuted { edge, mixed: None });
                     }
-                    geom_brep::WedgeClass::End | geom_brep::WedgeClass::Lamina
+                    geom_brep::WedgeClass::End { .. } | geom_brep::WedgeClass::Lamina
                         if !matches!(surf_other, Surface::Plane { .. }) =>
                     {
                         return Err(SplitFinishError::KnifeEdge(KnifeEdge {
@@ -2068,7 +2061,7 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
                         }));
                     }
                     geom_brep::WedgeClass::Seam { .. }
-                    | geom_brep::WedgeClass::End
+                    | geom_brep::WedgeClass::End { .. }
                     | geom_brep::WedgeClass::Lamina => {}
                 }
                 // What the join stores is what its wedge demands, and
@@ -2404,7 +2397,7 @@ mod torn_hop_rows {
             .find(|(_, f)| {
                 matches!(
                     body.get_surface(f.surface),
-                    Some(geom::Surface::Plane { frame, .. }) if (frame.origin().z - 0.5).abs() < 1e-12
+                    Ok(geom::Surface::Plane { frame, .. }) if (frame.origin().z - 0.5).abs() < 1e-12
                 )
             })
             .map(|(k, _)| k)
@@ -2486,7 +2479,7 @@ mod smooth_arm_rows {
             .find(|(_, f)| {
                 matches!(
                     body.get_surface(f.surface),
-                    Some(Surface::Plane { frame, .. })
+                    Ok(Surface::Plane { frame, .. })
                         if (frame.origin().z - 0.5).abs() < 1e-12 && frame.axis().z.abs() == 1.0
                 )
             })
@@ -2506,7 +2499,7 @@ mod smooth_arm_rows {
         };
         let other = body.face_of_half_edge(mate).unwrap();
         let s_other = body.get_face(other).unwrap().surface;
-        let Some(Surface::Plane {
+        let Ok(Surface::Plane {
             frame: carrier_frame,
             ..
         }) = body.get_surface(s_self).cloned()
@@ -2542,7 +2535,7 @@ mod smooth_arm_rows {
     fn cylinder_of_radius_under(mid: Point3<f64>, axis: Vec3<f64>, r: f64) -> Surface<f64> {
         Surface::Cylinder {
             frame: geom::Frame::new(mid - Vec3::unit_z() * r, axis, Vec3::unit_z()),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         }
     }
 
@@ -2551,7 +2544,8 @@ mod smooth_arm_rows {
     /// section's: the two faces' outward normals opposed at the contact.
     fn opposed_wall(r: f64) -> (SectionEdge, FaceKey) {
         let mut edge = section_edge();
-        edge.body.surfaces[edge.s_other] = cylinder_of_radius_under(edge.mid, edge.along, r);
+        *edge.body.surface_mut(edge.s_other).unwrap() =
+            cylinder_of_radius_under(edge.mid, edge.along, r);
         let wall = edge
             .body
             .faces()
@@ -2633,7 +2627,7 @@ mod smooth_arm_rows {
             along,
             ..
         } = section_edge();
-        body.surfaces[s_other] = cylinder_under(mid, Vec3::unit_z().cross(along));
+        *body.surface_mut(s_other).unwrap() = cylinder_under(mid, Vec3::unit_z().cross(along));
         let band = Band::linear(tol()).unwrap();
         match super::describe_section_boundary(&mut body, face, band, tol()) {
             Err(SplitFinishError::WedgeEscalated {
@@ -2688,9 +2682,9 @@ mod smooth_arm_rows {
             } = section_edge();
             let cos = (1.0 - sin * sin).sqrt();
             let lean = Vec3::unit_z() * cos + Vec3::unit_z().cross(along) * sin;
-            body.surfaces[s_other] = Surface::Cylinder {
+            *body.surface_mut(s_other).unwrap() = Surface::Cylinder {
                 frame: geom::Frame::new(mid - lean, along, lean),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             };
             let refusal = super::describe_section_boundary(&mut body, face, band, tol())
                 .expect_err("a refused pairing refuses the split");
@@ -2729,9 +2723,9 @@ mod smooth_arm_rows {
             // The offer is true: just below it, the same pose describes.
             let (k, below) = (escalate / zero, 0.99 * quoted);
             let mut body = section_edge().body;
-            body.surfaces[s_other] = Surface::Cylinder {
+            *body.surface_mut(s_other).unwrap() = Surface::Cylinder {
                 frame: geom::Frame::new(mid - lean, along, lean),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             };
             let tighter = Band::new(below, k * below).unwrap();
             if let Err(other) = super::describe_section_boundary(&mut body, face, tighter, tol()) {
@@ -2761,7 +2755,7 @@ mod smooth_arm_rows {
             mid,
             along,
         } = section_edge();
-        body.surfaces[s_other] = cylinder_under(mid, along);
+        *body.surface_mut(s_other).unwrap() = cylinder_under(mid, along);
         let curve = body.get_edge(edge).unwrap().curve;
         let mut spec = body
             .get_curve_geom(curve)
@@ -2775,13 +2769,13 @@ mod smooth_arm_rows {
         };
         body.set_edge_curve(edge, spec, tol())
             .expect("plane against a unit cylinder along the edge certifies tangent");
-        let Some(Surface::Plane {
+        let Ok(Surface::Plane {
             frame: carrier_frame,
         }) = body.get_surface(s_self).cloned()
         else {
             panic!("the section face is planar");
         };
-        body.surfaces[s_other] = Surface::Plane {
+        *body.surface_mut(s_other).unwrap() = Surface::Plane {
             frame: carrier_frame,
         };
         let band = Band::linear(tol()).unwrap();
@@ -3324,7 +3318,7 @@ mod desync_rows {
                 FinishDesync::MergePlaceholders {
                     side: PlaneSide::Above,
                 },
-                "placeholder faces",
+                "pending faces",
             ),
             (
                 FinishDesync::NullEdgeUncopied { vertex },

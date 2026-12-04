@@ -139,7 +139,7 @@ fn the_vase_fixture_actually_carries_a_torus_face() {
     let v = vase();
     assert!(
         v.faces()
-            .any(|(fk, _)| matches!(v.face_surface(fk), Some(geom::Surface::Torus { .. }))),
+            .any(|(fk, _)| matches!(v.face_surface(fk), Ok(geom::Surface::Torus { .. }))),
         "the fixture must carry a real torus band"
     );
 }
@@ -332,7 +332,7 @@ fn brick_with_face(surface: geom::Surface<f64>) -> (Body<f64>, topo::FaceKey) {
     let face = b
         .faces()
         .find(|(fk, _)| match b.face_surface(*fk) {
-            Some(geom::Surface::Plane { frame, .. }) => {
+            Ok(geom::Surface::Plane { frame, .. }) => {
                 let (origin, normal) = (frame.origin(), frame.axis());
                 (origin.x - 3.0).abs() < 1e-9 && normal.x.abs() > 0.5
             }
@@ -376,7 +376,7 @@ fn refused_on_the_relabelled_face(
         .collect();
     edges.sort();
     assert_eq!(edges.len(), 4);
-    let mut errors = topo::finish(b, Tol::witness())
+    let mut errors = topo::finish(topo::Built::of(b), Tol::witness())
         .map_err(topo::NotFinished::into_findings)
         .expect_err("a relabel over a brick's lines does not finish");
     // A boundary line the relabelled surface does not hold can also meet
@@ -466,7 +466,7 @@ fn tilted_cone_brick() -> (Body<f64>, topo::FaceKey) {
             Vec3::new(0.6, 0.0, 0.8),
             Vec3::new(0.8, 0.0, -0.6),
         ),
-        half_angle: 0.4,
+        half_angle: geom::HalfAngle::fixture(0.4),
     })
 }
 
@@ -501,8 +501,7 @@ fn a_probe_on_a_tilted_toruss_locus_is_always_examined() {
     let axis = Vec3::new(1.0, 2.0, 2.0).normalize();
     let (a, face) = brick_with_face(geom::Surface::Torus {
         frame: geom::Frame::new(Point3::new(2.5, 0.5, 3.0), axis, axis.orthonormal_basis().0),
-        major_radius: 0.8,
-        minor_radius: 0.2,
+        ring: geom::RingTorus::fixture(0.8, 0.2, geom_core::Tol::witness()),
     });
     let (finding, kinds) = refused_on_the_relabelled_face(
         a,

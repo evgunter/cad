@@ -2,7 +2,7 @@
 //!
 //! `NurbsSurface::reversed_v` preserves the POINT SET, not the
 //! parameterization: the reversed chart answers at `v` what the source
-//! answered at `lo + hi − v`. Every parameter already recorded against
+//! answered at `−v`, on `[−hi, −lo]`. Every parameter already recorded against
 //! the old chart therefore means something else once the chart is
 //! swapped under its face. The swap disposes of one kind and not the
 //! other. The face's pcurve rows are stated IN the chart, so
@@ -66,13 +66,10 @@ fn reversing_a_chart_under_its_face_strands_the_parameters_on_it() {
     let faces: Vec<_> = body.faces().map(|(fk, f)| (fk, f.surface)).collect();
     let mut reversed = 0usize;
     for (fk, sk) in faces {
-        let Some(Surface::Nurbs(n)) = body.get_surface(sk) else {
+        let Ok(Surface::Nurbs(n)) = body.get_surface(sk) else {
             continue;
         };
-        let n = (**n).clone();
-        let Ok(r) = n.reversed_v() else {
-            continue;
-        };
+        let r = n.reversed_v();
         // Lifts RechartStrandsDescriptions: the reversed chart under its face is the hazard the row measures.
         body.set_face_surface_unvouched_for_tests(
             fk,
@@ -84,10 +81,7 @@ fn reversing_a_chart_under_its_face_strands_the_parameters_on_it() {
         .expect("the face key resolves");
         reversed += 1;
     }
-    assert_eq!(
-        reversed, 4,
-        "the prism's four walls are NURBS charts with a mirror-symmetric knots_v"
-    );
+    assert_eq!(reversed, 4, "the prism's four walls are NURBS charts");
 
     assert!(
         topo::validate(&body).is_ok(),

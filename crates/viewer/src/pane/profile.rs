@@ -24,8 +24,8 @@ use crate::sketch::{self, PreviewError, ProfilePreview};
 use crate::theme::Theme;
 use crate::tools::FormKind;
 use crate::widgets::{
-    ArgDoors, FieldVocabulary, GestureVocabulary, WrittenIn, angle_picker, length_picker,
-    new_row_step, path_step_fields, value_field_ops,
+    ArgDoors, FieldRoom, FieldShowing, FieldVocabulary, GestureVocabulary, WrittenIn, angle_picker,
+    length_picker, new_row_step, path_step_fields, value_field_ops,
 };
 
 impl ViewerBehavior<'_> {
@@ -105,6 +105,16 @@ impl ViewerBehavior<'_> {
             self.ops.push(op);
         }
         self.notices.append(&mut news.notices);
+        let edited = news.edited.map(|step| crate::marks::EditedStep {
+            profile: node,
+            step,
+        });
+        *self.step_edited = edited;
+        // The note the last focus built found, said only while the step
+        // it was found for is the one held now.
+        if let Some(note) = self.step_note.and_then(|note| note.for_held(edited)) {
+            crate::widgets::message_toned(ui, note.to_string(), &theme, frame::Tone::Advisory);
+        }
         match news.standing {
             Some((slot, text)) => {
                 self.drafts.expr_target = Some((node, slot));
@@ -120,8 +130,10 @@ impl ViewerBehavior<'_> {
         for heard in news.refused.iter().flat_map(|refused| {
             crate::recourse::offers(crate::recourse::Failure::Refused(refused)).heard
         }) {
-            self.drafts
+            let news = self
+                .drafts
                 .take_heard(heard, self.tools, self.session.committed_doc());
+            self.notices.extend(news);
         }
         true
     }
@@ -206,8 +218,13 @@ fn held_field(
     refused: Option<&str>,
     notices: &mut Vec<frame::Message>,
 ) -> Option<HeldEntry> {
-    let mut showing = slot_showing(row, refused, notation);
-    showing.name = Some(name.to_owned());
+    // The step's arguments wrap on lines of their own (`step_rows_ui`):
+    // a field that has no room left on this one goes to the next,
+    // where it has all of it.
+    let mut showing = FieldShowing {
+        room: FieldRoom::Wrapping,
+        ..slot_showing(row, Some(name), refused, notation)
+    };
     let driven = row.driver.is_driven();
     if !driven {
         showing.number = props::shown_value(showing.writing.unit, *held);
@@ -376,6 +393,10 @@ pub(crate) struct FieldNews {
     pub(crate) refused: Option<crate::session::Refusal>,
     /// What the fields said this frame.
     pub(crate) notices: Vec<frame::Message>,
+    /// The step being edited ([`step_rows_ui`]'s `held` row), where the
+    /// draft keeps it as a committed step ([`ProfileEdit::ids`]): the
+    /// step whose walls the picture lights.
+    pub(crate) edited: Option<StepId>,
 }
 
 /// **The edit door's body, over its draft**: one step list
@@ -518,14 +539,26 @@ pub(crate) fn edit_door_ui(
         let mut list: Vec<StepRow> = view
             .into_iter()
             .zip(&edit.loops()[index])
-            .map(|(view, held)| match view {
+            .enumerate()
+            .map(|(row, (view, held))| match view {
                 Ok(step) => StepRow::Step(step),
-                Err(_) => StepRow::Written(held.words()),
+                Err(_) => StepRow::Written(
+                    held.words(
+                        landed,
+                        args.rows.get(row).map_or(&[], Vec::as_slice),
+                        notation,
+                    ),
+                    held.verb(),
+                ),
             })
             .collect();
         let shown = list.clone();
-        if let Some(row) = step_rows_ui(ui, &salt, tol, &mut args, &mut list) {
+        let mut held = None;
+        if let Some(row) = step_rows_ui(ui, &salt, tol, &mut args, &mut list, &mut held) {
             rows.push((index, row));
+        }
+        if let Some(row) = held {
+            news.edited = edit.ids().get(index).and_then(|ids| *ids.get(row)?);
         }
         typed.extend(
             args.typed
@@ -810,8 +843,10 @@ pub(crate) fn notation_row(
 pub(crate) enum StepRow {
     /// A step at plain numbers.
     Step(Step<f64>),
-    /// A step shown as written.
-    Written(String),
+    /// A step shown as written: its words, and the path verb it is
+    /// written with, which hovers as any row's verb does
+    /// ([`sketch::verb_hover`]).
+    Written(String, Option<Verb>),
 }
 
 /// **The path editor's step list**: one row per verb, plus the
@@ -857,6 +892,9 @@ pub(crate) enum StepRow {
 /// Rows shown as written ([`StepRow::Written`]) keep their row's
 /// controls. The tip after one is the evaluation's, so a row past one
 /// has no tip state and admits every verb ([`sketch::admits_at`]).
+///
+/// `held` is set to the row whose widgets hold the keyboard focus or
+/// the drag, the doors under it included: the step being edited.
 #[must_use = "a row edit the caller drops is a click that did nothing"]
 pub(crate) fn step_rows_ui(
     ui: &mut egui::Ui,
@@ -864,6 +902,7 @@ pub(crate) fn step_rows_ui(
     tol: Tol,
     args: &mut dyn ArgDoors,
     steps: &mut [StepRow],
+    held: &mut Option<usize>,
 ) -> Option<RowEdit> {
     // The row edits are COLLECTED during the loop and answered after
     // it: a list cannot be reordered or shortened while it is being
@@ -884,7 +923,7 @@ pub(crate) fn step_rows_ui(
         .iter()
         .map_while(|row| match row {
             StepRow::Step(step) => Some(*step),
-            StepRow::Written(_) => None,
+            StepRow::Written(..) => None,
         })
         .collect();
     let states: Vec<Option<TipState>> = (0..steps.len())
@@ -895,72 +934,110 @@ pub(crate) fn step_rows_ui(
         })
         .collect();
     let last = steps.len().saturating_sub(1);
+    // The held widget, and whether it has been drawn yet this pass:
+    // the row it is first drawn in is the one it sits in.
+    let holding = ui
+        .ctx()
+        .memory(egui::Memory::focused)
+        .or_else(|| ui.ctx().dragged_id());
+    let drawn = |ui: &egui::Ui| {
+        holding.is_some_and(|id| {
+            ui.ctx()
+                .viewport(|vp| vp.this_pass.widgets.get(id).is_some())
+        })
+    };
+    let mut was_drawn = drawn(ui);
     for (index, &state) in states.iter().enumerate() {
         let row_salt = format!("{salt}_step_{index}");
-        ui.horizontal(|ui| {
-            // Zero-based, because "loop 0 step 2" is.
-            ui.weak(format!("{index}"));
-            if step_control(ui, GLYPH_REMOVE, "remove this step", None) {
-                remove = Some(index);
-            }
-            let earlier_reason = (index == 0).then_some(STEP_IS_FIRST);
-            if step_control(ui, GLYPH_UP, "move this step earlier", earlier_reason) {
-                swap = Some((index, index - 1));
-            }
-            let later_reason = (index == last).then_some(STEP_IS_LAST);
-            if step_control(ui, GLYPH_DOWN, "move this step later", later_reason) {
-                swap = Some((index, index + 1));
-            }
-            // **Insert after this row.** A chain is written in the
-            // middle as often as at the end, so every row carries
-            // the control, and the last row's is the append. It sits
-            // in the row's own control cluster: a row's width is its
-            // verb's, so at the far end the `+` would move from row
-            // to row and, on the widest, sit past the edge of a pane
-            // that does not scroll sideways.
-            if step_control(ui, "+", "insert a step after this one", None) {
-                insert = Some(index + 1);
-            }
-            let step = match &mut steps[index] {
-                StepRow::Step(step) => step,
-                StepRow::Written(words) => {
-                    ui.label(words.as_str());
-                    return;
+        let has_fields = ui
+            .horizontal(|ui| {
+                // Zero-based, because "loop 0 step 2" is.
+                ui.weak(format!("{index}"));
+                if step_control(ui, GLYPH_REMOVE, "remove this step", None) {
+                    remove = Some(index);
                 }
-            };
-            let verb = step.verb();
-            egui::ComboBox::from_id_salt((salt, "verb", index))
-                .selected_text(verb.to_string())
-                .width(120.0)
-                .show_ui(ui, |ui| {
-                    for &option in Verb::ALL {
-                        let refusal = sketch::admits_at(state, option).err();
-                        // `add_enabled` on the widget itself, not
-                        // an `add_enabled_ui` around it: the
-                        // reason a choice is greyed out is told
-                        // through `on_disabled_hover_text`, and
-                        // that is a `Response`'s door — a region's
-                        // response shows nothing.
-                        let row = ui.add_enabled(
-                            refusal.is_none(),
-                            egui::Button::selectable(option == verb, option.to_string()),
-                        );
-                        match refusal {
-                            Some(state) => {
-                                // The verb's `Display`, which is
-                                // the word the combo shows.
-                                row.on_disabled_hover_text(sketch::not_well_typed(option, state));
-                            }
-                            None if row.clicked() && option != verb => {
-                                reverb = Some((index, option, state));
-                            }
-                            None => {}
+                let earlier_reason = (index == 0).then_some(STEP_IS_FIRST);
+                if step_control(ui, GLYPH_UP, "move this step earlier", earlier_reason) {
+                    swap = Some((index, index - 1));
+                }
+                let later_reason = (index == last).then_some(STEP_IS_LAST);
+                if step_control(ui, GLYPH_DOWN, "move this step later", later_reason) {
+                    swap = Some((index, index + 1));
+                }
+                // **Insert after this row.** A chain is written in the
+                // middle as often as at the end, so every row carries
+                // the control, and the last row's is the append. It sits
+                // in the row's own control cluster: a row's width is its
+                // verb's, so at the far end the `+` would move from row
+                // to row and, on the widest, sit past the edge of a pane
+                // that does not scroll sideways.
+                if step_control(ui, "+", "insert a step after this one", None) {
+                    insert = Some(index + 1);
+                }
+                let step = match &mut steps[index] {
+                    StepRow::Step(step) => step,
+                    StepRow::Written(words, verb) => {
+                        let label = ui.label(words.as_str());
+                        if let Some(verb) = verb {
+                            label.on_hover_text(sketch::verb_hover(*verb));
                         }
+                        return false;
                     }
-                });
-            path_step_fields(ui, &row_salt, (&mut *args, index), state, step);
-        });
+                };
+                let verb = step.verb();
+                let combo = egui::ComboBox::from_id_salt((salt, "verb", index))
+                    .selected_text(verb.to_string())
+                    .width(120.0)
+                    .show_ui(ui, |ui| {
+                        for &option in Verb::ALL {
+                            let refusal = sketch::admits_at(state, option).err();
+                            // `add_enabled` on the widget itself, not
+                            // an `add_enabled_ui` around it: the
+                            // reason a choice is greyed out is told
+                            // through `on_disabled_hover_text`, and
+                            // that is a `Response`'s door — a region's
+                            // response shows nothing.
+                            let row = ui.add_enabled(
+                                refusal.is_none(),
+                                egui::Button::selectable(option == verb, option.to_string()),
+                            );
+                            match refusal {
+                                Some(state) => {
+                                    // The verb's `Display`, which is
+                                    // the word the combo shows.
+                                    row.on_disabled_hover_text(sketch::refused_verb_hover(
+                                        option, state,
+                                    ));
+                                }
+                                None => {
+                                    let row = row.on_hover_text(sketch::verb_hover(option));
+                                    if row.clicked() && option != verb {
+                                        reverb = Some((index, option, state));
+                                    }
+                                }
+                            }
+                        }
+                    });
+                combo.response.on_hover_text(sketch::verb_hover(verb));
+                true
+            })
+            .inner;
+        // **The step's arguments on their own line(s)**, under its
+        // controls: each field has the pane's width rather than what
+        // the index, the controls and the verb leave, and a field the
+        // line has no room left for goes onto the next line whole —
+        // before its expression is cut (`widgets::FieldRoom::Wrapping`).
+        if has_fields && let StepRow::Step(step) = &mut steps[index] {
+            ui.horizontal_wrapped(|ui| {
+                path_step_fields(ui, &row_salt, (&mut *args, index), state, step);
+            });
+        }
         args.under(ui, index);
+        let now = drawn(ui);
+        if now && !was_drawn {
+            *held = Some(index);
+        }
+        was_drawn = now;
     }
     let whole = ui
         .horizontal(|ui| {
@@ -1046,6 +1123,43 @@ mod tests {
     // Panicking is a test's failure mechanism (workspace lint note).
     #![allow(clippy::expect_used)]
     #![allow(clippy::panic)]
+    /// **The row a held field sits in is the step being edited**: a
+    /// click into the third row's field holds that row, and a frame with
+    /// nothing held holds none.
+    #[test]
+    fn the_row_holding_the_keyboard_is_the_held_step() {
+        use pncad::geom_core::Point2;
+        use pncad::profile::{Step, Target};
+
+        let mut rows: Vec<super::StepRow> = [
+            Step::At(Point2::new(0.0, 0.0)),
+            Step::LineTo(Target::Point(Point2::new(0.0311, 0.0))),
+            Step::LineTo(Target::Point(Point2::new(0.0311, 0.0577))),
+            Step::LineTo(Target::Start),
+        ]
+        .into_iter()
+        .map(super::StepRow::Step)
+        .collect();
+        let mut held = Vec::new();
+        let painted = crate::pane::headless::painted_after_clicking("0.0577", |ui| {
+            let mut row = None;
+            let _ = super::step_rows_ui(
+                ui,
+                "held",
+                pncad::geom_core::Tol::witness(),
+                &mut crate::widgets::WrittenIn(crate::props::Notation::CANONICAL),
+                &mut rows,
+                &mut row,
+            );
+            held.push(row);
+        });
+        assert_eq!(
+            held,
+            vec![None, None, Some(2)],
+            "laid out, clicked, then held: {painted}"
+        );
+    }
+
     /// [`super::step_rows_ui`] over steps at plain numbers, its fields
     /// written back in place.
     fn path_steps_ui(
@@ -1057,7 +1171,7 @@ mod tests {
     ) -> Option<crate::drafts::RowEdit> {
         let mut rows: Vec<super::StepRow> =
             steps.iter().copied().map(super::StepRow::Step).collect();
-        let edit = super::step_rows_ui(ui, salt, tol, args, &mut rows);
+        let edit = super::step_rows_ui(ui, salt, tol, args, &mut rows, &mut None);
         for (step, row) in steps.iter_mut().zip(rows) {
             if let super::StepRow::Step(drawn) = row {
                 *step = drawn;
@@ -1256,6 +1370,52 @@ mod tests {
         })
     }
 
+    /// Whether `painted` carries each line of `verb`'s hover.
+    fn says_its_hover(painted: &str, verb: Verb, what: &str) {
+        for line in sketch::verb_hover(verb).lines() {
+            assert!(
+                painted.lines().any(|painted| painted == line),
+                "{what} does not say {line:?}: {painted}"
+            );
+        }
+    }
+
+    /// **A row's verb says what it does and what it follows on hover**
+    /// — the closed combo showing the row's verb, a choice its open
+    /// list offers, and a row shown as written, each read
+    /// [`sketch::verb_hover`]'s two lines.
+    #[test]
+    fn a_verb_says_what_it_does_and_what_it_follows_on_hover() {
+        let mut steps = vec![crate::widgets::new_row_step(0)];
+        let closed = painted_while_hovering("at", 0, |ui| {
+            let _hovered_only = path_steps_ui(
+                ui,
+                "probe",
+                Tol::witness(),
+                &mut crate::widgets::WrittenIn(Notation::CANONICAL),
+                &mut steps,
+            );
+        });
+        says_its_hover(&closed, Verb::At, "the closed combo");
+        let offered = hovering_a_choice(vec![crate::widgets::new_row_step(0)], "at", "angle");
+        says_its_hover(&offered, Verb::Angle, "an offered choice");
+        let mut rows = vec![
+            super::StepRow::Step(crate::widgets::new_row_step(0)),
+            super::StepRow::Written("line_to as written".to_owned(), Some(Verb::LineTo)),
+        ];
+        let written = painted_while_hovering("line_to as written", 0, |ui| {
+            let _hovered_only = super::step_rows_ui(
+                ui,
+                "probe",
+                Tol::witness(),
+                &mut crate::widgets::WrittenIn(Notation::CANONICAL),
+                &mut rows,
+                &mut None,
+            );
+        });
+        says_its_hover(&written, Verb::LineTo, "a row shown as written");
+    }
+
     /// **Both pickers grey a refused choice with the one sentence** —
     /// the verb combo, at a lone row whose tip is the entry, and an arc
     /// spec's mode picker, at an `arc_to` off a plain point. Each is
@@ -1266,6 +1426,7 @@ mod tests {
         let said = "line_to is not well-typed here — the tip is at the entry, before any verb";
         assert_eq!(sketch::not_well_typed(Verb::LineTo, TipState::Entry), said);
         assert!(verb.lines().any(|line| line == said), "verb combo: {verb}");
+        says_its_hover(&verb, Verb::LineTo, "refused choice");
 
         let arc = sketch::fresh_step_at(Verb::ArcTo, Some(TipState::PlainPoint));
         assert!(
@@ -1812,6 +1973,62 @@ mod tests {
         (painted, formed)
     }
 
+    /// **The step the door hands up is the committed step its held row
+    /// was loaded as**: a click into step 2's field names step 2's
+    /// minted id, which is what the picture lights the walls of.
+    #[test]
+    fn a_held_field_names_its_committed_step() {
+        let tol = Tol::witness();
+        let loop_ = sketch::path_program(
+            &[
+                Step::At(Point2::new(0.0, 0.0)),
+                Step::LineTo(Target::Point(Point2::new(0.0311, 0.0))),
+                Step::LineTo(Target::Point(Point2::new(0.0311, 0.0577))),
+                Step::LineTo(Target::Start),
+            ],
+            Notation::CANONICAL,
+            &|_, _| None,
+        )
+        .expect("the triangle lowers");
+        let (doc, profile) = inserted(
+            &Doc::empty_derived("held-step", tol),
+            Node::Profile(ProfileProgram {
+                loops: vec![loop_],
+                ids: Vec::new(),
+                on: None,
+            }),
+            tol,
+        );
+        let Some(Node::Profile(program)) = doc.node(profile) else {
+            panic!("a profile")
+        };
+        let ids = program.ids.clone();
+        let session = crate::session::DocSession::inline(doc, tol);
+        let mut drafts = Drafts::default();
+        let mut edited = Vec::new();
+        let painted = crate::pane::headless::painted_after_clicking("0.0577", |ui| {
+            let edit = drafts
+                .profile_edit(session.committed_doc(), profile)
+                .expect("the editor holds the profile");
+            let mut news = super::FieldNews::default();
+            let _ = super::edit_door_ui(
+                ui,
+                &session,
+                (Theme::DEFAULT, Notation::CANONICAL),
+                edit,
+                None,
+                None,
+                &mut news,
+            );
+            edited.push(news.edited);
+        });
+        assert_eq!(
+            edited,
+            vec![None, None, Some(ids[0][2])],
+            "laid out, clicked, then step 2 held: {painted}"
+        );
+    }
+
     /// **A committed profile reshaped in the panel lands as one edit,
     /// one undo, and its names follow.** The door's `+` on the first
     /// row inserts a leg and the new corner is typed into it, and the
@@ -2029,12 +2246,13 @@ mod tests {
             painted.iter().any(|text| text == "centre"),
             "the door draws the rectangle's centre: {painted:?}"
         );
-        // Each field is the run painted next after its label.
+        // Each field is the run painted next after its head,
+        // `<name> = ` ([`crate::props::Equation::head`]).
         for field in [
-            ["x ", "0.0020"],
-            ["y ", "-0.0010"],
-            ["width ", "0.0300"],
-            ["height ", "0.0100"],
+            ["x = ", "0.002"],
+            ["y = ", "-0.001"],
+            ["width = ", "0.03"],
+            ["height = ", "0.01"],
         ] {
             assert!(
                 painted.windows(2).any(|pair| pair == field),

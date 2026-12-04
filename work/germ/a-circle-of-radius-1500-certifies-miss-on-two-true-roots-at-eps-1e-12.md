@@ -1,0 +1,90 @@
+---
+id: a-circle-of-radius-1500-certifies-miss-on-two-true-roots-at-eps-1e-12
+kind: issue
+title: The ρ = 1500 conic × quadric sweep certifies Miss on two true roots at ε 1e-12 (seed 0x8b36961a61c3e5d1)
+status: open
+opened: 2026-11-27
+priority: P1
+cost: M
+---
+
+
+Found by the LATHE teapot lane on PR 7824's hosted CI (run 45998636509,
+`test (kernel)`, the ε 1e-12 step, 2026-11-27). PR 7824 does not touch
+`geom`, `geom-core` or `geom-brep`, so this is a counterexample the
+varying-seed fuzzer drew, not something that PR caused.
+
+## What
+
+`geom_brep::curve_face::conic_quadric::in_band_sweep`
+`a_circle_of_radius_1500_places_its_roots_within_the_zero_band` drew
+one wrong answer at ε 1e-12:
+
+```
+1 wrong answers (reproduce with CAD_FUZZ_SEED=0x8b36961a61c3e5d1 CAD_FUZZ_EFFORT=1):
+ε 1e-12, depth 6.335210560086177e-4, g 3.9456287479666026, b 4.713041627663133: Miss on 2 true roots
+```
+
+A certified `Miss` where the oracle has two true roots is a wrong
+answer, not a refusal. That is why this is P1. The depth, 6.3e-4 m, is
+far outside the band, so it is not a pose at the band's edge. The
+related rows are closed:
+`oneround/a-conics-point-is-evaluated-from-its-far-centre-not-its-vertex`
+and `germ/the-half-angle-ladder-certifies-in-band-configurations`.
+
+## Reproduce
+
+`CAD_TOLERANCE_EPS=1e-12 CAD_FUZZ_SEED=0x8b36961a61c3e5d1 CAD_FUZZ_EFFORT=1 cargo nextest run -p geom-brep -E 'test(a_circle_of_radius_1500_places_its_roots_within_the_zero_band)'`
+
+This reproduces locally with that command (2026-11-27). Once the cause is known, pin the pose as a deterministic row beside the
+fix.
+
+## 2026-11-29 — another seed, red on main (TANG's `tang/tangent-witness-limb2` lane)
+
+`CAD_FUZZ_SEED=0x0ca449810f9ad01d CAD_FUZZ_EFFORT=1 CAD_TOLERANCE_EPS=1e-12`:
+`ε 1e-12, depth 1.0959665506195634e-5, g 2.1044984463162293, b
+1.5682690432295958: Miss on 2 true roots`. Replayed red on `origin/main`
+(`a597476cc7`'s base) and on the lane's branch alike, so the lane's limb-2
+changes do not reach it.
+
+Another seed red on clean `origin/main` (2026-11-30, TANG PR 7880's CI): `CAD_FUZZ_SEED=0x6038ba4ccdc8fbcd`, depth 9.226e-3, g 1.0055, b 1.5693, Miss on 2 true roots.
+
+Another seed (2026-12-01, GERM S3a's local run of `germ/sizes-s3a` at process ε 1e-6): `CAD_FUZZ_SEED=0x291ac36f7167dc59`, the row's ε 1e-12, depth 1.371e-7, g 3.7585, b 4.7127, Miss on 2 true roots. The lane's change to the row is its wall's radius fixture, which leaves the value as it was.
+
+## A second seed, at the default ε (2026-12-04)
+
+Drawn by PR 7985's hosted `test (kernel)` job 145235225458, in the
+default-ε step, on head `8be908a119`:
+
+```
+1 wrong answers (reproduce with CAD_FUZZ_SEED=0x64c3d6bafbc359ef CAD_FUZZ_EFFORT=1):
+ε 1e-12, depth 1.6244965221785528e-2, g 5.38307346395387, b 4.713072814284509: Miss on 2 true roots
+```
+
+The case's own ε is 1e-12 though the run's `CAD_TOLERANCE_EPS` is the
+default: the sweep draws its ε. With the seed pinned and no
+`CAD_TOLERANCE_EPS` set, it fails identically on PR 7985's head and on
+its merge base with main, `6bdd724c44` (the same line, both trees, the
+gate's build profile), so it is main's and not that PR's (which moves
+the belly's `hypot` in geom-core):
+
+`CAD_FUZZ_SEED=0x64c3d6bafbc359ef CAD_FUZZ_EFFORT=1 cargo nextest run -p geom-brep --lib --ignore-default-filter -E 'test(=curve_face::conic_quadric::in_band_sweep::a_circle_of_radius_1500_places_its_roots_within_the_zero_band)'`
+
+Both seeds have `b` within 7e-4 of 3π/2 (4.71304, 4.71307), and a depth
+far outside the band.
+
+## A third seed, an undercount (ONEHOME, 2026-12-04)
+
+PR 7609's kernel job (head `7ad4bb8fe4`, 2026-12-01, default ε) drew a third case at the case's own ε 1e-12. It is not a `Miss` but a short count: two roots certified where the oracle has four.
+
+```
+1 wrong answers (reproduce with CAD_FUZZ_SEED=0x2f0dae5d6bae9e19 CAD_FUZZ_EFFORT=1):
+ε 1e-12, depth -8.566984563088813e-4, g 3.9094239255328156, b 1.5703877127042927: 2 certified, 4 true
+```
+
+It reproduces locally, identically with and without PR 7609's change (`Real::square_frame` answering `None`), so it is main's.
+
+    CAD_FUZZ_SEED=0x2f0dae5d6bae9e19 CAD_FUZZ_EFFORT=1 cargo nextest run -p geom-brep --lib \
+      -E 'test(=curve_face::conic_quadric::in_band_sweep::a_circle_of_radius_1500_places_its_roots_within_the_zero_band)'
+
+Here `b` is within 4e-4 of π/2 (1.57039), not 3π/2, and the depth is again far outside the band. A certified count that omits two true roots is a wrong answer, the same as a certified `Miss`, so this draw adds to the case for raising the row to P0.

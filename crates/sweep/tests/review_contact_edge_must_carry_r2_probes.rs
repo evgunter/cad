@@ -32,7 +32,7 @@ use sweep::blend::{
     fillet_edges,
 };
 use sweep::test_support::{
-    ROD_FILLET, cube, dome, one_edge_rim_at, rod_creases, rod_upper_crease, rod_with_flat,
+    ROD_FILLET, cube, dome_rims, keyed, rod_creases, rod_upper_crease, rod_with_flat,
     rod_with_flat_at,
 };
 use topo::Body;
@@ -455,8 +455,9 @@ fn r2_the_recourse_names_the_peak_and_the_smaller_radius_past_it() {
 ///   past it (`fillet3_ball_room`).
 #[test]
 fn r2_a_sphere_support_toward_osculation_never_reaches_the_rule() {
-    let body = sweep::test_support::finished("body", dome(1.0, tol()), tol());
-    let rim = one_edge_rim_at(&body, 1.0, 0.0);
+    let made = keyed::dome(1.0, tol());
+    let body = sweep::test_support::finished("body", made.body.clone(), tol());
+    let rim = made.one_edge_rim_in(&body, 0, dome_rims::EQUATOR);
     let mut table = String::from("dome (sphere support, R = 1), equator rim:\n");
     let b = band();
     let close = |a: f64, b: f64| (a - b).abs() < 1e-12;

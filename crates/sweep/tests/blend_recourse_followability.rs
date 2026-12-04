@@ -70,9 +70,11 @@ use sweep::blend::{
     FILLET3_RING_RECOURSE, FILLET3_SPINE_KIND_RECOURSE, FILLET3_SPINE_RECOURSE,
     FILLET3_TURN_RECOURSE, KnifeRefusal, UnbuiltEnd,
 };
+use sweep::test_support::dome_rims::EQUATOR;
+use sweep::test_support::lantern_rims::NECK;
+use sweep::test_support::waisted_rims::{BASE, WAIST};
 use sweep::test_support::{
-    ROD_FILLET, circle_arcs_at_z, cube, disc_of_arcs, dome, one_edge_rim_at, prism, realized,
-    rim_arcs_at, rod_creases, rod_with_flat, spool, waisted,
+    Cap, ROD_FILLET, cube, keyed, prism, realized, rod_creases, rod_with_flat, spool,
 };
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::boolean::BooleanOp;
@@ -209,8 +211,9 @@ fn carries(err: &BlendError, recourse: &str, what: &str) {
 /// this one, and is not pinned here.
 #[test]
 fn the_radius_recourse_reduces_to_a_radius_that_builds() {
-    let body = disc_of_arcs(2, 1.0, 1.0, tol());
-    let rim = circle_arcs_at_z(&body, 0.0);
+    let disc = keyed::disc_of_arcs(2, 1.0, 1.0, tol());
+    let rim = disc.cap_rim(0, Cap::Bottom);
+    let body = disc.body;
     let err = refusal(&body, &rim, 2.0, "r = 2 on a unit cylinder's rim", false);
     assert!(
         matches!(err, BlendError::RadiusHeadroom { .. }),
@@ -231,9 +234,10 @@ fn the_radius_recourse_reduces_to_a_radius_that_builds() {
 /// different body, and is not pinned here.
 #[test]
 fn the_clearance_recourse_reduces_to_a_blend_size_that_builds() {
-    let body = waisted(tol());
-    let rim = rim_arcs_at(&body, 1.0, 0.0);
-    assert_eq!(rim.len(), 2, "the base rim is seam-split");
+    let waisted = keyed::waisted(tol());
+    let rim = waisted.rim(0, BASE);
+    let body = waisted.body;
+    assert_eq!(rim.len(), 1, "the base rim is one closed edge");
     let err = refusal(&body, &rim, 0.5, "r = 0.5 on the base rim", false);
     assert!(
         matches!(
@@ -275,7 +279,7 @@ fn lune_slit_plate() -> (Body<f64>, EdgeKey, EdgeKey) {
         let (a, b) = topo::readback::edge_sides(&body, e).unwrap().faces();
         [a, b]
             .iter()
-            .all(|&f| matches!(body.face_surface(f), Some(geom::Surface::Cylinder { .. })))
+            .all(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. })))
     };
     let edges = query::all_edges(&body);
     let kiss = *edges
@@ -302,8 +306,9 @@ fn lune_slit_plate() -> (Body<f64>, EdgeKey, EdgeKey) {
 /// refuses so, and the reduced radius builds and validates.
 #[test]
 fn the_ball_room_recourse_is_followed_by_a_ball_that_fits() {
-    let body = dome(1.0, tol());
-    let rim = [one_edge_rim_at(&body, 1.0, 0.0)];
+    let dome = keyed::dome(1.0, tol());
+    let rim = [dome.one_edge_rim(0, EQUATOR)];
+    let body = dome.body;
     let err = refusal(&body, &rim, 0.6, "a ball past half the sphere", false);
     assert!(
         matches!(
@@ -406,10 +411,10 @@ fn the_chain_recourse_is_followed_by_a_tangent_continuous_chain() {
         !FILLET3_CHAIN_RECOURSE.contains("EVERY corner"),
         "the retired clause is gone: {FILLET3_CHAIN_RECOURSE}"
     );
-    let d = dome(1.0, tol());
+    let d = keyed::dome(1.0, tol());
     builds(
-        &d,
-        &[one_edge_rim_at(&d, 1.0, 0.0)],
+        &d.body,
+        &[d.one_edge_rim(0, EQUATOR)],
         0.1,
         "a whole smooth rim",
     );
@@ -747,7 +752,7 @@ fn fillet_turn_recourse_at_a_box_corner() {
 fn the_corner_independence_recourse_is_followed_by_each_of_its_levers() {
     let vertex = topo::VertexKey::default();
     let band = Band::linear(tol()).unwrap();
-    let k = band.escalate() / band.zero();
+    let k = band.k();
     // `det(x, y, n) = n.z`, so the third face's tilt off the first is the
     // margin at size 1, inside the band.
     let t = (band.zero() + band.escalate()) / 2.0;
@@ -869,8 +874,9 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         );
     }
 
-    let d = dome(1.0, tol());
-    let equator = one_edge_rim_at(&d, 1.0, 0.0);
+    let d = keyed::dome(1.0, tol());
+    let equator = d.one_edge_rim(0, EQUATOR);
+    let d = d.body;
 
     let boxy = cube(1.0, tol());
     builds(
@@ -879,9 +885,9 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         0.1,
         "single plane–plane links at fully-requested corners",
     );
-    // The joined clause: a cube whose bottom side was authored as a
-    // declared straight continuation, its walls merged — two of its
-    // rims are two links each on one support pair.
+    // A cube whose bottom side was authored as a declared straight
+    // continuation, its walls merged: the continuation's vertex is
+    // joined at rest, so each rim reaches the blend as one link.
     let t = tol();
     let joined: profile::ProfileLoop<f64> = profile::Open
         .at(Point2::new(0.0, 0.0))
@@ -916,24 +922,26 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         &merged,
         &query::all_edges(&merged),
         0.1,
-        "plane–plane links joined where consecutive links share both supports",
+        "plane–plane links of a merged continuation, each rim one link",
     );
     builds(&d, &[equator], 0.1, "a closed circular plane–sphere rim");
-    let body = waisted(tol());
-    let waist = rim_arcs_at(&body, 0.5, 0.5);
-    assert_eq!(waist.len(), 2, "the waist rim is seam-split");
+    let waisted = keyed::waisted(tol());
+    let waist = waisted.rim(0, WAIST);
+    let body = waisted.body;
+    assert_eq!(waist.len(), 1, "the waist rim is one closed edge");
     builds(
         &body,
         &waist,
         0.05,
         "a concave closed rim, on the other material side",
     );
-    let mut repaired = sweep::test_support::lantern(tol());
+    let lantern = sweep::test_support::keyed::lantern(tol());
+    let mut repaired = lantern.body.clone();
     repaired
         .merge_coplanar_faces(tol())
         .expect("the pole-split caps repair");
-    let neck = rim_arcs_at(&repaired, 1.0, 0.0);
-    assert_eq!(neck.len(), 2, "the repaired neck rim is still two arcs");
+    let neck = lantern.rim_in(&repaired, 0, NECK);
+    assert_eq!(neck.len(), 1, "the repaired neck rim is one closed edge");
     builds(
         &repaired,
         &neck,
@@ -979,10 +987,10 @@ fn the_spine_kind_recourse_names_an_analytic_pair_that_builds() {
     let err = refusal(&s, &torus_edges[..1], 0.05, "a torus-supported edge", false);
     carries(&err, FILLET3_SPINE_KIND_RECOURSE, "spine unsupported");
 
-    let coaxial = dome(1.0, tol());
+    let coaxial = keyed::dome(1.0, tol());
     builds(
-        &coaxial,
-        &[one_edge_rim_at(&coaxial, 1.0, 0.0)],
+        &coaxial.body,
+        &[coaxial.one_edge_rim(0, EQUATOR)],
         0.1,
         "a rim between two coaxial surfaces of revolution",
     );
@@ -1009,10 +1017,10 @@ fn the_spine_kind_recourse_names_an_analytic_pair_that_builds() {
 /// and a rounded outline's top, and each chamfers.
 #[test]
 fn the_chamfer_arm_recourse_names_a_plane_plane_pair_that_chamfers() {
-    let d = dome(1.0, tol());
+    let d = keyed::dome(1.0, tol());
     let err = refusal(
-        &d,
-        &[one_edge_rim_at(&d, 1.0, 0.0)],
+        &d.body,
+        &[d.one_edge_rim(0, EQUATOR)],
         0.1,
         "chamfering a plane–sphere rim",
         true,
@@ -1030,9 +1038,15 @@ fn the_chamfer_arm_recourse_names_a_plane_plane_pair_that_chamfers() {
         0.1,
         "a both-planes chamfer request",
     );
-    let post =
-        sweep::test_support::cylinder_of_arcs_at(2, 0.5, Point2::new(0.0, 0.0), 0.0, 1.0, tol());
-    chamfers(&post, &circle_arcs_at_z(&post, 1.0), 0.1, "a whole rim");
+    let post = sweep::test_support::keyed::cylinder_of_arcs_at(
+        2,
+        0.5,
+        Point2::new(0.0, 0.0),
+        0.0,
+        1.0,
+        tol(),
+    );
+    chamfers(&post.body, &post.cap_rim(0, Cap::Top), 0.1, "a whole rim");
     let q = (core::f64::consts::FRAC_PI_2 / 4.0).tan();
     let rounded = prism(
         vec![
@@ -1066,8 +1080,8 @@ fn the_chamfer_arm_recourse_names_a_plane_plane_pair_that_chamfers() {
 }
 
 // ------------------------------------------------------------------
-// Advice that is NOT a named constant. `Recourse::None` routes these
-// two away from every constant above and they advise anyway.
+// No named constant. `Recourse::None` routes these two away from
+// every constant above, and both advise anyway.
 // ------------------------------------------------------------------
 
 /// The refusal appends no named recourse constant — what the table
@@ -1186,8 +1200,9 @@ fn a_repeated_edge_gives_advice_the_recourse_table_says_it_has_none_of() {
 /// that is when the composed row is owed.
 #[test]
 fn the_spine_recourse_has_no_witness_in_this_suite_the_clearance_screen_answers_first() {
-    let body = sweep::test_support::finished("body", dome(1.0, tol()), tol());
-    let rim = [one_edge_rim_at(&body, 1.0, 0.0)];
+    let dome = keyed::dome(1.0, tol());
+    let rim = [dome.one_edge_rim(0, EQUATOR)];
+    let body = sweep::test_support::finished("body", dome.body, tol());
     let (mut built, mut clearance, mut no_room) = (0, 0, 0);
     for r in [0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.7] {
         match fillet_edges(&body, &rim, r, tol()).map_err(|e| e.error) {

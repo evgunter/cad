@@ -24,7 +24,9 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Real};
 /// (module docs).
 #[derive(Debug, Clone, Copy)]
 pub enum Roots<T, const N: usize, C = Infallible> {
-    /// A certified count of zero: the carrier misses the surface.
+    /// A certified count of zero: the carrier misses the surface, on the
+    /// arc that was read (a door's wrapper reads its arc only, so a
+    /// meeting off it is no meeting here).
     Miss,
     /// The residual is a zero constant along the carrier: it lies on the
     /// surface.
@@ -164,14 +166,23 @@ pub enum Unsettled {
     /// tangent plane.
     AtApex,
     /// The residual's form degenerates where the band reads its leading
-    /// term zero (a line along a cone's generator), or reads zero at
-    /// every point the pose samples with no rung deciding the span lies
-    /// on the surface (a Villarceau circle on a torus: the curve × face
-    /// pose's not-`Lies` rung in its zero band).
+    /// term zero (a line along a cone's generator).
     Degenerate,
+    /// Nothing decides whether the span lies on the surface: the
+    /// within-band reader at the kernel's limit
+    /// (`PoseRefusal::KernelLimit`), as the root doors' test readers and
+    /// the boolean trace read it.
+    KernelLimit,
     /// A meeting within the band of a crease of a spline carrier, where
     /// it has no tangent to read a crossing by.
     Crease,
+    /// A crossing with no closed form whose place along its carrier is
+    /// not bounded to the band: its check bounded no reach
+    /// ([`geom_core::solved::Unadmitted::Unbounded`]), or a reading that
+    /// would place it on a boundary does not hold at every candidate
+    /// within its reach. A near-tangency, or a carrier far larger than
+    /// the band resolves.
+    Reach,
 }
 
 impl Unsettled {
@@ -188,7 +199,11 @@ impl Unsettled {
             Self::CountDisagrees { .. } => "the built roots disagree with the certified count",
             Self::AtApex => "a root at a cone's apex",
             Self::Degenerate => "a residual whose leading term vanishes",
+            Self::KernelLimit => "a carrier the kernel cannot read within the band of the surface",
             Self::Crease => "a meeting at a spline's crease",
+            Self::Reach => {
+                "a crossing too shallow, or on too large a carrier, to place along its edge within the band"
+            }
         }
     }
 
@@ -198,7 +213,8 @@ impl Unsettled {
     /// - a meeting within the band of a cone's apex stands as every such
     ///   reading does ([`crate::ladder::Refusal::of_apex`]);
     /// - a line along a cone's generator is a limit, its lead decided
-    ///   zero: a pose the crossing layer does not read (row 2);
+    ///   zero: a pose the crossing layer does not read (row 2); so is the
+    ///   within-band reader at the kernel's limit;
     /// - a meeting at a spline's crease aborts until it is split: its
     ///   producers name a floor refusal near a crease, and a meeting not
     ///   decided apart from one (in band, or decided zero), so the abort
@@ -214,12 +230,13 @@ impl Unsettled {
         use crate::ladder::{Aborts, Refusal};
         match self {
             Self::AtApex => Ok(Refusal::of_apex()),
-            Self::Degenerate => Ok(Refusal::Limit),
+            Self::Degenerate | Self::KernelLimit => Ok(Refusal::Limit),
             Self::Crease => Err(Aborts),
             Self::Tangency
             | Self::Meter { .. }
             | Self::Exhausted
             | Self::Floor
+            | Self::Reach
             | Self::Resolvent
             | Self::CountDisagrees { .. } => Ok(Refusal::Unsettled),
         }
@@ -290,6 +307,23 @@ pub fn touch_or_tangency<R: From<Unsettled>>(
     gap.map_or_else(|| Unsettled::Tangency.into(), touch)
 }
 
+/// **A stored root the solved-value door refused**, told as the walk's
+/// refusal: a residual read definitely off is [`Unsettled::Meter`] under
+/// the door's row, one in the band's escalation the caller's
+/// `escalated`, and a check that bounded no reach [`Unsettled::Reach`]. The one spelling of that mapping for the curve × face
+/// arms ([`crate::curve_face::composite`],
+/// [`crate::curve_face::spline_face`]).
+pub fn unadmitted<R: From<Unsettled>>(
+    refused: geom_core::solved::Unadmitted,
+    escalated: impl FnOnce(Indeterminate) -> R,
+) -> R {
+    match refused {
+        geom_core::solved::Unadmitted::Off { row, .. } => Unsettled::Meter { row }.into(),
+        geom_core::solved::Unadmitted::Unbounded { .. } => Unsettled::Reach.into(),
+        geom_core::solved::Unadmitted::Undecided(diag) => escalated(diag),
+    }
+}
+
 impl From<RootFault> for RootRefusal {
     fn from(fault: RootFault) -> Self {
         Self::Fault(fault)
@@ -321,10 +355,6 @@ pub fn spread_readings<T: Decide>(
     Ok((below, above))
 }
 
-/// The angle from an extreme of a first harmonic `c₀ + A·cos ψ` to its
-/// roots, where that extreme has crossed zero by `ratio` of the swing
-/// `2A` (`ratio ∈ [0, 1]`): `2·asin(√ratio)`, which reads the extreme to
-/// its own relative precision.
-pub fn arc_past<T: Real>(ratio: T) -> T {
-    T::from_f64(2.0) * ratio.sqrt().asin()
-}
+/// The angle from an extreme of a first harmonic to its roots: geom's
+/// [`geom::arc_past`], its one home.
+pub use geom::arc_past;

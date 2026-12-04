@@ -466,6 +466,76 @@ fn g7_nonapex_cone_derives_but_cannot_launder_a_wrong_apex() {
     );
 }
 
+/// **A `CONICAL_SURFACE` whose semi-angle is outside `(0, π/2)` is
+/// refused at its record**, by the half-angle's one mint
+/// (`geom::HalfAngle::given`): zero, the `f64` nearest a quarter turn,
+/// an angle past it and a negative one are each the mint's own refusal,
+/// naming record 5, which end the number fails, and the file's own
+/// number exactly as it states it (told as given). One ulp inside the
+/// upper end is a half-angle, so whatever the kernel then says of that
+/// needle of a cone, it is not this refusal.
+///
+/// Mutants: the arm minting through a clamp into the range imports, or
+/// fails later at a geometry gate, on each of the four; `given` telling
+/// its number as computed tells none back (`as_given` is `None`).
+#[test]
+fn a_cone_whose_semi_angle_is_outside_its_range_refuses_at_its_record() {
+    use geom::HalfAngleRefusal as R;
+    use step_import::InterpretationRefusal;
+    let stated = "#5 = CONICAL_SURFACE('', #4, 0.0, 0.7853981633974483);";
+    let with = |semi: &str| {
+        let text = fixture("cone", "step");
+        assert!(text.contains(stated), "the fixture states its cone");
+        import_text(&text.replace(
+            stated,
+            &format!("#5 = CONICAL_SURFACE('', #4, 0.0, {semi});"),
+        ))
+    };
+    for (semi, value, end) in [
+        ("0.0", 0.0, "zero"),
+        ("1.5707963267948966", core::f64::consts::FRAC_PI_2, "right"),
+        ("2.0", 2.0, "past right"),
+        ("-0.5", -0.5, "negative"),
+    ] {
+        match with(semi) {
+            Err(StepImportError::Interpretation {
+                id: 5,
+                refusal: InterpretationRefusal::HalfAngle { refusal },
+                ..
+            }) => {
+                let (read, angle) = match refusal {
+                    R::Zero { angle } => ("zero", angle),
+                    R::Right { angle } => ("right", angle),
+                    R::PastRight { angle } => ("past right", angle),
+                    R::Negative { angle } => ("negative", angle),
+                    other => panic!("{semi} is a finite number: {other:?}"),
+                };
+                assert_eq!(read, end, "{semi}");
+                assert_eq!(
+                    angle.as_given().map(f64::to_bits),
+                    Some(value.to_bits()),
+                    "{semi} is told as the file states it"
+                );
+            }
+            other => panic!(
+                "a semi-angle of {semi} is no half-angle: {:?}",
+                other.map(|_| "imported")
+            ),
+        }
+    }
+    let inside = with("1.5707963267948963");
+    assert!(
+        !matches!(
+            inside,
+            Err(StepImportError::Interpretation {
+                refusal: InterpretationRefusal::HalfAngle { .. },
+                ..
+            })
+        ),
+        "one ulp under a quarter turn is a half-angle"
+    );
+}
+
 /// G7, **flipped by M7-2 Leg B**: a reversed `FACE_OUTER_BOUND` (.F.)
 /// is no longer outside the subset — it is honored as a loop reversal,
 /// because FreeCAD writes 25 of them and 4 measured planar caps prove

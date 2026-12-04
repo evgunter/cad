@@ -141,7 +141,7 @@ fn multi_cube(doctors: &[Doctor<'_>]) -> String {
 fn r1_control_single_inverted_cube_refuses_negative_volume() {
     let text = multi_cube(&[(1000, &invert)]);
     let e = import_step(&text, &ImportOptions::default(), Tol::witness()).unwrap_err();
-    let StepImportError::TierInvalid { solid, errors } = &e else {
+    let StepImportError::TierInvalid { solid, errors, .. } = &e else {
         panic!("want the gate's refusal, got: {e:?}");
     };
     assert_eq!(*solid, None, "a one-solid file's subject is the whole body");
@@ -180,7 +180,7 @@ fn r1_multisolid_cannot_smuggle_an_inverted_solid_at_any_position() {
         let text = multi_cube(&doctors);
         let e = import_step(&text, &ImportOptions::default(), Tol::witness())
             .expect_err("an inverted solid must refuse whichever position it occupies");
-        let StepImportError::TierInvalid { solid, errors } = &e else {
+        let StepImportError::TierInvalid { solid, errors, .. } = &e else {
             panic!("want the gate's typed refusal, got: {e:?}");
         };
         // multi_cube renumbers the MSB (#150 in cube.step) by the offset.
@@ -735,14 +735,12 @@ fn r1_a_wedge_in_band_only_at_its_apex_edges_length_ships_as_a_corner() {
 fn r1_the_kiss_certifies_with_its_touch_recorded() {
     let text = fixture("../step-export/tests/fixtures/kiss_assembly.step");
     let StepImport::Solid {
-        body,
-        contacts,
-        coincidences,
-        ..
+        body, coincidences, ..
     } = import_step(&text, &ImportOptions::default(), Tol::witness()).expect("the kiss imports")
     else {
         panic!("the kiss imports as a solid");
     };
+    let contacts = body.records();
     assert_eq!(body.solids().count(), 2, "both kissing solids ship");
     assert!(
         !coincidences.is_empty()
@@ -760,7 +758,7 @@ fn r1_the_kiss_certifies_with_its_touch_recorded() {
         contacts.decided().iter().all(|&k| k < rows),
         "every record cites a row the import ships"
     );
-    topo::validate_pseudomanifold(&*body, &contacts, Tol::witness())
+    topo::validate_pseudomanifold(&*body, contacts, Tol::witness())
         .expect("the shipped records confirm at rest");
 }
 

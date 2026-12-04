@@ -49,7 +49,7 @@ use geom_core::Lever;
 pub(super) fn nappe_offset<T: Decide>(apex: &ConeApex<T>, like: Vec3<T>, q: Point3<T>) -> T {
     let a = apex.nappe_axis(like);
     let (z, rho) = geom::Line {
-        origin: apex.apex,
+        origin: apex.apex(),
         dir: a,
     }
     .height_and_distance(q);
@@ -87,7 +87,7 @@ pub(super) fn face_side_code<T: Decide>(
         }
         StarFace::Apex(apex) => apex,
     };
-    let q = reach.point(apex.apex, dir);
+    let q = reach.point(apex.apex(), dir);
     let offset = nappe_offset(apex, other.start, q);
     let escalate = |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
     let sign = decide("bool_fan_side", Margin::of(offset), band).map_err(escalate)?;
@@ -231,7 +231,7 @@ impl<'s, T: geom_core::Real> Fan<'s, T> {
 ///
 /// [`BooleanError::coincidence`] on an escalation; the section table's
 /// refusals; [`BooleanError::CurvedBooleanUnsupported`] on a tangency.
-pub(super) fn meeting<T: Decide>(
+pub(super) fn meeting<T: geom_brep::ScalarLanes>(
     (a_op, a_site, a): Side<'_, T>,
     (b_op, b_site, b): Side<'_, T>,
     glued: Option<geom_brep::CarrierRelation>,
@@ -301,7 +301,7 @@ pub(super) fn unglued_parallel(zero: geom_core::Decided, band: Band) -> BooleanE
 /// # Errors
 ///
 /// As [`meeting`].
-pub(super) fn fan_meeting<T: Decide>(
+pub(super) fn fan_meeting<T: geom_brep::ScalarLanes>(
     (a_op, a_site, a): Side<'_, T>,
     (b_op, b_site, b): Side<'_, T>,
     fan: Fan<'_, T>,
@@ -410,7 +410,7 @@ pub(super) fn one_cone<T: Decide>(
         == Sign::Positive;
     let one_angle = decide(
         "bool_fans_one_cone",
-        Margin::levered(pa.half_angle - pb.half_angle, arm),
+        Margin::levered(pa.half_angle.get() - pb.half_angle.get(), arm),
         band,
     )
     .map_err(escalate)?
@@ -462,7 +462,7 @@ pub(super) fn conditioned<T: Decide>(
 
 /// [`meeting`]'s plane-and-fan arm: the plane through the apex with unit
 /// outward `normal`, against the fan's face, through the section table.
-fn plane_fan<T: Decide>(
+fn plane_fan<T: geom_brep::ScalarLanes>(
     ((operand, site, fan), apex): (Side<'_, T>, &ConeApex<T>),
     normal: Vec3<T>,
     band: Band,
@@ -483,7 +483,7 @@ fn plane_fan<T: Decide>(
     let lines = match crate::chord_join::cone_apex_plane_section(
         fan_body,
         band,
-        (apex.apex, unit),
+        (apex.apex(), unit),
         fan.face,
         vertex,
     ) {
@@ -670,13 +670,13 @@ mod rows {
         let o = Point3::new(0.0, 1.0, 0.0);
         let start = Vec3::new(h.sin(), -h.cos(), 0.0);
         for sense in [true, false] {
-            let apex = ConeApex {
-                apex: o,
-                axis: geom_core::UnitVec3::exact_y(),
-                half_angle: h,
-                u_ref: Vec3::new(1.0, 0.0, 0.0),
+            let apex = ConeApex::stated(
+                o,
+                geom_core::UnitVec3::exact_y(),
+                h,
+                Vec3::new(1.0, 0.0, 0.0),
                 sense,
-            };
+            );
             let unit = geom_core::test_support::fixture_lever(1.0);
             let sector = BoolSector {
                 he: HalfEdgeKey::from(key(1)),
@@ -727,13 +727,13 @@ mod rows {
         let key = |n: u64| slotmap::KeyData::from_ffi((1 << 32) | n);
         let side = down.cross(Vec3::new(0.0, 0.0, 1.0)).normalize();
         let start = down * half.cos() + side * half.sin();
-        let apex = ConeApex {
-            apex: Point3::new(0.0, 1.0, 0.0),
-            axis: geom_core::UnitVec3::checked(down * -1.0),
-            half_angle: half,
-            u_ref: side,
-            sense: true,
-        };
+        let apex = ConeApex::stated(
+            Point3::new(0.0, 1.0, 0.0),
+            geom_core::UnitVec3::checked(down * -1.0),
+            half,
+            side,
+            true,
+        );
         let arm = geom_core::test_support::fixture_lever(arm);
         BoolSector {
             he: HalfEdgeKey::from(key(face)),

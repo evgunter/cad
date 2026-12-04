@@ -63,7 +63,7 @@ use crate::validate::ValidationError;
 /// span, every one a coordinate of a point of the body. The fold's
 /// inside read of the vertices and edges ([`Reads::points`]).
 #[cfg(test)]
-fn body_reach<T: Decide>(body: &Body<T>) -> T {
+fn body_reach<T: geom_brep::ScalarLanes>(body: &Body<T>) -> T {
     unmoved_reads(body, edge_cover_where).points
 }
 
@@ -81,7 +81,7 @@ struct Reads<T> {
 
 /// [`reach_of`] over the body as it stands, each edge's cover read by
 /// `cover_of_edge`: no map, so nothing refuses.
-fn unmoved_reads<T: Decide>(
+fn unmoved_reads<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     cover_of_edge: impl Fn(
         &geom_brep::EdgeCurve<T>,
@@ -114,7 +114,7 @@ fn unmoved_reads<T: Decide>(
 ///
 /// A carrier the motion does not map ([`crate::TransformError`]), which
 /// the image's map refuses too.
-fn reads_at<T: Decide>(
+fn reads_at<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     motion: &geom_core::RigidMotion<T>,
 ) -> Result<Reads<T>, crate::TransformError> {
@@ -178,7 +178,7 @@ fn edge_cover_where<T: Decide>(
 /// carrier as it stands there, or `None` where it stands as stored. An
 /// edge with no cover reads its own sampled points, so one missing
 /// reading never silences the rest of the body.
-fn reach_of<T: Decide, E>(
+fn reach_of<T: geom_brep::ScalarLanes, E>(
     body: &Body<T>,
     place: impl Fn(Point3<T>) -> Point3<T>,
     curve_of: impl Fn(&geom_brep::EdgeCurve<T>) -> Result<Option<geom_brep::EdgeCurve<T>>, E>,
@@ -210,8 +210,11 @@ fn reach_of<T: Decide, E>(
         covers.insert(e, cover);
     }
     let cover = faces_reach(body, vertices, |f| {
-        let moved = surface_of(f.surface())?;
-        let surface = moved.as_ref().unwrap_or(f.surface());
+        let Ok(stored) = f.surface() else {
+            return Ok(Err(crate::cover::FaceUncovered::pending()));
+        };
+        let moved = surface_of(stored)?;
+        let surface = moved.as_ref().unwrap_or(stored);
         Ok(crate::cover::face_cover_unproven(
             surface,
             crate::cover::outer_bounds(f),
@@ -232,7 +235,7 @@ fn reach_of<T: Decide, E>(
 /// **The largest `|coordinate|` of every face's cover**, as `read`
 /// reads each, from `from` up: the one fold over a body's faces. Where a
 /// face has no cover, every such face, each with its cover's refusal.
-fn faces_reach<T: Decide, E>(
+fn faces_reach<T: geom_brep::ScalarLanes, E>(
     body: &Body<T>,
     from: T,
     mut read: impl FnMut(crate::live::FaceView<'_, T>) -> Result<crate::cover::FaceCovered<T>, E>,
@@ -272,7 +275,7 @@ pub(crate) use geom_brep::session_box::{SESSION_BOX_POINT, SESSION_BOX_REACH};
 /// [`ValidationError::OutsideSessionBox`], with the points' margin, or a
 /// limit ([`ValidationError::SessionBoxUnshown`],
 /// [`ValidationError::SessionBoxUncovered`]).
-pub(crate) fn in_session_box<T: Decide>(
+pub(crate) fn in_session_box<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
 ) -> Result<(), Vec<ValidationError>> {
@@ -292,7 +295,7 @@ pub(crate) fn in_session_box<T: Decide>(
 ///
 /// [`crate::MoveError::Map`] where the motion does not map a carrier;
 /// [`crate::MoveError::NotFinished`] holding the box's finding.
-pub(crate) fn in_session_box_at<T: Decide>(
+pub(crate) fn in_session_box_at<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     motion: &geom_core::RigidMotion<T>,
     band: Band,
@@ -318,13 +321,28 @@ fn within<T: Decide>(
     })
 }
 
+/// **`session_box_reach` of a reach the caller measured**, bounded from
+/// above: the one decision [`in_session_box`] makes, over geometry that
+/// is no body ([`crate::points_in_session_box`]), read through the
+/// session box's one decision ([`geom_brep::session_box::past_the_box_as`]).
+///
+/// # Errors
+///
+/// [`ValidationError::OutsideSessionBox`], with the margin.
+pub(crate) fn reach_in_session_box(reach: f64, band: Band) -> Result<(), ValidationError> {
+    match geom_brep::session_box::past_the_box_as(SESSION_BOX_REACH, reach, band) {
+        None => Ok(()),
+        Some(margin) => Err(ValidationError::OutsideSessionBox { margin }),
+    }
+}
+
 /// **The box past `body`'s carriers and boundaries**, which reach past
 /// it: each face's own cover ([`crate::cover::face_cover`]) bounds the
 /// body from outside, and where that too reaches past the box, the
 /// points known to lie on it decide which refusal it is. `points` is the
 /// fold's inside read of the vertices and edges ([`Reads::points`]); each
 /// face's extremes are read here ([`crate::cover::face_extreme_points`]).
-fn past_its_carriers<T: Decide>(
+fn past_its_carriers<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     points: T,
     band: Band,
@@ -357,6 +375,29 @@ fn past_its_carriers<T: Decide>(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    /// **`points_in_session_box` reads its slack outward and a NaN as
+    /// past**: points half a slack short of the box's edge refuse,
+    /// points well inside admit, and a NaN coordinate refuses.
+    #[test]
+    fn points_read_with_their_slack_outward_and_a_nan_as_past() {
+        use geom_core::tolerance::SESSION_BOX_EXTENT;
+        let tol = geom_core::Tol::witness();
+        let slack = 1.0e-2;
+        let at = |x: f64| [Point3::new(x, 0.0, 0.0)];
+        assert!(
+            crate::points_in_session_box(at(SESSION_BOX_EXTENT - slack / 2.0), slack, tol).is_err(),
+            "half a slack short of the edge reaches past it"
+        );
+        assert!(
+            crate::points_in_session_box(at(SESSION_BOX_EXTENT / 2.0), slack, tol).is_ok(),
+            "well inside"
+        );
+        assert!(
+            crate::points_in_session_box([Point3::new(0.0, f64::NAN, 0.0)], 0.0, tol).is_err(),
+            "a NaN coordinate is past the box"
+        );
+    }
+
     use super::*;
     use crate::test_support_fixtures::brick;
     use geom_core::Tol;
@@ -582,7 +623,7 @@ mod tests {
             let arc = geom::Curve3::circle(
                 Point3::origin(),
                 geom_core::Vec3::unit_z(),
-                1.0,
+                geom_core::Size::fixture(1.0),
                 geom_core::Vec3::unit_x(),
             );
             let spec = geom_brep::EdgeCurveSpec::arc_of_circle(arc.clone(), t0, t1).unwrap();
@@ -590,7 +631,7 @@ mod tests {
                 spec,
                 arc.eval(t0),
                 arc.eval(t1),
-                |_| None,
+                |_| Err(crate::SurfaceMiss::Stale),
                 geom_core::test_support::fixture_lever(1.0),
                 band,
                 geom_brep::NurbsLane::certified(),
@@ -767,14 +808,12 @@ mod tests {
     /// runs, at tier 3 and at tier 3′. One body per cause that reaches
     /// the gate:
     ///
-    /// - a cube whose six faces are the seed's placeholder NURBS: six
-    ///   findings, each "no surface described yet", ending in the
-    ///   placeholder's recourse;
+    /// - a cube whose six faces are still pending: six findings, each
+    ///   "no surface described yet", ending in the placeholder's
+    ///   recourse (describe the surface);
     /// - a brick with one face's surface a described bilinear net holding
     ///   a NaN: "its description holds invalid numbers", the defect
     ///   ending;
-    /// - a sphere cap whose radius is NaN: "stores a radius that is not
-    ///   a finite number", the defect ending;
     /// - a brick with one face's surface a cylinder whose axis is NaN
     ///   (a frame squared from a zero axis): "stores an axis that is not
     ///   a direction", the defect ending. Only geom's ruled rule refuses
@@ -803,7 +842,7 @@ mod tests {
             let mut body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
             let face = body.faces().next().unwrap().0;
             let key = body.get_face(face).unwrap().surface;
-            *body.surfaces.get_mut(key).unwrap() = surface;
+            *body.surfaces.get_mut(key).unwrap() = surface.into();
             body
         };
         let net = crate::test_support_fixtures::declined_cube::<f64>(tol).body;
@@ -815,19 +854,13 @@ mod tests {
         let described = swap(Surface::Nurbs(std::sync::Arc::new(
             geom::NurbsSurface::new(kv.clone(), kv, control, vec![1.0; 4]).unwrap(),
         )));
-        let (mut datum, cap) = crate::test_support_fixtures::sphere_cap(0.5, tol);
-        let key = datum.get_face(cap).unwrap().surface;
-        let Some(Surface::Sphere { radius, .. }) = datum.surfaces.get_mut(key) else {
-            panic!("the cap's carrier is a sphere");
-        };
-        *radius = f64::NAN;
         let axis = swap(Surface::Cylinder {
             frame: geom::Frame::new(
                 Point3::origin(),
                 geom_core::Vec3::zero(),
                 geom_core::Vec3::unit_x(),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, tol),
         });
         let mut edge = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
         let corner = edge.vertices().next().unwrap().1.point;
@@ -847,10 +880,10 @@ mod tests {
         let records = Default::default();
         for (what, body, faces, says, ends) in [
             (
-                "the placeholder cube",
+                "the pending cube",
                 &net,
                 6,
-                "a face has no surface described yet, only the placeholder",
+                "a face has no surface described yet: it is still pending",
                 geom_brep::recourse::PLACEHOLDER_RECOURSE,
             ),
             (
@@ -858,13 +891,6 @@ mod tests {
                 &described,
                 1,
                 "a face's surface description holds invalid numbers",
-                defect,
-            ),
-            (
-                "the NaN-radius cap",
-                &datum,
-                1,
-                "a spherical face's surface stores a radius that is not a finite number",
                 defect,
             ),
             (

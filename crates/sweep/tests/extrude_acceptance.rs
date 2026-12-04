@@ -182,10 +182,10 @@ fn extruded_l_profile_passes_all_tiers() {
     // Component Euler–Poincaré at rest: v − e + f − r = 2(1 − g), g = 0.
     assert_eq!(v - e + f - r, 2);
     // All-plane surfaces: 2 caps + 6 sides.
-    assert_eq!(t.body.surfaces().count(), 8);
+    assert_eq!(t.body.described_surfaces().count(), 8);
     assert!(
         t.body
-            .surfaces()
+            .described_surfaces()
             .all(|(_, s)| matches!(s, Surface::Plane { .. }))
     );
     // Every profile join is a corner: all six struts carry the upgraded
@@ -326,10 +326,10 @@ fn rounded_square_exercises_tangent_line_arc_joins() {
     assert_eq!((v, e, f, r), (16, 24, 10, 0));
     assert_eq!(v - e + f - r, 2);
     // 4 plane walls + 4 cylinder walls + 2 caps, no sharing.
-    assert_eq!(t.body.surfaces().count(), 10);
+    assert_eq!(t.body.described_surfaces().count(), 10);
     let cylinders = t
         .body
-        .surfaces()
+        .described_surfaces()
         .filter(|(_, s)| matches!(s, Surface::Cylinder { .. }))
         .count();
     assert_eq!(cylinders, 4);
@@ -371,6 +371,45 @@ fn rounded_square_exercises_tangent_line_arc_joins() {
     }
 }
 
+/// **An extruded arc's wall mints its radius under the convention's
+/// row**, through the door: a disc's two arcs sweep one cylinder, whose
+/// radius witness the extrude's log shows decided as a stated radius
+/// (`surface_radius_positive`) and under no other producer's row.
+///
+/// Mutant: `side_surface` minting under the offset's row
+/// (`RadiusMint::Offset`) logs `offset_radius_floor`.
+#[test]
+fn an_extruded_arcs_wall_mints_its_radius_under_the_conventions_row() {
+    let log = geom_core::k_stats::Bracket::open();
+    let t = extrude(
+        &validated(vec![circle_loop(0.0, 0.0, 0.5)]),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
+        Tol::witness(),
+    )
+    .unwrap();
+    let recorded = log.finish();
+    assert!(
+        t.body.described_surfaces().any(|(_, s)| matches!(
+            s,
+            geom::Surface::Cylinder { radius, .. } if radius.get() == 0.5
+        )),
+        "the wall is the disc's cylinder"
+    );
+    let radius_rows: Vec<&str> = recorded
+        .verdicts
+        .iter()
+        .map(|v| v.predicate)
+        .filter(|p| geom::rows::RADIUS_ROWS.contains(p))
+        .collect();
+    assert!(
+        !radius_rows.is_empty() && radius_rows.iter().all(|&p| p == "surface_radius_positive"),
+        "the wall's radius is minted as a stated one: {radius_rows:?}"
+    );
+}
+
 #[test]
 fn disc_extrudes_to_a_shared_carrier_cylinder() {
     // (c continued) A two-arc disc: the wall is one carrier circle
@@ -390,7 +429,7 @@ fn disc_extrudes_to_a_shared_carrier_cylinder() {
     assert_eq!((v, e, f, r), (4, 6, 4, 0));
     assert_eq!(v - e + f - r, 2);
     // 2 cap planes + exactly one shared cylinder.
-    assert_eq!(t.body.surfaces().count(), 3);
+    assert_eq!(t.body.described_surfaces().count(), 3);
     let k0 = t.body.get_face(t.side_faces()[0][0]).unwrap().surface;
     let k1 = t.body.get_face(t.side_faces()[0][1]).unwrap().surface;
     assert_eq!(k0, k1);
@@ -429,7 +468,7 @@ fn d_profile_mixes_plane_and_cylinder_corners() {
     assert_all_tiers(&t.body);
     let (v, e, f, r) = counts(&t.body);
     assert_eq!((v, e, f, r), (4, 6, 4, 0));
-    assert_eq!(t.body.surfaces().count(), 4);
+    assert_eq!(t.body.described_surfaces().count(), 4);
     for edge in t.strut_edges()[0].iter().map(|e| e.unwrap()) {
         assert!(matches!(
             description(&t.body, edge),
@@ -743,7 +782,7 @@ fn rebuild_is_byte_identical() {
                 None => s.push_str(&format!("{k:?} {c:?}\n")),
             }
         }
-        for (k, srf) in t.body.surfaces() {
+        for (k, srf) in t.body.described_surfaces() {
             s.push_str(&format!("{k:?} {srf:?}\n"));
         }
         for (k, f) in t.body.faces() {
@@ -898,13 +937,13 @@ fn an_extruded_box_and_an_euler_box_describe_every_edge_alike() {
 
 /// **A profile with no loops validates, and every sweep refuses it at
 /// its own door**: the empty region sweeps nothing. The extrude, the
-/// revolve and a path sweep refuse `EmptyProfile` in its words; a loft
-/// names the first empty section in the same words.
+/// revolve refuse `EmptyProfile` in its words; a loft names the first
+/// empty section in the same words, and a path sweep its one profile.
 #[test]
 fn a_profile_with_no_loops_refuses_at_every_sweep() {
-    use sweep::{LoftError, Revolution, RevolveAxis, RevolveError, SkinError};
+    use sweep::{LoftError, ProfileRefusal, Revolution, RevolveAxis, RevolveError, SkinError};
     const WORDS: &str =
-        "profile has no loops — nothing to sweep. Recourse: add a loop to the profile";
+        "the profile has no loops — nothing to sweep. Recourse: add a loop to the profile";
     let tol = Tol::witness();
     let at = |z: f64| SketchPlane::xy_at(Point3::new(0.0, 0.0, z));
     let empty = Profile::<f64>::new(at(0.0), vec![])
@@ -937,10 +976,13 @@ fn a_profile_with_no_loops_refuses_at_every_sweep() {
         "revolve"
     );
 
-    let in_section_1 = SkinError::EmptyProfile { section: Some(1) };
+    let in_section_1 = SkinError::Section {
+        section: 1,
+        source: ProfileRefusal::Empty,
+    };
     assert_eq!(
         in_section_1.to_string(),
-        format!("section 1's {WORDS}"),
+        format!("in loft section 1, {WORDS}"),
         "a loft's section"
     );
     let square = Profile::new(at(1.0), vec![l_loop()])
@@ -961,16 +1003,16 @@ fn a_profile_with_no_loops_refuses_at_every_sweep() {
     );
 
     // A path sweep's caller passed one profile: its words, no section.
-    let one_profile = SkinError::EmptyProfile { section: None };
-    assert_eq!(one_profile.to_string(), WORDS, "a path sweep");
-    let path = sweep::segment_curve(
-        0,
-        geom_brep::SketchSegment::Line {
-            a: Point2::new(0.0, 0.0),
-            b: Point2::new(1.0, 0.0),
-        },
-        geom_core::Affine3::identity(),
-    )
+    let one_profile = SkinError::Profile(ProfileRefusal::Empty);
+    assert_eq!(
+        one_profile.to_string(),
+        format!("in the path sweep, {WORDS}"),
+        "a path sweep"
+    );
+    let path = sweep::segment_curve(geom_brep::SketchSegment::Line {
+        a: Point2::new(0.0, 0.0),
+        b: Point2::new(1.0, 0.0),
+    })
     .expect("a straight path");
     let no_loops: Vec<ProfileLoop<f64>> = Vec::new();
     let swept = sweep::sweep_geometry(&no_loops, at(0.0), &path, 3, 1, tol);

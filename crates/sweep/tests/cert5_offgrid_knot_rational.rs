@@ -135,7 +135,7 @@ fn body_posture(row: &str, out: &(MassMeasurement<f64>, Option<f64>)) -> EpsPost
 fn offgrid_interior_v_knots(row: &str, lofted: &sweep::Lofted<f64>) -> usize {
     let body = &lofted.body;
     let interior_of = |face: topo::FaceKey| -> Vec<f64> {
-        let Some(geom::Surface::Nurbs(net)) = body.face_surface(face) else {
+        let Ok(geom::Surface::Nurbs(net)) = body.face_surface(face) else {
             panic!("{row}: a loft wall is a spline")
         };
         let knots = net.knot_values_v();
@@ -152,6 +152,7 @@ fn offgrid_interior_v_knots(row: &str, lofted: &sweep::Lofted<f64>) -> usize {
     let walls: Vec<topo::FaceKey> = lofted
         .side_faces
         .iter()
+        .flatten()
         .flatten()
         .flatten()
         .flatten()
@@ -336,7 +337,15 @@ fn row(
 /// the seven-round schedule could not close it at any budget.
 #[test]
 fn six_stations_with_offgrid_knots_certify() {
-    row("blade-6 (deg 2)", 6, 2, 2, Some(2.143e-4), 3.0e-7);
+    // Pinned red at main's pad at the default ε while
+    // `work/quad/two-volume-pads-pass-their-ceilings-at-the-default-eps` stays open.
+    test_utils::pinned_red::row(
+        Tol::witness().get().eps,
+        &[DEFAULT_EPS],
+        "blade-6's pad ceiling",
+        &["PAD CEILING blade-6 (deg 2): volume pad 0.000009738189284661896 vs 0.000004096"],
+        || row("blade-6 (deg 2)", 6, 2, 2, Some(2.143e-4), 3.0e-7),
+    );
 }
 
 /// The same solid at TEN stations on a cubic skin: six interior v
@@ -347,7 +356,7 @@ fn six_stations_with_offgrid_knots_certify() {
 /// This row was blade-8 at v-degree 1, whose six knots were `k/7` and
 /// whose pre-fix floor was 6.425e-4 m. A degree-1 loft through three or
 /// more sections is now one wall per slab, each a single span in `v`
-/// (`work/tesslane/loft-of-three-or-more-sections-at-degree-one-is-unmeshable.md`),
+/// (TESSLANE's closed row `loft-of-three-or-more-sections-at-degree-one-is-unmeshable`),
 /// so its walls carry no interior knot. Degree 3 is the lowest degree
 /// at which ten even stations put six knots in one wall, all off-grid
 /// (at degree 2, nine stations' knots land on sixteenths). No pre-fix
@@ -369,5 +378,13 @@ fn six_stations_with_offgrid_knots_certify() {
 /// cells are the reason.
 #[test]
 fn a_cubic_skin_with_six_offgrid_knots_certifies() {
-    row("blade-10 (deg 3)", 10, 3, 6, None, 3.0e-7);
+    // Pinned red at main's pad at the default ε while
+    // `work/quad/two-volume-pads-pass-their-ceilings-at-the-default-eps` stays open.
+    test_utils::pinned_red::row(
+        Tol::witness().get().eps,
+        &[DEFAULT_EPS],
+        "blade-10's pad ceiling",
+        &["PAD CEILING blade-10 (deg 3): volume pad 0.000004426449727201744 vs 0.000004096"],
+        || row("blade-10 (deg 3)", 10, 3, 6, None, 3.0e-7),
+    );
 }

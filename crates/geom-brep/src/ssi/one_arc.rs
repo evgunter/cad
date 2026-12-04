@@ -150,7 +150,7 @@ fn phi_over<T: CertifiedBounds>(
 }
 
 /// The intersection of two rectangles, `None` when it has no interior.
-fn meet(a: UvRect, b: UvRect) -> Option<UvRect> {
+pub(crate) fn meet(a: UvRect, b: UvRect) -> Option<UvRect> {
     let u = (a.u.0.max(b.u.0), a.u.1.min(b.u.1));
     let v = (a.v.0.max(b.v.0), a.v.1.min(b.v.1));
     (u.0 < u.1 && v.0 < v.1).then_some(UvRect { u, v })
@@ -1610,7 +1610,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let ground = plane(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
         let graze = bx((0.5, 1.0), (-0.3, 0.3), (-0.1, 0.1));
@@ -1652,7 +1652,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(
@@ -1660,7 +1660,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 3.0,
+            radius: geom::Radius::fixture(3.0, geom_core::Tol::witness()),
         };
         let z0 = 8.0f64.sqrt();
         let slab = bx(

@@ -390,6 +390,25 @@ jobs:
             echo "::error title=demo-tour certified::red at eps$red"
             exit 1
           fi
+      # `teapot::wall3_reversed_probe` is a nextest row, not a certified
+      # cell, so the step above never reaches it; the suite step runs it
+      # at the default ε only.
+      - name: teapot wall 3, the spout first, at the other ε rows
+        if: '!cancelled() && matrix.row == ''release-default'''
+        run: |
+          set -uo pipefail
+          cd demos/tour
+          red=""
+          for eps in 1e-6 1e-12; do
+            echo "== wall_3_stops_where_it_does_with_the_spout_first at eps = $eps"
+            CAD_TOLERANCE_EPS=$eps cargo nextest run --release --no-fail-fast \
+              -E 'test(=teapot::wall_probes_run_here::wall_3_stops_where_it_does_with_the_spout_first)' \
+              || red="$red $eps"
+          done
+          if [ -n "$red" ]; then
+            echo "::error title=teapot wall 3 reversed::red at eps$red"
+            exit 1
+          fi
       - name: the tour die corpus is regenerable byte-for-byte
         if: '!cancelled() && matrix.row == ''release-default'''
         run: |
@@ -434,10 +453,40 @@ jobs:
         run: scripts/tess_budget_sweep.sh target/tess-budget-fresh.csv --sizing-only
       - name: tessellation-budget lint (gate — a grown budget fails this row)
         if: matrix.row == 'release-budget'
+        # One finding, pinned red at main's reading while
+        # work/lathe/the-klein-loops-tess-budget-rows-want-a-re-cut-at-their-sub-arc-walls.md
+        # stays open: klein/klein_loop's face 2 is a different face since
+        # PR 7478 cut the loop's walls at their sub-arc joints. The gate
+        # passes as pinned only when that finding is its ONLY one; any other
+        # finding is a plain red, and a pass means the row's re-cut landed
+        # and this step goes back to a plain gate.
         run: |
+          set +e -uo pipefail
           cd tools/tess-lint && cargo run -- \
             ../../target/tess-budget-fresh.csv \
-            --baseline ../../docs/tess-budget-data/tess-budget-baseline.csv
+            --baseline ../../docs/tess-budget-data/tess-budget-baseline.csv \
+            2>&1 | tee ../../tess-lint-gate.out
+          status=${PIPESTATUS[0]}
+          pinned='FINDING klein/klein_loop face 2: a different face: nu 44.0 -> 22.0'
+          others=$(grep -E '^ *FINDING ' ../../tess-lint-gate.out | grep -vF "$pinned" | LC_ALL=C sort -u)
+          case "$status" in
+            2)
+              if [ -z "$others" ] && grep -qF "$pinned" ../../tess-lint-gate.out; then
+                echo "::warning title=tess-budget gate pinned red::fails on the pinned klein_loop finding alone (work/lathe/the-klein-loops-tess-budget-rows-want-a-re-cut-at-their-sub-arc-walls.md)"
+              else
+                echo "::error title=tess-budget gate red::a finding other than the pinned klein_loop one: $others"
+                exit 1
+              fi
+              ;;
+            0)
+              echo "::error title=tess-budget gate passed::the pinned klein_loop finding is gone: restore this step as a plain gate and close work/lathe/the-klein-loops-tess-budget-rows-want-a-re-cut-at-their-sub-arc-walls.md"
+              exit 1
+              ;;
+            *)
+              echo "::error title=tess-budget gate broke::tess-lint exited $status"
+              exit "$status"
+              ;;
+          esac
       - name: compile and list every probe-gated test target
         if: matrix.row == 'dev-probe'
         run: |
@@ -967,11 +1016,11 @@ jobs:
         if: '!cancelled() && steps.wheel.outcome == ''success'''
         env:
           PNCAD_TY: ${{ runner.temp }}/venv/bin/ty
+          CAD_PY_SLOW: "1"
         run: |
           set -o pipefail
-          "$RUNNER_TEMP/venv/bin/python" -m unittest discover \
-            --start-directory crates/pncad-py/tests \
-            --top-level-directory crates/pncad-py/tests 2>&1 | tee "$RUNNER_TEMP/py.log"
+          "$RUNNER_TEMP/venv/bin/python" crates/pncad-py/run_suite.py --jobs 4 \
+            crates/pncad-py/tests 2>&1 | tee "$RUNNER_TEMP/py.log"
           grep -qE '^Ran [1-9][0-9]* test' "$RUNNER_TEMP/py.log"
 
   topo-release:

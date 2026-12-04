@@ -211,8 +211,8 @@ use geom_core::spline::compose::{self, CurveCertData, ImplicitSurface};
 use geom_core::{Bounds, Interval, Point3, Vec2, Vec3};
 
 use crate::interpret::{
-    FileBand, Read, STEP_RECOGNIZED_CLOSURE, STEP_RECOGNIZED_CONDITIONING,
-    STEP_RECOGNIZED_RESIDUAL, STEP_STRAIGHT_MAP,
+    FileBand, Read, STEP_RECOGNIZED_CIRCLE_FRAME, STEP_RECOGNIZED_CLOSURE,
+    STEP_RECOGNIZED_CONDITIONING, STEP_RECOGNIZED_RESIDUAL, STEP_STRAIGHT_MAP,
 };
 use crate::signed_zero::{plus_zero, plus_zero_point};
 
@@ -642,12 +642,29 @@ pub(crate) fn try_circle(
     if file.read(STEP_RECOGNIZED_RESIDUAL, residual) != Read::Zero {
         return Ok(None);
     }
-    let circle = Curve3::circle(
+    // The sagitta read apart from zero (`STEP_RECOGNIZED_CONDITIONING`)
+    // is what makes the samples' plane, and so `axis`, a direction, and
+    // the radius read apart from zero is what makes `u_ref` one. Both are
+    // an estimator's choices, which the certificate above decides, so the
+    // frame they state is minted decided at the least band, as a promoted
+    // carrier's is: a seam with no part square to the axis declines the
+    // candidate where the undecided square would have poisoned the frame.
+    let Ok(motion) = geom_core::RigidMotion::from_axis_and_reference(
         plus_zero_point(center),
         plus_zero(axis),
-        radius,
         plus_zero(u_ref),
-    );
+        STEP_RECOGNIZED_CIRCLE_FRAME,
+        geom_core::Band::least(),
+    ) else {
+        return Ok(None);
+    };
+    // The radius is the checked norm read apart from zero above: a size
+    // wherever the format holds it, and a candidate whose radius is none
+    // declines as one with no frame does.
+    let Ok(radius) = geom_core::Size::new(radius) else {
+        return Ok(None);
+    };
+    let circle = Curve3::Circle(geom::Circle::new(geom::Frame::of_motion(&motion), radius));
     Ok(Some((circle, residual, (!closed).then_some(total))))
 }
 

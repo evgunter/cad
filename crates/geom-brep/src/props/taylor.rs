@@ -20,28 +20,36 @@ use geom_core::interval::certification::Certification;
 use super::bracket::{mid, pt};
 use super::trig::{rotate, spread_cos, spread_sin, trig_at};
 
-/// The Taylor coefficients `g⁽ᵏ⁾/k!`, `k = 0..=4`, of a function of `t`,
+/// The Taylor coefficients `g⁽ᵏ⁾/k!`, `k = 0..K`, of a function of `t`,
 /// each an enclosure: at a node they are thin; over a piece (inputs
 /// enclosing the piece) each encloses its coefficient over the whole
 /// piece, which is what the remainder reads.
+///
+/// Coefficient `k` of every operation here reads only the operands'
+/// coefficients `0..=k`, so a jet carried to fewer coefficients holds
+/// the same leading ones as one carried to the rule's [`ORDER`], bit for
+/// bit: a reader of the value and the slope alone (a length bound, a
+/// piece count) forms only those.
 #[derive(Clone, Copy)]
-pub(super) struct Jet(pub(super) [Interval; ORDER]);
+pub(super) struct Jet<const K: usize = ORDER>(pub(super) [Interval; K]);
 
 /// Coefficients carried: the rule is exact through degree 3 and its
 /// remainder reads the degree-4 coefficient.
 pub(super) const ORDER: usize = 5;
 
-impl Jet {
+impl<const K: usize> Jet<K> {
     /// The jet of the variable itself at `t`: value `t`, slope `1`.
     pub(super) fn var(t: Interval) -> Self {
-        let mut c = [Interval::zero(); ORDER];
+        let mut c = [Interval::zero(); K];
         c[0] = t;
-        c[1] = Interval::one();
+        if K > 1 {
+            c[1] = Interval::one();
+        }
         Self(c)
     }
 
     pub(super) fn cst(v: Interval) -> Self {
-        let mut c = [Interval::zero(); ORDER];
+        let mut c = [Interval::zero(); K];
         c[0] = v;
         Self(c)
     }
@@ -65,6 +73,21 @@ impl Jet {
         }))
     }
 
+    /// The Cauchy product by the linear jet `v₀ + v₁·s`: [`Jet::mul`]'s
+    /// sums without their terms in `v`'s zero coefficients, which are
+    /// exact zeros there, so its bounds bit for bit. A decoration or a
+    /// poisoned coefficient carried only by a dropped term does not
+    /// propagate; `piece_jets`, its one caller, reads certified forms.
+    pub(super) fn mul_linear(self, v0: Interval, v1: Interval) -> Self {
+        Self(core::array::from_fn(|k| {
+            if k == 0 {
+                Interval::zero() + self.0[0] * v0
+            } else {
+                Interval::zero() + self.0[k - 1] * v1 + self.0[k] * v0
+            }
+        }))
+    }
+
     /// The Cauchy square: each cross term once, doubled, and the diagonal
     /// term squared, so the value's enclosure is `a₀²`'s, never below zero,
     /// where [`Jet::mul`] would multiply two independent copies of `a₀`.
@@ -84,9 +107,9 @@ impl Jet {
     /// `1/x`: `b₀ = 1/a₀`, `bₖ = −(Σ_{i=1..k} aᵢ·bₖ₋ᵢ)/a₀`.
     pub(super) fn recip(self) -> Self {
         let inv = Interval::one() / self.0[0];
-        let mut b = [Interval::zero(); ORDER];
+        let mut b = [Interval::zero(); K];
         b[0] = inv;
-        for k in 1..ORDER {
+        for k in 1..K {
             let sum = (1..=k).fold(Interval::zero(), |acc, i| acc + self.0[i] * b[k - i]);
             b[k] = -(sum * inv);
         }
@@ -95,10 +118,10 @@ impl Jet {
 
     /// `√x`: `s₀ = √a₀`, `sₖ = (aₖ − Σ_{i=1..k−1} sᵢ·sₖ₋ᵢ)/(2·s₀)`.
     pub(super) fn sqrt(self) -> Self {
-        let mut r = [Interval::zero(); ORDER];
+        let mut r = [Interval::zero(); K];
         r[0] = self.0[0].sqrt();
         let half_inv = Interval::one() / (pt(2.0) * r[0]);
-        for k in 1..ORDER {
+        for k in 1..K {
             let sum = (1..k).fold(Interval::zero(), |acc, i| acc + r[i] * r[k - i]);
             r[k] = (self.0[k] - sum) * half_inv;
         }
@@ -436,11 +459,11 @@ pub(super) fn composite<const N: usize>(
 
 /// Weight of one piece of one spiric edge (and of any integrand read
 /// through the trig jets and one reciprocal: a projected circle), in
-/// [`super::quad::FACE_WORK_WALL`]'s unit.
+/// [`super::quad::KERNEL_QUESTION_WORK`]'s unit.
 pub(super) const W_SPIRIC: usize = 46;
 
 /// Weight of one piece of one Bézier span of a rational rim edge
-/// ([`super::rational_rim`]), in [`super::quad::FACE_WORK_WALL`]'s unit,
+/// ([`super::rational_rim`]), in [`super::quad::KERNEL_QUESTION_WORK`]'s unit,
 /// by the carrier's degree: a piece shifts four power forms of the
 /// degree's length to the piece and reads them by Horner twice, so its
 /// cost grows with the degree. Measured in release on this box (a timing
@@ -483,7 +506,7 @@ mod tests {
     #[test]
     fn a_jets_square_is_its_product_with_its_value_off_zero() {
         let t = Interval::from_bounds(-2.0, 2.0);
-        let j = Jet::cst(Interval::one()).add(Jet::var(t));
+        let j: Jet = Jet::cst(Interval::one()).add(Jet::var(t));
         let (sq, mul) = (j.sqr(), j.mul(j));
         for k in 1..ORDER {
             assert!(

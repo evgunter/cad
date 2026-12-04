@@ -185,6 +185,7 @@ fn unbounded(refusal: &ReachRefusal) -> Option<&'static str> {
     match refusal {
         ReachRefusal::FaceUnbounded { kind, .. } => Some(kind.name()),
         ReachRefusal::PartUnresolved { .. }
+        | ReachRefusal::FacePending { .. }
         | ReachRefusal::MalformedBody { .. }
         | ReachRefusal::NoExtent
         | ReachRefusal::NoFiniteBound => None,
@@ -223,9 +224,12 @@ pub fn mate_payload(fault: &MateFault) -> MateFaultPayload<'_> {
                     instance, refusal, ..
                 } => (Some(*instance), None, unbounded(refusal)),
                 LeverRefusal::Shape { shape, refusal } => (None, Some(*shape), unbounded(refusal)),
-                LeverRefusal::OutOfRange { .. } | LeverRefusal::BelowZeroBand { .. } => {
-                    (None, None, None)
+                LeverRefusal::Carried { shape, refusal } => {
+                    (None, Some(*shape), unbounded(refusal))
                 }
+                LeverRefusal::OutOfRange { .. }
+                | LeverRefusal::BelowZeroBand { .. }
+                | LeverRefusal::PastRoundingReach { .. } => (None, None, None),
             };
             MateFaultPayload {
                 mate: Some(*mate),

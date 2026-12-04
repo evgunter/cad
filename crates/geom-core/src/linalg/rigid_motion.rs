@@ -75,6 +75,8 @@
 //! - [`RigidMotion::compose`] — products of witnesses are not decided
 //!   again;
 //! - [`RigidMotion::inverse`] — the transpose;
+//! - [`RigidMotion::relative`] — `a⁻¹ ∘ b` between two placements in one
+//!   frame, through the two above;
 //! - [`RigidMotion::world_at`] — the world frame with its axes stated,
 //!   not computed;
 //! - [`RigidMotion::standing_at`] and [`RigidMotion::turn_alone`] — a
@@ -94,10 +96,13 @@
 //!
 //! - [`RigidMotion::squared`] — a stated axis over its length and a
 //!   stated reference's part square to it over its own, poison where
-//!   either is zero: the door a frame derived from two directions
-//!   enters through;
-//! - [`RigidMotion::squared_about`] — the same about a unit axis the
-//!   caller already holds, the axis kept bit for bit;
+//!   either is zero; [`RigidMotion::squared_about`], the same about a
+//!   unit axis the caller already holds, the axis kept bit for bit.
+//!   Both are banned in production (`clippy.toml`): a frame there is a
+//!   decided mint's or the next door's;
+//! - [`RigidMotion::squared_about_stated`] — `squared_about` with
+//!   stated directions read as `squared` reads them: the production door
+//!   for a frame about an axis the caller holds;
 //! - [`RigidMotion::with_origin`] and [`RigidMotion::carried_by`] — a
 //!   frame placed elsewhere, or its image under a motion;
 //! - [`RigidMotion::reversed`], [`RigidMotion::reversed_as_difference`],
@@ -150,8 +155,9 @@
 //!   one least-turn mint (fork 270).
 //! - [`RigidMotion::least_turn_selected`] — the same mint's body and
 //!   pole verdict with no conditioning, for a turn that only selects
-//!   (a choice no claim consumes). Its one caller is the path sweep's
-//!   station step, held by `scripts/gates/least-turn-selected.sh`.
+//!   (a choice no claim consumes). Its callers, the path sweep's station
+//!   step and the chart a face's frame or a datum mints before what it
+//!   carries is read, are held by `scripts/gates/least-turn-selected.sh`.
 //! - [`RigidMotion::turned_onto`] — a written frame turned about its
 //!   own origin by that minimal rotation, carrying its `w` onto a
 //!   direction: the frame across a direction with no stated reference.
@@ -336,6 +342,18 @@ pub enum OrthoAxis {
     /// the mints that take an axis and a reference, that the
     /// reference has no component perpendicular to the axis.
     V,
+}
+
+/// **Which axis of a frame [`RigidMotion::reflected_by`] reverses**, so
+/// that its image under an improper map is right-handed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Negated {
+    /// The first axis.
+    U,
+    /// The second axis.
+    V,
+    /// The third axis.
+    W,
 }
 
 /// **Why an authored pair is no frame** — the direction door's refusal,
@@ -836,6 +854,10 @@ impl<T: Real> RigidMotion<T> {
     ///   reflected, swapped or non-finite frame stands far past it.
     ///
     /// A poisoned frame keeps its origin, its axes every entry poison.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the door's own squaring of a frame past its rounding charge, Gram–Schmidt from its axis: the measured kernel the banned door shares"
+    )]
     fn measured_frame(origin: Point3<T>, u: Vec3<T>, v: Vec3<T>, w: Vec3<T>) -> Self {
         let kept = || Self {
             origin,
@@ -1072,6 +1094,24 @@ impl<T: Real> RigidMotion<T> {
         Ok(Self::from_linear(rt, origin))
     }
 
+    /// **The map from `b`'s coordinates into `a`'s**: `a⁻¹ ∘ b`, for `a`
+    /// and `b` each the motion from its own coordinates into one frame
+    /// they share, `None` for that frame itself, so `None` where both are
+    /// (`[placement.frame]`'s composition through the nearest frame two
+    /// share).
+    ///
+    /// # Errors
+    ///
+    /// The inverse's or the composition's overflow.
+    pub fn relative(a: Option<&Self>, b: Option<&Self>) -> Result<Option<Self>, RigidMotionError> {
+        Ok(match (a, b) {
+            (None, None) => None,
+            (None, Some(&b)) => Some(b),
+            (Some(a), None) => Some(a.inverse()?),
+            (Some(a), Some(&b)) => Some(a.inverse()?.compose(b)?),
+        })
+    }
+
     /// **This motion, then the translation by `t`**: the axes kept,
     /// the origin moved to `origin + t` — the bits
     /// [`Self::compose`] of a translation onto this motion would round
@@ -1243,6 +1283,10 @@ impl<T: Real> RigidMotion<T> {
     /// a value over the box) are a claim about the reals they enclose and
     /// are squared at the scalar, as above.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the raw door's own body: it falls back to the interval squaring where no stated read applies"
+    )]
     pub fn squared(origin: Point3<T>, w: Vec3<T>, u: Vec3<T>) -> Self {
         if let Some(stated) = Self::squared_as_stated(w, u) {
             return Self { origin, ..stated };
@@ -1253,6 +1297,10 @@ impl<T: Real> RigidMotion<T> {
     /// The frame two stated directions name, minted at `f64` and read into
     /// `T` by its enclosure; `None` unless both are certified points of a
     /// plain enclosure ([`RigidMotion::squared`]).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the stated read mints at `f64` by the raw door, which is this door's own arithmetic"
+    )]
     fn squared_as_stated(w: Vec3<T>, u: Vec3<T>) -> Option<Self> {
         let at = |v: Vec3<T>| {
             Some(Vec3::new(
@@ -1282,6 +1330,52 @@ impl<T: Real> RigidMotion<T> {
             u,
             v: UnitVec3::cross_of_orthonormal(w, u),
             w,
+        }
+    }
+}
+
+impl<T: Real> RigidMotion<T> {
+    /// **[`RigidMotion::squared_about`] with stated directions read as a
+    /// choice**: where `w` and `u` are certified points at a plain
+    /// enclosure ([`Real::stated_point`]), the frame minted at `f64` and
+    /// read into the scalar by its enclosure, exactly as
+    /// [`RigidMotion::squared`] reads them, so `w` is then the `f64`
+    /// squaring's axis read by its enclosure, not `w`'s own bits;
+    /// elsewhere (at `f64`, and where either is a bracket) `squared_about`,
+    /// `w` kept bit for bit. The door for a frame about an axis the
+    /// caller holds and a reference square to it by the caller's
+    /// construction (a seam, a radial, a ruling in the section plane):
+    /// nothing is decided, and a stated frame is no wider at an enclosure
+    /// than the frame door's own. At `f64` it is `squared_about`.
+    #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the held-stated door's own fallback where no stated read applies (at `f64`, and at a bracket)"
+    )]
+    pub fn squared_about_stated(origin: Point3<T>, w: UnitVec3<T>, u: Vec3<T>) -> Self {
+        if let Some(stated) = Self::squared_as_stated(w.get(), u) {
+            return Self { origin, ..stated };
+        }
+        Self::squared_about(origin, w, u)
+    }
+
+    /// **Whether `u` is square to `w` to rounding**: the premise of a
+    /// reference square by its caller's construction
+    /// ([`RigidMotion::squared_about_stated`]), for a debug assertion at
+    /// the call. False only where the bracket of `w·u` lies wholly past
+    /// `2⁻³⁰·|u|`, a cosine of `2⁻³⁰` between `w` and `u` that no rounding
+    /// of a construction reaches and no reference decided square in a band
+    /// is owed; true where nothing is measured. Scaled by `|u|` alone, so
+    /// a short reference is held to the same cosine as a long one.
+    #[must_use]
+    pub fn square_to_rounding(w: UnitVec3<T>, u: Vec3<T>) -> bool {
+        let d = w.get().dot(u);
+        match (d.told_reading().ends(), u.dot(u).told_reading().ends()) {
+            (Some((lo, hi)), Some((_, top))) => {
+                let charge = 2f64.powi(-30) * top.abs().sqrt();
+                !(lo > charge || hi < -charge)
+            }
+            _ => true,
         }
     }
 }
@@ -1419,6 +1513,29 @@ impl<T: Real> RigidMotion<T> {
             l * self.u.get(),
             l * self.v.get(),
             l * self.w.get(),
+        )
+    }
+
+    /// **This frame's image under an improper isometry `map`, kept
+    /// right-handed by reversing its `negated` axis**: its origin through
+    /// `map` and each axis through `map`'s linear part, the `negated` one
+    /// reversed. An improper map turns a right-handed triple left-handed,
+    /// so reversing one image column is what makes the image a frame, and
+    /// which one is the reader's convention (a plane's normal is its
+    /// outward side, [`Negated::W`]; a conic keeps its axis and parameter
+    /// and reverses its `v`, [`Negated::V`]). Nothing is decided. The image
+    /// is measured as [`RigidMotion::carried_by`]'s is: its bits kept within
+    /// its rounding, squared about its `w` past it, and poison past any
+    /// rounding, so a `map` that is not an improper isometry poisons it.
+    #[must_use]
+    pub fn reflected_by(self, map: &Affine3<T>, negated: Negated) -> Self {
+        let l = map.linear;
+        let sign = |axis: Negated, c: Vec3<T>| if axis == negated { -c } else { c };
+        Self::measured_frame(
+            map.transform_point(self.origin),
+            sign(Negated::U, l * self.u.get()),
+            sign(Negated::V, l * self.v.get()),
+            sign(Negated::W, l * self.w.get()),
         )
     }
 
@@ -1937,8 +2054,21 @@ impl<T: Decide> RigidMotion<T> {
     /// rather than at the call site.
     ///
     /// Evaluation order (fixed, D9): the residual
-    /// `reference − aim·(reference·aim)`, then `u` its normalize,
-    /// then `v = aim × u`, with `w` the aim itself.
+    /// `reference − aim·(reference·aim)` decided, then the frame the
+    /// pair states ([`Self::squared_about_stated`]): `u` the residual's
+    /// normalize and `v = aim × u`; where the aim and the reference are
+    /// stated points at an enclosure scalar, `u` and `v` the `f64`
+    /// frame's read by its enclosure, as every frame door reads them.
+    /// `w` is the aim verbatim at every scalar: the held door's stated
+    /// read would replace it with the `f64` squaring's axis read by its
+    /// enclosure, which can stand off the aim's own bits, so the frame's
+    /// axis and the one the caller holds beside it would part. The
+    /// frame so built is rigid to its rounding at the scalar (the
+    /// measure [`Self::check_rigid`] and the enclosure kinds' admission
+    /// read); a point box of a rounded unit aim encloses no unit vector,
+    /// so no frame keeping it verbatim encloses a rotation exactly, as
+    /// none did before the stated read. The decision is this door's; `u`
+    /// and `v` are the frame door's.
     ///
     /// # Errors
     ///
@@ -1953,12 +2083,10 @@ impl<T: Decide> RigidMotion<T> {
         site: &'static str,
         band: Band,
     ) -> Result<Self, OrthonormalizeError> {
-        let u = Self::residual(aim, reference, site, band)?;
+        Self::residual(aim, reference, site, band)?;
         Ok(Self {
-            origin,
-            u,
-            v: UnitVec3::cross_of_orthonormal(aim, u),
             w: aim,
+            ..Self::squared_about_stated(origin, aim, reference)
         })
     }
 
@@ -1971,14 +2099,25 @@ impl<T: Decide> RigidMotion<T> {
     /// that places a tube, a skin section or a ring has: a centre, an
     /// axis, and a reference radial the angles are measured from.
     ///
-    /// Evaluation order (fixed, D9): `w = normalize(axis_raw)`, then
-    /// [`Self::from_aim_and_reference`]'s order against it.
+    /// Evaluation order (fixed, D9): `axis_raw`'s length decided, then
+    /// the reference's residual square to it decided, then the frame the
+    /// pair states, built as [`Self::squared`] builds it: at `f64`, and
+    /// over directions that are not stated points, `w = normalize(axis_raw)`
+    /// and [`Self::from_aim_and_reference`]'s squaring against it; over
+    /// stated points at an enclosure scalar, the `f64` frame read by its
+    /// enclosure. The decisions are this door's; the frame is the frame
+    /// door's, so this mint and `Frame::new` state one frame bit for bit
+    /// wherever the mint decides.
     ///
     /// # Errors
     ///
     /// [`OrthonormalizeError`] under [`OrthoAxis::U`] when `axis_raw` has
     /// no decided direction, and under [`OrthoAxis::V`] when the
     /// reference's residual perpendicular to that axis has none.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the decided mint builds its frame exactly as the raw door does, after deciding it"
+    )]
     pub fn from_axis_and_reference(
         origin: Point3<T>,
         axis_raw: Vec3<T>,
@@ -1990,7 +2129,8 @@ impl<T: Decide> RigidMotion<T> {
             axis: OrthoAxis::U,
             error,
         })?;
-        Self::from_aim_and_reference(origin, aim, reference, site, band)
+        Self::residual(aim, reference, site, band)?;
+        Ok(Self::squared(origin, axis_raw, reference))
     }
 
     /// **The least turn carrying `a` onto `b`, about the axis through
@@ -2080,7 +2220,7 @@ impl<T: Decide> RigidMotion<T> {
     /// and arithmetic and its pole verdict over `arm`, with no
     /// conditioning. The rounding reach bands a quotient where its lever
     /// is consumed (the geom-core README, "Float rounding"); a turn whose
-    /// rounding no claim consumes owes it none. Its two callers:
+    /// rounding no claim consumes owes it none. Its callers:
     ///
     /// - the path sweep's station step (`crates/sweep/README.md`
     ///   `[sweep.frame]`): the step selects a station's roll as a reference
@@ -2092,7 +2232,10 @@ impl<T: Decide> RigidMotion<T> {
     ///   `[placement]`): a trace reads its faces through the turn before
     ///   the profile's loops resolve, its pole decided over the session
     ///   box, and each carriage that consumes the turn decides its
-    ///   conditioning over its own reach.
+    ///   conditioning over its own reach;
+    /// - a datum's mint (DESIGN `[placement.datums]`): a datum carries
+    ///   nothing, so it decides its pole over the session box, and each
+    ///   reader decides the turn where it uses it.
     ///
     /// [`Self::least_turn`] is the door for a turn a claim consumes.
     ///
@@ -2365,6 +2508,72 @@ mod tests {
 
     pub(super) const SITE: &str = "rigid_motion_test_axis";
 
+    /// **A frame's image under a reflection is the frame `negated`
+    /// reverses, bit for bit, and right-handed**: a turned frame across a
+    /// tilted mirror keeps each image column `±M·c` exactly (every margin
+    /// within its rounding, [`RigidMotion::measured_frame`]), with the
+    /// `negated` one reversed and `u × v = w` to rounding; a map that is no
+    /// isometry (a stretch with a reversed axis) poisons it.
+    #[test]
+    fn a_reflected_frame_reverses_its_negated_axis_and_stays_right_handed() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let frame = RigidMotion::from_axis_and_reference(
+            Point3::new(0.3, -1.2, 2.0),
+            Vec3::new(0.2, 0.9, -0.4),
+            Vec3::new(1.0, 0.1, 0.3),
+            SITE,
+            band,
+        )
+        .unwrap();
+        let normal = UnitVec3::new(Vec3::new(0.6, -0.3, 0.74), SITE, band).unwrap();
+        let mirror =
+            crate::linalg::frame::mirror_across_unit_plane(Point3::new(1.0, 0.5, -0.2), normal);
+        let l = mirror.linear;
+        for negated in [Negated::U, Negated::V, Negated::W] {
+            let image = frame.reflected_by(&mirror, negated);
+            let column = |axis: Negated, c: UnitVec3<f64>| {
+                if axis == negated {
+                    -(l * c.get())
+                } else {
+                    l * c.get()
+                }
+            };
+            assert_eq!(
+                format!("{:?}", image.u.get()),
+                format!("{:?}", column(Negated::U, frame.u)),
+                "{negated:?}: u"
+            );
+            assert_eq!(
+                format!("{:?}", image.v.get()),
+                format!("{:?}", column(Negated::V, frame.v)),
+                "{negated:?}: v"
+            );
+            assert_eq!(
+                format!("{:?}", image.w.get()),
+                format!("{:?}", column(Negated::W, frame.w)),
+                "{negated:?}: w"
+            );
+            assert_eq!(
+                format!("{:?}", image.origin),
+                format!("{:?}", mirror.transform_point(frame.origin)),
+                "{negated:?}"
+            );
+            let turning = image.u.get().cross(image.v.get()).dot(image.w.get());
+            assert!(
+                (turning - 1.0).abs() < 1e-12,
+                "{negated:?}: right-handed, {turning}"
+            );
+        }
+        let stretch = Affine3::from_parts(
+            Mat3::from_cols(Vec3::new(-2.0, 0.0, 0.0), Vec3::unit_y(), Vec3::unit_z()),
+            Vec3::zero(),
+        );
+        assert!(
+            frame.reflected_by(&stretch, Negated::U).u.get().x.is_nan(),
+            "a stretch is no isometry: poison"
+        );
+    }
+
     /// **No read carries a frame into `Dual` or `Sym`**: across witness
     /// kinds `map_scalar` reads only to `Interval`, and a target that
     /// carries derivatives or forms declines the enclosure
@@ -2492,6 +2701,232 @@ mod tests {
             bits(&bracketed),
             bits(&schmidt),
             "brackets: Gram–Schmidt at the scalar"
+        );
+    }
+
+    /// **A decided mint states the frame door's frame**
+    /// ([`RigidMotion::from_axis_and_reference`],
+    /// [`RigidMotion::from_aim_and_reference`]): it decides, then builds as
+    /// [`RigidMotion::squared`] and [`RigidMotion::squared_about_stated`]
+    /// build. At `f64` the two are one frame bit for bit over the decided
+    /// corpus. At `Interval`, over the corpus's directions stated as
+    /// points, each is the `f64` frame read by its enclosure, entry for
+    /// entry as wide as the frame door's, and narrower than the squaring
+    /// at the scalar on some entry (so a mint that squares at the
+    /// interval is red); over brackets, the squaring at the scalar alike.
+    #[test]
+    fn a_decided_mint_states_the_frame_doors_frame() {
+        let ends = |m: &RigidMotion<Interval>| {
+            [m.origin.x, m.origin.y, m.origin.z]
+                .into_iter()
+                .chain(
+                    [m.u, m.v, m.w]
+                        .iter()
+                        .flat_map(|c| [c.get().x, c.get().y, c.get().z]),
+                )
+                .map(|x| (x.lo().to_bits(), x.hi().to_bits()))
+                .collect::<Vec<_>>()
+        };
+        let width = |m: &RigidMotion<Interval>| {
+            [m.u, m.v, m.w]
+                .iter()
+                .flat_map(|c| [c.get().x, c.get().y, c.get().z])
+                .map(|x| x.hi() - x.lo())
+                .collect::<Vec<_>>()
+        };
+        let lift = |v: Vec3<f64>| v.map(Interval::from_f64);
+        let wide = |v: Vec3<f64>| v.map(|x| Interval::from_bounds(x - 1e-9, x + 1e-9));
+        let mut narrower = 0_u32;
+        for (o, w, u) in decided_corpus() {
+            let decided = RigidMotion::from_axis_and_reference(o, w, u, SITE, band()).unwrap();
+            assert_eq!(
+                bits12(&decided.to_affine()),
+                bits12(&RigidMotion::squared(o, w, u).to_affine()),
+                "f64, the axis door, at {o:?}"
+            );
+            let aim = UnitVec3::new(w, SITE, band()).unwrap();
+            let decided = RigidMotion::from_aim_and_reference(o, aim, u, SITE, band()).unwrap();
+            assert_eq!(
+                bits12(&decided.to_affine()),
+                bits12(&RigidMotion::squared_about_stated(o, aim, u).to_affine()),
+                "f64, the aim door, at {o:?}"
+            );
+
+            let oi = o.map(Interval::from_f64);
+            let (wi, ui) = (lift(w), lift(u));
+            let decided = RigidMotion::from_axis_and_reference(oi, wi, ui, SITE, band()).unwrap();
+            let door = RigidMotion::squared(oi, wi, ui);
+            assert_eq!(
+                ends(&decided),
+                ends(&door),
+                "stated points, the axis door, at {o:?}"
+            );
+            let at_scalar = RigidMotion::squared_about(oi, UnitVec3::squared(wi), ui);
+            if width(&decided)
+                .iter()
+                .zip(width(&at_scalar))
+                .any(|(d, s)| *d < s)
+            {
+                narrower += 1;
+            }
+            let aim_i = UnitVec3::new(wi, SITE, band()).unwrap();
+            let decided = RigidMotion::from_aim_and_reference(oi, aim_i, ui, SITE, band()).unwrap();
+            assert_eq!(
+                ends(&decided),
+                ends(&RigidMotion::squared_about_stated(oi, aim_i, ui)),
+                "stated points, the aim door, at {o:?}"
+            );
+
+            let (wb, ub) = (wide(w), wide(u));
+            let decided = RigidMotion::from_axis_and_reference(oi, wb, ub, SITE, band()).unwrap();
+            assert_eq!(
+                ends(&decided),
+                ends(&RigidMotion::squared(oi, wb, ub)),
+                "brackets, the axis door, at {o:?}"
+            );
+        }
+        assert!(
+            narrower > 0,
+            "the stated read narrower than the squaring at the scalar nowhere: the row cannot tell them apart"
+        );
+    }
+
+    /// **The aim door keeps a point-box aim as its `w`**
+    /// ([`RigidMotion::from_aim_and_reference`]): over 2,000 drawn aims,
+    /// each squared at `f64` and lifted as a point box (a stored unit
+    /// direction read into the lane), and a stated reference, the frame's
+    /// `w` is the aim bit for bit, its `u` and `v` the held door's stated
+    /// read ([`RigidMotion::squared_about_stated`]), and the frame is
+    /// rigid to its rounding at the scalar (the enclosure kinds'
+    /// admission, [`RigidMotion::measured_frame`], keeps every bit). The
+    /// held door's own `w` stands off the aim on some draws, so the row
+    /// reaches the case. Red against the aim door returning the held
+    /// door's frame whole.
+    #[test]
+    fn the_aim_door_keeps_a_point_box_aim_as_its_axis() {
+        let lift = |v: Vec3<f64>| v.map(Interval::from_f64);
+        let ends = |c: UnitVec3<Interval>| {
+            let v = c.get();
+            [v.x, v.y, v.z].map(|x| (x.lo().to_bits(), x.hi().to_bits()))
+        };
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut draw = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            #[allow(clippy::cast_precision_loss, reason = "a draw in [-1, 1)")]
+            let x = (seed >> 11) as f64 / (1_u64 << 52) as f64 - 1.0;
+            x
+        };
+        let mut moved = 0_u32;
+        for _ in 0..2_000 {
+            let w = Vec3::new(draw(), draw(), draw());
+            let u = Vec3::new(draw(), draw(), draw());
+            if w.norm() < 0.1 || w.normalize().cross(u).norm() < 0.1 {
+                continue;
+            }
+            let o = Point3::new(draw(), draw(), draw()).map(Interval::from_f64);
+            let aim = UnitVec3::held(lift(w.normalize()));
+            assert_eq!(
+                ends(aim),
+                lift(w.normalize())
+                    .to_array()
+                    .map(|x| (x.lo().to_bits(), x.hi().to_bits())),
+                "the aim is the point box"
+            );
+            let decided =
+                RigidMotion::from_aim_and_reference(o, aim, lift(u), SITE, band()).unwrap();
+            let held = RigidMotion::squared_about_stated(o, aim, lift(u));
+            assert_eq!(ends(decided.w), ends(aim), "w is the aim, at {w:?}");
+            assert_eq!(
+                (ends(decided.u), ends(decided.v)),
+                (ends(held.u), ends(held.v)),
+                "u and v are the stated read, at {w:?}"
+            );
+            let admitted =
+                RigidMotion::measured_frame(o, decided.u.get(), decided.v.get(), decided.w.get());
+            assert_eq!(
+                [admitted.u, admitted.v, admitted.w].map(ends),
+                [decided.u, decided.v, decided.w].map(ends),
+                "rigid to its rounding, at {w:?}"
+            );
+            if ends(held.w) != ends(aim) {
+                moved += 1;
+            }
+        }
+        assert!(
+            moved > 0,
+            "the held door's w is the aim on every draw: the row cannot see the case"
+        );
+    }
+
+    /// **A frame about a held axis keeps the frame door's stated read**
+    /// ([`RigidMotion::squared_about_stated`]): about the exact `ẑ` with a
+    /// sketch radial `(0.6, 0.8, 0)` stated as points (the mate reach's
+    /// arc), the frame is [`RigidMotion::squared`]'s bit for bit, the
+    /// `f64` squaring read by its enclosure, its `u.x` within an ulp of
+    /// `0.6` either side; the squaring at the scalar
+    /// ([`RigidMotion::squared_about`]) is wider on some entry. At `f64`
+    /// the door is `squared_about`, and a bracketed reference takes it at
+    /// the scalar too. Red against the door squaring at the scalar
+    /// throughout.
+    #[test]
+    fn a_frame_about_a_held_axis_keeps_the_stated_read() {
+        let entries = |m: &RigidMotion<Interval>| {
+            [m.u, m.v, m.w]
+                .iter()
+                .flat_map(|c| [c.get().x, c.get().y, c.get().z])
+                .collect::<Vec<_>>()
+        };
+        let bits = |m: &RigidMotion<Interval>| {
+            entries(m)
+                .into_iter()
+                .map(|x| (x.lo().to_bits(), x.hi().to_bits()))
+                .collect::<Vec<_>>()
+        };
+        let width = |x: Interval| x.hi() - x.lo();
+        let lift = |v: Vec3<f64>| v.map(Interval::from_f64);
+        let (z, radial) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.6, 0.8, 0.0));
+        let origin = Point3::new(2.0, -1.0, 0.0).map(Interval::from_f64);
+        let held = RigidMotion::squared_about_stated(origin, UnitVec3::exact_z(), lift(radial));
+        let door = RigidMotion::squared(origin, lift(z), lift(radial));
+        assert_eq!(
+            bits(&held),
+            bits(&door),
+            "the frame door's read, bit for bit"
+        );
+        let ux = held.u.get().x;
+        assert!(
+            ux.lo() >= 0.6 - f64::EPSILON && ux.hi() <= 0.6 + f64::EPSILON,
+            "u.x at the f64 squaring's enclosure: {ux:?}"
+        );
+        let at_scalar = RigidMotion::squared_about(origin, UnitVec3::exact_z(), lift(radial));
+        assert!(
+            entries(&at_scalar)
+                .into_iter()
+                .zip(entries(&held))
+                .any(|(a, b)| width(a) > width(b)),
+            "squared at the scalar, the frame is wider: {at_scalar:?}"
+        );
+        let f = RigidMotion::squared_about_stated(Point3::origin(), UnitVec3::exact_z(), radial);
+        let g = RigidMotion::squared_about(Point3::origin(), UnitVec3::exact_z(), radial);
+        assert!(
+            cols(f).iter().zip(cols(g)).all(|(a, b)| a.same_bits(b)),
+            "at f64 the door is squared_about"
+        );
+        let wide = radial.map(|x| Interval::from_bounds(x - 1e-9, x + 1e-9));
+        assert_eq!(
+            bits(&RigidMotion::squared_about_stated(
+                origin,
+                UnitVec3::exact_z(),
+                wide
+            )),
+            bits(&RigidMotion::squared_about(
+                origin,
+                UnitVec3::exact_z(),
+                wide
+            )),
+            "a bracketed reference is squared at the scalar"
         );
     }
 
@@ -4901,7 +5336,11 @@ mod least_turn_spelling_probe {
         let sym = f.map_scalar(crate::sym::Sym::<f64>::from_f64).rounding();
         let dual = f.map_scalar(crate::dual::Dual::<f64>::from_f64).rounding();
         let bits = |p: (f64, f64)| (p.0.to_bits(), p.1.to_bits());
-        assert_eq!(bits((sym.0.value, sym.1.value)), bits(at_f64), "Sym<f64>");
+        assert_eq!(
+            bits((sym.0.value(), sym.1.value())),
+            bits(at_f64),
+            "Sym<f64>"
+        );
         assert_eq!(
             bits((dual.0.value, dual.1.value)),
             bits(at_f64),

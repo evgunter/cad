@@ -750,7 +750,7 @@ BOUND_AS = {
     # impl) and is passed as itself to `evaluate(doc, resolver=...)`;
     # `PartFault`'s arms and the `ResolveFault` classification inside
     # them cross as `EvaluationError.kind` tags — `part_no_resolver`,
-    # `part_pin_mismatch`, `part_epsilon_seam`, `part_unresolved`,
+    # `part_not_held`, `part_epsilon_seam`, `part_unresolved`,
     # `part_product_failed`, `part_product_poisoned`,
     # `part_product_failure_unrecorded`, `part_product`,
     # `part_reference_cycle`, `part_depth_exceeded`, `part_not_entered` —
@@ -925,7 +925,7 @@ BOUND_AS = {
     # `NormalizationKind::ChartSingularityVertex`'s payload, at the same
     # spelling one attribute over: where the file put the pole or apex
     # import made a vertex, as `singularity` beside the `kind` word
-    # (`interior`, `inside_edge`, `valence_one_vertex`; `None` on every
+    # (`interior`, `inside_edge`; `None` on every
     # other arm), the way `promoted_to` carries `surface_promotion`'s.
     "SingularityFound": "StructureNormalization.singularity",
     # `NormalizationKind::Snapped`'s payload, at the same spelling: which
@@ -1123,9 +1123,11 @@ BOUND_AS = {
     # `MateFault` arm that carries it (`mate_unleverable`), and its
     # discriminant is the word that arm publishes: why one mated
     # part's reach was not in hand (`part_unresolved`, `face_unbounded`,
-    # `malformed_body`, `no_extent`, `no_finite_bound`), or why the
-    # lever the two form is out of the format's range (`out_of_range`)
-    # or under the band's zero threshold (`below_zero_band`). The
+    # `face_pending`, `malformed_body`, `no_extent`, `no_finite_bound`), or why the
+    # lever the two form is out of the format's range (`out_of_range`),
+    # under the band's zero threshold (`below_zero_band`), or past the
+    # run's rounding reach under every orientation
+    # (`past_rounding_reach`). The
     # instance a part's refusal is about crosses as
     # `MateFault.instance`, a copied shape's as `MateFault.shape`, and
     # a face that cannot be bounded names its kind in `MateFault.what`
@@ -1454,6 +1456,10 @@ BOUND_AS = {
     # `MassMeasurement::met`'s refusal: Python raises `ValidationError`
     # with `measure_refusal == "unmet"` and the `stop`.
     "Unmet": "MassMeasurement.met",
+    # What a measurement may spend crosses as `Settle.within`'s float, a
+    # multiple of the surface's reading: `Budget::readings` is the one
+    # public form, so Python spells the multiple and not the type.
+    "Budget": "Settle.within",
     # The façade's lattice-backed loop door and the document layer's
     # node constructor answer the same question — a closed outline from
     # a coordinate table — one rung apart, which is the mapping rule's
@@ -1748,6 +1754,18 @@ FAMILIES: dict[str, str] = {
         "produced, a `pncad.pyi` entry on `Maintenance` for it, and one "
         "Python row asserting the net of a cascade whose rows cancel."
     ),
+    # A node failure's site arrived with its door (VGEOM's
+    # `a-node-failure-carries-its-site-as-stable-names`): where a
+    # refusal stands, in its operands' names, and which of a combine's
+    # runs refused. The Python `EvaluationError` carries neither;
+    # `work/vgeom/python-binds-no-node-failure-site` carries the finding.
+    "B-SITE": (
+        "`NodeErrorKind::site` and `Site::at` on `EvaluationError`: the "
+        "cited entities, each a stable name with its operand's read and "
+        "place or said unnamed with why, and the judged pair or box "
+        "read's member. Closing it needs a Python shape for a site entry "
+        "and one test row per `NotNamed` reason."
+    ),
 }
 
 #: Curated names with no Python spelling at all, by family.
@@ -1867,7 +1885,7 @@ FAMILIES: dict[str, str] = {
 #:   Python's refusals carry theirs in the exception's message.
 #:
 #:   `UNDER_RECOURSE` left this bullet at LIB-G18b and is bound
-#:   top-level, on `PIN_MISMATCH_RECOURSE`'s precedent: an assembly
+#:   top-level, on `NOT_HELD_RECOURSE`'s precedent: an assembly
 #:   author's most-hit refusal is an under-determined mate, and a test
 #:   that wants to say "the refusal ends on its recourse" must not do it
 #:   by re-typing the sentence. `OVERCONSTRAINED_RECOURSE` is bound for
@@ -2520,6 +2538,13 @@ NOT_BOUND = {
     # `StrandedSelection` a selection's, `StrandedAppearance` the
     # appearance store's), so the carrier is never a separate value.
     "NameCarrier": SHAPE,
+    "Site": f"{GAP}: B-SITE where a node failure stands, and which combine run refused",
+    "SiteEntry": f"{GAP}: B-SITE one entity a node failure cites",
+    "SiteName": f"{GAP}: B-SITE a cited entity's stable name, or why it has none",
+    "SiteOperand": f"{GAP}: B-SITE the operand a cited entity lies in",
+    "NotNamed": f"{GAP}: B-SITE why a cited entity has no name",
+    "NaryAt": f"{GAP}: B-SITE which of a combine's runs refused, by member places",
+    "SiteOn": f"{GAP}: B-SITE the body a cited entity lies in",
     "OperandRead": f"{GAP}: B-READS one read a node's operand seat makes, and the node it reaches",
     "ReadIndex": f"{GAP}: B-READS the whole document's reads and read-by, built in one walk",
     "MaintenanceNet": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
@@ -2609,6 +2634,13 @@ NOT_BOUND = {
     "NameTextError": SHAPE,
     "NodeError": SHAPE,
     "NodeResult": SHAPE,
+    # A family of members, which is no one value (`NodeResult::Members`),
+    # and the family of bodies a port of it yields, one place per member
+    # (`FamilyResult::bodies`): Python reads a family through a variable's
+    # bodies and members, never as a result shape of its own.
+    "FamilyResult": SHAPE,
+    "FamilyBodies": SHAPE,
+    "FamilyPlace": SHAPE,
     # The display-unit CODE a `FreeVar` carries. A one-byte index into
     # the unit table has no Python spelling and should not get one: a
     # notation reaches Python as its SYMBOL, which is what
@@ -2835,6 +2867,9 @@ NOT_BOUND = {
     # door.
     "ContactFinding": INTERIOR,
     "ContactRefusal": INTERIOR,
+    # `ContactRefusal::NotCertifiable`'s reaches (PR 7124): the same
+    # payload, behind the same door.
+    "ContactReach": INTERIOR,
     # THE PROFILE REFUSALS' PAYLOAD VOCABULARY, curated at the prelude
     # so a prelude-carried `ProfileError`, `CornerReason` or
     # `PathError` is matchable THROUGH the prelude rather than only
@@ -3001,6 +3036,12 @@ NOT_BOUND = {
     # PROSE about a foreign prior, which `pncad.pyi`'s own paragraph
     # owns, not a missing binding for this payload.
     "Mispaired": INTERIOR,
+    # Why the memo took nothing from a prior: another document's
+    # (`Mispaired`, above), or a run under other options an op reads
+    # and no key hashes. The `evaluate` door here fixes those options,
+    # so only the first arm is reachable from Python, and it reaches
+    # Python as `Mispaired`'s does.
+    "PriorRefusal": INTERIOR,
     # A body value and the frame it computed in (D10 `[placement.frame]`):
     # Python reads a value's body as its `Body` handle, so the frame is
     # never a value there; `in_space` and its argument (`Composing`) are
@@ -3011,6 +3052,12 @@ NOT_BOUND = {
     # leaf (the switch at `topo::AtRestPolicy::leaf`): Python reads it as
     # the `Body` it derefs to, never as the enum.
     "Held": INTERIOR,
+    # What an evaluation holds for one pinned version, checked against
+    # the pin (`Evaluation::held_version`): the viewer session's Save
+    # copies a version the folder lacks from it. Python's write doors
+    # take the caller's sources and hold no session evaluation, so no
+    # Python caller has a question it answers.
+    "HeldVersion": INTERIOR,
     "in_space": INTERIOR,
     "Composing": INTERIOR,
     # What an evaluation built, counted (debug builds only): a row's
@@ -3236,6 +3283,9 @@ NOT_BOUND = {
     # `Value.body` and its pieces as the bodies it holds, and the
     # census through `run_checks`.
     "Carry": INTERIOR,
+    # How a value's body's records cite at that value: `Carry`'s own
+    # field, interior with it.
+    "Citing": INTERIOR,
     "run_checks_on": INTERIOR,
     # The registry with the coincidence door split off to run at rest,
     # for a frame that redraws on every edit: Python's `run_checks` is
@@ -3504,9 +3554,9 @@ NOT_BOUND = {
     # already having a spelling; `BOUND_AS` says how, and
     # `tests/test_validate.py` is the positive form.
     # B-NAME-BUILDERS IS GONE FROM THIS ROSTER, closed at LIB-PYNAMES,
-    # and the id is gone from `FAMILIES` with it. All five names left
+    # and the id is gone from `FAMILIES` with it. All four names left
     # and none needed a `BOUND_AS`: `pncad.pyi` declares `band`,
-    # `band_pi`, `band_rim`, `meridian_vertex` and `carried` at those
+    # `band_rim`, `meridian_vertex` and `carried` at those
     # exact spellings, so rule 1 accounts them. It is B-FORMAT's case
     # with one difference worth the line: the family was chartered
     # over a door's ANSWER rather than its argument — the name TEXT
@@ -4002,9 +4052,11 @@ MEMBERS_BOUND_AS = {
     "ProductError::ProductInvalid": "ProductError.variant",
     "ProductError::ContactLineage": "ProductError.variant",
     "ProductError::Frame": "ProductError.variant",
+    "ProductError::ReadRefused": "ProductError.variant",
     "ReadbackError::Dangling": "ReadbackError.variant",
     "ReadbackError::NoCanonicalFrame": "ReadbackError.variant",
     "ReadbackError::NoCarrier": "ReadbackError.variant",
+    "ReadbackError::PendingSurface": "ReadbackError.variant",
     # The VERDICT's three arms are `status`, not `variant`: `variant`
     # beside it is the failure's own arm, which is why the two words
     # are separate here (`ResolveError`/`ResolveIndeterminate` in
@@ -4065,8 +4117,8 @@ MEMBERS_BOUND_AS = {
     "StepImportError::Adoption": "StepImportError.variant",
     "StepImportError::WallColumnStructure": "StepImportError.variant",
     "StepImportError::RecognitionAmbiguous": "StepImportError.variant",
-    "StepImportError::Pcurves": "StepImportError.variant",
     "StepImportError::Join": "StepImportError.variant",
+    "StepImportError::Merge": "StepImportError.variant",
     "StepImportError::Interpretation": "StepImportError.variant",
     "StepImportError::SingularityUndecided": "StepImportError.variant",
     "StepImportError::SingularitySideUndecided": "StepImportError.variant",
@@ -4122,7 +4174,6 @@ MEMBERS_BOUND_AS = {
     "ValidationError::Band": "ValidationFinding.variant",
     "ValidationError::Unmovable": "ValidationFinding.variant",
     "ValidationError::SurfaceDatumUndecided": "ValidationFinding.variant",
-    "ValidationError::CurveDatumUndecided": "ValidationFinding.variant",
     "ValidationError::DanglingDescription": "ValidationFinding.variant",
     "ValidationError::UncertifiableSurface": "ValidationFinding.variant",
     "ValidationError::PoisonedSurfaceDescription": "ValidationFinding.variant",
@@ -4130,12 +4181,10 @@ MEMBERS_BOUND_AS = {
     "ValidationError::ApproxLaneUnsupported": "ValidationFinding.variant",
     "ValidationError::DegenerateTorus": "ValidationFinding.variant",
     "ValidationError::DegenerateTorusEscalated": "ValidationFinding.variant",
-    "ValidationError::DegenerateSpindle": "ValidationFinding.variant",
     "ValidationError::SheetApexReached": "ValidationFinding.variant",
     "ValidationError::PoisonedSurfaceDatum": "ValidationFinding.variant",
     "ValidationError::UnrepresentableSurfaceDatum": "ValidationFinding.variant",
     "ValidationError::PoisonedCurveDatum": "ValidationFinding.variant",
-    "ValidationError::UnrepresentableCurveDatum": "ValidationFinding.variant",
     "ValidationError::EdgeCertification": "ValidationFinding.variant",
     "ValidationError::DescriptionNotAdjacent": "ValidationFinding.variant",
     "ValidationError::PlanarFaceResidual": "ValidationFinding.variant",
@@ -4162,6 +4211,8 @@ MEMBERS_BOUND_AS = {
     "ValidationError::WrapTipWithoutChartSingularity": "ValidationFinding.variant",
     "ValidationError::NegativeVolume": "ValidationFinding.variant",
     "ValidationError::SliverInsideOut": "ValidationFinding.variant",
+    "ValidationError::MergeableFacesAtRest": "ValidationFinding.variant",
+    "ValidationError::MergeUndecidedAtRest": "ValidationFinding.variant",
     "ValidationError::VolumeUncomputable": "ValidationFinding.variant",
     "ValidationError::VolumeSignUnresolved": "ValidationFinding.variant",
     "ValidationError::OrientationUndecided": "ValidationFinding.variant",
@@ -4177,6 +4228,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::RingPairContactEscalated": "ValidationFinding.variant",
     "ValidationError::PinchCornerCrossed": "ValidationFinding.variant",
     "ValidationError::PinchCornerEscalated": "ValidationFinding.variant",
+    "ValidationError::TiedVertexUnread": "ValidationFinding.variant",
     "ValidationError::ShellWinding": "ValidationFinding.variant",
     "ValidationError::SolidOuterShells": "ValidationFinding.variant",
     "ValidationError::ShellRoleUndecided": "ValidationFinding.variant",
@@ -4290,7 +4342,7 @@ MEMBERS_BOUND_AS = {
     # (document, evaluation) pair. Four of its ten fields carry names
     # the pair spells anyway (`order`, `recomputed`, `reused`,
     # `part_evaluations`); these are the rest. `prior_refused` is the
-    # `Mispaired` entry's sentence in `NOT_BOUND` — the fact reaches
+    # `PriorRefusal` entry's sentence in `NOT_BOUND` — the fact reaches
     # Python as `reused` being 0 with every node recomputed.
     "Evaluation::document": "Doc.id",
     "Evaluation::prior_refused": "Evaluation.reused",
@@ -4483,6 +4535,10 @@ MEMBERS_NOT_BOUND = {
     # them where a door refuses over them, `ExportError` with
     # `variant == "unplaced_below"`, its `parts` naming each.
     "Evaluation::epoch": INTERIOR,
+    # The records each part's run built (the symbolic scalar's session),
+    # which ride the evaluation for the gather and the drive; a Python
+    # caller reads a part's value, never its scope's record.
+    "Evaluation::parts_sym": INTERIOR,
     "Evaluation::appearance": SHAPE,
     # The one recipe node kind with no Python constructor, and it is not
     # an omission: `wire_sweep` refuses unconditionally (U4/LQ3,

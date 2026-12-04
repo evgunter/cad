@@ -20,11 +20,8 @@
 //! curved end face refuses before metering; a mutant cut-off arc is
 //! refused at the attachment gate.
 //!
-//! The Phase-1 measurements that framed the unit stay as rows: the
-//! parallel-cylinder union (the `CylinderCylinderCylinder` consumer)
-//! still refuses at the boolean's curved-pierce door, and a box's single
-//! edge is cut off at its end faces by the plane–plane band's own
-//! cut-off.
+//! One more row stands beside them: a box's single edge is cut off at
+//! its end faces by the plane–plane band's own cut-off.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -32,15 +29,13 @@ use geom::Curve3;
 use geom_brep::{EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, SurfacePair};
 use geom_core::k_stats::Bracket;
 use geom_core::{Band, Point2, Point3, Sign, Tol, Vec3};
-use profile::{Profile, SketchPlane};
-use sweep::ExtrudeSide;
-use sweep::blend::battery::{BlendRequest, EndSection, cap_transverse, run_battery};
+use sweep::blend::EndSection;
+use sweep::blend::battery::{BlendRequest, cap_transverse, run_battery};
 use sweep::blend::{BlendDecision, BlendError, Blended, UnbuiltEnd, fillet_edges};
 use sweep::test_support::{
-    ROD_FILLET, ROD_FLAT, ROD_L, ROD_R, assert_naming_totality, cube, finished, revolved_about_y,
+    ROD_FILLET, ROD_FLAT, ROD_L, ROD_R, assert_naming_totality, cube, revolved_about_y,
     rod_creases, rod_d_profile_at, rod_d_profile_of_length_at, rod_section_cut, rod_with_flat,
 };
-use sweep::{Extrusion, extrude};
 use topo::construction::Construct;
 use topo::query;
 use topo::splitting::{SplitPart, split};
@@ -143,7 +138,7 @@ fn carve_and_check(source: &Body<f64>, what: &str) -> Blended<f64> {
             panic!("{what}: the band is a cylinder, got {s:?}");
         };
         let (origin, axis) = (carrier_frame.origin(), carrier_frame.axis());
-        assert_eq!(radius, R, "{what}: the band's radius is the ball's");
+        assert_eq!(radius.get(), R, "{what}: the band's radius is the ball's");
         assert!(
             axis.cross(Vec3::new(0.0, 0.0, 1.0)).norm() < 1e-15,
             "{what}: spine along z"
@@ -443,15 +438,8 @@ fn an_oblique_cap_cuts_the_ruled_band_off_in_an_ellipse() {
         };
         let (one, two) = (removes(creases[0]), removes(creases[1]));
         let what = format!("φ = {phi} about {about}");
-        let enclosure = |body: &Body<f64>, which: &str| {
-            let p = topo::mass_properties(
-                &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
-                tol(),
-                topo::test_support::pinned_resolution(tol()),
-            )
-            .unwrap_or_else(|e| panic!("{what}: {which}'s certified props, got {e:?}"));
-            (p.enclosure.volume, p.enclosure.volume_pad)
-        };
+        let enclosure =
+            |body: &Body<f64>, _: &str| crate::band_planar_cut_off::volume_enclosure(body);
         let (vol0, pad0) = enclosure(below, "the cut rod");
         for (request, removed) in [
             (vec![creases[0]], one),
@@ -636,11 +624,16 @@ fn a_cut_off_arc_at_the_wrong_radius_or_centre_is_refused_at_the_attachment_gate
     let mutants = [
         (
             "wrong radius",
-            Curve3::circle(center, axis, radius * 1.05, u_ref),
+            Curve3::circle(center, axis, geom_core::Size::fixture(radius * 1.05), u_ref),
         ),
         (
             "wrong centre",
-            Curve3::circle(center + Vec3::new(0.01, 0.0, 0.0), axis, radius, u_ref),
+            Curve3::circle(
+                center + Vec3::new(0.01, 0.0, 0.0),
+                axis,
+                geom_core::Size::fixture(radius),
+                u_ref,
+            ),
         ),
     ];
     for (label, carrier) in mutants {
@@ -668,44 +661,13 @@ fn a_cut_off_arc_at_the_wrong_radius_or_centre_is_refused_at_the_attachment_gate
     }
 }
 
-/// **Phase-1 ground, kept as pins.** The `CylinderCylinderCylinder`
-/// consumer — two parallel cylinders of one height, overlapping,
-/// unioned — has a body: the rims' crossings of the walls are
-/// certified, and the two pairs of cap discs, one plane each by margin,
-/// glue, so the union builds at its closed form, the fixture the concave
-/// ruled band can be cut from. And a box's single edge, which is not a
-/// ruled link, is cut off at its end faces by the plane–plane band's
-/// own cut-off.
+/// **A box's single edge**, which is not a ruled link, is cut off at
+/// its end faces by the plane–plane band's own cut-off. The
+/// parallel-cylinder union (the `CylinderCylinderCylinder` consumer)
+/// builds and carves in
+/// `a_rod_pair_fillets_its_cylinder_cylinder_creases.rs`.
 #[test]
-fn the_parallel_cylinder_union_builds_and_a_box_edge_is_cut_off() {
-    let cyl = |cx: f64| {
-        let lp = profile::circle(Point2::new(cx, 0.0), 0.5, tol()).unwrap();
-        let profile = Profile::new(SketchPlane::xy(), vec![lp.into()])
-            .validate(tol())
-            .unwrap();
-        let body = extrude(
-            &profile,
-            Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Along,
-            },
-            tol(),
-        )
-        .unwrap()
-        .body;
-        finished("the cylinder", body, tol())
-    };
-    let (a, b) = (cyl(0.0), cyl(0.6));
-    let built = topo::union(&a, &b, tol());
-    let Ok(topo::BooleanResult::Body(bb)) = &built else {
-        panic!("the parallel pair builds: {built:?}");
-    };
-    // Two r = 1/2 discs whose centres are 0.6 apart, one high.
-    let lens = 0.5 * 0.6_f64.acos() - 0.3 * 0.8;
-    let want = 2.0 * core::f64::consts::PI * 0.25 - lens;
-    let v = topo::test_support::pinned_volume("the measured body", &bb.body, tol()).volume;
-    assert!((v - want).abs() < 1e-9, "{v} vs the closed form {want}");
-
+fn a_box_edge_is_cut_off_at_its_end_faces() {
     let body = cube::<f64>(1.0, tol());
     let e = query::all_edges(&body)[0];
     fillet_edges(&sweep::test_support::at_rest(&body, tol()), &[e], R, tol())

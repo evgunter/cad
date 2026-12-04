@@ -220,7 +220,7 @@ fn n1r1_surface_lift_matches_source_including_normal() {
     }
     let s = NurbsSurface::new(ku, kv, control, weights).unwrap();
     let se = Surface::Nurbs(std::sync::Arc::new(s.clone()));
-    let sd: Surface<Dual64> = se.map_scalar(Dual::constant);
+    let sd: Surface<Dual64> = se.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
     let grid = [0.0, 0.2, 0.5, 0.6, 0.75, 1.0];
     for &u in &grid {
         for &v in &grid {
@@ -338,11 +338,13 @@ mod interval_probes {
         let c = Curve3::circle(
             Point3::new(1.0, -2.0, 0.5),
             Vec3::new(0.0, 0.0, 1.0),
-            2.25,
+            geom_core::Size::fixture(2.25),
             Vec3::new(1.0, 0.0, 0.0),
         );
-        let composed = c.map_scalar(Interval::from_f64).map_scalar(Dual::constant);
-        let lifted = c.map_scalar(Interval::from_f64);
+        let composed = c
+            .map_scalar(geom_core::lift::Embed)
+            .map_scalar(geom_core::lift::Stated(Dual::constant));
+        let lifted = c.map_scalar(geom_core::lift::Embed);
         let Curve3::Circle(conic_k) = lifted else {
             panic!("fixture is a circle")
         };
@@ -363,7 +365,7 @@ mod interval_probes {
                 Dual::constant(axis.y),
                 Dual::constant(axis.z),
             ),
-            Dual::constant(radius),
+            geom_core::Size::fixture(Dual::constant(radius)),
             Vec3::new(
                 Dual::constant(u_ref.x),
                 Dual::constant(u_ref.y),
@@ -377,14 +379,5 @@ mod interval_probes {
         assert_eq!(a.x.value.lo().to_bits(), b.x.value.lo().to_bits());
         assert_eq!(a.x.deriv.hi().to_bits(), b.x.deriv.hi().to_bits());
         assert_eq!(a.z.value.hi().to_bits(), b.z.value.hi().to_bits());
-    }
-
-    /// The surface placeholder lifts to the placeholder at the INTERVAL
-    /// scalar too — the lane's row only covers the dual lane.
-    #[test]
-    fn n1r1_placeholder_lifts_to_placeholder_at_interval() {
-        let sph: Surface<f64> = Surface::nurbs_placeholder();
-        let sphi: Surface<Interval> = sph.map_scalar(Interval::from_f64);
-        assert!(matches!(&sphi, Surface::Nurbs(n) if n.is_placeholder()));
     }
 }

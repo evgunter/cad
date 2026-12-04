@@ -45,6 +45,10 @@ use test_utils::source::{NameCarrier, crate_dir, predicate_census, roster_violat
 /// An entry that matches nothing in `src` now is not a red: it reads
 /// nothing and excuses nothing, and it goes stale silently.
 const CARRIERS: &[NameCarrier] = &[
+    // `geom_core::running::dehomogenized` and `Tracked::dehomogenized`
+    // hand their caller's name to `Rounded::divisor` in geom-core.
+    NameCarrier::Call("dehomogenized"),
+    NameCarrier::Const("WEIGHT"),
     NameCarrier::Const("SQUARE_FOLD_HALF"),
     NameCarrier::Const("OVAL_SIDE"),
     NameCarrier::Const("OVAL_IN_BAND"),
@@ -64,6 +68,7 @@ const CARRIERS: &[NameCarrier] = &[
     // no name table and is not declared.
     NameCarrier::Table("CsDecision"),
     NameCarrier::Table("CcDecision"),
+    NameCarrier::Table("ConeDecision"),
     NameCarrier::Table("Row"),
     NameCarrier::Table("TorusDatum"),
     NameCarrier::Table("Meter"),
@@ -83,12 +88,14 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("DIHEDRAL_WEDGE"),
     NameCarrier::Const("TANGENT_SECOND_ORDER"),
     NameCarrier::Const("MATERIAL_CUSP_SIDE"),
+    NameCarrier::Const("TANGENT_TUBE_MARGIN"),
     // The end-root door's questions (`curve_face/end_root.rs`).
     NameCarrier::Const("END_ROOT_ORDER"),
     NameCarrier::Const("END_ROOT_RUN"),
     NameCarrier::Const("END_ROOT_TAIL"),
     NameCarrier::Const("END_ROOT_SPREAD"),
     NameCarrier::Const("END_ROOT_WINDOW_CLEAR"),
+    NameCarrier::Const("END_ROOT_RIM_CARRIER"),
     // The carrier ladder's data names, and each kind's reach row with
     // its straddle row (`carrier_eq.rs`).
     NameCarrier::Const("CARRIER_CONE_APEX"),
@@ -103,8 +110,17 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("CYL_REACH"),
     NameCarrier::Const("PLANE_REACH"),
     NameCarrier::Const("SPHERE_REACH"),
+    // `curve_face::cross`'s end reading with a searched crossing's reach.
+    NameCarrier::Const("END_REACH"),
+    // The ring composite's walk: the residual at a located crossing or
+    // an end, an end's stretch, and a crossing's chord to a crease, each
+    // decided under its constant.
+    NameCarrier::Const("ROOT_ON"),
+    NameCarrier::Const("STRETCH"),
+    NameCarrier::Const("AT_CREASE"),
     // The forwarders that hand on their callers' names, declared so
     // those names are read.
+    NameCarrier::Call("frame_seam"),
     NameCarrier::Call("apart_in_order_as"),
     NameCarrier::Call("past_the_box_as"),
     NameCarrier::Call("stops"),
@@ -113,7 +129,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("bound_as"),
     NameCarrier::Call("classify_len_as"),
     NameCarrier::Call("closed_form_shown"),
-    NameCarrier::Call("coincident_over_extent_as"),
+    NameCarrier::Call("coincident_over_extent"),
     NameCarrier::Call("cone_cylinder_section"),
     NameCarrier::Call("constant_as"),
     NameCarrier::Call("definitely_as"),
@@ -142,8 +158,31 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("spread_readings"),
     NameCarrier::Call("harmonic_roots_as"),
     NameCarrier::Call("constant_residual_as"),
+    NameCarrier::Call("plane_conic_offset_as"),
+    NameCarrier::Call("lane_first_as"),
+    NameCarrier::Call("harmonic_constant_as"),
+    NameCarrier::Call("circle_torus_shape_as"),
+    // `geom_core::RigidMotion::from_axis_and_reference` hands its site to
+    // the unit-vector and residual doors it decides through: the curve
+    // pair's circle frame (`on_surface_circle_frame`) is named at the call.
+    NameCarrier::Call("from_axis_and_reference"),
+    NameCarrier::Call("extremes_residual_as"),
     NameCarrier::Call("torus_lift_as"),
     NameCarrier::Call("within_as"),
+    // The composite walk's and the line × patch reader's names.
+    NameCarrier::Const("AT_CREASE"),
+    NameCarrier::Const("ROOT_ON"),
+    NameCarrier::Const("STRETCH"),
+    NameCarrier::Const("NARROW"),
+    NameCarrier::Const("WINDING"),
+    // `props::curved`'s cone-apex lobe names.
+    NameCarrier::Const("LOBES"),
+    NameCarrier::Const("LOBE_VERTEX"),
+    NameCarrier::Const("SIDE"),
+    NameCarrier::Const("TANGENT_DRIFT_COAXIAL"),
+    NameCarrier::Call("past_band"),
+    NameCarrier::Call("ends_as"),
+    NameCarrier::Call("extremes_as"),
     NameCarrier::Const("AT_THE_END"),
     NameCarrier::Const("BASIN_HELD"),
     NameCarrier::Const("CENTRES"),
@@ -231,7 +270,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("of_its_own"),
     NameCarrier::Call("off_as"),
     NameCarrier::Call("positive_as"),
-    NameCarrier::Call("radius_guard"),
     NameCarrier::Call("read_as"),
     NameCarrier::Call("read_samples_as"),
     NameCarrier::Call("section_of"),

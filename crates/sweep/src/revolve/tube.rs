@@ -19,9 +19,8 @@
 //! centre/radius are the exact intent values) instead of a validated
 //! profile. Classification, sense derivation, seam placement, the
 //! reading of each arc against the axis (a tube whose circle reaches
-//! the axis has an arc across it, or ends one at its cusp) and the
-//! final whole-body pcurve mint are all the revolve's own code, not
-//! copies.
+//! the axis has an arc across it, or ends one at its cusp) are all the
+//! revolve's own code, not copies.
 //!
 //! **No cross-door bit-identity contract**: a tube-door body and a
 //! revolve-door body of the same torus may differ by ulps (the
@@ -230,11 +229,12 @@ impl TubeDecision {
     /// where [`Self::sized`], the lever alone otherwise (D4 ¶1 (i)).
     #[must_use]
     pub fn ending(self, diag: &Indeterminate) -> String {
-        if self.sized() {
-            diag.ending(geom_core::COINCIDENCE_RECOURSE)
+        let kind = if self.sized() {
+            geom_core::EndingKind::Sized(geom_core::COINCIDENCE_RECOURSE)
         } else {
-            diag.lever_ending(geom_core::COINCIDENCE_RECOURSE)
-        }
+            geom_core::EndingKind::Lever(geom_core::COINCIDENCE_RECOURSE)
+        };
+        kind.end(diag)
     }
 }
 
@@ -410,7 +410,6 @@ pub fn tube_along_arc_hollow<T: Decide + topo::AtRestPolicy>(
 }
 
 /// Both doors' body (module docs). `wall` present ⇔ hollow.
-#[allow(clippy::too_many_arguments)]
 fn build<T: Decide + topo::AtRestPolicy>(
     frame: RigidMotion<T>,
     major_radius: T,
@@ -531,7 +530,6 @@ fn build<T: Decide + topo::AtRestPolicy>(
             origin: Point2::new(T::zero(), T::zero()),
             dir: Vec2::new(T::zero(), T::one()),
         },
-        frame.w(),
         band,
     )
     .map_err(TubeError::Revolve)?;
@@ -567,16 +565,12 @@ fn build<T: Decide + topo::AtRestPolicy>(
         );
     }
 
-    let mut out = if full {
+    let out = if full {
         full::build_full(&sketch_frame, &loops, &classes, theta, band, tol)
     } else {
         partial::build_partial(&sketch_frame, &loops, &classes, theta, true, band, tol)
     }
     .map_err(TubeError::Revolve)?;
-    // The same final pass as every constructor since M6-3: stored
-    // certified pcurves at rest.
-    topo::mint_pcurves(&mut out.body, tol)
-        .map_err(|e| TubeError::Revolve(RevolveError::Pcurve(e)))?;
     out.leaf(tol)
         .map_err(|findings| TubeError::Revolve(RevolveError::NotFinished { findings }))
 }

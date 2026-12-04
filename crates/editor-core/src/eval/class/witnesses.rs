@@ -87,7 +87,7 @@ all_classes! {
     ShellLaneUnsupported,
     WitnessBifurcation,
     PartNoResolver,
-    PartPinMismatch,
+    PartNotHeld,
     PartEpsilonSeam,
     PartUnresolved,
     PartProductFailed,
@@ -231,11 +231,14 @@ fn witness(class: C, tol: Tol) -> K {
                 BlendKind::Chamfer
             },
             error: sweep::blend::BlendError::NonpositiveSize { size: 0.0 },
-            edge: None,
+            site: Box::default(),
         },
-        C::Boolean => K::Boolean(topo::BooleanError::UnrepresentableResult),
-        C::Transform => K::Transform(topo::TransformError::NurbsPlaceholder),
-        C::Mirror => K::Mirror(topo::TransformError::NurbsPlaceholder),
+        C::Boolean => K::Boolean {
+            error: Box::new(topo::BooleanError::UnrepresentableResult),
+            site: Box::default(),
+        },
+        C::Transform => K::Transform(topo::TransformError::Corrupt { found: "" }),
+        C::Mirror => K::Mirror(topo::TransformError::Corrupt { found: "" }),
         C::Motion => K::Motion(geom_core::RigidMotionError::NonFinite(
             geom_core::MotionPart::Angle,
         )),
@@ -388,10 +391,10 @@ fn witness(class: C, tol: Tol) -> K {
             },
         }),
         C::PartNoResolver => part(crate::PartFault::NoResolver),
-        C::PartPinMismatch | C::PartEpsilonSeam | C::PartUnresolved => {
+        C::PartNotHeld | C::PartEpsilonSeam | C::PartUnresolved => {
             part(crate::PartFault::Unresolved {
                 fault: match class {
-                    C::PartPinMismatch => crate::ResolveFault::PinMismatch,
+                    C::PartNotHeld => crate::ResolveFault::NotHeld,
                     C::PartEpsilonSeam => crate::ResolveFault::EpsilonSeam,
                     _ => crate::ResolveFault::Unresolved,
                 },

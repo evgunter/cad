@@ -2,12 +2,13 @@
 id: the-session-box-reach-misses-a-curved-faces-bulge
 kind: issue
 title: The session box reads a body's vertices and edges, so a curved face's far side no edge rides is missed
-status: review
+status: closed
 opened: 2026-11-02
 priority: P1
 cost: H
 pr: 7225
 branch: oneround/box-region
+closed: 2026-12-04
 ---
 
 
@@ -92,3 +93,13 @@ The row is re-pinned at this branch's reading of the merged tree, the same at ε
 - `Door/Decision` 554 / 12524.
 
 That is main's move plus this unit's +12 forms on the three lines named above. This fix pass's own changes move nothing: the row reads the earlier pin on the pre-merge commit `56a16cc2`.
+
+## Closed (2026-12-04)
+
+Landed by PR 7225 (`oneround/box-region`), approved by Ev on 2026-11-24 and again on 2026-12-02 after the viewer's free move came to ask the box through the door this unit changes ("no real implications for the design, so still good to merge"). Merged at 22:49Z on the head `128dabff85` (main `e57485c3fd` merged in by its lane) plus this record.
+
+What the merge stood on: both reviews and their delta reads; the lane's local runs on that head (the workspace and both demo roots built with all features, the gates, the six files main had also changed with their suites, the python binding census 12 of 12, and the whole `self_intersection_proves_injectivity` file, 145 of 145); and hosted run 47435000165 read at the step level: every kernel test passes at the default ε (12,531) and at 1e-6 and 1e-12 (5,170 each). The run's reds are main's, none this unit's: a `pncad-py` compile break on the main commit the merge ref was built on (`e0792b3f`: `Doc.action` added without two initialisers; fixed on main by `d91bd8d46e`, and this unit does not touch that file); the fast-set time ceiling on `sweep`'s box-top graze row (GREEN's `a-box-top-graze-row-runs-at-1-1-s-on-the-pr-gate-and-reds-a-pr-off-its-path`); and three slow-set names with open main-red rows (`offer_rows`, `square_search`, the scraping ball).
+
+One red met on the way was not on the unit's list and was measured before the merge: `a_nodes_corners_hold` read `Holds` where its pin refused. It fails alike on main alone at the unit's old merge base and passes on main's tip, where PR 8152 re-pinned it; no refusal became an answer through this unit.
+
+No experiment row: the unit was dispatched under the model comparison, which concluded on 2026-12-04.

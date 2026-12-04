@@ -116,44 +116,35 @@ fn corpus() -> Vec<(&'static str, Surface<f64>)> {
             "cylinder",
             Surface::Cylinder {
                 frame: geom::Frame::new(origin(), axis(), u_ref()),
-                radius: 2.5,
+                radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
         ),
         (
             "cone",
             Surface::Cone {
                 frame: geom::Frame::new(origin(), axis(), u_ref()),
-                half_angle: 0.4,
+                half_angle: geom::HalfAngle::fixture(0.4),
             },
         ),
         (
             "sphere",
             Surface::Sphere {
                 frame: geom::Frame::new(origin(), axis(), u_ref()),
-                radius: 2.5,
+                radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
         ),
         (
             "torus",
             Surface::Torus {
                 frame: geom::Frame::new(origin(), axis(), u_ref()),
-                major_radius: 3.0,
-                minor_radius: 0.75,
+                ring: geom::RingTorus::fixture(3.0, 0.75, geom_core::Tol::witness()),
             },
         ),
         ("nurbs", Surface::Nurbs(Arc::new(rational_patch()))),
-        ("nurbs_placeholder", Surface::nurbs_placeholder()),
         (
             "plane_degenerate",
             Surface::Plane {
                 frame: geom::Frame::new(origin(), axis(), Vec3::zero()),
-            },
-        ),
-        (
-            "sphere_r0",
-            Surface::Sphere {
-                frame: geom::Frame::new(origin(), axis(), u_ref()),
-                radius: 0.0,
             },
         ),
     ]

@@ -84,12 +84,15 @@
 //! crossing not passed over that lands in the zero band — the path
 //! grazes an arc, runs through an arc's end, or starts on an arc's
 //! plane — makes the path undecided, one in the escalation band makes
-//! it escalate, and the caller asks another.
+//! it escalate, and a piece whose direction names no frame (a parallel
+//! run from its own centre, a crest meet's radial on the axis) makes it
+//! degenerate ([`PathRefusal::Frame`]); in each case the caller asks
+//! another.
 
 use geom::Conic;
 use geom_brep::ladder::{Answering, Climb, Rung, climb};
-use geom_core::UnitVec3;
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Lever, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{UnitVec3, UnitVec3Error};
 
 use crate::validate::decide;
 
@@ -104,6 +107,8 @@ pub(crate) enum Quadric<T: Real> {
     Sphere {
         centre: Point3<T>,
         radius: T,
+        /// The radius, the sphere's witness's size.
+        size: geom_core::Size<T>,
         /// The sphere's curvature arm, read off the surface.
         arm: Lever<T>,
     },
@@ -125,24 +130,28 @@ impl<T: Decide> Quadric<T> {
         match *surface {
             geom::Surface::Cylinder { radius, .. } => Some(Self::Cylinder {
                 axis: surface.axis_line()?,
-                radius,
+                radius: radius.get(),
             }),
             geom::Surface::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
                 Some(Self::Sphere {
                     centre: center,
-                    radius,
+                    radius: radius.get(),
+                    size: radius.size(),
                     arm: geom_brep::uniform_curvature_arm(surface),
                 })
             }
             geom::Surface::Cone { half_angle, .. } => Some(Self::Cone {
                 axis: surface.axis_line()?,
-                half_angle,
+                half_angle: half_angle.get(),
             }),
-            geom::Surface::Torus { major_radius, .. } => Some(Self::Torus {
-                axis: surface.axis_line()?,
-                major: major_radius,
-            }),
+            geom::Surface::Torus { ring, .. } => {
+                let major_radius = ring.major_radius();
+                Some(Self::Torus {
+                    axis: surface.axis_line()?,
+                    major: major_radius,
+                })
+            }
             _ => None,
         }
     }
@@ -240,7 +249,7 @@ impl<T: Decide> Quadric<T> {
         &self,
         (from, to): (Point3<T>, Point3<T>),
         band: Band,
-    ) -> Result<Vec<Path<T>>, Indeterminate> {
+    ) -> Result<Vec<Path<T>>, PathRefusal> {
         match *self {
             Self::Cylinder { axis, .. } => {
                 self.ruled_paths(axis, (from, to), resolution(&[from, to, axis.origin]), band)
@@ -248,6 +257,7 @@ impl<T: Decide> Quadric<T> {
             Self::Sphere {
                 centre,
                 radius,
+                size,
                 arm,
             } => {
                 let slack = resolution(&[from, to, centre]);
@@ -264,13 +274,12 @@ impl<T: Decide> Quadric<T> {
                     return Ok(Vec::new());
                 }
                 let arc = CircleArc {
-                    circle: geom::Circle::new(geom::Frame::new(centre, axis, a), radius),
+                    circle: geom::Circle::new(great_circle(centre, axis, a), size),
                     span: (T::zero(), sine.atan2(a.dot(b))),
                 };
                 Ok(vec![Path {
                     pieces: vec![Piece::Arc(arc)],
                     arrival: axis.cross(b),
-                    reach: None,
                 }])
             }
             Self::Cone { axis, .. } => {
@@ -342,21 +351,29 @@ impl<T: Decide> Quadric<T> {
                 let mut paths = Vec::with_capacity(2);
                 // Round the start's meridian to `to`'s parallel, then round.
                 let turned = centre + axis.get() * ht + ef * rt;
-                let meridian = parallel((kf, ef.cross(axis.get())), off_t, start, turned);
-                let round = parallel((centre + axis.get() * ht, axis.get()), rt, turned, to);
+                let meridian = parallel((kf, ef.cross(axis.get())), off_t, (start, turned), band)?;
+                let round = parallel(
+                    (centre + axis.get() * ht, axis.get()),
+                    rt,
+                    (turned, to),
+                    band,
+                )?;
                 paths.push(Path {
                     pieces: vec![lead.clone(), Piece::Meridian(meridian), Piece::Arc(round)],
                     arrival: round.tangent(round.span.1),
-                    reach: None,
                 });
                 // Round the start's parallel to `to`'s meridian, then round.
                 let turned = centre + axis.get() * hs + et * rs;
-                let round = parallel((centre + axis.get() * hs, axis.get()), rs, start, turned);
-                let meridian = parallel((kt, et.cross(axis.get())), off_t, turned, to);
+                let round = parallel(
+                    (centre + axis.get() * hs, axis.get()),
+                    rs,
+                    (start, turned),
+                    band,
+                )?;
+                let meridian = parallel((kt, et.cross(axis.get())), off_t, (turned, to), band)?;
                 paths.push(Path {
                     pieces: vec![lead, Piece::Arc(round), Piece::Meridian(meridian)],
                     arrival: meridian.tangent(meridian.span.1),
-                    reach: None,
                 });
                 Ok(paths)
             }
@@ -397,7 +414,7 @@ impl<T: Decide> Quadric<T> {
         (from, to): (Point3<T>, Point3<T>),
         slack: T,
         band: Band,
-    ) -> Result<Vec<Path<T>>, Indeterminate> {
+    ) -> Result<Vec<Path<T>>, PathRefusal> {
         let (hf, wf) = line.param_and_offset(from);
         let (ht, wt) = line.param_and_offset(to);
         let (rf, rt) = (wf.norm(), wt.norm());
@@ -429,7 +446,7 @@ impl<T: Decide> Quadric<T> {
             Margin::of(charge(rise, slack)),
             band,
         )?;
-        let round_at_to = parallel((base + axis.get() * ht, axis.get()), rt, turned, to);
+        let round_at_to = parallel((base + axis.get() * ht, axis.get()), rt, (turned, to), band)?;
         let turn = decide(
             "split_ring_path_turn",
             Margin::of(charge(
@@ -443,11 +460,15 @@ impl<T: Decide> Quadric<T> {
             paths.push(Path {
                 pieces: vec![piece(from, turned, from), Piece::Arc(round_at_to)],
                 arrival: round_at_to.tangent(round_at_to.span.1),
-                reach: None,
             });
         }
         if rise != Sign::Zero {
-            let round = parallel((base + axis.get() * hf, axis.get()), rf, from, below);
+            let round = parallel(
+                (base + axis.get() * hf, axis.get()),
+                rf,
+                (from, below),
+                band,
+            )?;
             paths.push(Path {
                 pieces: vec![Piece::Arc(round), piece(below, to, to)],
                 arrival: if rise == Sign::Positive {
@@ -455,7 +476,6 @@ impl<T: Decide> Quadric<T> {
                 } else {
                     -ruling_at_to.get()
                 },
-                reach: None,
             });
         }
         Ok(paths)
@@ -517,33 +537,78 @@ impl<T: Real> Path<T> {
     fn then(mut self, next: &Self) -> Self {
         self.pieces.extend(next.pieces.iter().cloned());
         self.arrival = next.arrival;
-        self.reach = next.reach;
         self
     }
+}
+
+/// **A great circle's frame** on the axis `axis`, the direction of
+/// `a × b`, whose sine the path decided positive, levered over the arc
+/// (`split_ring_path_span`), and `a`, one end's direction from the
+/// centre: the frame they state about the axis held as the unit it was
+/// squared to ([`geom_core::UnitVec3::held`],
+/// [`geom_core::RigidMotion::squared_about_stated`]), its stated-point
+/// read at an enclosure scalar kept. The decision is the path's own, so
+/// nothing is decided again here.
+fn great_circle<T: Real>(centre: Point3<T>, axis: Vec3<T>, a: Vec3<T>) -> geom::Frame<T> {
+    geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+        centre,
+        geom_core::UnitVec3::held(axis),
+        a,
+    ))
 }
 
 /// The arc of the circle centred `centre` about the unit `axis`, of
 /// radius `radius`, from `from` to `to` (both in its plane), the short
 /// way round: a parallel, or a torus's meridian.
+///
+/// Its seam is `from`'s direction from the centre, decided
+/// (**`split_ring_path_parallel_seam`**, [`decided_direction`]): a
+/// `from` on the centre, a parallel of no radius or a path through a
+/// point on the axis, names no seam and is no path
+/// ([`PathRefusal::Frame`]). The axis is the caller's: the axis itself,
+/// or a meridian's normal, its decided radial across the axis, which
+/// `from − centre` lies square to.
+///
+/// `radius` is minted after the seam ([`geom_core::Size::new`]). Each
+/// caller hands the norm of the offset the seam reads, so a radius that
+/// is no size is the same degenerate piece the seam names: zero, or a
+/// length past the format, under the seam's site.
 fn parallel<T: Decide>(
     (centre, axis): (Point3<T>, Vec3<T>),
     radius: T,
-    from: Point3<T>,
-    to: Point3<T>,
-) -> CircleArc<T> {
-    let u = from - centre;
-    let u = u.normalize();
+    (from, to): (Point3<T>, Point3<T>),
+    band: Band,
+) -> Result<CircleArc<T>, PathRefusal> {
+    const SITE: &str = "split_ring_path_parallel_seam";
+    let u = decided_direction(from - centre, SITE, band)?.get();
+    let radius = geom_core::Size::new(radius).map_err(|refusal| PathRefusal::Frame {
+        site: SITE,
+        cause: match refusal {
+            geom_core::SizeRefusal::Zero { .. } | geom_core::SizeRefusal::Negative { .. } => {
+                UnitVec3Error::Degenerate
+            }
+            geom_core::SizeRefusal::NaN | geom_core::SizeRefusal::Unbounded { .. } => {
+                UnitVec3Error::NonFiniteLength
+            }
+        },
+    })?;
     let w = to - centre;
     let phi = w.dot(axis.cross(u)).atan2(w.dot(u));
     // The way round is a raw pick: either is a path between the same
     // ends, and the parity is the same on every path.
-    CircleArc {
+    let normal = axis * phi.select_le_zero(-T::one(), T::one());
+    Ok(CircleArc {
         circle: geom::Circle::new(
-            geom::Frame::new(centre, axis * phi.select_le_zero(-T::one(), T::one()), u),
+            // The caller's unit axis, turned by an exact sign, held.
+            geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                centre,
+                geom_core::UnitVec3::held(normal),
+                u,
+            )),
             radius,
         ),
         span: (T::zero(), phi.abs()),
-    }
+    })
 }
 
 /// A circle arc, travelled with its parameter over the increasing
@@ -581,8 +646,6 @@ impl<T: Decide> CircleArc<T> {
 /// A piece of a [`Path`].
 #[derive(Clone)]
 enum Piece<T: Real> {
-    /// An arc of an iso curve of a spline wall's chart.
-    Iso(IsoPiece<T>),
     /// An arc of a great circle, or of a parallel of a cone or a torus.
     Arc(CircleArc<T>),
     /// An arc of a torus's meridian (a circle round the tube, in a plane
@@ -600,22 +663,178 @@ enum Piece<T: Real> {
     },
 }
 
-/// A path on a [`Carrier`] between two points, its unit direction of
-/// travel where it arrives, and, on a spline wall, the arm that
-/// arrival's lean is levered at ([`spline_wall::IsoPiece::reach`]): a
-/// quadric's is its own at the point arrived at ([`Quadric::lever`]).
+/// **Why a path between two points says nothing it could be asked
+/// again for**: a reading the band did not decide, or a piece of the path
+/// that names no frame. The two are kept apart because their recourse is:
+/// a finer tolerance may decide an in-band reading, and no tolerance
+/// makes a degenerate piece a path. A ladder over paths keeps the second
+/// after the first ([`Self::rung`]), and a degenerate refusal stands only
+/// where no path passed either (`chord_join`'s `climb_paths`), so a
+/// refusal names a degenerate path only where every path left unanswered
+/// is one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum PathRefusal {
+    /// A reading in the escalation band, or poisoned.
+    Band(Indeterminate),
+    /// A piece's frame names no direction: `cause` is how the direction
+    /// the decided mint at `site` was handed failed to be one (a decided
+    /// zero length, a non-finite one, or one that underflowed).
+    Frame {
+        /// The decision that read the direction.
+        site: &'static str,
+        /// Why it names none.
+        cause: UnitVec3Error,
+    },
+}
+
+impl From<Indeterminate> for PathRefusal {
+    fn from(diag: Indeterminate) -> Self {
+        Self::Band(diag)
+    }
+}
+
+impl PathRefusal {
+    /// **What this refusal is to a ladder over paths**: an in-band
+    /// reading kept as what it is ([`Rung::kept`]), and a degenerate
+    /// piece kept last, behind every in-band or poisoned reading, so a
+    /// refusal resting on both names the one a finer tolerance may decide.
+    /// [`Rung::Unsettled`] is used for its rank alone: the ladder's
+    /// reading of it, a refusal a coarser band may settle, does not apply,
+    /// since no band makes a degenerate piece a path. Where the refusal
+    /// leaves the ring it is a limit (`JoinError::DegeneratePath`).
+    pub(crate) fn rung<A>(self) -> Rung<A, Self> {
+        match self {
+            Self::Band(diag) => Rung::kept(diag).map_kept(Self::Band),
+            Self::Frame { .. } => Rung::Unsettled(self),
+        }
+    }
+}
+
+/// **The unit direction of `v`, decided** ([`UnitVec3::new`] at `site`):
+/// the decided mint a path's frame is stated on. An in-band length is
+/// the path's in-band reading; a decided zero, a non-finite length or an
+/// underflow is a piece with no frame ([`PathRefusal::Frame`]), never an
+/// in-band reading.
+fn decided_direction<T: Decide>(
+    v: Vec3<T>,
+    site: &'static str,
+    band: Band,
+) -> Result<UnitVec3<T>, PathRefusal> {
+    UnitVec3::new(v, site, band).map_err(|cause| match cause {
+        UnitVec3Error::Escalated(diag) => PathRefusal::Band(diag),
+        cause => PathRefusal::Frame { site, cause },
+    })
+}
+
+/// A path on a [`Quadric`] between two points, and its unit direction of
+/// travel where it arrives.
 #[derive(Clone)]
 pub(crate) struct Path<T: Real> {
     pieces: Vec<Piece<T>>,
     pub(crate) arrival: Vec3<T>,
-    pub(crate) reach: Option<Lever<T>>,
 }
 
-/// The surface a path runs on: a [`Quadric`], or a spline wall.
+/// The surface a path runs on: a [`Quadric`], or a spline wall, held
+/// without its tangent since everything read on it is read at feet
+/// ([`spline_wall`]'s module docs).
 #[derive(Clone)]
 pub(crate) enum Carrier<T: Real> {
     Quadric(Quadric<T>),
-    Wall(SplineWall<T>),
+    Wall(SplineWall<T::Value>),
+}
+
+/// **A path a [`Carrier`] offers between two points.** A quadric's is
+/// built at the scalar, from the model's own terms. A spline wall's is
+/// built on feet, which are places, so it is held on the value channel
+/// and no reader is handed a scalar of it: what a path says is its
+/// [`Self::lean`], a [`Sign`], and its [`Self::parity`].
+#[derive(Clone)]
+pub(crate) enum CarrierPath<T: Real> {
+    /// A path on the quadric it is held with, and the point it arrives
+    /// at.
+    Quadric(Quadric<T>, Path<T>, Point3<T>),
+    /// A wall's path, which holds its own arrival's foot.
+    Wall(WallPath<T::Value>),
+}
+
+impl<T: Decide> CarrierPath<T> {
+    /// **Which side of a chord the path arrives from**
+    /// (**`split_ring_path_lean`**): the cosine between the path's
+    /// arrival and the chord's left normal where it arrives, `N × t` (`N`
+    /// the outward normal there of a face of sense `sense`, and `t` the
+    /// chord's direction of travel `travel`). Positive where the path
+    /// arrives against the left normal, from the chord's left. The point
+    /// is the path's own, the one it was asked to ([`Carrier::paths`]),
+    /// so a lean is never read at another. It is levered at a quadric's
+    /// own arm there ([`Quadric::lever`], which reads `surface`, the
+    /// surface the quadric is of), and on a spline wall, which is its own
+    /// surface and reads none, at the arm the path states
+    /// ([`spline_wall::IsoPiece::reach`]), where the normal is the
+    /// chart's at the arrival's foot and the reading runs without its
+    /// tangent.
+    pub(crate) fn lean(
+        &self,
+        surface: &geom::Surface<T>,
+        (sense, travel): (bool, Vec3<T>),
+        band: Band,
+    ) -> Result<Sign, Indeterminate> {
+        fn read<S: Decide>(
+            arrival: Vec3<S>,
+            left: Vec3<S>,
+            lever: Lever<S>,
+            band: Band,
+        ) -> Result<Sign, Indeterminate> {
+            decide(
+                "split_ring_path_lean",
+                Margin::levered(-arrival.dot(left) / left.norm(), lever),
+                band,
+            )
+        }
+        match self {
+            Self::Quadric(quadric, path, to) => read(
+                path.arrival,
+                quadric.outward(*to, sense).cross(travel),
+                quadric.lever(surface, *to),
+                band,
+            ),
+            Self::Wall(path) => {
+                let (arrival, left, reach) =
+                    path.arriving(sense, travel.map(Real::without_tangent));
+                read(arrival, left, reach, band)
+            }
+        }
+    }
+}
+
+impl<T: geom_brep::ScalarLanes> CarrierPath<T> {
+    /// **The parity of the path's crossings of the closed curve `arcs`**
+    /// ([`path_parity`]); on a spline wall, read without its tangent
+    /// against the arcs without theirs ([`WallPath::parity`]), where an
+    /// iso piece is read against a spline arc alone: of a curve with any
+    /// other arc the path says nothing.
+    pub(crate) fn parity(
+        &self,
+        arcs: &[LoopArc<T>],
+        arrives_on: Option<usize>,
+        band: Band,
+    ) -> Result<Option<bool>, PathRefusal> {
+        match self {
+            Self::Quadric(_, path, _) => path_parity(path, arcs, arrives_on, band),
+            Self::Wall(path) => {
+                let splines: Option<Vec<_>> = arcs
+                    .iter()
+                    .map(|arc| match arc {
+                        LoopArc::Spline(arc) => Some(arc.on_value()),
+                        _ => None,
+                    })
+                    .collect();
+                match splines {
+                    Some(arcs) => path.parity(&arcs, arrives_on, band),
+                    None => Ok(None),
+                }
+            }
+        }
+    }
 }
 
 impl<T: Decide> Carrier<T> {
@@ -624,20 +843,30 @@ impl<T: Decide> Carrier<T> {
     pub(crate) fn of(surface: &geom::Surface<T>) -> Option<Self> {
         Quadric::of(surface)
             .map(Self::Quadric)
-            .or_else(|| SplineWall::of(surface).map(Self::Wall))
+            .or_else(|| SplineWall::of(&surface.value_view()).map(Self::Wall))
     }
 
     /// The paths from `from` to `to` ([`Quadric::paths`],
     /// [`SplineWall::paths`]).
     pub(crate) fn paths(
         &self,
-        ends: (Point3<T>, Point3<T>),
+        (from, to): (Point3<T>, Point3<T>),
         band: Band,
-    ) -> Result<Vec<Path<T>>, Indeterminate> {
-        match self {
-            Self::Quadric(quadric) => quadric.paths(ends, band),
-            Self::Wall(wall) => wall.paths(ends, band),
-        }
+    ) -> Result<Vec<CarrierPath<T>>, PathRefusal> {
+        Ok(match self {
+            Self::Quadric(quadric) => on_quadric(*quadric, to, quadric.paths((from, to), band)?),
+            Self::Wall(wall) => wall
+                .paths(
+                    (
+                        from.map(Real::without_tangent),
+                        to.map(Real::without_tangent),
+                    ),
+                    band,
+                )?
+                .into_iter()
+                .map(CarrierPath::Wall)
+                .collect(),
+        })
     }
 
     /// **The detours from `from` to `to` steered by `guide`**, one
@@ -654,44 +883,43 @@ impl<T: Decide> Carrier<T> {
         (from, to): (Point3<T>, Point3<T>),
         guide: Point3<T>,
         band: Band,
-    ) -> Vec<Result<Vec<Path<T>>, Indeterminate>> {
+    ) -> Vec<Result<Vec<CarrierPath<T>>, PathRefusal>> {
         let Self::Quadric(quadric) = self else {
             return Vec::new();
         };
         let turns = match quadric.turns(to, guide, band) {
             Ok(turns) => turns,
-            Err(diag) => return vec![Err(diag)],
+            Err(diag) => return vec![Err(diag.into())],
         };
         turns
             .into_iter()
             .map(|turn| {
                 let onward = quadric.paths((turn, to), band)?;
                 let firsts = quadric.paths((from, turn), band)?;
-                Ok(firsts
-                    .iter()
-                    .flat_map(|first| onward.iter().map(|next| first.clone().then(next)))
-                    .collect())
+                Ok(on_quadric(
+                    *quadric,
+                    to,
+                    firsts
+                        .iter()
+                        .flat_map(|first| onward.iter().map(|next| first.clone().then(next)))
+                        .collect(),
+                ))
             })
             .collect()
     }
+}
 
-    /// The length the lean of `path`'s arrival at `q` on `surface`, the
-    /// surface this carrier is of, is levered by: the arm the path states
-    /// ([`Path::reach`], a spline wall's), else a quadric's own at `q`
-    /// ([`Quadric::lever`]). `None` for a path on a spline wall that
-    /// states none, which says nothing.
-    pub(crate) fn lean_lever(
-        &self,
-        surface: &geom::Surface<T>,
-        q: Point3<T>,
-        path: &Path<T>,
-    ) -> Option<Lever<T>> {
-        match (path.reach, self) {
-            (Some(reach), _) => Some(reach),
-            (None, Self::Quadric(quadric)) => Some(quadric.lever(surface, q)),
-            (None, Self::Wall(_)) => None,
-        }
-    }
+/// `paths` as the paths of `quadric`, which they run on, to `to`, where
+/// each arrives.
+fn on_quadric<T: Real>(
+    quadric: Quadric<T>,
+    to: Point3<T>,
+    paths: Vec<Path<T>>,
+) -> Vec<CarrierPath<T>> {
+    paths
+        .into_iter()
+        .map(|path| CarrierPath::Quadric(quadric, path, to))
+        .collect()
 }
 
 /// An arc of a section conic, a circle or an ellipse carrier, over its
@@ -719,9 +947,13 @@ impl ConicArc<f64> {
     ) -> Self {
         #[allow(clippy::float_cmp)]
         let carrier = if a == b {
-            geom::Curve3::Circle(geom::Circle::new(frame, a))
+            geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(a)))
         } else {
-            geom::Curve3::Ellipse(geom::Ellipse::new(frame, a, b))
+            geom::Curve3::Ellipse(geom::Ellipse::new(
+                frame,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
+            ))
         };
         Self { carrier, span, own }
     }
@@ -745,11 +977,10 @@ impl<T: Real> ConicArc<T> {
 /// is at least `minor`.
 #[derive(Clone, Copy)]
 pub(crate) struct Oval<T: Real> {
-    centre: Point3<T>,
-    axis: Vec3<T>,
-    u_ref: Vec3<T>,
-    major: T,
-    minor: T,
+    /// The spiric carrier's frame, as the carrier holds it.
+    frame: geom::Frame<T>,
+    /// The spiric's ring, its torus's.
+    ring: geom::RingTorus<T>,
     offset: T,
     /// Its plane's frame: the axis the spiric's `u_ref`, kept bit for bit.
     plane: geom::Frame<T>,
@@ -788,7 +1019,7 @@ pub(crate) enum LoopArc<T: Real> {
     Spline(SplineArc<T>),
 }
 
-/// **A spline arc on a cylinder, a sphere, a torus or a spline face,
+/// **A spline arc on a cylinder, a sphere, a cone, a torus or a spline face,
 /// with the evidence that it lies on the face's surface to within the
 /// band.**
 ///
@@ -809,10 +1040,14 @@ pub(crate) enum LoopArc<T: Real> {
 ///   with its three-limb certificate against both surfaces of the
 ///   section, the chord a join is about to mint from it.
 ///
-/// Both are read on a cylinder, a sphere, a torus or a spline face: the
-/// faces a carried chord bounds, which the ring lane's rows read
-/// (`ring_path::tests`, `ring_path::spline_wall_rows`). A spline wall's
-/// pieces are its own iso curves, which lie on it. Every piece of a
+/// Both are read on a cylinder, a sphere, a cone, a torus or a spline
+/// face: the faces a carried chord bounds, which the ring lane's rows
+/// read (`ring_path::tests`, `ring_path::spline_wall_rows`). A spline
+/// wall's pieces are its own iso curves, which lie on it. A cone's are
+/// its parallels, at each end's own radius, and its rulings' segments,
+/// off its apex, each segment leaning off its ruling by at most the
+/// ends' offsets from the cone, within the band ([`Quadric::ruled_paths`]),
+/// as a cylinder's does. Every piece of a
 /// torus path past its lead lies on the tube through its end, within the band of the face's own, so the
 /// argument is the cylinder's: a crossing on the surface is a meeting in
 /// space. The lead, which moves the start onto that tube along its own
@@ -827,7 +1062,28 @@ pub(crate) struct SplineArc<T: Real> {
     span: (T, T),
 }
 
+impl<T: Real> SplineArc<T> {
+    /// This arc without its tangent, which a spline wall's pieces are
+    /// read against ([`WallPath::parity`]).
+    fn on_value(&self) -> SplineArc<T::Value> {
+        SplineArc {
+            carrier: (*self.carrier.value_view()).clone(),
+            span: (self.span.0.without_tangent(), self.span.1.without_tangent()),
+        }
+    }
+}
+
 impl<T: Decide> SplineArc<T> {
+    /// The arc's two ends, the stored points a reading against it is
+    /// charged the [`resolution`] of ([`path_resolution`],
+    /// [`WallPath::parity`]).
+    fn ends(&self) -> [Point3<T>; 2] {
+        [
+            self.carrier.eval(self.span.0),
+            self.carrier.eval(self.span.1),
+        ]
+    }
+
     /// The arc of a spline `carrier` over the span: a clamped spline as
     /// it is, a periodic cubic as its clamped view over the span, which
     /// is what the arc's readers read. `None` for any other carrier, and
@@ -933,7 +1189,7 @@ impl<T: Decide> LoopArc<T> {
             &Self::Oval(o) => Some(SectionArc {
                 plane: o.plane,
                 span: o.span,
-                speed: o.minor,
+                speed: o.ring.minor_radius(),
                 own: o.own,
             }),
             Self::Line { .. } | Self::Crest { .. } | Self::Spline { .. } => None,
@@ -956,9 +1212,8 @@ impl<T: Decide> Oval<T> {
     /// The oval's carrier.
     fn carrier(&self) -> geom::Curve3<T> {
         geom::Curve3::Spiric {
-            frame: geom::Frame::new(self.centre, self.axis, self.u_ref),
-            major_radius: self.major,
-            minor_radius: self.minor,
+            frame: self.frame,
+            ring: self.ring,
             offset: self.offset,
         }
     }
@@ -1114,8 +1369,7 @@ impl<T: Decide> Quadric<T> {
             Self::Torus { .. },
             &geom::Curve3::Spiric {
                 frame: spiric_frame,
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
             },
         ) = (*self, carrier)
@@ -1128,13 +1382,10 @@ impl<T: Decide> Quadric<T> {
             spiric_frame.u_ref(),
         );
         Some(LoopArc::Oval(Oval {
-            centre: center,
-            axis,
-            u_ref,
-            major: major_radius,
-            minor: minor_radius,
+            frame: spiric_frame,
+            ring,
             offset,
-            plane: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about(
+            plane: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 center + u_ref * offset,
                 spiric_frame.u_ref_unit(),
                 axis,
@@ -1199,7 +1450,7 @@ impl<T: Decide> Quadric<T> {
         let Some(LoopArc::Conic(conic)) = LoopArc::of(carrier, params) else {
             return Ok(None);
         };
-        let (frame, ra, span) = (conic.conic().frame(), radius, conic.span);
+        let (frame, span) = (conic.conic().frame(), conic.span);
         let arc = |own| {
             LoopArc::Conic(ConicArc {
                 own: Some(own),
@@ -1254,7 +1505,7 @@ impl<T: Decide> Quadric<T> {
                     Sign::Zero => return Ok(None),
                 };
                 return Ok(Some(LoopArc::Crest {
-                    circle: geom::Circle::new(frame, ra),
+                    circle: geom::Circle::new(frame, circle.radius_size()),
                     span,
                     core: (centre, axis, major),
                     own: ArcLoop {
@@ -1351,12 +1602,12 @@ impl<T: Decide> Quadric<T> {
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
-pub(crate) fn path_parity<T: Decide>(
+pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
     path: &Path<T>,
     arcs: &[LoopArc<T>],
     arrives_on: Option<usize>,
     band: Band,
-) -> Result<Option<bool>, Indeterminate> {
+) -> Result<Option<bool>, PathRefusal> {
     let decide_m = |name, margin| decide(name, margin, band);
     let slack = path_resolution(path, arcs);
     // A crossing's in-span readings are kept whole, escalations included:
@@ -1389,24 +1640,12 @@ pub(crate) fn path_parity<T: Decide>(
             unreachable!("only a conic or an oval arc is read as a section arc")
         }
     };
-    let last = path.pieces.len().saturating_sub(1);
-    // Every piece against every arc, as one ladder ([`climb`],
-    // [`Answering::Any`]: a theorem, any pair at which the path says
-    // nothing leaves the path saying nothing, and its `None` answers).
-    // A pair read in band is kept, refusing only where no pair answers;
-    // every other pair flips the parity by its crossings.
-    let pairs = path.pieces.iter().enumerate().flat_map(|(i, piece)| {
-        arcs.iter()
-            .enumerate()
-            .map(move |(j, arc)| (i, piece, j, arc))
-    });
-    let mut odd = false;
-    let climbed = climb(Answering::Any, pairs, |(i, piece, j, arc)| {
-        // `None` where the path says nothing at this pair; else whether
-        // its crossings flip the parity.
-        let pair = || -> Result<Option<bool>, Indeterminate> {
+    pairs_parity(
+        &path.pieces,
+        arcs,
+        arrives_on,
+        |piece, arc, arrival| -> Result<Option<bool>, PathRefusal> {
             let mut flip = false;
-            let arrival = i == last && arrives_on == Some(j);
             let mut readings: Vec<[Result<Sign, Indeterminate>; 5]> = Vec::with_capacity(2);
             match (piece.clone(), arc.clone()) {
                 (Piece::Arc(p) | Piece::Meridian(p), LoopArc::Conic(_) | LoopArc::Oval(_)) => {
@@ -1437,7 +1676,7 @@ pub(crate) fn path_parity<T: Decide>(
                         Err(diag) => {
                             return match arc {
                                 LoopArc::Conic(conic) if apart(conic) => Ok(Some(flip)),
-                                _ => Err(diag),
+                                _ => Err(diag.into()),
                             };
                         }
                     };
@@ -1486,12 +1725,24 @@ pub(crate) fn path_parity<T: Decide>(
                         own,
                     },
                 ) => {
-                    let e = geom::Line { origin: c, dir: a }.offset(p.circle.frame().origin());
-                    let e = e.normalize();
+                    // `ê`, decided (**`split_ring_path_crest_radial`**): a
+                    // meridian centred on the core line names no radial,
+                    // and is no path ([`PathRefusal::Frame`]).
+                    let centre = p.circle.frame().origin();
+                    let e = decided_direction(
+                        geom::Line { origin: c, dir: a }.offset(centre),
+                        "split_ring_path_crest_radial",
+                        band,
+                    )?;
                     let PlaneMeet::Meets(roots) = plane_roots(
                         &p,
-                        // `ê` is square to the axis `a`, which seams the plane.
-                        &geom::Frame::new(p.circle.frame().origin(), e, a.get()),
+                        // `ê` is square to the axis `a`, which seams the
+                        // plane: the frame stated about `ê` held.
+                        &geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                            centre,
+                            e,
+                            a.get(),
+                        )),
                         arrival,
                         band,
                     )?
@@ -1617,7 +1868,7 @@ pub(crate) fn path_parity<T: Decide>(
                             return Ok(Some(flip));
                         }
                         if let Some(&Err(diag)) = reading.iter().find(|r| r.is_err()) {
-                            return Err(diag);
+                            return Err(diag.into());
                         }
                         return Ok(None);
                     }
@@ -1690,26 +1941,10 @@ pub(crate) fn path_parity<T: Decide>(
                 }
                 // A crest is a torus's, whose paths hold no cylinder ruling.
                 (Piece::Ruling { .. }, LoopArc::Crest { .. }) => return Ok(None),
-                // An iso piece is read against a spline arc alone: of any
-                // other arc the path says nothing.
-                (
-                    Piece::Iso(_),
-                    LoopArc::Conic(_)
-                    | LoopArc::Oval(_)
-                    | LoopArc::Line { .. }
-                    | LoopArc::Crest { .. },
-                ) => return Ok(None),
                 // A spline arc meets a piece where the curve-pair table
                 // says ([`spline_crossings`]).
                 (piece, LoopArc::Spline(arc)) => {
-                    match spline_crossings(&piece, &arc, arrival, slack, band)? {
-                        Some(n) => {
-                            if n % 2 == 1 {
-                                flip = !flip;
-                            }
-                        }
-                        None => return Ok(None),
-                    }
+                    return spline_flips(piece.spanned(slack), &arc, arrival, slack, band);
                 }
             }
             for reading in readings {
@@ -1717,7 +1952,7 @@ pub(crate) fn path_parity<T: Decide>(
                     continue;
                 }
                 if let Some(&Err(diag)) = reading.iter().find(|r| r.is_err()) {
-                    return Err(diag);
+                    return Err(diag.into());
                 }
                 if reading.contains(&Ok(Sign::Zero)) {
                     return Ok(None);
@@ -1725,20 +1960,102 @@ pub(crate) fn path_parity<T: Decide>(
                 flip = !flip;
             }
             Ok(Some(flip))
-        };
-        match pair() {
+        },
+    )
+}
+
+/// **The parity of a path's crossings, pair by pair**: every piece
+/// against every arc, as one ladder ([`climb`], [`Answering::Any`]: a
+/// theorem, any pair at which the path says nothing leaves the path
+/// saying nothing, and its `None` answers). `pair` reads one piece
+/// against one arc, told whether the pair is the path's arrival (its
+/// last piece against the arc `arrives_on`): `None` where the path says
+/// nothing there, else whether its crossings flip the parity. A pair
+/// read in band is kept, refusing only where no pair answers.
+fn pairs_parity<'a, P, A>(
+    pieces: &'a [P],
+    arcs: &'a [A],
+    arrives_on: Option<usize>,
+    mut pair: impl FnMut(&'a P, &'a A, bool) -> Result<Option<bool>, PathRefusal>,
+) -> Result<Option<bool>, PathRefusal> {
+    let last = pieces.len().saturating_sub(1);
+    let pairs = pieces
+        .iter()
+        .enumerate()
+        .flat_map(|piece| arcs.iter().enumerate().map(move |arc| (piece, arc)));
+    let mut odd = false;
+    let climbed = climb(Answering::Any, pairs, |((i, piece), (j, arc))| {
+        match pair(piece, arc, i == last && arrives_on == Some(j)) {
             Ok(None) => Rung::Answers(()),
             Ok(Some(flip)) => {
                 odd ^= flip;
                 Rung::Passes
             }
-            Err(diag) => Rung::kept(diag),
+            Err(refusal) => refusal.rung(),
         }
     });
     match climbed {
         Climb::Answered { .. } => Ok(None),
         Climb::Passed => Ok(Some(odd)),
         Climb::Undecided(diag) => Err(diag),
+    }
+}
+
+/// **Whether a piece's crossings of a spline arc flip a path's parity**
+/// ([`spline_crossings`], odd): `None` where the path says nothing at
+/// the pair. The one reading of a piece against a spline arc, a
+/// quadric's piece ([`path_parity`]) and a wall's ([`WallPath::parity`])
+/// alike.
+fn spline_flips<T: Decide>(
+    piece: PieceSpan<T>,
+    arc: &SplineArc<T>,
+    arrival: bool,
+    slack: T,
+    band: Band,
+) -> Result<Option<bool>, PathRefusal> {
+    Ok(spline_crossings(piece, arc, arrival, slack, band)?.map(|n| n % 2 == 1))
+}
+
+/// What [`spline_crossings`] reads of a piece: its carrier and span, its
+/// length (the reading that says a piece has none), and the span end it
+/// stops at.
+struct PieceSpan<T: Real> {
+    curve: geom::Curve3<T>,
+    params: (T, T),
+    extent: Margin<T>,
+    stop: geom_brep::curve_pair::SpanEnd,
+}
+
+impl<T: Decide> Piece<T> {
+    /// What [`spline_crossings`] reads of the piece, its length charged
+    /// `slack`.
+    fn spanned(&self, slack: T) -> PieceSpan<T> {
+        let stop = geom_brep::curve_pair::SpanEnd::Stop;
+        match *self {
+            Self::Arc(p) | Self::Meridian(p) => {
+                // A piece of no length is a Zero, read at the arc's diameter
+                // from above.
+                let arc = geom::Curve3::Circle(p.circle);
+                let (t0, t1) = p.span;
+                let extent = geom_brep::edge_extent_sup(&arc, t0, t1);
+                PieceSpan {
+                    curve: arc,
+                    params: p.span,
+                    extent: Margin::of(charge(extent.length(), slack)),
+                    stop,
+                }
+            }
+            Self::Segment { from, to, .. } | Self::Ruling { from, to } => {
+                let length = geom_brep::ExtentBall::point(from).lever_from(to);
+                let (chord, chord_length) = geom::Line::chord(from, to);
+                PieceSpan {
+                    curve: geom::Curve3::Line(chord),
+                    params: (T::zero(), chord_length),
+                    extent: Margin::of(charge(length.length(), slack)),
+                    stop,
+                }
+            }
+        }
     }
 }
 
@@ -1759,52 +2076,18 @@ pub(crate) fn path_parity<T: Decide>(
 /// not settle ([`meet_refused`]). An escalation of the reader or of a
 /// crossing escalates.
 fn spline_crossings<T: Decide>(
-    piece: &Piece<T>,
+    PieceSpan {
+        curve,
+        params,
+        extent,
+        stop,
+    }: PieceSpan<T>,
     SplineArc { carrier, span }: &SplineArc<T>,
     arrival: bool,
     slack: T,
     band: Band,
 ) -> Result<Option<usize>, Indeterminate> {
-    use geom_brep::curve_pair::{Hit, Span, SpanEnd, meet};
-    // The piece's carrier and span, its length (the no-length reading
-    // below), and the span end it stops at.
-    let (curve, params, extent, stop) = match piece {
-        &(Piece::Arc(p) | Piece::Meridian(p)) => {
-            // A piece of no length is a Zero, read at the arc's diameter
-            // from above.
-            let arc = geom::Curve3::Circle(p.circle);
-            let (t0, t1) = p.span;
-            let extent = geom_brep::edge_extent_sup(&arc, t0, t1);
-            (
-                arc,
-                p.span,
-                Margin::of(charge(extent.length(), slack)),
-                SpanEnd::Stop,
-            )
-        }
-        &(Piece::Segment { from, to, .. } | Piece::Ruling { from, to }) => {
-            let length = geom_brep::ExtentBall::point(from).lever_from(to);
-            let (chord, chord_length) = geom::Line::chord(from, to);
-            (
-                geom::Curve3::Line(chord),
-                (T::zero(), chord_length),
-                Margin::of(charge(length.length(), slack)),
-                SpanEnd::Stop,
-            )
-        }
-        Piece::Iso(p) => (
-            p.carrier(),
-            p.span,
-            // No longer than its span at the curve's greatest speed: a
-            // chord says nothing of the length of a curve that turns.
-            Margin::metered_sup(p.span.1 - p.span.0, p.curve.speed_upper_bound()),
-            if p.forward {
-                SpanEnd::Stop
-            } else {
-                SpanEnd::Start
-            },
-        ),
-    };
+    use geom_brep::curve_pair::{Hit, Span, meet};
     // A piece of no length (a path's first, from an end already on the
     // turn's height, parallel or iso curve) crosses nothing: the next
     // piece starts at its point and reads a meeting there as its own
@@ -1889,7 +2172,7 @@ impl<T: Decide> ConicArc<T> {
     pub(crate) fn distance_floor(&self, x: Point3<T>) -> T {
         let k = self.conic();
         let (f, (a, b)) = (k.frame(), k.semi_axes());
-        let circle = geom::Curve3::Circle(geom::Circle::new(f, b));
+        let circle = geom::Curve3::Circle(geom::Circle::new(f, k.semi_sizes().1));
         let Some(arc) = circle.distance_within(x, self.span) else {
             unreachable!("a circle's arc distance is closed-form")
         };
@@ -1989,16 +2272,12 @@ fn resolution<T: Real>(points: &[Point3<T>]) -> T {
 fn path_resolution<T: Decide>(path: &Path<T>, arcs: &[LoopArc<T>]) -> T {
     let mut points = Vec::with_capacity(3 * path.pieces.len() + arcs.len());
     for piece in &path.pieces {
-        match piece {
-            &(Piece::Arc(p) | Piece::Meridian(p)) => {
+        match *piece {
+            Piece::Arc(p) | Piece::Meridian(p) => {
                 points.extend([p.circle.frame().origin(), p.at(p.span.0), p.at(p.span.1)]);
             }
-            &(Piece::Segment { from, to, .. } | Piece::Ruling { from, to }) => {
+            Piece::Segment { from, to, .. } | Piece::Ruling { from, to } => {
                 points.extend([from, to]);
-            }
-            Piece::Iso(p) => {
-                let (start, stop) = p.ends();
-                points.extend([start, stop]);
             }
         }
     }
@@ -2006,11 +2285,9 @@ fn path_resolution<T: Decide>(path: &Path<T>, arcs: &[LoopArc<T>]) -> T {
         match arc {
             LoopArc::Conic(_) => {}
             LoopArc::Crest { circle, .. } => points.push(circle.frame().origin()),
-            LoopArc::Oval(Oval { centre, .. }) => points.push(*centre),
+            LoopArc::Oval(Oval { frame, .. }) => points.push(frame.origin()),
             LoopArc::Line { line, .. } => points.push(line.origin),
-            LoopArc::Spline(SplineArc { carrier, span }) => {
-                points.extend([carrier.eval(span.0), carrier.eval(span.1)]);
-            }
+            LoopArc::Spline(arc) => points.extend(arc.ends()),
         }
     }
     let carriers = arcs.iter().filter_map(|arc| match arc {
@@ -2167,7 +2444,7 @@ fn coplanar_apart<T: Decide>(
 /// fails loud ([`refused`]). On the arrival arc (`arrival`), the meeting nearest the
 /// piece's end is the arrival and only the others are read: the last, as
 /// the reading orders them, with no decision of its own.
-fn plane_roots<T: Decide>(
+fn plane_roots<T: geom_brep::ScalarLanes>(
     p: &CircleArc<T>,
     plane: &geom::Frame<T>,
     arrival: bool,
@@ -2204,9 +2481,17 @@ fn plane_roots<T: Decide>(
     let mut at: Vec<InSpan<T>> = meetings
         .iter()
         .map(|m| match m.on_span {
-            OnSpan::Inside { t } => InSpan::Inside(t),
-            OnSpan::End(geom_brep::curve_pair::SpanEnd::Start) => InSpan::End(p.span.0),
-            OnSpan::End(geom_brep::curve_pair::SpanEnd::Stop) => InSpan::End(p.span.1),
+            // A circle against a plane is a closed form: solved.
+            OnSpan::Inside => InSpan::Inside(m.place.solved().map_or_else(
+                || unreachable!("a circle's plane crossing is a closed form"),
+                |(t, _)| t,
+            )),
+            // An end's meeting, by its chord or by a run on the plane,
+            // which is no face.
+            OnSpan::End(end) | OnSpan::Joined { end, .. } => match end {
+                geom_brep::curve_pair::SpanEnd::Start => InSpan::End(p.span.0),
+                geom_brep::curve_pair::SpanEnd::Stop => InSpan::End(p.span.1),
+            },
         })
         .collect();
     // The meetings ascend along the span, so the last is the nearer the
@@ -2276,13 +2561,13 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
     };
     match why {
         CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => zero_or(diag),
-        CrossWhy::Pose(PoseRefusal::Meter { .. }) => Refused::Unread,
+        CrossWhy::Pose(PoseRefusal::Meter { .. } | PoseRefusal::KernelLimit(_)) => Refused::Unread,
         CrossWhy::Pose(PoseRefusal::Fault(what)) => {
             unreachable!("a ring path's plane crossing is a kernel fault: {what}")
         }
-        CrossWhy::Pose(
-            refusal @ (PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_) | PoseRefusal::Torus(_)),
-        ) => unreachable!("a circle against a plane raised {refusal:?}, a kernel fault"),
+        CrossWhy::Pose(refusal @ PoseRefusal::Unbuilt(_)) => {
+            unreachable!("a circle against a plane raised {refusal:?}, a kernel fault")
+        }
         CrossWhy::Method { fault, .. } => match fault {
             MeetFault::Escalated(diag) | MeetFault::Touch(diag) => Refused::Escalated(diag),
             // A touch or a run read in the zero band.
@@ -2294,7 +2579,9 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
                 | Unsettled::Resolvent
                 | Unsettled::CountDisagrees { .. }
                 | Unsettled::AtApex
-                | Unsettled::Crease,
+                | Unsettled::Crease
+                | Unsettled::Reach
+                | Unsettled::KernelLimit,
             )
             | MeetFault::Unsupported { .. } => Refused::Unread,
             MeetFault::Desync | MeetFault::Contradiction { .. } | MeetFault::Unwalked(_) => {
@@ -2354,8 +2641,8 @@ mod graze_rows;
 mod spline_fuzz;
 
 mod spline_wall;
-use spline_wall::IsoPiece;
 pub(crate) use spline_wall::SplineWall;
+use spline_wall::WallPath;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -2387,8 +2674,8 @@ pub(crate) fn tilted_section(h: f64, tilt: f64) -> (geom::Curve3<f64>, Vec3<f64>
             normal,
             Vec3::new(alpha.cos(), 0.0, alpha.sin()),
         ),
-        1.0 / alpha.cos(),
-        1.0,
+        geom_core::Size::fixture(1.0 / alpha.cos()),
+        geom_core::Size::fixture(1.0),
     ));
     (ellipse, normal)
 }
@@ -2435,7 +2722,7 @@ mod tests {
             let radius = 0.5 * f.s;
             let cylinder = geom::Surface::Cylinder {
                 frame: geom::Frame::new(f.o, f.z, f.x),
-                radius,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             };
             let quadric = Quadric::of(&cylinder).unwrap();
             let on = |h: f64, t: f64| f.at(0.5 * t.cos(), 0.5 * t.sin(), h);
@@ -2458,7 +2745,12 @@ mod tests {
                         .unwrap(),
                     )
                 } else {
-                    let circle = geom::Curve3::circle(f.at(0.0, 0.0, h), f.z, radius, f.x);
+                    let circle = geom::Curve3::circle(
+                        f.at(0.0, 0.0, h),
+                        f.z,
+                        geom_core::Size::fixture(radius),
+                        f.x,
+                    );
                     LoopArc::of(&circle, (t0, t1)).unwrap()
                 }
             };
@@ -2526,7 +2818,7 @@ mod tests {
         let arc = LoopArc::of(&ellipse, (0.5, 1.0)).unwrap();
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let quadric = Quadric::of(&cylinder).unwrap();
         let at = |u: f64, z: f64| Point3::new(u.cos(), u.sin(), z);
@@ -2572,7 +2864,7 @@ mod tests {
             let rim = geom::Curve3::circle(
                 Point3::new(0.0, 0.0, z),
                 Vec3::unit_z(),
-                1.0,
+                geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
             );
             for (t0, t1) in cuts(0.5, 1.0) {
@@ -2608,7 +2900,7 @@ mod tests {
     fn a_detour_through_a_turn_inside_the_island_reads_both_legs() {
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let carrier = Carrier::Quadric(Quadric::of(&cylinder).unwrap());
         let (arcs, _, inside) = cylinder_square(false);
@@ -2618,7 +2910,7 @@ mod tests {
         let mut decided = 0;
         for offer in carrier.detours((from, to), guide, band()) {
             for path in offer.unwrap() {
-                if let Some(odd) = path_parity(&path, &arcs, None, band()).unwrap() {
+                if let Some(odd) = path.parity(&arcs, None, band()).unwrap() {
                     assert!(!odd, "a detour between two outside points reads even");
                     decided += 1;
                 }
@@ -2648,7 +2940,7 @@ mod tests {
                     for &g in guides {
                         for offer in carrier.detours((a, b), g, band()) {
                             for path in offer.unwrap() {
-                                if let Some(got) = path_parity(&path, arcs, None, band()).unwrap() {
+                                if let Some(got) = path.parity(arcs, None, band()).unwrap() {
                                     assert_eq!(got, want, "{label}: {a:?} → {b:?} by {g:?}");
                                     decided += 1;
                                     odd += usize::from(got);
@@ -2665,7 +2957,7 @@ mod tests {
         };
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let at = |u: f64, z: f64| Point3::new(u.cos(), u.sin(), z);
         let points: Vec<_> = [0.2, 0.62, 0.75, 0.88, 1.3]
@@ -2789,7 +3081,6 @@ mod tests {
         let ends = |piece: &Piece<f64>| match *piece {
             Piece::Arc(a) | Piece::Meridian(a) => (a.at(a.span.0), a.at(a.span.1)),
             Piece::Segment { from, to, .. } | Piece::Ruling { from, to } => (from, to),
-            Piece::Iso(ref p) => p.ends(),
         };
         let b = band();
         let mut asked = 0usize;
@@ -3141,18 +3432,21 @@ mod tests {
             let frame = conic.conic().frame();
             let centre = frame.origin();
             let on = |span| CircleArc {
-                circle: geom::Circle::new(frame, small),
+                circle: geom::Circle::new(frame, geom_core::Size::fixture(small)),
                 span,
             };
             // The same circle travelled the other way: its parameter
             // `t` is the arc's `−t`.
             let back = |(lo, hi): (f64, f64)| CircleArc {
-                circle: geom::Circle::new(frame.reversed(), small),
+                circle: geom::Circle::new(frame.reversed(), geom_core::Size::fixture(small)),
                 span: (-hi, -lo),
             };
             let out = centre - f.o;
             let across = CircleArc {
-                circle: geom::Circle::new(frame.with_origin(f.o - out), small),
+                circle: geom::Circle::new(
+                    frame.with_origin(f.o - out),
+                    geom_core::Size::fixture(small),
+                ),
                 span: (0.0, 6.0),
             };
             assert!((out.norm() - big).abs() < 1e-12, "the meridian's centre");
@@ -3210,7 +3504,7 @@ mod tests {
             let piece = CircleArc {
                 circle: geom::Circle::new(
                     geom::Frame::new(f.at(1.4, 1.4, 0.0), f.z, f.x),
-                    2.0 * f.s,
+                    geom_core::Size::fixture(2.0 * f.s),
                 ),
                 span: (-1.6, 4.0),
             };
@@ -3505,7 +3799,10 @@ mod tests {
             let axis = unit(&mut rng);
             let u_ref = unit(&mut rng).cross(axis).normalize();
             let piece = CircleArc {
-                circle: geom::Circle::new(geom::Frame::new(c, axis, u_ref), 1.0),
+                circle: geom::Circle::new(
+                    geom::Frame::new(c, axis, u_ref),
+                    geom_core::Size::fixture(1.0),
+                ),
                 span: (0.0, core::f64::consts::TAU),
             };
             let n = unit(&mut rng);
@@ -3572,14 +3869,13 @@ mod tests {
         let piece = CircleArc {
             circle: geom::Circle::new(
                 geom::Frame::new(Point3::new(100.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-                1.0,
+                geom_core::Size::fixture(1.0),
             ),
             span: (0.0, 1.0),
         };
         let path = Path {
             pieces: vec![Piece::Arc(piece)],
             arrival: Vec3::new(0.0, 1.0, 0.0),
-            reach: None,
         };
         let span = (-0.01, 0.01);
         let conic = ConicArc::of_frame(
@@ -3697,7 +3993,7 @@ mod tests {
             let round = CircleArc {
                 circle: geom::Circle::new(
                     geom::Frame::new(f.at(0.0, 0.0, RADII.1), f.z, f.x),
-                    RADII.0 * f.s,
+                    geom_core::Size::fixture(RADII.0 * f.s),
                 ),
                 span: (-1.0, 1.0),
             };
@@ -3722,7 +4018,6 @@ mod tests {
                 let path = Path {
                     pieces: vec![piece],
                     arrival: f.z,
-                    reach: None,
                 };
                 assert_eq!(
                     path_parity(&path, &crest, None, band()).unwrap(),
@@ -3735,9 +4030,10 @@ mod tests {
 
     /// **A circle piece decided apart from a conic arc misses it, past a
     /// plane meeting read in band** ([`coplanar_apart`]): the piece, a
-    /// unit circle in the `xz` plane, rises to the conic's plane `z = h`
-    /// within the band of touching it (its gap `1 − h` mid-band), so
-    /// [`plane_roots`] refuses; the conic, a unit circle about
+    /// unit circle in the `xz` plane over `(−2, 1)`, rises at `−π/2` to
+    /// the conic's plane `z = h` within the band of touching it (its gap
+    /// `1 − h` mid-band), so [`plane_roots`] refuses; the conic, a unit
+    /// circle about
     /// `(10, 0, h)`, lies decided apart from it whatever the planes. The
     /// pair crosses nowhere and flips nothing. Red against the old order,
     /// which refused at the plane meeting.
@@ -3752,11 +4048,16 @@ mod tests {
             Vec3::new(0.0, 0.0, 1.0),
         );
         let piece = CircleArc {
-            circle: geom::Circle::new(geom::Frame::new(o, y, x), 1.0),
-            span: (-1.0, 1.0),
+            circle: geom::Circle::new(geom::Frame::new(o, y, x), geom_core::Size::fixture(1.0)),
+            span: (-2.0, 1.0),
         };
         let arc = LoopArc::of(
-            &geom::Curve3::circle(Point3::new(10.0, 0.0, h), z, 1.0, x),
+            &geom::Curve3::circle(
+                Point3::new(10.0, 0.0, h),
+                z,
+                geom_core::Size::fixture(1.0),
+                x,
+            ),
             (0.0, 1.0),
         )
         .expect("a circle is a conic arc");
@@ -3768,7 +4069,6 @@ mod tests {
         let path = Path {
             pieces: vec![Piece::Arc(piece)],
             arrival: z,
-            reach: None,
         };
         assert_eq!(
             path_parity(&path, core::slice::from_ref(&arc), None, band()),
@@ -3807,7 +4107,6 @@ mod tests {
                     lever: geom_brep::ExtentBall::point(from).lever(),
                 }],
                 arrival: f.z,
-                reach: None,
             };
             assert_eq!(
                 path_parity(&path, &crest, None, band()),
@@ -3829,7 +4128,6 @@ mod tests {
         let ends = |piece: &Piece<f64>| match *piece {
             Piece::Arc(a) | Piece::Meridian(a) => (a.at(a.span.0), a.at(a.span.1)),
             Piece::Segment { from, to, .. } | Piece::Ruling { from, to } => (from, to),
-            Piece::Iso(ref p) => p.ends(),
         };
         let b = band();
         let mut asked = 0usize;
@@ -3870,5 +4168,72 @@ mod tests {
             }
         }
         assert!(asked > 1000, "{asked} paths");
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod frame_cause_rows {
+    use super::*;
+    use geom_core::Tol;
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn frame(origin: Point3<f64>, w: Vec3<f64>, u: Vec3<f64>) -> geom::Frame<f64> {
+        geom::Frame::of_motion(&geom_core::RigidMotion::squared(origin, w, u))
+    }
+
+    /// **A piece with no frame is a path's [`PathRefusal::Frame`]**, never
+    /// an in-band reading, at both of the path's decided mints:
+    ///
+    /// - a parallel run from its own centre (a parallel of no radius, a
+    ///   path through a point on the axis) names no seam
+    ///   (**`split_ring_path_parallel_seam`**); one off it is a path;
+    /// - a meridian against a torus's crest, centred on the core line,
+    ///   names no radial (**`split_ring_path_crest_radial`**).
+    #[test]
+    fn a_piece_with_no_frame_is_its_paths_frame_cause() {
+        let (o, z, x) = (Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let on_axis = parallel((o, z), 1.0, (o, o + x), band()).err();
+        assert_eq!(
+            on_axis,
+            Some(PathRefusal::Frame {
+                site: "split_ring_path_parallel_seam",
+                cause: UnitVec3Error::Degenerate,
+            }),
+            "a parallel from its centre"
+        );
+        assert!(parallel((o, z), 1.0, (o + x, o + Vec3::unit_y()), band()).is_ok());
+
+        // The torus about `z`, `R = 1`: its top crest, and a meridian
+        // centred on the core line rather than on the core circle.
+        let crest = LoopArc::Crest {
+            circle: geom::Circle::new(frame(o + z * 0.5, z, x), geom_core::Size::fixture(1.0)),
+            span: (0.0, 1.0),
+            core: (o, UnitVec3::exact_z(), 1.0),
+            own: ArcLoop {
+                split: LoopSplit::Side { origin: o, dir: z },
+                positive: true,
+            },
+        };
+        let meridian = CircleArc {
+            circle: geom::Circle::new(frame(o, Vec3::unit_y(), x), geom_core::Size::fixture(0.5)),
+            span: (0.0, 1.0),
+        };
+        let path = Path {
+            pieces: vec![Piece::Meridian(meridian)],
+            arrival: meridian.tangent(1.0),
+        };
+        let got = path_parity(&path, &[crest], None, band());
+        assert_eq!(
+            got,
+            Err(PathRefusal::Frame {
+                site: "split_ring_path_crest_radial",
+                cause: UnitVec3Error::Degenerate,
+            }),
+            "a meridian centred on the core line"
+        );
     }
 }

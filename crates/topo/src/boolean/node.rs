@@ -1,47 +1,63 @@
 //! **The nodes of a pair's section** (C5: a branch may end at a node).
 //! Two cylinder walls of one radius whose axes meet cut each other in
 //! the two bisector-plane ellipses, which cross at two points where the
-//! walls are tangent. Where such a node lies inside a face of each
-//! operand, the section crosses itself there with no operand edge to
-//! mark it: this pass reads it from the section value, as the value
-//! lists it (`geom_brep::PairSection::nodes`), and mints it, a ring in
-//! each wall ([`super::vtxfac::mint_node`]), before the join matches any
-//! germ. Its germs are minted from the arc ends the value lists there,
-//! one per end, each riding its arc's component; the arcs then join like
-//! any others, on the carried lane.
+//! walls are tangent. This pass reads each node from the section value,
+//! as the value lists it (`geom_brep::PairSection::nodes`), and mints it
+//! ([`super::vtxfac::mint_node`]) before the join matches any germ. Where
+//! the node lies inside a face of an operand, with no edge of it to mark
+//! the crossing, that wall takes a ring vertex there. Where an edge of an
+//! operand's wall passes through it (a seam, or the rim a cap ends the
+//! wall at), the sweep has split the
+//! edge at the node and tagged the vertex ([`NodeTag`]): this pass claims
+//! every tagged vertex, which the vertex-on-face and vertex-pair passes
+//! then skip, and mints the node at it. The node's germs are minted from the arc ends the
+//! value lists there, one per end, each riding its arc's component; the
+//! arcs then join like any others, on the carried lane.
 
 use geom_core::{Band, Decide, Tol};
 
 use super::{BooleanError, Operand};
 use crate::body::Body;
 use crate::contain::{CurvedPlacement, FaceContainment};
+use crate::entity::VertexKey;
 
 /// Where a node lies in one face, as the containment door places it.
 enum Placed {
     /// Definitely outside the face: no point of the pair's section.
     Out,
-    /// Strictly inside it.
+    /// Inside it.
     In,
-    /// On the face's boundary, or where its trim gives no verdict.
+    /// On an edge of the face the sweep recorded no vertex at, or where
+    /// its trim gives no verdict.
     Unbuilt(super::NodeWhy),
 }
 
-/// [`Placed`] of `node` in `face` of the unmutated operand `body`, the
-/// held placement's read ([`crate::contain::placement_on_carrier`]). The
-/// section puts the node on both walls of the equal pair only to within
-/// the band (each wall's outward radial there is the node's normal to
-/// within `band.escalate()`, as `geom_brep`'s bisector pose asserts), so
-/// it is held in band ([`crate::held::Held::in_band`]). A reading off a
-/// wall is a desync.
-fn placed<T: Decide>(
+/// [`Placed`] of `node`, which the sweep recorded no vertex of the
+/// operand at, in `face` of the unmutated operand `body`.
+///
+/// Its side of the face's boundary is the containment door's interior
+/// walk ([`crate::contain::interior_placement_on_carrier`]), which reads
+/// no distance from an edge: whether an edge of the wall passes through
+/// the node is the sweep's reading, the separation of the edge's two
+/// bisector-plane roots. Where the walk reads no side, the whole door
+/// ([`crate::contain::placement_on_carrier`]), its distance from the
+/// boundary included, says which refusal names the node: `OnBoundary`
+/// where it stands on an edge or a vertex, `Unplaced` otherwise. That
+/// reading chooses between two refusals and builds nothing.
+///
+/// The section puts the node on both walls of the equal pair only to
+/// within the band (each wall's outward radial there is the node's
+/// normal to within `band.escalate()`, as `geom_brep`'s bisector pose
+/// asserts), so it is held in band ([`crate::held::Held::in_band`]). A
+/// reading off a wall is a desync.
+fn placed<T: geom_brep::ScalarLanes>(
     (operand, body): (Operand, &Body<T>),
     face: crate::entity::FaceKey,
     node: geom_core::Point3<T>,
     band: Band,
 ) -> Result<Placed, BooleanError> {
     let held = crate::held::Held::in_band(node);
-    match crate::contain::placement_on_carrier(body, face, held, band)
-        .map(|(at, _, _)| at)
+    match crate::contain::interior_placement_on_carrier(body, face, held, band)
         .map_err(|e| super::reduce::esc(e, operand, face))?
     {
         CurvedPlacement::Trim(Some(FaceContainment::Out)) => Ok(Placed::Out),
@@ -49,7 +65,26 @@ fn placed<T: Decide>(
         CurvedPlacement::Trim(Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_))) => {
             Ok(Placed::Unbuilt(super::NodeWhy::OnBoundary(operand)))
         }
-        CurvedPlacement::Trim(None) => Ok(Placed::Unbuilt(super::NodeWhy::Unplaced(operand))),
+        // No side read: on an edge the sweep read no crossing of at the
+        // node (one lying along a branch, or one no planar lane reads),
+        // which the door's boundary pass names, or a trim with no verdict.
+        CurvedPlacement::Trim(None) => {
+            let on_boundary = matches!(
+                crate::contain::placement_on_carrier(body, face, held, band)
+                    .map_err(|e| super::reduce::esc(e, operand, face))?,
+                (
+                    CurvedPlacement::Trim(Some(
+                        FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)
+                    )),
+                    ..
+                )
+            );
+            Ok(Placed::Unbuilt(if on_boundary {
+                super::NodeWhy::OnBoundary(operand)
+            } else {
+                super::NodeWhy::Unplaced(operand)
+            }))
+        }
         CurvedPlacement::OffCarrier => Err(BooleanError::JoinDesync {
             what: "a node of an equal cylinder pair reads off a wall it lies on",
         }),
@@ -62,36 +97,251 @@ pub(super) fn is_wall<T: Decide>(s: &geom::Surface<T>) -> bool {
     matches!(s, geom::Surface::Cylinder { .. })
 }
 
+/// **One node the sweep recorded vertices at**: the tags of every face
+/// pair of the two walls that meets there (a wall of several faces has
+/// one node with each face of the partner's it meets at the point), and
+/// the vertex of each operand standing at it, where it has one.
+pub(super) struct NodeGroup {
+    tags: std::collections::BTreeSet<NodeTag>,
+    sites: (Option<VertexKey>, Option<VertexKey>),
+}
+
+/// **The vertices the node pass claims** ([`claims`]), by the node each
+/// stands at.
+#[derive(Default)]
+pub(super) struct Claims {
+    of: std::collections::BTreeMap<(Operand, VertexKey), usize>,
+    groups: Vec<NodeGroup>,
+}
+
+impl Claims {
+    /// Whether the node pass claims `vertex` of `operand`: the
+    /// vertex-on-face and vertex-pair passes skip it.
+    pub(super) fn holds(&self, operand: Operand, vertex: VertexKey) -> bool {
+        self.of.contains_key(&(operand, vertex))
+    }
+}
+
+/// **The vertices the node pass claims**: every vertex a contact the
+/// sweep recorded at a node tags (`tags`), gathered by node. Two tags one
+/// vertex carries are one node, read on two face pairs of its walls. A
+/// vertex-vertex record holds a claimed vertex of A exactly where it
+/// holds one of B, at the same node, so a reader that skips the records
+/// of A's claimed vertices skips those of B's.
+///
+/// # Errors
+///
+/// [`BooleanError::NodeUnbuilt`] (`OnBoundary`) for a node two vertices
+/// of one operand stand at, and for a claimed vertex whose contacts reach
+/// past its node: a face of the other operand that is none of the node's,
+/// or a vertex the sweep did not tag at the same node.
+pub(super) fn claims(
+    tags: &super::reduce::NodeTags,
+    contacts: &super::ReductionContacts,
+) -> Result<Claims, BooleanError> {
+    let refuse = |operand, tag: &NodeTag| BooleanError::NodeUnbuilt {
+        a_face: tag.a_face,
+        b_face: tag.b_face,
+        why: super::NodeWhy::OnBoundary(operand),
+    };
+    type Gathered = (
+        std::collections::BTreeSet<NodeTag>,
+        Vec<(Operand, VertexKey)>,
+    );
+    let mut gathered: Vec<Gathered> = Vec::new();
+    for (&site, at) in tags {
+        let (mut all, mut sites) = (at.clone(), vec![site]);
+        let (joined, apart): (Vec<Gathered>, Vec<Gathered>) = gathered
+            .into_iter()
+            .partition(|(theirs, _)| theirs.iter().any(|t| at.contains(t)));
+        for (theirs, their_sites) in joined {
+            all.extend(theirs);
+            sites.extend(their_sites);
+        }
+        gathered = apart;
+        gathered.push((all, sites));
+    }
+    gathered.sort();
+    let mut claims = Claims::default();
+    for (k, (tags, sites)) in gathered.into_iter().enumerate() {
+        let Some(lead) = tags.first() else {
+            continue;
+        };
+        let site = |operand: Operand| {
+            let mut at = sites.iter().filter(|s| s.0 == operand).map(|s| s.1);
+            match (at.next(), at.next()) {
+                (site, None) => Ok(site),
+                (_, Some(_)) => Err(refuse(operand, lead)),
+            }
+        };
+        let sites = (site(Operand::A)?, site(Operand::B)?);
+        claims.of.extend(sites.0.map(|v| ((Operand::A, v), k)));
+        claims.of.extend(sites.1.map(|v| ((Operand::B, v), k)));
+        claims.groups.push(NodeGroup { tags, sites });
+    }
+    let group = |operand, vertex| {
+        claims
+            .of
+            .get(&(operand, vertex))
+            .map(|&k| (k, &claims.groups[k]))
+    };
+    for operand in Operand::BOTH {
+        for c in contacts.on(operand) {
+            let Some((_, at)) = group(operand, c.vertex) else {
+                continue;
+            };
+            let held = at.tags.iter().find(|t| match operand {
+                Operand::A => t.b_face == c.face,
+                Operand::B => t.a_face == c.face,
+            });
+            if held.is_none()
+                && let Some(lead) = at.tags.first()
+            {
+                return Err(refuse(operand, lead));
+            }
+        }
+    }
+    for c in contacts.vv() {
+        match (group(Operand::A, c.a), group(Operand::B, c.b)) {
+            (None, None) => {}
+            (Some((i, _)), Some((j, _))) if i == j => {}
+            (Some((_, at)), _) | (None, Some((_, at))) => {
+                let operand = if group(Operand::A, c.a).is_some() {
+                    Operand::A
+                } else {
+                    Operand::B
+                };
+                if let Some(lead) = at.tags.first() {
+                    return Err(refuse(operand, lead));
+                }
+            }
+        }
+    }
+    Ok(claims)
+}
+
 /// **Every node of every equal cylinder pair of the two operands,
-/// built**: each of `walls`, the face pairs of A's and B's cylinder
-/// walls whose boxes overlap ([`is_wall`]), has each node its section's
-/// value lists placed in its two faces of the unmutated operands. A node
-/// definitely outside either face is no point of the pair's section
-/// there. A node inside both is minted into the working bodies `a` and
-/// `b` (one ring in each wall, [`super::vtxfac::mint_node`]), with one
-/// germ per arc end the value lists there, in the rays' turn, the
-/// germs' order metered at the section's scale. Each ring comes back as
-/// its records.
+/// built** ([`super::vtxfac::mint_node`]), each with a site in each
+/// operand.
+///
+/// A node the sweep recorded a vertex at (`claims`) takes that vertex as
+/// the operand's site, and the other operand's where it has one; an
+/// operand with none there holds the node inside its face, the sweep's
+/// own record of the vertex on it. Each of its arcs is read on the face
+/// pair it leaves between, on that pair's own section value.
+///
+/// Every other node the values list is placed in its two faces of the
+/// unmutated operands, over `walls`, the face pairs of A's and B's
+/// cylinder walls whose boxes overlap ([`is_wall`]): definitely outside
+/// either face it is no point of the pair's section there; inside both it
+/// is minted with a ring vertex in each. One germ per arc end the value
+/// lists, in the rays' turn, the germs' order metered at the section's
+/// scale.
 ///
 /// # Errors
 ///
 /// [`BooleanError::NodeUnbuilt`] for a node on the boundary of a face
-/// that holds it, or that a face's trim cannot place, unless the other
-/// face holds it definitely outside; a desync for a node whose arc ends
-/// are other than one along each of its four rays; the containment
-/// door's refusals; [`super::vtxfac::mint_node`]'s. A pair whose reading
-/// refuses is skipped here, not silently: a germ riding it refuses the
-/// reading's refusal at the join's guard.
+/// that holds it with no vertex the sweep recorded there, or that a
+/// face's trim cannot place, unless the other face holds it definitely
+/// outside; a desync for a node whose arc ends are other than one along
+/// each of its four rays, or whose recorded vertices name faces no one
+/// section holds; the containment door's refusals;
+/// [`super::vtxfac::mint_node`]'s. A pair whose reading refuses is
+/// skipped here, not silently: a germ riding it refuses the reading's
+/// refusal at the join's guard.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (a, b): (&mut Body<T>, &mut Body<T>),
     (a_operand, b_operand): (&Body<T>, &Body<T>),
     walls: &[(crate::entity::FaceKey, crate::entity::FaceKey)],
+    claims: &Claims,
+    tips: &[crate::sector_shape::SlitTips; 2],
     band: Band,
     tol: Tol,
-) -> Result<Vec<super::vtxfac::RingOut<T>>, BooleanError> {
+) -> Result<Vec<super::vtxfac::NodeOut<T>>, BooleanError> {
+    use super::vtxfac::NodeSide;
     let desync = |what| BooleanError::JoinDesync { what };
     let mut out = Vec::new();
+    let held_of = |fa, fb| match sections.held((a_operand, fa), (b_operand, fb)) {
+        Some(Ok(held)) => Ok(held),
+        _ => Err(desync("a node's face pair holds no section")),
+    };
+    for group in &claims.groups {
+        let lead = *group.tags.first().ok_or(desync("a node no contact tags"))?;
+        let held = held_of(lead.a_face, lead.b_face)?;
+        let (_, node) = listed_node(held, lead.up, band)?;
+        let faces = |of: fn(&NodeTag) -> crate::entity::FaceKey| {
+            group
+                .tags
+                .iter()
+                .map(of)
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        let side = |site: Option<VertexKey>, faces: std::collections::BTreeSet<_>| match site {
+            Some(v) => Ok(NodeSide::Site(v, faces)),
+            // The sweep recorded the other operand's vertex inside this
+            // face.
+            None => match (faces.first(), faces.len()) {
+                (Some(&face), 1) => Ok(NodeSide::Lone(face)),
+                _ => Err(desync("a node inside two faces of one wall")),
+            },
+        };
+        let sides = (
+            side(group.sites.0, faces(|t| t.a_face))?,
+            side(group.sites.1, faces(|t| t.b_face))?,
+        );
+        // The arc leaving the node along `ray`, between `fa` and `fb`:
+        // the arc end that pair's own value lists along it.
+        let arc = |ray: usize, (fa, fb): (crate::entity::FaceKey, crate::entity::FaceKey)| {
+            let tag = group
+                .tags
+                .iter()
+                .find(|t| (t.a_face, t.b_face) == (fa, fb))
+                .ok_or(desync(
+                    "a node's arc leaves between two faces the sweep read no crossing of",
+                ))?;
+            let held = held_of(fa, fb)?;
+            let (n, here) = listed_node(held, tag.up, band)?;
+            let listed = held
+                .counted()
+                .ok_or(desync("a section listing nodes counts no components"))?;
+            let arcs = node_arcs(listed, n)?;
+            if (fa, fb) == (lead.a_face, lead.b_face) {
+                return Ok(geom_brep::SectionPick::Component(arcs[ray]));
+            }
+            // Faces of one wall share its carrier, so this pair's value
+            // lists the same node, its rays the same four: the one along
+            // `ray`, the bisector pose's rays being square to each other.
+            let along = node.rays()[ray];
+            let mut same = (0..4).filter(|&j| {
+                matches!(
+                    crate::validate::decide(
+                        "bool_node_ray",
+                        geom_core::Margin::levered(along.dot(here.rays()[j]), held.lever()),
+                        band,
+                    ),
+                    Ok(geom_core::Sign::Positive)
+                )
+            });
+            match (same.next(), same.next()) {
+                (Some(j), None) => Ok(geom_brep::SectionPick::Component(arcs[j])),
+                _ => Err(desync(
+                    "two face pairs of one wall pair list a node with other rays",
+                )),
+            }
+        };
+        out.push(super::vtxfac::mint_node(
+            (&mut *a, &mut *b),
+            sides,
+            tips,
+            node,
+            &arc,
+            held.lever(),
+            band,
+            tol,
+        )?);
+    }
     for &(fa, fb) in walls {
         // A refused section mints no node here and pre-empts nothing: the
         // pair keeps the route its germs take, and a germ that rides it
@@ -117,8 +367,20 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
         let listed = held
             .counted()
             .ok_or(desync("a section listing nodes counts no components"))?;
+        let planes = planes_of(held);
         for (n, node) in held.nodes().iter().enumerate() {
             let arcs = node_arcs(listed, n)?;
+            // A node the sweep recorded a vertex at is minted above.
+            if let Some(planes) = planes {
+                let tag = NodeTag {
+                    a_face: fa,
+                    b_face: fb,
+                    up: node_side(planes, node.point, band)?,
+                };
+                if claims.groups.iter().any(|g| g.tags.contains(&tag)) {
+                    continue;
+                }
+            }
             let here = (
                 placed((Operand::A, a_operand), fa, node.point, band)?,
                 placed((Operand::B, b_operand), fb, node.point, band)?,
@@ -136,9 +398,10 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
             }
             out.push(super::vtxfac::mint_node(
                 (&mut *a, &mut *b),
-                (fa, fb),
+                (NodeSide::Lone(fa), NodeSide::Lone(fb)),
+                tips,
                 node,
-                arcs,
+                &|ray: usize, _| Ok(geom_brep::SectionPick::Component(arcs[ray])),
                 held.lever(),
                 band,
                 tol,
@@ -196,7 +459,7 @@ pub(super) fn bisectors<T: crate::props::AtRestPolicy>(
     (x, x_is, wall): (&Body<T>, Operand, crate::entity::FaceKey),
     (y, face): (&Body<T>, crate::entity::FaceKey),
 ) -> Result<Option<[Bisector<T>; 2]>, BooleanError> {
-    let is_wall = |b: &Body<T>, f| is_wall(b.proven_face(f).surface());
+    let is_wall = |b: &Body<T>, f| is_wall(b.proven_face(f).expect_described());
     if !is_wall(x, wall) || !is_wall(y, face) {
         return Ok(None);
     }
@@ -212,18 +475,123 @@ pub(super) fn bisectors<T: crate::props::AtRestPolicy>(
     // not is a desync. A sweep-only door's table holds none, and its
     // crossing keeps the quadric's route.
     match held {
-        Some(Ok(held)) => Ok(match held.pose() {
-            geom_brep::PairPose::CylinderCylinder(pose) => pose
-                .bisector_planes()
-                .map(|(centre, [n1, n2])| [(centre, n1), (centre, n2)]),
-            _ => None,
-        }),
+        Some(Ok(held)) => Ok(planes_of(held)),
         Some(Err(_)) => Ok(None),
         None if !sections.unheld_is_desync() => Ok(None),
         None => Err(BooleanError::JoinDesync {
             what: "two cylinder walls a crossing meets the section table does not hold",
         }),
     }
+}
+
+/// **A node the sweep found an edge or a vertex at**: the face pair, A's
+/// wall face then B's, and which of the pair's two nodes, by the side of the
+/// axes' meeting point it stands on along the bisector planes' common
+/// line ([`node_side`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct NodeTag {
+    pub a_face: crate::entity::FaceKey,
+    pub b_face: crate::entity::FaceKey,
+    pub up: bool,
+}
+
+/// **Which node a point on both bisector planes stands at**: whether it
+/// lies along `n̂₀ × n̂₁` from the axes' meeting point (`true`) or against
+/// it. The planes meet in the line through that point along `n̂₀ × n̂₁`,
+/// which leaves the walls at the two nodes, a radius either side.
+///
+/// # Errors
+///
+/// [`BooleanError::ClassificationInvariant`] where the point reads at the
+/// meeting point, which lies on neither wall.
+fn node_side<T: Decide>(
+    [(centre, n0), (_, n1)]: [Bisector<T>; 2],
+    p: geom_core::Point3<T>,
+    band: Band,
+) -> Result<bool, BooleanError> {
+    use geom_core::{Margin, Sign};
+    match crate::validate::decide(
+        "bool_node_side",
+        Margin::of((p - centre).dot(n0.cross(n1))),
+        band,
+    ) {
+        Ok(Sign::Positive) => Ok(true),
+        Ok(Sign::Negative) => Ok(false),
+        Ok(Sign::Zero) | Err(_) => Err(BooleanError::ClassificationInvariant {
+            what: "a point on both bisector planes of an equal cylinder pair reads at the axes' \
+                   meeting point",
+        }),
+    }
+}
+
+/// The bisector planes of a held section's pose, where it is the
+/// bisector one ([`bisectors`]' order).
+fn planes_of<T: crate::props::AtRestPolicy>(
+    held: &geom_brep::PairSection<T>,
+) -> Option<[Bisector<T>; 2]> {
+    match held.pose() {
+        geom_brep::PairPose::CylinderCylinder(pose) => pose
+            .bisector_planes()
+            .map(|(centre, [n1, n2])| [(centre, n1), (centre, n2)]),
+        _ => None,
+    }
+}
+
+/// The node on the `up` side among those `held` lists ([`node_side`]),
+/// with its index.
+fn listed_node<T: Decide + crate::props::AtRestPolicy>(
+    held: &geom_brep::PairSection<T>,
+    up: bool,
+    band: Band,
+) -> Result<(usize, &geom_brep::SectionNode<T>), BooleanError> {
+    let desync = |what| BooleanError::JoinDesync { what };
+    let planes = planes_of(held).ok_or(desync(
+        "a node is read on a pair that is not the bisector pose",
+    ))?;
+    for (n, node) in held.nodes().iter().enumerate() {
+        if node_side(planes, node.point, band)? == up {
+            return Ok((n, node));
+        }
+    }
+    Err(desync(
+        "a crossing at a node the section's value does not list",
+    ))
+}
+
+/// **The node of the pair `wall` of `x` makes with `face` of `y` that
+/// `p`, a point on both bisector planes, stands at**: its tag and the
+/// point the section value lists for it.
+///
+/// # Errors
+///
+/// [`node_side`]'s; a desync where the pair is not the bisector pose or
+/// its value lists no node on `p`'s side.
+pub(super) fn node_at<T: Decide + crate::props::AtRestPolicy>(
+    sections: &super::section_table::SectionTable<T>,
+    (x, x_is, wall): (&Body<T>, Operand, crate::entity::FaceKey),
+    (y, face): (&Body<T>, crate::entity::FaceKey),
+    p: geom_core::Point3<T>,
+    band: Band,
+) -> Result<(NodeTag, geom_core::Point3<T>), BooleanError> {
+    let desync = |what| BooleanError::JoinDesync { what };
+    let (on_a, on_b) = match x_is {
+        Operand::A => ((x, wall), (y, face)),
+        Operand::B => ((y, face), (x, wall)),
+    };
+    let Some(Ok(held)) = sections.held(on_a, on_b) else {
+        return Err(desync("a bisector pair's section is not held"));
+    };
+    let planes = planes_of(held).ok_or(desync(
+        "a node is read on a pair that is not the bisector pose",
+    ))?;
+    let up = node_side(planes, p, band)?;
+    let (_, node) = listed_node(held, up, band)?;
+    let tag = NodeTag {
+        a_face: on_a.1,
+        b_face: on_b.1,
+        up,
+    };
+    Ok((tag, node.point))
 }
 
 /// **A wall's sense at a point of it where it is tangent to its
@@ -379,7 +747,7 @@ mod tests {
         let o = Point3::new(0.0, 0.0, 0.0);
         let wall = |axis| geom::Surface::Cylinder {
             frame: geom::Frame::new(o, axis, Vec3::new(1.0, 0.0, 0.0)),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         (
             [(o, (a1 - a2).normalize()), (o, (a1 + a2).normalize())],
@@ -475,7 +843,7 @@ mod tests {
         let o = Point3::new(0.0, 0.0, 0.0);
         let wall = |axis: Vec3<f64>| geom::Surface::Cylinder {
             frame: geom::Frame::new(o, axis, axis.orthonormal_basis().0.normalize()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let axis_of = |s: &geom::Surface<f64>| match s {
             geom::Surface::Cylinder { frame, .. } => {

@@ -70,7 +70,7 @@ proptest! {
         dt in 0.0..7.0f64,
     ) {
         let (axis, u_ref) = unit_frame(seed);
-        let carrier = Curve3::circle(Point3::new(cx, cy, cz), axis, r, u_ref);
+        let carrier = Curve3::circle(Point3::new(cx, cy, cz), axis, geom_core::Size::fixture(r), u_ref);
         let t1 = t0 + dt;
         let (e0, e1) = (carrier.eval(t0), carrier.eval(t1));
         let b = circle_arc_aabb(&carrier, t0, t1, e0, e1).unwrap();
@@ -96,7 +96,7 @@ proptest! {
     ) {
         let (axis, u_ref) = unit_frame(seed);
         let major = minor * stretch;
-        let carrier = Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(Point3::new(cx, cy, cz), axis, u_ref), major, minor));
+        let carrier = Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(Point3::new(cx, cy, cz), axis, u_ref), geom_core::Size::fixture(major), geom_core::Size::fixture(minor)));
         let t1 = t0 + dt;
         let (e0, e1) = (carrier.eval(t0), carrier.eval(t1));
         let b = ellipse_arc_aabb(&carrier, t0, t1, e0, e1).unwrap();
@@ -119,8 +119,8 @@ fn ellipse_arc_box_is_span_tight_and_full_period_reaches_extrema() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        2.0,
-        0.5,
+        geom_core::Size::fixture(2.0),
+        geom_core::Size::fixture(0.5),
     ));
     let (t0, t1) = (0.1, 0.4);
     let b = ellipse_arc_aabb(&carrier, t0, t1, carrier.eval(t0), carrier.eval(t1)).unwrap();
@@ -142,7 +142,7 @@ fn non_ellipse_carrier_is_refused_by_the_ellipse_lane() {
     let circle = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let p = Point3::new(1.0, 0.0, 0.0);
@@ -165,8 +165,8 @@ fn wide_bracket_ellipse_box_contains_every_realization() {
                     Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
                     Vec3::new(Interval::from_bounds(-w, w), iv(1.0), iv(0.0)),
                 ),
-                iv(2.0),
-                iv(0.75),
+                geom_core::Size::fixture(iv(2.0)),
+                geom_core::Size::fixture(iv(0.75)),
             ));
             let (e0, e1) = (carrier_iv.eval(iv(t0)), carrier_iv.eval(iv(t1)));
             let b = ellipse_arc_aabb(&carrier_iv, iv(t0), iv(t1), e0, e1).unwrap();
@@ -178,8 +178,8 @@ fn wide_bracket_ellipse_box_contains_every_realization() {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(d, 1.0, 0.0),
                     ),
-                    2.0,
-                    0.75,
+                    geom_core::Size::fixture(2.0),
+                    geom_core::Size::fixture(0.75),
                 ));
                 for j in 0..=64u32 {
                     let t = t0 + (t1 - t0) * f64::from(j) / 64.0;
@@ -202,7 +202,7 @@ fn quarter_arc_box_is_span_tight() {
     let carrier = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let (t0, t1) = (0.1, 0.4);
@@ -218,7 +218,7 @@ fn full_period_box_is_the_circle_box() {
     let carrier = Curve3::circle(
         Point3::new(1.0, 2.0, 3.0),
         Vec3::new(0.0, 0.0, 1.0),
-        2.0,
+        geom_core::Size::fixture(2.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let (t0, t1) = (0.0, core::f64::consts::TAU);
@@ -298,7 +298,7 @@ fn wide_bracket_arc_box_contains_every_realization() {
             let carrier_iv: Curve3<Interval> = Curve3::circle(
                 Point3::new(iv(1.0), iv(-2.0), iv(0.5)),
                 Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
-                iv(2.0),
+                geom_core::Size::fixture(iv(2.0)),
                 Vec3::new(Interval::from_bounds(-w, w), iv(1.0), iv(0.0)),
             );
             let (e0, e1) = (carrier_iv.eval(iv(t0)), carrier_iv.eval(iv(t1)));
@@ -309,7 +309,7 @@ fn wide_bracket_arc_box_contains_every_realization() {
                 let real: Curve3<f64> = Curve3::circle(
                     Point3::new(1.0, -2.0, 0.5),
                     Vec3::new(0.0, 0.0, 1.0),
-                    2.0,
+                    geom_core::Size::fixture(2.0),
                     Vec3::new(d, 1.0, 0.0),
                 );
                 for j in 0..=64u32 {

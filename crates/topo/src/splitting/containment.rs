@@ -519,12 +519,12 @@ impl PointInLoopError {
             ),
             Self::CorruptLoop { .. } => write!(
                 f,
-                "{subject} cannot be read: {self}. {}",
+                "{subject} cannot be read: {NOT_WALKABLE}. {}",
                 geom_core::KERNEL_DEFECT_ENDING
             ),
             Self::LoneLoop { .. } => write!(
                 f,
-                "{subject} cannot be read: {self}. {}",
+                "{subject} cannot be read: {LONE_VERTEX}. {}",
                 geom_core::KERNEL_OR_FILE_DEFECT_ENDING
             ),
             Self::OffPlane(o) => write!(f, "{subject} cannot be read: {o}. Recourse: {recourse}"),
@@ -532,7 +532,43 @@ impl PointInLoopError {
     }
 }
 
+/// What a loop that does not walk is, in words.
+const NOT_WALKABLE: &str = "the loop is not walkable";
+/// What a lone-vertex loop is, in words.
+const LONE_VERTEX: &str = "the loop is a lone vertex, which bounds no region";
+
 impl PointInLoopError {
+    /// This refusal's payload with its loop said in words, as a loop of
+    /// `whose` ("one of its faces"), for a sentence a user reads: what
+    /// its `Display` says, without the arena keys.
+    ///
+    /// # Errors
+    ///
+    /// The formatter's.
+    pub fn write_unnamed(
+        &self,
+        f: &mut core::fmt::Formatter<'_>,
+        at: Option<geom_brep::recourse::ReadAt>,
+        whose: &str,
+    ) -> core::fmt::Result {
+        match self {
+            Self::RayExhausted { .. } => write!(
+                f,
+                geom_core::undecided!("whether the point lies in a loop of {}", payload),
+                whose,
+                ray_walk::NoRaySettled
+            ),
+            Self::Uncrossable(u) => write!(
+                f,
+                geom_core::undecided!("whether the point lies in a loop of {}", payload),
+                whose, u
+            ),
+            Self::CorruptLoop { .. } => write!(f, "a loop of {whose}: {NOT_WALKABLE}"),
+            Self::LoneLoop { .. } => write!(f, "a loop of {whose}: {LONE_VERTEX}"),
+            Self::Escalated { .. } | Self::OffPlane(_) => self.write(f, at),
+        }
+    }
+
     fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,
@@ -553,9 +589,10 @@ impl PointInLoopError {
                     at.map(|at| decision.ending(*escalation, diag, at)),
                 )
             ),
-            Self::RayExhausted { .. } => write!(
+            Self::RayExhausted { r#loop } => write!(
                 f,
-                geom_core::undecided!("whether a point lies in a loop", payload),
+                geom_core::undecided!("whether a point lies in loop {:?}", payload),
+                r#loop,
                 ray_walk::NoRaySettled
             ),
             Self::CorruptLoop { r#loop } => {
@@ -566,8 +603,8 @@ impl PointInLoopError {
             }
             Self::Uncrossable(u) => write!(
                 f,
-                geom_core::undecided!("whether a point lies in a loop", payload),
-                u
+                geom_core::undecided!("whether a point lies in loop {:?} at edge {:?}", payload),
+                u.r#loop, u.edge, u
             ),
             Self::OffPlane(o) => write!(f, "{o}"),
         }
@@ -1355,14 +1392,12 @@ pub(crate) fn carrier_loop<T: Decide>(
                 geom::Curve3::Line(_) => LoopEdge::Chord,
                 geom::Curve3::Spiric {
                     frame,
-                    major_radius,
-                    minor_radius,
+                    ring,
                     offset,
                 } => LoopEdge::Spiric(SpiricArc::new(
                     Oval {
                         frame,
-                        major: major_radius,
-                        minor: minor_radius,
+                        ring,
                         offset,
                     },
                     curve.params(),
@@ -1393,12 +1428,15 @@ pub(crate) fn carrier_loop<T: Decide>(
 /// **A lower bound on the distance from `q` to the arc `span` of
 /// `carrier`**, read on the carrier with no decision: its cover's nearest
 /// distance over the span ([`geom::cover::Cover::distance_range`]: a
-/// line's segment, a conic's own arc and its annulus), and a spiric's or
-/// a spline's arc's pieces past it ([`ArcPieces`]), each its own reading
-/// ([`ArcFloor`]). `None` for a carrier with no cover over the span. The
-/// one home, over every carrier, of the question "is this edge clear of
-/// that point by more than a radius", which the clearance cell door and
-/// the boolean's touch gate both ask.
+/// line's segment, a conic's own arc and its annulus), and, where that is
+/// a bound and not the arc's own distance
+/// ([`geom_brep::extent::cover_is_exact`]: on an ellipse, a spiric and a
+/// spline), the arc's pieces past it ([`ArcPieces`]). A segment's and a
+/// circle arc's cover holds the arc alone, so no piece can clear what it
+/// does not, and none is walked. `None` for a carrier with no cover over
+/// the span. The one home, over every carrier, of the question "is this
+/// edge clear of that point by more than a radius", which the clearance
+/// cell door and the boolean's touch gate both ask.
 pub(crate) fn arc_distance_floor<T: Decide>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
@@ -1411,50 +1449,73 @@ pub(crate) fn arc_distance_floor<T: Decide>(
         .ok()?
         .distance_range(&Site::Point(q))
         .0;
-    Some(match carrier {
-        geom::Curve3::Line(_) => ArcFloor::Segment(near),
-        geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_) => ArcFloor::Conic(near),
+    let pieces = (!geom_brep::extent::cover_is_exact(
+        carrier,
+        geom_brep::extent::CoverRead::Distance,
+    ))
+    .then_some(ArcPieces {
+        carrier,
+        span: (t0, t1),
+        q,
+    });
+    let reading = match carrier {
+        geom::Curve3::Line(_) => FloorReading::Segment,
+        geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_) => FloorReading::Conic,
         geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
-            ArcFloor::Ball {
-                ball: near,
-                pieces: ArcPieces {
-                    carrier,
-                    span: (t0, t1),
-                    q,
-                },
-            }
+            FloorReading::Ball
         }
+    };
+    Some(ArcFloor {
+        reading,
+        near,
+        pieces,
     })
 }
 
-/// Which reading of a carrier [`arc_distance_floor`] took, with its
-/// bound: each is its own question, so a caller deciding on them keeps
-/// them apart.
+/// **A distance floor on an arc** ([`arc_distance_floor`]): its cover's
+/// nearest distance, then the arc's pieces where the cover's is a bound.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum ArcFloor<'c, T: geom_core::Real> {
-    /// A line's: its cover's nearest distance, its segment's.
-    Segment(T),
-    /// A conic's: its cover's nearest distance, which reads its arc and
-    /// its whole annulus.
-    Conic(T),
-    /// A spiric's or a spline's: its cover's nearest distance, and the
-    /// arc's pieces, read when that is not clear.
-    Ball {
-        /// The cover's nearest distance.
-        ball: T,
-        /// The arc, to read piece by piece.
-        pieces: ArcPieces<'c, T>,
-    },
+pub(crate) struct ArcFloor<'c, T: geom_core::Real> {
+    /// Which carrier's reading it is: its decisions count on a row of
+    /// their own ([`Self::clears_as`]).
+    reading: FloorReading,
+    /// The cover's nearest distance.
+    near: T,
+    /// The arc, read piece by piece where `near` does not clear; `None`
+    /// where `near` is the arc's own distance.
+    pieces: Option<ArcPieces<'c, T>>,
+}
+
+/// **The carrier an [`ArcFloor`] was read on**, by the row its decisions
+/// count on: a line's segment, a circle's or an ellipse's arc, or a
+/// spiric's or a spline's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FloorReading {
+    Segment,
+    Conic,
+    Ball,
 }
 
 impl<T: Decide> ArcFloor<'_, T> {
-    /// Whether `clear` decides the floor clear: a segment's or a conic's,
-    /// or a ball's, or else every piece of its arc's.
+    /// Whether `clear` decides the floor clear: the cover's nearest
+    /// distance, or else every piece of its arc's.
     pub(crate) fn clears(self, clear: impl Fn(T) -> bool) -> bool {
-        match self {
-            Self::Segment(d) | Self::Conic(d) => clear(d),
-            Self::Ball { ball, pieces } => clear(ball) || pieces.clear(clear),
-        }
+        clear(self.near) || self.pieces.is_some_and(|pieces| pieces.clear(clear))
+    }
+
+    /// [`Self::clears`], each decision on the row of `rows` its reading
+    /// names, so the populations stay apart.
+    pub(crate) fn clears_as(
+        self,
+        rows: crate::cell_region::FloorRows,
+        clear: impl Fn(&'static str, T) -> bool,
+    ) -> bool {
+        let row = match self.reading {
+            FloorReading::Segment => rows.segment,
+            FloorReading::Conic => rows.conic,
+            FloorReading::Ball => rows.ball,
+        };
+        self.clears(|d| clear(row, d))
     }
 }
 
@@ -1464,9 +1525,14 @@ impl<T: Decide> ArcFloor<'_, T> {
 /// so `|q − m| − ℓ` is a floor on its distance from `q`. A piece whose
 /// floor is not clear is halved; one whose middle point is not clear
 /// answers that the arc is not, since no piece holding that point
-/// clears.
+/// clears. A walk that runs out of [`geom_core::bisect::PIECE_BUDGET`]
+/// answers not clear too: the pieces it did not reach are unread, and an
+/// arc may stay just past the ball for more pieces than the budget and
+/// enter it further on (a near-round ellipse coaxial with the ball,
+/// `a_grazing_arc_that_exhausts_the_walk_is_not_cleared`). That holds on
+/// every carrier walked: an ellipse, a spiric and a spline.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct ArcPieces<'c, T: geom_core::Real> {
+struct ArcPieces<'c, T: geom_core::Real> {
     carrier: &'c geom::Curve3<T>,
     span: (T, T),
     q: Point3<T>,
@@ -1474,14 +1540,21 @@ pub(crate) struct ArcPieces<'c, T: geom_core::Real> {
 
 impl<T: Decide> ArcPieces<'_, T> {
     /// Whether `clear` decides every piece's floor clear on the
-    /// carrier's point walk ([`geom::Curve3::point_walk`]), within
-    /// [`geom_core::bisect::PIECE_BUDGET`]. Not [`geom::Curve3::clear_of`]:
-    /// `clear` is the caller's lever, unlogged and with no band, so a walk
-    /// stops on a middle point that fails it rather than on a piece's
-    /// reach falling within a band.
+    /// carrier's point walk ([`geom::Curve3::point_walk`]), within the
+    /// budget. Unlike [`geom::Curve3::clear_by`], which decides on its own
+    /// logged row at the band and stops on a piece whose reach falls
+    /// within it, this decides on the caller's lever and stops on the
+    /// first middle point that lever does not clear.
     fn clear(self, clear: impl Fn(T) -> bool) -> bool {
+        matches!(self.walk(clear), Ok(None))
+    }
+
+    /// The walk [`Self::clear`] reads: `Ok(None)` where every piece
+    /// settled, `Ok(Some(()))` at a middle point `clear` does not clear,
+    /// `Err` where the budget ran out.
+    fn walk(self, clear: impl Fn(T) -> bool) -> Result<Option<()>, geom_core::bisect::Exhausted> {
         let hi = geom::carrier_speed::speed_range(self.carrier).1;
-        let walk = self.carrier.point_walk(self.q, self.span, hi, |p| {
+        self.carrier.point_walk(self.q, self.span, hi, |p| {
             if !clear(p.gap) {
                 return geom::PieceStep::Stop(());
             }
@@ -1489,8 +1562,7 @@ impl<T: Decide> ArcPieces<'_, T> {
                 return geom::PieceStep::Settled;
             }
             geom::PieceStep::Halve
-        });
-        matches!(walk, Ok(None))
+        })
     }
 }
 
@@ -1658,7 +1730,7 @@ enum Boundary<'a> {
 /// a lone-vertex loop ([`PointInLoopError::LoneLoop`]), a spiric or
 /// spline edge whose reading ran out, or a broken precondition
 /// ([`PointInLoopError::OffPlane`]).
-pub fn point_in_loop<T: Decide>(
+pub fn point_in_loop<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     r#loop: LoopKey,
     plane: geom::Frame<T>,
@@ -1690,7 +1762,7 @@ pub fn point_in_loop<T: Decide>(
 ///
 /// As [`point_in_loop`], but never [`PointInLoopError::OffPlane`], and
 /// never a lone or an unwalkable loop, which the [`CycleLoop`] rules out.
-pub(crate) fn point_in_loop_projected<T: Decide>(
+pub(crate) fn point_in_loop_projected<T: geom_brep::ScalarLanes>(
     cycle: CycleLoop<'_, T>,
     normal: Vec3<T>,
     q: Point3<T>,
@@ -1770,7 +1842,7 @@ fn certify_plane<T: Decide>(
 /// # Errors
 ///
 /// As [`point_in_loop`].
-pub(crate) fn carrier_loop_side<T: Decide>(
+pub(crate) fn carrier_loop_side<T: geom_brep::ScalarLanes>(
     r#loop: LoopKey,
     read: &OffLoop<T>,
     normal: Vec3<T>,
@@ -1793,7 +1865,7 @@ enum WalkSide {
     OnBoundary,
 }
 
-fn carrier_walk<T: Decide>(
+fn carrier_walk<T: geom_brep::ScalarLanes>(
     r#loop: LoopKey,
     lp: &CarrierLoop<T>,
     normal: Vec3<T>,
@@ -1910,6 +1982,23 @@ pub(crate) fn loop_reach<T: Decide>(
     Ok((anchor, extent_from(r#loop, anchor, &verts, &covers)?))
 }
 
+/// **The plane square to a ray, at its start**: on the loop's unit
+/// normal `normal` and the ray's direction `d`, which the walk's
+/// schedule decided in the loop's plane, levered over its extent
+/// (`point_in_arc_loop_arm`, [`walk_schedule`]): the frame they state
+/// about the normal held as the caller's unit
+/// ([`geom_core::UnitVec3::held`],
+/// [`geom_core::RigidMotion::squared_about_stated`]), its stated-point
+/// read at an enclosure scalar kept. The decision is the schedule's, so
+/// nothing is decided again here.
+fn ray_plane<T: geom_core::Real>(q: Point3<T>, normal: Vec3<T>, d: Vec3<T>) -> geom::Frame<T> {
+    geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+        q,
+        geom_core::UnitVec3::held(normal),
+        d,
+    ))
+}
+
 /// How many times the ray `q + d·t`, `t > 0`, crosses the arc `k`, an
 /// edge of the loop whose face's surface record is `face` — `None` for a
 /// graze. `on_carrier` says the pre-pass put `q` on the conic and off
@@ -1946,7 +2035,7 @@ pub(crate) fn loop_reach<T: Decide>(
 ///
 /// The raw [`Indeterminate`] of an in-band margin on any of its rows,
 /// which sets the ray aside ([`ray_walk`]).
-pub(in crate::splitting) fn arc_crossings<T: Decide>(
+pub(in crate::splitting) fn arc_crossings<T: geom_brep::ScalarLanes>(
     face: SurfaceKey,
     (carrier, span): (&geom::Curve3<T>, (T, T)),
     on_carrier: bool,
@@ -1962,7 +2051,7 @@ pub(in crate::splitting) fn arc_crossings<T: Decide>(
     let plane = Charted::held(
         face,
         geom::Surface::Plane {
-            frame: geom::Frame::new(q, normal, d),
+            frame: ray_plane(q, normal, d),
         },
     );
     let Ok(ray) = SurfaceCurve::u_line(&plane, geom_core::Point2::new(T::zero(), T::zero())) else {
@@ -1997,7 +2086,12 @@ pub(in crate::splitting) fn arc_crossings<T: Decide>(
     };
     let mut crossings = 0;
     for m in meetings {
-        let advance = Margin::of((m.point - q).dot(d));
+        // The table reads every edge across the ray's plane by a closed
+        // form: a root is solved.
+        let Some((_, point)) = m.place.solved() else {
+            unreachable!("an edge's crossing of the walk's ray's plane is a closed form")
+        };
+        let advance = Margin::of((point - q).dot(d));
         match decide("point_in_arc_loop_conic_advance", advance, band)? {
             Sign::Positive => {}
             Sign::Negative => continue,
@@ -2006,13 +2100,13 @@ pub(in crate::splitting) fn arc_crossings<T: Decide>(
             Sign::Zero => return Ok(None),
         }
         match m.on_span {
-            OnSpan::Inside { .. } => crossings += 1,
+            OnSpan::Inside => crossings += 1,
             // An endpoint's neighbourhood. The endpoint is a vertex of
             // the loop, and a ray through a vertex has already grazed on
             // its side row, so this arm answers only where that row and
             // the crossing reading's span reading disagree inside the
             // band — a graze all the same, never a count.
-            OnSpan::End(_) => return Ok(None),
+            OnSpan::End(_) | OnSpan::Joined { .. } => return Ok(None),
         }
     }
     Ok(Some(crossings))
@@ -2050,6 +2144,119 @@ mod tests {
         }
     }
 
+    /// **A ball in a short arc's annulus, far from the arc, is cleared of
+    /// it piece by piece; a ball the arc enters is not**
+    /// ([`arc_distance_floor`]). The arc `t ∈ [0, 1]` of the ellipse of
+    /// semi-axes 2 along x and 0.2 along y sweeps polar angles to 0.155.
+    /// Its cover is the ellipse's annulus, polar radii 0.2 to 2, over that
+    /// sector. The ball of radius 1e-2 about `(0.5, 0.025, 0)`, at polar
+    /// angle 0.05 and polar radius 0.5, lies in it, so the cover does not
+    /// clear it; it is 0.6 from the arc, and the arc's pieces do. About the
+    /// ellipse's point at `t = 1.005`, past the arc's end by 0.0085, the
+    /// ball holds the arc's end: not cleared, nor is the ball about the
+    /// arc's middle.
+    #[test]
+    fn a_ball_in_a_short_arcs_annulus_away_from_it_is_cleared_of_it() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let e = geom::Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(0.2),
+        ));
+        let floor = |q: Point3<f64>| {
+            arc_distance_floor(&e, (0.0, 1.0), q).expect("an ellipse's arc has a cover")
+        };
+        let clears = |q: Point3<f64>| floor(q).clears(|gap| gap - 1e-2 > band.zero());
+        let inside = Point3::new(0.5, 0.025, 0.0);
+        let near = floor(inside).near;
+        assert!(
+            near < 1e-2,
+            "the cover reads the ball in the annulus as on the arc: {near}"
+        );
+        assert!(
+            clears(inside),
+            "the ball in the annulus, 0.6 from the arc, is not cleared of it"
+        );
+        assert!(
+            !clears(e.eval(1.005)),
+            "the ball the arc's end enters is cleared of it"
+        );
+        assert!(!clears(e.eval(0.5)), "the ball on the arc is cleared of it");
+    }
+
+    /// **A grazing arc that exhausts the piece walk is not cleared**
+    /// ([`ArcPieces`]): the ellipse of semi-axes 1 and 0.9999 in `z = 0`,
+    /// over `[0, π/2]`, against the ball about `(0, 0, 1)` whose radius is
+    /// `d(0) − 0.9·Δ`, `d(θ)` the arc's distance from the centre, falling
+    /// by `Δ` over the span. Through the span's first half the arc stays
+    /// about 1e-4 outside the ball, so the walk, depth first, halves its
+    /// pieces there until the budget runs out; the arc enters the ball by
+    /// `0.1·Δ`, 7.1e-6, only near `π/2`. At `f64` on the floor, and at
+    /// `Interval` through the cell door's ball. Red if a walk that runs
+    /// out of budget answers clear.
+    #[test]
+    fn a_grazing_arc_that_exhausts_the_walk_is_not_cleared() {
+        use core::f64::consts::FRAC_PI_2;
+        use geom_core::{Interval, Real as _};
+        // The premise below (the arc enters past a hundred escalations) is
+        // drawn at ε = 1e-9; the floor's answer is the same at every ε.
+        let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
+        let (a, b, h) = (1.0_f64, 0.9999_f64, 1.0_f64);
+        let d = |t: f64| (h * h + (a * t.cos()).powi(2) + (b * t.sin()).powi(2)).sqrt();
+        let r = d(0.0) - 0.9 * (d(0.0) - d(FRAC_PI_2));
+        let span = (0.0, FRAC_PI_2);
+        fn ellipse<T: geom_core::Real>(a: f64, b: f64) -> geom::Curve3<T> {
+            let at = T::from_f64;
+            geom::Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(
+                    Point3::new(at(0.0), at(0.0), at(0.0)),
+                    Vec3::new(at(0.0), at(0.0), at(1.0)),
+                    Vec3::new(at(1.0), at(0.0), at(0.0)),
+                ),
+                geom_core::Size::fixture(at(a)),
+                geom_core::Size::fixture(at(b)),
+            ))
+        }
+        let e: geom::Curve3<f64> = ellipse(a, b);
+        let q = Point3::new(0.0, 0.0, h);
+        assert!(
+            r - d(FRAC_PI_2) > 1e2 * band.escalate(),
+            "the arc enters the ball past the band"
+        );
+        let lever = |gap: f64| {
+            matches!(
+                decide("containment_test_gap", Margin::of(gap - r), band),
+                Ok(Sign::Positive)
+            )
+        };
+        let floor = arc_distance_floor(&e, span, q).expect("an ellipse's arc has a cover");
+        let walk = floor.pieces.expect("an ellipse is walked").walk(lever);
+        assert!(walk.is_err(), "the walk runs out of budget: {walk:?}");
+        assert!(!lever(floor.near), "the cover does not clear the ball");
+        assert!(
+            !floor.clears(lever),
+            "the floor clears an arc that enters the ball"
+        );
+        let ei: geom::Curve3<Interval> = ellipse(a, b);
+        let qi = q.map(Interval::from_f64);
+        let ball = crate::cell_region::Ball::holding(
+            qi,
+            Point3::new(qi.x + Interval::from_f64(r), qi.y, qi.z),
+        );
+        assert!(
+            !ball.clear_of_arc_as(
+                &ei,
+                (Interval::from_f64(span.0), Interval::from_f64(span.1)),
+                band
+            ),
+            "the cell's ball is cleared of an arc that enters it"
+        );
+    }
+
     /// [`ConicArc::of`] over a fixture span, its extent decided forward
     /// as certification decides it.
     fn conic_of<T: Decide>(
@@ -2085,7 +2292,7 @@ mod tests {
         let carrier = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            r,
+            geom_core::Size::fixture(r),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let at = |theta: f64| Point3::new(r * theta.cos(), r * theta.sin(), 0.0);
@@ -2145,7 +2352,7 @@ mod tests {
         let carrier = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let Ok(Some(k)) = conic_of(&carrier, (0.0, 1.0), WALK_ROWS.conic(), band) else {
@@ -2187,8 +2394,8 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            a,
-            b,
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
         ));
         // The arc from the minor vertex (π/2) round through the major
         // vertex at π to 3π/2.
@@ -2226,8 +2433,8 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            20.0,
-            1.0,
+            geom_core::Size::fixture(20.0),
+            geom_core::Size::fixture(1.0),
         ));
         conic_of(&carrier, (t0, t1), WALK_ROWS.conic(), band)
     }
@@ -2296,8 +2503,8 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                a,
-                1.0,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(1.0),
             ))
         };
         // The repro, as the review spelled it at ε = 1e-9.
@@ -2362,7 +2569,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            1.0,
+            geom_core::Size::fixture(1.0),
         ));
         let tau = core::f64::consts::TAU;
         assert!(matches!(
@@ -2398,8 +2605,8 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                a,
-                b,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
             ))
         };
         let over = |at: f64, dt: f64| (at - 0.5 * dt, at - 0.5 * dt + core::f64::consts::TAU + dt);
@@ -2531,8 +2738,8 @@ mod tests {
                 Vec3::new(p(0.0), p(0.0), p(1.0)),
                 Vec3::new(p(1.0), p(0.0), p(0.0)),
             ),
-            p(20.0),
-            p(1.0),
+            geom_core::Size::fixture(p(20.0)),
+            geom_core::Size::fixture(p(1.0)),
         ));
         let Ok(Some(k)) = conic_of(
             &carrier,
@@ -2636,8 +2843,8 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                a,
-                b,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
             ));
             let Ok(Some(k)) = conic_of(
                 &carrier,
@@ -2674,8 +2881,8 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(0.0, 1.0, 0.0),
             ),
-            b,
-            a,
+            geom_core::Size::fixture(b),
+            geom_core::Size::fixture(a),
         ))
     }
 
@@ -2927,7 +3134,7 @@ mod tests {
             geom::Curve3::circle(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
-                radius,
+                geom_core::Size::fixture(radius),
                 Vec3::new(1.0, 0.0, 0.0),
             )
         };
@@ -2937,8 +3144,8 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            16.0,
-            1.0,
+            geom_core::Size::fixture(16.0),
+            geom_core::Size::fixture(1.0),
         ));
         // (name, carrier, defect centre, inf rate, sup rate at the centre)
         let fixtures = [
@@ -3072,14 +3279,14 @@ mod tests {
                             Vec3::new(0.0, 0.0, 1.0),
                             Vec3::new(1.0, 0.0, 0.0),
                         ),
-                        a,
-                        b,
+                        geom_core::Size::fixture(a),
+                        geom_core::Size::fixture(b),
                     ))
                 } else {
                     geom::Curve3::circle(
                         Point3::new(0.0, 0.0, 0.0),
                         Vec3::new(0.0, 0.0, 1.0),
-                        a,
+                        geom_core::Size::fixture(a),
                         Vec3::new(1.0, 0.0, 0.0),
                     )
                 };
@@ -3296,8 +3503,8 @@ mod arc_ball_rows {
         let center = Point3::new(1.0, 0.0, 0.0) + Vec3::new(0.0, 0.0, a);
         let carrier = geom::Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(center, Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, -1.0)),
-            a,
-            b,
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
         ));
         let span = (-4.5e-4, 4.5e-4);
         let (mid, radius) = carrier

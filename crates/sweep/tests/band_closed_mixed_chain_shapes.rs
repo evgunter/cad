@@ -143,7 +143,7 @@ fn slot(a: f64, rr: f64) -> Outline {
     ])
 }
 
-fn regular(n: usize, circ: f64, rr: f64) -> Outline {
+pub(crate) fn regular(n: usize, circ: f64, rr: f64) -> Outline {
     let poly: Vec<P> = (0..n)
         .map(|i| {
             let a = 2.0 * PI * (i as f64) / (n as f64) - PI / 2.0;
@@ -405,7 +405,7 @@ fn membership(
 }
 
 /// The outline turned by `a` about the origin.
-fn rotated(o: &Outline, a: f64) -> Outline {
+pub(crate) fn rotated(o: &Outline, a: f64) -> Outline {
     let (s, c) = a.sin_cos();
     outline_from(
         o.chain
@@ -432,22 +432,19 @@ fn arcs(list: &[(P, f64, f64, f64)]) -> Outline {
 /// other ε, and at `f64` everywhere
 /// (`work/band/every-mixed-rims-section-escalates-its-touch-reading-at-interval-at-eps-1e-12.md`).
 /// The rows pin it both ways: at `Interval` and ε = 1e-12 a mixed rim
-/// refuses with exactly that escalation, or the earlier refusal
-/// [`UNADMITTED_AT_THE_FRAME_COST`] names ([`assert_touch_escalation`]),
+/// refuses with exactly that escalation ([`assert_touch_escalation`]),
 /// and anywhere else it builds.
 pub(crate) fn tightest_interval<T>() -> bool {
     core::any::type_name::<T>().contains("Interval") && tol().eps().to_bits() == 1e-12_f64.to_bits()
 }
 
 /// The refusal [`tightest_interval`] pins: the description pass's
-/// certificate escalating the section's `shared_row_touch`, or, for a
-/// rim [`UNADMITTED_AT_THE_FRAME_COST`] names, its section's shared row
-/// not admitted ahead of that reading.
+/// certificate escalating the section's `shared_row_touch`. Every rim
+/// these rows read reaches it, the pentagon, the hexagon and the
+/// rectangle and the slot at 30° included, whose sections' frames are
+/// minted keeping their stored axes rather than squared over their
+/// brackets.
 pub(crate) fn assert_touch_escalation(what: &str, e: &BlendError) {
-    if UNADMITTED_AT_THE_FRAME_COST.contains(&what) {
-        crate::band_open_mixed_chain::assert_shared_row_unadmitted(what, e);
-        return;
-    }
     let text = format!("{e:?}");
     assert!(
         text.contains("surgery contact edge")
@@ -456,26 +453,6 @@ pub(crate) fn assert_touch_escalation(what: &str, e: &BlendError) {
         "{what}: at Interval at ε 1e-12 the section's shared row escalates its touch, got {e:?}"
     );
 }
-
-/// **The mixed rims whose fillet at `Interval` at ε 1e-12 refuses
-/// before its touch is read**: a junction's section does not certify as
-/// the shared row of its two bands
-/// ([`crate::band_open_mixed_chain::assert_shared_row_unadmitted`]), so
-/// the refusal carries no margin. Cause: bracket, the frame cost
-/// (`geom_core::test_support::at_the_frame_cost_band`): the section's
-/// frames are built at `Interval` from bracket inputs (fork 274), and
-/// their squaring's width leaves the shared row undecided. Mutant F1X
-/// (PR 7131's body: that squaring stores the stated vectors raw) lets
-/// each section admit and escalate `shared_row_touch`, and turns this
-/// pin red; mutant A does not. Every other mixed rim, the barrel, the
-/// triangle, the L-plate, the S-run, the two arcs and the rectangles at
-/// 7°, 45° and 90° among them, reaches the touch.
-const UNADMITTED_AT_THE_FRAME_COST: [&str; 4] = [
-    "pentagon at Interval",
-    "hexagon at Interval",
-    "rectangle at 30° at Interval",
-    "slot at 30° at Interval",
-];
 
 /// A plate of outline `o`, `z ∈ [0, h]`, every edge filleted at `r`, at
 /// any scalar: tier 3, one band face per link of each rim, Euler, and
@@ -603,20 +580,26 @@ fn arcs_flanking_a_short_flat_fillet_whole() {
     plate_both("octagon", &regular(8, 1.0, 0.2), 0.5, 0.09);
 }
 
-/// **Torus into torus**: a four-arc barrel, no lines, every junction
-/// between two arcs on different cylinders.
-#[test]
-fn a_four_arc_barrel_fillets_whole() {
+/// A four-arc barrel: arcs of radius `0.3` about `(±0.6, 0)` and of the
+/// radius that makes each tangent to the next about `(0, ±0.4)`, no
+/// line.
+pub(crate) fn barrel() -> Outline {
     let (a, c, r1) = (0.6_f64, 0.4_f64, 0.3_f64);
     let r2 = a.hypot(c) + r1;
     let t0 = c.atan2(a);
-    let o = arcs(&[
+    arcs(&[
         ((a, 0.0), r1, -t0, 2.0 * t0),
         ((0.0, -c), r2, t0, PI - 2.0 * t0),
         ((-a, 0.0), r1, PI - t0, 2.0 * t0),
         ((0.0, c), r2, PI + t0, PI - 2.0 * t0),
-    ]);
-    plate_both("barrel", &o, 0.5, 0.05);
+    ])
+}
+
+/// **Torus into torus**: a four-arc barrel, no lines, every junction
+/// between two arcs on different cylinders.
+#[test]
+fn a_four_arc_barrel_fillets_whole() {
+    plate_both("barrel", &barrel(), 0.5, 0.05);
 }
 
 /// A plate with a hole of radius `hole_r` at `hole_at` in its top, at
@@ -1453,7 +1436,7 @@ fn for_both_scalars(what: &str, o: &Outline, zh: (f64, f64), s: f64) {
 }
 
 /// A loop of the outline `o` at any scalar; `hole` runs it clockwise.
-fn outline_loop<T: geom_core::Real>(o: &Outline, hole: bool) -> profile::ProfileLoop<T> {
+fn outline_loop<T: geom_core::Decide>(o: &Outline, hole: bool) -> profile::ProfileLoop<T> {
     let n = o.chain.len();
     let chain: Vec<(P, f64)> = if hole {
         (0..n)

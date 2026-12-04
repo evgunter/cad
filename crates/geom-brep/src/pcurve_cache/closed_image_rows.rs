@@ -68,10 +68,13 @@ fn lift<T: Real>(image: &Pcurve<f64>) -> Pcurve<T> {
             u: channel(u),
             v: channel(v),
         },
-        &Pcurve::IsoLine { p0, pl, ends } => Pcurve::IsoLine {
-            p0: p2(p0),
-            pl: v2(pl),
-            ends: ends.map(|e| e.map(p2)),
+        &Pcurve::IsoLine { line, at0, rate } => Pcurve::IsoLine {
+            line: crate::ChartLine {
+                axis: line.axis,
+                value: c(line.value),
+            },
+            at0: c(at0),
+            rate: c(rate),
         },
         Pcurve::General(net) => Pcurve::General(Arc::new(net.map_scalar(c))),
         &Pcurve::Spiric {
@@ -113,15 +116,20 @@ fn lift<T: Real>(image: &Pcurve<f64>) -> Pcurve<T> {
             sense: c(f.sense),
         }),
         Pcurve::IsoArc {
-            p0,
-            pd,
+            line,
+            g0,
+            gd,
             t0,
             angle,
             breaks,
             ends,
         } => Pcurve::IsoArc {
-            p0: p2(*p0),
-            pd: v2(*pd),
+            line: crate::ChartLine {
+                axis: line.axis,
+                value: c(line.value),
+            },
+            g0: c(*g0),
+            gd: c(*gd),
             t0: c(*t0),
             angle: c(*angle),
             breaks: breaks.clone(),
@@ -153,8 +161,8 @@ macro_rules! door_at {
                 let c = <$t as Real>::from_f64;
                 let mut table: slotmap::SlotMap<SurfaceKey, Surface<$t>> =
                     slotmap::SlotMap::with_key();
-                let key = table.insert(surface.map_scalar(c));
-                let carrier = carrier.map_scalar(c);
+                let key = table.insert(surface.map_scalar(geom_core::lift::Embed));
+                let carrier = carrier.map_scalar(geom_core::lift::Stated(c));
                 let (start, end) = (carrier.eval(c(t0)), carrier.eval(c(t1)));
                 EdgeCurve::certify(
                     EdgeCurveSpec {
@@ -165,7 +173,7 @@ macro_rules! door_at {
                     },
                     start,
                     end,
-                    |k| table.get(k).cloned(),
+                    |k| table.get(k).cloned().ok_or(crate::SurfaceMiss::Stale),
                     geom_core::test_support::fixture_lever(<$t as Real>::one()),
                     band(),
                     NurbsLane::certified(),
@@ -463,7 +471,7 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
     };
     let circle = |g: &mut fuzz::Rng, c: Point3<f64>, n: Vec3<f64>, r: f64| {
         let x = perpendicular(g, n);
-        Curve3::circle(c, n * sign(g), r, x)
+        Curve3::circle(c, n * sign(g), geom_core::Size::fixture(r), x)
     };
     match kind {
         Kind::Plane => {
@@ -492,10 +500,9 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
                     let ellipse = Curve3::ellipse(
                         at,
                         axis * sign(g),
-                        g.range(1.0, 5.0),
-                        g.range(0.2, 0.9),
+                        geom_core::Size::fixture(g.range(1.0, 5.0)),
+                        geom_core::Size::fixture(g.range(0.2, 0.9)),
                         x,
-                        band(),
                     )
                     .unwrap();
                     (surface, ellipse, turn(g))
@@ -506,7 +513,7 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
             let r = g.range(0.1, 5.0);
             let surface = Surface::Cylinder {
                 frame: geom::Frame::new(o, axis, u_ref),
-                radius: r,
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             };
             let h = g.range(-5.0, 5.0);
             match g.below(3) {
@@ -532,10 +539,9 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
                     let ellipse = Curve3::ellipse(
                         o + axis * h,
                         major.cross(e2).normalize() * sign(g),
-                        r / tau.cos(),
-                        r,
+                        geom_core::Size::fixture(r / tau.cos()),
+                        geom_core::Size::fixture(r),
                         major,
-                        band(),
                     )
                     .unwrap();
                     (surface, ellipse, turn(g))
@@ -546,7 +552,7 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
             let alpha = g.range(0.1, 1.2);
             let surface = Surface::Cone {
                 frame: geom::Frame::new(o, axis, u_ref),
-                half_angle: alpha,
+                half_angle: geom::HalfAngle::fixture(alpha),
             };
             let slant = sign(g) * g.range(0.5, 5.0);
             if g.below(2) == 0 {
@@ -574,7 +580,7 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
             let big_r = g.range(0.1, 5.0);
             let surface = Surface::Sphere {
                 frame: geom::Frame::new(o, axis, u_ref),
-                radius: big_r,
+                radius: geom::Radius::fixture(big_r, geom_core::Tol::witness()),
             };
             if g.below(2) == 0 {
                 let lat = g.range(-1.4, 1.4);
@@ -595,14 +601,12 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
             let surface = if kind == Kind::Torus {
                 Surface::Torus {
                     frame: geom::Frame::new(o, axis, u_ref),
-                    major_radius: major,
-                    minor_radius: minor,
+                    ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
                 }
             } else {
                 Surface::Spindle {
                     frame: geom::Frame::new(o, axis, u_ref),
-                    major_radius: major,
-                    minor_radius: minor,
+                    sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
                 }
             };
             if kind == Kind::Torus && g.below(2) == 0 {
@@ -707,9 +711,10 @@ impl Mirror {
             }
             Surface::Torus {
                 frame: carrier_frame,
-                major_radius,
-                minor_radius,
+                ring,
             } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (center, axis, u_ref) = (
                     carrier_frame.origin(),
                     carrier_frame.axis(),
@@ -717,15 +722,19 @@ impl Mirror {
                 );
                 Surface::Torus {
                     frame: geom::Frame::new(p(center), v(axis), v(u_ref)),
-                    major_radius,
-                    minor_radius,
+                    ring: geom::RingTorus::fixture(
+                        major_radius,
+                        minor_radius,
+                        geom_core::Tol::witness(),
+                    ),
                 }
             }
             Surface::Spindle {
                 frame: carrier_frame,
-                major_radius,
-                minor_radius,
+                sheet,
+                ..
             } => {
+                let (major_radius, minor_radius) = sheet.radii();
                 let (center, axis, u_ref) = (
                     carrier_frame.origin(),
                     carrier_frame.axis(),
@@ -733,8 +742,11 @@ impl Mirror {
                 );
                 Surface::Spindle {
                     frame: geom::Frame::new(p(center), v(axis), v(u_ref)),
-                    major_radius,
-                    minor_radius,
+                    sheet: geom::SpindleSheet::fixture(
+                        major_radius,
+                        minor_radius,
+                        geom_core::Tol::witness(),
+                    ),
                 }
             }
             Surface::Nurbs(_) | Surface::Approx(_) => unreachable!("the rows draw analytic charts"),
@@ -752,16 +764,15 @@ impl Mirror {
             Curve3::Circle(k) => Curve3::circle(
                 self.point(k.frame().origin()),
                 -self.vector(k.frame().axis()),
-                k.radius(),
+                k.radius_size(),
                 self.vector(k.frame().u_ref()),
             ),
             Curve3::Ellipse(e) => Curve3::ellipse(
                 self.point(e.frame().origin()),
                 -self.vector(e.frame().axis()),
-                e.semi_u(),
-                e.semi_v(),
+                geom_core::Size::fixture(e.semi_u()),
+                geom_core::Size::fixture(e.semi_v()),
                 self.vector(e.frame().u_ref()),
-                band(),
             )
             .unwrap(),
             Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => {
@@ -924,7 +935,7 @@ fn every_spelling(g: &mut fuzz::Rng) {
 fn unit_cylinder() -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -955,7 +966,7 @@ fn uv_witness(du: f64) -> (Surface<f64>, Pcurve<f64>, Curve3<f64>, (f64, f64)) {
     let carrier = Curve3::circle(
         Point3::new(0.0, 0.0, 0.5),
         Vec3::unit_z(),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::unit_x(),
     );
     (unit_cylinder(), image, carrier, (0.0, 1.0))
@@ -1077,11 +1088,18 @@ fn spiric(g: &mut fuzz::Rng) -> (Curve3<f64>, [Surface<f64>; 3]) {
     let minor = g.range(0.1, 1.0);
     let major = minor * g.range(1.5, 4.0);
     let offset = sign(g) * (major - minor) * g.range(0.1, 0.9);
-    let carrier = Curve3::spiric(o, axis, n, major, minor, offset, band()).unwrap();
+    let carrier = Curve3::spiric(
+        o,
+        axis,
+        n,
+        geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
+        offset,
+        band(),
+    )
+    .unwrap();
     let mut torus = |center| Surface::Torus {
         frame: geom::Frame::new(center, axis * sign(g), perpendicular(g, axis)),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
     let own = torus(o);
     let mirror = torus(o + n * (2.0 * offset));
@@ -1171,6 +1189,9 @@ fn a_spiric_or_focal_section_on_its_carrier_certifies() {
 fn a_curve_in_uv_on_its_carrier_certifies_on_a_curved_chart() {
     let mut g = fuzz::start("curve_in_uv_on_its_carrier");
     let mut read = 0usize;
+    // How many of the lines read were also stated as an iso line (a row
+    // or a column of their chart), and how many were slanted in it.
+    let (mut as_iso, mut slanted) = (0usize, 0usize);
     for _ in 0..fuzz::scaled(2) {
         for kind in &KINDS[1..] {
             let (surface, carrier, span) = drawn(&mut g, *kind);
@@ -1183,7 +1204,14 @@ fn a_curve_in_uv_on_its_carrier_certifies_on_a_curved_chart() {
             if [pa.x, pa.y, pb.x, pb.y].iter().any(|&x| x != 0.0) {
                 continue;
             }
-            let iso = Pcurve::IsoLine { p0, pl, ends: None };
+            // The line as an iso image where it is a row or a column of
+            // its chart (a ruling, a meridian); a line slanted in its
+            // chart is the curve in UV alone.
+            let iso = Pcurve::iso_line_for_tests([p0.x, p0.y], [pl.x, pl.y]);
+            match iso {
+                Some(_) => as_iso += 1,
+                None => slanted += 1,
+            }
             let mut breaks: Vec<f64> = (0..g.below(5))
                 .map(|_| span.0 + (span.1 - span.0) * g.range(0.05, 0.95))
                 .collect();
@@ -1201,7 +1229,11 @@ fn a_curve_in_uv_on_its_carrier_certifies_on_a_curved_chart() {
             let general = Pcurve::General(Arc::new(
                 NurbsCurve2::new(kv.clone(), control, vec![1.0; count]).unwrap(),
             ));
-            for (what, image) in [("iso line", iso), ("curve in UV", general.clone())] {
+            let stated = iso
+                .map(|iso| ("iso line", iso))
+                .into_iter()
+                .chain([("curve in UV", general.clone())]);
+            for (what, image) in stated {
                 certifies_everywhere(
                     &format!("{kind:?} {what}"),
                     &surface,
@@ -1241,7 +1273,13 @@ fn a_curve_in_uv_on_its_carrier_certifies_on_a_curved_chart() {
             }
         }
     }
-    println!("read {read} curves in UV");
+    println!("read {read} images: {as_iso} lines stated as an iso line too, {slanted} slanted");
+    assert_eq!(
+        (read > 0, as_iso > 0 || read == 0),
+        (true, true),
+        "the row read {read} images, {as_iso} of them as an iso line ({})",
+        fuzz::replay()
+    );
 }
 
 /// `sup |C(t) − S(P(t))|` over the span, read densely: `4096` even points,
@@ -1630,7 +1668,7 @@ fn a_needle_cone_section_passes_with_its_own_beta() {
     let half_angle = 0.5;
     let cone = Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     let tilt = (1.0 - 1e3 * band().zero()) * (core::f64::consts::FRAC_PI_2 - half_angle);
     let normal = (axis * tilt.cos() + axis.cross(u_ref) * tilt.sin()).normalize();
@@ -1670,7 +1708,7 @@ fn a_needle_cone_section_passes_with_its_own_beta() {
             && super::focal_section_identity(
                 &at_interval,
                 (Interval::from_f64(span.0), Interval::from_f64(span.1)),
-                &cone.map_scalar(Interval::from_f64),
+                &cone.map_scalar(geom_core::lift::Embed),
                 None,
                 band(),
             )
@@ -1717,7 +1755,7 @@ fn rim(z: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, z),
         Vec3::unit_z(),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::unit_x(),
     )
 }
@@ -1778,13 +1816,13 @@ fn a_spheres_twin_certifies_and_a_hair_off_it_misses() {
     let b = band();
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 2.0,
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     let lat: f64 = 0.4;
     let parallel = Curve3::circle(
         Point3::new(0.0, 0.0, 2.0 * lat.sin()),
         Vec3::unit_z(),
-        2.0 * lat.cos(),
+        geom_core::Size::fixture(2.0 * lat.cos()),
         Vec3::unit_x(),
     );
     let twin = |du: f64, dv: f64| Pcurve::Harmonic {
@@ -1848,8 +1886,9 @@ fn a_closed_forms_structure_read_wrong_ends_as_its_defect() {
     let (oval, [_, _, oval_plane]) = spiric(&mut fuzz::Rng::from_seed(7));
     let spiric_cap = chart_pcurve_over(&oval, 0.3, 2.2, &oval_plane, band()).unwrap();
     let iso_arc = Pcurve::IsoArc {
-        p0: Point2::new(0.0, 0.0),
-        pd: Vec2::new(1.0, 0.0),
+        line: crate::ChartLine::row(0.0),
+        g0: 0.0,
+        gd: 1.0,
         t0: 0.0,
         angle: PI,
         breaks: KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
@@ -1985,7 +2024,7 @@ fn patch_holds(
     b: geom_core::Band,
 ) -> usize {
     use geom_core::Bounds;
-    let lifted = chart.map_scalar(Interval::from_certified);
+    let lifted = chart.map_scalar(geom_core::lift::Certified);
     let (ku, kv, _, coords) =
         super::patch::patch(super::patch::PatchClass::Enclosed, &lifted, (u, v), b)
             .unwrap_or_else(|e| panic!("{:?} over {u:?} {v:?}: {e:?}", chart.kind()));
@@ -2033,21 +2072,19 @@ fn an_enclosing_patch_holds_its_chart() {
     let at = |eps: f64| geom_core::Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.1, 0.2, 0.3), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: 0.6,
+        half_angle: geom::HalfAngle::fixture(0.6),
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::new(1.0, -2.0, 0.5), Vec3::unit_y(), Vec3::unit_z()),
-        radius: 3.0,
+        radius: geom::Radius::fixture(3.0, geom_core::Tol::witness()),
     };
     let torus = |center, major, minor| Surface::Torus {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
     let spindle = Surface::Spindle {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 0.5,
-        minor_radius: 1.0,
+        sheet: geom::SpindleSheet::fixture(0.5, 1.0, geom_core::Tol::witness()),
     };
     let cases = [
         (
@@ -2250,8 +2287,8 @@ fn enclosed_miss(
     n: u32,
 ) -> f64 {
     use geom_core::Bounds;
-    let s = surface.map_scalar(Interval::from_certified);
-    let c = carrier.map_scalar(Interval::from_certified);
+    let s = surface.map_scalar(geom_core::lift::Certified);
+    let c = carrier.map_scalar(geom_core::lift::Stated(Interval::from_certified));
     let i = lift::<Interval>(image);
     (0..=n)
         .map(|k| {
@@ -2279,8 +2316,8 @@ fn mint_refusals(
         lift::<Interval>(image),
         Interval::from_certified(t0),
         Interval::from_certified(t1),
-        &carrier.map_scalar(Interval::from_certified),
-        &surface.map_scalar(Interval::from_certified),
+        &carrier.map_scalar(geom_core::lift::Stated(Interval::from_certified)),
+        &surface.map_scalar(geom_core::lift::Certified),
         band(),
     );
     let mut out = Vec::new();
@@ -2325,7 +2362,7 @@ fn pole_start_meridians() -> [PinnedMeridian; 2] {
                     -0.742_364_823_177_374_2,
                 ),
             ),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let carrier = Curve3::circle(
             centre,
@@ -2334,7 +2371,7 @@ fn pole_start_meridians() -> [PinnedMeridian; 2] {
                 -0.810_096_037_263_421_5,
                 -0.111_730_715_292_106_1,
             ),
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::new(
                 -0.675_569_173_944_152_4,
                 -0.394_024_079_710_540_93,
@@ -2369,7 +2406,7 @@ fn pole_start_meridians() -> [PinnedMeridian; 2] {
                     0.845_777_657_026_125_6,
                 ),
             ),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let carrier = Curve3::circle(
             centre,
@@ -2378,7 +2415,7 @@ fn pole_start_meridians() -> [PinnedMeridian; 2] {
                 0.532_384_715_557_780_6,
                 -0.839_856_767_310_6,
             ),
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::new(
                 -0.602_764_158_903_643_5,
                 0.637_385_077_710_492,
@@ -2460,20 +2497,23 @@ fn a_derived_circle_image_is_on_its_circle_where_its_azimuth_shows_most() {
         {
             let sphere = Surface::Sphere {
                 frame: geom::Frame::new(centre, axis, u_ref),
-                radius: r,
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             };
-            let great =
-                Curve3::circle(centre, normal, r, axis * f64::cos(s) + radial * f64::sin(s));
+            let great = Curve3::circle(
+                centre,
+                normal,
+                geom_core::Size::fixture(r),
+                axis * f64::cos(s) + radial * f64::sin(s),
+            );
             let torus = Surface::Torus {
                 frame: geom::Frame::new(centre, axis, u_ref),
-                major_radius: r,
-                minor_radius: s * r,
+                ring: geom::RingTorus::fixture(r, s * r, geom_core::Tol::witness()),
             };
             let lean = radial.cross(axis) * f64::cos(s.asin()) + axis * (sense * s);
             let villarceau = Curve3::circle(
                 centre + radial * (s * r),
                 radial.cross(lean),
-                r,
+                geom_core::Size::fixture(r),
                 radial * f64::cos(u0) + lean * f64::sin(u0),
             );
             for (what, surface, carrier, span) in [

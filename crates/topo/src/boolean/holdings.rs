@@ -42,7 +42,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use geom_core::{Band, Decide};
+use geom_core::Band;
 
 use super::nary::{FaceDescent, MemberFace};
 use super::overlap::{OverlapRefusal, overlap_as};
@@ -106,15 +106,6 @@ pub enum HeldRefusal {
         /// The accumulation face.
         face: FaceKey,
     },
-    /// A lost region of a face of a sphere shell a re-chart turned
-    /// before the boolean ran: the turn moved the face over the input
-    /// shell's faces, so which of them the region held is not read
-    /// (`BooleanNaming::recharted`). The turned face, at its operand's
-    /// place.
-    Recharted {
-        /// The turned face.
-        face: MemberFace,
-    },
 }
 
 impl PartialEq for HeldRefusal {
@@ -142,8 +133,7 @@ impl PartialEq for HeldRefusal {
                 },
             ) => f == g && kind(r) == kind(s),
             (Self::UncutRemainder { face: f }, Self::UncutRemainder { face: g }) => f == g,
-            (Self::Recharted { face: f }, Self::Recharted { face: g })
-            | (Self::NotUnder { member_face: f }, Self::NotUnder { member_face: g })
+            (Self::NotUnder { member_face: f }, Self::NotUnder { member_face: g })
             | (Self::CarrierUnread { member_face: f }, Self::CarrierUnread { member_face: g }) => {
                 f == g
             }
@@ -157,7 +147,7 @@ impl PartialEq for HeldRefusal {
 /// tool's faces turned): a row saying `f` holds `m` is read against the
 /// geometry, so a row naming a face that lies elsewhere refuses rather
 /// than names.
-fn on_carrier<T: Decide>(
+fn on_carrier<T: geom_brep::ScalarLanes>(
     (body, f): (&Body<T>, FaceKey),
     (member, m): (&Body<T>, MemberFace),
     band: Band,
@@ -255,18 +245,17 @@ impl Holdings {
     }
 
     /// The pair door's reading ([`Self::of_records`]) of records a test
-    /// built by hand over `body` and `operands`, A's then B's, with no
-    /// clone a re-chart turned.
+    /// built by hand over `body` and `operands`, A's then B's.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
-    pub fn read_records<T: Decide>(
+    pub fn read_records<T: geom_brep::ScalarLanes>(
         op: BooleanOp,
         naming: &BooleanNaming,
         body: &Body<T>,
         operands: [&Body<T>; 2],
         band: Band,
     ) -> Self {
-        Self::of_records(op, naming, body, (operands, [None, None]), band)
+        Self::of_records(op, naming, body, operands, band)
     }
 
     pub(crate) fn from_parts(
@@ -299,11 +288,11 @@ impl Holdings {
     /// the result holds, or a finished face holds no operand face: the
     /// boolean keeps every kept face, and every finished face is a piece
     /// of one.
-    pub(crate) fn of_records<T: Decide>(
+    pub(crate) fn of_records<T: geom_brep::ScalarLanes>(
         op: BooleanOp,
         naming: &BooleanNaming,
         body: &Body<T>,
-        (operands, clones): ([&Body<T>; 2], [Option<&Body<T>>; 2]),
+        operands: [&Body<T>; 2],
         band: Band,
     ) -> Self {
         // A face of an operand the result holds turned is read the other
@@ -312,12 +301,6 @@ impl Holdings {
         let descent = FaceDescent::of(naming);
         let root =
             |operand: Operand, f: FaceKey| (operand.index(), descent.clone_source(operand, f).root);
-        // The input faces an operand face stands for: itself, or a turned
-        // face's input shell's ([`super::FaceSource::inputs`]).
-        let input = |(p, r): MemberFace| -> Vec<MemberFace> {
-            let source = descent.clone_source(Operand::BOTH[p], r);
-            source.inputs.into_iter().map(|f| (p, f)).collect()
-        };
         let merged = descent.merged();
         // Every face of the result before the merge, with the operand face
         // it is a piece of.
@@ -366,18 +349,9 @@ impl Holdings {
                 for g in constituents(f) {
                     let source = descent.source(g);
                     let kept = (source.operand.index(), source.root);
-                    match input(kept)[..] {
-                        [one] => {
-                            set.insert(one);
-                        }
-                        ref several => maybe.extend(several.iter().copied()),
-                    }
+                    set.insert(kept);
                     for &m in held_through.get(&kept).into_iter().flatten() {
-                        let whole = pieces[&kept] == 1;
-                        for i in input(m) {
-                            let must = whole && input(m).len() == 1;
-                            *through.entry(i).or_default() |= must;
-                        }
+                        *through.entry(m).or_default() |= pieces[&kept] == 1;
                     }
                 }
                 maybe.extend(through.keys().copied());
@@ -415,35 +389,9 @@ impl Holdings {
             })
             .collect();
         // What the region `face` of `operand`'s clone lost held: its
-        // operand face, or where a re-chart turned that face, those of
-        // the input shell's faces its region meets, read in the clone the
-        // operation kept (its own sense, as the operand's).
-        let lost_region = |operand: Operand, face: FaceKey| {
-            let r = root(operand, face);
-            let several = match input(r)[..] {
-                [one] => return Held::Faces(BTreeSet::from([one])),
-                ref several => several.to_vec(),
-            };
-            let Some(clone) = clones[r.0].filter(|c| c.get_face(face).is_some()) else {
-                return Held::Refused(HeldRefusal::Recharted { face: r });
-            };
-            let mut set = BTreeSet::new();
-            for m in several {
-                match overlap_as((clone, face), ((operands[m.0], m.1), false), band) {
-                    Ok(true) => {
-                        set.insert(m);
-                    }
-                    Ok(false) => {}
-                    Err(refusal) => {
-                        return Held::Refused(HeldRefusal::Overlap {
-                            member_face: m,
-                            refusal,
-                        });
-                    }
-                }
-            }
-            Held::Faces(set)
-        };
+        // operand face.
+        let lost_region =
+            |operand: Operand, face: FaceKey| Held::Faces(BTreeSet::from([root(operand, face)]));
         let lost = naming
             .discards
             .iter()

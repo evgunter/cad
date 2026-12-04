@@ -46,22 +46,21 @@ pub(super) fn cylinder(origin: Point3<f64>, axis: Vec3<f64>, radius: f64) -> Sur
     let axis = axis.normalize();
     Surface::Cylinder {
         frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
 pub(super) fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
 pub(super) fn torus(center: Point3<f64>, major: f64, minor: f64) -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     }
 }
 
@@ -222,19 +221,22 @@ fn a_scrape_oval_is_one_null_component_witnessed_on_its_own_side() {
     on_both(witness(&classify(&donut(), &pl)), &donut(), &pl);
 }
 
-/// **A pinch refuses (R-tan)**: a plane on the inner equator, a saddle
-/// point, where the section is a figure eight; and a plane on the top
-/// circle, tangent along it. Read as `Positive`, the first would be a
-/// scrape and the second two parallels; read as a touch, either would
-/// clear on one point of a section that is not a small loop about it.
+/// **A plane at a saddle of its height, or tangent along a parallel,
+/// refuses (R-tan)**: a plane on the inner equator, from either tube
+/// circle, meets the torus in a figure eight through a saddle of the
+/// height; the plane on the top circle stands along the height's maximum
+/// circle, a parallel, whose touch would need the sweep to see edges
+/// outside the solid, which the line × torus door does not
+/// (`work/germ/the-line-torus-door-misses-silently-within-the-band.md`).
+/// Mutant: `σ·d`'s sign read the other way (the saddle a touch).
 #[test]
-fn a_plane_tangent_to_the_tube_off_its_outer_half_refuses_as_a_tangency() {
+fn a_plane_at_a_saddle_or_on_the_top_circle_refuses_as_a_tangency() {
     let s = classify(&donut(), &plane(p(1.5, 0.0, 0.0), v(1.0, 0.0, 0.0)));
-    assert_eq!(tangent(&s), "section_torus_plane_near_tube");
+    assert_eq!(tangent(&s), "pt_near_tube");
     let s = classify(&donut(), &plane(p(-1.5, 0.0, 0.0), v(1.0, 0.0, 0.0)));
-    assert_eq!(tangent(&s), "section_torus_plane_far_tube");
+    assert_eq!(tangent(&s), "pt_far_tube");
     let s = classify(&donut(), &plane(p(0.0, 0.0, 0.5), v(0.0, 0.0, 1.0)));
-    assert!(tangent(&s).starts_with("section_torus_plane_"));
+    assert!(tangent(&s).starts_with("pt_"));
 }
 
 /// A length strictly inside the run's band sliver — past `zero`, short
@@ -292,10 +294,13 @@ fn torus_and_ball_every_class() {
         shape(&classify(&donut(), &sphere(p(2.0, 0.0, 0.0), 0.2))).0,
         0
     );
-    // A ball in the hole tangent to the inner equator, a saddle point:
-    // R-tan, on the critical gap.
-    let s = classify(&donut(), &sphere(p(1.0, 0.0, 0.0), 0.5));
-    assert_eq!(tangent(&s), "st_critical_gap");
+    // A ball in the hole tangent to the inner equator, the strict minimum
+    // of the distance from its centre: a touch there.
+    let ball = sphere(p(1.0, 0.0, 0.0), 0.5);
+    let t = touch(&classify(&donut(), &ball));
+    assert_eq!(t.name, "st_critical_gap");
+    assert!((t.at - p(1.5, 0.0, 0.0)).norm() < 1e-12, "{t:?}");
+    on_both(t.at, &donut(), &ball);
 }
 
 // -------------------------------------------------------------------
@@ -317,7 +322,7 @@ fn coaxial_partners_meet_the_torus_in_parallels() {
     );
     let s = classify(&donut(), &torus(p(0.0, 0.0, 0.3), 2.3, 0.5));
     assert_eq!((shape(&s).0, shape(&s).3), (2, vec![true, true]));
-    // A coaxial wall on the tube's outer equator: tangent.
+    // A coaxial wall on the tube's outer equator: tangent along it.
     let s = classify(&donut(), &cylinder(p(0.0, 0.0, -3.0), Vec3::unit_z(), 2.5));
     assert_eq!(tangent(&s), "section_torus_coaxial_wall");
 }
@@ -369,8 +374,7 @@ fn a_general_torus_pose_is_read_from_its_march() {
             v(0.0, (0.5f64).sin(), (0.5f64).cos()),
             Vec3::unit_x(),
         ),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     for (what, partner, count) in [
         ("the tilted rod", rod.clone(), 2),
@@ -450,14 +454,11 @@ fn metric_distance(s: &Surface<f64>, q: Point3<f64>) -> f64 {
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             let w = q - origin;
-            ((w - axis * w.dot(axis)).norm() - radius).abs()
+            ((w - axis * w.dot(axis)).norm() - radius.get()).abs()
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let w = q - center;
             let z = w.dot(axis);
@@ -508,14 +509,14 @@ fn a_marched_witness_is_placed_padded() {
 /// **R-reach**: a cone whose apex lies on a torus off its axis (a node,
 /// which no march ends a branch at) and a spline. (A cone against a torus
 /// clear of its apex is the section value's, marched; a
-/// cone against an oblique cylinder or a tilted or parallel-axis cone is
-/// the ruling charts', `section_cert_cone_pair_rows`; a torus on a
+/// cone against a cylinder or another cone is the section value's,
+/// `section_cert_cone_pair_rows`; a torus on a
 /// parallel axis is `section_cert_parallel_tori_rows`'.)
 #[test]
 fn intractable_poses_refuse_on_reach() {
     let cone = Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: 0.4,
+        half_angle: geom::HalfAngle::fixture(0.4),
     };
     for (what, partner) in [
         (
@@ -561,7 +562,7 @@ fn bump() -> Surface<f64> {
 /// either side and either orientation, is apart before any reading; a
 /// plane that cuts the net and one that touches its top row are read
 /// whole (`section_cert_spline_rows`), which a scalar with no march door
-/// does not; a placeholder's poison net is refused at the hull, with or
+/// does not; a net that is not finite is refused at the hull, with or
 /// without a door (R-reach). Two spline patches are read whole too
 /// (`section_cert_spline_pair_rows`), so with no door they are R-lane.
 /// Red against W0 reading any one point clear rather than all (the cut
@@ -569,7 +570,7 @@ fn bump() -> Surface<f64> {
 /// the poison read past the hull (R-lane).
 #[test]
 fn a_nurbs_patch_and_a_plane_are_apart_by_the_net_or_refuse_with_no_lane() {
-    let placeholder = Surface::Nurbs(std::sync::Arc::new(geom::NurbsSurface::placeholder()));
+    let poisoned = crate::fixtures::poisoned_net(|_| true);
     let apart =
         |s: &Section<f64>| matches!(s, Section::Components { parts, .. } if parts.is_empty());
     for (what, pl, want_apart) in [
@@ -593,7 +594,7 @@ fn a_nurbs_patch_and_a_plane_are_apart_by_the_net_or_refuse_with_no_lane() {
         }
     }
     let pl = plane(p(0.0, 0.0, 2.5), v(0.0, 0.0, 1.0));
-    assert!(matches!(unmarched(&placeholder, &pl), Section::Intractable));
+    assert!(matches!(unmarched(&poisoned, &pl), Section::Intractable));
     assert!(matches!(
         unmarched(&bump(), &bump()),
         Section::NoLane("f64")
@@ -1094,7 +1095,7 @@ fn donut_loop(partner: &Surface<f64>, at: Point3<f64>) -> Vec<Point3<f64>> {
         .collect()
 }
 
-/// **A torus touch is at the elliptic extreme, and at the centre of
+/// **A torus touch is at the extreme, and at the centre of
 /// every loop its margin admits**: a plane on the outer equator on
 /// either tube circle and tilted onto the tube's outer half, a ball
 /// outside the tube, one about the whole torus and one inside the tube,
@@ -1114,7 +1115,7 @@ fn a_torus_touch_is_the_centre_of_every_loop_its_margin_admits() {
     let d_far = 2.5f64.hypot(0.3);
     let in_tube = p(2.2, 0.0, 0.1);
     let d_near = 0.2f64.hypot(0.1);
-    const PLANE_NEAR: &str = "section_torus_plane_near_tube";
+    const PLANE_NEAR: &str = "pt_near_tube";
     // A sphere's or a wall's touch is decided by its pair's critical gap.
     const SPHERE_NEAR: &str = "st_critical_gap";
     const WALL: &str = "ct_critical_gap";
@@ -1137,7 +1138,7 @@ fn a_torus_touch_is_the_centre_of_every_loop_its_margin_admits() {
         ),
         (
             "plane on the far tube's outer equator",
-            "section_torus_plane_far_tube",
+            "pt_far_tube",
             plane(p(-2.5, 0.0, 0.0), x),
             plane(p(-2.5 + push, 0.0, 0.0), x),
             p(-2.5, 0.0, 0.0),
@@ -1197,44 +1198,97 @@ fn a_torus_touch_is_the_centre_of_every_loop_its_margin_admits() {
     }
 }
 
-/// **A torus tangency that is not an elliptic extreme stays R-tan**: a
-/// plane touching the tube near its top circle with the elliptic margin
-/// undecided and decided `Zero`; a ball centred on the axis on the outer
-/// equator all round; a ball centred on the core circle, on a whole
-/// meridian; a wall in the hole on the inner equator; a wall crossing
-/// the tube on the outer equator. Mutants: the elliptic margin, the
-/// extreme margin, or the nearest-end margin dropped; any wall pinch
-/// read as a touch.
+/// **A torus tangency at a point extreme of the partner's level function
+/// is a touch, wherever on the tube it stands**: a plane near the top
+/// circle tilted by a margin the axis-normal reading decides; a wall in
+/// the hole on the inner equator; a ball inside the tube against its
+/// inner half. Each `at` stands on both carriers. Mutant: the elliptic
+/// margin restored (the inner-half poses red).
 #[test]
-fn torus_tangencies_off_an_elliptic_extreme_are_not_touches() {
-    for (label, s) in [
-        ("undecided", in_sliver() / 0.5),
-        ("zero", 0.5 * band().zero() / 0.5),
-    ] {
-        let n = v(s, 0.0, (1.0 - s * s).sqrt());
-        let pl = plane(p(0.0, 0.0, 0.0) + n * (2.0 * s + 0.5), n);
-        assert_eq!(
-            tangent(&classify(&donut(), &pl)),
-            "section_torus_plane_near_tube",
-            "{label}"
-        );
-    }
-    // The ball on the axis is a coaxial pose, its tangency the closed
-    // form's tube row; the ball on the core circle has every point of a
-    // meridian on a normal through its centre, and its touch reading
-    // refuses before it divides by that offset.
-    for (ball, row) in [
-        (sphere(p(0.0, 0.0, 0.0), 2.5), "st_coaxial_tube"),
-        (sphere(p(2.0, 0.0, 0.0), 0.5), "st_critical_gap"),
-    ] {
-        assert_eq!(tangent(&classify(&donut(), &ball)), row, "{ball:?}");
-    }
+fn torus_tangencies_at_an_extreme_are_touches_off_the_outer_half_too() {
     let z = Vec3::unit_z();
-    for wall in [
-        cylinder(p(1.0, 0.0, -1.0), z, 0.5),
-        cylinder(p(2.2, 0.0, -1.0), z, 0.3),
+    let s = in_sliver() / 0.5;
+    let n = v(s, 0.0, (1.0 - s * s).sqrt());
+    let tilted = plane(p(0.0, 0.0, 0.0) + n * (2.0 * s + 0.5), n);
+    let rows = [
+        ("tilted plane on the top", tilted, "pt_near_tube", None),
+        (
+            "wall in the hole",
+            cylinder(p(1.0, 0.0, -1.0), z, 0.5),
+            "ct_critical_gap",
+            Some(p(1.5, 0.0, 0.0)),
+        ),
+        (
+            "ball in the tube",
+            sphere(p(1.7, 0.0, 0.0), 0.2),
+            "st_critical_gap",
+            Some(p(1.5, 0.0, 0.0)),
+        ),
+    ];
+    for (label, partner, name, at) in rows {
+        let t = touch(&classify(&donut(), &partner));
+        assert_eq!(t.name, name, "{label}");
+        if let Some(at) = at {
+            assert!((t.at - at).norm() < 1e-12, "{label}: {t:?}");
+        }
+        on_both(t.at, &donut(), &partner);
+    }
+}
+
+/// **A torus tangency at a saddle, along a parallel or a meridian, or
+/// against a wall through the tube stays R-tan**: a ball at a saddle of
+/// the distance from its centre (the farthest point of the near tube
+/// circle, on the inner equator); a ball centred on the axis on the outer
+/// equator all round and a coaxial torus on the top circle, along a
+/// parallel; a wall beside the torus whose
+/// nearest ruling meets the inner equator and one in the hole whose
+/// farthest meets the outer, both saddles of the distance from its axis;
+/// a ball centred on the core circle, tangent along a whole meridian; a
+/// wall whose axis pierces the tube, tangent on the outer equator, where
+/// the distance from its axis has two more critical points. Mutants: a
+/// saddle read as an extreme; the core offset or the axis-off-tube margin
+/// dropped.
+#[test]
+fn torus_tangencies_at_a_saddle_or_along_a_circle_stay_r_tan() {
+    let z = Vec3::unit_z();
+    for (label, partner, row) in [
+        (
+            "ball at a saddle",
+            sphere(p(3.5, 0.0, 0.0), 2.0),
+            "st_critical_gap",
+        ),
+        (
+            "ball on the core",
+            sphere(p(2.0, 0.0, 0.0), 0.5),
+            "st_critical_gap",
+        ),
+        (
+            "ball on the axis",
+            sphere(p(0.0, 0.0, 0.0), 2.5),
+            "st_coaxial_tube",
+        ),
+        (
+            "coaxial torus on the top circle",
+            torus(p(0.0, 0.0, 1.0), 2.0, 0.5),
+            "section_torus_coaxial_tube_reach",
+        ),
+        (
+            "wall beside, nearest on the inner equator",
+            cylinder(p(4.0, 0.0, -1.0), z, 2.5),
+            "ct_critical_gap",
+        ),
+        (
+            "wall in the hole, farthest on the outer equator",
+            cylinder(p(0.5, 0.0, -1.0), z, 2.0),
+            "ct_critical_gap",
+        ),
+        (
+            "wall through the tube",
+            cylinder(p(2.2, 0.0, -1.0), z, 0.3),
+            "ct_critical_gap",
+        ),
     ] {
-        assert_eq!(tangent(&classify(&donut(), &wall)), "ct_critical_gap");
+        assert_eq!(tangent(&classify(&donut(), &partner)), row, "{label}");
     }
 }
 
@@ -1433,7 +1487,12 @@ fn full_rim(
             pair: SurfacePair::new(cyl, rim_plane),
             selector: geom_brep::CurveSelector::Witness(p(-1.0, 0.0, z)),
         },
-        carrier: Curve3::circle(p(0.0, 0.0, z), Vec3::unit_z(), 1.0, Vec3::unit_x()),
+        carrier: Curve3::circle(
+            p(0.0, 0.0, z),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        ),
         param_start: 0.0,
         param_end: TAU,
     };
@@ -1454,7 +1513,7 @@ fn seamless_band(z0: f64, z1: f64) -> (Body<f64>, FaceKey) {
         .set_face_surface(
             seed.face,
             FaceSurface::New {
-                surface: frame.surface(),
+                surface: frame.surface(geom_core::Tol::witness()),
                 sense: true,
             },
         )
@@ -1555,7 +1614,7 @@ pub(super) fn tilted_slab() -> Body<f64> {
 #[test]
 fn w2_refuses_a_seamless_band_and_clears_a_banded_wall() {
     let (band_body, band_face) = seamless_band(-1.0, 1.0);
-    let surface = band_body.proven_face(band_face).surface().clone();
+    let surface = band_body.proven_face(band_face).surface().unwrap().clone();
     let read = crate::pcurves::loop_windings(&band_body, band_face, &surface, band())
         .expect("the seamless band's loops read");
     assert!(
@@ -1770,7 +1829,7 @@ fn the_chart_cache_does_not_share_a_key_across_operands() {
     );
     // The sheet's seed face is the band's key in its own arena.
     assert!(wall_body.get_face(band_face).is_some(), "the keys coincide");
-    let surface = |b: &Body<f64>, f| b.proven_face(f).surface().clone();
+    let surface = |b: &Body<f64>, f| b.proven_face(f).surface().unwrap().clone();
     let mut cache = ops::ChartCache::default();
     assert!(matches!(
         cache.describes(
@@ -1820,7 +1879,7 @@ fn sphere_cut(c: Point3<f64>, k: Vec3<f64>) -> (Body<f64>, [FaceKey; 2], Surface
             pair: SurfacePair::new(key, cut_plane),
             selector: geom_brep::CurveSelector::Witness(c - u_ref * rho),
         },
-        carrier: Curve3::circle(c, k, rho, u_ref),
+        carrier: Curve3::circle(c, k, geom_core::Size::fixture(rho), u_ref),
         param_start: 0.0,
         param_end: TAU,
     };
@@ -2004,7 +2063,7 @@ fn a_glued_pair_exempts_itself_only() {
 pub(super) fn unit_cone() -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: PI / 4.0,
+        half_angle: geom::HalfAngle::fixture(PI / 4.0),
     }
 }
 
@@ -2037,7 +2096,12 @@ fn cone_bow_tie() -> (Body<f64>, FaceKey, FaceKey) {
                 pair: SurfacePair::new(cone, rim_plane),
                 selector: geom_brep::CurveSelector::Witness(rim_at(0.5 * (t0 + t1))),
             },
-            carrier: Curve3::circle(p(0.0, 0.0, 1.0), Vec3::unit_z(), 1.0, Vec3::unit_x()),
+            carrier: Curve3::circle(
+                p(0.0, 0.0, 1.0),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(1.0),
+                Vec3::unit_x(),
+            ),
             param_start: t0,
             param_end: t1,
         }
@@ -2272,7 +2336,7 @@ pub(super) fn cone_sheet(start: Point3<f64>, steps: &[Step]) -> (Body<f64>, Face
                         } else {
                             -Vec3::unit_z()
                         },
-                        h.abs(),
+                        geom_core::Size::fixture(h.abs()),
                         if t1 > t0 {
                             Vec3::unit_x()
                         } else {
@@ -2449,7 +2513,7 @@ fn torus_iso(
         },
         carrier: Curve3::Circle(geom::Circle::new(
             geom::Frame::new(center, axis, u_ref),
-            radius,
+            geom_core::Size::fixture(radius),
         )),
         param_start: 0.0,
         param_end: sweep,
@@ -2544,18 +2608,6 @@ fn an_l_shaped_torus_face_reads_its_notch_not_its_hull() {
 /// tube, a near-horn one and a wide one.
 const RINGS: [(f64, f64); 4] = [(2.0, 0.5), (10.0, 0.1), (1.0, 0.9), (100.0, 1.0)];
 
-/// Whether a parallel leg on `ring`'s outer equator resolves its
-/// crossing of a meridian edge at this run's band: the root is a
-/// parameter of the leg, and the first-harmonic door charges a root's
-/// angle arithmetic `SHORT_CHAIN_ULPS` half-ulps of a turn at the
-/// leg's radius `R + r`; a slack past the band's zero refuses it
-/// (`Unsettled::Meter`). On the wide ring at ε `1e-12` it does not, and a
-/// point whose every path must cross a meridian edge on a parallel leg
-/// refuses `RayExhausted`, never answers.
-fn parallel_leg_resolves(ring: (f64, f64)) -> bool {
-    geom_core::rounding_charge(TAU) * (ring.0 + ring.1) < band().zero()
-}
-
 /// The chart rectangle `[0, π/2] × [−π/4, π/4]` less a `du × dv` notch
 /// cut from its top-right corner (`corner`, an L) or from the middle of
 /// its top side (a U), and the notch's centre.
@@ -2601,11 +2653,9 @@ fn notched_chart(du: f64, dv: f64, corner: bool) -> (Vec<(f64, f64)>, (f64, f64)
 /// `s` by `π/8` each way.
 #[test]
 fn a_small_notch_in_a_torus_face_reads_out_at_every_size() {
-    // Pinned to limb 2's kernel limit at ε = 1e-12: the torus composite's conditioning
-    // (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
     test_utils::kernel_limit::pinned_row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[],
         "a_small_notch_in_a_torus_face_reads_out_at_every_size",
         || {
             let eps = Tol::witness().eps();
@@ -2641,17 +2691,12 @@ fn a_small_notch_in_a_torus_face_reads_out_at_every_size() {
 }
 
 /// **The rectangle still trims on every ring**: `In` at its centre, and
-/// `Out` a tenth of a radian past its major window. That point lies on no
-/// meridian or parallel of the rectangle's span, so every path from it
-/// crosses a meridian edge on a parallel leg; where the leg's radius puts
-/// that root past the band ([`parallel_leg_resolves`]) it refuses typed.
+/// `Out` a tenth of a radian past its major window, at every ε.
 #[test]
 fn a_torus_rectangle_trims_on_every_ring() {
-    // Pinned to limb 2's kernel limit at ε = 1e-12: the torus composite's conditioning
-    // (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
     test_utils::kernel_limit::pinned_row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[],
         "a_torus_rectangle_trims_on_every_ring",
         || {
             let a = PI / 4.0;
@@ -2663,19 +2708,11 @@ fn a_torus_rectangle_trims_on_every_ring() {
                     Some(FaceContainment::In),
                     "ring {ring:?}: the centre"
                 );
-                let past = door(&body, face, torus_at(ring, (2.0 * a + 0.1, 0.0)));
-                if parallel_leg_resolves(ring) {
-                    assert_eq!(
-                        past.unwrap(),
-                        Some(FaceContainment::Out),
-                        "ring {ring:?}: past the window"
-                    );
-                } else {
-                    assert!(
-                        matches!(past, Err(crate::ContainError::RayExhausted)),
-                        "ring {ring:?}: past the window: {past:?}"
-                    );
-                }
+                assert_eq!(
+                    door(&body, face, torus_at(ring, (2.0 * a + 0.1, 0.0))).unwrap(),
+                    Some(FaceContainment::Out),
+                    "ring {ring:?}: past the window"
+                );
             }
         },
     );
@@ -2833,11 +2870,9 @@ fn a_small_notch_in_a_cone_face_reads_out_at_every_size() {
 /// the other way.
 #[test]
 fn the_smallest_notch_never_reads_in() {
-    // Pinned to limb 2's kernel limit at ε = 1e-12: the torus composite's conditioning
-    // (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
     test_utils::kernel_limit::pinned_row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[],
         "the_smallest_notch_never_reads_in",
         || {
             let tol = Tol::witness();
@@ -3057,8 +3092,7 @@ impl Tor {
     fn surface(&self) -> Surface<f64> {
         Surface::Torus {
             frame: geom::Frame::new(self.c, self.a, self.e1),
-            major_radius: self.big_r,
-            minor_radius: self.r,
+            ring: geom::RingTorus::fixture(self.big_r, self.r, geom_core::Tol::witness()),
         }
     }
 }
@@ -3122,8 +3156,8 @@ fn descend(f: &impl Fn(f64, f64) -> f64, mut u: f64, mut v: f64, mut h: f64) -> 
 }
 
 /// **The oracle on one touch**, from the torus and the partner alone:
-/// `at` stands on both carriers within `k`, on the tube's outer half,
-/// and on one side of the partner `g` has no other local minimum at or
+/// `at` stands on both carriers within `k`, and on one side of the
+/// partner `g` has no other local minimum at or
 /// below `k` over the torus (refined from an `n × n/2` grid) that a
 /// barrier above `k` parts from `at`, and none deeper near `at` — the
 /// partner touches there and nowhere else. A minimum the straight path
@@ -3147,9 +3181,6 @@ fn touch_holds(
         ));
     }
     let (ua, va) = t.uv(at);
-    if va.cos() <= 0.0 {
-        return Err(format!("at on the hyperbolic half: v = {va}"));
-    }
     let noise = 64.0 * f64::EPSILON * ((t.c - Point3::origin()).norm() + scale);
     let (nu, nv) = (n, n / 2);
     let (du, dv) = (TAU / nu as f64, TAU / nv as f64);
@@ -3347,10 +3378,11 @@ fn a_ball_touching_a_wall_near_its_axis_stands_on_both_carriers() {
 /// random point biased to the equators and the top and bottom parallels
 /// and pushed by up to ±100ε; a push that would take a radius to zero
 /// or below, off the carriers' convention, is not drawn. Every `Touch`
-/// either operand order answers passes [`touch_holds`]. Mutants, each
-/// red here: the plane's or the sphere's elliptic margin taken as `abs`
-/// (a touch on the hyperbolic half), the sphere's extreme margin
-/// dropped, and [`super::perp_to`] as `v − a·(a·v)`.
+/// either operand order answers passes [`touch_holds`]: an extreme of
+/// the partner's level function, on the tube's inner half as well as its
+/// outer. Mutants, each red here: the plane's or the sphere's saddle read
+/// as an extreme (the sign of `σ·d`, or of the nearest point, flipped),
+/// and [`super::perp_to`] as `v − a·(a·v)`.
 #[test]
 fn every_torus_touch_holds_against_a_sampling_oracle() {
     use core::f64::consts::FRAC_PI_2;

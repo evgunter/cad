@@ -69,7 +69,7 @@ impl PartResolver for StubStore {
             .ok_or_else(|| fail(ResolveFault::Unresolved, "no such document"))?;
         let found = content_pin(doc, Tol::witness()).expect("the pin computes");
         if found != doc_ref.pin {
-            return Err(fail(ResolveFault::PinMismatch, "the pin does not hold"));
+            return Err(fail(ResolveFault::NotHeld, "the version is not held"));
         }
         Ok(doc.clone())
     }
@@ -962,7 +962,8 @@ fn row5a_no_resolver_refuses_typed() {
 }
 
 /// Row 5b — A4's pin gate, observed END TO END: the part is edited
-/// after the reference was pinned, so the stale pin refuses at
+/// after the reference was pinned, in a store that keeps one version
+/// per id, so the pinned version is not held and refuses at
 /// evaluation. References are never retargeted silently.
 #[test]
 fn row5b_stale_pin_refuses_at_evaluate() {
@@ -984,7 +985,7 @@ fn row5b_stale_pin_refuses_at_evaluate() {
         matches!(
             part_fault(&ev, ids[0]),
             PartFault::Unresolved {
-                fault: ResolveFault::PinMismatch,
+                fault: ResolveFault::NotHeld,
                 ..
             }
         ),

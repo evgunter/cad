@@ -109,3 +109,12 @@ A lift handed in as a closure, so no lift name appears at the read:
 structure spelled without `exact_point` / `exactly` / `lo() == hi()`
 (a `width()` compared with zero, a `to_bits` compare, a `match` on a
 decoration), and every crate outside `geom-brep` and `topo`.
+
+## Note (2026-12-03, `embedchart/chart-image`, PR 8050)
+
+`clearance::wall_of` is deleted by that PR. The shape it held, a spiric
+row's sense read as an exact `±1` on the value channel, moved into
+`injective::ChartCurve::of` (which refuses a wall or focal row whose
+sense is not exactly `±1`) and `ChartCurve::wall` (the wall view, its
+`σ` found by `exactly(sense, ±1)`). `iso_of` and `monotone_line` stay
+where they were. The claim above is unchanged.

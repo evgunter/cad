@@ -26,7 +26,7 @@ use crate::shared::tol::{band, eps};
 use geom::{Surface, SurfaceKind};
 use geom_brep::Reach;
 use geom_brep::intersect::{
-    PlaneConeSection, SectionError, plane_cone_section, plane_torus_section, route, route_pose,
+    PlaneConeSection, SectionError, cone_cylinder_section, plane_cone_section, route, route_pose,
 };
 use geom_core::test_support::fixture_lever;
 use geom_core::{Point3, Vec3};
@@ -60,7 +60,7 @@ fn at_apex(lever: f64) -> Reach<f64> {
 fn cone_z(half_angle: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     }
 }
 
@@ -73,7 +73,7 @@ fn cyl(origin: Point3<f64>, axis: Vec3<f64>, radius: f64) -> Surface<f64> {
     };
     Surface::Cylinder {
         frame: geom::Frame::new(origin, axis, (seed - axis * seed.dot(axis)).normalize()),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -81,15 +81,14 @@ fn cyl(origin: Point3<f64>, axis: Vec3<f64>, radius: f64) -> Surface<f64> {
 fn torus_y() -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_y(), Vec3::unit_x()),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     }
 }
 
 fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -167,16 +166,16 @@ fn each_scoped_arm_serves_its_own_poses_and_refuses_the_rest() {
             true,
         ),
         (
-            "axis-parallel plane past the inner equator (one folded loop)",
+            "axis-parallel plane past the inner equator (one folded loop, marched)",
             plane(Point3::new(1.8, 0.0, 0.0), Vec3::unit_x()),
             &tor,
-            false,
+            true,
         ),
         (
-            "tilted plane",
+            "tilted plane (marched)",
             plane(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.3, 1.0, 0.0)),
             &tor,
-            false,
+            true,
         ),
     ];
     for (what, a, b, want) in &cases {
@@ -207,14 +206,14 @@ fn each_scoped_arm_serves_its_own_poses_and_refuses_the_rest() {
 /// served, and the kind-level note says what the arm does serve.
 #[test]
 fn a_refused_pose_carries_the_arms_own_grounds() {
-    let tor = torus_y();
-    let tilted = plane(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.3, 1.0, 0.0));
-    let posed = route_pose(&tilted, &tor, &at_apex(4.0), band()).unwrap();
-    let kind = route(SurfaceKind::Plane, SurfaceKind::Torus);
+    let cone = cone_z(PI_6);
+    let tilted = cyl(Point3::new(0.0, 0.0, 1.0), Vec3::new(0.2, 0.0, 1.0), 0.5);
+    let posed = route_pose(&cone, &tilted, &at_apex(4.0), band()).unwrap();
+    let kind = route(SurfaceKind::Cone, SurfaceKind::Cylinder);
     assert!(!posed.implemented);
     assert_ne!(posed.note, kind.note);
     let Err(SectionError::RoutesToGeneralRung { why, .. }) =
-        plane_torus_section(&tilted, &tor, fixture_lever(4.0), band())
+        cone_cylinder_section(&cone, &tilted, fixture_lever(4.0), band())
     else {
         panic!("the arm refuses this pose");
     };
@@ -248,9 +247,9 @@ fn cylinder_pairs_are_refused_only_where_no_evidence_admits_them() {
     }
 }
 
-/// **Every pose of the unscoped implemented pairs is served**, and an
-/// unimplemented kind pair answers the table unchanged — including a
-/// pose that WOULD be the easy one (a coaxial cone×sphere).
+/// **Every pose of the unscoped implemented pairs is served**: a cone
+/// against a sphere or a cone is among them, its coaxial and common-apex
+/// poses the closed forms' and every other the general rung's.
 #[test]
 fn unscoped_pairs_answer_the_kind_table() {
     let cone = cone_z(PI_6);
@@ -261,8 +260,9 @@ fn unscoped_pairs_answer_the_kind_table() {
     assert!(served(&tilted, &c));
     assert!(served(&c, &s));
     assert!(served(&s, &sphere(Point3::new(1.0, 0.0, 0.0), 0.7)));
-    assert!(!served(&cone, &sphere(Point3::new(0.0, 0.0, -1.0), 0.5)));
-    assert!(!served(&cone, &cone_z(0.4)));
+    assert!(served(&cone, &sphere(Point3::new(0.0, 0.0, -1.0), 0.5)));
+    assert!(served(&cone, &sphere(Point3::new(0.3, 0.0, 2.0), 0.5)));
+    assert!(served(&cone, &cone_z(0.4)));
 }
 
 /// **An in-band pose escalates**; it is neither served nor refused. The
@@ -276,13 +276,14 @@ fn an_in_band_pose_escalates() {
     assert!(matches!(err, SectionError::Escalated(_)), "{err:?}");
 }
 
-/// **The axis-normal lane's `cos α` clause, decided on the band.** At
-/// the stored right angle `cos α` is `6e-17`, inside the band, and the
-/// arm used to mint a "circle" of radius `h·tan α ≈ 3e16` from it. Red
-/// before the guard: `Ok(AxisNormalCircle)`.
+/// **The axis-normal lane's `cos α` clause, decided on the band.** One
+/// ulp under a right angle `cos α` is `2.8e-16`, inside the band, and
+/// the arm used to mint a "circle" of radius `h·tan α ≈ 1e16` from it.
+/// Red before the guard: `Ok(AxisNormalCircle)`.
 #[test]
 fn a_right_angled_cone_refuses_the_axis_normal_division() {
-    let cone = cone_z(core::f64::consts::FRAC_PI_2);
+    let right = core::f64::consts::FRAC_PI_2;
+    let cone = cone_z(f64::from_bits(right.to_bits() - 1));
     let cut = plane(Point3::new(0.0, 0.0, 3.0), Vec3::unit_z());
     let got = plane_cone_section(&cut, &cone, &at_apex(1.0), band());
     assert!(
@@ -296,15 +297,6 @@ fn a_right_angled_cone_refuses_the_axis_normal_division() {
         panic!("the in-band aperture must escalate");
     };
     assert_eq!(diag.predicate, Some("pn_aperture_cos"));
-    // Past a right angle, `cos α` is decided negative: the cone is outside
-    // its convention, a degenerate operand, never at the band's edge. Red
-    // if the guard's two decided arms collapse into one.
-    let past = cone_z(2.0);
-    let got = plane_cone_section(&cut, &past, &at_apex(1.0), band());
-    assert!(
-        matches!(got, Err(SectionError::DegenerateOperand { what }) if what.contains("past a right angle")),
-        "a half-angle past a right angle is outside the convention, got {got:?}"
-    );
 }
 
 /// **The apex lane's `sin α` clause, decided on the band.** A cone

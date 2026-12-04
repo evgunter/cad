@@ -381,10 +381,10 @@ pub enum SegmentQ {
 
 impl SegmentQ {
     /// The edge on `carrier` over `(t0, t1)`, traversed `forward` or
-    /// against the parameter. `None` for a spline whose enclosure does
-    /// not build: its interval's ends or its knots are not exact
-    /// parameters, its decomposition refuses, or its length bound is
-    /// not certified.
+    /// against the parameter, a periodic cubic's on its clamped view over
+    /// the span. `None` for a spline whose enclosure does not build: its
+    /// interval's ends or its knots are not exact parameters, its view or
+    /// decomposition refuses, or its length bound is not certified.
     #[must_use]
     pub fn of(
         (carrier, (t0, t1)): (&Curve3<Interval>, (Interval, Interval)),
@@ -401,18 +401,19 @@ impl SegmentQ {
             }
             Curve3::Spiric {
                 frame,
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
             } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 let rv = |v: Vec3<Interval>| [v.x, v.y, v.z];
                 Self::Spiric(Box::new(super::spiric::SpiricEdgeQ {
                     centre: rv(center - carrier.eval(t0)),
                     axis: rv(axis),
                     normal: rv(u_ref),
-                    major: *major_radius,
-                    minor: *minor_radius,
+                    major: major_radius,
+                    minor: minor_radius,
                     offset: *offset,
                     t0,
                     t1,
@@ -429,7 +430,17 @@ impl SegmentQ {
                         .ok()?;
                 Self::Spline(edge, length)
             }
-            Curve3::Periodic(_) => return None,
+            // A periodic cubic's span is read on its clamped view, a
+            // spline in the carrier's own parameter.
+            Curve3::Periodic(loop_) => {
+                let exact = super::bracket::exact_point;
+                let (a, b) = (exact(t0)?, exact(t1)?);
+                let view = loop_.clamped_view((a.min(b), a.max(b))).ok()?;
+                return Self::of(
+                    (&Curve3::Nurbs(std::sync::Arc::new(view)), (t0, t1)),
+                    forward,
+                );
+            }
         })
     }
 
@@ -621,7 +632,7 @@ mod tests {
                 Curve3::circle(
                     p(0.0, 0.0),
                     Vec3::new(0.0, 0.0, 1.0),
-                    1.0,
+                    geom_core::Size::fixture(1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
                 true,
@@ -633,8 +644,8 @@ mod tests {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    2.0,
-                    1.0,
+                    geom_core::Size::fixture(2.0),
+                    geom_core::Size::fixture(1.0),
                 )),
                 true,
             ),
@@ -685,7 +696,7 @@ mod tests {
             Curve3::circle(
                 Point3::new(1.0, 2.0, 3.0),
                 Vec3::new(0.0, 0.0, 1.0),
-                r,
+                geom_core::Size::fixture(r),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             0.0,
@@ -717,11 +728,18 @@ mod tests {
     fn a_conic_arcs_length_term_is_its_own_stretchs() {
         let (o, z, x) = (Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
         let (r, span) = (2.5, (0.3, 1.7));
-        let SegmentTerm { length, .. } =
-            closed_segment_term((&Curve3::circle(o, z, r, x), span), true).unwrap();
+        let SegmentTerm { length, .. } = closed_segment_term(
+            (&Curve3::circle(o, z, geom_core::Size::fixture(r), x), span),
+            true,
+        )
+        .unwrap();
         assert_eq!(length.to_bits(), (r * (span.1 - span.0)).to_bits());
         let (a, b) = (100.0, 1.0);
-        let flat = Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(o, z, x), a, b));
+        let flat = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(o, z, x),
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
+        ));
         for ((t0, t1), slack) in [
             ((-0.01, 0.01), 1.1),
             ((3.1, 3.2), 1.1),

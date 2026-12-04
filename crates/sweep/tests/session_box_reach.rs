@@ -112,11 +112,6 @@ fn quarter_arc_cylinder(
 /// not. Red against a session box that reads a distance from the origin
 /// (a ball), at the vertices or on either edge kind, and against an arc
 /// or line arm read 2% looser than exact (990 m reads 1009.8).
-///
-/// A pinned red at ε = 1e-12 for the in-box cylinder,
-/// `work/shell/eps-min-leaves-no-certification-headroom-at-the-box-edge.md`:
-/// there limb 2 refuses its cylinder wall as the kernel limit before
-/// the box reads it.
 #[test]
 fn line_and_arc_edges_in_the_box_read_their_exact_reach() {
     let tol = Tol::witness();
@@ -124,7 +119,7 @@ fn line_and_arc_edges_in_the_box_read_their_exact_reach() {
     if let Some(near) = test_utils::kernel_limit::pinned(
         quarter_arc_cylinder((590.0, 590.0), 400.0),
         tol.eps(),
-        &[1e-12],
+        &[],
         "the cylinder out on the diagonal",
     ) {
         assert!(
@@ -782,6 +777,33 @@ fn verdicts_at(home: &topo::Body<f64>, by: Vec3<f64>, want: (&str, f64), tol: To
     }
 }
 
+/// The ball of radius 1.5 poled on `z` cut by the brick `[−1, 1]² × [0,
+/// 3]`, unfinished ([`a_ball_a_box_cuts_reads_its_whole_ball`]).
+fn box_cut_ball(tol: Tol) -> topo::Body<f64> {
+    let to_z = geom_core::RigidMotion::rotation(
+        unit(Vec3::new(1.0, 0.0, 0.0), tol),
+        core::f64::consts::FRAC_PI_2,
+    )
+    .unwrap();
+    let ball = finished(
+        "the ball",
+        topo::transform_rigid(&ball(1.5, tol), &to_z).unwrap(),
+        tol,
+    );
+    let bar = finished(
+        "the brick",
+        brick::<f64>((-1.0, 1.0), (-1.0, 1.0), (0.0, 3.0), tol),
+        tol,
+    );
+    topo::intersect(&ball, &bar, tol)
+        .expect("the brick cuts the ball")
+        .body()
+        .expect("the cut is a body")
+        .body
+        .clone()
+        .into_body()
+}
+
 /// **A ball cut by a box reads the whole ball, so the piece, in the box,
 /// refuses as a limit by it** (both reviewers of PR 7225's second delta).
 /// A ball of radius 1.5 poled on `z`, intersected with the brick
@@ -798,28 +820,7 @@ fn verdicts_at(home: &topo::Body<f64>, by: Vec3<f64>, want: (&str, f64), tol: To
 #[test]
 fn a_ball_a_box_cuts_reads_its_whole_ball() {
     let tol = Tol::witness();
-    let to_z = geom_core::RigidMotion::rotation(
-        unit(Vec3::new(1.0, 0.0, 0.0), tol),
-        core::f64::consts::FRAC_PI_2,
-    )
-    .unwrap();
-    let ball = finished(
-        "the ball",
-        topo::transform_rigid(&ball(1.5, tol), &to_z).unwrap(),
-        tol,
-    );
-    let bar = finished(
-        "the brick",
-        brick::<f64>((-1.0, 1.0), (-1.0, 1.0), (0.0, 3.0), tol),
-        tol,
-    );
-    let cut = topo::intersect(&ball, &bar, tol).expect("the brick cuts the ball");
-    let cut = cut
-        .body()
-        .expect("the cut is a body")
-        .body
-        .clone()
-        .into_body();
+    let cut = box_cut_ball(tol);
     verdicts_at(&cut, Vec3::new(998.7, 0.0, 0.0), ("Unshown", 0.2), tol);
     verdicts_at(&cut, Vec3::new(998.0, 0.0, 0.0), ("Ok", 0.0), tol);
 }
@@ -871,5 +872,47 @@ fn a_ball_cut_by_a_plane_tilted_to_its_poles_reads_its_whole_ball() {
     let square = cut_at(0.0);
     for dy in [960.0, 985.0] {
         verdicts_at(&square, Vec3::new(0.0, dy, 0.0), ("Ok", 0.0), tol);
+    }
+}
+
+/// **The free move's body half refuses, by body, what this door refuses
+/// as the box's limit** (IDENTITY DI5, PR 7921: the viewer's free move
+/// asks [`topo::session_box_at`] of each body it would draw). Each body
+/// lies inside the box: the ball a brick cuts moved 998.7 m along `x`
+/// (the piece reaches 999.7 m, its ball 1000.2 m) refuses as the limit
+/// 0.2 m past and moves at 998 m; the lemon moved 980 m (it reaches
+/// 995 m, its tube 1040 m) refuses 40 m past; the torus a bar cuts moved
+/// 300 m (the piece reaches 743.3 m, the tube 1050 m) refuses 50 m past
+/// and moves at 200 m. *Breaks if* any of these faces comes to read a
+/// window (then its free move admits, and the row is the measure of
+/// it), or the limit is refused as past.
+#[test]
+fn a_free_move_of_a_body_in_the_box_refuses_by_its_faces_region() {
+    let tol = Tol::witness();
+    let lemon = sweep::test_support::try_revolved_about_y_at::<f64>(
+        vec![
+            (Point2::new(0.0, -30.0), 0.5),
+            (Point2::new(0.0, 30.0), 0.0),
+        ],
+        Revolution::Full,
+        tol,
+    )
+    .expect("the lemon revolves");
+    let mut cases = vec![
+        ("the cut ball", box_cut_ball(tol), 998.7, ("Unshown", 0.2)),
+        ("the cut ball", box_cut_ball(tol), 998.0, ("Ok", 0.0)),
+        ("the lemon", lemon, 980.0, ("Unshown", 40.0)),
+    ];
+    if let Some(torus) = bar_cut_torus(tol) {
+        cases.push(("the cut torus", torus.clone(), 300.0, ("Unshown", 50.0)));
+        cases.push(("the cut torus", torus, 200.0, ("Ok", 0.0)));
+    }
+    for (what, home, dx, want) in cases {
+        let at = geom_core::RigidMotion::translation(Vec3::new(dx, 0.0, 0.0)).unwrap();
+        let (class, margin) = door_class(&home, &at, tol);
+        assert!(
+            class == want.0 && (margin - want.1).abs() < 1e-6,
+            "{what} moved {dx} m: read {class} {margin}, want {want:?}"
+        );
     }
 }

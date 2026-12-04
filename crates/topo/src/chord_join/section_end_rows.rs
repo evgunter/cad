@@ -20,7 +20,12 @@ fn band() -> Band {
 /// The quarter arc of the unit circle about `z` in `z = 0`.
 fn arc() -> EdgeCurveSpec<f64> {
     EdgeCurveSpec::arc_of_circle(
-        geom::Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x()),
+        geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        ),
         0.0,
         core::f64::consts::FRAC_PI_2,
     )
@@ -40,8 +45,8 @@ fn far_centre(x: f64) -> EdgeCurveSpec<f64> {
     EdgeCurveSpec {
         carrier: geom::Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::new(-x, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            x,
-            1.0,
+            geom_core::Size::fixture(x),
+            geom_core::Size::fixture(1.0),
         )),
         param_start: -1e-3,
         param_end: 1e-3,
@@ -148,7 +153,7 @@ fn a_resolved_carriers_pin_is_the_inputs_by_provenance() {
 /// `x = 1e4` resolves (`ρ ≈ 7e-11`), `x = 3e4` does not (`ρ ≈ 2e-10`).
 #[test]
 fn an_unresolved_carriers_pin_is_a_kernel_limitation() {
-    let k = band().escalate() / band().zero();
+    let k = band().k();
     for x in [1e4, 3e4, 1e5, 1e6] {
         let spec = far_centre(x);
         let rho = geom_brep::carrier_resolution::resolution(
@@ -336,8 +341,7 @@ fn what_no_reading_explains_stays_the_gates() {
     let spiric = EdgeCurveSpec {
         carrier: geom::Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
             offset: 0.5,
         },
         ..arc()
@@ -363,7 +367,7 @@ fn a_chord_carries_the_tables_reading_of_the_plane() {
             Vec3::new(0.0, 0.0, -1.0),
             Vec3::unit_x(),
         ),
-        half_angle: 0.5_f64.atan(),
+        half_angle: geom::HalfAngle::fixture(0.5_f64.atan()),
     };
     let reach = geom_brep::Reach::fixture(Point3::new(0.0, 0.0, 1.0), 1.0);
     for (tilt, want) in [
@@ -398,8 +402,7 @@ fn a_chord_carries_the_tables_reading_of_the_plane() {
 fn a_torus_square_to_its_axis_is_read_square() {
     let torus = geom::Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     for (origin, normal, u_ref, want) in [
         (
@@ -423,7 +426,7 @@ fn a_torus_square_to_its_axis_is_read_square() {
             band(),
             &cut,
             &torus,
-            SectionReach::Torus(geom_core::test_support::fixture_lever(2.5)),
+            SectionReach::Unmeasured,
         ) {
             Ok(SectionCase::Loops { loops, .. }) => {
                 for curve in &loops {

@@ -26,11 +26,10 @@ crates/profile/src/path.rs	chord_director	1	user
 crates/profile/src/path/arc_fillet.rs	about	1	user
 crates/profile/src/sugar.rs	at_corner	2	user
 crates/profile/src/sugar.rs	setback	1	user
-crates/sweep/src/blend/surgery.rs	attach_contact	1	turn
 # turn_past is arc_past's (0, τ] read at T: Real, where Azimuth::near (Decide) does not apply.
 crates/sweep/src/revolve/axis.rs	turn_past	1	past-at-real
 crates/topo/src/cover.rs	sphere_window	1	chart
-crates/geom-brep/src/curve_face/conic_quadric.rs	through_the_apex	1	harmonic
+crates/geom-brep/src/curve_face/conic_quadric.rs	deflated_roots	1	harmonic
 crates/topo/src/boolean/fate.rs	tip_wraps	1	turn
 crates/topo/src/boolean/ops.rs	apply_cut_ins	1	turn
 crates/topo/src/region.rs	between	1	turn
@@ -39,7 +38,6 @@ crates/topo/src/rim_wedge.rs	crossings	2	awaits-6443
 crates/topo/src/solid_contain.rs	loop_turn	1	turn
 crates/topo/src/solid_contain.rs	arc_turn	2	turn
 crates/topo/src/chart_region.rs	cylinder_pair_overlap	1	turn
-crates/topo/src/injective.rs	on	1	chart
 crates/topo/src/offset_axial.rs	solve_corner	1	harmonic
 crates/topo/src/offset_axial.rs	param_on	1	turn
 crates/topo/src/offset_axial.rs	reauthor	1	turn

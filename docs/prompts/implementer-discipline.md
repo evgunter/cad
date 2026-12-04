@@ -34,13 +34,19 @@ wasm32. The `change filter` job's log prints what this run selected, and
   not a hoop: if a slow test, another eps row or a demo is directly relevant
   to your change and you think it has a good chance of catching a bug, you
   can run it (`cargo nextest run -p <crate>` includes the slow set;
-  `CAD_TOLERANCE_EPS=1e-12` picks a row). Otherwise let the nightly have it.
+  `CAD_TOLERANCE_EPS=1e-12` picks a row). To run it on hosted CI instead,
+  dispatch the one-job `probe.yml` (`gh workflow run probe.yml --ref <branch>
+  -f package=<pkg> [-f filter='<nextest expr>'] [-f eps=1e-12] [-f
+  slow=true]`), not `ci.yml`: a `ci.yml` dispatch scopes from the diff rather
+  than the question and takes 8+ of the account's 20 concurrent jobs.
+  Otherwise let the nightly have it.
 - **A red nightly is a red main, and the orchestrator owns it.** An
   implementer that notices one reports it to its orchestrator rather than
   fixing it; the orchestrator assigns the fix.
 - **A fast-set test costs under 0.25 s.** Its cost is its time run alone on
-  the gate's build: the gate re-runs alone any test its full parallel pass
-  reads over a bar, and that reading is the one that counts. A test you add or
+  the gate's build, scaled to the median hosted runner by a reference
+  workload timed beside it: the gate re-runs alone any test its full parallel
+  pass reads near a bar, and that scaled reading is the one that counts. A test you add or
   edit that costs 0.25 s or more goes in `.config/nextest.toml`'s `ci` filter
   in that PR. A slow-set test runs on that PR, on any PR that edits its file,
   and every night after. The gate also fails any fast-set test that costs 1 s

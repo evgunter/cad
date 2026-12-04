@@ -903,7 +903,7 @@ mod tests {
         let circle = geom::Curve3::circle(
             frame.origin + frame.axis * p.z,
             frame.axis,
-            frame.radius,
+            geom_core::Size::fixture(frame.radius),
             frame.u_ref,
         );
         let spec = || {
@@ -1002,7 +1002,7 @@ mod tests {
         let circle = geom::Curve3::circle(
             frame.origin + frame.axis * p.z,
             frame.axis,
-            frame.radius,
+            geom_core::Size::fixture(frame.radius),
             frame.u_ref,
         );
         let spec = geom_brep::EdgeCurveSpec::arc_of_circle(circle, t0, t0 + core::f64::consts::TAU)
@@ -1529,7 +1529,7 @@ mod tests {
         let (RulingCut { mut body, wall, .. }, ring) = ringed_ruling_cut();
         let read = |body: &Body<f64>| {
             let face = body.get_face(wall).unwrap();
-            let surface = body.get_surface(face.surface).unwrap();
+            let surface = body.surface_slot(face.surface).unwrap();
             crate::pcurves::site_rows_from(body, wall, surface).is_some()
         };
         assert!(read(&body), "the held-open wall is read further");

@@ -55,6 +55,8 @@ main at `fa4e9ba921`: the same failure (run).
 
 - 2026-11-18 — **another seed, from EMBED's PR 7120** (its diff touches no file under `pcurves/`, `splitting/` or `review_d18.rs`): the same job drew `0x3cc52bb5da8e9a68` on head `092fb205e` (run 44306626393) and panicked on `HalfEdgeKey(3v1)` at `crates/topo/src/pcurves/site.rs:381:36`. It reproduces on main `4ef175f07` with the command above and that seed. (EMBED, lane rational-window)
 
+- 2026-11-22 — **another seed, from EMBED's PR 7115** (its diff touches no file under `pcurves/`, `splitting/` or `review_d18.rs`): the same job drew `0x5d49c3819f8146a9` on head `47c78fd11` (run 44963263504) and panicked on `HalfEdgeKey(3v1)` at `crates/topo/src/pcurves/site.rs:395`. The head before it, differing by one tracker file, was green. It replays with the command above and that seed on the PR's head with main `b99f71c3d` merged in; on that main the row passes at its drawn seed. (EMBED, lane pole)
+
 - 2026-11-22 — **another seed, from DOCTAIL's PR 7149** (its topo diff only adds a mark-site argument at the box-query calls; nothing under `pcurves/`, `splitting/` or `review_d18.rs`): the same job drew `0x13a0c4242c0d46e7` on head `6d6cf1916f` (run 44986982295) and panicked on `HalfEdgeKey(4v1)` at `crates/topo/src/pcurves/site.rs:395`. It reproduces on a clean `origin/main` worktree with the command above and that seed.
 - 2026-11-22, lane `embed/apex-separator` (PR 7315's gate, a diff that does not touch the torn-body path): seed `0x16821f8912c5def2` at effort 1, the same panic now at `crates/topo/src/pcurves/site.rs:395` (`HalfEdgeKey(3v1) is a member of its own loop`). Reproduced locally in the release profile with `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=false`, on the branch and with `injective.rs` set back to main's (`0cae9969f`): red both ways.
 
@@ -62,3 +64,28 @@ main at `fa4e9ba921`: the same failure (run).
 - 2026-11-22 — **another seed, from TESSLANE's PR 7096** (its diff is `crates/mesh`, `.config/nextest.toml` and tracker files): the same job drew `0xa9c4d3c03b0ffeb2` on the work-in-progress head `4a546df0e1` on 2026-11-17 and panicked at `crates/topo/src/pcurves/site.rs:381`. Not replayed on main by that lane.
 
 **Another seed (2026-11-23, `oneround/lever-sites-topo`, PR 7228's CI run 45095926336, corrupt-input job).** `review_d18::torn_bodies_fail_reads_only_on_a_row_four_premise` at `CAD_FUZZ_SEED=0xc5a70b56d9b20bfb CAD_FUZZ_EFFORT=1` panics at `pcurves/site.rs:395` ("HalfEdgeKey(4v1) is a member of its own loop"). The replay used `cargo test --release -p topo --lib` with `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=false`, as the job runs it. It panics identically on `origin/main` at `2130aa45f5` and on the lane's head.
+
+## 2026-11-25 — another seed (INSIDE, PR 7801)
+
+`CAD_FUZZ_SEED=0xb7a195234bb7e042` reds
+`review_d18::torn_bodies_fail_reads_only_on_a_row_four_premise` in the
+release-profile corrupt-input job the same way
+(`pcurves/site.rs`: "HalfEdgeKey(4v1) is a member of its own loop"), on
+a branch that does not touch the pcurve sites.
+A second seed on the next head: `CAD_FUZZ_SEED=0xccd85e4535544fc8`, the same panic.
+A third, 2026-11-26 (PR 7801 at `d98cd3bf6`): `CAD_FUZZ_SEED=0xc8c4a2645bb07846`, the same panic (`HalfEdgeKey(4v1)`).
+
+- 2026-11-26 — **another seed, from HELDRECORDS' PR 7808** (its diff touches no file under `pcurves/`, `splitting/` or `review_d18.rs`): the same job drew `0xa39f3a69499ffbda` and panicked on `HalfEdgeKey(4v1)` at `crates/topo/src/pcurves/site.rs:395`. Not replayed on main by this lane.
+- 2026-12-02 — **two more seeds, from EMBEDCORNER's PR 8029** (its diff touches no file under `pcurves/`, `splitting/` or `review_d18.rs`): CI runs 46877876024 and 46882874740 drew `0x033cbf0602d5397b` (`HalfEdgeKey(4v1)`) and `0x5b5fe5900f02545f` (`HalfEdgeKey(3v1)`), both at `pcurves/site.rs:395`. Both replay identically in release (`CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=false`) on the PR's base `embedcorner/reach-preamble` at `bc0b84677f`.
+
+
+- 2026-12-02 — **another seed, from EMBEDCORNER's PR 8028** (its diff touches `crates/topo/src/injective.rs` and test files, nothing under `pcurves/`, `splitting/` or `review_d18.rs`): CI run 46888025526 at `5c0116f4d8` drew `0xe0517623f33d1e02` and panicked on `HalfEdgeKey(3v1)` at `crates/topo/src/pcurves/site.rs:395`; the two heads before it, with the same `topo` source, were green. Not replayed.
+
+- 2026-12-02 — **another seed, from GERM's PR 8014** (S4; its diff touches no file under `pcurves/`, `splitting/` or `review_d18.rs`): the same job drew `0x39c44c793d699a63` (effort 1) on head `3ddb7f8e4` and panicked on `HalfEdgeKey(3v1)` at `crates/topo/src/pcurves/site.rs:395:36` ("a member of its own loop"). The PR's two previous heads, differing from it only under `work/`, were green on the same job. It panics identically on the PR's merge base with main.
+
+- 2026-12-03 — **another seed, from EMBEDCHART's PR 8053** (its `topo` diff is `injective.rs` alone): the same job drew `0x22eba28d2f9254c1` on head `0b3a9a999e` and panicked on `HalfEdgeKey(4v1)` at `crates/topo/src/pcurves/site.rs:395`. It reproduces with that PR's `injective.rs` replaced by `origin/main`'s, with the command above and that seed.
+
+- 2026-12-03 — **another seed, from EMBEDCORNER's PR 8075** (since its previous head, which passed this job, the diff changed only `work/` files): the same job drew `0xd5aad2ac8344ea94` on head `66106d48d3` (run 47138113194, merge ref onto main `0f5a4e05b6`) and panicked on `HalfEdgeKey(4v1)` at `crates/topo/src/pcurves/site.rs:395:36`. Not replayed on main by this lane.
+
+Another seed (EMBEDCHART lane `embedchart/vertex-curves`, PR 8138's `corrupt input (release profile)` gate, 2026-12-04): `CAD_FUZZ_SEED=0x5e36251b87c3804a CAD_FUZZ_EFFORT=1`, `review_d18::torn_bodies_fail_reads_only_on_a_row_four_premise`, `split_reduce` panicking at `pcurves/site.rs:395` "HalfEdgeKey(3v1) is a member of its own loop". That PR touches no `pcurves` or construction code.
+And `CAD_FUZZ_SEED=0xac749c42205debe5` on the next run of that gate: the same panic at `HalfEdgeKey(4v1)`.

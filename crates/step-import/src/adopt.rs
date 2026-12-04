@@ -343,8 +343,10 @@ fn adopt_edges(
             ),
             Description::Tangent => {
                 let surface = |k| {
-                    body.get_surface(k).unwrap_or_else(|| {
-                        unreachable!("{k:?} names a face's surface `attach_surfaces` attached")
+                    body.get_surface(k).unwrap_or_else(|miss| {
+                        unreachable!(
+                            "{k:?} names a face's surface `attach_surfaces` attached: {miss}"
+                        )
                     })
                 };
                 let reach = topo::wedge_reach(
@@ -669,7 +671,7 @@ mod tests {
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let floor = plane(geom_core::Vec3::new(0.0, 1.0, 0.0));
         let carrier = Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_z());
