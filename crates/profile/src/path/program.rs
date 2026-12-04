@@ -13,13 +13,15 @@
 //! projected into the match and its [`SpecForms`]).
 //!
 //! 1. `transition_table!` — the one declaration. One row per
-//!    (state, verb, kernel fn, next state), expanded into all ten
-//!    projections the macro's own docs list: per row, the typed
+//!    (state, verb, kernel fn, next state), expanded into
+//!    the projections the macro's own docs list: per row, the typed
 //!    method, the driver arm, the row-set entry and the arc-spec forms;
 //!    per verb, the [`Step`] variant, the [`Verb`] tag, its `ALL`
 //!    membership, its [`Step::verb`] read-back arm, the word the
-//!    verb is called by, so its `Display` is the row's too, and the
-//!    sentence that says what it does ([`Verb::meaning`]).
+//!    verb is called by, so its `Display` is the row's too, the
+//!    sentence that says what it does ([`Verb::meaning`], which also
+//!    heads the variant's rustdoc), and whether it is a complete-loop
+//!    form ([`Verb::is_loop_form`]).
 //! 2. [`Step`] — the step vocabulary: one variant per authoring verb,
 //!    storing **authored data only**. `ArcVia`/`ArcCenter` keep the
 //!    points the author wrote; their arcs are DERIVED at replay, by the
@@ -47,8 +49,7 @@
 //! and absent (or different) in the other. A row IS the transition;
 //! delete it and its typed method, driver arm, row-set entry and
 //! arc-spec forms vanish together — and with the verb's declaration,
-//! its `Step` variant, `Verb` tag, `ALL` membership, read-back arm,
-//! `Display` word and meaning — so every consumer of any of the ten breaks at
+//! every projection it makes — so every consumer of any of them breaks at
 //! COMPILE. There is no second place to write a
 //! transition, so an inconsistent pair cannot be spelled.
 //!
@@ -468,7 +469,7 @@ impl<T: Real> ArcData<T> {
     }
 }
 
-/// **The transition table — ONE declaration, TEN projections**
+/// **The transition table — ONE declaration, every projection**
 /// (PATHS-DESIGN §2c rounds 13–15, lean (a)).
 ///
 /// A verb is declared exactly once, with one `on` row per lattice
@@ -477,14 +478,16 @@ impl<T: Real> ArcData<T> {
 /// the **driver arm** in [`apply`], the state's entry in the verb's
 /// row set ([`Verb::states`]) and, for an arc-spec verb, the forms its
 /// spec takes there ([`arc_specs_at`]); and each VERB into the
-/// [`Step`] variant, its `Display` word, its [`Verb::meaning`], and — through
+/// [`Step`] variant and its rustdoc, its `Display` word, its
+/// [`Verb::meaning`], whether it is a loop form ([`Verb::is_loop_form`]),
+/// and — through
 /// `tag_projections!` — the [`Verb`] tag, its membership in
 /// [`Verb::ALL`], and its arm in the [`Step::verb`] read-back. So none
 /// of those is written twice and no two of them can drift: a missing
 /// row is missing from every projection it feeds, consistently and
 /// loudly, and an
 /// inconsistent pair is unwritable because there is no second place
-/// to write it. Those ten are the whole of what the macro expands.
+/// to write it. That list is the whole of what the macro expands.
 ///
 /// **The round-9 exhaustiveness pressure does NOT ride this table.**
 /// That pressure is over the ARC-MODE vocabulary — [`ArcData`] — and
@@ -530,9 +533,11 @@ impl<T: Real> ArcData<T> {
 /// # Row grammar
 ///
 /// ```text
-/// verb Name { field: Ty } = "name" // the Step payload (+ its rustdoc),
+/// verb Name { field: Ty } = "name" // the Step payload (+ rustdoc past
+///                                  // its meaning),
 ///                                  // then the word the verb is CALLED
-/// means "One sentence."            // what the verb does, for a reader
+/// means "One sentence."            // what the verb does, for a reader;
+///                                  // the head of the variant's rustdoc
 /// bind { field }                   // how an arm destructures the step
 /// rows {
 ///     row {
@@ -612,7 +617,7 @@ macro_rules! transition_table {
         /// binders the typed surface calls).
         #[derive(Clone, Copy, Debug)]
         pub enum Step<T: Real> {
-            $( $(#[doc = $doc])* $name $({ $($(#[doc = $fdoc])* $f : $ft),* })? $(( $($tt),* ))? ),*
+            $( #[doc = $means] #[doc = ""] $(#[doc = $doc])* $name $({ $($(#[doc = $fdoc])* $f : $ft),* })? $(( $($tt),* ))? ),*
         }
 
         tag_projections! {
@@ -776,7 +781,7 @@ macro_rules! transition_table {
 transition_table! {
     witness tol;
     guide guide;
-    #[doc = " `.at(p)` — bind the position bit."]
+    #[doc = " Spelled `.at(p)`."]
     verb At(Point2<T>) = "at"
         means "Binds the tip's position to a point: the chain's first point at the entry, or a fillet arrival side's anchor."
         bind (p) rows {
@@ -841,9 +846,9 @@ transition_table! {
         }
     }
 
-    #[doc = " `.angle(θ)` — bind the outgoing direction as an angle (radians)."]
+    #[doc = " Spelled `.angle(θ)`, in radians."]
     verb Angle(T) = "angle"
-        means "Binds the direction the next leg departs along, as an angle."
+        means "Binds the direction the path runs along at the tip, as an angle: the one the next leg departs along, or the one a fillet side or an arc arrives along, closing the loop where that arrival is at the start."
         bind (theta) rows {
         row {
             /// Binds the entry direction first: `Open → Angle` (radians, in
@@ -959,14 +964,14 @@ transition_table! {
         }
     }
 
-    #[doc = " `.toward(dx, dy)` — bind it as exact components (ratio-only)."]
+    #[doc = " Spelled `.toward(dx, dy)`; only the components' ratio is read."]
     verb Toward {
         #[doc = " x component."]
         dx: T,
         #[doc = " y component."]
         dy: T,
     } = "toward"
-        means "Binds the direction the next leg departs along, as exact x and y components."
+        means "Binds the direction the path runs along at the tip, as exact x and y components: the one the next leg departs along, or the one a fillet side or an arc arrives along, closing the loop where that arrival is at the start."
         bind { dx, dy } rows {
         row {
             /// Binds the entry direction first as exact COMPONENTS
@@ -1095,7 +1100,7 @@ transition_table! {
         }
     }
 
-    #[doc = " `.tangent()` — inherit the incoming end tangent and DECLARE the joint."]
+    #[doc = " Spelled `.tangent()`."]
     verb Tangent = "tangent"
         means "Departs along the arriving leg's end tangent, declaring the joint smooth."
         bind {} rows {
@@ -1118,7 +1123,7 @@ transition_table! {
         }
     }
 
-    #[doc = " `.cusp()` — reverse onto the incoming end tangent and DECLARE the joint."]
+    #[doc = " Spelled `.cusp()`."]
     verb Cusp = "cusp"
         means "Departs straight back along the arriving leg's end tangent, declaring the joint a cusp."
         bind {} rows {
@@ -1149,7 +1154,7 @@ transition_table! {
         }
     }
 
-    #[doc = " `.turn(δ)` — depart at the incoming tangent rotated by δ."]
+    #[doc = " Spelled `.turn(δ)`, `δ` in radians."]
     verb Turn(T) = "turn"
         means "Departs at the arriving leg's end tangent turned by an angle."
         bind (delta) rows {
@@ -1174,7 +1179,7 @@ transition_table! {
         }
     }
 
-    #[doc = " `line(len)` — a straight leg along the bound direction."]
+    #[doc = " Spelled `line(len)`."]
     verb Line(T) = "line"
         means "Draws a straight leg of a given length along the tip's heading."
         bind (len) rows {
@@ -1250,7 +1255,7 @@ transition_table! {
         }
     }
 
-    #[doc = " `line_to(target)` — a straight leg to the target."]
+    #[doc = " Spelled `line_to(target)`."]
     verb LineTo(Target<T>) = "line_to"
         means "Draws a straight leg to a point, or to the start to close the loop."
         bind (target) rows {
@@ -1273,8 +1278,8 @@ transition_table! {
             }
         }
     }
-    #[doc = " `continue_to(target)` — the DECLARED straight continuation"]
-    #[doc = " landing on a named point; `Start` is the structural closer."]
+    #[doc = " Spelled `continue_to(target)`: the continuation is DECLARED,"]
+    #[doc = " not read off where the target lies; `Start` is the structural closer."]
     verb ContinueTo(Target<T>) = "continue_to"
         means "Carries the arriving leg straight on to a point on its line, or to the start to close the loop."
         bind (target) rows {
@@ -1339,9 +1344,9 @@ transition_table! {
             }
         }
     }
-    #[doc = " `arc_to(spec)` — the sharp arc leg, every mode in the one"]
-    #[doc = " unified [`ArcData`] record; the mode the author wrote is"]
-    #[doc = " what is kept, because the VQ contracts rely on it."]
+    #[doc = " Spelled `arc_to(spec)`, every mode in the one unified [`ArcData`]"]
+    #[doc = " record; the mode the author wrote is what is kept, because the VQ"]
+    #[doc = " contracts rely on it."]
     verb ArcTo(ArcData<T>) = "arc_to"
         means "Draws an arc leg whose shape its arc spec gives: by bulge, through-point or centre from a point, or by end point, sweep or arc length along a bound heading."
         bind (spec) rows {
@@ -1397,7 +1402,7 @@ transition_table! {
         }
     }
 
-    #[doc = " `tangent_arc_to(target)` — the unique tangent arc to the target."]
+    #[doc = " Spelled `tangent_arc_to(target)`: the unique tangent arc to the target."]
     verb TangentArcTo(Target<T>) = "tangent_arc_to"
         means "Draws the arc that leaves along the bound heading and ends at a point."
         bind (target) rows {
@@ -1419,8 +1424,7 @@ transition_table! {
         }
     }
 
-    #[doc = " `arc_onto(target)` — the arc to the target whose END tangent is"]
-    #[doc = " the one director that follows (`tangent_arc_to`'s mirror)."]
+    #[doc = " Spelled `arc_onto(target)`: `tangent_arc_to`'s mirror."]
     verb ArcOnto(Target<T>) = "arc_onto"
         means "Draws the arc to a point whose arrival direction is the director written next."
         bind (target) rows {
@@ -1452,7 +1456,7 @@ transition_table! {
         }
     }
 
-    #[doc = " `.fillet(r)` — line incoming (the tangent ray), line arrival."]
+    #[doc = " Spelled `.fillet(r)`: line incoming (the tangent ray), line arrival."]
     verb Fillet {
         #[doc = " The fillet radius."]
         radius: T,
@@ -1509,7 +1513,7 @@ transition_table! {
         }
     }
 
-    #[doc = " `fillet_arc(r, spec)` — line incoming, ARC arrival per the spec."]
+    #[doc = " Spelled `fillet_arc(r, spec)`: line incoming, ARC arrival per the spec."]
     verb FilletArc {
         #[doc = " The fillet radius."]
         radius: T,
@@ -1579,7 +1583,7 @@ transition_table! {
         }
     }
 
-    #[doc = " `arc_fillet(spec, r)` — fused ARC incoming, line arrival."]
+    #[doc = " Spelled `arc_fillet(spec, r)`: fused ARC incoming, line arrival."]
     verb ArcFillet {
         #[doc = " The fused incoming-arc spec."]
         spec: ArcData<T>,
@@ -1714,7 +1718,7 @@ transition_table! {
         }
     }
 
-    #[doc = " `arc_fillet_arc(spec, r, spec₂)` — fused arc incoming, arc arrival."]
+    #[doc = " Spelled `arc_fillet_arc(spec, r, spec₂)`: fused arc incoming, arc arrival."]
     verb ArcFilletArc {
         #[doc = " The fused incoming-arc spec."]
         spec: ArcData<T>,
@@ -1875,9 +1879,9 @@ transition_table! {
         }
     }
 
-    #[doc = " `.to(anchor)` — the far-end anchor: end the arrival side there."]
+    #[doc = " Spelled `.to(anchor)` on a bound direction: the far-end anchor."]
     verb FarEndTo(Point2<T>) = "to (far end)"
-        means "Ends a fillet's straight arrival side at an anchor point on it."
+        means "Ends a fillet's straight arrival side at an anchor point on it, and refuses at the entry, where no fillet is open."
         bind (anchor) rows {
         row {
             /// **The far-end anchor** (G1 constructor 4, the W5 wall): binds an
@@ -1940,7 +1944,7 @@ transition_table! {
         }
     }
 
-    #[doc = " `.to(Start)` — the seam-fillet close (entry vertex retrimmed)."]
+    #[doc = " Spelled `.to(Start)`: the seam-fillet close (entry vertex retrimmed)."]
     verb CloseTo = "to Start (close)"
         means "Closes the loop with the open fillet, which rounds the corner onto the chain's first side."
         bind {} rows {
@@ -1962,7 +1966,7 @@ transition_table! {
             }
         }
     }
-    #[doc = " `circle(centre, r)` — the one-step complete-loop program form."]
+    #[doc = " Spelled `circle(centre, r)`: the one-step complete-loop program form."]
     verb Circle {
         #[doc = " The circle's centre."]
         centre: Point2<T>,
@@ -2015,7 +2019,8 @@ transition_table! {
         }
     }
 
-    #[doc = " `circle_split(centre, r, n, phase)` — the declared-subdivision closed carrier."]
+    #[doc = " Spelled `circle_split(centre, r, n, phase)`: the declared-subdivision"]
+    #[doc = " closed carrier."]
     verb CircleSplit {
         #[doc = " The carrier's centre."]
         centre: Point2<T>,
@@ -2084,7 +2089,7 @@ transition_table! {
         }
     }
 
-    #[doc = " `rectangle(centre, width, height)` — the axis-aligned rectangle as written."]
+    #[doc = " Spelled `rectangle(centre, width, height)`."]
     verb Rectangle {
         #[doc = " The rectangle's centre."]
         centre: Point2<T>,

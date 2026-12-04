@@ -540,11 +540,14 @@ pub(crate) fn edit_door_ui(
             .enumerate()
             .map(|(row, (view, held))| match view {
                 Ok(step) => StepRow::Step(step),
-                Err(_) => StepRow::Written(held.words(
-                    landed,
-                    args.rows.get(row).map_or(&[], Vec::as_slice),
-                    notation,
-                )),
+                Err(_) => StepRow::Written(
+                    held.words(
+                        landed,
+                        args.rows.get(row).map_or(&[], Vec::as_slice),
+                        notation,
+                    ),
+                    held.verb(),
+                ),
             })
             .collect();
         let shown = list.clone();
@@ -838,8 +841,10 @@ pub(crate) fn notation_row(
 pub(crate) enum StepRow {
     /// A step at plain numbers.
     Step(Step<f64>),
-    /// A step shown as written.
-    Written(String),
+    /// A step shown as written: its words, and the path verb it is
+    /// written with, which hovers as any row's verb does
+    /// ([`sketch::verb_hover`]).
+    Written(String, Option<Verb>),
 }
 
 /// **The path editor's step list**: one row per verb, plus the
@@ -916,7 +921,7 @@ pub(crate) fn step_rows_ui(
         .iter()
         .map_while(|row| match row {
             StepRow::Step(step) => Some(*step),
-            StepRow::Written(_) => None,
+            StepRow::Written(..) => None,
         })
         .collect();
     let states: Vec<Option<TipState>> = (0..steps.len())
@@ -969,8 +974,11 @@ pub(crate) fn step_rows_ui(
                 }
                 let step = match &mut steps[index] {
                     StepRow::Step(step) => step,
-                    StepRow::Written(words) => {
-                        ui.label(words.as_str());
+                    StepRow::Written(words, verb) => {
+                        let label = ui.label(words.as_str());
+                        if let Some(verb) = verb {
+                            label.on_hover_text(sketch::verb_hover(*verb));
+                        }
                         return false;
                     }
                 };
@@ -995,10 +1003,8 @@ pub(crate) fn step_rows_ui(
                                 Some(state) => {
                                     // The verb's `Display`, which is
                                     // the word the combo shows.
-                                    row.on_disabled_hover_text(format!(
-                                        "{}\n{}",
-                                        sketch::not_well_typed(option, state),
-                                        sketch::verb_hover(option),
+                                    row.on_disabled_hover_text(sketch::refused_verb_hover(
+                                        option, state,
                                     ));
                                 }
                                 None => {
@@ -1373,8 +1379,9 @@ mod tests {
     }
 
     /// **A row's verb says what it does and what it follows on hover**
-    /// — the closed combo showing the row's verb, and a choice its open
-    /// list offers, each read [`sketch::verb_hover`]'s two lines.
+    /// — the closed combo showing the row's verb, a choice its open
+    /// list offers, and a row shown as written, each read
+    /// [`sketch::verb_hover`]'s two lines.
     #[test]
     fn a_verb_says_what_it_does_and_what_it_follows_on_hover() {
         let mut steps = vec![crate::widgets::new_row_step(0)];
@@ -1390,6 +1397,21 @@ mod tests {
         says_its_hover(&closed, Verb::At, "the closed combo");
         let offered = hovering_a_choice(vec![crate::widgets::new_row_step(0)], "at", "angle");
         says_its_hover(&offered, Verb::Angle, "an offered choice");
+        let mut rows = vec![
+            super::StepRow::Step(crate::widgets::new_row_step(0)),
+            super::StepRow::Written("line_to as written".to_owned(), Some(Verb::LineTo)),
+        ];
+        let written = painted_while_hovering("line_to as written", 0, |ui| {
+            let _hovered_only = super::step_rows_ui(
+                ui,
+                "probe",
+                Tol::witness(),
+                &mut crate::widgets::WrittenIn(Notation::CANONICAL),
+                &mut rows,
+                &mut None,
+            );
+        });
+        says_its_hover(&written, Verb::LineTo, "a row shown as written");
     }
 
     /// **Both pickers grey a refused choice with the one sentence** —

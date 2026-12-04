@@ -401,6 +401,21 @@ impl HeldStep {
         shape
     }
 
+    /// **The path verb this step is written with** — `None` for the
+    /// heading along a trace, which the editor says in words of its own
+    /// ([`Self::words`]) though it lowers to `toward`.
+    #[must_use]
+    pub fn verb(&self) -> Option<Verb> {
+        match &self.0 {
+            LoopProgram::Chain(steps)
+                if matches!(steps.as_slice(), [ProgramStep::AlongTrace { .. }]) =>
+            {
+                None
+            }
+            _ => Some(self.shape().verb()),
+        }
+    }
+
     /// **Whether `now` draws the pieces `self` drew**: the same verb,
     /// whose role list it draws from, and the same piece count.
     #[must_use]
@@ -2295,18 +2310,22 @@ pub fn verb_hover(verb: Verb) -> String {
     format!("{}\n{}", verb.meaning(), verb_follows(verb))
 }
 
+/// **A verb the tip refuses, on hover**: the refusal
+/// ([`not_well_typed`]), then the verb's own two lines
+/// ([`verb_hover`]), so a greyed-out choice still says what it is
+/// and what would take it.
+pub fn refused_verb_hover(verb: Verb, state: TipState) -> String {
+    format!("{}\n{}", not_well_typed(verb, state), verb_hover(verb))
+}
+
 /// **The tip states `verb` follows, as one sentence**: every state the
 /// transition table gives it a row at ([`Verb::states`]), in the
 /// table's order, each said as [`tip_state_words`] says it — so the
 /// line lists exactly what the lattice admits, in the words a refusal
-/// of the same verb uses.
+/// of the same verb uses. A state appears once: two rows at one state
+/// would be two driver arms for one pair, the second unreachable.
 pub fn verb_follows(verb: Verb) -> String {
-    let mut states: Vec<TipState> = Vec::new();
-    for &state in verb.states() {
-        if !states.contains(&state) {
-            states.push(state);
-        }
-    }
+    let states = verb.states();
     let mut line = String::from("Follows a tip that is ");
     let last = states.len().saturating_sub(1);
     for (i, &state) in states.iter().enumerate() {
@@ -2683,7 +2702,7 @@ mod tests {
 
     /// **Every verb's hover is its meaning, then the states it
     /// follows** — two lines, the second naming each state the table
-    /// gives the verb a row at, once, in [`super::tip_state_words`]'s
+    /// gives the verb a row at, in [`super::tip_state_words`]'s
     /// words. Walked over [`Verb::ALL`], so a verb the table gains is
     /// held to both lines the day it arrives.
     #[test]
@@ -2712,13 +2731,11 @@ mod tests {
                 .split("; ")
                 .map(|item| item.strip_prefix("or ").unwrap_or(item))
                 .collect();
-            let mut owed: Vec<&str> = Vec::new();
-            for &state in verb.states() {
-                let words = super::tip_state_words(state);
-                if !owed.contains(&words) {
-                    owed.push(words);
-                }
-            }
+            let owed: Vec<&str> = verb
+                .states()
+                .iter()
+                .map(|&state| super::tip_state_words(state))
+                .collect();
             assert!(!owed.is_empty(), "`{verb:?}` follows no state at all");
             assert_eq!(
                 said, owed,
