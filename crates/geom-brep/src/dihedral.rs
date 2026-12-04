@@ -132,7 +132,7 @@ use geom_core::{Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3
 
 use crate::curvature_arm::curvature_lever_arm;
 use crate::implicit::implicit_gradient;
-use crate::reach::{Acts, Levered, ReachBounds, ReachRows, decide_at_reach};
+use crate::reach::{EverySign, Levered, ReachBounds, ReachRows, decide_at_reach};
 use crate::recourse::{RefusedSide, SizedDecision, SizedPass};
 
 /// Whether the folded lever arm at a point of an edge is positive: the
@@ -529,10 +529,10 @@ pub const DIHEDRAL_WEDGE_STRADDLE: &str = "dihedral_wedge_straddle";
 
 /// The wedge's rows at its reach ([`decide_at_reach`]): a corner and a
 /// tangency are two actions.
-pub const DIHEDRAL_WEDGE_ROWS: ReachRows = ReachRows {
+pub const DIHEDRAL_WEDGE_ROWS: ReachRows<EverySign> = ReachRows {
     name: DIHEDRAL_WEDGE,
     straddle: DIHEDRAL_WEDGE_STRADDLE,
-    acts: Acts::EverySign,
+    acts: EverySign,
 };
 
 /// The name two smoothly meeting faces' second-order separation is
@@ -544,10 +544,10 @@ pub const TANGENT_SECOND_ORDER_STRADDLE: &str = "tangent_second_order_straddle";
 
 /// The second order's rows at its reach ([`decide_at_reach`]): a
 /// determinate bend and an osculation are two actions.
-pub const TANGENT_SECOND_ORDER_ROWS: ReachRows = ReachRows {
+pub const TANGENT_SECOND_ORDER_ROWS: ReachRows<EverySign> = ReachRows {
     name: TANGENT_SECOND_ORDER,
     straddle: TANGENT_SECOND_ORDER_STRADDLE,
-    acts: Acts::EverySign,
+    acts: EverySign,
 };
 
 /// The name which end of the wedge, 0 or 2π, opposed tangent faces make
@@ -1437,10 +1437,10 @@ pub const TANGENT_TUBE_MARGIN_STRADDLE: &str = "tangent_tube_margin_straddle";
 
 /// The tube margin's rows at its reach ([`decide_at_reach`]): separated
 /// and not are two actions.
-pub const TANGENT_TUBE_MARGIN_ROWS: ReachRows = ReachRows {
+pub const TANGENT_TUBE_MARGIN_ROWS: ReachRows<EverySign> = ReachRows {
     name: TANGENT_TUBE_MARGIN,
     straddle: TANGENT_TUBE_MARGIN_STRADDLE,
-    acts: Acts::EverySign,
+    acts: EverySign,
 };
 
 /// **The tube decision**: whether `|κ_rel|`, read at least `kappa_min`

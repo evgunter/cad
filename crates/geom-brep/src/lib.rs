@@ -297,8 +297,8 @@ pub use props::{
     require_one_chart_branch,
 };
 pub use reach::{
-    Acts, Levered, Order, REACH_FOLD_BINDS, ReachBounds, ReachRows, ReadAbove, decide_at_reach,
-    decide_past_a_zero, gate_at_reach,
+    Acts, EverySign, Levered, Order, REACH_FOLD_BINDS, ReachBounds, ReachRows, ReadAbove,
+    ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
 };
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
 pub use ssi::{

@@ -354,10 +354,10 @@ pub fn enters_material<T: Decide>(
 /// [`enters_material`]'s rows at a wedge's reach
 /// ([`crate::decide_at_reach`]): entering, exiting and tangent are three
 /// actions.
-pub const ENTERS_MATERIAL_ROWS: crate::ReachRows = crate::ReachRows {
+pub const ENTERS_MATERIAL_ROWS: crate::ReachRows<crate::EverySign> = crate::ReachRows {
     name: "enters_material",
     straddle: "enters_material_straddle",
-    acts: crate::Acts::EverySign,
+    acts: crate::EverySign,
 };
 
 /// **[`enters_material`] levered at a wedge's reach**: the arm gated at

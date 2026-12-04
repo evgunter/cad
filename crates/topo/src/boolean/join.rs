@@ -1240,7 +1240,7 @@ fn stands_on<T: crate::props::AtRestPolicy>(
         .map_err(|diag| {
             BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
         })?;
-        return Ok(opposed.sign == Sign::Negative);
+        return Ok(opposed);
     }
     Ok(false)
 }
@@ -1248,10 +1248,10 @@ fn stands_on<T: crate::props::AtRestPolicy>(
 /// A rim face's opposition at its reach ([`geom_brep::decide_at_reach`]):
 /// only a Negative cosine is opposed, so a Zero is acted on as a
 /// Positive is, and a Zero over a Positive is no straddle.
-const RIM_FACE_OPPOSED: geom_brep::ReachRows = geom_brep::ReachRows {
+const RIM_FACE_OPPOSED: geom_brep::ReachRows<geom_brep::ZeroAsPositive> = geom_brep::ReachRows {
     name: "bool_rim_face_opposed",
     straddle: "bool_rim_face_opposed_straddle",
-    acts: geom_brep::Acts::ZeroAs(Sign::Positive),
+    acts: geom_brep::ZeroAsPositive,
 };
 
 /// What a null half's site is in its germ's cell on one operand
@@ -8558,7 +8558,7 @@ mod frame_route_rows {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rim_face_opposed_rows {
     use geom_core::test_support::fixture_lever;
-    use geom_core::{Band, Lever, Sign, Tol};
+    use geom_core::{Band, Lever, Tol};
 
     struct Far;
 
@@ -8580,10 +8580,9 @@ mod rim_face_opposed_rows {
                 band,
             )
         };
-        assert_eq!(
-            read(small).unwrap().sign,
-            Sign::Zero,
-            "a Zero over a Positive is served"
+        assert!(
+            !read(small).unwrap(),
+            "a Zero over a Positive is served, not opposed"
         );
         assert_eq!(
             read(-small).unwrap_err().predicate,
