@@ -1,0 +1,44 @@
+diff --git a/crates/topo/src/boolean/recl.rs b/crates/topo/src/boolean/recl.rs
+index 70d008506..3809c0100 100644
+--- a/crates/topo/src/boolean/recl.rs
++++ b/crates/topo/src/boolean/recl.rs
+@@ -4254,3 +4254,20 @@ mod tests {
+         assert!(r.intersect);
+     }
+ }
++
++/// PROBE P5a: a third reading-less mint through the wrapper.
++pub(super) fn probe_third_mint<T: crate::props::AtRestPolicy>(
++    a: (&Body<T>, crate::entity::FaceKey),
++    b: (&Body<T>, crate::entity::FaceKey),
++) -> Option<super::CarrierUse> {
++    super::OneCarrierGlue::Given { aligned: true }.used_on(a, b)
++}
++
++/// PROBE P5b: the mint taken as a path, never called by name.
++pub(super) fn probe_fourth_mint<T: crate::props::AtRestPolicy>(
++    a: (&Body<T>, crate::entity::FaceKey),
++    b: (&Body<T>, crate::entity::FaceKey),
++) -> Option<super::CarrierUse> {
++    let mint = super::CarrierUse::restated_unread::<T>;
++    mint(true, a, b)
++}
+diff --git a/crates/topo/src/merge_faces.rs b/crates/topo/src/merge_faces.rs
+index d38839eda..4e1fea345 100644
+--- a/crates/topo/src/merge_faces.rs
++++ b/crates/topo/src/merge_faces.rs
+@@ -6393,3 +6393,14 @@ mod declared_reach_rows {
+         }
+     }
+ }
++
++/// PROBE P5c: an unread token reading by path, and a "used" one from no use.
++pub(crate) fn probe_unread_tokens(
++    kept: crate::SurfaceKey,
++    on: Vec<crate::one_record::ReadOn>,
++) -> Vec<crate::one_record::Reading> {
++    let _ = kept;
++    let mut out: Vec<_> = on.iter().copied().map(crate::one_record::Reading::Unread).collect();
++    out.push(crate::one_record::Reading::Used(on));
++    out
++}

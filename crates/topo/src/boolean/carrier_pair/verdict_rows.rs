@@ -114,3 +114,91 @@ fn a_use_minted_on_one_pair_is_no_use_on_another() {
     let other = face_facing(&lower, -1.0);
     let _ = used.on(other, bottom);
 }
+
+// ---------------------------------------------------------------------
+// REVIEW PROBES (review branch only). Each asserts what the frozen head
+// DOES; a probe that passes demonstrates the behaviour its name states.
+// ---------------------------------------------------------------------
+
+/// PROBE P2a: the key check passes a face of ANOTHER body, never read,
+/// whose keys coincide with the body read.
+#[test]
+fn probe_a_verdict_is_a_use_on_another_bodys_face_with_the_same_keys() {
+    let (lower, top, upper, bottom) = stacked();
+    let verdict = verdict_of(&lower, top, &upper, bottom);
+    // A brick nowhere near the pair, built the same way: its keys repeat.
+    let far = brick::<f64>((10.0, 13.0), (20.0, 23.0), (-9.0, -5.0), tol());
+    let far_top = face_facing(&far, 1.0);
+    assert_eq!(far_top, top, "premise: the far brick's top has the read face's key");
+    assert_eq!(
+        far.get_face(far_top).unwrap().surface,
+        lower.get_face(top).unwrap().surface,
+        "premise: and wears a record of the read record's key"
+    );
+    let used = verdict.used_on((&far, far_top), (&upper, bottom));
+    assert!(
+        used.is_some(),
+        "the verdict read on z = 1 is a use on a face at z = -5 of a body it never read"
+    );
+}
+
+/// PROBE P2c: a use outlives the record it was checked on. `on` compares
+/// faces only, so an actor accepts it after the face wears another record.
+#[test]
+fn probe_a_stale_use_is_acted_on_after_its_record_moved() {
+    let (mut lower, top, upper, bottom) = stacked();
+    let verdict = verdict_of(&lower, top, &upper, bottom);
+    let used = verdict.used_on((&lower, top), (&upper, bottom)).unwrap();
+    let plane = lower.face_surface(top).unwrap().clone();
+    let sense = lower.get_face(top).unwrap().sense;
+    lower
+        .set_face_surface_unvouched_for_tests(
+            top,
+            crate::euler::FaceSurface::New {
+                surface: plane,
+                sense,
+            },
+        )
+        .unwrap();
+    assert!(
+        verdict.used_on((&lower, top), (&upper, bottom)).is_none(),
+        "premise: the verdict is no longer a use on the face"
+    );
+    let acted = used.on(top, bottom);
+    assert_ne!(
+        acted.records()[0],
+        lower.get_face(top).unwrap().surface,
+        "the actor's check passed a use whose record the face no longer wears"
+    );
+}
+
+/// PROBE P2d: item 0's reading (the kept record's seat holds no faces)
+/// is a verdict no use can be minted from: the key check wants a face
+/// read over on each seat.
+#[test]
+fn probe_the_rules_reading_with_an_empty_kept_seat_is_no_use_on_anything() {
+    let (lower, top, upper, bottom) = stacked();
+    let mut verdict = verdict_of(&lower, top, &upper, bottom);
+    verdict.sides[0].faces.clear();
+    for (f, _) in lower.faces() {
+        assert!(
+            verdict.used_on((&lower, f), (&upper, bottom)).is_none(),
+            "a kept seat with no faces mints no use on {f:?}"
+        );
+    }
+}
+
+/// PROBE P2b: one face on both seats.
+#[test]
+fn probe_one_face_read_against_itself() {
+    let (lower, top, _, _) = stacked();
+    let read = carrier_pair_decided(&lower, top, &lower, top, band());
+    let Ok(Ok(PairVerdict::One(verdict))) = read else {
+        panic!("a face against itself: {read:?}");
+    };
+    let used = verdict.used_on((&lower, top), (&lower, top));
+    assert!(
+        matches!(used, Some(u) if u.faces() == [top, top] && u.aligned()),
+        "a use on one face twice: {used:?}"
+    );
+}
