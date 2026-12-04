@@ -469,6 +469,14 @@ fn net_stretches(
         for part in cuts.windows(2) {
             let part = ParamRange::new(part[0], part[1]).ok_or(NoSpeedBound::NotASpan)?;
             let controls = piece_controls(&inet, part);
+            // A control that does not certify carries ordinary ends: it
+            // boxes nothing.
+            if !controls
+                .iter()
+                .all(|c| c.0.x.is_certified() && c.0.y.is_certified() && c.0.z.is_certified())
+            {
+                return Err(NoSpeedBound::NetUnbounded);
+            }
             let range = |f: fn(&Vec3<Interval>) -> Interval| {
                 controls
                     .iter()
