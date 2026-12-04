@@ -1480,3 +1480,12 @@ The lane's reason is that a plane tangent to a hole and the hole's cylinder meet
   - S3 (`Sides` beside `Reading`) folded, or filed at P4.
 - **Class (again): a re-pin that accepts either answer.** That is the fourth face of "a test that cannot go red" this sitting. A re-pin ruling should require that each re-pinned row reds under the mutant that removes the new behaviour.
 - **Next:** a delta check by the same reviewer (session_013QoYWUnJp2nqYid79ME3QJ) on the fix head.
+
+## 2026-12-04 22:45Z — 8222 fix pass in; delta check dispatched
+
+- **Frozen at 94eaac68df**: fix commit c858ae16f5, plus a merge of main. CI is green.
+  - (b) is applied in a **narrow form**, which I accept provisionally: only a decided *overlap* from the line read refuses before finish. Undecided reads wait as before, because the whole read first would turn a lamina, a tier-3 defect, into `LineWedges{Unread}`.
+  - The 21 re-pins are reverted byte-identically and the helper is deleted. Nothing moves publicly.
+  - Mutants: M1 reds exactly the 4 gate rows, M10 all 21 Boolean rows, and M11 the lamina row.
+  - The rest of the review is taken. S3 folded `Sides` into `Reading::Sides`.
+- The delta check is sent to the reviewer (session_013QoYWUnJp2nqYid79ME3QJ) with six claims, including the narrow split's semantics and whether S3's fold is a new conflation.
