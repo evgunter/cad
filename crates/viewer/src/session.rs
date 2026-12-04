@@ -2707,6 +2707,7 @@ impl DocSession {
             | SessionOp::AddPattern { .. }
             | SessionOp::AddFusedPattern { .. }
             | SessionOp::AddFillet { .. }
+            | SessionOp::AddShell { .. }
             | SessionOp::AddChamfer { .. }
             | SessionOp::AddPart { .. }
             | SessionOp::AddInstance { .. }
@@ -2815,6 +2816,11 @@ impl DocSession {
                 distance,
                 selection,
             } => self.add_blend(target, distance, selection, BlendKindChoice::Chamfer),
+            SessionOp::AddShell {
+                target,
+                thickness,
+                open,
+            } => self.add_shell(target, thickness, open),
             SessionOp::AddPart { of, select } => self.add_part(of, select),
             SessionOp::AddInstance { id } => self.add_instance(id),
             SessionOp::RepointPlacements { source, onto } => self.repoint_placements(source, &onto),
@@ -4823,6 +4829,42 @@ impl DocSession {
         // result, taking over what read the target, so the picture
         // shows the result where it showed the target and one undo
         // restores both.
+        Ok(taking_over(takeover, move |run| {
+            let result = run.insert(node)?;
+            Ok(Wrote::one(result))
+        }))
+    }
+
+    /// Insert one shell of an existing body, opened at `open`
+    /// ([`SessionOp::AddShell`]).
+    ///
+    /// The blend door's shape ([`Self::add_blend`]): the target read as
+    /// the body it defines, gated by kind, read at the one member the
+    /// names pick on a family, and the shell taking over what read the
+    /// target (A10). Through the canonicalizing constructor
+    /// (`Node::shell`), which keeps the faces' order and drops a repeat.
+    fn add_shell(
+        &self,
+        target: RecipeNodeId,
+        thickness: Formula,
+        open: Vec<StableName>,
+    ) -> Result<Creating, Refusal> {
+        let doc = self.committed_doc();
+        let read = as_body(doc, target.into());
+        if !admits_read(doc, &read, NodeKindWanted::Instances) {
+            match read {
+                Operand::Node(node) => self.require_kind(node, NodeKindWanted::Body)?,
+                _ => self.require_read(&read, NodeKindWanted::Body)?,
+            }
+        }
+        let takeover = self.takeover(&read)?;
+        let (body, open) =
+            picked_selection(doc, self.evaluation(), read, open).ok_or_else(|| {
+                Refusal::PickedMember {
+                    node: doc.spoken(target),
+                }
+            })?;
+        let node = Node::shell(body, thickness, open);
         Ok(taking_over(takeover, move |run| {
             let result = run.insert(node)?;
             Ok(Wrote::one(result))

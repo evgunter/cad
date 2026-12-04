@@ -114,7 +114,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 72;
+const OP_COUNT: usize = 73;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -332,6 +332,11 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             distance: len(0.001),
             selection: vec![face(node)],
         },
+        SessionOp::AddShell {
+            target: node,
+            thickness: len(0.001),
+            open: vec![face(node)],
+        },
         SessionOp::AddPart {
             of: node,
             select: PartSelectSpec::Instance(1),
@@ -543,6 +548,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::AddTube { .. } => (69, false),
         SessionOp::AddHollowTube { .. } => (70, false),
         SessionOp::AddLoft { .. } => (71, false),
+        SessionOp::AddShell { .. } => (72, false),
         SessionOp::AddBoolean { .. } => (33, false),
         SessionOp::AddSplit { .. } => (34, false),
         SessionOp::AddPattern { .. } => (36, false),
@@ -1141,6 +1147,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AddFusedPattern { .. }
         | SessionOp::AddFillet { .. }
         | SessionOp::AddChamfer { .. }
+        | SessionOp::AddShell { .. }
         | SessionOp::AddPart { .. }
         | SessionOp::AddInstance { .. }
         | SessionOp::AcceptPartVersion { .. }

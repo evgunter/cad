@@ -50,6 +50,7 @@ use crate::pickcache::NotIndexed;
 use crate::pickindex::{PickIndex, PickKinds};
 use crate::seats::SeatEvent;
 use crate::session::{PlaceTarget, Selection, SessionOp};
+use crate::shelltool::{ShellEvent, ShellTool};
 use crate::vocab::vocabulary;
 
 vocabulary! {
@@ -81,6 +82,8 @@ vocabulary! {
         Assertion,
         /// The loft tool: two or more profiles, in skin order.
         Loft,
+        /// The shell tool: one body and an ordered list of its faces.
+        Shell,
     }
 
     /// Every kind, for the test suites that sweep them — which are
@@ -113,6 +116,7 @@ impl ToolKind {
             Self::Mirror => "mirror",
             Self::Assertion => "assertion",
             Self::Loft => "loft",
+            Self::Shell => "shell",
         }
     }
 
@@ -185,6 +189,9 @@ impl ToolKind {
             // Its sections are profiles, picked by their drawn outlines
             // (or in the tree), which only the bare cursor's rule offers.
             Self::Loft => PickKinds::Any,
+            // It takes FACES, and its body is the one they are on, or a
+            // tree pick for the sealed hollow.
+            Self::Shell => PickKinds::FacesOnly,
             // Their seats read bodies, picked through a face or an
             // edge; none reads a profile, so none is offered one.
             Self::Boolean | Self::Transform | Self::Pattern | Self::Part => {
@@ -201,7 +208,7 @@ impl ToolKind {
     /// under the rule joins the list here.
     pub fn offers_label(self) -> bool {
         match self {
-            Self::Mirror | Self::Loft => false,
+            Self::Mirror | Self::Loft | Self::Shell => false,
             Self::Mate
             | Self::Boolean
             | Self::Split
@@ -229,7 +236,8 @@ impl ToolKind {
             | Self::Part
             | Self::Mirror
             | Self::Assertion
-            | Self::Loft => committed_by(op) == Some(self),
+            | Self::Loft
+            | Self::Shell => committed_by(op) == Some(self),
         }
     }
 }
@@ -247,6 +255,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         SessionOp::AddMirror { .. } => Some(ToolKind::Mirror),
         SessionOp::AddAssertion { .. } => Some(ToolKind::Assertion),
         SessionOp::AddLoft { .. } => Some(ToolKind::Loft),
+        SessionOp::AddShell { .. } => Some(ToolKind::Shell),
         // Two ops, one tool: the output choice picks the door, and
         // either one landing is this tool's edit committed. The blend
         // tool's kind choice does the same.
@@ -341,6 +350,9 @@ pub enum ToolNotice {
     /// target — its own event vocabulary, which is about a SET rather
     /// than about seats.
     Blend(BlendEvent),
+    /// The shell tool has something to say about a face pick or its
+    /// body: its own vocabulary, a list beside a body.
+    Shell(ShellEvent),
     /// The mirror tool lost its plane, a face or a variable, or
     /// declined a variable that is no plane.
     Mirror(PlaneEvent),
@@ -376,6 +388,7 @@ impl Say for ToolNotice {
         match self {
             Self::Mate(event) => ToolKind::Mate.says_into(f, Said(event, by)),
             Self::Blend(event) => ToolKind::Blend.says_into(f, Said(event, by)),
+            Self::Shell(event) => ToolKind::Shell.says_into(f, Said(event, by)),
             Self::Mirror(event) => ToolKind::Mirror.says_into(f, Said(event, by)),
             Self::Split(event) => ToolKind::Split.says_into(f, Said(event, by)),
             Self::Assertion(event) => ToolKind::Assertion.says_into(f, Said(event, by)),
@@ -546,6 +559,8 @@ pub enum OpenTool {
     Assertion(AssertionTool),
     /// The loft tool.
     Loft(LoftTool),
+    /// The shell tool, open.
+    Shell(ShellTool),
 }
 
 impl OpenTool {
@@ -562,6 +577,7 @@ impl OpenTool {
             ToolKind::Mirror => Self::Mirror(MirrorTool::new()),
             ToolKind::Assertion => Self::Assertion(AssertionTool::new()),
             ToolKind::Loft => Self::Loft(LoftTool::default()),
+            ToolKind::Shell => Self::Shell(ShellTool::default()),
         }
     }
 
@@ -579,6 +595,7 @@ impl OpenTool {
             Self::Mirror(_) => ToolKind::Mirror,
             Self::Assertion(_) => ToolKind::Assertion,
             Self::Loft(_) => ToolKind::Loft,
+            Self::Shell(_) => ToolKind::Shell,
         }
     }
 }
@@ -808,6 +825,24 @@ impl Tools {
     pub fn blend_mut(&mut self) -> Option<&mut BlendTool> {
         match &mut self.open {
             Some(OpenTool::Blend(tool)) => Some(tool),
+            _ => None,
+        }
+    }
+
+    /// The open shell tool, by reference (the read-door rule on
+    /// [`Tools`]: it holds a list).
+    pub fn shell(&self) -> Option<&ShellTool> {
+        match &self.open {
+            Some(OpenTool::Shell(tool)) => Some(tool),
+            _ => None,
+        }
+    }
+
+    /// The open shell tool, mutably: the door its `Clear picks` drops
+    /// the body and faces through, a tool-state operation.
+    pub fn shell_mut(&mut self) -> Option<&mut ShellTool> {
+        match &mut self.open {
+            Some(OpenTool::Shell(tool)) => Some(tool),
             _ => None,
         }
     }
@@ -1115,6 +1150,20 @@ impl Tools {
                 Some(OpenTool::Loft(tool)) => {
                     on_node_pick(selection, |node| tool.pick(doc, node));
                 }
+                // A face opens; a tree pick is the body alone, for the
+                // sealed hollow.
+                Some(OpenTool::Shell(tool)) => match selection {
+                    Selection::Face(face) => {
+                        notices.extend(tool.pick(doc, face).map(ToolNotice::Shell));
+                    }
+                    Selection::Node(node) => {
+                        notices.extend(tool.pick_body(doc, *node).map(ToolNotice::Shell));
+                    }
+                    Selection::Edge(_)
+                    | Selection::Vertex(_)
+                    | Selection::None
+                    | Selection::Variable(_) => {}
+                },
                 Some(OpenTool::Assertion(tool)) => match selection.face() {
                     Some(face) => tool.seat_face(doc, face.clone()),
                     None => on_node_pick(selection, |node| {
@@ -1144,6 +1193,7 @@ impl Tools {
             Some(OpenTool::Mirror(tool)) => tool.respeak(doc),
             Some(OpenTool::Assertion(tool)) => tool.respeak(doc),
             Some(OpenTool::Loft(tool)) => tool.respeak(doc),
+            Some(OpenTool::Shell(tool)) => tool.respeak(doc),
         }
     }
 
@@ -1157,6 +1207,7 @@ impl Tools {
             Some(OpenTool::Mirror(tool)) => tool.held(),
             Some(OpenTool::Split(tool)) => tool.held(),
             Some(OpenTool::Assertion(tool)) => tool.held(),
+            Some(OpenTool::Shell(tool)) => tool.held(),
             None
             | Some(
                 OpenTool::Boolean(_)
@@ -1180,7 +1231,8 @@ impl Tools {
                 | OpenTool::Transform(_)
                 | OpenTool::Part(_)
                 | OpenTool::Assertion(_)
-                | OpenTool::Loft(_),
+                | OpenTool::Loft(_)
+                | OpenTool::Shell(_),
             ) => {}
             Some(OpenTool::Boolean(tool)) => tool.choose_half(seat, half),
             Some(OpenTool::Split(tool)) => tool.choose_half(seat, half),
@@ -1205,7 +1257,8 @@ impl Tools {
                 | OpenTool::Split(_)
                 | OpenTool::Pattern(_)
                 | OpenTool::Mirror(_)
-                | OpenTool::Loft(_),
+                | OpenTool::Loft(_)
+                | OpenTool::Shell(_),
             ) => {}
             Some(OpenTool::Boolean(tool)) => tool.choose_member(seat, at),
         }
@@ -1308,6 +1361,13 @@ impl Tools {
                     .reconcile(doc, landed)
                     .into_iter()
                     .map(ToolNotice::Blend)
+                    .collect();
+            }
+            OpenTool::Shell(tool) => {
+                return tool
+                    .reconcile(doc, landed)
+                    .into_iter()
+                    .map(ToolNotice::Shell)
                     .collect();
             }
         };
