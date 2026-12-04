@@ -383,6 +383,16 @@
 # selftest arms below pin the mechanism so this stays a decision rather
 # than a forgetting.
 #
+# `#[cfg(test)]` MODULES ARE OUTSIDE THIS GATE'S POPULATION, at every
+# pass: rustdoc builds at the host cfg, so no pass compiles a test
+# module, and an intra-doc link written inside one is never resolved. A
+# green here says every link OUTSIDE test modules resolves, not every
+# link. The witness: a dangling name in `crates/pncad-py/src/tests.rs`
+# sat two commits with the gate green (2026-09-16). A `--cfg test` pass
+# is declined for pass 3's reason, priced below: it is a distinct feature
+# unification sharing almost no artifacts with pass 1, which runs on
+# every PR, and no incident has followed that one.
+#
 # WHAT PASS 3 COSTS, so the next reader prices it rather than
 # rediscovers it. It is a DISTINCT FEATURE UNIFICATION, which is F6's
 # own superseding note in docs/CI-MINUTES-2026-08.md one gate over: it
@@ -856,7 +866,7 @@ gate() {
   if [ "$WORKSPACE_PASS" = true ]; then
     GATE_SCAN_FILES=$n
     [ "$rc" -eq 0 ] || exit 1
-    gate_ok "the workspace pass alone renders (--workspace-pass, ci.yml's lint job): library, binary and example targets of every member at --all-features. NOT read here, and read only by the full gate in the nightly: the cargo roots outside the workspace and the not(feature) halves --all-features compiles out"
+    gate_ok "the workspace pass alone renders (--workspace-pass, ci.yml's lint job), outside #[cfg(test)] modules: library, binary and example targets of every member at --all-features. NOT read here, and read only by the full gate in the nightly: the cargo roots outside the workspace and the not(feature) halves --all-features compiles out"
     return 0
   fi
 
@@ -911,7 +921,7 @@ gate() {
 
   GATE_SCAN_FILES=$n
   [ "$rc" -eq 0 ] || exit 1
-  gate_ok "every cargo manifest this repository tracks renders — library, binary and example targets alike: the workspace pass plus ${#roots[@]} root(s) outside it, all under --all-features except $defaulted named exception(s), and ${#inert_roots[@]} of them re-read at --no-default-features for the not(feature) halves --all-features compiles out"
+  gate_ok "every cargo manifest this repository tracks renders, outside #[cfg(test)] modules — library, binary and example targets alike: the workspace pass plus ${#roots[@]} root(s) outside it, all under --all-features except $defaulted named exception(s), and ${#inert_roots[@]} of them re-read at --no-default-features for the not(feature) halves --all-features compiles out"
 }
 
 # THE FIXTURE. Dependency-free by design — the cases are about this
