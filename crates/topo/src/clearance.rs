@@ -8697,6 +8697,8 @@ mod lens_pencil_rows {
         let faces = body.faces().map(|(k, _)| k).collect();
         let mut windows = Side::windows_of(&of, faces, Which::First).unwrap();
         let node = Point3::new(1.0, 0.0, 0.0);
+        // The lune's node point stands off the wall's by the radius moved.
+        let near = 1e-9 + 2.0 * delta.abs();
         // The wall and the lune: the two walls whose chart holds the node.
         let mut at_node = Vec::new();
         for (i, w) in windows.of.iter().enumerate() {
@@ -8709,7 +8711,7 @@ mod lens_pencil_rows {
                     let p = w.surface.point_eval(u, 0.0);
                     [(p.x, node.x), (p.y, node.y), (p.z, node.z)]
                         .iter()
-                        .all(|(c, n)| (c.lo() - n).abs() < 1e-9 && (c.hi() - n).abs() < 1e-9)
+                        .all(|(c, n)| (c.lo() - n).abs() <= near && (c.hi() - n).abs() <= near)
                 }
             });
             if let Some(u) = found {
@@ -8746,6 +8748,9 @@ mod lens_pencil_rows {
         )
     }
 
+    /// Refused, or split, typed `SecondOrder` at the node: never
+    /// certified. A cell pair whose one-arc presentation is `Local` at a
+    /// tight band splits, and the walk refuses it at its floor.
     fn refuses_at_the_node(what: &str, o: &Outcome) {
         assert!(
             matches!(
@@ -8754,9 +8759,13 @@ mod lens_pencil_rows {
                     shared: SharedCell::Vertex(_),
                     arm: CertificateArm::SecondOrder,
                     ..
-                })
+                }) | Outcome::Split {
+                    shared: SharedCell::Vertex(_),
+                    arm: CertificateArm::SecondOrder,
+                    ..
+                }
             ),
-            "{what}: refuses SecondOrder at the node: {o:?}"
+            "{what}: refuses or splits SecondOrder at the node: {o:?}"
         );
     }
 
@@ -8792,8 +8801,8 @@ mod lens_pencil_rows {
     /// Asked at a band whose escalation is `δ/10` the residual is decided
     /// past it, the node is no tangency to that band, and at a band whose
     /// zero is `δ` and escalation `4δ` it is in the band; both refuse
-    /// `SecondOrder` at the node, never certified. Red if the residual is
-    /// not decided.
+    /// (or split) `SecondOrder` at the node, never certified. Red if the
+    /// residual is not decided.
     #[test]
     fn a_lens_with_a_carrier_moved_is_read_within_the_band_and_refuses_past_it() {
         let delta = eps() / 4.0;
