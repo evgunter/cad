@@ -5,6 +5,7 @@ title: OpOutcome::committed's doc says "at most one per op" and delete_node's ca
 status: closed
 opened: 2026-09-21
 closed: 2026-12-03
+pr: 8177
 priority: P4
 cost: E
 ---

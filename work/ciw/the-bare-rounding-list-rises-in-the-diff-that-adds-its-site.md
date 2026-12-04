@@ -5,6 +5,7 @@ title: bare-rounding-allowlist.sh says its list "only shrinks", but it holds the
 status: closed
 opened: 2026-11-09
 closed: 2026-12-03
+pr: 8177
 priority: P4
 cost: E
 ---
