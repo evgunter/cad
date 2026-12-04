@@ -54,11 +54,11 @@ fn a_closed_form_arcs_cover_box_is_its_whole_span_evaluation_and_aabb_steps_it_o
     });
     let circle = Curve3::Circle(Circle::new(
         Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        0.5,
+        geom_core::Size::fixture(0.5),
     ));
     let off = Curve3::Circle(Circle::new(
         Frame::new(Point3::new(-1.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        1.0,
+        geom_core::Size::fixture(1.0),
     ));
     for (what, c, t0, t1) in [
         ("the segment at y = 2", &line, -1.0, 1.0),
@@ -194,7 +194,7 @@ fn at_a_crest_of_an_inexact_square_the_cover_reads_at_most_two_ulps_out() {
     for r in [0.7f64, 0.9, 1.3] {
         let c = Curve3::Circle(Circle::new(
             Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            r,
+            geom_core::Size::fixture(r),
         ));
         for (t0, t1) in [(0.0, PI), (0.0, 2.0 * PI), (0.3, 2.0)] {
             let (lo, hi) = cover(&c, t0, t1).box_in(&BoxAxes::World);
@@ -220,7 +220,7 @@ fn at_a_crest_of_an_inexact_square_the_cover_reads_at_most_two_ulps_out() {
     }
     let c = Curve3::Circle(Circle::new(
         Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        0.9,
+        geom_core::Size::fixture(0.9),
     ));
     let (_, hi) = cover(&c, 0.0, PI).box_in(&BoxAxes::World);
     assert!(

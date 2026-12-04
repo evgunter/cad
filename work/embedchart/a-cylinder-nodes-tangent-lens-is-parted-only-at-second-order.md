@@ -2,12 +2,12 @@
 id: a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order
 kind: issue
 title: At a cylinder node where both ellipses are shared, the two faces are a lens pinched to the vertex, coincident to first order: only a second-order reading parts them
-status: open
+status: dispatched
 opened: 2026-12-03
 priority: P1
 cost: H
+branch: embedchart/lens-pencil
 refs: [a-cylinder-node-reads-no-corner-of-its-two-ellipses, 8052, 8097]
-blocked_on: [8097]
 ---
 
 

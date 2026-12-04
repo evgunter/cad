@@ -44,7 +44,12 @@ fn edge(k: u64, curve: geom::Curve3<f64>, (t0, t1): (f64, f64), forward: bool) -
 fn rim(k: u64, z: f64, r: f64, span: (f64, f64), forward: bool) -> Edge<f64> {
     edge(
         k,
-        geom::Curve3::circle(Point3::new(0.0, 0.0, z), z_axis(), r, x_axis()),
+        geom::Curve3::circle(
+            Point3::new(0.0, 0.0, z),
+            z_axis(),
+            geom_core::Size::fixture(r),
+            x_axis(),
+        ),
         span,
         forward,
     )
@@ -226,8 +231,8 @@ fn a_wall_under_a_tilted_section_reads_its_region() {
                 Vec3::new(-0.4, 0.0, 1.0) / s,
                 Vec3::new(1.0, 0.0, 0.4) / s,
             ),
-            s,
-            1.0,
+            geom_core::Size::fixture(s),
+            geom_core::Size::fixture(1.0),
         )),
         (0.0, TAU),
         false,
@@ -439,7 +444,12 @@ fn a_built_wall_reads_its_strut_as_inside_and_its_null_edge_as_nothing() {
 fn the_aim_is_a_point_of_the_surface() {
     let opposite = edge(
         2,
-        geom::Curve3::circle(Point3::new(0.0, 0.0, 1.0), z_axis(), 1.0, -x_axis()),
+        geom::Curve3::circle(
+            Point3::new(0.0, 0.0, 1.0),
+            z_axis(),
+            geom_core::Size::fixture(1.0),
+            -x_axis(),
+        ),
         (0.0, TAU),
         false,
     );
@@ -480,8 +490,8 @@ fn a_cone_faces_scale_bounds_its_reach_from_the_apex() {
                 Vec3::new(-0.3, 0.0, 1.0) / 1.09_f64.sqrt(),
                 Vec3::new(1.0, 0.0, 0.3) / 1.09_f64.sqrt(),
             ),
-            1.5,
-            1.0,
+            geom_core::Size::fixture(1.5),
+            geom_core::Size::fixture(1.0),
         )),
         (-0.6, 1.8),
         true,
@@ -889,19 +899,24 @@ fn a_cones_circle_legs_read_no_chart_frame_at_the_escalation() {
         .iter()
         .map(|surface| cone_window(surface, us, CONE_VS))
         .collect();
-    let by_frame = cone_edge_queries(us, &[-1e-8, 1e-8])
+    let by_frame: Vec<_> = cone_edge_queries(us, &[-1e-8, 1e-8])
         .into_iter()
-        .filter(|&(_, p)| {
-            let first = class(cones[0].contains(p, b()));
-            cones
-                .iter()
-                .skip(1)
-                .any(|r| class(r.contains(p, b())) != first)
+        .filter_map(|(name, p)| {
+            let all: Vec<_> = cones.iter().map(|r| class(r.contains(p, b()))).collect();
+            all.iter().any(|c| *c != all[0]).then_some((name, all))
         })
-        .count();
+        .collect();
+    for (name, all) in &by_frame {
+        let answers: Vec<_> = all.iter().filter_map(|c| c.as_ref().ok()).collect();
+        assert!(
+            answers.iter().all(|a| *a == answers[0]),
+            "{name}: a frame answers against another: {all:?}"
+        );
+    }
     assert_eq!(
-        by_frame, KEPT_CONE,
-        "queries a frame answers at the escalation"
+        by_frame.len(),
+        KEPT_CONE,
+        "queries a frame answers at the escalation: {by_frame:?}"
     );
 }
 

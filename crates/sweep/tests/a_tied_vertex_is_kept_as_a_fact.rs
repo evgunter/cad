@@ -1,0 +1,312 @@
+//! **Tier 3 keeps a tied vertex as a fact** (`docs/DESIGN.md`
+//! `[topology.tiers]`): where two edges leave a vertex along one ray,
+//! tier 3 decides them apart one order down and keeps the pair in its
+//! verdict, read here through the finished bundle
+//! (`topo::geometric(..).facts().ties(v)`), on bodies the doors build:
+//! a plane tangent to a hole's wall at a vertex it shares alone with
+//! the wall, and the lens a plane touching a bore's rim cuts. Each is
+//! asked as built, turned about a generic axis, a hundred units out on
+//! non-dyadic coordinates, and mirrored across a generic plane.
+//!
+//! The embedding question reads the tie from the verdict and, the
+//! second-order arm not built, refuses a solid holding one
+//! `Uncertified { shared: Vertex(v), arm: SecondOrder }`, naming a
+//! vertex the tie is kept at.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use crate::common::bores::halves_at_rest;
+use geom_core::{Affine3, Point2, Point3, Tol, Vec2, Vec3};
+use profile::test_support::bulge_loop;
+use profile::{Profile, ProfileLoop, SketchPlane};
+use sweep::test_support::{brick, finished, sketch_at};
+use sweep::{ExtrudeSide, Extrusion, extrude};
+use topo::clearance::{
+    Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
+};
+use topo::{AtRestBody, Body};
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+/// A full circle as two semicircular arcs, vertices at `(cx ± r, cy)`.
+fn circle(cx: f64, cy: f64, r: f64) -> ProfileLoop<f64> {
+    bulge_loop(vec![
+        (Point2::new(cx + r, cy), 1.0),
+        (Point2::new(cx - r, cy), 1.0),
+    ])
+}
+
+fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> ProfileLoop<f64> {
+    bulge_loop(vec![
+        (Point2::new(x0, y0), 0.0),
+        (Point2::new(x1, y0), 0.0),
+        (Point2::new(x1, y1), 0.0),
+        (Point2::new(x0, y1), 0.0),
+    ])
+}
+
+/// The 6 × 6 × 1 plate with a unit round hole on the z axis, its arcs
+/// meeting at `(±1, 0)`.
+fn plate_with_hole() -> AtRestBody<f64> {
+    let profile = Profile::new(
+        sketch_at(0.0),
+        vec![rect(-3.0, -3.0, 3.0, 3.0), circle(0.0, 0.0, 1.0)],
+    )
+    .validate(tol())
+    .unwrap();
+    let plate = extrude(
+        &profile,
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
+        tol(),
+    )
+    .unwrap()
+    .body;
+    finished("the holed plate", plate.into_body(), tol())
+}
+
+/// Where a pose takes a point.
+type Pose = Box<dyn Fn(Point3<f64>) -> Point3<f64>>;
+
+/// The poses every row asks: as built, a generic turn, a hundred units
+/// out off the grid, and a mirror across a generic plane.
+fn posed(what: &str, body: &AtRestBody<f64>) -> Vec<(String, Body<f64>, Pose)> {
+    let turn = Affine3::rotation_about_axis(
+        Point3::new(0.3, -0.2, 0.1),
+        Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+        0.7,
+    );
+    let out = Affine3::translation(Vec3::new(100.3, -99.7, 100.1));
+    let moved = |m: &Affine3<f64>| {
+        let rigid = geom_core::test_support::rigid(m, tol());
+        finished("moved", topo::transform_rigid(body, &rigid).unwrap(), tol()).into_body()
+    };
+    let (at, normal) = (Point3::new(0.1, -0.2, 0.4), Vec3::new(1.0, 2.0, 3.0));
+    let reflection = topo::Reflection::across(at, normal, tol()).unwrap();
+    let mirrored = finished(
+        "the mirror image",
+        topo::mirror_body(body, &reflection).unwrap(),
+        tol(),
+    )
+    .into_body();
+    let nn = normal.normalize();
+    vec![
+        (
+            format!("{what}, as built"),
+            body.clone().into_body(),
+            Box::new(|p| p),
+        ),
+        (
+            format!("{what}, turned"),
+            moved(&turn),
+            Box::new(move |p| turn.transform_point(p)),
+        ),
+        (
+            format!("{what}, a hundred units out"),
+            moved(&out),
+            Box::new(move |p| out.transform_point(p)),
+        ),
+        (
+            format!("{what}, mirrored"),
+            mirrored,
+            Box::new(move |p: Point3<f64>| p - nn * (2.0 * (p - at).dot(nn))),
+        ),
+    ]
+}
+
+/// Every tie tier 3 keeps on `body`: its vertex's point, the horn's
+/// face's existence and end, and κ_rel.
+fn ties(what: &str, body: &Body<f64>) -> Vec<(Point3<f64>, Option<geom_brep::WedgeEnd>, f64)> {
+    let geometric = topo::geometric(body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3 {e:?}"));
+    let mut ties = Vec::new();
+    for (vertex, v) in body.vertices() {
+        let p = *body.get_point(v.point).unwrap();
+        for tie in geometric.facts().ties(vertex) {
+            ties.push((p, tie.horn().map(|(_, end)| end), tie.kappa_rel()));
+        }
+    }
+    ties
+}
+
+/// The holed plate union a cutter whose wall `x = 1` touches the hole's
+/// wall along the ruling `x = 1, y = 0`.
+fn plane_tangent_to_a_hole() -> AtRestBody<f64> {
+    let plate = plate_with_hole();
+    let cutter = finished(
+        "the cutter",
+        brick::<f64>((1.0, 4.0), (-4.0, 4.0), (-1.0, 2.0), tol()),
+        tol(),
+    );
+    let union = match topo::union(&plate, &cutter, tol()) {
+        Ok(topo::BooleanResult::Body(b)) => b.body,
+        other => panic!("plate ∪ cutter: want a body, got {other:?}"),
+    };
+    finished("plate ∪ cutter", union, tol())
+}
+
+/// **A plane tangent to a hole's wall, at a vertex they share alone.**
+/// The cutter's wall `x = 1` union the plate touches the hole's wall
+/// along the ruling `x = 1, y = 0`; at its ends `(1, 0, 0)` and
+/// `(1, 0, 1)` the cutter's wall and the hole's share the vertex alone,
+/// and the cap's line edge and the hole's circle leave it along `±y`.
+/// Tier 3 keeps four ties, two at each end: the cap's two horns between
+/// the line and the circle, each `Cusp`, κ_rel the circle's curvature
+/// 1, in every pose.
+#[test]
+fn a_plane_tangent_to_a_hole_keeps_its_tied_vertices() {
+    for (label, body, pose) in posed("plate ∪ cutter", &plane_tangent_to_a_hole()) {
+        let got = ties(&label, &body);
+        assert_eq!(got.len(), 4, "{label}: two horns at each end: {got:?}");
+        for z in [0.0, 1.0] {
+            let at = pose(Point3::new(1.0, 0.0, z));
+            let here: Vec<_> = got
+                .iter()
+                .filter(|(p, ..)| (*p - at).norm() < 1e-9)
+                .collect();
+            assert_eq!(here.len(), 2, "{label}: two ties at {at:?}: {got:?}");
+            for (_, horn, kappa) in here {
+                assert_eq!(*horn, Some(geom_brep::WedgeEnd::Cusp), "{label}: a horn");
+                assert!((kappa - 1.0).abs() < 1e-9, "{label}: κ_rel {kappa}");
+            }
+        }
+    }
+}
+
+/// **A plane touching a bore's rim cuts a lens whose ends are tied.**
+/// The tube's bore wall, split by a plane through its rim point
+/// `P = (0.5 cos a, 1, 0.5 sin a)` leaning 0.2 off `ŷ`: the plane's
+/// trace on the cap is tangent to the bore at `P`, so at `P` the trace
+/// and the rim leave along one tangent. Every tie on either half is
+/// decided, each a horn `Cusp` with κ_rel positive, and at least one
+/// lies at `P`; in every pose.
+#[test]
+fn a_plane_touching_a_bore_rim_keeps_the_lens_ties() {
+    let (halves, p) = bore_rim_halves();
+    let mut at_p = 0;
+    for (i, half) in halves.into_iter().enumerate() {
+        for (label, body, pose) in posed(&format!("half {i}"), &half) {
+            let got = ties(&label, &body);
+            for (q, horn, kappa) in &got {
+                assert_eq!(*horn, Some(geom_brep::WedgeEnd::Cusp), "{label}: {q:?}");
+                assert!(*kappa > 1e-3, "{label}: κ_rel {kappa} at {q:?}");
+            }
+            if label.ends_with("as built") {
+                at_p += got
+                    .iter()
+                    .filter(|(q, ..)| (*q - pose(p)).norm() < 1e-9)
+                    .count();
+            }
+        }
+    }
+    assert!(at_p > 0, "a tie at the touching point");
+}
+
+/// The tube's two halves split by a plane touching its bore's rim at
+/// the point it returns, the lens's tied vertex.
+fn bore_rim_halves() -> (Vec<AtRestBody<f64>>, Point3<f64>) {
+    let lp = bulge_loop(
+        [(0.5, 0.0), (1.0, 0.0), (1.0, 1.0), (0.5, 1.0)]
+            .iter()
+            .map(|&(x, y)| (Point2::new(x, y), 0.0))
+            .collect(),
+    );
+    let profile = Profile::new(SketchPlane::xy(), vec![lp])
+        .validate(tol())
+        .unwrap();
+    let axis = sweep::RevolveAxis {
+        origin: Point2::new(0.0, 0.0),
+        dir: Vec2::new(0.0, 1.0),
+    };
+    let tube = sweep::revolve(&profile, axis, sweep::Revolution::Full, tol())
+        .unwrap()
+        .body
+        .into_body();
+    let (t, az) = (0.2_f64, 0.3_f64);
+    let d = Vec3::new(az.cos(), 0.0, az.sin());
+    let n = Vec3::new(0.0, 1.0, 0.0) * t.cos() - d * t.sin();
+    let p = Point3::new(0.5 * d.x, 1.0, 0.5 * d.z);
+    let plane = topo::test_support::split_plane(p, n, tol());
+    let halves: [Body<f64>; 2] = halves_at_rest("the bore rim", &tube, &plane);
+    (
+        halves
+            .into_iter()
+            .map(|half| finished("a half", half, tol()))
+            .collect(),
+        p,
+    )
+}
+
+/// Each solid of `body` that holds a tied vertex refuses the embedding
+/// question `SecondOrder` naming one, before the depth floor, and their
+/// count.
+fn refuses_at_its_ties(label: &str, body: &Body<f64>) -> usize {
+    let geometric =
+        topo::geometric(body, tol()).unwrap_or_else(|e| panic!("{label}: tier 3 {e:?}"));
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let mut refused = 0;
+    for (solid, _) in body.solids() {
+        let faces = body.faces_of_solid(solid).unwrap();
+        let tied = body.vertices().any(|(v, _)| {
+            !geometric.facts().ties(v).is_empty()
+                && body
+                    .faces_of_vertex(v)
+                    .is_some_and(|at| at.iter().any(|f| faces.contains(f)))
+        });
+        if !tied {
+            continue;
+        }
+        let got = topo::clearance::embedded(
+            &geometric,
+            faces,
+            band,
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 1 << 16,
+            },
+        );
+        // A refusal at the depth floor is reached through a chain of that
+        // many splits: fewer, and the tie refused before the floor.
+        assert!(
+            got.receipt.splits < DEFAULT_MAX_CELL_DEPTH as usize,
+            "{label}, {solid:?}: refused after {} splits, not at once",
+            got.receipt.splits
+        );
+        match got.verdict {
+            Embedding::Refused(EngineRefusal::Uncertified {
+                shared: SharedCell::Vertex(v),
+                arm: CertificateArm::SecondOrder,
+                ..
+            }) => assert!(
+                !geometric.facts().ties(v).is_empty(),
+                "{label}, {solid:?}: refused naming {v:?}, which holds no tie"
+            ),
+            other => panic!("{label}, {solid:?}: want a SecondOrder refusal at a tie: {other:?}"),
+        }
+        refused += 1;
+    }
+    refused
+}
+
+/// **A solid holding a tied vertex refuses the embedding question
+/// `SecondOrder` at once, naming it**, the second-order arm not built:
+/// the plane tangent to a hole, its four horns at the two ends of the
+/// ruling the walls touch along, and the bore rim's lens halves, in
+/// every pose. Red if the tie walks to the depth floor and refuses
+/// there, typed or not, or the refusal names a vertex with no tie.
+#[test]
+fn a_solid_holding_a_tied_vertex_refuses_second_order_naming_it() {
+    for (label, body, _) in posed("plate ∪ cutter", &plane_tangent_to_a_hole()) {
+        assert_eq!(refuses_at_its_ties(&label, &body), 1, "{label}: one solid");
+    }
+    let (halves, _) = bore_rim_halves();
+    let mut refused = 0;
+    for (i, half) in halves.iter().enumerate() {
+        for (label, body, _) in posed(&format!("half {i}"), half) {
+            refused += refuses_at_its_ties(&label, &body);
+        }
+    }
+    assert!(refused > 0, "a lens half refuses at its tie");
+}

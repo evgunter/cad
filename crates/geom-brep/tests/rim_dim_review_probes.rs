@@ -58,7 +58,7 @@ fn split_rim_patch(
             Curve3::circle(
                 p(0.0, 0.0, z),
                 v3(0.0, 0.0, 1.0),
-                Probe(r),
+                geom_core::Size::fixture(Probe(r)),
                 v3(1.0, 0.0, 0.0),
             ),
             Probe(t0),

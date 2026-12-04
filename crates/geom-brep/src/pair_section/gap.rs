@@ -148,11 +148,10 @@ pub(crate) struct Core<T: Real> {
 impl<T: Real> Core<T> {
     /// The core of radius `R` of the torus placed at `frame`, on that
     /// frame: its axes are unit and square already. `R` is a size (a
-    /// ring's, [`geom::RingTorus::major`]), so the circle's finite-length
-    /// premise holds by type.
+    /// ring's, [`geom::RingTorus::major`]).
     pub(crate) fn of(frame: &geom::Frame<T>, radius: geom_core::Size<T>) -> Self {
         Self {
-            circle: geom::Circle::new(*frame, radius.get()),
+            circle: geom::Circle::new(*frame, radius),
         }
     }
 
