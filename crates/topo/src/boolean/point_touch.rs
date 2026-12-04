@@ -234,7 +234,7 @@ fn clearance(radius: f64, band: Band) -> Option<Band> {
 /// # Errors
 ///
 /// The placement's, for a torn face.
-fn placed<T: Decide>(
+fn placed<T: geom_brep::ScalarLanes>(
     (a, fa): (&Body<T>, FaceKey),
     (b, fb): (&Body<T>, FaceKey),
     (at, sphere): (Point3<T>, Option<Operand>),
@@ -270,7 +270,7 @@ fn placed<T: Decide>(
 /// # Errors
 ///
 /// The placement's, for a torn face.
-pub(super) fn touch_of<T: Decide>(
+pub(super) fn touch_of<T: geom_brep::ScalarLanes>(
     (a, fa): (&Body<T>, FaceKey),
     (b, fb): (&Body<T>, FaceKey),
     above: impl Fn(Point3<T>, T) -> f64,
@@ -330,7 +330,7 @@ pub(super) fn touch_of<T: Decide>(
 /// # Errors
 ///
 /// The placement's, for a torn face.
-pub(super) fn given<T: Decide>(
+pub(super) fn given<T: geom_brep::ScalarLanes>(
     (a, fa): (&Body<T>, FaceKey),
     (b, fb): (&Body<T>, FaceKey),
     above: impl Fn(Point3<T>, T) -> f64,
@@ -366,7 +366,7 @@ mod tests {
         let frame = |at| geom::Frame::new(at, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
         let ball = geom::Surface::Sphere {
             frame: frame(Point3::new(0.0, 0.0, c)),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let plane = geom::Surface::Plane {
             frame: frame(Point3::new(0.0, 0.0, 0.0)),
@@ -401,7 +401,7 @@ mod tests {
         let frame = |at| geom::Frame::new(at, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
         let ball = |z| geom::Surface::Sphere {
             frame: frame(Point3::new(0.0, 0.0, z)),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let plane = geom::Surface::Plane {
             frame: frame(Point3::new(0.0, 0.0, 0.0)),

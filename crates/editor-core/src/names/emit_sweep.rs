@@ -694,8 +694,15 @@ pub(crate) fn name_revolve<T: topo::AtRestPolicy + Decide>(
             end_meridians,
             ..
         } => {
+            // A half turn's caps are one face, its axis edges inside it
+            // and a meridian joined across a pole one edge in both
+            // chains (`sweep::RevolvedKind::Partial`): each is named once,
+            // by its start role.
             insert_face(&mut t, RoleSeg::RevolveCap(MeridianEnd::Start), *start_cap)?;
-            insert_face(&mut t, RoleSeg::RevolveCap(MeridianEnd::End), *end_cap)?;
+            if end_cap != start_cap {
+                insert_face(&mut t, RoleSeg::RevolveCap(MeridianEnd::End), *end_cap)?;
+            }
+            let walls = built.walls();
             for (l, (ss, es)) in start_meridians.iter().zip(end_meridians).enumerate() {
                 // Each run's one meridian (or axis edge) is held at
                 // every segment of the run: name it once, by the run.
@@ -705,21 +712,29 @@ pub(crate) fn name_revolve<T: topo::AtRestPolicy + Decide>(
                     if named[s] {
                         continue;
                     }
-                    let held: Vec<usize> = (0..n).filter(|&k| ss[k] == ss[s]).collect();
+                    // An axis edge inside a half turn's one cap is no
+                    // edge: nothing to name, and no run to group it in.
+                    let Some(start) = ss[s] else {
+                        named[s] = true;
+                        continue;
+                    };
+                    let held: Vec<usize> = (0..n).filter(|&k| ss[k] == Some(start)).collect();
                     let run = run_at(pieces, l, &held);
                     for &k in &held {
                         named[k] = true;
                     }
-                    if ss[s] == es[s] {
+                    if walls[l][s].is_none() {
                         // The shared axis edge of an on-axis run.
-                        insert_edge(&mut t, RoleSeg::AxisEdge(run.clone()), ss[s])?;
-                    } else {
-                        insert_edge(
-                            &mut t,
-                            RoleSeg::Meridian(MeridianEnd::Start, run.clone()),
-                            ss[s],
-                        )?;
-                        insert_edge(&mut t, RoleSeg::Meridian(MeridianEnd::End, run), es[s])?;
+                        insert_edge(&mut t, RoleSeg::AxisEdge(run.clone()), start)?;
+                        continue;
+                    }
+                    insert_edge(
+                        &mut t,
+                        RoleSeg::Meridian(MeridianEnd::Start, run.clone()),
+                        start,
+                    )?;
+                    if let Some(end) = es[s].filter(|&end| end != start) {
+                        insert_edge(&mut t, RoleSeg::Meridian(MeridianEnd::End, run), end)?;
                     }
                 }
                 let rims = &built.rims[l];
@@ -731,9 +746,10 @@ pub(crate) fn name_revolve<T: topo::AtRestPolicy + Decide>(
                         // Off-axis: the rim's two ends, each the one a
                         // meridian of its chain beside it shares.
                         let ends = edge_ends(body, rim);
-                        let beside = |chain: &[EdgeKey]| -> VertexKey {
+                        let beside = |chain: &[Option<EdgeKey>]| -> VertexKey {
                             let mut shared = [chain[(v + n - 1) % n], chain[v]]
                                 .into_iter()
+                                .flatten()
                                 .filter_map(|m| common_vertex(ends, edge_ends(body, m)));
                             let Some(vertex) = shared.next() else {
                                 unresolved(rim, l, v)
@@ -962,7 +978,7 @@ mod tests {
                     (origin.y - y).abs() < 1e-12
                 }
                 (Wall::Cylinder(r), Surface::Cylinder { radius, .. }) => {
-                    (*radius - r).abs() < 1e-12
+                    (radius.get() - r).abs() < 1e-12
                 }
                 (Wall::Cone, Surface::Cone { .. }) => true,
                 _ => false,

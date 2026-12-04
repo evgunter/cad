@@ -608,10 +608,10 @@ fn committed_fixtures_are_byte_golden() {
 /// one mechanism and against the other: the fence's conversion is
 /// present in BOTH arms, so it cannot be what moved them.
 ///
-/// **What the surviving 1-ULP gap is, and is not.** The corner
-/// vertices sit one ULP BELOW the plane they bound, and always have —
-/// it is what the committed fixture carries and what the pre-U2
-/// kernel produced. It is a property of the boolean's crossing
+/// **What the 1-ULP gap was, and was not.** Until GERM U4c (the second
+/// A/B below) the corner vertices sat one ULP BELOW the plane they
+/// bound — what the committed fixture carried and what the pre-U2
+/// kernel produced. It was a property of the boolean's crossing
 /// arithmetic in 3-space, which places vertices; descriptions do not
 /// place vertices. The row pins the complementary structural fact
 /// below: the plate's top is a plane whose `u_ref` and `v_ref` both
@@ -619,10 +619,26 @@ fn committed_fixtures_are_byte_golden() {
 /// parameter and no arithmetic in that evaluation can round. So an
 /// edge DESCRIBED in that chart lies on the plane exactly, while the
 /// VERTEX bounding it need not — and the gap between those two facts
-/// is the boolean's, untouched by this unit and out of its scope.
+/// was the boolean's, untouched by that unit and out of its scope.
+///
+/// **The second A/B: GERM U4c moved the three corners to exactly `1.0`**
+/// (PR 7818, `a90a6e4d43`, the planar lane reading `cross`). Before it the
+/// boolean placed a straight edge's crossing of a plane face by
+/// interpolating between the edge's ends, which put the boss's three
+/// corners at `z = 1.0_f64.next_down()`. Since it, the crossing is the
+/// carrier's own root from `cross`, the line evaluated there, and the
+/// corners read `z = 1.0`; `x` and `y` are bit-for-bit as before, and so is
+/// every other line of `boss_union.step` but those three
+/// `CARTESIAN_POINT`s (`#40`, `#42`, `#51`), regenerated in the same
+/// change. `1.0` is exact, not a rounding the other way: each corner's
+/// edge is a ruling of the boss's wall, a `LINE` along `(0, 0, 1)` exactly,
+/// and the plate's top is the plane `z = 1` exactly, so their crossing has
+/// `z = 1` exactly, a representable number, which is now what the vertex
+/// carries. The 1-ULP gap below is gone, and the vertex lies on the plane
+/// it bounds bitwise, as the row's name says.
 ///
 /// **If this value ever moves, do NOT update the number.** Pinning
-/// `1.0_f64.next_down()` means the row goes red the day the boolean's
+/// `1.0` means the row goes red the day the boolean's
 /// crossing arithmetic changes — which is the point, not a
 /// maintenance cost. A red here is a FACT TO SURFACE (the boolean now
 /// places this vertex somewhere else, deliberately or not), never a
@@ -676,14 +692,13 @@ fn boss_union_seam_vertices_are_exactly_on_the_plate_top() {
         for (cx, cy) in corners {
             if p.x == cx && p.y == cy && (p.z - 1.0).abs() < 0.5 {
                 assert_eq!(
-                    p.z,
-                    1.0_f64.next_down(),
+                    p.z, 1.0,
                     "a boss corner vertex carries what the BOOLEAN's crossing \
-                     arithmetic produced from the strut's minted carrier — one ULP \
-                     below the plane it bounds, which is the value the committed \
-                     fixture carries and the value the pre-U2 kernel produced. \
-                     Reading exactly 1.0 here means the strut's carrier was rebuilt \
-                     rather than restated (see the doc comment's A/B), and \
+                     arithmetic produced from the strut's minted carrier: since GERM \
+                     U4c the vertical ruling's own root on the plate's top, exactly \
+                     1.0, the value the committed fixture carries (see the doc \
+                     comment's second A/B). Any other value means the boolean now \
+                     places this vertex elsewhere, and \
                      `committed_fixtures_are_byte_golden` will be red beside this row"
                 );
                 found += 1;

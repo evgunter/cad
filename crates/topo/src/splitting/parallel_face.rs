@@ -54,7 +54,7 @@ pub(super) struct FaceReach<T: Real> {
     above: Lever<T>,
 }
 
-impl<T: Decide> FaceReach<T> {
+impl<T: geom_brep::ScalarLanes> FaceReach<T> {
     /// The reach of `face` from `vertex`, a vertex of it.
     ///
     /// # Errors

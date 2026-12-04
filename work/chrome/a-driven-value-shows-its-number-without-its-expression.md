@@ -2,11 +2,14 @@
 id: a-driven-value-shows-its-number-without-its-expression
 kind: issue
 title: viewer: a value an expression drives reads 'x = 0.05' where it should read 'x = w/2 = 0.05', wherever expressions are allowed
-status: open
+status: closed
 opened: 2026-11-01
 priority: P1
 cost: M
 refs: [the-profile-editor-spends-two-lines-per-driven-argument, a-variable-is-edited-in-a-separate-widget-not-on-its-own-row]
+closed: 2026-12-04
+pr: 8174
+branch: chrome/driven-shape
 ---
 Reported by Ev (chat, 2026-11-01): "probably everywhere where
 expressions are allowed it should display like 'x = w/2 = 0.05' or

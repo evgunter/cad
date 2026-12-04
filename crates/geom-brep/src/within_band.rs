@@ -1,0 +1,397 @@
+//! **The within-band reader** (C5's curve × face paragraph and C2's
+//! limbs 1 and 2, `crates/geom-brep/README.md`): whether a carrier, over
+//! a span, stays within the band of an analytic surface.
+//!
+//! One reader answers it for every caller: the pose's `Lies`
+//! ([`crate::curve_face::pose()`]), the edge certificate
+//! ([`crate::analytic_edge_limbs`]) and the tangent witness. It reads,
+//! in order, and each stage proves only the side it answers:
+//!
+//! 1. **The closed-form shapes the kind pair can show**
+//!    ([`closed_form_lies`]): the coaxial
+//!    constant and the meridian deviation of a circle against a torus, the
+//!    first-harmonic constant of a conic against a quadric, and a conic's
+//!    offset from a plane it is parallel to. Each is the one function the
+//!    pose also reads for its other classes; here it answers *within*
+//!    alone.
+//! 2. **A measured miss at fixed points** ([`measured_miss`]): one
+//!    carrier point whose distance from the surface is decided past the
+//!    band's escalation `Kε` disproves "every point is within the band".
+//!    It answers *off* alone.
+//! 3. **The enclosure**: limb 2's rounds
+//!    ([`crate::pcurve_cache::limb2_offset_sup`]) decided as the edge
+//!    certificate decides them ([`crate::edge_nurbs::limb2`]).
+//!
+//! The answer carries no scalar. A scalar reaches the reader through its
+//! value channel, by [`ScalarLanes::within_band`].
+
+use geom::{Curve3, Surface};
+use geom_core::k_stats::decide_reported;
+use geom_core::{
+    Band, Bounds, CertifiedEnclosure, Decide, Indeterminate, Interval, Margin, MarginDiag, Real,
+};
+
+use crate::AnalyticRung3Refusal;
+use crate::curve_face::pose;
+use crate::curve_pair::Span;
+use crate::pcurve_cache::Limb2Locus;
+
+#[cfg(test)]
+mod rows;
+
+/// **The reader's answer** ([`read`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum BandReading {
+    /// Every point of the carrier over the span is within the band of
+    /// the surface.
+    Within,
+    /// A point of the carrier over the span lies past the band's
+    /// escalation, decided on its distance from the surface.
+    Off {
+        /// What the classifier saw of that distance, in metres, for error
+        /// reporting only.
+        margin: MarginDiag,
+    },
+}
+
+/// **Why the reader gave no answer** ([`read`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum BandRefusal {
+    /// A distance measured in the band's gap: the input is ambiguous at
+    /// this tolerance.
+    Gap(Indeterminate),
+    /// The kernel's limit: no stage decides the claim here. The
+    /// enclosure's own refusal, as the edge certificate reads it
+    /// ([`AnalyticRung3Refusal::KernelLimit`] and
+    /// [`AnalyticRung3Refusal::Stalled`], a carrier or a composite with no
+    /// certified bound).
+    Limit(AnalyticRung3Refusal),
+}
+
+/// **The within-band reader** (module docs): whether `carrier` over
+/// `params` stays within `band` of the analytic `surface`, a cone read
+/// against `locus`.
+///
+/// # Errors
+///
+/// [`BandRefusal::Gap`]: the enclosure's measured distance in the
+/// band's gap. [`BandRefusal::Limit`]: anything else no stage decides,
+/// a spline operand included.
+pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
+    carrier: &Curve3<T>,
+    params: (T, T),
+    surface: &Surface<T>,
+    locus: Limb2Locus,
+    band: Band,
+) -> Result<BandReading, BandRefusal> {
+    if !crate::edge_nurbs::is_analytic(surface) {
+        return Err(BandRefusal::Limit(AnalyticRung3Refusal::Unsupported {
+            what: "the within-band reader reads an analytic surface",
+        }));
+    }
+    // Two channels see the stages differently. The `k_stats` verdict
+    // log holds the answer only: one `within_band` verdict, Zero within,
+    // Positive off, so it is the same at every scalar that answers alike
+    // (the invariant a replay over a box is checked by, verdict for
+    // verdict); a refusal splices every stage reading back, escalations
+    // included, since those are its cause. The symbolic scalar's own
+    // decision tables (`Sym`'s session counts) are not this log: they
+    // count every decision each stage took, answering or not.
+    let (answer, recorded) =
+        geom_core::k_stats::detached(|| stages(carrier, params, surface, locus, band));
+    match answer {
+        Ok(reading) => geom_core::k_stats::answered(
+            "within_band",
+            match reading {
+                BandReading::Within => geom_core::Sign::Zero,
+                BandReading::Off { .. } => geom_core::Sign::Positive,
+            },
+        ),
+        Err(_) => geom_core::k_stats::splice(recorded),
+    }
+    answer
+}
+
+/// The reader's stages in order ([`read`]), each answering only the
+/// side it proves.
+fn stages<T: Decide + Bounds + CertifiedEnclosure>(
+    carrier: &Curve3<T>,
+    params: (T, T),
+    surface: &Surface<T>,
+    locus: Limb2Locus,
+    band: Band,
+) -> Result<BandReading, BandRefusal> {
+    // Stage (a) takes no `locus`: the locus picks a cone's nappe, and the
+    // closed forms read a plane, a torus or a sphere only, each one sheet.
+    if closed_form_lies(&Span::new(carrier, params), surface, band) {
+        return Ok(BandReading::Within);
+    }
+    if let Some(margin) = measured_miss(carrier, params, surface, band) {
+        return Ok(BandReading::Off { margin });
+    }
+    let enclosure = crate::edge_nurbs::limb2(
+        carrier,
+        params,
+        surface,
+        crate::pcurve_cache::limb2_offset_sup(carrier, params, surface, locus, band),
+        crate::edge_nurbs::line_plane_ends(carrier, params, surface),
+        band,
+    );
+    match enclosure {
+        Ok(()) => Ok(BandReading::Within),
+        Err(AnalyticRung3Refusal::Limb { margin, .. }) => Ok(BandReading::Off { margin }),
+        Err(AnalyticRung3Refusal::Escalated {
+            operand: Some(_),
+            limb: crate::Rung3Limb::HullValue,
+            cause,
+        }) => Err(BandRefusal::Gap(cause)),
+        Err(limit) => Err(BandRefusal::Limit(limit)),
+    }
+}
+
+/// **The reader's answer in the edge certificate's vocabulary**
+/// against `operand`: *within* passes, *off* is limb 2's measured miss,
+/// the gap its escalation on the measured value.
+///
+/// # Errors
+///
+/// As the reading says.
+pub(crate) fn as_limb(
+    operand: geom::SurfaceKind,
+    read: Result<BandReading, BandRefusal>,
+) -> Result<(), AnalyticRung3Refusal> {
+    match read {
+        Ok(BandReading::Within) => Ok(()),
+        Ok(BandReading::Off { margin }) => Err(AnalyticRung3Refusal::Limb { operand, margin }),
+        Err(BandRefusal::Gap(cause)) => Err(AnalyticRung3Refusal::Escalated {
+            operand: Some(operand),
+            limb: crate::Rung3Limb::HullValue,
+            cause,
+        }),
+        Err(BandRefusal::Limit(limit)) => Err(limit),
+    }
+}
+
+/// **Stage 1: the closed-form shapes**:
+/// whether one of the closed-form shapes the kind pair can show reads
+/// the span on the surface — a circle coaxial with a ring torus at a
+/// constant residual, or one of its meridians ([`pose::circle_torus_shape_as`]);
+/// a conic's first harmonic against a quadric at a constant residual
+/// ([`pose::harmonic_constant_as`]); a conic's offset from a plane it is parallel
+/// to ([`pose::plane_conic_offset_as`]). Each is the function the pose reads for
+/// its other classes. `false` hands on, whatever the shape read: this
+/// stage proves only that the span lies within the band.
+fn closed_form_lies<T: Decide>(span: &Span<'_, T>, surface: &geom::Surface<T>, band: Band) -> bool {
+    let carrier = span.carrier();
+    let Some(conic) = carrier.conic() else {
+        return false;
+    };
+    match surface {
+        geom::Surface::Plane { frame, .. } => matches!(
+            pose::plane_conic_offset_as(
+                "within_band_plane_parallel",
+                "within_band_plane_offset",
+                &conic,
+                (frame.origin(), frame.axis()),
+                band,
+            ),
+            Ok(Some(pose::Constant::Lies))
+        ),
+        // A torus holds its ring (`geom::RingTorus`), so its shapes read
+        // against the ring with no convention to decide first.
+        geom::Surface::Torus { .. } => {
+            let &geom::Curve3::Circle(circle) = carrier else {
+                return false;
+            };
+            matches!(
+                pose::circle_torus_shape_as(
+                    (
+                        "within_band_torus_tilt",
+                        "within_band_torus_offset",
+                        "within_band_torus_constant",
+                        "within_band_meridian",
+                    ),
+                    &circle,
+                    surface,
+                    band,
+                ),
+                Ok(pose::CircleTorus::Coaxial(pose::Constant::Lies) | pose::CircleTorus::Meridian)
+            )
+        }
+        // A conic against a quadric reads its first harmonic, through the
+        // harmonic ladder where the conic's lane carries one. Limb 2
+        // cannot stand in for it on a cylinder: at ε = 1e-12 it refuses
+        // circular edges there at the kernel limit that this constant
+        // reads Lies (`topo`'s `boxes` rows, `sweep`'s
+        // `session_box_reach`, red without this arm).
+        geom::Surface::Sphere { .. }
+        | geom::Surface::Cylinder { .. }
+        | geom::Surface::Cone { .. } => {
+            let (first, cone) = match pose::quadric_harmonics(span, &conic, surface) {
+                Some(pose::QuadricHarmonics::First(first)) => (first, None),
+                Some(pose::QuadricHarmonics::Lane { h, noise, cone }) => {
+                    match pose::lane_first_as("within_band_second_harmonic", (&h, noise), band) {
+                        Ok(Some(first)) => (first, cone),
+                        Ok(None) | Err(_) => return false,
+                    }
+                }
+                None => return false,
+            };
+            matches!(
+                pose::harmonic_constant_as(
+                    (
+                        "within_band_noise",
+                        "within_band_coaxial",
+                        "within_band_constant",
+                        "within_band_cone_on_surface",
+                    ),
+                    &first,
+                    cone,
+                    band,
+                ),
+                Ok(Some(pose::Constant::Lies))
+            )
+        }
+        _ => false,
+    }
+}
+
+/// **Stage 2: a measured miss** — the first of the span's middle, ends
+/// and quarters whose point's distance from `surface` is decided past the band, with the
+/// classifier's margin, or `None`. The distance is the enclosure's own
+/// metred quantity read at the point: the surface's canonical form in
+/// its chart frame, in certification arithmetic, over its metres
+/// conversion there ([`crate::pcurve_cache::projected::distance_floor`],
+/// a certified lower bound), so a decided miss is a miss of the carrier
+/// whatever the scalar rounds.
+fn measured_miss<T: Decide + Bounds + CertifiedEnclosure>(
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    surface: &Surface<T>,
+    band: Band,
+) -> Option<MarginDiag> {
+    let twin = crate::pcurve_cache::limb2_twin(surface);
+    let chart =
+        crate::curve_face::composite::chart(&twin, Interval::from_certified, |x| x.is_certified())
+            .ok()?;
+    let lift = |p: geom_core::Point3<T>| {
+        let at = geom_core::Point3::new(
+            Interval::from_certified(p.x),
+            Interval::from_certified(p.y),
+            Interval::from_certified(p.z),
+        ) - chart.origin;
+        geom_core::Vec3::new(
+            at.dot(chart.axes[0]),
+            at.dot(chart.axes[1]),
+            at.dot(chart.axes[2]),
+        )
+    };
+    let shares = [
+        T::from_f64(0.5),
+        T::from_f64(0.0),
+        T::from_f64(1.0),
+        T::from_f64(0.25),
+        T::from_f64(0.75),
+    ];
+    shares.into_iter().find_map(|k| {
+        let t = t0 + (t1 - t0) * k;
+        let q = lift(carrier.eval(t));
+        let (num, den) = chart
+            .form
+            .piece_rows([&[q.x], &[q.y], &[q.z]], &[Interval::one()])?;
+        let value = *num.first()? / *den.first()?;
+        let floor = crate::pcurve_cache::projected::distance_floor(chart.meters, value, q);
+        match decide_reported(
+            "within_band_miss",
+            Margin::of(Interval::from_bounds(floor, floor)),
+            band,
+        ) {
+            Ok(decided) if decided.sign != geom_core::Sign::Zero => Some(decided.margin),
+            Ok(_) | Err(_) => None,
+        }
+    })
+}
+
+/// **What a scalar reads through the certified lanes**: the sealed
+/// per-scalar trait of geom-brep. Its implementors are the kernel's
+/// scalars; a lane a scalar holds is read off the scalar, and code
+/// generic over a deciding scalar reaches a certified reading through
+/// its methods, typed at the scalar's value channel ([`Real::Value`]),
+/// with no scalar in what comes back.
+///
+/// At `f64`, `Interval`, the probe and `Sym` over them a method is the
+/// certified reading; at `Dual<T>` it forwards to `T`'s, on the dual's
+/// value part, so a dual's answer is its base build's, bit for bit
+/// (`geom-core` README, DL5.3: a selection reached through the value
+/// view).
+///
+/// Sealed by the lane traits' seal ([`crate::NurbsLaneOf`]'s): the
+/// kernel's scalars are its only implementors.
+pub trait ScalarLanes: Decide + crate::lane_seal::Sealed {
+    /// **The within-band reader** ([`read`]) on this scalar's value
+    /// channel: whether `carrier` over `params` stays within `band` of
+    /// `surface`, read against the surface's whole carrier (a cone's
+    /// double cone), as a pose reads it.
+    ///
+    /// # Errors
+    ///
+    /// [`BandRefusal`].
+    fn within_band(
+        carrier: &Curve3<Self::Value>,
+        params: (Self::Value, Self::Value),
+        surface: &Surface<Self::Value>,
+        band: Band,
+    ) -> Result<BandReading, BandRefusal>;
+}
+
+/// The scalars whose method is the reader.
+macro_rules! the_reader {
+    ($($scalar:ty),*) => {$(
+        impl ScalarLanes for $scalar {
+            fn within_band(
+                carrier: &Curve3<Self>,
+                params: (Self, Self),
+                surface: &Surface<Self>,
+                band: Band,
+            ) -> Result<BandReading, BandRefusal> {
+                read(carrier, params, surface, Limb2Locus::Carrier, band)
+            }
+        }
+    )*};
+}
+
+the_reader!(f64, geom_core::Interval);
+#[cfg(feature = "probe")]
+the_reader!(geom_core::Probe);
+
+impl<T: Real> ScalarLanes for geom_core::Sym<T>
+where
+    geom_core::Sym<T>: Decide<Value = geom_core::Sym<T>> + Bounds + CertifiedEnclosure,
+{
+    fn within_band(
+        carrier: &Curve3<Self>,
+        params: (Self, Self),
+        surface: &Surface<Self>,
+        band: Band,
+    ) -> Result<BandReading, BandRefusal> {
+        read(carrier, params, surface, Limb2Locus::Carrier, band)
+    }
+}
+
+/// A dual's method is its base scalar's, on its value part.
+macro_rules! the_base {
+    ($($base:ty),*) => {$(
+        impl ScalarLanes for geom_core::Dual<$base> {
+            fn within_band(
+                carrier: &Curve3<$base>,
+                params: ($base, $base),
+                surface: &Surface<$base>,
+                band: Band,
+            ) -> Result<BandReading, BandRefusal> {
+                <$base as ScalarLanes>::within_band(carrier, params, surface, band)
+            }
+        }
+    )*};
+}
+
+the_base!(f64, geom_core::Interval);

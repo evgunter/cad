@@ -668,7 +668,7 @@ fn wedge_over_a_sheet<T: Decide>(
         };
         let ball = geom::Surface::Sphere {
             frame: geom::Frame::new(p - n * T::from_f64(r), n, turned(1.0, 0.0, 0.0)),
-            radius: T::from_f64(r.abs()),
+            radius: geom::Radius::fixture_at(r.abs(), geom_core::Tol::witness()),
         };
         FaceSector::tangent(ball, r > 0.0, n, p, fan, band()).expect("a sphere's plane")
     } else {

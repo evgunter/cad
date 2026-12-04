@@ -402,12 +402,14 @@ fn enclosed(
                 carrier_frame.axis(),
                 carrier_frame.u_ref(),
             );
-            let (ka, a) = Angle::over(u, mag(radius), target)?;
+            let (ka, a) = Angle::over(u, mag(radius.get()), target)?;
             let (kv, vs) = linear(v)?;
             let rad = radial(&a, frame(axis, u_ref));
             let controls: Vec<Point3<Interval>> = rad
                 .iter()
-                .flat_map(|&r| vs.map(|w| origin + r * radius + axis * Interval::from_bounds(w, w)))
+                .flat_map(|&r| {
+                    vs.map(|w| origin + r * radius.get() + axis * Interval::from_bounds(w, w))
+                })
                 .collect();
             (ka, kv, controls)
         }
@@ -445,7 +447,7 @@ fn enclosed(
                 carrier_frame.axis(),
                 carrier_frame.u_ref(),
             );
-            let r = mag(radius);
+            let r = mag(radius.get());
             let ((ka, a), (kb, b)) = (
                 Angle::over(u, r, target)?,
                 Angle::over(angular(v)?, r, target)?,
@@ -457,7 +459,7 @@ fn enclosed(
                     b.cos
                         .iter()
                         .zip(&b.sin)
-                        .map(move |(&c, &s)| center + (r * c + axis * s) * radius)
+                        .map(move |(&c, &s)| center + (r * c + axis * s) * radius.get())
                         .collect::<Vec<_>>()
                 })
                 .collect();
@@ -465,14 +467,13 @@ fn enclosed(
         }
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ..
         }
         | Surface::Spindle {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ..
         } => {
+            let (major_radius, minor_radius) = chart.revolved_radii();
             let (center, axis, u_ref) = (
                 carrier_frame.origin(),
                 carrier_frame.axis(),

@@ -49,7 +49,9 @@ pub(super) const VERTEX_SLACK: f64 = 3.0;
 
 /// A closed form's junction and loop slack, [`VERTEX_SLACK`]`·ε` (m).
 fn vertex_slack<T: Decide>(band: Band) -> T {
-    T::from_f64(VERTEX_SLACK * band.zero())
+    band.zero_width()
+        .times(geom_core::lit!(VERTEX_SLACK))
+        .at::<T>()
 }
 
 /// How far `gap` exceeds what `slack` allows: `0` within it, so a
@@ -575,7 +577,7 @@ mod tests {
     #[test]
     fn a_loop_off_a_whole_turn_refuses_and_in_the_band_escalates() {
         let band = Band::linear(Tol::witness()).unwrap();
-        let (zero, k) = (band.zero(), band.escalate() / band.zero());
+        let (zero, k) = (band.zero(), band.k());
         let within = VERTEX_SLACK * zero - 0.5 * zero;
         let past = VERTEX_SLACK * zero + 2.0 * k * zero;
         let in_band = VERTEX_SLACK * zero + 2.0 * zero;
