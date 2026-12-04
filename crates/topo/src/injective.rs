@@ -6949,6 +6949,13 @@ fn present_curved<'a>(
             Some((along, run)) => (along, Some(run)),
             None => (None, None),
         };
+        // Both arcs of the conic shared: the whole conic read is the
+        // shared cell, nothing of it past.
+        let both = through
+            .as_ref()
+            .filter(|th| th.corner.both)
+            .and_then(|th| piece.boundary.edges.get(th.corner.other))
+            .map(|o| o.key);
         let zero = if zeroed {
             Zero::Curve(
                 Side::of(column.other(), above),
@@ -6956,7 +6963,7 @@ fn present_curved<'a>(
                     form,
                     t,
                     along: shared.unwrap_or(Along {
-                        edges: vec![e.key],
+                        edges: both.map_or_else(|| vec![e.key], |o| vec![e.key, o]),
                         vertex: None,
                         whole: matches!(carrier, Curve3::Circle(_) | Curve3::Ellipse(_)),
                         params: Some(Params { t, periodic: true }),
@@ -6965,7 +6972,7 @@ fn present_curved<'a>(
                     }),
                     past: through
                         .as_ref()
-                        .filter(|th| th.conic || run.is_some())
+                        .filter(|th| (th.conic && both.is_none()) || run.is_some())
                         .map(|th| th.corner.vertex),
                     run,
                 }),
@@ -8053,6 +8060,10 @@ struct Corner {
     /// The two walls meet at both ends and the cell holds both: a lens,
     /// read at `vertex`, `read`'s start, by [`lens_leaves`] alone.
     lens: bool,
+    /// Both walls are on the shared cell: read only as two arcs of one
+    /// conic, continuing each other through every common end
+    /// ([`both_arcs`]), the conic's part on the two the shared cell.
+    both: bool,
 }
 
 /// A curve read through a corner: the corner, the curve's parameter at
@@ -8165,10 +8176,12 @@ fn join_smooth(surface: &Surface<Interval>, e: &Rim, band: Band) -> bool {
 /// ends, a lens, make a corner at the one of its ends among `at` (the
 /// cell's local vertices), where exactly one is; where both are, and
 /// one edge is on the shared cell, a [`Corner::lens`] at that edge's
-/// start, which only [`lens_leaves`] reads; `None` for anything
-/// else. A lens with one end in the cell is read at that end like any
-/// corner, and its other end is refused by every reading: the curve
-/// reading's run passes both column
+/// start, which only [`lens_leaves`] reads. Two such edges both on the
+/// shared cell make a [`Corner::both`], at the lower key's first end in
+/// the cell, which only [`both_arcs`] reads; so do two shared edges with
+/// one end in common, there. `None` for anything else. A lens with one
+/// end in the cell is read at that end like any corner, and its other end
+/// is refused by every reading: the curve reading's run passes both column
 /// ends, and a line reading that admits it, as the other edge's far end
 /// or as the line's own ([`far_corner`]), reads the other edge from the
 /// vertex by [`leaves_line`], which does not place it strictly off the
@@ -8215,6 +8228,7 @@ fn corner_of(
             alone: false,
             run: false,
             lens,
+            both: false,
         }),
         (false, true) => Some(Corner {
             vertex: lens_at(rf),
@@ -8223,7 +8237,31 @@ fn corner_of(
             alone: false,
             run: false,
             lens,
+            both: false,
         }),
+        (true, true) => {
+            // The arc read is the one of lower key, at its first common
+            // end in the cell, so the reading does not depend on the order
+            // the walls come in.
+            let (read, other, r) = if re.key <= rf.key {
+                (e, f, re)
+            } else {
+                (f, e, rf)
+            };
+            Some(Corner {
+                vertex: r
+                    .ends
+                    .iter()
+                    .copied()
+                    .find(|v| common.contains(v) && at.contains(v))?,
+                read,
+                other,
+                alone: false,
+                run: false,
+                lens: false,
+                both: true,
+            })
+        }
         (false, false) if !lens && vertex_alone(near_edges, near_vertices) == Some(vertex) => {
             // The arc read is the one of lower key, so the reading does not
             // depend on the order the walls come in.
@@ -8235,6 +8273,7 @@ fn corner_of(
                 alone: true,
                 run: false,
                 lens: false,
+                both: false,
             })
         }
         _ => None,
@@ -8310,6 +8349,17 @@ fn corner_of(
 /// **At a vertex the pair shares alone** (`alone`) neither arc is on the
 /// shared cell, and this is the one reading: the region is argued as
 /// above, and only `V` of the run is on the shared cell.
+///
+/// **Both arcs on the shared cell** ([`Corner::both`]): `O` continues
+/// `E` through `V`, and where the two meet at both ends, `V` and `W`,
+/// `E` continues `O` through `W` ([`both_arcs`]): together they are then
+/// the conic once round, G1 at both joins. The region is argued as
+/// above, `W` being one of `E`'s ends, which [`beside_of`] admits: the
+/// run followed from `V` either way stays on `E` or `O`, through `W`
+/// too, until it leaves `R`. The face's side is the one `E`'s traversal
+/// names, and `O`'s names the same ([`one_way`]): the loop's, not the
+/// cell's. Every point of the run in `R` is on `E` or `O`, so the zero
+/// is the shared cell, listing both, and nothing of it is `past`.
 ///
 /// **One run through the vertex** ([`RunOn`]): where `O` is not decided
 /// to leave onto `E`'s face side ([`Departs`]) — it continues `E` at
@@ -8485,6 +8535,9 @@ fn reading_in(
     let (e, o) = (b.edges.get(c.read)?, b.edges.get(c.other)?);
     if c.lens {
         return lens_reading(s, e, o, whole, band);
+    }
+    if c.both {
+        return both_arcs(s, e, o, c.vertex, band).then_some(Reading::Conic);
     }
     let curved = |r: &Rim| is_curved(s, r);
     // A curve no presentation reads is read by no corner: `Structural`,
@@ -8764,6 +8817,58 @@ fn continues(e: &Rim, o: &Rim, v: VertexKey) -> bool {
 /// cell reads: [`reading`] types such a corner unread.
 fn lies_back(e: &Rim, o: &Rim, v: VertexKey) -> bool {
     one_conic(e, o) && away_product(e, o, v).is_some_and(|p| p.lo() > 0.0)
+}
+
+/// **Two shared arcs read as their one conic** ([`Corner::both`]): `e`
+/// a curve a presentation reads, `o` its continuation through `v`
+/// ([`continues`]), and where the two meet at both ends, `e` the
+/// continuation of `o` through the other, `w` — one conic, under a turn
+/// together, G1 at every join, so two arcs meeting at both ends are the
+/// whole conic once round — and the face's loop runs on from `e` into
+/// `o` at `v` ([`one_way`]).
+///
+/// The join at `w` adds nothing a body presents: one conic, the two
+/// under a turn, and `o` continuing `e` at `v` already run the two round
+/// the conic one way, so `e` continues `o` at `w`. It is kept as a
+/// stated defence, and no row reds it alone; with the join at `v` also
+/// dropped, two circles kinked at both joins
+/// (`two_shared_arcs_of_two_circles_are_not_read_as_one`) are read.
+fn both_arcs(s: &Surface<Interval>, e: &Rim, o: &Rim, v: VertexKey, band: Band) -> bool {
+    let w = e
+        .ends
+        .iter()
+        .copied()
+        .find(|&w| w != v && o.ends.contains(&w));
+    is_curved(s, e)
+        && reads_curve(s, e, band)
+        && continues(e, o, v)
+        && w.is_none_or(|w| continues(o, e, w))
+        && one_way(e, o, v)
+}
+
+/// **The face's loop runs on from `e` into `o` at `v`**, by each edge's
+/// one use: it traverses `e` toward `v` exactly where it traverses `o`
+/// away from `v`. With `o` continuing `e`'s parameter through `v`
+/// ([`continues`]), the loop then runs round the conic one way over both
+/// arcs, so the side of the conic `e`'s traversal names is the side `o`'s
+/// names too: the face's side comes from its loop, not from the cell.
+///
+/// A stated defence: a valid loop through `v`, where [`beside_of`]
+/// admits no third edge in reach, runs on from `e` into `o` there. Its
+/// row turns one arc's use on a fixture
+/// (`two_shared_arcs_the_loop_runs_two_ways_round_are_not_read_as_one`).
+fn one_way(e: &Rim, o: &Rim, v: VertexKey) -> bool {
+    match (
+        e.uses.as_slice(),
+        o.uses.as_slice(),
+        End::of(e, v),
+        End::of(o, v),
+    ) {
+        ([ue], [uo], Some(ee), Some(eo)) => {
+            (ue.plus == (ee == End::Finish)) == (uo.plus == (eo == End::Start))
+        }
+        _ => false,
+    }
 }
 
 /// The product of `e`'s and `o`'s tangents away from `v`, each along its
@@ -22702,6 +22807,138 @@ mod presentation_rows {
         );
     }
 
+    /// [`present_plane`] of `b` about `(x, 0)`, a vertex of the circle,
+    /// both arcs shared.
+    fn on_both<'a>(
+        s: &'a Surface<Interval>,
+        b: &'a Boundary,
+        local: &'a Local,
+        x: f64,
+    ) -> Result<Presentation<'a>, Unpresented> {
+        let piece = Piece {
+            u: (x - 0.02, x + 0.02),
+            ..piece_on(s, b, local, 1)
+        };
+        present_plane(&piece, &[0, 1], &[], band())
+    }
+
+    /// **Two shared arcs of one circle are read as the circle**
+    /// ([`Corner::both`]): about either vertex, the disc and the face
+    /// outside the circle are presented on the circle's side their loops
+    /// name, the circle read over its whole span (its parameters straddle
+    /// the vertex at `(1, 0)`), its zero both arcs and nothing `past`. So
+    /// the carrier arm reads it, where the curve run on past one shared
+    /// arc it does not ([`past_read`]). Red if two shared walls make no
+    /// corner, if the conic is read over the read arc's span alone, or if
+    /// the zero is the read arc alone, or past.
+    #[test]
+    fn two_shared_arcs_of_one_circle_are_read_as_the_circle() {
+        let s = floor();
+        for inside in [true, false] {
+            let face = halves(inside, 11, None);
+            for (x, v) in [(1.0, vertex(1)), (-1.0, vertex(2))] {
+                let local = Local {
+                    edges: vec![0, 1],
+                    vertices: vec![v],
+                };
+                // The face's side of the circle's column through the vertex.
+                let side = if (x > 0.0) == inside {
+                    Side::XHi
+                } else {
+                    Side::XLo
+                };
+                match on_both(&s, &face, &local, x) {
+                    Ok(Presentation::Of(q)) => match &q.zero {
+                        Zero::Curve(got, c) => {
+                            assert_eq!(*got, side, "inside {inside} at {x}: the loop's side");
+                            assert_eq!(
+                                (c.past, c.run.is_none(), c.along.edges.as_slice()),
+                                (None, true, [edge(10), edge(11)].as_slice()),
+                                "inside {inside} at {x}: the zero is both arcs, nothing past"
+                            );
+                            if x > 0.0 {
+                                assert!(
+                                    c.t.0 < 0.0 && 0.0 < c.t.1,
+                                    "inside {inside}: the circle read through the vertex: {:?}",
+                                    c.t
+                                );
+                            }
+                        }
+                        other => panic!("inside {inside} at {x}: the circle: {other:?}"),
+                    },
+                    other => panic!("inside {inside} at {x}: presented: {:?}", read(other)),
+                }
+            }
+        }
+        let disc = halves(true, 11, None);
+        let local = both_arcs();
+        let Ok(Presentation::Of(p)) = on_both(&s, &disc, &local, 1.0) else {
+            panic!("the disc is presented about (1, 0)");
+        };
+        let cylinder = Psi::Carrier(Implicit::Cylinder {
+            o: origin(),
+            axis: geom_core::UnitVec3::exact_z(),
+            r: iv0(1.0),
+        });
+        assert!(
+            signed(&cylinder, None, &p, None, arm(1.0), band()).is_some(),
+            "the carrier arm reads the circle"
+        );
+    }
+
+    /// **Two shared arcs are read as one conic only where the face's
+    /// loop runs one way round it** ([`one_way`]): the disc with its lower
+    /// arc's use turned, so its loop names the inside along the upper arc
+    /// and the outside along the lower, is read by no presentation as the
+    /// circle. Red if the face's side is taken from the read arc alone.
+    #[test]
+    fn two_shared_arcs_the_loop_runs_two_ways_round_are_not_read_as_one() {
+        let s = floor();
+        let local = both_arcs();
+        for turned in [0, 1] {
+            let mut b = halves(true, 11, None);
+            b.edges[turned].uses[0].plus = !b.edges[turned].uses[0].plus;
+            let got = on_both(&s, &b, &local, 1.0);
+            assert!(
+                !matches!(&got, Ok(Presentation::Of(q)) if matches!(&q.zero,
+                    Zero::Curve(_, c) if c.along.edges.len() == 2)),
+                "edge {turned} turned: not the circle: {:?}",
+                read(got)
+            );
+        }
+    }
+
+    /// **Two shared arcs of two circles are not read as one**
+    /// ([`both_arcs`], [`continues`] at both joins): a lower arc through
+    /// both vertices on a circle centred `c` above the origin, kinked at
+    /// both joins by about `2c`, from a coarse kink to one a band wide.
+    /// Red if the joins are not read.
+    #[test]
+    fn two_shared_arcs_of_two_circles_are_not_read_as_one() {
+        let s = floor();
+        let local = both_arcs();
+        for c in [0.1, 1e-9] {
+            let r = (1.0 + c * c).sqrt();
+            let lower = Curve3::circle(
+                Point3::new(iv0(0.0), iv0(c), iv0(0.0)),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+                geom_core::Size::fixture(iv0(r)),
+                Vec3::new(iv0(1.0 / r), iv0(-c / r), iv0(0.0)),
+            );
+            let end = core::f64::consts::PI - 2.0 * c.atan();
+            let b = halves(true, 11, Some((lower, end)));
+            for x in [1.0, -1.0] {
+                let got = on_both(&s, &b, &local, x);
+                assert!(
+                    !matches!(&got, Ok(Presentation::Of(q)) if matches!(&q.zero,
+                        Zero::Curve(_, c) if c.along.edges.len() == 2)),
+                    "kink {c} at {x}: not one circle: {:?}",
+                    read(got)
+                );
+            }
+        }
+    }
+
     /// **A curve run on past the shared cell reads only where admitted**
     /// ([`sign_on`], [`past_read`]): against a presentation whose zero set
     /// is on the shared cell, under a separator that lists the shared
@@ -34955,7 +35192,8 @@ mod posed_rows {
     /// corner is read in that circle's pose, the other circle by its
     /// projected row there: the shared circle's side is the zero.
     /// Across both, as where the pair shares both edges, no chart reads
-    /// the corner ([`corner_of`] takes one shared edge), and `T` ends the
+    /// the corner (two circles that are not one conic, [`both_arcs`]; red
+    /// if [`continues`] at `T` is not asked of them), and `T` ends the
     /// shared edges: every smaller cell holding `T` holds that corner, so
     /// the cell is `Structural`. A cell holding the whole triangle, across the
     /// equator, is read on the stored chart by the equator from both its
@@ -40962,6 +41200,7 @@ mod lens_reading_rows {
             alone: false,
             run: false,
             lens,
+            both: false,
         };
         assert!(lens_or_on(corner(true), Some(Err(Unpresented::Local))).is_none());
         assert!(lens_or_on(corner(false), Some(Err(Unpresented::Local))).is_some());
@@ -41040,6 +41279,7 @@ mod lens_reading_rows {
             alone: false,
             run: false,
             lens: false,
+            both: false,
         };
         let (e, o) = (&boundary.edges[0], &boundary.edges[1]);
         let frame = [
