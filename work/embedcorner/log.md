@@ -1108,3 +1108,9 @@ The 8191 lane is measuring P1–P3 on the measure branch. The `[ev]` PR follows 
 **Review tier: dual (two Opus).** Reason: a second-order reading at a new presentation. A wrong one certifies a self-intersection.
 - A: `session_013QoYWYWFHAibj9hcAE2yfZ`. B: `session_013QoYWVXNA7frV9jjBLogRQ`.
 - Brief: `briefs/review-zero-through.md`, plus three pointed checks: `throughon`'s cover, `anylo`'s argument, and the "one arm alone" claim.
+
+## 2026-12-04 13:01Z — friction: the census door's 90-test set takes about 70 min per run
+
+8142's census-door set (90 tests) takes about 70 minutes per run in a cloud lane, on two-shared-arcs' after-census. Each unit runs it twice, before and after, so it dominates every corner lane's wall-clock time. That is far over the 15-minute bar for a local step.
+
+Not dispatched yet. A lane that shards the set, or caches the "before" side per main commit, is a candidate once the P0/P1 rows drain. It is filed as a finding here so it is not lost.
