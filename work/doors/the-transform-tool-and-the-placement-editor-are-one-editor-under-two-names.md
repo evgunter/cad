@@ -6,7 +6,6 @@ status: open
 opened: 2026-11-22
 priority: P1
 cost: M
-design: true
 ---
 
 **Ev reported this** (in chat, 2026-11-22): "unclear what the relation between the 'transform tool' and editing a placement is".
@@ -37,3 +36,10 @@ Both palette names are older than the editor: "mate tool" dates from when it com
 2. **The name**: "Placement tool…" (matches the tree's `edit placement` and the panel) or "Place…" (matches the gesture on an unplaced body; reads oddly on a placed copy).
 
 This settles `a-pick-opening-the-edit-door-starts-a-mate-row` too (its question is ruling 1 here).
+
+## Decided (Ev, PR 8205, 2026-12-04)
+
+1. **The opening pick only chooses the placement** ("i think just the placement?"). It seats nothing, from every door. With no row focused, a pick on the copy starts a new mate row, so mating a copy cold from the viewport takes three picks.
+2. **The tool is named "Place"** (the palette entry "Place…").
+
+Everything the designers agreed is built as stated in `## The question`: one tool; one opening rule; a pattern member opens the pattern's placement from every door, and the panel names it as the pattern; a new row with an empty seat is marked incomplete and left out of the commit; a loaded mate whose pick was lost still holds the draft; no row is focused on load. The code names follow the tool's name. Ev added that choices like these are easy to change later and visible to the person using the tool, so an orchestrator may pick and continue on such cases rather than ask.
