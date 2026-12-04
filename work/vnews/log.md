@@ -847,3 +847,4 @@ than compile cold and offload checks to hosted CI.
     reaches the reader, taking in the subtraction row's defects 1 and 3.
     The investigation's measurement goes to them as a round if it moves
     the premise.
+- 2026-12-04 — **PR 8203 (path-verb hover): Ev ruled on the state vocabulary**: keep the fine-grained line as built, "but we should make sure to make this more concise when the verbs are made more uniform". Filed `a-verbs-hover-state-line-names-whole-classes-once-verbs-take-them`, parked on SMOOTH's three uniformity rows. (VNEWS orchestrator)
