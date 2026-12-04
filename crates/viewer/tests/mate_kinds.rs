@@ -23,8 +23,8 @@ use pncad::select::EntityKind;
 use viewer::camera::Camera;
 use viewer::display::DisplayView;
 use viewer::input::ViewportSize;
-use viewer::matetool::{MateChoice, PlacementError};
 use viewer::pickindex::{PickIndex, PickKinds, PickedKind};
+use viewer::placement::{PlacementChoice, PlacementError};
 use viewer::session::{DocSession, Hovered, SessionOp};
 use viewer::tools::{ToolKind, Tools};
 
@@ -127,8 +127,8 @@ fn mate_fed(session: &DocSession, index: &PickIndex, picks: &[Hovered]) -> Tools
     tools
 }
 
-fn choice(kind: VarKind, flip: bool) -> MateChoice {
-    MateChoice {
+fn choice(kind: VarKind, flip: bool) -> PlacementChoice {
+    PlacementChoice {
         kind,
         flip,
         values: Vec::new(),
@@ -137,7 +137,7 @@ fn choice(kind: VarKind, flip: bool) -> MateChoice {
 
 /// **The cursor's rule admits exactly what the chosen kind reads**:
 /// for every offered kind, the entities the rule may answer are the
-/// entities the kind's poses read (`matetool::reads`, the kernel's
+/// entities the kind's poses read (`placement::reads`, the kernel's
 /// seats), so a plane's cursor can never land on an edge and a point's
 /// can always land on a vertex; with no placement editor open the kind chosen
 /// changes nothing.
@@ -147,13 +147,13 @@ fn the_cursors_rule_admits_what_the_chosen_kind_reads() {
     assert_eq!(tools.pick_kinds_choosing(VarKind::Point), PickKinds::Any);
     tools.open(ToolKind::Place);
     let entities = [EntityKind::Face, EntityKind::Edge, EntityKind::Vertex];
-    for (kind, _) in viewer::matetool::MATE_KINDS {
+    for (kind, _) in viewer::placement::MATE_KINDS {
         let rule = tools.pick_kinds_choosing(kind);
         let admitted: Vec<EntityKind> = entities
             .into_iter()
             .filter(|&entity| PickedKind::of(entity).is_some_and(|picked| rule.admits(picked)))
             .collect();
-        let reads = viewer::matetool::reads(kind);
+        let reads = viewer::placement::reads(kind);
         assert!(
             reads.iter().all(|entity| admitted.contains(entity)),
             "{kind:?}: the rule {rule:?} admits what the kind reads"
@@ -177,12 +177,12 @@ fn the_cursors_rule_admits_what_the_chosen_kind_reads() {
         );
     }
     assert_eq!(
-        viewer::matetool::reads(VarKind::Plane),
+        viewer::placement::reads(VarKind::Plane),
         [EntityKind::Face],
         "a plane reads a face alone"
     );
     assert!(
-        viewer::matetool::reads(VarKind::Point).contains(&EntityKind::Vertex),
+        viewer::placement::reads(VarKind::Point).contains(&EntityKind::Vertex),
         "a point reads a vertex"
     );
 }
@@ -531,7 +531,7 @@ fn a_cylinder_face_mated_as_a_direction_runs_parallel() {
 #[test]
 fn a_frame_mated_on_a_frame_coincides() {
     use pncad::document::{Operand, pose::PoseDef};
-    use viewer::matetool::{MateSeat, PlacementEditor};
+    use viewer::placement::{MateSeat, PlacementEditor};
     const INSIDE: f64 = 2.0e-4;
     let tol = Tol::witness();
     let bench = asm::bench("matekinds-frame", tol);
@@ -655,7 +655,7 @@ fn a_frame_mated_on_a_frame_coincides() {
 #[test]
 fn striking_a_point_or_a_direction_drops_nothing_silently() {
     use pncad::document::{Coord, Dimension, SlotId, VarName};
-    use viewer::matetool::{PlacementEditor, ValueFrom};
+    use viewer::placement::{PlacementEditor, ValueFrom};
     let tol = Tol::witness();
     let bench = asm::bench("matekinds-strike", tol);
     let mut session = asm::open_bench(&bench, tol);
@@ -755,9 +755,9 @@ fn striking_a_point_or_a_direction_drops_nothing_silently() {
                 struck.dropped
             );
         }
-        let read = |rows: &[viewer::matetool::ValueRow]| {
+        let read = |rows: &[viewer::placement::ValueRow]| {
             rows.iter()
-                .any(|row| viewer::matetool::value_text(doc, &row.by).contains("pa"))
+                .any(|row| viewer::placement::value_text(doc, &row.by).contains("pa"))
         };
         assert!(
             read(&struck.values) || read(&struck.dropped),

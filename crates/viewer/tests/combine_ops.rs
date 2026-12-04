@@ -887,7 +887,7 @@ fn several_bodies_are_not_one_body_at_a_seat() {
 /// its value rows, the copy stands at the frame they make, and the
 /// values are slots the property panel then owns.
 #[test]
-fn the_transform_door_places_a_body_with_values() {
+fn the_place_tool_places_a_body_with_values() {
     use pncad::document::{Coord, TargetAxis};
     let tol = Tol::witness();
     let mut session = session(tol);
@@ -897,7 +897,7 @@ fn the_transform_door_places_a_body_with_values() {
         ang(core::f64::consts::FRAC_PI_2),
     )];
     values.extend(common::slides(OFFSET));
-    let op = common::transformed(&mut session, body, &values);
+    let op = common::placed_with(&mut session, body, &values);
     let SessionOp::SetBundle {
         placement: placed,
         constraints,
@@ -997,12 +997,12 @@ fn the_transform_door_places_a_body_with_values() {
     // What a value row still refuses is a wrong-DIMENSION quantity —
     // an angle where a slide belongs — typed, before the draft holds it.
     assert!(matches!(
-        viewer::matetool::typed_value(
+        viewer::placement::typed_value(
             session.committed_doc(),
             Coord::slide(TargetAxis::X),
             "turn/4"
         ),
-        Err(viewer::matetool::TypedValueError::Dimension {
+        Err(viewer::placement::TypedValueError::Dimension {
             found: Dimension::Angle,
             ..
         })
@@ -1017,7 +1017,7 @@ fn the_transform_door_places_a_body_with_values() {
 /// the first.
 #[test]
 fn a_tree_pick_opens_the_place_tools_editor() {
-    use viewer::matetool::PlacementEditor;
+    use viewer::placement::PlacementEditor;
     let tol = Tol::witness();
     let (mut session, a, _) = two_boxes(tol);
     let fresh = common::xy_box_in(&mut session, B);
@@ -1075,7 +1075,7 @@ fn a_tree_pick_opens_the_place_tools_editor() {
     assert!(
         matches!(
             tools.placement().and_then(PlacementEditor::asking),
-            Some(viewer::matetool::PlaceAsk::Source { sources, .. }) if sources.len() == 2
+            Some(viewer::placement::PlaceAsk::Source { sources, .. }) if sources.len() == 2
         ),
         "a button per source: {:?}",
         tools.placement().and_then(PlacementEditor::asking)
@@ -1090,7 +1090,7 @@ fn a_tree_pick_opens_the_place_tools_editor() {
 /// asks for that half's Place.
 #[test]
 fn a_tree_pick_refuses_what_is_no_body_opens_a_pattern_and_asks_a_split_for_its_half() {
-    use viewer::matetool::PlacementEvent;
+    use viewer::placement::PlacementEvent;
     use viewer::tools::ToolNotice;
     let tol = Tol::witness();
     let mut session = session(tol);
@@ -1838,7 +1838,7 @@ fn the_placement_editor_keeps_a_rings_mated_slide() {
     let mut session = DocSession::inline(doc, tol);
     session.pump();
     let (doc, ev) = session.landed_pair().expect("landed");
-    let draft = viewer::matetool::PlacementEditor::edit(doc, ring)
+    let draft = viewer::placement::PlacementEditor::edit(doc, ring)
         .expect("the ring is a placement")
         .proposal(doc, ev, tol)
         .expect("the loaded bundle proposes");
@@ -4071,7 +4071,7 @@ fn a_moved_copy(tol: Tol, lift: f64) -> (DocSession, RecipeNodeId, [f64; 2]) {
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     let copy = outcome.made.expect("the placement");
     let step = 2.0 * A[0];
-    let op = common::transformed(
+    let op = common::placed_with(
         &mut session,
         copy,
         &[

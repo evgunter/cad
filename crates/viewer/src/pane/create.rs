@@ -17,8 +17,8 @@ use crate::combine::{AssertionMeasure, BooleanTool, BoundChoice, PatternOutputCh
 use crate::drafts::{CommitFault, Drafts};
 use crate::forms::{PatternLayoutChoice, boolean_op_label, split_half_label};
 use crate::frame::{self, Tone};
-use crate::matetool::{MATE_KINDS, PlacementEditor};
 use crate::parts::{PartChooser, PartEntry};
+use crate::placement::{MATE_KINDS, PlacementEditor};
 use crate::props::{Notation, WorkingNotation as _};
 use crate::seats::{EdgeRole, NONE_PICKED, Seat, Seats, open_pick, seat_line};
 use crate::session::{Creation, NodeKindWanted, PlaceTarget, Selection, SessionOp, admits};
@@ -291,7 +291,7 @@ fn buffered_field<K: PartialEq>(
 /// and the formula that text is, the document and notation its value
 /// is read under, and how typed text reads as a formula.
 pub(crate) struct FormulaShown<'d, P> {
-    /// The formula as the person reads it ([`crate::matetool::value_text`]),
+    /// The formula as the person reads it ([`crate::placement::value_text`]),
     /// and the formula; `None` for an empty field.
     pub(crate) shown: Option<(String, &'d Formula)>,
     /// The document the formula was read from, and the notation its
@@ -393,7 +393,7 @@ pub(crate) const NOT_MEASURED: &str = "not measured: the mate's poses do not eva
 /// over `row`'s formula, read under `reading`, and — where the freedom
 /// reads no number where the copy stands — [`NOT_MEASURED`] on its own
 /// lines under it. Answers the text the field committed.
-pub(crate) fn mate_value_row(
+pub(crate) fn placement_value_row(
     ui: &mut egui::Ui,
     edits: &mut Vec<(pncad::document::Coord<pncad::document::Operand>, String)>,
     doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
@@ -401,7 +401,7 @@ pub(crate) fn mate_value_row(
         &pncad::document::Doc<pncad::document::ProfileProgram>,
         Notation,
     )>,
-    row: &crate::matetool::ValueRow,
+    row: &crate::placement::ValueRow,
 ) -> Option<String> {
     let typed = ui
         .horizontal(|ui| {
@@ -411,11 +411,11 @@ pub(crate) fn mate_value_row(
                 row.coord.clone(),
                 row.coord.name(),
                 FormulaShown {
-                    shown: Some((crate::matetool::value_text(doc, &row.by), &row.by)),
+                    shown: Some((crate::placement::value_text(doc, &row.by), &row.by)),
                     reading,
                     parse: |text: &str| {
                         reading.and_then(|(doc, _)| {
-                            crate::matetool::typed_value(doc, row.coord.clone(), text).ok()
+                            crate::placement::typed_value(doc, row.coord.clone(), text).ok()
                         })
                     },
                 },
@@ -423,7 +423,7 @@ pub(crate) fn mate_value_row(
             )
         })
         .inner;
-    if row.from == crate::matetool::ValueFrom::Unmeasured {
+    if row.from == crate::placement::ValueFrom::Unmeasured {
         crate::widgets::message(ui, NOT_MEASURED);
     }
     typed
@@ -438,9 +438,9 @@ pub(crate) fn dropped_equation(
         &pncad::document::Doc<pncad::document::ProfileProgram>,
         Notation,
     )>,
-    row: &crate::matetool::ValueRow,
+    row: &crate::placement::ValueRow,
 ) -> String {
-    let written = crate::matetool::value_text(doc, &row.by);
+    let written = crate::placement::value_text(doc, &row.by);
     match reading {
         Some((landed, notation)) => crate::props::formula_equation(
             landed,
@@ -463,9 +463,9 @@ pub(crate) fn dropped_equation(
 /// is a construction on the target, never a value): a length field
 /// ([`formula_field`]) showing how far the row's `to` stands off along
 /// the outward direction of the pose it is read off
-/// ([`crate::matetool::offset_role`]), empty while it does not. It takes
+/// ([`crate::placement::offset_role`]), empty while it does not. It takes
 /// a number or a formula, read as the value rows read theirs
-/// ([`crate::matetool::typed_offset`]); left empty, it takes the offset
+/// ([`crate::placement::typed_offset`]); left empty, it takes the offset
 /// off. Its value is read under `reading`, the landed document the
 /// proposal is read from. Drawn for a row whose kind takes an offset;
 /// answers the change the field committed. `edits` holds the text typed
@@ -480,11 +480,11 @@ pub(crate) fn mate_offset_row(
         Notation,
     )>,
     placement: pncad::document::RecipeNodeId,
-    row: &crate::matetool::MateRow,
+    row: &crate::placement::MateRow,
     at: usize,
     edits: &mut Vec<((pncad::document::RecipeNodeId, usize), String)>,
-) -> Option<Result<Option<pncad::document::Formula>, crate::matetool::TypedValueError>> {
-    let hover = match crate::matetool::offset_role(row.kind())? {
+) -> Option<Result<Option<pncad::document::Formula>, crate::placement::TypedValueError>> {
+    let hover = match crate::placement::offset_role(row.kind())? {
         pncad::document::pose::PoseRole::Normal => {
             "how far `to` stands off along its face's outward normal; empty for none"
         }
@@ -500,18 +500,18 @@ pub(crate) fn mate_offset_row(
             FormulaShown {
                 shown: row
                     .offset()
-                    .map(|by| (crate::matetool::value_text(doc, by), by)),
+                    .map(|by| (crate::placement::value_text(doc, by), by)),
                 reading,
                 parse: |text: &str| {
                     reading.and_then(|(doc, _)| {
-                        crate::matetool::typed_offset(doc, text).ok().flatten()
+                        crate::placement::typed_offset(doc, text).ok().flatten()
                     })
                 },
             },
             Some(hover),
         );
     });
-    committed.map(|typed| crate::matetool::typed_offset(doc, &typed))
+    committed.map(|typed| crate::placement::typed_offset(doc, &typed))
 }
 
 /// **The "Add part" chooser's window**, as wide as the pane its door
@@ -1102,12 +1102,12 @@ impl ViewerBehavior<'_> {
         // A CLONE of the tool value, edited here and written back whole
         // when it changed.
         let Some(tool) = self.tools.placement().cloned() else {
-            self.drafts.sync_mate_edits(None, &[]);
+            self.drafts.sync_placement_edits(None, &[]);
             return self.tool_door(ui, ToolKind::Place);
         };
         // Before any field is drawn: text typed under another draft is
         // never shown or committed on this one's rows.
-        self.drafts.sync_mate_door(tool.door());
+        self.drafts.sync_placement_door(tool.door());
         let by = frame::landed_speaker(self.session.landed_pair());
         let mut edited = tool.clone();
         crate::widgets::message(
@@ -1117,13 +1117,15 @@ impl ViewerBehavior<'_> {
         let waiting = tool
             .awaiting_half()
             .map(|split| (0, crate::tree::spelled(split)));
-        if let Some((_, half)) = half_rows(ui, waiting, &self.theme)
-            && let Some(notice) = edited.choose_half(self.session.committed_doc(), half)
-        {
-            self.notices.push(frame::tool_notice(
-                &ToolNotice::Place(notice),
-                self.session.landed_pair(),
-            ));
+        if let Some((_, half)) = half_rows(ui, waiting, &self.theme) {
+            // The open tool takes the half itself, as a test drives it;
+            // the panel is drawn over what it opened next frame.
+            let notices = self.tools.place_half(self.session.committed_doc(), half);
+            for notice in &notices {
+                self.notices
+                    .push(frame::tool_notice(notice, self.session.landed_pair()));
+            }
+            return;
         }
         self.place_ask_ui(ui, &tool, &mut edited);
         if let Some(target) = tool.target() {
@@ -1132,7 +1134,7 @@ impl ViewerBehavior<'_> {
             ui.horizontal(|ui| {
                 ui.label(format!(
                     "into: {}",
-                    crate::matetool::said_target(doc, target)
+                    crate::placement::said_target(doc, target)
                 ));
                 let picking = tool.picking_target();
                 if ui
@@ -1175,7 +1177,7 @@ impl ViewerBehavior<'_> {
                 }
             });
             ui.horizontal(|ui| {
-                if let Some(senses) = crate::matetool::senses(row.kind()) {
+                if let Some(senses) = crate::placement::senses(row.kind()) {
                     for (label, flip) in senses {
                         if ui.radio(row.flip() == flip, label).clicked() {
                             edited.set_sense(at, flip);
@@ -1213,7 +1215,7 @@ impl ViewerBehavior<'_> {
             }
             if let Some(&(_, space)) = off_target
                 .iter()
-                .find(|(reading, _)| *reading == crate::matetool::Reading::Mate(at))
+                .find(|(reading, _)| *reading == crate::placement::Reading::Mate(at))
             {
                 self.off_target_row(
                     ui,
@@ -1227,7 +1229,7 @@ impl ViewerBehavior<'_> {
         // A loaded value along a direction or about an axis reads its
         // space too, and is marked the same way.
         for (reading, space) in &off_target {
-            if let crate::matetool::Reading::Value(id) = reading {
+            if let crate::placement::Reading::Value(id) = reading {
                 let coord = tool
                     .door()
                     .and_then(|door| door.base.constraints.iter().find(|c| c.id == *id))
@@ -1242,9 +1244,9 @@ impl ViewerBehavior<'_> {
         // A target change leaves the mates reading the space it leaves
         // as written: one button strikes them all.
         if let (Some(loaded), Some((doc, ev))) = (tool.loaded_target(), self.session.landed_pair())
-            && let Some(old) = crate::matetool::PlacementEditor::target_space(loaded)
+            && let Some(old) = crate::placement::PlacementEditor::target_space(loaded)
         {
-            let mut read_off: Vec<crate::matetool::Reading> = Vec::new();
+            let mut read_off: Vec<crate::placement::Reading> = Vec::new();
             for (reading, space) in &off_target {
                 if *space == old && !read_off.contains(reading) {
                     read_off.push(*reading);
@@ -1273,7 +1275,7 @@ impl ViewerBehavior<'_> {
         }
         // Read under the draft as this frame's controls left it, the
         // state the offer below reads: one derivation per edit.
-        let landed = self.session.mate_proposal(&edited);
+        let landed = self.session.placement_proposal(&edited);
         let proposal = landed.as_ref().map(|landed| &*landed.proposed);
         let doc = self.session.committed_doc();
         let coords: Vec<_> = match proposal {
@@ -1284,20 +1286,25 @@ impl ViewerBehavior<'_> {
                 .collect(),
             _ => Vec::new(),
         };
-        self.drafts.retain_mate_values(&coords);
+        self.drafts.retain_placement_values(&coords);
         match proposal {
             Some(Ok(proposal)) => {
                 // Every value row is a field showing its formula as the
-                // person reads it ([`crate::matetool::value_text`]), with
+                // person reads it ([`crate::placement::value_text`]), with
                 // the value it reads under the landed document the
                 // proposal was read from; typing replaces it, and the
                 // field's commit is a change.
                 let reading = landed.as_ref().map(|landed| (landed.doc, *self.notation));
                 for row in &proposal.values {
-                    let typed =
-                        mate_value_row(ui, &mut self.drafts.mate_value_edits, doc, reading, row);
+                    let typed = placement_value_row(
+                        ui,
+                        &mut self.drafts.placement_value_edits,
+                        doc,
+                        reading,
+                        row,
+                    );
                     if let Some(typed) = typed {
-                        match crate::matetool::typed_value(doc, row.coord.clone(), &typed) {
+                        match crate::placement::typed_value(doc, row.coord.clone(), &typed) {
                             Ok(by) => edited.type_value(row.coord.clone(), by),
                             Err(error) => self
                                 .notices
@@ -1341,7 +1348,7 @@ impl ViewerBehavior<'_> {
             None
         } else {
             edited.offer_proposed(
-                |tool| self.session.mate_proposal(tool),
+                |tool| self.session.placement_proposal(tool),
                 |op| self.session.bundle_door(op),
             )
         };
@@ -1352,25 +1359,25 @@ impl ViewerBehavior<'_> {
             busy,
             |tool| {
                 self.session
-                    .mate_proposal(tool)
+                    .placement_proposal(tool)
                     .map(|landed| landed.proposed)
             },
             |op| self.session.bundle_judgement(op),
         );
         let said = match &held {
-            crate::matetool::HeldDraft::Quiet => None,
-            crate::matetool::HeldDraft::Refused(refusal) => Some((
+            crate::placement::HeldDraft::Quiet => None,
+            crate::placement::HeldDraft::Refused(refusal) => Some((
                 format!("{} {refusal}", crate::pane::profile::PENDING),
                 Tone::Actionable,
             )),
-            crate::matetool::HeldDraft::WaitsUnwritten => Some((
+            crate::placement::HeldDraft::WaitsUnwritten => Some((
                 format!(
                     "{} the change waits for the picture to answer the document, and writes no bundle yet: the copy is drawn where the document stands it",
                     crate::pane::profile::PENDING
                 ),
                 Tone::Advisory,
             )),
-            crate::matetool::HeldDraft::Waits(_) => Some((
+            crate::placement::HeldDraft::Waits(_) => Some((
                 format!(
                     "{} the change waits for the picture to answer the document: the copy is drawn where it would stand",
                     crate::pane::profile::PENDING
@@ -1398,7 +1405,7 @@ impl ViewerBehavior<'_> {
         ui.separator();
     }
 
-    /// **What a Place asks before it is made** ([`crate::matetool::PlaceAsk`],
+    /// **What a Place asks before it is made** ([`crate::placement::PlaceAsk`],
     /// VARIABLES VR4): the name field, opened empty, where the body's one
     /// source is anonymous and placing it again shares it (VR2: nothing
     /// proposes a name); a button per source where several read the body.
@@ -1411,7 +1418,7 @@ impl ViewerBehavior<'_> {
         let doc = self.session.committed_doc();
         match tool.asking() {
             None => {}
-            Some(crate::matetool::PlaceAsk::Name { source, .. }) => {
+            Some(crate::placement::PlaceAsk::Name { source, .. }) => {
                 let read = doc
                     .source(*source)
                     .map_or_else(|| doc.spoken_var(*source), |body| doc.spoken_var(body.read));
@@ -1452,7 +1459,7 @@ impl ViewerBehavior<'_> {
                     edited.cancel_ask();
                 }
             }
-            Some(crate::matetool::PlaceAsk::Source { sources, .. }) => {
+            Some(crate::placement::PlaceAsk::Source { sources, .. }) => {
                 crate::widgets::message_toned(
                     ui,
                     ToolKind::Place.says(&format_args!(
@@ -1533,7 +1540,7 @@ impl ViewerBehavior<'_> {
     ) {
         let doc = self.session.committed_doc();
         let into = tool.target().map_or_else(String::new, |target| {
-            crate::matetool::said_target(doc, target)
+            crate::placement::said_target(doc, target)
         });
         let read = doc.spoken_space(space);
         ui.horizontal(|ui| {
@@ -2506,20 +2513,20 @@ mod tests {
     use super::{Picked, clear_picks_button, mate_picks_row, part_selector_rows, seats_row};
     use crate::combine::BooleanTool;
     use crate::frame::Tone;
-    use crate::matetool::PlacementEditor;
     use crate::pane::headless::{painted_after_clicking, painted_text, painted_while_hovering};
+    use crate::placement::PlacementEditor;
     use crate::session::FaceSelection;
     use crate::theme::Theme;
     use pncad::select::SplitHalf;
     use pncad::topo::BooleanOp;
 
-    /// **The mate panel's picks, painted**: the seated tools' line —
+    /// **The placement panel's picks, painted**: the seated tools' line —
     /// one `role: pick` item per side, `none picked` for the open one, the
     /// seated line's empty sentence — with each pick said as the chrome
     /// says a pick: the face in its leaf role's words, and the body it
     /// was picked on where that is not the feature the words name.
     #[test]
-    fn the_mate_panel_says_its_picks_in_the_seated_panels_line() {
+    fn the_placement_panel_says_its_picks_in_the_seated_panels_line() {
         let tol = Tol::witness();
         let doc = Doc::<ProfileProgram>::empty_derived("mate-row", tol);
         let (doc, profile) =
@@ -3459,7 +3466,7 @@ mod tools_respeak {
     /// open on a copy of the boss, and the block, picked as itself, is
     /// the mate's `to`.
     #[test]
-    fn the_mate_tool_says_its_lost_pick_by_its_last_label() {
+    fn the_placement_editor_says_its_lost_pick_by_its_last_label() {
         let tol = pncad::tolerance::witness();
         let (doc, block, boss) = crate::test_support::boss_on_block("tools-respeak-mate", tol);
         let (doc, copy) = crate::test_support::placed(&doc, boss, tol);
@@ -3468,7 +3475,7 @@ mod tools_respeak {
         session.pump();
         let mut tools = Tools::new();
         tools.open_placement(
-            crate::matetool::PlacementEditor::edit(session.committed_doc(), copy)
+            crate::placement::PlacementEditor::edit(session.committed_doc(), copy)
                 .expect("a placement"),
         );
         let on_copy = FaceSelection {
@@ -3499,7 +3506,7 @@ mod tools_respeak {
             said.first().map(String::as_str),
             Some(
                 format!(
-                    "place tool: the mate 1 to pick (the end cap of \"plinth\" ({t})) no \
+                    "Place: the mate 1 to pick (the end cap of \"plinth\" ({t})) no \
                      longer resolves; the tool dropped it"
                 )
                 .as_str()

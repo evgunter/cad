@@ -640,7 +640,7 @@ fn retyping_a_toleranced_slot_says_its_tolerance_went() {
 fn a_mates_fixed_freedoms_leave_the_draft_before_apply() {
     use common::asm;
     use pncad::document::{Coord, TargetAxis};
-    use viewer::matetool::PlacementEditor;
+    use viewer::placement::PlacementEditor;
 
     let tol = Tol::witness();
     let bench = asm::bench("dropped-once", tol);

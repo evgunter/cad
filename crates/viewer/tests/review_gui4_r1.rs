@@ -45,7 +45,7 @@ use pncad::geom_core::{Point3, Tol};
 use pncad::select::face_frame;
 use pncad::workspace::Workspace;
 use viewer::display::{AdmissionFault, DisplayFault};
-use viewer::matetool::PlacementEditor;
+use viewer::placement::PlacementEditor;
 use viewer::scene::SceneMesh;
 use viewer::session::{DocSession, Refusal, SessionOp};
 use viewer::tree::RowStatus;
@@ -730,7 +730,7 @@ fn r1_the_probe_gestures_order_and_identity_edges() {
 /// (two different faces of the same part): the row stays incomplete and
 /// the bundle leaves it out.
 #[test]
-fn r1_two_faces_of_one_instance_refuse_before_any_edit() {
+fn r1_two_faces_of_one_instance_author_no_mate() {
     let tol = Tol::witness();
     let bench = asm::bench("r1samepart", tol);
     let session = asm::open_bench(&bench, tol);

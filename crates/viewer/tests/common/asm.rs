@@ -202,7 +202,7 @@ pub fn unpin_op(
     doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
     instance: RecipeNodeId,
 ) -> SessionOp {
-    let base = viewer::matetool::PlacementEditor::edit(doc, instance)
+    let base = viewer::placement::PlacementEditor::edit(doc, instance)
         .expect("a placement's editor")
         .door()
         .expect("the editor is on the placement")
@@ -455,8 +455,8 @@ pub fn assert_solved_at(session: &DocSession, placement: RecipeNodeId, want: &Fr
 /// The placement editor's choice for the seat: a mate of two planes, the
 /// target flipped (the faces rest against each other), at
 /// [`middle_seat_values`].
-pub fn seat_choice() -> viewer::matetool::MateChoice {
-    viewer::matetool::MateChoice {
+pub fn seat_choice() -> viewer::placement::PlacementChoice {
+    viewer::placement::PlacementChoice {
         kind: pncad::document::VarKind::Plane,
         flip: true,
         values: middle_seat_values(),

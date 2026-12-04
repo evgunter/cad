@@ -2,11 +2,11 @@
 //!
 //! Every modal tool here holds picks in tool state and commits exactly
 //! one ACTION — one history state, one undo (G1's preview-vs-commit
-//! rule; the first placement tool set the shape and the creation tools took it).
+//! rule; the mate tool, the Place tool's forerunner, set the shape and the creation tools took it).
 //! For most tools that action is one `DocEdit`; a declaring boolean's
 //! is two, recorded as one. The placement editor is the exception that
 //! stays open: it places a body, then commits each change live
-//! (`crate::matetool`). They all consume the SAME
+//! (`crate::placement`). They all consume the SAME
 //! selection stream, which is what makes the one-at-a-time rule a rule
 //! rather than a preference: with two open, one click fills a seat in
 //! each, and the picks a user believes they are making are not the
@@ -45,9 +45,9 @@ use crate::combine::{
     AssertionEvent, AssertionTool, BooleanTool, LoftTool, MirrorTool, PartTool, PatternTool,
     PlaneEvent, SplitTool,
 };
-use crate::matetool::{PlacementEditor, PlacementEvent};
 use crate::pickcache::NotIndexed;
 use crate::pickindex::{PickIndex, PickKinds};
+use crate::placement::{PlacementEditor, PlacementEvent};
 use crate::seats::SeatEvent;
 use crate::session::{PlaceTarget, Selection, SessionOp};
 use crate::vocab::vocabulary;
@@ -137,16 +137,22 @@ impl ToolKind {
         PanelRefusal::new(Panel::Tool(self), why)
     }
 
-    /// **The words on the button that opens this tool**: its name,
-    /// capitalised, as a tool, with the ellipsis of a button that opens
-    /// a panel rather than acting.
-    /// The Place tool's is its verb alone ("Place…"): it is named for
-    /// the gesture, as the tree's `edit placement` is.
-    pub fn button(self) -> String {
+    /// **The tool's spoken name**, the one its button and its sentences
+    /// say: its noun as a tool, but the Place tool's is its verb alone,
+    /// capitalised as on its button ("Place"), named for the gesture as
+    /// the tree's `edit placement` is.
+    pub fn name(self) -> String {
         match self {
-            Self::Place => format!("{}…", capitalised(self.label())),
-            _ => format!("{} tool…", capitalised(self.label())),
+            Self::Place => capitalised(self.label()),
+            _ => format!("{} tool", self.label()),
         }
+    }
+
+    /// **The words on the button that opens this tool**: its
+    /// [name](Self::name), capitalised, with the ellipsis of a button
+    /// that opens a panel rather than acting.
+    pub fn button(self) -> String {
+        format!("{}…", capitalised(&self.name()))
     }
 
     /// The words on the button that commits this tool's edit. The
@@ -459,7 +465,7 @@ impl Panel {
     /// form's name as it is.
     fn name(self) -> String {
         match self {
-            Self::Tool(kind) => format!("{} tool", kind.label()),
+            Self::Tool(kind) => kind.name(),
             Self::Form(form) => form.label().to_owned(),
         }
     }
@@ -679,7 +685,7 @@ impl Tools {
     /// `None` when it opened.
     pub fn open_placement_or_news(
         &mut self,
-        opened: Result<PlacementEditor, crate::matetool::PlacementError>,
+        opened: Result<PlacementEditor, crate::placement::PlacementError>,
     ) -> Option<crate::frame::Message> {
         match opened {
             Ok(tool) => {
@@ -812,7 +818,7 @@ impl Tools {
     /// carries the rule); the bare cursor's rule with nothing open.
     pub fn pick_kinds(&self) -> PickKinds {
         match &self.open {
-            Some(OpenTool::Place(tool)) => crate::matetool::pick_kinds(tool.active_kind()),
+            Some(OpenTool::Place(tool)) => crate::placement::pick_kinds(tool.active_kind()),
             _ => self
                 .open_kind()
                 .map_or(PickKinds::Any, ToolKind::pick_kinds),
@@ -820,11 +826,11 @@ impl Tools {
     }
 
     /// [`Tools::pick_kinds`] with the placement panel's chosen kind
-    /// `mate` narrowing the Place tool's rule ([`crate::matetool::pick_kinds`]):
+    /// `mate` narrowing the Place tool's rule ([`crate::placement::pick_kinds`]):
     /// what the viewport's cursor picks with.
     pub fn pick_kinds_choosing(&self, mate: pncad::document::VarKind) -> PickKinds {
         match self.open_kind() {
-            Some(ToolKind::Place) => crate::matetool::pick_kinds(mate),
+            Some(ToolKind::Place) => crate::placement::pick_kinds(mate),
             _ => self.pick_kinds(),
         }
     }

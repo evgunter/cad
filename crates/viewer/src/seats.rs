@@ -4,7 +4,7 @@
 //! refusal ([`SeatError`]), the drop notice ([`SeatEvent`]) and the
 //! panel line ([`seat_line`]). The placement editor's panel line is composed
 //! by the same function (`picks_line`); its drop notice and refusals
-//! are its own (`crate::matetool`), and the blend tool's held-picks
+//! are its own (`crate::placement`), and the blend tool's held-picks
 //! line is drawn in its panel (`crate::pane`), not here.
 //!
 //! **What a creation tool's commit waits for is a [`SeatError`]**,
@@ -55,7 +55,7 @@
 //! than nodes, so it shares neither the state nor the rule; the
 //! divergence is stated in both module docs and neither is the other's
 //! accident. **What it does share is the panel line**: a held pick is
-//! still a role and what fills it, so the mate panel composes its line
+//! still a role and what fills it, so the placement panel composes its line
 //! through `picks_line` — the same empty-state sentence, item shape
 //! and mark — and a picked node is called what [`seat_line`] calls it.
 //!
@@ -373,8 +373,19 @@ impl core::fmt::Display for SeatError {
                 );
             }
         };
-        write!(f, "no {unpicked} picked yet{how}")
+        unpicked_yet(f, unpicked, how)
     }
+}
+
+/// **The one sentence a pick still to make is said in**: `no <what>
+/// picked yet`, then `how` — every seated tool's ([`SeatError`]) and the
+/// placement editor's (`PlacementError::{NoDoor, SeatEmpty}`).
+pub(crate) fn unpicked_yet(
+    f: &mut core::fmt::Formatter<'_>,
+    what: impl core::fmt::Display,
+    how: &str,
+) -> core::fmt::Result {
+    write!(f, "no {what} picked yet{how}")
 }
 
 impl core::error::Error for SeatError {}
@@ -414,7 +425,7 @@ impl core::fmt::Display for SeatEvent {
 /// document**: its role and what it held, by the last label the
 /// document gave it. [`SeatEvent`]'s, and a held plane variable's
 /// (`crate::combine::PlaneEvent`); a held FACE that stops resolving is
-/// said by `crate::matetool::pick_lost`.
+/// said by `crate::placement::pick_lost`.
 pub(crate) fn pick_gone(
     f: &mut editor_core::Sentence,
     role: &str,
@@ -979,7 +990,7 @@ pub fn seat_line(seats: &Seats, by: Speaker<'_>) -> String {
 /// held-picks line**: [`NONE_PICKED`] while nothing is held, else one
 /// `role: pick` item per seat, [`NONE_PICKED`] for an open one, joined on `"; "`.
 /// [`seat_line`] reaches it for the seated tools and
-/// [`crate::matetool::PlacementEditor::line`] for the placement editor, whose
+/// [`crate::placement::PlacementEditor::line`] for the placement editor, whose
 /// picks are faces and whose state is not [`Seats`] (module docs) but
 /// whose line has this shape. Each caller spells its own items; the
 /// shape, the empty sentence and the mark are this function's.

@@ -16,13 +16,13 @@ use pncad::document::{MateSide, RecipeNodeId, Said};
 use pncad::geom_core::Tol;
 use pncad::select::{RoleSeg, face_frame};
 use viewer::display::{AdmissionFault, DisplayFault};
-use viewer::matetool::{MateSeat, PlacementEditor, PlacementError, PlacementEvent, ValueFrom};
+use viewer::placement::{MateSeat, PlacementEditor, PlacementError, PlacementEvent, ValueFrom};
 use viewer::session::{DocSession, FaceSelection, PatternRuleSpec, Refusal, SessionOp};
 
 #[test]
 fn two_picks_one_choice_one_committed_edit() {
     let tol = Tol::witness();
-    let bench = asm::bench("matetool", tol);
+    let bench = asm::bench("placement", tol);
     let mut session = asm::open_bench(&bench, tol);
     let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
 
@@ -140,7 +140,7 @@ fn two_picks_one_choice_one_committed_edit() {
     assert_eq!(
         tool.off_target(landed, ev),
         [(
-            viewer::matetool::Reading::Mate(0),
+            viewer::placement::Reading::Mate(0),
             pncad::document::VarId::WORLD
         )],
         "the row is marked as reading the shelf's space"
@@ -294,7 +294,7 @@ fn the_tool_refuses_the_choices_own_faults_before_any_pick() {
             .dropped
             .iter()
             .any(|row| row.coord == Coord::Spin(Some(TargetAxis::X))
-                && row.from == viewer::matetool::ValueFrom::Typed),
+                && row.from == viewer::placement::ValueFrom::Typed),
         "the typed spin is said dropped: {:?}",
         proposal.dropped
     );
@@ -459,7 +459,7 @@ fn shelf_on(
     session: &DocSession,
     shelf_bottom: &FaceSelection,
     target: &FaceSelection,
-) -> viewer::matetool::MateProposal {
+) -> viewer::placement::PlacementProposal {
     let mut tool = PlacementEditor::new();
     // The opening pick only chooses the placement.
     tool.pick(session.doc(), shelf_bottom.clone());
@@ -1211,7 +1211,7 @@ fn a_part_over_a_pattern_pick_is_a_target_and_seats() {
 /// the new row is incomplete, its `to` seat empty: no part of the bundle,
 /// and no refusal. Red if the panel says the rename before it lands.
 #[test]
-fn a_mate_refusal_names_the_picked_node_as_the_panel_does() {
+fn a_mate_row_names_the_picked_node_as_the_panel_does() {
     let tol = Tol::witness();
     let bench = asm::bench("mate-refusal", tol);
     let mut session = asm::open_bench(&bench, tol);
@@ -1268,7 +1268,7 @@ fn a_mate_refusal_names_the_picked_node_as_the_panel_does() {
 fn a_freshly_mated_copy_moves_only_by_the_snap() {
     use pncad::document::{Coord, Dimension, Node, SlotId, TargetAxis};
     let tol = Tol::witness();
-    let bench = asm::bench("matetool-snap", tol);
+    let bench = asm::bench("placement-snap", tol);
     let mut session = asm::open_bench(&bench, tol);
     let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
     let turn = 10.0_f64.to_radians();
@@ -1312,7 +1312,7 @@ fn a_freshly_mated_copy_moves_only_by_the_snap() {
     let proposal = common::proposed(
         &session,
         &tool,
-        viewer::matetool::MateChoice {
+        viewer::placement::PlacementChoice {
             kind: pncad::document::VarKind::Plane,
             flip: true,
             values: Vec::new(),
@@ -1369,7 +1369,7 @@ fn a_face_on_a_splits_lower_half_is_mated_on_that_half() {
     );
     // The upper half is drawn in the block's own space, so the copy's
     // "into" row is set to it with the rest.
-    let mut mate = viewer::matetool::PlacementEditor::new();
+    let mut mate = viewer::placement::PlacementEditor::new();
     // The opening pick only chooses the placement.
     mate.pick(session.doc(), underside.clone());
     mate.pick(session.doc(), underside);
@@ -1379,7 +1379,7 @@ fn a_face_on_a_splits_lower_half_is_mated_on_that_half() {
         common::proposed(
             &session,
             &mate,
-            viewer::matetool::MateChoice {
+            viewer::placement::PlacementChoice {
                 kind: pncad::document::VarKind::Plane,
                 flip: true,
                 values: Vec::new(),
@@ -1433,7 +1433,7 @@ fn the_snap_moves_a_turned_copy_only_by_the_snap() {
         (30.0, 120.0),
         (30.0, 180.0),
     ] {
-        let bench = asm::bench(&format!("matetool-snap-{zt}-{xt}"), tol);
+        let bench = asm::bench(&format!("placement-snap-{zt}-{xt}"), tol);
         let mut session = asm::open_bench(&bench, tol);
         let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
         let mut ok = true;
@@ -1492,7 +1492,7 @@ fn the_snap_moves_a_turned_copy_only_by_the_snap() {
         let proposal = common::proposed(
             &session,
             &tool,
-            viewer::matetool::MateChoice {
+            viewer::placement::PlacementChoice {
                 kind: pncad::document::VarKind::Plane,
                 flip: true,
                 values: Vec::new(),
@@ -1782,11 +1782,177 @@ fn a_loaded_mate_with_an_empty_seat_holds_the_draft() {
         tool.rows()[0]
     );
     let (doc, ev) = session.landed_pair().expect("landed");
+    let refused = tool.proposal(doc, ev, tol);
+    let Err(PlacementError::SeatEmpty { row: 0, side, seat }) = refused else {
+        panic!("its empty seat holds the draft: {refused:?}")
+    };
+    // Said as every seated tool says a pick still to make.
+    let role = match seat.name() {
+        Some(word) => format!("{} {word}", side.name()),
+        None => side.name().to_owned(),
+    };
+    assert_eq!(
+        PlacementError::SeatEmpty { row: 0, side, seat }.to_string(),
+        format!("no mate 1 {role} picked yet")
+    );
+    // While the picture is behind, the draft waits and writes no bundle
+    // yet: the panel's `WaitsUnwritten` line.
     assert!(
         matches!(
-            tool.proposal(doc, ev, tol),
-            Err(PlacementError::SeatEmpty { row: 0, .. })
+            tool.draft_standing(
+                true,
+                |tool| session
+                    .placement_proposal(tool)
+                    .map(|landed| landed.proposed),
+                |op| session.bundle_judgement(op),
+            ),
+            viewer::placement::HeldDraft::WaitsUnwritten
         ),
-        "its empty seat holds the draft"
+        "a loaded mate that lost its seat writes no bundle while it waits"
     );
+}
+
+/// **With nothing open the editor says what to pick**, in the seated
+/// tools' words: `NoDoor`.
+#[test]
+fn with_nothing_open_the_editor_says_no_body_or_copy_is_picked_yet() {
+    let tol = Tol::witness();
+    let bench = asm::bench("placenodoor", tol);
+    let session = asm::open_bench(&bench, tol);
+    let (doc, ev) = session.landed_pair().expect("landed");
+    let refused = PlacementEditor::new()
+        .proposal(doc, ev, tol)
+        .expect_err("nothing is open");
+    assert!(matches!(refused, PlacementError::NoDoor), "{refused:?}");
+    assert_eq!(refused.to_string(), "no body or copy picked yet");
+}
+
+/// **A landing keeps every row's number and focuses no row it wrote**:
+/// post_b's draft holds an incomplete row 1 (its `on` alone) and a
+/// whole row 2; the bundle writes row 2 alone. Landed, row 1 is still
+/// row 1 and row 2 the loaded mate it wrote, not focused; a kind chosen
+/// for row 1 while the change landed is made at row 1.
+#[test]
+fn a_landing_focuses_no_row_it_wrote_and_keeps_every_rows_number() {
+    let tol = Tol::witness();
+    let bench = asm::bench("placelanded", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
+    asm::unpin(&mut session, bench.post_b);
+    session.pump();
+    let doc = session.committed_doc();
+    let mut tool = PlacementEditor::new();
+    for pick in [&post_top, &post_top] {
+        assert!(tool.pick(doc, pick.clone()).is_none());
+    }
+    tool.add_mate(pncad::document::VarKind::Plane);
+    for pick in [&post_top, &shelf_bottom] {
+        assert!(tool.pick(doc, pick.clone()).is_none());
+    }
+    assert!(tool.incomplete(0) && !tool.incomplete(1) && tool.active() == Some(1));
+    let mut tool = tool.chosen(asm::seat_choice()).expect("a seat choice");
+    let (doc, ev) = session.landed_pair().expect("landed");
+    let op = tool
+        .offer(doc, ev, tol, |op| session.bundle_door(op))
+        .unwrap_or_else(|| panic!("the mate commits: {:?}", tool.pending()));
+    tool.choose_kind(0, pncad::document::VarKind::Axis);
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    session.pump();
+    tool.landed(session.committed_doc());
+    assert_eq!(tool.rows().len(), 2, "{:?}", tool.rows());
+    assert!(
+        tool.incomplete(0) && tool.rows()[0].loaded().is_none(),
+        "row 1 is still the incomplete row: {:?}",
+        tool.rows()[0]
+    );
+    assert_eq!(
+        tool.rows()[0].kind(),
+        pncad::document::VarKind::Axis,
+        "the kind chosen while it landed is made at row 1"
+    );
+    assert!(
+        tool.rows()[1].loaded().is_some(),
+        "row 2 is the loaded mate it wrote"
+    );
+    assert_eq!(
+        tool.active(),
+        None,
+        "a row the landing wrote is not focused"
+    );
+}
+
+/// **A cold mate in three picks, landed, then a fourth pick** starts a
+/// second row: mate 1 is untouched, never re-seated.
+#[test]
+fn a_fourth_pick_after_a_landed_mate_starts_a_second_row() {
+    let tol = Tol::witness();
+    let bench = asm::bench("placefourth", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
+    asm::unpin(&mut session, bench.post_b);
+    session.pump();
+    let doc = session.committed_doc();
+    let mut tool = PlacementEditor::new();
+    for pick in [&post_top, &post_top, &shelf_bottom] {
+        assert!(tool.pick(doc, pick.clone()).is_none());
+    }
+    let mut tool = tool.chosen(asm::seat_choice()).expect("a seat choice");
+    let (doc, ev) = session.landed_pair().expect("landed");
+    let op = tool
+        .offer(doc, ev, tol, |op| session.bundle_door(op))
+        .unwrap_or_else(|| panic!("the mate commits: {:?}", tool.pending()));
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    session.pump();
+    tool.landed(session.committed_doc());
+    assert_eq!(tool.rows().len(), 1);
+    assert!(
+        tool.rows()[0].loaded().is_some() && tool.active().is_none(),
+        "the landed mate is loaded and not focused: {:?}",
+        tool.active()
+    );
+    let mate_one = tool.rows()[0].clone();
+    assert!(
+        tool.pick(session.committed_doc(), post_top.clone())
+            .is_none()
+    );
+    assert_eq!(tool.rows().len(), 2, "the fourth pick started a row");
+    assert_eq!(tool.rows()[0], mate_one, "mate 1 is unchanged");
+    assert!(tool.incomplete(1) && tool.active() == Some(1));
+}
+
+/// **A turn with no row focused is refused, not dropped**: the choice
+/// would set the next row's kind and turn nothing.
+#[test]
+fn a_turn_chosen_with_no_row_focused_is_refused() {
+    let tol = Tol::witness();
+    let bench = asm::bench("placeturn", tol);
+    let session = asm::open_bench(&bench, tol);
+    let tool = PlacementEditor::edit(session.committed_doc(), bench.post_b).expect("a placement");
+    assert!(tool.active().is_none());
+    assert!(matches!(
+        tool.clone().chosen(asm::seat_choice()),
+        Err(PlacementError::NoRowToTurn)
+    ));
+    let mut unturned = asm::seat_choice();
+    unturned.flip = false;
+    assert!(tool.chosen(unturned).is_ok(), "no turn, nothing dropped");
+}
+
+/// **A tree pick with a placement open on no datum says why** it seats
+/// nothing.
+#[test]
+fn a_tree_pick_on_no_datum_with_a_placement_open_says_why() {
+    let tol = Tol::witness();
+    let bench = asm::bench("placetreepick", tol);
+    let session = asm::open_bench(&bench, tol);
+    let doc = session.committed_doc();
+    let mut tool = PlacementEditor::edit(doc, bench.post_b).expect("a placement");
+    let said = tool.pick_node(doc, bench.shelf_i);
+    assert!(
+        matches!(&said, Some(PlacementEvent::NotADatum { node }) if node.id() == bench.shelf_i),
+        "{said:?}"
+    );
+    assert!(said.is_some_and(|event| event.to_string().contains("is no datum")));
 }

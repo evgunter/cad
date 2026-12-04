@@ -242,9 +242,9 @@ use crate::camera::Folded;
 use crate::display::{PruneReport, Withdrawn};
 use crate::idpass::IdStep;
 use crate::layout::LayoutReport;
-use crate::matetool::PlacementEvent;
 use crate::pickcache::{IndexSeam, NotIndexed};
 use crate::pickindex::{EdgeNamesRefused, PickError, PickIndex, PickIndexError, UndrawnBody};
+use crate::placement::PlacementEvent;
 use crate::prefs::{Notice, PrefsError, StoreError, Unusable};
 use crate::recourse::Failure;
 use crate::scene::FittedDelta;
@@ -2343,7 +2343,8 @@ pub fn tool_notice(
         ToolNotice::Assertion(crate::combine::AssertionEvent::FaceLost { .. }) => Retold::Never,
         // A declined pick: the same pick says it again.
         ToolNotice::Mirror(crate::combine::PlaneEvent::NotAPlane { .. })
-        | ToolNotice::Split(crate::combine::PlaneEvent::NotAPlane { .. }) => Retold::Again,
+        | ToolNotice::Split(crate::combine::PlaneEvent::NotAPlane { .. })
+        | ToolNotice::Place(PlacementEvent::NotADatum { .. }) => Retold::Again,
         ToolNotice::Assertion(crate::combine::AssertionEvent::SeveralCopies { .. }) => {
             Retold::Again
         }

@@ -18,7 +18,7 @@ use pncad::document::{
     Constraint, Coord, Doc, Formula, Node, ProfileProgram, RecipeNodeId, TargetAxis,
 };
 use pncad::geom_core::Tol;
-use viewer::matetool::PlacementEditor;
+use viewer::placement::PlacementEditor;
 use viewer::session::{DocSession, Refusal, Selection, SessionOp};
 use viewer::tools::{ToolKind, Tools};
 
@@ -144,7 +144,7 @@ fn a_body_shown_again_and_picked_is_placed_a_second_time() {
     tools.close();
 
     // The copy moved aside, and the body shown again beside it.
-    let op = common::transformed(&mut session, first, &common::slides([0.1, 0.0, 0.0]));
+    let op = common::placed_with(&mut session, first, &common::slides([0.1, 0.0, 0.0]));
     assert!(session.perform(op).refusal.is_none());
     let shown = session.perform(SessionOp::SetBodyOn {
         node: body,
@@ -170,7 +170,7 @@ fn a_body_shown_again_and_picked_is_placed_a_second_time() {
     assert!(
         matches!(
             editor.asking(),
-            Some(viewer::matetool::PlaceAsk::Name { text, .. }) if text.is_empty()
+            Some(viewer::placement::PlaceAsk::Name { text, .. }) if text.is_empty()
         ),
         "the name field opens empty: {:?}",
         editor.asking()
@@ -309,7 +309,7 @@ fn a_held_cross_space_mate_lands_after_into_its_space_in_two_steps() {
     );
     let (doc, ev) = session.landed_pair().expect("landed");
     let off = tool.off_target(doc, ev);
-    let [(viewer::matetool::Reading::Mate(0), wide_space)] = off[..] else {
+    let [(viewer::placement::Reading::Mate(0), wide_space)] = off[..] else {
         panic!("the flush's row reads the wide box's space: {off:?}");
     };
     let own = doc.node_space(copy).expect("the copy is placed");

@@ -13,7 +13,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-use viewer::matetool::{PlacementEditor, PlacementError};
+use viewer::placement::{PlacementEditor, PlacementError};
 use viewer::session::{DocSession, FaceSelection, SessionOp};
 
 fn copy_of(doc: &Doc<ProfileProgram>, block: RecipeNodeId) -> RecipeNodeId {

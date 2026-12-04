@@ -22,7 +22,7 @@ use pncad::document::{
     TargetAxis, VarKind,
 };
 use pncad::geom_core::Tol;
-use viewer::matetool::PlacementEditor;
+use viewer::placement::PlacementEditor;
 use viewer::session::{DocSession, SessionOp};
 use viewer::tools::{ToolKind, Tools};
 
@@ -281,10 +281,10 @@ fn a_block_placed_off_a_face_follows_the_face() {
     );
     let offset = the_mate(session.committed_doc(), copy);
     near(at(&session, copy)[2], BASE[2] + GAP, "5 mm off the top");
-    let role = viewer::matetool::offset_role(VarKind::Plane).expect("a plane takes an offset");
+    let role = viewer::placement::offset_role(VarKind::Plane).expect("a plane takes an offset");
     assert_eq!(
         offset.to,
-        viewer::matetool::offset_side(rest.to.read.clone(), role, common::len(GAP)).into(),
+        viewer::placement::offset_side(rest.to.read.clone(), role, common::len(GAP)).into(),
         "the far side is the rest's, slid"
     );
     assert_eq!(offset.on, rest.on, "the near side is untouched");
@@ -377,7 +377,7 @@ fn a_block_placed_off_a_face_follows_the_face() {
     near(at(&session, copy)[2], BASE[2], "an offset of zero rests");
     assert_eq!(
         the_mate(session.committed_doc(), copy).to,
-        viewer::matetool::offset_side(rest.to.read, role, zero).into(),
+        viewer::placement::offset_side(rest.to.read, role, zero).into(),
         "a written zero keeps its slide"
     );
 }
@@ -400,17 +400,17 @@ fn the_offset_takes_a_formula() {
     rested(&mut session, &mut tools, VarKind::Plane);
     let doc = session.committed_doc();
     assert!(
-        matches!(viewer::matetool::typed_offset(doc, "  "), Ok(None)),
+        matches!(viewer::placement::typed_offset(doc, "  "), Ok(None)),
         "an empty field is no offset"
     );
     assert!(
         matches!(
-            viewer::matetool::typed_offset(doc, "3 deg"),
-            Err(viewer::matetool::TypedValueError::OffsetDimension { .. })
+            viewer::placement::typed_offset(doc, "3 deg"),
+            Err(viewer::placement::TypedValueError::OffsetDimension { .. })
         ),
         "an angle is no offset"
     );
-    let by = viewer::matetool::typed_offset(doc, "2 * gap").expect("a length formula");
+    let by = viewer::placement::typed_offset(doc, "2 * gap").expect("a length formula");
     stood_off(&mut session, &mut tools, by, "the formula");
     near(
         at(&session, copy)[2],
@@ -432,8 +432,8 @@ fn the_offset_takes_a_formula() {
 }
 
 /// **The offset's spelling round-trips, and is only ever its own**:
-/// [`viewer::matetool::side_offset`] takes off exactly what
-/// [`viewer::matetool::offset_side`] put on — on a plane, on a flipped
+/// [`viewer::placement::side_offset`] takes off exactly what
+/// [`viewer::placement::offset_side`] put on — on a plane, on a flipped
 /// one, on a frame along its `z` — and a slide it did not write (along
 /// a flipped plane's normal, the other sign) is no offset, left as
 /// written. Only a plane and a frame take one.
@@ -443,7 +443,7 @@ fn the_offset_takes_a_formula() {
 #[test]
 fn an_offset_is_read_back_only_where_the_editor_wrote_it() {
     use pncad::document::pose::{PoseRole, RoleRead};
-    use viewer::matetool::{offset_role, offset_side, side_offset};
+    use viewer::placement::{offset_role, offset_side, side_offset};
     let face = Operand::Var(pncad::document::VarId::WORLD);
     let plane = Operand::Pose(Box::new(PoseDef::Plane { face: face.clone() }));
     let flip = |pose: Operand| {
@@ -815,7 +815,7 @@ fn review_an_offset_reading_a_deleted_variable() {
     session.pump();
     rested(&mut session, &mut tools, VarKind::Plane);
     let doc = session.committed_doc();
-    let by = viewer::matetool::typed_offset(doc, "-gap").expect("a length formula");
+    let by = viewer::placement::typed_offset(doc, "-gap").expect("a length formula");
     stood_off(&mut session, &mut tools, by, "a negative formula");
     near(at(&session, copy)[2], BASE[2] - GAP, "-gap sinks the block");
     let gap = common::var_of(session.committed_doc(), "gap");
@@ -841,7 +841,7 @@ fn review_an_offset_reading_a_deleted_variable() {
 /// **What the offset field shows: empty for no offset, the formula for
 /// one that reads zero.** A cleared offset is no slide, and its row
 /// shows an empty field; an offset typed as `gap` with `gap` at `0`
-/// keeps its slide, and its row shows `gap` (`matetool::value_text`),
+/// keeps its slide, and its row shows `gap` (`placement::value_text`),
 /// never an empty field or a bare `0`, so clearing and a zero are told
 /// apart on screen as in the bundle.
 ///
@@ -860,11 +860,11 @@ fn a_zero_offset_is_shown_as_written_and_no_offset_as_empty() {
     let shown = |tools: &mut Tools, session: &DocSession| {
         editor(tools).rows()[0]
             .offset()
-            .map(|by| viewer::matetool::value_text(session.committed_doc(), by))
+            .map(|by| viewer::placement::value_text(session.committed_doc(), by))
             .unwrap_or_default()
     };
     assert_eq!(shown(&mut tools, &session), "", "no offset: an empty field");
-    let by = viewer::matetool::typed_offset(session.committed_doc(), "gap").expect("a length");
+    let by = viewer::placement::typed_offset(session.committed_doc(), "gap").expect("a length");
     stood_off(&mut session, &mut tools, by, "gap at zero");
     near(at(&session, copy)[2], BASE[2], "gap at zero rests");
     assert!(

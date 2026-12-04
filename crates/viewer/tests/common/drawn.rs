@@ -122,14 +122,14 @@ pub fn rest_on(
     on: viewer::session::FaceSelection,
     to: viewer::session::FaceSelection,
 ) {
-    let mut mate = viewer::matetool::PlacementEditor::new();
+    let mut mate = viewer::placement::PlacementEditor::new();
     mate.pick(session.doc(), on.clone());
     mate.pick(session.doc(), on);
     mate.pick(session.doc(), to);
     let proposal = super::proposed(
         session,
         &mate,
-        viewer::matetool::MateChoice {
+        viewer::placement::PlacementChoice {
             kind: pncad::document::VarKind::Plane,
             flip: true,
             values: Vec::new(),

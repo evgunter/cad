@@ -16,7 +16,7 @@ use pncad::document::{
     VarName,
 };
 use pncad::geom_core::Tol;
-use viewer::matetool::{MateChoice, PlacementEditor, PlacementEvent, ValueFrom};
+use viewer::placement::{PlacementChoice, PlacementEditor, PlacementEvent, ValueFrom};
 use viewer::session::{DocSession, Refusal, SessionOp};
 
 /// post_b's bundle as authored.
@@ -60,8 +60,8 @@ fn seated(session: &DocSession, bench: &asm::Bench) -> PlacementEditor {
     tool
 }
 
-fn rest() -> MateChoice {
-    MateChoice {
+fn rest() -> PlacementChoice {
+    PlacementChoice {
         kind: VarKind::Plane,
         flip: true,
         values: Vec::new(),
@@ -223,7 +223,7 @@ fn a_bundle_whose_copy_would_not_stand_is_refused() {
     let bench = asm::bench("bundle-withheld", tol);
     let mut session = asm::open_bench(&bench, tol);
     let tool = seated(&session, &bench);
-    let point = MateChoice {
+    let point = PlacementChoice {
         kind: VarKind::Point,
         flip: false,
         values: Vec::new(),
@@ -603,7 +603,7 @@ fn a_carried_turn_writes_the_quarter_turns_between_the_zeros() {
     let outcome = session.perform(SessionOp::RemoveConstraint { mate });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
-    let z = viewer::matetool::value_text(
+    let z = viewer::placement::value_text(
         session.committed_doc(),
         &authored(&session, bench.post_b)
             .iter()
@@ -662,9 +662,9 @@ fn a_turn_at_the_chains_pole_is_said_dropped() {
         .expect("the rest is a mate")
         .proposal(doc, ev, tol)
         .expect("the struck draft proposes");
-    let read = |rows: &[viewer::matetool::ValueRow]| {
+    let read = |rows: &[viewer::placement::ValueRow]| {
         rows.iter()
-            .filter(|row| viewer::matetool::value_text(doc, &row.by).contains("pa"))
+            .filter(|row| viewer::placement::value_text(doc, &row.by).contains("pa"))
             .map(|row| row.coord.clone())
             .collect::<Vec<_>>()
     };
@@ -767,7 +767,7 @@ fn a_typed_value_that_does_not_parse_says_the_slot_doors_refusal() {
     let (slide_x, _) = value_on(&session, bench.post_b, Coord::slide(TargetAxis::X));
     let text = "5 mm +";
     let typed =
-        viewer::matetool::typed_value(session.committed_doc(), Coord::slide(TargetAxis::X), text)
+        viewer::placement::typed_value(session.committed_doc(), Coord::slide(TargetAxis::X), text)
             .expect_err("the text does not parse");
     let outcome = session.perform(SessionOp::SetSlotExpression {
         node: bench.post_b,

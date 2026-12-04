@@ -564,7 +564,7 @@ pub enum SessionOp {
     /// history state, one undo. The viewer's Place names the body's own
     /// space ([`SessionOp::place_where_it_stands`]), so the copy stands
     /// where the body is; the placement editor
-    /// ([`crate::matetool::PlacementEditor`]) then opens on the placement it
+    /// ([`crate::placement::PlacementEditor`]) then opens on the placement it
     /// made, and every mate is added there. A `body` that is itself a
     /// copy refuses [`Refusal::PlaceOnACopy`]: a copy is edited by its
     /// own placement.
@@ -2169,7 +2169,7 @@ impl SessionOp {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ToolPlane {
     /// A face, read as its plane on the body it was picked on
-    /// (`crate::matetool::plane_of`).
+    /// (`crate::placement::plane_of`).
     Face(FaceSelection),
     /// A plane read as written: a `Plane` variable, or a frame's
     /// coordinate plane read through its role.

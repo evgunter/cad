@@ -2063,7 +2063,7 @@ mod picked_name {
     /// rule); and the same cap clicked on a second copy of the boss
     /// reads apart from the first.
     #[test]
-    fn a_face_on_a_copy_is_said_alike_by_the_mirror_and_the_mate() {
+    fn a_face_on_a_copy_is_said_alike_by_the_mirror_and_the_placement_editor() {
         let tol = pncad::tolerance::witness();
         let (doc, _, boss) = crate::test_support::boss_on_block("held-alike", tol);
         let place = *crate::test_support::authored_ids(&doc)
@@ -2091,21 +2091,21 @@ mod picked_name {
         };
         let mut mirror = crate::combine::MirrorTool::new();
         mirror.pick_plane(&doc, cap_on(place));
-        let mut mate = crate::matetool::PlacementEditor::new();
+        let mut editor = crate::placement::PlacementEditor::new();
         // The first pick opens the copy's placement; the next starts
         // the mate.
-        mate.pick(&doc, cap_on(place));
-        mate.pick(&doc, cap_on(place));
-        mate.pick(&doc, cap_on(second));
+        editor.pick(&doc, cap_on(place));
+        editor.pick(&doc, cap_on(place));
+        editor.pick(&doc, cap_on(second));
         let plane = mirror.line(by);
         assert!(
             plane.ends_with(&format!("mirror plane: {}", cap(place))),
             "the mirror says the cap on the copy clicked: {plane}"
         );
         assert_eq!(
-            mate.line(mate.active().expect("the pick started a row"), by),
+            editor.line(editor.active().expect("the pick started a row"), by),
             format!("on: {}; to: {}", cap(place), cap(second)),
-            "the mate says it alike, and the two copies apart"
+            "the placement editor says it alike, and the two copies apart"
         );
     }
 }

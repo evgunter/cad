@@ -529,7 +529,7 @@ pub fn in_one_change(session: &DocSession, op: SessionOp) -> SessionOp {
         panic!("an `AddMate`: {op:?}")
     };
     let mut tool =
-        viewer::matetool::PlacementEditor::edit(doc, placement).expect("a placement's editor");
+        viewer::placement::PlacementEditor::edit(doc, placement).expect("a placement's editor");
     tool.set_target(viewer::session::PlaceTarget::space(space));
     tool.add_written(doc, &mate);
     for (coord, by) in values {
@@ -1200,9 +1200,9 @@ pub fn recount_op(session: &DocSession, family: RecipeNodeId, count: i64) -> Ses
 /// With nothing landed.
 pub fn proposed(
     session: &DocSession,
-    tool: &viewer::matetool::PlacementEditor,
-    choice: viewer::matetool::MateChoice,
-) -> Result<viewer::matetool::MateProposal, viewer::matetool::PlacementError> {
+    tool: &viewer::placement::PlacementEditor,
+    choice: viewer::placement::PlacementChoice,
+) -> Result<viewer::placement::PlacementProposal, viewer::placement::PlacementError> {
     let (doc, ev) = session.landed_pair().expect("landed");
     tool.clone()
         .chosen(choice)?
@@ -1210,14 +1210,14 @@ pub fn proposed(
 }
 
 /// **The Place tool opened by a tree pick on `node`**, nothing open
-/// before ([`viewer::matetool::PlacementEditor::pick_node`]): the editor,
+/// before ([`viewer::placement::PlacementEditor::pick_node`]): the editor,
 /// or what it said instead.
 #[allow(clippy::result_large_err)]
 pub fn tree_picked(
     doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
     node: RecipeNodeId,
-) -> Result<viewer::matetool::PlacementEditor, viewer::matetool::PlacementEvent> {
-    let mut tool = viewer::matetool::PlacementEditor::new();
+) -> Result<viewer::placement::PlacementEditor, viewer::placement::PlacementEvent> {
+    let mut tool = viewer::placement::PlacementEditor::new();
     match tool.pick_node(doc, node) {
         None => Ok(tool),
         Some(event) => Err(event),
@@ -1225,14 +1225,14 @@ pub fn tree_picked(
 }
 
 /// **The Place tool opened by a pick in the picture**, nothing open
-/// before ([`viewer::matetool::PlacementEditor::pick`]): the editor, or
+/// before ([`viewer::placement::PlacementEditor::pick`]): the editor, or
 /// what it said instead.
 #[allow(clippy::result_large_err)]
 pub fn view_picked(
     doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
-    pick: impl Into<viewer::matetool::MatePick>,
-) -> Result<viewer::matetool::PlacementEditor, viewer::matetool::PlacementEvent> {
-    let mut tool = viewer::matetool::PlacementEditor::new();
+    pick: impl Into<viewer::placement::MatePick>,
+) -> Result<viewer::placement::PlacementEditor, viewer::placement::PlacementEvent> {
+    let mut tool = viewer::placement::PlacementEditor::new();
     match tool.pick(doc, pick) {
         None => Ok(tool),
         Some(event) => Err(event),
@@ -1241,13 +1241,13 @@ pub fn view_picked(
 
 /// **The Place tool on `half` of `split`**: the split picked whole in
 /// the tree, then its half chosen
-/// ([`viewer::matetool::PlacementEditor::choose_half`]).
+/// ([`viewer::placement::PlacementEditor::choose_half`]).
 #[allow(clippy::result_large_err)]
 pub fn half_picked(
     doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
     split: RecipeNodeId,
     half: pncad::select::SplitHalf,
-) -> Result<viewer::matetool::PlacementEditor, viewer::matetool::PlacementEvent> {
+) -> Result<viewer::placement::PlacementEditor, viewer::placement::PlacementEvent> {
     let mut tool = tree_picked(doc, split)?;
     assert!(
         tool.awaiting_half()
@@ -1262,13 +1262,13 @@ pub fn half_picked(
 
 /// **The Place tool, through the doors a person's clicks take**: the
 /// placement editor opened on `node` by a tree pick
-/// ([`viewer::matetool::PlacementEditor::pick_node`]), a split's half
+/// ([`viewer::placement::PlacementEditor::pick_node`]), a split's half
 /// chosen where `body` names one — on a body picked as
 /// itself, its Place performed and the editor opened on the placement
 /// it made — each of `values` typed on its value row as one change (the
 /// fields a person commits before the picture answers are offered
 /// together), and that change offered to the session's door as the
-/// panel offers it ([`viewer::matetool::PlacementEditor::offer`],
+/// panel offers it ([`viewer::placement::PlacementEditor::offer`],
 /// `DocSession::bundle_door`): the `SetBundle` it answers, not yet
 /// performed. Pumps first: the editor derives its bundle against the
 /// landed pair.
@@ -1277,51 +1277,51 @@ pub fn half_picked(
 ///
 /// Where the door does not open, the Place refuses, or the door
 /// refuses the change.
-pub fn transformed(
+pub fn placed_with(
     session: &mut DocSession,
     node: RecipeNodeId,
     values: &[(pncad::document::Coord<pncad::document::Operand>, Formula)],
 ) -> SessionOp {
-    transformed_at(session, node, None, values)
+    placed_at_with(session, node, None, values)
 }
 
-/// [`transformed`] of the output `body` of `node` a viewport pick hit —
+/// [`placed_with`] of the output `body` of `node` a viewport pick hit —
 /// a split's half.
 // The door answers the session's own `Refusal`, whatever its width.
 #[allow(clippy::result_large_err)]
-pub fn transformed_at(
+pub fn placed_at_with(
     session: &mut DocSession,
     node: RecipeNodeId,
     body: Option<u32>,
     values: &[(pncad::document::Coord<pncad::document::Operand>, Formula)],
 ) -> SessionOp {
-    transform(session, node, body, values, None, None)
+    through_the_place_tool(session, node, body, values, None, None)
 }
 
-/// [`transformed`] with the editor's first row set to `into` in the same
+/// [`placed_with`] with the editor's first row set to `into` in the same
 /// change as the values: the copy placed into another body's space,
 /// standing on its axes by those values — what a combine with that body
 /// needs, since a combine moves no copy. `name` is what the person types
 /// where the Place asks for one: a body placed a second time shares its
 /// source by name (VARIABLES VR4).
-pub fn transformed_into(
+pub fn placed_into_with(
     session: &mut DocSession,
     node: RecipeNodeId,
     values: &[(pncad::document::Coord<pncad::document::Operand>, Formula)],
     into: pncad::document::VarId,
     name: Option<&'static str>,
 ) -> SessionOp {
-    transform(session, node, None, values, Some(into), name)
+    through_the_place_tool(session, node, None, values, Some(into), name)
 }
 
-/// [`moved_to`] into `into`'s axes ([`transformed_into`]).
+/// [`moved_to`] into `into`'s axes ([`placed_into_with`]).
 pub fn moved_in_space(
     session: &mut DocSession,
     node: RecipeNodeId,
     by: [f64; 3],
     into: pncad::document::VarId,
 ) -> RecipeNodeId {
-    let op = transformed_into(session, node, &slides(by), into, None);
+    let op = placed_into_with(session, node, &slides(by), into, None);
     let SessionOp::SetBundle { placement, .. } = &op else {
         panic!("the editor writes a bundle: {op:?}")
     };
@@ -1335,7 +1335,7 @@ pub fn moved_in_space(
 /// Place that asks for a name answered `name`.
 // The door answers the session's own `Refusal`, whatever its width.
 #[allow(clippy::result_large_err)]
-fn transform(
+fn through_the_place_tool(
     session: &mut DocSession,
     node: RecipeNodeId,
     body: Option<u32>,
@@ -1346,7 +1346,7 @@ fn transform(
     session.pump();
     let tol = session.tol();
     let (doc, _) = session.landed_pair().expect("landed");
-    let mut tool = viewer::matetool::PlacementEditor::new();
+    let mut tool = viewer::placement::PlacementEditor::new();
     if let Some(event) = tool.pick_node(doc, node) {
         panic!("the Place tool opens on {node:?}: {event}");
     }
@@ -1363,7 +1363,7 @@ fn transform(
         Some(place) => Some(place),
         None => match (tool.asking(), name) {
             (None, _) => None,
-            (Some(viewer::matetool::PlaceAsk::Name { .. }), Some(name)) => Some(
+            (Some(viewer::placement::PlaceAsk::Name { .. }), Some(name)) => Some(
                 tool.place_named(pncad::document::VarName::from_static(name))
                     .expect("the asked Place, named"),
             ),
@@ -1411,7 +1411,7 @@ pub fn slides(by: [f64; 3]) -> Vec<(pncad::document::Coord<pncad::document::Oper
 /// as the door loads them, and the placement it wrote: the copy a Place
 /// made of a body, or the copy whose placement it edited.
 pub fn moved_to(session: &mut DocSession, node: RecipeNodeId, by: [f64; 3]) -> RecipeNodeId {
-    let op = transformed(session, node, &slides(by));
+    let op = placed_with(session, node, &slides(by));
     let SessionOp::SetBundle { placement, .. } = &op else {
         panic!("the editor writes a bundle: {op:?}")
     };
@@ -1437,7 +1437,7 @@ pub fn into_space(
     space: pncad::document::VarId,
 ) {
     session.pump();
-    let mut tool = viewer::matetool::PlacementEditor::edit(session.committed_doc(), placement)
+    let mut tool = viewer::placement::PlacementEditor::edit(session.committed_doc(), placement)
         .expect("a placement's editor");
     tool.set_target(viewer::session::PlaceTarget::space(space));
     let (doc, ev) = session.landed_pair().expect("landed");
@@ -1459,21 +1459,21 @@ pub fn into_space(
 pub fn place_and_edit(
     session: &mut DocSession,
     body: pncad::document::Operand,
-) -> (viewer::matetool::PlacementEditor, RecipeNodeId) {
+) -> (viewer::placement::PlacementEditor, RecipeNodeId) {
     let op =
         SessionOp::place_where_it_stands(session.committed_doc(), body).expect("a body in a space");
     let placement = placed_by(session, op);
-    let mut tool = viewer::matetool::PlacementEditor::new();
+    let mut tool = viewer::placement::PlacementEditor::new();
     tool.placed(session.committed_doc(), placement);
     (tool, placement)
 }
 
 /// **The editor's target set to the space its first live row's `to`
 /// reads, where that is not the target**, as one change of the draft
-/// made with the rest of it ([`viewer::matetool::PlacementEditor::set_target`]).
+/// made with the rest of it ([`viewer::placement::PlacementEditor::set_target`]).
 /// A row that wants the panel's two-step "Into <space>" calls
 /// `PlacementEditor::retarget_into` instead.
-pub fn into_to_space(session: &DocSession, tool: &mut viewer::matetool::PlacementEditor) {
+pub fn into_to_space(session: &DocSession, tool: &mut viewer::placement::PlacementEditor) {
     let (doc, ev) = session.landed_pair().expect("landed");
     let &(_, space) = tool
         .off_target(doc, ev)

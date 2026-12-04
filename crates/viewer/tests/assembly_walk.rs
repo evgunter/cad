@@ -43,7 +43,7 @@ use pncad::document::Frame;
 use pncad::geom_core::{Tol, Vec3};
 use pncad::select::face_frame;
 use viewer::display::AdmissionFault;
-use viewer::matetool::{MateSeat, PlacementEditor};
+use viewer::placement::{MateSeat, PlacementEditor};
 use viewer::scene::SceneMesh;
 use viewer::session::SessionOp;
 use viewer::tree::RowStatus;

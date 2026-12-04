@@ -248,7 +248,7 @@ impl From<BundleRefusal> for Refusal {
 
 /// **Typed text that did not parse** ([`crate::session::parse_text`]):
 /// [`Refusal::Parse`] before a door raises it, said in its words, so a
-/// field that reports it without the door (`matetool::typed_value`) says
+/// field that reports it without the door (`placement::typed_value`) says
 /// the door's sentence and holds nothing but a parse refusal.
 #[derive(Debug, Clone)]
 pub struct ParseRefusal(pub Box<ParseError>);
@@ -589,7 +589,7 @@ pub enum Refusal {
         node: SpokenNode,
     },
     /// The placement editor could not derive a bundle from its draft.
-    Draft(Box<crate::matetool::PlacementError>),
+    Draft(Box<crate::placement::PlacementError>),
     /// The placement editor's bundle would place a copy that does not
     /// stand: its placement's fault, or `None` where what it reads does
     /// not evaluate. It is not written, and the editor holds the draft.

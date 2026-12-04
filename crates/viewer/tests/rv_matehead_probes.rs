@@ -15,7 +15,7 @@ use common::asm;
 use pncad::document::{MateSide, VarKind};
 use pncad::geom_core::Tol;
 use pncad::select::EntityKind;
-use viewer::matetool::{PlacementEditor, PlacementError};
+use viewer::placement::{PlacementEditor, PlacementError};
 
 /// **An edge-named pick is read as an edge, and a plane refuses it.**
 /// The tool's public door takes a selection by value, and nothing but

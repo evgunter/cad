@@ -847,7 +847,7 @@ impl Say for PlaneEvent {
     fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::PlaneLost { role, plane, .. } => {
-                crate::matetool::pick_lost(f, role.name(), plane, by)
+                crate::placement::pick_lost(f, role.name(), plane, by)
             }
             Self::DefinedLost { role, var } => crate::seats::pick_gone(f, role.name(), by.var(var)),
             Self::NotAPlane { role, var } => say!(
@@ -1267,7 +1267,7 @@ impl Say for AssertionEvent {
     fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::FaceLost { role, face, .. } => {
-                crate::matetool::pick_lost(f, role.name(), face, by)
+                crate::placement::pick_lost(f, role.name(), face, by)
             }
             Self::SeveralCopies { node, copies } => {
                 let held = HeldNodes::of_nodes(by.document(), [node.clone()]);

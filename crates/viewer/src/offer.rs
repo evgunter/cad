@@ -1,6 +1,6 @@
 //! **Where a live editor's draft stands with the document** — the one
 //! state machine the profile editor (`crate::drafts::ProfileEdit`) and
-//! the placement editor ([`crate::matetool::PlacementEditor`]) hold their draft
+//! the placement editor ([`crate::placement::PlacementEditor`]) hold their draft
 //! in (`crates/viewer/README.md`, *A create gesture commits the node*).
 //! Each change is offered to the document's door; taken, it lands as one
 //! op, and the changes made while it lands wait on it; refused, the

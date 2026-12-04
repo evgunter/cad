@@ -9,7 +9,7 @@
 use pncad::document::{RecipeNodeId, VarId, VarKind};
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-use viewer::matetool::PlacementEditor;
+use viewer::placement::PlacementEditor;
 use viewer::session::{DocSession, FaceSelection, Selection, SessionOp};
 use viewer::tools::{ToolKind, Tools};
 
@@ -373,7 +373,7 @@ fn b_a_held_datum_deleted_is_said_gone() {
         eprintln!("commit after delete: {refusal:?}");
     }
     assert!(
-        matches!(err, Err(viewer::matetool::PlacementError::PickGone { .. })),
+        matches!(err, Err(viewer::placement::PlacementError::PickGone { .. })),
         "{err:?}"
     );
 }

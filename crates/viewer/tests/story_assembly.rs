@@ -40,8 +40,8 @@ use pncad::select::{Resolution, RunCtx, face_frame};
 use viewer::camera::{self, Camera, CameraOp};
 use viewer::display::{AdmissionFault, DisplayFault};
 use viewer::input::ViewportSize;
-use viewer::matetool::{MateSeat, PlacementEditor};
 use viewer::parts::PartChooser;
+use viewer::placement::{MateSeat, PlacementEditor};
 use viewer::session::{
     AtRestBadge, DocSession, FaceSelection, Hovered, Refusal, Selection, SessionOp,
 };
@@ -73,9 +73,9 @@ const SAIL_B_PARK: [f64; 3] = [-0.12, 0.02, 0.0];
 fn rest_choice(
     slides: [(pncad::document::TargetAxis, f64); 2],
     spin: f64,
-) -> viewer::matetool::MateChoice {
+) -> viewer::placement::PlacementChoice {
     use pncad::document::Coord;
-    viewer::matetool::MateChoice {
+    viewer::placement::PlacementChoice {
         kind: pncad::document::VarKind::Plane,
         flip: true,
         values: vec![
@@ -99,7 +99,7 @@ fn rest_choice(
 /// slide along `z` is `TOWER_HEIGHT + HUB_SIDE / 2` on either wall;
 /// `spin` turns the blade about the wall's own normal from the world's
 /// `x`.
-fn sail_choice(spin: f64) -> viewer::matetool::MateChoice {
+fn sail_choice(spin: f64) -> viewer::placement::PlacementChoice {
     use pncad::document::TargetAxis;
     let up = TOWER_HEIGHT + HUB_SIDE / 2.0;
     rest_choice([(TargetAxis::X, 0.0), (TargetAxis::Z, up)], spin)

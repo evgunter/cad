@@ -19,7 +19,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-use viewer::matetool::PlacementEditor;
+use viewer::placement::PlacementEditor;
 use viewer::session::{BooleanSpec, DocSession, PlaceTarget, Refusal, SessionOp};
 use viewer::tree::RowStatus;
 
@@ -149,7 +149,7 @@ fn the_target_row_re_targets_a_placement_in_one_step() {
         "the viewer's Place names the body's own space"
     );
     let copy = placed(&mut session, bolt);
-    let lift = common::transformed(&mut session, copy, &common::slides([0.0, 0.0, 0.01]));
+    let lift = common::placed_with(&mut session, copy, &common::slides([0.0, 0.0, 0.01]));
     assert!(session.perform(lift).refusal.is_none());
     session.pump();
     let before = session.committed_doc().clone();
@@ -268,7 +268,7 @@ fn a_re_target_holds_on_an_old_space_mate_until_it_is_struck() {
     let (doc, ev) = session.landed_pair().expect("landed");
     assert_eq!(
         tool.off_target(doc, ev),
-        [(viewer::matetool::Reading::Mate(0), old)],
+        [(viewer::placement::Reading::Mate(0), old)],
         "the mate's row is marked as reading the old space"
     );
     let states = session.history().len();
@@ -407,7 +407,7 @@ fn struck_and_landed(
     let (doc, ev) = session.landed_pair().expect("landed");
     assert_eq!(
         tool.off_target(doc, ev),
-        [(viewer::matetool::Reading::Mate(0), old)],
+        [(viewer::placement::Reading::Mate(0), old)],
         "the mate's row is marked"
     );
     tool.strike_reading(doc, ev, old);
@@ -429,7 +429,7 @@ fn struck_and_landed(
 fn into_own_space_keeps_the_values_and_holds_a_mated_copy_in_its_editor() {
     let tol = Tol::witness();
     let (mut session, bolt, c1, c2) = mated_bolts("target-own-space", tol);
-    let lift = common::transformed(&mut session, c1, &common::slides([0.0, 0.0, 0.01]));
+    let lift = common::placed_with(&mut session, c1, &common::slides([0.0, 0.0, 0.01]));
     assert!(session.perform(lift).refusal.is_none());
     session.pump();
     let was = stands(&session, c1).expect("copy 1 stands");
@@ -475,7 +475,7 @@ fn add_to_the_product_re_targets_by_the_one_edit() {
     let bolt = common::xy_box_in(&mut session, BOLT);
     session.pump();
     let copy = placed(&mut session, bolt);
-    let lift = common::transformed(&mut session, copy, &common::slides([0.0, 0.0, 0.01]));
+    let lift = common::placed_with(&mut session, copy, &common::slides([0.0, 0.0, 0.01]));
     assert!(session.perform(lift).refusal.is_none());
     session.pump();
     let kept = bundle(session.committed_doc(), copy);
@@ -629,7 +629,7 @@ fn a_value_read_off_the_old_space_is_marked_and_struck() {
     assert_eq!(offered(&session, &mut tool), None, "the change is held");
     let (doc, ev) = session.landed_pair().expect("landed");
     let off = tool.off_target(doc, ev);
-    let [(viewer::matetool::Reading::Value(id), read)] = off[..] else {
+    let [(viewer::placement::Reading::Value(id), read)] = off[..] else {
         panic!("the value is marked as reading the bolt's space: {off:?}")
     };
     assert_eq!(read, space);
@@ -656,17 +656,17 @@ fn a_value_read_off_the_old_space_is_marked_and_struck() {
 }
 
 /// **A changed input derives a fresh proposal**: the editor's bundle is
-/// kept per draft state (`DocSession::mate_proposal`), and a retarget and
+/// kept per draft state (`DocSession::placement_proposal`), and a retarget and
 /// a struck value each change that state, so each derives a new bundle
 /// over the change rather than answering the one kept before it.
 #[test]
 fn a_retarget_and_a_struck_value_each_derive_a_fresh_proposal() {
-    use viewer::matetool::ValueFrom;
+    use viewer::placement::ValueFrom;
     let tol = Tol::witness();
     let (session, c2, space) = valued_off_the_bolts_space("target-fresh-proposal", tol);
     let kept = |tool: &PlacementEditor| {
         session
-            .mate_proposal(tool)
+            .placement_proposal(tool)
             .expect("a run has landed")
             .proposed
     };
@@ -828,7 +828,7 @@ fn into_the_loaded_space_keeps_the_typed_value() {
     let (doc, ev) = session.landed_pair().expect("landed");
     assert_eq!(
         tool.off_target(doc, ev),
-        [(viewer::matetool::Reading::Mate(0), old)],
+        [(viewer::placement::Reading::Mate(0), old)],
         "Into <old> offered"
     );
     tool.retarget_into(old);
@@ -973,7 +973,7 @@ fn an_undo_between_into_and_the_held_mate_reloads_the_editor() {
     assert!(
         events
             .iter()
-            .any(|event| matches!(event, viewer::matetool::PlacementEvent::Reloaded { .. })),
+            .any(|event| matches!(event, viewer::placement::PlacementEvent::Reloaded { .. })),
         "the reload is said: {events:?}"
     );
     let editor = tools.placement().expect("open");

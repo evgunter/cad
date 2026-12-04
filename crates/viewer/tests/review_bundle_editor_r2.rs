@@ -14,7 +14,7 @@ use pncad::document::{
     Coord, Dimension, Formula, MateRef, Node, RecipeNodeId, SlotId, TargetAxis, VarKind, VarName,
 };
 use pncad::geom_core::Tol;
-use viewer::matetool::{MateChoice, PlacementEditor};
+use viewer::placement::{PlacementChoice, PlacementEditor};
 use viewer::session::{DocSession, SessionOp};
 
 fn authored(
@@ -64,8 +64,8 @@ fn id_on(
         .unwrap_or_else(|| panic!("a value on {coord:?}: {:?}", said(session, placement)))
 }
 
-fn rest() -> MateChoice {
-    MateChoice {
+fn rest() -> PlacementChoice {
+    PlacementChoice {
         kind: VarKind::Plane,
         flip: true,
         values: Vec::new(),
@@ -124,7 +124,7 @@ fn r2_removing_a_mate_keeps_a_spin_reading_a_variable() {
         .find_map(|c| {
             c.value()
                 .filter(|v| v.coord == Coord::Spin(Some(TargetAxis::Z)))
-                .map(|v| viewer::matetool::value_text(session.committed_doc(), &v.by))
+                .map(|v| viewer::placement::value_text(session.committed_doc(), &v.by))
         })
         .expect("the freed chain turns about z");
     std::fs::remove_dir_all(&bench.dir).expect("removable");
@@ -166,7 +166,7 @@ fn r2_adding_a_rest_keeps_a_turn_about_its_normal_reading_a_variable() {
         .find_map(|c| {
             c.value()
                 .filter(|v| v.coord == Coord::SPIN)
-                .map(|v| viewer::matetool::value_text(session.committed_doc(), &v.by))
+                .map(|v| viewer::placement::value_text(session.committed_doc(), &v.by))
         })
         .expect("the rest leaves its spin");
     std::fs::remove_dir_all(&bench.dir).expect("removable");
@@ -379,7 +379,7 @@ fn r2_a_placed_copy_reopens_through_a_pick_and_its_untouched_draft_stands() {
     assert!(tool.pick(session.doc(), top_copy).is_none());
     assert!(tool.pick(session.doc(), top_wide).is_none());
     common::into_to_space(&session, &mut tool);
-    let flush = MateChoice {
+    let flush = PlacementChoice {
         kind: VarKind::Plane,
         flip: false,
         values: Vec::new(),
@@ -427,7 +427,7 @@ fn r2_a_placed_copy_reopens_through_a_pick_and_its_untouched_draft_stands() {
 
 /// The panel's value rows (`pane/create.rs`, `mate_tool_ui`) are each a
 /// field showing its formula as the person reads it
-/// (`matetool::value_text`). This row reads that text on the two drafts
+/// (`placement::value_text`). This row reads that text on the two drafts
 /// a person meets on a just-committed rest. No row spells a variable as
 /// its raw id.
 #[test]
@@ -451,8 +451,8 @@ fn r2_the_panels_value_rows_are_editable_numbers() {
         .values
         .iter()
         .map(|row| {
-            let text = viewer::matetool::value_text(doc, &row.by);
-            let typed = viewer::matetool::typed_value(doc, row.coord.clone(), &text)
+            let text = viewer::placement::value_text(doc, &row.by);
+            let typed = viewer::placement::typed_value(doc, row.coord.clone(), &text)
                 .ok()
                 .and_then(|by| doc.resolve(&by).ok())
                 .and_then(|by| pncad::document::eval::<f64>(&by, &doc.var_env()).ok());

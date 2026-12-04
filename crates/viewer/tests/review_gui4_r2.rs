@@ -37,7 +37,7 @@ use pncad::document::{CancelToken, EvalOptions, Frame, PartResolver, evaluate};
 use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
 use viewer::display::AdmissionFault;
-use viewer::matetool::PlacementEditor;
+use viewer::placement::PlacementEditor;
 use viewer::session::{DocSession, Refusal, SessionOp};
 use viewer::tree::RowStatus;
 
@@ -258,7 +258,7 @@ fn a_rotating_probe_is_picked_at_its_drawn_position() {
 /// faces of one body is just as much a self-mate): the row stays
 /// incomplete, its `to` seat empty, and the bundle leaves it out.
 #[test]
-fn two_different_faces_of_one_instance_refuse_same_pick() {
+fn two_different_faces_of_one_instance_author_no_mate() {
     let tol = Tol::witness();
     let bench = asm::bench("r2sameinst", tol);
     let session = asm::open_bench(&bench, tol);

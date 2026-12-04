@@ -653,7 +653,7 @@ mod composed {
         // The placement editor's edge and vertex picks are drawn as geometry.
         let mate = tools
             .placement()
-            .map(crate::matetool::PlacementEditor::active_picks);
+            .map(crate::placement::PlacementEditor::active_picks);
         let plane = tools
             .mirror()
             .and_then(crate::combine::MirrorTool::face)
@@ -666,11 +666,11 @@ mod composed {
         };
         let entities = mate.map_or([None, None], |picks| {
             picks.map(|pick| match pick.map(crate::tree::HeldPick::pick) {
-                Some(crate::matetool::MatePick::Edge(edge)) => Some(marks::HeldEntity::Edge(edge)),
-                Some(crate::matetool::MatePick::Vertex(vertex)) => {
+                Some(crate::placement::MatePick::Edge(edge)) => Some(marks::HeldEntity::Edge(edge)),
+                Some(crate::placement::MatePick::Vertex(vertex)) => {
                     Some(marks::HeldEntity::Vertex(vertex))
                 }
-                Some(crate::matetool::MatePick::Face(_)) | None => None,
+                Some(crate::placement::MatePick::Face(_)) | None => None,
             })
         });
         let held = marks::Held {

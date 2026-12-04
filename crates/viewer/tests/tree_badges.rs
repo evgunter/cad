@@ -487,7 +487,7 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
     use pncad::document::{NodeStanding, ProductError};
     use pncad::select::{Resolution, ResolveIndeterminate};
     use viewer::blend::{BlendEvent, BlendTool};
-    use viewer::matetool::{PlacementEditor, PlacementEvent};
+    use viewer::placement::{PlacementEditor, PlacementEvent};
     use viewer::session::{FaceSelection, Selection, Standing};
     use viewer::tree::DrawnBody;
 
@@ -687,7 +687,7 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
              from one value",
         ),
         (
-            "matetool.rs",
+            "placement.rs",
             "face_carrier_kind(",
             "`MateReading::at_site` asks only whether a picked face's carrier is no plane, to \
              choose its reading; a refusal keeps the plane reading, and the placement the mate \

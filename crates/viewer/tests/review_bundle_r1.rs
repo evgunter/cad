@@ -13,7 +13,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::geom_core::linalg::{Affine3, Mat3, Vec3};
-use viewer::matetool::{MateChoice, PlacementEditor};
+use viewer::placement::{PlacementChoice, PlacementEditor};
 use viewer::session::{DocSession, SessionOp};
 
 fn authored(
@@ -45,8 +45,8 @@ fn close(a: &Frame, b: &Frame) -> bool {
         .all(|(x, y)| (x - y).abs() < 1e-9)
 }
 
-fn choice(kind: VarKind, flip: bool) -> MateChoice {
-    MateChoice {
+fn choice(kind: VarKind, flip: bool) -> PlacementChoice {
+    PlacementChoice {
         kind,
         flip,
         values: Vec::new(),

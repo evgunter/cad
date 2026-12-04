@@ -11,7 +11,7 @@ use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{Node, Operand, VarKind};
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-use viewer::matetool::PlacementEditor;
+use viewer::placement::PlacementEditor;
 use viewer::session::{DocSession, FaceSelection, SessionOp};
 
 #[test]

@@ -311,7 +311,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
         .committed_doc()
         .node_space(cut1)
         .expect("the cut's space");
-    let op = common::transformed_into(&mut session, cutter, &values, home, Some("cutter"));
+    let op = common::placed_into_with(&mut session, cutter, &values, home, Some("cutter"));
     let SessionOp::SetBundle {
         placement: cutter2, ..
     } = op

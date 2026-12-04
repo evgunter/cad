@@ -617,7 +617,7 @@ fn a_body_mirrored_across_another_bodys_face_reads_that_faces_plane() {
     let stand_in = common::placed_by(&mut session, place_stand_in);
     let place_copy = common::place_named(session.committed_doc(), block, "bracket");
     let copy = common::placed_by(&mut session, place_copy);
-    let op = common::transformed(
+    let op = common::placed_with(
         &mut session,
         copy,
         &common::slides([8.0 * HALF_X, 0.0, 0.0]),
