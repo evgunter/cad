@@ -411,18 +411,15 @@ impl StoreRead {
     /// a listing to draw, without a folder on disk.
     pub(crate) fn scanned(
         dir: Option<PathBuf>,
-        documents: Result<BTreeMap<DocumentId, PathBuf>, Refusal>,
+        documents: Option<BTreeMap<DocumentId, PathBuf>>,
     ) -> Self {
-        let read = match documents {
-            Ok(documents) => Ok(Folder {
+        let read = documents
+            .map(|documents| Folder {
                 open: DocumentId::derive("parts-scanned-open"),
                 documents,
                 heads: BTreeMap::new(),
-            }),
-            Err(Refusal::NoDocumentDirectory) => Err(Unread::NoFolder),
-            Err(Refusal::Workspace(error)) => Err(Unread::Refused(error)),
-            Err(other) => panic!("a scan refuses only as the store: {other:?}"),
-        };
+            })
+            .ok_or(Unread::NoFolder);
         Self::of(dir, read)
     }
 }
