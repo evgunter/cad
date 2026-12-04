@@ -398,5 +398,8 @@ fn probe_a_pick_on_a_failed_booleans_stand_in_then_the_boolean_deleted() {
         said(&session)
     )
     .ok();
-    panic!("PROBE DUMP\n{log}");
+    assert!(
+        session.committed_doc().node(place).is_some() && session.standing().live(),
+        "MEASURED: deleting the failed boolean keeps the inserted Place, and the pick on it resolves\n{log}"
+    );
 }
