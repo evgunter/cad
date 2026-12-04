@@ -7,6 +7,8 @@ opened: 2026-12-03
 closed: 2026-12-04
 pr: 8193
 branch: chrome/mate-value-equation
+priority: P1
+cost: M
 ---
 
 Found by the sweep of `a-driven-value-shows-its-number-without-its-expression`
