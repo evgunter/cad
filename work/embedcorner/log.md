@@ -1427,3 +1427,10 @@ The lane's reason is that a plane tangent to a hole and the hole's cylinder meet
 
 - **Designer B** (4f88d7b70) confirms the diagnosis for the 22 depth-40 asks: `tied_curve` rejects an open edge. B recounted 77/112/89/112. B's argument is that (ii)'s cone criterion contains everything (i) certifies (sure), so one reading is possible: (ii) extended to an open-arc tied side under 8195's gate (unsure until measured). If asks remain, (i) stays only as a named interim second outcome with an issue to remove it. Recommendation: one reading, (ii) extended, likely. A is still out.
 - **Fifth arm dispatched to the 8191 lane**, measure branch only, to run in parallel with A's answer. (e) = (ii) + the open-arc extension, without (i). It runs on 8195's tests with a per-ask diff of the 26, on the census door's 82 notied asks, on Crosses (byte-identical), and on the near-miss rows. The lane also traces arm (c)'s 4 extra Vertex refusals. This is a measurement, not a choice. Neither designer sees the lane's brief, which names only the extension.
+
+## 2026-12-04 19:52Z — round 4 agreed; 8191's question replaced
+
+- **Designer A** (a3d9806811) agrees with B: one reading, (ii), with `tied_side` extended to `Zero::Curve` past v and `Zero::Through` at v. (i) is dropped, and A retracts its round-3 claim. Both rate it likely; both are unsure until arm (e) runs. The two specifications compose, and A adds `Through`. I sent the lane the union for arm (e).
+- **PR 8191** is retitled and the top of its body is replaced. The 19:50Z question carries the four-arm table and the proposal, and says honestly what is unproven: arm (e) is running, with its pass criteria and the fallback of keeping (i) as an interim only for what is left. Both round-4 For Ev sections follow verbatim, labelled A and B. The 18:22Z question and round 3 are kept below as superseded.
+- Round 4 is recorded at `analysis/design-fork/closed-curve-crease` (f71a4ae636). The designers are archived again.
+- **Fork-log row 8191:** this question supersedes the earlier adoption, so the row is revised once Ev answers.
