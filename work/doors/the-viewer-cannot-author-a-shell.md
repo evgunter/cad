@@ -8,7 +8,7 @@ priority: P1
 cost: H
 parent: the-viewer-cannot-author-a-loft-tube-shell-or-sweep
 closed: 2026-12-04
-pr: PRNUM
+pr: 8234
 branch: doors/create-shell
 ---
 
@@ -44,7 +44,7 @@ seen).
 
 ## Closed
 
-2026-12-04, PR PRNUM (stacked on 8225). The shell tool
+2026-12-04, PR 8234 (after 8225). The shell tool
 (`ToolKind::Shell`, `shelltool::ShellTool`) holds one body and its
 faces in pick order, which is the order `Node::Shell` opens them in. A
 face picked again closes, and a face on another body is refused. A
