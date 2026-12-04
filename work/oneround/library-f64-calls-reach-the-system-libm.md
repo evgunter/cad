@@ -2,10 +2,11 @@
 id: library-f64-calls-reach-the-system-libm
 kind: issue
 title: Kernel library code calls the system libm on concrete f64 (hypot, powf, cbrt, exp, ln, and std trig that bypasses Real), against D9
-status: open
+status: spec
 opened: 2026-12-01
 priority: P1
 cost: H
+branch: oneround/system-libm
 ---
 
 
@@ -89,3 +90,5 @@ local box: running the test binary against the hosted image's glibc
 (2.43-2ubuntu2.7, fetched and checksummed) needs a downloaded loader
 executed, which the lane's session did not permit; the hosted run of
 the fixing PR is the evidence instead.
+
+**Spec, 2026-12-04 19:56Z (before dispatch).** Letter M: about a hundred one-line respellings onto one home, hard only in what moves (pins, a knife-edge verdict, timings) and in a guard that cannot pass vacuously. **Tier: single FULL review, on Fable 5.2**: the respelling can be read and believed, but "nothing wrong moved" and "the guard sees every site" take more than reading. Brief: `~/.local/share/cad-work/oneround-forks/libm/impl-brief.md`. Branch `oneround/system-libm` off main.
