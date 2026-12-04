@@ -323,20 +323,29 @@ pub(crate) fn share<T: Real>(s: Share) -> T {
     T::from_f64(s.get())
 }
 
-/// [`Real::station`]'s share, `i/n` formed at the scalar from the two
-/// integers: no `f64` quotient enters.
+/// [`Real::part`]'s body: `i/n` at the scalar, exactly.
+///
+/// Where an `f64` holds the rational (`fl(i/n)·n = i` with nothing
+/// lost, which is every dyadic count) the part is that number, a
+/// literal: nothing is rounded, so nothing re-enters. Where none does
+/// it is the quotient of the two integers formed at the scalar. The
+/// two agree in value at every scalar; they differ in what
+/// [`crate::Sym`] has to carry, whose division mints an opaque `Inv`
+/// that every form reading the part would then freeze on.
 ///
 /// # Panics
 ///
 /// On `n = 0`, on `i > n` (a point off the span), and on an integer of
 /// 2⁵³ or more.
 pub(crate) fn part<T: Real, I: Natural, N: Natural>(i: I, n: N) -> T {
-    let (at, of) = exact_pair(i, n, "Real::station");
-    assert!(
-        at <= of,
-        "Real::station: {at} of {of}, a point off the span"
-    );
-    integer::<T, I>(i) / integer::<T, N>(n)
+    let (at, of) = exact_pair(i, n, "Real::part");
+    assert!(at <= of, "Real::part: {at} of {of}, a point off the span");
+    let held = Share { num: at, den: of };
+    if held.get().mul_add(of, -at) == 0.0 {
+        share(held)
+    } else {
+        integer::<T, I>(i) / integer::<T, N>(n)
+    }
 }
 
 #[cfg(test)]
@@ -467,6 +476,27 @@ mod tests {
         let rounded = Sym::<f64>::share(Share::of(1_u32, 3_u32));
         assert!(at.node() != (t0 + (t1 - t0) * rounded).node());
         assert!(!is_literal(at, f64::station(0.25, 2.0, 1_u32, 3_u32)));
+    }
+
+    /// A part an `f64` holds is that literal at `Sym`, and one none
+    /// holds is the integers' quotient there: the same number at every
+    /// scalar, and no `Inv` minted where a literal says it.
+    #[test]
+    fn a_part_an_f64_holds_is_its_literal_at_sym() {
+        assert!(is_literal(Sym::<f64>::part(3_u32, 8_u32), 0.375));
+        assert!(is_literal(Sym::<f64>::part(0_u32, 3_u32), 0.0));
+        assert!(is_literal(Sym::<f64>::part(3_u32, 3_u32), 1.0));
+        let third = Sym::<f64>::part(1_u32, 3_u32);
+        let formed = Sym::<f64>::integer(1_u32) / Sym::<f64>::integer(3_u32);
+        assert_eq!(third.node(), formed.node());
+        for (i, n) in [(3_u32, 8_u32), (1, 3), (5, 6), (7, 7)] {
+            let at = Interval::part(i, n);
+            let formed = Interval::integer(i) / Interval::integer(n);
+            assert_eq!(
+                [crate::Bounds::lo(at), crate::Bounds::hi(at)].map(f64::to_bits),
+                [crate::Bounds::lo(formed), crate::Bounds::hi(formed)].map(f64::to_bits)
+            );
+        }
     }
 
     /// A station is a point of its span by what the method refuses: no

@@ -261,11 +261,11 @@ impl<T: Real> SubRange<T> {
     ///
     /// # Panics
     ///
-    /// On `n = 0` and on `i > n`, a schedule's broken precondition:
-    /// what returns is a point of the range.
+    /// On `n = 0` and on `i > n` ([`Real::part`]'s refusal), a
+    /// schedule's broken precondition: what returns is a point of the
+    /// range.
     pub fn station(self, i: u32, n: u32) -> T {
-        assert!(n != 0 && i <= n, "SubRange::station: {i} of {n}");
-        self.at(T::integer(i) / T::integer(n))
+        self.at(T::part(i, n))
     }
 
     /// `u` at normalized parameter `s`: `start + span·s`, each absent

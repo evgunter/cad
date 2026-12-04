@@ -3494,7 +3494,7 @@ fn line_off_cone_sup<T: Decide>(
     // The walk's pieces are named and halved in the segment's own
     // parameter, so a cut is that parameter: the share `k/cuts` formed
     // at `T`, which `at` carries onto the segment.
-    let cut = |k: u32| T::integer(k) / T::integer(cuts);
+    let cut = |k: u32| T::part(k, cuts);
     let at = |s: T| q0 + (q1 - q0) * s;
     let parts = (0..cuts).map(|k| (cut(k), cut(k + 1), 0u32));
     let mut sup = T::zero();
