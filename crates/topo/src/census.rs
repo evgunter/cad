@@ -7642,7 +7642,9 @@ fn pair_lane_refused(
 /// one text for it), an edge with no certified curve,
 /// a line edge off its vertices' point keys. The census's contract is a
 /// body its caller gated through tiers 1–3-local ([`census_and_certify`]),
-/// so the state is the kernel's: it panics here and is never a census
+/// or through tiers 1–2 for the Boolean's line read, which runs ahead of
+/// its result's finish (`boolean::ops::gate`), so the state is the
+/// kernel's: it panics here and is never a census
 /// refusal. A key the census reads through `live`'s proven doors
 /// (`body.proven_face` and the like) panics there instead, on the same
 /// premise; this door takes the reads that hold no such proof. An
@@ -7653,7 +7655,7 @@ fn pair_lane_refused(
 fn census_fault(on: core::fmt::Arguments<'_>, what: &str) -> ! {
     unreachable!(
         "census: {on}: {what}. The census reads a body its caller gated through tiers \
-         1–3-local, where no input reaches this"
+         1–3-local, or 1–2 for the Boolean's line read, where no input reaches this"
     )
 }
 
