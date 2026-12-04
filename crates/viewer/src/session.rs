@@ -68,7 +68,7 @@ use pncad::prelude::StableName;
 use pncad::quantity::UnitDef;
 use pncad::select::Resolution;
 use pncad::topo::Body;
-use pncad::workspace::{HistoryArea, Replaces, WorkspaceError};
+use pncad::workspace::{HistoryArea, Missing, Replaces, WorkspaceError};
 
 use crate::blend::BlendKindChoice;
 use crate::combine::{self, PatternOutputChoice, StepClearFault};
@@ -101,12 +101,12 @@ pub use author::{BooleanSpec, PartSelectSpec, PatternDirection, PatternRuleSpec}
 pub use delete::DeleteAffordance;
 pub use op::{
     AssertedClaim, AssertedSeat, CancelDoor, Creation, FreeMoveName, GestureName, OpOutcome,
-    PlaceTarget, PlacementBase, SessionOp, ToolPlane, ValueGestureName, measured,
+    PlaceTarget, PlacementBase, SaveAct, SessionOp, ToolPlane, ValueGestureName, measured,
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
-    BundleRefusal, GestureFrameFault, HeadChoice, NodeKindWanted, ParseRefusal, Refusal,
-    SaveChoice, Step, admits, admits_read,
+    AnywayChoice, BundleRefusal, GestureFrameFault, HeadChoice, NodeKindWanted, ParseRefusal,
+    Refusal, SaveChoice, Step, admits, admits_read,
 };
 pub use select::{
     EdgeSelection, FaceSelection, Holds, HoldsNothing, Hovered, Selection, Standing,
@@ -407,14 +407,22 @@ fn sources<E>(
 /// A save's refusal, said as the reason where it is: a version the
 /// target store does not hold, when the session's own folder, the
 /// source it would have been copied from, did not scan, refuses with
-/// that scan's refusal. A folder that does not scan is never read as
-/// a folder that holds nothing.
+/// that scan's refusal, since a folder that does not scan is never
+/// read as a folder that holds nothing; otherwise a version not held
+/// refuses with the offer to save anyway by the same door `act`.
 fn save_refusal(
     error: pncad::workspace::WorkspaceError,
     source: Result<Option<pncad::workspace::Workspace>, pncad::workspace::WorkspaceError>,
+    act: SaveAct,
+    path: &Path,
 ) -> Refusal {
     match (&error, source) {
         (pncad::workspace::WorkspaceError::NotHeld { .. }, Err(scan)) => scan.into(),
+        (pncad::workspace::WorkspaceError::NotHeld { .. }, Ok(_)) => Refusal::SaveNotHeld {
+            error: Arc::new(error),
+            act,
+            path: path.to_path_buf(),
+        },
         _ => error.into(),
     }
 }
@@ -2541,10 +2549,23 @@ impl DocSession {
             SessionOp::Open(path) => self.open(&path),
             SessionOp::Save(path) => {
                 let replaces = self.replaces_at(&path);
-                self.save(&path, replaces)
+                self.save(&path, replaces, Missing::Refuse, SaveAct::Save)
             }
-            SessionOp::Overwrite(path) => self.save(&path, Replaces::Overwrite),
-            SessionOp::SaveAsNewDocument(path) => self.save_as_new_document(&path),
+            SessionOp::Overwrite(path) => self.save(
+                &path,
+                Replaces::Overwrite,
+                Missing::Refuse,
+                SaveAct::Overwrite,
+            ),
+            SessionOp::SaveAsNewDocument(path) => self.save_as_new_document(&path, Missing::Refuse),
+            SessionOp::SaveAnyway(act, path) => match act {
+                SaveAct::Save => {
+                    let replaces = self.replaces_at(&path);
+                    self.save(&path, replaces, Missing::Keep, act)
+                }
+                SaveAct::Overwrite => self.save(&path, Replaces::Overwrite, Missing::Keep, act),
+                SaveAct::NewDocument => self.save_as_new_document(&path, Missing::Keep),
+            },
             SessionOp::SetBodyOn { node, on } => {
                 match self
                     .display
@@ -3703,15 +3724,22 @@ impl DocSession {
     /// Write the committed document at `path` through that folder's
     /// store ([`docio::save`]), identity kept, replacing the head
     /// `replaces` names, with every version it pins copied in, after
-    /// its history ([`Self::history_for`]).
-    fn save(&mut self, path: &Path, replaces: Replaces) -> OpOutcome {
+    /// its history ([`Self::history_for`]); `act` is the door, which a
+    /// refusal offers to repeat saving anyway.
+    fn save(
+        &mut self,
+        path: &Path,
+        replaces: Replaces,
+        missing: Missing,
+        act: SaveAct,
+    ) -> OpOutcome {
         let rehome = match self.history_for(path, self.history.id()) {
             Ok(rehome) => rehome,
             Err(error) => return OpOutcome::refused(error.into()),
         };
         let source = self.version_source();
         let from = sources(&source);
-        match docio::save(path, self.history.doc(), replaces, &from, self.tol) {
+        match docio::save(path, self.history.doc(), replaces, &from, missing, self.tol) {
             Ok(_) => {
                 if let Some(rehome) = rehome {
                     self.history.rehomed(rehome);
@@ -3724,7 +3752,7 @@ impl DocSession {
                     ..OpOutcome::default()
                 }
             }
-            Err(error) => OpOutcome::refused(save_refusal(error, source)),
+            Err(error) => OpOutcome::refused(save_refusal(error, source, act, path)),
         }
     }
 
@@ -3734,7 +3762,7 @@ impl DocSession {
     /// copied there under the new id ([`Self::history_for`]), and then
     /// the whole history re-identified under it. A refused write
     /// leaves the session as it was.
-    fn save_as_new_document(&mut self, path: &Path) -> OpOutcome {
+    fn save_as_new_document(&mut self, path: &Path, missing: Missing) -> OpOutcome {
         // The `Err` arm is UNTESTED, as at `new_document`.
         let id = match pncad::workspace::random_document_id() {
             Ok(id) => id,
@@ -3746,7 +3774,7 @@ impl DocSession {
         };
         let source = self.version_source();
         let from = sources(&source);
-        match docio::save_as_new_document(path, self.history.doc(), id, &from, self.tol) {
+        match docio::save_as_new_document(path, self.history.doc(), id, &from, missing, self.tol) {
             Ok(_) => {
                 if let Some(rehome) = rehome {
                     self.history.rehomed(rehome);
@@ -3765,7 +3793,9 @@ impl DocSession {
                     ..OpOutcome::default()
                 }
             }
-            Err(error) => OpOutcome::refused(save_refusal(error, source)),
+            Err(error) => {
+                OpOutcome::refused(save_refusal(error, source, SaveAct::NewDocument, path))
+            }
         }
     }
 

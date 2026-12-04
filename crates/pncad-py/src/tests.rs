@@ -3367,10 +3367,10 @@ fn two_python_authored_documents_are_two_parts_in_one_workspace() {
 
     let mut store = pncad::workspace::Workspace::open(&dir).expect("an empty workspace opens");
     let first = store
-        .create(&a, &[], Tol::witness())
+        .create(&a, &[], pncad::workspace::Missing::Refuse, Tol::witness())
         .expect("the first document writes");
     let second = store
-        .create(&b, &[], Tol::witness())
+        .create(&b, &[], pncad::workspace::Missing::Refuse, Tol::witness())
         .expect("the second document writes beside it");
     assert_ne!(first, second, "two parts, two files");
     assert_eq!(
@@ -4476,7 +4476,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "radius_headroom",
             "repeated_edge",
             "ring_clearance",
-            "seam_crossing",
             "size_beyond_range",
             "spine_irregular",
             "spine_unsupported",

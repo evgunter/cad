@@ -30,6 +30,17 @@ use crate::session::range::RangeTarget;
 use crate::session::refuse::Refusal;
 use crate::session::select::{FaceSelection, Hovered, Selection};
 
+/// **Which save door a [`SessionOp::SaveAnyway`] repeats.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaveAct {
+    /// [`SessionOp::Save`].
+    Save,
+    /// [`SessionOp::Overwrite`].
+    Overwrite,
+    /// [`SessionOp::SaveAsNewDocument`].
+    NewDocument,
+}
+
 /// One typed operation on the session.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SessionOp {
@@ -419,8 +430,9 @@ pub enum SessionOp {
     /// that folder's store, copied from the session's own folder, so
     /// its instances resolve there as they did; a version neither
     /// store holds refuses the save `NotHeld` before anything is
-    /// written, and a session folder that does not scan refuses it
-    /// with the scan's refusal.
+    /// written, offering to save anyway ([`SessionOp::SaveAnyway`]),
+    /// and a session folder that does not scan refuses it with the
+    /// scan's refusal.
     ///
     /// **A save names the head it replaces**: at the session's own file
     /// it replaces the version the session last read there (at open, or
@@ -441,6 +453,13 @@ pub enum SessionOp {
     /// is then backed by the path and its resolver follows the folder,
     /// and its layout is written beside the path under the new id.
     SaveAsNewDocument(PathBuf),
+    /// **Save anyway**: the save door `act` names, at the path, with
+    /// every pinned version no store holds left not held, as it already
+    /// was in the document (`pncad::workspace::Missing::Keep`); every
+    /// version something holds is carried as a save carries it. The act
+    /// a save refused `NotHeld` offers ([`crate::session::AnywayChoice`]),
+    /// never a save's default.
+    SaveAnyway(SaveAct, PathBuf),
     /// Turn the toggle of the body `node` builds, or of the outline it
     /// draws, on or off (G3): a DISPLAY operation over what the toggle
     /// reads now — off drops what draws it, on draws a body the picture
@@ -1413,6 +1432,7 @@ impl SessionOp {
             | Self::Save(_)
             | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
+            | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginFreeMove { .. }
@@ -1488,6 +1508,7 @@ impl SessionOp {
             | Self::Save(_)
             | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
+            | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
             | Self::SetSpaceHidden { .. }
             | Self::AddMate { .. }
@@ -1697,6 +1718,7 @@ impl SessionOp {
             | Self::ReadFolder
             | Self::Save(_)
             | Self::Overwrite(_)
+            | Self::SaveAnyway(SaveAct::Save | SaveAct::Overwrite, _)
             | Self::SetBodyOn { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginGesture { .. }
@@ -1724,6 +1746,7 @@ impl SessionOp {
             | Self::Redo
             | Self::Open(_)
             | Self::SaveAsNewDocument(_)
+            | Self::SaveAnyway(SaveAct::NewDocument, _)
             | Self::NewDocument { .. }
             | Self::AddMate { .. }
             | Self::SetBundle { .. }
@@ -1838,6 +1861,7 @@ impl SessionOp {
             | Self::Save(_)
             | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
+            | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginFreeMove { .. }
@@ -1942,6 +1966,7 @@ impl SessionOp {
             | Self::Save(_)
             | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
+            | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginFreeMove { .. }
@@ -2171,8 +2196,8 @@ pub struct OpOutcome {
     /// this says what of its layout was not.
     ///
     /// Empty on every operation but [`SessionOp::Open`],
-    /// [`SessionOp::Save`], [`SessionOp::Overwrite`] and
-    /// [`SessionOp::SaveAsNewDocument`].
+    /// [`SessionOp::Save`], [`SessionOp::Overwrite`],
+    /// [`SessionOp::SaveAsNewDocument`] and [`SessionOp::SaveAnyway`].
     pub layout: LayoutReport,
 }
 

@@ -1018,6 +1018,38 @@ class TestAssemblyRefusals(BenchWorkspace):
         self.assertEqual(str(caught.exception).count(pncad.NOT_HELD_RECOURSE), 1)
         self.assertEqual(str(direct.exception).count(pncad.NOT_HELD_RECOURSE), 1)
 
+    def test_a_document_pinning_a_version_not_held_saves_only_when_told_to(self):
+        """Saving an assembly that pins a version no store holds refuses
+        `not_held` by every door unless the save says `missing="keep"`.
+        Then the head lands, the version the shelf pin names is carried,
+        and the post's version stays not held, as it already was."""
+        unsaved = DocRef(self.post.id, content_pin(bench_scene.post(height=POST_HEIGHT * 3)))
+        doc = Doc("save-not-held")
+        doc.insert(Node.instantiate_part(unsaved, doc.world))
+        doc.insert(Node.instantiate_part(self.shelf_ref, doc.world))
+        for save in (
+            lambda **kw: self.ws.create(doc, **kw),
+            lambda **kw: self.ws.save_at(doc, "anyway.pncad", replaces="overwrite", **kw),
+            lambda **kw: self.ws.save_as_new_document(doc, "fork.pncad", **kw),
+        ):
+            with self.assertRaises(pncad.WorkspaceError) as caught:
+                save()
+            self.assertEqual(caught.exception.variant, "not_held")
+            self.assertEqual(caught.exception.wanted, unsaved.pin)
+        self.assertNotIn(doc.id, self.ws.documents())
+        with self.assertRaises(ValueError):
+            self.ws.create(doc, missing="ignore")
+
+        path = self.ws.create(doc, missing="keep")
+        self.assertEqual(self.ws.documents()[doc.id], path)
+        saved = DocRef(doc.id, content_pin(doc))
+        self.assertEqual(content_pin(self.ws.resolve(saved)), saved.pin)
+        self.assertEqual(content_pin(self.ws.resolve(self.shelf_ref)), self.shelf_ref.pin)
+        with self.assertRaises(pncad.WorkspaceError) as still:
+            self.ws.resolve(unsaved)
+        self.assertEqual(still.exception.variant, "not_held")
+        self.ws.resave(doc, replaces=content_pin(doc), missing="keep")
+
 
 class TestMateFaultPayload(BenchWorkspace):
     """**Every payload attribute a mate refusal carries, read off an

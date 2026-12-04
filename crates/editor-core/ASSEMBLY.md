@@ -720,8 +720,14 @@ only, so a failed assertion quiets nothing.
   - *Write doors.* Every door that moves a head (save, create,
     resave, fork, split) writes the version and its closure into the
     target folder's versions area, copying each pinned version from
-    the source store or from the parts the evaluation holds, and
-    refuses `NotHeld` only when neither has it. Each names the head it
+    the source store or from the parts the evaluation holds. Every pin
+    a head carries is held, except one that was already not held in
+    the document being saved: a door refuses `NotHeld` when neither
+    has a pinned version, offering to delete the instance, accept
+    another version, or save anyway, and only a caller that names
+    saving anyway (`missing: Refuse | Keep`, required at every door)
+    writes the head with that pin left not held, every held pin still
+    carried. Each names the head it
     replaces, `replaces: Head(pin) | Overwrite`, required at every
     caller; the session's Save refuses typed when that head moved,
     offering overwrite, save as a new document, or reopen.
@@ -746,8 +752,8 @@ only, so a failed assertion quiets nothing.
   *Built: `pncad::Workspace` over its store (`pncad::workspace::Backend`,
   a directory and an in-memory backend): the versions area, with the
   documents marked as holding each version, resolve by id and pin, and
-  the write doors with their closure and `replaces`, the session's Save
-  among them; the history area (`pncad::workspace::HistoryArea`:
+  the write doors with their closure, `replaces` and `missing`, the
+  session's Save and its save anyway among them; the history area (`pncad::workspace::HistoryArea`:
   `history/nodes/<id>/<node>` beside `history/states/<pin>`, and a
   cursor per document under `cursors/`, the store's one ignore entry)
   and the session's history over it (`viewer::history`), written per

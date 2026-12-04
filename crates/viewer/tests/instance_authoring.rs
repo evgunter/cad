@@ -590,7 +590,8 @@ fn the_chooser_lists_the_sessions_read_and_a_re_read_lists_the_folder_again() {
     // A part arrives while the chooser is open.
     let extra = Doc::empty_derived("gauth3-latecomer", tol);
     let mut ws = Workspace::open(&bench.dir).expect("the directory scans");
-    ws.create(&extra, &[], tol).expect("the latecomer stores");
+    ws.create(&extra, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("the latecomer stores");
     let open = session.committed_doc().id();
     chooser.follow(session.store_read(), open);
     assert_eq!(
@@ -1535,7 +1536,7 @@ fn a_read_holds_the_heads_of_the_referenced_parts_through_nesting_and_no_others(
     let loose = Doc::empty_derived("versions-read-loose", tol);
     Workspace::open(&bench.dir)
         .expect("the directory scans")
-        .create(&loose, &[], tol)
+        .create(&loose, &[], pncad::workspace::Missing::Refuse, tol)
         .expect("the loose document stores");
     let read = StoreRead::taken(Some(&resolver), &assembly, None, tol);
     assert_eq!(

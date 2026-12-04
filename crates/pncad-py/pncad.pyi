@@ -4782,16 +4782,27 @@ class Workspace:
         reference would move onto, and the one a save names as the
         head it replaces. Raises WorkspaceError, typed."""
 
-    def create(self, doc: Doc) -> str:
+    def create(self, doc: Doc, *, missing: Literal["refuse", "keep"] = "refuse") -> str:
         """Write `doc` into the store as a new `{id}.pncad` and answer
         its path. An id the store already holds refuses
         (`duplicate_id`), a pinned version the store does not hold
         refuses (`not_held`), and nothing is written. So an assembly
         is created after its parts: created first, it refuses
-        `not_held` for the first part it pins. Raises WorkspaceError,
-        typed."""
+        `not_held` for the first part it pins.
 
-    def resave(self, doc: Doc, *, replaces: ContentPin | Literal["overwrite"]) -> str:
+        `missing="keep"` saves anyway: a pinned version nothing holds
+        is left not held, as it already was, so resolving it still
+        refuses `not_held`, and every version the store holds is kept
+        as before. Every write door takes `missing`, `"refuse"` by
+        default. Raises WorkspaceError, typed."""
+
+    def resave(
+        self,
+        doc: Doc,
+        *,
+        replaces: ContentPin | Literal["overwrite"],
+        missing: Literal["refuse", "keep"] = "refuse",
+    ) -> str:
         """Rewrite an EXISTING document's head with `doc`'s current
         state, keeping its path, and answer that path. Never creates:
         an unknown id refuses. The head replaced stays in the store,
@@ -4801,10 +4812,16 @@ class Workspace:
         replaces (`current_pin(id)` when it was read), or
         `"overwrite"`. Another head there refuses (`head_moved`,
         `wanted` the head named, `found` the one there) and nothing is
-        written. Raises WorkspaceError, typed."""
+        written. `missing` is as `create` reads it. Raises
+        WorkspaceError, typed."""
 
     def save_at(
-        self, doc: Doc, target: str, *, replaces: ContentPin | Literal["overwrite"]
+        self,
+        doc: Doc,
+        target: str,
+        *,
+        replaces: ContentPin | Literal["overwrite"],
+        missing: Literal["refuse", "keep"] = "refuse",
     ) -> str:
         """Save `doc` at `target`, a save file of this store, and
         answer its path — the ordinary "save at path", the FIRST of
@@ -4838,9 +4855,13 @@ class Workspace:
         different root is a different store, and copying a document
         between stores is not this door.
 
+        `missing` is as `create` reads it.
+
         Raises WorkspaceError, typed."""
 
-    def save_as_new_document(self, doc: Doc, target: str) -> tuple[str, str]:
+    def save_as_new_document(
+        self, doc: Doc, target: str, *, missing: Literal["refuse", "keep"] = "refuse"
+    ) -> tuple[str, str]:
         """Save `doc` AS A NEW DOCUMENT — the same content under a
         fresh random identity, at `target` (a save file of this store,
         read as `save_at` reads it) — and answer
@@ -4859,7 +4880,8 @@ class Workspace:
         differ, in the `id:` header line and the snapshot's own id.
 
         `doc` is not modified: its identity is the caller's value and
-        the fresh one is answered here.
+        the fresh one is answered here. `missing` is as `create` reads
+        it.
 
         Raises WorkspaceError, typed."""
 

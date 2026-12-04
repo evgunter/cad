@@ -40,7 +40,7 @@ use pncad::document::{
 use pncad::workspace::WorkspaceError;
 
 use crate::parts::{PartFiles, Standing};
-use crate::session::{Current, HeadChoice, Refusal, SaveChoice, SessionOp};
+use crate::session::{AnywayChoice, Current, HeadChoice, Refusal, SaveChoice, SessionOp};
 
 /// **One act drawn beside a failure.**
 #[derive(Debug, Clone, PartialEq)]
@@ -551,6 +551,10 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
             heard: parse_heard(error),
         },
         Refusal::Workspace(error) => Offers::drawn(workspace_offers(error)),
+        Refusal::SaveNotHeld { act, path, .. } => {
+            let choice = AnywayChoice::new(*act, path.clone());
+            Offers::drawn(vec![Offer::commit(choice.label(), choice.save_anyway())])
+        }
         Refusal::TargetHeld {
             placement, target, ..
         } => Offers {

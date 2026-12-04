@@ -209,6 +209,7 @@ fn r1_open_then_save_reproduces_the_file_bytes_exactly() {
         reopened.doc(),
         pncad::workspace::Replaces::Overwrite,
         &[],
+        pncad::workspace::Missing::Refuse,
         tol,
     )
     .expect("the reopened document saves");

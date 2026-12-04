@@ -473,6 +473,19 @@ pub enum Refusal {
     /// keep the refusal it met and say it again to each door that asks
     /// (`parts::StoreRead::pin_of`).
     Workspace(std::sync::Arc<WorkspaceError>),
+    /// A save refused `NotHeld`: the document pins a version no store
+    /// holds. Said as the store's diagnosis, then the three ways out
+    /// (`pncad::workspace::SAVE_NOT_HELD_RECOURSE`), the last of which
+    /// is offered as a control ([`AnywayChoice`]): the same save door,
+    /// `act`, at `path`, saving anyway.
+    SaveNotHeld {
+        /// The store's refusal.
+        error: std::sync::Arc<WorkspaceError>,
+        /// The save door that refused.
+        act: crate::session::SaveAct,
+        /// Where it saved.
+        path: PathBuf,
+    },
     /// The open document was asked to instantiate ITSELF.
     ///
     /// Refused at the door rather than left to fail later. A
@@ -713,6 +726,7 @@ impl Refusal {
             | Self::NothingToDo { .. }
             | Self::NoDocumentDirectory
             | Self::Workspace(_)
+            | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
             // Spoken off the document the admission read, which is the
             // shown one; a refusal outlives no edit of it.
@@ -751,6 +765,7 @@ impl Refusal {
             | Self::Range(_)
             | Self::NoDocumentDirectory
             | Self::Workspace(_)
+            | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
             | Self::ProfileEditStale { .. }
             | Self::BundleStale { .. }
@@ -805,6 +820,7 @@ impl Refusal {
             | Self::Range(_)
             | Self::NoDocumentDirectory
             | Self::Workspace(_)
+            | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
             | Self::ProfileEditStale { .. }
             | Self::BundleStale { .. }
@@ -942,33 +958,43 @@ impl Refusal {
         }
     }
 
-    /// **The affordance sentence, and its one home.**
+    /// **The fixed-kind rule's answer, ahead of the edit** (VARIABLES
+    /// VR3): `Some` exactly when `offered` is not the dimension `var`
+    /// was declared with, and then it is the refusal `DocEdit::DefineVar`
+    /// answers a definition of that dimension with
+    /// ([`EditError::VarKindFixed`]). `None` also where `doc` holds no
+    /// `var`, which has no kind to keep.
+    ///
+    /// No door changes a variable's dimension: the variables list's
+    /// dimension picker draws every other dimension disabled, with this
+    /// as its reason.
+    pub fn kind_fixed(doc: &Doc<ProfileProgram>, var: VarId, offered: Dimension) -> Option<Self> {
+        let kind = doc.var(var)?.kind();
+        let offered = VarKind::from(offered);
+        (kind != offered).then(|| {
+            Self::Edit(Box::new(EditError::VarKindFixed {
+                var: doc.spoken_var(var),
+                kind,
+                offered,
+            }))
+        })
+    }
+
+    /// **The affordance sentence, and its one home**, each variable a
+    /// mention said by `by`.
     ///
     /// G4 ratifies the behaviour — "Dragging an expression-driven
     /// dimension refuses, with an affordance offering to edit the
     /// expression" — and decides no wording; the sentence is this
     /// layer's. It is composed once and **every surface that shows it
-    /// calls this** — through this function, or through
-    /// the `Display` of a [`Refusal::DrivenByExpression`] the surface
-    /// is holding. The surfaces are not listed here: a list is a
-    /// census of call sites that nothing re-derives, and the rule is
-    /// what does the work. Two independently-built copies is how two
-    /// surfaces come to say different things about one refusal.
+    /// calls this**, through the `Display` of a
+    /// [`Refusal::DrivenByExpression`] the surface is holding. Two
+    /// independently-built copies is how two surfaces come to say
+    /// different things about one refusal.
     ///
     /// The current value is spelled as the slot's field spells it
     /// ([`props::computed_text`], in the working `notation` and
     /// carrying its symbol), so the two never show one number two ways.
-    pub fn affordance(
-        variables: &[SpokenVar],
-        slot: SlotId,
-        current: Option<SlotValue>,
-        notation: Notation,
-    ) -> String {
-        Self::affordance_said(variables, slot, current, notation, Speaker::TAG).to_string()
-    }
-
-    /// [`Refusal::affordance`] as a sentence, each variable a mention
-    /// said by `by`.
     #[must_use]
     pub fn affordance_said(
         variables: &[SpokenVar],
@@ -1230,6 +1256,14 @@ impl Refusal {
             Self::Workspace(error) => say!(
                 out,
                 pncad::document::Labelled(&**error, pncad::document::Labels::Kept)
+            ),
+            Self::SaveNotHeld { error, .. } => say!(
+                out,
+                pncad::document::Labelled(&**error, pncad::document::Labels::Stripped),
+                format_args!(
+                    ". {}",
+                    pncad::document::Recourse(pncad::workspace::SAVE_NOT_HELD_RECOURSE)
+                )
             ),
             Self::SelfInstance { id } => say!(
                 out,
@@ -1497,6 +1531,36 @@ impl HeadChoice {
     /// Opening the file as it stands.
     pub fn reopen(&self) -> SessionOp {
         SessionOp::Open(self.path.clone())
+    }
+}
+
+/// **The save-anyway control a save refused `NotHeld` offers**: the
+/// same save door again, leaving the versions no store holds not held,
+/// as they already are in the document. An explicit act; dismissing it
+/// emits nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AnywayChoice {
+    act: crate::session::SaveAct,
+    path: PathBuf,
+}
+
+impl AnywayChoice {
+    /// The choice of saving anyway, by door `act`, at `path`.
+    pub(crate) fn new(act: crate::session::SaveAct, path: PathBuf) -> Self {
+        Self { act, path }
+    }
+
+    /// The label of the control.
+    pub fn label(&self) -> String {
+        format!(
+            "Save {} anyway, leaving the missing versions not held",
+            file_name(&self.path)
+        )
+    }
+
+    /// Saving anyway.
+    pub fn save_anyway(&self) -> SessionOp {
+        SessionOp::SaveAnyway(self.act, self.path.clone())
     }
 }
 

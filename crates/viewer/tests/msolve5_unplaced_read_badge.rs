@@ -114,7 +114,8 @@ fn read_below_pattern(bench: &asm::Bench, tol: Tol) -> std::path::PathBuf {
     // stands in the lift's space with the body it is read at.
     let asm = editor_core::test_support::assemble_world_copies(asm, tol);
     let mut ws = Workspace::open(&bench.dir).expect("the bench's workspace opens");
-    ws.create(&asm, &[], tol).expect("the assembly stores")
+    ws.create(&asm, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("the assembly stores")
 }
 
 #[test]

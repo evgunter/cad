@@ -952,10 +952,11 @@ fn workspace(dir: &Path, tol: Tol) -> (Workspace, Parts) {
     let post = post_part(tol);
     let shelf = shelf_part(tol);
     let crate_doc = crate_part(tol);
-    ws.create(&post, &[], tol).expect("write the post document");
-    ws.create(&shelf, &[], tol)
+    ws.create(&post, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("write the post document");
+    ws.create(&shelf, &[], pncad::workspace::Missing::Refuse, tol)
         .expect("write the shelf document");
-    ws.create(&crate_doc, &[], tol)
+    ws.create(&crate_doc, &[], pncad::workspace::Missing::Refuse, tol)
         .expect("write the crate document");
     let reference = |d: &ProfileDoc| DocRef {
         id: d.id(),
@@ -1637,11 +1638,17 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
         &pncad::document::Stop::default(),
     )
     .expect("cutting one pinned instance out is legal");
-    ws.create(&out.part, &[], tol)
+    ws.create(&out.part, &[], pncad::workspace::Missing::Refuse, tol)
         .expect("the new part is stored");
     let (_, read) = ws.head(layout.id(), tol).expect("the layout is stored");
-    ws.resave(&out.remainder, Replaces::Head(read), &[], tol)
-        .expect("the remainder is stored");
+    ws.resave(
+        &out.remainder,
+        Replaces::Head(read),
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("the remainder is stored");
 
     let after_ev = run(&out.remainder, &with_store(ws), tol);
     let (after, after_names) = product_of(&out.remainder, &after_ev, tol);
@@ -1879,7 +1886,7 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
         &pncad::document::Stop::default(),
     )
     .unwrap_or_else(|e| panic!("the patterned-post cell splits out: {e}"));
-    ws.create(&posts.part, &[], tol)
+    ws.create(&posts.part, &[], pncad::workspace::Missing::Refuse, tol)
         .expect("the posts cell is stored");
     let store: Arc<dyn PartResolver> = Arc::new(ws.clone());
     let back = inline(&posts.remainder, posts.instance, &store, tol)
@@ -1968,8 +1975,14 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
         },
         tol,
     );
-    ws.resave(&thicker, Replaces::Head(shelf.pin), &[], tol)
-        .expect("the new version is stored");
+    ws.resave(
+        &thicker,
+        Replaces::Head(shelf.pin),
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("the new version is stored");
 
     // Until the pin moves, the assembly still means what it meant: the
     // store kept the version the reference names, so the bench is
@@ -2085,8 +2098,14 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
         tol,
     );
     let post_head = post_pin_of(&bench.doc, stand.post_a);
-    ws.resave(&shorter, Replaces::Head(post_head), &[], tol)
-        .expect("the short post is stored");
+    ws.resave(
+        &shorter,
+        Replaces::Head(post_head),
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("the short post is stored");
     let short_pin = content_pin(&shorter, tol).expect("the pin computes");
 
     assert!(
@@ -2204,8 +2223,14 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
         },
         tol,
     );
-    ws.resave(&shorter, Replaces::Head(short_pin), &[], tol)
-        .expect("the post is restored");
+    ws.resave(
+        &shorter,
+        Replaces::Head(short_pin),
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("the post is restored");
     edit(
         &mut thicker,
         &DocEdit::SetVarValue {
@@ -2215,8 +2240,14 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
         tol,
     );
     let (_, thick_head) = ws.head(shelf.id, tol).expect("the shelf's head reads");
-    ws.resave(&thicker, Replaces::Head(thick_head), &[], tol)
-        .expect("the shelf is restored");
+    ws.resave(
+        &thicker,
+        Replaces::Head(thick_head),
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("the shelf is restored");
     let (_, restored) = ws.head(shelf.id, tol).expect("the shelf's head reads");
     assert_eq!(
         restored, shelf.pin,
@@ -2318,10 +2349,11 @@ pub fn stops(work: &Path, tol: Tol) -> Vec<TourStop> {
     );
 
     let (layout, pattern, shelf_i) = layout_doc(parts.post, parts.shelf, tol);
-    ws.create(&layout, &[], tol).expect("the layout is stored");
+    ws.create(&layout, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("the layout is stored");
     let stand = stand_doc(&parts, tol);
     let bench = bench(&stand, &parts, tol);
-    ws.create(&bench.doc, &[], tol)
+    ws.create(&bench.doc, &[], pncad::workspace::Missing::Refuse, tol)
         .expect("the bench is stored");
 
     let layout_body = layout_scene(&ws, &layout, pattern, tol);
@@ -2339,8 +2371,14 @@ pub fn stops(work: &Path, tol: Tol) -> Vec<TourStop> {
     // for the rest of this stop is to answer for the PARTS, so put the
     // authored layout back where a reader will look for it.
     let (_, remainder) = ws.head(layout.id(), tol).expect("the layout's head reads");
-    ws.resave(&layout, Replaces::Head(remainder), &[], tol)
-        .expect("the layout is restored");
+    ws.resave(
+        &layout,
+        Replaces::Head(remainder),
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("the layout is restored");
 
     update_door(&mut ws, &stand, &bench, parts.shelf, tol);
 

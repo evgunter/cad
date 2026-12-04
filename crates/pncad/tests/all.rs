@@ -3446,7 +3446,14 @@ fn workspace_save_at_refuses_a_second_file_for_one_identity() {
     let original = dir.write("a.pncad", &text);
     let mut ws = pncad::workspace::Workspace::open(&dir.0).expect("the scan is clean");
 
-    match ws.save_at(&doc, "b.pncad", Replaces::Overwrite, &[], Tol::witness()) {
+    match ws.save_at(
+        &doc,
+        "b.pncad",
+        Replaces::Overwrite,
+        &[],
+        pncad::workspace::Missing::Refuse,
+        Tol::witness(),
+    ) {
         Err(pncad::workspace::WorkspaceError::SaveWouldDuplicateId {
             id,
             existing,
@@ -3481,7 +3488,14 @@ fn workspace_save_at_refuses_to_replace_another_document() {
     let (doc, _) = ws_doc("ws-save-replace-incoming");
     let mut ws = pncad::workspace::Workspace::open(&dir.0).expect("the scan is clean");
 
-    let refused = ws.save_at(&doc, "held.pncad", Replaces::Overwrite, &[], Tol::witness());
+    let refused = ws.save_at(
+        &doc,
+        "held.pncad",
+        Replaces::Overwrite,
+        &[],
+        pncad::workspace::Missing::Refuse,
+        Tol::witness(),
+    );
     match &refused {
         Err(pncad::workspace::WorkspaceError::SaveWouldReplaceDocument { id, path }) => {
             assert_eq!(
@@ -3509,7 +3523,13 @@ fn workspace_save_at_refuses_to_replace_another_document() {
     // The fork goes through the same door, so it cannot replace the
     // file it forks from either.
     assert!(matches!(
-        ws.save_as_new_document(&held, "held.pncad", &[], Tol::witness()),
+        ws.save_as_new_document(
+            &held,
+            "held.pncad",
+            &[],
+            pncad::workspace::Missing::Refuse,
+            Tol::witness()
+        ),
         Err(pncad::workspace::WorkspaceError::SaveWouldReplaceDocument { .. })
     ));
     assert_eq!(ws_listing(&dir), vec!["held.pncad".to_string()]);
@@ -3546,6 +3566,7 @@ fn workspace_save_at_the_scanned_path_is_a_resave() {
             "part.pncad",
             Replaces::Head(before),
             &[],
+            pncad::workspace::Missing::Refuse,
             Tol::witness(),
         )
         .expect("a save at the scanned path is a resave");
@@ -3579,6 +3600,7 @@ fn workspace_save_at_creates_an_unclaimed_id_under_the_chosen_name() {
             "chosen-name.pncad",
             Replaces::Overwrite,
             &[],
+            pncad::workspace::Missing::Refuse,
             Tol::witness(),
         )
         .expect("an unclaimed id creates at the caller's name");
@@ -3595,6 +3617,7 @@ fn workspace_save_at_creates_an_unclaimed_id_under_the_chosen_name() {
             dir.0.join("chosen-name.pncad"),
             Replaces::Overwrite,
             &[],
+            pncad::workspace::Missing::Refuse,
             Tol::witness()
         )
         .expect("the same file, spelled with its directory"),
@@ -3608,7 +3631,14 @@ fn workspace_save_at_creates_an_unclaimed_id_under_the_chosen_name() {
         std::path::PathBuf::from("sub/chosen-name.pncad"),
         dir.0.join("sub").join("chosen-name.pncad"),
     ] {
-        match ws.save_at(&doc, &target, Replaces::Overwrite, &[], Tol::witness()) {
+        match ws.save_at(
+            &doc,
+            &target,
+            Replaces::Overwrite,
+            &[],
+            pncad::workspace::Missing::Refuse,
+            Tol::witness(),
+        ) {
             Err(pncad::workspace::WorkspaceError::SaveTargetNotInStore { path }) => {
                 assert_eq!(path, target);
             }
@@ -3636,7 +3666,13 @@ fn workspace_save_as_new_document_mints_a_fresh_identity() {
     let inbound = pncad::document::DocRef { id: doc.id(), pin };
 
     let (new_id, new_path) = ws
-        .save_as_new_document(&doc, "copy.pncad", &[], Tol::witness())
+        .save_as_new_document(
+            &doc,
+            "copy.pncad",
+            &[],
+            pncad::workspace::Missing::Refuse,
+            Tol::witness(),
+        )
         .expect("the fork writes");
     assert_ne!(new_id, doc.id(), "a fork is a new part");
     assert_eq!(new_path, dir.0.join("copy.pncad"), "at the caller's name");
@@ -3733,10 +3769,23 @@ fn the_store_keeps_every_head_it_replaced_and_serves_mixed_pins() {
         let two = ws_part_at("ws-keeps-part", 4.0);
         let (r1, r2) = (ws_ref(&one), ws_ref(&two));
         let path = ws
-            .save_at(&one, "part.pncad", Replaces::Overwrite, &[], Tol::witness())
+            .save_at(
+                &one,
+                "part.pncad",
+                Replaces::Overwrite,
+                &[],
+                pncad::workspace::Missing::Refuse,
+                Tol::witness(),
+            )
             .expect("the part saves");
-        ws.resave(&two, Replaces::Head(r1.pin), &[], Tol::witness())
-            .expect("the part re-saves over the head it read");
+        ws.resave(
+            &two,
+            Replaces::Head(r1.pin),
+            &[],
+            pncad::workspace::Missing::Refuse,
+            Tol::witness(),
+        )
+        .expect("the part re-saves over the head it read");
         for (r, doc) in [(r1, &one), (r2, &two)] {
             assert!(
                 ws.store()
@@ -3828,14 +3877,29 @@ fn a_save_into_an_empty_folder_carries_the_closure() {
             "part.pncad",
             Replaces::Overwrite,
             &[],
+            pncad::workspace::Missing::Refuse,
             Tol::witness(),
         )
         .expect("the part saves");
-        src.save_at(&sub, "sub.pncad", Replaces::Overwrite, &[], Tol::witness())
-            .expect("the sub-assembly saves");
+        src.save_at(
+            &sub,
+            "sub.pncad",
+            Replaces::Overwrite,
+            &[],
+            pncad::workspace::Missing::Refuse,
+            Tol::witness(),
+        )
+        .expect("the sub-assembly saves");
         let label = format!("{from_backend} to {to_backend}");
 
-        match dst.save_at(&top, "top.pncad", Replaces::Overwrite, &[], Tol::witness()) {
+        match dst.save_at(
+            &top,
+            "top.pncad",
+            Replaces::Overwrite,
+            &[],
+            pncad::workspace::Missing::Refuse,
+            Tol::witness(),
+        ) {
             Err(WorkspaceError::NotHeld { id, wanted, head }) => {
                 assert_eq!((id, wanted, head), (s.id, s.pin, None), "{label}");
             }
@@ -3855,6 +3919,7 @@ fn a_save_into_an_empty_folder_carries_the_closure() {
             "top.pncad",
             Replaces::Overwrite,
             &[&src],
+            pncad::workspace::Missing::Refuse,
             Tol::witness(),
         )
         .expect("the closure comes from the source");
@@ -3901,6 +3966,7 @@ fn a_save_refuses_when_another_handle_moved_the_head() {
                 "part.pncad",
                 Replaces::Overwrite,
                 &[],
+                pncad::workspace::Missing::Refuse,
                 Tol::witness(),
             )
             .expect("the part saves");
@@ -3912,11 +3978,23 @@ fn a_save_refuses_when_another_handle_moved_the_head() {
         };
         let theirs = ws_part_at("ws-moved-part", 2.0);
         second
-            .resave(&theirs, Replaces::Head(r0.pin), &[], Tol::witness())
+            .resave(
+                &theirs,
+                Replaces::Head(r0.pin),
+                &[],
+                pncad::workspace::Missing::Refuse,
+                Tol::witness(),
+            )
             .expect("the second handle saves over the head it read");
 
         let ours = ws_part_at("ws-moved-part", 3.0);
-        let refused = first.resave(&ours, Replaces::Head(r0.pin), &[], Tol::witness());
+        let refused = first.resave(
+            &ours,
+            Replaces::Head(r0.pin),
+            &[],
+            pncad::workspace::Missing::Refuse,
+            Tol::witness(),
+        );
         match &refused {
             Err(WorkspaceError::HeadMoved {
                 id,
@@ -3943,7 +4021,13 @@ fn a_save_refuses_when_another_handle_moved_the_head() {
         );
 
         first
-            .resave(&ours, Replaces::Overwrite, &[], Tol::witness())
+            .resave(
+                &ours,
+                Replaces::Overwrite,
+                &[],
+                pncad::workspace::Missing::Refuse,
+                Tol::witness(),
+            )
             .expect("an overwrite replaces whatever head is there");
         for doc in [&base, &theirs, &ours] {
             first
@@ -3957,6 +4041,7 @@ fn a_save_refuses_when_another_handle_moved_the_head() {
             "fresh.pncad",
             Replaces::Head(r0.pin),
             &[],
+            pncad::workspace::Missing::Refuse,
             Tol::witness(),
         ) {
             Err(WorkspaceError::HeadMoved { found: None, .. }) => {}
@@ -3985,8 +4070,14 @@ fn a_plain_folder_is_adopted_and_a_version_file_is_checked_on_read() {
     assert!(!dir.0.join(STORE_DIR).exists(), "reading writes no store");
 
     let next = ws_part_at("ws-adopt-part", 2.5);
-    ws.resave(&next, Replaces::Head(r0.pin), &[], Tol::witness())
-        .expect("the first write");
+    ws.resave(
+        &next,
+        Replaces::Head(r0.pin),
+        &[],
+        pncad::workspace::Missing::Refuse,
+        Tol::witness(),
+    )
+    .expect("the first write");
     let file = Area::Versions.path(&dir.0, r0.pin);
     assert_eq!(
         std::fs::read(&file).expect("the replaced head is kept"),
@@ -4031,6 +4122,7 @@ fn a_version_is_served_only_under_a_document_that_holds_it() {
                 "post.pncad",
                 Replaces::Overwrite,
                 &[],
+                pncad::workspace::Missing::Refuse,
                 Tol::witness(),
             )
             .expect("the post saves");
@@ -4039,6 +4131,7 @@ fn a_version_is_served_only_under_a_document_that_holds_it() {
             "shelf.pncad",
             Replaces::Overwrite,
             &[],
+            pncad::workspace::Missing::Refuse,
             Tol::witness(),
         )
         .expect("the shelf saves");
@@ -4073,7 +4166,13 @@ fn a_version_is_served_only_under_a_document_that_holds_it() {
         );
 
         let (fork, _) = ws
-            .save_as_new_document(&post, "fork.pncad", &[], Tol::witness())
+            .save_as_new_document(
+                &post,
+                "fork.pncad",
+                &[],
+                pncad::workspace::Missing::Refuse,
+                Tol::witness(),
+            )
             .expect("the fork saves");
         assert!(
             ws.store().marked(fork, p.pin).expect("reads"),
@@ -4083,6 +4182,7 @@ fn a_version_is_served_only_under_a_document_that_holds_it() {
             &ws_part_at("ws-per-id-post", 2.5).under_identity(fork),
             Replaces::Head(p.pin),
             &[],
+            pncad::workspace::Missing::Refuse,
             Tol::witness(),
         )
         .expect("the fork moves on");
@@ -4101,6 +4201,120 @@ fn a_version_is_served_only_under_a_document_that_holds_it() {
     }
 }
 
+/// **Saving anyway is an act the caller names**: a document pinning a
+/// version nothing holds refuses `NotHeld` at every write door under
+/// `Missing::Refuse`, with nothing written; under `Missing::Keep` it
+/// lands, every pin something holds is carried and resolves, here and
+/// in a second store it is saved into, and the pin nothing held still
+/// refuses. On both backends.
+#[test]
+fn a_save_that_keeps_missing_pins_carries_every_held_one() {
+    use pncad::workspace::{Missing, Workspace, WorkspaceError};
+    for (dir, mut ws) in ws_backends("keep-missing") {
+        let backend = if dir.is_some() { "directory" } else { "memory" };
+        let part = ws_part_at("ws-keep-part", 1.5);
+        let held = ws_ref(&part);
+        ws.save_at(
+            &part,
+            "part.pncad",
+            Replaces::Overwrite,
+            &[],
+            Missing::Refuse,
+            Tol::witness(),
+        )
+        .expect("the part saves");
+        let never = ws_ref(&ws_part_at("ws-keep-part", 9.0));
+        let (asm, a) = asm2a_instance_at(
+            pncad::document::ProfileDoc::empty(
+                pncad::document::DocumentId::derive("ws-keep-asm"),
+                Tol::witness(),
+            ),
+            held,
+            0.0,
+        );
+        let (asm, b) = asm2a_instance_at(asm, never, 10.0);
+        let asm = product_is(asm, &[a, b]);
+        let refused = |r: Result<_, WorkspaceError>, door: &str| match r {
+            Err(WorkspaceError::NotHeld { id, wanted, .. }) => {
+                assert_eq!((id, wanted), (never.id, never.pin), "{backend}: {door}");
+            }
+            other => panic!("{backend}: {door} refuses NotHeld, got {other:?}"),
+        };
+        refused(
+            ws.create(&asm, &[], Missing::Refuse, Tol::witness())
+                .map(|_| ()),
+            "create",
+        );
+        refused(
+            ws.save_at(
+                &asm,
+                "asm.pncad",
+                Replaces::Overwrite,
+                &[],
+                Missing::Refuse,
+                Tol::witness(),
+            )
+            .map(|_| ()),
+            "save_at",
+        );
+        refused(
+            ws.save_as_new_document(&asm, "fork.pncad", &[], Missing::Refuse, Tol::witness())
+                .map(|_| ()),
+            "save_as_new_document",
+        );
+        assert_eq!(ws.documents().len(), 1, "{backend}: nothing was written");
+
+        ws.save_at(
+            &asm,
+            "asm.pncad",
+            Replaces::Overwrite,
+            &[],
+            Missing::Keep,
+            Tol::witness(),
+        )
+        .expect("saved anyway");
+        let ev = asm2a_eval(&asm, &ws);
+        assert!(
+            ev.node_error(a).is_none(),
+            "{backend}: the held pin resolves"
+        );
+        assert!(
+            matches!(
+                ws.resolve(&never, Tol::witness()),
+                Err(WorkspaceError::NotHeld { .. })
+            ),
+            "{backend}: the pin nothing held is still not held"
+        );
+        ws.resave(
+            &asm,
+            Replaces::Head(ws_ref(&asm).pin),
+            &[],
+            Missing::Keep,
+            Tol::witness(),
+        )
+        .expect("a resave anyway");
+
+        let mut other = Workspace::in_memory();
+        other
+            .save_at(
+                &asm,
+                "asm.pncad",
+                Replaces::Overwrite,
+                &[&ws],
+                Missing::Keep,
+                Tol::witness(),
+            )
+            .expect("saved anyway into another store");
+        other
+            .resolve(&held, Tol::witness())
+            .unwrap_or_else(|e| panic!("{backend}: the held pin is carried: {e}"));
+        assert!(
+            other.resolve(&never, Tol::witness()).is_err(),
+            "{backend}: and the one nothing held is not"
+        );
+    }
+}
+
 /// **The store's format file**: written at the first write, naming the
 /// layout and the hash; a store whose file names another refuses to
 /// open, as does a store holding versions with no format file, and a
@@ -4115,6 +4329,7 @@ fn a_store_of_another_format_refuses_to_open() {
         "part.pncad",
         Replaces::Overwrite,
         &[],
+        pncad::workspace::Missing::Refuse,
         Tol::witness(),
     )
     .expect("the part saves");
@@ -4158,10 +4373,23 @@ fn a_bad_version_file_is_refused_served_around_and_repaired() {
     let one = ws_part_at("ws-heal-part", 1.5);
     let two = ws_part_at("ws-heal-part", 2.5);
     let (r1, r2) = (ws_ref(&one), ws_ref(&two));
-    ws.save_at(&one, "part.pncad", Replaces::Overwrite, &[], Tol::witness())
-        .expect("saves");
-    ws.resave(&two, Replaces::Head(r1.pin), &[], Tol::witness())
-        .expect("resaves");
+    ws.save_at(
+        &one,
+        "part.pncad",
+        Replaces::Overwrite,
+        &[],
+        pncad::workspace::Missing::Refuse,
+        Tol::witness(),
+    )
+    .expect("saves");
+    ws.resave(
+        &two,
+        Replaces::Head(r1.pin),
+        &[],
+        pncad::workspace::Missing::Refuse,
+        Tol::witness(),
+    )
+    .expect("resaves");
     let (f1, f2) = (
         Area::Versions.path(&dir.0, r1.pin),
         Area::Versions.path(&dir.0, r2.pin),
@@ -4186,8 +4414,14 @@ fn a_bad_version_file_is_refused_served_around_and_repaired() {
 
     // Saving the first version again writes its true bytes over the bad
     // file, and keeps the replaced head's true bytes over the empty one.
-    ws.resave(&one, Replaces::Head(r2.pin), &[], Tol::witness())
-        .expect("the write door repairs");
+    ws.resave(
+        &one,
+        Replaces::Head(r2.pin),
+        &[],
+        pncad::workspace::Missing::Refuse,
+        Tol::witness(),
+    )
+    .expect("the write door repairs");
     assert_eq!(std::fs::read(&f1).expect("reads"), true1);
     assert_eq!(
         pncad::document::ContentPin::of_bytes(&std::fs::read(&f2).expect("reads")),
@@ -4224,11 +4458,24 @@ fn a_long_lived_handle_writes_over_the_folder_as_it_stands() {
     let mut late = Workspace::open(&dir.0).expect("opens");
     let one = ws_part_at("ws-long-part", 1.5);
     let r1 = ws_ref(&one);
-    late.save_at(&one, "part.pncad", Replaces::Overwrite, &[], Tol::witness())
-        .expect("saves");
+    late.save_at(
+        &one,
+        "part.pncad",
+        Replaces::Overwrite,
+        &[],
+        pncad::workspace::Missing::Refuse,
+        Tol::witness(),
+    )
+    .expect("saves");
     let two = ws_part_at("ws-long-part", 2.5);
     early
-        .resave(&two, Replaces::Head(r1.pin), &[], Tol::witness())
+        .resave(
+            &two,
+            Replaces::Head(r1.pin),
+            &[],
+            pncad::workspace::Missing::Refuse,
+            Tol::witness(),
+        )
         .expect("the early handle finds the head the late one wrote");
 
     let hand = ws_part_at("ws-long-hand", 1.5);
@@ -4242,6 +4489,7 @@ fn a_long_lived_handle_writes_over_the_folder_as_it_stands() {
             "hand.pncad",
             Replaces::Overwrite,
             &[],
+            pncad::workspace::Missing::Refuse,
             Tol::witness(),
         )
         .expect("an overwrite of a head put there by hand");
@@ -4261,7 +4509,13 @@ fn a_long_lived_handle_writes_over_the_folder_as_it_stands() {
             .expect("the id line")
     );
     let file = dir.write("part.pncad", &broken);
-    match early.resave(&one, Replaces::Overwrite, &[], Tol::witness()) {
+    match early.resave(
+        &one,
+        Replaces::Overwrite,
+        &[],
+        pncad::workspace::Missing::Refuse,
+        Tol::witness(),
+    ) {
         Err(WorkspaceError::WouldDropHead { path, .. }) => assert_eq!(path, file),
         other => panic!("a head that does not read is not replaced, got {other:?}"),
     }
@@ -4438,6 +4692,7 @@ fn a_version_is_written_once_and_every_head_after_its_versions() {
         "part.pncad",
         Replaces::Overwrite,
         &[],
+        pncad::workspace::Missing::Refuse,
         Tol::witness(),
     )
     .expect("saves");
@@ -4446,14 +4701,27 @@ fn a_version_is_written_once_and_every_head_after_its_versions() {
     assert_eq!(log.first().map(String::as_str), Some("format"), "{log:?}");
     assert!(log.contains(&format!("version {}", p.pin)), "{log:?}");
 
-    ws.resave(&part, Replaces::Head(p.pin), &[], Tol::witness())
-        .expect("resaves");
+    ws.resave(
+        &part,
+        Replaces::Head(p.pin),
+        &[],
+        pncad::workspace::Missing::Refuse,
+        Tol::witness(),
+    )
+    .expect("resaves");
     let log = rec.take();
     ends_on_its_head(&log, "a resave of the same content");
     assert_eq!(log.len(), 1, "nothing but the head: {log:?}");
 
-    ws.save_at(&asm, "asm.pncad", Replaces::Overwrite, &[], Tol::witness())
-        .expect("the assembly saves");
+    ws.save_at(
+        &asm,
+        "asm.pncad",
+        Replaces::Overwrite,
+        &[],
+        pncad::workspace::Missing::Refuse,
+        Tol::witness(),
+    )
+    .expect("the assembly saves");
     let log = rec.take();
     ends_on_its_head(&log, "the assembly");
     assert!(
@@ -4462,7 +4730,13 @@ fn a_version_is_written_once_and_every_head_after_its_versions() {
     );
 
     let (fork, _) = ws
-        .save_as_new_document(&part, "fork.pncad", &[], Tol::witness())
+        .save_as_new_document(
+            &part,
+            "fork.pncad",
+            &[],
+            pncad::workspace::Missing::Refuse,
+            Tol::witness(),
+        )
         .expect("forks");
     let log = rec.take();
     ends_on_its_head(&log, "the fork");
@@ -4484,7 +4758,14 @@ fn a_refused_version_write_leaves_the_head_as_it_was() {
     let one = ws_part_at("ws-refuse-part", 1.5);
     let r1 = ws_ref(&one);
     let path = ws
-        .save_at(&one, "part.pncad", Replaces::Overwrite, &[], Tol::witness())
+        .save_at(
+            &one,
+            "part.pncad",
+            Replaces::Overwrite,
+            &[],
+            pncad::workspace::Missing::Refuse,
+            Tol::witness(),
+        )
         .expect("saves");
     let text = rec.read_head_text(&path);
     rec.refuse_versions
@@ -4493,6 +4774,7 @@ fn a_refused_version_write_leaves_the_head_as_it_was() {
         &ws_part_at("ws-refuse-part", 2.5),
         Replaces::Head(r1.pin),
         &[],
+        pncad::workspace::Missing::Refuse,
         Tol::witness(),
     ) {
         Err(WorkspaceError::Io { .. }) => {}
@@ -4531,6 +4813,7 @@ fn a_replaced_head_keeps_its_closure() {
         &empty,
         Replaces::Head(ws_ref(&asm).pin),
         &[],
+        pncad::workspace::Missing::Refuse,
         Tol::witness(),
     )
     .expect("the assembly is replaced");
@@ -4676,6 +4959,7 @@ fn two_writers_naming_one_head_land_one() {
             "part.pncad",
             Replaces::Overwrite,
             &[],
+            pncad::workspace::Missing::Refuse,
             Tol::witness(),
         )
         .expect("saves");
@@ -4690,7 +4974,13 @@ fn two_writers_naming_one_head_land_one() {
                     .expect("scans");
                 let doc = ws_part_at("ws-race-part", height);
                 barrier.wait();
-                ws.resave(&doc, Replaces::Head(r0.pin), &[], Tol::witness())
+                ws.resave(
+                    &doc,
+                    Replaces::Head(r0.pin),
+                    &[],
+                    pncad::workspace::Missing::Refuse,
+                    Tol::witness(),
+                )
             })
         })
         .collect();
@@ -6180,7 +6470,7 @@ fn asm4_workspace_create_and_resave() {
 
     let (doc, _) = ws_doc("asm4-ws-part");
     let path = ws
-        .create(&doc, &[], Tol::witness())
+        .create(&doc, &[], pncad::workspace::Missing::Refuse, Tol::witness())
         .expect("the create writes");
     assert_eq!(
         path.file_name().and_then(|n| n.to_str()),
@@ -6203,7 +6493,7 @@ fn asm4_workspace_create_and_resave() {
     // Duplicate id at create: refused naming both paths, nothing
     // written.
     let (dup, _) = ws_doc("asm4-ws-part");
-    match ws.create(&dup, &[], Tol::witness()) {
+    match ws.create(&dup, &[], pncad::workspace::Missing::Refuse, Tol::witness()) {
         Err(pncad::workspace::WorkspaceError::DuplicateId { id, first, second }) => {
             assert_eq!(id, doc.id());
             assert_eq!(first, path);
@@ -6216,7 +6506,13 @@ fn asm4_workspace_create_and_resave() {
     // stays held: the reference to it still resolves, to it.
     let (moved, _) = insert(doc.clone(), square(3.0));
     let resaved = ws
-        .resave(&moved, Replaces::Head(doc_ref.pin), &[], Tol::witness())
+        .resave(
+            &moved,
+            Replaces::Head(doc_ref.pin),
+            &[],
+            pncad::workspace::Missing::Refuse,
+            Tol::witness(),
+        )
         .expect("the resave writes");
     assert_eq!(resaved, path, "the file keeps its path");
     let reopened = pncad::workspace::Workspace::open(&dir.0).expect("rescan");
@@ -6229,7 +6525,13 @@ fn asm4_workspace_create_and_resave() {
 
     // Resave of an id the store never scanned refuses typed.
     let (foreign, _) = ws_doc("asm4-ws-foreign");
-    match ws.resave(&foreign, Replaces::Overwrite, &[], Tol::witness()) {
+    match ws.resave(
+        &foreign,
+        Replaces::Overwrite,
+        &[],
+        pncad::workspace::Missing::Refuse,
+        Tol::witness(),
+    ) {
         Err(pncad::workspace::WorkspaceError::UnknownId { id }) => {
             assert_eq!(id, foreign.id());
         }
@@ -6281,7 +6583,12 @@ fn asm4_split_and_inline_through_the_real_store() {
     )
     .expect("legal");
     ws_mut
-        .create(&out.part, &[], Tol::witness())
+        .create(
+            &out.part,
+            &[],
+            pncad::workspace::Missing::Refuse,
+            Tol::witness(),
+        )
         .expect("the part lands in the store");
     // The assembly itself is not in this store (it was never saved);
     // saving the remainder under its id is the caller's create-or-
@@ -6405,8 +6712,14 @@ fn asm_upd_resave_part(
     )
     .expect("the height edit is admitted")
     .doc;
-    ws.resave(&doc, Replaces::Overwrite, &[], Tol::witness())
-        .expect("the part rewrites");
+    ws.resave(
+        &doc,
+        Replaces::Overwrite,
+        &[],
+        pncad::workspace::Missing::Refuse,
+        Tol::witness(),
+    )
+    .expect("the part rewrites");
     pncad::document::content_pin(&doc, Tol::witness()).expect("the pin computes")
 }
 
