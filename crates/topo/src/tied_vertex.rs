@@ -407,7 +407,9 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                 let one_curve = || crate::census::curved_tie(body, x.edge, y.edge, band);
                 match settle(x, y, decided, one_curve) {
                     Settled::Kept(tie) => facts.keep_tie(vertex, tie),
-                    Settled::StraightPair | Settled::OneCurve => {}
+                    s @ (Settled::StraightPair | Settled::OneCurve) => {
+                        probe_log(body, matches!(s, Settled::StraightPair), x.edge, y.edge);
+                    }
                     Settled::Sides(finding) => errors.push(finding),
                     Settled::Refused(cause) => {
                         errors.push(crate::ValidationError::TiedVertexUnread {
@@ -864,6 +866,35 @@ mod rows {
 /// Rows of two arcs leaving one vertex in a wire body: tier 3 passes the
 /// pair where the census's curved pass reads it overlapping along one
 /// curve ([`crate::census::curved_overlap`]), and only there.
+/// PROBE (design/tied-arc-sides-tier, never merged): log each tied
+/// coincidence tier 3 passes, and whether shared point keys back it.
+fn probe_log<T: geom_core::Real>(body: &Body<T>, straight: bool, a: EdgeKey, b: EdgeKey) {
+    use std::io::Write;
+    let Ok(path) = std::env::var("TIE_PROBE_LOG") else { return };
+    let keys = |e| {
+        body.edge_vertices(e).map(|(v0, v1)| {
+            let p = |v| body.get_vertex(v).map(|x| x.point);
+            let mut k = [p(v0), p(v1)];
+            k.sort();
+            k
+        })
+    };
+    let structural = keys(a).is_some() && keys(a) == keys(b);
+    let name = format!(
+        "{}|{}",
+        std::env::args().collect::<Vec<_>>().join(" "),
+        std::thread::current().name().unwrap_or("?")
+    );
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(
+            f,
+            "{name}\t{}\t{}",
+            if straight { "line" } else { "curve" },
+            if structural { "structural" } else { "unbacked" }
+        );
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod one_curve_rows {
