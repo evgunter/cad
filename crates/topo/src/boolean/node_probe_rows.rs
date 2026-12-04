@@ -226,8 +226,25 @@ fn the_bicylinder_built_by_hand_is_a_finished_body() {
 /// and `e₂`'s `lo` arc meet there. `flip` mints the seed the other way
 /// round.
 fn top_piece(flip: bool, rim_axis: Vec3<f64>) -> Body<f64> {
+    moved_top_piece(flip, rim_axis, 0.0)
+}
+
+/// **The top piece of `A ∖ B` with `B`'s radius moved by `delta`**:
+/// its edges are the equal walls' ellipses, so they lie on `A` and off
+/// `B` by `delta`. At `0` it is [`top_piece`]; at a `delta` within the
+/// tolerance it passes the at-rest gate with `B`'s carrier moved, its
+/// nodes no longer `A`'s and `B`'s exact tangency.
+fn moved_top_piece(flip: bool, rim_axis: Vec3<f64>, delta: f64) -> Body<f64> {
     let tol = Tol::witness();
     let (sa, sb, e1, e2) = pair();
+    let sb = if delta == 0.0 {
+        sb
+    } else {
+        Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_z()),
+            radius: geom::Radius::fixture(1.0 + delta, tol),
+        }
+    };
     let mut body = Body::new();
     let (np, nm) = (Point3::new(1.0, 0.0, 0.0), Point3::new(-1.0, 0.0, 0.0));
     let (p, q) = (Point3::new(0.0, 1.0, 1.0), Point3::new(0.0, 1.0, 2.0));
@@ -404,4 +421,15 @@ fn both_pieces_of_the_subtraction_as_one_body() {
         "PROBE both pieces, gate: {:?}",
         crate::finish(crate::Built::of(both), tol).map(|_| "finished")
     );
+}
+
+/// **The lens**, finished: the top piece of `A ∖ B` ([`moved_top_piece`],
+/// `B`'s radius moved by `delta`), whose wall and lune are a lens at
+/// each node.
+pub(crate) fn lens(delta: f64) -> crate::AtRestBody<f64> {
+    crate::test_support::finished(
+        "the lens",
+        moved_top_piece(false, Vec3::new(0.0, 0.0, -1.0), delta),
+        Tol::witness(),
+    )
 }

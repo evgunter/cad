@@ -171,7 +171,7 @@ pub(crate) use ops::{
 };
 mod material;
 #[cfg(test)]
-mod node_probe_rows;
+pub(crate) mod node_probe_rows;
 #[cfg(test)]
 mod r2_probes;
 pub(crate) mod recl;

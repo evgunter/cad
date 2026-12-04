@@ -8488,3 +8488,147 @@ mod first_finding_rows {
         assert!(r.holds(), "{r:?}");
     }
 }
+
+/// **The lens's pencil, one cell pair about its node** (`injective`'s
+/// `pencil`): the top piece of two equal unit rods' difference, its wall
+/// and its lune a lens at each node, `B`'s radius moved by `delta`
+/// (`boolean::node_probe_rows::lens`), each face's cell the square of
+/// side `2h` about the node `(1, 0, 0)` in its chart, asked of the
+/// departure at `band`, each face's run from the two arcs stated where
+/// `runs` says.
+#[cfg(test)]
+mod lens_pencil_rows {
+    use super::{Cell, Side, Which, ball_of, piece_of};
+    use crate::clearance::{CertificateArm, EngineRefusal, SharedCell};
+    use crate::injective::{self, Local, Near, Outcome, Shared};
+    use geom::Surface;
+    use geom_core::{Band, Bounds, Point3, Tol};
+
+    const H: f64 = 1e-3;
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn eps() -> f64 {
+        Tol::witness().eps()
+    }
+
+    fn ask(delta: f64, band: Band, runs: Option<f64>) -> Outcome {
+        let done = crate::boolean::node_probe_rows::lens(delta);
+        let of = done.geometric();
+        let body = of.body();
+        let faces = body.faces().map(|(k, _)| k).collect();
+        let mut windows = Side::windows_of(&of, faces, Which::First).unwrap();
+        let node = Point3::new(1.0, 0.0, 0.0);
+        // The wall and the lune: the two walls whose chart holds the node.
+        let mut at_node = Vec::new();
+        for (i, w) in windows.of.iter().enumerate() {
+            if !matches!(w.surface, Surface::Cylinder { .. }) {
+                continue;
+            }
+            let quarter = core::f64::consts::FRAC_PI_2;
+            let found = (0..5).map(|k| f64::from(k) * quarter).find(|&u| {
+                (u >= w.u.0 && u <= w.u.1) && {
+                    let p = w.surface.point_eval(u, 0.0);
+                    [(p.x, node.x), (p.y, node.y), (p.z, node.z)]
+                        .iter()
+                        .all(|(c, n)| (c.lo() - n).abs() < 1e-9 && (c.hi() - n).abs() < 1e-9)
+                }
+            });
+            if let Some(u) = found {
+                at_node.push((i, u));
+            }
+        }
+        let [(i, ui), (j, uj)] = at_node[..] else {
+            panic!("two walls through the node: {at_node:?}");
+        };
+        if let Some(metres) = runs {
+            for k in [i, j] {
+                let keys: Vec<_> = windows.of[k].boundary.edges.iter().map(|e| e.key).collect();
+                windows.of[k].boundary = windows.of[k]
+                    .boundary
+                    .clone()
+                    .with_stated_runs(&keys, metres);
+            }
+        }
+        let (wa, wb) = (&windows.of[i], &windows.of[j]);
+        let cell = |w: &super::Window<'_, f64>, u: f64| {
+            let clamp = |(lo, hi): (f64, f64), (a, b): (f64, f64)| (lo.max(a), hi.min(b));
+            Cell::on(&w.surface, clamp((u - H, u + H), w.u), clamp((-H, H), w.v))
+        };
+        let (ca, cb) = (cell(wa, ui), cell(wb, uj));
+        let la = Local::of(&wa.boundary, ball_of(&wa.surface, ca), band);
+        let lb = Local::of(&wb.boundary, ball_of(&wb.surface, cb), band);
+        let near = Near::of(&Shared::of(&wa.boundary, &wb.boundary, false), &la, &lb);
+        injective::certify_pair_in(
+            &piece_of(wa, ca, &la),
+            &piece_of(wb, cb, &lb),
+            &near,
+            band,
+            (&wa.poses, &wb.poses),
+        )
+    }
+
+    fn refuses_at_the_node(what: &str, o: &Outcome) {
+        assert!(
+            matches!(
+                o,
+                Outcome::Refuse(EngineRefusal::Uncertified {
+                    shared: SharedCell::Vertex(_),
+                    arm: CertificateArm::SecondOrder,
+                    ..
+                })
+            ),
+            "{what}: refuses SecondOrder at the node: {o:?}"
+        );
+    }
+
+    /// **The pencil parts the lens at its node**: the exact lens, at the
+    /// run's band, is certified on the cell pair about the node. Red if
+    /// either plane's side is misread (the product's sign then contradicts
+    /// tier 3's turn on the arcs) or the pencil is withdrawn.
+    #[test]
+    fn the_pencil_parts_a_lens_at_its_node() {
+        let o = ask(0.0, band(), None);
+        assert!(
+            matches!(o, Outcome::Certified { .. }),
+            "the lens at its node: {o:?}"
+        );
+    }
+
+    /// **A lens too short for its sagitta refuses at once**: each face's
+    /// run stated at `√(ε/1000)`, so the relative curvature the product
+    /// reads (1 per metre: `2·|μ|·sin²45° / 2r`, `μ = 2`, `r = 1`) gives a
+    /// sagitta of `ε/2000` at it, inside the band. Red if the sagitta is
+    /// not decided.
+    #[test]
+    fn a_lens_whose_sagitta_is_in_the_band_refuses() {
+        let short = (eps() * 1e-3).sqrt();
+        refuses_at_the_node("a run of √(ε/1000)", &ask(0.0, band(), Some(short)));
+    }
+
+    /// **A carrier moved within the band is read; moved past it, or onto
+    /// its edge, the lens refuses at the node**: `B`'s radius moved by
+    /// `δ = ε/4`, which the at-rest gate admits. At the run's band the
+    /// residual, about `δ` in metres, is within it and the pencil parts
+    /// the lens: the carrier moved by ε the reading concedes. Asked at a
+    /// band whose escalation is `δ/10` the residual is decided past it,
+    /// the node is no tangency to that band, and at a band whose zero is
+    /// `δ/2` and escalation `2δ` it is in the band; both refuse
+    /// `SecondOrder` at the node, never certified. Red if the residual is
+    /// not decided.
+    #[test]
+    fn a_lens_with_a_carrier_moved_is_read_within_the_band_and_refuses_past_it() {
+        let delta = eps() / 4.0;
+        let within = ask(delta, band(), None);
+        assert!(
+            matches!(within, Outcome::Certified { .. }),
+            "moved by ε/4, at the run's band: {within:?}"
+        );
+        let past = Band::new(delta / 100.0, delta / 10.0).unwrap();
+        refuses_at_the_node("moved past the band", &ask(delta, past, None));
+        let straddle = Band::new(delta / 2.0, 2.0 * delta).unwrap();
+        refuses_at_the_node("moved into the band", &ask(delta, straddle, None));
+    }
+}

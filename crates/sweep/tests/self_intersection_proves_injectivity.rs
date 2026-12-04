@@ -5057,37 +5057,43 @@ fn a_wall_and_a_cap_sharing_two_arcs_of_one_ellipse_hold() {
     }
 }
 
-/// **A node's corners hold and its lens refuses**, at both scalars: the
-/// equal rods with meeting axes ([`node_operations`]), on the dyadic
-/// grid at a right angle and off it (radius 0.7, `1.1` rad), each as
-/// built, turned about a generic axis, a hundred units off and mirrored
-/// across a generic plane.
+/// **A node's corners hold and its lens is parted by its pencil**, at
+/// both scalars: the equal rods with meeting axes ([`node_operations`]),
+/// on the dyadic grid at a right angle and off it (radius 0.7, `1.1`
+/// rad), each as built, turned about a generic axis, a hundred units off
+/// and mirrored across a generic plane.
 ///
 /// `∩` holds at both scalars and `∪` at `f64`: at a node, two faces of
 /// one wall meet at the node alone, each the quadrant of its two arcs
 /// there, parted by a plane through it; two of different walls meet
 /// along one arc, each read by that arc through the node with the other
-/// decided onto its side, and parted by the arc's ellipse's plane. `∖`
-/// refuses `Uncertified { SecondOrder }` at the node at both: its lens,
-/// a face of each wall between the same two arcs, is tangent there, and
-/// what would part it is a second-order reading at a vertex, not built
-/// (`work/embedchart/a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order.md`,
-/// PR 8077).
+/// decided onto its side, and parted by the arc's ellipse's plane.
 ///
-/// `∪` at `Interval` is pinned refusing away from the nodes, its walk
-/// run to the depth floor at a cap against its own rod's wall across the
-/// rim, or between the two walls near a node, or uncertified across the
-/// rim (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`):
-/// red when that is read, and then the pin goes.
+/// `∖` is two solids touching at the nodes, each asked alone, as the
+/// question is asked of a solid: each holds at `f64` in every pose. Its
+/// lens at each node, a face of each wall between the same two arcs, is
+/// tangent there and parted by the pencil: on one wall's face the other
+/// wall's quadric is the product of the two arcs' planes, each signed at
+/// first order.
 ///
-/// Red if either corner is read by no presentation, if the lens is
-/// certified, or if it refuses under another name.
+/// At `Interval` a solid of `∖` holds, or refuses `Uncertified {
+/// Departure }` across a cap's rim, a cap against its own rod's wall;
+/// `∪` refuses away from the nodes, its walk run to the depth
+/// floor at a cap against its own rod's wall across the rim, or between
+/// the two walls near a node, or uncertified across the rim
+/// (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`):
+/// red when that is read, and then the pins go. Some solid of `∖` holds
+/// at `Interval`, so the lens is parted there too.
+///
+/// Red if either corner is read by no presentation, if a lens refuses
+/// at second order, or if a solid refuses under another name.
 #[test]
-fn a_nodes_corners_hold_and_its_lens_refuses() {
+fn a_nodes_corners_hold_and_its_lens_is_parted_by_its_pencil() {
     let builds = [
         ("on the grid", 1.0, core::f64::consts::FRAC_PI_2),
         ("off the grid", 0.7, 1.1),
     ];
+    let mut lens_at_interval = 0;
     for (grid, r, theta) in builds {
         let floats = node_operations::<f64>(r, theta);
         let twins = node_operations::<Interval>(r, theta);
@@ -5110,15 +5116,32 @@ fn a_nodes_corners_hold_and_its_lens_refuses() {
             for (what, float, twin) in poses {
                 match op {
                     "∖" => {
-                        let report = injective(&float, None, BUDGET);
-                        let at_interval = injective(&twin, None, BUDGET);
-                        same_class(&what, &report, &at_interval);
-                        assert_eq!(
-                            class(&report.verdict),
-                            "Uncertified SecondOrder at a vertex",
-                            "{what}: the lens refuses at second order: {:?}",
-                            report.verdict
-                        );
+                        for (solid, _) in float.solids() {
+                            let what = format!("{what}, solid {solid:?}");
+                            let faces = float.faces_of_solid(solid).unwrap();
+                            assert_holds(&what, &injective(&float, Some(faces), BUDGET), &float);
+                            let faces = twin.faces_of_solid(solid).unwrap();
+                            let at_interval = injective(&twin, Some(faces), BUDGET);
+                            match at_interval.verdict {
+                                BoundVerdict::Holds => lens_at_interval += 1,
+                                BoundVerdict::Refused(EngineRefusal::Uncertified {
+                                    a,
+                                    b,
+                                    shared: SharedCell::Edge(_),
+                                    arm: CertificateArm::Departure,
+                                }) => assert!(
+                                    [a, b].iter().any(|&f| matches!(
+                                        surface(&twin, f),
+                                        Surface::Plane { .. }
+                                    )),
+                                    "{what} at Interval: refuses across a cap's rim: {:?}",
+                                    at_interval.verdict
+                                ),
+                                other => panic!(
+                                    "{what} at Interval: holds or refuses across a cap's rim: {other:?}"
+                                ),
+                            }
+                        }
                     }
                     "∪" => {
                         assert_holds(&what, &injective(&float, None, BUDGET), &float);
@@ -5145,6 +5168,10 @@ fn a_nodes_corners_hold_and_its_lens_refuses() {
             }
         }
     }
+    assert!(
+        lens_at_interval > 0,
+        "some solid of the lens holds at Interval"
+    );
 }
 
 /// **The kernel-built oblique cut**: the extruded unit disc over
