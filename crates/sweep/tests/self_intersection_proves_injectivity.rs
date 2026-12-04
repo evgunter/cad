@@ -10460,18 +10460,20 @@ fn twin_class(cut: SplitCone, pose: SplitPose, fine: Fine) -> Option<String> {
 }
 
 /// **A cone cut out through its base is embedded, and its corner at
-/// the rim has a reading.** Four cuts ([`BASE_CUT_NEAR_FLAT`],
-/// [`BASE_CUT_UPRIGHT`] and each on sizes off the dyadic grid), each as
-/// built, turned, a hundred units out and mirrored, at `f64` and at
-/// `Interval`: thirty-two bodies, every one `Embedded`. At each rim
+/// the rim has a reading.** Five cuts ([`BASE_CUT_NEAR_FLAT`],
+/// [`BASE_CUT_UPRIGHT`] and each on sizes off the dyadic grid, and
+/// [`BASE_CUT_BESIDE_THE_WRAP`] below), each as built, turned, a hundred
+/// units out and mirrored, at `f64` and at `Interval`: forty bodies,
+/// every one `Embedded`. At each rim
 /// vertex the wall is beside the base across the rim, and the wall's
 /// corner there, the rim's arc and the section arc, is read by the rim's
 /// line with the arc's focal image leaving it.
 ///
 /// **What rests on the reading, traced.** With no reading at that
 /// corner the wall is `Structural` in its whole-face cell, the base is
-/// too, and the pair is refused there before any split: all thirty-two
-/// refuse `Departure`. With the reading the wall answers `Local` in
+/// too, and the pair is refused there before any split: all forty
+/// refuse `Departure`. What follows is the first four cuts' route; the
+/// fifth's is below. With the reading the wall answers `Local` in
 /// that cell and the walk splits. In the cell at a rim vertex the
 /// base's carrier is then signed over the wall's line-corner rectangle,
 /// which is what fires first; the wall's carrier over the base's own
@@ -10496,7 +10498,8 @@ fn twin_class(cut: SplitCone, pose: SplitPose, fine: Fine) -> Option<String> {
 /// (`splitting::containment::arc_distance_floor`), not by the cover of
 /// its sector, which holds that cell. So the wall is presented there by
 /// its chart's lines, and the base's carrier signs it, zero on the rim
-/// alone.
+/// alone: `departure`'s carrier arm certifies it once the section arc
+/// reads clear.
 ///
 /// **The reading does not reach a cut whose section the wrap edge
 /// crosses.** Tilted toward 1.0 ([`BASE_CUT_WRAPPED`]) the section is

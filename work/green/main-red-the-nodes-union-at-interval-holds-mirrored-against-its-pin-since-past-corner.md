@@ -58,8 +58,9 @@ The `Holds` is a true certificate, and the leg is re-pinned to it.
   analytic faces. Every one lies off its face by at least 0.047. The
   chart's other handedness fails 254 of them, so the check can tell the
   two apart. Then `3v1` and `10v5` were sampled densely on their faces
-  near `V` and the old cells. Their distance is at least
-  `0.75·|p − V|` at every sampled `|p − V|` from `2.5e-3` to 1, so they
+  near `V` and the old cells. Their distance is about
+  `0.73·|p − V|` (the review's samples read 0.736; a sampled minimum
+  can only overestimate) at every sampled `|p − V|` from `2.5e-3` to 1, so they
   meet at `V` alone: no crossing, and no contact within the band.
 - **Why this leg alone.** The f64 legs held before PR 8075 too. Without
   the piece walk the f64 walk on `3v1 × 10v5` ends by depth 18, the
