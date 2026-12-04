@@ -9,3 +9,25 @@
   - A is Opus;
   - B is Opus (it would have been Fable under the protocol).
 - **For the model comparison:** this row compares Opus with Opus, so it carries no cross-model signal.
+
+## First reports (recorded before any reconciliation)
+
+Both designers had the same problem statement, `briefs/design-closed-curve-crease.md` at `4bfa5971b0`, dispatched at 11:05Z. Both reported by 11:14Z.
+
+- **A** (session_013QoYWVPCXj7aSEDFn6whWN; report `7634aa340c` on `embedcorner/design-closed-curve-crease-a`).
+  - **Answer:** one general tie reading. `tied_parted` gains a same-side disjunct: the face whose tied side stands past along the parting also leans further along it. Plus the join presentation: a closed edge through the shared vertex becomes a corner, its end picked by the lift.
+  - **Argument:** the exact second-order condition is that the parting lies outside the cone between h_A and −h_B. The opposite-sides premise is one sufficient case of it.
+  - **Confidence:** likely.
+  - **Rejected the framing:** in part. The question is posed one level too low, and the brief's "no plane" premise is false.
+  - **Proposed changing ratified text:** no.
+  - **Tokens:** output 44,620; cache read 2.34M; cache write 86.4k (whole session = first report).
+- **B** (session_013QoYWVRzhbmVxgkEjcbcrm; report `c02669c747` on `embedcorner/design-closed-curve-crease-b`).
+  - **Answer:** read the pair with the carrier arm at second order. One face's carrier (here the wall's cylinder) separates; the other face's point corner departs at first order on its free side and curves off past the band along its tied side, levered at the tie's arm. No presentation change is needed. Lean to retiring `tied_parted` once the census shows nothing reads only through it.
+  - **Argument:** it is the same cone criterion. Whenever the parting is outside the cone, some separator is one face's own tangent plane, so that face's exact carrier separates.
+  - **Confidence:** likely.
+  - **Rejected the framing:** yes. Planes through P do part the faces; only the arm's choice of plane fails.
+  - **Proposed changing ratified text:** no.
+  - **Tokens:** output 42,305; cache read 2.63M; cache write 104.4k.
+- **Agreement:**
+  - On the criterion and on the premise error.
+  - Not on the mechanism: A generalizes the tie reading and adds the join presentation; B extends the carrier arm and needs no presentation.
