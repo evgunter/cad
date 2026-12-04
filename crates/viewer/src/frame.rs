@@ -2996,9 +2996,7 @@ fn badge_site(kind: ProductErrorKind) -> BadgeSite {
 pub fn product_badge(fault: Option<&ProductError>, doc: &Doc<ProfileProgram>) -> Option<Badge> {
     fault
         .filter(|fault| badge_site(fault.kind()) == BadgeSite::Frame)
-        .map(|fault| {
-            Badge::read(Subject::Document, fault.spoken(doc), Tone::Actionable)
-        })
+        .map(|fault| Badge::read(Subject::Document, fault.spoken(doc), Tone::Actionable))
 }
 
 /// **What the chrome badges about the nodes that failed on their own
@@ -3265,9 +3263,9 @@ pub fn held_edges_badge(
     refused.map(|refused| {
         Badge::read(
             EdgeNamesRefused::SUBJECT,
-            format!(
-                "held edges: the mark may leave some out — {}",
-                Said(&refused.value, refused.speaker(landed)).sentence()
+            pncad::document::sentence!(
+                "held edges: the mark may leave some out — ",
+                Said(&refused.value, refused.speaker(landed))
             ),
             Tone::Advisory,
         )

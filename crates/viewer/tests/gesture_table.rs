@@ -113,7 +113,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 66;
+const OP_COUNT: usize = 67;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -160,6 +160,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
     let var = VarId::new(0, 0x7468_6963_6b6e);
     vec![
         SessionOp::Select(Selection::Node(node)),
+        SessionOp::Follow(Selection::Node(node)),
         SessionOp::Hover(Some(Hovered::Face(FaceSelection {
             name: face(node),
             node,
@@ -447,6 +448,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // Layer-3 moves: neither the document nor the history is
         // touched, so a drag has nothing to protect from them.
         SessionOp::Select(_) => (0, true),
+        // A link followed is a selection move, as `Select` is.
+        SessionOp::Follow(_) => (66, true),
         SessionOp::Hover(_) => (1, true),
         SessionOp::DeleteNode { .. } => (2, false),
         SessionOp::SetSlot { .. } => (3, false),
@@ -1036,6 +1039,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
     match op {
         SessionOp::CancelGesture | SessionOp::CancelFreeMove => true,
         SessionOp::Select(_)
+        | SessionOp::Follow(_)
         | SessionOp::Hover(_)
         | SessionOp::DeleteNode { .. }
         | SessionOp::RemoveConstraint { .. }

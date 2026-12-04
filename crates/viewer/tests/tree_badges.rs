@@ -641,7 +641,11 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
         .filter(|row| matches!(row.status, RowStatus::Failed { .. }))
         .map(|row| row.id)
         .collect();
-    assert_eq!(failed, [offender], "the tree draws the refused shelf alone FAILED");
+    assert_eq!(
+        failed,
+        [offender],
+        "the tree draws the refused shelf alone FAILED"
+    );
     for row in &rows {
         let loud = row.tone() == Tone::Actionable;
         assert_eq!(
@@ -684,7 +688,10 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
         .said(Some(doc), by)
         .expect("a held face that does not resolve is said");
     assert_eq!(
-        waiting.mentions().filter_map(|m| m.node().map(|n| n.id())).collect::<Vec<_>>(),
+        waiting
+            .mentions()
+            .filter_map(|m| m.node().map(|n| n.id()))
+            .collect::<Vec<_>>(),
         [offender],
         "the held face names the row carrying the cause: {waiting}"
     );
@@ -1389,5 +1396,117 @@ fn read_by_is_the_inverse_of_reads_over_the_corpus() {
         "{} asymmetries:\n{}",
         bad.len(),
         bad.join("\n")
+    );
+}
+
+/// **A held pick whose node an undo took away reads as deleted, and
+/// quietly** — never as "not a node of the document this evaluation ran
+/// over", which describes the run's pairing and asks the person to
+/// "evaluate the document the node is in", which they cannot.
+///
+/// Ev's report, reproduced through the session doors: subtracting two
+/// bodies in separate spaces writes a `Place` bringing the tool into the
+/// kept body's space, then the subtract, which refuses on this pair. The
+/// `Place` is drawn as the failed node's stand-in; a face picked on it
+/// and held, and the commit undone, leaves a pick on a node the document
+/// minted and no longer holds. The run's standing for it is
+/// `NotInDocument`, and the selection's words read the document's mint.
+#[test]
+fn a_held_pick_on_a_node_an_undo_took_away_reads_as_deleted() {
+    use pncad::document::{Bodies, BodyRead, Doc, Node, NodeStanding, Operand};
+    use pncad::select::Resolution;
+    use viewer::session::{BooleanSpec, FaceSelection, Selection};
+
+    let tol = Tol::witness();
+    let block = |doc: &Doc<pncad::document::ProfileProgram>, [w, h]: [f64; 2], depth: f64| {
+        let (doc, profile) = common::inserted(doc, common::rectangle([0.0, 0.0], w, h), tol);
+        common::inserted(
+            &doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: common::len(depth),
+            },
+            tol,
+        )
+    };
+    let doc = Doc::empty_derived("vnews-undone-stand-in", tol);
+    let (doc, plain) = block(&doc, [0.02, 0.02], 0.02);
+    let (doc, raw) = block(&doc, [0.004, 0.004], 0.01);
+    let (doc, pocket) = crate::fixture::slid(doc, plain, raw, [0.001, 0.015, 0.0]);
+    let (doc, kept) = common::inserted(
+        &doc,
+        Node::Subtract {
+            from: plain.into(),
+            tool: Bodies::spelled(vec![BodyRead::plain(Operand::from(pocket))]),
+        },
+        tol,
+    );
+    let (doc, other) = block(&doc, [0.02, 0.02], 0.02);
+    let mut session = common::inline_without_door(doc, tol);
+    session.pump();
+
+    let outcome = session.perform(SessionOp::AddBoolean {
+        spec: BooleanSpec::Subtract {
+            from: kept.into(),
+            tool: vec![other.into()],
+        },
+    });
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    session.pump();
+    let place = outcome.minted[0];
+    let made = outcome.made.expect("the subtract is written");
+    let (doc, ev) = session.landed_pair().expect("landed");
+    assert!(
+        matches!(doc.node(place), Some(Node::Place { .. })),
+        "the premise: the commit wrote a Place first"
+    );
+    assert!(
+        tree::own_error(made, ev).is_some(),
+        "the premise: the subtract refuses on this pair"
+    );
+    let index = common::plate_index(&session);
+    let id = *index
+        .ids_of_node(place)
+        .first()
+        .expect("the Place is drawn, as the failed node's stand-in");
+    let face = FaceSelection {
+        name: index.name_of(id).expect("a drawn patch is named").clone(),
+        node: place,
+        body: 0,
+    };
+    session.perform(SessionOp::Select(Selection::Face(face)));
+    session.pump();
+
+    let undone = session.perform(SessionOp::Undo);
+    assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
+    session.pump();
+    let standing = session.standing();
+    assert!(
+        matches!(
+            standing.unresolved(),
+            Some(Resolution::Indeterminate(cause))
+                if cause.standing == NodeStanding::NotInDocument { node: place }
+        ),
+        "the premise: the run does not hold the undone Place: {standing:?}"
+    );
+    let (doc, ev) = session.landed_pair().expect("the undo landed");
+    assert!(doc.node(place).is_none() && doc.has_minted(place), "undone");
+    let by = viewer::frame::landed_speaker(Some((doc, ev))).or_held(session.selection_said());
+    let said = standing
+        .said(Some(doc), by)
+        .expect("a pick that does not resolve is said")
+        .to_string();
+    assert!(
+        said.starts_with("this face was on ") && said.ends_with(", which is deleted"),
+        "{said}"
+    );
+    assert!(
+        !said.contains("evaluation ran over") && !said.contains("Recourse"),
+        "no pairing and no impossible recourse: {said}"
+    );
+    assert_eq!(
+        viewer::frame::failed_badge(Some((doc, ev))),
+        None,
+        "the undo took the failure away, and the badge with it"
     );
 }

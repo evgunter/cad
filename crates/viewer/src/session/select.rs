@@ -644,9 +644,10 @@ impl Standing {
     /// row that carries the cause — the standing has already been read
     /// as the feature tree reads it
     /// ([`crate::tree::resolution_as_drawn`]), so a poisoned standing
-    /// names the failed row it points at. A node the document no longer
-    /// holds is said as deleted; a name that no longer resolves says so
-    /// in the resolution machinery's words.
+    /// names the failed row it points at. A node the run does not hold
+    /// is read off `landed`'s mint, never as the run's pairing: one the
+    /// document minted and lost is deleted. A name that no longer
+    /// resolves says so in the resolution machinery's words.
     pub fn said(
         &self,
         landed: Option<&pncad::document::Doc<pncad::document::ProfileProgram>>,
@@ -655,7 +656,9 @@ impl Standing {
         use pncad::document::{NodeStanding, Said, sentence};
         use pncad::select::AboutReference;
         let (noun, resolution) = match self {
-            Self::Empty | Self::Node { present: true, .. } | Self::Variable { present: true, .. } => {
+            Self::Empty
+            | Self::Node { present: true, .. }
+            | Self::Variable { present: true, .. } => {
                 return None;
             }
             Self::Node { present: false, .. } => return Some(sentence!("deleted")),
@@ -670,20 +673,44 @@ impl Standing {
         let this = format_args!("this {noun}");
         Some(match resolution? {
             Resolution::Resolved(_) => return None,
-            Resolution::Failed(failure) => Said(&AboutReference(&failure.error, this), by).sentence(),
+            Resolution::Failed(failure) => {
+                Said(&AboutReference(&failure.error, this), by).sentence()
+            }
             Resolution::Indeterminate(cause) => match cause.standing {
                 NodeStanding::Failed { node } | NodeStanding::Poisoned { through: node, .. } => {
                     sentence!(this, " waits on ", by.node(node), ", which failed")
                 }
                 NodeStanding::NotEvaluated { node } => {
-                    sentence!(this, " waits on ", by.node(node), ", which has not evaluated yet")
+                    sentence!(
+                        this,
+                        " waits on ",
+                        by.node(node),
+                        ", which has not evaluated yet"
+                    )
                 }
-                NodeStanding::NotInDocument { node }
-                    if landed.is_none_or(|doc| doc.node(node).is_none()) =>
-                {
-                    sentence!(this, " was on ", by.node(node), ", which is deleted")
-                }
-                NodeStanding::NotInDocument { .. } | NodeStanding::Members { .. } => {
+                // The run did not hold the node. Which of three things
+                // that means is the document's to say, by its mint.
+                NodeStanding::NotInDocument { node } => match landed {
+                    // The pick's own node, still in the document, defines
+                    // no body by the number it was picked on
+                    // (`tree::pick_resolution`'s last arm).
+                    Some(doc) if doc.node(node).is_some() => sentence!(
+                        this,
+                        " was picked on a body ",
+                        by.node(node),
+                        " no longer defines"
+                    ),
+                    // A name minted in a part's own document that the
+                    // instance no longer carries: its node is the part's.
+                    Some(doc) if !doc.has_minted(node) => {
+                        sentence!(this, " is no longer in the part it was picked on")
+                    }
+                    // Minted here and gone since: deleted, or undone.
+                    Some(_) | None => {
+                        sentence!(this, " was on ", by.node(node), ", which is deleted")
+                    }
+                },
+                NodeStanding::Members { .. } => {
                     sentence!(this, " cannot be resolved right now: ", Said(cause, by))
                 }
             },

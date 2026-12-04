@@ -276,9 +276,9 @@ fn draw_badge(
         }
         // Frameless, so a control the reader can open still reads as a
         // badge in a row of badges.
-        frame::Affordance::Opens => ui.add(
-            egui::Button::new(toned(badge.label(), theme, badge.tone())).frame(false),
-        ),
+        frame::Affordance::Opens => {
+            ui.add(egui::Button::new(toned(badge.label(), theme, badge.tone())).frame(false))
+        }
     };
     match badge.detail() {
         Some(detail) => response.on_hover_text(detail),
@@ -10467,13 +10467,23 @@ mod properties_pane_tests {
             "the link selects"
         );
         assert_eq!(
-            driven.app.tools.boolean().expect("the tool is open").picks(),
+            driven
+                .app
+                .tools
+                .boolean()
+                .expect("the tool is open")
+                .picks(),
             Vec::<pncad::document::RecipeNodeId>::new(),
             "and seats nothing"
         );
         driven.select(Selection::Node(placement()));
         assert_eq!(
-            driven.app.tools.boolean().expect("the tool is open").picks(),
+            driven
+                .app
+                .tools
+                .boolean()
+                .expect("the tool is open")
+                .picks(),
             vec![placement()],
             "the premise: a pick of the same node seats it"
         );
@@ -10535,7 +10545,7 @@ mod properties_pane_tests {
             crate::frame::held_edges_badge(Some(&spelled), Some(landed)).expect("a refusal badges");
         let badged = driven.quiet();
         assert!(
-            badged.iter().any(|(run, _)| run == badge.label()),
+            badged.iter().any(|(run, _)| *run == badge.label()),
             "the toolbar reads the held mark's refusal: {badged:?}"
         );
 
@@ -10571,7 +10581,7 @@ mod properties_pane_tests {
             "a viewport that did not draw leaves none of its reads standing"
         );
         driven.app.tree.set_visible(viewport, true);
-        assert!(driven.quiet().iter().any(|(run, _)| run == badge.label()));
+        assert!(driven.quiet().iter().any(|(run, _)| *run == badge.label()));
 
         driven.click(crate::pane::create::BLEND_EDGES);
         driven.click("Select all edges");

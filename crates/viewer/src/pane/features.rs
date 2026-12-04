@@ -544,9 +544,9 @@ mod tests {
     fn screen() -> pncad::document::Doc<pncad::document::ProfileProgram> {
         pncad::document::Doc::empty_derived("feature-rows", pncad::geom_core::Tol::witness())
     }
+    use crate::session::Selection;
     use crate::test_support::spoken;
     use crate::theme::Theme;
-    use crate::session::Selection;
     use crate::tree;
     use crate::tree::{CarriedLine, Readout, RowStatus, TreeRow};
     use crate::widgets::{message, message_floor};

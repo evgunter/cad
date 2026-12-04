@@ -9,9 +9,9 @@ use pncad::document::{
     Said, Sentence, SlotId, VarId, VarName,
 };
 use pncad::quantity::UnitDef;
-use pncad::select::{AboutReference, Resolution};
+use pncad::select::Resolution;
 
-use crate::app::{ViewerBehavior, toned};
+use crate::app::ViewerBehavior;
 use crate::display::free_move_check;
 use crate::drafts::{NameDraft, VariableFocus};
 use crate::forms::FieldWriting;
@@ -343,7 +343,7 @@ impl ViewerBehavior<'_> {
             .clicked()
             {
                 self.ops
-                    .push(SessionOp::Select(Selection::Variable(row.var)));
+                    .push(SessionOp::Follow(Selection::Variable(row.var)));
             }
             crate::widgets::repoint_button(ui, button, self.ops);
         });
@@ -552,7 +552,8 @@ impl ViewerBehavior<'_> {
                 self.entity_header_ui(ui, &picked, standing);
             }
         }
-        let followed = standing_verdict(ui, &self.theme, standing, landed, said, self.session.doc());
+        let followed =
+            standing_verdict(ui, &self.theme, standing, landed, said, self.session.doc());
         self.ops.extend(followed.map(SessionOp::Follow));
     }
 
@@ -3665,7 +3666,11 @@ mod verdict_tests {
         let (painted, voices) = drawn(&standing);
         let failed = format!(
             "this edge waits on node {}, which failed",
-            test_utils::refusal::tag(RecipeNodeId::new(0, test_utils::refusal::tagged(1)).0.digest())
+            test_utils::refusal::tag(
+                RecipeNodeId::new(0, test_utils::refusal::tagged(1))
+                    .0
+                    .digest()
+            )
         );
         assert_eq!(find(&painted, &failed).ink, Some(voices.weak));
     }

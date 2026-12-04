@@ -939,10 +939,7 @@ fn the_failed_badge_names_exactly_the_rows_the_tree_draws_failed() {
     let (landed, _) = session.landed_pair().expect("landed");
     assert_eq!(
         badge.label(),
-        format!(
-            "failed: {}",
-            viewer::tree::spelled(&landed.spoken(extrude))
-        ),
+        format!("failed: {}", viewer::tree::spelled(&landed.spoken(extrude))),
         "where, never what"
     );
 }

@@ -1275,6 +1275,26 @@ at the call site, which is why the draw hands the response back and
 names no window. `tree::RowStatus::badge`
 is the same shape at the row rather than the toolbar.
 
+**A failure is said in words once, at its feature-tree row, and
+everything else that concerns it points there.** The toolbar's
+`frame::failed_badge` names every node the tree draws `Failed`
+(`tree::failed_rows`, the tree's own reading) as a link to its row,
+loud, and says where and never what; a row the failure merely reached
+is `Poisoned`, quiet, and is not named. Every other surface a failure
+reaches is quiet and points at the row carrying the cause: a held
+selection that no longer resolves is a state and never an error
+(`session::Standing::said`, drawn quiet by
+`pane::properties::standing_verdict`), saying `this face waits on
+"Intersect 1", which failed` with the node a link, and a pick whose
+node is gone reads as deleted; the pick is kept, and resolves again
+when its node does. `tree_badges`'
+`every_surface_names_the_row_the_tree_names_for_a_chained_node` holds
+it: only the failed row and the badge are loud. **A link followed is
+navigation, not a pick**: every mention, pointer and badge link hands
+the frame `SessionOp::Follow`, which the session performs as a select
+and `tools::Tools::feed` passes over, so only a viewport pick or a
+tree-row click seats an open tool.
+
 Notices — a tool's declined pick, a survival drop, a
 `frame::Withdrawal`, an accepted edit's `Maintenance` row (a name
 stranded or rewritten in place; a placement's dropped values, said once
