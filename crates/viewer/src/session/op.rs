@@ -44,8 +44,16 @@ pub enum SaveAct {
 /// One typed operation on the session.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SessionOp {
-    /// Move the selection.
+    /// Move the selection: a pick in the viewport or a click on a
+    /// feature-tree row, which an open tool also takes as its pick
+    /// (`tools::Tools::feed`).
     Select(Selection),
+    /// **Move the selection to what a followed link names**: a mention
+    /// in a sentence, a row's pointer at the row carrying its cause, a
+    /// badge's named node. The session performs it as
+    /// [`SessionOp::Select`]; it is navigation and never a pick, so no
+    /// open tool takes it.
+    Follow(Selection),
     /// Move the transient hover, or clear it with `None`.
     ///
     /// **Hover is layer-3 state and nothing else**: it never enters
@@ -74,7 +82,7 @@ pub enum SessionOp {
     },
     /// **Take one mate out of its placement's bundle**, as the
     /// placement editor does: the mate struck out of the placement's
-    /// draft (`MateTool::edit_striking`) and the draft applied
+    /// draft (`PlacementEditor::edit_striking`) and the draft applied
     /// (`SessionOp::SetBundle`) — each freedom it frees measured where
     /// the copy stands, a loaded turn carried where the kernel states it
     /// the same rotation about the same line, so the copy stays where it
@@ -566,7 +574,7 @@ pub enum SessionOp {
     /// history state, one undo. The viewer's Place names the body's own
     /// space ([`SessionOp::place_where_it_stands`]), so the copy stands
     /// where the body is; the placement editor
-    /// ([`crate::matetool::MateTool`]) then opens on the placement it
+    /// ([`crate::placement::PlacementEditor`]) then opens on the placement it
     /// made, and every mate is added there. A `body` that is itself a
     /// copy refuses [`Refusal::PlaceOnACopy`]: a copy is edited by its
     /// own placement.
@@ -1081,6 +1089,26 @@ pub enum SessionOp {
         /// The edges to chamfer, by stable name.
         selection: Vec<StableName>,
     },
+    /// Insert one shell of an existing body: the body hollowed to a wall
+    /// of `thickness`, the faces of `open` opened into rims, in the
+    /// order given (`Node::shell`; a chart's rim is its first designated
+    /// face). The shell tool's one committed edit.
+    ///
+    /// **An empty `open` is the sealed hollow**, not a refusal: the node
+    /// admits it. As with [`SessionOp::AddFillet`], the target's KIND
+    /// refuses here ([`Refusal::WrongNodeKind`]), the names freeze at
+    /// the insert (#217), and whether each still resolves, and whether
+    /// the body takes the wall, are the node's own refusals at
+    /// evaluation. The shell takes over what read the body (A10), as a
+    /// blend does.
+    AddShell {
+        /// The body that is hollowed.
+        target: RecipeNodeId,
+        /// The wall's thickness (`Length`).
+        thickness: Formula,
+        /// The faces opened, by stable name, in designation order.
+        open: Vec<StableName>,
+    },
     /// Insert one MEMBER of a family as a body of its own: a placement
     /// standing in the family's space whose read is the family indexed
     /// at `select` (`BodyRead::indexed`), drawn as a creation is.
@@ -1103,7 +1131,7 @@ pub enum SessionOp {
     },
     /// Commit **exactly one** `DocEdit` inserting an instance of
     /// another document — the assembly-authoring door, and the second
-    /// insert door after the mate tool's.
+    /// insert door after the placement editor's.
     ///
     /// **The pin is minted HERE, not carried in.** The op names only
     /// which part (`id`); the version it pins is the store's content
@@ -1123,7 +1151,7 @@ pub enum SessionOp {
     /// placement, inserted and placed at the identity by the "place
     /// part" gesture (the identity bundle), with its reference and an empty
     /// interface record (an authored instance crosses no split seam).
-    /// Hiding, the free-move probe and the mate tool take it from
+    /// Hiding, the free-move probe and the placement editor take it from
     /// there.
     AddInstance {
         /// Which document in the open document's own directory.
@@ -1462,6 +1490,7 @@ impl SessionOp {
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
+            | Self::AddShell { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. } => true,
@@ -1469,6 +1498,7 @@ impl SessionOp {
             Self::AddMate { .. }
             | Self::SetBundle { .. }
             | Self::Select(_)
+            | Self::Follow(_)
             | Self::Hover(_)
             | Self::DeleteNode { .. }
             | Self::RemoveConstraint { .. }
@@ -1552,6 +1582,7 @@ impl SessionOp {
             Self::CancelGesture
             | Self::CancelFreeMove
             | Self::Select(_)
+            | Self::Follow(_)
             | Self::Hover(_)
             | Self::DeleteNode { .. }
             | Self::RemoveConstraint { .. }
@@ -1602,6 +1633,7 @@ impl SessionOp {
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
+            | Self::AddShell { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -1779,6 +1811,7 @@ impl SessionOp {
     pub fn permitted_during_value_gesture(&self) -> bool {
         match self {
             Self::Select(_)
+            | Self::Follow(_)
             | Self::Hover(_)
             | Self::PreviewGesture { .. }
             | Self::CommitGesture { .. }
@@ -1841,6 +1874,7 @@ impl SessionOp {
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
+            | Self::AddShell { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -1924,6 +1958,7 @@ impl SessionOp {
         match self {
             Self::Open(_) | Self::NewDocument { .. } => false,
             Self::Select(_)
+            | Self::Follow(_)
             | Self::Hover(_)
             | Self::PreviewGesture { .. }
             | Self::CommitGesture { .. }
@@ -1983,6 +2018,7 @@ impl SessionOp {
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
+            | Self::AddShell { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -2014,7 +2050,10 @@ impl SessionOp {
             | Self::AddHollowTube { .. }
             | Self::AddLoft { .. }
             | Self::AddSplit { .. }
-            | Self::AddMirror { .. } => true,
+            | Self::AddMirror { .. }
+            // The shell tool is under the create rule (no label field),
+            // and its wall is edited on its slot row next.
+            | Self::AddShell { .. } => true,
             // Not a creation, or a creation whose gesture keeps the
             // selection where it was.
             Self::AddBoolean { .. }
@@ -2030,6 +2069,7 @@ impl SessionOp {
             | Self::AddMate { .. }
             | Self::SetBundle { .. }
             | Self::Select(_)
+            | Self::Follow(_)
             | Self::Hover(_)
             | Self::DeleteNode { .. }
             | Self::RemoveConstraint { .. }
@@ -2094,6 +2134,7 @@ impl SessionOp {
         match self {
             Self::Open(_) | Self::NewDocument { .. } => true,
             Self::Select(_)
+            | Self::Follow(_)
             | Self::Hover(_)
             | Self::PreviewGesture { .. }
             | Self::CommitGesture { .. }
@@ -2153,6 +2194,7 @@ impl SessionOp {
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
+            | Self::AddShell { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -2171,7 +2213,7 @@ impl SessionOp {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ToolPlane {
     /// A face, read as its plane on the body it was picked on
-    /// (`crate::matetool::plane_of`).
+    /// (`crate::placement::plane_of`).
     Face(FaceSelection),
     /// A plane read as written: a `Plane` variable, or a frame's
     /// coordinate plane read through its role.
