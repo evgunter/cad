@@ -1369,3 +1369,14 @@ The lane's reason is that a plane tangent to a hole and the hole's cylinder meet
 - The 8191 lane finishes its phase-1 report. The dual review (`briefs/review-carrier-outcome.md`) is **held**, and phase 2 is not started.
 
 **Class: the false-cover pattern at design level.** A designers' lemma was "verified" by a census that classified by a property other than the lemma's premise. It is the same shape as the sitting's four false cover disclosures. Next time, a dispatch that rests on a lemma asks for the census that falsifies the lemma's *conclusion*, not a proxy for it.
+
+## 2026-12-04 18:25Z — 8191 goes back to Ev
+
+**Round 3 is in.** Both crease designers confirm the lane's finding. The lemma fails at h_A = −h_B (a plane tangent to a hole), and the earlier census tested a proxy. Each applies its own rule and now recommends **(ii)**: the general tie reading, with `tied_parted` gaining the same-side case, the join presentation, and (i) dropped. Recorded at `analysis/design-fork/closed-curve-crease` (a1066e13df, fb410f05d6).
+
+**Done:**
+- PR 8191 is retitled `[ev] …`. Its body opens with the reversal question, says plainly that the adoption rested on a falsified lemma, and lists what (ii) owes. Both round-3 sections follow verbatim, labelled A and B. The session is subscribed to the PR.
+- Crease designers A and B are archived.
+- The 8191 lane keeps holding phase 2. The dual review stays held: its brief reviews (i), and gets rewritten for (ii) if Ev agrees.
+
+**Slip:** fb410f05d6, a time correction on the analysis branch, was committed without `-c user.name/-c user.email`. Its committer is the harness default, `Claude <noreply@anthropic.com>`, which is not a personal identifier. It is on an analysis branch, and under merge-only it stays. All commits pass both `-c` flags explicitly.
