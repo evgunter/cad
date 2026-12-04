@@ -5,7 +5,7 @@ title: viewer: whether a slot's formula is a literal or driven is decided in thr
 status: open
 opened: 2026-12-04
 priority: P3
-cost: S
+cost: E
 ---
 
 
