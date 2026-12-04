@@ -2972,20 +2972,37 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         span: &crate::curve_pair::Span<'_, T>,
         surface: &Surface<T>,
         band: Band,
-    ) -> Result<T, crate::curve_face::StoreRefusal> {
-        use crate::curve_face::{Door, StoreRefusal};
-        use geom_core::solved::decide_admit;
+    ) -> Result<(T, crate::curve_face::Bounded<T>), crate::curve_face::StoreRefusal> {
+        use crate::curve_face::{Bounded, Door, StoreRefusal};
+        use geom_core::solved::{Checked, Unstated, decide_admit};
         let iterate = found.iterate();
         let candidate = geom::bracket_mid((iterate.lo(), iterate.hi()));
         let carrier = span.carrier();
+        let residual =
+            |at: T| geom_core::Margin::of(crate::implicit_residual(surface, carrier.eval(at)));
+        // What the check bounds along the carrier is the searched door's
+        // own statement, read up to a number the door can refuse on, and
+        // the admitted value leaves with the reach the door made of it. A
+        // searched door that states none is admitted beside `Unstated`:
+        // no number stands in for a bound it does not have.
         let on_residual = |row| {
-            decide_admit(row, candidate, band, |at: T| {
-                (
-                    geom_core::Margin::of(crate::implicit_residual(surface, carrier.eval(at))),
-                    (),
-                )
-            })
-            .map(|(t, ())| t)
+            match found.along() {
+                Some(along) => decide_admit(row, candidate, band, |at: T| Checked {
+                    residual: residual(at),
+                    reach: along.metres(band.zero()),
+                    witness: (),
+                })
+                .map(|(t, ())| {
+                    let (t, reach) = t.into_parts();
+                    (t, Bounded::Admitted(reach))
+                }),
+                None => decide_admit(row, candidate, band, |at: T| Checked {
+                    residual: residual(at),
+                    reach: Unstated,
+                    witness: (),
+                })
+                .map(|(t, ())| (t.into_parts().0, Bounded::Unstated(found.door()))),
+            }
             .map_err(StoreRefusal::Unadmitted)
         };
         match found.door() {
@@ -3024,13 +3041,20 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                     .try_fold(candidate, |at, _| moved(at).ok_or(at))
                     .unwrap_or_else(|at| at);
                 let (t, foot) = decide_admit(row, candidate, band, |at: T| {
-                    match lane.surface_foot(chart, carrier.eval(at)) {
+                    let (residual, witness) = match lane.surface_foot(chart, carrier.eval(at)) {
                         Ok(foot) => (geom_core::Margin::of(foot.distance), true),
                         Err(_) => (geom_core::Margin::of(T::zero()), false),
+                    };
+                    // The line's search states no reach for its cell.
+                    Checked {
+                        residual,
+                        reach: Unstated,
+                        witness,
                     }
                 })
                 .map_err(StoreRefusal::Unadmitted)?;
-                foot.then_some(t).ok_or(StoreRefusal::NoFoot)
+                foot.then_some((t.into_parts().0, Bounded::Unstated(Door::SplineFace)))
+                    .ok_or(StoreRefusal::NoFoot)
             }
             Door::PlaneCrossing
             | Door::LineRoots
@@ -3288,7 +3312,7 @@ where
         span: &crate::curve_pair::Span<'_, Self>,
         surface: &Surface<Self>,
         band: Band,
-    ) -> Result<Self, crate::curve_face::StoreRefusal> {
+    ) -> Result<(Self, crate::curve_face::Bounded<Self>), crate::curve_face::StoreRefusal> {
         NurbsLane::<Self>::admit_stored(found, span, surface, band)
     }
 }

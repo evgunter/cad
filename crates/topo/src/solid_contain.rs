@@ -3863,6 +3863,10 @@ fn spline_crossings<T: geom_brep::ScalarLanes>(
     for m in crossings.meetings {
         match (m.on_span, m.place, m.chart) {
             (OnSpan::Inside, Place::Proposed(found), Some(on)) if on.incidence != Sign::Zero => {
+                // The line's cell on the chart: the candidate with half
+                // its bracket for its width. The door states no reach, so
+                // the bracket is all that bounds the root here
+                // (`work/splice/a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach.md`).
                 let (lo, hi) = found.bracket();
                 roots.push((
                     (found.candidate(), (hi - lo) / Value::<T>::from_f64(2.0)),
