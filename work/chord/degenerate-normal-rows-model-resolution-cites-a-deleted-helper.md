@@ -50,4 +50,4 @@ Filed into `work/mesh/` by VIEW after the exit walk was cut; moved from `work/me
 
 ## Closed
 
-Resolution 2 of `work/chord/degenerate-triangle-normal-is-substituted.md` no longer offers `datums::unit` as a model. It says the guarantee belongs in `mesh`'s contract, pinned there, rather than argued dead in prose, and that VIEW retired the prose shape when it deleted the helper. That row's legacy `cost: D` is re-priced `E` with `design: true` (its two resolutions are an open choice).
+Resolution 2 of `work/chord/degenerate-triangle-normal-is-substituted.md` no longer offers `datums::unit` as a model. It says the guarantee belongs in `mesh`'s contract, pinned there, rather than argued dead in prose, and that VIEW retired the prose shape when it deleted the helper. That row's legacy `cost: D` is re-priced `E` (the row already prefers resolution 2; what stays open is whether a `mesh` patch can hold a zero-area triangle).

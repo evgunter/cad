@@ -1957,7 +1957,7 @@ boundary walk with certified chordal bounds from hull-bounded jets
 (`nurbs_cert.rs`); a face that is no iso rectangle of its chart (a
 conic or B-spline trim, a notch, a ring) meshes on the trimmed lane from
 its loops' stored pcurves, on every chart row (`mesh/src/trimmed.rs`,
-its chart scope). (7) Mass properties on
+its chart scope), a fitted image refusing typed. (7) Mass properties on
 curved-cut faces are certified quadrature (C9, `props/quad/`):
 harmonic pcurve boundaries, polynomial and rational patch flux; a cone
 face needs none, its flux `apex·VA` and area `|axis·VA|/sin α` closed in

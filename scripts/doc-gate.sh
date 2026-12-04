@@ -866,7 +866,7 @@ gate() {
   if [ "$WORKSPACE_PASS" = true ]; then
     GATE_SCAN_FILES=$n
     [ "$rc" -eq 0 ] || exit 1
-    gate_ok "the workspace pass alone renders (--workspace-pass, ci.yml's lint job): library, binary and example targets of every member at --all-features. NOT read here, and read only by the full gate in the nightly: the cargo roots outside the workspace and the not(feature) halves --all-features compiles out"
+    gate_ok "the workspace pass alone renders (--workspace-pass, ci.yml's lint job), outside #[cfg(test)] modules: library, binary and example targets of every member at --all-features. NOT read here, and read only by the full gate in the nightly: the cargo roots outside the workspace and the not(feature) halves --all-features compiles out"
     return 0
   fi
 
