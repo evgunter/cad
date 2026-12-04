@@ -3882,8 +3882,25 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
     };
     let superset = |u, v| (u, v, Region::Trimmed);
     // The chart window a torus, sheet or cylinder face's boundary
-    // reads, in the channels its carrier reads; `None` off those.
-    let chart = || crate::cover::bounded_chart_window(body, face);
+    // reads, in the channels its carrier reads; `None` off those. Its
+    // allowance is the largest envelope the boundary's stored rows
+    // measured ([`geom_brep::PcurveCertificate::envelope`]): this
+    // engine certifies, and the band of its question is not the band
+    // the rows were certified on.
+    let chart = || {
+        let envelope = f
+            .boundary_by_loop()
+            .flat_map(|(_, members, _)| members)
+            .filter_map(|member| match member {
+                BoundaryMember::Edge { he, .. } => body.pcurve(he),
+                BoundaryMember::Isolated { .. } => None,
+            })
+            .fold(T::zero(), |widest, row| {
+                widest.max(row.certificate().envelope)
+            });
+        let measured = crate::cover::RowAllowance::measured(envelope);
+        crate::cover::bounded_chart_window(body, face, measured)
+    };
     let (u, v, region) = match &charted {
         Surface::Plane { frame } => {
             let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
