@@ -33,6 +33,9 @@ from pncad import (
     Doc,
     DocRef,
     Formula,
+    History,
+    HistoryNode,
+    HistoryNodeId,
     Node,
     PersistError,
     Workspace,
@@ -522,6 +525,8 @@ class TestTheStoreRefusesLoudly(StoreCase):
         stale = DocRef(absent, content_pin(held))
         for name, door in (
             ("current_pin", lambda: ws.current_pin(absent)),
+            ("head", lambda: ws.head(absent)),
+            ("history", lambda: ws.history(absent)),
             ("resolve", lambda: ws.resolve(stale)),
         ):
             with self.subTest(door=name), self.assertRaises(WorkspaceError) as caught:
@@ -592,6 +597,311 @@ class TestTheStoreRefusesLoudly(StoreCase):
                 self.assertIsNone(err.wanted)
                 self.assertIsNone(err.found)
                 self.assertIsInstance(err, pncad.PncadError)
+
+
+def assembly_of(part):
+    """A document that pins `part`'s current version, by one instance
+    of it in the world."""
+    doc = Doc()
+    reference = DocRef(part.id, content_pin(part))
+    doc.insert(Node.instantiate_part(reference, doc.world))
+    return doc, reference
+
+
+class TestTheHeadIsRead(StoreCase):
+    """`head(id)` is the document a head's file holds and the pin it
+    hashes to; `current_pin(id)` is its second half."""
+
+    def test_the_head_is_the_document_and_its_pin(self):
+        ws = self.store()
+        doc = Doc()
+        box(doc, 2 * m, 3 * m, 1 * m)
+        ws.create(doc)
+        first = content_pin(doc)
+        box(doc, 1 * m, 1 * m, 1 * m)
+        ws.resave(doc, replaces=first)
+
+        head, pin = ws.head(doc.id)
+        self.assertEqual(head.id, doc.id)
+        self.assertEqual(head.node_count, 4)
+        self.assertEqual(pin, content_pin(doc))
+        self.assertNotEqual(pin, first)
+        self.assertEqual(content_pin(head), pin)
+        self.assertEqual(ws.current_pin(doc.id), pin)
+
+    def test_a_head_id_that_is_not_canonical_refuses_at_the_boundary(self):
+        ws = self.store()
+        with self.assertRaises(ValueError):
+            ws.head("not-an-id")
+
+
+class TestAStoreInMemory(StoreCase):
+    """`Workspace.in_memory()` is a store no door reads from or writes
+    to disk, read by every door as a folder's store is."""
+
+    def test_an_in_memory_store_writes_reads_and_touches_no_disk(self):
+        ws = Workspace.in_memory()
+        self.assertEqual(len(ws), 0)
+        self.assertEqual(ws.root, "")
+        doc = Doc()
+        box(doc, 2 * m, 1 * m, 1 * m)
+        path = ws.create(doc)
+        self.assertEqual(path, f"{doc.id}.pncad")
+        self.assertFalse(os.path.exists(path), "an in-memory store wrote a file")
+        self.assertEqual(ws.documents(), {doc.id: path})
+        self.assertIn("in_memory", repr(ws))
+
+        old = content_pin(doc)
+        box(doc, 1 * m, 1 * m, 1 * m)
+        ws.resave(doc, replaces=old)
+        self.assertEqual(ws.head(doc.id)[1], content_pin(doc))
+        self.assertEqual(ws.resolve(DocRef(doc.id, old)).node_count, 2)
+        with self.assertRaises(WorkspaceError) as caught:
+            ws.resave(doc, replaces=old)
+        self.assertEqual(caught.exception.variant, "head_moved")
+        self.assertEqual(caught.exception.wanted, old)
+
+    def test_two_in_memory_stores_share_nothing(self):
+        one, two = Workspace.in_memory(), Workspace.in_memory()
+        doc = Doc()
+        box(doc, 1 * m, 1 * m, 1 * m)
+        one.create(doc)
+        self.assertEqual(len(one), 1)
+        self.assertEqual(len(two), 0)
+        with self.assertRaises(WorkspaceError) as caught:
+            two.resolve(DocRef(doc.id, content_pin(doc)))
+        self.assertEqual(caught.exception.variant, "unknown_id")
+
+
+class TestASaveCopiesFromItsSources(StoreCase):
+    """`from_=` names the stores a write door copies a pinned version
+    from, the first half of `NOT_HELD_RECOURSE`."""
+
+    def setUp(self):
+        super().setUp()
+        self.parts = Workspace.in_memory()
+        self.part = Doc()
+        box(self.part, 1 * m, 2 * m, 3 * m)
+        self.parts.create(self.part)
+
+    def test_every_write_door_copies_a_pinned_version_from_a_source(self):
+        doors = (
+            ("create", lambda ws, doc, **kw: ws.create(doc, **kw)),
+            (
+                "save_at",
+                lambda ws, doc, **kw: ws.save_at(doc, "a.pncad", replaces="overwrite", **kw),
+            ),
+            (
+                "save_as_new_document",
+                lambda ws, doc, **kw: ws.save_as_new_document(doc, "a.pncad", **kw),
+            ),
+        )
+        for name, door in doors:
+            with self.subTest(door=name):
+                ws = Workspace.in_memory()
+                doc, reference = assembly_of(self.part)
+                with self.assertRaises(WorkspaceError) as caught:
+                    door(ws, doc)
+                self.assertEqual(caught.exception.variant, "not_held")
+                self.assertEqual(caught.exception.wanted, reference.pin)
+                self.assertEqual(len(ws), 0, "a refused save wrote a head")
+
+                door(ws, doc, from_=self.parts)
+                self.assertEqual(content_pin(ws.resolve(reference)), reference.pin)
+
+    def test_a_resave_copies_what_its_new_version_pins(self):
+        ws = Workspace.in_memory()
+        doc = Doc()
+        ws.create(doc)
+        before = content_pin(doc)
+        reference = DocRef(self.part.id, content_pin(self.part))
+        doc.insert(Node.instantiate_part(reference, doc.world))
+        with self.assertRaises(WorkspaceError) as caught:
+            ws.resave(doc, replaces=before)
+        self.assertEqual(caught.exception.variant, "not_held")
+        ws.resave(doc, replaces=before, from_=[self.parts])
+        self.assertEqual(content_pin(ws.resolve(reference)), reference.pin)
+
+    def test_an_in_memory_source_lands_in_a_folder_and_outlives_the_session(self):
+        doc, reference = assembly_of(self.part)
+        Workspace(self.dir).create(doc, from_=(Workspace.in_memory(), self.parts))
+        reopened = Workspace(self.dir)
+        self.assertEqual(content_pin(reopened.resolve(reference)), reference.pin)
+        self.assertNotIn(self.part.id, reopened.documents(), "a pinned version is not a head")
+
+    def test_a_source_that_does_not_hold_the_version_is_no_source(self):
+        doc, reference = assembly_of(self.part)
+        ws = self.store()
+        with self.assertRaises(WorkspaceError) as caught:
+            ws.create(doc, from_=[Workspace.in_memory(), ws])
+        self.assertEqual(caught.exception.variant, "not_held")
+        self.assertEqual(caught.exception.wanted, reference.pin)
+
+    def test_a_source_that_is_not_a_store_refuses_at_the_boundary(self):
+        doc, _ = assembly_of(self.part)
+        ws = self.store()
+        for bad in (self.dir, [self.parts, "elsewhere"], 3):
+            with self.subTest(source=bad), self.assertRaises(TypeError):
+                ws.create(doc, from_=bad)
+        self.assertEqual(len(ws), 0)
+
+
+# The history area's spelling on disk, written here by hand: Python
+# reads a history and writes none, so a fixture history is files.
+STORE_DIR = ".pncad-store"
+
+
+class TestAHistoryIsRead(StoreCase):
+    """`Workspace.history(id)`: a document's nodes as the store holds
+    them, a node's parent and children, its state, and the node the
+    head is."""
+
+    def write_node(self, doc_id, parent, pin):
+        """Write a history node, answering its name."""
+        parent_hex = "-" if parent is None else parent.hex
+        data = f"pncad-history-node\nid {doc_id}\nparent {parent_hex}\npin {pin.hex}\n".encode()
+        name = hashlib.sha256(data).hexdigest()
+        self.write(("history", "nodes", doc_id, name), data)
+        return HistoryNodeId(name)
+
+    def write_state(self, doc):
+        """Write `doc`'s state into the history area, answering its pin."""
+        pin = content_pin(doc)
+        self.write(("history", "states", pin.hex), canonical_bytes(doc))
+        return pin
+
+    def write(self, parts, data):
+        path = os.path.join(self.dir, STORE_DIR, *parts)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(data)
+
+    def setUp(self):
+        """A head at v1 whose history ran v1 -> v2 -> v3, then undid to
+        v2 and returned to v1 by another action: n1 -> n2 -> {n3, n4},
+        n1 and n4 both at v1."""
+        super().setUp()
+        self.ws = self.store()
+        doc = Doc()
+        box(doc, 1 * m, 1 * m, 1 * m)
+        self.ws.create(doc)
+        self.id = doc.id
+        self.v1 = content_pin(doc)
+        box(doc, 2 * m, 2 * m, 2 * m)
+        self.v2 = self.write_state(doc)
+        box(doc, 3 * m, 3 * m, 3 * m)
+        self.v3 = self.write_state(doc)
+        self.n1 = self.write_node(self.id, None, self.v1)
+        self.n2 = self.write_node(self.id, self.n1, self.v2)
+        self.n3 = self.write_node(self.id, self.n2, self.v3)
+        self.n4 = self.write_node(self.id, self.n2, self.v1)
+
+    def test_a_history_is_a_tree_of_nodes(self):
+        history = self.ws.history(self.id)
+        self.assertIsInstance(history, History)
+        self.assertEqual(history.id, self.id)
+        nodes = history.nodes()
+        self.assertEqual(set(nodes), {self.n1, self.n2, self.n3, self.n4})
+        self.assertEqual(len(history), 4)
+        self.assertEqual(history.skipped, [])
+        for name, node in nodes.items():
+            self.assertIsInstance(node, HistoryNode)
+            self.assertEqual(node.name, name)
+            self.assertEqual(node.id, self.id)
+        self.assertEqual(nodes[self.n3].pin, self.v3)
+
+        self.assertIsNone(history.parent(self.n1))
+        self.assertEqual(history.parent(self.n3), nodes[self.n2])
+        self.assertEqual(history.parent(self.n4).name, self.n2)
+        self.assertEqual(
+            [n.name for n in history.children(self.n2)],
+            sorted([self.n3, self.n4], key=lambda n: n.hex),
+        )
+        self.assertEqual(history.children(self.n3), [])
+        self.assertEqual([n.name for n in history.children(self.n1)], [self.n2])
+
+    def test_a_nodes_state_is_its_version_from_either_area(self):
+        history = self.ws.history(self.id)
+        for name, pin, count in ((self.n1, self.v1, 2), (self.n2, self.v2, 4), (self.n3, self.v3, 6)):
+            with self.subTest(pin=pin.hex):
+                state = history.state(name)
+                self.assertEqual(state.id, self.id)
+                self.assertEqual(content_pin(state), pin)
+                self.assertEqual(state.node_count, count)
+
+    def test_the_head_is_the_cursors_node_else_the_least_named(self):
+        """n1 and n4 both pin the head's version: with no cursor the one
+        with the smaller name is the head's, and a cursor naming either
+        one decides."""
+        least = min(self.n1, self.n4, key=lambda n: n.hex)
+        self.assertEqual(self.ws.history(self.id).at, least)
+        for chosen in (self.n1, self.n4):
+            self.write(("cursors", self.id), f"{chosen.hex}\n".encode())
+            self.assertEqual(self.ws.history(self.id).at, chosen)
+        # A cursor naming a node that is not the head's version is not
+        # where the head attaches.
+        self.write(("cursors", self.id), f"{self.n3.hex}\n".encode())
+        self.assertEqual(self.ws.history(self.id).at, least)
+
+    def test_a_head_with_no_history_reads_as_none(self):
+        doc = Doc()
+        box(doc, 5 * m, 1 * m, 1 * m)
+        self.ws.create(doc)
+        history = self.ws.history(doc.id)
+        self.assertEqual(history.nodes(), {})
+        self.assertIsNone(history.at)
+
+    def test_a_document_with_nodes_and_no_head_has_a_history(self):
+        other = random_document_id()
+        root = self.write_node(other, None, self.v2)
+        history = self.ws.history(other)
+        self.assertEqual(list(history.nodes()), [root])
+        self.assertIsNone(history.at)
+        self.assertEqual(content_pin(history.state(root)), self.v2)
+
+    def test_a_bad_node_file_costs_its_node_and_undo_stops_at_the_gap(self):
+        # n3's file holds bytes that are not n3: passed over, said.
+        self.write(("history", "nodes", self.id, self.n3.hex), b"not a node\n")
+        # A node above a parent the store does not hold.
+        missing = HistoryNodeId(hashlib.sha256(b"gone").hexdigest())
+        orphan = self.write_node(self.id, missing, self.v2)
+
+        history = self.ws.history(self.id)
+        self.assertNotIn(self.n3, history.nodes())
+        self.assertIn(orphan, history.nodes())
+        [skipped] = history.skipped
+        self.assertIsInstance(skipped, WorkspaceError)
+        self.assertEqual(skipped.variant, "version_hash")
+        self.assertTrue(skipped.path.endswith(self.n3.hex))
+        self.assertEqual(history.children(self.n2), [history.nodes()[self.n4]])
+        with self.assertRaises(WorkspaceError) as caught:
+            history.parent(orphan)
+        self.assertEqual(caught.exception.variant, "io")
+        self.assertTrue(caught.exception.path.endswith(missing.hex))
+
+    def test_a_state_the_store_does_not_hold_refuses(self):
+        doc = Doc()
+        box(doc, 7 * m, 1 * m, 1 * m)
+        lost = self.write_node(self.id, self.n1, content_pin(doc))
+        with self.assertRaises(WorkspaceError) as caught:
+            self.ws.history(self.id).state(lost)
+        self.assertEqual(caught.exception.variant, "io")
+
+    def test_a_name_the_history_does_not_hold_is_a_key_error(self):
+        history = self.ws.history(self.id)
+        absent = HistoryNodeId(hashlib.sha256(b"absent").hexdigest())
+        for door in (history.parent, history.children, history.state):
+            with self.subTest(door=door.__name__), self.assertRaises(KeyError):
+                door(absent)
+
+    def test_a_node_id_is_a_value(self):
+        same = HistoryNodeId(self.n1.hex)
+        self.assertEqual(same, self.n1)
+        self.assertEqual(hash(same), hash(self.n1))
+        self.assertNotEqual(self.n1, self.n2)
+        self.assertEqual(str(self.n1), self.n1.hex)
+        with self.assertRaises(ValueError):
+            HistoryNodeId(self.n1.hex.upper())
 
 
 if __name__ == "__main__":

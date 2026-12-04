@@ -118,6 +118,10 @@ from pncad import (
     StepId,
     SurfaceKind,
     Workspace,
+    WorkspaceError,
+    History,
+    HistoryNode,
+    HistoryNodeId,
     StationMove,
     InterferenceFinding,
     FaceSite,
@@ -541,7 +545,27 @@ saved_at: str = store.save_at(doc, "part.pncad", replaces="overwrite")
 forked: tuple[str, str] = store.save_as_new_document(doc, "fork.pncad")
 resolved: Doc = store.resolve(reference)
 current: ContentPin = store.current_pin(doc.id)
+head_doc, head_pin = store.head(doc.id)
+head_read: tuple[Doc, ContentPin] = (head_doc, head_pin)
 held: int = len(store)
+scratch: Workspace = Workspace.in_memory()
+sourced: str = scratch.create(doc, from_=store)
+sourced_many: str = scratch.resave(doc, replaces="overwrite", from_=[store, scratch])
+sourced_at: str = scratch.save_at(doc, "a.pncad", replaces="overwrite", from_=None, missing="keep")
+sourced_fork: tuple[str, str] = scratch.save_as_new_document(doc, "b.pncad", from_=(store,))
+history: History = store.history(doc.id)
+history_nodes: dict[HistoryNodeId, HistoryNode] = history.nodes()
+history_at: HistoryNodeId | None = history.at
+history_skipped: list[WorkspaceError] = history.skipped
+node_name: HistoryNodeId = HistoryNodeId("0" * 64)
+node_parent: HistoryNode | None = history.parent(node_name)
+node_children: list[HistoryNode] = history.children(node_name)
+node_state: Doc = history.state(node_name)
+history_node: HistoryNode = node_children[0]
+history_node_parent: HistoryNodeId | None = history_node.parent
+history_node_pin: ContentPin = history_node.pin
+history_node_name: str = history_node.name.hex
+history_node_id: str = history_node.id
 
 # LIB-G18a: the document seam and the memo, `evaluate`'s two keyword
 # doors. A store is passed AS the resolver — it IS one — and a prior

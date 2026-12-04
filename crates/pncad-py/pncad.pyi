@@ -4704,7 +4704,7 @@ class ContentPin:
 
     Compared and stored, not read into. Construct one from the
     canonical 64-hex-digit text (`ValueError` on anything else), or
-    get one from `content_pin(doc)` / `Workspace.current_pin(id)`."""
+    get one from `content_pin(doc)` / `Workspace.head(id)`."""
 
     def __init__(self, hex: str) -> None: ...
     @property
@@ -4738,10 +4738,106 @@ class DocRef:
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
 
+class HistoryNodeId:
+    """A history node's name: the SHA-256 of the node's bytes.
+
+    Compared and stored, not read into. Construct one from the
+    canonical 64-hex-digit text (`ValueError` on anything else), or
+    read one off a `HistoryNode` or a `History`."""
+
+    def __init__(self, hex: str) -> None: ...
+    @property
+    def hex(self) -> str:
+        """The canonical text form: exactly 64 lowercase hex digits."""
+
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
+
+class HistoryNode:
+    """One action's place in a document's history: the document, the
+    node the action was taken from, and the version it reached. It
+    holds no clock and no edits, and is named by the hash of its own
+    bytes, so a document that returns to a version it held makes a
+    new node, the parent differing."""
+
+    @property
+    def name(self) -> HistoryNodeId:
+        """The node's own name."""
+
+    @property
+    def id(self) -> str:
+        """The document, 32 lowercase hex digits."""
+
+    @property
+    def parent(self) -> Optional[HistoryNodeId]:
+        """The node the action was taken from; `None` at a root."""
+
+    @property
+    def pin(self) -> ContentPin:
+        """The version the action reached."""
+
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
+
+class History:
+    """A document's history as the store held it when
+    `Workspace.history` read it: a tree of nodes, the node the head
+    is, and the node files passed over. The nodes are a snapshot of
+    that read; a node's state is read from the store when `state`
+    asks, and is the same whenever it is read, being named by its
+    hash."""
+
+    @property
+    def id(self) -> str:
+        """The document, 32 lowercase hex digits."""
+
+    def nodes(self) -> dict[HistoryNodeId, HistoryNode]:
+        """Every node the store holds of the document, by name, in
+        name order."""
+
+    @property
+    def at(self) -> Optional[HistoryNodeId]:
+        """The node the document's head is: the one its cursor names,
+        where that node is held and pins the head; else the node
+        pinning the head with the smallest name. `None` where no held
+        node pins the head (a head the store has never seen) or the
+        document has no head."""
+
+    @property
+    def skipped(self) -> list[WorkspaceError]:
+        """The refusal of each node file passed over, in name order: a
+        file whose bytes do not hash to its name (`version_hash`), or
+        that spells no node of this document (`io`). One bad file
+        costs its node, not the history; an undo stops at the gap it
+        leaves (`parent`)."""
+
+    def parent(self, name: HistoryNodeId) -> Optional[HistoryNode]:
+        """The node `name` was taken from, or `None` at a root.
+        Raises KeyError for a name this history does not hold, and
+        WorkspaceError (`io`, `path` the missing node's file) where
+        the node names a parent the store holds no readable node
+        under."""
+
+    def children(self, name: HistoryNodeId) -> list[HistoryNode]:
+        """The nodes taken from `name`, in name order: a node with
+        two children is where the history branched. Raises KeyError
+        for a name this history does not hold."""
+
+    def state(self, name: HistoryNodeId) -> Doc:
+        """The version node `name` reached, read from the store and
+        loaded through the full door sequence `resolve` runs. Raises
+        KeyError for a name this history does not hold, and
+        WorkspaceError, typed: `io` where the store holds no such
+        state, `version_hash` where the only file under its name is
+        not that version, `load` for one that does not load."""
+
+    def __len__(self) -> int: ...
+
 class Workspace:
     """A folder's heads, its `*.pncad` save files, scanned into an
     identity -> path map, and the store beside them that keeps every
     version it is given: every head, and every version a head pins.
+    A store can also be held in memory (`Workspace.in_memory()`).
 
     The write side is deliberately minimal: `create` and `resave` for
     the refactorings, `save_at` and `save_as_new_document` for the two
@@ -4758,9 +4854,16 @@ class Workspace:
         claiming one id refuse naming both. Non-`.pncad` entries and
         subdirectories are ignored. Raises WorkspaceError, typed."""
 
+    @staticmethod
+    def in_memory() -> Workspace:
+        """An empty store held in memory: nothing is read from or
+        written to disk, and its files are spelled as bare names (its
+        `root` is empty). Every door reads it as it reads a folder's
+        store, and it can be a source (`from_=`) of a save into one."""
+
     @property
     def root(self) -> str:
-        """The scanned directory."""
+        """The scanned directory; empty for an in-memory store."""
 
     def documents(self) -> dict[str, str]:
         """The scan, as identity -> file path. Ordered by id, off a
@@ -4777,30 +4880,57 @@ class Workspace:
         `path` and `found` where the document has one. A reference is
         never silently retargeted."""
 
-    def current_pin(self, id: str) -> ContentPin:
-        """The pin the document's head hashes to — the version a
-        reference would move onto, and the one a save names as the
-        head it replaces. Raises WorkspaceError, typed."""
+    def head(self, id: str) -> tuple[Doc, ContentPin]:
+        """The document's head: the document its file holds, and the
+        pin it hashes to — the version a reference would move onto,
+        and the one a save names as the head it replaces
+        (`replaces=`). Raises WorkspaceError, typed: `unknown_id`,
+        or `load` / `pin` for a head that does not read."""
 
-    def create(self, doc: Doc, *, missing: Literal["refuse", "keep"] = "refuse") -> str:
+    def current_pin(self, id: str) -> ContentPin:
+        """The pin of the document's head: `head(id)[1]`, for the save
+        that names the head it replaces and wants nothing else.
+        Raises WorkspaceError, typed, as `head`."""
+
+    def history(self, id: str) -> History:
+        """The document's history as the store holds it, read now:
+        every node the store holds of it, and the node its head is.
+        Raises WorkspaceError, typed: `unknown_id` for an id with no
+        head and no node, `store_format`, `io`, and as `head` where
+        the head does not read."""
+
+    def create(
+        self,
+        doc: Doc,
+        *,
+        from_: Workspace | Sequence[Workspace] | None = None,
+        missing: Literal["refuse", "keep"] = "refuse",
+    ) -> str:
         """Write `doc` into the store as a new `{id}.pncad` and answer
         its path. An id the store already holds refuses
-        (`duplicate_id`), a pinned version the store does not hold
-        refuses (`not_held`), and nothing is written. So an assembly
-        is created after its parts: created first, it refuses
-        `not_held` for the first part it pins.
+        (`duplicate_id`) and nothing is written.
+
+        The store keeps the version and every version it pins, copying
+        each one it does not hold from a store `from_` names (one
+        `Workspace` or a sequence of them, in memory or a folder's). A
+        pinned version neither holds refuses (`not_held`) and nothing
+        is written. So an assembly is created after its parts, or with
+        the store that holds them named: created first with none
+        named, it refuses `not_held` for the first part it pins.
 
         `missing="keep"` saves anyway: a pinned version nothing holds
         is left not held, as it already was, so resolving it still
-        refuses `not_held`, and every version the store holds is kept
-        as before. Every write door takes `missing`, `"refuse"` by
-        default. Raises WorkspaceError, typed."""
+        refuses `not_held`, and every version the store or a source
+        holds is kept as before. Every write door takes `from_` and
+        `missing`, no source and `"refuse"` by default. Raises
+        WorkspaceError, typed."""
 
     def resave(
         self,
         doc: Doc,
         *,
         replaces: ContentPin | Literal["overwrite"],
+        from_: Workspace | Sequence[Workspace] | None = None,
         missing: Literal["refuse", "keep"] = "refuse",
     ) -> str:
         """Rewrite an EXISTING document's head with `doc`'s current
@@ -4812,8 +4942,8 @@ class Workspace:
         replaces (`current_pin(id)` when it was read), or
         `"overwrite"`. Another head there refuses (`head_moved`,
         `wanted` the head named, `found` the one there) and nothing is
-        written. `missing` is as `create` reads it. Raises
-        WorkspaceError, typed."""
+        written. `from_` and `missing` are as `create` reads them.
+        Raises WorkspaceError, typed."""
 
     def save_at(
         self,
@@ -4821,6 +4951,7 @@ class Workspace:
         target: str,
         *,
         replaces: ContentPin | Literal["overwrite"],
+        from_: Workspace | Sequence[Workspace] | None = None,
         missing: Literal["refuse", "keep"] = "refuse",
     ) -> str:
         """Save `doc` at `target`, a save file of this store, and
@@ -4855,12 +4986,17 @@ class Workspace:
         different root is a different store, and copying a document
         between stores is not this door.
 
-        `missing` is as `create` reads it.
+        `from_` and `missing` are as `create` reads them.
 
         Raises WorkspaceError, typed."""
 
     def save_as_new_document(
-        self, doc: Doc, target: str, *, missing: Literal["refuse", "keep"] = "refuse"
+        self,
+        doc: Doc,
+        target: str,
+        *,
+        from_: Workspace | Sequence[Workspace] | None = None,
+        missing: Literal["refuse", "keep"] = "refuse",
     ) -> tuple[str, str]:
         """Save `doc` AS A NEW DOCUMENT — the same content under a
         fresh random identity, at `target` (a save file of this store,
@@ -4880,8 +5016,8 @@ class Workspace:
         differ, in the `id:` header line and the snapshot's own id.
 
         `doc` is not modified: its identity is the caller's value and
-        the fresh one is answered here. `missing` is as `create` reads
-        it.
+        the fresh one is answered here. `from_` and `missing` are as
+        `create` reads them.
 
         Raises WorkspaceError, typed."""
 
