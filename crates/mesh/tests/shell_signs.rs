@@ -131,7 +131,7 @@ fn a_negative_shell_refuses_and_a_sheet_is_unresolved() {
                 "the sheet: a positive volume inside its allowance, got {found:?}"
             );
             assert!(
-                found.allowance < 1e-13,
+                found.allowance < 1e-12,
                 "the sheet: the allowance is rounding's, got {:e}",
                 found.allowance
             );

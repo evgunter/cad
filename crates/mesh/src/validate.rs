@@ -348,7 +348,7 @@ pub fn shell_volumes(body: &Body<f64>, mesh: &Mesh) -> Result<Vec<ShellVolume>, 
 /// box, and the rounding of that sum.
 ///
 /// THE ROUNDING, of the volume `V = (1/6)·Σ a·(b × c)` over corners taken
-/// from the anchor, in three terms:
+/// from the anchor, in two parts:
 ///
 /// - **the positions' own**, as [`resolved_normal`] reads it: each stored
 ///   corner is good to [`cert::rounding_allowance`] at the coordinate
@@ -357,10 +357,12 @@ pub fn shell_volumes(body: &Body<f64>, mesh: &Mesh) -> Result<Vec<ShellVolume>, 
 ///   it, so moving every corner by at most the allowance moves `V` by at
 ///   most the allowance times the triangles' area. The anchor's
 ///   subtraction rounds inside the same allowance;
-/// - **each term's**: a product of three f64 vectors is good to
-///   [`cert::ROUNDING_ULPS`] epsilons of `|a|·|b|·|c|`;
-/// - **the fold's**: adding `n` terms loses at most `n` epsilons of the
-///   sum of their magnitudes, each at most `|a|·|b|·|c|`.
+/// - **each term's and the fold's**: a product of three f64 vectors is
+///   good to a few epsilons of its magnitude `|a|·|b|·|c|`, and the terms
+///   are added with what each addition loses carried beside the sum
+///   (`geom_core::exact::two_sum`), so the fold costs an epsilon of the
+///   sum of the magnitudes whatever the count: one allowance at that
+///   sum covers both.
 fn volume_and_rounding<I>(triangles: impl Fn() -> I) -> (f64, f64)
 where
     I: Iterator<Item = [Point3<f64>; 3]>,
@@ -372,19 +374,21 @@ where
         .flatten()
         .fold((first, first), |(lo, hi), p| (lo.min(p), hi.max(p)));
     let o = lo.mid(hi);
-    let (mut six_v, mut magnitudes, mut twice_area) = (0.0, 0.0, 0.0);
-    let (mut scale, mut n) = (0.0f64, 0.0f64);
+    let (mut six_v, mut carried, mut magnitudes, mut twice_area) = (0.0, 0.0, 0.0, 0.0);
+    let mut scale = 0.0f64;
     for tri in triangles() {
         let [a, b, c] = tri.map(|p| p - o);
-        six_v += a.dot(b.cross(c));
+        let (sum, lost) = geom_core::exact::two_sum(six_v, a.dot(b.cross(c)));
+        six_v = sum;
+        carried += lost;
         magnitudes += a.norm() * b.norm() * c.norm();
-        twice_area += (b - a).cross(c - a).norm();
+        let normal = (b - a).cross(c - a);
+        twice_area += normal.norm();
         scale = scale.max(cert::coordinate_scale(tri));
-        n += 1.0;
     }
     let allowance = cert::rounding_allowance(scale) * twice_area / 2.0
-        + (cert::ROUNDING_ULPS + n) * f64::EPSILON * magnitudes / 6.0;
-    (six_v / 6.0, allowance)
+        + cert::rounding_allowance(magnitudes) / 6.0;
+    ((six_v + carried) / 6.0, allowance)
 }
 
 /// A mesh that is not the boundary of its body's solids
