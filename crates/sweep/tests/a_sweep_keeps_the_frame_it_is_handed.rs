@@ -1013,11 +1013,13 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// alike: 527 / 466, and 489 / 612. A partial turn then ends with the
 /// closing merge (`revolve/partial.rs`, `closing_merge`; Ev's PR 7891
 /// ruling), whose adjacency scan reads the turn's pairs: four numeric
-/// decisions more, all on the partial washer, 489 / 616.
+/// decisions more, all on the partial washer, 489 / 616. Each edge's
+/// certification then asks the session box of the edge first, numeric
+/// only: the full washer 466 → 502, the partial 616 → 640.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
-    assert_eq!(washer_counts(true), (true, 527, 466), "the full washer");
-    assert_eq!(washer_counts(false), (true, 489, 616), "the partial washer");
+    assert_eq!(washer_counts(true), (true, 527, 502), "the full washer");
+    assert_eq!(washer_counts(false), (true, 489, 640), "the partial washer");
 }
 
 /// A plane turned 0.4 about `x` and lifted 2: no axis of it is a world
@@ -1405,9 +1407,12 @@ fn a_tables_stretched_radial_reaches_no_stored_frame() {
 /// **At an enclosure scalar a table's stretched radial is refused,
 /// typed.** The same table at `Interval` and at `Sym<Interval>`: the
 /// frame mint keeps an enclosure's bits, so a radial `0.1·ε` or `0.4·ε`
-/// too long gives a frame that is no rotation, poisoned, and the door
-/// refuses at the carrier's start (`EndpointStart`, an invalid margin).
-/// Unstretched it builds.
+/// too long gives a frame that is no rotation, poisoned. The edge's
+/// carrier then has no cover (a datum of its circle is not a finite
+/// number), so the door refuses at its certification's session-box ask,
+/// by that cause (`SessionBoxUncovered`), before the carrier's start is
+/// read (where it refused as `EndpointStart`, an invalid margin, before
+/// the ask). Unstretched it builds.
 ///
 /// Red where a stretched radial builds a body at an enclosure scalar.
 #[test]
@@ -1462,7 +1467,9 @@ fn a_tables_stretched_radial_is_refused_typed_at_the_enclosure_scalars() {
             } else {
                 let refusal = got.expect_err("a stretched radial builds nowhere");
                 assert!(
-                    refusal.starts_with("door:") && refusal.contains("EndpointStart"),
+                    refusal.starts_with("door:")
+                        && refusal.contains("SessionBoxUncovered")
+                        && refusal.contains("NonFinite"),
                     "{lane}, stretch {stretch:e}: {refusal}"
                 );
             }

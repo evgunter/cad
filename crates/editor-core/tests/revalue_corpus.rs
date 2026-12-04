@@ -567,18 +567,18 @@ fn holds_until_parting(
 /// -> 1951). The 1e-12 row still clears its floor.
 /// Each edge's certification then asks the session box of the edge
 /// first, one `session_box_reach` per certified edge, so 78 more
-/// decisions and as many checks come before the parting
-/// (`3204 → 3282`, `7228 → 7306`). Measured as the ask's own move, on
-/// and off in one binary (`3204 → 3282` compared, `7068 → 7146` checks):
-/// the row stops earlier on main, at its drift
-/// (`work/green/main-red-revalue-corpus-carrier-and-witness-on-surface-drift-since-7411.md`),
-/// so neither main's pin nor this one has been read green since; the
-/// lane that closes that row re-takes both numbers.
+/// decisions and as many checks come before the parting: measured with
+/// the ask off and on in one binary, `3251 → 3329` compared and
+/// `7572 → 7650` checks. The pin is that measured reading, the one behind
+/// the drift assert: this row reds first at `drifted == 0`, on main too,
+/// so no tree reads the pin green until SYM's row
+/// (`work/sym/a-sym-posed-reading-carries-a-value-its-node-does-not-compute.md`)
+/// closes, and that lane re-takes it.
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        (3282, 7306),
+        (3329, 7650),
         PerRow {
             at_1e6: 1951,
             at_1e9: 1989,
@@ -603,11 +603,10 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// every ε row; the checks paired do not move.
 /// Each edge's certification then asks the session box of the edge
 /// first: 51 more decisions in step and 42 more checks before the
-/// parting, measured as `plate_param`'s is above (`2384 → 2435`
-/// compared, `3826 → 3868` checks, the ask off and on in one binary),
-/// and unread green for the same reason. The pin is main's (`2372`,
-/// `3856`) plus that move until the merge of main takes the measured
-/// reading.
+/// parting, measured as `plate_param`'s is above (`2430 → 2481`
+/// compared, `4102 → 4144` checks, the ask off and on in one binary).
+/// The pin is that measured reading, behind the drift assert that reds
+/// first, and SYM's row re-takes it as `plate_param`'s.
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     // 1462 until a point's distance from a wall read the rationalized
@@ -617,7 +616,7 @@ fn revalue_boss_union_apart_to_its_parting() {
     // more).
     holds_until_parting(
         "boss_union",
-        (2423, 3898),
+        (2481, 4144),
         PerRow {
             at_1e6: 1414,
             at_1e9: 1406,
