@@ -62,6 +62,19 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
         );
     }
     let mut out = Confirmation::default();
+    // MEASUREMENT ONLY: every side finding the gate's confirm made.
+    for finding in &errors {
+        if matches!(
+            finding,
+            ValidationError::CoincidentWedgesOverlap { .. }
+                | ValidationError::CoincidentWedgesOverlapUndecided { .. }
+        ) {
+            eprintln!(
+                "TMPSIDES test={} {finding:?}",
+                std::thread::current().name().unwrap_or("?")
+            );
+        }
+    }
     for finding in errors {
         match reading(&finding) {
             Reading::NoLane => out.no_lane.push(finding),
