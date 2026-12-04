@@ -518,8 +518,8 @@ mod tube_rim_touch_rows;
 mod two_rims_review_probes;
 #[path = "two_tubes_in_the_zero_band.rs"]
 mod two_tubes_in_the_zero_band;
-#[path = "two_walls_hinged_on_a_short_edge_refuse_as_an_operand_by_the_edges_length.rs"]
-mod two_walls_hinged_on_a_short_edge_refuse_as_an_operand_by_the_edges_length;
+#[path = "two_walls_hinged_on_a_short_edge_are_an_operand_whatever_the_edges_length.rs"]
+mod two_walls_hinged_on_a_short_edge_are_an_operand_whatever_the_edges_length;
 #[path = "two_wedge_ends_on_one_line.rs"]
 mod two_wedge_ends_on_one_line;
 #[path = "verbs_offc_consumer.rs"]
