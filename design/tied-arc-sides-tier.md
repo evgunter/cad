@@ -147,3 +147,59 @@ finishing under C once `split` records its lips likely, not probed.
   `carried_across`). Under C the unit's keel test is red until it does; sequence that first (row
   `the-splits-at-rest-gate-reads-tier-3-where-a-finished-body-owes-tier-3-prime`).
 - I did not read PR 8189's body or its review.
+
+## Round 1
+
+**Yes, my C contradicted ratified text, and I withdraw the shared-keys backing.**
+- The sentence "the census … infers no record from shared bounds" came in with `a969fd87c0` on
+  PR 5967 (`[ev] a finished body carries its contact records…`). That PR was opened and merged by
+  `evgunter`.
+- Its decision 3, "the census stops inferring an edge pair from shared bounds", was put to Ev in
+  so many words, and Ev answered "the others also look good". It is ratified (sure).
+- The same ruling set the order: the exemption retires only after the split, the Boolean's pinch
+  and the Boolean's slit lanes emit records.
+- So C, corrected: **a coincident tie is backed by a record and nothing else, lines and arcs
+  alike.** Two shared point keys are a vertex fact, not an edge record.
+
+**What C then does with today's straight slits on shared keys.**
+- Final state: a tied line pair with no record refuses `UnrecordedContact { EdgeEdgeOverlap }` at
+  the gate, as a tied arc pair does. That is no new rule. It is PR 5967's exemption retirement,
+  reached through tier 3's hand-off instead of the census.
+- C does not move that retirement earlier.
+  - Until the exemption comes out, the gate takes a tied line pair on two shared keys as backed,
+    as `ee_collinear_lane` does today, and reads its sides.
+  - When the exemption retires, both readers drop it together. It lives in one predicate, so the
+    census and the gate cannot disagree.
+- Cost: B counts 51 tests with tied line pairs only on shared keys. Each turns red only where its
+  producer still records nothing when the exemption retires.
+  - The split's share goes when PR 7481 (`heldrecords/split-on`, open) lands. That PR records
+    every coincident edge pair the split mints, straight or curved.
+  - The rest wait on the Boolean's pinch and slit lanes, which PR 5967 already owes.
+  - I have not split the 51 by producer, since B's probe logs no producer. Re-measure after
+    PR 7481.
+
+**Order.**
+1. PR 7481: the split records its own coincident edges. The keel's lips arrive recorded, so the
+   keel finishes under C with no further work. Before this, C would refuse the keel.
+2. Confirming an edge–edge overlap record reads its sides, for lines and curves alike. This fixes
+   the false `Tier3Prime` on its own, whatever else lands.
+3. Tier 3 hands coincident ties to the gate. `settle` keeps one `Coincident` arm, and the arc arm
+   requires a record from the start: no exemption ever covered curves.
+4. The Boolean's pinch and slit lanes record. Then the exemption comes out of the one predicate,
+   for the census and the gate at once. Re-measure at three ε.
+5. Plan step 5, the gate's search, retires the hand-off and `coincident_wedges_disjoint`.
+
+**B's report.**
+- What moves me:
+  - B's reading that `StraightPair` contradicts DESIGN `[topology.tiers]` item 3 ("legal only where
+    the tangency is jet-determinate", PR 8059). That makes the coincident tie a rule correction,
+    not just a placement. I adopt B's proposed DESIGN wording: a coincidence, not a tie, found by
+    tier 3 and read by the gate.
+  - B's "keep from the unit" list (`CoincidentArcs`, `wedges_overlap_at`, pass 5′ on recorded
+    runs). I agree with it.
+- Where we still differ:
+  - Final state: nowhere material, once B also drops the shared-keys backing. B's report keeps it
+    for lines ("today's reconstruction rule"), and that has the same contradiction as mine.
+  - Wording: B adds a README sentence after the tier-3′ one. I would fold that into the
+    finished-body paragraph, which is where the gate's contract lives, and leave the ratified
+    sentence alone. This is a choice of text, not of design.
