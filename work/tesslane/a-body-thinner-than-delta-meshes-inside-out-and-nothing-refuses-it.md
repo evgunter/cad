@@ -1,11 +1,12 @@
 ---
 id: a-body-thinner-than-delta-meshes-inside-out-and-nothing-refuses-it
-kind: issue
+kind: unit
 title: A body thinner than δ meshes as one sheet counted twice: tessellate returns Ok with a mesh of zero or negative signed volume, check_volume's bound is vacuous there, and the export gate reverses every facet
-status: open
+status: dispatched
 opened: 2026-11-23
 priority: P1
 cost: M
+branch: tesslane/shell-sign-at-export
 ---
 
 
@@ -66,3 +67,9 @@ So the page stands as PR 7592 wrote it, and the check and the export refusal abo
 What the sign check does not catch, measured in PR 7573's delta review and said to Ev before the answer: a thin cap clipped by a third face comes back closed, positive and within δ at a few percent of its volume (113 of 2,048 cells under half of main's volume, the worst at 1.4% where main has 78%), at a δ ten or more times the cap's height. Whether the join keeps such caps open is PR 7573's measurement, and no promise of this page.
 
 This row no longer waits on the join's split: the check and the refusal read a returned mesh and a body, whatever the join did.
+
+## Dispatched as a unit (2026-12-04)
+
+Tier: single review, FULL (a new public check and a new refusal at an export door: the claims are that the check reads each shell's sign soundly, with no ε and no δ, and that no body that exports correctly today is refused). Letter: M. Branch `tesslane/shell-sign-at-export`.
+
+The build is the "Owed to close it" list above, with what Ev's answer asks: the refusal is ONE typed call in the export path, on the one public check, and nothing in `tessellate` or the viewer's path calls it. Stage 1 is a short measurement before the build: where the export path is (which door holds both the body and the mesh), what it does today with this row's table, and how many bodies of the suites and of PR 7573's class it would refuse at which δ.
