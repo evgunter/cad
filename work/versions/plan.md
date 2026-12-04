@@ -1,6 +1,6 @@
 # VERSIONS — plan
 
-**STATUS: ACTIVE (2026-12-03), VERSIONS orchestrator on the track; step 1 (design) in flight.** Live state is the log's
+**STATUS: ACTIVE, VERSIONS orchestrator on the track. Step 1 (design) done: ratified on PR 8166 (2026-12-04), written into ASSEMBLY AQ1. Step 2 (cut) done: six units, below. Step 3 (build) under way.** Live state is the log's
 tail and the item files.
 
 ## The one row, and how to take it
@@ -22,6 +22,15 @@ is "work out how, then do it" (Ev, PR 7462). Take it in this order:
    session's read in the viewer, the history in `viewer::history` or
    wherever the design puts it), and file them here or on those owners.
 3. **Build,** in an order where no in-between meaning ships.
+
+## The units, in build order
+
+1. `the-accept-offer-and-the-part-chooser-read-one-read-of-the-heads` — the session's read of the heads; the offer and the chooser read it. In flight.
+2. `the-store-keeps-versions-in-two-areas-and-resolves-any-held-pin` — the store, both backends, resolve by pin, closure and `replaces` on every head-moving door. Merges after 1.
+3. `the-session-reuses-carried-parts-ungated-and-reevaluate-re-reads-the-store` — after 2.
+4. `undo-persists-every-action-into-the-folders-history` — after 2, beside 3.
+5. `python-reads-heads-and-history-and-holds-an-in-memory-workspace` — after 4.
+6. `the-wasm-viewer-takes-the-in-memory-store` — after 4; may merge into it.
 
 ## Exit criteria
 
