@@ -2,10 +2,11 @@
 id: the-tours-wall-registry-rows-are-never-run
 kind: issue
 title: the tour's walls::tests rows (the umbrella's blocked_on against CURVED_JOIN_STOPS) are compiled out: the lib is test = false
-status: open
+status: closed
 opened: 2026-12-02
 priority: P2
 cost: C
+closed: 2026-12-04
 ---
 
 
@@ -37,3 +38,7 @@ Not checked: whether another harness outside the repo's scripts runs it.
 
 The two rows where a tour run executes them (mounted under `tests/`, or the
 lib's tests enabled), and a run that shows them in the PASS list.
+
+## Closed (2026-12-04)
+
+Main has since mounted the check as a suite that runs (commit `b98a36e9458`: `demos/tour/tests/walls.rs`, `walls::the_umbrella_waits_on_every_join_stop`), which is what this row asked. It ran on hosted CI against `tesslane/projected-spline-trims` at `a26df9cfeb` and was red there, rightly: that branch's merge of main had left `cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm` in the umbrella's `blocked_on` after retiring teapot wall 3's mesh stop from `walls::CURVED_JOIN_STOPS`. The by-hand check this row records was made before that merge and not repeated after it.
