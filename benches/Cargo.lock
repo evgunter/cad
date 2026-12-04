@@ -689,6 +689,7 @@ name = "stl"
 version = "0.0.0"
 dependencies = [
  "mesh",
+ "topo",
 ]
 
 [[package]]
