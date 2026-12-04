@@ -6657,11 +6657,10 @@ fn curved_edge_at<T: Decide>(
         return Err(unread);
     };
     let (f_plus, f_minus) = sides.faces();
-    let tangent = curve.carrier().deriv(t);
-    let length = tangent.norm();
+    let (dir, speed) = curve.carrier().deriv(t).direction_and_length();
     // A certified carrier's speed is bounded below; a zero one would
     // leave a non-finite direction, which the sector rungs refuse.
-    if !length.is_bounded() {
+    if !speed.is_bounded() {
         return Err(unread);
     }
     let (t0, t1) = curve.params();
@@ -6669,7 +6668,7 @@ fn curved_edge_at<T: Decide>(
         key: edge,
         f_plus,
         f_minus,
-        dir: tangent / length,
+        dir,
         arm: geom_brep::edge_extent_inf(curve.carrier(), t0, t1).length(),
     })
 }
