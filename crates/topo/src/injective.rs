@@ -6275,6 +6275,11 @@ fn corner_read(
     } else {
         &[]
     };
+    if std::env::var_os("TMP_BOTH").is_some() {
+        let keys: Vec<_> = at_v.iter().filter_map(|&i| b.edges.get(i).map(|e| (e.key, e.ends))).collect();
+        let nk: Vec<_> = near_at_v.iter().filter_map(|&i| b.edges.get(i).map(|e| e.key)).collect();
+        eprintln!("TMPREAD v={v:?} at_v={keys:?} near={nk:?} corner={:?}", corner_of(b, at_v, &near_at_v, shared_v, &[v]));
+    }
     corner_of(b, at_v, &near_at_v, shared_v, &[v])
         .is_some_and(|c| reading_in(s, b, whole, c, band).is_some())
         || vertex_corner_in(s, b, whole, at_v, &near_at_v, shared_v, band).is_some()
@@ -8476,6 +8481,16 @@ fn both_arcs(s: &Surface<Interval>, e: &Rim, o: &Rim, v: VertexKey, band: Band) 
         .iter()
         .copied()
         .find(|&w| w != v && o.ends.contains(&w));
+    if std::env::var_os("TMP_BOTH").is_some() {
+        eprintln!(
+            "TMPBOTH {:?} {:?} v={v:?} w={w:?} curved={} reads={} one_conic={} cont_v={} cont_w={:?} one_way={} ends={:?}/{:?} uses={}/{}",
+            e.key, o.key, is_curved(s, e), reads_curve(s, e, band), one_conic(e, o), continues(e, o, v),
+            w.map(|w| continues(o, e, w)), one_way(e, o, v), e.ends, o.ends, e.uses.len(), o.uses.len()
+        );
+        if !one_conic(e, o) && is_curved(s, e) {
+            eprintln!("TMPCONIC {:?} stated={:?} arc={:?}\nTMPCONIC {:?} stated={:?} arc={:?}", e.key, e.stated, e.arc, o.key, o.stated, o.arc);
+        }
+    }
     is_curved(s, e)
         && reads_curve(s, e, band)
         && continues(e, o, v)
