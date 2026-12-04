@@ -12108,15 +12108,27 @@ mod properties_pane_tests {
                 .iter()
                 .position(|run| run.text.starts_with("x = ") && run.text.contains('…'))
                 .unwrap_or_else(|| panic!("the driven x field's head is painted, cut short"));
-            let at = line(&driven[head]);
-            let on_row = |landed: &[crate::pane::headless::Landed]| -> Vec<(String, f32)> {
+            // The same step's x field over the literal: the same
+            // count of x heads in before it (a driven row's notes can
+            // move the rows under it, so not the same height).
+            let x_head = |run: &crate::pane::headless::Landed| run.text.starts_with("x =");
+            let nth = driven[..head].iter().filter(|run| x_head(run)).count();
+            let literal_head = literal
+                .iter()
+                .enumerate()
+                .filter(|(_, run)| x_head(run))
+                .nth(nth)
+                .map(|(at, _)| at)
+                .unwrap_or_else(|| panic!("the literal row's x field is painted"));
+            let on_row = |landed: &[crate::pane::headless::Landed], head: usize| {
+                let at = line(&landed[head]);
                 landed
                     .iter()
                     .filter(|run| (line(run) - at).abs() < 4.0)
                     .map(|run| (run.text.clone(), run.rows[0].left()))
-                    .collect()
+                    .collect::<Vec<(String, f32)>>()
             };
-            let (driven_row, literal_row) = (on_row(&driven), on_row(&literal));
+            let (driven_row, literal_row) = (on_row(&driven, head), on_row(&literal, literal_head));
             let after_x = |row: &[(String, f32)]| -> Vec<(String, f32)> {
                 let y = row
                     .iter()
