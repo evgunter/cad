@@ -321,6 +321,7 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
 - **Witness correction:** `parallel_cylinders_that_pierce` holds no tie on main.
 - **Tracker:** the spike row is closed. The arm's row now waits on the tied-vertex unit alone.
 - **For TANG:** `a_nested_aligned_touch` reads `Crosses` at 8.9e-16. That is evidence for TANG's open row; I add it there next sync.
+- 2026-12-03 — **The second-order arm** (lane `embedcorner/second-order-arm`, stacked on tied-vertex): one arm at a wedge-0/2π edge and at a vertex two faces share alone, each levered at tier 3's run. Closes `a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth` and the parked `a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local`; files the lens (P0). A horn reading was built and dropped: load-bearing on no witness. (EMBEDCORNER lane second-order-arm)
 
 ## 2026-12-03 10:10Z: past-corner reviewed; its fix pass out (EMBEDCORNER orchestrator)
 
@@ -773,3 +774,278 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - `refuses_at_its_ties` pins the depth; option (c)'s mutant reds it.
 - **Unit row closed.** Lane and reviewer archived.
 - **Next:** the 8142 lane merges main and re-scopes the exit to the composed rule, then a single FULL delta review.
+
+## 2026-12-04 04:31Z — coordinate-line-corner (PR 8159) to dual review
+
+The lane reported. The frozen head is `a7b17f0c4`, with main merged in.
+- **Window cut:** 626 E 64 R → 638 E 52 R. All 16 witness asks move: 12 to `Embedded`, and 4 on to the existing `split:unparted` exit.
+- **Tour:** no verdict moved, and the three benches still read `Crosses`.
+- **P2 hull-defence row:** settled in the same PR. `wraps` and `chart_regular` are now asked of hull(R, cell), and a new cone-apex row pins this.
+- **Not built:** the brief's "read the curve leaving F by `leaves_line`". The lane argues `wall_past` is the weaker demand and reads every witness. The reviewers judge that argument.
+- **Filed:** a P2 row (`leaves_line` reads a short straight O in 64 pieces at ε = 1e-6) and a P3 sibling (the plane arm and the vertex-alone case). Evidence also went onto EMBEDCHART's sliver P0.
+- **Kernel CI:** red only on inherited rows (the two slow-set rows and the cone-legs row).
+
+Dispatched the dual Opus review per the brief (`fad543500f`), with probes `-a` and `-b`.
+
+## 2026-12-04 04:48Z — second-order-arm (PR 8142) to its FULL delta review
+
+The fix pass is done. Frozen head `143cc0d38`; measure data at `fa0abf4d3`.
+
+**The composed rule.** The exit refuses at once only at a near vertex whose `ties` entry is empty, i.e. a tie that tier 3 kept with no run. "Tied" now has one spelling, derived from `ties`.
+
+**Census, one binary:**
+- Arm alone and arm + exit are identical: 2841 E, 97 C, 233 R.
+- 8153's placement gives 2711 E and 347 R.
+- No time saving of 8153's remains on this set.
+
+**Boss walks.** Refusals fall from 80 to 56.
+- Recovered: 4v1×11v1@8v1, 7v1×8v1@11v1, 8v3×10v1@12v1.
+- Still refusing: 4v1×12v1@8v1, and 3v1×8v3/9v3, which are `Zero::Through` (filed P1).
+
+**CI.** Kernel is red only on main's known reds, plus the timing bar on `a_cylinder_resting_on_a_box_top…` (1.026 s against 0.896 s). The lane says no arm fires in that row; the reviewer is to check it on main.
+
+**Dispatched** the single FULL Opus delta review, per brief `f9aa431df0`. I asked it to find a body where the exit fires at all. If none can, the exit is one more guard no row can red, and must be disclosed beside it.
+
+## 2026-12-04 05:25Z — 8159 adjudicated: APPROVE-WITH-FIXES, with B checking the delta
+
+**Verdicts.** Both reviewers (A `768c79839`, B `09a6df8b1`) returned APPROVE-WITH-FIXES with no MAJOR. They found the same MINOR independently, and both demonstrated it.
+
+**The MINOR.** The doc claims a straight O's walk-domain guard is subsumed by `sheets`. That is false.
+- A long O whose copy a turn on meets the cell is refused by the pair of the hull walk and the wall test over the hull.
+- Each of those two guards covers for the other. ML and MR together let the cell be read.
+- Fix taken:
+  - correct the doc, and the same argument in `walk_from_vertex`'s doc;
+  - add a long-O row red under the double mutant;
+  - add the cone two-lines-apex row, red under MD (A's N-1).
+
+**Style taken:** one path-over-span spelling, starting with the curved O through `wall_paths`; the stale comments; the hard-coded sweep literal; the restated `regular` list.
+
+**Not taken:**
+- the three spellings of "is a coordinate line" (A S7), logged as a follow-up;
+- B's sphere pole, which the cone row covers.
+
+**Class, logged here:** a subsumption disclosed beside a guard can name the wrong cover. When two guards each mask the other, a single-mutant table shows both as subsumed, and only a pair mutant reds the row. A reviewer checking a "subsumed" note should run the mutant pairs, not only read the stated reason. This is the fifth sighting of the guard-no-row-reds class, and the first where the disclosure itself was wrong.
+
+Archived reviewer A. B is held for the delta check.
+
+## 2026-12-04 05:33Z — 8142's delta review adjudicated: APPROVE-WITH-FIXES, all findings taken
+
+The single FULL delta review (`c46405dbd`) found no false certificate. Every guard mutant reds its row, and the moved tie matches a fresh tier 3 read under five motions.
+
+**The composed exit fires on no body (MINOR-1).**
+- Tier 3 keeps a tie only where the funnel decided the sagitta at that same arm. The funnel refuses exactly the arms `lever()` drops, so `ties[v]` is never empty.
+- Taken: keep the exit as a fail-closed defence and disclose that it cannot be reached, beside it (22:10Z ruling).
+- This is a sixth sighting of the guard-no-row-reds class. It is the second exit this sitting that the measured census showed to be vacuous: 8153's time saving is gone too (345 s against 214 s).
+
+**Cost of the composed rule.** The bore-rim lens, which 8153 refused at once, now splits 1536–1815 times per pose before refusing `{Edge(6v1), Departure}`. That is accepted under the composed rule. The lens P0 that 8142 filed is the reading that ends it, and it is next after 8142 lands.
+
+**Also taken:**
+- MINOR-2: a `norun` row for `second_order_edge`'s `extent: None` path;
+- the moved-tie row's gap under `nodirneg`, closed by the reviewer's probe row;
+- the presentation-fixture disclosure in `mod tied_rows`;
+- the deleted depth pin, accounted for;
+- style: S-1 (false text), S-2 (the silent `unwrap_or(he)` made to fail loud), S-5, and S-6 (or logged).
+
+**Routed to the lane:**
+- NOTE-1: three ruling tests lost Embedded asks across the main merge. They need attributing; a row is filed if 8126 or 8153 caused it.
+- NOTE-2: the slow row `a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent` is red on main at `dca0912256` (`TiedVertexUnread HigherOrder`), with no row filed. It needs bisecting and a row, weighed P1 if it is ours.
+
+**CI.** The timing-bar red is main's: 1.036 s on green/p1-batch-a with no 8142.
+
+The delta reviewer is held to check the fix delta.
+
+## 2026-12-04 06:21Z — lens-second-order dispatched, stacked on 8142
+
+The lens P0 (`a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner`, filed on 8142's branch) is dispatched.
+- **Branch:** `embedcorner/lens-second-order`, stacked on `embedcorner/second-order-arm`.
+- **Brief:** `briefs/lens-second-order.md` at `046e768e15`.
+- **Review tier: dual Opus.** It is a new second-order reading at a corner none reaches, and a wrong reading certifies a self-intersection.
+- **Why stack:** 8142 is approved with fixes, and its fix pass is text and rows plus one fail-loud change, nothing that reshapes the arm. Stacking saves the land-then-dispatch latency.
+
+**The ask.**
+- Read the lens at each end, with H″ toward the face, levered at the tie's arm and taking each end's leaving piece separately.
+- Argue, or read, the middle between the two ends.
+- Run the guard mutants in pairs as well as singly. This is the lesson from 8159.
+
+8159's delta check went to reviewer B at 06:14Z, on head `ea8401c8c`.
+
+## 2026-12-04 06:29Z — 8159 landed
+
+Reviewer B's delta check on `a7b17f0c4..ea8401c8c` came back LAND, with no fix owed.
+- **Subsumption docs:** true. The long-O row reds under MLR only.
+- **Cone row:** red under MD. A cell clear of the apex at v = 1e-9 rightly reads.
+- **Mutant table:** matches on 372 rows.
+- **Refactors:** change no reading.
+
+Merged PR 8159 at `ea8401c8c`; the merge commit is `7d1d6d7adb`.
+
+The coordinate-line-corner row and the P2 hull-defence row close with it.
+
+**Filed by the lane:**
+- P2 `leaves-line-reads-a-short-straight-other-edge-in-sixty-four-pieces-…`;
+- P3 `a-planes-corner-of-two-line-edges-beside-a-curve-…`;
+- the follow-up on the three spellings of "is a coordinate line" (in the PR body);
+- evidence added to EMBEDCHART's sliver P0.
+
+Archived the lane and reviewer B.
+
+## 2026-12-04 07:28Z — 8142 fix pass done; delta check sent to the delta reviewer
+
+The frozen head is `9a930c5c0`. Every item from 05:33Z was taken.
+
+**NOTE-1 is not ours.** The 26 asks lost in three ruling tests (all now `Uncertified{Edge, Departure}`) were lost at **8114** (EMBEDSMOOTH cylinder-window, `2e60acaa5`). The measurement:
+- 60/73/84 Embedded at every main commit before 8114;
+- 48/65/78 at 8114 and after;
+- 8126 and 8153 move nothing.
+
+This needs routing to EMBEDSMOOTH as a note on its log, once 8142 lands, citing measure `b6832634d`.
+
+**NOTE-2 is ours, from 8097.** The slow row `a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent` passes at `bf5682378` and fails from the 8097 merge (`28c09a070`) on.
+- **Cause:** `tied_vertex::settle` refuses two coincident curved sides, because there is no arc-overlap census lane.
+- **Why it went unseen:** the row is in the slow set, and 8097's diff neither edited its file nor named it, so only the nightly runs it.
+- **Filed:** P1 `a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses`, with a fork: build an arc-overlap lane, or re-pin the row to the ruled refusal.
+
+**Class.** A slow-set row that a PR's diff does not name is run only by the nightly. 8097's own CI was green while it reddened this row.
+
+## 2026-12-04 08:03Z — 8142 landed; zero-through and arc-overlap-tie dispatched
+
+**8142 landed.** The delta check said LAND with no fixes owed (`78082ca77`).
+- The lane merged main after 8159. The only conflict was the slow-set line in `.config/nextest.toml`, resolved mechanically.
+- On the merge, `injective::`, `tied_vertex::` and `tier3_tests::` ran 469 tests, all green, and the sweep witnesses pass.
+- PR 8142 merged at `e2c120fcd`; the merge commit is `b4101776a9`.
+- This closes:
+  - the vertex half, `a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth`;
+  - the edge half, EMBEDSMOOTH's `the-second-order-arm-certifies-a-declared-wedge-0-edge`.
+- Archived the lane and the delta reviewer.
+
+**Dispatched from main `b4101776a9`.**
+- **zero-through** (P1 `a-vertex-shared-alone-presented-through-the-vertex-is-not-read-at-second-order`). Dual Opus review, because it is a new presentation for the E7 second-order certificate. Brief `zero-through.md` at `8b335ce2a9`.
+- **arc-overlap-tie** (P1 `a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses`, main's red slow row from 8097). Single FULL review. Brief `arc-overlap-tie.md` at `8b335ce2a9`.
+  - **Ruled option 1:** a census arc–arc overlap lane, and `settle` passes a coincident curved pair exactly where that lane reads it, through one shared predicate.
+  - **Not a fork for Ev:** both options refuse the union, so neither changes what is certified. Option 1 keeps the row's and the test's claim.
+  - **Fallback:** re-pinning the row (option 2) only if the lane hits a design call.
+
+**Lens lane.** Told to merge main and retarget its PR to main.
+
+**Routed to EMBEDSMOOTH:** the note on 8114's cost, on its log.
+
+## 2026-12-04 09:53Z — lens-second-order (PR 8188) to dual review
+
+The lane reported, frozen head `774bcff4b`. I retargeted 8188's base to main, which already holds 8142.
+
+**The row's refusals are three shapes.**
+- **Shape 1, the lens, is read.** The touch point is two vertex keys at one point. The lens is read as a presentation: `Corner::lens`, read only by `lens_reading`.
+- **Shapes 2 and 3 are filed P1s:**
+  - `two-faces-sharing-both-arcs-of-a-conic-through-a-touch-vertex-refuse-structural-at-once`;
+  - `a-closed-curve-touching-a-face-at-a-vertex-shared-alone-is-read-by-no-corner`.
+
+**Census.** 2841/97/233 → 2887 E / 97 C / 187 R. All 46 moves are refused→Embedded, and the tour is identical.
+- The ~1500-split lens walk is gone: lens solids now certify in 99–196 discharges.
+- Walls fall from 468 s to 80 s.
+
+**Kernel CI** is red only on the cone-legs row.
+
+**For the reviewers:**
+- The two judgments the lane flags: the presentation placement, and the plane chord's band-wide concession.
+- The lane's claim that no guard covers for another. The pair mutants test it.
+
+**Found on the way.** CHARTTAIL's torn-body own-loop fuzz panic reproduces on base `e2c120fcd`; the lane added evidence to CHARTTAIL's row.
+
+**Friction.** The lens census plus the walk took about 75 min after the PR opened. The 90-test census on dev is the long pole, as it was for 8142.
+
+Dispatched the dual Opus review (A and B) on brief `ae413d44f4`.
+
+## 2026-12-04 10:03Z — arc-overlap-tie (PR 8189) to its single FULL review
+
+Frozen head `c421de8cca`.
+
+**What the lane found.** The census already had an arc–arc overlap lane, pass 5′. `tied_vertex`'s doc was wrong to say it had none.
+
+**What it built.**
+- **One predicate,** `census::curved_overlap`, which is the reading pass 5′ acts on. `settle` passes a curved tie as `OneCurve` only where that predicate holds.
+- **Mutants,** run singly and in pairs. One guard no row can red is argued in the code: the overlap flag against any interior meeting.
+
+**Results.**
+- **Witness:** all 18 unions build and fail tier 3′ with `UnrecordedContact{EdgeEdgeOverlap}` alone, at all three ε.
+- **Tour:** identical. No census-door verdict moves.
+- **Kernel CI:** red only on the cone-legs row, which is profile-dependent and red on main's hosted probe.
+
+**Open question, sent to the reviewer.** Pass 5′ reads no side between coincident curved edges; CENSUSREAD's P3 `tier-3-prime-reads-no-side-between-coincident-curved-edges` covers that gap. Can a wrong-side coincident arc pair with complete records now certify? The P3's weight turns on that.
+
+**New P1 filed by the lane:** `a-rim-fifteen-zeros-off-a-node-ties-two-rims-at-higher-order-and-the-union-ends-result-invalid`.
+- `bisector_nodes::a_rim_near_a_node_answers_alike_in_either_operand_order` is red on main, likely another 8097 sibling, not yet bisected.
+- That is the second main red traced to 8097's tie refusal, both in rows only the nightly runs.
+
+**Friction, a class.** The per-PR slow-set gate doesn't run a slow row whose name a PR spells only under `work/`, because `slow_set.py` doesn't read `work/`. The lane ran the witness on hosted `probe.yml` instead.
+
+## 2026-12-04 10:20Z — 8188 (lens) adjudicated: APPROVE-WITH-FIXES, B checks the delta
+
+Both reviewers approve with fixes and find no MAJOR: A at `310274cc`, B at `a3bc1a93`.
+- Both judgments the lane flagged hold: the presentation placement, and the chord concession.
+- The lane's claim that no guard covers another holds by pair mutants (A ran 91 unit pairs).
+- The census is re-tallied by both reviewers. Every Crosses line is identical.
+
+**Fixes taken:**
+- A MINOR-1: pin `lcellarm` (the cell's lever, pitfall 1) and `lvertex` (`on_vertex`) through `lens_leaves`' selections. Both survive every row today.
+- A MINOR-2: correct the mutant table. It credits `llever` with pinning the arm, but that row passes the arm in.
+- B MINOR-1: adopt B's later-piece row, which `lfirst` would part.
+- B MINOR-2: disclose or pin the disjoint-runs guard.
+- Add the mirror "both ends" row.
+- State the W-above-the-line sliver beside the concession.
+- Re-run the witnesses on the final head.
+- File a P3 for the t=0.02 pose dependence.
+- Check whether an erring cylinder lens corner short-circuits `curved_walls`' fallbacks.
+- Style: stale docs, the duplicated `PIECES`, gating `chord_on`, packing `lens_leaves`' arguments.
+
+**Class: a wrongly credited guard, second sighting this sitting** (8159 was the first). A mutant table can name a row that holds the guarded value as a parameter, so the row pins the threshold and not the selection. Only a mutant applied at the call site (`lcellarm`) shows it.
+- Reviewers should mutate the guard where it is used, not only in the pure core.
+- 8142's P2 class (soundness rows that bypass the selections) is the same root.
+
+**Friction: message latency.** My 09:52Z "hold" reached the lens lane at 10:09Z, 17 minutes late. My 08:02Z "retarget" crossed with its report. Messages to a busy lane wait for its turn to end, so they arrive late. Instructions sent to a lane must still be right if they land late.
+
+Archived reviewer A. B is held for the delta check.
+
+## 2026-12-04 10:28Z — Lens siblings dispatched, both stacked on 8188
+
+Both P1s that 8188 filed are dispatched. Their briefs are at `efdd7b1163`.
+- **two-shared-arcs.** The two faces share both arcs of one conic, between the touch vertex and the seam vertex. It is to read the conic through both vertices as one curve.
+- **closed-curve-vertex-alone.** A closed edge's vertex is touched alone by another face. It is to read the closed form through the join, against the seam line.
+
+**Review:** dual Opus for each, since each is a new corner reading.
+
+**Why stack now:** 8188 is approved with fixes, and its fix pass adds rows and docs plus one possible fallback fix. Nothing in it reshapes the readings these two build beside.
+
+**Coordination:** the two lanes share bodies and `corner_of`. Each is told to keep its changes separable, and whichever lands second merges the other.
+
+**In flight:**
+- 8188 fix pass, with B to check the delta;
+- 8189 single FULL review;
+- the zero-through lane.
+
+## 2026-12-04 10:59Z — 8189 (arc-overlap-tie): NOT-MERGEABLE-AS-IS, MAJOR demonstrated; ruled to build the curved side reading here
+
+The FULL review (`33521099`) answered the question it was asked.
+
+**What it showed.** A wrong-side body certifies on the branch, and main refuses it.
+- The body is the curved-keel slit half, grafted reversed into a brick. The two arcs' wedges overlap.
+- On the branch, tier 3 is Ok, and tier 3′ refuses only the missing record. With that record added, the body certifies.
+- A public door builds it: `subtract`. `Body::revert` refuses coincident lines only.
+
+**Why main refused it.** 8097's `HigherOrder` refusal was, unknowingly, the only thing covering CENSUSREAD's P3 `tier-3-prime-reads-no-side-between-coincident-curved-edges`: pass 5′ reads no side.
+
+**Ruled.** 8189 builds the curved wedge reading itself. The CENSUSREAD row is raised to P1 and taken by EMBEDCORNER, with a note on their log.
+- D1 (topo README, tier 3) already rules the sectors about one curve disjoint, so no question goes to Ev.
+- Accepting pre-8097 parity with the hole open is a known false certificate, and is not an option.
+
+**Also taken:**
+- MINOR-1: an unlisted move. The keel split row has been red since 8097 and passes on the branch.
+- MINOR-2: the ellipse–osculating-circle row, which can red the "no row" guard.
+- NOTE-2: the rim P1's description, completed.
+- NOTE-3: a P2 for `revert` on coincident arcs.
+- NOTE-1: the witness, run by the gate.
+
+**Class (new, important).** Relaxing a refusal to green a red row can reopen a hole that the refusal was covering by accident. 8097's refusal was right for a reason its doc did not name.
+- Before relaxing a fail-closed refusal, ask what it currently stops, beyond the row it reds.
+- The reviewer found the answer only because the dispatch asked a pointed question about the adjacent hole. Future dispatches that relax a refusal should carry that question.
+
+The reviewer is held for the delta.

@@ -47,8 +47,10 @@
 //! reason it has none; what an assertion found of it ([`Asserted`]);
 //! and that a boolean, or a side of a split, holds no material.
 //!
-//! A placement's constraints are its children ([`ConstraintRow`]): a
-//! constraint is no node, so its row hangs under its placement's.
+//! A placement's row carries its constraints ([`ConstraintRow`]) and
+//! says how many it holds ([`bundle_summary`]); a constraint is no
+//! node and draws no line in the tree. The Properties pane lists them
+//! while the placement, or a pick on its copy, is selected.
 //!
 //! # A mate refusal poisons across the placement graph, not the DAG
 //!
@@ -104,18 +106,18 @@
 //! reads as belonging to the less-indented row above it, and in
 //! topological order the row above a node is whatever evaluated just
 //! before it, which the node need not read. So no node row indents:
-//! what does is what belongs to one row — a placement's constraints
-//! ([`ConstraintRow`]) and the lines its result writes under it.
+//! what does is what belongs to one row — the lines its result writes
+//! under it.
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::say;
 use pncad::document::{
-    AssertionRelation, AssertionVerdict, BooleanValue, CarriedIn, Constraint, Doc, Evaluation,
-    HeldNodes, Label, MateFault, MateRef, Node, NodeError, NodeErrorKind, NodeResult, NodeStanding,
-    ProfileProgram, RecipeNodeId, Say, Sentence, Speaker, SplitSide, SpokenNode, ValuePayload,
-    held_by, node_kind_noun,
+    AssertionRelation, AssertionVerdict, BooleanValue, CarriedIn, Constraint, Coord, Doc,
+    Evaluation, HeldNodes, Label, MateFault, MateRef, Node, NodeError, NodeErrorKind, NodeResult,
+    NodeStanding, ProfileProgram, RecipeNodeId, Say, Sentence, Speaker, SplitSide, SpokenNode,
+    ValuePayload, held_by, node_kind_noun,
 };
 use pncad::prelude::StableName;
 use pncad::select::{
@@ -300,59 +302,118 @@ pub struct TreeRow {
     /// value that says nothing beyond `Ok`, and on every other row,
     /// whose status says why there is none.
     pub readout: Option<Readout>,
-    /// **The acts a [`RowStatus::Failed`] row's own failure offers**
-    /// ([`crate::recourse::offers`]), read off the landed run only while
-    /// it is the committed document's (`DocSession::tree_rows`). Empty on
-    /// every other row.
+    /// **The acts this row offers**: a [`RowStatus::Failed`] row's own
+    /// failure's ([`crate::recourse::offers`]), then an instance's
+    /// standing's ([`crate::recourse::standing_offers`]), read off the
+    /// landed run only while it is the committed document's
+    /// (`DocSession::tree_rows`). Empty on every other row.
     pub offers: Vec<crate::recourse::Offer>,
-    /// **A placement's constraints, its children** ([`ConstraintRow`]):
-    /// a `Place`'s or an instance's bundle, in bundle order. Empty on
-    /// every other row. A constraint is no node, so it has no row of its
-    /// own in the order; its placement's row carries it.
+    /// **An instance row's standing** in the session's read of its
+    /// folder ([`crate::parts::StoreRead::standing`]): `None` on every
+    /// other row, and on an instance whose part the read holds no head
+    /// for.
+    pub standing: Option<crate::parts::Standing>,
+    /// **A placement's constraints** ([`constraint_rows`]): a `Place`'s
+    /// or an instance's bundle, in bundle order. Empty on every other
+    /// row. A constraint is no node, so it has no row of its own in the
+    /// order; its placement's row says how many it holds
+    /// ([`bundle_summary`]).
     pub constraints: Vec<ConstraintRow>,
 }
 
-/// **One constraint of a placement, as a child of its row**: its
-/// address and what it is.
+/// **One constraint of a placement**: its address and what it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConstraintRow {
     /// The constraint's address: its placement and minted id.
     pub mate: MateRef,
     /// What the constraint is, in a few words ([`constraint_said`]).
     pub said: String,
-    /// Whether it is a mate — the one kind of row `remove` is offered
-    /// on, since a value's freedom is always set.
+    /// Whether it is a mate — the one kind `remove` is offered on,
+    /// since a value's freedom is always set.
     pub is_mate: bool,
 }
 
-/// **What a constraint is, as its child row says it**: its 1-based
+/// **What a constraint is, as the Properties pane lists it**: its 1-based
 /// position in its bundle (`at`), then `mate` for a mate, and the
 /// freedom a value sets — `constraint 1: mate`,
 /// `constraint 2: spin about z value`. Never its minted id, which is an arena
 /// key and no word a person reads.
 pub fn constraint_said(at: usize, constraint: &Constraint) -> String {
-    match (constraint.mate(), constraint.value()) {
-        (Some(_), _) => format!("constraint {at}: mate"),
-        (None, Some(value)) => format!("constraint {at}: {}", value.coord.value_label()),
-        (None, None) => unreachable!("a constraint is a mate or a value"),
+    said_as(at, constraint.value().map(|value| &value.coord))
+}
+
+/// [`constraint_said`] of a constraint known by its kind: a mate where
+/// `value` is `None`, else the value setting that freedom.
+fn said_as<R>(at: usize, value: Option<&Coord<R>>) -> String {
+    match value {
+        None => format!("constraint {at}: mate"),
+        Some(coord) => format!("constraint {at}: {}", coord.value_label()),
     }
 }
 
-/// `node`'s constraints as child rows, empty for a node that is no
+impl ConstraintRow {
+    /// **Constraint `at` of its bundle, addressed `mate`**: a mate
+    /// where `value` is `None`, else the value setting that freedom.
+    pub(crate) fn new<R>(mate: MateRef, at: usize, value: Option<&Coord<R>>) -> Self {
+        Self {
+            mate,
+            said: said_as(at, value),
+            is_mate: value.is_none(),
+        }
+    }
+}
+
+/// `node`'s constraints in bundle order, empty for a node that is no
 /// placement.
-fn constraint_rows(id: RecipeNodeId, node: &Node<ProfileProgram>) -> Vec<ConstraintRow> {
+pub(crate) fn constraint_rows(id: RecipeNodeId, node: &Node<ProfileProgram>) -> Vec<ConstraintRow> {
     numbered_constraints(node)
-        .map(|(at, constraint)| ConstraintRow {
-            mate: MateRef::new(id, constraint.id),
-            said: constraint_said(at, constraint),
-            is_mate: constraint.mate().is_some(),
+        .map(|(at, constraint)| {
+            ConstraintRow::new(
+                MateRef::new(id, constraint.id),
+                at,
+                constraint.value().map(|value| &value.coord),
+            )
         })
         .collect()
 }
 
+/// **A constraint row for a pane's test**: constraint `at` of
+/// `placement`'s bundle, minted `n`, a mate where `value` is `None`.
+#[cfg(test)]
+pub(crate) fn test_constraint_row(
+    placement: RecipeNodeId,
+    n: u64,
+    at: usize,
+    value: Option<Coord>,
+) -> ConstraintRow {
+    use pncad::document::{ConstraintId, MintId};
+    let id = ConstraintId(MintId::new(0, test_utils::refusal::tagged(n)));
+    ConstraintRow::new(MateRef::new(placement, id), at, value.as_ref())
+}
+
+/// **How many constraints a placement holds, as its row says it**:
+/// mates first, then values, each counted in its own noun — `2 mates`,
+/// `6 values`, `1 mate, 3 values`. `None` for a row that holds none.
+pub fn bundle_summary(constraints: &[ConstraintRow]) -> Option<String> {
+    let mates = constraints.iter().filter(|held| held.is_mate).count();
+    let counted = |count: usize, one: &str| match count {
+        0 => None,
+        1 => Some(format!("1 {one}")),
+        n => Some(format!("{n} {one}s")),
+    };
+    let said: Vec<String> = [
+        counted(mates, "mate"),
+        counted(constraints.len() - mates, "value"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    (!said.is_empty()).then(|| said.join(", "))
+}
+
 /// **A placement's constraints, each with the number a person finds it
-/// by**: its 1-based position in the bundle, the number its child row
-/// and its seats in the Properties are said by. None for a node that
+/// by**: its 1-based position in the bundle, the number it and its
+/// seats are said by in the Properties. None for a node that
 /// holds no bundle.
 pub fn numbered_constraints(
     node: &Node<ProfileProgram>,
@@ -1150,6 +1211,7 @@ pub fn rows(
             repair_at,
             readout,
             offers: Vec::new(),
+            standing: None,
             constraints: constraint_rows(id, node),
         });
     }

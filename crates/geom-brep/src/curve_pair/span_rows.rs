@@ -1148,7 +1148,7 @@ fn bare(got: Result<Place, geom_core::Indeterminate>) -> String {
 fn a_root_is_an_ends_by_its_chord_or_its_run_and_a_gap_chord_otherwise_refuses() {
     use crate::curve_face::carrier_distance::run_on_plane;
     let band = witness();
-    let (z, k) = (band.zero(), band.escalate() / band.zero());
+    let (z, k) = (band.zero(), band.k());
     let c = Curve3::line(
         Point3::origin(),
         geom_core::UnitVec3::squared(Vec3::unit_x()),
@@ -1264,7 +1264,7 @@ fn a_root_is_an_ends_by_its_chord_or_its_run_and_a_gap_chord_otherwise_refuses()
 #[test]
 fn a_foot_held_at_an_end_reads_the_end_rules_chords() {
     let band = witness();
-    let (z, k) = (band.zero(), band.escalate() / band.zero());
+    let (z, k) = (band.zero(), band.k());
     let c = ellipse();
     let span = Span::new(&c, (0.0, 1.0));
     let speed = c.deriv(1.0).norm();

@@ -2,11 +2,12 @@
 id: a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth
 kind: issue
 title: a cell holding a vertex where two boundary edges of one face meet tangent (a zero-angle corner, or a lens whose two vertices sit at one contact) is read by no presentation, so the walk splits it to the floor and refuses Local
-status: dispatched
+status: closed
+closed: 2026-12-03
 opened: 2026-12-02
 priority: P0
 cost: H
-branch: embedcorner/second-order-arm
+pr: 8142
 ---
 
 ## Decided (PR 8059, Ev, 2026-12-03)
@@ -131,3 +132,24 @@ Measured on `embedcorner/converging-walls-measure` (census door
   (56 E, 30 R): the plane's circles `8v1` and `10v3` tangent at `9v1`;
   the plane `Structural` at the unread-corner arm at `9v1`, `14v1`,
   `16v1`.
+
+## Closed
+
+Built with EMBEDSMOOTH's edge half as one arm (`embedcorner/second-order-arm`;
+`injective.rs`: `second_order_edge`, `tied_apart`). Each reads a relative
+curvature's per-cell enclosure, its sagitta at tier 3's run (the edge's
+run, or the tie's arm) past the band, in a direction tier 3 decided (the
+tie's ray and parting).
+
+- **A vertex two faces share alone** (a plane tangent to a hole): the
+  witness holds; `a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local`
+  closes with it.
+- **The horn** (a zero-angle corner of a plane cap's two arcs): once the
+  strut below it is read at second order, every horn cell of the witnesses
+  is read by the corner readings already on main. A horn reading was built
+  (the other edge's height over the read curve's graph) and measured
+  load-bearing on no witness: with it made never to decide, not one of the
+  census door's verdicts moved, so it was dropped.
+
+Residue: the lens, `a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner`
+(P0): both its witnesses still refuse.

@@ -4,8 +4,7 @@
 
 use eframe::egui;
 use pncad::document::{
-    AssertionVerdict, Doc, MateRef, ProfileProgram, RecipeNodeId, Sentence, SpokenNode,
-    UnevaluatedReason,
+    AssertionVerdict, Doc, ProfileProgram, RecipeNodeId, Sentence, SpokenNode, UnevaluatedReason,
 };
 
 use crate::app::{GLYPH_WORLD, ViewerBehavior, toned};
@@ -18,9 +17,9 @@ use crate::tree::{self, Readout, RowStatus, TreeRow};
 /// Points of indent per level a line nests under its row.
 ///
 /// Every node row stands in the pane's one column (`tree`'s module
-/// doc, Order and columns); what indents is drawn under a row — its
-/// constraints, and what its result says — one step in, and a failure's
-/// carried refusals one step further per level.
+/// doc, Order and columns); what indents is drawn under a row — what
+/// its result says — one step in, and a failure's carried refusals one
+/// step further per level.
 pub(crate) const INDENT_STEP: f32 = 12.0;
 
 /// The deepest a line under a row nests.
@@ -90,9 +89,10 @@ fn placed_badge(copies: usize) -> Option<String> {
 }
 
 /// **One feature-tree row, drawn**: its line — the label, the instance
-/// toggle, what the run said — and every line under it: its
-/// constraints first, since they are what the node is, then what the
-/// run said of it.
+/// toggle, what the run said, how many constraints a placement holds —
+/// and under it only what the run said of it. A placement's
+/// constraints draw no line here: the Properties pane lists them
+/// ([`crate::pane::properties::placement_controls`]).
 /// Answers what a click asked for.
 ///
 /// A free function over the `Ui` because that is the only shape a
@@ -150,18 +150,15 @@ pub(crate) fn feature_row_ui(
             }
         }
         row_result(ui, row, theme, notation);
+        if let Some(badge) = row.standing.and_then(crate::parts::Standing::badge) {
+            ui.label(toned(badge, theme, frame::Tone::Advisory));
+        }
+        // Last on the line: where the pane is too narrow for the whole
+        // row, the count is what runs out of it, never a control.
+        if let Some(held) = tree::bundle_summary(&row.constraints) {
+            ui.weak(format!("{SUMMARY_LEAD}{held}"));
+        }
     });
-    if let Some(mate) = constraint_lines(ui, row) {
-        clicks.remove = Some(mate);
-    }
-    if !row.constraints.is_empty() {
-        clicks.edit = ui
-            .horizontal(|ui| {
-                ui.add_space(INDENT_STEP);
-                ui.small_button(EDIT_PLACEMENT).clicked()
-            })
-            .inner;
-    }
     let under = lines_under(ui, row, on_screen, theme);
     if let Some(to) = under.select {
         clicks.select = Some(to);
@@ -179,29 +176,9 @@ pub(crate) fn feature_row_ui(
     clicks
 }
 
-/// **A placement's constraints, drawn as its children**: one line per
-/// constraint, one step in, a mate's with the button that opens the
-/// placement editor with it struck out — a value's freedom is always
-/// set, so a value row has none. The mate whose button was clicked.
-fn constraint_lines(ui: &mut egui::Ui, row: &TreeRow) -> Option<MateRef> {
-    let mut clicked = None;
-    for child in &row.constraints {
-        ui.horizontal(|ui| {
-            ui.add_space(INDENT_STEP);
-            ui.label(&child.said);
-            if child.is_mate && ui.small_button(REMOVE_CONSTRAINT).clicked() {
-                clicked = Some(child.mate);
-            }
-        });
-    }
-    clicked
-}
-
-/// The label on a constraint child's remove button.
-pub(crate) const REMOVE_CONSTRAINT: &str = "remove";
-
-/// The label on a placement row's button that opens its editor.
-pub(crate) const EDIT_PLACEMENT: &str = "edit placement";
+/// What stands between a placement row's label and how many
+/// constraints it holds ([`tree::bundle_summary`]).
+pub(crate) const SUMMARY_LEAD: &str = "· ";
 
 /// **What the feature tree last drew**: the selection it drew, and the
 /// one a click in it asked for that frame — so the next frame can tell
@@ -229,12 +206,6 @@ pub(crate) struct RowClicks {
     /// The offer among the row's [`TreeRow::offers`] whose control was
     /// clicked.
     pub(crate) offered: Option<crate::widgets::Taken>,
-    /// The constraint whose remove button was clicked, among the row's
-    /// [`TreeRow::constraints`].
-    pub(crate) remove: Option<MateRef>,
-    /// Whether the placement's `edit` button was clicked: the placement
-    /// editor on the row's node.
-    pub(crate) edit: bool,
     /// Whether the pointer is over the row's label: a clearance row's
     /// witness is drawn while it is ([`crate::marks::witness`]).
     pub(crate) hovered: bool,
@@ -542,22 +513,6 @@ impl ViewerBehavior<'_> {
             }
             None => {}
         }
-        if clicks.edit {
-            match crate::matetool::MateTool::edit(self.session.committed_doc(), row.id) {
-                Ok(tool) => self.tools.open_mate(tool),
-                Err(error) => self.notices.push(frame::tool_news(
-                    &crate::tools::ToolKind::Mate.refuses(&error),
-                )),
-            }
-        }
-        if let Some(mate) = clicks.remove {
-            match crate::matetool::MateTool::edit_striking(self.session.committed_doc(), mate) {
-                Ok(tool) => self.tools.open_mate(tool),
-                Err(error) => self.notices.push(frame::tool_news(
-                    &crate::tools::ToolKind::Mate.refuses(&error),
-                )),
-            }
-        }
         clicks
     }
 }
@@ -684,6 +639,7 @@ mod tests {
             repair_at: None,
             readout: None,
             offers: Vec::new(),
+            standing: None,
             constraints: Vec::new(),
         }
     }
@@ -734,6 +690,7 @@ mod tests {
             repair_at: None,
             readout: None,
             offers: Vec::new(),
+            standing: None,
             constraints: Vec::new(),
         };
         let drawn = painted_text(|ui| {
@@ -802,6 +759,7 @@ mod tests {
             repair_at,
             readout: None,
             offers: Vec::new(),
+            standing: None,
             constraints: Vec::new(),
         }
     }
@@ -1193,6 +1151,7 @@ mod tests {
             repair_at: None,
             readout: Some(Readout::Empty(readout)),
             offers: Vec::new(),
+            standing: None,
             constraints: Vec::new(),
         };
         for (emptiness, phrase) in [
@@ -1304,80 +1263,66 @@ mod tests {
         );
     }
 
-    /// **A placement's row paints its constraints as children one step
-    /// in**, each with its remove button, and no badge.
+    /// **A placement's row is one line**: the label and how many
+    /// constraints it holds, an instance's toggle between them, with
+    /// the next row directly under it.
     ///
-    /// Red if the constraint children stop drawing under the row, in
-    /// bundle order.
+    /// Red if a constraint — the startup `Place`'s six values, or a
+    /// mate — draws a line of its own in the tree, or a button for it,
+    /// or the count stands before a control of the row.
     #[test]
-    fn a_placement_rows_constraints_paint_under_it() {
-        use pncad::document::{ConstraintId, MateRef, MintId};
+    fn a_placement_row_is_one_line_however_many_constraints_it_holds() {
+        use pncad::document::{Coord, TargetAxis};
 
         let placement = RecipeNodeId::new(0, test_utils::refusal::tagged(7));
-        let constraint = |n: u64| {
-            MateRef::new(
-                placement,
-                ConstraintId(MintId::new(0, test_utils::refusal::tagged(n))),
-            )
-        };
-        let row = TreeRow {
-            status: RowStatus::Ok,
-            constraints: vec![
-                tree::ConstraintRow {
-                    mate: constraint(8),
-                    said: "constraint 1: mate".to_owned(),
-                    is_mate: true,
-                },
-                tree::ConstraintRow {
-                    mate: constraint(9),
-                    said: "constraint 2: mate".to_owned(),
-                    is_mate: true,
-                },
-            ],
-            ..placer_refused_row(None)
-        };
-        let (painted, _) = landed_voiced(&Theme::DEFAULT, |ui, theme| {
-            feature_row_drawn(ui, &row, theme)
-        });
-        let kind = find(&painted, "Mate 000000000007");
-        let pin = find(&painted, "constraint 1: mate");
-        let mate = find(&painted, "constraint 2: mate");
-        assert_under(kind, pin);
-        assert_under(pin, mate);
-        assert_eq!(
-            texts(&painted),
-            vec![
-                "Mate 000000000007",
-                "constraint 1: mate",
-                super::REMOVE_CONSTRAINT,
-                "constraint 2: mate",
-                super::REMOVE_CONSTRAINT,
-                super::EDIT_PLACEMENT,
-            ],
-            "the row, its constraints with their buttons, and no badge"
-        );
-        let clicks = row_clicked(&row, "constraint 2: mate", false);
-        assert_eq!(clicks.remove, None, "a constraint's words remove nothing");
-        for (nth, expected) in [(0, constraint(8)), (1, constraint(9))] {
-            let remove = core::cell::Cell::new(None);
-            crate::pane::headless::painted_after_clicking_nth(
-                super::REMOVE_CONSTRAINT,
-                nth,
-                |ui| {
-                    let clicks = feature_row_ui(
-                        ui,
-                        &row,
-                        &screen(),
-                        false,
-                        false,
-                        None,
-                        &Theme::DEFAULT,
-                        Notation::DEFAULT,
-                    );
-                    remove.set(remove.get().or(clicks.remove));
-                },
+        let values = [
+            Coord::slide(TargetAxis::X),
+            Coord::slide(TargetAxis::Y),
+            Coord::slide(TargetAxis::Z),
+            Coord::spin(TargetAxis::X),
+            Coord::spin(TargetAxis::Y),
+            Coord::spin(TargetAxis::Z),
+        ]
+        .map(Some);
+        let mated = [None, Some(Coord::SPIN)];
+        for (held, summary) in [
+            (&values[..], "· 6 values"),
+            (&mated[..], "· 1 mate, 1 value"),
+        ] {
+            let row = TreeRow {
+                status: RowStatus::Ok,
+                constraints: (8..)
+                    .zip(1..)
+                    .zip(held)
+                    .map(|((n, at), &value)| tree::test_constraint_row(placement, n, at, value))
+                    .collect(),
+                ..placer_refused_row(None)
+            };
+            let next = TreeRow {
+                constraints: vec![tree::test_constraint_row(placement, 20, 1, None)],
+                ..instance_row_of(4, "hinge.pncad")
+            };
+            let painted = landed(|ui| {
+                feature_row_drawn(ui, &row, &Theme::DEFAULT);
+                feature_row_drawn(ui, &next, &Theme::DEFAULT);
+            });
+            assert_eq!(
+                texts(&painted),
+                vec![
+                    "Mate 000000000007",
+                    summary,
+                    "InstantiatePart 000000000004 — hinge.pncad",
+                    "shown",
+                    "· 1 mate",
+                ],
+                "each row and what it holds, an instance's toggle first: no line per constraint"
             );
-            assert_eq!(remove.get(), Some(expected), "button {nth} removes its own");
+            let line = |text: &str| find(&painted, text).rows[0];
+            let (label, count) = (line("Mate 000000000007"), line(summary));
+            assert!(
+                count.left() >= label.right() && count.center().y < label.bottom(),
+                "`{summary}` is on the row's own line, after its label: {count:?} {label:?}"
+            );
         }
     }
 
@@ -1743,7 +1688,6 @@ mod tests {
     fn row_clicked(row: &TreeRow, target: &str, hidden: bool) -> super::RowClicks {
         let select = core::cell::Cell::new(None);
         let hide = core::cell::Cell::new(None);
-        let remove = core::cell::Cell::new(None);
         painted_after_clicking(target, |ui| {
             let clicks = feature_row_ui(
                 ui,
@@ -1757,14 +1701,11 @@ mod tests {
             );
             select.set(select.get().or(clicks.select));
             hide.set(hide.get().or(clicks.hide));
-            remove.set(remove.get().or(clicks.remove));
         });
         super::RowClicks {
             select: select.get(),
             hide: hide.get(),
             offered: None,
-            remove: remove.get(),
-            edit: false,
             hovered: false,
             label: None,
             followed: None,
@@ -1785,6 +1726,7 @@ mod tests {
             repair_at: None,
             readout: None,
             offers: Vec::new(),
+            standing: None,
             constraints: Vec::new(),
         }
     }
@@ -1841,47 +1783,49 @@ mod tests {
         );
     }
 
-    /// **A failed row's offers are drawn under it, and a control's click
+    /// **A row's offers are drawn under it, and a control's click
     /// answers that offer's operation**; an act with no door here is its
     /// words alone.
     ///
-    /// The row is assembled here with the fields `tree::rows` and
-    /// `DocSession::tree_rows` fill from a pin that no longer holds: its
-    /// words, and the accept `recourse::offers` reads off it. The
-    /// session's own rows are `tests/instance_authoring.rs`'s. Red if the
-    /// control is not drawn, if clicking it answers anything but the
-    /// offer's op or also selects, if a row with no offer draws it, or if
-    /// the tolerance's words are not drawn.
+    /// The rows are assembled here with the fields `tree::rows` and
+    /// `DocSession::tree_rows` fill: an instance drawn from the version it
+    /// pins while its file holds another, with its standing and the accept
+    /// `recourse::standing_offers` reads off it; the same instance current;
+    /// and an instance its part's tolerance refuses, with the words that
+    /// failure says. The session's own rows are
+    /// `tests/instance_authoring.rs`'s. Red if the control or the
+    /// standing's badge is not drawn, if clicking it answers anything but
+    /// the offer's op or also selects, if a current row draws either, or
+    /// if the tolerance's words are not drawn.
     #[test]
-    fn a_failed_rows_offers_are_drawn_under_it_and_a_click_is_the_offers_op() {
+    fn a_rows_offers_are_drawn_under_it_and_a_click_is_the_offers_op() {
         use pncad::document::{NodeErrorKind, PartFault, ResolveFault};
 
+        use crate::parts::Standing;
         use crate::recourse::{Offer, Unoffered};
         use crate::session::SessionOp;
-        use crate::test_support::part_refused;
+        use crate::test_support::{PART_FILE, part_refused};
         use crate::widgets::Taken;
 
-        let (kind, _) = part_refused(PartFault::Unresolved {
-            fault: ResolveFault::PinMismatch,
+        let (seam, _) = part_refused(PartFault::Unresolved {
+            fault: ResolveFault::EpsilonSeam,
             message: "the store's own words".into(),
         });
-        let NodeErrorKind::Part { doc_ref, .. } = &kind else {
+        let NodeErrorKind::Part { doc_ref, .. } = &seam else {
             unreachable!("the fixture is a part refusal")
         };
-        let label = "Accept updated version of part.pncad, at every instance of it";
+        let label = format!("Accept updated version of {PART_FILE}, at every instance of it");
+        let label = label.as_str();
         let accept = SessionOp::AcceptPartVersion { id: doc_ref.id };
         let row = TreeRow {
-            status: RowStatus::Failed {
-                message: kind.to_string().into(),
-                carried: Vec::new(),
-                site: Vec::new(),
-            },
             offers: vec![Offer::commit(label, accept.clone())],
+            standing: Some(Standing::Behind),
             ..instance_row()
         };
 
         let drawn = painted_text(|ui| feature_row_drawn(ui, &row, &Theme::DEFAULT));
         assert!(drawn.contains(label), "{drawn}");
+        assert!(drawn.contains(Standing::ANOTHER_VERSION), "{drawn}");
 
         let clicked = core::cell::RefCell::new(None);
         let mut selected = None;
@@ -1904,16 +1848,25 @@ mod tests {
         assert_eq!(clicked.into_inner(), Some(Taken::Op(accept)));
         assert_eq!(selected, None, "the control selects nothing");
 
-        let unoffered = TreeRow {
-            offers: Vec::new(),
-            ..row.clone()
+        let current = TreeRow {
+            standing: Some(Standing::Current),
+            ..instance_row()
         };
-        let drawn = painted_text(|ui| feature_row_drawn(ui, &unoffered, &Theme::DEFAULT));
+        let drawn = painted_text(|ui| feature_row_drawn(ui, &current, &Theme::DEFAULT));
         assert!(!drawn.contains(label), "{drawn}");
+        assert!(
+            !drawn.contains(Standing::ANOTHER_VERSION),
+            "a current reference says nothing of its standing: {drawn}"
+        );
 
         let words = TreeRow {
+            status: RowStatus::Failed {
+                message: seam.to_string().into(),
+                carried: Vec::new(),
+                site: Vec::new(),
+            },
             offers: vec![Offer::Unoffered(Unoffered::Tolerance)],
-            ..row
+            ..instance_row()
         };
         let drawn = painted_text(|ui| feature_row_drawn(ui, &words, &Theme::DEFAULT));
         assert!(drawn.contains(Unoffered::Tolerance.words()), "{drawn}");
@@ -1925,25 +1878,17 @@ mod tests {
     }
 
     /// **Every line a row draws sits under its own row and past the
-    /// node column**: a failed placement's constraints, its failure's
-    /// words, the traceback its words carry and the link to the node to
-    /// repair, all between its label and the next row's, every one
-    /// indented past the column both labels share — and the constraints
-    /// first, so a line back at one step after the traceback is the
-    /// failure's own link rather than a constraint read as part of it.
+    /// node column**: a failed placement's failure's words, the
+    /// traceback its words carry and the link to the node to repair,
+    /// all between its label and the next row's, every one indented
+    /// past the column both labels share. Its constraints are none of
+    /// those lines: a refusal is drawn because the row failed, whatever
+    /// the row holds.
     #[test]
     fn every_line_a_row_draws_sits_under_it_past_the_node_column() {
-        use pncad::document::{ConstraintId, MateRef, MintId};
+        use pncad::document::{Coord, TargetAxis};
 
         let placement = RecipeNodeId::new(0, test_utils::refusal::tagged(7));
-        let constraint = |n: u64, said: &str| tree::ConstraintRow {
-            mate: MateRef::new(
-                placement,
-                ConstraintId(MintId::new(0, test_utils::refusal::tagged(n))),
-            ),
-            said: said.to_owned(),
-            is_mate: said.ends_with(": mate"),
-        };
         let repair = spoken(
             RecipeNodeId::new(0, test_utils::refusal::tagged(3)),
             Some("Place"),
@@ -1964,8 +1909,8 @@ mod tests {
                 site: Vec::new(),
             },
             constraints: vec![
-                constraint(8, "constraint 1: mate"),
-                constraint(9, "constraint 2: slide along x value"),
+                tree::test_constraint_row(placement, 8, 1, None),
+                tree::test_constraint_row(placement, 9, 2, Some(Coord::slide(TargetAxis::X))),
             ],
             ..placer_refused_row(Some(repair.clone()))
         };
@@ -1988,9 +1933,14 @@ mod tests {
             "both node rows stand in one column: {label:?} {next_label:?}"
         );
         let link = tree::link_wording(&repair);
+        assert!(
+            painted
+                .iter()
+                .all(|landed| !landed.text.starts_with("constraint ")),
+            "no constraint draws a line under the row: {:?}",
+            texts(&painted)
+        );
         let under = [
-            "constraint 1: mate",
-            "constraint 2: slide along x value",
             FAILURE,
             carried[0].0,
             carried[0].1,

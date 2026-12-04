@@ -81,6 +81,8 @@ mod a_corrupted_row_is_never_read_as_its_carrier_off_the_face;
 mod a_decided_overlap_decides_its_pair;
 #[path = "a_doubled_line_does_not_revert.rs"]
 mod a_doubled_line_does_not_revert;
+#[path = "a_dual_runs_no_row_certification_at_rest.rs"]
+mod a_dual_runs_no_row_certification_at_rest;
 #[path = "a_face_inside_an_edges_wedge_refuses_at_tier_3_prime.rs"]
 mod a_face_inside_an_edges_wedge_refuses_at_tier_3_prime;
 #[path = "a_figure_eight_hole_cut_through_its_pinch.rs"]
