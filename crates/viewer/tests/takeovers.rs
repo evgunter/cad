@@ -178,6 +178,14 @@ fn takeovers(
             },
         ),
         ("split", split_at_half_height(session, block)),
+        (
+            "shell opening the -x wall",
+            SessionOp::AddShell {
+                target: block,
+                thickness: len(0.001),
+                open: vec![on_the_body(minus_x_wall(session), block).name],
+            },
+        ),
     ]
 }
 
@@ -267,74 +275,89 @@ fn on_the_body(face: FaceSelection, body: RecipeNodeId) -> FaceSelection {
 #[test]
 fn a_mate_on_the_taken_copys_face_stays_seated() {
     for at in 0..5 {
-        let Seated {
-            mut session,
-            block,
-            copy,
-            small_copy,
-        } = seated(top);
-        let face = on_the_body(top(&session), block);
-        let boss = boss_on(&mut session, face);
-        let (name, op) = takeovers(&session, block, boss).swap_remove(at);
-        let held = top(&session);
-        session.perform(SessionOp::Select(Selection::Face(held.clone())));
-        let seated_at = drawn::extent(&mut session, small_copy);
-        let made = session.perform(op);
-        assert!(made.refusal.is_none(), "{name}: {:?}", made.refusal);
-        session.pump();
-        assert!(
-            rebinds(&made.committed).is_empty(),
-            "{name}: the gesture moves no copy, so rebinds nothing"
-        );
-        assert_eq!(
-            drawn::extent(&mut session, small_copy),
-            seated_at,
-            "{name}: the small block stands where it stood"
-        );
-        let undone = session.perform(SessionOp::Undo);
-        assert!(undone.refusal.is_none(), "{name}: {:?}", undone.refusal);
-        session.pump();
-        let (_, op) = takeovers(&session, block, boss).swap_remove(at);
-
-        let (before, outcome) = taken_over(&mut session, op);
-        assert!(outcome.refusal.is_none(), "{name}: {:?}", outcome.refusal);
-        session.pump();
-        assert_eq!(
-            rebinds(&outcome.committed).len(),
-            1,
-            "{name}: one rebind, the mate's face: {:?}",
-            outcome.committed
-        );
-        let Selection::Face(now) = session.selection().clone() else {
-            panic!("{name}: a face is held")
-        };
-        assert_eq!(now.node, copy, "{name}: on the same drawn copy");
-        assert_ne!(
-            now.name, held.name,
-            "{name}: the held top followed, at the commit"
-        );
-        assert_eq!(
-            drawn::extent(&mut session, small_copy),
-            seated_at,
-            "{name}: the small block stands where it stood"
-        );
-        for row in session.tree_rows() {
-            assert_eq!(row.status, RowStatus::Ok, "{name}: {row:?}");
-        }
-
-        let undone = session.perform(SessionOp::Undo);
-        assert!(undone.refusal.is_none(), "{name}: {:?}", undone.refusal);
-        session.pump();
-        assert!(
-            *session.committed_doc() == before,
-            "{name}: one undo takes the re-point back"
-        );
-        assert_eq!(
-            drawn::extent(&mut session, small_copy),
-            seated_at,
-            "{name}: and the small block stands where it stood"
-        );
+        stays_seated_through(at);
     }
+}
+
+/// **The same through a shell opening the block's `−x` wall**, the sixth
+/// row of [`takeovers`], run on its own so each test stays under the
+/// suite's time bar: the shell's outer top is the top's successor, so
+/// the re-point rebinds the mate onto it and the small block stays put.
+#[test]
+fn a_mate_on_the_shelled_copys_face_stays_seated() {
+    stays_seated_through(5);
+}
+
+/// [`a_mate_on_the_taken_copys_face_stays_seated`]'s claim for the
+/// `at`th row of [`takeovers`].
+fn stays_seated_through(at: usize) {
+    let Seated {
+        mut session,
+        block,
+        copy,
+        small_copy,
+    } = seated(top);
+    let face = on_the_body(top(&session), block);
+    let boss = boss_on(&mut session, face);
+    let (name, op) = takeovers(&session, block, boss).swap_remove(at);
+    let held = top(&session);
+    session.perform(SessionOp::Select(Selection::Face(held.clone())));
+    let seated_at = drawn::extent(&mut session, small_copy);
+    let made = session.perform(op);
+    assert!(made.refusal.is_none(), "{name}: {:?}", made.refusal);
+    session.pump();
+    assert!(
+        rebinds(&made.committed).is_empty(),
+        "{name}: the gesture moves no copy, so rebinds nothing"
+    );
+    assert_eq!(
+        drawn::extent(&mut session, small_copy),
+        seated_at,
+        "{name}: the small block stands where it stood"
+    );
+    let undone = session.perform(SessionOp::Undo);
+    assert!(undone.refusal.is_none(), "{name}: {:?}", undone.refusal);
+    session.pump();
+    let (_, op) = takeovers(&session, block, boss).swap_remove(at);
+
+    let (before, outcome) = taken_over(&mut session, op);
+    assert!(outcome.refusal.is_none(), "{name}: {:?}", outcome.refusal);
+    session.pump();
+    assert_eq!(
+        rebinds(&outcome.committed).len(),
+        1,
+        "{name}: one rebind, the mate's face: {:?}",
+        outcome.committed
+    );
+    let Selection::Face(now) = session.selection().clone() else {
+        panic!("{name}: a face is held")
+    };
+    assert_eq!(now.node, copy, "{name}: on the same drawn copy");
+    assert_ne!(
+        now.name, held.name,
+        "{name}: the held top followed, at the commit"
+    );
+    assert_eq!(
+        drawn::extent(&mut session, small_copy),
+        seated_at,
+        "{name}: the small block stands where it stood"
+    );
+    for row in session.tree_rows() {
+        assert_eq!(row.status, RowStatus::Ok, "{name}: {row:?}");
+    }
+
+    let undone = session.perform(SessionOp::Undo);
+    assert!(undone.refusal.is_none(), "{name}: {:?}", undone.refusal);
+    session.pump();
+    assert!(
+        *session.committed_doc() == before,
+        "{name}: one undo takes the re-point back"
+    );
+    assert_eq!(
+        drawn::extent(&mut session, small_copy),
+        seated_at,
+        "{name}: and the small block stands where it stood"
+    );
 }
 
 /// **A face the result consumes leaves its mate stale**: the small

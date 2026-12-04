@@ -76,12 +76,16 @@ a value with no exact spelling in the unit asked for falls back to
 metres or radians, so read the suffix off the text.
 
 Deliberately ABSENT, and tracked as named gaps in
-`docs/guide/north-star-audit.md`: sweep. A pattern is an index
-variable (`VarDecl.index`) read by one placement's values, so its copy
-is a family: `Node.union(row)` fuses it, and `row[i]` reads one member.
+`docs/guide/north-star-audit.md`: sweep. Repetition is written in a
+binder (`Doc.each`, D10 `[repetition]`): a pattern is one placement
+inside a binder whose values read its index, yielded so that every
+reader outside sees its copy as a family. `Node.union(row)` fuses it,
+and `row[i]` reads one member. `Doc.linear_pattern` and its kin write
+the whole binder; `VarDecl.index` and `DocEdit.set_yields` write it
+edit by edit.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, Final, Generic, Literal, Optional, TypeAlias, TypeVar, overload
 
 # --- errors -----------------------------------------------------------
@@ -2507,7 +2511,7 @@ class Node:
 
     @staticmethod
     def linear_pattern(
-        index: VarName,
+        index: Var | VarName,
         source: _BodyArg,
         target: _SpaceArg,
         steps: Sequence[tuple[Literal["x", "y", "z"] | _PoseRead, _LengthArg]],
@@ -2516,8 +2520,10 @@ class Node:
         """A ROW: `source` copied into `target`, member `k` slid
         `scalar(k)·pitch` along each `(direction, pitch)` of `steps`,
         with no mate — a `Node.place` whose values read the index
-        `index` (`VarDecl.index(n)`), so its copy is a family of `n`
-        members. A direction is a target axis (`"x"`, `"y"`, `"z"`) or
+        `index`: a `Var` (the handle `Doc.each` hands its body) or the
+        name of one the document declares. This is the step a binder
+        holds: `Doc.linear_pattern` writes it inside a binder that
+        yields it, so its copy is a family of `n` members. A direction is a target axis (`"x"`, `"y"`, `"z"`) or
         a `Direction` or `Axis` read off a body in the target space,
         plainly or through a role, so the row follows that body. Every
         other freedom is the constant `0`, its slides along the target
@@ -2527,22 +2533,23 @@ class Node:
 
     @staticmethod
     def grid(
-        outer: tuple[VarName, Literal["x", "y", "z"] | _PoseRead, _LengthArg],
-        inner: tuple[VarName, Literal["x", "y", "z"] | _PoseRead, _LengthArg],
+        outer: tuple[Var | VarName, Literal["x", "y", "z"] | _PoseRead, _LengthArg],
+        inner: tuple[Var | VarName, Literal["x", "y", "z"] | _PoseRead, _LengthArg],
         source: _BodyArg,
         target: _SpaceArg,
         across: Optional[Sequence[Literal["x", "y", "z"]]] = None,
     ) -> Node:
         """A GRID: `linear_pattern` over two indices, each
-        `(index, direction, pitch)`, `inner`'s declared within `outer`'s
-        (`VarDecl.index(n, within=outer)`) — the family indexed
+        `(index, direction, pitch)`, `inner`'s the binder's second index
+        after `outer`'s (`Doc.grid`, or `VarDecl.index(n, within=outer)`
+        edit by edit) — the family indexed
         `[outer, inner]`; along two read directions, a parallelogram
         lattice."""
 
     @staticmethod
     def circular_pattern(
         doc: Doc,
-        index: VarName,
+        index: Var | VarName,
         source: _BodyArg,
         target: _SpaceArg,
         axis: tuple[_Operand, _Operand] | _PoseRead,
@@ -2564,7 +2571,7 @@ class Node:
     @staticmethod
     def bolt_circle(
         doc: Doc,
-        index: VarName,
+        index: Var | VarName,
         count: _CountArg,
         source: _BodyArg,
         target: _SpaceArg,
@@ -4140,7 +4147,7 @@ class DocEdit:
         order: `binder` is its first index, each of `yields` a variable
         inside it (a pattern's copy, `Doc.output(row, 0)`) that every
         reader outside reads as a family. A binder that yields nothing
-        refuses at evaluation (`yields_nothing`).
+        is refused at the edit door (`EditError` `yields`).
 
         Refuses typed (`yields`) an index that opens no binder
         (`not_a_binder`), a yield that is an index (`yield_is_index`), is
@@ -4164,6 +4171,18 @@ class DocEdit:
         parameter. The kernel's rule on the VALUE
         (`1 <= v_degree <= len(profiles) - 1`) is checked at
         `evaluate`, bound or literal alike."""
+
+class Each:
+    """A binder over a block, `with doc.each(n) as k:` (`Doc.each`
+    without a body). Entering declares the binder and answers its index
+    (a `Var`, or a tuple of them); leaving writes the block's ends as
+    its yields: each node the block inserted inside the binder whose
+    outputs nothing else in the block reads; an assertion in it is no
+    yield. A raise in the block, or a refusal of the yields, leaves the
+    document as it was. A block is entered once (ValueError after)."""
+
+    def __enter__(self) -> Any: ...
+    def __exit__(self, kind: Any, value: Any, traceback: Any) -> bool: ...
 
 class Doc:
     """A parametric document: the recipe, not the geometry."""
@@ -4375,6 +4394,96 @@ class Doc:
         Set or cleared by `DocEdit.set_label`, or by `label=` at
         insert. A node this document does not hold raises EditError
         (`unknown_node`): `None` answers only for a held node."""
+
+    @overload
+    def each(
+        self,
+        domain: _CountArg | Sequence[_CountArg] | NodeId,
+        body: Callable[[Any], _T],
+        *,
+        name: Optional[VarName] = None,
+    ) -> _T:
+        """A BINDER `{k in domain: …}` (D10 `[repetition]`), written as
+        one action: its indices, its steps and its yields land together
+        or not at all (`VarDecl.index` and `DocEdit.set_yields` write
+        the same binder edit by edit). `domain` is a count, a sequence of counts
+        (one binder of several indices, outermost first), or a family (a
+        pattern's node or a yield's `Var`) whose own binder is re-entered
+        so its members are read in lockstep.
+
+        With `body`, declares the binder's indices (named `name`,
+        default `k`, made fresh where taken), calls `body` with the
+        index (a `Var`, or a tuple of them), writes what it returns — a
+        node, a variable, or a sequence of them — as the binder's
+        yields, and answers it. Without `body`, answers a block
+        (`with doc.each(n) as k:`) whose yields are its ends. One
+        action: a raise, or a refusal (`index`, `yields`,
+        `slot_var_kind`), leaves the document as it was. A binder that
+        yields nothing is refused there too (`yields`); an assertion in
+        a block is no yield. ValueError for `name=` with a family (its
+        binder keeps its own indices), an empty sequence of counts, or
+        a node that is no family a binder yields; TypeError for a
+        `domain` of another type or a body's return that is not a node,
+        a variable or a sequence of them. `last_maintenance` afterwards
+        reports the whole action."""
+    @overload
+    def each(
+        self,
+        domain: _CountArg | Sequence[_CountArg] | NodeId,
+        body: None = None,
+        *,
+        name: Optional[VarName] = None,
+    ) -> Each: ...
+    def linear_pattern(
+        self,
+        count: _CountArg,
+        source: _BodyArg,
+        target: _SpaceArg,
+        steps: Sequence[tuple[Literal["x", "y", "z"] | _PoseRead, _LengthArg]],
+        across: Optional[Sequence[Literal["x", "y", "z"]]] = None,
+        *,
+        name: Optional[VarName] = None,
+    ) -> NodeId:
+        """A ROW, as a binder: `Node.linear_pattern`'s placement inside
+        a binder of `count` members that yields it. Answers the
+        placement, a family."""
+    def grid(
+        self,
+        outer: tuple[_CountArg, Literal["x", "y", "z"] | _PoseRead, _LengthArg],
+        inner: tuple[_CountArg, Literal["x", "y", "z"] | _PoseRead, _LengthArg],
+        source: _BodyArg,
+        target: _SpaceArg,
+        across: Optional[Sequence[Literal["x", "y", "z"]]] = None,
+        *,
+        name: Optional[VarName] = None,
+    ) -> NodeId:
+        """A GRID, as one binder of two indices, each `(count,
+        direction, pitch)`, outermost first. Answers the placement, the
+        family indexed `[i, j]`."""
+    def circular_pattern(
+        self,
+        count: _CountArg,
+        source: _BodyArg,
+        target: _SpaceArg,
+        axis: tuple[_Operand, _Operand] | _PoseRead,
+        *,
+        step: Optional[_AngleArg] = None,
+        slide: Optional[_LengthArg] = None,
+        name: Optional[VarName] = None,
+    ) -> NodeId:
+        """A RING, as a binder of `count` members: full (`turn /
+        count`) without `step`, `step` apart with it."""
+    def bolt_circle(
+        self,
+        count: _CountArg,
+        source: _BodyArg,
+        target: _SpaceArg,
+        axis: tuple[_Operand, _Operand] | _PoseRead,
+        *,
+        name: Optional[VarName] = None,
+    ) -> NodeId:
+        """A BOLT CIRCLE, as a binder: a full ring of `count` copies of
+        `source` about `axis`."""
 
     def insert(
         self,
@@ -4704,7 +4813,7 @@ class ContentPin:
 
     Compared and stored, not read into. Construct one from the
     canonical 64-hex-digit text (`ValueError` on anything else), or
-    get one from `content_pin(doc)` / `Workspace.current_pin(id)`."""
+    get one from `content_pin(doc)` / `Workspace.head(id)`."""
 
     def __init__(self, hex: str) -> None: ...
     @property
@@ -4738,10 +4847,118 @@ class DocRef:
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
 
+class HistoryNodeId:
+    """A history node's name: the SHA-256 of the node's bytes.
+
+    Compared and stored, not read into. Construct one from the
+    canonical 64-hex-digit text (`ValueError` on anything else), or
+    read one off a `HistoryNode` or a `History`."""
+
+    def __init__(self, hex: str) -> None: ...
+    @property
+    def hex(self) -> str:
+        """The canonical text form: exactly 64 lowercase hex digits."""
+
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
+
+class HistoryNode:
+    """One action's place in a document's history: the document, the
+    node the action was taken from, and the version it reached. It
+    holds no clock and no edits, and is named by the hash of its own
+    bytes, so a document that returns to a version it held makes a
+    new node, the parent differing."""
+
+    @property
+    def name(self) -> HistoryNodeId:
+        """The node's own name."""
+
+    @property
+    def id(self) -> str:
+        """The document, 32 lowercase hex digits."""
+
+    @property
+    def parent(self) -> Optional[HistoryNodeId]:
+        """The node the action was taken from; `None` at a root."""
+
+    @property
+    def pin(self) -> ContentPin:
+        """The version the action reached."""
+
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
+
+class History:
+    """A document's history as the store held it when
+    `Workspace.history` read it: a tree of nodes, the node the head
+    is, and the node files passed over. The nodes are a snapshot of
+    that read; a node's state is read from the store when `state`
+    asks, and is the same whenever it is read, being named by its
+    hash."""
+
+    @property
+    def id(self) -> str:
+        """The document, 32 lowercase hex digits."""
+
+    def nodes(self) -> dict[HistoryNodeId, HistoryNode]:
+        """Every node the store holds of the document, by name, in
+        name order."""
+
+    @property
+    def at(self) -> Optional[HistoryNodeId]:
+        """The node the document's head is: the one its cursor names,
+        where that node is held and pins the head; else the node
+        pinning the head with the smallest name. `None` where no held
+        node pins the head (a head the store has never seen) or the
+        document has no head. Where the head does not read
+        (`head_refused`), the held node its cursor names, else
+        `None`."""
+
+    @property
+    def head_refused(self) -> Optional[WorkspaceError]:
+        """Why the document's head did not read; `None` where it read
+        or there is no head. The nodes and their states read all the
+        same."""
+
+    @property
+    def skipped(self) -> list[WorkspaceError]:
+        """The refusal of each node file passed over, in name order: a
+        file whose bytes do not hash to its name (`version_hash`), or
+        that spells no node of this document (`io`). One bad file
+        costs its node, not the history; an undo stops at the gap it
+        leaves (`parent`)."""
+
+    def parent(self, name: HistoryNodeId) -> Optional[HistoryNode]:
+        """The node `name` was taken from, or `None` at a root.
+        Raises KeyError for a name this history does not hold, and
+        WorkspaceError (`io`, `path` the missing node's file) where
+        the node names a parent the store holds no readable node
+        under."""
+
+    def children(self, name: HistoryNodeId) -> list[HistoryNode]:
+        """The nodes taken from `name`, in name order: a node with
+        two children is where the history branched. Raises KeyError
+        for a name this history does not hold."""
+
+    def state(self, name: HistoryNodeId) -> Doc:
+        """The version node `name` reached, read from the store and
+        loaded through the full door sequence `resolve` runs. Raises
+        KeyError for a name this history does not hold, and
+        WorkspaceError, typed: `io` where the store holds no such
+        state, `version_hash` where the only file under its name is
+        not that version, `load` for one that does not load."""
+
+    def __len__(self) -> int: ...
+
 class Workspace:
     """A folder's heads, its `*.pncad` save files, scanned into an
     identity -> path map, and the store beside them that keeps every
     version it is given: every head, and every version a head pins.
+    A store can also be held in memory (`Workspace.in_memory()`).
+
+    It reads a document's history (`history`) and writes none: no
+    Python act writes history, only the viewer's session does, so a
+    folder only scripts have written has empty histories.
 
     The write side is deliberately minimal: `create` and `resave` for
     the refactorings, `save_at` and `save_as_new_document` for the two
@@ -4758,9 +4975,16 @@ class Workspace:
         claiming one id refuse naming both. Non-`.pncad` entries and
         subdirectories are ignored. Raises WorkspaceError, typed."""
 
+    @staticmethod
+    def in_memory() -> Workspace:
+        """An empty store held in memory: nothing is read from or
+        written to disk, and its files are spelled as bare names (its
+        `root` is empty). Every door reads it as it reads a folder's
+        store, and it can be a source (`from_=`) of a save into one."""
+
     @property
     def root(self) -> str:
-        """The scanned directory."""
+        """The scanned directory; empty for an in-memory store."""
 
     def documents(self) -> dict[str, str]:
         """The scan, as identity -> file path. Ordered by id, off a
@@ -4777,30 +5001,68 @@ class Workspace:
         `path` and `found` where the document has one. A reference is
         never silently retargeted."""
 
-    def current_pin(self, id: str) -> ContentPin:
-        """The pin the document's head hashes to — the version a
-        reference would move onto, and the one a save names as the
-        head it replaces. Raises WorkspaceError, typed."""
+    def head(self, id: str) -> tuple[Doc, ContentPin]:
+        """The document's head: the document its file holds, and the
+        pin it hashes to — the version a reference would move onto,
+        and the one a save names as the head it replaces
+        (`replaces=`). Raises WorkspaceError, typed: `unknown_id`,
+        or `load` / `pin` for a head that does not read."""
 
-    def create(self, doc: Doc, *, missing: Literal["refuse", "keep"] = "refuse") -> str:
+    def current_pin(self, id: str) -> ContentPin:
+        """The pin of the document's head: `head(id)[1]`, for the save
+        that names the head it replaces and wants nothing else.
+        Raises WorkspaceError, typed, as `head`."""
+
+    def history(self, id: str) -> History:
+        """The document's history as the store holds it, read now:
+        every node the store holds of it, and the node its head is.
+
+        No Python act writes history — only the viewer's session
+        does, a node per action — so a folder only scripts have
+        written holds none, and its documents' histories are empty.
+
+        The history never costs the head, nor the head the history: a
+        head that does not read is `head_refused` on the answer, and
+        the nodes read all the same. An id with no head whose every
+        node file is passed over reads as an empty history with
+        `skipped` saying why. Raises WorkspaceError, typed:
+        `unknown_id` for an id with no head and no node file,
+        `store_format`, and `io` where the nodes or the cursor cannot
+        be read."""
+
+    def create(
+        self,
+        doc: Doc,
+        *,
+        from_: Workspace | Sequence[Workspace] | None = None,
+        missing: Literal["refuse", "keep"] = "refuse",
+    ) -> str:
         """Write `doc` into the store as a new `{id}.pncad` and answer
         its path. An id the store already holds refuses
-        (`duplicate_id`), a pinned version the store does not hold
-        refuses (`not_held`), and nothing is written. So an assembly
-        is created after its parts: created first, it refuses
-        `not_held` for the first part it pins.
+        (`duplicate_id`) and nothing is written.
+
+        The store keeps the version and every version it pins, copying
+        each one it does not hold from a store `from_` names (one
+        `Workspace` or a sequence of them, in memory or a folder's). A
+        pinned version neither holds refuses (`not_held`) and nothing
+        is written. So an assembly is created after its parts, or with
+        the store that holds them named: created first with none
+        named, it refuses `not_held` for the first part it pins.
 
         `missing="keep"` saves anyway: a pinned version nothing holds
         is left not held, as it already was, so resolving it still
-        refuses `not_held`, and every version the store holds is kept
-        as before. Every write door takes `missing`, `"refuse"` by
-        default. Raises WorkspaceError, typed."""
+        refuses — `not_held` where the store has a head of that
+        document, `unknown_id` where it holds nothing of it — and
+        every version the store or a source holds is kept as before. Every write door takes `from_` and
+        `missing`, no source and `"refuse"` by default. Raises
+        WorkspaceError, typed."""
 
     def resave(
         self,
         doc: Doc,
         *,
         replaces: ContentPin | Literal["overwrite"],
+        from_: Workspace | Sequence[Workspace] | None = None,
         missing: Literal["refuse", "keep"] = "refuse",
     ) -> str:
         """Rewrite an EXISTING document's head with `doc`'s current
@@ -4812,8 +5074,8 @@ class Workspace:
         replaces (`current_pin(id)` when it was read), or
         `"overwrite"`. Another head there refuses (`head_moved`,
         `wanted` the head named, `found` the one there) and nothing is
-        written. `missing` is as `create` reads it. Raises
-        WorkspaceError, typed."""
+        written. `from_` and `missing` are as `create` reads them.
+        Raises WorkspaceError, typed."""
 
     def save_at(
         self,
@@ -4821,6 +5083,7 @@ class Workspace:
         target: str,
         *,
         replaces: ContentPin | Literal["overwrite"],
+        from_: Workspace | Sequence[Workspace] | None = None,
         missing: Literal["refuse", "keep"] = "refuse",
     ) -> str:
         """Save `doc` at `target`, a save file of this store, and
@@ -4855,12 +5118,17 @@ class Workspace:
         different root is a different store, and copying a document
         between stores is not this door.
 
-        `missing` is as `create` reads it.
+        `from_` and `missing` are as `create` reads them.
 
         Raises WorkspaceError, typed."""
 
     def save_as_new_document(
-        self, doc: Doc, target: str, *, missing: Literal["refuse", "keep"] = "refuse"
+        self,
+        doc: Doc,
+        target: str,
+        *,
+        from_: Workspace | Sequence[Workspace] | None = None,
+        missing: Literal["refuse", "keep"] = "refuse",
     ) -> tuple[str, str]:
         """Save `doc` AS A NEW DOCUMENT — the same content under a
         fresh random identity, at `target` (a save file of this store,
@@ -4880,8 +5148,8 @@ class Workspace:
         differ, in the `id:` header line and the snapshot's own id.
 
         `doc` is not modified: its identity is the caller's value and
-        the fresh one is answered here. `missing` is as `create` reads
-        it.
+        the fresh one is answered here. `from_` and `missing` are as
+        `create` reads them.
 
         Raises WorkspaceError, typed."""
 

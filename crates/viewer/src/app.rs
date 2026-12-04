@@ -163,26 +163,6 @@ fn container_kind_title(kind: ContainerKind) -> &'static str {
     }
 }
 
-/// The status line for a referent the resolution machinery cannot
-/// place right now.
-///
-/// The cause is said in its OWN words: the layer that raised the
-/// indeterminacy names it, and this one contributes only the noun it
-/// is talking about. Its node is said by `by`, which speaks for the
-/// document the cause's ids are spelled in. Named rather than composed
-/// inside the render pass so the wording has one home and can be
-/// asserted on.
-pub fn indeterminate_wording(
-    noun: &str,
-    cause: &editor_core::ResolveIndeterminate,
-    by: pncad::document::Speaker<'_>,
-) -> String {
-    format!(
-        "this {noun} cannot be resolved right now: {}",
-        pncad::document::Said(cause, by).sentence()
-    )
-}
-
 /// The most of the Features/Properties stack the feature tree is
 /// auto-given: past this, the tree scrolls in its own half rather than
 /// crowding the properties out.
@@ -267,19 +247,38 @@ pub(crate) fn refusable_button(
 /// is, whether it has more to say on hover and whether it is a control
 /// are all the value's ([`crate::frame::Badge`]); what a click on a control
 /// MEANS is the caller's, which is why this returns the response
-/// instead of naming a window.
+/// instead of naming a window. A read badge's words are a sentence
+/// drawn against `on_screen` ([`crate::widgets::sentence`]), so a node
+/// it names is a link, and a link clicked is pushed onto `ops` as a
+/// link followed ([`SessionOp::Follow`]).
 ///
 /// The separator rides here too: a badge that is drawn is a badge that
 /// is separated from what precedes it, and a badge that is silent
 /// leaves no gap behind.
-fn draw_badge(ui: &mut egui::Ui, theme: &Theme, badge: &frame::Badge) -> egui::Response {
+fn draw_badge(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    badge: &frame::Badge,
+    on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    ops: &mut Vec<SessionOp>,
+) -> egui::Response {
     ui.separator();
-    let text = toned(badge.label(), theme, badge.tone());
     let response = match badge.affordance() {
-        frame::Affordance::Read => ui.label(text),
+        frame::Affordance::Read => {
+            let (response, followed) = crate::widgets::sentence_drawn(
+                ui,
+                badge.said(),
+                on_screen,
+                Some((theme, badge.tone())),
+            );
+            ops.extend(followed.map(SessionOp::Follow));
+            response
+        }
         // Frameless, so a control the reader can open still reads as a
         // badge in a row of badges.
-        frame::Affordance::Opens => ui.add(egui::Button::new(text).frame(false)),
+        frame::Affordance::Opens => {
+            ui.add(egui::Button::new(toned(badge.label(), theme, badge.tone())).frame(false))
+        }
     };
     match badge.detail() {
         Some(detail) => response.on_hover_text(detail),
@@ -1964,7 +1963,7 @@ impl ViewerApp {
                                     .on_hover_text("select what this finding is about")
                                     .clicked()
                                 {
-                                    ops.push(SessionOp::Select(row.select));
+                                    ops.push(SessionOp::Follow(row.select));
                                 }
                                 let said = crate::widgets::sentence(
                                     ui,
@@ -1972,7 +1971,7 @@ impl ViewerApp {
                                     self.session.doc(),
                                     None,
                                 );
-                                ops.extend(said.map(SessionOp::Select));
+                                ops.extend(said.map(SessionOp::Follow));
                             });
                             if let Some(offer) =
                                 crate::widgets::offer_controls(ui, &row.offers, &self.theme)
@@ -1985,7 +1984,7 @@ impl ViewerApp {
                                     .on_hover_text("select this cell of the coincidence")
                                     .clicked()
                                 {
-                                    ops.push(SessionOp::Select(select));
+                                    ops.push(SessionOp::Follow(select));
                                 }
                             }
                         }
@@ -2374,7 +2373,7 @@ impl ViewerApp {
             // (`DocSession::at_rest`): the verification verdict
             // living past the commit.
             if let Some(badge) = frame::at_rest_badge(self.session.at_rest()) {
-                draw_badge(ui, &self.theme, &badge);
+                draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
             }
             // The advisory checks. It REPORTS: the scene below is
             // drawn either way, because a product whose copies
@@ -2386,9 +2385,15 @@ impl ViewerApp {
             // response back rather than naming a window.
             let checks = frame::checks_badge(self.session.checks());
             if let Some(badge) = checks
-                && draw_badge(ui, &self.theme, &badge).clicked()
+                && draw_badge(ui, &self.theme, &badge, self.session.doc(), ops).clicked()
             {
                 self.checks_shown = !self.checks_shown;
+            }
+            // The nodes the landed run failed, each a link to its row:
+            // the row can be scrolled away while the picture loses the
+            // geometry, and this stands until a run lands without them.
+            if let Some(badge) = frame::failed_badge(self.session.landed_pair()) {
+                draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
             }
             // The gather's verdict, for the landed pair. **A read
             // a reader consults, so a badge** — the line beside it
@@ -2400,7 +2405,7 @@ impl ViewerApp {
             if let Some((landed, _)) = self.session.landed_pair()
                 && let Some(badge) = frame::product_badge(self.session.product_fault(), landed)
             {
-                draw_badge(ui, &self.theme, &badge);
+                draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
             }
             // The product's recourse, as the action it names: the one
             // door, on each body drawn outside the product, read off the
@@ -2424,7 +2429,7 @@ impl ViewerApp {
                 self.derived.budget_delta.as_ref(),
                 self.session.notation().length,
             ) {
-                draw_badge(ui, &self.theme, &badge);
+                draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
             }
             // **The three display seams that hold a refusal.**
             // Each is a read of held state — the scene fault kept
@@ -2447,7 +2452,7 @@ impl ViewerApp {
             .into_iter()
             .flatten()
             {
-                draw_badge(ui, &self.theme, &badge);
+                draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
             }
             // **The committed profiles the last drawn frame drew
             // nothing of.** Not one of the three above: those hold a
@@ -2455,14 +2460,14 @@ impl ViewerApp {
             // count the frame re-takes. A profile left out of the
             // picture is otherwise a document without it.
             if let Some(badge) = frame::profiles_badge(self.viewport_reads.profiles_undrawn) {
-                draw_badge(ui, &self.theme, &badge);
+                draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
             }
             // And the held edges the mark could not tell held or not.
             if let Some(badge) = frame::held_edges_badge(
                 self.viewport_reads.held_edges_refused.as_ref(),
                 self.session.landed_pair().map(|(doc, _)| doc),
             ) {
-                draw_badge(ui, &self.theme, &badge);
+                draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
             }
             ui.separator();
             // The palette picker. Every registered theme, by the
@@ -2499,7 +2504,7 @@ impl ViewerApp {
             // choice, and it is drawn once because it is a read
             // rather than an answer to the switch.
             if let Some(badge) = frame::prefs_badge(self.store.unusable().as_ref()) {
-                draw_badge(ui, &self.theme, &badge);
+                draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
             }
         });
         if let Some(status) = &self.status {
@@ -2511,7 +2516,7 @@ impl ViewerApp {
                     .show(ui, |ui| {
                         let said =
                             crate::widgets::sentence(ui, status.said(), self.session.doc(), None);
-                        ops.extend(said.map(SessionOp::Select));
+                        ops.extend(said.map(SessionOp::Follow));
                     });
             });
         }
@@ -4673,7 +4678,7 @@ mod properties_pane_tests {
     /// tool reads.
     fn section_of(kind: crate::tools::ToolKind) -> &'static str {
         use crate::pane::create::{
-            ADD_FEATURE, ASSEMBLE_PARTS, BLEND_EDGES, COMBINE_BODIES, REQUIREMENTS,
+            ADD_FEATURE, ASSEMBLE_PARTS, COMBINE_BODIES, REQUIREMENTS, RESHAPE_BODY,
         };
         use crate::tools::ToolKind;
         match kind {
@@ -4684,7 +4689,7 @@ mod properties_pane_tests {
             | ToolKind::Pattern
             | ToolKind::Part
             | ToolKind::Mirror => COMBINE_BODIES,
-            ToolKind::Blend => BLEND_EDGES,
+            ToolKind::Blend | ToolKind::Shell => RESHAPE_BODY,
             ToolKind::Assertion => REQUIREMENTS,
         }
     }
@@ -10541,6 +10546,53 @@ mod properties_pane_tests {
         );
     }
 
+    /// **A followed link selects and never seats**: with the boolean
+    /// tool open, a link to a node (`SessionOp::Follow`, what every
+    /// mention, pointer and badge link hands the frame) moves the
+    /// selection and leaves the tool's picks as they were, where a pick
+    /// of the same node seats it.
+    #[test]
+    fn a_followed_link_with_a_tool_open_selects_and_seats_nothing() {
+        let mut driven = Driven::with(Vec::new());
+        driven.settle();
+        driven.app.tools.open(crate::tools::ToolKind::Boolean);
+        let followed = vec![SessionOp::Follow(Selection::Node(placement()))];
+        let declined = driven.app.tools.feed(
+            driven.app.session.doc(),
+            driven.app.picks.index_or_why(driven.app.fit.as_ref()),
+            &followed,
+        );
+        assert!(declined.is_empty(), "{declined:?}");
+        driven.app.perform_batch(followed);
+        driven.quiet();
+        assert_eq!(
+            driven.app.session.selection(),
+            &Selection::Node(placement()),
+            "the link selects"
+        );
+        assert_eq!(
+            driven
+                .app
+                .tools
+                .boolean()
+                .expect("the tool is open")
+                .picks(),
+            Vec::<pncad::document::RecipeNodeId>::new(),
+            "and seats nothing"
+        );
+        driven.select(Selection::Node(placement()));
+        assert_eq!(
+            driven
+                .app
+                .tools
+                .boolean()
+                .expect("the tool is open")
+                .picks(),
+            vec![placement()],
+            "the premise: a pick of the same node seats it"
+        );
+    }
+
     /// **A blend target whose drawn edges the index cannot all name
     /// says so**: the held mark is badged in the index's words, and the
     /// all-edges load puts the index's refusal on the line rather than
@@ -10597,7 +10649,7 @@ mod properties_pane_tests {
             crate::frame::held_edges_badge(Some(&spelled), Some(landed)).expect("a refusal badges");
         let badged = driven.quiet();
         assert!(
-            badged.iter().any(|(run, _)| run == badge.label()),
+            badged.iter().any(|(run, _)| *run == badge.label()),
             "the toolbar reads the held mark's refusal: {badged:?}"
         );
 
@@ -10633,9 +10685,9 @@ mod properties_pane_tests {
             "a viewport that did not draw leaves none of its reads standing"
         );
         driven.app.tree.set_visible(viewport, true);
-        assert!(driven.quiet().iter().any(|(run, _)| run == badge.label()));
+        assert!(driven.quiet().iter().any(|(run, _)| *run == badge.label()));
 
-        driven.click(crate::pane::create::BLEND_EDGES);
+        driven.click(crate::pane::create::RESHAPE_BODY);
         driven.click("Select all edges");
         let said = driven.quiet();
         let line = said
@@ -10799,7 +10851,7 @@ mod properties_pane_tests {
             .expect("the settled app holds an index")
             .unname_edge(unnamed);
         driven.quiet();
-        driven.click(crate::pane::create::BLEND_EDGES);
+        driven.click(crate::pane::create::RESHAPE_BODY);
         driven.quiet();
 
         let (drawn, landed) = renamed_behind(&mut driven, &open, placement());
@@ -15500,7 +15552,7 @@ mod properties_pane_tests {
         /// in words of its own.
         #[test]
         fn every_tool_commit_waiting_on_a_pick_is_withheld_and_names_the_pick() {
-            use crate::pane::create::{BLEND_EDGES, COMBINE_BODIES, REQUIREMENTS};
+            use crate::pane::create::{COMBINE_BODIES, REQUIREMENTS, RESHAPE_BODY};
             use crate::tools::ToolKind;
             for (kind, section, waiting) in [
                 (ToolKind::Boolean, COMBINE_BODIES, "no member picked yet"),
@@ -15524,7 +15576,11 @@ mod properties_pane_tests {
                     COMBINE_BODIES,
                     "no pattern to project picked yet",
                 ),
-                (ToolKind::Blend, BLEND_EDGES, "no edges to blend picked yet"),
+                (
+                    ToolKind::Blend,
+                    RESHAPE_BODY,
+                    "no edges to blend picked yet",
+                ),
                 (
                     ToolKind::Assertion,
                     REQUIREMENTS,
