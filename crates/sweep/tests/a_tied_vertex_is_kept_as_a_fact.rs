@@ -326,9 +326,17 @@ fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
                         Ok(Surface::Cylinder { .. }) => "cylinder",
                         _ => "other",
                     });
+                    let edges = |k| -> Vec<topo::EdgeKey> {
+                        body.half_edges()
+                            .filter(|&(h, _)| body.face_of_half_edge(h) == Some(k))
+                            .map(|(_, he)| he.edge)
+                            .collect()
+                    };
+                    let (ea, eb) = (edges(a), edges(b));
                     assert!(
-                        matches!(kinds, ["plane", "cylinder"] | ["cylinder", "plane"]),
-                        "{label}, {solid:?}: the cap's plane and the bore wall: {kinds:?}"
+                        matches!(kinds, ["plane", "cylinder"] | ["cylinder", "plane"])
+                            && !ea.iter().any(|e| eb.contains(e)),
+                        "{label}, {solid:?}: the cap's plane and the bore wall, no edge shared: {kinds:?}"
                     );
                 }
             }
