@@ -150,6 +150,9 @@ pub(crate) fn feature_row_ui(
             }
         }
         row_result(ui, row, theme, notation);
+        if let Some(badge) = row.standing.and_then(crate::parts::Standing::badge) {
+            ui.label(toned(badge, theme, frame::Tone::Advisory));
+        }
     });
     if let Some(mate) = constraint_lines(ui, row) {
         clicks.remove = Some(mate);
@@ -684,6 +687,7 @@ mod tests {
             repair_at: None,
             readout: None,
             offers: Vec::new(),
+            standing: None,
             constraints: Vec::new(),
         }
     }
@@ -734,6 +738,7 @@ mod tests {
             repair_at: None,
             readout: None,
             offers: Vec::new(),
+            standing: None,
             constraints: Vec::new(),
         };
         let drawn = painted_text(|ui| {
@@ -802,6 +807,7 @@ mod tests {
             repair_at,
             readout: None,
             offers: Vec::new(),
+            standing: None,
             constraints: Vec::new(),
         }
     }
@@ -1193,6 +1199,7 @@ mod tests {
             repair_at: None,
             readout: Some(Readout::Empty(readout)),
             offers: Vec::new(),
+            standing: None,
             constraints: Vec::new(),
         };
         for (emptiness, phrase) in [
@@ -1782,6 +1789,7 @@ mod tests {
             repair_at: None,
             readout: None,
             offers: Vec::new(),
+            standing: None,
             constraints: Vec::new(),
         }
     }
@@ -1844,15 +1852,18 @@ mod tests {
     ///
     /// The row is assembled here with the fields `tree::rows` and
     /// `DocSession::tree_rows` fill from a pin that no longer holds: its
-    /// words, and the accept `recourse::offers` reads off it. The
-    /// session's own rows are `tests/instance_authoring.rs`'s. Red if the
-    /// control is not drawn, if clicking it answers anything but the
-    /// offer's op or also selects, if a row with no offer draws it, or if
-    /// the tolerance's words are not drawn.
+    /// words, its standing, and the accept `recourse::standing_offers`
+    /// reads off it. The session's own rows are
+    /// `tests/instance_authoring.rs`'s. Red if the control or the
+    /// standing's badge is not drawn, if clicking it answers anything but
+    /// the offer's op or also selects, if a row with no offer draws it or
+    /// a current one the badge, or if the tolerance's words are not
+    /// drawn.
     #[test]
     fn a_failed_rows_offers_are_drawn_under_it_and_a_click_is_the_offers_op() {
         use pncad::document::{NodeErrorKind, PartFault, ResolveFault};
 
+        use crate::parts::Standing;
         use crate::recourse::{Offer, Unoffered};
         use crate::session::SessionOp;
         use crate::test_support::part_refused;
@@ -1874,11 +1885,13 @@ mod tests {
                 site: Vec::new(),
             },
             offers: vec![Offer::commit(label, accept.clone())],
+            standing: Some(Standing::Behind),
             ..instance_row()
         };
 
         let drawn = painted_text(|ui| feature_row_drawn(ui, &row, &Theme::DEFAULT));
         assert!(drawn.contains(label), "{drawn}");
+        assert!(drawn.contains(Standing::NEWER_VERSION), "{drawn}");
 
         let clicked = core::cell::RefCell::new(None);
         let mut selected = None;
@@ -1903,10 +1916,15 @@ mod tests {
 
         let unoffered = TreeRow {
             offers: Vec::new(),
+            standing: Some(Standing::Current),
             ..row.clone()
         };
         let drawn = painted_text(|ui| feature_row_drawn(ui, &unoffered, &Theme::DEFAULT));
         assert!(!drawn.contains(label), "{drawn}");
+        assert!(
+            !drawn.contains(Standing::NEWER_VERSION),
+            "a current reference says nothing of its standing: {drawn}"
+        );
 
         let words = TreeRow {
             offers: vec![Offer::Unoffered(Unoffered::Tolerance)],

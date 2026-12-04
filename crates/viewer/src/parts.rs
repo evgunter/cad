@@ -14,29 +14,36 @@
 //! backing file has no catalogue at all, which is the same fact the
 //! resolver states about resolution.
 //!
-//! # The scan is taken once, not per frame
+//! # One read of the folder, held by the session
 //!
-//! Opening a workspace reads every `.pncad` file's header, so the
-//! catalogue is a SNAPSHOT: taken when the chooser opens, held as a
-//! value, and re-taken only when asked for ([`PartChooser::rescan`]).
-//! A directory that changed under a chooser left open is exactly what
-//! the re-scan is for. What a stale entry does when picked follows
-//! from the pin being minted at the COMMIT, from the store's current
-//! content, never from anything this value remembers: an entry whose
-//! file is gone refuses (the store has no such id), and an entry whose
-//! file merely CHANGED succeeds — against the new content, which is
-//! the version the author is looking at and the one A4 says a fresh
-//! reference should carry.
+//! Reading a folder costs a scan of every `.pncad` header, and a head
+//! costs a full load of its file, so the session reads its folder ONCE
+//! at a time and holds the answer as a value ([`StoreRead`]): at open,
+//! after its own saves, and at `SessionOp::Reevaluate`, which is the
+//! door a folder that changed under the session is re-read through.
+//! Everything that asks the folder a question between those moments
+//! reads that one value: the chooser lists from it ([`PartCensus`]),
+//! and a reference's standing is read off it ([`StoreRead::standing`]),
+//! which is what the accept of a newer version is offered from.
+//!
+//! What a stale entry does when picked follows from the pin being
+//! minted at the COMMIT, from the store's current content, never from
+//! anything this value remembers: an entry whose file is gone refuses
+//! (the store has no such id), and an entry whose file merely CHANGED
+//! succeeds — against the new content, which is the version the author
+//! is looking at and the one A4 says a fresh reference should carry.
 //!
 //! Module kind: **vocabulary** (`crates/viewer/README.md`, Module
 //! boundaries). It names no driver type and no `app`-only crate: what
 //! the chooser needs from a session arrives as [`PartCensus`], which
 //! the session mints.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use pncad::document::DocumentId;
+use pncad::document::{ContentPin, DocRef, DocumentId, Node, ProfileDoc};
+use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
 
 use crate::docio::DirResolver;
@@ -95,21 +102,15 @@ fn file_name(path: &Path) -> String {
 /// The documents one scan of the session's store offers as parts, with
 /// the open document's own entry marked.
 ///
-/// **Ordered by FILE NAME**, with the id as the tie-break. The
-/// workspace answers a `BTreeMap<DocumentId, _>`, so its own iteration
-/// order is by identity — and an id is a 32-digit hash, which sorts a
-/// chooser into an order no reader can predict or scan. The name is
-/// what a person picks by, so it is what the listing is sorted on; the
-/// id tie-break keeps two same-named files (different directories
-/// cannot arise here, but a rename race can) in a deterministic order.
-///
-/// It takes the store already scanned, so the scan's refusal — a
-/// duplicate id, an unreadable sibling, an unreadable directory — is
-/// the caller's to say, and the catalogue never partially succeeds: a
-/// directory that is not a healthy store answers no listing at all.
-pub fn catalogue(workspace: &Workspace, open: DocumentId) -> Vec<PartEntry> {
-    let mut entries: Vec<PartEntry> = workspace
-        .documents()
+/// **Ordered by FILE NAME**, with the id as the tie-break. The scan
+/// answers a `BTreeMap<DocumentId, _>`, so its own iteration order is
+/// by identity — and an id is a 32-digit hash, which sorts a chooser
+/// into an order no reader can predict or scan. The name is what a
+/// person picks by, so it is what the listing is sorted on; the id
+/// tie-break keeps two same-named files (different directories cannot
+/// arise here, but a rename race can) in a deterministic order.
+fn catalogue(documents: &BTreeMap<DocumentId, PathBuf>, open: DocumentId) -> Vec<PartEntry> {
+    let mut entries: Vec<PartEntry> = documents
         .iter()
         .map(|(&id, path)| PartEntry {
             id,
@@ -123,44 +124,191 @@ pub fn catalogue(workspace: &Workspace, open: DocumentId) -> Vec<PartEntry> {
     entries
 }
 
-/// The `Add part…` chooser's held state: the catalogue as of its
-/// scan, and the directory it was taken in.
+/// **A reference's standing**, read off the session's [`StoreRead`]:
+/// whether the version it pins is its part's head.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Standing {
+    /// The reference pins the head.
+    Current,
+    /// The part's file holds another version than the one pinned: the
+    /// reference is offered the accept of it.
+    Behind,
+}
+
+impl Standing {
+    /// **What an instance row says of its standing**: that its part
+    /// has a newer version, where it is behind, and nothing where it
+    /// is current.
+    #[must_use]
+    pub fn badge(self) -> Option<&'static str> {
+        match self {
+            Self::Current => None,
+            Self::Behind => Some(Self::NEWER_VERSION),
+        }
+    }
+
+    /// The badge of a reference that is behind.
+    pub const NEWER_VERSION: &str = "newer version saved";
+}
+
+/// **One read of the session's folder** ([the module docs](self) say
+/// when it is taken): the documents it holds, and the head pin of each
+/// document the open document references, through nested assemblies.
 ///
-/// **One scan of the document's directory**, as the session hands it
-/// out ([`crate::session::DocSession::part_census`]).
-///
-/// The two halves are about ONE moment and travel as one value: the
-/// directory that was read, and what reading it answered. A chooser
-/// holding one and a listing from the other would show a path that did
-/// not produce the entries under it, which is why
-/// [`PartCensus::taken`] is the only way to build one.
+/// A head is read only for a referenced id, since reading one loads
+/// the whole file. A referenced part whose file is missing or refuses
+/// to load has no head here: the evaluation that resolves it says why,
+/// on its instance's row.
+#[derive(Debug)]
+pub struct StoreRead {
+    dir: Option<PathBuf>,
+    read: Result<Folder, Refusal>,
+}
+
+/// What a clean scan of the folder answered.
+#[derive(Debug)]
+struct Folder {
+    /// Every document in the folder, by id.
+    documents: BTreeMap<DocumentId, PathBuf>,
+    /// The head pin of each referenced document that loaded.
+    heads: BTreeMap<DocumentId, ContentPin>,
+}
+
+impl StoreRead {
+    /// The read of a session with no backing file: no folder to read,
+    /// which every question to it refuses ([`Refusal::NoDocumentDirectory`]).
+    #[must_use]
+    pub fn unbacked() -> Self {
+        Self {
+            dir: None,
+            read: Err(Refusal::NoDocumentDirectory),
+        }
+    }
+
+    /// **Read `resolver`'s folder for `doc`**: its scan, then the head
+    /// of each part `doc` references and, through each head, of each
+    /// part that one references in turn. With no resolver, the
+    /// [`Self::unbacked`] read.
+    #[must_use]
+    pub fn taken(resolver: Option<&DirResolver>, doc: &ProfileDoc, tol: Tol) -> Self {
+        let Some(resolver) = resolver else {
+            return Self::unbacked();
+        };
+        let read = resolver
+            .workspace()
+            .map_err(Refusal::from)
+            .map(|workspace| {
+                let mut heads = BTreeMap::new();
+                // The open document is never its own part, so it is never
+                // loaded as one, even where a part refers back to it.
+                let mut seen = BTreeSet::from([doc.id()]);
+                let mut owed = referenced(doc);
+                while let Some(id) = owed.pop() {
+                    if !seen.insert(id) {
+                        continue;
+                    }
+                    if let Ok((part, pin)) = workspace.head(id, tol) {
+                        heads.insert(id, pin);
+                        owed.extend(referenced(&part));
+                    }
+                }
+                Folder {
+                    documents: workspace.documents().clone(),
+                    heads,
+                }
+            });
+        Self {
+            dir: Some(resolver.dir().to_path_buf()),
+            read,
+        }
+    }
+
+    /// The folder that was read; `None` for a session with no file.
+    pub fn dir(&self) -> Option<&Path> {
+        self.dir.as_deref()
+    }
+
+    /// **`doc_ref`'s standing**: `None` where the read holds no head
+    /// for its part — a folder that did not scan, a part that did not
+    /// load, or one referenced since the read was taken.
+    #[must_use]
+    pub fn standing(&self, doc_ref: &DocRef) -> Option<Standing> {
+        let head = self.read.as_ref().ok()?.heads.get(&doc_ref.id)?;
+        Some(if *head == doc_ref.pin {
+            Standing::Current
+        } else {
+            Standing::Behind
+        })
+    }
+
+    /// **The parts this read offers to `open`**, or why it offers none
+    /// ([`catalogue`]): the scan's refusal is the read's whole answer,
+    /// so a folder that is not a healthy store lists nothing at all.
+    pub fn catalogue(&self, open: DocumentId) -> Result<Vec<PartEntry>, &Refusal> {
+        self.read
+            .as_ref()
+            .map(|folder| catalogue(&folder.documents, open))
+    }
+}
+
+/// The ids of the parts `doc` instantiates, once each.
+fn referenced(doc: &ProfileDoc) -> Vec<DocumentId> {
+    let ids: BTreeSet<DocumentId> = doc
+        .ids()
+        .iter()
+        .filter_map(|&node| match doc.node(node) {
+            Some(Node::InstantiatePart { doc_ref, .. }) => Some(doc_ref.id),
+            _ => None,
+        })
+        .collect();
+    ids.into_iter().collect()
+}
+
+/// **The `Add part…` listing of one read**, for one open document: the
+/// session's [`StoreRead`] and the entries it offers that document,
+/// as the session hands it out
+/// ([`crate::session::DocSession::part_census`]).
 ///
 /// The session mints it so that this module names no driver;
 /// `crates/viewer/README.md`'s *What a vocabulary reads, it is handed*
 /// carries the argument for hoisting rather than widening the rule.
 #[derive(Debug)]
 pub struct PartCensus {
-    dir: Option<PathBuf>,
-    offered: Result<Vec<PartEntry>, Refusal>,
+    read: Arc<StoreRead>,
+    open: DocumentId,
+    entries: Vec<PartEntry>,
 }
 
 impl PartCensus {
-    /// One scan, as taken: the directory and its answer, minted
-    /// together so the pair cannot be assembled from two moments.
+    /// The listing `read` offers the document `open`.
     #[must_use]
-    pub fn taken(dir: Option<PathBuf>, offered: Result<Vec<PartEntry>, Refusal>) -> Self {
-        Self { dir, offered }
+    pub fn of(read: Arc<StoreRead>, open: DocumentId) -> Self {
+        let entries = read.catalogue(open).unwrap_or_default();
+        Self {
+            read,
+            open,
+            entries,
+        }
+    }
+
+    /// Whether this is the listing of `read` for `open`: the same read,
+    /// held, not an equal one.
+    fn is_of(&self, read: &Arc<StoreRead>, open: DocumentId) -> bool {
+        Arc::ptr_eq(&self.read, read) && self.open == open
     }
 }
 
+/// The `Add part…` chooser's held state: the listing it draws, of
+/// the session's read of its folder.
+///
 /// Layer-3 state and nothing else — it never enters the document,
 /// never enters the history, and dies with the chooser (G1's
 /// transient-state rule, the mate tool's posture one size down).
 #[derive(Debug)]
 pub struct PartChooser {
-    /// The scan this chooser was opened over. Held as the value it
-    /// arrived as rather than unpacked into two fields, which would be
-    /// a second copy of [`PartCensus`] thirty lines from the first.
+    /// The listing this chooser draws. Held as the value it arrived as
+    /// rather than unpacked, which would be a second copy of
+    /// [`PartCensus`] thirty lines from the first.
     census: PartCensus,
 }
 
@@ -171,26 +319,36 @@ impl PartChooser {
         Self { census }
     }
 
-    /// Replace the scan, in place: the answer to a directory that
-    /// changed while the chooser was open.
-    pub fn rescan(&mut self, census: PartCensus) {
-        self.census = census;
+    /// **Follow the session's read**: re-take the listing when the
+    /// session holds another read, or another document, than the one it
+    /// was taken for. `census` is asked for only then, so a frame that
+    /// draws an unchanged chooser derives nothing.
+    pub fn follow(
+        &mut self,
+        read: &Arc<StoreRead>,
+        open: DocumentId,
+        census: impl FnOnce() -> PartCensus,
+    ) {
+        if !self.census.is_of(read, open) {
+            self.census = census();
+        }
     }
 
     /// The directory the entries came from, for the chooser's header.
     /// `None` for a session with no backing file — the case
     /// [`Self::offered`] refuses.
     pub fn dir(&self) -> Option<&Path> {
-        self.census.dir.as_deref()
+        self.census.read.dir()
     }
 
-    /// The scan's answer: the parts on offer, or the refusal to show
+    /// The read's answer: the parts on offer, or the refusal to show
     /// instead of a list.
     pub fn offered(&self) -> Result<&[PartEntry], &Refusal> {
-        match &self.census.offered {
-            Ok(entries) => Ok(entries.as_slice()),
-            Err(refusal) => Err(refusal),
-        }
+        self.census
+            .read
+            .read
+            .as_ref()
+            .map(|_| self.census.entries.as_slice())
     }
 
     /// **How loud the chooser's answer is drawn** — read off the scan,
@@ -202,7 +360,7 @@ impl PartChooser {
     /// because the chooser offers nothing until the reader acts:
     ///
     /// - a refusal — no file to list beside (save the document), or
-    ///   the directory's own fault (repair it) — and then a rescan;
+    ///   the directory's own fault (repair it) — and then a re-read;
     /// - an EMPTY listing, which is worse news than it looks. A saved
     ///   session's own file is in its own directory, so a clean scan
     ///   that finds nothing means that file has gone from under the
@@ -210,7 +368,7 @@ impl PartChooser {
     ///   resolving.
     #[must_use]
     pub fn tone(&self) -> Tone {
-        match &self.census.offered {
+        match self.offered() {
             Ok(entries) if !entries.is_empty() => Tone::Advisory,
             Ok(_) | Err(_) => Tone::Actionable,
         }
@@ -221,11 +379,13 @@ impl PartChooser {
 /// name: how the feature tree names a part, where the document layer
 /// can only name it by its id.
 ///
-/// A snapshot of one scan, like [`PartCensus`], and for the same
+/// A snapshot of one scan, like [`StoreRead`], and for the same
 /// reason: the tree is drawn every frame and a scan reads every file's
-/// header. The session takes it when a run lands, the moment its
-/// resolver has just read the same directory, so a file renamed or
-/// removed on disk is named as it was until the next landing.
+/// header. The session takes it when a run lands, with a scan of its
+/// own: a run served from the memo read nothing, so this is the
+/// directory as it stands at the landing, which a run that did resolve
+/// may have read a moment earlier. A file renamed or removed on disk is
+/// named as it was until the next landing.
 ///
 /// It says which of three things it knows, and a surface names a part
 /// by that, never by its id ([`PartFiles::name`]): no scan yet, a scan

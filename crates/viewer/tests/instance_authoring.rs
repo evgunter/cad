@@ -24,7 +24,8 @@ use pncad::document::{Doc, DocumentId, Node, NodeResult, RecipeNodeId, SlotId};
 use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
 use viewer::display::{AdmissionFault, DisplayFault};
-use viewer::parts::{PartChooser, PartEntry};
+use viewer::parts::{PartChooser, PartEntry, Standing};
+use viewer::recourse::Offer;
 use viewer::session::{DocSession, Refusal, SessionOp};
 use viewer::tree::{self, RowStatus};
 
@@ -409,6 +410,9 @@ fn an_unreadable_sibling_refuses_with_the_scans_own_header_message() {
         "{expected:?}"
     );
 
+    // The catalogue is the session's read, so the folder is re-read.
+    let reread = session.perform(SessionOp::Reevaluate);
+    assert!(reread.refusal.is_none(), "{:?}", reread.refusal);
     match session.part_catalogue() {
         Err(refusal @ Refusal::Workspace(_)) => {
             assert_eq!(refusal.to_string(), expected.to_string());
@@ -451,7 +455,7 @@ fn two_instances_of_one_part_insert_and_evaluate() {
 fn a_directory_that_lost_the_open_documents_own_file_lists_nothing() {
     let tol = Tol::witness();
     let bench = asm::bench("gauth3-vanished-dir", tol);
-    let (session, path) = authored_session(&bench, "gauth3-vanished-asm", tol);
+    let (mut session, path) = authored_session(&bench, "gauth3-vanished-asm", tol);
 
     // The only state that reaches the chooser's empty arm: a scan that
     // succeeds and finds nothing, which needs even the open document's
@@ -463,6 +467,8 @@ fn a_directory_that_lost_the_open_documents_own_file_lists_nothing() {
         }
     }
     assert!(!path.exists(), "the session's own file is gone too");
+    let reread = session.perform(SessionOp::Reevaluate);
+    assert!(reread.refusal.is_none(), "{:?}", reread.refusal);
 
     let entries = session.part_catalogue().expect("an empty directory scans");
     assert!(
@@ -539,7 +545,10 @@ fn a_duplicate_id_refuses_at_the_chooser_and_at_the_op() {
         "{expected:?}"
     );
 
-    // At the chooser: no list, the store's sentence in its place.
+    // At the chooser, once the folder is re-read: no list, the store's
+    // sentence in its place.
+    let reread = session.perform(SessionOp::Reevaluate);
+    assert!(reread.refusal.is_none(), "{:?}", reread.refusal);
     let chooser = PartChooser::opened(session.part_census());
     match chooser.offered() {
         Err(refusal @ Refusal::Workspace(_)) => {
@@ -559,11 +568,13 @@ fn a_duplicate_id_refuses_at_the_chooser_and_at_the_op() {
     }
 }
 
+/// **The chooser lists the session's read**: a part stored while it is
+/// open is listed once the session re-reads its folder, and not before.
 #[test]
-fn the_chooser_holds_a_snapshot_and_rescan_re_reads_it() {
+fn the_chooser_lists_the_sessions_read_and_a_re_read_lists_the_folder_again() {
     let tol = Tol::witness();
     let bench = asm::bench("gauth3-snapshot", tol);
-    let (session, _) = authored_session(&bench, "gauth3-snapshot-asm", tol);
+    let (mut session, _) = authored_session(&bench, "gauth3-snapshot-asm", tol);
 
     let mut chooser = PartChooser::opened(session.part_census());
     let before = chooser.offered().expect("the directory scans").len();
@@ -573,15 +584,20 @@ fn the_chooser_holds_a_snapshot_and_rescan_re_reads_it() {
     let extra = Doc::empty_derived("gauth3-latecomer", tol);
     let mut ws = Workspace::open(&bench.dir).expect("the directory scans");
     ws.create(&extra, tol).expect("the latecomer stores");
+    let open = session.committed_doc().id();
+    chooser.follow(session.store_read(), open, || session.part_census());
     assert_eq!(
-        chooser.offered().expect("still the snapshot").len(),
+        chooser.offered().expect("still the read").len(),
         before,
-        "the held listing is the scan it was taken from"
+        "the listing is the session's read, taken before the part arrived"
     );
 
-    chooser.rescan(session.part_census());
-    let after = chooser.offered().expect("the directory scans").len();
-    assert_eq!(after, before + 1, "rescan re-reads the directory");
+    let reread = session.perform(SessionOp::Reevaluate);
+    assert!(reread.refusal.is_none(), "{:?}", reread.refusal);
+    chooser.follow(session.store_read(), open, || session.part_census());
+    let after = chooser.offered().expect("the directory scans");
+    assert_eq!(after.len(), before + 1, "the re-read lists the latecomer");
+    assert!(after.iter().any(|entry| entry.id == extra.id()));
 }
 
 // --- what an authored reference can end up badging -----------------
@@ -849,10 +865,9 @@ fn every_unresolved_part_badge_meets_the_refusal_standard() {
 //
 // The bench holds two instances of the post and one of the shelf, so
 // moving the post's pin gives one part with two refusing sites beside
-// one that still resolves. The session is opened AFTER the move: the
-// memo keys an instance on its reference, not on the store, so an open
-// session would not see the file change (the badge rows above reopen
-// for the same reason).
+// one that still resolves. These sessions are opened AFTER the move, so
+// the posts refuse; the in-session row below moves it under an open
+// session, where the memo keeps drawing them.
 
 /// The bench, its post moved on disk, opened fresh.
 fn bench_with_the_post_moved(tag: &str, tol: Tol) -> (asm::Bench, DocSession) {
@@ -1072,6 +1087,100 @@ fn the_accept_reads_the_committed_document_before_its_run_lands() {
         session.committed_doc().bit_eq(&after_delete),
         "one undo takes back the accept and leaves the delete"
     );
+}
+
+/// **A part re-saved while its assembly is open is offered at the
+/// re-read, and stays drawn** (`document-seam-no-in-session-change-detection`):
+/// the post is re-saved through a second handle on the folder while the
+/// bench is open. Red if anything is offered before the re-read; if after
+/// `Reevaluate` a post stops drawing, is not marked behind, or does not
+/// offer the accept of the post; if the shelf offers anything; if the
+/// accept does not move both pins onto the head as one undoable step; or
+/// if one undo does not bring the offer back.
+#[test]
+fn a_part_re_saved_while_open_is_offered_at_the_re_read_and_stays_drawn() {
+    let tol = Tol::witness();
+    let bench = asm::bench("versions-heads-offer", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    let posts = [bench.post_a, bench.post_b];
+    let quiet = |session: &DocSession, when: &str| {
+        let rows = session.tree_rows();
+        assert!(
+            !tree::has_faults(&rows),
+            "{when}: every instance draws: {rows:?}"
+        );
+        for post in posts {
+            let row = row_of(session, post);
+            assert_eq!(
+                row.standing,
+                Some(Standing::Current),
+                "{when}: the post is current: {row:?}"
+            );
+            assert!(row.offers.is_empty(), "{when}: nothing offered: {row:?}");
+        }
+    };
+    quiet(&session, "opened");
+
+    move_the_posts_pin(&bench, tol);
+    quiet(&session, "re-saved, not yet re-read");
+
+    let reread = session.perform(SessionOp::Reevaluate);
+    assert!(reread.refusal.is_none(), "{:?}", reread.refusal);
+    session.pump();
+    let head = Workspace::open(&bench.dir)
+        .expect("the directory scans")
+        .current_pin(bench.post.id, tol)
+        .expect("the post loads");
+    assert_ne!(head, bench.post.pin, "the premise: the post's head moved");
+    let mut offered = Vec::new();
+    for post in posts {
+        let row = row_of(&session, post);
+        assert_eq!(row.status, RowStatus::Ok, "the post stays drawn: {row:?}");
+        assert_eq!(row.standing, Some(Standing::Behind), "{row:?}");
+        assert_eq!(
+            row.standing.and_then(Standing::badge),
+            Some(Standing::NEWER_VERSION),
+            "the row says the part has a newer version"
+        );
+        let [Offer::Commit(offer)] = &row.offers[..] else {
+            panic!("a post behind its head offers the accept alone: {row:?}")
+        };
+        assert_eq!(offer.op, SessionOp::AcceptPartVersion { id: bench.post.id });
+        offered.push((**offer).clone());
+    }
+    let shelf = row_of(&session, bench.shelf_i);
+    assert_eq!(shelf.standing, Some(Standing::Current), "{shelf:?}");
+    assert!(
+        shelf.offers.is_empty(),
+        "the shelf offers nothing: {shelf:?}"
+    );
+
+    let before = session.committed_doc().clone();
+    let steps = session.history().len();
+    let accepted = session.perform(offered[0].op.clone());
+    assert!(accepted.refusal.is_none(), "{:?}", accepted.refusal);
+    assert_eq!(session.history().len(), steps + 1, "as one action");
+    session.pump();
+    for post in posts {
+        assert_eq!(instance_of(&session, post).0.pin, head, "the pin moved");
+    }
+    quiet(&session, "accepted");
+
+    let undone = session.perform(SessionOp::Undo);
+    assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
+    assert!(
+        session.committed_doc().bit_eq(&before),
+        "one undo restores the old pins"
+    );
+    session.pump();
+    for post in posts {
+        let row = row_of(&session, post);
+        assert_eq!(row.standing, Some(Standing::Behind), "{row:?}");
+        assert!(
+            matches!(&row.offers[..], [Offer::Commit(offer)] if offer.op == offered[0].op),
+            "and the offer is back: {row:?}"
+        );
+    }
 }
 
 /// **A free-move gesture whose space's root comes to refuse dies at the

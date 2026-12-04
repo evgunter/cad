@@ -114,12 +114,15 @@ drag** and **Cancel free-move** are there only while their gesture is
 in flight.
 
 In the Features pane, an instance whose part file has changed since it
-was placed fails on its pin, and its row offers **Accept updated
-version**: every instance of that part moves onto the version on disk,
-as one undoable edit. **Reopen the assembly to see a change made while
-it is open**: results are kept per reference, not per file, so an open
-session does not notice that a part's file changed, and neither the
-failure nor the offer appears until the assembly is opened again.
+was placed says **newer version saved**, and its row offers **Accept
+updated version**: every instance of that part moves onto the version
+on disk, as one undoable edit. The session reads the document's folder
+when it opens or saves the document, and again at the Add part
+chooser's **Rescan**, so a part saved while the assembly is open is
+offered at the next of those. Results are kept
+per reference, not per file, so until the accept the open session goes
+on drawing the version the instance pins; reopened, an instance whose
+pinned version the folder no longer holds fails on its pin.
 
 ## Troubleshooting
 
