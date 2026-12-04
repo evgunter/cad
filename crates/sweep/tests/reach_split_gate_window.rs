@@ -386,7 +386,9 @@ fn a_cut_into_the_faces_window_refuses_at_the_gate() {
 fn a_cut_clear_of_the_faces_window_splits() {
     let s = 1.0;
     let eps = Tol::witness().eps();
-    for f in fixtures() {
+    // MEASUREMENT ONLY: `TMP_FIXTURE` keeps the fixtures whose name holds it.
+    let keep = std::env::var("TMP_FIXTURE").unwrap_or_default();
+    for f in fixtures().into_iter().filter(|f| f.name.contains(keep.as_str())) {
         let body = topo::test_support::finished("body", build(&f, s), Tol::witness());
         let sigma = sense(&body, f.theta);
         let whole =
