@@ -2,7 +2,7 @@
 id: a-wedge-end-is-legal-by-its-stations-not-certified-along-the-edge
 kind: issue
 title: A wedge end is legal by its stations, not certified jet-determinate along the edge: MATE-7's condition read pointwise until the drift bound can certify real cusps
-status: open
+status: parked
 opened: 2026-11-24
 priority: P2
 blocked_on: [a-band-seam-the-certificate-certifies-reads-under-determined-on-a-loose-drift-bound]
