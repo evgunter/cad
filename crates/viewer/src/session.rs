@@ -2590,6 +2590,7 @@ impl DocSession {
             | SessionOp::DrawOnFace { .. }
             | SessionOp::AddExtrude { .. }
             | SessionOp::AddRevolve { .. }
+            | SessionOp::AddTube { .. }
             | SessionOp::AddBoolean { .. }
             | SessionOp::AddSplit { .. }
             | SessionOp::AddMirror { .. }
@@ -2669,6 +2670,17 @@ impl DocSession {
                 axis_heading,
                 angle,
             } => self.add_revolve(profile, axis_through, axis_heading, angle),
+            SessionOp::AddTube {
+                major_radius,
+                window,
+                minor_radius,
+            } => Ok(creating(move |run| {
+                run.insert(Node::Tube {
+                    major_radius,
+                    window,
+                    minor_radius,
+                })
+            })),
             SessionOp::AddBoolean { spec } => self.add_boolean(spec),
             SessionOp::AddSplit { target, plane } => self.add_split(target, &plane),
             SessionOp::AddMirror { body, plane } => self.add_mirror(body, &plane),

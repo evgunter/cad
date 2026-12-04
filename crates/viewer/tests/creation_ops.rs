@@ -1159,3 +1159,115 @@ fn the_product_is_what_the_author_adds_to_it() {
     assert_eq!(viewer::world::product_reads(doc), vec![small]);
     assert_eq!(assembles(doc), 0, "the old `⊔` went with the old answer");
 }
+
+/// **A tube is authored from nothing, then edited** (create, then
+/// edit): `AddTube` inserts the one `Node::Tube` it was given and
+/// nothing beside it — no placement, so it is drawn in its own space —
+/// and the tube evaluates to a body. Selected, its Properties rows are
+/// the tube's numbers, and a slot written there is the tube's new
+/// value. Breaks if the door writes a second node, drops or rewrites
+/// a number it was given, or the tube's slots are not offered.
+#[test]
+fn a_tube_is_inserted_alone_and_edited_in_its_slot_rows() {
+    use pncad::document::TubeWindow;
+
+    let tol = Tol::witness();
+    for (window, slots) in [
+        (
+            TubeWindow::Full,
+            vec![SlotId::TubeMajorRadius, SlotId::TubeMinorRadius],
+        ),
+        (
+            TubeWindow::Arc {
+                t0: ang(0.0),
+                t1: ang(TAU / 4.0),
+            },
+            vec![
+                SlotId::TubeMajorRadius,
+                SlotId::TubeWindowStart,
+                SlotId::TubeWindowEnd,
+                SlotId::TubeMinorRadius,
+            ],
+        ),
+    ] {
+        let mut session = session(tol);
+        let outcome = session.perform(SessionOp::AddTube {
+            major_radius: len(0.02),
+            window: window.clone(),
+            minor_radius: len(0.005),
+        });
+        assert!(
+            outcome.refusal.is_none(),
+            "{window:?}: {:?}",
+            outcome.refusal
+        );
+        let [tube] = outcome.minted[..] else {
+            panic!("{window:?}: the tube alone: {:?}", outcome.minted)
+        };
+        assert_eq!(outcome.made, Some(tube), "{window:?}: the made node");
+        assert_eq!(
+            session.committed_doc().node(tube),
+            Some(&Node::Tube {
+                major_radius: len(0.02),
+                window: window.clone(),
+                minor_radius: len(0.005),
+            }),
+            "{window:?}: the node as given"
+        );
+        session.pump();
+        let eval = session.evaluation().expect("the inline seam landed");
+        assert!(
+            eval.value(tube)
+                .and_then(|value| value.payload.one_body().flatten())
+                .is_some(),
+            "{window:?}: the tube is a body: {:?}",
+            eval.node_error(tube)
+        );
+
+        session.perform(SessionOp::Select(Selection::Node(tube)));
+        let rows: Vec<SlotId> = session.slot_rows().iter().map(|row| row.slot).collect();
+        assert_eq!(rows, slots, "{window:?}: the tube's slot rows");
+        let edited = session.perform(SessionOp::SetSlot {
+            node: tube,
+            slot: SlotId::TubeMinorRadius,
+            value: props::SlotValue::of(Dimension::Length, 0.004).expect("a length"),
+        });
+        assert!(edited.refusal.is_none(), "{window:?}: {:?}", edited.refusal);
+        let Some(Node::Tube { minor_radius, .. }) = session.committed_doc().node(tube) else {
+            panic!("{window:?}: the tube is still a tube")
+        };
+        assert!(
+            minor_radius
+                .literal_value()
+                .is_some_and(|written| near(written, 0.004)),
+            "{window:?}: the slot row wrote the tube's minor radius: {minor_radius:?}"
+        );
+    }
+}
+
+/// **A tube's radii are the tube's to refuse, not the door's**: a
+/// minor radius past the major one is admitted, inserted, and refused
+/// where the tube evaluates, on its own badge
+/// (`NodeErrorKind::Tube`). Breaks if the door pre-checks the radii, or
+/// the refusal arrives as some other kind.
+#[test]
+fn a_tubes_bad_radii_refuse_at_evaluation_on_its_badge() {
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let tube = session_insert(
+        &mut session,
+        SessionOp::AddTube {
+            major_radius: len(0.005),
+            window: pncad::document::TubeWindow::Full,
+            minor_radius: len(0.02),
+        },
+    );
+    session.pump();
+    let eval = session.evaluation().expect("the inline seam landed");
+    let error = eval.node_error(tube).expect("the tube refuses");
+    assert!(
+        matches!(error.kind, pncad::document::NodeErrorKind::Tube(_)),
+        "the tube's own refusal: {:?}",
+        error.kind
+    );
+}

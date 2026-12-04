@@ -740,6 +740,27 @@ pub enum SessionOp {
         /// turn.
         angle: Formula,
     },
+    /// **Insert one solid tube** — what a New tube button commits: a
+    /// `Node::Tube`, a ring torus or an elbow of one, reading no other
+    /// node. It lands unplaced, drawn in its own space about its own
+    /// `z` axis, as an extrude does, and is selected, so its Properties
+    /// slot rows are where its numbers are written (create, then edit).
+    ///
+    /// The window's KIND is chosen here and nowhere after: no edit
+    /// re-writes a `TubeWindow`, so a ring stays a ring and an elbow an
+    /// elbow, its two angles slots like the radii. Nothing is checked
+    /// at the door: a window that is reversed or reaches a full turn,
+    /// and radii outside `R > r > 0`, are the tube's own refusals where
+    /// it evaluates, on its badge.
+    AddTube {
+        /// The spine circle's radius (`Length`).
+        major_radius: Formula,
+        /// The traversed window: the full ring, or an arc between two
+        /// angles (`Angle`).
+        window: pncad::document::TubeWindow<Formula>,
+        /// The cross-sectional radius (`Length`).
+        minor_radius: Formula,
+    },
     /// Insert one boolean of existing bodies — the boolean tool's one
     /// committed action (GAUTH-4).
     ///
@@ -1352,6 +1373,7 @@ impl SessionOp {
             | Self::DrawOnFace { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
+            | Self::AddTube { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -1485,6 +1507,7 @@ impl SessionOp {
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
+            | Self::AddTube { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -1718,6 +1741,7 @@ impl SessionOp {
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
+            | Self::AddTube { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -1855,6 +1879,7 @@ impl SessionOp {
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
+            | Self::AddTube { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -1893,6 +1918,7 @@ impl SessionOp {
                     | Self::DrawOnFace { .. }
                     | Self::AddExtrude { .. }
                     | Self::AddRevolve { .. }
+                    | Self::AddTube { .. }
                     | Self::AddSplit { .. }
                     | Self::AddMirror { .. }
             ),
@@ -1958,6 +1984,7 @@ impl SessionOp {
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
+            | Self::AddTube { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
