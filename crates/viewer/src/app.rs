@@ -12125,6 +12125,7 @@ mod properties_pane_tests {
                 pane.app.session.committed_doc(),
                 pncad::workspace::Replaces::Overwrite,
                 &[],
+                pncad::workspace::Missing::Refuse,
                 tol,
             )
             .expect("saves");
