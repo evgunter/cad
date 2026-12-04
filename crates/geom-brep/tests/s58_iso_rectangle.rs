@@ -63,7 +63,12 @@ fn cylinder_kit(r: f64) -> (Surface<f64>, EdgeFn, EdgeFn) {
     };
     let rim = move |v: f64, u0: f64, u1: f64, a: u32, b: u32| {
         edge(
-            Curve3::circle(p3(0.0, 0.0, v), v3(0.0, 0.0, 1.0), r, v3(1.0, 0.0, 0.0)),
+            Curve3::circle(
+                p3(0.0, 0.0, v),
+                v3(0.0, 0.0, 1.0),
+                geom_core::Size::fixture(r),
+                v3(1.0, 0.0, 0.0),
+            ),
             u0,
             u1,
             a,
@@ -202,7 +207,7 @@ fn cone_plus_domain_and_the_rectangle_both_measure() {
             Curve3::circle(
                 p3(0.0, 0.0, v * ca),
                 v3(0.0, 0.0, 1.0),
-                v * sa,
+                geom_core::Size::fixture(v * sa),
                 v3(1.0, 0.0, 0.0),
             ),
             u0,
@@ -260,7 +265,7 @@ fn sphere_plus_domain_and_the_rectangle_both_measure() {
             Curve3::circle(
                 p3(0.0, 0.0, rs * v.sin()),
                 v3(0.0, 0.0, 1.0),
-                rs * v.cos(),
+                geom_core::Size::fixture(rs * v.cos()),
                 v3(1.0, 0.0, 0.0),
             ),
             u0,
@@ -274,7 +279,7 @@ fn sphere_plus_domain_and_the_rectangle_both_measure() {
             Curve3::circle(
                 p3(0.0, 0.0, 0.0),
                 v3(u.sin(), -u.cos(), 0.0),
-                rs,
+                geom_core::Size::fixture(rs),
                 v3(u.cos(), u.sin(), 0.0),
             ),
             v0,
@@ -319,7 +324,7 @@ fn torus_plus_domain_and_the_rectangle_both_measure() {
             Curve3::circle(
                 p3(0.0, 0.0, r0 * v.sin()),
                 v3(0.0, 0.0, 1.0),
-                rr + r0 * v.cos(),
+                geom_core::Size::fixture(rr + r0 * v.cos()),
                 v3(1.0, 0.0, 0.0),
             ),
             u0,
@@ -333,7 +338,7 @@ fn torus_plus_domain_and_the_rectangle_both_measure() {
             Curve3::circle(
                 p3(rr * u.cos(), rr * u.sin(), 0.0),
                 v3(u.sin(), -u.cos(), 0.0),
-                r0,
+                geom_core::Size::fixture(r0),
                 v3(u.cos(), u.sin(), 0.0),
             ),
             v0,
@@ -615,7 +620,7 @@ fn the_rimless_band_measures_the_hemisphere_it_is_written_for() {
             Curve3::circle(
                 p3(0.0, 0.0, 0.0),
                 v3(u.sin(), -u.cos(), 0.0),
-                rs,
+                geom_core::Size::fixture(rs),
                 v3(u.cos(), u.sin(), 0.0),
             ),
             v0,
@@ -678,7 +683,7 @@ fn a_lune_on_two_great_circles_is_not_a_rimless_band() {
             Curve3::circle(
                 p3(0.0, 0.0, 0.0),
                 v3(u.sin(), -u.cos(), 0.0),
-                rs,
+                geom_core::Size::fixture(rs),
                 v3(u.cos(), u.sin(), 0.0),
             ),
             v0,
@@ -732,7 +737,7 @@ fn the_material_side_gate_reads_a_torus_l_domain_at_every_rotation() {
             Curve3::circle(
                 p3(0.0, 0.0, r0 * v.sin()),
                 v3(0.0, 0.0, 1.0),
-                rr + r0 * v.cos(),
+                geom_core::Size::fixture(rr + r0 * v.cos()),
                 v3(1.0, 0.0, 0.0),
             ),
             u0,
@@ -746,7 +751,7 @@ fn the_material_side_gate_reads_a_torus_l_domain_at_every_rotation() {
             Curve3::circle(
                 p3(rr * u.cos(), rr * u.sin(), 0.0),
                 v3(u.sin(), -u.cos(), 0.0),
-                r0,
+                geom_core::Size::fixture(r0),
                 v3(u.cos(), u.sin(), 0.0),
             ),
             v0,
@@ -816,7 +821,7 @@ fn a_sphere_window_with_a_rim_near_a_pole_is_an_iso_rectangle() {
                 Curve3::circle(
                     p3(0.0, 0.0, (1.0 - r * r).sqrt()),
                     v3(0.0, 0.0, 1.0),
-                    T::from_f64(r),
+                    geom_core::Size::fixture(T::from_f64(r)),
                     v3(1.0, 0.0, 0.0),
                 ),
                 u0,
@@ -830,7 +835,7 @@ fn a_sphere_window_with_a_rim_near_a_pole_is_an_iso_rectangle() {
                 Curve3::circle(
                     p3(0.0, 0.0, 0.0),
                     v3(u.sin(), -u.cos(), 0.0),
-                    T::from_f64(1.0),
+                    geom_core::Size::fixture(T::from_f64(1.0)),
                     v3(u.cos(), u.sin(), 0.0),
                 ),
                 a,

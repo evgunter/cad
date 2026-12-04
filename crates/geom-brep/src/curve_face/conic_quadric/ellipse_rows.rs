@@ -334,8 +334,8 @@ fn the_subdivision_reads_its_pieces_at_the_top_speed() {
             ),
             Vec3::new(-0.8791819779574158, 0.360475481131658, 0.3116030762649587),
         ),
-        0.0011565902894188694,
-        0.00017995811133866398,
+        geom_core::Size::fixture(0.0011565902894188694),
+        geom_core::Size::fixture(0.00017995811133866398),
     ));
     let center = Point3::new(
         -0.0007969769311573957,
@@ -497,8 +497,8 @@ mod fuzz_rows {
                         n,
                         (u - n * u.dot(n)).normalize(),
                     ),
-                    major,
-                    minor,
+                    geom_core::Size::fixture(major),
+                    geom_core::Size::fixture(minor),
                 ));
                 // A surface through a random point of the carrier, so the
                 // pose crosses or grazes it more often than not.
@@ -633,12 +633,12 @@ mod graze_rows {
                     rng.range(-far, far),
                 );
                 let e = if circle {
-                    geom::Curve3::circle(center, n, major, u_ref)
+                    geom::Curve3::circle(center, n, geom_core::Size::fixture(major), u_ref)
                 } else {
                     geom::Curve3::Ellipse(geom::Ellipse::new(
                         geom::Frame::new(center, n, u_ref),
-                        major,
-                        minor,
+                        geom_core::Size::fixture(major),
+                        geom_core::Size::fixture(minor),
                     ))
                 };
                 // A vertex: the ends of the stored axes.

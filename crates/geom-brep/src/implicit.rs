@@ -1072,11 +1072,8 @@ pub struct ConicHarmonics<T> {
     ///
     /// **Every charge here reads the semi-axes through
     /// [`Conic::speed_hi`]**, which is `max(|a|, |b|)`: a stored
-    /// semi-axis is a finite length never definitely negative
-    /// (`geom::Ellipse::new`), and the reader holds the bound over an
-    /// enclosure that reaches below zero. The edge certificate's span
-    /// check reads a zero one as a collapsed length
-    /// (`CertifyError::StatedInterval`). This is
+    /// semi-axis is a `geom_core::Size`, and the reader holds the bound
+    /// over an enclosure that reaches below zero, which a size may. This is
     /// the invariant's one statement for this module's charges: these
     /// terms, the cone's reach in [`conic_cone_harmonics`] and
     /// [`conic_axis_distance_floor`]'s terms each read it.
@@ -2258,7 +2255,10 @@ mod tests {
         ];
         for (k, (c, (n, ur), rho, sc, r)) in poses.into_iter().enumerate() {
             let h = circle_sphere_harmonic(
-                &geom::Circle::new(geom::Frame::new(Point3::from_array(c), n, ur), rho),
+                &geom::Circle::new(
+                    geom::Frame::new(Point3::from_array(c), n, ur),
+                    geom_core::Size::fixture(rho),
+                ),
                 Point3::from_array(sc),
                 r,
             );
@@ -2340,7 +2340,7 @@ mod tests {
                 Vec3::new(0.6, 0.0, 0.8),
                 Vec3::new(0.8, 0.0, -0.6),
             ),
-            2.0,
+            geom_core::Size::fixture(2.0),
         );
         let plane = Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -2384,7 +2384,7 @@ mod tests {
                 Vec3::new(2f64.powi(-28), 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            1.3,
+            geom_core::Size::fixture(1.3),
         );
         let (sc, r) = (Point3::new(1.1, 0.4, -0.7), 0.9);
         let h = circle_sphere_harmonic(&circle, sc, r);
@@ -2693,7 +2693,10 @@ mod tests {
         for s in &kinds {
             let (lo, hi) = circle_residual_extremes(
                 s,
-                &geom::Circle::new(geom::Frame::new(center, axis, u_ref), radius),
+                &geom::Circle::new(
+                    geom::Frame::new(center, axis, u_ref),
+                    geom_core::Size::fixture(radius),
+                ),
             )
             .expect("closed form");
             let mut seen_lo = f64::INFINITY;
@@ -2724,7 +2727,10 @@ mod tests {
         };
         let (lo, hi) = circle_residual_extremes(
             &torus,
-            &geom::Circle::new(geom::Frame::new(center, axis, u_ref), radius),
+            &geom::Circle::new(
+                geom::Frame::new(center, axis, u_ref),
+                geom_core::Size::fixture(radius),
+            ),
         )
         .expect("the torus arm");
         let mut seen_lo = f64::INFINITY;
@@ -2753,7 +2759,10 @@ mod tests {
         assert!(
             circle_residual_extremes(
                 &cone,
-                &geom::Circle::new(geom::Frame::new(center, axis, u_ref), radius)
+                &geom::Circle::new(
+                    geom::Frame::new(center, axis, u_ref),
+                    geom_core::Size::fixture(radius)
+                )
             )
             .is_none()
         );
@@ -2957,7 +2966,7 @@ mod arc_clearance_tests {
         {
             let bound = circle_residual_curvature_bound(
                 &s,
-                &geom::Circle::new(geom::Frame::new(c, axis, u), r),
+                &geom::Circle::new(geom::Frame::new(c, axis, u), geom_core::Size::fixture(r)),
             )
             .expect("closed form");
             let h = TAU / N as f64;
@@ -3010,7 +3019,10 @@ mod arc_clearance_tests {
                     let t1 = t0 + span;
                     let (claimed, top) = circle_arc_residual_range(
                         &s,
-                        &geom::Circle::new(geom::Frame::new(c, axis, u), r),
+                        &geom::Circle::new(
+                            geom::Frame::new(c, axis, u),
+                            geom_core::Size::fixture(r),
+                        ),
                         t0,
                         t1,
                     )
@@ -3056,9 +3068,11 @@ mod arc_clearance_tests {
             1.0,
             Vec3::new(1.0, 0.0, 0.0),
         );
-        let (lo, hi) =
-            circle_residual_extremes(&s, &geom::Circle::new(geom::Frame::new(c, axis, u), r))
-                .expect("closed form");
+        let (lo, hi) = circle_residual_extremes(
+            &s,
+            &geom::Circle::new(geom::Frame::new(c, axis, u), geom_core::Size::fixture(r)),
+        )
+        .expect("closed form");
         let carrier_margin = lo.max(-hi);
         assert!(
             carrier_margin < 0.0,
@@ -3069,7 +3083,7 @@ mod arc_clearance_tests {
         // this is the arithmetic `reduce.rs` runs.
         let (arc_lo, arc_hi) = circle_arc_residual_range(
             &s,
-            &geom::Circle::new(geom::Frame::new(c, axis, u), r),
+            &geom::Circle::new(geom::Frame::new(c, axis, u), geom_core::Size::fixture(r)),
             t0,
             t1,
         )
@@ -3112,7 +3126,7 @@ mod arc_clearance_tests {
             &s,
             &geom::Circle::new(
                 geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-                0.5,
+                geom_core::Size::fixture(0.5),
             ),
             0.0,
             TAU,
@@ -3130,7 +3144,7 @@ mod arc_clearance_tests {
             &s,
             &geom::Circle::new(
                 geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-                0.5,
+                geom_core::Size::fixture(0.5),
             ),
         )
         .expect("the torus arm answers");
@@ -3161,7 +3175,7 @@ mod arc_clearance_tests {
                     Vec3::new(i(0.0), i(0.0), i(1.0)),
                     Vec3::new(i(1.0), i(0.0), i(0.0)),
                 ),
-                i(0.5),
+                geom_core::Size::fixture(i(0.5)),
             ),
             i(0.0),
             Interval::tau(),
@@ -3185,7 +3199,7 @@ mod arc_clearance_tests {
                     Vec3::new(i(0.0), i(0.0), i(1.0)),
                     Vec3::new(i(1.0), i(0.0), i(0.0)),
                 ),
-                i(0.5),
+                geom_core::Size::fixture(i(0.5)),
             ),
         )
         .expect("the torus arm answers");
@@ -3285,7 +3299,10 @@ mod arc_clearance_tests {
             let c = random_torus_arc(&mut rng, i);
             let f2 = arc_curvature_bound(
                 &c.surface,
-                &geom::Circle::new(geom::Frame::new(c.center, c.axis, c.u_ref), c.radius),
+                &geom::Circle::new(
+                    geom::Frame::new(c.center, c.axis, c.u_ref),
+                    geom_core::Size::fixture(c.radius),
+                ),
                 c.t0,
                 c.t1,
             )
@@ -3450,8 +3467,8 @@ mod conic_tests {
                 first.axis(),
                 Vec3::new(1.0, 0.3, 0.1),
             ),
-            first.semi_u(),
-            first.semi_v(),
+            geom_core::Size::fixture(first.semi_u()),
+            geom_core::Size::fixture(first.semi_v()),
         )));
         for (c, n, r) in [
             ([0.2, 0.1, -0.1], [0.0, 0.6, 0.8], 0.7),
@@ -3461,7 +3478,7 @@ mod conic_tests {
             let u = n.cross(Vec3::new(0.3, -0.4, 0.5)).normalize();
             conics.push(Box::new(geom::Circle::new(
                 geom::Frame::new(Point3::new(c[0], c[1], c[2]), n, u),
-                r,
+                geom_core::Size::fixture(r),
             )));
         }
         // An ellipse held on its arc reads its own chain, from its anchor.
@@ -3470,16 +3487,16 @@ mod conic_tests {
             Point3::new(0.4, -0.3, 0.2),
             n,
             toward,
-            1.6,
-            0.7,
+            geom_core::Size::fixture(1.6),
+            geom_core::Size::fixture(0.7),
         )));
         // And one of equal semi-axes, the round case of that chain.
         conics.push(Box::new(geom::Ellipse::anchored(
             Point3::new(-0.6, 0.2, 0.5),
             n,
             toward,
-            1.1,
-            1.1,
+            geom_core::Size::fixture(1.1),
+            geom_core::Size::fixture(1.1),
         )));
         // The axis the surfaces' frames hold, so the running and plain
         // forms read one vector.
@@ -3570,10 +3587,34 @@ mod conic_tests {
         let (n, toward) = (Vec3::new(0.3, -0.5, 0.8), Vec3::new(1.0, 0.4, -0.2));
         let at = Point3::new(3.7, -1.2, 0.6);
         let conics: [Box<dyn Conic<f64>>; 4] = [
-            Box::new(geom::Ellipse::anchored(at, n, toward, 1e6, 1e4)),
-            Box::new(geom::Ellipse::anchored(at, n, toward, 1500.0, 1500.0)),
-            Box::new(geom::Ellipse::anchored(at, n, toward, 0.4, 0.9)),
-            Box::new(geom::Ellipse::anchored(at, n, toward, 0.7, 0.7)),
+            Box::new(geom::Ellipse::anchored(
+                at,
+                n,
+                toward,
+                geom_core::Size::fixture(1e6),
+                geom_core::Size::fixture(1e4),
+            )),
+            Box::new(geom::Ellipse::anchored(
+                at,
+                n,
+                toward,
+                geom_core::Size::fixture(1500.0),
+                geom_core::Size::fixture(1500.0),
+            )),
+            Box::new(geom::Ellipse::anchored(
+                at,
+                n,
+                toward,
+                geom_core::Size::fixture(0.4),
+                geom_core::Size::fixture(0.9),
+            )),
+            Box::new(geom::Ellipse::anchored(
+                at,
+                n,
+                toward,
+                geom_core::Size::fixture(0.7),
+                geom_core::Size::fixture(0.7),
+            )),
         ];
         let q3 = |v: Vec3<f64>| [Q::of(v.x), Q::of(v.y), Q::of(v.z)];
         for conic in &conics {
@@ -3666,7 +3707,7 @@ mod conic_tests {
                 Vec3::new(0.0, 0.6, 0.8),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            0.7,
+            geom_core::Size::fixture(0.7),
         )));
         let first = ellipses()[0];
         conics.push(Box::new(geom::Ellipse::new(
@@ -3675,8 +3716,8 @@ mod conic_tests {
                 first.axis(),
                 Vec3::new(1.0, 0.003, 0.0),
             ),
-            first.semi_u(),
-            first.semi_v(),
+            geom_core::Size::fixture(first.semi_u()),
+            geom_core::Size::fixture(first.semi_v()),
         )));
         for (k, conic) in conics.iter().map(AsRef::as_ref).enumerate() {
             for &(c, ax, big, small) in &tori {
@@ -3771,7 +3812,7 @@ mod conic_tests {
                 Vec3::new(0.0, 0.6, 0.8),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            0.7,
+            geom_core::Size::fixture(0.7),
         )));
         let first = ellipses()[0];
         conics.push(Box::new(geom::Ellipse::new(
@@ -3780,8 +3821,8 @@ mod conic_tests {
                 first.axis(),
                 Vec3::new(1.0, 0.003, 0.0),
             ),
-            first.semi_u(),
-            first.semi_v(),
+            geom_core::Size::fixture(first.semi_u()),
+            geom_core::Size::fixture(first.semi_v()),
         )));
         for (k, conic) in conics.iter().map(AsRef::as_ref).enumerate() {
             for &(c, ax, big, small) in &tori {
@@ -3840,7 +3881,7 @@ mod conic_tests {
                 Vec3::new(0.0, -1.0, 0.0),
                 Vec3::new(-1.0, 0.0, 0.0),
             ),
-            rho,
+            geom_core::Size::fixture(rho),
         );
         let (c, ax) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
         let noise = rounding_charge(
@@ -3912,8 +3953,8 @@ mod conic_tests {
             let (axis, u_ref) = frame(n, u);
             geom::Ellipse::new(
                 geom::Frame::new(Point3::from_array(c), axis, u_ref),
-                semi_u,
-                semi_v,
+                geom_core::Size::fixture(semi_u),
+                geom_core::Size::fixture(semi_v),
             )
         })
         .collect()
@@ -4032,8 +4073,8 @@ mod conic_tests {
                     axis,
                     u_ref,
                 ),
-                semi_u,
-                semi_v,
+                geom_core::Size::fixture(semi_u),
+                geom_core::Size::fixture(semi_v),
             );
             let x = Vec3::new(1.0, 0.0, 0.0);
             let n = unit(&mut rng);

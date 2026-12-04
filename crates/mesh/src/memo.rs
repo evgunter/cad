@@ -1401,13 +1401,16 @@ mod tests {
                 "line",
                 Curve3::line(frame.0, geom_core::UnitVec3::squared(frame.1)),
             ),
-            ("circle", Curve3::circle(frame.0, frame.1, 1.0, frame.2)),
+            (
+                "circle",
+                Curve3::circle(frame.0, frame.1, geom_core::Size::fixture(1.0), frame.2),
+            ),
             (
                 "ellipse",
                 Curve3::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(frame.0, frame.1, frame.2),
-                    2.0,
-                    1.0,
+                    geom_core::Size::fixture(2.0),
+                    geom_core::Size::fixture(1.0),
                 )),
             ),
             (
@@ -1730,7 +1733,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::new(s * c, 0.0, c * c),
             Vec3::new(s, 0.0, c),
-            s,
+            geom_core::Size::fixture(s),
             Vec3::new(c, 0.0, -s),
         );
         let sphere = Surface::Sphere {
@@ -1836,8 +1839,18 @@ mod tests {
             w.0
         };
         let (at, axis, u) = (Point3::new(0.3, -1.2, 2.5), Vec3::unit_z(), Vec3::unit_x());
-        let centred = Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(at, axis, u), 2.0, 0.75));
-        let anchored = Curve3::Ellipse(geom::Ellipse::anchored(at, axis, u, 2.0, 0.75));
+        let centred = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(at, axis, u),
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(0.75),
+        ));
+        let anchored = Curve3::Ellipse(geom::Ellipse::anchored(
+            at,
+            axis,
+            u,
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(0.75),
+        ));
         assert!(
             centred.eval(1.0).distance(anchored.eval(1.0)) > 0.5,
             "two ellipses"

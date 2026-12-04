@@ -5086,9 +5086,13 @@ fn a_kernel_built_oblique_cut_holds_across_its_curved_corners() {
         cut.into_body(),
         oblique_cut::<Interval>().into_body(),
     ) {
-        assert_eq!(
-            report.cornered, 10,
-            "the corners are certified by the corner presentation"
+        // A floor, not a count: more certificates read a corner where the
+        // walk splits finer, and fewer (none, with the corner presentation
+        // withdrawn) is what this row guards.
+        assert!(
+            report.cornered >= 10,
+            "the corners are certified by the corner presentation: {}",
+            report.cornered
         );
     }
 }

@@ -315,7 +315,7 @@ fn meridian(
             n.normalize()
         };
         let theta = (a.dot(b) / (r * b.norm())).clamp(-1.0, 1.0).acos() * frac;
-        let circle = Curve3::circle(c, axis, r, a / r);
+        let circle = Curve3::circle(c, axis, geom_core::Size::fixture(r), a / r);
         let end = circle.eval(theta);
         (
             EdgeCurveSpec::arc_of_circle(circle, 0.0, theta).unwrap(),

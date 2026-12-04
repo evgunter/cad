@@ -1250,7 +1250,7 @@ fn circle_roots(t: f64) -> Result<(), BooleanError> {
     let circle = geom::Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     conic_roots(&circle, (0.0, 1.0), t.cos())
@@ -1274,8 +1274,8 @@ fn ellipse_roots(beyond: bool) -> Result<(), BooleanError> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major,
-        minor,
+        geom_core::Size::fixture(major),
+        geom_core::Size::fixture(minor),
     ));
     let half = D / (2.0 * minor);
     let (mid, x) = if beyond {

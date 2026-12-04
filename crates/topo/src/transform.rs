@@ -1034,10 +1034,17 @@ mod tests {
         let u = Vec3::new(1.0, -2.0, 2.0) / 3.0;
         let frame = geom::Frame::new(c, a, u);
         let kinds = [
-            ("circle", Curve3::Circle(geom::Circle::new(frame, 0.7))),
+            (
+                "circle",
+                Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(0.7))),
+            ),
             (
                 "ellipse",
-                Curve3::Ellipse(geom::Ellipse::new(frame, 0.9, 0.4)),
+                Curve3::Ellipse(geom::Ellipse::new(
+                    frame,
+                    geom_core::Size::fixture(0.9),
+                    geom_core::Size::fixture(0.4),
+                )),
             ),
             (
                 "spiric",
