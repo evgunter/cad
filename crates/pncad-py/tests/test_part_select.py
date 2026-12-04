@@ -21,6 +21,7 @@ import unittest
 
 from pncad import (
     Doc,
+    EvaluationError,
     Formula,
     Node,
     evaluate,
@@ -75,6 +76,13 @@ def mass_of(ev, node):
     body = ev.value(node).body()
     body.validate()
     return pinned(body)
+
+
+def refusal(testcase, doc, node):
+    """The typed refusal `node` evaluates to, as its stable tag."""
+    with testcase.assertRaises(EvaluationError) as caught:
+        evaluate(doc).value(node)
+    return caught.exception.kind
 
 
 class TestTheHalfIsItsPort(unittest.TestCase):

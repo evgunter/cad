@@ -11,6 +11,7 @@ from typing import Literal
 from pncad import (
     Var,
     IndexedRead,
+    PickRead,
     MeasurePrimitive,
     Measured,
     Measurement,
@@ -875,14 +876,17 @@ symbol: str | None = declared.unit
 table: dict[VarName, FreeVar] = doc.params
 
 # Authoring a measurement. The verb vocabulary is a value class over
-# its two references — each a node or a member read `xs[i]`, and a
-# name, the body and face `PoseDef.plane` reads a mate side's face by —
-# and its arithmetic is an ordinary formula over the measures' outputs.
+# its references — two for a distance, a gap or an angle, each a node
+# or a member read `xs[i]`, and a name, the body and face
+# `PoseDef.plane` reads a mate side's face by; one body for a count of
+# solids — and its arithmetic is an ordinary formula over the measures'
+# outputs.
 reach: MeasurePrimitive = MeasurePrimitive.distance((upright, cap_name), (upright, cap_name))
 which_verb: str = reach.verb
-which_pair: tuple[
-    tuple[NodeId | IndexedRead, str] | PoseDef | Var, tuple[NodeId | IndexedRead, str] | PoseDef | Var
+which_refs: tuple[
+    tuple[NodeId | IndexedRead, str] | PoseDef | Var | NodeId | PickRead, ...
 ] = reach.refs
+exists: MeasurePrimitive = MeasurePrimitive.solids(upright)
 measured_kind: str = reach.dimension
 recorded: Measured = doc.measure([reach])
 spans: list[NodeId] = recorded.measures
