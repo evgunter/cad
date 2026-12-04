@@ -10962,3 +10962,93 @@ fn a_band_across_a_rods_seam_is_embedded_in_every_pose() {
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+// ------------------- a short ruling leaving a shared parallel, beside a curve
+
+/// `reach_split_gate_window`'s rounded cylinder: the profile `(0, 0)`,
+/// `(1, 0)`, `(1, 1)`, the quarter arc about `(¾, 1)` to `(¾, 1¼)`,
+/// `(0, 1¼)`, revolved 2 rad about `y`, and cut by the plane `n·p = d`,
+/// `n` that test's first direction and `d` `10⁻⁴ + 20 ε` below the torus
+/// face's least support along it; the half above, which holds the torus
+/// face whole. The cut meets the cylinder wall along an ellipse, a
+/// ruling's length short of the parallel the wall shares with the torus.
+fn cut_rounded_cylinder<T: Scalar + geom_core::Certifies>() -> topo::AtRestBody<T> {
+    use profile::{ArcSweep, bulge_from_center};
+    use sweep::test_support::finished;
+    let at = T::from_f64;
+    let p = |x: f64, y: f64| Point2::new(x, y);
+    let quarter = bulge_from_center(p(1.0, 1.0), p(0.75, 1.25), p(0.75, 1.0), ArcSweep::Ccw);
+    let lp = profile::test_support::bulge_loop(vec![
+        (p(0.0, 0.0), 0.0),
+        (p(1.0, 0.0), 0.0),
+        (p(1.0, 1.0), quarter),
+        (p(0.75, 1.25), 0.0),
+        (p(0.0, 1.25), 0.0),
+    ]);
+    let body = revolve(
+        &validated::<T>(&[lp]),
+        axis_y(),
+        Revolution::Partial(at(2.0)),
+        tol(),
+    )
+    .expect("the rounded cylinder revolves")
+    .body
+    .into_body();
+    let body = finished("the rounded cylinder", body, tol());
+    let z = 1.0 - 1.0 / 13.0;
+    let r = (1.0 - z * z).sqrt();
+    let n = geom_core::Vec3::new(r * 0.3_f64.cos(), z, r * 0.3_f64.sin());
+    let d = 0.666_716_894_892_375_5;
+    let cut = topo::test_support::split_plane(
+        Point3::new(at(n.x * d), at(n.y * d), at(n.z * d)),
+        geom_core::Vec3::new(at(n.x), at(n.y), at(n.z)),
+        tol(),
+    );
+    let halves = topo::splitting::split(&body, &cut, tol()).expect("the body splits");
+    let above = finished(
+        "the half above",
+        halves.above.body().expect("a body").clone().into_body(),
+        tol(),
+    );
+    assert!(
+        above
+            .faces()
+            .any(|(fk, _)| matches!(above.face_surface(fk), Ok(Surface::Torus { .. }))),
+        "the half above holds the torus face"
+    );
+    above
+}
+
+/// **A rounded cylinder cut just clear of its torus face is embedded in
+/// every pose**, at both scalars. Where the wall shares its parallel
+/// with the torus face, a short ruling leaves the parallel's end and the
+/// cut's ellipse leaves the ruling's far end: the wall's cell there is a
+/// corner of two coordinate lines beside a curve, read by the shared
+/// parallel (`injective.rs`'s `reading_in`, `present_line_corner`). Red
+/// if it is not: the torus face against the wall refuses at the depth
+/// budget. Off the grid too: moved by a non-dyadic offset.
+#[test]
+fn a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose() {
+    fn row<T: Scalar + geom_core::Certifies>(scalar: &str, wrong: &mut Vec<String>) {
+        let body = cut_rounded_cylinder::<T>();
+        let off = moved(
+            &body,
+            &geom_core::Affine3::translation(geom_core::Vec3::new(0.1, 1.0 / 3.0, 1.0 / 7.0)),
+        );
+        let posed = FOUR_POSES
+            .iter()
+            .map(|&pose| (pose, in_named_pose(body.clone(), pose)))
+            .chain([("non-dyadic", off)]);
+        for (pose, body) in posed {
+            let report = embedding_of_finished(&body);
+            println!("[coordinate-line-corner] the cut, {pose}, at {scalar}: {report:?}");
+            if !matches!(report.verdict, topo::clearance::Embedding::Embedded) {
+                wrong.push(format!("{pose}, at {scalar}: {:?}", report.verdict));
+            }
+        }
+    }
+    let mut wrong = Vec::new();
+    row::<f64>("f64", &mut wrong);
+    row::<Interval>("Interval", &mut wrong);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
