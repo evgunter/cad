@@ -2,10 +2,13 @@
 id: the-line-corners-chart-defences-are-asked-of-r-but-its-edges-are-walked-over-the-hull-of-r-and-the-cell
 kind: issue
 title: the line corner asks wraps and chart_regular of R alone, while its edges and walls are read over hull(R, cell)
-status: open
+status: closed
 opened: 2026-12-04
 priority: P2
 cost: E
+branch: embedcorner/coordinate-line-corner
+pr: 8159
+closed: 2026-12-04
 ---
 
 
@@ -48,3 +51,12 @@ reads. Alternatively, show that a cell reaching a collapsed side is
 presented before `present_corner`, and say so at `rect`. Then add a row
 on a cone with a parallel corner whose cell reaches the apex across the
 line.
+
+## Resolution
+
+`embedcorner/coordinate-line-corner` (PR 8159): `present_line_corner`
+asks `wraps` and `chart_regular` of hull(`R`, cell), the domain its
+edges and walls are read over. The regularity guard is load-bearing:
+`focal_rows::a_cones_rim_corner_reads_no_cell_reaching_the_apex_across_the_rim`
+(a cone face above a rim, its cell run down through the apex across the
+rim, `R` clear of it) is red with the defences asked of `R` alone.
