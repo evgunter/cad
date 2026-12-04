@@ -119,3 +119,13 @@ side cut at the run's vertex**, `Along::stops` recorded in
   it, and on no whole patch
   (`a_chart_side_stops_at_the_corners_it_makes_and_at_no_other_end`).
   The bound is that test's and the body's, not the reader's.
+
+## A ninth site (`embedcorner/two-shared-arcs`, PR 8195, 2026-12-04)
+
+`one_way` (`injective.rs`) asks which way a use runs at a vertex,
+`plus == (End::of(rim, v) == End::Finish)` for the edge arriving and
+`== End::Start` for the edge leaving. It decides whether a face's loop
+runs on from one shared arc into the other at their common end. It is
+the same question the `traversed` binding in `present_curves_corner` spells, and
+`left_is_above` reads the use's `plus` for the face's side. Nothing is
+bridged: both read keys and flags, no length. Not unified here.
