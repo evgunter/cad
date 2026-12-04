@@ -1,11 +1,13 @@
 ---
 id: a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach
-kind: issue
+kind: unit
 title: A conic's bisected root and a line's cell on a spline chart are stored with no bound on where along the carrier their check admits
-status: open
+status: dispatched
 opened: 2026-12-02
 priority: P0
 parent: a-crossing-parameters-check-bounds-across-the-face-and-its-readers-decide-along-the-edge
+cost: H
+branch: scalar/the-conic-and-line-chart-doors-state-what-their-check-admits
 ---
 
 
