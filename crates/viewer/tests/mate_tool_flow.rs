@@ -14,7 +14,8 @@ use pncad::document::{MateSide, RecipeNodeId, Said};
 use pncad::geom_core::Tol;
 use pncad::select::{RoleSeg, face_frame};
 use viewer::matetool::{MateSeat, MateTool, MateToolError, MateToolEvent, ValueFrom};
-use viewer::session::{DocSession, FaceSelection, PatternRuleSpec, SessionOp};
+use viewer::display::{AdmissionFault, DisplayFault};
+use viewer::session::{DocSession, FaceSelection, PatternRuleSpec, Refusal, SessionOp};
 
 #[test]
 fn two_picks_one_choice_one_committed_edit() {
@@ -825,6 +826,69 @@ fn a_circular_pattern_copy_is_a_target_whose_rotation_is_applied_once() {
         "the shelf's underside faces -x, onto the spun cap: {:?}",
         underside.axis
     );
+}
+
+/// **A mate on a circular pattern's copy fixes the master's pose, and
+/// free-move answers so from both doors.** A copy rides its master, so
+/// the tool's first pick on copy 1 of a family over post_b opens the
+/// editor on post_b ([`pncad::document::member_of`]), and its mate onto
+/// the shelf places post_b into the world. Before it, post_b is in a
+/// space of its own and free-move opens on post_b and on the family;
+/// after it, both refuse [`AdmissionFault::InTheWorld`].
+#[test]
+fn a_mate_on_a_pattern_copy_refuses_free_move_on_its_master_and_the_family() {
+    let tol = Tol::witness();
+    let bench = asm::bench("matespunfree", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    let pattern = spun_post(&mut session, &bench);
+    let half = asm::POST_SECTION / 2.0;
+    let copy_one = asm::pick_face(
+        &session,
+        &common::along_x(-1.0, asm::POST_B_AT[1] + half, -(asm::POST_B_AT[0] + half)),
+    );
+    assert_eq!(copy_one.node, pattern, "the ray met the family's member");
+    let shelf_bottom = asm::shelf_underside(&session);
+
+    asm::unpin(&mut session, bench.post_b);
+    for node in [bench.post_b, pattern] {
+        let outcome = session.perform(SessionOp::BeginFreeMove { node });
+        assert!(
+            outcome.refusal.is_none(),
+            "unmated, {node:?} moves its own space: {:?}",
+            outcome.refusal
+        );
+        session.perform(SessionOp::CancelFreeMove);
+    }
+
+    let mut tool = MateTool::new();
+    tool.pick(session.doc(), copy_one);
+    assert!(
+        tool.door()
+            .is_some_and(|door| door.placement == bench.post_b),
+        "a pick on copy 1 opens its master's placement: {:?}",
+        tool.door()
+    );
+    tool.pick(session.doc(), shelf_bottom);
+    common::into_to_space(&session, &mut tool);
+    let mut choice = asm::seat_choice();
+    choice.values = Vec::new();
+    let proposal = common::proposed(&session, &tool, choice).expect("the rest proposes");
+    common::commit_mate(&mut session, proposal.op());
+    assert_eq!(
+        session.committed_doc().node_space(bench.post_b),
+        Some(pncad::document::VarId::WORLD),
+        "the mate placed post_b into the world"
+    );
+
+    for node in [bench.post_b, pattern] {
+        let outcome = session.perform(SessionOp::BeginFreeMove { node });
+        match outcome.refusal {
+            Some(Refusal::Display(DisplayFault::Admission(AdmissionFault::InTheWorld {
+                node: refused,
+            }))) => assert_eq!(refused.id(), node, "the refusal names {node:?}"),
+            other => panic!("mated through its copy, {node:?} refuses typed, got {other:?}"),
+        }
+    }
 }
 
 // ---- the member chain: a nested copy, and a read member ----
