@@ -89,7 +89,7 @@ fn read<T: crate::ScalarLanes + crate::curve_face::StoresCrossing>(
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
     let span = Span::new(&carrier, (T::zero(), T::from_f64(stop)));
     let walked = super::method(&span, surface, band());
-    let reaches = walked.reaches().to_vec();
+    let reaches = walked.reaches();
     let on = |_| false;
     let alone = place(&span, &walked.roots, &[], &on, band());
     let every = place(&span, &walked.roots, &reaches, &on, band());
@@ -460,7 +460,7 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
     let fat_ring = ring.map_scalar(geom_core::lift::Stated(&point));
     let span = Span::new(&carrier, (point(0.0), point(found + 1e5 * ZERO / len)));
     let walked = super::method(&span, &fat_ring, band());
-    let placed = place(&span, &walked.roots, walked.reaches(), &on, band());
+    let placed = place(&span, &walked.roots, &walked.reaches(), &on, band());
     assert!(
         placed
             .meetings

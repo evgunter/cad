@@ -76,8 +76,9 @@ impl<V> OnSpan<V> {
 /// A root in closed form (the plane crossing, a line's quadratic and
 /// quartic, a conic's first-harmonic core, the pose's touch) is *solved*:
 /// it is a `T`, and at a dual it carries the crossing's own tangent. A
-/// root a search found (a spline arm's, or a conic's bisected on the
-/// general lane) is *proposed* ([`Proposal`]): it holds no `T`.
+/// root a search found (a spline arm's, a conic's bisected on the
+/// general lane, or a line's on a spline chart) is *proposed*
+/// ([`Proposal`]): it holds no `T`.
 #[derive(Clone, Copy, Debug)]
 pub enum Place<T: Real> {
     /// A root in closed form.
@@ -99,7 +100,12 @@ pub enum Place<T: Real> {
 /// distance across the surface and says nothing of where along the
 /// carrier it stands; the door that searched states that, and every
 /// reading of where the root stands is decided for all of them
-/// ([`Self::decide_every`]).
+/// ([`Self::decide_every`]). Every searched door states one
+/// ([`Held`]): the ring composite the stretch on which a point reads ON
+/// (`lever`), and a conic's bisection and a line's walk of a spline chart
+/// the bracket the search proved holds the crossing, whose length is the
+/// whole reach (`arc`) because their stored check admits no parameter
+/// outside it.
 ///
 /// The reach is `arc + zero · lever`, in metres along the carrier, `zero`
 /// the band's:
@@ -111,7 +117,7 @@ pub enum Place<T: Real> {
 /// - `lever` is the carrier's length per metre of the band on which a
 ///   point reads ON about a root: the reciprocal of a lower bound on the
 ///   crossing's transversality. `None` where the reach is `arc` alone (a
-///   stretch stated whole, or a parameter that is the model's own);
+///   bracket stated whole, or a parameter that is the model's own);
 /// - `over` is a stretch of the carrier's parameter that holds every
 ///   candidate.
 ///
@@ -136,6 +142,58 @@ pub(super) enum Reads {
     Neither,
 }
 
+impl<T: Real> Along<T> {
+    /// A bracket stated whole: the carrier's length `arc` over the
+    /// parameters `over`, which hold every candidate.
+    fn whole(arc: T, over: (T, T)) -> Self {
+        Self {
+            arc,
+            lever: None,
+            over: super::ascending(over),
+        }
+    }
+}
+
+/// **What a searched root's door proved holds it**: the stretch of the
+/// carrier every parameter its stored check admits lies on, as the
+/// search minted it. The storing door ([`super::StoresCrossing`]) reads
+/// the variant its searched door mints and no other, and the reach a
+/// reader is handed is this one's ([`Proposal::along`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Held<T> {
+    /// The ring composite's bracket, with the reach its walk states: the
+    /// stretch on which a point reads ON about the crossing.
+    Stretch((T, T), Along<T>),
+    /// The bracket a conic's root was bisected to.
+    Bisected(crate::half_angle::Bisected<T>),
+    /// The line's parameters a crossing's region on a spline chart spans.
+    /// A line's parameter is its length, its direction being a unit.
+    Advance(super::line_patch::Advance<T>),
+}
+
+impl<T: Real> Held<T> {
+    /// The parameters that hold every candidate, in the search's order.
+    const fn ends(&self) -> (T, T) {
+        match self {
+            Self::Stretch(bracket, _) => *bracket,
+            Self::Bisected(bracket) => bracket.ends(),
+            Self::Advance(advance) => advance.ends(),
+        }
+    }
+
+    /// The reach along the carrier ([`Along`]).
+    fn along(&self) -> Along<T> {
+        match self {
+            Self::Stretch(_, along) => *along,
+            Self::Bisected(bracket) => Along::whole(bracket.length(), bracket.ends()),
+            Self::Advance(advance) => {
+                let (lo, hi) = advance.ends();
+                Along::whole(hi - lo, (lo, hi))
+            }
+        }
+    }
+}
+
 impl<T: Decide> Along<T> {
     /// A stretch of length `arc` over the parameters `over`, with the
     /// carrier's length per metre of the band about a root (`lever`).
@@ -148,7 +206,7 @@ impl<T: Decide> Along<T> {
     }
 
     /// The parameters that hold every candidate, ascending.
-    pub(super) const fn over(self) -> (T, T) {
+    pub(crate) const fn over(self) -> (T, T) {
         self.over
     }
 
@@ -223,6 +281,11 @@ impl<T: geom_core::Bounds> Along<T> {
 /// `Interval`, one candidate for the whole family; at a dual, the base
 /// build's candidate and bracket, bit for bit, with no tangent.
 ///
+/// The bracket is what its search proved holds the crossing ([`Held`]),
+/// and no parameter outside it is stored for this root
+/// ([`super::StoresCrossing`]), so every reading of where the root
+/// stands is decided for the bracket's reach ([`Self::along`]).
+///
 /// Storing one without the door does not compile, at any scalar:
 ///
 /// ```compile_fail,E0308
@@ -287,13 +350,10 @@ pub struct Proposal<T: Real> {
     /// candidate, and at a dual its tangent is the bracket's, which no
     /// reader is handed.
     t: T,
-    bracket: (T, T),
+    held: Held<T>,
     point: Point3<T>,
     door: Door,
     rect: Option<[f64; 4]>,
-    /// How far along the carrier its other candidates lie, where its
-    /// door states it ([`Walked::reaches`]).
-    along: Option<Along<T>>,
 }
 
 /// Printed on the value channel alone: the search's iterate carries its
@@ -334,10 +394,8 @@ impl<T: Real> Proposal<T> {
     /// search bisected one.
     #[must_use]
     pub fn bracket(&self) -> (T::Value, T::Value) {
-        (
-            self.bracket.0.without_tangent(),
-            self.bracket.1.without_tangent(),
-        )
+        let (lo, hi) = self.held.ends();
+        (lo.without_tangent(), hi.without_tangent())
     }
 
     /// The carrier's point at the candidate, on the value channel.
@@ -364,58 +422,56 @@ impl<T: Real> Proposal<T> {
         self.t
     }
 
-    /// The bracket's ends at `T`, for the storing door alone: a candidate
-    /// it moves before its check stays between them.
-    pub(crate) const fn iterate_bracket(&self) -> (T, T) {
-        self.bracket
+    /// What the search proved holds the root, for the storing door alone.
+    pub(crate) const fn held(&self) -> &Held<T> {
+        &self.held
     }
 
     /// How far along the carrier another candidate its check would admit
-    /// lies from this one, as its door stated it. `None` for a door that
-    /// states none (a conic's bisected root, a line's cell on a spline
-    /// chart): its readers read the candidate alone.
+    /// lies from this one, as its door stated it.
     #[must_use]
-    pub const fn along(&self) -> Option<Along<T>> {
-        self.along
+    pub fn along(&self) -> Along<T> {
+        self.held.along()
     }
 }
 
 #[cfg(test)]
 impl<T: Decide> Proposal<T> {
     /// A proposal a row states: the candidate `t` on `carrier`, as `door`
-    /// would have proposed it, with no bracket about it.
-    #[cfg(test)]
-    pub(crate) fn stated(carrier: &geom::Curve3<T>, t: T, door: Door) -> Self {
+    /// would have proposed it with `held` proved to hold the root.
+    pub(crate) fn stated(carrier: &geom::Curve3<T>, t: T, door: Door, held: Held<T>) -> Self {
         Self {
             t,
-            bracket: (t, t),
+            held,
             point: carrier.eval(t),
             door,
             rect: None,
-            along: None,
         }
     }
 
-    /// As [`Self::stated`], with the reach its door's walk stated.
-    #[cfg(test)]
-    pub(crate) fn stated_within(
-        carrier: &geom::Curve3<T>,
-        t: T,
-        door: Door,
-        along: Along<T>,
-    ) -> Self {
-        Self {
-            along: Some(along),
-            ..Self::stated(carrier, t, door)
-        }
+    /// As [`Self::stated`], of the ring composite, with the reach its
+    /// walk stated.
+    pub(crate) fn stated_within(carrier: &geom::Curve3<T>, t: T, along: Along<T>) -> Self {
+        Self::stated(
+            carrier,
+            t,
+            Door::SplineComposite,
+            Held::Stretch(along.over(), along),
+        )
     }
 
-    /// As [`Self::stated`], with the bracket the search closed on.
-    #[cfg(test)]
-    pub(crate) fn stated_in(carrier: &geom::Curve3<T>, t: T, bracket: (T, T), door: Door) -> Self {
+    /// As [`Self::stated_within`], with no candidate but `t` itself.
+    pub(crate) fn stated_at(carrier: &geom::Curve3<T>, t: T) -> Self {
+        Self::stated_within(carrier, t, Along::stated(T::zero(), None, (t, t)))
+    }
+
+    /// This proposal with another candidate, its bracket kept: the
+    /// parameter a search that stopped elsewhere would have proposed.
+    pub(crate) fn moved_to(&self, carrier: &geom::Curve3<T>, t: T) -> Self {
         Self {
-            bracket,
-            ..Self::stated(carrier, t, door)
+            t,
+            point: carrier.eval(t),
+            ..*self
         }
     }
 }
@@ -552,6 +608,101 @@ impl<T: Real> Place<T> {
     }
 }
 
+/// **What [`Place::decide_each`] read.**
+#[derive(Clone, Debug)]
+pub enum Each<R> {
+    /// A root in closed form: its one parameter's reading.
+    One(R),
+    /// A searched root whose bracket holds few scalars: the reading at
+    /// each scalar of the bracket, ascending, which are every parameter
+    /// the root could be stored at.
+    Every(Vec<R>),
+    /// A searched root whose candidates lie along a stretch its scalars
+    /// do not cover by a few readings (the ring composite's, on which a
+    /// point reads ON; a line's cell the search could not close on): not
+    /// read.
+    Stretch,
+}
+
+/// The most scalars of a bracket [`Place::decide_each`] reads: a
+/// bisected bracket holds two and a line's closed advance a few, and a
+/// bracket of more is a stretch.
+const EACH_SCALARS: usize = 4;
+
+/// The order of two parameters of one bracket, read exactly: whether
+/// the scalar tells them apart.
+const BRACKET_ORDER: &str = "curve_face_bracket_scalar_order";
+
+/// **Every scalar of the bracket `(lo, hi)`**, ascending, where a few
+/// readings cover it ([`EACH_SCALARS`]).
+///
+/// Two ends the scalar does not tell apart (one number; two enclosures
+/// that overlap) are the bracket: a reading that answers at both
+/// answers for every parameter between them. Two it orders are halved,
+/// which makes no number the search did not, until a middle is one of
+/// its two ends (`f64`, and a dual's base: the two are adjacent). A
+/// middle the scalar neither orders between its ends nor reads as one
+/// of them (an enclosure's) leaves the gap uncovered.
+fn every_scalar<T: Decide>((lo, hi): (T, T)) -> Option<Vec<T>> {
+    let order = |a: T, b: T| geom_core::k_stats::param_order(BRACKET_ORDER, b, a);
+    match order(lo, hi) {
+        Ok(Sign::Positive) => {}
+        Ok(Sign::Negative) => return None,
+        Ok(Sign::Zero) | Err(_) => return Some(vec![lo, hi]),
+    }
+    let two = T::from_f64(2.0);
+    let mut scalars = vec![lo];
+    // The gaps still to halve, the rightmost first so the scalars come
+    // out ascending.
+    let mut gaps = vec![(lo, hi)];
+    while let Some((from, to)) = gaps.pop() {
+        let middle = (from + to) / two;
+        match (order(from, middle), order(middle, to)) {
+            (Ok(Sign::Positive), Ok(Sign::Positive)) => {
+                gaps.push((middle, to));
+                gaps.push((from, middle));
+            }
+            (Ok(Sign::Zero), _) | (_, Ok(Sign::Zero)) => scalars.push(to),
+            _ => return None,
+        }
+        if scalars.len() + gaps.len() > EACH_SCALARS {
+            return None;
+        }
+    }
+    Some(scalars)
+}
+
+impl<T: Decide> Place<T> {
+    /// **A decision on every parameter the place could be stored at,
+    /// where a few scalars are all of them** (`geom-core` README, DL5.2):
+    /// `read` is handed each, and answers a [`Selection`], as
+    /// [`Self::decide`]'s does.
+    ///
+    /// A bisected conic root is stored inside its bracket
+    /// ([`crate::half_angle::Bisected`]): at `f64` two adjacent scalars,
+    /// on the copy of the turn the root is reported on. A line's
+    /// crossing of a spline chart is stored inside its closed advance
+    /// ([`super::line_patch::Advance`]): at `f64` a few scalars. Each is
+    /// read at every scalar it holds ([`every_scalar`]), asked of the
+    /// scalar by exact order alone, which reads no bracket. At an
+    /// enclosure scalar a bracket whose two ends overlap is read at
+    /// both, and one whose ends stand apart is a stretch. A reader whose answers agree
+    /// has every candidate's; one whose answers differ has none, and
+    /// refuses.
+    pub fn decide_each<R: Selection>(&self, read: impl Fn(T) -> R + Copy) -> Each<R> {
+        match self {
+            Self::Solved { t, .. } => Each::One(read(*t)),
+            Self::Proposed(found) => match found.held {
+                Held::Bisected(_) | Held::Advance(_) => every_scalar(found.held.ends())
+                    .map_or(Each::Stretch, |scalars| {
+                        Each::Every(scalars.into_iter().map(read).collect())
+                    }),
+                Held::Stretch(..) => Each::Stretch,
+            },
+        }
+    }
+}
+
 /// **What a meeting is** ([`Meeting`]).
 #[derive(Clone, Copy, Debug)]
 pub enum MeetingKind<T> {
@@ -631,12 +782,10 @@ pub enum OwnPlace<T: Real> {
 /// answers a root no run joins to an end, and the pose a touch past the
 /// span.
 ///
-/// A searched root whose door states its reach is read for every
-/// candidate, by the reading `place` takes ([`clear_of_ends`]): inside,
-/// or past, only where its point is apart from both ends by more than
-/// its reach, and otherwise a window over its candidates
-/// ([`Unsettled::Reach`]). A searched root whose door states none is read
-/// at the candidate alone.
+/// A searched root is read for every candidate, by the reading `place`
+/// takes ([`clear_of_ends`]): inside, or past, only where its point is
+/// apart from both ends by more than its reach, and otherwise a window
+/// over its candidates ([`Unsettled::Reach`]).
 ///
 /// - Inside the span, past the band from both ends: a meeting there.
 /// - Past the span: none for a crossing. A touch reaches into the span
@@ -677,14 +826,11 @@ pub fn own_place<T: Decide>(
         held => OwnPlace::Window(held, fault),
     };
     let tangency = MeetFault::Unsettled(Unsettled::Tangency);
-    // A searched root's reach, where its door states one: its standing
-    // is then decided for every candidate, as `place` decides it
-    // (`clear_of_ends`). A door that states none is read at the
-    // candidate alone
-    // (`work/splice/a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach.md`).
+    // A searched root's reach: its standing is decided for every
+    // candidate, as `place` decides it (`clear_of_ends`).
     let stated = match *place {
         Place::Solved { .. } => None,
-        Place::Proposed(found) => found.along,
+        Place::Proposed(found) => Some(found.along()),
     };
     let about = {
         let reach = super::escalation_reach(span, band);
@@ -871,13 +1017,9 @@ impl<T: Real> CrossRefusal<T> {
 #[derive(Clone, Debug)]
 pub(super) struct Walked<T> {
     pub(super) roots: Vec<T>,
-    /// Each root's bracket where a search found the roots, in their
-    /// order; empty where they are closed forms.
-    pub(super) brackets: Vec<(T, T)>,
-    /// Each searched root's reach, in their order, where the door states
-    /// one ([`Self::propose`]); empty where it states its brackets alone
-    /// ([`Self::reaches`]).
-    pub(super) alongs: Vec<Along<T>>,
+    /// What holds each root where a search found the roots, in their
+    /// order ([`Held`]); empty where they are closed forms.
+    pub(super) held: Vec<Held<T>>,
     pub(super) windows: Vec<((T, T), MeetFault)>,
 }
 
@@ -886,8 +1028,7 @@ impl<T: Decide> Walked<T> {
     pub(super) const fn found(roots: Vec<T>) -> Self {
         Self {
             roots,
-            brackets: Vec::new(),
-            alongs: Vec::new(),
+            held: Vec::new(),
             windows: Vec::new(),
         }
     }
@@ -898,11 +1039,11 @@ impl<T: Decide> Walked<T> {
         Self::found(Vec::new())
     }
 
-    /// A search's root, the bracket it closed on and its reach.
+    /// The ring composite's root, the bracket it closed on and its reach.
     pub(super) fn propose(&mut self, t: T, bracket: (T, T), along: Along<T>) {
         self.roots.push(t);
-        self.brackets.push(bracket);
-        self.alongs.push(along);
+        self.held
+            .push(Held::Stretch(super::ascending(bracket), along));
     }
 
     /// **Each root's reach, as its door states it to the placement**
@@ -911,23 +1052,16 @@ impl<T: Decide> Walked<T> {
     /// - Closed forms state none: each is the model's own parameter, an
     ///   enclosure of every member's root at an enclosure scalar, and
     ///   there is no other candidate.
-    /// - The ring composite states each crossing's ([`Self::propose`]).
-    /// - A conic's bisected roots and a line's cells on a spline chart
-    ///   state none, and are read as closed forms are: the bracket each
-    ///   search closes on bounds the residual's sign change, not the
-    ///   stretch its stored check reads ON over, and those doors hold no
-    ///   bound on that stretch to state. Their readers decide on the
-    ///   candidate alone.
-    pub(super) fn reaches(&self) -> &[Along<T>] {
-        &self.alongs
+    /// - Every searched root states one ([`Held`]).
+    pub(super) fn reaches(&self) -> Vec<Along<T>> {
+        self.held.iter().map(Held::along).collect()
     }
 
     /// Nothing local: one window over the whole span `params`.
     pub(super) fn whole(params: (T, T), fault: MeetFault) -> Self {
         Self {
             roots: Vec::new(),
-            brackets: Vec::new(),
-            alongs: Vec::new(),
+            held: Vec::new(),
             windows: vec![(super::ascending(params), fault)],
         }
     }
@@ -963,8 +1097,7 @@ impl<T: Decide> Walked<T> {
         match found {
             Ok(walk) => Ok(Self {
                 roots: walk.roots,
-                brackets: walk.brackets,
-                alongs: Vec::new(),
+                held: walk.brackets.into_iter().map(Held::Bisected).collect(),
                 windows: walk
                     .refused
                     .into_iter()
@@ -1045,7 +1178,7 @@ pub fn cross<T: crate::ScalarLanes>(
         Pose::Tangent(touch) => {
             let placed = place(span, &[touch.at], &[], &on, band);
             let past = placed.meetings.is_empty() && placed.refused.is_empty();
-            let (meetings, mut windows) = placed.read(door, Some(touch), &[], &[]);
+            let (meetings, mut windows) = placed.read(door, Some(touch), &[]);
             if past {
                 // A touch past the span is not `Apart` only where its reach
                 // at `Kε` covers part of the span (`pose`'s `reaches`,
@@ -1110,9 +1243,8 @@ pub fn cross<T: crate::ScalarLanes>(
             why: CrossWhy::Method { door, fault },
         })
         .collect::<Vec<_>>();
-    let reaches = walked.reaches();
     let (meetings, placed) =
-        place(span, &walked.roots, reaches, &on, band).read(door, None, &walked.brackets, reaches);
+        place(span, &walked.roots, &walked.reaches(), &on, band).read(door, None, &walked.held);
     finish(
         span,
         pose,
@@ -1153,9 +1285,13 @@ fn line_patch_method<T: Decide>(
     let two = T::from_f64(2.0);
     let roots: Vec<T> = found
         .iter()
-        .map(|c| (c.advance.0 + c.advance.1) / two)
+        .map(|c| {
+            let (lo, hi) = c.advance.ends();
+            (lo + hi) / two
+        })
         .collect();
-    let brackets: Vec<(T, T)> = found.iter().map(|c| c.advance).collect();
+    let held: Vec<Held<T>> = found.iter().map(|c| Held::Advance(c.advance)).collect();
+    let reaches: Vec<Along<T>> = held.iter().map(Held::along).collect();
     let charts: Vec<OnChart> = found
         .iter()
         .map(|c| OnChart {
@@ -1163,9 +1299,8 @@ fn line_patch_method<T: Decide>(
             incidence: c.incidence,
         })
         .collect();
-    // This door states no reach ([`Walked::reaches`]).
     let (meetings, placed) =
-        place(span, &roots, &[], on, band).read_charted(door, None, &brackets, &[], &charts);
+        place(span, &roots, &reaches, on, band).read_charted(door, None, &held, &charts);
     let windows = unread
         .into_iter()
         .map(|u| Undecided {
@@ -1348,17 +1483,12 @@ pub(super) struct Placed<T: Real> {
 
 impl<T: Decide> Placed<T> {
     /// The meetings, each a crossing or the pose's touch with its
-    /// parameter, and the windows, each the method's. `brackets` is each
-    /// root's bracket where a search found the roots (by the root's index
-    /// among the roots placed), and empty where they are closed forms.
-    fn read(
-        self,
-        door: Door,
-        touch: Option<Touch<T>>,
-        brackets: &[(T, T)],
-        reaches: &[Along<T>],
-    ) -> Read<T> {
-        self.read_charted(door, touch, brackets, reaches, &[])
+    /// parameter, and the windows, each the method's. `held` is what
+    /// holds each root where a search found the roots (by the root's
+    /// index among the roots placed), and empty where they are closed
+    /// forms.
+    fn read(self, door: Door, touch: Option<Touch<T>>, held: &[Held<T>]) -> Read<T> {
+        self.read_charted(door, touch, held, &[])
     }
 
     /// [`Self::read`], each meeting held where `charts` (each root's,
@@ -1367,8 +1497,7 @@ impl<T: Decide> Placed<T> {
         self,
         door: Door,
         touch: Option<Touch<T>>,
-        brackets: &[(T, T)],
-        reaches: &[Along<T>],
+        held: &[Held<T>],
         charts: &[OnChart],
     ) -> Read<T> {
         let kind = touch.map_or(MeetingKind::Cross, |t| MeetingKind::Touch { arc: t.arc });
@@ -1378,14 +1507,13 @@ impl<T: Decide> Placed<T> {
             .zip(self.roots)
             .map(|((t, on_span), (root, at, point))| {
                 let chart = charts.get(root).copied();
-                let place = match brackets.get(root) {
-                    Some(&bracket) => Place::Proposed(Proposal {
+                let place = match held.get(root) {
+                    Some(&held) => Place::Proposed(Proposal {
                         t: at,
-                        bracket: super::ascending(bracket),
+                        held,
                         point,
                         door,
                         rect: chart.map(|c| c.rect),
-                        along: reaches.get(root).copied(),
                     }),
                     None => Place::Solved { t: at, point },
                 };

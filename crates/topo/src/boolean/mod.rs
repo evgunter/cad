@@ -448,6 +448,10 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "spline_face_stored_root_on" => {
             "whether a line's crossing a spline face's search found lies on the face"
         }
+        "conic_stored_root_bracket" => {
+            "whether a conic crosses the face's carrier between the two points its search \
+             closed on"
+        }
         face_reading::RUN_BOX_APART => {
             "whether a face's boundary edge stands clear of the ball that holds a \
              crossing's run to its edge's end"

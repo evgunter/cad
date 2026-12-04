@@ -5598,7 +5598,13 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
     };
     let unstored = |why: StoreRefusal| match why {
         StoreRefusal::Unadmitted(Unadmitted::Undecided(diag))
-        | StoreRefusal::FlatSlope(Some(diag)) => refuse(escalated(diag)),
+        | StoreRefusal::FlatSlope(Some(diag))
+        | StoreRefusal::Unbracketed(Some(diag)) => refuse(escalated(diag)),
+        StoreRefusal::OutsideBracket { .. } | StoreRefusal::Unbracketed(None) => {
+            Err(BooleanError::ClassificationInvariant {
+                what: StoreRefusal::UNHELD,
+            })
+        }
         StoreRefusal::Unadmitted(Unadmitted::Off { row, .. }) => {
             refuse(unsettled(geom_brep::roots::Unsettled::Meter { row })?)
         }
@@ -5960,12 +5966,18 @@ fn crossing_unstored<T: geom_core::Real>(
     use geom_core::solved::Unadmitted;
     match why {
         StoreRefusal::Unadmitted(Unadmitted::Undecided(diag))
-        | StoreRefusal::FlatSlope(Some(diag)) => {
+        | StoreRefusal::FlatSlope(Some(diag))
+        | StoreRefusal::Unbracketed(Some(diag)) => {
             escalate(BooleanDecision::Crossing(CrossingDecision::OnEdge), diag)
         }
         StoreRefusal::Desync => Err(BooleanError::ClassificationInvariant {
             what: "a crossing's proposal was stored against another span or surface",
         }),
+        StoreRefusal::OutsideBracket { .. } | StoreRefusal::Unbracketed(None) => {
+            Err(BooleanError::ClassificationInvariant {
+                what: StoreRefusal::UNHELD,
+            })
+        }
         why => Err(BooleanError::CrossingNotStored { operand, face, why }),
     }
 }
@@ -9798,7 +9810,7 @@ mod spline_face_rows {
         let point = Point3::new((u + off).cos(), (u + off).sin(), 0.5);
         let meeting = |along: f64| {
             let (admitted, ()) =
-                decide_admit::<f64, (), f64, _>("spline_face_root_on", 0.5, band(), |_| Checked {
+                decide_admit::<f64, ()>("spline_face_root_on", 0.5, band(), |_| Checked {
                     residual: geom_core::Margin::of(0.0),
                     reach: along,
                     witness: (),
