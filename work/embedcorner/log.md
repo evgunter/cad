@@ -1380,3 +1380,9 @@ The lane's reason is that a plane tangent to a hole and the hole's cylinder meet
 - The 8191 lane keeps holding phase 2. The dual review stays held: its brief reviews (i), and gets rewritten for (ii) if Ev agrees.
 
 **Slip:** fb410f05d6, a time correction on the analysis branch, was committed without `-c user.name/-c user.email`. Its committer is the harness default, `Claude <noreply@anthropic.com>`, which is not a personal identifier. It is on an analysis branch, and under merge-only it stays. All commits pass both `-c` flags explicitly.
+
+## 2026-12-04 18:28Z — 8189 drops (b)
+
+- The lane pushed 4388426bb6, the tie arms reverted to main. What stays: pass 5′ side reading, the curved overlap lane, and ∖ `CoincidentArcs`. These are pinned on a new untied pinch row. The keel row is re-pinned to main's refusal. CI's kernel reds are main's own.
+- The lane reopened the rim-witness row as "blocked on Ev's tier ruling". That ruling is made (8208, C), so I asked the lane to park the row on `tier-3-hands-a-coincident-tie-to-the-gate` and reword it.
+- The 8189 reviewer (session_013QoYWUSuk7X2izBpt7r6nP) is dispatched on a delta check with six claims: a clean revert, the survivors self-standing, the pinch row's doors and their mutants, the keel, CI reds being main's, and the corrected notes. **Tier: delta of the existing single FULL review**, since it is a revert plus a new row.
