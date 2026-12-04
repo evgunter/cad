@@ -2,8 +2,9 @@
 id: undo-persists-every-action-into-the-folders-history
 kind: unit
 title: The session writes each action's history node and state into the store as it is taken, and a reopen attaches undo at the head's node
-status: dispatched
+status: review
 branch: versions/undo-persists-history
+pr: 8197
 opened: 2026-12-03
 priority: P0
 cost: H
