@@ -535,7 +535,7 @@ impl VersionSource for Workspace {
         match self.served(doc_ref, tol) {
             Ok(Served::Kept(bytes)) => Ok(Some(bytes)),
             Ok(Served::Head(doc)) => {
-                canonical_bytes(&*doc, tol)
+                canonical_bytes(&doc, tol)
                     .map(Some)
                     .map_err(|error| WorkspaceError::Save {
                         id: doc_ref.id,
