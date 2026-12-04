@@ -24521,6 +24521,336 @@ mod presentation_rows {
         );
     }
 
+    /// Review probes (reviewer A, PR 8159). Prints; asserts nothing.
+    mod review_probe_8159 {
+        use super::*;
+
+        fn w_from(f: (f64, f64), n: u64, ends: [u64; 2], h: Harmonic, t: (f64, f64)) -> Rim {
+            let _ = f;
+            harmonic_rim(n, ends, h, t)
+        }
+
+        /// The piece of `b` on the cylinder with an explicit extent.
+        fn with_extent(
+            mut b: Boundary,
+            edges: Vec<usize>,
+            holds: &[VertexKey],
+            extent: Option<[(f64, f64); 2]>,
+            (u, v): ((f64, f64), (f64, f64)),
+        ) -> Read {
+            b.extent = extent;
+            let s = cylinder();
+            let local = Local {
+                edges,
+                vertices: holds.to_vec(),
+            };
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u,
+                v,
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            read(present_chart(&piece, &[0], &[vertex(1)], band()))
+        }
+
+        fn bnd(edges: Vec<Rim>) -> Boundary {
+            Boundary {
+                sense: true,
+                edges,
+                vertices: BTreeMap::from([(vertex(1), on_cyl(1.0, 0.5))]),
+                extent: None,
+                outer: None,
+                facts: None,
+            }
+            .with_runs()
+        }
+
+        #[test]
+        fn probe() {
+            let cell = ((0.95, 1.05), (0.45, 0.55));
+            let ruling = || rim(10, [1, 2], Axis::U, 1.0, (1.0, 0.5), (1.0, 1.0));
+            let o_left = |f: f64| rim(11, [3, 1], Axis::V, 0.5, (f, 0.5), (1.0, 0.5));
+            let w_up = |f: f64| {
+                harmonic_rim(
+                    12,
+                    [5, 3],
+                    harmonic([f - 0.3, 0.8], 1.0, (0.0, 0.0, -1.0)),
+                    (0.0, 0.3),
+                )
+            };
+            let f = 0.99;
+            let at_f = [vertex(1), vertex(3)];
+            let p = |what: &str, r: Read| eprintln!("PROBE {what}: {r:?}");
+            p(
+                "base (PR row 1)",
+                two_lines(ruling(), o_left(f), vec![w_up(f)], vec![0, 1, 2], &at_f, cell),
+            );
+            // 1a lone vertex
+            p(
+                "1a lone vertex 9 in the cell",
+                two_lines(
+                    ruling(),
+                    o_left(f),
+                    vec![w_up(f)],
+                    vec![0, 1, 2],
+                    &[vertex(1), vertex(3), vertex(9)],
+                    cell,
+                ),
+            );
+            // 1b a vertex of another wall in the cell
+            let other_wall = |start_v: f64| {
+                harmonic_rim(
+                    13,
+                    [7, 8],
+                    harmonic([0.97, start_v], 0.0, (0.0, 0.0, 1.0)),
+                    (0.0, 0.3),
+                )
+            };
+            p(
+                "1b other wall, its end 7 in the cell",
+                two_lines(
+                    ruling(),
+                    o_left(f),
+                    vec![w_up(f), other_wall(0.52)],
+                    vec![0, 1, 2, 3],
+                    &[vertex(1), vertex(3), vertex(7)],
+                    cell,
+                ),
+            );
+            p(
+                "1b' other wall, its end 7 out of the cell (control)",
+                two_lines(
+                    ruling(),
+                    o_left(f),
+                    vec![w_up(f), other_wall(0.56)],
+                    vec![0, 1, 2, 3],
+                    &at_f,
+                    cell,
+                ),
+            );
+            for (start_v, uu, lst, what) in [
+                (0.56, 0.97, vec![0usize, 1, 2, 3], "far wall listed local"),
+                (0.56, 0.97, vec![0, 1, 2], "far wall not listed local"),
+                (0.8, 0.5, vec![0, 1, 2], "very far wall not listed"),
+            ] {
+                let ow = harmonic_rim(13, [7, 8], harmonic([uu, start_v], 0.0, (0.0, 0.0, 1.0)), (0.0, 0.1));
+                p(
+                    &format!("1b2 control {what}"),
+                    two_lines(ruling(), o_left(f), vec![w_up(f), ow], lst, &at_f, cell),
+                );
+            }
+            // 1c a second edge at F
+            let w2 = harmonic_rim(
+                13,
+                [3, 7],
+                harmonic([f, 0.5], -1.0, (0.0, 0.0, 1.0)),
+                (0.0, 0.3),
+            );
+            p(
+                "1c second edge at F (into the face, past the line)",
+                two_lines(
+                    ruling(),
+                    o_left(f),
+                    vec![w_up(f), w2],
+                    vec![0, 1, 2, 3],
+                    &at_f,
+                    cell,
+                ),
+            );
+            let w3 = harmonic_rim(
+                13,
+                [3, 7],
+                harmonic([f, 0.5], 1.0, (0.0, 0.0, -1.0)),
+                (0.0, 0.3),
+            );
+            p(
+                "1c' second edge at F running down-right across the ruling",
+                two_lines(
+                    ruling(),
+                    o_left(f),
+                    vec![w_up(f), w3],
+                    vec![0, 1, 2, 3],
+                    &at_f,
+                    cell,
+                ),
+            );
+            // 1d zero length and below the band
+            for g in [1.0, 1.0 - 1e-15, 1.0 - 1e-12, 1.0 - 1e-10, 1.0 - 1e-9, 1.0 - 1e-8, 1.0 - 1e-6] {
+                p(
+                    &format!("1d O to F = {g:e}"),
+                    two_lines(ruling(), o_left(g), vec![w_up(g)], vec![0, 1, 2], &at_f, cell),
+                );
+            }
+            let closed = rim(11, [1, 1], Axis::V, 0.5, (1.0, 0.5), (1.0, 0.5));
+            p(
+                "1d O closed at V",
+                two_lines(ruling(), closed, vec![w_up(1.0)], vec![0, 1, 2], &[vertex(1)], cell),
+            );
+            // 1e: the triangle: O's far end F, and W from F to V' on the ruling.
+            let short = || rim(10, [1, 2], Axis::U, 1.0, (1.0, 0.5), (1.0, 0.52));
+            let tri_w = harmonic_rim(
+                12,
+                [3, 2],
+                harmonic([0.99, 0.5], 1.0, (0.0, 0.0, 2.0)),
+                (0.0, 0.01),
+            );
+            p(
+                "1e triangle E V-V', O V-F, W F-V'",
+                two_lines(
+                    short(),
+                    o_left(0.99),
+                    vec![tri_w],
+                    vec![0, 1, 2],
+                    &[vertex(1), vertex(2), vertex(3)],
+                    cell,
+                ),
+            );
+            // 3: O tangent / near-tangent to the line: a 'ruling' O whose image
+            // tilts by s off u = 1 going down from V.
+            for s in [0.0, 1e-15, 1e-13, 1e-11, 1e-9, 1e-7, 1e-5, 1e-3] {
+                let o = rim(11, [3, 1], Axis::U, 1.0, (1.0 - s, 0.49), (1.0, 0.5));
+                let w = harmonic_rim(
+                    12,
+                    [5, 3],
+                    harmonic([1.0 - s - 0.3, 0.49 + 0.3], 1.0, (0.0, 0.0, -1.0)),
+                    (0.0, 0.3),
+                );
+                p(
+                    &format!("3 O down from V tilted {s:e} into the face"),
+                    two_lines(ruling(), o, vec![w], vec![0, 1, 2], &at_f, cell),
+                );
+            }
+            // 3b: O reversed in the loop (V first).
+            let o_rev = rim(11, [1, 3], Axis::V, 0.5, (1.0, 0.5), (0.99, 0.5));
+            let w_rev = harmonic_rim(
+                12,
+                [3, 5],
+                harmonic([0.99, 0.5], -1.0, (0.0, 0.0, 1.0)),
+                (0.0, 0.3),
+            );
+            p(
+                "3b O from V (End::Start), W from F up-left",
+                two_lines(ruling(), o_rev, vec![w_rev], vec![0, 1, 2], &at_f, cell),
+            );
+            // 3c: interval-wide image ends: a ruling stored as an enclosure.
+            for d in [1e-15, 1e-12, 1e-9] {
+                let mut o = rim(11, [3, 1], Axis::V, 0.5, (0.99, 0.5), (1.0, 0.5));
+                o.uses[0].image = Some([
+                    Point2::new(iv0(0.99), Interval::from_bounds(0.5 - d, 0.5 + d)),
+                    Point2::new(
+                        Interval::from_bounds(1.0 - d, 1.0 + d),
+                        Interval::from_bounds(0.5 - d, 0.5 + d),
+                    ),
+                ]);
+                p(
+                    &format!("3c O's image ends widened {d:e}"),
+                    two_lines(ruling(), o, vec![w_up(0.99)], vec![0, 1, 2], &at_f, cell),
+                );
+            }
+            // 4: strict wall at the parallel (the shared line the parallel).
+            let parallel = || rim(10, [2, 1], Axis::V, 0.5, (0.5, 0.5), (1.0, 0.5));
+            let up_ruling = || rim(11, [1, 3], Axis::U, 1.0, (1.0, 0.5), (1.0, 1.0));
+            for (c, what) in [
+                (0.5f64.next_down(), "one ulp below"),
+                (0.5, "on"),
+                (0.5f64.next_up(), "one ulp above"),
+            ] {
+                let wall = harmonic_rim(
+                    12,
+                    [6, 7],
+                    harmonic([0.9, c], 1.0, (0.0, 0.0, 0.0)),
+                    (0.0, 0.08),
+                );
+                p(
+                    &format!("4a horizontal wall {what} the parallel, u in [0.9,0.98]"),
+                    two_lines(parallel(), up_ruling(), vec![wall], vec![0, 1, 2], &[vertex(1)], cell),
+                );
+            }
+            // 4b wall on the line's continuation past V.
+            for (a, b, what) in [
+                (0.3, 0.18, "u = 1, v in [0.3,0.48] (continuation below V)"),
+                (0.46, 0.02, "u = 1, v in [0.46,0.48]"),
+                (0.3, 0.1999999, "u = 1, v up to one hair below V"),
+            ] {
+                let wall = harmonic_rim(
+                    12,
+                    [6, 7],
+                    harmonic([1.0, a], 0.0, (0.0, 0.0, 1.0)),
+                    (0.0, b),
+                );
+                p(
+                    &format!("4b wall {what}"),
+                    two_lines(ruling(), o_left(0.99), vec![w_up(0.99), wall], vec![0, 1, 2, 3], &at_f, cell),
+                );
+            }
+            // 4c wall on O's own line between V and F, and crossing O.
+            let on_o = harmonic_rim(
+                13,
+                [6, 7],
+                harmonic([0.992, 0.5], 1.0, (0.0, 0.0, 0.0)),
+                (0.0, 0.004),
+            );
+            p(
+                "4c wall lying on O between V and F",
+                two_lines(ruling(), o_left(0.98), vec![w_up(0.98), on_o], vec![0, 1, 2, 3], &at_f, cell),
+            );
+            let across_o = harmonic_rim(
+                13,
+                [6, 7],
+                harmonic([0.985, 0.4], 0.0, (0.0, 0.0, 1.0)),
+                (0.0, 0.2),
+            );
+            p(
+                "4c' wall crossing O at u = 0.985",
+                two_lines(ruling(), o_left(0.98), vec![w_up(0.98), across_o], vec![0, 1, 2, 3], &at_f, cell),
+            );
+            // 2: a turn on. O the parallel from V leftward nearly a turn, its far
+            // end's copy a turn on at u = 1.02 (across the ruling, in the cell).
+            let g = 1.02 - TURN;
+            let o_turn = o_left(g);
+            let w_turn_down = harmonic_rim(
+                12,
+                [5, 3],
+                harmonic([g, 0.2], 0.0, (0.0, 0.0, 1.0)),
+                (0.0, 0.3),
+            );
+            for (ext, what) in [
+                (None, "no extent"),
+                (Some([(g, 1.0), (0.2, 1.0)]), "its own extent"),
+                (Some([(0.0, 1.5), (0.0, 1.0)]), "the fixture's extent (0,1.5)"),
+            ] {
+                let b = bnd(vec![ruling(), o_turn.clone(), w_turn_down.clone()]);
+                p(
+                    &format!("2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, {what}"),
+                    with_extent(b, vec![0, 1, 2], &at_f, ext, cell),
+                );
+                let b = bnd(vec![ruling(), o_turn.clone(), w_turn_down.clone()]);
+                p(
+                    &format!("2a' same, F's copy not listed as held, {what}"),
+                    with_extent(b, vec![0, 1, 2], &[vertex(1)], ext, cell),
+                );
+            }
+            // F's copy just past the cell: u = 1.0500001; O's copy touches only
+            // through the hull's boundary.
+            let g2 = 1.05 - TURN;
+            for (ext, what) in [
+                (Some([(g2, 1.0), (0.2, 1.0)]), "its own extent"),
+            ] {
+                let b = bnd(vec![ruling(), o_left(g2), harmonic_rim(12, [5, 3], harmonic([g2, 0.2], 0.0, (0.0, 0.0, 1.0)), (0.0, 0.3))]);
+                p(
+                    &format!("2b O nearly a turn, F's copy at 1.05 on the cell's side, {what}"),
+                    with_extent(b, vec![0, 1, 2], &at_f, ext, cell),
+                );
+            }
+            let _ = w_from;
+        }
+    }
+
+
     /// **A curve's corner whose straight other edge is short is read by
     /// the curve with the wall leaving that edge's far end, where it stays
     /// on the curve's face side** ([`graph_read`], [`beside_of`]):
@@ -37695,6 +38025,78 @@ mod focal_rows {
             "the cell's part across the rim through the apex"
         );
     }
+
+    /// Review probe (reviewer A, PR 8159): a cone rim corner of two lines,
+    /// the cell's part across the rim reaching the apex. Prints.
+    #[test]
+    fn review_probe_8159_cone_two_lines_apex() {
+        let image = section(0.0, true);
+        let ta = anomaly_of(&image, 1.0);
+        let corner = stored(&image, ta);
+        let start = (corner.0 - 0.5, corner.1);
+        let f = (corner.0, corner.1 + 0.01);
+        let w = Rim {
+            stated: None,
+            key: edge(12),
+            arc: Some((
+                Curve3::line(origin(), geom_core::UnitVec3::exact_x()),
+                (iv0(0.0), iv0(0.3)),
+            )),
+            ends: [vertex(3), vertex(5)],
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: Some(ChartCurve::harmonic_for_tests(Harmonic {
+                    p0: [iv0(f.0), iv0(f.1)],
+                    pa: [iv0(0.0); 2],
+                    pb: [iv0(0.0); 2],
+                    pl: [iv0(-1.0), iv0(1.0)],
+                })),
+            }],
+        };
+        let b = Boundary {
+            sense: true,
+            edges: vec![
+                line_rim(10, [2, 1], Axis::V, start, corner),
+                line_rim(11, [1, 3], Axis::U, corner, f),
+                w,
+            ],
+            vertices: BTreeMap::from([
+                (vertex(1), on_cone(corner.0, corner.1)),
+                (vertex(2), on_cone(start.0, start.1)),
+                (vertex(3), on_cone(f.0, f.1)),
+            ]),
+            extent: Some([(start.0 - 0.3, corner.0 + 0.1), (corner.1, corner.1 + 0.5)]),
+            outer: None,
+            facts: None,
+        };
+        let s = cone();
+        let u = (corner.0 - 0.01, corner.0 + 0.03);
+        for v in [(corner.1 - 0.03, corner.1 + 0.03), (-0.05, corner.1 + 0.03), (1e-9, corner.1 + 0.03)] {
+            let local = Local {
+                edges: vec![0, 1, 2],
+                vertices: vec![vertex(1), vertex(3)],
+            };
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u,
+                v,
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            let r = match present_chart(&piece, &[0], &[vertex(1)], band()) {
+                Ok(Presentation::Of(q)) => format!("Of {:?} {:?} {:?}", q.x, q.y, Zeroed::of(&q.zero)),
+                Ok(_) => "other ok".into(),
+                Err(e) => format!("{e:?}"),
+            };
+            eprintln!("PROBE cone two lines v {v:?}: {r}");
+        }
+    }
+
 
     /// **A corner's two edges a gap apart in azimuth are one point only
     /// where the gap is within the band at the rectangle's FAR slant**:

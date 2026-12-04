@@ -1,0 +1,616 @@
+=== BASE
+     Summary [  26.251s] 372 tests run: 372 passed, 4732 skipped
+
+PROBE cone two lines v (1.062971860162765, 1.122971860162765): Of (0.9899999999999999, 1.0299999999999998) (1.092971860162765, 1.122971860162765) Line(YLo)
+PROBE cone two lines v (-0.05, 1.122971860162765): Local
+PROBE cone two lines v (1e-9, 1.122971860162765): Of (0.9899999999999999, 1.0299999999999998) (1.092971860162765, 1.122971860162765) Line(YLo)
+PROBE base (PR row 1): Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1a lone vertex 9 in the cell: Local
+PROBE 1b other wall, its end 7 in the cell: Local
+PROBE 1b' other wall, its end 7 out of the cell (control): Local
+PROBE 1b2 control far wall listed local: Local
+PROBE 1b2 control far wall not listed local: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1b2 control very far wall not listed: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1c second edge at F (into the face, past the line): Local
+PROBE 1c' second edge at F running down-right across the ruling: Local
+PROBE 1d O to F = 1e0: Local
+PROBE 1d O to F = 9.99999999999999e-1: Local
+PROBE 1d O to F = 9.99999999999e-1: Local
+PROBE 1d O to F = 9.999999999e-1: Local
+PROBE 1d O to F = 9.99999999e-1: Local
+PROBE 1d O to F = 9.9999999e-1: Local
+PROBE 1d O to F = 9.99999e-1: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1d O closed at V: Local
+PROBE 1e triangle E V-V', O V-F, W F-V': Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 0e0 into the face: Local
+PROBE 3 O down from V tilted 1e-15 into the face: Local
+PROBE 3 O down from V tilted 1e-13 into the face: Local
+PROBE 3 O down from V tilted 1e-11 into the face: Local
+PROBE 3 O down from V tilted 1e-9 into the face: Local
+PROBE 3 O down from V tilted 1e-7 into the face: Local
+PROBE 3 O down from V tilted 1e-5 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 1e-3 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3b O from V (End::Start), W from F up-left: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-15: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-12: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-9: Local
+PROBE 4a horizontal wall one ulp below the parallel, u in [0.9,0.98]: Local
+PROBE 4a horizontal wall on the parallel, u in [0.9,0.98]: Local
+PROBE 4a horizontal wall one ulp above the parallel, u in [0.9,0.98]: Of((0.95, 1.05), (0.5, 0.55))
+PROBE 4b wall u = 1, v in [0.3,0.48] (continuation below V): Local
+PROBE 4b wall u = 1, v in [0.46,0.48]: Local
+PROBE 4b wall u = 1, v up to one hair below V: Local
+PROBE 4c wall lying on O between V and F: Local
+PROBE 4c' wall crossing O at u = 0.985: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, no extent: Local
+PROBE 2a' same, F's copy not listed as held, no extent: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, its own extent: Local
+PROBE 2a' same, F's copy not listed as held, its own extent: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, the fixture's extent (0,1.5): Local
+PROBE 2a' same, F's copy not listed as held, the fixture's extent (0,1.5): Local
+PROBE 2b O nearly a turn, F's copy at 1.05 on the cell's side, its own extent: Local
+=== M0
+     Summary [  26.645s] 372 tests run: 369 passed, 3 failed, 4732 skipped
+error: test run failed
+FAIL injective::presentation_rows::a_corner_of_two_coordinate_lines_beside_a_curve_is_read_by_the_shared_line
+FAIL injective::presentation_rows::a_corner_of_two_coordinate_lines_is_the_clips_where_no_curve_is_in_reach
+FAIL injective::presentation_rows::a_corner_of_two_coordinate_lines_reads_its_wall_strictly_off_the_line
+PROBE cone two lines v (1.062971860162765, 1.122971860162765): Local
+PROBE cone two lines v (-0.05, 1.122971860162765): Local
+PROBE cone two lines v (1e-9, 1.122971860162765): Local
+PROBE base (PR row 1): Local
+PROBE 1a lone vertex 9 in the cell: Local
+PROBE 1b other wall, its end 7 in the cell: Local
+PROBE 1b' other wall, its end 7 out of the cell (control): Local
+PROBE 1b2 control far wall listed local: Local
+PROBE 1b2 control far wall not listed local: Local
+PROBE 1b2 control very far wall not listed: Local
+PROBE 1c second edge at F (into the face, past the line): Local
+PROBE 1c' second edge at F running down-right across the ruling: Local
+PROBE 1d O to F = 1e0: Local
+PROBE 1d O to F = 9.99999999999999e-1: Local
+PROBE 1d O to F = 9.99999999999e-1: Local
+PROBE 1d O to F = 9.999999999e-1: Local
+PROBE 1d O to F = 9.99999999e-1: Local
+PROBE 1d O to F = 9.9999999e-1: Local
+PROBE 1d O to F = 9.99999e-1: Local
+PROBE 1d O closed at V: Local
+PROBE 1e triangle E V-V', O V-F, W F-V': Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 0e0 into the face: Local
+PROBE 3 O down from V tilted 1e-15 into the face: Local
+PROBE 3 O down from V tilted 1e-13 into the face: Local
+PROBE 3 O down from V tilted 1e-11 into the face: Local
+PROBE 3 O down from V tilted 1e-9 into the face: Local
+PROBE 3 O down from V tilted 1e-7 into the face: Local
+PROBE 3 O down from V tilted 1e-5 into the face: Local
+PROBE 3 O down from V tilted 1e-3 into the face: Local
+PROBE 3b O from V (End::Start), W from F up-left: Local
+PROBE 3c O's image ends widened 1e-15: Local
+PROBE 3c O's image ends widened 1e-12: Local
+PROBE 3c O's image ends widened 1e-9: Local
+PROBE 4a horizontal wall one ulp below the parallel, u in [0.9,0.98]: Local
+PROBE 4a horizontal wall on the parallel, u in [0.9,0.98]: Local
+PROBE 4a horizontal wall one ulp above the parallel, u in [0.9,0.98]: Local
+PROBE 4b wall u = 1, v in [0.3,0.48] (continuation below V): Local
+PROBE 4b wall u = 1, v in [0.46,0.48]: Local
+PROBE 4b wall u = 1, v up to one hair below V: Local
+PROBE 4c wall lying on O between V and F: Local
+PROBE 4c' wall crossing O at u = 0.985: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, no extent: Local
+PROBE 2a' same, F's copy not listed as held, no extent: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, its own extent: Local
+PROBE 2a' same, F's copy not listed as held, its own extent: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, the fixture's extent (0,1.5): Local
+PROBE 2a' same, F's copy not listed as held, the fixture's extent (0,1.5): Local
+PROBE 2b O nearly a turn, F's copy at 1.05 on the cell's side, its own extent: Local
+=== M1
+     Summary [  27.071s] 372 tests run: 354 passed, 18 failed, 4732 skipped
+error: test run failed
+FAIL injective::focal_rows::a_cones_line_corner_at_a_gap_is_two_points_in_a_tall_rectangle
+FAIL injective::focal_rows::a_section_arc_that_comes_back_to_the_rims_line_is_read_by_none
+FAIL injective::posed_rows::a_spheres_meridian_corner_is_read_where_convex_and_never_where_reflex
+FAIL injective::posed_rows::a_spheres_reflex_corner_of_a_parallel_and_a_circle_is_not_read
+FAIL injective::presentation_rows::a_corner_of_a_shared_parallel_is_read_by_the_line_only_where_the_wall_rises_into_the_face
+FAIL injective::presentation_rows::a_corner_of_two_coordinate_lines_beside_a_curve_is_read_by_the_shared_line
+FAIL injective::presentation_rows::a_curve_tangent_to_a_rim_at_the_corner_is_not_read_by_the_line
+FAIL injective::presentation_rows::a_curve_that_comes_back_into_the_rectangle_is_not_read_by_the_line
+FAIL injective::presentation_rows::a_curve_that_curls_back_across_the_ruling_is_not_read_by_the_line
+FAIL injective::presentation_rows::a_curve_that_rises_back_across_the_rim_is_not_read_by_the_line
+FAIL injective::presentation_rows::a_line_corner_refuses_its_lines_own_far_end_in_reach
+FAIL injective::presentation_rows::a_reflex_line_corners_thin_cell_is_not_read_vacuous
+FAIL injective::presentation_rows::a_rulings_corner_is_read_by_the_line_only_where_the_curve_leaves_into_the_face
+FAIL injective::presentation_rows::a_rulings_corner_whose_other_edge_is_short_reads_the_wall_from_its_far_end
+FAIL injective::presentation_rows::a_rulings_far_edge_looping_into_the_cells_part_across_the_line_is_not_read
+FAIL injective::presentation_rows::a_rulings_other_edge_looping_into_the_cells_part_across_the_line_is_not_read
+FAIL injective::presentation_rows::a_rulings_short_ruling_between_two_corners_is_read_from_both_ends
+FAIL injective::presentation_rows::an_other_edge_off_the_vertex_is_not_read_through_it
+PROBE cone two lines v (1.062971860162765, 1.122971860162765): Of (0.9899999999999999, 1.0299999999999998) (1.092971860162765, 1.122971860162765) Line(YLo)
+PROBE cone two lines v (-0.05, 1.122971860162765): Local
+PROBE cone two lines v (1e-9, 1.122971860162765): Of (0.9899999999999999, 1.0299999999999998) (1.092971860162765, 1.122971860162765) Line(YLo)
+PROBE base (PR row 1): Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1a lone vertex 9 in the cell: Local
+PROBE 1b other wall, its end 7 in the cell: Local
+PROBE 1b' other wall, its end 7 out of the cell (control): Local
+PROBE 1b2 control far wall listed local: Local
+PROBE 1b2 control far wall not listed local: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1b2 control very far wall not listed: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1c second edge at F (into the face, past the line): Local
+PROBE 1c' second edge at F running down-right across the ruling: Local
+PROBE 1d O to F = 1e0: Local
+PROBE 1d O to F = 9.99999999999999e-1: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1d O to F = 9.99999999999e-1: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1d O to F = 9.999999999e-1: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1d O to F = 9.99999999e-1: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1d O to F = 9.9999999e-1: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1d O to F = 9.99999e-1: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1d O closed at V: Local
+PROBE 1e triangle E V-V', O V-F, W F-V': Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 0e0 into the face: Local
+PROBE 3 O down from V tilted 1e-15 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 1e-13 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 1e-11 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 1e-9 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 1e-7 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 1e-5 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 1e-3 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3b O from V (End::Start), W from F up-left: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-15: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-12: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-9: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 4a horizontal wall one ulp below the parallel, u in [0.9,0.98]: Local
+PROBE 4a horizontal wall on the parallel, u in [0.9,0.98]: Local
+PROBE 4a horizontal wall one ulp above the parallel, u in [0.9,0.98]: Of((0.95, 1.05), (0.5, 0.55))
+PROBE 4b wall u = 1, v in [0.3,0.48] (continuation below V): Local
+PROBE 4b wall u = 1, v in [0.46,0.48]: Local
+PROBE 4b wall u = 1, v up to one hair below V: Local
+PROBE 4c wall lying on O between V and F: Local
+PROBE 4c' wall crossing O at u = 0.985: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, no extent: Local
+PROBE 2a' same, F's copy not listed as held, no extent: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, its own extent: Local
+PROBE 2a' same, F's copy not listed as held, its own extent: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, the fixture's extent (0,1.5): Local
+PROBE 2a' same, F's copy not listed as held, the fixture's extent (0,1.5): Local
+PROBE 2b O nearly a turn, F's copy at 1.05 on the cell's side, its own extent: Local
+=== ML
+     Summary [  26.055s] 372 tests run: 370 passed, 2 failed, 4732 skipped
+error: test run failed
+FAIL injective::presentation_rows::a_rulings_far_edge_looping_into_the_cells_part_across_the_line_is_not_read
+FAIL injective::presentation_rows::a_rulings_other_edge_looping_into_the_cells_part_across_the_line_is_not_read
+PROBE cone two lines v (1.062971860162765, 1.122971860162765): Of (0.9899999999999999, 1.0299999999999998) (1.092971860162765, 1.122971860162765) Line(YLo)
+PROBE cone two lines v (-0.05, 1.122971860162765): Local
+PROBE cone two lines v (1e-9, 1.122971860162765): Of (0.9899999999999999, 1.0299999999999998) (1.092971860162765, 1.122971860162765) Line(YLo)
+PROBE base (PR row 1): Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1a lone vertex 9 in the cell: Local
+PROBE 1b other wall, its end 7 in the cell: Local
+PROBE 1b' other wall, its end 7 out of the cell (control): Local
+PROBE 1b2 control far wall listed local: Local
+PROBE 1b2 control far wall not listed local: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1b2 control very far wall not listed: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1c second edge at F (into the face, past the line): Local
+PROBE 1c' second edge at F running down-right across the ruling: Local
+PROBE 1d O to F = 1e0: Local
+PROBE 1d O to F = 9.99999999999999e-1: Local
+PROBE 1d O to F = 9.99999999999e-1: Local
+PROBE 1d O to F = 9.999999999e-1: Local
+PROBE 1d O to F = 9.99999999e-1: Local
+PROBE 1d O to F = 9.9999999e-1: Local
+PROBE 1d O to F = 9.99999e-1: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1d O closed at V: Local
+PROBE 1e triangle E V-V', O V-F, W F-V': Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 0e0 into the face: Local
+PROBE 3 O down from V tilted 1e-15 into the face: Local
+PROBE 3 O down from V tilted 1e-13 into the face: Local
+PROBE 3 O down from V tilted 1e-11 into the face: Local
+PROBE 3 O down from V tilted 1e-9 into the face: Local
+PROBE 3 O down from V tilted 1e-7 into the face: Local
+PROBE 3 O down from V tilted 1e-5 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 1e-3 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3b O from V (End::Start), W from F up-left: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-15: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-12: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-9: Local
+PROBE 4a horizontal wall one ulp below the parallel, u in [0.9,0.98]: Local
+PROBE 4a horizontal wall on the parallel, u in [0.9,0.98]: Local
+PROBE 4a horizontal wall one ulp above the parallel, u in [0.9,0.98]: Of((0.95, 1.05), (0.5, 0.55))
+PROBE 4b wall u = 1, v in [0.3,0.48] (continuation below V): Local
+PROBE 4b wall u = 1, v in [0.46,0.48]: Local
+PROBE 4b wall u = 1, v up to one hair below V: Local
+PROBE 4c wall lying on O between V and F: Local
+PROBE 4c' wall crossing O at u = 0.985: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, no extent: Local
+PROBE 2a' same, F's copy not listed as held, no extent: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, its own extent: Local
+PROBE 2a' same, F's copy not listed as held, its own extent: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, the fixture's extent (0,1.5): Local
+PROBE 2a' same, F's copy not listed as held, the fixture's extent (0,1.5): Local
+PROBE 2b O nearly a turn, F's copy at 1.05 on the cell's side, its own extent: Local
+=== MD
+     Summary [  26.460s] 372 tests run: 371 passed, 1 failed, 4732 skipped
+error: test run failed
+FAIL injective::focal_rows::a_cones_rim_corner_reads_no_cell_reaching_the_apex_across_the_rim
+PROBE cone two lines v (1.062971860162765, 1.122971860162765): Of (0.9899999999999999, 1.0299999999999998) (1.092971860162765, 1.122971860162765) Line(YLo)
+PROBE cone two lines v (-0.05, 1.122971860162765): Of (0.9899999999999999, 1.0299999999999998) (1.092971860162765, 1.122971860162765) Line(YLo)
+PROBE cone two lines v (1e-9, 1.122971860162765): Of (0.9899999999999999, 1.0299999999999998) (1.092971860162765, 1.122971860162765) Line(YLo)
+PROBE base (PR row 1): Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1a lone vertex 9 in the cell: Local
+PROBE 1b other wall, its end 7 in the cell: Local
+PROBE 1b' other wall, its end 7 out of the cell (control): Local
+PROBE 1b2 control far wall listed local: Local
+PROBE 1b2 control far wall not listed local: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1b2 control very far wall not listed: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1c second edge at F (into the face, past the line): Local
+PROBE 1c' second edge at F running down-right across the ruling: Local
+PROBE 1d O to F = 1e0: Local
+PROBE 1d O to F = 9.99999999999999e-1: Local
+PROBE 1d O to F = 9.99999999999e-1: Local
+PROBE 1d O to F = 9.999999999e-1: Local
+PROBE 1d O to F = 9.99999999e-1: Local
+PROBE 1d O to F = 9.9999999e-1: Local
+PROBE 1d O to F = 9.99999e-1: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1d O closed at V: Local
+PROBE 1e triangle E V-V', O V-F, W F-V': Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 0e0 into the face: Local
+PROBE 3 O down from V tilted 1e-15 into the face: Local
+PROBE 3 O down from V tilted 1e-13 into the face: Local
+PROBE 3 O down from V tilted 1e-11 into the face: Local
+PROBE 3 O down from V tilted 1e-9 into the face: Local
+PROBE 3 O down from V tilted 1e-7 into the face: Local
+PROBE 3 O down from V tilted 1e-5 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 1e-3 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3b O from V (End::Start), W from F up-left: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-15: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-12: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-9: Local
+PROBE 4a horizontal wall one ulp below the parallel, u in [0.9,0.98]: Local
+PROBE 4a horizontal wall on the parallel, u in [0.9,0.98]: Local
+PROBE 4a horizontal wall one ulp above the parallel, u in [0.9,0.98]: Of((0.95, 1.05), (0.5, 0.55))
+PROBE 4b wall u = 1, v in [0.3,0.48] (continuation below V): Local
+PROBE 4b wall u = 1, v in [0.46,0.48]: Local
+PROBE 4b wall u = 1, v up to one hair below V: Local
+PROBE 4c wall lying on O between V and F: Local
+PROBE 4c' wall crossing O at u = 0.985: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, no extent: Local
+PROBE 2a' same, F's copy not listed as held, no extent: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, its own extent: Local
+PROBE 2a' same, F's copy not listed as held, its own extent: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, the fixture's extent (0,1.5): Local
+PROBE 2a' same, F's copy not listed as held, the fixture's extent (0,1.5): Local
+PROBE 2b O nearly a turn, F's copy at 1.05 on the cell's side, its own extent: Local
+=== MR
+     Summary [  26.956s] 372 tests run: 370 passed, 2 failed, 4732 skipped
+error: test run failed
+FAIL injective::presentation_rows::a_corner_of_two_coordinate_lines_reads_its_wall_strictly_off_the_line
+FAIL injective::presentation_rows::a_rulings_corner_refuses_a_wall_in_the_cells_part_across_the_line
+PROBE cone two lines v (1.062971860162765, 1.122971860162765): Of (0.9899999999999999, 1.0299999999999998) (1.092971860162765, 1.122971860162765) Line(YLo)
+PROBE cone two lines v (-0.05, 1.122971860162765): Local
+PROBE cone two lines v (1e-9, 1.122971860162765): Of (0.9899999999999999, 1.0299999999999998) (1.092971860162765, 1.122971860162765) Line(YLo)
+PROBE base (PR row 1): Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1a lone vertex 9 in the cell: Local
+PROBE 1b other wall, its end 7 in the cell: Local
+PROBE 1b' other wall, its end 7 out of the cell (control): Local
+PROBE 1b2 control far wall listed local: Local
+PROBE 1b2 control far wall not listed local: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1b2 control very far wall not listed: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1c second edge at F (into the face, past the line): Local
+PROBE 1c' second edge at F running down-right across the ruling: Local
+PROBE 1d O to F = 1e0: Local
+PROBE 1d O to F = 9.99999999999999e-1: Local
+PROBE 1d O to F = 9.99999999999e-1: Local
+PROBE 1d O to F = 9.999999999e-1: Local
+PROBE 1d O to F = 9.99999999e-1: Local
+PROBE 1d O to F = 9.9999999e-1: Local
+PROBE 1d O to F = 9.99999e-1: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1d O closed at V: Local
+PROBE 1e triangle E V-V', O V-F, W F-V': Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 0e0 into the face: Local
+PROBE 3 O down from V tilted 1e-15 into the face: Local
+PROBE 3 O down from V tilted 1e-13 into the face: Local
+PROBE 3 O down from V tilted 1e-11 into the face: Local
+PROBE 3 O down from V tilted 1e-9 into the face: Local
+PROBE 3 O down from V tilted 1e-7 into the face: Local
+PROBE 3 O down from V tilted 1e-5 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 1e-3 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3b O from V (End::Start), W from F up-left: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-15: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-12: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-9: Local
+PROBE 4a horizontal wall one ulp below the parallel, u in [0.9,0.98]: Of((0.95, 1.05), (0.5, 0.55))
+PROBE 4a horizontal wall on the parallel, u in [0.9,0.98]: Local
+PROBE 4a horizontal wall one ulp above the parallel, u in [0.9,0.98]: Of((0.95, 1.05), (0.5, 0.55))
+PROBE 4b wall u = 1, v in [0.3,0.48] (continuation below V): Local
+PROBE 4b wall u = 1, v in [0.46,0.48]: Local
+PROBE 4b wall u = 1, v up to one hair below V: Local
+PROBE 4c wall lying on O between V and F: Local
+PROBE 4c' wall crossing O at u = 0.985: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, no extent: Local
+PROBE 2a' same, F's copy not listed as held, no extent: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, its own extent: Local
+PROBE 2a' same, F's copy not listed as held, its own extent: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, the fixture's extent (0,1.5): Local
+PROBE 2a' same, F's copy not listed as held, the fixture's extent (0,1.5): Local
+PROBE 2b O nearly a turn, F's copy at 1.05 on the cell's side, its own extent: Local
+=== MS
+     Summary [  26.738s] 372 tests run: 363 passed, 9 failed, 4732 skipped
+error: test run failed
+FAIL injective::presentation_rows::a_corner_of_two_coordinate_lines_reads_its_wall_strictly_off_the_line
+FAIL injective::presentation_rows::a_planes_line_corner_reads_no_wall_within_rounding_of_its_line
+FAIL injective::presentation_rows::a_planes_line_corner_whose_arc_is_short_reads_the_wall_from_its_far_end
+FAIL injective::presentation_rows::a_planes_short_line_between_two_corners_is_read_from_both_ends
+FAIL injective::presentation_rows::a_ruling_with_a_wall_beside_it_is_read_only_where_the_wall_is_on_its_face_side
+FAIL injective::presentation_rows::a_ruling_with_a_wall_beside_it_reads_it_strictly_off_the_rulings_enclosure
+FAIL injective::presentation_rows::a_rulings_corner_reads_a_wall_only_strictly_on_its_face_side_wherever_the_cell_stops
+FAIL injective::presentation_rows::a_rulings_corner_with_a_third_wall_is_read_only_where_the_wall_is_on_its_face_side
+FAIL injective::presentation_rows::a_rulings_short_ruling_between_two_corners_is_read_from_both_ends
+PROBE cone two lines v (1.062971860162765, 1.122971860162765): Of (0.9899999999999999, 1.0299999999999998) (1.092971860162765, 1.122971860162765) Line(YLo)
+PROBE cone two lines v (-0.05, 1.122971860162765): Local
+PROBE cone two lines v (1e-9, 1.122971860162765): Of (0.9899999999999999, 1.0299999999999998) (1.092971860162765, 1.122971860162765) Line(YLo)
+PROBE base (PR row 1): Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1a lone vertex 9 in the cell: Local
+PROBE 1b other wall, its end 7 in the cell: Local
+PROBE 1b' other wall, its end 7 out of the cell (control): Local
+PROBE 1b2 control far wall listed local: Local
+PROBE 1b2 control far wall not listed local: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1b2 control very far wall not listed: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1c second edge at F (into the face, past the line): Local
+PROBE 1c' second edge at F running down-right across the ruling: Local
+PROBE 1d O to F = 1e0: Local
+PROBE 1d O to F = 9.99999999999999e-1: Local
+PROBE 1d O to F = 9.99999999999e-1: Local
+PROBE 1d O to F = 9.999999999e-1: Local
+PROBE 1d O to F = 9.99999999e-1: Local
+PROBE 1d O to F = 9.9999999e-1: Local
+PROBE 1d O to F = 9.99999e-1: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1d O closed at V: Local
+PROBE 1e triangle E V-V', O V-F, W F-V': Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 0e0 into the face: Local
+PROBE 3 O down from V tilted 1e-15 into the face: Local
+PROBE 3 O down from V tilted 1e-13 into the face: Local
+PROBE 3 O down from V tilted 1e-11 into the face: Local
+PROBE 3 O down from V tilted 1e-9 into the face: Local
+PROBE 3 O down from V tilted 1e-7 into the face: Local
+PROBE 3 O down from V tilted 1e-5 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 1e-3 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3b O from V (End::Start), W from F up-left: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-15: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-12: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-9: Local
+PROBE 4a horizontal wall one ulp below the parallel, u in [0.9,0.98]: Local
+PROBE 4a horizontal wall on the parallel, u in [0.9,0.98]: Of((0.95, 1.05), (0.5, 0.55))
+PROBE 4a horizontal wall one ulp above the parallel, u in [0.9,0.98]: Of((0.95, 1.05), (0.5, 0.55))
+PROBE 4b wall u = 1, v in [0.3,0.48] (continuation below V): Local
+PROBE 4b wall u = 1, v in [0.46,0.48]: Local
+PROBE 4b wall u = 1, v up to one hair below V: Local
+PROBE 4c wall lying on O between V and F: Local
+PROBE 4c' wall crossing O at u = 0.985: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, no extent: Local
+PROBE 2a' same, F's copy not listed as held, no extent: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, its own extent: Local
+PROBE 2a' same, F's copy not listed as held, its own extent: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, the fixture's extent (0,1.5): Local
+PROBE 2a' same, F's copy not listed as held, the fixture's extent (0,1.5): Local
+PROBE 2b O nearly a turn, F's copy at 1.05 on the cell's side, its own extent: Local
+=== MU
+     Summary [  26.323s] 372 tests run: 363 passed, 9 failed, 4732 skipped
+error: test run failed
+FAIL injective::presentation_rows::a_corner_of_two_coordinate_lines_reads_its_wall_strictly_off_the_line
+FAIL injective::presentation_rows::a_planes_line_corner_reads_no_wall_within_rounding_of_its_line
+FAIL injective::presentation_rows::a_planes_line_corner_whose_arc_is_short_reads_the_wall_from_its_far_end
+FAIL injective::presentation_rows::a_planes_short_line_between_two_corners_is_read_from_both_ends
+FAIL injective::presentation_rows::a_ruling_with_a_wall_beside_it_is_read_only_where_the_wall_is_on_its_face_side
+FAIL injective::presentation_rows::a_ruling_with_a_wall_beside_it_reads_it_strictly_off_the_rulings_enclosure
+FAIL injective::presentation_rows::a_rulings_corner_reads_a_wall_only_strictly_on_its_face_side_wherever_the_cell_stops
+FAIL injective::presentation_rows::a_rulings_corner_with_a_third_wall_is_read_only_where_the_wall_is_on_its_face_side
+FAIL injective::presentation_rows::a_rulings_short_ruling_between_two_corners_is_read_from_both_ends
+PROBE cone two lines v (1.062971860162765, 1.122971860162765): Of (0.9899999999999999, 1.0299999999999998) (1.092971860162765, 1.122971860162765) Line(YLo)
+PROBE cone two lines v (-0.05, 1.122971860162765): Local
+PROBE cone two lines v (1e-9, 1.122971860162765): Of (0.9899999999999999, 1.0299999999999998) (1.092971860162765, 1.122971860162765) Line(YLo)
+PROBE base (PR row 1): Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1a lone vertex 9 in the cell: Local
+PROBE 1b other wall, its end 7 in the cell: Local
+PROBE 1b' other wall, its end 7 out of the cell (control): Local
+PROBE 1b2 control far wall listed local: Local
+PROBE 1b2 control far wall not listed local: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1b2 control very far wall not listed: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1c second edge at F (into the face, past the line): Local
+PROBE 1c' second edge at F running down-right across the ruling: Local
+PROBE 1d O to F = 1e0: Local
+PROBE 1d O to F = 9.99999999999999e-1: Local
+PROBE 1d O to F = 9.99999999999e-1: Local
+PROBE 1d O to F = 9.999999999e-1: Local
+PROBE 1d O to F = 9.99999999e-1: Local
+PROBE 1d O to F = 9.9999999e-1: Local
+PROBE 1d O to F = 9.99999e-1: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1d O closed at V: Local
+PROBE 1e triangle E V-V', O V-F, W F-V': Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 0e0 into the face: Local
+PROBE 3 O down from V tilted 1e-15 into the face: Local
+PROBE 3 O down from V tilted 1e-13 into the face: Local
+PROBE 3 O down from V tilted 1e-11 into the face: Local
+PROBE 3 O down from V tilted 1e-9 into the face: Local
+PROBE 3 O down from V tilted 1e-7 into the face: Local
+PROBE 3 O down from V tilted 1e-5 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 1e-3 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3b O from V (End::Start), W from F up-left: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-15: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-12: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-9: Local
+PROBE 4a horizontal wall one ulp below the parallel, u in [0.9,0.98]: Local
+PROBE 4a horizontal wall on the parallel, u in [0.9,0.98]: Of((0.95, 1.05), (0.5, 0.55))
+PROBE 4a horizontal wall one ulp above the parallel, u in [0.9,0.98]: Of((0.95, 1.05), (0.5, 0.55))
+PROBE 4b wall u = 1, v in [0.3,0.48] (continuation below V): Local
+PROBE 4b wall u = 1, v in [0.46,0.48]: Local
+PROBE 4b wall u = 1, v up to one hair below V: Local
+PROBE 4c wall lying on O between V and F: Local
+PROBE 4c' wall crossing O at u = 0.985: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, no extent: Local
+PROBE 2a' same, F's copy not listed as held, no extent: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, its own extent: Local
+PROBE 2a' same, F's copy not listed as held, its own extent: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, the fixture's extent (0,1.5): Local
+PROBE 2a' same, F's copy not listed as held, the fixture's extent (0,1.5): Local
+PROBE 2b O nearly a turn, F's copy at 1.05 on the cell's side, its own extent: Local
+=== MU2
+     Summary [  25.432s] 372 tests run: 369 passed, 3 failed, 4732 skipped
+error: test run failed
+FAIL injective::presentation_rows::a_corner_of_two_coordinate_lines_reads_its_wall_strictly_off_the_line
+FAIL injective::presentation_rows::a_ruling_with_a_wall_beside_it_is_read_only_where_the_wall_is_on_its_face_side
+FAIL injective::presentation_rows::a_rulings_corner_reads_a_wall_only_strictly_on_its_face_side_wherever_the_cell_stops
+PROBE cone two lines v (1.062971860162765, 1.122971860162765): Of (0.9899999999999999, 1.0299999999999998) (1.092971860162765, 1.122971860162765) Line(YLo)
+PROBE cone two lines v (-0.05, 1.122971860162765): Local
+PROBE cone two lines v (1e-9, 1.122971860162765): Of (0.9899999999999999, 1.0299999999999998) (1.092971860162765, 1.122971860162765) Line(YLo)
+PROBE base (PR row 1): Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1a lone vertex 9 in the cell: Local
+PROBE 1b other wall, its end 7 in the cell: Local
+PROBE 1b' other wall, its end 7 out of the cell (control): Local
+PROBE 1b2 control far wall listed local: Local
+PROBE 1b2 control far wall not listed local: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1b2 control very far wall not listed: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1c second edge at F (into the face, past the line): Local
+PROBE 1c' second edge at F running down-right across the ruling: Local
+PROBE 1d O to F = 1e0: Local
+PROBE 1d O to F = 9.99999999999999e-1: Local
+PROBE 1d O to F = 9.99999999999e-1: Local
+PROBE 1d O to F = 9.999999999e-1: Local
+PROBE 1d O to F = 9.99999999e-1: Local
+PROBE 1d O to F = 9.9999999e-1: Local
+PROBE 1d O to F = 9.99999e-1: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1d O closed at V: Local
+PROBE 1e triangle E V-V', O V-F, W F-V': Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 0e0 into the face: Local
+PROBE 3 O down from V tilted 1e-15 into the face: Local
+PROBE 3 O down from V tilted 1e-13 into the face: Local
+PROBE 3 O down from V tilted 1e-11 into the face: Local
+PROBE 3 O down from V tilted 1e-9 into the face: Local
+PROBE 3 O down from V tilted 1e-7 into the face: Local
+PROBE 3 O down from V tilted 1e-5 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 1e-3 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3b O from V (End::Start), W from F up-left: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-15: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-12: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-9: Local
+PROBE 4a horizontal wall one ulp below the parallel, u in [0.9,0.98]: Local
+PROBE 4a horizontal wall on the parallel, u in [0.9,0.98]: Local
+PROBE 4a horizontal wall one ulp above the parallel, u in [0.9,0.98]: Local
+PROBE 4b wall u = 1, v in [0.3,0.48] (continuation below V): Local
+PROBE 4b wall u = 1, v in [0.46,0.48]: Local
+PROBE 4b wall u = 1, v up to one hair below V: Local
+PROBE 4c wall lying on O between V and F: Local
+PROBE 4c' wall crossing O at u = 0.985: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, no extent: Local
+PROBE 2a' same, F's copy not listed as held, no extent: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, its own extent: Local
+PROBE 2a' same, F's copy not listed as held, its own extent: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, the fixture's extent (0,1.5): Local
+PROBE 2a' same, F's copy not listed as held, the fixture's extent (0,1.5): Local
+PROBE 2b O nearly a turn, F's copy at 1.05 on the cell's side, its own extent: Local
+=== MF
+     Summary [  26.814s] 372 tests run: 368 passed, 4 failed, 4732 skipped
+error: test run failed
+FAIL injective::presentation_rows::a_corner_of_two_coordinate_lines_beside_a_curve_is_read_by_the_shared_line
+FAIL injective::presentation_rows::a_corner_of_two_coordinate_lines_is_the_clips_where_no_curve_is_in_reach
+FAIL injective::presentation_rows::a_planes_line_corner_whose_arc_is_short_reads_the_wall_from_its_far_end
+FAIL injective::presentation_rows::a_rulings_corner_whose_other_edge_is_short_reads_the_wall_from_its_far_end
+PROBE cone two lines v (1.062971860162765, 1.122971860162765): Local
+PROBE cone two lines v (-0.05, 1.122971860162765): Local
+PROBE cone two lines v (1e-9, 1.122971860162765): Local
+PROBE base (PR row 1): Local
+PROBE 1a lone vertex 9 in the cell: Local
+PROBE 1b other wall, its end 7 in the cell: Local
+PROBE 1b' other wall, its end 7 out of the cell (control): Local
+PROBE 1b2 control far wall listed local: Local
+PROBE 1b2 control far wall not listed local: Local
+PROBE 1b2 control very far wall not listed: Local
+PROBE 1c second edge at F (into the face, past the line): Local
+PROBE 1c' second edge at F running down-right across the ruling: Local
+PROBE 1d O to F = 1e0: Local
+PROBE 1d O to F = 9.99999999999999e-1: Local
+PROBE 1d O to F = 9.99999999999e-1: Local
+PROBE 1d O to F = 9.999999999e-1: Local
+PROBE 1d O to F = 9.99999999e-1: Local
+PROBE 1d O to F = 9.9999999e-1: Local
+PROBE 1d O to F = 9.99999e-1: Local
+PROBE 1d O closed at V: Local
+PROBE 1e triangle E V-V', O V-F, W F-V': Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 0e0 into the face: Local
+PROBE 3 O down from V tilted 1e-15 into the face: Local
+PROBE 3 O down from V tilted 1e-13 into the face: Local
+PROBE 3 O down from V tilted 1e-11 into the face: Local
+PROBE 3 O down from V tilted 1e-9 into the face: Local
+PROBE 3 O down from V tilted 1e-7 into the face: Local
+PROBE 3 O down from V tilted 1e-5 into the face: Local
+PROBE 3 O down from V tilted 1e-3 into the face: Local
+PROBE 3b O from V (End::Start), W from F up-left: Local
+PROBE 3c O's image ends widened 1e-15: Local
+PROBE 3c O's image ends widened 1e-12: Local
+PROBE 3c O's image ends widened 1e-9: Local
+PROBE 4a horizontal wall one ulp below the parallel, u in [0.9,0.98]: Local
+PROBE 4a horizontal wall on the parallel, u in [0.9,0.98]: Local
+PROBE 4a horizontal wall one ulp above the parallel, u in [0.9,0.98]: Of((0.95, 1.05), (0.5, 0.55))
+PROBE 4b wall u = 1, v in [0.3,0.48] (continuation below V): Local
+PROBE 4b wall u = 1, v in [0.46,0.48]: Local
+PROBE 4b wall u = 1, v up to one hair below V: Local
+PROBE 4c wall lying on O between V and F: Local
+PROBE 4c' wall crossing O at u = 0.985: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, no extent: Local
+PROBE 2a' same, F's copy not listed as held, no extent: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, its own extent: Local
+PROBE 2a' same, F's copy not listed as held, its own extent: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, the fixture's extent (0,1.5): Local
+PROBE 2a' same, F's copy not listed as held, the fixture's extent (0,1.5): Local
+PROBE 2b O nearly a turn, F's copy at 1.05 on the cell's side, its own extent: Local
+=== MLR
+     Summary [  37.306s] 372 tests run: 368 passed, 4 failed, 4732 skipped
+error: test run failed
+FAIL injective::presentation_rows::a_corner_of_two_coordinate_lines_reads_its_wall_strictly_off_the_line
+FAIL injective::presentation_rows::a_rulings_corner_refuses_a_wall_in_the_cells_part_across_the_line
+FAIL injective::presentation_rows::a_rulings_far_edge_looping_into_the_cells_part_across_the_line_is_not_read
+FAIL injective::presentation_rows::a_rulings_other_edge_looping_into_the_cells_part_across_the_line_is_not_read
+PROBE cone two lines v (1.062971860162765, 1.122971860162765): Of (0.9899999999999999, 1.0299999999999998) (1.092971860162765, 1.122971860162765) Line(YLo)
+PROBE cone two lines v (-0.05, 1.122971860162765): Local
+PROBE cone two lines v (1e-9, 1.122971860162765): Of (0.9899999999999999, 1.0299999999999998) (1.092971860162765, 1.122971860162765) Line(YLo)
+PROBE base (PR row 1): Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1a lone vertex 9 in the cell: Local
+PROBE 1b other wall, its end 7 in the cell: Local
+PROBE 1b' other wall, its end 7 out of the cell (control): Local
+PROBE 1b2 control far wall listed local: Local
+PROBE 1b2 control far wall not listed local: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1b2 control very far wall not listed: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1c second edge at F (into the face, past the line): Local
+PROBE 1c' second edge at F running down-right across the ruling: Local
+PROBE 1d O to F = 1e0: Local
+PROBE 1d O to F = 9.99999999999999e-1: Local
+PROBE 1d O to F = 9.99999999999e-1: Local
+PROBE 1d O to F = 9.999999999e-1: Local
+PROBE 1d O to F = 9.99999999e-1: Local
+PROBE 1d O to F = 9.9999999e-1: Local
+PROBE 1d O to F = 9.99999e-1: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 1d O closed at V: Local
+PROBE 1e triangle E V-V', O V-F, W F-V': Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 0e0 into the face: Local
+PROBE 3 O down from V tilted 1e-15 into the face: Local
+PROBE 3 O down from V tilted 1e-13 into the face: Local
+PROBE 3 O down from V tilted 1e-11 into the face: Local
+PROBE 3 O down from V tilted 1e-9 into the face: Local
+PROBE 3 O down from V tilted 1e-7 into the face: Local
+PROBE 3 O down from V tilted 1e-5 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3 O down from V tilted 1e-3 into the face: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3b O from V (End::Start), W from F up-left: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-15: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-12: Of((0.95, 1.0), (0.45, 0.55))
+PROBE 3c O's image ends widened 1e-9: Local
+PROBE 4a horizontal wall one ulp below the parallel, u in [0.9,0.98]: Of((0.95, 1.05), (0.5, 0.55))
+PROBE 4a horizontal wall on the parallel, u in [0.9,0.98]: Local
+PROBE 4a horizontal wall one ulp above the parallel, u in [0.9,0.98]: Of((0.95, 1.05), (0.5, 0.55))
+PROBE 4b wall u = 1, v in [0.3,0.48] (continuation below V): Local
+PROBE 4b wall u = 1, v in [0.46,0.48]: Local
+PROBE 4b wall u = 1, v up to one hair below V: Local
+PROBE 4c wall lying on O between V and F: Local
+PROBE 4c' wall crossing O at u = 0.985: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, no extent: Local
+PROBE 2a' same, F's copy not listed as held, no extent: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, its own extent: Local
+PROBE 2a' same, F's copy not listed as held, its own extent: Local
+PROBE 2a O nearly a turn, F's copy at 1.02 in the cell, W down from F, the fixture's extent (0,1.5): Of((0.95, 1.0), (0.45, 0.55))
+PROBE 2a' same, F's copy not listed as held, the fixture's extent (0,1.5): Of((0.95, 1.0), (0.45, 0.55))
+PROBE 2b O nearly a turn, F's copy at 1.05 on the cell's side, its own extent: Of((0.95, 1.0), (0.45, 0.55))
