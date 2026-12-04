@@ -1,0 +1,6 @@
+base {'Embedded': 2943, 'Crosses': 97, 'R:Edge': 72, 'Budget': 24, 'R:Vertex': 35}
+arm {'Embedded': 2963, 'Crosses': 97, 'R:Edge': 72, 'Budget': 18, 'R:Vertex': 21}
+Crosses byte-identical: True 97 97
+  4 split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal: R:Vertex -> Embedded
+  6 split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal: Budget -> Embedded
+  10 split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal: R:Vertex -> Embedded

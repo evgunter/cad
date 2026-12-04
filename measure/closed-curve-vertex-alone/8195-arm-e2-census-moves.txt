@@ -1,0 +1,8 @@
+base {'Embedded': 2943, 'Crosses': 97, 'R:Edge': 72, 'Budget': 24, 'R:Vertex': 35}
+arm {'Embedded': 2978, 'Crosses': 97, 'R:Edge': 72, 'R:Vertex': 19, 'Budget': 2}
+Crosses byte-identical: True 97 97
+  5 a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties: Budget -> Embedded
+  5 a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order: Budget -> Embedded
+  4 split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal: R:Vertex -> Embedded
+  12 split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal: Budget -> Embedded
+  12 split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal: R:Vertex -> Embedded
