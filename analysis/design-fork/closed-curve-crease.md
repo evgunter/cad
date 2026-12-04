@@ -95,3 +95,17 @@ Each designer was shown the other's first report.
   - They agree on what (ii) owes: a bend-sign guard; a strict lean guard; one first-order-gap helper, with the folded case refusing; near misses; the join's relaxations with moved pairs listed; the 4 same-side `wedge_end_doors` ties located; dual review; (i)'s code removed.
   - Match: both agree, positions moved together from (i) to (ii) on the measurement. Neither saw the other's round-3 answer.
 - **Put to Ev** on PR 8191 at 18:22Z: retitled `[ev] …`, with the question at the top of the body and both round-3 sections verbatim, labelled A and B.
+
+## Round 4 (dispatched 19:40Z, after the 8195 four-arm measurement)
+
+- **New fact** (lane, measure branch b16ffe795f). On 8195's four tests, Embedded counts are 77 alone, 112 with (i), 89 with (ii), 112 with both. So (i) certifies 26 that (ii) does not, which falsifies round 3's "(i) certifies nothing (ii) does not". Both designers were shown the table, not each other's answer.
+- **A** (a3d9806811, likely):
+  - one reading, (ii), with `tied_side` extended to `Zero::Curve` past v and `Zero::Through` at v, the branch chosen by a decided sign;
+  - the join folds in, and (i) is not kept;
+  - retracts its round-3 claim;
+  - counts 123 asks per arm, not 120.
+- **B** (4f88d7b70, likely):
+  - one reading, (ii), extended to an open arc on a conic carrier under 8195's gate, with the edge one of the tie's;
+  - if asks remain, (i) stays only as a named interim second outcome with an issue to remove it.
+- **Match:** both agree on one reading, (ii) extended, and on dropping (i). They differ only in how the extension is specified, and the two specifications compose: A adds `Through`. Both are sure that (ii)'s criterion contains (i)'s set, and unsure that the extension closes all 26 until arm (e) runs.
+- **Put to Ev** on PR 8191 at 19:50Z, replacing the 18:22Z question. Both round-4 sections are quoted verbatim, labelled A and B. Arm (e) is dispatched to the lane with the union of the two specifications.
