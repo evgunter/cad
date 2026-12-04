@@ -1696,6 +1696,7 @@ fn the_opening_pick_seats_nothing_and_a_loaded_mate_is_re_seated_once_focused() 
 /// one `SetBundle` that lands, and the row stays in the draft, focused,
 /// still incomplete.
 #[test]
+#[allow(clippy::result_large_err)]
 fn a_new_row_with_an_empty_seat_is_left_out_and_a_typed_value_commits_at_once() {
     let tol = Tol::witness();
     let bench = asm::bench("placeincomplete", tol);

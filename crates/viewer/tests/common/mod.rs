@@ -1212,6 +1212,7 @@ pub fn proposed(
 /// **The Place tool opened by a tree pick on `node`**, nothing open
 /// before ([`viewer::matetool::PlacementEditor::pick_node`]): the editor,
 /// or what it said instead.
+#[allow(clippy::result_large_err)]
 pub fn tree_picked(
     doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
     node: RecipeNodeId,
@@ -1226,6 +1227,7 @@ pub fn tree_picked(
 /// **The Place tool opened by a pick in the picture**, nothing open
 /// before ([`viewer::matetool::PlacementEditor::pick`]): the editor, or
 /// what it said instead.
+#[allow(clippy::result_large_err)]
 pub fn view_picked(
     doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
     pick: impl Into<viewer::matetool::MatePick>,
@@ -1240,6 +1242,7 @@ pub fn view_picked(
 /// **The Place tool on `half` of `split`**: the split picked whole in
 /// the tree, then its half chosen
 /// ([`viewer::matetool::PlacementEditor::choose_half`]).
+#[allow(clippy::result_large_err)]
 pub fn half_picked(
     doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
     split: RecipeNodeId,
