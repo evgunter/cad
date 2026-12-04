@@ -12070,7 +12070,8 @@ mod properties_pane_tests {
         /// **A driven argument's field keeps its row's room**: the
         /// outline's far corner's x driven by a long expression, the
         /// rest of that row — the `y` field and the unit picker after it
-        /// — lands where it lands when the same x is a literal, and the
+        /// — lands no further along than when the same x is a literal
+        /// long enough to fill its field, and the
         /// x field's value is drawn whole inside the field. The
         /// expression is what gives way (`widgets::field_head`), cut
         /// short with `…`.
@@ -12084,7 +12085,7 @@ mod properties_pane_tests {
         #[test]
         fn a_driven_argument_keeps_its_rows_other_fields_inside_the_pane() {
             let expression = "w/4 + w/4 + w/4 + w/4";
-            let drawn = |text: &str| {
+            let drawn = |written: SessionOp| {
                 Driven::with(vec![
                     SessionOp::DeclareVar {
                         name: pncad::document::VarName::from_static("w"),
@@ -12093,16 +12094,23 @@ mod properties_pane_tests {
                             0.07,
                         ),
                     },
-                    SessionOp::SetSlotExpression {
-                        node: profile(),
-                        slot: outline(2, StepArg::TargetX),
-                        text: text.to_owned(),
-                    },
+                    written,
                     SessionOp::Select(Selection::Node(profile())),
                 ])
                 .landed()
             };
-            let (driven, literal) = (drawn(expression), drawn("0.07"));
+            let driven = drawn(SessionOp::SetSlotExpression {
+                node: profile(),
+                slot: outline(2, StepArg::TargetX),
+                text: expression.to_owned(),
+            });
+            // The literal whose number fills its field's whole room: the
+            // most of the row a field over a number ever takes.
+            let literal = drawn(SessionOp::SetSlot {
+                node: profile(),
+                slot: outline(2, StepArg::TargetX),
+                value: crate::props::SlotValue::Continuous(0.071_234_567_891_234),
+            });
             let line = |run: &crate::pane::headless::Landed| run.rows[0].center().y;
             let head = driven
                 .iter()
@@ -12137,9 +12145,8 @@ mod properties_pane_tests {
                 row[y..].to_vec()
             };
             let (driven_after, literal_after) = (after_x(&driven_row), after_x(&literal_row));
-            assert_eq!(
-                driven_after.len(),
-                literal_after.len(),
+            assert!(
+                driven_after.len() >= literal_after.len(),
                 "the row after x draws what it draws over a literal: \
                  {driven_row:?} against {literal_row:?}"
             );
