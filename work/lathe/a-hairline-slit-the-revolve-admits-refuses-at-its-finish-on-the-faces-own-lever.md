@@ -64,3 +64,17 @@ beside it. This row's question (where the revolve should meter its
 slit, and what the refusal names as the lever) stands; the finding the
 user is told at the finish is now the tied pole, whose lever is the
 relative curvature's reciprocal rather than the angle.
+
+## The window's poles are the census's (EMBEDCORNER arc-overlap-tie, 2026-12-04)
+
+Tier 3 now passes a tie of two curved sides that curve alike where the
+census's curved pass reads the two edges overlapping along one curve
+(`census::curved_overlap`). In the blind window (τ − angle = 6.0e-9,
+`bool5r1_probes`, and `bool5r2_wedge_reach`'s hairline) the lune's two
+meridians read as one circle, so the poles refuse no tie and the
+finish refuses `VolumeUncomputable` with `props_sphere_loop_cusp`
+alone, as before PR 8097. In the band (3.0e-8) the one-circle reading
+is in band as well, so the poles still refuse `TiedVertexUnread {
+cause: HigherOrder }`; 5e-7 builds. The probes assert both. The finding
+the user is told in the window is the sphere-loop cusp again, whose
+lever is the sphere's radius; this row's question stands.
