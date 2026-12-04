@@ -5615,6 +5615,122 @@ fn a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_it
     );
 }
 
+/// **The crossing rods' booleans are embedded in every pose where a
+/// corner of two curves meets a face at a vertex alone.** `A` the rod
+/// about `z` mitred by the plane `z = x`, `B` the rod along `x` from
+/// `x0`, as the tee above, and their union, intersection and both
+/// differences, in each of [`FOUR_POSES`] and built off the grid (both
+/// rods' seams turned `0.4` about their axes and `B` from `x0 = 0.3`),
+/// at both scalars. Where `B`'s cap circle meets the mitre plane, at
+/// `(x0, ±√(1 − x0²), x0)`, the pair `A`'s wall and `B`'s cap share
+/// that vertex alone: the cap's corner is its arc and its chord on the
+/// mitre, a half-disc's corner, read as its quadrant
+/// (`injective::vertex_corner`), and the wall's is two arcs of the
+/// mitre's ellipse at a straight angle, read as one run through the
+/// vertex where the two are not one conic as one value, which an
+/// `Interval` body's and an edge copy's never are
+/// (`injective::alone_run`). Every body builds and is embedded, but for
+/// five at `Interval`, mirrored or off the grid, which refuse across the
+/// mitre's ellipse, an edge their mitre and `A`'s wall share, and are
+/// pinned there. Red if either corner is read by nothing, as both were
+/// (sixteen of the forty refused at the vertex), or if the narrow
+/// quadrant's lean is dropped, which no separator through the ellipse's
+/// tangent parts from the wall.
+#[test]
+fn the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone() {
+    use core::f64::consts::{FRAC_PI_2, PI};
+    use geom_core::{Affine3, Vec3};
+    fn operands<T: Scalar>(x0: f64, spin: f64) -> (topo::AtRestBody<T>, topo::AtRestBody<T>) {
+        let tilt = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), -PI / 4.0);
+        let spun = |b: topo::AtRestBody<T>| {
+            if spin == 0.0 {
+                b
+            } else {
+                moved(
+                    &b,
+                    &Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), spin),
+                )
+            }
+        };
+        let a = built(topo::subtract(
+            &spun(rod((-3.0, 3.0))),
+            &moved(&slab(0.0), &tilt),
+            tol(),
+        ));
+        let onto_x = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), FRAC_PI_2);
+        let b = moved(&spun(rod((x0, 3.0))), &onto_x);
+        (a, b)
+    }
+    fn ops<T: Scalar>(x0: f64, spin: f64) -> Vec<(&'static str, Option<topo::AtRestBody<T>>)> {
+        let (a, b) = operands::<T>(x0, spin);
+        let body = |r: Result<topo::BooleanResult<T>, topo::BooleanError>| match r {
+            Ok(topo::BooleanResult::Body(b)) => Some(b.body),
+            _ => None,
+        };
+        vec![
+            ("A ∪ B", body(topo::union(&a, &b, tol()))),
+            ("A ∩ B", body(topo::intersect(&a, &b, tol()))),
+            ("A ∖ B", body(topo::subtract(&a, &b, tol()))),
+            ("B ∖ A", body(topo::subtract(&b, &a, tol()))),
+        ]
+    }
+    fn verdicts<T: Scalar + geom_core::Certifies>(
+        scalar: &'static str,
+    ) -> Vec<(
+        &'static str,
+        &'static str,
+        &'static str,
+        topo::clearance::EmbeddingReport,
+    )> {
+        let mut out = Vec::new();
+        for (op, body) in ops::<T>(0.2, 0.0) {
+            let body = body.unwrap_or_else(|| panic!("{op} builds at {scalar}"));
+            for pose in FOUR_POSES {
+                let report = embedding_of_finished(&in_named_pose(body.clone(), pose));
+                out.push((op, pose, scalar, report));
+            }
+        }
+        for (op, body) in ops::<T>(0.3, 0.4) {
+            let body = body.unwrap_or_else(|| panic!("{op} off the grid builds at {scalar}"));
+            out.push((op, "off the grid", scalar, embedding_of_finished(&body)));
+        }
+        out
+    }
+    // At `Interval`, mirrored or off the grid, the bodies holding the
+    // mitre's whole ellipse refuse across it, the mitre against `A`'s
+    // wall, the wall `Local` at its chart's clips at every depth: not a
+    // vertex alone
+    // (`work/embedchart/a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it.md`).
+    let across = [
+        ("A ∪ B", "mirrored"),
+        ("A ∖ B", "mirrored"),
+        ("A ∪ B", "off the grid"),
+        ("A ∖ B", "off the grid"),
+        ("B ∖ A", "off the grid"),
+    ];
+    let mut rows = verdicts::<f64>("f64");
+    rows.extend(verdicts::<Interval>("Interval"));
+    assert_eq!(rows.len(), 40, "four ops in five poses at both scalars");
+    let bad: Vec<String> = rows
+        .iter()
+        .filter(|(op, pose, scalar, report)| {
+            let pinned = *scalar == "Interval" && across.contains(&(*op, *pose));
+            let at_the_edge = matches!(
+                report.verdict,
+                topo::clearance::Embedding::Refused(topo::clearance::EngineRefusal::Uncertified {
+                    shared: topo::clearance::SharedCell::Edge(_),
+                    arm: topo::clearance::CertificateArm::Departure,
+                    ..
+                })
+            );
+            let embedded = matches!(report.verdict, topo::clearance::Embedding::Embedded);
+            if pinned { !at_the_edge } else { !embedded }
+        })
+        .map(|(op, pose, scalar, report)| format!("{op} {pose} at {scalar}: {:?}", report.verdict))
+        .collect();
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
 /// **A folded oblique cut reads `Violated` off its corners.** Two
 /// [`oblique_cut`]s in one body, the second moved `0.3` along `x` and
 /// grafted in as a solid of its own: the caps and walls pass through
