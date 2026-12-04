@@ -56,3 +56,11 @@ A touch inside one solid off any shared edge or corner, with the winding right e
 An orchestrator's error recorded: the problem statement said `tessellate` "promises distance and a closed manifold"; the README says "closed" only. One designer built a proposed text change on it in round 3 and withdrew it in round 4.
 
 A last request went to all three at 21:16Z (identical; `...-final-request.md`): sign the README clause as laid out, and write a consolidated final `For Ev` for the PR body.
+
+## Final sections (in by 21:17Z)
+
+All three signed the README clause as laid out: B with no change; A adding to the last bullet "or an edge used more often one way than the other" (the one failure with no point and no winding to name); C asking that a finer δ be named as the lever only where the faces do not meet in the body. Both taken: the bullet names what failed (a point, its winding and the faces, or an unbalanced edge) and says that a finer δ may separate the faces, and no more (the writers hold no body to know where faces meet). Each wrote a consolidated final `For Ev` (`...-final-{A,B,C}.md`), which is what PR 8244's body now carries; the body's lead was rewritten and the hold on ruling 1 lifted at 21:17Z. README, log and fork-log row on `tesslane/ev-mesh-boundary` at 6463864a830.
+
+Tokens, total over everything (first report / total): A 113,529 / 160,925; B 181,234 / 242,251; C 112,321 / 160,272.
+
+Leans on the owner's rulings, for the row's match cell later: a self-touching solid in an STL: A write (likely), B write (likely), C write as it is. Several solids: A one file read per solid (unsure), B write (likely), C as it is. admesh: B and C accept; A does not say.
