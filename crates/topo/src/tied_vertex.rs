@@ -420,7 +420,7 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
 }
 
 /// Measure harness: appends a line, with the test's name, to `$AOT_LOG`.
-fn aot_log(what: core::fmt::Arguments<'_>) {
+pub(crate) fn aot_log(what: core::fmt::Arguments<'_>) {
     use std::io::Write;
     if let Ok(path) = std::env::var("AOT_LOG")
         && let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path)

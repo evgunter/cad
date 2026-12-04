@@ -5612,7 +5612,12 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
         && (recorded || answered)
         && !declared.overlap_holds(body, geo, cells, sides, met.point, band)
     {
-        errors.extend(curved_overlap_sides(body, (a, b), &met, band));
+        let found = curved_overlap_sides(body, (a, b), &met, band);
+        crate::tied_vertex::aot_log(format_args!(
+            "CURVED_SIDES {:?}",
+            found.as_ref().map_or("disjoint".to_owned(), |f| format!("{f:?}").chars().take(60).collect())
+        ));
+        errors.extend(found);
     }
 }
 
