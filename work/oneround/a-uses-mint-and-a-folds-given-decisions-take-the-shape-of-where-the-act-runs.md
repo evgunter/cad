@@ -6,8 +6,9 @@ status: parked
 opened: 2026-12-04
 priority: P1
 cost: M
-blocked_on: [8220, a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys]
+blocked_on: [a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys]
 parent: a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys
+refs: [8220]
 ---
 
 
@@ -17,3 +18,5 @@ Cut on 2026-12-04 from `a-one-carrier-verdict-holds-what-it-read-and-actors-take
 - **If the act stays in the fold:** the use is minted from the verdict the door hands down; `OneRecord` is minted only from a use; `GivenDecision::{Rest, Continuation}` carry the pass's verdict value, not a bare class.
 
 Tier and letter are set when it is specified, after Ev's answer; it may fold into `one-record-per-set-of-faces-is-built` if the answer makes it that unit's first step.
+
+**Answered, 2026-12-04 (Ev, PR 8220: "i think this makes sense; it sounds simpler, at least"): the act runs at the door.** So this row is the first bullet above and the second is dead: the use's one private mint is "the two faces wear one record by lineage"; `OneRecord` is minted by the rule's readings at the door; a fold step has no given one-carrier decision, so `GivenDecision::{Rest, Continuation}` for a one-carrier pair goes; `ops::OneRecordTokens::of_result` goes or stays as a key-only identification. It waits only on the verdict/use unit, whose types it finishes, and it is the first stage of `one-record-per-set-of-faces-is-built` where the two are dispatched to one lane.

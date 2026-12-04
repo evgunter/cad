@@ -249,6 +249,23 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         self.parts.keys()
     }
 
+    /// **The version `doc_ref` pins, as this run holds it**: the document
+    /// a part it built read for that reference, at any depth, checked
+    /// against the pin here. `None` where it built none of that
+    /// reference. A resolver may answer a pin with other content (A4's
+    /// premise), so a document whose canonical bytes do not hash to the
+    /// pin is [`HeldVersion::OffPin`], never that version.
+    #[must_use]
+    pub fn held_version(&self, doc_ref: &crate::ident::DocRef, tol: Tol) -> Option<HeldVersion> {
+        let doc = self.parts.held(doc_ref)?;
+        Some(match crate::persist::canonical_bytes(doc, tol) {
+            Ok(bytes) if crate::ident::ContentPin::of_bytes(&bytes) == doc_ref.pin => {
+                HeldVersion::Version(bytes)
+            }
+            Ok(_) | Err(_) => HeldVersion::OffPin,
+        })
+    }
+
     /// **The resolver this run crossed the document seam with**
     /// ([`EvalOptions::resolver`]), `None` for a run that resolved no
     /// part.
@@ -4689,6 +4706,17 @@ pub enum PriorRefusal {
     Table,
 }
 
+/// **What an evaluation holds for one pinned version**
+/// ([`Evaluation::held_version`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HeldVersion {
+    /// The version's canonical bytes, which hash to its pin.
+    Version(Vec<u8>),
+    /// A document read for the pin whose canonical bytes do not hash to
+    /// it, or that does not serialize: no version of that pin.
+    OffPin,
+}
+
 impl PriorRefusal {
     /// Why a run of `doc` at `opts` reads nothing of `prior`, if it
     /// does not.
@@ -4710,7 +4738,8 @@ impl PriorRefusal {
             parallel: _,
             // Compared: a boolean's log and refusals read it.
             boolean_sweep,
-            // The store, checked by whoever mounts it (IDENTITY DI2).
+            // Not compared: a version cannot change, so a reused part is
+            // the pinned content under any store (IDENTITY DI2).
             resolver: _,
             // Keyed: the box and the seed are in every slot's value.
             param_box: _,

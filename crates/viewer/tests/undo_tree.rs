@@ -153,6 +153,11 @@ fn a_save_writes_the_document_the_cursor_is_on() {
     session.perform(SessionOp::Undo);
     set_thickness(&mut session, 0.014);
     assert_eq!(session.history().len(), 4);
+    assert_eq!(
+        session.history().folder(),
+        None,
+        "an untitled session's history is in memory"
+    );
 
     let dir = common::tempdir("gui3-save-path");
     let file = dir.join("doc.pncad");
@@ -161,6 +166,14 @@ fn a_save_writes_the_document_the_cursor_is_on() {
             .perform(SessionOp::Save(file.clone()))
             .refusal
             .is_none()
+    );
+    assert!(
+        session
+            .history()
+            .folder()
+            .is_some_and(|folder| docio::same_file(folder, &dir)),
+        "the first save moves the history into the file's folder: {:?}",
+        session.history().folder()
     );
 
     let mut reopened = docio::open(&file, tol).expect("the saved file opens").0;
@@ -187,6 +200,38 @@ fn a_save_writes_the_document_the_cursor_is_on() {
         "redo walks back to the head, not to the branch it left"
     );
     std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+}
+
+/// **A history with no folder holds its states in its store in
+/// memory**: undo drops the cached document of each state it leaves,
+/// and redo reads each back from that store, so a history whose actions
+/// were never written there could not redo.
+#[test]
+fn a_history_in_memory_reads_the_states_undo_left_from_its_store() {
+    let tol = Tol::witness();
+    let (mut session, _extrude) = session(tol);
+    set_thickness(&mut session, 0.010);
+    set_thickness(&mut session, 0.012);
+    for _ in 0..2 {
+        assert!(session.perform(SessionOp::Undo).refusal.is_none());
+    }
+    let history = session.history();
+    assert_eq!(history.folder(), None, "the history is in memory");
+    let first = history
+        .entry(history.current())
+        .active_child()
+        .expect("redo reaches the first action");
+    assert!(
+        history.entry(first).doc().is_none(),
+        "undo dropped the cache of the state it left"
+    );
+    for _ in 0..2 {
+        assert!(
+            session.perform(SessionOp::Redo).refusal.is_none(),
+            "redo reads the state from the store in memory"
+        );
+    }
+    assert_eq!(thickness_of(session.committed_doc()), 0.012);
 }
 
 /// **Every action is in the folder before any save**: an edit after a
@@ -632,7 +677,7 @@ fn undo_restores_a_reader_a_delete_stranded() {
         pncad::document::apply(&doc, &edit, tol).expect("a delete with a reader is accepted");
     history
         .commit(deleted.doc)
-        .expect("a history with no store keeps it");
+        .expect("a history in memory keeps it");
     let stranded = error_of(history.doc()).unwrap_or_default();
     assert!(
         stranded.starts_with("UnresolvedRead"),
