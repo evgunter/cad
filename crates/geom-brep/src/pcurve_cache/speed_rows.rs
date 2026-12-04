@@ -21,7 +21,8 @@ use super::*;
 use crate::offset::Nappe;
 
 /// The image's largest difference quotient per axis over `[t0, t1]` on
-/// `n` steps ([`test_utils::rates::sampled`]).
+/// `n` steps ([`test_utils::rates::sampled`]), an angle channel's
+/// differences read across its turn.
 pub(super) fn sampled(
     image: &Pcurve<f64>,
     span: (f64, f64),
@@ -32,7 +33,8 @@ pub(super) fn sampled(
         let p = image.eval(t);
         (p.x, p.y)
     };
-    test_utils::rates::sampled(at, span, n, angles)
+    let turn = |angle: bool| angle.then_some(TAU);
+    test_utils::rates::sampled(at, span, n, (turn(angles.0), turn(angles.1)))
 }
 
 /// `sampled ≤ bound` on both axes, at a relative rounding allowance far

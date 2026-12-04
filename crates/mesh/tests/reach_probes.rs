@@ -1049,7 +1049,8 @@ fn section_images_are_bounded_near_their_speed(what: &str, body: &Body<f64>) -> 
                     (p.x, p.y)
                 };
                 // A sphere's azimuth is an angle; its latitude is not.
-                let moved = test_utils::rates::sampled(at, (t0, t1), 20_000, (true, false));
+                let turn = Some(core::f64::consts::TAU);
+                let moved = test_utils::rates::sampled(at, (t0, t1), 20_000, (turn, None));
                 for (axis, m, b) in [("u", moved.0, bound.0), ("v", moved.1, bound.1)] {
                     assert!(
                         m <= b * (1.0 + 1e-9) && b <= SECTION_SPEED_SLACK * m,
