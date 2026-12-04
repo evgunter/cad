@@ -20,6 +20,6 @@ crates/topo/src/boolean/ops.rs 1 other
 crates/topo/src/boolean/trace.rs 1 other
 crates/topo/src/spline_trim.rs 1 mutant
 crates/topo/src/vertex_section.rs 1 size
-crates/viewer/src/pane/properties.rs 1 other
 crates/viewer/src/pickcache.rs 4 other
 crates/viewer/src/pickindex.rs 2 other
+crates/viewer/src/session/select.rs 1 other
