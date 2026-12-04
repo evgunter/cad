@@ -1427,6 +1427,7 @@ fn a_loft_is_picked_in_skin_order_committed_and_edited_in_its_slot_rows() {
         tools.commits_open_tool(&op),
         "the loft is the loft tool's edit"
     );
+    assert!(op.selects_what_it_makes(), "the loft is selected once made");
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     let [loft] = outcome.minted[..] else {

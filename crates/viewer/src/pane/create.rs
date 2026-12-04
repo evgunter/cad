@@ -619,32 +619,27 @@ impl NewDatum {
 /// What the revolve button says, before the selected profile's name.
 pub(crate) const REVOLVE: &str = "Revolve";
 
-crate::vocab::vocabulary! {
-    /// **The tube rows**, each saying its kind before its two
-    /// [`TubeShape`] buttons: a solid tube ([`SessionOp::AddTube`]) or a
-    /// hollow one ([`SessionOp::AddHollowTube`]), different node kinds.
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub(crate) enum NewTube {
-        /// A full-disc section.
-        Solid = "New tube",
-        /// An annular section, a wall thick.
-        Hollow = "New hollow tube",
-    }
-
-    /// Every row, with its label.
-    pub(crate) const ALL;
+/// **The tube rows' kinds**: a solid tube ([`SessionOp::AddTube`]) or a
+/// hollow one ([`SessionOp::AddHollowTube`]), different node kinds, each
+/// with a [`TubeShape`] button per window kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NewTube {
+    /// A full-disc section.
+    Solid,
+    /// An annular section, a wall thick.
+    Hollow,
 }
 
 crate::vocab::vocabulary! {
-    /// **The tube row's buttons**: the window kind a New tube commits
-    /// ([`SessionOp::AddTube`]), chosen here because no edit re-writes
-    /// it.
+    /// **The tube row's buttons**, in the row's order, each the window
+    /// kind its tube is inserted with ([`SessionOp::AddTube`]), chosen
+    /// here because no edit re-writes it.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub(crate) enum TubeShape {
         /// The full ring.
-        Ring = "ring",
+        Ring = "New ring tube",
         /// An arc of the ring, wedge caps closing its ends.
-        Elbow = "elbow",
+        Elbow = "New elbow tube",
     }
 
     /// Every button, with its label.
@@ -652,12 +647,55 @@ crate::vocab::vocabulary! {
 }
 
 impl NewTube {
+    /// Every kind, in the rows' order.
+    pub(crate) const ALL: [Self; 2] = [Self::Solid, Self::Hollow];
+
     /// The kind noun of the node the row mints, which its label counts
     /// by.
     fn noun(self) -> &'static str {
         match self {
             Self::Solid => TUBE_NOUN,
             Self::Hollow => HOLLOW_TUBE_NOUN,
+        }
+    }
+
+    /// What the button of `shape` in this kind's row says.
+    fn button(self, shape: TubeShape) -> &'static str {
+        match (self, shape) {
+            (Self::Solid, TubeShape::Ring) => "New ring tube",
+            (Self::Solid, TubeShape::Elbow) => "New elbow tube",
+            (Self::Hollow, TubeShape::Ring) => "New hollow ring tube",
+            (Self::Hollow, TubeShape::Elbow) => "New hollow elbow tube",
+        }
+    }
+
+    /// What the button's hover adds after its shape's
+    /// ([`TubeShape::hover`]).
+    fn hover(self) -> &'static str {
+        match self {
+            Self::Solid => "",
+            Self::Hollow => {
+                "; its section is a ring a wall thick, whose wall is a row too, \
+                 and it stays hollow: no edit fills it"
+            }
+        }
+    }
+}
+
+impl TubeShape {
+    /// What the button's hover says: the tube it inserts, and that its
+    /// window kind is for good.
+    fn hover(self) -> &'static str {
+        match self {
+            Self::Ring => {
+                "a full ring about its own z axis; its two radii are its rows once \
+                 it is made, and it stays a ring: no edit makes it an elbow"
+            }
+            Self::Elbow => {
+                "a quarter of a ring about its own z axis, its two ends capped flat; \
+                 its radii and the angles its ends stand at are its rows once it is \
+                 made, and it stays an elbow: no edit makes it a full ring"
+            }
         }
     }
 }
@@ -1665,20 +1703,21 @@ impl ViewerBehavior<'_> {
         });
     }
 
-    /// **New tube, New hollow tube**: one row per kind, each a ring
-    /// button and an elbow button inserting that tube at default values
-    /// ([`SessionOp::AddTube`], [`SessionOp::AddHollowTube`]), labelled
-    /// by its kind and selected, so its Properties slot rows are where
-    /// its radii, a hollow tube's wall and an elbow's angles are written
-    /// (create, then edit). A tube reads no node, so both rows are
-    /// offered whatever is selected.
+    /// **New ring tube, New elbow tube, and their hollow twins**: one
+    /// row per kind, each a ring button and an elbow button inserting
+    /// that tube at default values ([`SessionOp::AddTube`],
+    /// [`SessionOp::AddHollowTube`]), labelled by its kind and selected,
+    /// so its Properties slot rows are where its radii, a hollow tube's
+    /// wall and an elbow's angles are written (create, then edit). A
+    /// tube reads no node, so both rows are offered whatever is
+    /// selected.
     pub(crate) fn new_tube_ui(&mut self, ui: &mut egui::Ui) {
         let mut chosen = None;
-        for (kind, row) in NewTube::ALL {
+        for kind in NewTube::ALL {
             ui.horizontal(|ui| {
-                ui.label(row);
-                for (shape, label) in TubeShape::ALL {
-                    if ui.button(label).clicked() {
+                for (shape, _) in TubeShape::ALL {
+                    let hover = format!("{}{}", shape.hover(), kind.hover());
+                    if ui.button(kind.button(shape)).on_hover_text(hover).clicked() {
                         chosen = Some((kind, shape));
                     }
                 }
@@ -3116,19 +3155,26 @@ mod creation_nouns {
     }
 
     /// **Each tube button mints its row's node kind with its window
-    /// kind**, under that kind's noun: a solid row a `Tube`, a hollow
-    /// row a `HollowTube`; the ring a full window, the elbow an arc.
-    /// Breaks if a button commits the other kind of either, or a row's
-    /// label counts another node kind's.
+    /// kind, at defaults that build**, under that kind's noun, and is
+    /// selected: a solid row a `Tube`, a hollow row a `HollowTube`; the
+    /// ring a full window, the elbow an arc; each evaluating to a body.
+    /// Breaks if a button commits the other kind of either, a default
+    /// the tube refuses (a minor radius at or past the major one, a wall
+    /// as thick as the section), a row's label that counts another node
+    /// kind's, or an op the chrome does not select.
     #[test]
     fn each_tube_button_mints_its_rows_kind_with_its_window_kind() {
         let tol = Tol::witness();
         let doc: Doc<ProfileProgram> = Doc::empty_derived("creation-nouns-tube", tol);
         let mut session = DocSession::inline(doc, tol);
-        for kind in [NewTube::Solid, NewTube::Hollow] {
+        for kind in NewTube::ALL {
             for shape in [TubeShape::Ring, TubeShape::Elbow] {
                 let op =
                     tube_op(pncad::quantity::Notation::DEFAULT, kind, shape).expect("the defaults");
+                assert!(
+                    op.selects_what_it_makes(),
+                    "{kind:?} {shape:?}: the tube is selected"
+                );
                 let outcome = session.perform(op);
                 assert!(
                     outcome.refusal.is_none(),
@@ -3151,6 +3197,16 @@ mod creation_nouns {
                     matches!(window, pncad::document::TubeWindow::Full),
                     shape == TubeShape::Ring,
                     "{kind:?} {shape:?}: the window kind: {window:?}"
+                );
+                session.pump();
+                let evaluation = session.evaluation().expect("the inline seam landed");
+                assert!(
+                    evaluation
+                        .value(node)
+                        .and_then(|value| value.payload.one_body().flatten())
+                        .is_some(),
+                    "{kind:?} {shape:?}: the defaults build a body: {:?}",
+                    evaluation.node_error(node)
                 );
             }
         }
