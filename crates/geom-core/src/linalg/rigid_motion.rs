@@ -1340,32 +1340,30 @@ impl<T: Real> RigidMotion<T> {
     /// nothing is decided.
     #[must_use]
     pub fn squared_about(origin: Point3<T>, w: UnitVec3<T>, u: Vec3<T>) -> Self {
-        let a = w.get();
-        let u = UnitVec3::squared(u - a * a.dot(u));
-        Self {
-            origin,
-            u,
-            v: UnitVec3::cross_of_orthonormal(w, u),
-            w,
-        }
+        let (u, v) = squared_square_to(w, u);
+        Self { origin, u, v, w }
     }
+}
+
+/// The `u` and `v` axes [`RigidMotion::squared_about`] squares about `w`:
+/// `u − w(w·u)` over its length, then `w × u`.
+fn squared_square_to<T: Real>(w: UnitVec3<T>, u: Vec3<T>) -> (UnitVec3<T>, UnitVec3<T>) {
+    let a = w.get();
+    let u = UnitVec3::squared(u - a * a.dot(u));
+    (u, UnitVec3::cross_of_orthonormal(w, u))
 }
 
 /// The columns `[u, v, w]` of [`RigidMotion::squared_about`] of `w`
 /// squared, at any scalar: the plain squaring, the one formula both of
 /// the centered form's evaluations run ([`Real::square_frame`]).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the plain squaring [`RigidMotion::squared`] falls back to, which the centered form evaluates at a point and over the box"
-)]
 pub(crate) fn squared_columns<T: Real>(w: [T; 3], u: [T; 3]) -> [[T; 3]; 3] {
     let w = UnitVec3::squared(Vec3::new(w[0], w[1], w[2]));
-    let frame = RigidMotion::squared_about(Point3::origin(), w, Vec3::new(u[0], u[1], u[2]));
+    let (u, v) = squared_square_to(w, Vec3::new(u[0], u[1], u[2]));
     let column = |d: UnitVec3<T>| {
         let v = d.get();
         [v.x, v.y, v.z]
     };
-    [column(frame.u), column(frame.v), column(frame.w)]
+    [column(u), column(v), column(w)]
 }
 
 impl<T: Real> RigidMotion<T> {

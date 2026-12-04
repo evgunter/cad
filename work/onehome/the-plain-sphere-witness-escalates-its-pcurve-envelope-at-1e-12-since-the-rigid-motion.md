@@ -2,12 +2,10 @@
 id: the-plain-sphere-witness-escalates-its-pcurve-envelope-at-1e-12-since-the-rigid-motion
 kind: issue
 title: Main red at ε 1e-12: spheres_crossing_off_every_edge's plain witness escalates a pcurve envelope at Interval since PR 6717
-status: closed
+status: open
 opened: 2026-11-14
 priority: P2
 cost: M
-closed: 2026-11-30
-pr: 7609
 ---
 
 
@@ -68,16 +66,3 @@ The re-chart this row's 2026-11-17 note cites (`apply_recuts`'s `least_turn`) is
 - On the branch, the Interval union stops at `Pcurves { half_edge: HalfEdgeKey(5v1), Escalated { check: EnvelopeTerm(Radius), … hi 2.99e-12, predicate: "pcurve_envelope" } }`, a half-edge of the cut.
 
 After merging main's re-pin (GREEN U13, PR 7558, `PLAIN_FRAME_COST`: `b ∖ a`'s seam jet), the branch's stop no longer matched. **This row has a witness again.** On the branch every Interval op of the plain witness stops at 1e-12, before the seam jet, at the pcurve envelope's radius term on the meridian the cut-in mints: `HalfEdgeKey(5v1)`, `EnvelopeTerm(Radius)`, `pcurve_envelope`, hi 2.990e-12. That is this row's defect. All four ops build at 1e-9 and 1e-6. On main, three ops build at 1e-12 and `b ∖ a` stops on the seam jet, so at 1e-12 the branch costs three Interval builds. The PR re-pins the test under this row: `PLAIN_ENVELOPE`, every op, in (2.9e-12, 3.1e-12], naming this row. PR 7131's frame-cost pin for `b ∖ a` goes, because the envelope now stops that op first. Not measured: whether PR 7131's mutants (F1X, A, F1F) move the envelope, so its cause (bracket, polar or neither) is this row's to read.
-
-## Closed (ONEHOME, PR 7609, 2026-11-30)
-
-The witness's four `Interval` ops build at ε 1e-12, each volume
-bracketing the oracle's, and the pin comes out: the test asks every op
-for a body at every ε. The envelope is decided, not the band loosened:
-the balls' frames, squared at `Interval` from bracket inputs (fork
-274), now square in the centered form (`Real::square_frame`), narrower
-than the plain squaring. Under the plain squaring (`square_frame`
-answering `None`, main's behaviour) the row is red on this head, a ∪ b
-stopping at its arc × sphere roots (`ArcSphereRoots`, hi 2.152e-12),
-so main's own 1e-12 run of this row is red at that stop too, not at the
-pinned envelope.
