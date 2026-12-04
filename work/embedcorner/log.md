@@ -1021,3 +1021,31 @@ Both P1s that 8188 filed are dispatched. Their briefs are at `efdd7b1163`.
 - 8188 fix pass, with B to check the delta;
 - 8189 single FULL review;
 - the zero-through lane.
+
+## 2026-12-04 10:59Z — 8189 (arc-overlap-tie): NOT-MERGEABLE-AS-IS, MAJOR demonstrated; ruled to build the curved side reading here
+
+The FULL review (`33521099`) answered the question it was asked.
+
+**What it showed.** A wrong-side body certifies on the branch, and main refuses it.
+- The body is the curved-keel slit half, grafted reversed into a brick. The two arcs' wedges overlap.
+- On the branch, tier 3 is Ok, and tier 3′ refuses only the missing record. With that record added, the body certifies.
+- A public door builds it: `subtract`. `Body::revert` refuses coincident lines only.
+
+**Why main refused it.** 8097's `HigherOrder` refusal was, unknowingly, the only thing covering CENSUSREAD's P3 `tier-3-prime-reads-no-side-between-coincident-curved-edges`: pass 5′ reads no side.
+
+**Ruled.** 8189 builds the curved wedge reading itself. The CENSUSREAD row is raised to P1 and taken by EMBEDCORNER, with a note on their log.
+- D1 (topo README, tier 3) already rules the sectors about one curve disjoint, so no question goes to Ev.
+- Accepting pre-8097 parity with the hole open is a known false certificate, and is not an option.
+
+**Also taken:**
+- MINOR-1: an unlisted move. The keel split row has been red since 8097 and passes on the branch.
+- MINOR-2: the ellipse–osculating-circle row, which can red the "no row" guard.
+- NOTE-2: the rim P1's description, completed.
+- NOTE-3: a P2 for `revert` on coincident arcs.
+- NOTE-1: the witness, run by the gate.
+
+**Class (new, important).** Relaxing a refusal to green a red row can reopen a hole that the refusal was covering by accident. 8097's refusal was right for a reason its doc did not name.
+- Before relaxing a fail-closed refusal, ask what it currently stops, beyond the row it reds.
+- The reviewer found the answer only because the dispatch asked a pointed question about the adjacent hole. Future dispatches that relax a refusal should carry that question.
+
+The reviewer is held for the delta.
