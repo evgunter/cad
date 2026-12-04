@@ -1707,13 +1707,14 @@ fn tied_side(
     let (side, place, arms) = match p.zero {
         Zero::Point(s, t, w) if w == v => {
             let (side, other) = match (on(s), on(t)) {
+                _ if tmp_mut("sideon") => (s, t),
                 (true, false) => (s, t),
                 (false, true) => (t, s),
                 _ => return None,
             };
             (side, p.bound(other), vec![p.span(side)])
         }
-        Zero::Through(s, _, w) if w == v && (tmp_mut("throughon") || on(s)) => {
+        Zero::Through(s, _, w) if w == v && !tmp_mut("nothrough") && (tmp_mut("throughon") || on(s)) => {
             let place = p.place(s, q, tie.ray, band)?;
             let (lo, hi) = p.span(s);
             let arms = if tmp_mut("onehalf") {
