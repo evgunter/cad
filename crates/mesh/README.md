@@ -47,7 +47,10 @@ the mesh as a whole encloses the body.
 - **The sign of a shell is read where a solid is needed.** A public
   check beside `check_volume` takes the body and reads, for each of
   its shells, that the mesh's signed volume has that shell's sign and
-  is resolved above the rounding of its own sum. It reads no ε. The
+  is resolved above the rounding of its own sum. A solid's only shell
+  owes a positive volume; among several, the shell of the largest
+  volume in the mesh is the outer one and every other owes a negative
+  one. It reads no ε. The
   export path calls it and refuses typed, naming δ as the lever.
   `tessellate` does not call it: the viewer asks for every body at a
   δ far above its size, and two faces closer than δ that share no

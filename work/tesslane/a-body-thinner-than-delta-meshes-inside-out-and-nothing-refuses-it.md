@@ -1,11 +1,12 @@
 ---
 id: a-body-thinner-than-delta-meshes-inside-out-and-nothing-refuses-it
-kind: issue
+kind: unit
 title: A body thinner than δ meshes as one sheet counted twice: tessellate returns Ok with a mesh of zero or negative signed volume, check_volume's bound is vacuous there, and the export gate reverses every facet
-status: open
+status: review
 opened: 2026-11-23
 priority: P1
 cost: M
+branch: tesslane/shell-sign-at-export
 ---
 
 
@@ -66,3 +67,62 @@ So the page stands as PR 7592 wrote it, and the check and the export refusal abo
 What the sign check does not catch, measured in PR 7573's delta review and said to Ev before the answer: a thin cap clipped by a third face comes back closed, positive and within δ at a few percent of its volume (113 of 2,048 cells under half of main's volume, the worst at 1.4% where main has 78%), at a δ ten or more times the cap's height. Whether the join keeps such caps open is PR 7573's measurement, and no promise of this page.
 
 This row no longer waits on the join's split: the check and the refusal read a returned mesh and a body, whatever the join did.
+
+## Dispatched as a unit (2026-12-04)
+
+Tier: single review, FULL (a new public check and a new refusal at an export door: the claims are that the check reads each shell's sign soundly, with no ε and no δ, and that no body that exports correctly today is refused). Letter: M. Branch `tesslane/shell-sign-at-export`.
+
+The build is the "Owed to close it" list above, with what Ev's answer asks: the refusal is ONE typed call in the export path, on the one public check, and nothing in `tessellate` or the viewer's path calls it. Stage 1 is a short measurement before the build: where the export path is (which door holds both the body and the mesh), what it does today with this row's table, and how many bodies of the suites and of PR 7573's class it would refuse at which δ.
+
+## Built (2026-12-04, `tesslane/shell-sign-at-export`)
+
+- **The check**: `mesh::validate::check_shell_signs(&Body, &Mesh)`, with
+  `shell_volumes` beside it. A shell's triangles are its faces' patches;
+  its volume is held against the rounding of its own sum (the positions'
+  allowance times the shell's mesh area, and one allowance at the sum of
+  the terms' magnitudes, the fold's rounding carried). The body stores no
+  outer/void designation and `topo`'s reader of it asks ε, so the sign
+  owed is read off the solid's shell count and the mesh: a solid's only
+  shell is positive, and among several the largest in the mesh is the
+  outer one. Two refusals, typed apart: `Unresolved` and `Inverted`.
+- **The door**: `stl::solid_boundary(&AtRestBody, &Mesh, delta)`, the
+  check's one caller, refusing `stl::NoInside` with δ. The tour,
+  `demos/wild` and the acceptance example go through it. Python does not
+  (`work/pydoor/python-to-stl-writes-a-mesh-with-no-inside-and-keeps-no-body-to-ask.md`).
+- **The docs and the two rows**: as owed above. `reach_probes::geometry`
+  reads the sign on every mesh it is handed; the bored-ball row holds its
+  eight cells with no inside to everything but volume and to `Inverted`.
+
+**Measured through the check, default ε.**
+
+- This row's table on main `2ec9e86dd9` (seam split at 0.5): sign −1 is
+  negative at δ 3, 1, 0.3 (64 triangles, −0.0715) and 0.1 (88, −0.0390),
+  and positive from δ 0.05 down (+0.099 to +0.133); sign +1 is positive
+  at every δ (+0.028 at δ 0.3 the least). The check refuses the four
+  negative cells, and admesh reverses every facet of exactly those.
+- **An at-rest body the door refuses** (found by the review of PR 8233):
+  a rod of radius 1 over z 0 to 1, less a 16-gon prism of circumradius
+  0.99 over z 0.01 to 0.99, built by `extrude` and `topo::subtract`: one
+  solid, two shells, a wall 0.01 thick. At δ 10⁹ (the viewer's probe), 3,
+  1, 0.3 and 0.1 the outer cylinder meshes as an octagonal prism
+  (+2.82843) and the cavity is exact (−2.94053): the whole is −0.112, the
+  check answers `Inverted` on the cavity's shell, and admesh reverses all
+  88 facets. At δ 0.03 and below it passes (+0.097 and up). A 32-gon at
+  0.995 is refused at δ ≥ 0.1, a 64-gon at 0.999 at δ ≥ 0.03. It is the
+  door's row (`crates/stl/tests/solid_boundary.rs`).
+- Of this row's own bodies none reaches the door: the split ball does
+  not finish, and `tessellate` refuses the unsplit one `OverusedSide` at
+  the δ where the split one has no inside. Lenses of two unit balls 1.9
+  to 1.999 apart and caps 0.05 and 0.005 high pass from δ 1 to 0.001.
+- Meshes returned across the suites, and refused: `mesh` (whole suite)
+  13,521, 41: the 8 split-ball cells, 2 of the hand-built two-face lens
+  of `faces_that_bound_no_region` (volume exactly 0, unresolved), and 31
+  of bodies a row reverts to their void. `stl` 494, 0. The tour 96, 0.
+  `sweep` 2,583 from 229 of its 651 meshing tests, 0 (the run was
+  stopped there).
+
+So the question left open above ("if the measurement shows no sign
+failure at the viewer's probe or down its fit ladder, whether the read
+could move into `tessellate`") is answered: no. The thin-walled rod, an
+at-rest body, has no inside at the viewer's probe δ, and a read inside
+`tessellate` would refuse it there.

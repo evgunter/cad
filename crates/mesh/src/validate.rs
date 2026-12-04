@@ -5,9 +5,9 @@
 use std::collections::BTreeMap;
 
 use crate::cert;
-use crate::types::Mesh;
+use crate::types::{FacePatch, Mesh};
 use geom_core::{Point3, Vec3};
-use topo::FaceKey;
+use topo::{Body, FaceKey, ShellKey, SolidKey};
 
 /// Typed mesh-validity failure (closed enum).
 #[derive(Clone, Debug, PartialEq)]
@@ -125,7 +125,7 @@ pub enum MeshError {
 /// The check is **combinatorial only** — it inspects indices and
 /// counts, never positions: geometrically-zero-area slivers (distinct
 /// indices, coincident points) and globally-inverted shells both pass;
-/// [`signed_volume`] is the orientation backstop.
+/// [`check_winding`] and [`check_shell_signs`] read those.
 ///
 /// # Errors
 ///
@@ -178,8 +178,14 @@ pub fn check_mesh(mesh: &Mesh) -> Result<(), MeshError> {
 
 /// The mesh's signed volume by the divergence theorem,
 /// `V = (1/6)·Σ det[a−o, b−o, c−o]` over all triangles, with `o` the
-/// positions' bbox centre — positive for outward-wound closed meshes
-/// (the global orientation invariant).
+/// positions' bbox centre.
+///
+/// **Its sign is not promised by the windings.** Each triangle winds
+/// outward against its own face (`crates/mesh/README.md`
+/// `[mesh.winding]`), and that does not make the sum positive: a body
+/// thinner than δ may mesh as one sheet counted twice, whose volume is
+/// zero or of either sign. The sign is read per shell, against the body,
+/// by [`check_shell_signs`].
 ///
 /// Two distinct properties, with distinct premises:
 ///
@@ -249,20 +255,27 @@ pub struct VolumeMismatch {
 /// chordal deficit, read off the body's own surface `area` (both from
 /// its mass properties, never from the mesh).
 ///
-/// THE ARGUMENT. Every triangle of a mesh tessellated at `delta` is
-/// certified within `delta` of the surface it stands for, so along each
-/// surface normal the mesh and the surface are at most `delta` apart,
-/// on one side or the other. The region between them is therefore no
-/// thicker than `delta` over the surface, and the enclosed volumes
-/// differ by at most `delta · area` (to first order in `delta` times the
-/// surface's curvature, which the certified meshes here keep far below
-/// one). The bound is the body's area, not the mesh's: a mesh with
-/// spurious area (a folded or doubled face) must not loosen its own
-/// check.
+/// THE ARGUMENT, and where it holds. Every triangle of a mesh
+/// tessellated at `delta` is certified within `delta` of the surface it
+/// stands for. Where `delta` is small beside the body's thickness, the
+/// mesh is the surface moved along its normals by at most `delta`, the
+/// region between them is no thicker than `delta` over the surface, and
+/// the enclosed volumes differ by at most `delta · area` (to first order
+/// in `delta` times the surface's curvature). The bound is the body's
+/// area, not the mesh's: a mesh with spurious area (a folded or doubled
+/// face) must not loosen its own check.
 ///
-/// What this sees that [`check_mesh`] cannot is GEOMETRY: a face meshed
-/// as its complement, or wound inward, is a closed manifold mesh whose
-/// volume misses by a face's worth.
+/// **Where `delta` reaches the body's thickness the argument fails**: two
+/// faces closer together than `delta` can be met by one sheet, which is
+/// no normal offset of either. There `delta · area` reaches the body's
+/// volume, so the bound passes a mesh of zero volume and, to twice that,
+/// one turned inside out: this check then says nothing, and what says
+/// whether the mesh has an inside is [`check_shell_signs`].
+///
+/// What this sees that [`check_mesh`] cannot, where the bound is below
+/// the volume, is GEOMETRY: a face meshed as its complement, or wound
+/// inward, is a closed manifold mesh whose volume misses by a face's
+/// worth.
 pub fn check_volume(mesh: &Mesh, volume: f64, area: f64, delta: f64) -> Result<(), VolumeMismatch> {
     let got = signed_volume(mesh);
     let bound = delta * area;
@@ -275,6 +288,195 @@ pub fn check_volume(mesh: &Mesh, volume: f64, area: f64, delta: f64) -> Result<(
             bound,
         })
     }
+}
+
+/// One shell's part of the mesh, as [`shell_volumes`] reads it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShellVolume {
+    /// The shell.
+    pub shell: ShellKey,
+    /// The solid holding it.
+    pub solid: SolidKey,
+    /// The signed volume of the triangles of the shell's faces: the
+    /// fold of [`signed_volume`] over those patches alone, about the
+    /// centre of their own corners' box.
+    pub volume: f64,
+    /// What `volume` must exceed in magnitude to have a sign: the
+    /// rounding of that sum ([`check_shell_signs`]).
+    pub allowance: f64,
+}
+
+/// The signed volume of the mesh over each shell of `body`, in the
+/// body's shell order: the triangles of a shell are those of its faces'
+/// patches, each patch naming its face and each face its shell.
+///
+/// A shell of a body is closed, so in a mesh [`check_mesh`] passes the
+/// triangles of one shell are a closed mesh of their own (two shells
+/// share no edge), and each sum is the volume that part encloses.
+///
+/// # Errors
+///
+/// The face of the first patch whose face `body` does not hold: the mesh
+/// is another body's.
+pub fn shell_volumes(body: &Body<f64>, mesh: &Mesh) -> Result<Vec<ShellVolume>, FaceKey> {
+    let shell_of = |patch: &FacePatch| body.get_face(patch.face).map(|f| f.shell);
+    if let Some(patch) = mesh.patches.iter().find(|p| shell_of(p).is_none()) {
+        return Err(patch.face);
+    }
+    Ok(body
+        .shells()
+        .map(|(shell, record)| {
+            let corners = || {
+                mesh.patches
+                    .iter()
+                    .filter(|p| shell_of(p) == Some(shell))
+                    .flat_map(|p| &p.triangles)
+                    .map(|t| t.map(|i| mesh.positions[i as usize]))
+            };
+            let (volume, allowance) = volume_and_rounding(corners);
+            ShellVolume {
+                shell,
+                solid: record.solid,
+                volume,
+                allowance,
+            }
+        })
+        .collect())
+}
+
+/// The signed volume of `triangles` about the centre of their corners'
+/// box, and the rounding of that sum.
+///
+/// THE ROUNDING, of the volume `V = (1/6)·Σ a·(b × c)` over corners taken
+/// from the anchor, in two parts:
+///
+/// - **the positions' own**, as [`resolved_normal`] reads it: each stored
+///   corner is good to [`cert::rounding_allowance`] at the coordinate
+///   scale (the largest corner norm). Moving one corner by `d` moves `V`
+///   by `d` dotted into a third of the area vector of the triangles at
+///   it, so moving every corner by at most the allowance moves `V` by at
+///   most the allowance times the triangles' area. The anchor's
+///   subtraction rounds inside the same allowance;
+/// - **each term's and the fold's**: a product of three f64 vectors is
+///   good to a few epsilons of its magnitude `|a|·|b|·|c|`, and the terms
+///   are added with what each addition loses carried beside the sum
+///   (`geom_core::exact::two_sum`), so the fold costs an epsilon of the
+///   sum of the magnitudes whatever the count: one allowance at that
+///   sum covers both.
+fn volume_and_rounding<I>(triangles: impl Fn() -> I) -> (f64, f64)
+where
+    I: Iterator<Item = [Point3<f64>; 3]>,
+{
+    let Some(first) = triangles().next().map(|t| t[0]) else {
+        return (0.0, 0.0);
+    };
+    let (lo, hi) = triangles()
+        .flatten()
+        .fold((first, first), |(lo, hi), p| (lo.min(p), hi.max(p)));
+    let o = lo.mid(hi);
+    let (mut six_v, mut carried, mut magnitudes, mut twice_area) = (0.0, 0.0, 0.0, 0.0);
+    let mut scale = 0.0f64;
+    for tri in triangles() {
+        let [a, b, c] = tri.map(|p| p - o);
+        let (sum, lost) = geom_core::exact::two_sum(six_v, a.dot(b.cross(c)));
+        six_v = sum;
+        carried += lost;
+        magnitudes += a.norm() * b.norm() * c.norm();
+        let normal = (b - a).cross(c - a);
+        twice_area += normal.norm();
+        scale = scale.max(cert::coordinate_scale(tri));
+    }
+    let allowance = cert::rounding_allowance(scale) * twice_area / 2.0
+        + cert::rounding_allowance(magnitudes) / 6.0;
+    ((six_v + carried) / 6.0, allowance)
+}
+
+/// A mesh that is not the boundary of its body's solids
+/// ([`check_shell_signs`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ShellSignError {
+    /// A patch names a face the body does not hold: the mesh is another
+    /// body's.
+    ForeignFace {
+        /// That face.
+        face: FaceKey,
+    },
+    /// The shell's part of the mesh encloses no volume f64 resolves: its
+    /// sum is inside its own rounding, and its sign is rounding's. A
+    /// sheet counted twice is this, and so is a shell with no triangles.
+    Unresolved {
+        /// The shell, its volume and the allowance it does not exceed.
+        shell: ShellVolume,
+    },
+    /// The shell's part of the mesh encloses a resolved volume of the
+    /// wrong sign: negative on the shell that bounds its solid's material
+    /// from outside, or positive on one that bounds a cavity in it.
+    Inverted {
+        /// The shell and its volume.
+        shell: ShellVolume,
+        /// Whether the shell is its solid's outer one (owed a positive
+        /// volume) or a cavity's (owed a negative one).
+        outer: bool,
+    },
+}
+
+/// Whether **each shell of `body` has, in its mesh, a signed volume of
+/// the shell's sign, resolved above the rounding of its own sum**
+/// (`crates/mesh/README.md` `[mesh.winding]`): positive on the shell
+/// that bounds a solid's material from outside, negative on the shell of
+/// a cavity in it. The whole-shell twin of [`check_winding`], and what a
+/// reader that needs a solid's boundary asks; [`fn@crate::tessellate`]
+/// does not, and a mesh it returns for a body thinner than its δ may
+/// fail this.
+///
+/// It reads no ε and no δ. **Which shell is a solid's outer one is read
+/// here off the mesh and the solid's shell count**, since the body stores
+/// no such designation and `topo`'s reader of it asks ε: a solid's only
+/// shell is its outer one, and among several the outer one is the shell
+/// of the largest volume in magnitude, which in a solid's boundary
+/// encloses the others. So a cavity whose mesh is larger than its outer
+/// shell's (a thin hollow body, its outer face laid coarser than its
+/// cavity's) is read as the outer shell and, being negative, refuses:
+/// that mesh's cavity reaches outside its material. What the rule passes
+/// and a reader holding the body's own roles would refuse is one mesh: an
+/// outer shell inverted beside a cavity inverted too and the larger of
+/// the two.
+///
+/// The sign is necessary for a solid's boundary and not sufficient: two
+/// sheets may cross and the net volume stay positive.
+///
+/// It asks of `mesh` what [`signed_volume`] does: indices in range, and
+/// closed ([`check_mesh`]), without which a shell's sum is no volume.
+///
+/// # Errors
+///
+/// The first shell, in the body's shell order, with no resolved volume
+/// ([`ShellSignError::Unresolved`]); with every shell resolved, the first
+/// of the wrong sign ([`ShellSignError::Inverted`]), an outer shell before
+/// any cavity's.
+pub fn check_shell_signs(body: &Body<f64>, mesh: &Mesh) -> Result<(), ShellSignError> {
+    let shells = shell_volumes(body, mesh).map_err(|face| ShellSignError::ForeignFace { face })?;
+    if let Some(&shell) = shells
+        .iter()
+        .find(|s| s.volume.abs() <= s.allowance || s.volume.is_nan())
+    {
+        return Err(ShellSignError::Unresolved { shell });
+    }
+    let outer_of = |solid: SolidKey| {
+        shells
+            .iter()
+            .filter(|s| s.solid == solid)
+            .max_by(|a, b| a.volume.abs().total_cmp(&b.volume.abs()))
+            .map(|s| s.shell)
+    };
+    let owes = |outer: bool| {
+        shells
+            .iter()
+            .filter(|s| (outer_of(s.solid) == Some(s.shell)) == outer)
+            .find(|s| (s.volume > 0.0) != outer)
+            .map(|&shell| ShellSignError::Inverted { shell, outer })
+    };
+    owes(true).or_else(|| owes(false)).map_or(Ok(()), Err)
 }
 
 /// **A triangle whose winding is inside the rounding of its own
@@ -358,8 +560,8 @@ pub struct UnresolvedWinding {
 /// this ([`crate::TessellateError::UnresolvedWinding`]), by the same
 /// definition, so a mesh it returns passes; this re-derives it from the
 /// mesh alone, for a mesh of any provenance. That each winding is
-/// *outward* is not read here: it needs the body, and [`check_volume`]
-/// is the check that has it.
+/// *outward* is not read here: it needs the body, which [`check_volume`]
+/// and [`check_shell_signs`] take.
 ///
 /// As [`signed_volume`], it indexes [`Mesh::positions`] unchecked:
 /// [`check_mesh`] is what refuses an index out of range.

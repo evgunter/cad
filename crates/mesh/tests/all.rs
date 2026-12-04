@@ -180,6 +180,8 @@ mod review_m3_pr1_mesh;
 mod revolves;
 #[path = "rowless_cylinders.rs"]
 mod rowless_cylinders;
+#[path = "shell_signs.rs"]
+mod shell_signs;
 #[path = "sizing_theorem_rows.rs"]
 mod sizing_theorem_rows;
 #[path = "split_rulings.rs"]

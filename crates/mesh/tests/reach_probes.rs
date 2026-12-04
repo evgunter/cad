@@ -193,11 +193,31 @@ pub(super) fn got_enclosing(body: &Body<f64>, solid: &Body<f64>, delta: f64) -> 
 ///     lattice sized at its own steps stays within δ whatever the
 ///     certificate says, so a certificate is held to the truth in its own
 ///     row (`mesh`'s `chart_table` tests,
-///     `the_cone_and_torus_certificates_hold_the_true_deviation`).
+///     `the_cone_and_torus_certificates_hold_the_true_deviation`);
+/// - it has an inside: each shell's signed volume has the shell's sign,
+///   above its own rounding (`validate::check_shell_signs`). `δ` times
+///   the area says nothing of that once it reaches the body's volume,
+///   where a mesh of one sheet counted twice is within it.
 ///
 /// Answers the first miss found, spelled out.
 pub(super) fn geometry(body: &Body<f64>, mesh: &mesh::Mesh, delta: f64) -> Result<(), String> {
     geometry_enclosing(body, body, mesh, delta)
+}
+
+/// [`geometry_but_the_volume`] for a mesh with no inside: everything
+/// [`geometry`] reads but the volume, and that the mesh has a shell with
+/// no inside, which it answers. For a body thinner than `delta`, whose
+/// mesh `tessellate` owes distance and a closed manifold and no volume.
+pub(super) fn geometry_of_no_inside(
+    body: &Body<f64>,
+    mesh: &mesh::Mesh,
+    delta: f64,
+) -> Result<mesh::validate::ShellSignError, String> {
+    geometry_reading(body, None, mesh, delta, false)?;
+    match mesh::validate::check_shell_signs(body, mesh) {
+        Err(found) => Ok(found),
+        Ok(()) => Err("every shell has an inside, where one was to have none".to_owned()),
+    }
 }
 
 /// [`geometry`], with the volume read off `solid` ([`got_enclosing`]).
@@ -207,7 +227,7 @@ pub(super) fn geometry_enclosing(
     mesh: &mesh::Mesh,
     delta: f64,
 ) -> Result<(), String> {
-    geometry_reading(body, Some(solid), mesh, delta)
+    geometry_reading(body, Some(solid), mesh, delta, true)
 }
 
 /// [`geometry`] but the volume: for a body whose mass properties are not
@@ -217,16 +237,22 @@ pub(super) fn geometry_but_the_volume(
     mesh: &mesh::Mesh,
     delta: f64,
 ) -> Result<(), String> {
-    geometry_reading(body, None, mesh, delta)
+    geometry_reading(body, None, mesh, delta, true)
 }
 
-/// [`geometry`], reading the volume off `solid` where one is given.
+/// [`geometry`], reading the volume off `solid` where one is given, and
+/// each shell's sign where `inside`.
 fn geometry_reading(
     body: &Body<f64>,
     solid: Option<&Body<f64>>,
     mesh: &mesh::Mesh,
     delta: f64,
+    inside: bool,
 ) -> Result<(), String> {
+    if inside {
+        mesh::validate::check_shell_signs(body, mesh)
+            .map_err(|e| format!("a shell has no inside: {e:?}"))?;
+    }
     mesh::validate::check_winding(mesh).map_err(|e| {
         format!(
             "a {:?} face's triangle {:?} has no winding f64 resolves",

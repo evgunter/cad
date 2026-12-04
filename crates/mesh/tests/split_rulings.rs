@@ -191,10 +191,34 @@ fn interior_points(mesh: &mesh::Mesh, face: topo::FaceKey) -> usize {
 /// that cuts: the cut points are then what the cell holds, beside
 /// `check_mesh` and the geometry.
 fn holds_the_relation(what: &str, split: &Body<f64>, solid: &Body<f64>, delta: f64, cuts: usize) {
+    holds_the_relation_inside(what, split, solid, delta, cuts, true);
+}
+
+/// [`holds_the_relation`], or where not `inside`, for a cell thinner than
+/// its δ: the mesh is the body's but for its volume, and its one shell is
+/// inverted (`reach_probes::geometry_of_no_inside`).
+fn holds_the_relation_inside(
+    what: &str,
+    split: &Body<f64>,
+    solid: &Body<f64>,
+    delta: f64,
+    cuts: usize,
+    inside: bool,
+) {
     let mesh = mesh::tessellate(split, delta, tol())
         .unwrap_or_else(|e| panic!("{what}, δ {delta}: meshes, got {e:?}"));
     mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}, δ {delta}: {e:?}"));
-    if volume_read(solid) {
+    if !inside {
+        let found = crate::reach_probes::geometry_of_no_inside(split, &mesh, delta)
+            .unwrap_or_else(|e| panic!("{what}, δ {delta}: {e}"));
+        assert!(
+            matches!(
+                found,
+                mesh::validate::ShellSignError::Inverted { outer: true, .. }
+            ),
+            "{what}, δ {delta}: its shell is inverted, got {found:?}"
+        );
+    } else if volume_read(solid) {
         geometry_enclosing(split, solid, &mesh, delta)
             .unwrap_or_else(|e| panic!("{what}, δ {delta}: {e}"));
     } else {
@@ -1340,7 +1364,14 @@ fn bored_ball_of(r: f64, sign: f64) -> Body<f64> {
 /// no cut there, and the walk cuts 7 to 29 sides a cell at δ 3 to 0.25 and
 /// none at δ 0.2 and 0.1, its threshold falling between. Every cell
 /// passes `check_mesh` and is the body's
-/// (`work/tesslane/a-strip-against-a-neighbour-holding-both-rims-makes-an-edge-of-four-triangles.md`).
+/// (`work/tesslane/a-strip-against-a-neighbour-holding-both-rims-makes-an-edge-of-four-triangles.md`),
+/// but for eight that have no inside: the 0.05 shell with sign −1 at δ 3,
+/// 1, 0.3 and 0.1, under either split, meshes as one sheet counted twice
+/// with a negative volume, which `tessellate` may return for a body
+/// thinner than δ (`crates/mesh/README.md`, the promise). Each of those
+/// is held to everything but its volume and to the refusal
+/// `validate::check_shell_signs` gives it, its shell inverted; every
+/// other cell passes that check.
 ///
 /// **By ε.** The same at the default, `10⁻⁶` and `10⁻¹²`.
 #[test]
@@ -1382,7 +1413,15 @@ fn a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge() {
                     format!("the ball of {r} bored with sign {sign}, its seam split at {fracs:?}");
                 let split = split_and_placed(&body, &[seam], fracs);
                 for &delta in deltas {
-                    holds_the_relation(&what, &split, &solid, delta, cuts(r, sign, delta));
+                    let inside = !(r == 1.05 && sign < 0.0 && delta >= 0.1);
+                    holds_the_relation_inside(
+                        &what,
+                        &split,
+                        &solid,
+                        delta,
+                        cuts(r, sign, delta),
+                        inside,
+                    );
                     cells += 1;
                 }
             }

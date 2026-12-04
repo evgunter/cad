@@ -603,8 +603,13 @@ fn run_body(
     // against the exact one as an end-to-end sanity ribbon.
     let mesh = pncad::mesh::tessellate(&sb.body, delta, tol).expect("tessellate");
     check_mesh(&mesh).unwrap_or_else(|e| panic!("{label}: check_mesh failed: {e:?}"));
-    let v_mesh = signed_volume(&mesh);
-    assert!(v_mesh > 0.0, "{label}: mesh signed volume must be positive");
+    // What both exports take: the body at rest. The STL's mesh is a
+    // solid's boundary only where each of its shells has an inside.
+    let finished = pncad::topo::finish(pncad::topo::Built::of(sb.body.clone()), tol)
+        .unwrap_or_else(|e| panic!("{label}: the exports' at-rest gate refused: {e:?}"));
+    let mesh = pncad::stl::solid_boundary(&finished, &mesh, delta)
+        .unwrap_or_else(|e| panic!("{label}: {e}"));
+    let v_mesh = signed_volume(mesh);
     match measured.stop {
         // The number: volume, area and their pads. Curved-CUT faces
         // contribute certified quadrature enclosures, so `volume` is a
@@ -625,7 +630,7 @@ fn run_body(
                 props.volume,
                 props.surface_area,
                 delta,
-                triangle_count(&mesh),
+                triangle_count(mesh),
                 rel * 100.0
             );
         }
@@ -655,7 +660,7 @@ fn run_body(
         // the exact one.
         pncad::topo::Stop::Floor | pncad::topo::Stop::Wall => {
             let enclosure = measured.enclosure.enclosure();
-            let slack = delta * mesh_area(&mesh);
+            let slack = delta * mesh_area(mesh);
             assert!(
                 v_mesh > enclosure.volume_lo - slack && v_mesh < enclosure.volume_hi + slack,
                 "{label}: mesh signed volume {v_mesh} is outside the certified bracket \
@@ -673,7 +678,7 @@ fn run_body(
                 enclosure.volume_hi,
                 enclosure.surface_area,
                 delta,
-                triangle_count(&mesh),
+                triangle_count(mesh),
             );
         }
         pncad::topo::Stop::Settled(_) | pncad::topo::Stop::Band => {
@@ -692,7 +697,7 @@ fn run_body(
     let stl_name = format!("{label}.stl");
     let stl_path = format!("{outdir}/{stl_name}");
     let mut stl_buf = Vec::new();
-    pncad::stl::write_binary(&mesh, &stl_options, &mut stl_buf)
+    pncad::stl::write_binary(mesh, &stl_options, &mut stl_buf)
         .unwrap_or_else(|e| panic!("{label}: STL write failed: {e:?}"));
     std::fs::write(&stl_path, &stl_buf).expect("write stl");
     let stl = stl_name.clone();
@@ -703,8 +708,6 @@ fn run_body(
     // carriers, all as EXACT native AP214 entities, and a solid with
     // cavities leaves as BREP_WITH_VOIDS, so any refusal fails the tour.
     let step = format!("{label}.step");
-    let finished = pncad::topo::finish(pncad::topo::Built::of(sb.body.clone()), tol)
-        .unwrap_or_else(|e| panic!("{label}: the STEP lane's at-rest gate refused: {e:?}"));
     let doc = pncad::step_export::step_string(
         &finished,
         &pncad::step_export::StepOptions {

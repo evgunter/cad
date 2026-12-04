@@ -2,7 +2,7 @@
 //! verification (the CI admesh job): builds each body through the
 //! public profile/sweep APIs, pre-flights our own validators
 //! (tier 1–3 incl. the +V invariant, `mesh::validate::check_mesh`,
-//! `signed_volume > 0`), then writes `<outdir>/<name>.stl`.
+//! `stl::solid_boundary`), then writes `<outdir>/<name>.stl`.
 //!
 //! Usage: `cargo run -p stl --example export_acceptance -- <outdir>`
 
@@ -43,14 +43,15 @@ fn main() {
             .expect("the resolution is met");
         let mesh = mesh::tessellate(&body, delta, tol).expect("tessellate");
         check_mesh(&mesh).unwrap_or_else(|e| panic!("{name}: check_mesh failed: {e:?}"));
-        let v = signed_volume(&mesh);
-        assert!(v > 0.0, "{name}: mesh signed volume must be positive");
+        let mesh =
+            stl::solid_boundary(&body, &mesh, delta).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let v = signed_volume(mesh);
         let path = format!("{outdir}/{name}.stl");
         let mut file = std::fs::File::create(&path).expect("create stl file");
-        stl::write_binary(&mesh, &stl::BinaryOptions::default(), &mut file).expect("write stl");
+        stl::write_binary(mesh, &stl::BinaryOptions::default(), &mut file).expect("write stl");
         println!(
             "exported {path}: {} triangles, V_exact = {:.6}, V_mesh = {v:.6}, A_exact = {:.6}",
-            triangle_count(&mesh),
+            triangle_count(mesh),
             props.volume,
             props.surface_area,
         );

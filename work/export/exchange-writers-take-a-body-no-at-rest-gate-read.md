@@ -48,3 +48,18 @@ reach the writer (`crates/step-export/tests/export.rs`,
   writer's unit rows that build a `Writer` over a raw `Body` re-read.
 
 - 2026-11-02 — moved from REIMPORT to EXPORT by `git mv` when REIMPORT merged into EXPORT, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and REIMPORT had fallen far under it).
+
+## Part of the STL half (TESSLANE's shell-sign lane, `tesslane/shell-sign-at-export`, 2026-12-04)
+
+`stl::solid_boundary` takes `&topo::AtRestBody<f64>` with the mesh and
+the δ it was tessellated at, and answers the mesh where each shell of
+the body has an inside in it (`mesh::validate::check_shell_signs`). A
+caller that goes through it has had tier 2 and orientation read by the
+gate, as the STEP door's callers have; the tour, `demos/wild` and the
+acceptance example do. Left open here:
+
+- `stl::write_binary` and `stl::write_ascii` still take any
+  `mesh::Mesh` and hold no body, so a caller that tessellates a raw
+  `Body` and writes reads no gate. Python's `Mesh.to_stl_*` is such a
+  caller (`work/pydoor/python-to-stl-writes-a-mesh-with-no-inside-and-keeps-no-body-to-ask.md`);
+- `mesh::tessellate` itself takes `&Body<f64>`.

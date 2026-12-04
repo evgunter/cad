@@ -237,8 +237,9 @@ fn run_cell(cell: &Cell, outdir: &str, tol: Tol) -> String {
     let mesh = pncad::mesh::tessellate(body, delta, tol)
         .unwrap_or_else(|e| panic!("{name}: tessellation at delta {delta:e} failed: {e:?}"));
     check_mesh(&mesh).unwrap_or_else(|e| panic!("{name}: check_mesh failed: {e:?}"));
-    let v_mesh = signed_volume(&mesh);
-    assert!(v_mesh > 0.0, "{name}: mesh signed volume must be positive");
+    let mesh = pncad::stl::solid_boundary(&certified, &mesh, delta)
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
+    let v_mesh = signed_volume(mesh);
     let rel = ((v_mesh - props.volume) / props.volume).abs();
     println!(
         "   [{name}] exact: V = {:.3} mm^3, A = {:.3} mm^2; mesh (delta = {:.2e} m): \
@@ -246,7 +247,7 @@ fn run_cell(cell: &Cell, outdir: &str, tol: Tol) -> String {
         props.volume * 1e9,
         props.surface_area * 1e6,
         delta,
-        triangle_count(&mesh),
+        triangle_count(mesh),
         v_mesh * 1e9,
         rel * 100.0
     );
@@ -258,7 +259,7 @@ fn run_cell(cell: &Cell, outdir: &str, tol: Tol) -> String {
             .unwrap_or_else(|e| panic!("{name}: STL header refused: {e}")),
     };
     let mut stl_buf = Vec::new();
-    pncad::stl::write_binary(&mesh, &stl_options, &mut stl_buf)
+    pncad::stl::write_binary(mesh, &stl_options, &mut stl_buf)
         .unwrap_or_else(|e| panic!("{name}: STL write failed: {e:?}"));
     std::fs::write(format!("{outdir}/{name}.stl"), &stl_buf).expect("write stl");
     println!("   [{name}] exported {name}.stl");
