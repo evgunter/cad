@@ -25,3 +25,5 @@ If one of them changes, the others drift: a value one pane says is driven, anoth
 ## Done when
 
 There is one classifier, and every site above calls it. Any site that legitimately needs a different test says why.
+
+**PR 8193's fix pass (2026-12-04)** merged the first two spellings: `slot_equation` and `formula_equation` both call `props::value_equation` now. `sketch.rs`'s `literal_value().is_some()` and `Definition::driving` remain.
