@@ -1,0 +1,11 @@
+d2_wedge_rows_zero_as_positive	-p geom-brep -E test(/reach::tests/)	65s	error: test run failed
+    FAIL geom-brep reach::tests::a_zero_stands_only_where_the_bound_from_above_reads_zero_too
+d2_wedge_rows_zero_as_positive	-p topo -E test(/wedge_reach::tests|turn_reach_rows|cover_reach_rows|rim_face_opposed_rows|touch_sheets_part_rows/)	196s	error: test run failed
+    FAIL topo wedge_reach::tests::a_wedge_in_band_at_its_vertices_and_past_it_at_its_faces_straddles
+d3_gates_zero_as_negative	-p topo -E test(/wedge_reach::tests|turn_reach_rows|cover_reach_rows|rim_face_opposed_rows|touch_sheets_part_rows/)	215s	error: test run failed
+    FAIL topo boolean::join::rim_face_opposed_rows::a_rim_faces_zero_over_a_positive_is_not_opposed_and_is_served
+    FAIL topo boolean::reduce::touch_sheets_part_rows::touching_sheets_zero_over_a_positive_do_not_part_and_are_served
+d1_other_rows_zero_as_positive	--profile ci -p geom-brep -p topo	360s	error: test run failed
+    FAIL geom-brep reach::tests::entering_material_at_a_reach_is_decided_at_both_bounds
+    FAIL topo pcurves::decision::turn_reach_rows::a_turn_on_the_mark_straddles_where_the_bound_from_above_reads_off_it
+DONE

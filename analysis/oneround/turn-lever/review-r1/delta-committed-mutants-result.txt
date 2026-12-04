@@ -1,0 +1,52 @@
+acts_ignored	-p geom-brep -E test(/reach::tests/)	79s	builds	1 failed
+    (9/9) geom-brep reach::tests::a_zero_over_a_sign_acted_on_alike_is_served
+acts_ignored	-p topo -E test(/wedge_reach::tests|turn_reach_rows|cover_reach_rows|rim_face_opposed_rows|touch_sheets_part_rows/)	205s	builds	2 failed
+    (17/19) topo boolean::reduce::touch_sheets_part_rows::touching_sheets_zero_over_a_positive_do_not_part_and_are_served
+    (18/19) topo boolean::join::rim_face_opposed_rows::a_rim_faces_zero_over_a_positive_is_not_opposed_and_is_served
+gate_rows_every_sign	-p topo -E test(/wedge_reach::tests|turn_reach_rows|cover_reach_rows|rim_face_opposed_rows|touch_sheets_part_rows/)	197s	builds	2 failed
+    (17/19) topo boolean::reduce::touch_sheets_part_rows::touching_sheets_zero_over_a_positive_do_not_part_and_are_served
+    (18/19) topo boolean::join::rim_face_opposed_rows::a_rim_faces_zero_over_a_positive_is_not_opposed_and_is_served
+cap_no_bound_without_a_cover	-p geom-brep -E test(/reach::tests/)	93s	builds	1 failed
+    (9/9) geom-brep reach::tests::a_folds_arm_bounds_a_reach_with_no_cover
+binding_fold_reads_the_cover	-p geom-brep -E test(/reach::tests/)	75s	builds	1 failed
+    (9/9) geom-brep reach::tests::a_binding_fold_reads_no_cover
+fold_put_back	-p topo -E test(/wedge_reach::tests|turn_reach_rows|cover_reach_rows|rim_face_opposed_rows|touch_sheets_part_rows/)	194s	builds	0 failed
+r1_exact_from_below	-p topo -E test(/wedge_reach::tests|turn_reach_rows|cover_reach_rows|rim_face_opposed_rows|touch_sheets_part_rows/)	182s	builds	5 failed
+    (14/19) topo wedge_reach::tests::a_wedge_in_band_at_its_vertices_and_past_it_at_its_faces_straddles
+    (15/19) topo wedge_reach::tests::a_pending_face_bounds_no_reach_from_above
+    (16/19) topo wedge_reach::tests::a_vertex_off_its_faces_curved_surface_bounds_no_reach_from_above
+    (18/19) topo wedge_reach::tests::an_unfinished_reader_reads_no_cover_and_refuses_a_zero
+    (19/19) topo wedge_reach::tests::the_farther_reach_is_the_farther_at_both_bounds
+r1_exact_from_below	-p topo -E test(/pole_slit_tests|a_slit_tip_at_a_cone_apex/)	50s	builds	0 failed
+r1_exact_from_below	-p sweep -E test(/a_plane_through_a_pole_cuts_a_cap|contact_edge_must_carry|a_finished_body_reads_no_cover/)	144s	builds	0 failed
+r1_doors_finished_needle_in_comment	-p topo -E test(/wedge_reach::tests|turn_reach_rows|cover_reach_rows|rim_face_opposed_rows|touch_sheets_part_rows/)	188s	builds	1 failed
+    (19/19) topo wedge_reach::tests::the_unfinished_doors_read_their_reaches_unfinished
+plane_cover_miss_not_a_bug	-p topo -E test(/wedge_reach::tests|turn_reach_rows|cover_reach_rows|rim_face_opposed_rows|touch_sheets_part_rows/)	199s	builds	1 failed
+    (16/19) topo wedge_reach::tests::a_plane_faces_cover_that_misses_a_vertex_panics
+curved_cover_miss_kept	-p topo -E test(/wedge_reach::tests|turn_reach_rows|cover_reach_rows|rim_face_opposed_rows|touch_sheets_part_rows/)	200s	builds	4 failed
+    (12/19) topo wedge_reach::tests::a_plane_faces_cover_that_misses_a_vertex_panics
+    (17/19) topo wedge_reach::tests::a_vertex_off_its_faces_curved_surface_bounds_no_reach_from_above
+    (18/19) topo wedge_reach::tests::a_curved_faces_cover_that_misses_a_vertex_is_no_bound
+    (19/19) topo wedge_reach::tests::an_unfinished_reader_reads_no_cover_and_refuses_a_zero
+turn_stored_above_none	-p topo -E test(/pole_slit_tests|a_slit_tip_at_a_cone_apex/)	199s	builds	6 failed
+    (13/18) topo pcurves::pole_slit_tests::a_split_beside_a_two_edge_slit_keeps_its_turn
+    (14/18) topo pcurves::pole_slit_tests::a_two_edge_slit_turns_by_its_loops_winding_on_the_faces_side
+    (15/18) topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_at_the_slits_tip_builds
+    (16/18) topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_reversed_or_near_the_slit_builds
+    (17/18) topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::the_cone_carries_the_ruling_as_a_slit_to_its_apex
+    (18/18) topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_boolean_through_the_apex_at_the_slits_tip_builds
+r1_turn_on_mark_below_only	-p topo -E test(/wedge_reach::tests|turn_reach_rows|cover_reach_rows|rim_face_opposed_rows|touch_sheets_part_rows/)	201s	builds	1 failed
+    (19/19) topo pcurves::decision::turn_reach_rows::a_turn_on_the_mark_straddles_where_the_bound_from_above_reads_off_it
+r1_turn_on_mark_below_only	-p topo -E test(/pole_slit_tests|a_slit_tip_at_a_cone_apex/)	73s	builds	0 failed
+r1_nearer_takes_the_farther_above	-p topo -E test(/wedge_reach::tests|turn_reach_rows|cover_reach_rows|rim_face_opposed_rows|touch_sheets_part_rows/)	196s	builds	1 failed
+    (19/19) topo pcurves::decision::turn_reach_rows::the_nearer_reach_takes_the_nearer_bound_from_above
+r1_nearer_takes_the_farther_above	-p topo -E test(/pole_slit_tests|a_slit_tip_at_a_cone_apex/)	73s	builds	0 failed
+r1_farther_takes_the_nearer	-p topo -E test(/wedge_reach::tests|turn_reach_rows|cover_reach_rows|rim_face_opposed_rows|touch_sheets_part_rows/)	199s	builds	1 failed
+    (19/19) topo wedge_reach::tests::the_farther_reach_is_the_farther_at_both_bounds
+r1_minted_cover_a_union	-p topo -E test(/wedge_reach::tests|turn_reach_rows|cover_reach_rows|rim_face_opposed_rows|touch_sheets_part_rows/)	200s	builds	1 failed
+    (18/19) topo cover::cover_reach_rows::a_minted_plane_faces_cover_holds_its_interior
+r1_minted_cover_first_arc_only	-p topo -E test(/wedge_reach::tests|turn_reach_rows|cover_reach_rows|rim_face_opposed_rows|touch_sheets_part_rows/)	180s	builds	1 failed
+    (18/19) topo cover::cover_reach_rows::a_minted_plane_faces_cover_holds_its_interior
+r1_cone_cover_without_apex	-p topo -E test(/wedge_reach::tests|turn_reach_rows|cover_reach_rows|rim_face_opposed_rows|touch_sheets_part_rows/)	193s	builds	1 failed
+    (18/19) topo cover::cover_reach_rows::a_minted_cone_faces_cover_holds_its_apex
+DONE

@@ -1,0 +1,288 @@
+tests with a tally: head 8691 base 8669 only head 22 only base 0
+  only head (sample): ['geom-brep__reach::tests::a_binding_fold_reads_no_cover.tally', 'geom-brep__reach::tests::a_definite_sign_below_stands_and_reads_nothing_above.tally', 'geom-brep__reach::tests::a_folds_arm_bounds_a_reach_with_no_cover.tally', 'geom-brep__reach::tests::a_zero_over_a_sign_acted_on_alike_is_served.tally', 'geom-brep__reach::tests::a_zero_stands_only_where_the_bound_from_above_reads_zero_too.tally', 'geom-brep__reach::tests::an_exact_reach_answers_from_one_reading.tally', 'geom-brep__reach::tests::entering_material_at_a_reach_is_decided_at_both_bounds.tally', 'geom-brep__reach::tests::with_no_bound_from_above_a_definite_sign_stands_and_a_zero_is_refused.tally', 'sweep-all__a_finished_body_reads_no_cover_short_of_its_points::the_at_rest_gate_reads_no_cover_short_of_its_points.tally', 'sweep-all__a_plane_through_a_pole_cuts_a_cap::the_turn_at_the_pole_is_served_on_the_mark_at_both_bounds.tally', 'sweep-all__review_turn_lever_r1_shim::a_far_bricks_plane_covers_hold_their_vertices_r1.tally', 'sweep-all__review_turn_lever_r1_shim::a_folds_arm_bounds_a_reach_with_no_cover_r1.tally']
+decisions over the common tests: head 157722820 base 156972870
+classes (predicate, outcome) whose count differs in some common test:
+  dihedral_wedge                           Zero              net   +288702  in  1048 tests   (base total 293259, head total 581961)
+  reach_fold_binds                         Positive          net   +283574  in   919 tests   (base total 0, head total 283574)
+  cover_holds_point                        Zero              net   +157098  in   399 tests   (base total 0, head total 157098)
+  reach_fold_binds                         Negative          net     +9647  in   144 tests   (base total 0, head total 9647)
+  tangent_second_order                     Zero              net     +4591  in   534 tests   (base total 4618, head total 9209)
+  carrier_matches_mapped_source            Zero              net     +2619  in     4 tests   (base total 3158234, head total 3160853)
+  chart_singularity_at_vertex              Positive          net      +334  in     4 tests   (base total 732290, head total 732624)
+  interval_span_forward                    Positive          net      +317  in     4 tests   (base total 1169547, head total 1169864)
+  pcurve_singular_turn                     Zero              net      +310  in     6 tests   (base total 310, head total 620)
+  carrier_endpoint_start                   Zero              net      +303  in     4 tests   (base total 1081326, head total 1081629)
+  carrier_endpoint_end                     Zero              net      +291  in     4 tests   (base total 1080779, head total 1081070)
+  pcurve_loop_branch                       Negative          net      +150  in     4 tests   (base total 747633, head total 747783)
+  pcurve_loop_branch                       Positive          net      +133  in     4 tests   (base total 697094, head total 697227)
+  pcurve_chart_placement                   Positive          net      +106  in     4 tests   (base total 857285, head total 857391)
+  pcurve_chart_placement                   Negative          net      +106  in     4 tests   (base total 872761, head total 872867)
+  pcurve_chart_cut_side                    Positive          net       +88  in     4 tests   (base total 921438, head total 921526)
+  bool_sphere_iso_meridian                 Zero              net       +78  in     2 tests   (base total 152001, head total 152079)
+  bool_sphere_trim_pole_end                Positive          net       +78  in     2 tests   (base total 99367, head total 99445)
+  interval_span_winding                    Positive          net       -71  in     2 tests   (base total 218020, head total 217949)
+  bool_sphere_iso_rim                      Zero              net       +66  in     2 tests   (base total 83001, head total 83067)
+  reach_fold_binds                         Zero              net       +64  in     6 tests   (base total 0, head total 64)
+  props_sphere_pole_arc_full               Positive          net       +48  in     2 tests   (base total 121482, head total 121530)
+  props_sphere_circle_on                   Zero              net       +48  in     2 tests   (base total 245364, head total 245412)
+  pcurve_sphere_chart_centered             Zero              net       +48  in     2 tests   (base total 133128, head total 133176)
+  props_sphere_pole_plane                  Zero              net       +48  in     2 tests   (base total 130859, head total 130907)
+  pcurve_sphere_chart_incident             Zero              net       +48  in     2 tests   (base total 158089, head total 158137)
+  props_loop_closed                        Zero              net       +48  in     2 tests   (base total 233654, head total 233702)
+  props_sphere_loop_cusp                   Positive          net       +48  in     2 tests   (base total 224134, head total 224182)
+  props_sphere_arc_span_forward            Positive          net       +48  in     2 tests   (base total 245348, head total 245396)
+  props_sphere_circle_fit                  Zero              net       +48  in     2 tests   (base total 245356, head total 245404)
+  bool_sphere_trim_pole_interior           Negative          net       +44  in     2 tests   (base total 58678, head total 58722)
+  props_sphere_pole_on_arc                 Negative          net       +44  in     2 tests   (base total 77911, head total 77955)
+  bool_wrap_rim                            Zero              net       +40  in     2 tests   (base total 40623, head total 40663)
+  bool_rider_wall_side                     Zero              net       +38  in    14 tests   (base total 38, head total 76)
+  pcurve_chart_orientation                 Positive          net       +36  in     4 tests   (base total 263481, head total 263517)
+  props_sphere_pole_arc_full               Zero              net       +36  in     1 tests   (base total 67691, head total 67727)
+  pcurve_cone_chart_nappe                  Positive          net       +32  in     2 tests   (base total 110424, head total 110456)
+  props_sphere_arc_span_winding            Positive          net       +30  in     2 tests   (base total 191314, head total 191344)
+  pcurve_sphere_chart_meridian_side        Positive          net       +26  in     2 tests   (base total 83528, head total 83554)
+  pcurve_sphere_chart_meridian             Zero              net       +26  in     2 tests   (base total 96952, head total 96978)
+  bool_sphere_trim_latitude                Positive          net       +26  in     2 tests   (base total 46751, head total 46777)
+  pcurve_sphere_chart_meridian_frame       Positive          net       +26  in     2 tests   (base total 83387, head total 83413)
+  pcurve_sphere_chart_axial                Positive          net       +26  in     2 tests   (base total 101115, head total 101141)
+  pcurve_sphere_chart_axial                Zero              net       +22  in     2 tests   (base total 42624, head total 42646)
+  props_sphere_pole_winding                Positive          net       +22  in     2 tests   (base total 54754, head total 54776)
+  props_sphere_pole_plane                  Positive          net       +22  in     2 tests   (base total 72469, head total 72491)
+  pcurve_sphere_chart_polar_rate           Negative          net       +22  in     2 tests   (base total 72959, head total 72981)
+  pcurve_sphere_chart_pole_frame           Positive          net       +22  in     2 tests   (base total 26720, head total 26742)
+  torus_tube_positive                      Positive          net       +21  in     7 tests   (base total 123737, head total 123758)
+  ring_torus_convention                    Positive          net       +21  in     7 tests   (base total 129768, head total 129789)
+  props_sphere_pole_plane                  Negative          net       +20  in     2 tests   (base total 62362, head total 62382)
+  bool_sphere_iso_meridian                 Positive          net       +20  in     2 tests   (base total 26161, head total 26181)
+  pcurve_line_chart_incident               Zero              net       +18  in     4 tests   (base total 968195, head total 968213)
+  pcurve_chart_cut_side                    Negative          net       +18  in     3 tests   (base total 575329, head total 575347)
+  props_sphere_arc_span_winding            Zero              net       +18  in     1 tests   (base total 51985, head total 52003)
+  bool_sphere_trim_latitude                Negative          net       +17  in     2 tests   (base total 39195, head total 39212)
+  pcurve_cone_chart_ruling                 Zero              net       +16  in     2 tests   (base total 88440, head total 88456)
+  pcurve_cone_chart_centered               Zero              net       +16  in     2 tests   (base total 67423, head total 67439)
+  pcurve_cone_chart_axial                  Zero              net       +16  in     2 tests   (base total 67425, head total 67441)
+  pcurve_cone_chart_incident               Zero              net       +16  in     2 tests   (base total 69397, head total 69413)
+  pcurve_cone_chart_nappe                  Negative          net       +16  in     2 tests   (base total 116501, head total 116517)
+  carrier_endpoint_start                   Positive          net       +14  in     2 tests   (base total 760, head total 774)
+  cover_sphere_seam                        Zero              net       +13  in     2 tests   (base total 22975, head total 22988)
+  cover_sphere_axis                        Positive          net       +13  in     2 tests   (base total 22975, head total 22988)
+  cover_sphere_seam_unit                   Positive          net       +13  in     2 tests   (base total 22975, head total 22988)
+  chart_singularity_at_vertex              Zero              net       +12  in     1 tests   (base total 181961, head total 181973)
+  bool_sphere_trim_antipode                Zero              net       +12  in     1 tests   (base total 22865, head total 22877)
+  bool_sphere_trim_latitude                Zero              net       +12  in     1 tests   (base total 22865, head total 22877)
+  carrier_endpoint_end                     Positive          net       +12  in     2 tests   (base total 463, head total 475)
+  interval_span_winding                    Zero              net       -10  in     4 tests   (base total 83218, head total 83208)
+  pcurve_singular_sheet                    Positive          net        +8  in     1 tests   (base total 30056, head total 30064)
+  bool_sphere_trim_pole_interior           Zero              net        +8  in     1 tests   (base total 41032, head total 41040)
+  reach_fold_binds                         Undecided         net        +8  in     1 tests   (base total 0, head total 8)
+  reach_fold_binds                         LoggedEscalation  net        +8  in     1 tests   (base total 0, head total 8)
+  period_near_mark                         Negative          net        -5  in     1 tests   (base total 6636961, head total 6636956)
+  period_near_mark                         Positive          net        -5  in     1 tests   (base total 5655391, head total 5655386)
+  cover_holds_point                        Positive          net        +4  in     3 tests   (base total 0, head total 4)
+  pcurve_cone_chart_nappe                  Zero              net        +4  in     2 tests   (base total 46825, head total 46829)
+  pcurve_sphere_chart_polar_rate           Positive          net        +4  in     1 tests   (base total 17547, head total 17551)
+  bool_sphere_trim_pole_end                Zero              net        +4  in     1 tests   (base total 34023, head total 34027)
+  pcurve_singular_turn                     Positive          net        +4  in     1 tests   (base total 16103, head total 16107)
+  pcurve_singular_turn                     Negative          net        +4  in     1 tests   (base total 17739, head total 17743)
+  props_sphere_pole_on_arc                 Zero              net        +4  in     1 tests   (base total 52513, head total 52517)
+  pcurve_sphere_chart_pole_frame           Zero              net        +4  in     1 tests   (base total 63787, head total 63791)
+  bool_wrap_rim                            Positive          net        +4  in     1 tests   (base total 7547, head total 7551)
+  bool_sphere_trim_period                  Positive          net        +4  in     1 tests   (base total 7555, head total 7559)
+  cover_holds_point                        Undecided         net        +4  in     1 tests   (base total 0, head total 4)
+  cover_holds_point                        LoggedEscalation  net        +4  in     1 tests   (base total 0, head total 4)
+  bool_sphere_trim_pole_end                Negative          net        +2  in     1 tests   (base total 4622, head total 4624)
+  pcurve_chart_orientation                 Negative          net        +2  in     1 tests   (base total 66575, head total 66577)
+  bool_sphere_iso_meridian                 Negative          net        +2  in     1 tests   (base total 4627, head total 4629)
+  curve_pair_span_end_side                 Positive          net        +2  in     2 tests   (base total 2286116, head total 2286118)
+  curve_pair_span_end_chord                Positive          net        +2  in     2 tests   (base total 3142200, head total 3142202)
+  bool_touch_sheets_part                   Zero              net        +2  in     1 tests   (base total 2, head total 4)
+classes outside the Zero re-reads and the backstop: 89
+  ('bool_sphere_iso_meridian', 'Negative') 1 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 2)]
+  ('bool_sphere_iso_meridian', 'Positive') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 2), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 18)]
+  ('bool_sphere_iso_meridian', 'Zero') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 24), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 54)]
+  ('bool_sphere_iso_rim', 'Zero') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 12), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 54)]
+  ('bool_sphere_trim_antipode', 'Zero') 1 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 12)]
+  ('bool_sphere_trim_latitude', 'Negative') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 8), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 9)]
+  ('bool_sphere_trim_latitude', 'Positive') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 8), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 18)]
+  ('bool_sphere_trim_latitude', 'Zero') 1 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 12)]
+  ('bool_sphere_trim_period', 'Positive') 1 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 4)]
+  ('bool_sphere_trim_pole_end', 'Negative') 1 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 2)]
+  ('bool_sphere_trim_pole_end', 'Positive') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 6), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 72)]
+  ('bool_sphere_trim_pole_end', 'Zero') 1 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 4)]
+  ('bool_sphere_trim_pole_interior', 'Negative') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 8), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 36)]
+  ('bool_sphere_trim_pole_interior', 'Zero') 1 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 8)]
+  ('bool_wrap_rim', 'Positive') 1 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 4)]
+  ('bool_wrap_rim', 'Zero') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 4), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 36)]
+  ('carrier_endpoint_end', 'Positive') 2 tests; e.g. [('topo__validate::tests::random_op_sequences_stay_tier1_valid_at_every_step.tally', 1), ('topo__validate::tests::random_sequences_then_teardown_validate_vacuously.tally', 11)]
+  ('carrier_endpoint_end', 'Zero') 4 tests; e.g. [('topo__validate::tests::ngon_pillows_validate_cleanly.tally', -27), ('topo__validate::tests::prisms_validate_cleanly.tally', 54), ('topo__validate::tests::random_op_sequences_stay_tier1_valid_at_every_step.tally', -16), ('topo__validate::tests::random_sequences_then_teardown_validate_vacuously.tally', 280)]
+  ('carrier_endpoint_start', 'Positive') 2 tests; e.g. [('topo__validate::tests::random_op_sequences_stay_tier1_valid_at_every_step.tally', -21), ('topo__validate::tests::random_sequences_then_teardown_validate_vacuously.tally', 35)]
+  ('carrier_endpoint_start', 'Zero') 4 tests; e.g. [('topo__validate::tests::ngon_pillows_validate_cleanly.tally', -27), ('topo__validate::tests::prisms_validate_cleanly.tally', 54), ('topo__validate::tests::random_op_sequences_stay_tier1_valid_at_every_step.tally', -15), ('topo__validate::tests::random_sequences_then_teardown_validate_vacuously.tally', 291)]
+  ('carrier_matches_mapped_source', 'Zero') 4 tests; e.g. [('topo__validate::tests::ngon_pillows_validate_cleanly.tally', -243), ('topo__validate::tests::prisms_validate_cleanly.tally', 486), ('topo__validate::tests::random_op_sequences_stay_tier1_valid_at_every_step.tally', -144), ('topo__validate::tests::random_sequences_then_teardown_validate_vacuously.tally', 2520)]
+  ('chart_singularity_at_vertex', 'Positive') 4 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 54), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 216), ('sweep-all__split_tangent_edge_curved::a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from.tally', 32), ('sweep-all__split_tangent_edge_curved::a_convex_graze_of_a_cone_lands_it_whole.tally', 32)]
+  ('chart_singularity_at_vertex', 'Zero') 1 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 12)]
+  ('cover_holds_point', 'LoggedEscalation') 1 tests; e.g. [('topo__splitting::finish::smooth_arm_rows::a_refused_pairing_ends_as_the_pairing_decision.tally', 4)]
+  ('cover_holds_point', 'Positive') 3 tests; e.g. [('topo__splitting::finish::smooth_arm_rows::an_opposed_wall_whose_bend_is_in_band_refuses_at_the_bend.tally', 2), ('topo__tier3_tests::check_1_names_the_analytic_datum_that_describes_no_locus.tally', 1), ('topo__tier3_tests::datums_inside_their_conventions_draw_no_datum_verdict.tally', 1)]
+  ('cover_holds_point', 'Undecided') 1 tests; e.g. [('topo__splitting::finish::smooth_arm_rows::a_refused_pairing_ends_as_the_pairing_decision.tally', 4)]
+  ('cover_holds_point', 'Zero') 399 tests; e.g. [('sweep-all__a_blend_leaves_a_smooth_edge_as_it_is::a_two_arc_bore_with_every_edge_requested_rounds_and_leaves_its_struts.tally', 968), ('sweep-all__a_body_built_turned_is_the_body_turned::a_ball_union_built_on_a_turned_plane_is_the_union_turned.tally', 936), ('sweep-all__a_body_on_a_rods_cap_glues_as_its_rim_reads::a_quarter_turn_half_ball_glues_a_junction_on_its_quarter_of_the_rim.tally', 81), ('sweep-all__a_boolean_on_a_pole_touching_octant::a_boolean_on_a_pole_touching_octant_measures_its_closed_form.tally', 4551)]
+  ('cover_sphere_axis', 'Positive') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 4), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 9)]
+  ('cover_sphere_seam', 'Zero') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 4), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 9)]
+  ('cover_sphere_seam_unit', 'Positive') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 4), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 9)]
+  ('curve_pair_span_end_chord', 'Positive') 2 tests; e.g. [('topo__validate::tests::random_op_sequences_stay_tier1_valid_at_every_step.tally', -10), ('topo__validate::tests::random_sequences_then_teardown_validate_vacuously.tally', 12)]
+  ('curve_pair_span_end_side', 'Positive') 2 tests; e.g. [('topo__validate::tests::random_op_sequences_stay_tier1_valid_at_every_step.tally', -10), ('topo__validate::tests::random_sequences_then_teardown_validate_vacuously.tally', 12)]
+  ('interval_span_forward', 'Positive') 4 tests; e.g. [('topo__validate::tests::ngon_pillows_validate_cleanly.tally', -27), ('topo__validate::tests::prisms_validate_cleanly.tally', 54), ('topo__validate::tests::random_op_sequences_stay_tier1_valid_at_every_step.tally', -36), ('topo__validate::tests::random_sequences_then_teardown_validate_vacuously.tally', 326)]
+  ('interval_span_winding', 'Positive') 2 tests; e.g. [('topo__validate::tests::random_op_sequences_stay_tier1_valid_at_every_step.tally', -24), ('topo__validate::tests::random_sequences_then_teardown_validate_vacuously.tally', -47)]
+  ('interval_span_winding', 'Zero') 4 tests; e.g. [('topo__validate::tests::ngon_pillows_validate_cleanly.tally', -27), ('topo__validate::tests::prisms_validate_cleanly.tally', 54), ('topo__validate::tests::random_op_sequences_stay_tier1_valid_at_every_step.tally', -98), ('topo__validate::tests::random_sequences_then_teardown_validate_vacuously.tally', 61)]
+  ('pcurve_chart_cut_side', 'Negative') 3 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 2), ('sweep-all__split_tangent_edge_curved::a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from.tally', 8), ('sweep-all__split_tangent_edge_curved::a_convex_graze_of_a_cone_lands_it_whole.tally', 8)]
+  ('pcurve_chart_cut_side', 'Positive') 4 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 18), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 54), ('sweep-all__split_tangent_edge_curved::a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from.tally', 8), ('sweep-all__split_tangent_edge_curved::a_convex_graze_of_a_cone_lands_it_whole.tally', 8)]
+  ('pcurve_chart_orientation', 'Negative') 1 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 2)]
+  ('pcurve_chart_orientation', 'Positive') 4 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 2), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 18), ('sweep-all__split_tangent_edge_curved::a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from.tally', 8), ('sweep-all__split_tangent_edge_curved::a_convex_graze_of_a_cone_lands_it_whole.tally', 8)]
+  ('pcurve_chart_placement', 'Negative') 4 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 20), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 54), ('sweep-all__split_tangent_edge_curved::a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from.tally', 16), ('sweep-all__split_tangent_edge_curved::a_convex_graze_of_a_cone_lands_it_whole.tally', 16)]
+  ('pcurve_chart_placement', 'Positive') 4 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 20), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 54), ('sweep-all__split_tangent_edge_curved::a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from.tally', 16), ('sweep-all__split_tangent_edge_curved::a_convex_graze_of_a_cone_lands_it_whole.tally', 16)]
+  ('pcurve_cone_chart_axial', 'Zero') 2 tests; e.g. [('sweep-all__split_tangent_edge_curved::a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from.tally', 8), ('sweep-all__split_tangent_edge_curved::a_convex_graze_of_a_cone_lands_it_whole.tally', 8)]
+  ('pcurve_cone_chart_centered', 'Zero') 2 tests; e.g. [('sweep-all__split_tangent_edge_curved::a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from.tally', 8), ('sweep-all__split_tangent_edge_curved::a_convex_graze_of_a_cone_lands_it_whole.tally', 8)]
+  ('pcurve_cone_chart_incident', 'Zero') 2 tests; e.g. [('sweep-all__split_tangent_edge_curved::a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from.tally', 8), ('sweep-all__split_tangent_edge_curved::a_convex_graze_of_a_cone_lands_it_whole.tally', 8)]
+  ('pcurve_cone_chart_nappe', 'Negative') 2 tests; e.g. [('sweep-all__split_tangent_edge_curved::a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from.tally', 8), ('sweep-all__split_tangent_edge_curved::a_convex_graze_of_a_cone_lands_it_whole.tally', 8)]
+  ('pcurve_cone_chart_nappe', 'Positive') 2 tests; e.g. [('sweep-all__split_tangent_edge_curved::a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from.tally', 16), ('sweep-all__split_tangent_edge_curved::a_convex_graze_of_a_cone_lands_it_whole.tally', 16)]
+  ('pcurve_cone_chart_nappe', 'Zero') 2 tests; e.g. [('topo__tier3_tests::check_1_names_the_analytic_datum_that_describes_no_locus.tally', 2), ('topo__tier3_tests::datums_inside_their_conventions_draw_no_datum_verdict.tally', 2)]
+  ('pcurve_cone_chart_ruling', 'Zero') 2 tests; e.g. [('sweep-all__split_tangent_edge_curved::a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from.tally', 8), ('sweep-all__split_tangent_edge_curved::a_convex_graze_of_a_cone_lands_it_whole.tally', 8)]
+  ('pcurve_line_chart_incident', 'Zero') 4 tests; e.g. [('sweep-all__split_tangent_edge_curved::a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from.tally', 8), ('sweep-all__split_tangent_edge_curved::a_convex_graze_of_a_cone_lands_it_whole.tally', 8), ('topo__tier3_tests::check_1_names_the_analytic_datum_that_describes_no_locus.tally', 1), ('topo__tier3_tests::datums_inside_their_conventions_draw_no_datum_verdict.tally', 1)]
+  ('pcurve_loop_branch', 'Negative') 4 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 20), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 90), ('sweep-all__split_tangent_edge_curved::a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from.tally', 20), ('sweep-all__split_tangent_edge_curved::a_convex_graze_of_a_cone_lands_it_whole.tally', 20)]
+  ('pcurve_loop_branch', 'Positive') 4 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 20), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 81), ('sweep-all__split_tangent_edge_curved::a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from.tally', 16), ('sweep-all__split_tangent_edge_curved::a_convex_graze_of_a_cone_lands_it_whole.tally', 16)]
+  ('pcurve_singular_sheet', 'Positive') 1 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 8)]
+  ('pcurve_singular_turn', 'Negative') 1 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 4)]
+  ('pcurve_singular_turn', 'Positive') 1 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 4)]
+  ('pcurve_sphere_chart_axial', 'Positive') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 8), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 18)]
+  ('pcurve_sphere_chart_axial', 'Zero') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 4), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 18)]
+  ('pcurve_sphere_chart_centered', 'Zero') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 12), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 36)]
+  ('pcurve_sphere_chart_incident', 'Zero') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 12), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 36)]
+  ('pcurve_sphere_chart_meridian', 'Zero') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 8), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 18)]
+  ('pcurve_sphere_chart_meridian_frame', 'Positive') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 8), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 18)]
+  ('pcurve_sphere_chart_meridian_side', 'Positive') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 8), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 18)]
+  ('pcurve_sphere_chart_polar_rate', 'Negative') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 4), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 18)]
+  ('pcurve_sphere_chart_polar_rate', 'Positive') 1 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 4)]
+  ('pcurve_sphere_chart_pole_frame', 'Positive') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 4), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 18)]
+  ('pcurve_sphere_chart_pole_frame', 'Zero') 1 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 4)]
+  ('period_near_mark', 'Negative') 1 tests; e.g. [('topo__validate::tests::random_op_sequences_stay_tier1_valid_at_every_step.tally', -5)]
+  ('period_near_mark', 'Positive') 1 tests; e.g. [('topo__validate::tests::random_op_sequences_stay_tier1_valid_at_every_step.tally', -5)]
+  ('props_loop_closed', 'Zero') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 12), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 36)]
+  ('props_sphere_arc_span_forward', 'Positive') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 12), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 36)]
+  ('props_sphere_arc_span_winding', 'Positive') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 12), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 18)]
+  ('props_sphere_arc_span_winding', 'Zero') 1 tests; e.g. [('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 18)]
+  ('props_sphere_circle_fit', 'Zero') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 12), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 36)]
+  ('props_sphere_circle_on', 'Zero') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 12), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 36)]
+  ('props_sphere_loop_cusp', 'Positive') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 12), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 36)]
+  ('props_sphere_pole_arc_full', 'Positive') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 12), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 36)]
+  ('props_sphere_pole_arc_full', 'Zero') 1 tests; e.g. [('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 36)]
+  ('props_sphere_pole_on_arc', 'Negative') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 8), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 36)]
+  ('props_sphere_pole_on_arc', 'Zero') 1 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 4)]
+  ('props_sphere_pole_plane', 'Negative') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 2), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 18)]
+  ('props_sphere_pole_plane', 'Positive') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 4), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 18)]
+  ('props_sphere_pole_plane', 'Zero') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 12), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 36)]
+  ('props_sphere_pole_winding', 'Positive') 2 tests; e.g. [('sweep-all__review_pr12_probes::probe_f_skinny_triangle_refusal_boundary.tally', 4), ('sweep-all__review_turn_lever_r1_probes::curved_edges_levers_at_rest.tally', 18)]
+  ('reach_fold_binds', 'LoggedEscalation') 1 tests; e.g. [('topo__splitting::finish::smooth_arm_rows::a_refused_pairing_ends_as_the_pairing_decision.tally', 8)]
+  ('reach_fold_binds', 'Negative') 144 tests; e.g. [('sweep-all__a_closed_conic_in_the_partners_face::coaxial_equal_cylinders_build_every_op.tally', 72), ('sweep-all__a_cone_on_a_torus_meridian_in_every_order::a_coaxial_cone_against_the_torus_ends_as_pinned.tally', 27), ('sweep-all__a_groove_at_a_shafts_root_continues_its_wall::a_groove_at_a_shafts_root_continues_its_wall.tally', 27), ('sweep-all__a_minted_vertex_on_a_curved_face::a_difference_leaving_a_cusp_along_the_ruling_builds.tally', 44)]
+  ('reach_fold_binds', 'Positive') 919 tests; e.g. [('sweep-all__a_ball_with_no_room_at_its_rim_refuses_typed::a_ball_outside_a_boss_never_runs_out_of_room.tally', 224), ('sweep-all__a_ball_with_no_room_at_its_rim_refuses_typed::a_ball_outside_a_dimple_never_runs_out_of_room.tally', 224), ('sweep-all__a_ball_with_no_room_at_its_rim_refuses_typed::a_lanterns_neck_refuses_its_ball_past_half_the_belly.tally', 112), ('sweep-all__a_ball_with_no_room_at_its_rim_refuses_typed::a_lanterns_shoulder_refuses_its_ball_where_the_offset_traces_part.tally', 140)]
+  ('reach_fold_binds', 'Undecided') 1 tests; e.g. [('topo__splitting::finish::smooth_arm_rows::a_refused_pairing_ends_as_the_pairing_decision.tally', 8)]
+  ('reach_fold_binds', 'Zero') 6 tests; e.g. [('sweep-all__a_peg_in_a_two_segment_bore_moves_only_its_wall::a_peg_in_one_segment_of_a_bore_moves_only_its_wall_in_both_orders.tally', 9), ('sweep-all__must_carry_rule::an_extrude_strut_with_a_definite_positive_margin_stores_the_intrinsic_tangency.tally', 14), ('sweep-all__split_tangent_edge_curved::a_convex_graze_of_a_boss_on_a_step_cuts_only_the_step.tally', 4), ('topo__splitting::finish::smooth_arm_rows::a_refused_pairing_ends_as_the_pairing_decision.tally', 33)]
+  ('ring_torus_convention', 'Positive') 7 tests; e.g. [('sweep-all__a_cone_on_a_torus_meridian_in_every_order::a_coaxial_cone_against_the_torus_ends_as_pinned.tally', 3), ('sweep-all__germ_plane_torus_chord::tangs_tube_on_a_latitude_builds_its_true_body.tally', 6), ('sweep-all__germ_torus_doors::the_glued_waists_pass_the_circle_rung.tally', 2), ('sweep-all__germ_torus_doors::the_half_dumbbell_is_a_valid_torus_waisted_solid_as_built.tally', 2)]
+  ('torus_tube_positive', 'Positive') 7 tests; e.g. [('sweep-all__a_cone_on_a_torus_meridian_in_every_order::a_coaxial_cone_against_the_torus_ends_as_pinned.tally', 3), ('sweep-all__germ_plane_torus_chord::tangs_tube_on_a_latitude_builds_its_true_body.tally', 6), ('sweep-all__germ_torus_doors::the_glued_waists_pass_the_circle_rung.tally', 2), ('sweep-all__germ_torus_doors::the_half_dumbbell_is_a_valid_torus_waisted_solid_as_built.tally', 2)]
+
+== the nine decisions, their gates and straddle rows: totals over common tests (base -> head)
+  bool_contact_arc_straddle          LoggedEscalation           1 ->          1  (+0; differs in 0 tests)
+  bool_corner_side_slack_straddle    LoggedEscalation           1 ->          1  (+0; differs in 0 tests)
+  bool_fate_corner_bend_straddle     LoggedEscalation           1 ->          1  (+0; differs in 0 tests)
+  bool_fate_corner_straddle          LoggedEscalation           1 ->          1  (+0; differs in 0 tests)
+  bool_parting_straddle              LoggedEscalation           4 ->          4  (+0; differs in 0 tests)
+  bool_rider_wall_bend_across        Positive                  11 ->         11  (+0; differs in 0 tests)
+  bool_rider_wall_bend_across        Negative                  26 ->         26  (+0; differs in 0 tests)
+  bool_rider_wall_side               Positive                  48 ->         48  (+0; differs in 0 tests)
+  bool_rider_wall_side               Negative                  54 ->         54  (+0; differs in 0 tests)
+  bool_rider_wall_side               Zero                      38 ->         76  (+38; differs in 14 tests)
+  bool_rider_wall_side               Undecided                  1 ->          1  (+0; differs in 0 tests)
+  bool_rider_wall_side               LoggedEscalation           1 ->          1  (+0; differs in 0 tests)
+  bool_touch_sheets_part             Positive                  12 ->         12  (+0; differs in 0 tests)
+  bool_touch_sheets_part             Negative                   2 ->          2  (+0; differs in 0 tests)
+  bool_touch_sheets_part             Zero                       2 ->          4  (+2; differs in 1 tests)
+  carrier_cyl_reach_straddle         LoggedEscalation           2 ->          2  (+0; differs in 0 tests)
+  carrier_sphere_reach_straddle      LoggedEscalation           2 ->          2  (+0; differs in 0 tests)
+  carrier_torus_witness_straddle     LoggedEscalation          22 ->         22  (+0; differs in 0 tests)
+  ct_critical_gap_straddle           LoggedEscalation           1 ->          1  (+0; differs in 0 tests)
+  curve_carrier_straddle             LoggedEscalation        1426 ->       1426  (+0; differs in 0 tests)
+  curve_pair_span_end_straddle       LoggedEscalation           7 ->          7  (+0; differs in 0 tests)
+  curve_pair_span_past_reach_straddle LoggedEscalation           2 ->          2  (+0; differs in 0 tests)
+  curve_pair_span_past_straddle      LoggedEscalation           4 ->          4  (+0; differs in 0 tests)
+  dihedral_arm                       Positive             8147627 ->    8147627  (+0; differs in 0 tests)
+  dihedral_arm                       Negative                  14 ->         14  (+0; differs in 0 tests)
+  dihedral_arm                       Zero                      22 ->         22  (+0; differs in 0 tests)
+  dihedral_arm                       Undecided                 38 ->         38  (+0; differs in 0 tests)
+  dihedral_arm                       LoggedEscalation          74 ->         74  (+0; differs in 0 tests)
+  dihedral_sign                      Positive             2771096 ->    2771096  (+0; differs in 0 tests)
+  dihedral_sign                      Negative              375637 ->     375637  (+0; differs in 0 tests)
+  dihedral_sign                      Zero                      49 ->         49  (+0; differs in 0 tests)
+  dihedral_sign                      LoggedEscalation          49 ->         49  (+0; differs in 0 tests)
+  dihedral_wedge                     Positive             7854290 ->    7854290  (+0; differs in 0 tests)
+  dihedral_wedge                     Zero                  293259 ->     581961  (+288702; differs in 1048 tests)
+  dihedral_wedge                     Undecided                 73 ->         73  (+0; differs in 0 tests)
+  dihedral_wedge                     LoggedEscalation          73 ->         73  (+0; differs in 0 tests)
+  finish_straddle                    LoggedEscalation           1 ->          1  (+0; differs in 0 tests)
+  gradient_alignment_lever           Positive                 726 ->        726  (+0; differs in 0 tests)
+  gradient_alignment_lever           Zero                       2 ->          2  (+0; differs in 0 tests)
+  gradient_alignment_lever           Undecided                  1 ->          1  (+0; differs in 0 tests)
+  gradient_alignment_lever           LoggedEscalation           3 ->          3  (+0; differs in 0 tests)
+  material_cusp_side                 Positive              144335 ->     144335  (+0; differs in 0 tests)
+  material_cusp_side                 Negative               36888 ->      36888  (+0; differs in 0 tests)
+  material_cusp_side                 Zero                       2 ->          2  (+0; differs in 0 tests)
+  material_cusp_side                 LoggedEscalation           2 ->          2  (+0; differs in 0 tests)
+  material_wedge_side                Positive              179311 ->     179311  (+0; differs in 0 tests)
+  material_wedge_side                Negative                3172 ->       3172  (+0; differs in 0 tests)
+  material_wedge_side                Zero                       3 ->          3  (+0; differs in 0 tests)
+  material_wedge_side                Undecided                  9 ->          9  (+0; differs in 0 tests)
+  material_wedge_side                LoggedEscalation          12 ->         12  (+0; differs in 0 tests)
+  offset_axial_alignment_straddle    LoggedEscalation           2 ->          2  (+0; differs in 0 tests)
+  offset_axial_axis_parallel_straddle LoggedEscalation           1 ->          1  (+0; differs in 0 tests)
+  offset_axial_cap_pair_straddle     LoggedEscalation           1 ->          1  (+0; differs in 0 tests)
+  offset_axial_corner_straddle       LoggedEscalation           1 ->          1  (+0; differs in 0 tests)
+  offset_axial_latitude_tilt_straddle LoggedEscalation           1 ->          1  (+0; differs in 0 tests)
+  pcurve_azimuth_period_straddle     LoggedEscalation         324 ->        324  (+0; differs in 0 tests)
+  pcurve_net_bound_straddle          Positive                   7 ->          7  (+0; differs in 0 tests)
+  pcurve_net_bound_straddle          Zero                       9 ->          9  (+0; differs in 0 tests)
+  pcurve_net_bound_straddle          Undecided                  2 ->          2  (+0; differs in 0 tests)
+  pcurve_net_bound_straddle          LoggedEscalation           9 ->          9  (+0; differs in 0 tests)
+  pcurve_singular_sheet              Positive               30056 ->      30064  (+8; differs in 1 tests)
+  pcurve_singular_sheet              Negative                2770 ->       2770  (+0; differs in 0 tests)
+  pcurve_singular_turn               Positive               16103 ->      16107  (+4; differs in 1 tests)
+  pcurve_singular_turn               Negative               17739 ->      17743  (+4; differs in 1 tests)
+  pcurve_singular_turn               Zero                     310 ->        620  (+310; differs in 6 tests)
+  pinch_corner_straddle              LoggedEscalation           1 ->          1  (+0; differs in 0 tests)
+  pm_census_ee_gap_straddle          LoggedEscalation         160 ->        160  (+0; differs in 0 tests)
+  pm_census_ee_span_straddle         LoggedEscalation         182 ->        182  (+0; differs in 0 tests)
+  pm_census_ef_cross_arc_straddle    LoggedEscalation           1 ->          1  (+0; differs in 0 tests)
+  pm_census_ef_pierce_height_straddle LoggedEscalation           4 ->          4  (+0; differs in 0 tests)
+  pm_census_ef_pierce_span_straddle  LoggedEscalation          69 ->         69  (+0; differs in 0 tests)
+  pm_census_ef_pierce_straddle       LoggedEscalation           6 ->          6  (+0; differs in 0 tests)
+  point_in_arc_loop_conic_straddle   LoggedEscalation           2 ->          2  (+0; differs in 0 tests)
+  rh_straddle                        LoggedEscalation           1 ->          1  (+0; differs in 0 tests)
+  ruling_cut_straddle                LoggedEscalation          12 ->         12  (+0; differs in 0 tests)
+  tangent_gap_orientation            Positive              278689 ->     278689  (+0; differs in 0 tests)
+  tangent_gap_orientation            Negative               39096 ->      39096  (+0; differs in 0 tests)
+  tangent_gap_orientation            Zero                       4 ->          4  (+0; differs in 0 tests)
+  tangent_gap_orientation            LoggedEscalation           4 ->          4  (+0; differs in 0 tests)
+  tangent_second_order               Positive              505978 ->     505978  (+0; differs in 0 tests)
+  tangent_second_order               Zero                    4618 ->       9209  (+4591; differs in 534 tests)
+  tangent_second_order               Undecided                308 ->        308  (+0; differs in 0 tests)
+  tangent_second_order               LoggedEscalation         308 ->        308  (+0; differs in 0 tests)
+  tangent_tube_margin                Positive               71150 ->      71150  (+0; differs in 0 tests)
+  tangent_tube_margin                Negative                 667 ->        667  (+0; differs in 0 tests)
+  tangent_tube_margin                Zero                       4 ->          4  (+0; differs in 0 tests)
+  tt_coincident_straddle             LoggedEscalation           1 ->          1  (+0; differs in 0 tests)
+
+== every Undecided / LoggedEscalation class that differs, with its tests
+  ('cover_holds_point', 'LoggedEscalation') 4 ['topo__splitting::finish::smooth_arm_rows::a_refused_pairing_ends_as_the_pairing_decision.tally']
+  ('cover_holds_point', 'Undecided') 4 ['topo__splitting::finish::smooth_arm_rows::a_refused_pairing_ends_as_the_pairing_decision.tally']
+  ('reach_fold_binds', 'LoggedEscalation') 8 ['topo__splitting::finish::smooth_arm_rows::a_refused_pairing_ends_as_the_pairing_decision.tally']
+  ('reach_fold_binds', 'Undecided') 8 ['topo__splitting::finish::smooth_arm_rows::a_refused_pairing_ends_as_the_pairing_decision.tally']
+
+== tests carrying the negative nets (suspected time- or seed-bounded)
+    11 classes fell in topo__validate::tests::random_op_sequences_stay_tier1_valid_at_every_step.tally
+     5 classes fell in topo__validate::tests::ngon_pillows_validate_cleanly.tally
+     1 classes fell in topo__validate::tests::random_sequences_then_teardown_validate_vacuously.tally

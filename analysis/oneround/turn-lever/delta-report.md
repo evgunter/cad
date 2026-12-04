@@ -8,7 +8,7 @@ sides of every head-against-base run below.
 
 ## Verdict
 
-**APPROVE-WITH-FIXES.** No MAJOR, four MINOR, seven NOTE.
+**APPROVE-WITH-FIXES.** No MAJOR, four MINOR, eight NOTE.
 
 **No valid body is newly refused that I could find or build (E2), and my own
 re-take finds no reading newly refused (E3).**
@@ -32,8 +32,9 @@ The MINORs:
   brick 1e6 from the origin panics the reader through a public function.
   Inside the session box it holds with about a hundred-fold margin.
 - **D2.** `Acts` is a declaration nothing ties to the caller's code: six of
-  the nine decisions can declare a Zero one action with a Positive, against
-  their own `match`, with RESULT_D1.
+  the eight decisions through the door can declare a Zero one action with a
+  Positive, against their own `match`, and nothing in geom-brep's or topo's
+  `ci` set goes red.
 - **D3.** The fix minted the defect its own row describes: two new rows
   (`reach_fold_binds`, `cover_holds_point`) log undecided readings that
   decide nothing, as `reach_inversion` did.
@@ -61,7 +62,8 @@ Executed, each count judged against the merge base `f8553c3ebf` unless said.
   filleted block through `transform_rigid` and `validate_geometric`, the
   timings.
 - **Mutants.** The committed `mutants.py`: all 28 anchors checked against the
-  frozen head; MUTANTS_RUN. Three of my own (`review-r1/delta-mut.py`).
+  frozen head; sixteen of them re-planted
+  (`review-r1/delta-committed-mutants-result.txt`). Three of my own (`review-r1/delta-mut.py`).
 - **Lint steps** on a pristine checkout of the frozen head: `work.py lint`,
   ruff 0.16.1, `run-gates.sh` with `GATE_BASE=f8553c3ebf`,
   `payload-rung-sweep --check`, the change filter. All green; the filter
@@ -126,7 +128,7 @@ never panics. A miss by rounding is the "undecided is kept as held" case with
 a larger number, and is not the cover's bug.
 
 **D2. `Acts` is a declaration nothing ties to the caller's code (T3, E1).**
-RESULT_D2_HEAD
+DEMONSTRATED (mutant `d1_other_rows_zero_as_positive`), `sure`.
 
 What holds, by execution: at the door a Zero over a Positive is a straddle
 under `EverySign`, served under `ZeroAs(Positive)`; a Zero over a Negative is
@@ -139,7 +141,25 @@ alike only on a curved floor, where both refuse.
 
 What does not hold: the rows constant and the `match` that acts on the sign
 are two places, and only the two gates' rows have a test that reads the
-declaration through the caller. RESULT_D2_BODY
+declaration through the caller. Mutant
+`d1_other_rows_zero_as_positive` re-declares six rows as
+`ZeroAs(Sign::Positive)` at once: the second order, the tube margin,
+entering material, the rider wall's side, its bend, and the singular turn.
+Each acts differently on a Zero and a Positive. Run against geom-brep and
+topo, `ci` profile (sweep not run):
+
+- two are caught, each by its own row:
+  `reach::tests::entering_material_at_a_reach_is_decided_at_both_bounds` and
+  `turn_reach_rows::a_turn_on_the_mark_straddles_where_the_bound_from_above_reads_off_it`;
+- four are not: `TANGENT_SECOND_ORDER_ROWS`, `TANGENT_TUBE_MARGIN_ROWS`,
+  `RIDER_WALL_SIDE_ROWS`, `RIDER_WALL_BEND_ACROSS_ROWS`.
+
+The other direction is held: the wedge's rows declared `ZeroAs(Positive)`
+fail the straddle row and a door row (`d2`), and the two gates declared
+`ZeroAs(Negative)` fail both gate rows (`d3`). So the answer to "can a caller
+declare an `Acts` its own code contradicts with nothing going red" is yes,
+for four of the eight decisions through the door. For those four a straddle
+would then be served as a Zero.
 
 **D3. Two new rows log undecided readings that decide nothing (T2, T7).**
 DEMONSTRATED, `sure`. The fix mints the defect it closes.
@@ -256,26 +276,31 @@ and points a reach at the other door. `reach.rs`'s module doc says the two
 serve the same verdicts for a reading of its shape. The body's account of the
 pair is true of this head.
 
+**N8. The cost on the eight-fillet block is +9.5%, not noise.**
+DEMONSTRATED, `likely` (two alternated runs, one box). Figures under E5. The
+body attributes what is left to "the Zero decided a second time at the cap,
+and 88 `cover_holds_point` readings". I did not separate the two.
+
 ## The T items
 
 | T | Carried out as the body says | Fresh instance | Open from my first report |
 |---|---|---|---|
-| T1 minted cover convex | Yes: `arcs.hull(held).convex()`, the apex for a cone. MUTANT_T1 | No | M12 closed |
+| T1 minted cover convex | Yes: `arcs.hull(held).convex()`, the apex for a cone. Mutants `r1_minted_cover_a_union` and `r1_minted_cover_first_arc_only` both fail `a_minted_plane_faces_cover_holds_its_interior`; `r1_cone_cover_without_apex` fails `a_minted_cone_faces_cover_holds_its_apex`. On a sphere or torus the surface's cover is dropped where it does not hold the points, which leaves the turn no bound from above and refuses its Zero | No | M12 closed |
 | T2 the fold's cap | Yes: cap with no cover is the bound (probe: `below_only(5).folded(1)` reads 1, `.folded(50)` reads 50); binding fold reads no cover (mutant killed) | D3 | M4 closed |
 | T3 `Acts` | Yes | D2 | M5 closed |
 | T4 `enters_material` through the door | Yes: `enters_material_at_reach`, rows `ENTERS_MATERIAL_ROWS` | No | M6 closed |
 | T5 the sweep, `below()` narrowed | Yes; the list now has the readers I named | D4 | S11, S13 closed |
 | T6 `Levered` | Yes: no closure reaches the door | D4 (the gate) | S3 closed |
 | T7 as re-ruled | Yes | D1, D3 | M10: the counter is gone |
-| T8 as replaced | Yes: the source check now reads code with comments blanked and bodies by brace matching; MUTANT_T8 | No | M11, S5 closed |
+| T8 as replaced | Yes: the source check now reads code with comments blanked and bodies by brace matching; the needle-in-a-comment mutant now fails it. A finished reader planted on an unfinished door reds that source check and nothing else, as before | No | M11, S5 closed |
 | T9 one fold, named exact, mark once | Yes: `fold_arms` is gone; `From<Lever>` is gone; `BranchMiss::OnMark` carries the Zero. In the tally the mark's Zeros go 310 → 620, where my first report measured 310 → 932 | No | S2, S4, S8, S10 closed |
 | T10 | Yes (N6) | No | N5 answered |
-| T11 the straddle row | Yes, on a body the row says is not valid | No | M1: MUTANT_T11 |
+| T11 the straddle row | Yes, on a body the row says is not valid | No | M1: `r1_exact_from_below` now fails five topo rows, the straddle row among them; it still passes the slit rows and the sweep subset, so no body built through a sweep door notices it. The turn, `Nearer` and `Farther` mutants each fail their new row |
 | T12 rosters | Yes: past the first panic, topo reads 4 doorless names and 32 violations on each side, the same lines; geom-brep reads the same 11 on each side. 47 = 47 | No | M2 closed |
 | T13 the body's "before" | Yes | No | M3 closed |
-| T14 `mutants.py` | All 28 anchors apply to the frozen head; MUTANT_T14 | No | M7 closed; N3 |
+| T14 `mutants.py` | All 28 anchors apply to the frozen head; of the sixteen I re-planted, fifteen are killed by the rows the body names and `fold_put_back` survives (N5) | No | M7 closed; N3 |
 | T15 the four doors' row | Yes, with my argument quoted | No | M8 closed |
-| T16 `sym11` | SYM_RESULT | No | M9 closed |
+| T16 `sym11` | Yes. Floors 833, 1324, 1527; ceilings main's. See E9 | No | M9 closed |
 | T17 fixtures, reader lines | Gates green against the merge base; the reader lines now say a turn reads its cover where a joint asks | No | S7 closed |
 | T19 | E3 above | | |
 
@@ -289,9 +314,30 @@ pair is true of this head.
 - `face_normal::tests::no_source_file_folds_the_bit_by_hand`: red on both,
   the same one line (`crates/sweep/src/blend/battery.rs`, `axis`). The unit's
   diff against `f8553c3ebf` does not touch that file. **Main's.**
-- `sym11`'s `r2_link`: SYM_E9
+- `sym11`'s `r2_link`: red on both. The merge base reads symbolic 805, frozen
+  **668** against its ceiling of 656; the head reads symbolic 833, frozen
+  **668**. The frozen count is the same on both sides, for the bracket (374)
+  and the pad (59) too. My trace of every `Sym` decision on the five
+  documents differs between the sides in two classes only: `dihedral_wedge`
+  Zeros doubled (28 → 56, 14 → 28, 56 → 112) and `reach_fold_binds` Positive
+  added (28, 14, 56), numeric. **Main's**: the unit's pin is red on its own
+  head for main's twelve forms and none of its own, which is what T16 asked
+  for. `m10_9` reads 49 on the merge base and 56 on the head against its pin
+  of 50, as the body says.
 
-**E5, the timings.** TIMING_RESULT
+**E5, the timings.** `validate_geometric`, the least of seven, two runs
+of each side alternated on a quiet box, both sides built with my (inactive)
+tally:
+
+| Body | Merge base | Head |
+|---|---|---|
+| block, 4 edges filleted (10 faces) | 21.08, 20.75 ms | 20.92, 20.21 ms |
+| block, 8 edges filleted (18 faces) | 66.76, 66.74 ms | 72.95, 73.13 ms |
+
+Four fillets: no difference, better than the body's +5%. Eight fillets:
+**+9.5%**, where the body says "within noise" (55.22 → 54.32 ms on its box).
+My first review measured +19% there, so the fold's cap halved it; it did not
+remove it. See N8.
 
 ## Style
 
@@ -325,7 +371,10 @@ Questions exercised: Q1 (the fold, the two doors, the rows constants), Q2
 - **Idiom and structure: 4/5.** The door takes a coefficient and an order,
   the fold has one home, `From<Lever>` is gone, and the mark is decided once.
   Held back by D2 and D4: two of the door's guarantees are conventions.
-- **Test quality: TESTQ/5.** TESTQ_LINE
+- **Test quality: 4/5.** Fifteen of the sixteen committed mutants I re-planted are
+  killed by the rows the body names, and each of my first review's survivors
+  now has a row. Held back by D2 (four decisions' `Acts` unpinned) and by
+  the rule's only body-level row standing on a body that is not valid.
 - **Doc and comment honesty: 4/5.** The body's account of main, of the two
   retracted classes, of the body its straddle row stands on, and of the
   inherited reds all survive a check. Held back by "holds every stored vertex
