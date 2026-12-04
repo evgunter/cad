@@ -1,0 +1,11 @@
+Shell-sign lane, a finding that changes what row 5 of the brief can be (no stop needed unless you want one; I go on as stated at the end). Head pushed: be149d31fb (check + door + the check's rows).
+
+With the door taking `&AtRestBody` as ruled, THE UNIT'S BORED-BALL CELLS CANNOT REACH IT, measured:
+- The split ball (the body of the unit's table) does not finish: `<f64 as AtRestPolicy>::finish` refuses it for both signs (the vertex `split_edge` left). So it is no at-rest body.
+- The unsplit ball finishes, and `tessellate` refuses it `OverusedSide` at exactly the coarse δ (sign −1: δ 3, 1, 0.3, 0.1; sign +1: δ 3, 1, 0.3). Where it meshes (δ 0.05 and finer; sign +1 also 0.1) the volume is positive (+0.098 to +0.128) and the check passes.
+- At-rest thin bodies I built to look for another witness all pass at every δ from 1 to 0.001: a lens of two unit balls 1.9, 1.99, 1.999 apart (volumes 9.2e-3 down to 9.4e-7, 16 triangles at coarse δ), a ball's cap 0.05 and 0.005 high cut by a brick (4.6e-3, 4.7e-5, 14 triangles). The join keeps them open.
+So on everything measured so far the door refuses NO at-rest body at any δ: every refused mesh in the count is of a body that is not at rest (8 split-ball cells, the hand-built two-face lens of `faces_that_bound_no_region`, 31 bodies reverted to their void). The sweep and tour counts are still owed and may change this.
+
+What I am building for row 5 instead: the door handed the AT-REST ball and the mesh of its split twin (the same face keys, `split_edge` on a clone and a rigid placement), at the unit's cells: it refuses `Inverted` with δ at sign −1, δ 3 to 0.1, and writes at δ 0.05 and finer and at sign +1. It says in its doc that no at-rest body is known to mesh so by itself. Plus the door on a cube's mesh squashed to a sheet (`Unresolved`), so each cause has a row. If you would rather the door's rows wait for a natural witness, or the door take `&Body` after all so the unit's cells reach it, say so.
+
+Also done since the interim: `reach_probes::geometry` now reads the sign on every mesh it is handed; the bored-ball row holds its 8 no-inside cells to everything but volume and to `Inverted`, at ε default, 1e-6 and 1e-12 (same 8 cells at each).
