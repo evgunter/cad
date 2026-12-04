@@ -9,6 +9,7 @@ cost: H
 refs: [7924]
 closed: 2026-12-04
 branch: strut/a-blend-band-crosses-a-seam-inside-a-mixed-or-open-chain
+pr: 8187
 ---
 
 
