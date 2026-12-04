@@ -38512,6 +38512,7 @@ mod second_order_rows {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tied_rows {
     //! The second-order arm's guards over hand-built pieces: each row a
     //! pair the arm parts (the control) or one it must not, which it
