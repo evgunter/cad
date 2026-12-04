@@ -34,8 +34,8 @@
 
 use pncad::document::{
     CarriedAssertion, CheckEvidence, CheckFinding, DocumentId, LeverRefusal, MateFault,
-    NodeErrorKind, OpposedPair, ParseError, PartFault, ProductError, ProductErrorKind,
-    RecipeNodeId, ResolveFault, Speaker, VarName,
+    NodeErrorKind, OpposedPair, ParseError, ProductError, ProductErrorKind, RecipeNodeId,
+    ResolveFault, Speaker, VarName,
 };
 use pncad::workspace::WorkspaceError;
 
@@ -379,30 +379,21 @@ enum NodeAct {
 fn node_act(kind: &NodeErrorKind) -> NodeAct {
     use NodeErrorKind as K;
     match kind {
-        K::Part { fault, .. } => match fault {
-            PartFault::Unresolved { fault, .. } => match fault {
-                // A version the store does not hold is got by a save
-                // from a folder that holds it, which no control here
-                // makes; the accept of the head is offered off the
-                // reference's standing ([`standing_offers`]).
-                ResolveFault::NotHeld => NodeAct::None,
-                // The part records another ε: its recourse is the
-                // tolerance's edit.
-                ResolveFault::EpsilonSeam => NodeAct::Unoffered(Unoffered::Tolerance),
-                // The part's file cannot be read here.
-                ResolveFault::Unresolved => NodeAct::None,
-            },
+        // The accept is offered off the reference's standing
+        // ([`standing_offers`]), which a pin that no longer holds is
+        // behind in.
+        K::Part { .. } if kind.fails_on_its_pin() => NodeAct::None,
+        K::Part { .. } => match kind.unresolved_reference() {
+            // The part records another ε: its recourse is the
+            // tolerance's edit.
+            Some((_, ResolveFault::EpsilonSeam)) => NodeAct::Unoffered(Unoffered::Tolerance),
+            // The part's file cannot be read here (a pin that does not
+            // hold is read above).
+            Some((_, ResolveFault::Unresolved | ResolveFault::NotHeld)) => NodeAct::None,
             // The reference resolved, or was never tried: the pin is not
             // what failed. A part whose product fails on a version of
             // its OWN references is repaired in that part, not here.
-            PartFault::NoResolver
-            | PartFault::PartProductFailed { .. }
-            | PartFault::PartProductPoisoned { .. }
-            | PartFault::PartProductFailureUnrecorded { .. }
-            | PartFault::PartProduct { .. }
-            | PartFault::ReferenceCycle { .. }
-            | PartFault::DepthExceeded
-            | PartFault::NotEntered => NodeAct::None,
+            None => NodeAct::None,
         },
         K::Mate(fault) => match &**fault {
             // Strike a constraint, or write the freedoms left: the

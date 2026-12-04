@@ -544,7 +544,7 @@ fn part_listing(ui: &mut egui::Ui, theme: &Theme, chooser: &PartChooser) -> Opti
         // The refusing layer's own sentence — the store's or the
         // directory rule's — never one composed here.
         Err(refusal) => {
-            crate::widgets::message_toned(ui, crate::shown(refusal), theme, chooser.tone());
+            crate::widgets::message_toned(ui, crate::shown(&refusal), theme, chooser.tone());
         }
     }
     chosen
@@ -2579,14 +2579,13 @@ mod tone_tests {
     use super::part_listing;
     use crate::pane::headless::{Landed, Voices, find, find_opening, landed_voiced};
     use crate::parts::{PartCensus, PartChooser, StoreRead};
-    use crate::session::Refusal;
     use crate::theme::Theme;
 
     /// The chooser over a read of `dir` whose scan answered `documents`,
     /// drawn for a document none of them is.
     fn listed(
         dir: Option<&str>,
-        documents: Result<BTreeMap<DocumentId, PathBuf>, Refusal>,
+        documents: Option<BTreeMap<DocumentId, PathBuf>>,
     ) -> (Vec<Landed>, Voices) {
         let read = StoreRead::scanned(dir.map(PathBuf::from), documents);
         let chooser = PartChooser::opened(PartCensus::of(Arc::new(read), DocumentId(1)));
@@ -2599,7 +2598,7 @@ mod tone_tests {
     /// refusal's own sentence, and no quiet "no directory" over it.
     #[test]
     fn a_chooser_with_no_directory_says_so_once_and_loud() {
-        let (painted, voices) = listed(None, Err(Refusal::NoDocumentDirectory));
+        let (painted, voices) = listed(None, None);
         assert_eq!(
             find_opening(&painted, "save the document first").ink,
             Some(voices.actionable)
@@ -2617,7 +2616,7 @@ mod tone_tests {
     /// read is a report, and quiet.
     #[test]
     fn an_empty_listing_is_drawn_loud_under_a_quiet_header() {
-        let (painted, voices) = listed(Some("/parts"), Ok(BTreeMap::new()));
+        let (painted, voices) = listed(Some("/parts"), Some(BTreeMap::new()));
         assert_eq!(
             find_opening(&painted, "this directory holds no documents at all").ink,
             Some(voices.actionable)
@@ -2631,7 +2630,7 @@ mod tone_tests {
         let id = DocumentId(7);
         let (painted, voices) = listed(
             Some("/parts"),
-            Ok(BTreeMap::from([(
+            Some(BTreeMap::from([(
                 id,
                 PathBuf::from("/parts/bracket.pncad"),
             )])),

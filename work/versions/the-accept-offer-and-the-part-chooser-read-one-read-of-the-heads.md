@@ -2,7 +2,9 @@
 id: the-accept-offer-and-the-part-chooser-read-one-read-of-the-heads
 kind: unit
 title: The session holds one read of its folder's heads, and the Accept offer and the part chooser read it
-status: dispatched
+status: closed
+closed: 2026-12-04
+pr: 8173
 opened: 2026-12-03
 priority: P0
 cost: M
@@ -30,3 +32,8 @@ The memo, `same_resolver`, the re-mount, `resolve`, `PinMismatch`, the store for
 ## Done when
 
 Viewer tests show: a part re-saved through a second handle on the folder, then `Reevaluate`, gives the instance the offer while it stays drawn; accepting moves the pin as an undoable edit; the chooser after New and after Open lists the new document's folder and refuses nothing stale. Hosted CI green.
+
+## Closed
+
+2026-12-04, PR 8173. The session holds one read of its folder (`viewer::parts::StoreRead`), taken at open, the saves, chooser open and Rescan (`SessionOp::ReadFolder`), `Reevaluate`, the add-instance and accept doors, and a landing that contradicts it. The standing, the badge, the Accept offer, the part names and the chooser all read it. Review (single FULL) raised one MAJOR (a resolve later than the read lost the offer on main's pin-mismatch path), fixed in two passes and confirmed on `d1a023a2eb`.
+

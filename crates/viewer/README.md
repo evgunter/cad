@@ -118,11 +118,13 @@ version than the one it pins says **its file holds another version**,
 and its row offers **Accept updated version**: every instance of that
 part moves onto that version, as one undoable edit. The session reads
 the document's folder when it opens or saves the document, when the
-Add part chooser opens and at its **Rescan**, and at **Re-evaluate**;
-a new instance pins the version that read holds, and an accept moves
-onto it. A change made to a part while the assembly is open shows at
-the next of those, or as soon as an evaluation finds a part's file
-disagreeing with the read, which reads the folder again. Results are
+Add part chooser opens and at its **Rescan**, at the **Re-evaluate**
+offered after a canceled run, and each time an instance is added or
+an accept is made: a new instance pins the version its file holds
+then, and an accept moves onto it. A change made to a part while the
+assembly is open shows at the next of those, or as soon as an
+evaluation finds a part's file disagreeing with the read, which reads
+the folder again. Results are
 kept per reference, not per file, so until the accept the session
 goes on drawing the version an instance pins.
 
@@ -2473,7 +2475,7 @@ source it reads, named or its own, and redefines that source as a read
 of the body selected in the tree; a named source's row in the
 variables pane (`bracket = B`, `props::source_rows`) does the same for
 every placement reading it. The editor opens on a placement — from Place, its
-tree row (`edit placement`), a mate row's `remove`, or a pick on its
+Properties (`edit placement`, a mate's `remove`), or a pick on its
 copy — and **each change is offered live**: a pick seated, a kind or
 a sense chosen, a row added or struck, a value field committed, each
 offered to the document's door as it is made (`MateTool::offer`) once
@@ -2724,7 +2726,7 @@ bundle's families and measures nothing, so a draft whose mates fix an
 equation twice is refused where it is authored
 (`EditError::MateRefused` carrying `MateFault::Overconstrained`),
 whether they agree or not; the editor holds the draft and says so, and the
-mate is never dropped silently. The tree's `remove` sits on mate rows
+mate is never dropped silently. The Properties pane's `remove` sits on mates
 alone — a value's freedom is always set, and `SessionOp::RemoveConstraint`
 refuses one (`Refusal::ValueNotRemoved`) — and opens the editor with
 that mate struck out, a change offered as every other is, the freed
@@ -2740,12 +2742,20 @@ geometry and its values are numbers the person supplies; the viewer's
 display state — a hidden body or space, a free-move probe, where a space
 is drawn — never enters a bundle.
 
-**The tree shows a placement's constraints as its children**
-(`tree::ConstraintRow`, on `TreeRow::constraints`): one line per
-constraint under its placement's row, in bundle order, a mate's with
-the `remove` that opens the placement editor with it struck out, and
-the placement's row with `edit placement`; a value has no button, its
-freedom always set. A constraint is no node, so it has no row in
+**A placement's row is one line, and the Properties pane lists its
+constraints.** The row ends with how many it holds (`tree::bundle_summary`
+over `TreeRow::constraints`: `· 1 mate, 3 values`) and draws no line
+for any of them. The lines under a row are its run's results and
+what follows from them — a failure's words (a refused mate's carried
+refusals among them) and the offers that answer it, why an assertion
+has no verdict, a standing caveat — and never a constraint. Under the
+placement the selection draws (`Selection::seat_node`: the placement
+selected in the tree, or its copy picked in the viewport), the
+Properties pane lists (`pane::properties::placement_controls`) each
+mate by its number in the bundle, with the `remove` that opens the
+placement editor with it struck out, and `edit placement`; a value
+has no button, its freedom always set, and with the placement itself
+selected each value is a slot row. A constraint is no node, so it has no row in
 the order of its own. The world, which every document holds and no
 edit deletes, has no row.
 
