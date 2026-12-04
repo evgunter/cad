@@ -13,12 +13,17 @@
 //! - `ids/<id>/<pin>`: an empty marker, saying document `id` holds
 //!   version `pin`;
 //! - `history/states/<pin>`: a state of the history area, a version
-//!   no head was when it was written;
+//!   no head is: a save that writes a state into `versions/` removes
+//!   it from here ([`Backend::forget_state`]);
 //! - `history/nodes/<id>/<node>`: a history node of document `id`, in
 //!   a file named by the hash of its bytes ([`super::history`]);
-//! - `cursors/<id>`: the node document `id`'s head is, the one file a
-//!   store writes over, local to the folder's copy;
-//! - `.gitignore`: the one ignore entry the store writes, its cursors;
+//! - `cursors/<id>`: the node document `id`'s head is, the one file
+//!   whose bytes change as the document moves, local to the folder's
+//!   copy;
+//! - `.gitignore`: written where the store has none ([`STORE_IGNORE`]:
+//!   its cursors, its lock and its temporaries), and given the
+//!   `/cursors/` line where it lacks it; any other line is the user's,
+//!   and stays;
 //! - `lock`: the file a write holds an OS lock on while it reads a head
 //!   and writes over it;
 //! - `tmp/`: where every write is made before it is renamed into place.
@@ -74,8 +79,12 @@ const NODES_DIR: &str = "nodes";
 const CURSORS_DIR: &str = "cursors";
 /// The store's ignore file, under [`STORE_DIR`].
 const IGNORE_FILE: &str = ".gitignore";
-/// What the store's ignore file holds: its cursors.
-pub const STORE_IGNORE: &str = "/cursors/\n";
+/// The ignore line for the store's cursors, which are local to a copy.
+const CURSORS_IGNORE: &str = "/cursors/";
+/// **What the store writes as its ignore file where it has none**: its
+/// cursors, its lock and its temporaries, none of which a copy of the
+/// store needs.
+pub const STORE_IGNORE: &str = "/cursors/\n/lock\n/tmp/\n";
 
 /// **Which area of a store a version is in.** The door that writes a
 /// version fixes its area.
@@ -298,12 +307,23 @@ pub trait Backend: core::fmt::Debug + Send + Sync {
     fn cursor(&self, id: DocumentId) -> Result<Option<Vec<u8>>, WorkspaceError>;
 
     /// Writes document `id`'s cursor whole, and the store's ignore
-    /// entry for its cursors where a copy of the store could be shared.
+    /// file where a copy of the store could be shared: [`STORE_IGNORE`]
+    /// where there is none, and the cursors' line added where it lacks
+    /// it, every other line kept.
     ///
     /// # Errors
     ///
     /// [`WorkspaceError::Io`] naming the cursor or the ignore file.
     fn write_cursor(&self, id: DocumentId, bytes: &[u8]) -> Result<(), WorkspaceError>;
+
+    /// Removes state `pin` from the history area, where it is there.
+    /// Called once the versions area holds `pin` written and flushed,
+    /// so the state stays held.
+    ///
+    /// # Errors
+    ///
+    /// [`WorkspaceError::Io`] naming the state's file.
+    fn forget_state(&self, pin: ContentPin) -> Result<(), WorkspaceError>;
 
     /// Whether the store holds anything besides its format file, its
     /// lock, its cursors and its temporaries: a version, a marker, a
@@ -406,6 +426,27 @@ fn sync_dir(dir: &Path) -> Result<(), WorkspaceError> {
     #[cfg(not(unix))]
     let _ = dir;
     Ok(())
+}
+
+/// **The ignore file to write over `held`**, the one there: none where
+/// it has the cursors' line, [`STORE_IGNORE`] where there is no file,
+/// and `held` with that line added otherwise.
+fn ignored(held: Option<Vec<u8>>) -> Option<Vec<u8>> {
+    let Some(mut held) = held else {
+        return Some(STORE_IGNORE.as_bytes().to_vec());
+    };
+    if held
+        .split(|&b| b == b'\n')
+        .any(|line| line.trim_ascii() == CURSORS_IGNORE.as_bytes())
+    {
+        return None;
+    }
+    if !held.is_empty() && !held.ends_with(b"\n") {
+        held.push(b'\n');
+    }
+    held.extend_from_slice(CURSORS_IGNORE.as_bytes());
+    held.push(b'\n');
+    Some(held)
 }
 
 /// A file's bytes, or `None` where there is no file.
@@ -512,10 +553,19 @@ impl Backend for DirBackend {
 
     fn write_cursor(&self, id: DocumentId, bytes: &[u8]) -> Result<(), WorkspaceError> {
         let ignore = self.store_dir().join(IGNORE_FILE);
-        if read_if_there(&ignore)?.as_deref() != Some(STORE_IGNORE.as_bytes()) {
-            self.write_whole(&ignore, STORE_IGNORE.as_bytes())?;
+        if let Some(bytes) = ignored(read_if_there(&ignore)?) {
+            self.write_whole(&ignore, &bytes)?;
         }
         self.write_whole(&cursor_path(&self.root, id), bytes)
+    }
+
+    fn forget_state(&self, pin: ContentPin) -> Result<(), WorkspaceError> {
+        let path = Area::History.path(&self.root, pin);
+        match std::fs::remove_file(&path) {
+            Ok(()) => path.parent().map_or(Ok(()), sync_dir),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(io(&path)(e)),
+        }
     }
 
     fn format(&self) -> Result<Option<Vec<u8>>, WorkspaceError> {
@@ -675,6 +725,11 @@ impl Backend for MemoryBackend {
 
     fn write_cursor(&self, id: DocumentId, bytes: &[u8]) -> Result<(), WorkspaceError> {
         self.files().cursors.insert(id, bytes.to_vec());
+        Ok(())
+    }
+
+    fn forget_state(&self, pin: ContentPin) -> Result<(), WorkspaceError> {
+        self.files().areas.remove(&(Area::History, pin));
         Ok(())
     }
 
