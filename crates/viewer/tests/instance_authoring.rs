@@ -1463,15 +1463,17 @@ fn move_the_post_again(bench: &asm::Bench, tol: Tol) {
 }
 
 /// The post document `id` in the folder `dir`, given a square profile
-/// of side `size` and re-saved there.
+/// of side `size` and written over its file past every store door, as
+/// [`move_the_posts_pin`] writes it: no store keeps the version the
+/// file held.
 fn resave_the_post_in(dir: &Path, id: DocumentId, size: f64, tol: Tol) {
-    let mut ws = Workspace::open(dir).expect("the directory scans");
+    let ws = Workspace::open(dir).expect("the directory scans");
     let file = ws.documents().get(&id).expect("the post is stored").clone();
-    let text = std::fs::read_to_string(file).expect("the post reads");
+    let text = std::fs::read_to_string(&file).expect("the post reads");
     let loaded = pncad::document::load(&text, tol).expect("the post loads");
     let (edited, _) = common::square_profile(&loaded, size, tol);
-    ws.resave(&edited, pncad::workspace::Replaces::Overwrite, &[], tol)
-        .expect("the post rewrites");
+    let saved = pncad::document::save(&edited, tol).expect("the post serializes");
+    std::fs::write(&file, saved).expect("the post rewrites");
 }
 
 /// **A save into another folder reads that folder**: the bench's files

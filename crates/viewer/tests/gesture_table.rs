@@ -113,7 +113,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 66;
+const OP_COUNT: usize = 67;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -493,7 +493,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // makes a change to it visible.
         SessionOp::Save(_) => (21, true),
         // The same write naming no head, permitted as Save is.
-        SessionOp::Overwrite(_) => (65, true),
+        SessionOp::Overwrite(_) => (66, true),
         SessionOp::SetBodyOn { .. } => (22, true),
         // The free-move gesture is a SECOND drag with its own state
         // and its own in-flight refusal; a value gesture says nothing
