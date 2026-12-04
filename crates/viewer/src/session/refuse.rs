@@ -942,6 +942,28 @@ impl Refusal {
         }
     }
 
+    /// **The fixed-kind rule's answer, ahead of the edit** (VARIABLES
+    /// VR3): `Some` exactly when `offered` is not the dimension `var`
+    /// was declared with, and then it is the refusal `DocEdit::DefineVar`
+    /// answers a definition of that dimension with
+    /// ([`EditError::VarKindFixed`]). `None` also where `doc` holds no
+    /// `var`, which has no kind to keep.
+    ///
+    /// No door changes a variable's dimension: the variables list's
+    /// dimension picker draws every other dimension disabled, with this
+    /// as its reason.
+    pub fn kind_fixed(doc: &Doc<ProfileProgram>, var: VarId, offered: Dimension) -> Option<Self> {
+        let kind = doc.var(var)?.kind();
+        let offered = VarKind::from(offered);
+        (kind != offered).then(|| {
+            Self::Edit(Box::new(EditError::VarKindFixed {
+                var: doc.spoken_var(var),
+                kind,
+                offered,
+            }))
+        })
+    }
+
     /// **The affordance sentence, and its one home**, each variable a
     /// mention said by `by`.
     ///

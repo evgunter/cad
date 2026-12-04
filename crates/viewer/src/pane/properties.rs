@@ -13,7 +13,7 @@ use pncad::select::{AboutReference, Resolution};
 
 use crate::app::{ViewerBehavior, indeterminate_wording, toned};
 use crate::display::free_move_check;
-use crate::drafts::NameDraft;
+use crate::drafts::{NameDraft, VariableFocus};
 use crate::forms::FieldWriting;
 use crate::frame::Tone;
 use crate::props::{self, Notation, SlotDriver, SlotGroup, SlotRow, SlotValue, VariableRow};
@@ -24,8 +24,8 @@ use crate::theme::Theme;
 use crate::tree::PickedName;
 use crate::widgets::{
     CANCEL, FieldRoom, FieldShowing, FieldVocabulary, ProbeOps, UNIT_PICKER_WIDTH, commit_row,
-    delete_button, form_door, free_move_gesture, named_field, notation_picker, pick_unit,
-    unit_choices, value_field_ops, value_gesture, vec3_row_ops,
+    delete_button, form_door, free_move_gesture, pick_unit, unit_choices, value_field_ops,
+    value_gesture, vec3_row_ops,
 };
 
 /// What the door that opens the add-variable form says.
@@ -118,135 +118,206 @@ impl ViewerBehavior<'_> {
                 }
                 self.placement_editing_ui(ui);
             }
-            Selection::Variable(var) => {
-                // **The previewed document here, deliberately**: this
-                // row's field IS the drag, so it must show the value
-                // the gesture is previewing. What decides whether the
-                // row is drawn at all — the declaration — is the same
-                // in both documents, because the only edit a preview
-                // applies to a variable is a value write
-                // (`props::variable_edit`), which cannot declare or
-                // undeclare one.
-                if let Some(row) = crate::props::variable_rows(self.session.doc())
-                    .into_iter()
-                    .find(|row| row.var == var)
-                {
-                    // The dimension in the common noun editor-core's
-                    // `Display` spells, never the variant identifier:
-                    // a label a person reads is prose.
-                    crate::widgets::message(
-                        ui,
-                        format!(
-                            "variable {} ({})",
-                            crate::tree::spelled_var(&row.label),
-                            row.dimension
-                        ),
-                    );
-                    ui.horizontal(|ui| {
-                        value_field_ops(
-                            ui,
-                            variable_showing(&row, *self.notation),
-                            value_gesture(ValueGestureName::Variable(var)),
-                            variable_doors(var),
-                            self.ops,
-                            self.notices,
-                        );
-                        // **The unit is the picker's to say.** A
-                        // variable's notation is a fact the document
-                        // stores and an edit changes
-                        // (`SessionOp::SetVariableUnit`, over
-                        // `DocEdit::SetVarUnit`), so the row says
-                        // it the way a slot row does: with the control
-                        // that changes it. The dimensionless row and a
-                        // `Count` have no notation to offer and draw
-                        // nothing.
-                        self.variable_unit_ui(ui, &row);
-                    });
-                    self.variable_range_ui(ui, &row);
-                } else if let Some(row) = crate::props::defined_rows(self.session.doc())
-                    .into_iter()
-                    .find(|row| row.var == var)
-                {
-                    // A defined variable's field shows its formula and
-                    // takes text as a free one's does: a formula
-                    // redefines it, a value makes it free again. It
-                    // holds no value of its own, so a drag is the value
-                    // door's to refuse.
-                    crate::widgets::message(
-                        ui,
-                        format!(
-                            "variable {} ({})",
-                            crate::tree::spelled_var(&row.label),
-                            row.dimension
-                        ),
-                    );
-                    let room = left_after(ui, &[]);
-                    value_field_ops(
-                        ui,
-                        FieldShowing {
-                            room: FieldRoom::Left(room),
-                            ..defined_showing(&row, *self.notation)
-                        },
-                        value_gesture(ValueGestureName::Variable(var)),
-                        variable_doors(var),
-                        self.ops,
-                        self.notices,
-                    );
-                    for line in reading_notes(
-                        &crate::tree::spelled_var(&row.label),
-                        &row.value,
-                        row.dimension,
-                        *self.notation,
-                    ) {
-                        crate::widgets::message_toned(ui, line, &self.theme, Tone::Advisory);
-                    }
-                } else if crate::props::index_count_row(self.session.doc(), var).is_some() {
-                    crate::widgets::message(
-                        ui,
-                        format!(
-                            "index {}",
-                            crate::tree::spelled_var(&self.session.doc().spoken_var(var))
-                        ),
-                    );
-                    self.index_count_ui(ui, var);
-                }
-                // No row is an undeclared variable, and nothing is
-                // drawn for it here: the header above has said so
-                // ([`standing_verdict`]), loud, and this panel says a
-                // fact once — the rule `failure_lines` keeps for a
-                // failed tree row and `display_ui` keeps for a
-                // vanished instance. The header's `present` reads the
-                // same document this lookup does
-                // (`DocSession::standing`), so the two are one answer.
-            }
+            // A variable is edited on its own row in the variables list
+            // below, and nothing more is drawn for it here: the header
+            // above has said what is selected, or, for an undeclared
+            // variable, that nothing is ([`standing_verdict`]), and this
+            // panel says a fact once.
+            Selection::Variable(_) => {}
         }
         ui.separator();
-        ui.label("variables");
-        for row in crate::props::variable_rows(self.session.doc()) {
-            // A name the user authored, so nothing bounds its width.
-            if crate::widgets::message_link(ui, variable_line(&row, *self.notation)).clicked() {
-                self.ops
-                    .push(SessionOp::Select(Selection::Variable(row.var)));
-            }
-        }
-        for row in crate::props::defined_rows(self.session.doc()) {
-            if crate::widgets::message_link(ui, defined_line(&row, *self.notation)).clicked() {
-                self.ops
-                    .push(SessionOp::Select(Selection::Variable(row.var)));
-            }
-            // Why it reads nothing, under its line — except while it is
-            // selected, when its own row above says it (`reading_notes`)
-            // and this pane says a fact once.
-            if self.session.selection() != &Selection::Variable(row.var) {
-                for line in reading_faults(&crate::tree::spelled_var(&row.label), &row.value) {
-                    crate::widgets::message_toned(ui, line, &self.theme, Tone::Advisory);
-                }
-            }
-        }
+        self.variables_ui(ui);
         for row in crate::props::source_rows(self.session.doc()) {
             self.source_row_ui(ui, &row);
         }
         self.add_variable_ui(ui);
+    }
+
+    /// **The variables list: every variable a door can name is its
+    /// own row, and the row is where it is edited** — a free one's
+    /// value, dimension and unit, a defined one's formula, an index's
+    /// count ([`Self::variable_row_ui`]). Which variables those are is
+    /// [`props::listed`]'s answer; a row is spelled as the viewer speaks
+    /// its variable everywhere else, by its name or its tag.
+    ///
+    /// **An `edit <var>` door brings its variable's row into view and
+    /// focuses its field** ([`Drafts::variable_focus`]), and so does the
+    /// add-variable form's declaration once it lands. A variable
+    /// selected from elsewhere — a mention followed, or a click into
+    /// its own row's field — brings its row into view on the frame the
+    /// selection arrives, without taking the keyboard.
+    ///
+    /// **The rows read the previewed document**: a row's field IS the
+    /// drag, so it shows the value the gesture is previewing.
+    ///
+    /// Each row is drawn in a scope of its variable's own id
+    /// ([`row_scope`]), so what the pane draws above the list — which
+    /// changes with the selection a click into a row makes — does not
+    /// move the keyboard off its field.
+    ///
+    /// [`Drafts::variable_focus`]: crate::drafts::Drafts::variable_focus
+    fn variables_ui(&mut self, ui: &mut egui::Ui) {
+        ui.label("variables");
+        let focus = self
+            .drafts
+            .variable_focus
+            .take()
+            .and_then(|focus| match focus {
+                VariableFocus::Var(var) => Some(var),
+                VariableFocus::Declared(name) => self.session.doc().var_named(name.as_str()),
+            });
+        let now = self.session.selection().clone();
+        let saw = egui::Id::new(VARIABLES_SAW);
+        let seen = ui.ctx().data(|data| data.get_temp::<Selection>(saw));
+        ui.ctx().data_mut(|data| data.insert_temp(saw, now.clone()));
+        let arrived = match now {
+            Selection::Variable(var) if seen != Some(Selection::Variable(var)) => Some(var),
+            _ => None,
+        };
+        let bring = |var: VarId| Bring {
+            focus: focus == Some(var),
+            into_view: focus == Some(var) || arrived == Some(var),
+        };
+        let doc = self.session.doc();
+        let free = props::variable_rows(doc);
+        let defined = props::defined_rows(doc);
+        let indices: Vec<props::DefinedRow> = props::index_vars(doc)
+            .into_iter()
+            .filter_map(|index| props::index_count_row(doc, index))
+            .collect();
+        let notation = *self.notation;
+        for row in &free {
+            ui.scope_builder(row_scope(row.var), |ui| {
+                let shown = FieldShowing {
+                    name: Some(crate::tree::spelled_var(&row.label)),
+                    ..variable_showing(row, notation)
+                };
+                let pickers = RowPickers {
+                    dimension: Some(row.dimension),
+                    unit: unit_shown(row, notation),
+                };
+                self.variable_row_ui(ui, row.var, shown, pickers, bring(row.var));
+                self.variable_range_ui(ui, row);
+            });
+        }
+        // A defined variable's dimension is its definition's, and its
+        // value has no written unit: it reads in the working notation.
+        for row in &defined {
+            let name = crate::tree::spelled_var(&row.label);
+            ui.scope_builder(row_scope(row.var), |ui| {
+                let shown = FieldShowing {
+                    name: Some(name.clone()),
+                    ..defined_showing(row, notation)
+                };
+                let pickers = RowPickers {
+                    dimension: Some(row.dimension),
+                    unit: None,
+                };
+                self.variable_row_ui(ui, row.var, shown, pickers, bring(row.var));
+                self.reading_notes_ui(ui, &name, row);
+            });
+        }
+        // An index's row says its COUNT, so the count is what it names:
+        // `count of k = 3`, where `k = 3` would say the index is 3. A
+        // count is a count, so there is no dimension to say.
+        for row in &indices {
+            let name = format!("count of {}", crate::tree::spelled_var(&row.label));
+            ui.scope_builder(row_scope(row.var), |ui| {
+                let shown = FieldShowing {
+                    name: Some(name.clone()),
+                    ..defined_showing(row, notation)
+                };
+                let pickers = RowPickers {
+                    dimension: None,
+                    unit: None,
+                };
+                self.variable_row_ui(ui, row.var, shown, pickers, bring(row.var));
+                self.reading_notes_ui(ui, &format!("the {name}"), row);
+            });
+        }
+    }
+
+    /// **A variable's row**, the one shape every kind of variable's row
+    /// has: its field, which says its name ahead of its value
+    /// ([`FieldShowing::name`]), then the pickers `pickers` asks for —
+    /// `[ x = 0.3 ] [ length ▾ ] [ mm ▾ ]` for a free variable. The
+    /// field has the width the pickers leave it.
+    ///
+    /// **A click into the field selects the variable**, so the scene
+    /// lights what it moves ([`crate::marks::focus`]) while the list
+    /// stays where it is; a focus the row was asked for (`bring`) does
+    /// not, which is how an `edit <var>` door leaves the selection
+    /// alone.
+    fn variable_row_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        var: VarId,
+        shown: FieldShowing,
+        pickers: RowPickers,
+        bring: Bring,
+    ) {
+        let said = shown.name.clone().unwrap_or_default();
+        let dimension = shown.dimension;
+        let row = ui.horizontal(|ui| {
+            let room = left_after(ui, &[]) - pickers.width(ui);
+            let field = value_field_ops(
+                ui,
+                FieldShowing {
+                    room: FieldRoom::Left(room),
+                    ..shown
+                },
+                value_gesture(ValueGestureName::Variable(var)),
+                variable_doors(var),
+                self.ops,
+                self.notices,
+            );
+            if let Some(dimension) = pickers.dimension {
+                self.dimension_picker_ui(ui, var, dimension);
+            }
+            if let Some(written) = pickers.unit {
+                self.variable_unit_ui(ui, var, dimension, written);
+            }
+            field
+        });
+        if let Some(field) = &row.inner
+            && field.clicked()
+            && *self.session.selection() != Selection::Variable(var)
+        {
+            self.ops.push(SessionOp::Select(Selection::Variable(var)));
+        }
+        bring.apply(ui, row.response.rect, row.inner, &said, self.notices);
+    }
+
+    /// What a definition reads at each member, or why it reads nothing,
+    /// under its row, `said` naming it ([`reading_notes`]).
+    fn reading_notes_ui(&self, ui: &mut egui::Ui, said: &str, row: &props::DefinedRow) {
+        for line in reading_notes(said, &row.value, row.dimension, *self.notation) {
+            crate::widgets::message_toned(ui, line, &self.theme, Tone::Advisory);
+        }
+    }
+
+    /// **A variable's dimension, with why no other can be picked**: the
+    /// dimension it was declared with, and every other dimension drawn
+    /// disabled with the refusal the definition door answers it with
+    /// ([`Refusal::kind_fixed`], VARIABLES VR3: a new dimension is a
+    /// new variable).
+    fn dimension_picker_ui(&self, ui: &mut egui::Ui, var: VarId, dimension: Dimension) {
+        egui::ComboBox::from_id_salt(("variable_dimension", var.full().to_string()))
+            .selected_text(dimension.to_string())
+            .width(UNIT_PICKER_WIDTH)
+            .show_ui(ui, |ui| {
+                for offered in Dimension::ALL {
+                    let refused = Refusal::kind_fixed(self.session.committed_doc(), var, offered);
+                    let option = ui
+                        .add_enabled_ui(refused.is_none(), |ui| {
+                            ui.selectable_label(offered == dimension, offered.to_string())
+                        })
+                        .inner;
+                    if let Some(refused) = refused {
+                        option.on_disabled_hover_text(crate::shown(&refused));
+                    }
+                }
+            });
     }
 
     /// **A named source's row** (VARIABLES VR4): `bracket = B`, and its
@@ -291,57 +362,16 @@ impl ViewerBehavior<'_> {
         for group in groups {
             self.slot_group_ui(ui, node, group);
         }
-        for index in crate::props::indices_read(self.session.doc(), node) {
-            self.index_count_ui(ui, index);
-        }
     }
 
-    /// **An index's count row** (D10 `[repetition]`): the one widget
-    /// that edits it, drawn on the index variable's own row and on the
-    /// rows of each node that reads it, a pattern's placement among
-    /// them. A number or a formula goes through the variable's doors,
-    /// which write an index's count by `props::index_count_edit`.
-    pub(crate) fn index_count_ui(&mut self, ui: &mut egui::Ui, index: VarId) {
-        let Some(row) = crate::props::index_count_row(self.session.doc(), index) else {
-            return;
-        };
-        ui.horizontal(|ui| {
-            ui.label(format!("count of {}", crate::tree::spelled_var(&row.label)));
-            let room = left_after(ui, &[]);
-            value_field_ops(
-                ui,
-                FieldShowing {
-                    room: FieldRoom::Left(room),
-                    ..defined_showing(&row, *self.notation)
-                },
-                value_gesture(ValueGestureName::Variable(index)),
-                variable_doors(index),
-                self.ops,
-                self.notices,
-            );
-        });
-        for line in reading_notes(
-            &format!("the count of {}", crate::tree::spelled_var(&row.label)),
-            &row.value,
-            row.dimension,
-            *self.notation,
-        ) {
-            crate::widgets::message_toned(ui, line, &self.theme, Tone::Advisory);
-        }
-    }
-
-    /// The create half of the document-variables section: name,
-    /// dimension, value, the NOTATION to write it in, one
-    /// [`SessionOp::DeclareVar`] on commit.
-    ///
-    /// **The unit is the working notation's, not this form's.** A
-    /// length picked here is [`Notation::length`], the one every
-    /// creation form in the crate writes its lengths in and every value
-    /// nobody wrote reads in ([`props::Notation`]). The panel's
-    /// pickers are per literal for the opposite reason, and a
-    /// variable's DECLARED notation is one of those: it is changed
-    /// afterwards at its own row ([`ViewerBehavior::variable_unit_ui`]),
-    /// not here.
+    /// **`New variable…` creates a variable's row** (`crates/viewer/
+    /// README.md`, "A create gesture commits the node"): the form asks
+    /// what the variable IS — its name and its dimension (VARIABLES VR2,
+    /// VR3) — and one [`SessionOp::DeclareVar`] declares it at zero, in
+    /// the working notation's unit for its dimension
+    /// ([`Notation::length`] for a length). Its value and unit are then
+    /// edited on its own row, which the declaration focuses once it
+    /// lands ([`crate::drafts::Drafts::accepted`]).
     ///
     /// Two deliberate frictions, both refusals-in-advance. The
     /// dimension starts UNPICKED and the commit waits for it — the offer
@@ -349,8 +379,9 @@ impl ViewerBehavior<'_> {
     /// determine the new variable's dimension, and a silent default
     /// would be a guess. And a name that is already declared shows the
     /// already-exists sentence ([`Refusal::exists_wording`]) with the
-    /// edit door offered, before the click ever reaches the declare's
-    /// own refusal of a taken name (`EditError::VarNameTaken`).
+    /// edit door to that variable's row offered, before the click ever
+    /// reaches the declare's own refusal of a taken name
+    /// (`EditError::VarNameTaken`).
     pub(crate) fn add_variable_ui(&mut self, ui: &mut egui::Ui) {
         if !form_door(ui, NEW_VARIABLE, &mut self.drafts.new_variable_open) {
             return;
@@ -377,39 +408,16 @@ impl ViewerBehavior<'_> {
                     .desired_width(90.0),
             );
             // One button per dimension the KERNEL has, in its order
-            // and under its own word for it: the form offers the
-            // vocabulary and writes no copy of it — neither the
-            // membership, which is `Dimension::ALL`, nor the words,
-            // which are the `Display` that `editor_core::expr` calls
-            // the one home of the dimension-in-prose rule. A fifth
-            // dimension therefore arrives in this row with no edit
-            // here, and it arrives as the noun a person would say
-            // rather than as a capitalised variant identifier, which
-            // is what these four buttons used to read as.
+            // and under its own word for it (`Dimension::ALL`, and the
+            // `Display` that `editor_core::expr` calls the one home of
+            // the dimension-in-prose rule): a choice that decides what
+            // the variable is, so a button rather than a field.
             for dimension in Dimension::ALL {
                 ui.radio_value(
                     &mut self.drafts.new_variable_dimension,
                     Some(dimension),
                     dimension.to_string(),
                 );
-            }
-            // **The form authors in the notation the picker says**, and
-            // the draft behind the field stays canonical whatever it
-            // says (`widgets::named_field`). With no dimension picked
-            // yet the commit is refused, and the field is a bare number
-            // until one is.
-            let writing = self
-                .drafts
-                .new_variable_dimension
-                .map_or(FieldWriting::unpicked(), |dimension| {
-                    FieldWriting::of(dimension, None, *self.notation)
-                });
-            named_field(ui, "", writing, &mut self.drafts.new_variable_value);
-            // Drawn AFTER the field it governs, which is the forms'
-            // rule (`widgets::length_picker`): the pick is an input
-            // event, so the field it re-writes is next frame's.
-            if let Some(dimension) = self.drafts.new_variable_dimension {
-                notation_picker(ui, "add_variable", dimension, self.notation);
             }
         });
         // The draft text is offered to the one door that decides what
@@ -428,7 +436,7 @@ impl ViewerBehavior<'_> {
             .and_then(|name| crate::props::named_variable(committed, name));
         if let (Some(name), Some((var, dimension))) = (&name, existing) {
             if exists_notice(ui, &self.theme, name, dimension) {
-                self.ops.push(SessionOp::Select(Selection::Variable(var)));
+                self.drafts.variable_focus = Some(VariableFocus::Var(var));
             }
             if ui.button(CANCEL).clicked() {
                 self.drafts.close_new_variable();
@@ -439,23 +447,16 @@ impl ViewerBehavior<'_> {
         // live, the reason said under the row while it is not, and the
         // declaration a click pushes are all this one answer, so the
         // form cannot offer a click that does nothing. The name first,
-        // as the form reads; then the dimension; then whether the
-        // dimension can carry the draft value — a `Count` declared
-        // from a field holding `NaN` would otherwise be created holding
-        // zero, a value nobody authored, and `SlotValue::of` is the one
-        // door that decides it. A refusal is said in its door's words.
+        // as the form reads; then the dimension. A refusal is said in
+        // its door's words.
         let gate = match named {
             Err(_) if typed.is_empty() => Err(("name the variable".to_owned(), Tone::Advisory)),
             Err(fault) => Err((fault.to_string(), Tone::Actionable)),
             Ok(name) => self
                 .drafts
                 .new_variable_dimension
-                .ok_or_else(|| ("pick a dimension first".to_owned(), Tone::Advisory))
-                .and_then(|dimension| {
-                    SlotValue::of(dimension, self.drafts.new_variable_value)
-                        .map(|value| (name, dimension, value))
-                        .map_err(|fault| (fault.to_string(), Tone::Actionable))
-                }),
+                .map(|dimension| (name, dimension))
+                .ok_or_else(|| ("pick a dimension first".to_owned(), Tone::Advisory)),
         };
         if let Err((words, tone)) = &gate {
             crate::widgets::message_toned(ui, words, &self.theme, *tone);
@@ -472,13 +473,17 @@ impl ViewerBehavior<'_> {
         // The form closes when the document accepts the declaration
         // (`Drafts::accepted`), so a refused one keeps what was typed.
         if closing.commit
-            && let Ok((name, dimension, value)) = gate
+            && let Ok((name, dimension)) = gate
         {
+            // Zero is finite, which is all `SlotValue::of` refuses.
+            let Ok(zero) = SlotValue::of(dimension, 0.0) else {
+                unreachable!("every dimension carries a zero")
+            };
             self.ops.push(SessionOp::DeclareVar {
                 name,
                 value: crate::props::doc_variable(
                     dimension,
-                    value,
+                    zero,
                     FieldWriting::of(dimension, None, *self.notation).unit,
                 ),
             });
@@ -980,29 +985,32 @@ impl ViewerBehavior<'_> {
     /// so the picker emits `SessionOp::SetVariableUnit` and the change
     /// enters the history like any other.
     ///
-    /// Nothing is drawn for a dimension with no units to choose
-    /// between (`Scalar`, `Count`): `widgets::pick_unit` offers
-    /// `widgets::unit_choices`, which is empty for both.
+    /// The row asks for it with the unit `written` the value is shown
+    /// in, which is [`unit_shown`]'s answer: none for a dimension with
+    /// no units to choose between (`Scalar`, `Count`), so the row's
+    /// width and what it draws are one fact.
     ///
     /// The combo itself is `widgets::pick_unit`, the creation forms'
     /// — the options, the width and the selected row are one
     /// question at every picker in the chrome. What this row adds is
     /// that a pick is an EDIT, and that re-picking the row already
     /// shown is not one.
-    pub(crate) fn variable_unit_ui(&mut self, ui: &mut egui::Ui, row: &VariableRow) {
-        let Some(written) = props::rendering_unit(row.dimension, row.unit, *self.notation) else {
-            return;
-        };
+    pub(crate) fn variable_unit_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        var: VarId,
+        dimension: Dimension,
+        written: UnitDef,
+    ) {
         if let Some(unit) = pick_unit(
             ui,
             "variable_unit",
-            &row.var.full().to_string(),
-            row.dimension,
+            &var.full().to_string(),
+            dimension,
             written,
         ) && unit != written
         {
-            self.ops
-                .push(SessionOp::SetVariableUnit { var: row.var, unit });
+            self.ops.push(SessionOp::SetVariableUnit { var, unit });
         }
     }
 
@@ -1168,14 +1176,8 @@ impl ViewerBehavior<'_> {
     /// the button padding (`egui::containers::combo_box`). Nothing
     /// where it draws nothing.
     fn unit_picker_width(&self, ui: &egui::Ui, node: RecipeNodeId, rows: &[SlotRow]) -> f32 {
-        let Some(picker) = self.unit_picker(node, rows) else {
-            return 0.0;
-        };
-        let spacing = ui.spacing();
-        let label = text_width(ui, picker.label, egui::TextStyle::Button);
-        let inner = (label + spacing.icon_spacing + spacing.icon_width)
-            .max(UNIT_PICKER_WIDTH - 2.0 * spacing.button_padding.x);
-        spacing.item_spacing.x + inner + 2.0 * spacing.button_padding.x
+        self.unit_picker(node, rows)
+            .map_or(0.0, |picker| combo_width(ui, picker.label))
     }
 
     /// The doors to the variables `rows` read ([`edit_doors`]), one
@@ -1185,7 +1187,11 @@ impl ViewerBehavior<'_> {
         ui: &mut egui::Ui,
         rows: impl IntoIterator<Item = &'r SlotRow>,
     ) {
-        self.ops.extend(edit_doors(ui, rows).map(SessionOp::Select));
+        match edit_doors(ui, self.session.doc(), rows) {
+            Some(Door::Edit(var)) => self.drafts.variable_focus = Some(VariableFocus::Var(var)),
+            Some(Door::Follow(selection)) => self.ops.push(SessionOp::Select(selection)),
+            None => {}
+        }
     }
 
     /// What a slot has to SAY, under its row ([`Self::slot_readings_ui`]),
@@ -1767,6 +1773,60 @@ fn left_after(ui: &egui::Ui, after: &[String]) -> f32 {
     ui.available_width() - words
 }
 
+/// **The width a picker showing `label` takes on its row**, the
+/// spacing before it included: a combo at `UNIT_PICKER_WIDTH`, or
+/// wider where its label and its arrow need more.
+fn combo_width(ui: &egui::Ui, label: &str) -> f32 {
+    let spacing = ui.spacing();
+    let label = text_width(ui, label, egui::TextStyle::Button);
+    let inner = (label + spacing.icon_spacing + spacing.icon_width)
+        .max(UNIT_PICKER_WIDTH - 2.0 * spacing.button_padding.x);
+    spacing.item_spacing.x + inner + 2.0 * spacing.button_padding.x
+}
+
+/// **The pickers a variable's row draws after its field**
+/// (`ViewerBehavior::variable_row_ui`).
+#[derive(Clone, Copy, Debug)]
+struct RowPickers {
+    /// The dimension's, showing this one.
+    dimension: Option<Dimension>,
+    /// The written unit's, showing this one ([`unit_shown`]).
+    unit: Option<UnitDef>,
+}
+
+impl RowPickers {
+    /// The width the pickers take on their row: what they show is
+    /// what they are measured by.
+    fn width(self, ui: &egui::Ui) -> f32 {
+        let dimension = self
+            .dimension
+            .map_or(0.0, |dimension| combo_width(ui, &dimension.to_string()));
+        let unit = self.unit.map_or(0.0, |unit| combo_width(ui, unit.symbol()));
+        dimension + unit
+    }
+}
+
+/// **The unit a free variable's row writes its value in, where it has
+/// a choice of units**: `None` for a dimension with no units to choose
+/// between (`widgets::unit_choices`), which then draws no unit picker.
+fn unit_shown(row: &VariableRow, notation: Notation) -> Option<UnitDef> {
+    if unit_choices(row.dimension).is_empty() {
+        return None;
+    }
+    props::rendering_unit(row.dimension, row.unit, notation)
+}
+
+/// **The scope each variable's row is drawn in**
+/// (`ViewerBehavior::variables_ui`): an id of the variable's own,
+/// independent of what the pane drew before the row, so the row's
+/// widgets keep their ids — and its field the keyboard — when the rows
+/// above it change, as they do when a click into the field selects its
+/// variable. A child id alone would not: egui derives a child's widget
+/// ids from its parent's count of what came before.
+fn row_scope(var: VarId) -> egui::UiBuilder {
+    egui::UiBuilder::new().id(egui::Id::new(("variable_row", var.full().to_string())))
+}
+
 /// `text`'s width on one line in `style`.
 fn text_width(ui: &egui::Ui, text: &str, style: egui::TextStyle) -> f32 {
     let font = style.resolve(ui.style());
@@ -1810,34 +1870,6 @@ pub(crate) fn variable_showing(row: &VariableRow, notation: Notation) -> FieldSh
         text: None,
         source: None,
     }
-}
-
-/// **A free variable's line in the variables list**: its name and its
-/// value, `t = 20 mm` ([`props::Equation`]). The value is said in the
-/// unit its own field shows it in ([`variable_showing`]): the notation
-/// it was declared in, or the working notation where it remembers none
-/// ([`props::rendering_unit`]), so the list and the row say one value
-/// in one unit. The digits are [`props::shown_text`]'s bounded readout,
-/// where the field shows the number it edits.
-pub(crate) fn variable_line(row: &VariableRow, notation: Notation) -> String {
-    let name = crate::tree::spelled_var(&row.label);
-    props::Equation {
-        name: Some(&name),
-        expression: None,
-        value: props::shown_text(
-            props::rendering_unit(row.dimension, row.unit, notation),
-            row.value.as_f64(),
-        ),
-    }
-    .to_string()
-}
-
-/// **A defined variable's line in the variables list**: its
-/// [`props::defined_equation`] said whole, `w = 2 * t = 40 mm`, with why
-/// it reads nothing said under the line ([`reading_faults`]).
-pub(crate) fn defined_line(row: &props::DefinedRow, notation: Notation) -> String {
-    let name = crate::tree::spelled_var(&row.label);
-    props::defined_equation(row, Some(&name), notation).to_string()
 }
 
 /// **A defined variable's value field**: its [`props::defined_equation`]
@@ -1931,9 +1963,8 @@ pub(crate) fn reading_notes(
 /// **Why a reading reads nothing, wholly or at some members**, one line
 /// each and every line naming `subject`: the fault where it does not
 /// evaluate, each refusal among its members with the members it
-/// refused at. Empty for a reading that refused nowhere. The part of
-/// [`reading_notes`] a line that already says the reading's value
-/// ([`defined_line`]) has left to say.
+/// refused at. Empty for a reading that refused nowhere: the part of
+/// [`reading_notes`] that is about refusals.
 pub(crate) fn reading_faults(
     subject: &str,
     value: &Result<props::Reading, props::SlotFault>,
@@ -2000,11 +2031,20 @@ fn slot_notes(
 /// a value before fighting its field; a drag over it is still refused
 /// with the affordance ([`Refusal::DrivenByExpression`]).
 ///
-/// Answers the variable whose door was clicked.
+/// **A door lands on a row, or it is not a door.** A variable the
+/// variables list draws ([`props::listed`]) gets `edit <var>`, whose
+/// click brings that row into view and focuses it
+/// ([`ViewerBehavior::variables_ui`]). A variable `doc` does not
+/// declare — one a `DeleteVar` left read — is said to be missing
+/// ([`Refusal::undeclared_wording`]), the words a mention of it says.
+/// A declared variable the list does not draw (an operation's output)
+/// is said as the document speaks its value (`Doc::spoken_value`),
+/// whose mention leads where it is defined.
 fn edit_doors<'r>(
     ui: &mut egui::Ui,
+    doc: &Doc<ProfileProgram>,
     rows: impl IntoIterator<Item = &'r SlotRow>,
-) -> Option<Selection> {
+) -> Option<Door> {
     let mut variables: Vec<&pncad::document::SpokenVar> = Vec::new();
     for row in rows {
         if let SlotDriver::Expression { variables: read } = &row.driver {
@@ -2024,18 +2064,92 @@ fn edit_doors<'r>(
             if i > 0 {
                 ui.weak(EDIT_DOOR_SEPARATOR);
             }
-            if crate::widgets::message_link(
-                ui,
-                format!("edit {var}", var = crate::tree::spelled_var(var)),
-            )
-            .clicked()
+            let id = var.id();
+            if props::listed(doc, id) {
+                if crate::widgets::message_link(
+                    ui,
+                    format!("edit {var}", var = crate::tree::spelled_var(var)),
+                )
+                .clicked()
+                {
+                    clicked = Some(Door::Edit(id));
+                }
+            } else if doc.var(id).is_none() {
+                ui.weak(Refusal::undeclared_wording(var));
+            } else if let Some(followed) =
+                crate::widgets::sentence(ui, &doc.spoken_value(id), doc, None)
             {
-                clicked = Some(Selection::Variable(var.id()));
+                clicked = Some(Door::Follow(followed));
             }
         }
     });
     clicked
 }
+
+/// What a click on one of [`edit_doors`] asks for.
+#[derive(Clone, Debug, PartialEq)]
+enum Door {
+    /// Bring this variable's row into view and focus it.
+    Edit(VarId),
+    /// Follow a mention.
+    Follow(Selection),
+}
+
+/// **What the variables list does with one row this frame**
+/// ([`ViewerBehavior::variables_ui`]).
+#[derive(Clone, Copy, Debug)]
+struct Bring {
+    /// Focus the row's field: its `edit <var>` door was clicked, or its
+    /// declaration landed.
+    focus: bool,
+    /// Scroll the row into view: it is being focused, or its variable
+    /// was just selected.
+    into_view: bool,
+}
+
+impl Bring {
+    /// Bring the row drawn over `row` into view, and its `field` into
+    /// focus, as asked — scrolling no further than it takes.
+    ///
+    /// **A row with no field says why the keyboard did not land**: a
+    /// value its notation cannot name is drawn as that fact, with no
+    /// field (`widgets::value_field_ops`), and a focus asked of it is
+    /// told on the frame's notices, `said` naming the row.
+    fn apply(
+        self,
+        ui: &egui::Ui,
+        row: egui::Rect,
+        field: Option<egui::Response>,
+        said: &str,
+        notices: &mut Vec<crate::frame::Message>,
+    ) {
+        if self.into_view {
+            ui.scroll_to_rect(row, None);
+        }
+        if !self.focus {
+            return;
+        }
+        match field {
+            Some(field) => field.request_focus(),
+            None => notices.push(crate::frame::Message::new(
+                crate::frame::Subject::Document,
+                no_field_wording(said),
+                crate::frame::Retold::Again,
+            )),
+        }
+    }
+}
+
+/// What a focus asked of a row with no field says, `said` naming the
+/// row ([`Bring::apply`]).
+pub(crate) fn no_field_wording(said: &str) -> String {
+    format!("{said} has no field to type into: its notation cannot name its value")
+}
+
+/// Where the variables list remembers the selection it last drew, so a
+/// variable selected since is brought into view once
+/// ([`ViewerBehavior::variables_ui`]).
+const VARIABLES_SAW: &str = "variables_saw";
 
 /// What stands between two [`edit_doors`] on their line.
 const EDIT_DOOR_SEPARATOR: &str = "·";
@@ -2350,7 +2464,25 @@ mod layout_tests {
     /// fields read gets a door each, or if they wrap past the pane.
     #[test]
     fn a_rows_edit_doors_share_one_line_inside_the_pane() {
-        let (l, w, b) = (variable("l"), variable("w"), variable("b"));
+        let tol = pncad::geom_core::Tol::witness();
+        let declare = |name| pncad::document::DocEdit::DeclareVar {
+            name: VarName::from_static(name),
+            def: pncad::document::VarDecl::Free(pncad::document::FreeVar::continuous(
+                Dimension::Length,
+                0.004,
+            )),
+        };
+        let mut doc = crate::test_support::declared(
+            "doors",
+            &VarName::from_static("l"),
+            pncad::document::FreeVar::continuous(Dimension::Length, 0.004),
+            tol,
+        );
+        for name in ["w", "b"] {
+            doc = crate::test_support::edited(&doc, declare(name), tol).0;
+        }
+        let spoken = |name| doc.spoken_var(doc.var_named(name).expect("declared"));
+        let (l, w, b) = (spoken("l"), spoken("w"), spoken("b"));
         let value = SlotValue::of(Dimension::Length, 0.004).expect("a finite length");
         let driven = |variables: Vec<SpokenVar>| {
             distance_row(SlotDriver::Expression { variables }, Ok(value))
@@ -2362,7 +2494,7 @@ mod layout_tests {
             driven(vec![b.clone()]),
         ];
         let (region, painted) = drawn_in(REGION, |ui| {
-            edit_doors(ui, &rows);
+            edit_doors(ui, &doc, &rows);
         });
         let doors: Vec<&Landed> = [&l, &w, &b]
             .iter()
@@ -2386,9 +2518,44 @@ mod layout_tests {
             );
         }
         let (_, none) = drawn_in(REGION, |ui| {
-            edit_doors(ui, &[distance_row(SlotDriver::Literal, Ok(value))]);
+            edit_doors(ui, &doc, &[distance_row(SlotDriver::Literal, Ok(value))]);
         });
         assert!(none.is_empty(), "a literal row has no doors: {none:?}");
+    }
+
+    /// **A door to a variable the document does not declare is no
+    /// door**: it says the variable is missing, in the words a mention
+    /// of it says (`Refusal::undeclared_wording`), and draws no `edit`
+    /// link that would land on no row.
+    ///
+    /// Red if an `edit <var>` is drawn for a variable with no row, or
+    /// the missing variable goes unsaid.
+    #[test]
+    fn a_door_to_an_undeclared_variable_says_it_is_missing() {
+        let tol = pncad::geom_core::Tol::witness();
+        let doc = crate::test_support::declared(
+            "undeclared doors",
+            &VarName::from_static("l"),
+            pncad::document::FreeVar::continuous(Dimension::Length, 0.004),
+            tol,
+        );
+        let gone = variable("gone");
+        let value = SlotValue::of(Dimension::Length, 0.004).expect("a finite length");
+        let row = distance_row(
+            SlotDriver::Expression {
+                variables: vec![gone.clone()],
+            },
+            Ok(value),
+        );
+        let (_, painted) = drawn_in(REGION, |ui| {
+            assert_eq!(edit_doors(ui, &doc, &[row]), None, "nothing to click");
+        });
+        let texts: Vec<&str> = painted.iter().map(|landed| landed.text.as_str()).collect();
+        assert_eq!(
+            texts,
+            [Refusal::undeclared_wording(&gone).as_str()],
+            "the variable is said missing, and no door is drawn"
+        );
     }
 
     /// **A driven slot's notes do not repeat its field**: neither its
@@ -2911,9 +3078,12 @@ mod tests {
 /// own field shows it in.
 #[cfg(test)]
 mod variable_lines {
+    // Panicking is a test's failure mechanism (workspace lint note).
+    #![allow(clippy::expect_used)]
+
     use pncad::document::{Dimension, EvalError, SpokenVar, VarId, VarName};
 
-    use super::{defined_line, defined_showing, reading_faults, reading_notes, variable_line};
+    use super::{defined_showing, reading_faults, reading_notes, variable_showing};
     use crate::props::{
         DefinedRow, Definition, NO_VALUE, Notation, Reading, SlotDriver, SlotFault, SlotValue,
         VariableRow,
@@ -2975,10 +3145,25 @@ mod variable_lines {
         );
     }
 
-    /// A length declared in millimetres reads in millimetres whatever
-    /// the working notation; a count reads as the number it is.
+    /// **A free variable's field reads its value in its own unit**: a
+    /// length declared in millimetres shows `20` in millimetres whatever
+    /// the working notation, one remembering no unit reads in the
+    /// working notation's (review of #6242), and a count reads as the
+    /// number it is.
     #[test]
     fn a_free_variable_reads_its_value_in_its_own_unit() {
+        let millimetres = Notation {
+            length: pncad::quantity::MM,
+            ..Notation::DEFAULT
+        };
+        let shows = |row: &VariableRow, notation| {
+            let showing = variable_showing(row, notation);
+            let number = showing.number.expect("the value has a reading");
+            (
+                showing.writing.unit.map(|unit| unit.symbol()),
+                number.shown(),
+            )
+        };
         let row = VariableRow {
             var: VarId::new(0, 7),
             label: spoken("t"),
@@ -2986,70 +3171,38 @@ mod variable_lines {
             value: SlotValue::Continuous(0.02),
             unit: Some(pncad::quantity::MM.def()),
         };
-        assert_eq!(variable_line(&row, Notation::DEFAULT), "t = 20 mm");
+        assert_eq!(shows(&row, Notation::DEFAULT), (Some("mm"), 20.0));
+        let unremembered = VariableRow {
+            unit: None,
+            ..row.clone()
+        };
+        assert_eq!(shows(&unremembered, millimetres), (Some("mm"), 20.0));
         let count = VariableRow {
             dimension: Dimension::Count,
             value: SlotValue::Count(3),
             unit: None,
             ..row
         };
-        assert_eq!(variable_line(&count, Notation::DEFAULT), "t = 3");
+        assert_eq!(shows(&count, Notation::DEFAULT), (None, 3.0));
     }
 
-    /// The working notation is the one a definition reads in, and a
-    /// free variable remembering no unit reads in it too (review of
-    /// #6242): under millimetres, `0.04 m` is `40 mm`, so a line that
-    /// kept the default notation goes red.
+    /// A definition that reads nothing says the field's `?` in its
+    /// value's place.
     #[test]
-    fn the_working_notation_is_what_an_unwritten_value_reads_in() {
-        let millimetres = Notation {
-            length: pncad::quantity::MM,
-            ..Notation::DEFAULT
-        };
-        assert_eq!(
-            defined_line(
-                &defined(Ok(Reading::One(SlotValue::Continuous(0.04)))),
-                millimetres
-            ),
-            "w = 2 * t = 40 mm"
-        );
-        let unremembered = VariableRow {
-            var: VarId::new(0, 7),
-            label: spoken("t"),
-            dimension: Dimension::Length,
-            value: SlotValue::Continuous(0.02),
-            unit: None,
-        };
-        assert_eq!(variable_line(&unremembered, millimetres), "t = 20 mm");
-    }
-
-    /// A definition reads its value in the working notation, and one
-    /// that reads nothing says the field's `?`.
-    #[test]
-    fn a_defined_variable_reads_its_definition_and_its_value() {
-        assert_eq!(
-            defined_line(
-                &defined(Ok(Reading::One(SlotValue::Continuous(0.04)))),
-                Notation::DEFAULT
-            ),
-            format!(
-                "w = 2 * t = {}",
-                crate::props::computed_text(Dimension::Length, 0.04, Notation::DEFAULT)
-            )
+    fn a_defined_variable_that_reads_nothing_says_so_in_its_field() {
+        let showing = defined_showing(
+            &defined(Err(SlotFault::Eval(EvalError::NonFiniteResult))),
+            Notation::DEFAULT,
         );
         assert_eq!(
-            defined_line(
-                &defined(Err(SlotFault::Eval(EvalError::NonFiniteResult))),
-                Notation::DEFAULT
-            ),
-            format!("w = 2 * t = {NO_VALUE}")
+            (showing.expression.as_deref(), showing.text.as_deref()),
+            (Some("2 * t"), Some(NO_VALUE))
         );
     }
 
-    /// **A definition refused at some members says why, as its row
-    /// does**: the list line shows the span, and the lines under it are
-    /// the refusals the selected row's notes carry — every note but the
-    /// values line, which the span already says.
+    /// **A definition refused at some members says why**: its field
+    /// shows the span, and its notes are the values line and the
+    /// refusals.
     #[test]
     fn a_partly_refused_definition_says_its_refusals_as_its_row_does() {
         let members = crate::props::MemberValues::new(
@@ -3069,7 +3222,9 @@ mod variable_lines {
             "the row's refusal lines, and only those"
         );
         assert!(
-            defined_line(&defined(value), Notation::DEFAULT).contains(NO_VALUE),
+            defined_showing(&defined(value), Notation::DEFAULT)
+                .text
+                .is_some_and(|text| text.contains(NO_VALUE)),
             "the span says a member refused"
         );
     }
