@@ -24521,6 +24521,363 @@ mod presentation_rows {
         );
     }
 
+    // ---- REVIEW B PROBES (embedcorner/review-coordinate-line-corner-b; never merged) ----
+
+    /// The ruling `u = 1` up from `V = (1, ½)` shared, the face at `u < 1`,
+    /// the parallel `O` from `F = (f, ½)` to `V`, and `W` from `F` up into
+    /// the face; `extra` after, the cell holding `holds`.
+    fn rb_left(f: f64, extra: Vec<Rim>, holds: &[VertexKey]) -> Read {
+        let cell = ((0.95, 1.05), (0.45, 0.55));
+        let ruling = rim(10, [1, 2], Axis::U, 1.0, (1.0, 0.5), (1.0, 1.0));
+        let o = rim(11, [3, 1], Axis::V, 0.5, (f, 0.5), (1.0, 0.5));
+        let w = harmonic_rim(
+            12,
+            [5, 3],
+            harmonic([f - 0.3, 0.8], 1.0, (0.0, 0.0, -1.0)),
+            (0.0, 0.3),
+        );
+        let n = 3 + extra.len();
+        two_lines(ruling, o, [w].into_iter().chain(extra).collect(), (0..n).collect(), holds, cell)
+    }
+
+    #[test]
+    fn rb_c0_control_reads() {
+        assert_eq!(
+            rb_left(0.99, vec![], &[vertex(1), vertex(3)]),
+            Read::Of((0.95, 1.0), (0.45, 0.55))
+        );
+    }
+
+    #[test]
+    fn rb_c1_lone_vertex_in_the_cell_refuses() {
+        assert_eq!(
+            rb_left(0.99, vec![], &[vertex(1), vertex(3), vertex(9)]),
+            Read::Local
+        );
+    }
+
+    #[test]
+    fn rb_c1_second_edge_at_f_across_the_line_refuses() {
+        // From F = (0.99, ½): u = 0.99 + t, v = ½ − t, crossing u = 1 at v = 0.49.
+        let w2 = harmonic_rim(
+            13,
+            [3, 6],
+            harmonic([0.99, 0.5], 1.0, (0.0, 0.0, -1.0)),
+            (0.0, 0.3),
+        );
+        assert_eq!(rb_left(0.99, vec![w2], &[vertex(1), vertex(3)]), Read::Local);
+    }
+
+    #[test]
+    fn rb_c1_zero_length_o_refuses() {
+        assert_eq!(rb_left(1.0, vec![], &[vertex(1), vertex(3)]), Read::Local);
+    }
+
+    #[test]
+    fn rb_c1_o_below_the_band_refuses() {
+        for d in [1e-15, 1e-13, 1e-12, 1e-11] {
+            assert_eq!(
+                rb_left(1.0 - d, vec![], &[vertex(1), vertex(3)]),
+                Read::Local,
+                "O {d} long"
+            );
+        }
+    }
+
+    /// `O` collinear with the ruling, from `V` down to `F = (1, 0.49)`, and
+    /// a wall from `F` out into the face: the corner is straight, `O` does
+    /// not rise, so it is not read (conservative).
+    #[test]
+    fn rb_c3_collinear_o_refuses() {
+        let cell = ((0.95, 1.05), (0.45, 0.55));
+        let ruling = rim(10, [1, 2], Axis::U, 1.0, (1.0, 0.5), (1.0, 1.0));
+        let o = rim(11, [3, 1], Axis::U, 1.0, (1.0, 0.49), (1.0, 0.5));
+        let w = harmonic_rim(
+            12,
+            [5, 3],
+            harmonic([0.7, 0.79], 1.0, (0.0, 0.0, -1.0)),
+            (0.0, 0.3),
+        );
+        assert_eq!(
+            two_lines(ruling, o, vec![w], vec![0, 1, 2], &[vertex(1), vertex(3)], cell),
+            Read::Local
+        );
+    }
+
+    /// `O`'s image leaning by `d` off the ruling into the face (an image
+    /// no coordinate line has; the rate test alone): from `V` to
+    /// `(1 − d, 0.49)`; and leaning `d` the other way, across.
+    #[test]
+    fn rb_c3_leaning_o() {
+        let cell = ((0.95, 1.05), (0.45, 0.55));
+        let mut log = Vec::new();
+        for d in [1e-15, 1e-12, 1e-9, 1e-6, 1e-3, -1e-15, -1e-9, -1e-3] {
+            let ruling = rim(10, [1, 2], Axis::U, 1.0, (1.0, 0.5), (1.0, 1.0));
+            let o = rim(11, [3, 1], Axis::U, 1.0, (1.0 - d, 0.49), (1.0, 0.5));
+            let w = harmonic_rim(
+                12,
+                [5, 3],
+                harmonic([0.7 - d, 0.79], 1.0, (0.0, 0.0, -1.0)),
+                (0.0, 0.3),
+            );
+            let got = two_lines(ruling, o, vec![w], vec![0, 1, 2], &[vertex(1), vertex(3)], cell);
+            log.push(format!("{d:e}: {got:?}"));
+            if d < 0.0 {
+                assert_eq!(got, Read::Local, "leaning {d} across");
+            }
+        }
+        eprintln!("RB leaning: {log:#?}");
+    }
+
+    /// The parallel `v = ½` shared (face `v > ½`), the ruling from `V` to
+    /// `F = (1, 0.51)` and `W` from `F` (the PR's row), and a wall
+    /// `u = 1.025 + t`, `v = c − 0.01·cos t` over `t ∈ [−0.02, 0.02]` that
+    /// touches the line's continuation past `V` at `c − 0.01 = ½`, or
+    /// stays an ulp or 1e-6 above it.
+    #[test]
+    fn rb_c4_wall_touching_the_continuation() {
+        let cell = ((0.95, 1.05), (0.45, 0.55));
+        let mut log = Vec::new();
+        for (low, what) in [
+            (0.5, "touching"),
+            (0.5f64.next_up(), "one ulp off"),
+            (0.5 + 1e-6, "1e-6 off"),
+            (0.5f64.next_down(), "one ulp across"),
+        ] {
+            let parallel = rim(10, [2, 1], Axis::V, 0.5, (0.5, 0.5), (1.0, 0.5));
+            let o = rim(11, [1, 3], Axis::U, 1.0, (1.0, 0.5), (1.0, 0.51));
+            let w = harmonic_rim(
+                12,
+                [3, 5],
+                harmonic([1.0, 0.51], -1.0, (0.0, 0.0, 1.0)),
+                (0.0, 0.3),
+            );
+            let touch = harmonic_rim(
+                13,
+                [7, 8],
+                harmonic([1.025, low + 0.01], 1.0, (-0.01, 0.0, 0.0)),
+                (-0.02, 0.02),
+            );
+            let got = two_lines(
+                parallel,
+                o,
+                vec![w, touch],
+                vec![0, 1, 2, 3],
+                &[vertex(1), vertex(3)],
+                cell,
+            );
+            log.push(format!("{what}: {got:?}"));
+            if low <= 0.5 {
+                assert_eq!(got, Read::Local, "{what}");
+            }
+        }
+        eprintln!("RB touching: {log:#?}");
+    }
+
+    /// The ruling shared, the face at `u < 1`, `O` and `W` as the PR's row,
+    /// and a wall on the line's continuation below `V`, `u = 1`,
+    /// `v ∈ [0.46, 0.48]`; and one on `E` itself, `v ∈ [0.52, 0.54]`.
+    #[test]
+    fn rb_c4_wall_on_the_line() {
+        for (a, z) in [(0.46, 0.48), (0.52, 0.54)] {
+            let wall = harmonic_rim(
+                13,
+                [7, 8],
+                harmonic([1.0, 0.0], 0.0, (0.0, 0.0, 1.0)),
+                (a, z),
+            );
+            assert_eq!(
+                rb_left(0.99, vec![wall], &[vertex(1), vertex(3)]),
+                Read::Local,
+                "v in [{a}, {z}]"
+            );
+        }
+    }
+
+    /// A wall from `F` that runs a turn round the cylinder, low in `v`, and
+    /// comes back into the cell's part across the ruling a turn on,
+    /// crossing the line's continuation below `V`: not read.
+    #[test]
+    fn rb_c2_wall_a_turn_on_into_the_part_across() {
+        let turn = std::f64::consts::TAU;
+        // u = 0.99 − t, v = ½ − 0.005·t, t ∈ [0, 2π + 0.2]: at t ≈ 2π − 0.03
+        // it is at u ≡ 1.02, v ≈ 0.4687, in the cell across the ruling.
+        let w2 = harmonic_rim(
+            13,
+            [3, 6],
+            harmonic([0.99, 0.5], -1.0, (0.0, 0.0, -0.005)),
+            (0.0, turn + 0.2),
+        );
+        assert_eq!(rb_left(0.99, vec![w2], &[vertex(1), vertex(3)]), Read::Local);
+    }
+
+    /// The same from the other side: `O` the parallel from `V` to the right
+    /// is across, so take the ruling shared with the face at `u > 1`
+    /// instead (the ruling run down from `V`, so the loop has the face on
+    /// its left), `O` from `V` to `F = (1.01, ½)`, `W` from `F` a turn
+    /// round the other way into `u < 1`.
+    #[test]
+    fn rb_c2_wall_a_turn_on_from_the_other_side() {
+        let turn = std::f64::consts::TAU;
+        let cell = ((0.95, 1.05), (0.45, 0.55));
+        let ruling = rim(10, [2, 1], Axis::U, 1.0, (1.0, 1.0), (1.0, 0.5));
+        let o = rim(11, [1, 3], Axis::V, 0.5, (1.0, 0.5), (1.01, 0.5));
+        let w = harmonic_rim(
+            12,
+            [3, 5],
+            harmonic([1.01, 0.5], 1.0, (0.0, 0.0, 1.0)),
+            (0.0, 0.3),
+        );
+        let control = two_lines(
+            ruling.clone(),
+            o.clone(),
+            vec![w.clone()],
+            vec![0, 1, 2],
+            &[vertex(1), vertex(3)],
+            cell,
+        );
+        eprintln!("RB other side control: {control:?}");
+        let w2 = harmonic_rim(
+            13,
+            [3, 6],
+            harmonic([1.01, 0.5], 1.0, (0.0, 0.0, -0.005)),
+            (0.0, turn + 0.2),
+        );
+        assert_eq!(
+            two_lines(ruling, o, vec![w, w2], vec![0, 1, 2, 3], &[vertex(1), vertex(3)], cell),
+            Read::Local
+        );
+    }
+
+    /// A wall wholly in the cell's part across the ruling, never touching
+    /// the line: `u = a + 0.01·t`, `v = 0.40 + 0.07·sin t`, `t ∈ [0, π]`,
+    /// stored at `a = 1.01`, a turn on and a turn back. Not read; red
+    /// under the walls asked over `R` alone.
+    #[test]
+    fn rb_c2_wall_only_across_on_every_copy() {
+        let turn = std::f64::consts::TAU;
+        for k in [0.0, 1.0, -1.0] {
+            let wall = harmonic_rim(
+                13,
+                [7, 8],
+                harmonic([1.01 + k * turn, 0.40], 0.01, (0.0, 0.07, 0.0)),
+                (0.0, std::f64::consts::PI),
+            );
+            assert_eq!(
+                rb_left(0.99, vec![wall], &[vertex(1), vertex(3)]),
+                Read::Local,
+                "{k} turns"
+            );
+        }
+    }
+
+    /// `O` the parallel nearly a turn long, from `F` at `u = 1 − (2π − 0.03)`
+    /// (≡ 1.03, in the cell across the ruling) to `V`, and `W` up from `F`.
+    /// The cell holds `V` and `F`. Not read; which guards refuse it?
+    #[test]
+    fn rb_c2_long_o_whose_copy_meets_the_cell() {
+        let turn = std::f64::consts::TAU;
+        let f = 1.0 - (turn - 0.03);
+        let cell = ((0.95, 1.05), (0.45, 0.55));
+        let ruling = rim(10, [1, 2], Axis::U, 1.0, (1.0, 0.5), (1.0, 1.0));
+        let o = rim(11, [3, 1], Axis::V, 0.5, (f, 0.5), (1.0, 0.5));
+        let w = harmonic_rim(
+            12,
+            [5, 3],
+            harmonic([f, 0.8], 0.0, (0.0, 0.0, -1.0)),
+            (0.0, 0.3),
+        );
+        assert_eq!(
+            two_lines(ruling, o, vec![w], vec![0, 1, 2], &[vertex(1), vertex(3)], cell),
+            Read::Local
+        );
+    }
+
+    /// Three local edges only (the three-wall arm): the ruling `u = 1`
+    /// shared (face `u < 1`), the parallel from `(½, ½)` to `V` (its far end
+    /// out of the cell), and one curved wall `extra`.
+    fn rb_ruling_out(extra: Rim) -> Read {
+        two_lines(
+            rim(10, [1, 2], Axis::U, 1.0, (1.0, 0.5), (1.0, 1.0)),
+            rim(11, [3, 1], Axis::V, 0.5, (0.5, 0.5), (1.0, 0.5)),
+            vec![extra],
+            vec![0, 1, 2],
+            &[vertex(1)],
+            ((0.95, 1.05), (0.45, 0.55)),
+        )
+    }
+
+    #[test]
+    fn rb3_control_wall_out_of_reach_reads() {
+        let wall = harmonic_rim(13, [7, 8], harmonic([0.97, 0.0], 0.0, (0.0, 0.0, 1.0)), (0.52, 0.9));
+        assert_eq!(rb_ruling_out(wall), Read::Of((0.95, 1.0), (0.45, 0.55)));
+    }
+
+    /// A wall wholly across the ruling, never touching the line:
+    /// `u = a + 0.01·t`, `v = 0.40 + 0.07·sin t`, `t ∈ [0, π]`, stored at
+    /// `a = 1.01`, a turn on and a turn back.
+    #[test]
+    fn rb3_c2_wall_only_across_on_every_copy() {
+        let turn = std::f64::consts::TAU;
+        for k in [0.0, 1.0, -1.0] {
+            let wall = harmonic_rim(
+                13,
+                [7, 8],
+                harmonic([1.01 + k * turn, 0.40], 0.01, (0.0, 0.07, 0.0)),
+                (0.0, std::f64::consts::PI),
+            );
+            assert_eq!(rb_ruling_out(wall), Read::Local, "{k} turns");
+        }
+    }
+
+    /// A wall on the line: on its continuation below `V`, and on `E`.
+    #[test]
+    fn rb3_c4_wall_on_the_line() {
+        for (a, z) in [(0.46, 0.48), (0.52, 0.54)] {
+            let wall = harmonic_rim(13, [7, 8], harmonic([1.0, 0.0], 0.0, (0.0, 0.0, 1.0)), (a, z));
+            assert_eq!(rb_ruling_out(wall), Read::Local, "v in [{a}, {z}]");
+        }
+    }
+
+    /// A wall `u = 1.01 + 0.03·t`, `v = c + 0.04·cos t`… touching the
+    /// ruling's continuation from across: `u = 1 + s`, tangent there.
+    /// The parallel `v = ½` shared (face `v > ½`), the ruling from `V` up
+    /// out of the cell, and a wall `u = 1.025 + t`, `v = low + 0.01 −
+    /// 0.01·cos t`, `t ∈ [−0.02, 0.02]`, its lowest point `(1.025, low)`
+    /// on the parallel's continuation past `V`.
+    #[test]
+    fn rb3_c4_wall_touching_the_continuation() {
+        let mut log = Vec::new();
+        for (low, what) in [
+            (0.5, "touching"),
+            (0.5f64.next_down(), "one ulp across"),
+            (0.5f64.next_up(), "one ulp off"),
+            (0.5 + 1e-6, "1e-6 off"),
+            (0.5 + 1e-3, "1e-3 off"),
+        ] {
+            let got = two_lines(
+                rim(10, [2, 1], Axis::V, 0.5, (0.5, 0.5), (1.0, 0.5)),
+                rim(11, [1, 3], Axis::U, 1.0, (1.0, 0.5), (1.0, 1.0)),
+                vec![harmonic_rim(
+                    13,
+                    [7, 8],
+                    harmonic([1.025, low + 0.01], 1.0, (-0.01, 0.0, 0.0)),
+                    (-0.02, 0.02),
+                )],
+                vec![0, 1, 2],
+                &[vertex(1)],
+                ((0.95, 1.05), (0.45, 0.55)),
+            );
+            log.push(format!("{what}: {got:?}"));
+            if low <= 0.5 {
+                assert_eq!(got, Read::Local, "{what}");
+            }
+        }
+        eprintln!("RB3 touching: {log:#?}");
+    }
+    // ---- END REVIEW B PROBES ----
+
+
     /// **A curve's corner whose straight other edge is short is read by
     /// the curve with the wall leaving that edge's far end, where it stays
     /// on the curve's face side** ([`graph_read`], [`beside_of`]):
