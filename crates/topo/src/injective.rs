@@ -8648,9 +8648,11 @@ fn both_arcs(s: &Surface<Interval>, e: &Rim, o: &Rim, v: VertexKey, band: Band) 
 /// arcs, so the side of the conic `e`'s traversal names is the side `o`'s
 /// names too: the face's side comes from its loop, not from the cell.
 ///
-/// A stated defence: a valid loop through `v`, where [`beside_of`]
-/// admits no third edge in reach, runs on from `e` into `o` there. Its
-/// row turns one arc's use on a fixture
+/// A stated defence: a loop entering or leaving `v` on both arcs needs a
+/// third edge of the face at `v`, which [`beside_of`] lets through as a
+/// wall beside and [`graph_beside`] refuses, as it touches the run at
+/// `v`; so a loop the reading reaches runs on from `e` into `o` there.
+/// Its row turns one arc's use on a fixture
 /// (`two_shared_arcs_the_loop_runs_two_ways_round_are_not_read_as_one`).
 fn one_way(e: &Rim, o: &Rim, v: VertexKey) -> bool {
     match (
