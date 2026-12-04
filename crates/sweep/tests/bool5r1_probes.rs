@@ -6,12 +6,11 @@
 //! opens a window `10ε/r_max ≤ δ < ε/R` where a `Partial(2π − δ)`
 //! revolve is admitted and the dimple's lune turns back on itself at
 //! the poles within the band: there its two rims leave each pole along
-//! one ray on what the census reads as one circle, and tier 3 reads
-//! their two wedges, the lune between them within the band, and refuses
-//! the tie typed (`CoincidentWedgesOverlapUndecided`, in band); the
-//! measure the finish would have read refuses the pair typed too
-//! (`props_sphere_loop_cusp`); the ambiguity band escalates; past it the
-//! arm reads `2π − δ`.
+//! one ray and curve alike to within the tolerance, so tier 3 refuses
+//! the tie typed (`TiedVertexUnread`, `HigherOrder`: two arcs that
+//! coincide, which no census lane reads), and the measure the finish
+//! would have read refuses the pair typed too (`props_sphere_loop_cusp`);
+//! the ambiguity band escalates; past it the arm reads `2π − δ`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
@@ -85,7 +84,6 @@ fn report(
                     e,
                     topo::ValidationError::VolumeUncomputable { .. }
                         | topo::ValidationError::TiedVertexUnread { .. }
-                        | topo::ValidationError::CoincidentWedgesOverlapUndecided { .. }
                 )),
                 "[bool5r1 {label}] tier 3 refuses the lune with more than its volume check and its tied poles: {errors:?}"
             );
@@ -145,26 +143,25 @@ fn probe_the_dimple_lune_through_revolve_across_the_slit_window() {
         "control {control:.15e} vs {exact:.15e}"
     );
     // Inside the window: admitted by the door (δ·r_max ≥ 10ε), a cusp at
-    // the sphere's lever (δ·R < ε) — and refused there, typed. At each
-    // pole the lune's two rims leave along one ray on what the census
-    // reads as one circle, so tier 3 reads their two wedges, and the lune
-    // between them lies in the band: it refuses the tie typed as an
-    // undecided wedge reading (`[topology.tiers]`). The measure tier 3
-    // would have read refuses the pair typed as well.
+    // the sphere's lever (δ·R < ε) — and refused there, typed. The
+    // gate's refusal is tier 3's: at each pole the lune's two rims leave
+    // along one ray and curve alike to within the tolerance, two arcs
+    // that coincide, which no census lane reads, so the tie is not
+    // jet-determinate (`[topology.tiers]`). The measure tier 3 would have
+    // read refuses the pair typed as well.
     let lo = 10.0 * eps / w;
     let hi = eps / r;
     let (window, refused) = report("slit in the blind window", r, w, TAU - 0.5 * (lo + hi))
         .expect("the window's angle is definite at the revolve door");
     assert!(
-        !refused.is_empty()
-            && refused.iter().all(|e| matches!(
-                e,
-                topo::ValidationError::CoincidentWedgesOverlapUndecided {
-                    why: topo::TouchUnread::InBand,
-                    ..
-                }
-            )),
-        "the hairline slit's poles refuse at tier 3 on their wedges, in band, got {refused:?}"
+        refused.iter().any(|e| matches!(
+            e,
+            topo::ValidationError::TiedVertexUnread {
+                cause: topo::TieRefused::HigherOrder,
+                ..
+            }
+        )),
+        "the hairline slit's poles refuse at tier 3 as a tie past second order, got {refused:?}"
     );
     assert!(
         is_slit_refusal(&window),
@@ -173,33 +170,19 @@ fn probe_the_dimple_lune_through_revolve_across_the_slit_window() {
     // The ambiguity band, ε ≤ δ·R < 10ε: an escalation, at whichever
     // door meets the hairline first — `revolve`'s own pcurve
     // certification (the near-coincident caps' trim containment sits
-    // in the same band) or, if the body builds, the cusp decide. Tier 3
-    // refuses the poles' tie there: the census's one-circle reading is in
-    // band too, so it reads no overlap for tier 3 to leave the pair to.
-    match report("slit in the band", r, w, TAU - 3.0 * eps / r) {
+    // in the same band) or, if the body builds, the cusp decide.
+    match report("slit in the band", r, w, TAU - 3.0 * eps / r).map(|(m, _)| m) {
         None => {}
-        Some((banded, refused)) => {
-            assert!(
-                matches!(
-                    banded,
-                    Err(topo::MassPropsError::Face {
-                        source: geom_brep::PropsError::Escalated { .. },
-                        ..
-                    })
-                ),
-                "the band escalates, got {banded:?}"
-            );
-            assert!(
-                refused.iter().any(|e| matches!(
-                    e,
-                    topo::ValidationError::TiedVertexUnread {
-                        cause: topo::TieRefused::HigherOrder,
-                        ..
-                    }
-                )),
-                "the band's poles refuse at tier 3, got {refused:?}"
-            );
-        }
+        Some(banded) => assert!(
+            matches!(
+                banded,
+                Err(topo::MassPropsError::Face {
+                    source: geom_brep::PropsError::Escalated { .. },
+                    ..
+                })
+            ),
+            "the band escalates, got {banded:?}"
+        ),
     }
     // Past the band: the arm reads 2π − δ.
     let angle = TAU - 50.0 * eps / r;

@@ -2,16 +2,19 @@
 id: undo-persists-every-action-into-the-folders-history
 kind: unit
 title: The session writes each action's history node and state into the store as it is taken, and a reopen attaches undo at the head's node
-status: parked
+status: review
+branch: versions/undo-persists-history
+pr: 8197
 opened: 2026-12-03
 priority: P0
 cost: H
 parent: the-store-keeps-every-version-and-history-undoes-without-destroying
-blocked_on: [the-store-keeps-versions-in-two-areas-and-resolves-any-held-pin]
 ---
 
 
-Unit 4 of the build cut from the X row (ASSEMBLY AQ1's history bullet and GQ3, as ratified on PR 8166). Owner: `viewer::history`, with the store's history-area API from unit 2.
+Unit 4 of the build cut from the X row (ASSEMBLY AQ1's history bullet and GQ3, as ratified on PR 8166). Letter H; review tier DUAL. Dispatched during the Fable outage of 2026-12-04 (Ev: proceed on Opus): implementer Opus, no draw, no model-compare row.
+
+Owner: `viewer::history`, with the store's history-area API from unit 2.
 
 - **Per action** (Ev, PR 8166: "after every action", with the caveat that it may need reverting to write at Save): each action's history node (document id, parent node, pin; named by its own hash; no clock, no edits) and its state are written into the history area as the action is taken. Keep the write point in ONE place, so going back to writing at Save is a small change.
 - `viewer::history` becomes a view over the store's nodes plus nothing else in memory beyond a cache, with old states loaded lazily. Every action's state is kept (Ev).
@@ -20,3 +23,5 @@ Unit 4 of the build cut from the X row (ASSEMBLY AQ1's history bullet and GQ3, a
 - Fix on the way: `history.rs`'s "ends at an open", `persist/mod.rs`'s "no edit history is written".
 
 After the store unit; may run beside the session-gate unit. Measure and report the per-action write cost (latency and bytes per action on a tour document): it is the number Ev's caveat turns on.
+
+- **History naming is this unit's to set** (unit 2's review, PR 8184). Unit 2's `Area::path` types an entry as a `ContentPin`, but AQ1 names a history node by its own hash, so states and nodes would share `history/<hex>` with nothing in the name telling them apart. This unit sets that naming and may change the `Area` API to fit. A subdirectory split (`history/nodes/<hash>` beside `history/states/<pin>`) would keep the two kinds apart in the name, and is worth taking before any store holds history, since after that a change of naming is a migration. The store's `format` file (`pncad-store 1 sha256`) is what such a change bumps.

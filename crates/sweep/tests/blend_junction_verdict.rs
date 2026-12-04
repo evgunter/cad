@@ -6,7 +6,7 @@
 //! what `fillet_edges` and `chamfer_edges` answer:
 //!
 //! - a band crossing a curved record's period cut inside a mixed or open
-//!   chain refuses `BlendError::SeamCrossing` at the cut's vertex;
+//!   chain carries on over it as one face;
 //! - a tangent junction on two support pairs has its bands read, so
 //!   supports that crease there refuse in predicate 4;
 //! - a closed rim on one support pair across its period cuts carves as
@@ -51,79 +51,96 @@ fn edges_at(
         .collect()
 }
 
-/// Both verbs' answers to blending `edges` at size `r`.
-fn both(b: &Body<f64>, edges: &[EdgeKey], r: f64) -> [(&'static str, Result<(), BlendError>); 2] {
+/// Both verbs' answers to blending `edges` at size `r`: the birth
+/// records' band rows, each band's covered edges sorted.
+#[allow(clippy::type_complexity)]
+fn both(
+    b: &Body<f64>,
+    edges: &[EdgeKey],
+    r: f64,
+) -> [(&'static str, Result<Vec<Vec<EdgeKey>>, BlendError>); 2] {
     let fin = at_rest(b, t());
+    let bands = |naming: Option<sweep::blend::BlendNaming>| {
+        let mut rows: Vec<Vec<EdgeKey>> = naming
+            .expect("birth records")
+            .bands
+            .into_iter()
+            .map(|(_, mut covered)| {
+                covered.sort_unstable();
+                covered
+            })
+            .collect();
+        rows.sort_unstable();
+        rows
+    };
     [
         (
             "fillet",
             fillet_edges(&fin, edges, r, t())
-                .map(|_| ())
+                .map(|out| bands(out.naming))
                 .map_err(|e| e.error),
         ),
         (
             "chamfer",
             chamfer_edges(&fin, edges, r, t())
-                .map(|_| ())
+                .map(|out| bands(out.naming))
                 .map_err(|e| e.error),
         ),
     ]
 }
 
-/// The refusal is `SeamCrossing` at a vertex `site` accepts, naming an
-/// edge of the request.
-fn crosses(
-    b: &Body<f64>,
-    got: &Result<(), BlendError>,
-    edges: &[EdgeKey],
-    site: &dyn Fn(Point3<f64>) -> bool,
-    what: &str,
-) {
-    let Err(BlendError::SeamCrossing { edge, vertex }) = got else {
-        panic!("{what}: the band crosses a period cut, got {got:?}");
-    };
-    assert!(
-        edges.contains(edge),
-        "{what}: the refusal names a requested edge"
-    );
-    assert!(
-        site(at(b, *vertex)),
-        "{what}: the refusal sits at the period cut, not at {:?}",
-        at(b, *vertex)
-    );
-}
-
-/// **A band crossing a period cut inside a mixed or open chain refuses
-/// `SeamCrossing` at the cut.** The slot and the stadium on a round post
+/// **A band crossing a period cut inside a mixed or open chain carries
+/// on over it as one face.** The slot and the stadium on a round post
 /// carry the post's period cut at `(1, 0, 1)` inside their top rims:
 /// the open run of lines and arcs, the slot's whole top loop and the
-/// stadium's whole closed rim all refuse there under both verbs. A
-/// cylinder notched across its `0` cut keeps its cuts at `±2π/3`: the
-/// fillet of its remaining top arcs refuses at one of them, and the
-/// chamfer at the open door's arm test first, which takes no band of
-/// revolution at a chain's end.
+/// stadium's whole closed rim each build under both verbs with one band
+/// face over the post's two arcs, the cut's two links
+/// (`band_mixed_chain_across_a_cut` holds them to their closed forms). A
+/// cylinder notched across its `0` cut keeps its cuts at `±2π/3`, inside
+/// its remaining top arcs, which both verbs then refuse at the open
+/// door's arm test, which takes no band of revolution at a chain's end.
 #[test]
-fn a_band_crossing_a_period_cut_refuses_at_the_cut() {
+fn a_band_crossing_a_period_cut_carries_on_as_one_face() {
     let cut = |p: Point3<f64>| near(p.x, 1.0) && near(p.y, 0.0) && near(p.z, 1.0);
+    let across = |b: &Body<f64>, edges: &[EdgeKey]| -> Vec<EdgeKey> {
+        let mut arcs: Vec<EdgeKey> = edges
+            .iter()
+            .copied()
+            .filter(|&e| {
+                let (u, v) = b.edge_vertices(e).expect("a live edge");
+                cut(at(b, u)) || cut(at(b, v))
+            })
+            .collect();
+        arcs.sort_unstable();
+        arcs
+    };
     let slot = slot_on_a_post(t());
     let whole = edges_at(&slot, 1.0, &|_, _| true);
     let run = edges_at(&slot, 1.0, &|p, q| !(near(p.x, -3.0) && near(q.x, -3.0)));
     assert!(run.len() < whole.len(), "the run leaves the far end out");
-    for (label, edges) in [("slot run", &run), ("slot top loop", &whole)] {
-        for (verb, got) in both(&slot, edges, 0.1) {
-            crosses(&slot, &got, edges, &cut, &format!("{label} {verb}"));
-        }
-    }
     let stadium = stadium_on_a_post(t());
     let rim = edges_at(&stadium, 1.0, &|_, _| true);
-    for (verb, got) in both(&stadium, &rim, 0.1) {
-        crosses(
-            &stadium,
-            &got,
-            &rim,
-            &cut,
-            &format!("stadium closed rim {verb}"),
+    for (label, body, edges) in [
+        ("slot run", &slot, &run),
+        ("slot top loop", &slot, &whole),
+        ("stadium closed rim", &stadium, &rim),
+    ] {
+        let arcs = across(body, edges);
+        assert_eq!(
+            arcs.len(),
+            2,
+            "{label}: the post's two arcs meet at the cut"
         );
+        for (verb, got) in both(body, edges, 0.1) {
+            match got {
+                Ok(bands) => assert_eq!(
+                    bands,
+                    std::slice::from_ref(&arcs),
+                    "{label} {verb}: one band face over the two arcs at the cut"
+                ),
+                Err(e) => panic!("{label} {verb}: the band crosses the cut, got {e:?}"),
+            }
+        }
     }
 
     let post = cylinder_of_arcs_at(3, 1.0, Point2::new(0.0, 0.0), 0.0, 1.0, t());
@@ -133,13 +150,13 @@ fn a_band_crossing_a_period_cut_refuses_at_the_cut() {
         near(p.x * p.x + p.y * p.y, 1.0) && near(q.x * q.x + q.y * q.y, 1.0)
     };
     let arcs = edges_at(&notched, 1.0, &on_circle);
-    let other_cut = |p: Point3<f64>| near(p.x, -0.5) && near(p.y.abs(), 0.75_f64.sqrt());
-    let [(_, fillet), (_, chamfer)] = both(&notched, &arcs, 0.1);
-    crosses(&notched, &fillet, &arcs, &other_cut, "notched fillet");
-    assert!(
-        matches!(chamfer, Err(BlendError::UnsupportedChain { .. })),
-        "notched chamfer: the end link's arm refuses first, got {chamfer:?}"
-    );
+    for (verb, got) in both(&notched, &arcs, 0.1) {
+        assert!(
+            matches!(&got, Err(BlendError::UnsupportedChain { detail, .. })
+                if detail.starts_with("an open chain link is not plane–plane, ruled")),
+            "notched {verb}: the end link's arm refuses at the open door, got {got:?}"
+        );
+    }
 }
 
 /// **A tangent junction on two support pairs has its bands read.** A box

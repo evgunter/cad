@@ -1532,9 +1532,12 @@ pub enum RoleSeg {
     BandCross {
         /// The source edge the trimline crossed.
         edge: NameRef,
-        /// The band whose trimline crossed it: its closed chain's
-        /// source edges as a sorted set, the set that band's
-        /// [`RoleSeg::BandFace`] carries.
+        /// The band whose trimline crossed it: its chain's source
+        /// edges as a sorted set. On a closed rim of one support pair
+        /// that is the set the band's [`RoleSeg::BandFace`] carries; on
+        /// a mixed chain it is the whole chain, while a run of its links
+        /// carried across a cut names its face by the run alone
+        /// (`sweep::blend::BlendNaming::bands`).
         band: Vec<StableName>,
     },
     /// The surviving piece of a source edge the band's trimline cut —
