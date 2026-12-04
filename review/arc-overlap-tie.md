@@ -177,3 +177,74 @@ unpinned.
   constant along the run; for a curve they turn with the faces. Whether two wedges can be
   disjoint at that point and overlap further along without a face crossing another pass sees, I
   could not tell. (Q7; unsure.)
+
+## Appendix 2: delta check `6f5c8c2424..d33045a414`
+
+**Verdict: LAND once (b) has Ev's sign-off; no correctness fix owed.** (b) is a design question
+for Ev (below). Owed with it: the README text, a dated row for the residue, and the `answered`
+branch's disclosure. No new MAJOR; every claim below was run on the frozen head.
+
+1. **MAJOR-2 (a): HOLDS.**
+   - `∖` refuses `CoincidentArcs` at all 12 of my keel halves (turns −60° and 130°, tip ±0.6 ε,
+     turned over), on top of the witness's 6. It also refuses the rim union and the curved pinch.
+   - Right sides: every slit half passes tier 3′ with its records complete.
+   - `edge_box` is sound: a cover's bracketed box holds the whole locus, and a missing cover is
+     the poison box, which overlaps everything.
+   - The only escape is a pair whose one-curve reading escalates in band. `∖` reverts it, and
+     tier 3 refuses it only where the two tie. NOTE-5.
+2. **(b), tier 3 reads a one-curve tie's wedges.**
+   - **Sound: HOLDS.** It calls the same `curved_overlap_sides` pass 5′ calls, one spelling read
+     twice. It refuses a subset of what main refused (main refused every curved `HigherOrder`)
+     and certifies only one-curve ties whose wedges read disjoint: my 12 keel halves and the 4
+     rim unions, right side. All 12 wrong-side grafts and all 4 rim grafts refuse
+     `CoincidentWedgesOverlap` at tier 3.
+   - **It is Ev's call.** `crates/topo/README.md` (companion row Ratified #178/#965) gives tier 3
+     "the material sectors on one line are disjoint" as the rule. It gives the reading to tier 3′:
+     "Tier 3′ reads every touch for sides, the coincident edges on one piece included."
+     - (b) puts a side reading into tier 3's local battery. It reads at the run's meeting point
+       and far ends, not at the vertex, so it is not local.
+     - The split becomes shape-dependent: two tied lines leave their sides to 3′ (`StraightPair`),
+       while two tied arcs are read at 3.
+     - The PR does not edit the README, so the page no longer says what tier 3 reads.
+     - It is load-bearing (`∖`'s joined path and `Body::revert` rely on it for tied pairs). Send
+       it up as an `[ev]` question with the README paragraph edited; it is conservative.
+   - **Residue: not a regression, but a public door builds it.** `insert_voids` with a reversed
+     curved pinch (cylinder r 1 under annulus r 1–2, touching only along r = 1, seams 0°/50° apart,
+     untied) builds; tier 3 passes; tier 3′ refuses `CoincidentWedgesOverlap`; `∖` refuses
+     `CoincidentArcs`. Main read these sides nowhere. The residue sits only under "Left" in the
+     *closed* TOPO row; it owes an open, dated row.
+3. **MINOR-3: still not met. The lane's line claim is FALSIFIED.**
+   - The mutant `certified && …` in pass 5 reds
+     `coincident_line_wedges::a_pinwheel_resting_on_confirmed_face_pairs_refuses_its_doubled_core`
+     and `…_beside_an_escalation_…`. The line lane's `answered` branch *is* pinned.
+   - Its curved twin: I revolved the pinwheel (both profiles, x + 4, 1 rad and 1.25 rad from
+     0.25). Its four corner arcs refuse `CoincidentWedgesOverlap` with records complete. Without
+     the edge-edge records they stand `UnrecordedContact`: no confirmed pair answers a curved run
+     (the cross-solid curved pairs are `CensusUndecidable`).
+   - So the branch is unreached, not dead. Dropping it would skip sides wherever a pair answers
+     (fail-open). Keep it, disclose it at the site as unpinned, and file the curved pinwheel twin.
+4. **Run ends: the doc's residue HOLDS by inspection; caught elsewhere only partly.**
+   - For wedges disjoint at three points to overlap between them, a sheet of one must enter the
+     other's wedge and leave again: two faces crossing, or tangent, along a curve off the edge.
+   - Cross-solid curved pairs refuse `CensusUndecidable`. But the README says same-solid
+     distinct-key curved crossings "stay undetected until C9/C6". The residue inherits that gap.
+   - RE reds only `a_curved_runs_sides_are_read_at_its_ends`, which pins that the ends are listed,
+     not a body whose overlap shows only at an end. NOTE-6.
+5. **Mutants and moves: HOLDS.** Run singly (topo `tied_vertex`, `census::curved*`, the keel
+   witness, keel split row, rim witness, `bool5r1`), each reds as the table says: MO the
+   plus-tangent row and all four sweep rows; MA that row and `bool5r1`; RE the ends row; TS 3 tie
+   rows, the keel witness and `bool5r1`; NU the keel witness.
+   - **M3's retirement is true.** `curved_overlap` now flattens the reading, so `Some(_)` acts as
+     S3 and reds only `a_meeting_of_two_curves_that_are_not_one_is_no_overlap`.
+   - **bool5r1:** the same body (blind window, 2π − 6.0e-9) and the same pair (1v1, 7v1) refuse at
+     tier 3. Here it is `CoincidentWedgesOverlapUndecided{InBand}` twice (once per pole, identical
+     witness); under `MAINSETTLE` it is `HigherOrder` at 1v1 and 2v1. Same set; nothing moves to
+     `Embedded`.
+6. **CI 47368670209: HOLDS.** Kernel is red on cone-legs (all ε) and `offer_rows::every_offered_
+   tolerance_passes_just_below_it`. Probe 47373089483 on main `9c83233b1f` (newer than this PR's
+   base) fails that row with the same message (5.5e-9 quoted, −5.5e-9 computed): main's.
+
+**Style (delta).** S6: `bool5r1` shows two identical `CoincidentWedgesOverlapUndecided` findings,
+one per pole, both at `met.point`; a tie finding names no vertex (Q7; likely). S7: `no_unjoined_line`
+now raises `CoincidentArcs` but still says "line" (Q5; sure). S8: `curved_overlaps` is an O(n²) box
+loop beside pass 5′'s candidate trees, a second candidate loop (Q1; likely).

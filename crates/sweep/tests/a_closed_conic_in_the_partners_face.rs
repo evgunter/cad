@@ -2690,6 +2690,10 @@ fn a_peg_in_a_pocket_tangent_to_its_rim_builds_its_unions_and_intersections() {
 }
 
 
+fn host_fin(b: &topo::Body<f64>) -> topo::AtRestBody<f64> {
+    fin("the brick", b.clone())
+}
+
 /// REVIEW PROBE (not for merge): the shared-rim union reversed as a cavity,
 /// its arcs overlapping each other only partly.
 #[test]
@@ -2731,7 +2735,12 @@ fn review_shared_rim_union_reversed_as_a_cavity() {
             let grafted = topo::test_support::grafted_reverted_unrefused(&host, solid, &union);
             let t3 = topo::validate_geometric(&grafted, tol());
             let first = topo::validate_pseudomanifold(&grafted, &ContactRecords::default(), tol());
-            println!("{what}: grafted tier3 {:?}", t3.as_ref().map_err(|e| e.len()));
+            println!("{what}: grafted tier3 {:?}", t3.as_ref().map_err(|es| es.iter().map(|e| format!("{e:?}").chars().take(140).collect::<String>()).collect::<Vec<_>>()));
+            let cut = topo::subtract(&host_fin(&host), &fin("the union", union.clone()), tol());
+            match cut {
+                Ok(topo::BooleanResult::Body(c)) => println!("{what}: brick ∖ union BUILT; tier3 {:?}", topo::validate_geometric(&c.body.clone().into_body(), tol()).map_err(|e| e.len())),
+                other => println!("{what}: brick ∖ union: {:?}", other.map(drop).err().map(|e| format!("{e:?}").chars().take(200).collect::<String>())),
+            }
             let Err(es) = &first else { println!("{what}: tier3' Ok with no records"); continue; };
             let mut pairs = Vec::new();
             let mut other = Vec::new();
