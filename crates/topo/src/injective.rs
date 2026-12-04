@@ -38,8 +38,12 @@
 //!   other face leaving it across the edge at a sine that is zero to the
 //!   band, and curving off it at a relative curvature decided one strict
 //!   sign over the cell, its sagitta at tier 3's run past the band
-//!   ([`curving`], [`curves_off`]). At the vertex of a lens ([`lens`])
-//!   it is not built: such a pair refuses typed, naming it.
+//!   ([`curving`], [`curves_off`]). At the vertex of a lens ([`lens`]),
+//!   two quadric faces between the same two conic arcs, tangent there,
+//!   the pencil ([`pencil`]): on one face the other's quadric is the
+//!   product of the two arcs' planes, each signed at first order, up to a
+//!   residual decided within the band. A lens it does not read refuses
+//!   typed, naming it.
 //!
 //! Each arm's sign is read off a [`Presented`] face: the face's part of
 //! the cell written as the image of a rectangle on whose sides the shared
@@ -1340,6 +1344,14 @@ fn departing(sine: Interval) -> Option<Departs> {
 /// rises to `2`. So a pair can be undecided under the carrier arm and
 /// certified under a plane, by a factor of up to `2·sin(θ/2) / sin θ`
 /// (`a_wide_wedge_reads_its_chord_under_the_plane_arm`).
+///
+/// **What it does not cover**: a carrier moved by ε. The turn about
+/// what the pair shares is held off by the band on the opening; a
+/// separator that is a face's carrier is taken as stored, and a face
+/// within the band of it off the shared cell is read on its zero side
+/// within the band ([`is_zero`], the lens's residual in [`pencil`]), so
+/// a coincidence that moving that carrier by no more than the band
+/// would make or unmake goes unread.
 ///
 /// No extent, or no worth of `ψ` in metres, decides nothing.
 fn parts(
@@ -12830,11 +12842,8 @@ fn unsigned_against(
 /// a decided amount ([`curves_lean`]). Both carriers hold both curves,
 /// so both are tangent at `V` to the plane the curves' tangents span:
 /// the faces are coincident there to first order, which no first-order
-/// arm parts, and what would is a second-order reading at a vertex,
-/// which is not built
-/// (`work/embedchart/a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order.md`,
-/// PR 8077). It names the refusal of a pair already stuck together; it
-/// decides nothing.
+/// arm parts. A pair already stuck together at it is read by the pencil
+/// ([`pencil`]) or refused naming it; this decides nothing.
 fn lens(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band) -> Option<VertexKey> {
     near.vertices.iter().copied().find(|&v| {
         let shared: Vec<&Rim> = x

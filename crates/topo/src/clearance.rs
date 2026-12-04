@@ -981,7 +981,7 @@ pub enum CertificateArm {
     /// `EdgeClass::End`), and at a vertex two faces share alone with an
     /// edge of each tied there. A pair it does not decide splits, or
     /// refuses naming it where no depth decides it: no analytic carrier,
-    /// no run, a stuck face, or the vertex of a lens, which it does not
+    /// no run, a stuck face, or the vertex of a lens its pencil does not
     /// read.
     SecondOrder,
 }
@@ -8672,6 +8672,7 @@ mod first_finding_rows {
 /// departure at `band`, each face's run from the two arcs stated where
 /// `runs` says.
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod lens_pencil_rows {
     use super::{Cell, Side, Which, ball_of, piece_of};
     use crate::clearance::{CertificateArm, EngineRefusal, SharedCell};
