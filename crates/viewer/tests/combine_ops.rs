@@ -2611,6 +2611,7 @@ fn open_flags(tools: &Tools) -> [bool; ToolKind::ALL.len()] {
         ToolKind::Mirror => tools.mirror().is_some(),
         ToolKind::Assertion => tools.assertion().is_some(),
         ToolKind::Loft => tools.loft().is_some(),
+        ToolKind::Shell => tools.shell().is_some(),
     })
 }
 
@@ -2770,6 +2771,13 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
                     (filled(Seat::LoftSection), slid(0.02)),
                 ],
                 v_degree: Formula::count(1),
+            },
+            // No face opened: the sealed hollow, so the refusal is
+            // about the body alone.
+            Seat::ShelledBody => SessionOp::AddShell {
+                target: filled(Seat::ShelledBody),
+                thickness: len(0.001),
+                open: Vec::new(),
             },
             Seat::PatternBody => SessionOp::AddPattern {
                 input: filled(Seat::PatternBody).into(),
@@ -3549,6 +3557,8 @@ fn each_tool_narrows_the_cursor_to_what_it_can_use() {
             }
             // Its sections are profiles, picked by their outlines.
             ToolKind::Loft => PickKinds::Any,
+            // It opens faces, and its body is theirs or a tree pick.
+            ToolKind::Shell => PickKinds::FacesOnly,
         };
         assert_eq!(tools.pick_kinds(), want, "{kind:?}");
     }
@@ -4133,7 +4143,8 @@ fn a_viewport_pick_seats_the_drawn_body_in_every_body_seat() {
             ToolKind::Part => continue,
             // Faces and edges, taken whole rather than as a node; and
             // a profile and an axis, which a face pick never is.
-            ToolKind::Mate | ToolKind::Blend => continue,
+            // The shell tool's faces likewise: its body is the face's.
+            ToolKind::Mate | ToolKind::Blend | ToolKind::Shell => continue,
             // A face pick seats the face itself, not its body.
             ToolKind::Assertion => continue,
             // Its sections are profiles, which a face pick never is.
@@ -4933,7 +4944,8 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
             | Seat::MirrorBody
             | Seat::AssertedFirst
             | Seat::AssertedSecond
-            | Seat::LoftSection => None,
+            | Seat::LoftSection
+            | Seat::ShelledBody => None,
         };
         if let Some(spec) = spec {
             let mut session = crate::common::inline_without_door(doc.clone(), tol);
