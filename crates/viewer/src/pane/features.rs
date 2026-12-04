@@ -1461,10 +1461,13 @@ mod tests {
             readout: Some(Readout::Clearance(Cleared {
                 a: "\"left\" (0009)".to_owned(),
                 b: "\"right\" (000a)".to_owned(),
-                bounds: ClearanceBounds::AtLeast(Bound::Value(crate::props::Computed {
-                    canonical: 0.02,
-                    dimension: pncad::document::Dimension::Length,
-                })),
+                bounds: ClearanceBounds::AtLeast(Bound::Value {
+                    value: crate::props::Computed {
+                        canonical: 0.02,
+                        dimension: pncad::document::Dimension::Length,
+                    },
+                    written: crate::props::Written::default(),
+                }),
                 answer,
             })),
             ..placer_refused_row(None)
@@ -1608,7 +1611,7 @@ mod tests {
             );
             assert_eq!(
                 field_text(&driven, notation),
-                Some(format!("{} {height}", crate::props::DRIVEN)),
+                Some(height.to_owned()),
                 "and the driven slot reads in the same notation"
             );
         }

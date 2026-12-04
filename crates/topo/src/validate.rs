@@ -6631,8 +6631,14 @@ construction_facts!(
 /// bracket end).
 ///
 /// Two things this door does not do, each a statement about the DOOR
-/// and never about the scalar it is called at — the `f64` caller gets
-/// exactly what the dual caller gets. **Check 7 runs through the closed
+/// and never about the scalar it is called at. (What IS the scalar's,
+/// at this door as at every door: check 2 below, and check 8's
+/// re-certification of a stored pcurve row, a certify half the scalar
+/// runs where it certifies and a dual does not run,
+/// [`geom_core::Real::certified`]. On a body whose stored row the base
+/// evaluation refuses, this door therefore answers `Err` at the base
+/// and may answer `Ok` at a dual: a dual holds no certificate, and the
+/// finding is the base evaluation's, DL5.3.) **Check 7 runs through the closed
 /// form alone** (`plus_v_by_sign` with no lane, the one place every
 /// door makes it), and **decides on the walk's own sums**: certifying a
 /// sign needs the interval re-derivation, which a lane carries and a
@@ -8813,9 +8819,11 @@ pub(crate) fn tier3_local_checks_marked<
     // ------------------------------------------------------------------
     // Tier 3, check 8 (M5 PR 6, C4): the stored pcurve caches — the
     // certificate must be PRESENT on every half-edge of a minting
-    // chart's face, the certification must REPLAY at rest (a row's own
-    // certificate read only where its support compares the same, derived
-    // everywhere else), and domain validity (trim containment + the
+    // chart's face, the certification must REPLAY at rest where the
+    // scalar certifies (a row's own certificate read only where its
+    // support compares the same, derived everywhere else; a dual runs no
+    // stored row's replay, `geom_core::Real::certified`), and domain
+    // validity (trim containment + the
     // loop's one-branch continuity) must hold. Bodies carrying no
     // stored pcurves — every all-planar body — contribute nothing.
     // The gating runs ONE way, and both directions are worth saying.
