@@ -5655,6 +5655,22 @@ impl<T: Real> Real for Sym<T> {
         self.unary(self.value.atan(), SymOp::Atan, 0)
     }
 
+    /// **The value channel meets; the node is `first`'s.** The value is
+    /// `T`'s meet of the two readings' values, so the symbolic run's value
+    /// channel is the plain run's (ERROR-DESIGN E12): at `Sym<Interval>`
+    /// the intersection, a tighter enclosure of `first`'s real than its
+    /// node's op-by-op evaluation and still an enclosure of it; at
+    /// `Sym<f64>` and over any scalar that does not meet, `first`'s value
+    /// alone. The expression is `first`'s at every `T`, and `second` is
+    /// built only where `T` meets: the closure passes through, so at a
+    /// point scalar it never runs and mints nothing.
+    fn meet_readings(first: Self, second: impl FnOnce() -> Self) -> Self {
+        Sym {
+            value: T::meet_readings(first.value, || second().value),
+            node: first.node,
+        }
+    }
+
     fn atan2(self, x: Self) -> Self {
         self.binary(x, self.value.atan2(x.value), SymOp::Atan2)
     }
@@ -8022,6 +8038,119 @@ mod tests {
             sess.reductions[&f.digest()].len(),
             1,
             "it was replaced, not kept"
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod meet_rows {
+    //! **`Sym`'s meet of two readings**: the value is the inner
+    //! scalar's meet, the node is the first reading's, and the second
+    //! reading is built only where the inner scalar meets.
+
+    use super::*;
+    use crate::{Bounds, Interval};
+
+    fn budget() -> SymBudget {
+        SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        }
+    }
+
+    /// **At `Sym<f64>` the second reading is never built**: its closure
+    /// would panic, and the meet is the first reading, value and node.
+    #[test]
+    fn at_sym_f64_the_second_reading_is_never_built() {
+        let (same, _) = with_session(budget(), || {
+            let x = Sym::param(ParamSymbol::new(0x6d65), 0.25_f64);
+            let got =
+                <Sym<f64> as Real>::meet_readings(x, || panic!("the second reading was built"));
+            got.node == x.node && got.value.to_bits() == x.value.to_bits()
+        });
+        assert!(same, "the meet at Sym<f64> is the first reading");
+    }
+
+    /// **At `Sym<Interval>` the value is the intersection and the node is
+    /// the first reading's.**
+    #[test]
+    fn at_sym_interval_the_value_meets_and_the_node_is_the_firsts() {
+        let (got, _) = with_session(budget(), || {
+            let x = Sym::param_over(
+                ParamSymbol::new(0x6d66),
+                Interval::from_bounds(1.0, 3.0),
+                1.0,
+                3.0,
+            );
+            let y = Sym::param_over(
+                ParamSymbol::new(0x6d67),
+                Interval::from_bounds(2.0, 4.0),
+                2.0,
+                4.0,
+            );
+            let met = <Sym<Interval> as Real>::meet_readings(x, || y);
+            (
+                met.node == x.node,
+                Bounds::lo(met.value),
+                Bounds::hi(met.value),
+            )
+        });
+        assert_eq!(
+            got,
+            (true, 2.0, 3.0),
+            "the node is x's, the value [1, 3] ∩ [2, 4]"
+        );
+    }
+
+    /// **Two disjoint readings at `Sym<Interval>` are a defect**, as at
+    /// `Interval`: a debug assertion, and the value poisoned where
+    /// assertions are off.
+    #[test]
+    #[cfg_attr(
+        debug_assertions,
+        should_panic(expected = "two readings of one real are disjoint")
+    )]
+    fn a_disjoint_meet_at_sym_interval_is_a_defect() {
+        let (poisoned, _) = with_session(budget(), || {
+            let x = Sym::param_over(
+                ParamSymbol::new(0x6d68),
+                Interval::from_bounds(1.0, 2.0),
+                1.0,
+                2.0,
+            );
+            let y = Sym::param_over(
+                ParamSymbol::new(0x6d69),
+                Interval::from_bounds(3.0, 4.0),
+                3.0,
+                4.0,
+            );
+            Real::is_poison(<Sym<Interval> as Real>::meet_readings(x, || y).value)
+        });
+        assert!(poisoned, "a disjoint meet poisons the value channel");
+    }
+
+    /// **A meet mints no name**: a value with no expression minted after
+    /// a meet at `Sym<Interval>` has the name it has in a session that
+    /// took no meet, so a node's names are a function of the document
+    /// whichever scalar meets.
+    #[test]
+    fn a_meet_mints_no_name() {
+        let walk = |meet: bool| {
+            with_session(budget(), || {
+                let a = Sym::opaque(Interval::from_bounds(0.0, 1.0));
+                if meet {
+                    let b = a * a + a;
+                    let _ = <Sym<Interval> as Real>::meet_readings(b, || a * (a + Sym::one()));
+                }
+                Sym::opaque(Interval::from_bounds(0.0, 1.0)).node
+            })
+            .0
+        };
+        assert_eq!(
+            walk(true),
+            walk(false),
+            "the second opaque's name moved with the meet"
         );
     }
 }
