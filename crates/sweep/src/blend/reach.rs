@@ -932,7 +932,7 @@ fn centroid<T: Real>(pts: &[Point3<T>]) -> Point3<T> {
         .fold(Vec3::new(T::zero(), T::zero(), T::zero()), |s, p| {
             s + (*p - Point3::origin())
         });
-    Point3::origin() + sum / T::from_f64(pts.len() as f64)
+    Point3::origin() + sum / T::count(pts.len())
 }
 
 /// The side bound of one support in space: its signed distance, signed
@@ -1066,9 +1066,8 @@ fn station<T: Decide>(body: &Body<T>, link: &Link<T>) -> Result<Station<T>, Blen
             .axis_line()
             .map(|axis| (axis.foot(p), radius.get())),
         Surface::Torus { frame, ring } => {
-            let major_radius = ring.major_radius();
             let minor_radius = ring.minor_radius();
-            foot_on(&Curve3::Circle(geom::Circle::new(frame, major_radius)), p)
+            foot_on(&Curve3::Circle(geom::Circle::new(frame, ring.major())), p)
                 .map(|c| (c, minor_radius))
         }
         _ => None,
@@ -1355,7 +1354,9 @@ fn straight_reach<T: Decide + Bounds>(
     let mut replaces = Vec::new();
     for (f, foot) in [(link.face_a, st.fa), (link.face_b, st.fb)] {
         let chord = (foot - st.p).norm();
-        let slab = T::from_f64(2.0 * FaceBoxes::pad(band));
+        let slab = FaceBoxes::pad_width(band)
+            .times(geom_core::lit!(2.0))
+            .at::<T>();
         let (lo, hi) = (ends[0].0.min(ends[1].0), ends[0].0.max(ends[1].0));
         let tube = Bound::Tube {
             axis: geom::Line {
@@ -2184,7 +2185,8 @@ impl<T: Bounds> Least<T> {
     }
 
     fn done(self, band: Band) -> T {
-        self.least.unwrap_or_else(|| T::from_f64(band.escalate()))
+        self.least
+            .unwrap_or_else(|| band.escalate_width().at::<T>())
     }
 }
 
@@ -2331,7 +2333,7 @@ fn face_bound_in_sheet<T: geom_brep::ScalarLanes + Bounds>(
     }
     if misses(rect, band) {
         // The face's image misses the reach's box: nothing to meter.
-        return Some(T::from_f64(band.escalate()));
+        return Some(band.escalate_width().at::<T>());
     }
     let mut queue = VecDeque::from([rect]);
     let mut least = Least::new();
@@ -4438,7 +4440,7 @@ mod tests {
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let core = |d: f64| {

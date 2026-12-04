@@ -33,8 +33,8 @@ pub(crate) mod tests {
     fn a_crossing_at_an_end_is_metered_at_the_smaller_semi_axis() {
         let e = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            0.01,
-            10.0,
+            geom_core::Size::fixture(0.01),
+            geom_core::Size::fixture(10.0),
         ));
         let t0 = core::f64::consts::FRAC_PI_2;
         let delta = 5e-8;
@@ -66,8 +66,8 @@ pub(crate) mod tests {
     fn a_crossing_near_a_fast_end_is_placed_by_its_chord() {
         let e = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            0.01,
-            10.0,
+            geom_core::Size::fixture(0.01),
+            geom_core::Size::fixture(10.0),
         ));
         let lane = |delta: f64| {
             let y = 10.0 * f64::sin(delta);
@@ -109,8 +109,8 @@ pub(crate) mod tests {
         let m = 1e-6_f64;
         let e = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            10.0,
-            m,
+            geom_core::Size::fixture(10.0),
+            geom_core::Size::fixture(m),
         ));
         for (phi, alpha) in [(2e-6, 4e-4), (5e-6, 4.5e-4)] {
             let (p, q) = (e.eval(phi - alpha), e.eval(phi + alpha));
@@ -197,7 +197,12 @@ pub(crate) mod tests {
     /// Unit circle in the xy-plane about the origin (meter = 1, so
     /// parameter margins ARE meters).
     fn circle() -> Curve3<f64> {
-        Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x())
+        Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        )
     }
 
     fn plane_y(c: f64) -> (Point3<f64>, Vec3<f64>) {
@@ -250,7 +255,7 @@ pub(crate) mod tests {
         let c = Curve3::circle(
             Point3::new(ex(0.0), ex(0.0), ex(0.0)),
             Vec3::new(ex(0.0), ex(0.0), ex(1.0)),
-            ex(1.0),
+            geom_core::Size::fixture(ex(1.0)),
             Vec3::new(ex(1.0), ex(0.0), ex(0.0)),
         );
         for y in [1.0, 1.0 - 5e-10] {
@@ -333,7 +338,7 @@ pub(crate) mod tests {
         let c = Curve3::circle(
             Point3::new(ex(0.0), ex(0.0), ex(0.0)),
             Vec3::new(ex(0.0), ex(0.0), ex(1.0)),
-            ex(1.0),
+            geom_core::Size::fixture(ex(1.0)),
             Vec3::new(ex(1.0), ex(0.0), ex(0.0)),
         );
         let plane = (
@@ -539,7 +544,7 @@ pub(crate) mod tests {
         let circle = Curve3::circle(
             Point3::origin(),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let meet = |theta: f64| {

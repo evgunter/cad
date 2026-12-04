@@ -62,7 +62,12 @@ fn torus() -> geom::Surface<f64> {
 
 /// The circle about `(0, 0, z)` square to `z`, of radius `r`.
 fn rim(r: f64, z: f64) -> Curve3<f64> {
-    Curve3::circle(Point3::new(0.0, 0.0, z), Vec3::unit_z(), r, Vec3::unit_x())
+    Curve3::circle(
+        Point3::new(0.0, 0.0, z),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(r),
+        Vec3::unit_x(),
+    )
 }
 
 fn line(origin: [f64; 3], dir: [f64; 3]) -> Curve3<f64> {
@@ -114,7 +119,7 @@ fn every_arm_reads_a_span_lying_on_its_surface() {
     let meridian = Curve3::circle(
         Point3::new(2.0, 0.0, 0.0),
         Vec3::unit_y(),
-        0.7,
+        geom_core::Size::fixture(0.7),
         Vec3::unit_x(),
     );
     let cases: [(&str, Curve3<f64>, geom::Surface<f64>); 7] = [
@@ -182,8 +187,8 @@ fn each_rung_escalates_on_itself() {
     let delta = 3.0 * band().zero();
     let ellipse = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        1.0 + delta,
-        1.0 - delta,
+        geom_core::Size::fixture(1.0 + delta),
+        geom_core::Size::fixture(1.0 - delta),
     ));
     let cases: [(&str, Curve3<f64>, geom::Surface<f64>, PoseRung); 6] = [
         (
@@ -236,7 +241,7 @@ fn a_span_through_a_cones_apex_is_through() {
     let tilted = Curve3::circle(
         Point3::new(0.5, 0.0, 0.0),
         Vec3::new(0.0, 1.0, 0.0),
-        0.5,
+        geom_core::Size::fixture(0.5),
         Vec3::new(-1.0, 0.0, 0.0),
     );
     for (label, c) in [
@@ -310,7 +315,7 @@ fn a_short_span_far_from_a_touch_is_apart() {
     let hoop = Curve3::circle(
         Point3::new(0.0, 0.0, -1.0),
         Vec3::unit_x(),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::unit_z(),
     );
     let touch = hoop.eval(PI / 2.0);
@@ -356,7 +361,12 @@ fn a_short_span_far_from_a_touch_is_apart() {
 /// of it inside the span, past the true root, is the reader's to read.
 #[test]
 fn a_touch_reaching_into_the_span_is_its_ends_meeting() {
-    let hoop = Curve3::circle(Point3::origin(), Vec3::unit_y(), 1.0, Vec3::unit_z());
+    let hoop = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_y(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_z(),
+    );
     let poke = geom::Surface::Plane {
         frame: geom::Frame::new(
             Point3::new(0.0, 0.0, 1.0 - 0.5e-9),
@@ -411,13 +421,23 @@ fn a_touchs_arc_holds_the_in_band_arc() {
     let cases: [(&str, Curve3<f64>, geom::Surface<f64>, Distance); 4] = [
         (
             "a circle on a plane",
-            Curve3::circle(Point3::new(0.0, 0.0, sin), axis, 1.0, Vec3::unit_x()),
+            Curve3::circle(
+                Point3::new(0.0, 0.0, sin),
+                axis,
+                geom_core::Size::fixture(1.0),
+                Vec3::unit_x(),
+            ),
             plane(0.0),
             |_, p| p.z,
         ),
         (
             "a circle swinging 3Kε across a plane",
-            Curve3::circle(Point3::new(0.0, 0.0, wide), wide_axis, 1.0, Vec3::unit_x()),
+            Curve3::circle(
+                Point3::new(0.0, 0.0, wide),
+                wide_axis,
+                geom_core::Size::fixture(1.0),
+                Vec3::unit_x(),
+            ),
             plane(0.0),
             |_, p| p.z,
         ),
@@ -524,7 +544,7 @@ fn a_circle_by_a_narrow_cone_is_not_read_tangent_off_fs_extreme() {
             let c = Curve3::circle(
                 Point3::new(1e-3, 0.0, 1.0),
                 Vec3::unit_z(),
-                r,
+                geom_core::Size::fixture(r),
                 Vec3::unit_x(),
             );
             // And a line across the axis's plane at height 1, its least
@@ -598,7 +618,7 @@ fn a_circle_grazing_a_tubes_top_across_its_centre_circle_refuses() {
     let c = Curve3::circle(
         Point3::new(2.0, 0.0, 0.7),
         Vec3::unit_z(),
-        0.5,
+        geom_core::Size::fixture(0.5),
         Vec3::unit_x(),
     );
     let got = pose(&whole(&c), &torus(), band());
@@ -626,7 +646,7 @@ fn a_circle_grazing_a_tubes_top_across_its_centre_circle_refuses() {
 fn a_pair_the_band_cannot_part_is_one_window() {
     let l = line([0.0; 3], [1.0, 0.0, 0.0]);
     let span = Span::new(&l, (0.0, 1.0));
-    let placed = super::cross::place(&span, &[0.5, 0.5 + 1e-12], &|_| false, band());
+    let placed = super::cross::place(&span, &[0.5, 0.5 + 1e-12], &[], &|_| false, band());
     assert!(
         placed.meetings.is_empty() && placed.refused.len() == 1,
         "{:?} {:?}",
@@ -646,7 +666,12 @@ fn a_pair_the_band_cannot_part_is_one_window() {
 /// point.
 #[test]
 fn a_touch_past_the_span_is_windowed_by_its_reach() {
-    let hoop = Curve3::circle(Point3::origin(), Vec3::unit_y(), 1.0, Vec3::unit_z());
+    let hoop = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_y(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_z(),
+    );
     let top = geom::Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
     };

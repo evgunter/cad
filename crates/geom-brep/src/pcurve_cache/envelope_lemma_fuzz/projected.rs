@@ -227,7 +227,7 @@ fn general_circle(sphere: &Surface<f64>, s: &mut fuzz::Rng) -> (Curve3<f64>, f64
         Curve3::circle(
             center + n * d,
             n,
-            (radius.get() * radius.get() - d * d).sqrt(),
+            geom_core::Size::fixture((radius.get() * radius.get() - d * d).sqrt()),
             u_ref,
         ),
         t0,
@@ -1359,7 +1359,7 @@ fn a_broken_sector_and_an_arc_through_the_pole_refuse() {
     let circle = Curve3::circle(
         Point3::origin(),
         n,
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(tilt.cos(), 0.0, -tilt.sin()),
     );
     let image = project(&circle, Some((0.2, 1.4)), &sphere, b).expect("clear of the poles");
@@ -1391,7 +1391,7 @@ fn a_broken_sector_and_an_arc_through_the_pole_refuse() {
     let polar = Curve3::circle(
         Point3::origin(),
         Vec3::new(0.3, 0.9, 0.0).normalize(),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::unit_z(),
     );
     let err = project(&polar, Some((-0.5, 0.5)), &sphere, b).expect_err("through the pole");
@@ -1733,7 +1733,7 @@ fn tilted_on(r: f64, tilt: f64, d: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::origin() + n * d,
         n,
-        (r * r - d * d).sqrt(),
+        geom_core::Size::fixture((r * r - d * d).sqrt()),
         Vec3::new(tilt.cos(), 0.0, -tilt.sin()),
     )
 }
@@ -2919,7 +2919,7 @@ fn a_pole_ended_images_envelope_dominates_its_displacement() {
         let centre = center + n * d;
         let r = (radius.get() * radius.get() - d * d).sqrt();
         let u_ref = (pole - centre).normalize();
-        let circle = Curve3::circle(centre, n, r, u_ref);
+        let circle = Curve3::circle(centre, n, geom_core::Size::fixture(r), u_ref);
         let length = s.range(0.3, TAU);
         let (span, ends) = match s.range(0.0, 3.0) as u32 {
             0 => ((0.0, length), (true, false)),

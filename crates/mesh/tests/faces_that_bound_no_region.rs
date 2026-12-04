@@ -122,13 +122,13 @@ fn a_planar_lamina_bounds_no_region_and_refuses() {
     let unit = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         z_axis(),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let skew = Curve3::circle(
         Point3::new(0.1, 0.2, 0.0),
         z_axis(),
-        0.7,
+        geom_core::Size::fixture(0.7),
         Vec3::new(0.6, 0.8, 0.0),
     );
     for (name, circle, span) in [
@@ -204,7 +204,7 @@ fn a_spline_rim_only_cap_refuses_at_the_domain_door() {
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         z_axis(),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let mut body = Body::<f64>::new();
@@ -277,7 +277,7 @@ fn a_spline_lamina_bounds_no_region_and_refuses() {
     let circle = Curve3::circle(
         Point3::new(0.5, 0.45, 0.0),
         z_axis(),
-        0.3,
+        geom_core::Size::fixture(0.3),
         Vec3::new(0.6, 0.8, 0.0),
     );
     let (a, b) = (Point3::new(0.1, 0.3, 0.0), Point3::new(0.77, 0.51, 0.0));
@@ -335,13 +335,13 @@ fn a_lens_of_two_short_arcs_meshes_at_a_coarse_delta() {
     let below = Curve3::circle(
         Point3::new(0.5, -0.5, 0.0),
         z_axis(),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let above = Curve3::circle(
         Point3::new(0.5, 1.5, 0.0),
         -z_axis(),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let mut body = Body::<f64>::new();
@@ -413,7 +413,7 @@ fn a_face_holding_a_retraced_ring_refuses_for_its_orientation() {
     let circle = Curve3::circle(
         Point3::new(0.5, 0.5, 0.0),
         z_axis(),
-        0.1,
+        geom_core::Size::fixture(0.1),
         Vec3::new(0.0, -1.0, 0.0),
     );
     let mut body = Body::<f64>::new();

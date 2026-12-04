@@ -179,23 +179,36 @@ back is sorted by what the `f64` is:
 | a bound to decide against: a floor, a rounding pad, a lever arm, a hull bound | decides at `f64`, or carries it as an `f64` allowance term of the margin. It never becomes a `T` |
 | a place the code chose to evaluate at: a sample, a station, a cell corner, the point a cell is subdivided at | hands it to the evaluator as an `f64` argument, and gets the point back on the value channel (`T::Value`: the scalar with its tangent removed, `f64` at `Dual<f64>`, `Interval` at `Dual<Interval>`, the scalar itself elsewhere). A place is never a `T`, so it has no tangent; what is evaluated there can be decided on, and is not a `T` a body can hold |
 | data the model determines, built whole at `f64`: a wall skinned through its sections, a profile's arcs | builds it at `T`. The construction is the data's definition, so there is nothing to check a lifted copy against |
-| a constant of the model | enters by where it comes from: a literal through a door that accepts only a compile-time constant, a count as an integer, a band as the tolerance type, an authored value through the document's parameter door |
+| a constant: a number no valuation of the document's unknowns moves, the structure the run selected held fixed (`[scalars]`' continuous choice) | enters through the door that shows why it is one: a literal through a door that takes only a compile-time constant; an integer (a count, an index, a degree, a rational's part) as an integer; a share that `f64` structure holds bit for bit (a knot, a break) as the pair of integers it is the quotient of, through a door that takes that pair and never an `f64`; a setting of the run (its tolerance, an evaluation option) as the setting's own type, whose door builds the claim at `T`; an authored value through the document's parameter door; a test's number or setting (a fixture's coordinate, a second computing frame) through the test's door, which only test builds compile. A number another formula must agree with exactly (a joint's angle, an authored rational) is computed at `T` from its integers and literals, never entered as their rounded quotient. A count of the structure the run selected is a constant however that structure was selected (a refinement, a banded decision); an integer that encodes a value is that value. A door shows the source at the call and cannot check it: the source is what review reads |
+
+The table sorts an `f64` that re-enters. A station along a span
+whose ends are held at `T` is formed at `T` by the span's own method
+from those ends and two integers (`i` of `n` along it): it re-enters
+nothing and is no place, and the method can make nothing but a point of
+its span. No door enters a quotient as a bare number. A place is an
+`f64` chosen from values. The table governs generic `T`: code at a concrete scalar
+answers for that scalar's contract alone, and at the concrete
+`Interval` an embed claims only that the `f64` is exact.
 
 A proposed value the result is built on is admitted by its check. A
-value is proposed when the model does not determine it: an `f64`
-routine picks one of many that would serve, and there is a description
-to check it against other than itself. A root, a foot or a crossing
-with no closed form is one number proposed; a curve fitted through
-measured feet (an edge's image in a spline wall's chart) is a net of
-them. A proposal is `f64` by type until one door admits it: the
+value is proposed only where nothing else will do: it has no closed
+form to hold in `T`, so an `f64` routine picks the number that is
+stored, and there is a description to check it against other than
+itself. A root, a foot or a crossing with no closed form is one number
+proposed for a value the model does determine, its root: what the
+search chooses is which number stands for the root, not where the root
+is. A curve fitted through measured feet (an edge's image in a spline
+wall's chart) is a net of numbers, one of many that would serve. A proposal is `f64` by type until one door admits it: the
 candidate and its check go in, the door enters the candidate in `T` and
-runs the check there (for a number, that its point reads on within the
-band; for a fitted image, the certificate that the wall composed with
+runs the check there (for a number, that it lies within the enclosure of
+the model's root its search proved, and that its point reads on within
+the band; for a fitted image, the certificate that the wall composed with
 it stays within the band of the carrier), and the admitted `T` with
 what the check produced, or the refusal, comes out. A caller cannot
 have the `T` without its check, so what the value claims is what was
-checked: this number reads on, this curve serves, never that it is the
-true root or the true image. Where the value has a closed form it is
+checked: this number lies within that enclosure of the true root and
+reads on, this curve serves, never that it is the true root or the true
+image. Where the value has a closed form it is
 not proposed: it stays in `T`. At `Sym` an admitted value is an opaque
 unknown and claims nothing. The admitting doors are bounded `Certifies`
 (DL5.3), so a dual cannot reach them, and with the evaluators' private
@@ -218,8 +231,9 @@ carries the check's bound as an allowance, and where it can do neither
 it refuses as unresolved at the band. The door therefore returns the
 admitted value with that bound: how far another admissible candidate
 could lie from it, in each direction a reader decides on (for a fitted
-image, the certificate's envelope; for a crossing parameter, the reach
-along the edge as well as the distance across the face). A check that
+image, the certificate's envelope; for a crossing parameter, the
+enclosure's length along the edge as well as the distance across the
+face). A check that
 bounds less than its readers decide on is widened, or the reader
 re-posed. The check is the one decision a proposal may change, and its
 refusal says which it is: no candidate passes, which a person can act
@@ -232,13 +246,13 @@ search), is a place, and takes the table's row. At an enclosure scalar
 the admitted value is one number, or one net, for the whole family: a
 parameter or an image the construction states, the same for every
 member, with every member's point there, or every member's wall
-composed with it, checked within the band. It is not an enclosure of each
-member's own root, which lies elsewhere by up to the band over the
-sine of the crossing angle; and where the root moves farther than that
-across the box, no one number passes and the site refuses. A parameter
-solved in closed form is an enclosure of each member's own, so a
-stored parameter reads one way on an analytic carrier and the other
-on a spline.
+composed with it, checked within the band. The number is not an enclosure of each
+member's own root; its bound is: the enclosure its search proved holds
+every member's root, so a reader answers for every member or refuses.
+Where no one number reads on for the whole family, the site refuses. A
+parameter solved in closed form is an enclosure of each member's own
+root held in `T`, and a searched one is a number with that enclosure
+beside it: both are read as every member's root.
 
 **DL5.3 — where a dual is admitted.** A dual belongs where the build
 and its measurements run. Whether it reaches a read is said by what the

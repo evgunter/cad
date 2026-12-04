@@ -303,8 +303,8 @@ fn two_roots_within_the_band_of_each_other_on_the_face_refuse() {
     let x0 = 10.0 * 0.5f64.cos();
     let ellipse = geom::Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        10.0,
-        0.1 * zero,
+        geom_core::Size::fixture(10.0),
+        geom_core::Size::fixture(0.1 * zero),
     ));
     let b: Body<f64> = crate::test_support_fixtures::brick(
         (x0, x0 + 1.0),
@@ -371,7 +371,7 @@ fn a_circle_in_a_bisector_plane_does_not_lie_on_the_partner_wall() {
     use geom_brep::curve_face::{Pose, pose};
     let n = Vec3::new(-1.0, 0.0, 1.0).normalize();
     let u = Vec3::new(1.0, 0.0, 1.0).normalize();
-    let circle = geom::Curve3::circle(Point3::origin(), n, 1.0, u);
+    let circle = geom::Curve3::circle(Point3::origin(), n, geom_core::Size::fixture(1.0), u);
     let span = geom_brep::curve_pair::Span::new(&circle, (0.0, core::f64::consts::TAU));
     let plane = geom::Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), n, u),
@@ -402,7 +402,12 @@ fn crescent(offset: f64) -> (geom::Curve3<f64>, (f64, f64), Point3<f64>, Vec3<f6
     let zero = band().zero();
     let depth = 0.03 * zero;
     let s = 0.5 * (depth / 0.15).sqrt();
-    let circle = geom::Curve3::circle(Point3::origin(), Vec3::unit_z(), 0.3, Vec3::unit_x());
+    let circle = geom::Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(0.3),
+        Vec3::unit_x(),
+    );
     let origin = Point3::new(0.3 - depth - offset, 0.0, 0.0);
     (
         circle,

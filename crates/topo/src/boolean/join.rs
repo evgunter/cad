@@ -2278,7 +2278,7 @@ fn off_conic_slack<T: geom_core::Real>(from: Turn<T>, band: Band) -> T {
     let axis = from.frame();
     let cot = from.tangent().dot(from.site() - axis.origin).abs() * axis.dir.get().norm()
         / turn_of(from.frame(), from.site(), from.tangent()).abs();
-    (cot + cot) * T::from_f64(band.zero())
+    (cot + cot) * band.zero_width().at::<T>()
 }
 
 /// **[`turned_past`] decided under `name` across the sites' slack**
@@ -7355,7 +7355,7 @@ mod rulings_lane_rows {
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let (s1, s2) = Default::default();

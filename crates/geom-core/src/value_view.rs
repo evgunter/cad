@@ -175,4 +175,183 @@ mod tests {
             );
         });
     }
+
+    /// `code` with every `#[cfg(test)]` item cut out: the attribute
+    /// through the item's closing brace, or its `;`.
+    fn without_test_items(code: &str) -> String {
+        let mut kept = String::new();
+        let mut rest = code;
+        while let Some(at) = rest.find("#[cfg(test)]") {
+            kept.push_str(&rest[..at]);
+            let item = &rest[at..];
+            let mut depth = 0usize;
+            let mut end = item.len();
+            for (i, c) in item.char_indices() {
+                match c {
+                    '{' => depth += 1,
+                    '}' => {
+                        depth = depth.saturating_sub(1);
+                        if depth == 0 {
+                            end = i + 1;
+                            break;
+                        }
+                    }
+                    ';' if depth == 0 => {
+                        end = i + 1;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            rest = &item[end..];
+        }
+        kept.push_str(rest);
+        kept
+    }
+
+    /// The names of the `fn`s of `code` that are a way from a value
+    /// scalar back to its scalar: the signature names the value scalar
+    /// (`Self::Value`, `<Self as _>::Value`) anywhere but in its return
+    /// type, among its parameters, its generics or its `where` clause,
+    /// and its return type names `Self` otherwise than as that value
+    /// scalar.
+    fn ways_back(code: &str) -> Vec<String> {
+        let names_value = |s: &str| {
+            s.contains("Self::Value") || (s.contains("<Selfas") && s.contains(">::Value"))
+        };
+        let mut found = Vec::new();
+        let mut rest = code;
+        while let Some(at) = rest.find("fn ") {
+            let after = &rest[at + 3..];
+            // The signature: to the body's brace or the `;`, outside
+            // every bracket; and its return arrow, outside every bracket
+            // and every angle.
+            let (mut round, mut angle) = (0usize, 0usize);
+            let (mut end, mut arrow) = (after.len(), None);
+            let mut prev = ' ';
+            for (i, c) in after.char_indices() {
+                match c {
+                    '(' | '[' => round += 1,
+                    ')' | ']' => round = round.saturating_sub(1),
+                    '<' => angle += 1,
+                    '>' if prev == '-' => {
+                        if round == 0 && angle == 0 && arrow.is_none() {
+                            arrow = Some(i - 1);
+                        }
+                    }
+                    '>' => angle = angle.saturating_sub(1),
+                    '{' | ';' if round == 0 => {
+                        end = i;
+                        break;
+                    }
+                    _ => {}
+                }
+                prev = c;
+            }
+            let squeeze = |s: &str| s.split_whitespace().collect::<String>();
+            let (head, tail) = match arrow {
+                Some(a) => (squeeze(&after[..a]), squeeze(&after[a + 2..end])),
+                None => (squeeze(&after[..end]), String::new()),
+            };
+            let (returned, bounds) = match tail.find("where") {
+                Some(w) => (&tail[..w], &tail[w..]),
+                None => (tail.as_str(), ""),
+            };
+            // The return type with the value scalar's own spellings out.
+            let mut other = returned.replace("Self::Value", "");
+            while let Some(open) = other.find("<Selfas") {
+                let Some(close) = other[open..].find(">::Value") else {
+                    break;
+                };
+                other.replace_range(open..open + close + ">::Value".len(), "");
+            }
+            if (names_value(&head) || names_value(bounds)) && other.contains("Self") {
+                let name = head.split(['<', '(']).next().unwrap_or_default();
+                found.push(name.to_owned());
+            }
+            rest = &after[end.min(after.len())..];
+        }
+        found
+    }
+
+    /// **No `fn` of `real.rs`, `predicate.rs` or `spline/locate.rs` is a
+    /// way from a value scalar back to its scalar** (DL5.3: what is read
+    /// on a value view does not come back as the scalar). In code
+    /// generic over `T`, `T::Value` is not `T`, so a number read on a
+    /// view stays off the build's own values unless some function turns
+    /// one into the other. This row reads the three files of this crate
+    /// that declare the scalar traits a generic bound names (`Real`,
+    /// `SpanLocate`, `Decide`, `Bounds`, `Certifies`), every item of
+    /// them outside a `#[cfg(test)]` one, and reds on a `fn` that takes
+    /// the value scalar and returns `Self` ([`ways_back`]).
+    ///
+    /// Taking the value scalar is not the fault: a method that takes it
+    /// and returns a selection is the rule kept, as
+    /// `geom_brep::ScalarLanes::within_band` is (`Self::Value` curves in,
+    /// a band reading out), so the row guards the pair, a value scalar
+    /// in and `Self` out.
+    ///
+    /// It reads these three files and no other: a scalar trait declared
+    /// elsewhere, an extension trait of another crate, or a function at
+    /// a concrete scalar (`Dual::new`, the stored crossing's dual side)
+    /// is not seen here, nor is an `f64` read off the view and entered
+    /// again, which `from-computed-sites.sh` and `from-f64-allowlist.sh`
+    /// list.
+    #[test]
+    fn no_fn_of_the_three_scalar_trait_files_returns_self_from_its_value_scalar() {
+        let read =
+            |text: &str| ways_back(&without_test_items(&test_utils::source::code_only(text)));
+        for (planted, found) in [
+            (
+                "trait X { fn back(v: Self::Value) -> Self; fn down(self) -> Self::Value; }",
+                vec!["back"],
+            ),
+            (
+                "trait X { fn back(v: <Self as Real>::Value) -> Self; }",
+                vec!["back"],
+            ),
+            (
+                "trait X { fn back<U: Real<Value = Self::Value>>(u: U) -> Option<Self>; }",
+                vec!["back"],
+            ),
+            (
+                "trait X { fn back<U>(u: U) -> [Self; 2] where U: Real<Value = Self::Value>; }",
+                vec!["back"],
+            ),
+            (
+                "#[cfg(test)]\nfn helper() {}\n#[cfg(test)]\nmod rows;\n\
+                 trait X { fn back(v: Self::Value) -> Self; }",
+                vec!["back"],
+            ),
+            (
+                "trait X { fn within(c: &C<Self::Value>) -> Result<Reading, Refusal>; \
+                 fn down(self) -> <Self as Real>::Value; \
+                 fn view<F: Fn(Self) -> Self>(x: &F) -> V<Self::Value>; }",
+                vec![],
+            ),
+            (
+                "trait X {}\n#[cfg(test)]\n#[allow(a, b)]\n\
+                 mod t { fn back(v: Self::Value) -> Self { v } }",
+                vec![],
+            ),
+        ] {
+            assert_eq!(
+                read(planted),
+                found,
+                "the reader on a planted item: {planted}"
+            );
+        }
+        for (file, text) in [
+            ("real.rs", include_str!("real.rs")),
+            ("predicate.rs", include_str!("predicate.rs")),
+            ("spline/locate.rs", include_str!("spline/locate.rs")),
+        ] {
+            assert_eq!(
+                read(text),
+                Vec::<String>::new(),
+                "{file}: a fn takes the value scalar and returns `Self`, a way from a value view \
+                 back to the scalar"
+            );
+        }
+    }
 }

@@ -361,8 +361,11 @@ impl<T: Real> RingTorus<T> {
     }
 
     /// **This ring at another scalar, where the lift has an image for
-    /// both radii** ([`TryLift`]), which are the same numbers: `None`
-    /// where it has none.
+    /// both radii** ([`TryLift`]), each re-read by its mint: `None` where
+    /// it has none. The ring's own decision holds of the images where the
+    /// lift answers with the very numbers it read, as
+    /// [`geom_core::lift::CertifiedPoint`] does, the one fallible lift a
+    /// ring takes.
     #[must_use]
     pub fn try_lifted<U: Real>(self, lift: &impl TryLift<T, U>) -> Option<RingTorus<U>> {
         Some(RingTorus {

@@ -1196,7 +1196,7 @@ fn past_every_reach<T: geom_brep::ScalarLanes>(
     let mut dirs = separating::face_axes(faces.iter().map(|&f| (body, f)), band, None);
     let anchor = separating::mean(items().filter_map(|i| separating::anchor(body, i)));
     dirs.extend(anchor.and_then(|a| geom_core::UnitVec3::new(q - a, POINT_AXIS, band).ok()));
-    let pad = T::from_f64(crate::boxes::sweep_pad(band));
+    let pad = crate::boxes::sweep_pad_width(band).at::<T>();
     dirs.into_iter().any(|dir| {
         let Some((lo, hi)) = separating::support_along(body, items(), dir, band) else {
             return false;
@@ -3863,6 +3863,10 @@ fn spline_crossings<T: geom_brep::ScalarLanes>(
     for m in crossings.meetings {
         match (m.on_span, m.place, m.chart) {
             (OnSpan::Inside, Place::Proposed(found), Some(on)) if on.incidence != Sign::Zero => {
+                // The line's cell on the chart: the candidate with half
+                // its bracket for its width. The door states no reach, so
+                // the bracket is all that bounds the root here
+                // (`work/splice/a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach.md`).
                 let (lo, hi) = found.bracket();
                 roots.push((
                     (found.candidate(), (hi - lo) / Value::<T>::from_f64(2.0)),

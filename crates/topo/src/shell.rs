@@ -4132,7 +4132,7 @@ fn chart_read<T: Decide>(
         if us.is_empty() {
             continue;
         }
-        let mean = us.iter().fold(T::zero(), |sum, &u| sum + u) / T::from_f64(us.len() as f64);
+        let mean = us.iter().fold(T::zero(), |sum, &u| sum + u) / T::count(us.len());
         let shift = match reference {
             None => {
                 reference = Some(mean);
@@ -4182,7 +4182,7 @@ fn centroid_of<T: Real>(runs: &[&[geom_core::Point3<T>]]) -> geom_core::Point3<T
     if n == 0 {
         return base;
     }
-    base + sum / T::from_f64(n as f64)
+    base + sum / T::count(n)
 }
 
 /// The mean distance of a point run from `centre`.
@@ -4191,7 +4191,7 @@ fn mean_radius<T: Real>(points: &[geom_core::Point3<T>], centre: geom_core::Poin
     for p in points {
         sum = sum + (*p - centre).norm();
     }
-    sum / T::from_f64(points.len() as f64)
+    sum / T::count(points.len())
 }
 
 /// Which offset door moves a body's charts — ONE decision, read on a
@@ -4267,7 +4267,8 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         ReplaceFaceError::TogetherCorner { vertex, .. }
         | ReplaceFaceError::TogetherAxialCorner { vertex, .. }
         | ReplaceFaceError::CornerSection { vertex, .. }
-        | ReplaceFaceError::VertexDisagreement { vertex, .. } => {
+        | ReplaceFaceError::VertexDisagreement { vertex, .. }
+        | ReplaceFaceError::VertexBeyondRange { vertex } => {
             face_of_he(proven(&body.vertices, *vertex, EntityId::Vertex).emanating?)
         }
         ReplaceFaceError::TogetherEdgeDisagreement { edge, .. }
@@ -4286,6 +4287,7 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::FittedBoundaryUnsupported { edge, .. }
         | ReplaceFaceError::CarrierLaneUnsupported { edge, .. }
         | ReplaceFaceError::MovedCircleCollapses { edge, .. }
+        | ReplaceFaceError::MovedCircleBeyondRange { edge, .. }
         | ReplaceFaceError::IsoRow { edge, .. }
         | ReplaceFaceError::Op {
             edge: Some(edge), ..
@@ -4944,7 +4946,7 @@ fn walls_cross<T: Decide>(
     // close at the vertex they share, so a margin inside the band there
     // is the joint, not a sliver; at twice the width, a piece left
     // beside it is decided rather than borderline.
-    let w = T::from_f64(2.0 * band.escalate());
+    let w = band.escalate_width().times(geom_core::lit!(2.0)).at::<T>();
     let joined: Vec<(T, T)> = a
         .edges
         .iter()
@@ -5770,7 +5772,9 @@ mod tests {
         };
         let frame = geom::Frame::new(o, z, x);
         let conic = |carrier, from, to| EdgeArc::Conic { carrier, from, to };
-        let circle = |radius| geom::Curve3::Circle(geom::Circle::new(frame, radius));
+        let circle = |radius| {
+            geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(radius)))
+        };
         let close = |got: Vec<(f64, f64)>, want: &[(f64, f64)], what: &str| match want {
             [] => assert!(got.is_empty(), "{what}: got {got:?}"),
             [one] => covers_exactly(&got, *one, 1e-12, what),
@@ -5856,7 +5860,11 @@ mod tests {
             start: tip,
             end: tip,
             curve: conic(
-                geom::Curve3::Ellipse(geom::Ellipse::new(frame, 2.0, 1.0)),
+                geom::Curve3::Ellipse(geom::Ellipse::new(
+                    frame,
+                    geom_core::Size::fixture(2.0),
+                    geom_core::Size::fixture(1.0),
+                )),
                 (0.0, tip.0),
                 (2.0 * pi, tip.0),
             ),

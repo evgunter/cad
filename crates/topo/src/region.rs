@@ -45,7 +45,11 @@ use crate::validate::decide;
 
 /// Where along each edge an aimed path's target lies, as shares of its
 /// span.
-pub(crate) const TARGET_SHARES: [f64; 3] = [0.5, 0.25, 0.75];
+pub(crate) const TARGET_SHARES: [geom_core::Lit; 3] = [
+    geom_core::lit!(0.5),
+    geom_core::lit!(0.25),
+    geom_core::lit!(0.75),
+];
 
 /// Why a region reading gave no answer. Each door that reads a region
 /// names the face it read.
@@ -520,11 +524,14 @@ pub(crate) fn built<T: Decide>(
 ) -> Result<SurfaceCurve<T>, Fault> {
     match curve {
         Ok(curve) => Ok(curve),
-        // A point circle, or one with no plane (a normal with no
-        // direction, a seam not finite): the path gives no ray.
-        Err(FamilyRefusal::PointCircle { .. } | FamilyRefusal::NoFrame { .. }) => {
-            Err(RayFault::Unread)
-        }
+        // A point circle, one with no plane (a normal with no direction,
+        // a seam not finite), or one whose radius is past the range: the
+        // path gives no ray.
+        Err(
+            FamilyRefusal::PointCircle { .. }
+            | FamilyRefusal::NoFrame { .. }
+            | FamilyRefusal::Size { .. },
+        ) => Err(RayFault::Unread),
         Err(FamilyRefusal::Escalated { diag, .. }) => Err(in_band(diag)),
         Err(FamilyRefusal::NoSuchFamily(refused)) => {
             unreachable!("a region door builds only its surface's families: {refused:?}")
@@ -666,7 +673,7 @@ pub(crate) fn targets<T: Decide>(edges: &[RegionEdge<T>]) -> impl Iterator<Item 
     edges.iter().flat_map(|edge| {
         TARGET_SHARES
             .into_iter()
-            .map(|share| edge.at(edge.t0 + (edge.t1 - edge.t0) * T::from_f64(share)))
+            .map(|share| edge.at(edge.t0 + (edge.t1 - edge.t0) * T::lit(share)))
     })
 }
 
@@ -1363,7 +1370,7 @@ macro_rules! fixture_turns {
         pub(crate) fn $name(t0: f64, t1: f64) -> Option<geom_brep::CertifiedTurn<$t>> {
             let lift = <$t as geom_core::Real>::from_f64;
             let band = Band::new(1e-9, 1e-8).ok()?;
-            let circle = geom::Curve3::circle(Point3::new(lift(0.0), lift(0.0), lift(0.0)), Vec3::new(lift(0.0), lift(0.0), lift(1.0)), lift(1.0), Vec3::new(lift(1.0), lift(0.0), lift(0.0)));
+            let circle = geom::Curve3::circle(Point3::new(lift(0.0), lift(0.0), lift(0.0)), Vec3::new(lift(0.0), lift(0.0), lift(1.0)), geom_core::Size::fixture(lift(1.0)), Vec3::new(lift(1.0), lift(0.0), lift(0.0)));
             let (t0, t1) = (lift(t0), lift(t1));
             let spec = geom_brep::EdgeCurveSpec::arc_of_circle(circle.clone(), t0, t1)?;
             let (start, end) = (circle.eval(t0), circle.eval(t1));
@@ -1531,7 +1538,7 @@ mod tests {
         let carrier = geom::Curve3::circle(
             Point3::origin(),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         edge(carrier, (t0, t1))

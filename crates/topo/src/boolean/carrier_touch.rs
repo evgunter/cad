@@ -116,7 +116,7 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
     let carrier = span.carrier();
     let speed = geom::carrier_speed::speed_range(carrier).1;
     let half = T::from_f64(0.5);
-    let escalate = T::from_f64(band.escalate());
+    let escalate = band.escalate_width().at::<T>();
     // A piece's ball: about its middle's foot on the carrier, holding
     // every meeting of the piece within the band (module docs). The radius
     // is a bound: a meeting's foot lies within `ℓ` of the middle's foot,
@@ -255,7 +255,8 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
             speed: geom::carrier_speed::speed_range(carrier).1,
             bend,
             rho,
-            floor: geom_core::bisect::tangency_floor(parting(rho, bend), band.escalate()).hi(),
+            floor: geom_core::bisect::tangency_floor(parting(rho, bend), band.escalate_width())
+                .hi(),
             ends: span.ends().map(|(_, p)| p).collect(),
             band,
         }
@@ -450,8 +451,8 @@ pub(super) fn gap_clears<T: Decide>(gap: T, radius: T, band: Band) -> bool {
 /// `at`.** Its certified box, padded by the sweep's pad, clear of the
 /// ball's box answers at once. Otherwise a lower bound on the distance
 /// is decided against `radius`, read on the edge's own carrier
-/// ([`crate::splitting::containment::arc_distance_floor`]: a segment,
-/// any other carrier's cover, and then a spiric's or a spline's arc's
+/// ([`crate::splitting::containment::arc_distance_floor`]: a segment's
+/// or a circle arc's cover, any other carrier's cover and then its arc's
 /// pieces). A carrier with no cover over its span (a spline net carrying
 /// poison) is not clear.
 ///

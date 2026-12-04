@@ -47,3 +47,20 @@ name as the lever (the angle), is open. The three pinned tests
 (`bool5r2_wedge_reach` ×2, `bool5r1_probes` ×1) pass as written, and
 `bool5r2_wedge_reach.rs`'s doc still offers `LaminaWedge` as a possible
 first finding, which is not reported today.
+
+## Tier 3 now refuses the poles first (EMBEDCORNER tied-vertex, PR 8097, 2026-12-03)
+
+Since tier 3 decides a tied vertex (`[topology.tiers]`), the finish
+refuses these hairline bodies at their poles before it reaches the
+volume: the lune's two rims leave each pole along one ray and curve
+alike to within the tolerance, two arcs that coincide, which no census
+lane reads, so the tie is not jet-determinate and refuses
+`TiedVertexUnread { cause: HigherOrder }` at both poles. Measured on
+`bool5r1_probes` (window, τ − angle = 6.0e-9, and band, 3.0e-8: both
+refuse there; 5e-7 builds) and `bool5r2_wedge_reach`'s hairline. The
+raw measure still refuses the window typed under
+`props_sphere_loop_cusp`, and both probes now assert the tier-3 refusal
+beside it. This row's question (where the revolve should meter its
+slit, and what the refusal names as the lever) stands; the finding the
+user is told at the finish is now the tied pole, whose lever is the
+relative curvature's reciprocal rather than the angle.

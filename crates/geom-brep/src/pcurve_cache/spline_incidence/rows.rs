@@ -1136,7 +1136,7 @@ fn read<T: geom_core::Decide>(r: f64) -> Result<(), PcurveCertifyError> {
     let circle = Curve3::circle(
         Point3::new(c(0.0), c(0.0), c(0.5)),
         Vec3::new(c(0.0), c(0.0), c(1.0)),
-        c(r),
+        geom_core::Size::fixture(c(r)),
         Vec3::new(c(1.0), c(0.0), c(0.0)),
     );
     crate::read_edge_incidence(&circle, c(0.1), c(1.1), &ring::<T>(), band)

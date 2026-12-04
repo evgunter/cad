@@ -2582,7 +2582,7 @@ fn candidate_points<T: Decide>(poly: &[Point2<T>]) -> Vec<Point2<T>> {
     for p in poly {
         sum = Point2::new(sum.x + p.x, sum.y + p.y);
     }
-    let count = T::from_f64(n as f64);
+    let count = T::count(n);
     let mut out = vec![Point2::new(sum.x / count, sum.y / count)];
     for i in 0..n {
         let prev = poly[(i + n - 1) % n];
@@ -5333,8 +5333,8 @@ mod tests {
                 Vec3::new(-k, 0.0, 1.0).normalize(),
                 Vec3::new(1.0, 0.0, k).normalize(),
             ),
-            major_len,
-            1.0,
+            geom_core::Size::fixture(major_len),
+            geom_core::Size::fixture(1.0),
         ));
         let surface = cyl_surface(1.0);
         let pcurve = geom_brep::chart_pcurve(&ellipse, &surface, band()).unwrap();

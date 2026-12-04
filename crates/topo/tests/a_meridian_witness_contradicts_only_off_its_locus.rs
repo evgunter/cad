@@ -42,7 +42,7 @@ fn meridian(lift: f64) -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
     let circle = Curve3::circle(
         Point3::new(1.0, 0.0, 0.0),
         Vec3::new(0.0, 1.0, 0.0),
-        0.2 + lift,
+        geom_core::Size::fixture(0.2 + lift),
         Vec3::new(1.0, 0.0, 0.0),
     );
     (torus, sphere, circle)
@@ -131,7 +131,7 @@ fn a_sample_on_both_surfaces_does_not_mask_a_later_ruling() {
     let turned = Curve3::circle(
         Point3::new(1.0, 0.0, 0.0),
         Vec3::new(0.0, alpha.cos(), alpha.sin()),
-        0.2,
+        geom_core::Size::fixture(0.2),
         Vec3::new(1.0, 0.0, 0.0),
     );
     for start in [0.0, 1.0] {

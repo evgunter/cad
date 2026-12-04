@@ -78,6 +78,8 @@ mod a_closed_cut_leaves_each_ball_one_face;
 mod a_closed_rider_lying_in_a_face_refuses_its_slit_form;
 #[path = "a_coaxial_kiss_along_a_circle.rs"]
 mod a_coaxial_kiss_along_a_circle;
+#[path = "a_cone_cavitys_cap_holds_across_its_hyperbola.rs"]
+mod a_cone_cavitys_cap_holds_across_its_hyperbola;
 #[path = "a_cone_on_a_torus_meridian_in_every_order.rs"]
 mod a_cone_on_a_torus_meridian_in_every_order;
 #[path = "a_cone_with_a_ball_or_a_cone_in_every_order.rs"]
@@ -222,6 +224,10 @@ mod a_tangent_arc_at_other_boolean_vertices;
 mod a_tangent_joint_on_near_concentric_carriers;
 #[path = "a_thin_cap_keeps_its_digits.rs"]
 mod a_thin_cap_keeps_its_digits;
+#[path = "a_tied_vertex_is_kept_as_a_fact.rs"]
+mod a_tied_vertex_is_kept_as_a_fact;
+#[path = "a_torus_wall_corner_waits_on_the_planes_side.rs"]
+mod a_torus_wall_corner_waits_on_the_planes_side;
 #[path = "a_touch_on_a_glued_tangent_line_reads_the_glues_decision.rs"]
 mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
 #[path = "a_tube_ending_on_a_ball.rs"]

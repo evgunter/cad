@@ -57,7 +57,7 @@ fn villarceau(phi: f64, family: f64, traversal: f64, psi: f64) -> Curve3<f64> {
     Curve3::circle(
         center + d * MINOR,
         d.cross(lean) * traversal,
-        MAJOR,
+        geom_core::Size::fixture(MAJOR),
         d * psi.cos() + lean * psi.sin(),
     )
 }
@@ -426,7 +426,12 @@ fn a_grazing_circle_takes_the_general_lane_and_a_moved_villarceau_circle_is_off_
     let k = Tol::witness().k();
     let cv = axis.cross(u_ref);
     let delta = 2.0 * k * eps();
-    let crest = Curve3::circle(center + axis * MINOR + u_ref * delta, axis, MAJOR, cv);
+    let crest = Curve3::circle(
+        center + axis * MINOR + u_ref * delta,
+        axis,
+        geom_core::Size::fixture(MAJOR),
+        cv,
+    );
     assert!(off_torus(&crest) < 0.5 * eps(), "the crest circle grazes");
     let got = chart_pcurve(&crest, &surface, band());
     let Ok(image @ Pcurve::Projected(_)) = got else {
@@ -451,12 +456,17 @@ fn a_grazing_circle_takes_the_general_lane_and_a_moved_villarceau_circle_is_off_
         conic_k.frame().u_ref(),
     );
     let radius = conic_k.radius();
-    let lifted = Curve3::circle(c + axis * (5.0 * k * eps()), n, radius, e);
+    let lifted = Curve3::circle(
+        c + axis * (5.0 * k * eps()),
+        n,
+        geom_core::Size::fixture(radius),
+        e,
+    );
     let rot = |v: Vec3<f64>, by: f64| {
         // Rotate about the circle's own `u_ref` direction.
         v * by.cos() + e.cross(v) * by.sin() + e * (e.dot(v) * (1.0 - by.cos()))
     };
-    let tilted = Curve3::circle(c, rot(n, 1e-3), radius, e);
+    let tilted = Curve3::circle(c, rot(n, 1e-3), geom_core::Size::fixture(radius), e);
     for (what, carrier) in [("lifted", lifted), ("tilted", tilted)] {
         let got = chart_pcurve(&carrier, &surface, band());
         assert!(
@@ -514,7 +524,7 @@ fn an_in_band_move_is_never_read_off_the_torus() {
             Curve3::circle(
                 Point3::new(minor, 0.0, by),
                 Vec3::unit_x().cross(lean),
-                major,
+                geom_core::Size::fixture(major),
                 Vec3::unit_x(),
             )
         };
@@ -620,7 +630,7 @@ fn each_villarceau_gate_alone_refuses_typed() {
     for (gate, center, axis, radius, u_ref) in rows {
         let carrier = Curve3::Circle(geom::Circle::new(
             geom::Frame::new(center, axis, u_ref),
-            radius,
+            geom_core::Size::fixture(radius),
         ));
         let got = chart_pcurve(&carrier, &surface, band());
         assert!(
@@ -723,7 +733,7 @@ fn a_plane_gate_in_band_near_the_horn_takes_the_general_lane_never_the_focal_sec
         Curve3::circle(
             Point3::new(0.0, r, 0.0) + n * by,
             n,
-            big,
+            geom_core::Size::fixture(big),
             pinch * psi.cos() - side * psi.sin(),
         )
     };
@@ -820,7 +830,7 @@ fn a_tilt_just_past_the_band_takes_the_general_lane() {
                 n2,
                 (u - n2 * u.dot(n2)).normalize(),
             ),
-            conic_k.radius() - 0.488_316_311 * m,
+            geom_core::Size::fixture(conic_k.radius() - 0.488_316_311 * m),
         ))
     };
     let lane = |m: f64| match chart_pcurve(&moved(m), &surface, band()) {

@@ -282,8 +282,8 @@ impl<T: Decide> Window<'_, T> {
             (height_recedes && (level_recedes || level_negligible)) || level_dominates
         };
         let z = match away {
-            Some(_) => T::from_f64(band.zero()),
-            None => T::from_f64(band.escalate()),
+            Some(_) => band.zero_width().at::<T>(),
+            None => band.escalate_width().at::<T>(),
         };
         if self.off_by((l, r), h.least, z) {
             return Some(Read::Off);
@@ -391,7 +391,7 @@ impl<T: Decide> Window<'_, T> {
                 if positive(row, p.gap - p.reach - reach - z) {
                     return PieceStep::Settled;
                 }
-                if !positive(row, p.reach - T::from_f64(band.zero())) {
+                if !positive(row, p.reach - band.zero_width().at::<T>()) {
                     let near = !positive(row, p.gap - p.reach - z);
                     return PieceStep::Stop(if near {
                         SpanRead::Near
@@ -455,7 +455,7 @@ impl<T: Decide> Window<'_, T> {
         let Some(first) = outward.iter().position(|r| r.1 == Read::OffSpan) else {
             return true;
         };
-        let z = T::from_f64(band.zero());
+        let z = band.zero_width().at::<T>();
         let mut from_off = false;
         for &&((l, r), read) in &outward[first..] {
             from_off = match read {
@@ -514,7 +514,7 @@ impl<T: Decide> Window<'_, T> {
             }
             if !positive(
                 "curve_pair_window_width",
-                speed * (pr - pl) - T::from_f64(band.zero()),
+                speed * (pr - pl) - band.zero_width().at::<T>(),
             ) {
                 return Step::Stop(());
             }
@@ -531,7 +531,7 @@ impl<T: Decide> Window<'_, T> {
     /// no such arc.
     fn ring(&self, j: &Joint<T>, ta: T, band: Band) -> Option<T> {
         let gap = (self.a.point_at(ta) - j.point).norm();
-        let e = T::from_f64(band.escalate());
+        let e = band.escalate_width().at::<T>();
         let radius = (e - gap) / (T::from_f64(2.0) * self.a.speed_hi());
         positive("curve_pair_window_ring", radius).then_some(radius)
     }
@@ -733,7 +733,7 @@ mod rows {
         let b = Curve3::circle(
             Point3::origin(),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let u = Vec3::new(psi.cos(), psi.sin(), 0.0);
@@ -746,7 +746,7 @@ mod rows {
         let a = Curve3::circle(
             pivot + turn(c - pivot, k, tilt),
             turn(u.cross(v), k, tilt),
-            1.0,
+            geom_core::Size::fixture(1.0),
             turn(u, k, tilt),
         );
         (a, b, root)
@@ -788,13 +788,13 @@ mod rows {
                 Vec3::new(h, h, 0.0),
                 Vec3::new(-h, h, 0.0),
             ),
-            7.071_067_811_865_475_5,
-            5.0,
+            geom_core::Size::fixture(7.071_067_811_865_475_5),
+            geom_core::Size::fixture(5.0),
         ));
         let b = Curve3::circle(
             Point3::new(x, 0.0, 95.0),
             Vec3::new(0.0, 1.0, 0.0),
-            5.0,
+            geom_core::Size::fixture(5.0),
             Vec3::new(0.0, 0.0, 1.0),
         );
         assert!(
@@ -822,13 +822,13 @@ mod rows {
                 Vec3::new(h, h, 0.0),
                 Vec3::new(-h, h, 0.0),
             ),
-            7.071_067_811_865_475_5,
-            5.0,
+            geom_core::Size::fixture(7.071_067_811_865_475_5),
+            geom_core::Size::fixture(5.0),
         ));
         let b = Curve3::circle(
             Point3::new(x, 0.0, 95.0),
             Vec3::new(0.0, 1.0, 0.0),
-            5.0,
+            geom_core::Size::fixture(5.0),
             Vec3::new(0.0, 0.0, 1.0),
         );
         let (ka, kb) = (a.conic().unwrap(), b.conic().unwrap());
@@ -876,14 +876,14 @@ mod rows {
         let a = Curve3::circle(
             Point3::origin(),
             Vec3::new(0.0, -t.sin(), t.cos()),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let cb = 0.5 + 1e-4;
         let b = Curve3::circle(
             Point3::new(cb, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            0.5,
+            geom_core::Size::fixture(0.5),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let xp = (1.0 + cb * cb - 0.25) / (2.0 * cb);
@@ -908,14 +908,14 @@ mod rows {
         let a = Curve3::circle(
             Point3::origin(),
             Vec3::new(0.0, -t.sin(), t.cos()),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let cb = 0.5 + 1e-4;
         let b = Curve3::circle(
             Point3::new(cb, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            0.5,
+            geom_core::Size::fixture(0.5),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let xp = (1.0 + cb * cb - 0.25) / (2.0 * cb);
@@ -953,13 +953,23 @@ mod rows {
         let (tau, w) = (core::f64::consts::TAU, 2e-6_f64);
         let (z, e) = (band().zero(), band().escalate());
         let (c, s) = ((w / 2.0).cos(), (w / 2.0).sin());
-        let a = Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+        let a = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
         let mut gap_seen = 0;
         let mut bad = Vec::new();
         for pass in [5e-10, 8e-9, 3e-8, 1e-7] {
             let r = 2.0 * s * s / pass;
             let centre = Point3::new(c, s, r);
-            let b = Curve3::circle(centre, Vec3::unit_x(), r, Vec3::new(0.0, 0.0, -1.0));
+            let b = Curve3::circle(
+                centre,
+                Vec3::unit_x(),
+                geom_core::Size::fixture(r),
+                Vec3::new(0.0, 0.0, -1.0),
+            );
             let gap = (0..=20_000)
                 .map(|i| {
                     let q = a.eval(-w + w * f64::from(i) / 20_000.0) - centre;
@@ -1015,13 +1025,13 @@ mod rows {
         let a = Curve3::circle(
             Point3::origin(),
             Vec3::new(0.0, 0.0, 1.0),
-            2.0,
+            geom_core::Size::fixture(2.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let b = Curve3::circle(
             Point3::new(5.0, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
-            3.0,
+            geom_core::Size::fixture(3.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let (ka, kb) = (a.conic().unwrap(), b.conic().unwrap());
@@ -1157,8 +1167,8 @@ mod rows {
                 u.cross(Vec3::new(0.0, 1.0, 0.0)),
                 u,
             ),
-            big,
-            0.1,
+            geom_core::Size::fixture(big),
+            geom_core::Size::fixture(0.1),
         ))
     }
 
@@ -1168,7 +1178,7 @@ mod rows {
         Curve3::circle(
             Point3::new(0.1 - radius, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::new(1.0, 0.0, 0.0),
         )
     }
@@ -1279,13 +1289,13 @@ mod rows {
         let b = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let a = Curve3::circle(
             Point3::new(1.0, 0.0, 1.0),
             Vec3::new(0.0, -1.0, 0.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(-400f64.sin(), 0.0, -400f64.cos()),
         );
         let at = a.eval(400.0);
@@ -1367,17 +1377,21 @@ mod rows {
                 Vec3::new(0.3, 0.2, 0.9).normalize(),
                 Vec3::new(1.0, -0.4, 0.0).normalize(),
             ),
-            2.0,
-            1.0,
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(1.0),
         ));
         let anchored = geom::Ellipse::anchored(
             Point3::new(3.1, 0.2, -0.1),
             Vec3::new(0.1, -0.2, 1.0).normalize(),
             Vec3::new(1.0, 0.3, 0.0).normalize(),
-            3.0,
-            1.5,
+            geom_core::Size::fixture(3.0),
+            geom_core::Size::fixture(1.5),
         );
-        let centred = geom::Ellipse::new(geom::Conic::frame(&anchored), 3.0, 1.5);
+        let centred = geom::Ellipse::new(
+            geom::Conic::frame(&anchored),
+            geom_core::Size::fixture(3.0),
+            geom_core::Size::fixture(1.5),
+        );
         let ka = a.conic().unwrap();
         for b in [Curve3::Ellipse(anchored), Curve3::Ellipse(centred)] {
             let kb = b.conic().unwrap();
@@ -1451,11 +1465,21 @@ mod rows {
         let (sa, sb) = ((2.0, 1.0), (60.0, 45.0));
         let a = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(ca, axis, ua),
-            sa.0,
-            sa.1,
+            geom_core::Size::fixture(sa.0),
+            geom_core::Size::fixture(sa.1),
         ));
-        let centred = geom::Ellipse::new(geom::Frame::new(cb, axis, ub), sb.0, sb.1);
-        let anchored = geom::Ellipse::anchored(cb + ub * sb.0, axis, ub, sb.0, sb.1);
+        let centred = geom::Ellipse::new(
+            geom::Frame::new(cb, axis, ub),
+            geom_core::Size::fixture(sb.0),
+            geom_core::Size::fixture(sb.1),
+        );
+        let anchored = geom::Ellipse::anchored(
+            cb + ub * sb.0,
+            axis,
+            ub,
+            geom_core::Size::fixture(sb.0),
+            geom_core::Size::fixture(sb.1),
+        );
         let ka = a.conic().unwrap();
         // The truth, from the stated numbers alone.
         let (a1, a2) = (ua * sa.0, va * sa.1);

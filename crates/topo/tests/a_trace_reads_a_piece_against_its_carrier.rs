@@ -17,9 +17,10 @@ use topo::boolean::trace::{
 fn circle_crossings(
     surface: &Surface<f64>,
     sense: bool,
-    circle: (Point3<f64>, Vec3<f64>, f64, Vec3<f64>),
+    (center, axis, radius, u_ref): (Point3<f64>, Vec3<f64>, f64, Vec3<f64>),
     band: Band,
 ) -> Result<Vec<Crossing<f64>>, TraceFault> {
+    let circle = (center, axis, u_ref * radius);
     circle_crossings_to(surface, sense, circle, band, |_| None)
 }
 
@@ -396,7 +397,7 @@ fn an_arcs_crossing_is_levered_at_its_reach_from_the_crossing() {
     let start = -0.02_f64;
     let u = u0 * start.cos() + v0 * start.sin();
     let first = |cs: &[Crossing<f64>]| (!cs.is_empty()).then_some(0);
-    let got = circle_crossings_to(&floor(), true, (Point3::origin(), axis, r, u), band, first);
+    let got = circle_crossings_to(&floor(), true, (Point3::origin(), axis, u * r), band, first);
     let along: Vec<f64> = got
         .as_ref()
         .unwrap_or_else(|e| panic!("the quarter arc reads its crossing definite: {e:?}"))
@@ -439,6 +440,65 @@ fn a_circle_naming_no_frame_refuses_typed() {
             "{what}: {read:?}"
         );
     }
+}
+
+/// **A circle's radius is minted after its frame, as its seam's reach in
+/// the plane**: a seam whose length the format cannot square, finite or
+/// not, refuses at the frame ([`TraceFault::Frame`]), before any radius
+/// is minted; and a seam with a part along the axis states the radius of
+/// its part in the plane. About `(0, 0, ½)` in the plane square to `ŷ`,
+/// the seam `(1, 7, 0)` is the unit circle there, which meets the floor
+/// at `x = ±√¾`; read as the seam's whole length, `√50`, it would meet
+/// it at `±√49.75`.
+#[test]
+fn a_circles_radius_is_its_seams_reach_after_its_frame() {
+    let read = |seam: Vec3<f64>| {
+        circle_crossings_to(
+            &floor(),
+            true,
+            (Point3::origin(), Vec3::new(0.0, 0.0, 1.0), seam),
+            band(),
+            |_| None,
+        )
+    };
+    for (what, seam) in [
+        (
+            "a seam whose square overflows",
+            Vec3::new(1e308, 1e308, 0.0),
+        ),
+        ("a seam not finite", Vec3::new(f64::INFINITY, 0.0, 0.0)),
+    ] {
+        let got = read(seam);
+        assert!(
+            matches!(
+                got,
+                Err(TraceFault::Frame(geom_core::OrthonormalizeError {
+                    axis: geom_core::OrthoAxis::V,
+                    error: geom_core::UnitVec3Error::NonFiniteLength,
+                }))
+            ),
+            "{what} is no frame: {got:?}"
+        );
+    }
+    let tilted = circle_crossings_to(
+        &floor(),
+        true,
+        (
+            Point3::new(0.0, 0.0, 0.5),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(1.0, 7.0, 0.0),
+        ),
+        band(),
+        |_| None,
+    )
+    .unwrap_or_else(|e| panic!("the unit circle meets the floor: {e:?}"));
+    let mut xs: Vec<f64> = tilted.iter().map(|c| c.point.x).collect();
+    xs.sort_by(f64::total_cmp);
+    let foot = 0.75_f64.sqrt();
+    assert!(
+        xs.len() == 2 && (xs[0] + foot).abs() < 1e-12 && (xs[1] - foot).abs() < 1e-12,
+        "the unit circle meets the floor at ±√¾: {xs:?}"
+    );
 }
 
 /// **A spline carrier is refused as unsupported**, not read: C5's line

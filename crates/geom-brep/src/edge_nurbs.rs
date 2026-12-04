@@ -4914,7 +4914,7 @@ mod tests {
             let rim = geom::Curve3::circle(
                 point(0.0, 0.0, lit(0.0)),
                 direction(0.0, 0.0, 1.0),
-                a,
+                geom_core::Size::fixture(a),
                 direction(1.0, 0.0, 0.0),
             );
             analytic_edge_limbs(&rim, (lit(0.0), lit(1.0)), &wall, &floor, band)
@@ -4989,7 +4989,7 @@ mod tests {
             let rim = geom::Curve3::circle(
                 point(0.0, 0.0, a),
                 direction(0.0, 0.0, 1.0),
-                lit(1.0),
+                geom_core::Size::fixture(lit(1.0)),
                 direction(1.0, 0.0, 0.0),
             );
             analytic_edge_limbs(&rim, (lit(0.0), lit(1.0)), &floor, &wall(), band)
@@ -5030,7 +5030,7 @@ mod in_band_rim_rows {
         Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            r,
+            geom_core::Size::fixture(r),
             Vec3::new(1.0, 0.0, 0.0),
         )
     }

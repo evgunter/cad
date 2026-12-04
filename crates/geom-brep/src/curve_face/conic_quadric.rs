@@ -375,6 +375,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
                 Walked {
                     roots: Vec::new(),
                     brackets: Vec::new(),
+                    alongs: Vec::new(),
                     windows: refused
                         .roots
                         .iter()
@@ -707,7 +708,7 @@ fn deflated_roots<T: Decide>(
     // band (`conic_quadric_cone_root_slack`, the arms' quantity with a
     // whole-bracket slope bound in place of their window's). A shallow
     // crossing reads neither, and refuses as the tangency it is near.
-    let width = T::from_f64(64.0) * T::from_f64(band.escalate()) / conic.speed_lo();
+    let width = T::from_f64(64.0) * band.escalate_width().at::<T>() / conic.speed_lo();
     let residual = |theta: T| {
         crate::conic_cone_residual(
             conic,
@@ -888,9 +889,12 @@ mod tests {
             origin: o,
             dir: geom_core::UnitVec3::checked(x),
         });
-        let circle = geom::Curve3::circle(o, z, 1.0, x);
-        let ellipse =
-            geom::Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(o, z, x), 1.0, 0.5));
+        let circle = geom::Curve3::circle(o, z, geom_core::Size::fixture(1.0), x);
+        let ellipse = geom::Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(o, z, x),
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture(0.5),
+        ));
         let sphere = geom::Surface::Sphere {
             frame: geom::Frame::new(o, z, x),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),

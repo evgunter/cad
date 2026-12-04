@@ -79,7 +79,7 @@ fn meridian_from_the_pole() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 1.0, 0.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         z_axis(),
     )
 }
@@ -89,7 +89,7 @@ fn meridian_by_latitude() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, -1.0, 0.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         x_axis(),
     )
 }
@@ -168,7 +168,7 @@ fn torus_on_one_meridian_circle() -> Body<f64> {
     let minor = Curve3::circle(
         Point3::new(2.0, 0.0, 0.0),
         Vec3::new(0.0, -1.0, 0.0),
-        0.5,
+        geom_core::Size::fixture(0.5),
         x_axis(),
     );
     one_circle_cut(&minor, torus, None)

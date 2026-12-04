@@ -915,8 +915,7 @@ fn iso_arc_g<T: SpanLocate>(t: T, t0: T, angle: T, breaks: &KnotVector, ends: &[
     if spans == 0 || !(ends.is_empty() || ends.len() == spans + 1) {
         return T::from_f64(f64::NAN);
     }
-    #[allow(clippy::cast_precision_loss)]
-    let m = T::from_f64(spans as f64);
+    let m = T::count(spans);
     let h = angle / m;
     // tan(h/4) through sin/cos — no transcendental beyond the scalar's
     // own `sin_cos` (the same door every harmonic pcurve uses).
@@ -931,8 +930,7 @@ fn iso_arc_g<T: SpanLocate>(t: T, t0: T, angle: T, breaks: &KnotVector, ends: &[
     let mut acc: Option<T> = None;
     for span in set.first.index()..=set.last.index() {
         let k = span.saturating_sub(degree);
-        #[allow(clippy::cast_precision_loss)]
-        let kf = T::from_f64(span.saturating_sub(degree) as f64);
+        let kf = T::count(span.saturating_sub(degree));
         let phi = (t - t0) - (kf + T::from_f64(0.5)) * h;
         let s = crate::edge_nurbs::sub_arc_fraction_at_angle(phi, tan_q);
         let s = match (ends.get(k), ends.get(k + 1)) {
@@ -9523,8 +9521,7 @@ fn arc_rim_weight<T: SpanLocate>(
     angle: T,
     spans: usize,
 ) -> ArcRimWeight<T> {
-    #[allow(clippy::cast_precision_loss)]
-    let h = angle / T::from_f64(spans as f64);
+    let h = angle / T::count(spans);
     let (sin_half, cos_half) = (h * T::from_f64(0.5)).sin_cos();
     let margin = match arc_rim_ratio(column) {
         Some(w) => w - cos_half,
@@ -9608,8 +9605,7 @@ pub(crate) fn arc_rim_turn<T: Decide>(
         Ok(Sign::Positive) => {}
         Ok(Sign::Zero | Sign::Negative) | Err(_) => return None,
     }
-    #[allow(clippy::cast_precision_loss)]
-    let m = T::from_f64(spans as f64);
+    let m = T::count(spans);
     Some(T::from_f64(2.0) * w.acos() * m)
 }
 
@@ -9827,13 +9823,11 @@ fn run_iso_arc_checks<T: Decide>(
     // The column's knots as the chart holds them, against the uniform
     // sub-arc breaks over the chart's own held domain, both in `T`.
     let kn = b.knot_values().values();
-    #[allow(clippy::cast_precision_loss)]
     let expected: Vec<T> = {
-        let m = T::from_f64(spans as f64);
+        let m = T::count(spans);
         let mut v = vec![cu0, cu0, cu0];
         for k in 1..spans {
-            #[allow(clippy::cast_precision_loss)]
-            let t = cu0 + (cu1 - cu0) * T::from_f64(k as f64) / m;
+            let t = cu0 + (cu1 - cu0) * T::count(k) / m;
             v.push(t);
             v.push(t);
         }
@@ -9989,8 +9983,7 @@ fn run_iso_arc_checks<T: Decide>(
     let mut chat: Vec<Point3<T>> = Vec::with_capacity(2 * spans + 1);
     chat.push(on(T::zero()));
     for k in 0..spans {
-        #[allow(clippy::cast_precision_loss)]
-        let base = h * T::from_f64(k as f64);
+        let base = h * T::count(k);
         chat.push(tangent(base + h * T::from_f64(0.5)));
         chat.push(on(base + h));
     }
@@ -10406,8 +10399,7 @@ fn seam_envelope<T: Decide>(
             // The Greville abscissa of the held knots, summed in
             // order from the first (`f64`'s sum from `-0.0` is that).
             let window = &kn[i + 1..=i + p];
-            #[allow(clippy::cast_precision_loss)]
-            let xi = window[1..].iter().fold(window[0], |a, k| a + *k) / T::from_f64(p as f64);
+            let xi = window[1..].iter().fold(window[0], |a, k| a + *k) / T::count(p);
             let t_at = (xi - v0) / rate;
             hull = hull.max((*cp - (origin + dir.get() * t_at)).norm());
         }
@@ -11276,8 +11268,7 @@ fn farthest_at<T: Real>(
 /// [`INCIDENCE_SAMPLES`] + 1 evenly spaced parameters of `[t0, t1]`, its
 /// ends included.
 fn sample_schedule<T: Real>((t0, t1): (T, T)) -> impl Iterator<Item = T> {
-    let n = f64::from(INCIDENCE_SAMPLES);
-    (0..=INCIDENCE_SAMPLES).map(move |i| t0 + (t1 - t0) * T::from_f64(f64::from(i) / n))
+    (0..=INCIDENCE_SAMPLES).map(move |i| t0 + (t1 - t0) * T::count_ratio(i, INCIDENCE_SAMPLES))
 }
 
 /// **The mint's incidence read alone** (D3), for a door that meters an
@@ -13735,7 +13726,7 @@ fn incidence_at<T: Decide>(
         geom_core::Witness::Inexact if farthest.is_poison() => farthest,
         geom_core::Witness::Inexact => {
             let c = slack + rounding_charge(T::from_f64(2.0) * reach);
-            let zero = T::from_f64(band.zero());
+            let zero = band.zero_width().at::<T>();
             (farthest * (T::one() - T::from_f64(2.0) * c / (farthest + zero))).max(T::zero())
         }
     };
@@ -14674,7 +14665,7 @@ mod tests {
         let parallel = Curve3::circle(
             Point3::new(0.0, 0.0, r * lat.sin()),
             Vec3::unit_z(),
-            r * lat.cos(),
+            geom_core::Size::fixture(r * lat.cos()),
             Vec3::unit_x(),
         );
         let span = (0.2, 2.9);
@@ -14973,8 +14964,8 @@ mod tests {
                 Vec3::new(tilt.sin(), 0.0, tilt.cos()),
                 Vec3::new(tilt.cos(), 0.0, -tilt.sin()),
             ),
-            r / tilt.cos(),
-            r,
+            geom_core::Size::fixture(r / tilt.cos()),
+            geom_core::Size::fixture(r),
         ))
     }
 
@@ -15012,7 +15003,12 @@ mod tests {
     fn rim_circle_on_cylinder_is_the_v_const_line() {
         let (r, h) = (0.5, 1.0);
         let cyl = cylinder(r);
-        let carrier = Curve3::circle(Point3::new(0.0, 0.0, h), Vec3::unit_z(), r, Vec3::unit_x());
+        let carrier = Curve3::circle(
+            Point3::new(0.0, 0.0, h),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(r),
+            Vec3::unit_x(),
+        );
         let p = chart_pcurve(&carrier, &cyl, band()).unwrap();
         let Some((p0, pa, pb, pl)) = p.harmonic_form() else {
             panic!("the closed-form lane stores harmonic images")
@@ -15030,7 +15026,12 @@ mod tests {
     fn reversed_rim_takes_the_negative_winding() {
         let (r, h) = (0.5, 1.0);
         let cyl = cylinder(r);
-        let carrier = Curve3::circle(Point3::new(0.0, 0.0, h), -Vec3::unit_z(), r, Vec3::unit_x());
+        let carrier = Curve3::circle(
+            Point3::new(0.0, 0.0, h),
+            -Vec3::unit_z(),
+            geom_core::Size::fixture(r),
+            Vec3::unit_x(),
+        );
         let p = chart_pcurve_over(&carrier, 0.0, FRAC_PI_2, &cyl, band()).unwrap();
         let Some((_, _, _, pl)) = p.harmonic_form() else {
             panic!("the closed-form lane stores harmonic images")
@@ -15106,8 +15107,8 @@ mod tests {
         };
         let carrier = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::new(0.1, -0.2, 0.5), Vec3::unit_z(), Vec3::unit_x()),
-            0.7,
-            0.3,
+            geom_core::Size::fixture(0.7),
+            geom_core::Size::fixture(0.3),
         ));
         let p = chart_pcurve(&carrier, &plane, band()).unwrap();
         let cache = PcurveCache::certify(p, 0.2, 2.0, &carrier, &plane, band()).unwrap();
@@ -15191,7 +15192,12 @@ mod tests {
     fn a_rows_windings_are_compared_exactly() {
         use geom_core::Interval;
         let f = Interval::from_f64;
-        let rim = Curve3::circle(Point3::origin(), Vec3::unit_z(), 0.5, Vec3::unit_x());
+        let rim = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(0.5),
+            Vec3::unit_x(),
+        );
         let seam = Curve3::line(Point3::new(0.5, 0.0, 0.0), geom_core::UnitVec3::exact_z());
         for (name, carrier, derived) in [("rim", rim, 1), ("seam", seam, 0)] {
             let Pcurve::Harmonic {
@@ -15288,7 +15294,12 @@ mod tests {
     #[test]
     fn a_rows_channels_are_its_charts() {
         let cyl = cylinder(0.5);
-        let rim = Curve3::circle(Point3::origin(), Vec3::unit_z(), 0.5, Vec3::unit_x());
+        let rim = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(0.5),
+            Vec3::unit_x(),
+        );
         let Some((p0, pa, pb, pl)) = chart_pcurve(&rim, &cyl, band()).unwrap().harmonic_form()
         else {
             panic!("a rim images harmonic")
@@ -15454,7 +15465,14 @@ mod tests {
         use crate::recourse::{Reading, defect_ending};
         let r = 0.5;
         let cyl = cylinder(r);
-        let rim = |center: Point3<f64>| Curve3::circle(center, Vec3::unit_z(), r, Vec3::unit_x());
+        let rim = |center: Point3<f64>| {
+            Curve3::circle(
+                center,
+                Vec3::unit_z(),
+                geom_core::Size::fixture(r),
+                Vec3::unit_x(),
+            )
+        };
         let carrier = rim(Point3::origin());
         // The drift's true miss is half the zero band; the term levers
         // it by about `2·t0/w` past that.
@@ -15544,7 +15562,12 @@ mod tests {
         let r = 0.5;
         let cyl = cylinder(r);
         let d = 100.0 * Tol::witness().eps();
-        let carrier = Curve3::circle(Point3::origin(), Vec3::unit_z(), r, Vec3::unit_x());
+        let carrier = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(r),
+            Vec3::unit_x(),
+        );
         let good = chart_pcurve(&carrier, &cyl, band()).unwrap();
         for (stored, term) in [
             (bumped(&good, d, [0.0; 4]), EnvelopeTerm::FidelityU),
@@ -15567,7 +15590,12 @@ mod tests {
     fn an_envelope_over_the_band_between_samples_names_its_term() {
         let r = 0.5;
         let cyl = cylinder(r);
-        let carrier = Curve3::circle(Point3::origin(), Vec3::unit_z(), r, Vec3::unit_x());
+        let carrier = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(r),
+            Vec3::unit_x(),
+        );
         let off = 0.6 * Tol::witness().eps();
         let stored = bumped(
             &chart_pcurve(&carrier, &cyl, band()).unwrap(),
@@ -15603,7 +15631,7 @@ mod tests {
         let carrier = Curve3::circle(
             Point3::new(r, 0.0, 0.0),
             Vec3::unit_x(),
-            0.5 * (r * band().zero()).sqrt(),
+            geom_core::Size::fixture(0.5 * (r * band().zero()).sqrt()),
             Vec3::unit_y(),
         );
         let place = super::Placement::own(&carrier, &cyl);
@@ -15639,7 +15667,12 @@ mod tests {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
-        let carrier = Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+        let carrier = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
         let Some((p0, pa, pb, pl)) = chart_pcurve(&carrier, &sphere, band())
             .unwrap()
             .harmonic_form()
@@ -15656,7 +15689,7 @@ mod tests {
         let tilted = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(tilt.sin(), 0.0, tilt.cos()),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(tilt.cos(), 0.0, -tilt.sin()),
         );
         let got = chart_pcurve(&tilted, &sphere, band());
@@ -15671,7 +15704,7 @@ mod tests {
         let vertical = Curve3::circle(
             Point3::new(0.6, 0.0, 0.0),
             Vec3::unit_x(),
-            0.8,
+            geom_core::Size::fixture(0.8),
             Vec3::unit_z(),
         );
         let got = chart_pcurve(&vertical, &sphere, band());
@@ -15685,7 +15718,7 @@ mod tests {
                 Curve3::circle(
                     Point3::new(0.0, 0.0, 0.0),
                     Vec3::new(tilt.sin(), 0.0, tilt.cos()),
-                    0.5,
+                    geom_core::Size::fixture(0.5),
                     Vec3::new(tilt.cos(), 0.0, -tilt.sin()),
                 ),
             ),
@@ -15694,7 +15727,7 @@ mod tests {
                 Curve3::circle(
                     Point3::new(0.6, 0.0, 0.0),
                     Vec3::unit_x(),
-                    0.7,
+                    geom_core::Size::fixture(0.7),
                     Vec3::unit_z(),
                 ),
             ),
@@ -15722,7 +15755,7 @@ mod tests {
         let rim = Curve3::circle(
             Point3::new(0.0, 0.0, h),
             Vec3::unit_z(),
-            h * ha.tan(),
+            geom_core::Size::fixture(h * ha.tan()),
             Vec3::unit_x(),
         );
         let Some((p0, _, _, pl)) = chart_pcurve(&rim, &cone, band()).unwrap().harmonic_form()
@@ -15741,8 +15774,8 @@ mod tests {
                 Vec3::new(0.3_f64.sin(), 0.0, 0.3_f64.cos()),
                 Vec3::new(0.3_f64.cos(), 0.0, -0.3_f64.sin()),
             ),
-            1.2,
-            1.0,
+            geom_core::Size::fixture(1.2),
+            geom_core::Size::fixture(1.0),
         ));
         let err = chart_pcurve(&ellipse, &cone, band()).unwrap_err();
         assert!(
@@ -15826,7 +15859,7 @@ mod tests {
         let circle = |center: Point3<f64>, axis: Vec3<f64>, radius: f64, u_ref: Vec3<f64>| {
             Curve3::Circle(geom::Circle::new(
                 geom::Frame::new(center, axis, u_ref),
-                radius,
+                geom_core::Size::fixture(radius),
             ))
         };
         // Each row names its site by a word only that site's `why`
@@ -15882,8 +15915,8 @@ mod tests {
                 "not on the torus",
                 Curve3::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    2.5,
-                    2.0,
+                    geom_core::Size::fixture(2.5),
+                    geom_core::Size::fixture(2.0),
                 )),
                 &torus,
             ),
@@ -16175,7 +16208,12 @@ mod tests {
     fn azimuth_beyond_one_period_is_its_carriers_image() {
         let r = 0.5;
         let cyl = cylinder(r);
-        let carrier = Curve3::circle(Point3::origin(), Vec3::unit_z(), r, Vec3::unit_x());
+        let carrier = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(r),
+            Vec3::unit_x(),
+        );
         let p = chart_pcurve(&carrier, &cyl, band()).unwrap();
         let out = PcurveCache::certify(p, 0.0, TAU + 0.5, &carrier, &cyl, band());
         assert!(out.is_ok(), "{out:?}");
@@ -16897,7 +16935,7 @@ mod iso_family {
         let rim = Curve3::circle(
             Point3::new(0.0, 0.0, 0.5),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         );
         assert_eq!(
@@ -16917,8 +16955,8 @@ mod iso_family {
                 Vec3::new(0.0, theta.sin(), theta.cos()),
                 Vec3::unit_x(),
             ),
-            1.0,
-            1.0 / theta.cos(),
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture(1.0 / theta.cos()),
         ));
         assert_eq!(
             chart_iso_family(&section, (0.0, core::f64::consts::TAU), &cylinder, band)
@@ -17041,8 +17079,12 @@ mod off_chart_class_rows {
         };
         let at_mid = Point3::new(1.0, 0.0, mid);
         let (u, v) = (Vec3::unit_y(), Vec3::new(mid, 0.0, 1.0).normalize());
-        let tilted_circle =
-            Curve3::circle(Point3::new(2.0, 0.0, 0.0), u.cross(v).normalize(), 1.0, u);
+        let tilted_circle = Curve3::circle(
+            Point3::new(2.0, 0.0, 0.0),
+            u.cross(v).normalize(),
+            geom_core::Size::fixture(1.0),
+            u,
+        );
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
@@ -17119,8 +17161,13 @@ mod check_4_class_rows {
             let theta = (mid / rho).asin();
             let (s, c) = theta.sin_cos();
             let n = Vec3::new(0.0, -s, c);
-            let tilted = Curve3::circle(Point3::origin() + n * h, n, rho, Vec3::unit_x())
-                .map_scalar(geom_core::lift::Stated(&at));
+            let tilted = Curve3::circle(
+                Point3::origin() + n * h,
+                n,
+                geom_core::Size::fixture(rho),
+                Vec3::unit_x(),
+            )
+            .map_scalar(geom_core::lift::Stated(&at));
             let sphere = Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
@@ -17234,7 +17281,7 @@ mod limb2_memo_rows {
         let rim = Curve3::circle(
             p(0.3, -0.2, 0.7),
             v(0.0, 0.0, 1.0),
-            lift(radius),
+            geom_core::Size::fixture(lift(radius)),
             v(1.0, 0.0, 0.0),
         );
         let wall = Surface::Cylinder {
@@ -17569,7 +17616,10 @@ mod limb2_memo_rows {
         let iv = |radius: Interval| {
             let (c, s) = rim(1.25);
             let c = match c.map_scalar(geom_core::lift::Stated(lift)) {
-                Curve3::Circle(k) => Curve3::Circle(geom::Circle::new(k.frame(), radius)),
+                Curve3::Circle(k) => Curve3::Circle(geom::Circle::new(
+                    k.frame(),
+                    geom_core::Size::fixture(radius),
+                )),
                 _ => unreachable!(),
             };
             format!(
@@ -17704,7 +17754,7 @@ mod limb2_quick_rows {
             Curve3::circle(
                 p(0.3, -0.2, 0.7),
                 v(0.0, 0.0, 1.0),
-                lift(radius),
+                geom_core::Size::fixture(lift(radius)),
                 v(1.0, 0.0, 0.0),
             ),
             Surface::Cylinder {
@@ -17803,7 +17853,10 @@ mod limb2_quick_rows {
             let Curve3::Circle(k) = c.map_scalar(geom_core::lift::Stated(lift)) else {
                 unreachable!()
             };
-            let c = Curve3::Circle(geom::Circle::new(k.frame(), radius));
+            let c = Curve3::Circle(geom::Circle::new(
+                k.frame(),
+                geom_core::Size::fixture(radius),
+            ));
             bits(&limb2_offset_sup(
                 &c,
                 (lift(0.2), lift(2.9)),
@@ -18009,7 +18062,7 @@ mod limb2_quick_rows {
         let circle = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let plane = Surface::Plane {
@@ -18079,7 +18132,7 @@ mod limb2_quick_rows {
         let circle = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            0.2,
+            geom_core::Size::fixture(0.2),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let plane = Surface::Plane {
