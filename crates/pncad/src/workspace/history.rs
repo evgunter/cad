@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use super::store::{self, Area, Backend, DirBackend};
+use super::store::{self, Area, Backend, DirBackend, MemoryBackend};
 use super::{WorkspaceError, check_format, write_format_if_absent};
 use crate::document::{ContentPin, DocumentId, ProfileDoc, canonical_bytes};
 use editor_core::persist::load_canonical;
@@ -213,6 +213,15 @@ impl HistoryArea {
     /// read, [`WorkspaceError::Io`].
     pub fn open(dir: impl Into<PathBuf>) -> Result<Self, WorkspaceError> {
         Self::over(Arc::new(DirBackend::new(dir.into())))
+    }
+
+    /// The history area of an empty store held in memory, its files
+    /// spelled as bare names ([`MemoryBackend`]).
+    #[must_use]
+    pub fn in_memory() -> Self {
+        Self {
+            store: Arc::new(MemoryBackend::new(PathBuf::new())),
+        }
     }
 
     /// The history area of `store`.
