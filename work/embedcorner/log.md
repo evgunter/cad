@@ -954,3 +954,26 @@ The lane reported, frozen head `774bcff4b`. I retargeted 8188's base to main, wh
 **Friction.** The lens census plus the walk took about 75 min after the PR opened. The 90-test census on dev is the long pole, as it was for 8142.
 
 Dispatched the dual Opus review (A and B) on brief `ae413d44f4`.
+
+## 2026-12-04 10:03Z — arc-overlap-tie (PR 8189) to its single FULL review
+
+Frozen head `c421de8cca`.
+
+**What the lane found.** The census already had an arc–arc overlap lane, pass 5′. `tied_vertex`'s doc was wrong to say it had none.
+
+**What it built.**
+- **One predicate,** `census::curved_overlap`, which is the reading pass 5′ acts on. `settle` passes a curved tie as `OneCurve` only where that predicate holds.
+- **Mutants,** run singly and in pairs. One guard no row can red is argued in the code: the overlap flag against any interior meeting.
+
+**Results.**
+- **Witness:** all 18 unions build and fail tier 3′ with `UnrecordedContact{EdgeEdgeOverlap}` alone, at all three ε.
+- **Tour:** identical. No census-door verdict moves.
+- **Kernel CI:** red only on the cone-legs row, which is profile-dependent and red on main's hosted probe.
+
+**Open question, sent to the reviewer.** Pass 5′ reads no side between coincident curved edges; CENSUSREAD's P3 `tier-3-prime-reads-no-side-between-coincident-curved-edges` covers that gap. Can a wrong-side coincident arc pair with complete records now certify? The P3's weight turns on that.
+
+**New P1 filed by the lane:** `a-rim-fifteen-zeros-off-a-node-ties-two-rims-at-higher-order-and-the-union-ends-result-invalid`.
+- `bisector_nodes::a_rim_near_a_node_answers_alike_in_either_operand_order` is red on main, likely another 8097 sibling, not yet bisected.
+- That is the second main red traced to 8097's tie refusal, both in rows only the nightly runs.
+
+**Friction, a class.** The per-PR slow-set gate doesn't run a slow row whose name a PR spells only under `work/`, because `slow_set.py` doesn't read `work/`. The lane ran the witness on hosted `probe.yml` instead.
