@@ -8277,30 +8277,45 @@ mod properties_pane_tests {
     }
 
     /// **Two blocks side by side, the right one's copy mated twice to
-    /// the left's**: its bottom flush with the left's bottom, its front
-    /// with the left's front ([`crate::test_support::mated`]), on an
-    /// inline session drawn by the whole app. Answers the app, a pick on
-    /// the right copy's top cap and the copy's two mates, in the order
-    /// they were added.
+    /// the left's**, with mates that fix no equation twice: its bottom's
+    /// normal along the left's (a direction mate), then a point of it on
+    /// a point of the left (a point mate), each through
+    /// [`crate::test_support::mated`], on an inline session drawn by the
+    /// whole app. Answers the app, a pick on the right copy's top cap
+    /// and the copy's two mates, in the order they were added.
     fn twice_mated() -> (Driven, Selection, [pncad::document::MateRef; 2]) {
         use crate::test_support::{CLEARANCE_SIDE, STEP_GAP, mated, two_blocks_apart};
+        use editor_core::test_support::{axes_at, frame_on, plane_on};
+        use pncad::document::pose::{PoseRole, RoleRead};
+        use pncad::document::{Mate, Operand, Orientation};
         let tol = pncad::tolerance::witness();
         let (doc, [_, block], [left, copy]) = two_blocks_apart(tol);
-        let x = CLEARANCE_SIDE + STEP_GAP + CLEARANCE_SIDE / 2.0;
-        let flush = |doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
-                     on: [f64; 3],
-                     to: [f64; 3],
-                     normal: [f64; 3]| {
-            pncad::document::Mate::<pncad::document::Formula> {
-                on: editor_core::test_support::plane_on(doc, block, on, normal, tol),
-                to: editor_core::test_support::plane_on(doc, left, to, normal, tol),
-                orient: pncad::document::Orientation::IDENTITY,
-            }
+        let x = CLEARANCE_SIDE + STEP_GAP;
+        let down = [0.0, 0.0, -1.0];
+        let normal = |plane: RoleRead<Operand>| RoleRead::through(plane.read, PoseRole::Normal);
+        let aligned = Mate::<pncad::document::Formula> {
+            on: normal(plane_on(&doc, block, [x, 0.0, 0.0], down, tol)),
+            to: normal(plane_on(&doc, left, [0.0, 0.0, 0.0], down, tol)),
+            orient: Orientation::IDENTITY,
         };
-        let bottom = flush(&doc, [x, 0.01, 0.0], [0.01, 0.01, 0.0], [0.0, 0.0, -1.0]);
-        let (doc, first) = mated(&doc, copy, bottom, Vec::new(), tol);
-        let front = flush(&doc, [x, 0.0, 0.005], [0.01, 0.0, 0.005], [0.0, -1.0, 0.0]);
-        let (doc, second) = mated(&doc, copy, front, Vec::new(), tol);
+        let (doc, first) = mated(&doc, copy, aligned, Vec::new(), tol);
+        let point = |doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+                     body: RecipeNodeId,
+                     at: [f64; 3]| {
+            let frame = frame_on(
+                doc,
+                &Operand::from(body),
+                &axes_at(at, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+                tol,
+            );
+            RoleRead::through(frame, PoseRole::Origin)
+        };
+        let met = Mate::<pncad::document::Formula> {
+            on: point(&doc, block, [x, 0.0, 0.0]),
+            to: point(&doc, left, [CLEARANCE_SIDE, 0.0, 0.0]),
+            orient: Orientation::IDENTITY,
+        };
+        let (doc, second) = mated(&doc, copy, met, Vec::new(), tol);
         let mut session = crate::session::DocSession::inline(doc, tol);
         session.pump();
         let pick = Selection::Face(crate::session::FaceSelection {
