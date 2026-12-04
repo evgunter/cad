@@ -334,3 +334,76 @@ The faces meet only at the vertex exactly when d lies outside the cone spanned b
   do not change, or that they change to the right answer.
 - **The join presentation.** File it as its own row: `through_of`, `corner_of` and `sharing`, for a
   closed edge through the shared vertex, starting from 84b7973b. Its P3 result is evidence for it.
+
+## Round 3
+
+**The lane is right, and the lemma fails (sure).** I checked against the body, not the data:
+`census-notied.txt` is on neither branch, at the measure branch's `ed163be38`. Take
+`a_plane_tangent_to_a_hole_keeps_its_tied_vertices` at (1, 0, 1):
+- the cutter's wall X is the plane x = 1 above z = 1;
+- the hole's wall Y is the cylinder r = 1 below z = 1;
+- the ray is ±y.
+
+In the slice square to the ray, w_X = +z and w_Y = −z. The two faces' tangent half-planes are one
+plane, opened flat to a half turn. Neither carrier separates:
+- Y leaves x = 1 at sine 0 along its free side. The ruling lies in that plane, so the curvature is
+  0 too.
+- The plane holds the cylinder's whole ruling.
+
+Only the tie's plane z = 1 (the ray and the parting) parts them, which is `tied_parted`'s reading.
+
+**Where the lemma fails, and only there (sure).** My first-round lemma gave a separating
+tangent-plane normal m_X with m_X·d > 0 but only m_X·w_Y ≥ 0. The carrier outcome needs that
+second product strictly positive. It is zero exactly when w_Y is parallel to w_X:
+- **w_Y = w_X**, folded onto each other. That is the kiss, refused anyway.
+- **w_Y = −w_X**, opened flat to a half turn: a smooth sheet across the ray.
+
+I set the flat case aside in round 0 as "refuse". That was the error: it is the common valid
+shape, a plane tangent to a hole, and it is exactly `tied_parted`'s census. Where w_Y is not
+parallel to w_X, the strict lemma stands, as both designers checked. No carrier reading can cover
+the flat case: where the carriers share a line through the vertex, they are tangent along it to
+every order. The earlier census sorted ties by analytic faces, which was the wrong test, and I
+accepted it as a stand-in for the actual question.
+
+**Under my own rule (one vertex reading), the census now picks (ii) (sure).** The rule was that the
+carrier outcome wins only if nothing needs `tied_parted`. Five tests need it, so (i) cannot be the
+one reading. Keeping (i) as a third outcome beside `tied_parted` is the two-readings state I said I
+would not accept. **Drop (i).**
+- Land (ii): `tied_parted` gains the same-side case, plus the join presentation, as at `84b7973b`.
+- (ii) is exact over the whole criterion, both flat and creased, on any carrier.
+
+**Which answer gives Ev one vertex reading: (ii).** Ev's words were "nice to be able to unify and
+remove tied_parted as another implementation of a similar thing". The aim is one implementation.
+(i) cannot remove `tied_parted`, and (ii) removes the carrier outcome instead. What is lost is the
+hoped-for unification with the edge half, which rested on the false lemma. Ev adopted (i) on that
+lemma, so the reversal should go back to Ev on 8191 as a changed recommendation, with this
+counterexample. It should not be applied silently.
+
+**What (ii) owes before it lands, beyond (i):**
+- **The bend-sign guard.** In the same-side case the bend's sign is load-bearing:
+  - read it from the sides' jets over the piece leaving the vertex;
+  - split where it is unbounded;
+  - refuse where it disagrees with tier 3's `toward`;
+  - pin it with a mutant and a red row.
+
+  `tied_parted`'s doc line "either strict sign of the bend parts the sides" must be narrowed to the
+  opposite-sides case.
+- **The first-order gap as one helper.** It is the dihedral between h_A and h_B:
+  - the sum of the sines for opposite sides;
+  - the lean difference for the same side.
+
+  Lever it at the tie's arm, strict at K·ε, with each one-ulp side pinned. The folded case
+  (h_A ≈ h_B) refuses, decided by the band.
+- **Near misses, none of them run yet:**
+  - the lookalike with the wall's edge bent toward the cap, a real crossing, which must refuse;
+  - the same side with the ordering flipped;
+  - curvatures one band apart, both ways;
+  - no census row moving off `Crosses`.
+
+  The 4 same-side ties in `wedge_end_doors` keep their bodies' verdicts, or move to the right one.
+- **The join presentation's own guards:**
+  - a closed edge's end is taken from the lift; a mutant takes the wrong end;
+  - `sharing`'s refusal is narrowed only for a curve through the vertex; a mutant widens it;
+  - each piece of the cap's `Pair` is read as its own corner.
+- **The spike's pitfalls 1–5 and the dual review tier**, as for the second-order arm itself.
+- **Removing (i)'s code from the branch**, so nothing remains that the census does not use.
