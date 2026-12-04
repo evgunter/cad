@@ -1110,16 +1110,16 @@ mod aimed_ray_tests {
     use crate::test_support_fixtures::brick;
     use geom_core::Tol;
 
-    /// The written turn is the golden angle's `(sin, cos)`, to the
-    /// rounding of one `sin_cos` (a ray two ulps aside is the same
-    /// scratch ray; the table is what every platform's run reads).
+    /// The written turn is the golden angle's `(sin, cos)` as this
+    /// platform's `sin_cos` rounds it. The pair is what a run reads on
+    /// every platform; where another's rounds the other way this row is
+    /// red there and the pair stands.
     #[test]
     fn the_aim_turn_is_the_golden_angles() {
         let (sin, cos) = geom_core::GOLDEN_ANGLE.sin_cos();
-        let (s, c) = (AIM_TURN.0.get(), AIM_TURN.1.get());
-        assert!(
-            (s - sin).abs() <= 2.0 * f64::EPSILON && (c - cos).abs() <= 2.0 * f64::EPSILON,
-            "({s}, {c}) against ({sin}, {cos})"
+        assert_eq!(
+            [AIM_TURN.0.get(), AIM_TURN.1.get()].map(f64::to_bits),
+            [sin, cos].map(f64::to_bits)
         );
     }
 

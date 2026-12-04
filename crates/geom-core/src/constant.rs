@@ -354,12 +354,16 @@ mod tests {
             let (a, b) = (Interval::from_f64(t0), Interval::from_f64(t1));
             let at = Interval::station(a, b, i, n);
             let by_hand = a + (b - a) * Interval::from_f64(f);
-            assert!(at.same_enclosure(by_hand), "Interval station {i} of {n}");
+            assert_eq!(
+                [crate::Bounds::lo(at), crate::Bounds::hi(at)].map(f64::to_bits),
+                [crate::Bounds::lo(by_hand), crate::Bounds::hi(by_hand)].map(f64::to_bits),
+                "Interval station {i} of {n}"
+            );
             // Over the unit span the station is the share itself, a point.
             let unit = Interval::station(Interval::zero(), Interval::one(), i, n);
             assert_eq!(
-                (crate::Bounds::lo(unit), crate::Bounds::hi(unit)),
-                (f, f),
+                [crate::Bounds::lo(unit), crate::Bounds::hi(unit)].map(f64::to_bits),
+                [f, f].map(f64::to_bits),
                 "unit-span station {i} of {n}"
             );
             assert_eq!(f64::station(0.0, 1.0, i, n).to_bits(), f.to_bits());

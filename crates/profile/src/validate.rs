@@ -2724,20 +2724,20 @@ fn loop_orientation<T: Decide>(segs: &[Seg<T>], band: Band) -> Result<Sign, Esca
 mod ray_table_tests {
     use super::{RAY_BASE, RAY_STEP, RAYS};
 
-    /// Each written direction is `(cos, sin)` of its schedule angle, to
-    /// the rounding of one `sin_cos` (a ray two ulps aside is the same
-    /// scratch ray; the table is what every platform's run reads).
+    /// Each written direction is `(cos, sin)` of its schedule angle as
+    /// this platform's `sin_cos` rounds it. The table is what a run
+    /// reads on every platform; where another's `sin_cos` rounds a
+    /// direction the other way this row is red there and the table
+    /// stands.
     #[test]
     fn the_ray_table_is_its_schedule() {
         for (k, (c, s)) in RAYS.into_iter().enumerate() {
             #[allow(clippy::cast_precision_loss)] // k < 16
             let (sin, cos) = (RAY_BASE + (k as f64) * RAY_STEP).sin_cos();
-            assert!(
-                (c.get() - cos).abs() <= 2.0 * f64::EPSILON
-                    && (s.get() - sin).abs() <= 2.0 * f64::EPSILON,
-                "ray {k}: ({}, {}) against ({cos}, {sin})",
-                c.get(),
-                s.get()
+            assert_eq!(
+                [c.get(), s.get()].map(f64::to_bits),
+                [cos, sin].map(f64::to_bits),
+                "ray {k}"
             );
         }
     }
