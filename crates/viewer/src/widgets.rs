@@ -1192,11 +1192,19 @@ fn field_room(ui: &mut egui::Ui, said: &props::Equation<'_>, value: &str, kind: 
                 &said.head().unwrap_or_else(|| FieldHead::literal(said)),
                 value,
             );
+            // What is left of the line from the cursor, and no more
+            // than is on screen: a pane narrower than the line it lays
+            // out (a side panel at the window's edge) clips it.
+            let left = |ui: &egui::Ui| {
+                ui.available_size_before_wrap()
+                    .x
+                    .min(ui.clip_rect().right() - ui.cursor().min.x)
+            };
             let at_start = ui.cursor().min.x <= ui.max_rect().left() + 0.5;
-            if whole > ui.available_size_before_wrap().x && !at_start {
+            if whole > left(ui) && !at_start {
                 ui.end_row();
             }
-            ui.available_size_before_wrap().x
+            left(ui)
         }
     }
 }
