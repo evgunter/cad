@@ -499,3 +499,14 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   `Doc.action`, fixed on main by d91bd8d before the merge).
 - Departure row closed: every shape it carried has its own row.
 - Lens-pencil (draft 8236) still finishing; dual review when it reports.
+
+## 2026-12-04 22:23Z
+
+- Both open P0s end in a design choice; dual Opus designers on each (briefs
+  `design-extent-sliver.md`, `design-reflex-clip-end.md`, briefs `75e7938e5`,
+  tree main `ac5aa9563`):
+  - `a-cell-just-past-a-curved-faces-line-keeps-a-sliver-of-its-extent-with-no-zero`:
+    tighten `extent_of` at a held line, or read the touch at a convex corner.
+  - `zero-of-reads-local-where-a-shared-vertex-is-the-corner-of-no-one-clip-pair`
+    (its reflex half): present a cell whose side holds a reflex vertex, and
+    with what zero.
