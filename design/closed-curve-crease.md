@@ -457,8 +457,8 @@ on a census that moved only the two witness rows.
 - **The converse does not hold.** At a plane tangent to a hole (the 82 asks), the faces' tangent
   planes coincide. No carrier separates there, and the tie reading does.
 
-So (ii)'s certified set contains (i)'s in principle, once every presentation of a tied side is
-read. The reverse is false.
+So (ii)'s certified set contains (i)'s once every presentation of a tied side is read; not
+conversely.
 
 **The one reading, as a final state.**
 - The tie reading decides the cone criterion in both cases:
@@ -470,8 +470,8 @@ read. The reverse is false.
   - the side's path: the corner's side, the join's branch, or the curve's branch on the ray's side;
   - its slope and bend over the ray, as jets;
   - the direction the face leaves it, read over the presented region.
-- `tied_parted` is that reading, not a second one beside it.
-- This is easily reversed: each new presentation source is one arm of `tied_side`.
+- `tied_parted` is that reading, not a second one beside it. Each new presentation source is one
+  arm of `tied_side`, so each is easily reversed.
 
 **If both are kept instead.** The territory between them would be divided by which faces happen to
 present as corners. That is an accident of presentation coverage, not a semantic split: both answer
