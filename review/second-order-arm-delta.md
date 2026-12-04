@@ -4,13 +4,11 @@
 8153-placement pin reds all four witnesses; the moved tie matches a fresh read field for field under five
 motions. Owed, text only: the composed exit **fires on no body tier 3 accepts**, undisclosed (MINOR-1).
 
-**Probes** (`embedcorner/review-second-order-arm-delta`, `review/second-order-arm-delta-probes/run.sh`):
-env-gated mutants/traces `REVD_MUT` in `injective.rs`/`rest_facts.rs`; row
-`wedge_end_doors::review_probe_every_moved_tie_field_matches_a_fresh_read`; a trace over the topo+sweep
+**Probes** (`review/second-order-arm-delta-probes/run.sh`): mutants/traces `REVD_MUT`; row
+`wedge_end_doors::review_probe_every_moved_tie_field_matches_a_fresh_read`; traces over the topo+sweep
 fast set (7645 tests) and the census list (148, slow rows included).
 
 ## Claims
-
 1. **Composed exit: HOLDS as code; never fires on a body (MINOR-1).** It fires where `Facts::ties[v]` is
    empty: every kept tie's `lever(t.arm())` failed. Trace: `REVD-EXIT` 3×, all in the fixture row
    `a_pair_holding_a_tied_vertex_…`; `REVD-DROP` 0; `EndRead::Never` (no run/carrier) 0. Why: `read_tie`
@@ -52,13 +50,11 @@ fast set (7645 tests) and the census list (148, slow rows included).
    others, 0.912 s on this PR's `946826cb7`. No `TMPARM` line names it.
 
 ## Findings
-
 **MINOR-1 (DEMONSTRATED + BY-INSPECTION): the composed exit is a guard no body reaches, undisclosed.**
 - `departure`'s doc (`injective.rs:11990`) and `Facts::ties` (`:535`) speak of "a tie kept with no run"
   as tier 3's output; tier 3 never produces one (claim 1). Only `Boundary::with_tie`, a state tier 3
   cannot make, pins it; no body row reds it since `refuses_at_its_ties` went.
-- Per the 22:10Z ruling the unreachability goes in the doc beside it, and the PR body's "fires only
-  where …" should say it fires on no body today.
+- Per the 22:10Z ruling that goes in the doc beside it; the PR body should say it fires on no body today.
 
 **MINOR-2 (DEMONSTRATED): extent None → `Never` in `second_order_edge` (A S-3's fix) has no row.**
 `norun` reds nothing; `an_end_splits_only_where_a_smaller_cell_may_read_it` claims "red if … no run walks
@@ -72,7 +68,6 @@ to the floor" but reads `end_exit` alone. `Never` fired on no body in either tra
 **NOTE-2:** slow row `a_closed_conic_in_the_partners_face::a_hole_sharing_the_rim_…_leaving_it_tangent` is
 red here at tier 3 (`TiedVertexUnread … HigherOrder`) and on main `dca091225` alike (`main-run.txt`);
 unfiled.
-
 ## Style
 
 Exercised Q1 (copies, constants grep), Q2, Q3 (mutants), Q4, Q5, Q6. Q8 **not** for `injective.rs`
