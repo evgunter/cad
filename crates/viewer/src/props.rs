@@ -1266,12 +1266,47 @@ pub struct Equation<'a> {
     pub value: String,
 }
 
-impl Equation<'_> {
+/// What one word of an [`Equation`] is ([`Equation::words`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Name,
+    Mark,
+    Expression,
+    Value,
+}
+
+impl<'a> Equation<'a> {
+    /// **The equation's words, in order** — the one place its marks are
+    /// placed: the name, [`DRIVEN`] after a name or ahead of an
+    /// expression, the expression and [`DRIVEN`] after it, then the
+    /// value. Every spelling of the shape is a run of these words.
+    fn words(&self) -> Vec<(Part, &str)> {
+        let mut words = Vec::new();
+        if let Some(name) = self.name {
+            words.push((Part::Name, name));
+        }
+        if self.name.is_some() || self.expression.is_some() {
+            words.push((Part::Mark, DRIVEN));
+        }
+        if let Some(expression) = self.expression {
+            words.push((Part::Expression, expression));
+            words.push((Part::Mark, DRIVEN));
+        }
+        words.push((Part::Value, self.value.as_str()));
+        words
+    }
+
+    /// `words` said one after another; `None` for none.
+    fn said<'w>(words: impl IntoIterator<Item = &'w (Part, &'w str)>) -> Option<String> {
+        let words: Vec<&str> = words.into_iter().map(|&(_, word)| word).collect();
+        (!words.is_empty()).then(|| words.join(" "))
+    }
+
     /// **What is said ahead of the value**: `<name> = <expression> =`,
     /// `<name> =`, `= <expression> =`, or nothing.
     #[must_use]
     pub fn head(&self) -> Option<String> {
-        Self::head_of(self.name, self.expression)
+        Self::said(self.words().iter().filter(|(part, _)| *part != Part::Value))
     }
 
     /// **The longest [`Self::head`] that `fits`**, and whether it had to
@@ -1295,7 +1330,13 @@ impl Equation<'_> {
         let chars: Vec<char> = expression.chars().collect();
         let cut = |kept: usize| {
             let head: String = chars[..kept].iter().collect();
-            Self::head_of(self.name, Some(format!("{}…", head.trim_end()).as_str()))
+            let cut = format!("{}…", head.trim_end());
+            Equation {
+                name: self.name,
+                expression: Some(&cut),
+                value: String::new(),
+            }
+            .head()
         };
         // The longest kept beginning in `0..len` whose head fits; 0
         // (`…` alone) where none does.
@@ -1313,34 +1354,30 @@ impl Equation<'_> {
 
     /// **What is said around a field holding the written formula** —
     /// the expression where one drives the value, the value where it is
-    /// literal: `<name> =` ahead of the field, and `= <value>` after it
-    /// where an expression drives the value.
+    /// literal: the words ahead of it (`<name> =`) and after it
+    /// (`= <value>`, where an expression drives the value).
     #[must_use]
     pub fn around_written(&self) -> (Option<String>, Option<String>) {
+        let held = if self.expression.is_some() {
+            Part::Expression
+        } else {
+            Part::Value
+        };
+        let words = self.words();
+        let at = words
+            .iter()
+            .position(|(part, _)| *part == held)
+            .unwrap_or(words.len());
         (
-            Self::head_of(self.name, None),
-            self.expression.map(|_| format!("{DRIVEN} {}", self.value)),
+            Self::said(&words[..at]),
+            Self::said(words.get(at + 1..).unwrap_or_default()),
         )
-    }
-
-    fn head_of(name: Option<&str>, expression: Option<&str>) -> Option<String> {
-        match (name, expression) {
-            (Some(name), Some(expression)) => {
-                Some(format!("{name} {DRIVEN} {expression} {DRIVEN}"))
-            }
-            (Some(name), None) => Some(format!("{name} {DRIVEN}")),
-            (None, Some(expression)) => Some(format!("{DRIVEN} {expression} {DRIVEN}")),
-            (None, None) => None,
-        }
     }
 }
 
 impl core::fmt::Display for Equation<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self.head() {
-            Some(head) => write!(f, "{head} {}", self.value),
-            None => f.write_str(&self.value),
-        }
+        f.write_str(&Self::said(&self.words()).unwrap_or_default())
     }
 }
 
@@ -1407,20 +1444,36 @@ pub fn slot_equation<'a>(
     name: Option<&'a str>,
     notation: Notation,
 ) -> Equation<'a> {
-    if is_computed(row) {
+    value_equation(
+        name,
+        (&row.driver, &row.value, row.dimension),
+        row.source.as_deref(),
+        notation,
+    )
+}
+
+/// **A value said with what drives it**, the one split every
+/// [`Equation`] of a written value is built by: where an expression
+/// drives it or it reads one value per member ([`is_computed`]), its
+/// `source` and its reading ([`reading_text`]); a literal, its source
+/// as its value, or its reading where it has none.
+fn value_equation<'a>(
+    name: Option<&'a str>,
+    (driver, value, dimension): (&SlotDriver, &Result<Reading, SlotFault>, Dimension),
+    source: Option<&'a str>,
+    notation: Notation,
+) -> Equation<'a> {
+    if computed(driver, value) {
         Equation {
             name,
-            expression: row.source.as_deref(),
-            value: reading_text(&row.value, row.dimension, notation),
+            expression: source,
+            value: reading_text(value, dimension, notation),
         }
     } else {
         Equation {
             name,
             expression: None,
-            value: row
-                .source
-                .clone()
-                .unwrap_or_else(|| reading_text(&row.value, row.dimension, notation)),
+            value: source.map_or_else(|| reading_text(value, dimension, notation), str::to_owned),
         }
     }
 }
@@ -1438,10 +1491,8 @@ fn computed(driver: &SlotDriver, value: &Result<Reading, SlotFault>) -> bool {
 }
 
 /// **A formula said with what it reads under `doc`** ([`Equation`]),
-/// `written` as the person reads it and named `name`: where an
-/// expression drives it or it reads one value per member, `written` and
-/// its reading ([`reading_text`]); a literal, `written` alone, as its
-/// value. What a text field holding a formula as typed says beside it
+/// `written` as the person reads it and named `name`
+/// ([`value_equation`], `written` its source). What a text field holding a formula as typed says beside it
 /// ([`Equation::around_written`]).
 ///
 /// The formula is read with its names resolved under `doc`
@@ -1458,22 +1509,17 @@ pub fn formula_equation<'a>(
     notation: Notation,
 ) -> Equation<'a> {
     let formula = doc.resolve(formula).unwrap_or_else(|_| formula.clone());
-    let formula =
-        pncad::document::Expr::try_from(&formula).map_or(formula, |expr| doc.written(&expr));
-    let value = reading(doc, &formula, formula.dim());
-    if computed(&SlotDriver::of(doc, &formula), &value) {
-        Equation {
-            name,
-            expression: Some(written),
-            value: reading_text(&value, formula.dim(), notation),
-        }
-    } else {
-        Equation {
-            name,
-            expression: None,
-            value: written.to_owned(),
-        }
-    }
+    let formula = Expr::try_from(&formula).map_or(formula, |expr| doc.written(&expr));
+    value_equation(
+        name,
+        (
+            &SlotDriver::of(doc, &formula),
+            &reading(doc, &formula, formula.dim()),
+            formula.dim(),
+        ),
+        Some(written),
+        notation,
+    )
 }
 
 /// **A defined variable's value said with its definition**
@@ -2777,7 +2823,7 @@ mod equation_shape {
                 said(None, Some("w/2")),
                 Some("= w/2 ="),
                 "= w/2 = 0.05 m",
-                (None, Some("= 0.05 m")),
+                (Some("="), Some("= 0.05 m")),
             ),
             (said(None, None), None, "0.05 m", (None, None)),
         ] {

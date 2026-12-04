@@ -4864,11 +4864,15 @@ mod properties_pane_tests {
     /// `= 0.035 m` — all three inside the pane — while a literal row
     /// says no value after its field. Typed text that reads as a formula
     /// says its own value before it commits; text that does not says
-    /// none.
+    /// none, and the field keeps its width between the two. An
+    /// unmeasured row's note, a mate's driven offset row and a dropped
+    /// value's sentence are drawn at the pane's width and read too.
     ///
-    /// Red if the row drops the value, says it under another document
-    /// or a stale formula, or lays the field out wider than the line
-    /// leaves for the value beside it.
+    /// Red if the row drops the value or says a stale formula's, lays
+    /// the field out wider than the line leaves for the value beside
+    /// it, moves the field as typed text turns from reading to not, runs
+    /// the unmeasured note past the pane, or the offset row or the
+    /// dropped sentence drops its value.
     #[test]
     fn a_driven_mate_value_row_says_its_value_inside_the_pane() {
         use pncad::document::{Coord, Dimension, FreeVar, TargetAxis, VarName};
@@ -4949,6 +4953,7 @@ mod properties_pane_tests {
             );
 
             let field = said[1].rows[0].center();
+            let pane = said[0].clip;
             let typed = |driven: &mut Driven, text: &str| {
                 driven.click_at(field);
                 driven.frame(vec![egui::Event::Key {
@@ -4965,24 +4970,97 @@ mod properties_pane_tests {
                     .iter()
                     .position(|(run, _)| *run == head)
                     .expect("the slide along x row is painted");
-                view[at..]
-                    .iter()
-                    .take(3)
-                    .map(|(run, _)| run.clone())
-                    .collect::<Vec<_>>()
+                let width = driven
+                    .ctx
+                    .memory(egui::Memory::focused)
+                    .and_then(|id| driven.ctx.read_response(id))
+                    .map(|field| field.rect.width())
+                    .expect("the typed field holds the focus");
+                let runs: Vec<(String, egui::Rect)> = view[at..].iter().take(3).cloned().collect();
+                (runs, width)
             };
-            let reads = typed(&mut driven, "w / 4");
-            assert_eq!(
-                reads.get(2).map(String::as_str),
-                Some("= 0.0175 m"),
-                "{window:?}: typed text that reads says its own value: {reads:?}"
+            let (reads, reading_width) = typed(&mut driven, "w / 4");
+            assert!(
+                reads.get(2).is_some_and(|(run, rect)| run == "= 0.0175 m"
+                    && rect.right() <= pane.right() + crate::pane::headless::SLACK),
+                "{window:?}: typed text that reads says its own value, inside the pane \
+                 ({pane:?}): {reads:?}"
             );
-            let reads = typed(&mut driven, "w /");
+            let (reads, unread_width) = typed(&mut driven, "w /");
             assert!(
                 reads
                     .get(2)
-                    .is_none_or(|run| !run.starts_with(crate::props::DRIVEN)),
+                    .is_none_or(|(run, _)| !run.starts_with(crate::props::DRIVEN)),
                 "{window:?}: typed text that does not read says no value: {reads:?}"
+            );
+            assert_eq!(
+                reading_width, unread_width,
+                "{window:?}: the field keeps its width as typed text stops reading"
+            );
+
+            // The rows no startup document reaches, drawn as the editor
+            // draws them in the room its value row has.
+            let room = pane.right() - said[0].rows[0].left();
+            let doc = driven.app.session.committed_doc();
+            let reading = Some((doc, driven.app.session.notation()));
+            let unmeasured = crate::matetool::ValueRow {
+                coord: <Coord<pncad::document::Operand>>::slide(TargetAxis::Y),
+                by: pncad::document::Formula::zero(Dimension::Length),
+                from: crate::matetool::ValueFrom::Unmeasured,
+            };
+            let (region, drawn) = crate::pane::headless::drawn_in(room, |ui| {
+                crate::pane::create::mate_value_row(ui, &mut Vec::new(), doc, reading, &unmeasured);
+            });
+            let note = crate::pane::headless::find(&drawn, crate::pane::create::NOT_MEASURED);
+            for run in &drawn {
+                crate::pane::headless::assert_inside(region, run);
+            }
+            crate::pane::headless::assert_under(
+                crate::pane::headless::find(&drawn, &literal),
+                note,
+            );
+
+            let mut tool = crate::matetool::MateTool::edit(doc, placement())
+                .expect("the startup copy is a placement");
+            tool.add_mate(pncad::document::VarKind::Plane);
+            let at = tool.rows().len() - 1;
+            let by = crate::matetool::typed_offset(doc, "w / 4")
+                .unwrap_or_else(|error| panic!("`w / 4` is an offset: {error}"))
+                .expect("a formula, not an empty field");
+            tool.set_offset(at, Some(by));
+            let (region, drawn) = crate::pane::headless::drawn_in(room, |ui| {
+                crate::pane::create::mate_offset_row(
+                    ui,
+                    doc,
+                    reading,
+                    placement(),
+                    &tool.rows()[at],
+                    at,
+                    &mut Vec::new(),
+                );
+            });
+            let texts: Vec<&str> = drawn.iter().map(|run| run.text.as_str()).collect();
+            assert!(
+                texts.len() == 3
+                    && texts[0] == "offset ="
+                    && texts[1].starts_with("w / 4")
+                    && texts[2] == "= 0.0175 m",
+                "{window:?}: the offset row reads its formula, then its value: {texts:?}"
+            );
+            for run in &drawn {
+                crate::pane::headless::assert_inside(region, run);
+            }
+
+            let dropped = crate::matetool::ValueRow {
+                coord: x.clone(),
+                by: crate::matetool::typed_value(doc, x.clone(), "w / 4")
+                    .unwrap_or_else(|error| panic!("`w / 4` is a value: {error}")),
+                from: crate::matetool::ValueFrom::Typed,
+            };
+            let said = crate::pane::create::dropped_equation(doc, reading, &dropped);
+            assert!(
+                said.starts_with(&format!("{head} w / 4")) && said.ends_with(" = 0.0175 m"),
+                "{window:?}: a dropped value is said with its formula and its value: {said}"
             );
         }
     }
