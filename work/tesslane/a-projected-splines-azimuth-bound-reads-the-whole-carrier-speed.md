@@ -1,7 +1,7 @@
 ---
 id: a-projected-splines-azimuth-bound-reads-the-whole-carrier-speed
 kind: issue
-title: a projected spline's azimuth bound reads the carrier's whole speed over its lever, up to 1.6x the image's where the carrier crosses the azimuth's gradient
+title: a projected spline's speed bound reads the carrier's whole speed over its lever, several times the image's where the carrier crosses the channel's gradient (1.6x and 7.9x on azimuths, 1.8x on a latitude)
 status: open
 opened: 2026-12-02
 priority: P3
