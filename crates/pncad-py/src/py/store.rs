@@ -1,4 +1,5 @@
-//! The workspace store: a directory of documents, the pins that say
+//! The workspace store: a directory of documents, or a store held in
+//! memory (`Workspace.in_memory`), the pins that say
 //! WHICH VERSION of one, and the references that pair the two.
 //!
 //! Three vocabularies, and they are deliberately separate. A
@@ -175,6 +176,13 @@ fn workspace_err(py: Python<'_>, err: &ws::WorkspaceError) -> PyErr {
     )
 }
 
+/// A Python hash of a 32-byte digest, from the canonical hex of the
+/// digest: its first eight bytes, which are as good a hash as any
+/// function of the whole.
+fn digest_hash(hex: &str) -> u64 {
+    u64::from_str_radix(&hex[..16], 16).expect("a digest's canonical hex is 64 hex digits")
+}
+
 /// A document version's content pin: the SHA-256 of its canonical
 /// semantic bytes.
 #[pyclass(frozen, module = "pncad", from_py_object)]
@@ -208,10 +216,7 @@ impl ContentPin {
     }
 
     fn __hash__(&self) -> u64 {
-        // The pin is already a cryptographic digest; its first eight
-        // bytes are as good a hash as any function of the whole.
-        let b = self.0.0;
-        u64::from_be_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]])
+        digest_hash(&self.0.hex())
     }
 
     fn __str__(&self) -> String {
@@ -261,8 +266,7 @@ impl DocRef {
     }
 
     fn __hash__(&self) -> u64 {
-        let b = self.0.pin.0;
-        (self.0.id.0 as u64) ^ u64::from_be_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]])
+        (self.0.id.0 as u64) ^ digest_hash(&self.0.pin.hex())
     }
 
     fn __repr__(&self) -> String {
@@ -306,10 +310,7 @@ impl HistoryNodeId {
     }
 
     fn __hash__(&self) -> u64 {
-        use std::hash::{Hash, Hasher};
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        self.0.hash(&mut hasher);
-        hasher.finish()
+        digest_hash(&self.0.hex())
     }
 
     fn __str__(&self) -> String {
@@ -384,6 +385,7 @@ pub(crate) struct History {
     nodes: std::collections::BTreeMap<ws::NodeId, ws::HistoryNode>,
     at: Option<ws::NodeId>,
     skipped: Vec<Py<PyAny>>,
+    head_refused: Option<Py<PyAny>>,
 }
 
 impl History {
@@ -421,7 +423,8 @@ impl History {
     /// where that node is held and pins the head; else the node pinning
     /// the head with the smallest name. `None` where no held node pins
     /// the head, a head the store has never seen, or where the
-    /// document has no head.
+    /// document has no head. Where the head does not read
+    /// (`head_refused`), the held node its cursor names, else `None`.
     #[getter]
     fn at(&self) -> Option<HistoryNodeId> {
         self.at.map(HistoryNodeId)
@@ -435,6 +438,15 @@ impl History {
     #[getter]
     fn skipped(&self, py: Python<'_>) -> Vec<Py<PyAny>> {
         self.skipped.iter().map(|e| e.clone_ref(py)).collect()
+    }
+
+    /// **Why the document's head did not read**, a `WorkspaceError`;
+    /// `None` where it read or there is no head. Where it did not, `at`
+    /// is the node the document's cursor names, where that node is
+    /// held, since which node pins the head cannot be read off it.
+    #[getter]
+    fn head_refused(&self, py: Python<'_>) -> Option<Py<PyAny>> {
+        self.head_refused.as_ref().map(|e| e.clone_ref(py))
     }
 
     /// The node `name` was taken from, or `None` at a root.
@@ -529,9 +541,9 @@ fn missing(arg: &str) -> PyResult<ws::Missing> {
 
 /// The stores a write door may copy a pinned version from, from
 /// Python's `from_=`: one `Workspace`, a sequence of them, or `None`
-/// for none. Each is a snapshot of its scan, taken before the target
-/// store is borrowed, so a store named as its own source is no
-/// borrow conflict.
+/// for none. Each source's id → head map is a snapshot taken before
+/// the target store is borrowed, so a store named as its own source is
+/// no borrow conflict; the store behind it is shared, read live.
 fn sources(arg: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<ws::Workspace>> {
     let Some(arg) = arg.filter(|arg| !arg.is_none()) else {
         return Ok(Vec::new());
@@ -556,7 +568,9 @@ fn as_from(sources: &[ws::Workspace]) -> Vec<&dyn ws::VersionSource> {
 }
 
 /// A folder's heads, scanned into an id → path map, and the store
-/// beside them that keeps every version it is given.
+/// beside them that keeps every version it is given — or the same held
+/// in memory (`in_memory`). It reads a document's history and writes
+/// none: only the viewer's session writes history.
 #[pyclass(module = "pncad")]
 pub(crate) struct Workspace {
     inner: ws::Workspace,
@@ -699,26 +713,48 @@ impl Workspace {
     /// from the store when `History.state` asks for it, and is the
     /// same bytes whenever it is read, being named by their hash.
     ///
+    /// No Python door writes history — the viewer's session writes a
+    /// node per action — so a folder only scripts have written holds
+    /// none, and its documents' histories are empty.
+    ///
+    /// The history never costs the head, nor the head the history: a
+    /// head that does not read is `History.head_refused`, and the head
+    /// attaches at the node its cursor names, where that node is held.
+    /// An id with no head whose every node file is passed over reads as
+    /// an empty history with `skipped` saying why.
+    ///
     /// Raises `WorkspaceError`, typed: `unknown_id` for an id with no
-    /// head and no node, `store_format` for a store this build does not
-    /// read, `io` where the nodes cannot be listed, and as `head` where
-    /// the head does not read.
+    /// head and no node file, `store_format` for a store this build
+    /// does not read, `io` where the nodes or the cursor cannot be read.
     fn history(&self, py: Python<'_>, id: &str) -> PyResult<History> {
         let id = document_id(id)?;
         let err = |e: ws::WorkspaceError| workspace_err(py, &e);
         let area = ws::HistoryArea::over(Arc::clone(self.inner.store())).map_err(err)?;
-        let attached = if self.inner.documents().contains_key(&id) {
-            let (_, pin) = self.inner.head(id, Tol::witness()).map_err(err)?;
-            area.attach(id, pin).map_err(err)?
-        } else {
-            let ws::Nodes { held, skipped } = area.nodes(id).map_err(err)?;
-            if held.is_empty() && skipped.is_empty() {
-                return Err(err(ws::WorkspaceError::UnknownId { id }));
-            }
-            ws::Attached {
-                nodes: held,
-                at: None,
-                skipped,
+        let has_head = self.inner.documents().contains_key(&id);
+        let head = has_head.then(|| self.inner.head(id, Tol::witness()));
+        let (attached, head_refused) = match head {
+            Some(Ok((_, pin))) => (area.attach(id, pin).map_err(err)?, None),
+            refused => {
+                let ws::Nodes { held, skipped } = area.nodes(id).map_err(err)?;
+                if refused.is_none() && held.is_empty() && skipped.is_empty() {
+                    return Err(err(ws::WorkspaceError::UnknownId { id }));
+                }
+                let at = match refused {
+                    Some(_) => area
+                        .cursor(id)
+                        .map_err(err)?
+                        .filter(|at| held.contains_key(at)),
+                    None => None,
+                };
+                let head_refused = refused
+                    .and_then(Result::err)
+                    .map(|e| workspace_err(py, &e).into_value(py).into_any());
+                let attached = ws::Attached {
+                    nodes: held,
+                    at,
+                    skipped,
+                };
+                (attached, head_refused)
             }
         };
         let skipped = attached
@@ -732,6 +768,7 @@ impl Workspace {
             nodes: attached.nodes,
             at: attached.at,
             skipped,
+            head_refused,
         })
     }
 
@@ -964,12 +1001,13 @@ impl Workspace {
     }
 
     fn __repr__(&self) -> String {
-        let root = self.inner.root().display().to_string();
         let count = self.inner.documents().len();
-        if root.is_empty() {
-            format!("Workspace.in_memory({count} documents)")
-        } else {
-            format!("Workspace({root:?}, {count} documents)")
+        match self.inner.store().dir() {
+            Some(dir) => format!(
+                "Workspace({:?}, {count} documents)",
+                dir.display().to_string()
+            ),
+            None => format!("Workspace.in_memory({count} documents)"),
         }
     }
 }

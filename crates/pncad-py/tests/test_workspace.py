@@ -629,6 +629,27 @@ class TestTheHeadIsRead(StoreCase):
         self.assertEqual(content_pin(head), pin)
         self.assertEqual(ws.current_pin(doc.id), pin)
 
+    def test_each_head_is_its_own_documents(self):
+        """Three documents of distinct content side by side: each id's
+        head is that document and its pin, never a neighbour's."""
+        ws = self.store()
+        docs = []
+        for size in (1, 2, 3):
+            doc = Doc()
+            for _ in range(size):
+                box(doc, size * m, 1 * m, 1 * m)
+            ws.create(doc)
+            docs.append(doc)
+        self.assertEqual(len({content_pin(d) for d in docs}), 3)
+        for doc in docs:
+            with self.subTest(id=doc.id):
+                head, pin = ws.head(doc.id)
+                self.assertEqual(head.id, doc.id)
+                self.assertEqual(head.node_count, doc.node_count)
+                self.assertEqual(pin, content_pin(doc))
+                self.assertEqual(content_pin(head), pin)
+                self.assertEqual(ws.current_pin(doc.id), pin)
+
     def test_a_head_id_that_is_not_canonical_refuses_at_the_boundary(self):
         ws = self.store()
         with self.assertRaises(ValueError):
@@ -736,6 +757,30 @@ class TestASaveCopiesFromItsSources(StoreCase):
             ws.create(doc, from_=[Workspace.in_memory(), ws])
         self.assertEqual(caught.exception.variant, "not_held")
         self.assertEqual(caught.exception.wanted, reference.pin)
+
+    def test_saving_anyway_carries_what_a_source_holds_and_leaves_the_rest_not_held(self):
+        """`missing="keep"` with a source: the version the source holds
+        is copied, and the one nothing holds stays not held. The target
+        has no head of the unheld part, so resolving it is
+        `unknown_id`."""
+        unsaved = Doc()
+        box(unsaved, 9 * m, 9 * m, 9 * m)
+        lost = DocRef(unsaved.id, content_pin(unsaved))
+        doc, held = assembly_of(self.part)
+        doc.insert(Node.instantiate_part(lost, doc.world))
+        ws = self.store()
+        with self.assertRaises(WorkspaceError) as caught:
+            ws.create(doc, from_=self.parts)
+        self.assertEqual(caught.exception.variant, "not_held")
+        self.assertEqual(caught.exception.wanted, lost.pin)
+        self.assertEqual(len(ws), 0)
+
+        ws.create(doc, from_=self.parts, missing="keep")
+        self.assertEqual(content_pin(ws.resolve(held)), held.pin)
+        with self.assertRaises(WorkspaceError) as still:
+            ws.resolve(lost)
+        self.assertEqual(still.exception.variant, "unknown_id")
+        self.assertEqual(still.exception.id, lost.id)
 
     def test_a_source_that_is_not_a_store_refuses_at_the_boundary(self):
         doc, _ = assembly_of(self.part)
@@ -886,6 +931,45 @@ class TestAHistoryIsRead(StoreCase):
         with self.assertRaises(WorkspaceError) as caught:
             self.ws.history(self.id).state(lost)
         self.assertEqual(caught.exception.variant, "io")
+
+    def test_a_head_that_does_not_read_costs_no_history(self):
+        """A corrupt head file: the nodes read all the same, the head's
+        refusal rides on the answer, the cursor says where the head
+        was, and an earlier state is served."""
+        self.write(("cursors", self.id), f"{self.n4.hex}\n".encode())
+        path = self.ws.documents()[self.id]
+        with open(path, "r", encoding="utf-8") as f:
+            header = f.readline()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(header + "this is no document body\n")
+        with self.assertRaises(WorkspaceError):
+            self.ws.head(self.id)
+
+        history = self.ws.history(self.id)
+        self.assertIsInstance(history.head_refused, WorkspaceError)
+        self.assertEqual(history.head_refused.variant, "load")
+        self.assertEqual(set(history.nodes()), {self.n1, self.n2, self.n3, self.n4})
+        self.assertEqual(history.at, self.n4)
+        self.assertEqual(history.parent(self.n4).name, self.n2)
+        self.assertEqual(content_pin(history.state(self.n3)), self.v3)
+        self.assertEqual(content_pin(history.state(self.n1)), self.v1)
+
+        # Without a cursor nothing says which node the head was.
+        os.remove(os.path.join(self.dir, STORE_DIR, "cursors", self.id))
+        self.assertIsNone(self.ws.history(self.id).at)
+
+    def test_a_head_that_reads_refuses_nothing(self):
+        self.assertIsNone(self.ws.history(self.id).head_refused)
+
+    def test_a_document_whose_every_node_file_is_bad_reads_empty_and_says_why(self):
+        other = random_document_id()
+        name = hashlib.sha256(b"x").hexdigest()
+        self.write(("history", "nodes", other, name), b"not a node\n")
+        history = self.ws.history(other)
+        self.assertEqual(history.nodes(), {})
+        self.assertIsNone(history.at)
+        self.assertIsNone(history.head_refused)
+        self.assertEqual([e.variant for e in history.skipped], ["version_hash"])
 
     def test_a_name_the_history_does_not_hold_is_a_key_error(self):
         history = self.ws.history(self.id)

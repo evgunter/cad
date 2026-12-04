@@ -4801,7 +4801,15 @@ class History:
         where that node is held and pins the head; else the node
         pinning the head with the smallest name. `None` where no held
         node pins the head (a head the store has never seen) or the
-        document has no head."""
+        document has no head. Where the head does not read
+        (`head_refused`), the held node its cursor names, else
+        `None`."""
+
+    @property
+    def head_refused(self) -> Optional[WorkspaceError]:
+        """Why the document's head did not read; `None` where it read
+        or there is no head. The nodes and their states read all the
+        same."""
 
     @property
     def skipped(self) -> list[WorkspaceError]:
@@ -4838,6 +4846,10 @@ class Workspace:
     identity -> path map, and the store beside them that keeps every
     version it is given: every head, and every version a head pins.
     A store can also be held in memory (`Workspace.in_memory()`).
+
+    It reads a document's history (`history`) and writes none: no
+    Python act writes history, only the viewer's session does, so a
+    folder only scripts have written has empty histories.
 
     The write side is deliberately minimal: `create` and `resave` for
     the refactorings, `save_at` and `save_as_new_document` for the two
@@ -4895,9 +4907,19 @@ class Workspace:
     def history(self, id: str) -> History:
         """The document's history as the store holds it, read now:
         every node the store holds of it, and the node its head is.
-        Raises WorkspaceError, typed: `unknown_id` for an id with no
-        head and no node, `store_format`, `io`, and as `head` where
-        the head does not read."""
+
+        No Python act writes history — only the viewer's session
+        does, a node per action — so a folder only scripts have
+        written holds none, and its documents' histories are empty.
+
+        The history never costs the head, nor the head the history: a
+        head that does not read is `head_refused` on the answer, and
+        the nodes read all the same. An id with no head whose every
+        node file is passed over reads as an empty history with
+        `skipped` saying why. Raises WorkspaceError, typed:
+        `unknown_id` for an id with no head and no node file,
+        `store_format`, and `io` where the nodes or the cursor cannot
+        be read."""
 
     def create(
         self,
@@ -4920,8 +4942,9 @@ class Workspace:
 
         `missing="keep"` saves anyway: a pinned version nothing holds
         is left not held, as it already was, so resolving it still
-        refuses `not_held`, and every version the store or a source
-        holds is kept as before. Every write door takes `from_` and
+        refuses — `not_held` where the store has a head of that
+        document, `unknown_id` where it holds nothing of it — and
+        every version the store or a source holds is kept as before. Every write door takes `from_` and
         `missing`, no source and `"refuse"` by default. Raises
         WorkspaceError, typed."""
 

@@ -557,6 +557,7 @@ history: History = store.history(doc.id)
 history_nodes: dict[HistoryNodeId, HistoryNode] = history.nodes()
 history_at: HistoryNodeId | None = history.at
 history_skipped: list[WorkspaceError] = history.skipped
+history_head_refused: WorkspaceError | None = history.head_refused
 node_name: HistoryNodeId = HistoryNodeId("0" * 64)
 node_parent: HistoryNode | None = history.parent(node_name)
 node_children: list[HistoryNode] = history.children(node_name)
