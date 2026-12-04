@@ -21,7 +21,8 @@
 //! line inside `B`, where the complement of the pinch's two wedges pairs
 //! its sheets across the two solids. ∖ does not build that re-pairing,
 //! so the result's two edges there overlap (270° each, or 311.1° and
-//! 90°) and the result gate refuses `BooleanError::LineWedges`. The
+//! 90°), and the finish gate reads the recorded overlap's wedges and
+//! refuses `ResultInvalid { CoincidentWedgesOverlap }`. The
 //! staircase refuses at its own second cut, the same way.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -77,15 +78,17 @@ fn b_less_pinch_refuses(label: &str, b: &AtRestBody<f64>, pinch: &AtRestBody<f64
 }
 
 /// Asserts `got` is the result gate's refusal of overlapping wedges on
-/// the result's coincident edges.
+/// the result's coincident edges. The finish gate reads a recorded
+/// coincidence's wedges first: a recorded wrong-side pair refuses there.
 fn refuses_overlap(what: &str, got: Result<BooleanResult<f64>, BooleanError>) {
     assert!(
         matches!(
-            got,
-            Err(BooleanError::LineWedges {
-                fault: LineWedgeFault::Overlap { .. },
-                ..
-            })
+            &got,
+            Err(BooleanError::ResultInvalid { findings })
+                if matches!(
+                    findings.as_slice(),
+                    [topo::ValidationError::CoincidentWedgesOverlap { .. }]
+                )
         ),
         "{what}: {got:?}, not the overlap's refusal"
     );
@@ -229,13 +232,13 @@ fn the_staircase_refuses_at_its_second_cut() {
         BooleanResult::Empty => panic!("the first cut leaves material"),
     };
     let got = subtract(&first, &block((1.5, 2.0), (1.0, 1.5), (0.27, 2.0)), t());
-    if let Err(BooleanError::LineWedges { from, to, .. }) = &got {
-        let mut ends = [from.as_str(), to.as_str()];
-        ends.sort_unstable();
+    if let Err(BooleanError::ResultInvalid { findings }) = &got
+        && let [topo::ValidationError::CoincidentWedgesOverlap { witness, .. }] =
+            findings.as_slice()
+    {
         assert_eq!(
-            ends,
-            ["(1.5, 1.0, 0.5)", "(1.5, 1.0, 2.0)"],
-            "the staircase's second cut: the line"
+            witness, "(1.5, 1.0, 1.25)",
+            "the staircase's second cut: the middle of the line from z = 0.5 to 2"
         );
     }
     refuses_overlap("the staircase's second cut", got);

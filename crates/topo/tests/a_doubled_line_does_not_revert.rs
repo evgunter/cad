@@ -136,7 +136,11 @@ fn the_split_slit_body_is_legal_and_refuses_to_revert() {
 /// reverts it, and answers where the slit is discarded.**
 ///
 /// - A slab `z ∈ [0, 1.5]` round the slit body keeps its floor whole:
-///   the seamed finish reverts it.
+///   the seamed finish reverts it. The keel's two edges share both
+///   bounds, so the result holds no record of them and the finish gate
+///   reads no side of theirs: the line read refuses them,
+///   `BooleanError::LineWedges { Overlap }`. Red if that read is no
+///   longer reached where no record states the overlap.
 /// - The same slab ending at `x = 3` cuts the slit across, keeping its
 ///   first 1.5 units.
 /// - A box round the whole slit body keeps it as a cavity: the void door
@@ -248,11 +252,14 @@ fn a_pinch_of_unequal_bricks_refuses_its_revert_through_subtract() {
             panic!("{what}: the pinch is empty");
         };
         let b = posed_box(what, [(-0.5, 0.5), (-0.5, 0.5), (0.0, 1.0)], &pose, t());
+        // The finish gate reads a recorded coincidence's wedges first: a
+        // recorded wrong-side pair refuses there.
         match subtract(&b, &pinch.body, t()) {
-            Err(BooleanError::LineWedges {
-                fault: LineWedgeFault::Overlap { .. },
-                ..
-            }) => {}
+            Err(BooleanError::ResultInvalid { findings })
+                if matches!(
+                    findings.as_slice(),
+                    [ValidationError::CoincidentWedgesOverlap { .. }]
+                ) => {}
             other => panic!("{what}: B − pinch: {other:?}, not the overlap's refusal"),
         }
     }

@@ -133,13 +133,15 @@ fn assert_edge_pinches_refuse<
         ("wedge_on_edge", subtract(&cube, &wedge(-1.0), t)),
         ("wedge_on_edge_upper", subtract(&cube, &wedge(0.5), t)),
     ] {
+        // The finish gate reads a recorded coincidence's wedges first: a recorded wrong-side pair refuses there.
         assert!(
             matches!(
-                got,
-                Err(BooleanError::LineWedges {
-                    fault: topo::LineWedgeFault::Overlap { .. },
-                    ..
-                })
+                &got,
+                Err(BooleanError::ResultInvalid { findings })
+                    if matches!(
+                        findings.as_slice(),
+                        [topo::ValidationError::CoincidentWedgesOverlap { .. }]
+                    )
             ),
             "{name}: {got:?}, not the overlap's refusal"
         );

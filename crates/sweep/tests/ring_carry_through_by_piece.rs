@@ -434,15 +434,17 @@ fn a_ring_pinched_to_a_rim_vertex_refuses_its_overlapping_wedges() {
             SweepStrategy::Realized,
             tol(),
         );
+        // The finish gate reads a recorded coincidence's wedges first: a
+        // recorded wrong-side pair refuses there, read at its middle.
         assert!(
             matches!(
                 &r,
-                Err(topo::BooleanError::LineWedges {
-                    fault: topo::LineWedgeFault::Overlap { .. },
-                    from,
-                    to,
-                }) if [from.as_str(), to.as_str()].contains(&"(0.5, 0.5, 0.8)")
-                    && [from.as_str(), to.as_str()].contains(&"(0.5, 0.5, 1.0)")
+                Err(topo::BooleanError::ResultInvalid { findings })
+                    if matches!(
+                        findings.as_slice(),
+                        [topo::ValidationError::CoincidentWedgesOverlap { witness, .. }]
+                            if witness == "(0.5, 0.5, 0.9)"
+                    )
             ),
             "{what}: {r:?}, not the overlap's refusal on the seam ruling"
         );

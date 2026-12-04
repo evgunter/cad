@@ -518,13 +518,7 @@ fn every_op_builds(
     }) {
         let Some(want) = want else {
             assert!(
-                matches!(
-                    got,
-                    Err(BooleanError::LineWedges {
-                        fault: topo::LineWedgeFault::Overlap { .. },
-                        ..
-                    })
-                ),
+                refuses_the_overlap(&got),
                 "{op}: {got:?}, not the overlap's refusal"
             );
             continue;
@@ -1059,8 +1053,9 @@ fn three_pieces_two_of_whose_cuts_tie_build_in_every_op() {
 /// `cutter ∖ pinch` keeps the pinch line inside the cutter, where the
 /// complement of the pinch's two quadrants is the other two: the
 /// pinch's two edges re-pair across the bricks, which ∖ does not build:
-/// the result's two edges there bound 270° each, overlapping, and it
-/// refuses `BooleanError::LineWedges`.
+/// the result's two edges there bound 270° each, overlapping, and the
+/// finish gate, reading the recorded pair's wedges, refuses
+/// `ResultInvalid { CoincidentWedgesOverlap }`.
 #[test]
 fn a_pinch_line_through_a_face_keeps_its_records_at_the_new_end() {
     let tol = Tol::witness();
@@ -1120,13 +1115,7 @@ fn a_pinch_line_through_a_face_keeps_its_records_at_the_new_end() {
     let swapped = volume_of("cutter ∪ pinch", union_in(&cutter, &pinch.body, &ba, tol));
     let refusal = subtract_in(&cutter, &pinch.body, &ba, tol);
     assert!(
-        matches!(
-            refusal,
-            Err(BooleanError::LineWedges {
-                fault: topo::LineWedgeFault::Overlap { .. },
-                ..
-            })
-        ),
+        refuses_the_overlap(&refusal),
         "cutter ∖ pinch: {refusal:?}, not the overlap's refusal"
     );
     let common_swapped = volume_of(
@@ -1534,13 +1523,7 @@ fn dangling_null_edges_meeting_on_the_pinch_line(notch: (f64, f64), footing: Foo
         let op = format!("{op} (notch {notch:?}, {footing:?})");
         let Some(want) = want else {
             assert!(
-                matches!(
-                    got,
-                    Err(BooleanError::LineWedges {
-                        fault: topo::LineWedgeFault::Overlap { .. },
-                        ..
-                    })
-                ),
+                refuses_the_overlap(&got),
                 "{op}: {:?}, not the overlap's refusal",
                 got.map(|_| ())
             );
@@ -2014,13 +1997,36 @@ fn lens_volumes(
     })
 }
 
+/// Whether `got` is the refusal of a result whose coincident edges'
+/// wedges overlap. The finish gate reads the wedges of every pair the
+/// result records (`ResultInvalid`, one `CoincidentWedgesOverlap` per
+/// overlapping pair); the Boolean's line read refuses a pair no record
+/// states (`LineWedges { Overlap }`).
+fn refuses_the_overlap<B>(got: &Result<B, BooleanError>) -> bool {
+    match got {
+        Err(BooleanError::LineWedges {
+            fault: topo::LineWedgeFault::Overlap { .. },
+            ..
+        }) => true,
+        Err(BooleanError::ResultInvalid { findings }) => {
+            !findings.as_slice().is_empty()
+                && findings
+                    .as_slice()
+                    .iter()
+                    .all(|e| matches!(e, topo::ValidationError::CoincidentWedgesOverlap { .. }))
+        }
+        _ => false,
+    }
+}
+
 /// A lens `y`, built in the `order` named, against the cube's corner:
 /// each op builds at its share of `[common, y]` ([`lens_volumes`]) and
 /// passes 3′ with `y`'s records carried, but, where `overlapping`,
 /// `cube ∖ y` and both unions: `y`'s coincident struts lie inside the
 /// cube, and those results carry them as edges whose wedges overlap,
-/// which every tier passed, so the result gate refuses
-/// `BooleanError::LineWedges`.
+/// which every tier passed: the finish gate refuses a pair the result
+/// records (`ResultInvalid { CoincidentWedgesOverlap }`), and the line
+/// read one it does not (`BooleanError::LineWedges`).
 fn lens_against_the_cube(
     y: &BooleanBody<f64>,
     [common, y_volume]: [f64; 2],
@@ -2040,13 +2046,7 @@ fn lens_against_the_cube(
     for (op, got) in against_the_cube(&y.body, &carried_rows(y.contacts()), tol) {
         if overlapping && matches!(op, "cube ∖ y" | "y ∪ cube" | "cube ∪ y") {
             assert!(
-                matches!(
-                    got,
-                    Err(BooleanError::LineWedges {
-                        fault: topo::LineWedgeFault::Overlap { .. },
-                        ..
-                    })
-                ),
+                refuses_the_overlap(&got),
                 "{op} (y = {order}): {got:?}, not the overlap's refusal"
             );
             continue;

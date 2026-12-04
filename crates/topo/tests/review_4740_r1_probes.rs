@@ -68,21 +68,18 @@ fn ee_rows(what: &str, r: &BooleanBody<f64>) -> (usize, usize) {
 }
 
 /// Asserts `got` is the result gate's refusal of overlapping wedges on
-/// the z-axis over (0, 1).
+/// the z-axis over (0, 1), read at its middle. The finish gate reads a
+/// recorded coincidence's wedges first: a recorded wrong-side pair
+/// refuses there.
 fn refuses_overlap_on_the_axis(what: &str, got: Result<BooleanResult<f64>, BooleanError>) {
     match &got {
-        Err(BooleanError::LineWedges {
-            fault: topo::LineWedgeFault::Overlap { .. },
-            from,
-            to,
-        }) => {
-            let mut ends = [from.as_str(), to.as_str()];
-            ends.sort_unstable();
-            assert_eq!(
-                ends,
-                ["(0.0, 0.0, 0.0)", "(0.0, 0.0, 1.0)"],
-                "{what}: the line"
-            );
+        Err(BooleanError::ResultInvalid { findings }) => {
+            let [topo::ValidationError::CoincidentWedgesOverlap { witness, .. }] =
+                findings.as_slice()
+            else {
+                panic!("{what}: {findings:?}, not the overlap's refusal");
+            };
+            assert_eq!(witness, "(0.0, 0.0, 0.5)", "{what}: the line");
         }
         other => panic!("{what}: {other:?}, not the overlap's refusal"),
     }
@@ -192,11 +189,13 @@ fn a_kiss_the_op_drops_records_no_edge_edge_row() {
     assert_eq!(ee_rows("a ∩ nested", &r).0, 0);
     // `a − nested` leaves a pinch of two 20° wedges; the result carries
     // them as edges of 90° and 310°, overlapping by 40°, and refuses.
+    // The finish gate reads a recorded coincidence's wedges first: a recorded wrong-side pair refuses there.
     match subtract(&a, &nested, tol()) {
-        Err(BooleanError::LineWedges {
-            fault: topo::LineWedgeFault::Overlap { .. },
-            ..
-        }) => {}
+        Err(BooleanError::ResultInvalid { findings })
+            if matches!(
+                findings.as_slice(),
+                [topo::ValidationError::CoincidentWedgesOverlap { .. }]
+            ) => {}
         other => panic!("a − nested: {other:?}, not the overlap's refusal"),
     }
 }

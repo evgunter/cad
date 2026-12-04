@@ -29,7 +29,8 @@
 //! - the plate intersected with the joined blocks, where the two
 //!   pierces stay in two faces and so stay two vertices;
 //! - the plate minus the joined blocks, and a slab less them, which
-//!   refuse `LineWedges`: the blocks' contact runs inside the other
+//!   refuse at the finish gate, which reads the recorded contact's wedges
+//!   (`ResultInvalid { CoincidentWedgesOverlap }`): the blocks' contact runs inside the other
 //!   operand, where the complement pairs one block's faces with the
 //!   other's, and the result's two edges there overlap.
 //!
@@ -689,7 +690,7 @@ fn a_pinch_union_publishes_one_table_in_every_member_order() {
 
 /// **The plate against the joined blocks: a union both ways round
 /// builds the member-order body, an intersection keeps the two
-/// footprints apart, and a subtraction refuses `LineWedges`**: the
+/// footprints apart, and a subtraction refuses its wedges**: the
 /// blocks' contact runs inside the plate, and ∖ does not build the
 /// re-pairing its complement needs, so the result's two edges there
 /// bound 270° each, overlapping.
@@ -737,8 +738,11 @@ fn the_plate_against_the_joined_blocks_builds_in_every_op() {
     // pairs one block's faces with the other's; the reverted pair would
     // bound 270° each, overlapping.
     let refusal = failure(&ev, notched);
+    // The finish gate reads a recorded coincidence's wedges first: a recorded wrong-side pair refuses there.
     assert!(
-        format!("{refusal:?}").contains("LineWedges { fault: Overlap"),
+        format!("{refusal:?}").contains(
+            "ResultInvalid { findings: NotFinished { findings: [CoincidentWedgesOverlap {"
+        ),
         "plate ∖ blocks: {refusal:?}, not the overlap's refusal"
     );
 
@@ -759,7 +763,8 @@ fn the_plate_against_the_joined_blocks_builds_in_every_op() {
 /// keeps the blocks' contact inside the slab, where the complement pairs
 /// one block's faces with the other's. The result would carry the
 /// contact as two coincident edges bounding 270° each, overlapping, and
-/// the result gate refuses `LineWedges`. The six ops of that slab against the plate return
+/// the finish gate, reading the recorded contact's wedges, refuses
+/// `ResultInvalid { CoincidentWedgesOverlap }`. The six ops of that slab against the plate return
 /// with the re-pairing
 /// (`work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md`).
 #[test]
@@ -773,8 +778,11 @@ fn a_slab_holding_the_contact_refuses_to_be_cut() {
     let (doc, x) = insert(doc, pair_node(BooleanOp::Subtract, slab, blocks));
     let ev = run(&doc);
     let refusal = failure(&ev, x);
+    // The finish gate reads a recorded coincidence's wedges first: a recorded wrong-side pair refuses there.
     assert!(
-        format!("{refusal:?}").contains("LineWedges { fault: Overlap"),
+        format!("{refusal:?}").contains(
+            "ResultInvalid { findings: NotFinished { findings: [CoincidentWedgesOverlap {"
+        ),
         "slab ∖ blocks: {refusal:?}, not the overlap's refusal"
     );
 }
