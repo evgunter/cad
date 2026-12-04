@@ -691,3 +691,68 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
 - **Judgment call accepted:** the lane fixed 8097's moved-facts defect in this PR (`Tier3Facts::moved` now moves ray, across and parting), since this PR is the fact's first reader. Reviewers check it under mirrors.
 - **Inherited reds:** the lane reproduces both slow-set reds on main `14edcbed9`, with no arm firing. They were already routed to EMBEDCONE and EMBEDCHART.
 - **Pending (measurement only):** whether `tied_apart` recovers the boss's 4 walks at depth 0, the tied-interim's stated cost.
+- 22:53Z: **PR 8153 tied-interim review dispatched**, single FULL (one Opus), on frozen head `1ebad3427d`. Brief: `briefs/review-tied-interim.md` at `0225c93fcb`, with claim 1 narrowed to the ruled cost. Probe branch: `embedcorner/review-tied-interim`.
+  - The lane's census: no walk reaches depth 40 now. The 4 boss walks are the only certified ones that move. Five guards, each red under its mutant.
+  - The walk-order row is filled (P2).
+
+## 2026-12-03 23:00Z: the interim and the arm, composed (EMBEDCORNER orchestrator)
+
+- **Review A of PR 8142** (`review/second-order-arm.md` at `e21d2ae504` on `embedcorner/review-second-order-arm-a`): APPROVE-WITH-FIXES.
+- **MAJOR-1, demonstrated.** A ported 8153's wrapper (refuse where `departure` would split near a kept tie) onto the arm's head. All three arm witnesses go red: the kiss, the box over the cusp line, the tangent hole. They certify only after splitting.
+  - So the 21:26Z placement composes with first order but not with the arm.
+  - The 8142 PR body's claim ("the refusal stays only where `tied_apart` does not certify") is false as built.
+- **Ruled (the composed rule).** Once the arm is in, the interim refuses at once only at a tied vertex that no reading can decide at any depth. That is the arm's own refuse-at-once path: no shape applies, no analytic carrier, or no run (A's S-3, `extent: None`, which today splits to depth 40).
+  - Where an arm shape applies, the pair splits as the arm says.
+  - The boss's 4 walks are recovered if `tied_apart` reads them; otherwise they stay the ruled cost.
+  - This is a faithful reading of Ev's interim ("until the second-order arm lands"), not a new fork.
+- **Sequencing:** 8153 lands on its own review (it is first to land). 8142's fix pass merges main and narrows the exit to the composed rule. It re-measures the census (the arm's 34 gains kept, the interim's time saving kept where no shape applies), and pins it with a mutant that puts the 8153 placement back.
+- **Class, fourth sighting:** a guard no row can red. A's MINOR-1 finds five of the arm's soundness guards surviving their mutants (`noonside`, `noalong`, `noopp`, `noslope`, `vbigrun`), because tier 3 refuses every near miss before the arm sees it. Fix: unit rows over hand-built `Presented` pieces. A's S-9 asks the same of other E7 arms that lean on tier 3 refusing first; that goes in a row.
+- 23:15Z, the boss under the arm (8142's Results, head `04fefe7f4` unchanged):
+  - With the arm on, 16 asks at the boss's tied vertices move from refused to `Embedded`; none move from `Crosses`.
+  - `tied_apart` reads only faces presented with their corner at the vertex (`Zero::Point`). Pairs whose face has a side running through v (`Zero::Through`) stay undecided and split as on main, e.g. 4v1 against 12v1 at 8v1 and 3v1 against 8v3/9v3.
+  - The lane proposes accepting `Zero::Through` by the same Taylor argument, reading the side on both sides of v.
+  - Consequence for the composed rule: an exit keyed on "no arm shape applies" would refuse those `Through` pairs, which first order certifies at depth 6–8. So the exit is keyed on the arm's own refuse-at-once conditions (no analytic carrier, no run), not on "no shape matched". The fix pass measures what time saving that leaves.
+
+## 2026-12-03 23:20Z: second-order-arm adjudicated (EMBEDCORNER orchestrator)
+
+- **Review B** (`review/second-order-arm.md` at `cf65b6135` on `embedcorner/review-second-order-arm-b`): APPROVE-WITH-FIXES. Both reviewers are archived.
+- **Both MAJORs agree.**
+  1. No row pins the arm's soundness guards: 9 mutants across the two reports leave every row green.
+  2. 8153 does not compose: demonstrated by both, B on an actual merge.
+- **Fix pass sent:**
+  - **The guards:** unit rows over hand-built `Presented` pieces, one negative per guard, each pinned by its mutant.
+  - **The composed rule:** the exit fires only where the arm itself refuses at once (no analytic carrier, no run; `extent: None` joins the `Err` path), and is pinned by a mutant restoring 8153's placement. It is re-scoped after 8153 lands.
+  - **Mirrored `sides`:** moved under a reflection, with B's probe as a row.
+  - **`parts`:** `tied_apart` puts a band on the opening, as every other separator does (B M3).
+  - **Rows:** restore the deleted curved-chart horn row (B M5). Note on the wedge-end stations row that this PR is the first to certify from that verdict. File a P1 follow-up for `Zero::Through`.
+  - **Style:** `Tie::across` renamed; one "side on ψ at the band" helper (three copies today); a typed tri-state; stale prose fixed.
+- **Class rows to file:**
+  - the guard-no-row-reds class across other E7 arms that lean on tier 3 refusing first (A S-9);
+  - `link/second_order` charging the first-order residue where `tied_apart` concedes it, with the sagitta decided at four K sites (B Q1), P2.
+- **Delta review:** single FULL, on the fix pass's frozen head.
+- 00:31Z: **PR 8126 fix pass frozen at `acaf013eaf`.**
+  - **MAJOR-1:** the line corner walks O, O′ and its walls over one domain, hull_of(R, cell). Main's one-ended hole for O is closed too.
+  - **Class sweep:** no other site has an edge walk and a wall test over different domains.
+  - **MINORs and taken style done;** `present_walls` filed P3.
+  - **Census and tour unchanged.** CI is red only on the known three.
+  - **Delta review:** a single FULL, by reviewer B (unarchived, session `013QoYWVuLWUDZ42jL4J6kEj`).
+
+## 2026-12-04 00:46Z: short-shared-edge landed (EMBEDCORNER orchestrator)
+
+- **PR 8126 merged at `842cb9990b`**, from head `57c2fce541`. That head is acaf013eaf plus one text-only row commit, so it merged on acaf013eaf's CI: red only on cone-legs and the two inherited slow-set rows.
+- **Delta review B:** APPROVE, `review/short-shared-edge-delta.md` at `d75678cd19`, with no MAJOR or MINOR.
+- **B's one NOTE is filed** P2, cost E: `the-line-corners-chart-defences-are-asked-of-r-but-its-edges-are-walked-over-the-hull-of-r-and-the-cell`.
+  - `rect`'s `wraps`/`chart_regular` (`injective.rs:8532`) are asked of R only.
+  - Wrap is argued harmless.
+  - Regularity is not shown: a cone or sphere whose line is a parallel may have the cell's part across the line reach an apex or pole that R does not reach.
+- **Lane and reviewers archived.**
+- **Rows:**
+  - unit row closed;
+  - new: the `present_walls` instance (P3), the chart-defence row (P2), and the coordinate-line-corner P0 filed in the PR.
+- 00:47Z: **Dispatched `coordinate-line-corner`** (P0, the row 8126 filed). Lane session `013QoYWVZepshpTygmhWm4zh`; brief `briefs/coordinate-line-corner.md` at `0826827d6e`.
+  - Tier: dual. It is a new corner reading, and every corner-reading dual review this sitting found a MAJOR.
+  - The brief binds the edge walk, wall test and chart defences to one domain, hull_of(R, cell). It asks the lane to settle the P2 chart-defence row if the fix is the same line.
+- **Closed** `a-line-corners-other-edge-in-the-cells-part-past-the-line-is-read-by-nothing` (P2, filed by the short-other-edge lane) as fixed by 8126. It was the hole 8126's review found at MAJOR: a known hole filed below its weight is one a reviewer has to find again.
+- **Remaining P0s:**
+  - the two parked rows: the converging shared walls (blocked on another program's row), and the thin-face arc+line, which 8142 closes on its branch;
+  - the arm (8142) and the interim (8153), both in flight.

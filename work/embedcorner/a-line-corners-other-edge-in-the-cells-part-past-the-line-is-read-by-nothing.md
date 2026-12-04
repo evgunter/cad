@@ -2,10 +2,12 @@
 id: a-line-corners-other-edge-in-the-cells-part-past-the-line-is-read-by-nothing
 kind: issue
 title: present_line_corner reads its other edge against R alone, and R leaves out the cell's part past the line, so a stretch of that edge there is checked by nothing
-status: open
+status: closed
 opened: 2026-12-03
 priority: P2
 cost: E
+closed: 2026-12-04
+pr: 8126
 ---
 
 
@@ -43,3 +45,18 @@ Read `O` against the same hull the walls are read against
 (`leaves_line` over `whole`, not `R`), or show that `P` is out of the
 face's extent wherever a line corner is read. Then pin it with a row
 whose other edge enters `P` this way.
+
+## Resolution
+
+Closed by PR 8126 (2026-12-04, EMBEDCORNER orchestrator). Its dual review's
+MAJOR-1 demonstrated this hole: reviewer B's probe
+`probe_b_other_edge_loops_…`, with the far-end copy for `O′`. The line
+corner now walks `O` (from V) and `O′` (from V′), and reads its walls, over
+one domain, hull_of(R, cell). The rows
+`a_rulings_other_edge_looping_into_the_cells_part_across_the_line_is_not_read`
+and `a_rulings_far_edge_looping_into_the_cells_part_across_the_line_is_not_read`
+pin it, red under the walk-over-R mutant (ML).
+
+Filed at P2 before that review, this was the class that review found at
+MAJOR. A known hole filed below its weight is one a reviewer has to find
+again.

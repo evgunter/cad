@@ -2,11 +2,13 @@
 id: a-short-shared-edge-between-two-corners-is-read-by-no-corner-reading
 kind: issue
 title: a cell holding both ends of a short shared edge, a corner at each, is read by no presentation: every corner reading admits the read edge's own far end nowhere in reach
-status: dispatched
+status: closed
 opened: 2026-12-03
 priority: P0
 cost: M
 branch: embedcorner/short-shared-edge
+pr: 8126
+closed: 2026-12-03
 ---
 
 
@@ -69,3 +71,25 @@ Measured on `embedcorner/short-other-edge-measure` (census door,
   (1.9e-4 long) shared between `3v1` and `9v1`, both in the cell. On
   `3v1` the circle `6v1` is at `3v1` and the line `18v3` at `9v1`; on
   `8v3` the circle `3v1` is at `3v1` and the line `25v1` at `9v1`.
+
+## Resolution
+
+`embedcorner/short-shared-edge` (PR 8126): `present_line_corner` and
+`present_plane_corner` admit the read edge's own far end `V'` where the
+cell holds it, with the one other edge `O'` at it (`far_corner`):
+`R` is widened to hold `V'`, `O'` is read by `leaves_line` from `V'`
+(a straight `O'` by its segment, `wall_paths`), `V'` and `O'`'s far end
+are admitted, and the walls beside are read strictly off the line
+(`wall_past`, past the line's near bound). The mixed kinds the row
+names are carried: the plane's line-line end (the line `19v1` at `14v1`,
+the line `18v3`/`25v1` at `9v1`) and the cylinder's parallel end
+(`7v1` at `7v1`) are each the far end of a corner whose other edge is
+curved, and `O'` may be straight.
+
+Measured on `embedcorner/short-shared-edge-measure`: the band's solid
+certifies (14 E 3 R → 17 E); the window cut reads all three named
+shapes (621 E 69 R → 626 E 64 R), its remaining refusals of that kind
+moving to the torus `4v1` against the cylinders across the parallel
+`7v1`, a coordinate-line corner of two lines: filed as
+`a-coordinate-line-corner-of-two-lines-whose-other-is-short-is-read-by-no-corner-reading`.
+No witness reaches a short *curved* read edge, so no row is owed for it.
