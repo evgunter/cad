@@ -72,12 +72,23 @@ pub struct TiedVertex<T: geom_core::Real> {
     pub(crate) sides: [HalfEdgeKey; 2],
     pub(crate) edges: [EdgeKey; 2],
     pub(crate) ray: geom_core::Vec3<T>,
-    pub(crate) across: geom_core::Vec3<T>,
     pub(crate) kappa_rel: T,
     pub(crate) parting: geom_core::Vec3<T>,
     pub(crate) parting_dir: geom_core::Vec3<T>,
     pub(crate) arm: Lever<T>,
-    pub(crate) horn: Option<(FaceKey, geom_brep::WedgeEnd)>,
+    pub(crate) horn: Option<Horn<T>>,
+}
+
+/// **A tie that is one face's corner**: the face, whether it is the horn
+/// between the two sides or everything but it, and the in-plane
+/// direction the second side stands past the first toward
+/// ([`TiedVertex::across`]), which only a horn reads apart from
+/// [`TiedVertex::parting_dir`].
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Horn<T: geom_core::Real> {
+    pub(crate) face: FaceKey,
+    pub(crate) end: geom_brep::WedgeEnd,
+    pub(crate) across: geom_core::Vec3<T>,
 }
 
 impl<T: geom_core::Real> TiedVertex<T> {
@@ -101,10 +112,11 @@ impl<T: geom_core::Real> TiedVertex<T> {
     }
 
     /// The unit direction square to [`Self::ray`] the second side
-    /// stands past the first toward.
+    /// stands past the first toward: at a horn, its part in the face's
+    /// plane; off one, [`Self::parting_dir`] itself.
     #[must_use]
     pub fn across(&self) -> geom_core::Vec3<T> {
-        self.across
+        self.horn.map_or(self.parting_dir, |h| h.across)
     }
 
     /// Their relative curvature along [`Self::across`]: a value at a
@@ -145,7 +157,7 @@ impl<T: geom_core::Real> TiedVertex<T> {
     /// (`Slit`, wedge 2π); `None` where they are no face's corner.
     #[must_use]
     pub fn horn(&self) -> Option<(FaceKey, geom_brep::WedgeEnd)> {
-        self.horn
+        self.horn.map(|h| (h.face, h.end))
     }
 }
 
@@ -255,13 +267,18 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     /// directions from the first side to the second turn over. Every
     /// other fact is a length, a class or a key of an edge, a face or a
     /// vertex, the same on the image.
-    #[must_use]
+    ///
+    /// # Errors
+    ///
+    /// [`crate::TransformError::Corrupt`] where, under a reflection, a
+    /// tie's side has no mate on `body`: a kept tie names its body's
+    /// half-edges, so that is a stored contradiction.
     pub(crate) fn moved(
         &self,
         body: &Body<T>,
         map: &geom_core::Affine3<T>,
         reflected: bool,
-    ) -> Self {
+    ) -> Result<Self, crate::TransformError> {
         let mut moved = self.clone();
         let turned = |v: geom_core::Vec3<T>| {
             let v = map.transform_vec(v);
@@ -270,18 +287,24 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         for (_, ties) in &mut moved.ties {
             for tie in ties {
                 tie.ray = map.transform_vec(tie.ray);
-                tie.across = turned(tie.across);
                 tie.parting = turned(tie.parting);
                 tie.parting_dir = turned(tie.parting_dir);
+                if let Some(horn) = &mut tie.horn {
+                    horn.across = turned(horn.across);
+                }
                 if reflected {
                     let [a, b] = tie.sides;
-                    let mate = |he| crate::validate::mate(body, he).unwrap_or(he);
-                    tie.sides = [mate(b), mate(a)];
+                    let mate = |he| {
+                        crate::validate::mate(body, he).ok_or(crate::TransformError::Corrupt {
+                            found: "a kept tie's side with no mate",
+                        })
+                    };
+                    tie.sides = [mate(b)?, mate(a)?];
                     tie.edges = [tie.edges[1], tie.edges[0]];
                 }
             }
         }
-        moved
+        Ok(moved)
     }
 
     /// `vertex`'s ties: empty where no two of its sides leave it along

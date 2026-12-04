@@ -1,10 +1,10 @@
 //! **The surgery's front door, as types.**
 //!
 //! [`super::surgery::blend_surgery`] admits a verdict one clause at a
-//! time — this chain's links meet at joints on one support pair or at
-//! junctions onto other supports; this corner is trivalent with all
-//! three edges requested; every requested edge of this support face
-//! ends at a planned corner, joint, junction, cut-off or turn of it. A
+//! time — this chain's links meet at junctions onto other supports;
+//! this corner is trivalent with all three edges requested; every
+//! requested edge of this support face ends at a planned corner,
+//! junction, cut-off or turn of it. A
 //! cut-off — an end
 //! whose edge alone is requested — and a turn — an end two requested
 //! edges share — have no token of their own: the verdict classified
@@ -42,10 +42,10 @@ use geom_core::{Decide, Point3, Real};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 
 use super::BlendError;
-use super::battery::{Convexity, JointVerdict, joint_verdict};
+use super::battery::Convexity;
 use super::build::{fan_at, outward_of};
 use super::chain::{Chain, Link};
-use super::junction::{self, JUNCTION_ON_ONE_PAIR};
+use super::junction;
 use super::surgery::{
     CORNER_SUPPORT_NOT_PLANAR, disagrees, unbuilt_chain, unbuilt_geometry, unresolved, unwalked,
 };
@@ -111,55 +111,6 @@ impl<'a, T: Real> AdmittedOpen<'a, T> {
     }
 }
 
-/// **A joint of an admitted open band**: an interior valence-2
-/// vertex of the chain where two consecutive plane–plane links meet on
-/// the SAME two support faces.
-///
-/// Identical supports are what make it the trivial junction: the arm
-/// is one function of the two supports, so it is the same on either
-/// side, the two links' bands are one surface, and the joint only
-/// splits it. The band is carved as ONE face across the joint, whose
-/// trimlines carry the joint's two feet as vertices — the same shape
-/// the supports keep, whose boundary carries the joint itself.
-pub(super) struct Joint {
-    vertex: VertexKey,
-    faces: [FaceKey; 2],
-    arriving: EdgeKey,
-}
-
-impl Joint {
-    /// The joint at `vertex`, `arriving` the link that reaches it in walk
-    /// order — minted by [`OpenBand::admit`] alone, on `joint_verdict`'s
-    /// [`JointVerdict::Joint`]: both links plane–plane, between the same
-    /// two support faces, at a valence-2 vertex. Only the plane–plane band
-    /// mints the struts a joint is fused across; the ruled band is cut off
-    /// at plane caps and mints none.
-    fn joined<T: Real>(vertex: VertexKey, arriving: &Link<T>) -> Self {
-        Self {
-            vertex,
-            faces: [arriving.face_a, arriving.face_b],
-            arriving: arriving.edge,
-        }
-    }
-
-    /// The joint vertex.
-    pub(super) fn vertex(&self) -> VertexKey {
-        self.vertex
-    }
-
-    /// The two support faces both links lie between, in the arriving
-    /// link's `(face_a, face_b)` order.
-    pub(super) fn faces(&self) -> [FaceKey; 2] {
-        self.faces
-    }
-
-    /// The link arriving at the joint in walk order — the one whose
-    /// trimlines the joint's feet are read off.
-    pub(super) fn arriving(&self) -> EdgeKey {
-        self.arriving
-    }
-}
-
 /// **A host junction of an admitted open band**: a junction
 /// ([`super::chain::Junction`]) inside the chain where two links on
 /// DIFFERENT supports, sharing one face, meet tangentially, their
@@ -180,14 +131,14 @@ pub(super) struct HostJunction {
 }
 
 impl HostJunction {
-    /// Admit the junction at `vertex` between `arriving` and `leaving`,
-    /// which lie on different supports, through the one reading of a
-    /// host junction's shape ([`junction::shape`]); `chain` is the edge the
-    /// chain refuses under.
+    /// Admit the junction at `vertex` between `arriving` and `leaving`
+    /// through the one reading of a junction inside a mixed or open
+    /// chain ([`junction::admit`]); `chain` is the edge the chain refuses
+    /// under.
     ///
     /// # Errors
     ///
-    /// [`junction::shape`]'s.
+    /// [`junction::admit`]'s.
     fn admit<T: Decide>(
         body: &Body<T>,
         vertex: VertexKey,
@@ -197,7 +148,7 @@ impl HostJunction {
     ) -> Result<Self, BlendError> {
         Ok(Self {
             vertex,
-            shape: junction::shape(body, vertex, arriving, leaving, chain)?,
+            shape: junction::admit(body, vertex, arriving, leaving, chain)?,
         })
     }
 
@@ -234,24 +185,20 @@ impl HostJunction {
 
 /// **A chain admitted through the open-chain door**: its links, in
 /// walk order, every one plane–plane or ruled, or a band of revolution
-/// (a torus or a frustum) between two junctions, and every junction between them a [`Joint`] or a
-/// [`HostJunction`].
+/// (a torus or a frustum) between two junctions, and every junction
+/// between them a [`HostJunction`].
 ///
-/// A one-link chain is a band of one link and no joints. A chain of
-/// several is admitted where each consecutive pair shares BOTH support
-/// faces on the plane–plane arm — a rim a valence-2 vertex splits,
-/// which is what a coplanar-face merge leaves of a subdivided wall —
-/// and where each consecutive pair meets at a [`HostJunction`], the MIXED
-/// chain: a rounded outline's run of lines and arcs, whose torus or
-/// frustum links lie between two junctions. A chain is one or the other: a joint
-/// inside a mixed chain refuses.
+/// A one-link chain is a band of one link. A chain of several is the
+/// MIXED chain, each consecutive pair meeting at a [`HostJunction`]: a
+/// rounded outline's run of lines and arcs, whose torus or frustum
+/// links lie between two junctions. Two consecutive links on one
+/// support pair refuse ([`junction::admit`]).
 ///
 /// Non-emptiness is the shape, as on [`super::chain::Chain`]: the
 /// first link lives in its own field.
 pub(super) struct OpenBand<'a, T: Real> {
     first: AdmittedOpen<'a, T>,
     rest: Vec<AdmittedOpen<'a, T>>,
-    joints: Vec<Joint>,
     junctions: Vec<HostJunction>,
 }
 
@@ -261,11 +208,10 @@ impl<'a, T: Decide> OpenBand<'a, T> {
     ///
     /// # Errors
     ///
-    /// [`HostJunction::admit`]'s refusals at a junction between links on
-    /// different supports; [`BlendError::BodyNotIntact`] at a joint
-    /// vertex carrying other edges, or where its orbit does not walk; [`BlendError::UnsupportedChain`]
-    /// when a link's arm is neither plane–plane nor ruled nor a band of
-    /// revolution between two junctions, or a chain mixes joints and junctions.
+    /// [`HostJunction::admit`]'s refusals at a junction;
+    /// [`BlendError::UnsupportedChain`] when a link's arm is neither
+    /// plane–plane nor ruled nor a band of revolution between two
+    /// junctions.
     pub(super) fn admit(body: &Body<T>, chain: &'a Chain<T>) -> Result<Self, BlendError> {
         // Three open links are built: the plane–plane link, terminating
         // in trivalent corners, cut-offs or turns; the RULED link — a
@@ -283,8 +229,7 @@ impl<'a, T: Decide> OpenBand<'a, T> {
         // verdict — one decision, derived at every site that needs
         // its sign, on either side.
         let links: Vec<&'a Link<T>> = chain.links().collect();
-        let mut joints = Vec::with_capacity(chain.junctions.len());
-        let mut junctions = Vec::new();
+        let mut junctions = Vec::with_capacity(chain.junctions.len());
         for j in &chain.junctions {
             let (Some(a), Some(b)) = (links.get(j.arriving()), links.get(j.leaving())) else {
                 return Err(disagrees(
@@ -292,34 +237,13 @@ impl<'a, T: Decide> OpenBand<'a, T> {
                     "a chain junction names a link position the chain does not carry",
                 ));
             };
-            match joint_verdict(body, j.vertex, a, b) {
-                JointVerdict::Joint => joints.push(Joint::joined(j.vertex, a)),
-                JointVerdict::NotPlanar | JointVerdict::OtherFaces => {
-                    junctions.push(HostJunction::admit(
-                        body,
-                        j.vertex,
-                        a,
-                        b,
-                        chain.first().edge,
-                    )?);
-                }
-                JointVerdict::Valence => {
-                    return Err(disagrees(
-                        EntityId::Vertex(j.vertex),
-                        "a joint's two links bound the same two faces, yet its vertex carries \
-                         other edges",
-                    ));
-                }
-                JointVerdict::OrbitBroken => {
-                    return Err(unwalked(
-                        EntityId::Vertex(j.vertex),
-                        "a joint's vertex orbit does not walk",
-                    ));
-                }
-            }
-        }
-        if !(joints.is_empty() || junctions.is_empty()) {
-            return Err(unbuilt_chain(chain.first().edge, JUNCTION_ON_ONE_PAIR));
+            junctions.push(HostJunction::admit(
+                body,
+                j.vertex,
+                a,
+                b,
+                chain.first().edge,
+            )?);
         }
         let at_junction = |v: VertexKey| junctions.iter().any(|j| j.vertex == v);
         for link in chain.links() {
@@ -330,7 +254,6 @@ impl<'a, T: Decide> OpenBand<'a, T> {
         Ok(Self {
             first,
             rest,
-            joints,
             junctions,
         })
     }
@@ -345,8 +268,7 @@ impl<'a, T: Decide> OpenBand<'a, T> {
         core::iter::once(self.first).chain(self.rest.iter().copied())
     }
 
-    /// The lowest-keyed link — the one the band's face is ordered and
-    /// surfaced by.
+    /// The lowest-keyed link — the one the bands are ordered by.
     pub(super) fn lowest(&self) -> AdmittedOpen<'a, T> {
         self.rest
             .iter()
@@ -354,14 +276,8 @@ impl<'a, T: Decide> OpenBand<'a, T> {
             .fold(self.first, |m, o| if o.edge() < m.edge() { o } else { m })
     }
 
-    /// The joints between consecutive links — empty on a one-link band.
-    pub(super) fn joints(&self) -> &[Joint] {
-        &self.joints
-    }
-
-    /// The junctions between consecutive links on different supports —
-    /// empty on a band of one support pair, whose links carve as one
-    /// face; a band with junctions carves one face per link.
+    /// The junctions between consecutive links — empty on a one-link
+    /// band; a band with junctions carves one face per link.
     pub(super) fn junctions(&self) -> &[HostJunction] {
         &self.junctions
     }
@@ -610,7 +526,7 @@ impl CornerFaces {
 /// One station of an admitted support face: a vertex of its boundary
 /// where a requested edge ends, and the band's foot on this face there
 /// (the fillet's ball rest or the chamfer's trimline crossing at a
-/// corner, the trimline's foot at a joint or a cut-off — the plan
+/// corner, the trimline's foot at a cut-off — the plan
 /// derives it, the door carries it).
 pub(super) struct BoundaryStation<T: Real> {
     /// The cycle half-edge whose start is [`BoundaryStation::vertex`]:
@@ -620,7 +536,7 @@ pub(super) struct BoundaryStation<T: Real> {
     pub(super) vertex: VertexKey,
     /// The band's foot on this face.
     pub(super) foot: Foot<T>,
-    /// Which planned end or joint the station is.
+    /// Which planned station it is.
     pub(super) kind: StationKind,
 }
 
@@ -651,8 +567,6 @@ impl<T: Real> Foot<T> {
 pub(super) enum StationKind {
     /// A corner patch's sharp vertex.
     Corner,
-    /// A joint, where one band runs on through.
-    Joint,
     /// A cut-off's old vertex.
     CutOff,
     /// A turn, on the face both its bands support: the foot is where
@@ -681,19 +595,16 @@ pub(super) enum StationKind {
 
 impl StationKind {
     /// Whether the carve spins a STRUT out to the foot — at a corner, a
-    /// joint, a turn's shared face, a junction's host or a mixed corner's
+    /// turn's shared face, a junction's host or a mixed corner's
     /// faces, whose feet lie inside the face — rather than finding it already on a split edge,
     /// at a cut-off, a turn's foot or a junction's mate (or at the end of
     /// an overrun's cut-off, which the turn's own carve spins from that
     /// foot).
     pub(super) fn spins_a_strut(self) -> bool {
         match self {
-            Self::Corner
-            | Self::Joint
-            | Self::Mitre
-            | Self::JunctionHost
-            | Self::MixedFoot
-            | Self::MixedHost => true,
+            Self::Corner | Self::Mitre | Self::JunctionHost | Self::MixedFoot | Self::MixedHost => {
+                true
+            }
             Self::CutOff | Self::TurnFoot | Self::JunctionMate => false,
         }
     }
@@ -718,7 +629,7 @@ pub(super) struct BoundaryChord<T: Real> {
 
 /// **One planned station, as support admission reads it**: the vertex,
 /// and on each face it counts among its supports the band's foot there
-/// and which station it is there. The plan states one per corner, joint,
+/// and which station it is there. The plan states one per corner,
 /// cut-off, turn and junction (`open::planar::planned_stations`).
 pub(super) struct PlannedStation<T: Real> {
     pub(super) vertex: VertexKey,
@@ -733,7 +644,7 @@ pub(super) const CURVED_MATE_WITH_A_RING: &str = "a torus link's curved support 
 
 /// **A support face's requested boundary**: every requested edge in its
 /// cycles, each ending at two stations, and every station a planned
-/// corner, joint or junction that counts this face among its supports,
+/// corner or junction that counts this face among its supports,
 /// or a planned cut-off or turn whose band this face supports. The face
 /// is a plane, or the curved mate of a torus link between two junctions:
 /// ring-free, with every station a junction's foot on it.
@@ -758,7 +669,7 @@ pub(super) struct RequestedBoundary<T: Real> {
 impl<T: Decide> RequestedBoundary<T> {
     /// Admit one support face of the plan.
     ///
-    /// `planned` is every planned station — corner, joint, cut-off, turn
+    /// `planned` is every planned station — corner, cut-off, turn
     /// and junction — each with the band's foot and its kind on every
     /// face it counts among its supports ([`PlannedStation`]). The feet
     /// are the plan's, not this door's: where a band's trimlines meet a
@@ -783,7 +694,7 @@ impl<T: Decide> RequestedBoundary<T> {
         let fd = body
             .face(face)
             .ok_or_else(|| unresolved(EntityId::Face(face), "a support face"))?;
-        // A corner, a joint and a junction run a band through their
+        // A corner and a junction run a band through their
         // vertex or end it there, and a cut-off's vertex carries one
         // requested edge, a turn's two and a corner's three — so a
         // vertex is at most one planned station of a face, and a
@@ -797,7 +708,7 @@ impl<T: Decide> RequestedBoundary<T> {
                 return Err(disagrees(
                     EntityId::Vertex(v),
                     "a requested edge of a support ends at a vertex that is not exactly one \
-                     planned corner, joint, cut-off, turn or junction of that support",
+                     planned corner, cut-off, turn or junction of that support",
                 ));
             };
             Ok(BoundaryStation {
@@ -982,9 +893,9 @@ mod tests {
         let source = test_utils::source::code_only(include_str!("admit.rs"));
         let literals = source.matches("Self {").count() - source.matches("-> Self {").count();
         assert_eq!(
-            literals, 7,
+            literals, 6,
             "admit.rs must hold exactly one construction site per token type \
-             (AdmittedOpen, Joint, HostJunction, OpenBand, CornerLinks, CornerFaces, \
+             (AdmittedOpen, HostJunction, OpenBand, CornerLinks, CornerFaces, \
              RequestedBoundary) \
              — found {literals}"
         );

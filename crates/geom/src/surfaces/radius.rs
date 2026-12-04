@@ -466,7 +466,7 @@ mod tests {
                 && test_utils::refusal::stage_prefixes(&text, &[]).is_empty(),
             "{text}"
         );
-        let k = b.escalate() / b.zero();
+        let k = b.k();
         assert!(
             text.starts_with("whether a cylinder has a positive radius is undecided: ")
                 && text.contains(

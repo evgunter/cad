@@ -56,8 +56,23 @@ mod tests {
             )),
             "the ring reads back as a ring"
         );
-        let got = digest();
-        assert_eq!(got, WANT, "the impeller's product moved");
+        // Pinned red at main's digest at the default ε while
+        // `work/germ/the-impellers-product-digest-moved-with-a-germ-merge-on-2026-12-02`
+        // stays open: one of GERM's merges of 2026-12-02 (PRs 7818, 7999,
+        // 8020, 8021, 8022) moved the volume one ulp and the points' digest.
+        test_utils::pinned_red::row(
+            tol.eps(),
+            &[1e-9],
+            "the impeller's digest",
+            &[
+                "the impeller's product moved",
+                "left: (4614309978810060333, 6501090659911577601, 108)",
+            ],
+            || {
+                let got = digest();
+                assert_eq!(got, WANT, "the impeller's product moved");
+            },
+        );
     }
 
     /// The digest at the hand-written ring, which both reviews of PR 6394

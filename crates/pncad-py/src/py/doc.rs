@@ -1,7 +1,9 @@
-//! The document surface: `Doc`, `DocEdit`, `Node`, `evaluate`.
+//! The document surface: the document, its edits and nodes, and its
+//! load door. What the module registers is `register`'s list at the foot
+//! of the file; evaluation is `crate::py::value`'s.
 //!
-//! Python speaks Doc/DocEdit/evaluate/persist and **never an arena
-//! key**. The only identifier that crosses is [`NodeId`], a
+//! Python speaks the document, its edits, evaluation and persistence and
+//! **never an arena key**. The only identifier that crosses is [`NodeId`], a
 //! wrapper over `RecipeNodeId` — a recipe-level id, which is precisely
 //! the document layer's own public vocabulary, not a slotmap key.
 

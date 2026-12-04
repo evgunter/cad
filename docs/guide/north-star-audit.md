@@ -153,7 +153,7 @@ Everything Python can say about geometry, in full:
   `PathViaArrivalStart`), each exposing only its legal continuations.
   The full current verb vocabulary: `at`, `angle`, `toward`,
   `tangent`, `turn`, `to`, `line`, `line_to`, `arc_to`,
-  `arc_continue`, `tangent_arc_to`, `fillet`, `fillet_arc`,
+  `tangent_arc_to`, `fillet`, `fillet_arc`,
   `arc_fillet`, `arc_fillet_arc`. Arcs are authored by SPEC MODE
   (`Bulge`, `Via`, `Center`, `Radius`, `Sweep`, `ArcLen`, with the
   `ArcSide` bit): one verb per act, the mode carrying the binding,
