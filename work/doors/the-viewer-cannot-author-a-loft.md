@@ -50,7 +50,5 @@ need closed.
 which is the skin order, and commits `SessionOp::AddLoft`: each later
 section slid a step further along the first's own z, at v degree 1.
 The slides and the degree are slot rows from there.
-- **Residue, not filed:** a station's shape (which moves, along which
-  axes) and the order of the sections cannot be edited after the
-  commit (`DocEdit::SetLoftSections` has no viewer gesture). Filed only
-  if wanted; the PR body names it.
+- **Residue:** `a-lofts-stations-and-section-order-cannot-be-edited-in-the-viewer`
+  (a station's moves and the sections' order, `DocEdit::SetLoftSections`).
