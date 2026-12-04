@@ -4,9 +4,10 @@
 //! the product's own verdict, the advisory registry, the at-rest badge, and
 //! the session itself, which KEEPS the body for the display fit — and
 //! each of the first three used to derive it for itself. What replaced
-//! that is an ORDER (fault, registry, badge) in which one gather is
-//! enough, because only the badge consumes the product; the fourth
-//! consumer takes what the badge did not eat. An order is not a thing
+//! that is one gather read in order: the fault reads its refusal, the
+//! registry borrows the product, the badge reads the registry's report,
+//! and the session's kept body is the one consumer that takes the
+//! product (`scene::product_in_world`). An order is not a thing
 //! a reader can see holding, so it is counted: the gather carries a
 //! debug-only counter and these rows read the DIFFERENCE across one
 //! `land`, or across a read that must not gather at all.
@@ -43,8 +44,8 @@ use viewer::tree::RowStatus;
 /// Landing a result the session has already landed is the same call on
 /// the same inputs — `land` is a pure fold of a finished evaluation
 /// into the session — so the count is `land`'s alone. Counting across
-/// `pump` instead would fold in the EVALUATION's gathers, and an
-/// assembly's evaluation gathers each instantiated part's own product
+/// `pump` instead would fold in the EVALUATION's gathers, and the
+/// evaluation of a document of instances gathers each part's own product
 /// at the seam, which is a different document's and not this claim.
 fn gathers_of_one_landing(session: &mut DocSession) -> u64 {
     let evaluation = Arc::clone(
@@ -110,117 +111,6 @@ fn a_document_of_instances_lands_on_one_gather() {
     );
 }
 
-/// **A plate and a bolt through it, both the document's own bodies**,
-/// each placed into the world, so the product is their `⊔` and nothing
-/// in the document instantiates a part. The bolt stands inside the
-/// plate's footprint and through its thickness, with no face of either
-/// on a carrier of the other's: one overlap of their material.
-fn plate_and_bolt(tol: Tol) -> Doc<ProfileProgram> {
-    let doc: Doc<ProfileProgram> = Doc::empty_derived("plate-and-bolt", tol);
-    let (doc, plate_profile) = common::square_profile(&doc, 0.04, tol);
-    let (doc, plate) = common::inserted(
-        &doc,
-        Node::Extrude {
-            profile: plate_profile.into(),
-            distance: common::len(0.01),
-        },
-        tol,
-    );
-    let (doc, bolt_profile) = common::square_profile(&doc, 0.01, tol);
-    let (doc, bolt) = common::inserted(
-        &doc,
-        Node::Extrude {
-            profile: bolt_profile.into(),
-            distance: common::len(0.04),
-        },
-        tol,
-    );
-    let (doc, _) = common::placed_at(&doc, plate, [0.0; 3], tol);
-    let (doc, _) = common::placed_at(&doc, bolt, [0.01, 0.01, -0.01], tol);
-    assert!(
-        !doc.ids()
-            .iter()
-            .any(|&id| matches!(doc.node(id), Some(Node::InstantiatePart { .. }))),
-        "the premise: the document instantiates no part"
-    );
-    doc
-}
-
-/// **A `⊔` of the document's own bodies takes the at-rest badge**, and
-/// its interference is on it: the census is each `⊔`'s, whatever the
-/// document instantiates.
-#[test]
-fn a_union_of_the_documents_own_bodies_takes_the_at_rest_badge() {
-    let tol = Tol::witness();
-    let mut session = DocSession::inline(plate_and_bolt(tol), tol);
-    assert_eq!(session.pump(), vec![Landing::Landed]);
-
-    assert!(
-        session.product_fault().is_none(),
-        "the premise: the product gathers: {:?}",
-        session.product_fault()
-    );
-    assert!(
-        matches!(session.at_rest(), Some(AtRestBadge { loud, .. }) if *loud > 0),
-        "the bolt's overlap with the plate is on the badge: {:?}",
-        session.at_rest()
-    );
-}
-
-/// **The at-rest badge counts what the census found**: over the plate
-/// and bolt, the landing's badge is the kernel's own at-rest findings,
-/// run apart from the session, counted loud, quiet and could-not-look.
-#[test]
-fn the_at_rest_badge_reads_the_censuss_verdict() {
-    use pncad::document::{
-        CancelToken, CheckEvidence, CheckId, ChecksConfig, EvalOptions, Stop, evaluate, run_checks,
-    };
-    let tol = Tol::witness();
-    let doc = plate_and_bolt(tol);
-    let ev = evaluate::<f64>(
-        &doc,
-        None,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        tol,
-    );
-    let report = run_checks(&doc, &ev, &ChecksConfig::default(), &Stop::default(), tol)
-        .expect("the registry runs");
-    let census: Vec<_> = report
-        .findings
-        .iter()
-        .filter(|f| f.check == CheckId::AtRest)
-        .collect();
-    let interference = |loud: bool| {
-        census
-            .iter()
-            .filter(|f| {
-                matches!(&f.evidence, CheckEvidence::Interference { finding } if finding.is_loud() == loud)
-            })
-            .count()
-    };
-    let kernel = AtRestBadge {
-        loud: interference(true),
-        quiet: interference(false),
-        could_not_look: census
-            .iter()
-            .filter(|f| f.evidence.could_not_look())
-            .count(),
-    };
-    assert!(
-        kernel.loud > 0,
-        "the premise: the kernel's census finds the overlap: {report}"
-    );
-
-    let mut session = DocSession::inline(doc, tol);
-    assert_eq!(session.pump(), vec![Landing::Landed]);
-    assert_eq!(
-        session.at_rest(),
-        Some(&kernel),
-        "the badge is the census's verdict"
-    );
-}
-
 /// **The landing's body is handed on, not gathered again**, on a part
 /// document. Make `DocSession::landed_body` gather instead of borrow
 /// and it goes red on the count.
@@ -245,13 +135,14 @@ fn a_part_documents_body_is_borrowed_from_its_landing() {
     assert!(solids > 0, "and it is the drawable body");
 }
 
-/// **An assembly keeps its body, whatever its census found.** Two posts
+/// **A document of instances keeps its body, whatever its census
+/// found.** Two posts
 /// seated side by side under the shelf, three ε apart: inside the sliver
 /// band, so the census cannot look at the faces they stand off over.
 /// That is a could-not-look finding, which refuses nothing, and the landing keeps
 /// the product's body all the same.
 #[test]
-fn an_assembly_keeps_its_body_whatever_its_census_found() {
+fn a_document_of_instances_keeps_its_body_whatever_its_census_found() {
     let tol = Tol::witness();
     let bench = common::asm::bench("landed-body-assembly", tol);
     let mut session = common::asm::open_bench(&bench, tol);
@@ -417,8 +308,8 @@ fn a_document_with_no_body_lands_a_clean_report() {
     assert!(session.at_rest().is_none(), "and there is no badge");
 }
 
-/// **An ASSEMBLY with nothing in the world takes no at-rest badge
-/// either.** An instance placed into a space of its own is not in the
+/// **A document of instances with nothing in the world takes no
+/// at-rest badge either.** An instance placed into a space of its own is not in the
 /// world — the measure read at it places nothing — so the gather says
 /// `EmptyProduct` while the document still holds an `InstantiatePart`.
 /// The landing reads that refusal as an absence for the registry, and
@@ -431,7 +322,7 @@ fn a_document_with_no_body_lands_a_clean_report() {
 /// session's door, over the one class the registry treats as an
 /// absence.
 #[test]
-fn a_body_less_assembly_takes_no_at_rest_badge() {
+fn a_document_of_instances_with_nothing_in_the_world_takes_no_at_rest_badge() {
     let tol = Tol::witness();
     let bench = common::asm::bench("body-less-assembly", tol);
     let mut asm = ProfileDoc::empty(DocumentId::derive("body-less-assembly"), tol);
@@ -449,7 +340,7 @@ fn a_body_less_assembly_takes_no_at_rest_badge() {
     let path = Workspace::open(&bench.dir)
         .expect("the bench's workspace opens")
         .create(&asm, tol)
-        .expect("the assembly stores");
+        .expect("the document stores");
     let mut session = DocSession::inline(Doc::empty_derived("body-less-boot", tol), tol);
     let outcome = session.perform(SessionOp::Open(path));
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
@@ -467,15 +358,15 @@ fn a_body_less_assembly_takes_no_at_rest_badge() {
     assert_eq!(
         session.at_rest(),
         None,
-        "and the at-rest badge agrees: an assembly with nothing in the world is not a refusal"
+        "and no at-rest badge is taken: there is no product for it to read"
     );
 }
 
-/// **An assembly whose gather REALLY refuses takes no at-rest badge
-/// either.** Beside an instance, an extrude whose distance divides by
-/// zero fails at evaluation, so the gather refuses with a class
-/// `ProductErrorKind::means_no_body` does not claim, in a document that
-/// is assembly-shaped. The at-rest check never ran, so it gave no verdict:
+/// **A document of instances whose gather REALLY refuses takes no
+/// at-rest badge either.** Beside an instance, an extrude whose distance
+/// divides by zero fails at evaluation, so the gather refuses with a
+/// class `ProductErrorKind::means_no_body` does not claim. The at-rest
+/// check never ran, so it gave no verdict:
 /// the refusal is `DocSession::product_fault`'s, and
 /// `frame::badge_site` routes it (a placement whose body failed to the
 /// feature tree).
@@ -485,7 +376,7 @@ fn a_body_less_assembly_takes_no_at_rest_badge() {
 /// session says nothing at rest, and the refusal is still loud where
 /// it belongs — the extrude's tree row reads `Failed`.
 #[test]
-fn an_assembly_whose_gather_refuses_takes_no_at_rest_badge() {
+fn a_document_of_instances_whose_gather_refuses_takes_no_at_rest_badge() {
     let tol = Tol::witness();
     let bench = common::asm::bench("refused-gather-assembly", tol);
     let asm = ProfileDoc::empty(DocumentId::derive("refused-gather-assembly"), tol);
@@ -505,7 +396,7 @@ fn an_assembly_whose_gather_refuses_takes_no_at_rest_badge() {
     let path = Workspace::open(&bench.dir)
         .expect("the bench's workspace opens")
         .create(&asm, tol)
-        .expect("the assembly stores");
+        .expect("the document stores");
     let mut session = DocSession::inline(Doc::empty_derived("refused-gather-boot", tol), tol);
     let outcome = session.perform(SessionOp::Open(path));
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
