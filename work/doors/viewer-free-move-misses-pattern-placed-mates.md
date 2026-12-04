@@ -119,22 +119,20 @@ the record of why the file was parked there.
 The instance-keyed scan this row names is gone: `mates_naming` and
 `AdmissionFault::MateConstrained` were retired when free-move began moving a
 space rather than an instance (commit `c2ad374d81`, "free-move admits a loose
-space, keyed by its root (DI5)"). Admission now reads the node's space off the
-recipe (`display::probe_key_of`, `Doc::node_space`), and a mate whose `on` pick
-is a pattern copy places the copy's master, resolved by
-`editor_core::mate::member_of` in the mate tool (`matetool.rs`, the opening of
-a pick), so the master joins the target's space. No code change was owed; the
-row the issue asked for is committed as
-`tests/mate_tool_flow.rs`
-`a_mate_on_a_pattern_copy_refuses_free_move_on_its_master_and_the_family`.
-Both doors now refuse, typed, before the mate and after it: the family
-draws every member, post_b's own place included, so `free_move_check(post_b)`
-refuses `NotDrawn` (post_b is no handle on the picture; never the `Ok` this
-issue measured), and the members are drawn through the family's placement,
-which stands in the world, so `free_move_check(<the family's placement>)` (the
-node a pick on a copy reaches) refuses `AdmissionFault::InTheWorld`. The mate
-on copy 1 of a circular pattern over `post_b` opens the editor on `post_b` and
-places it, from a space of its own, into the world.
+space, keyed by its root (DI5)"). Admission now reads the picked node's space
+off the recipe (`display::probe_key_of`, `Doc::node_space`), and the premise
+moved with it: a pattern's members are drawn through the family's own
+placement (A10), so a pick on copy 1 reaches that placement, the mate tool
+opens on it, and the mate places it, not the master. No code change was owed.
+The row is committed as `tests/mate_tool_flow.rs`
+`a_mate_on_a_pattern_copy_is_answered_by_free_move_on_the_family_and_its_master`,
+over a circular pattern over `post_b` whose placement is unpinned into a space
+of its own: before the mate on copy 1, free-move on the family's placement
+moves that space; after it, it refuses `AdmissionFault::InTheWorld` (today's
+spelling of the refusal the issue wanted from `MateConstrained`). The other
+door, `free_move_check(post_b)`, refuses `NotDrawn` throughout, since the
+family draws post_b's own place as member 0; it never answers the `Ok` this
+issue measured.
 
 Sweep (addendum point 4), over `crates/viewer/src`: `name\.node\b|\.name\.node|own\.node`
 hits only `session/select.rs` `Selection::nodes` (the nodes a selection is
