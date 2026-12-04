@@ -9,7 +9,7 @@
 use pncad::document::{RecipeNodeId, VarId, VarKind};
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-use viewer::matetool::MateTool;
+use viewer::placement::PlacementEditor;
 use viewer::session::{DocSession, FaceSelection, Selection, SessionOp};
 use viewer::tools::{ToolKind, Tools};
 
@@ -39,7 +39,7 @@ fn mated_datum(tol: Tol, by: Option<f64>) -> (DocSession, RecipeNodeId, RecipeNo
     let space = doc.node_space(block).expect("the block is in its space");
     let mut session = DocSession::inline(doc, tol);
     let datum = datum_in(&mut session, space, VarKind::Plane);
-    let mut tool = MateTool::edit(session.doc(), datum).expect("the editor opens");
+    let mut tool = PlacementEditor::edit(session.doc(), datum).expect("the editor opens");
     tool.add_mate(VarKind::Plane);
     assert!(
         tool.pick(session.doc(), cap(block, block, CapEnd::End))
@@ -110,7 +110,7 @@ fn b_reopening_a_datum_writes_the_bundle_it_read() {
     for by in [None, Some(0.005)] {
         let (mut session, _, datum) = mated_datum(tol, by);
         let before = session.doc().node(datum).cloned();
-        let tool = MateTool::edit(session.doc(), datum).expect("re-opens");
+        let tool = PlacementEditor::edit(session.doc(), datum).expect("re-opens");
         let (doc, ev) = session.landed_pair().expect("landed");
         let proposal = tool.proposal(doc, ev, tol).expect("proposes");
         let outcome = session.perform(proposal.op());
@@ -133,7 +133,7 @@ fn b_the_line_names_the_datums_sides() {
     let mut session = DocSession::inline(doc, tol);
     let base = datum_in(&mut session, space, VarKind::Plane);
     let datum = datum_in(&mut session, space, VarKind::Axis);
-    let mut tool = MateTool::edit(session.doc(), datum).expect("opens");
+    let mut tool = PlacementEditor::edit(session.doc(), datum).expect("opens");
     tool.add_mate(VarKind::Axis);
     tool.pick_datum(session.doc(), base);
     let line = tool.line(0, pncad::document::Speaker::of(session.doc()));
@@ -165,7 +165,7 @@ fn b_a_datum_in_another_space_is_off_target() {
         })
         .expect("the block's copy");
     assert_eq!(doc.node_space(copy), Some(VarId::WORLD), "premise");
-    let mut tool = MateTool::moving(doc, copy, None).expect("opens on the copy");
+    let mut tool = crate::common::tree_picked(doc, copy).expect("opens on the copy");
     tool.add_mate(VarKind::Plane);
     assert!(tool.pick(doc, cap(copy, block, CapEnd::Start)).is_none());
     tool.pick_datum(doc, datum);
@@ -239,7 +239,7 @@ fn b_a_datums_label_survives_an_edit() {
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
-    let mut tool = MateTool::edit(session.doc(), datum).expect("re-opens");
+    let mut tool = PlacementEditor::edit(session.doc(), datum).expect("re-opens");
     tool.set_offset(0, Some(viewer::test_support::len(0.002)));
     let _ = block;
     let (doc, ev) = session.landed_pair().expect("landed");
@@ -266,7 +266,7 @@ fn b_undo_redo_one_step_each_and_the_drawing_follows() {
     // The block's space is the block's own; its top cap stands at depth.
     let z0 = datum_z(&session, datum);
     // Offset changed to 0.003: one step.
-    let mut tool = MateTool::edit(session.doc(), datum).expect("re-opens");
+    let mut tool = PlacementEditor::edit(session.doc(), datum).expect("re-opens");
     tool.set_offset(0, Some(viewer::test_support::len(0.003)));
     let (doc, ev) = session.landed_pair().expect("landed");
     let outcome = session.perform(tool.proposal(doc, ev, tol).expect("proposes").op());
@@ -337,7 +337,7 @@ fn b_a_datum_offset_from_a_datum_stands_off_it() {
     let space = session.doc().node_space(block).expect("in its space");
     let z_base = datum_z(&session, base);
     let datum = datum_in(&mut session, space, VarKind::Plane);
-    let mut tool = MateTool::edit(session.doc(), datum).expect("opens");
+    let mut tool = PlacementEditor::edit(session.doc(), datum).expect("opens");
     tool.add_mate(VarKind::Plane);
     tool.pick_datum(session.doc(), base);
     tool.set_offset(0, Some(viewer::test_support::len(0.003)));
@@ -353,14 +353,14 @@ fn b_a_datum_offset_from_a_datum_stands_off_it() {
 }
 
 /// A datum picked whole and then deleted while the editor holds it is
-/// said gone, as a picked face's node is (`MateToolError::PickGone`).
+/// said gone, as a picked face's node is (`PlacementError::PickGone`).
 #[test]
 fn b_a_held_datum_deleted_is_said_gone() {
     let tol = Tol::witness();
     let (mut session, block, base) = mated_datum(tol, None);
     let space = session.doc().node_space(block).expect("in its space");
     let datum = datum_in(&mut session, space, VarKind::Plane);
-    let mut tool = MateTool::edit(session.doc(), datum).expect("opens");
+    let mut tool = PlacementEditor::edit(session.doc(), datum).expect("opens");
     tool.add_mate(VarKind::Plane);
     tool.pick_datum(session.doc(), base);
     let outcome = session.perform(SessionOp::DeleteNode { node: base });
@@ -373,7 +373,7 @@ fn b_a_held_datum_deleted_is_said_gone() {
         eprintln!("commit after delete: {refusal:?}");
     }
     assert!(
-        matches!(err, Err(viewer::matetool::MateToolError::PickGone { .. })),
+        matches!(err, Err(viewer::placement::PlacementError::PickGone { .. })),
         "{err:?}"
     );
 }

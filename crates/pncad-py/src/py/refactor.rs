@@ -365,6 +365,7 @@ impl SplitOutcome {
         Doc {
             inner: self.remainder.clone(),
             maintenance: self.remainder_maintenance.clone(),
+            action: None,
         }
     }
 
@@ -377,6 +378,7 @@ impl SplitOutcome {
         Doc {
             inner: self.part.clone(),
             maintenance: self.part_maintenance.clone(),
+            action: None,
         }
     }
 
@@ -628,6 +630,7 @@ impl InlineOutcome {
         Doc {
             inner: self.doc.clone(),
             maintenance: self.maintenance.clone(),
+            action: None,
         }
     }
 
@@ -782,6 +785,7 @@ impl FlattenOutcome {
         Doc {
             inner: self.doc.clone(),
             maintenance: self.maintenance.clone(),
+            action: None,
         }
     }
 
