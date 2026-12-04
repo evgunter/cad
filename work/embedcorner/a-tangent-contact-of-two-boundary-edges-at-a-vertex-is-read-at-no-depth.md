@@ -64,6 +64,24 @@ refuses `Departure` at edges. It is not this arm's witness.
 `wedge_end_doors::a_nested_aligned_touch_answers_every_op` is invalid: it is
 TANG's open row, and the door reads it `Crosses` at 8.9e-16.
 
+## A witness the arm must recover
+
+`a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose`. Main
+certifies 8 of its census walks; the interim
+(`a-cell-holding-a-tied-vertex-refuses-second-order-at-once`, PR 8153)
+refuses them `SecondOrder`. They sit at three tied vertices, in each
+case the tie's own two walls:
+- 8v1: 4v1 against 11v1, and 4v1 against 12v1, two walks each;
+- 11v1: 7v1 against 8v1, two walks;
+- 12v1: 8v3 against 10v1, two walks.
+
+On main the pair at 8v1 (the hole wall 4v1 against the boss walls)
+splits from depth 0 and certifies only at about depth 6 to 8, at cells
+about 0.39 × 0.06 in chart. The measurement is on
+`embedcorner/tied-interim-measure`, `measure/tied-interim/head/`: the
+head against main's walk in one binary. The arm must read these walks
+at the cell where the interim refuses.
+
 ## Finding
 
 Found by EMBEDCORNER's lane `embedcorner/converging-walls`
