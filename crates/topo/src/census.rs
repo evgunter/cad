@@ -5551,14 +5551,18 @@ fn sweep_curved_edge_edge<T: geom_brep::ScalarLanes>(
 
 /// **Whether pass 5′ reads `a` and `b` overlapping along one curve**:
 /// [`curved::interiors_meeting`] places a meeting on both interiors and
-/// reads the two carriers as one curve, so the pair is owed its
-/// edge-edge record here ([`pair_curved_edge_edge`]). Tier 3 passes two
-/// curved sides that curve alike at a vertex by this reading alone
+/// reads the two carriers as one curve ([`curved::one_curve_overlap`]),
+/// so the pair is owed its edge-edge record here and, recorded, its two
+/// wedges are read for overlap ([`pair_curved_edge_edge`],
+/// [`curved_overlap_sides`]). Tier 3 passes two curved sides that curve
+/// alike at a vertex by this reading alone
 /// ([`crate::tied_vertex::settle`]), so every pair it passes is one this
-/// pass reads; a reading that escalates or refuses is `false`. Tier 3
-/// asks before its own verdict on the carriers, so an edge whose stored
-/// ends are off its carrier's, which this pass never meets, is `false`
-/// unread ([`curved::ends_on_carrier`]).
+/// pass reads wherever the census runs; a gate that stops at tier 3 ships
+/// it unread, as it does two coincident lines. A reading that escalates
+/// or refuses is `false`. Tier 3 asks before its own verdict on the
+/// carriers, so an edge whose stored ends are off its carrier's, which
+/// this pass never meets, is `false` unread
+/// ([`curved::ends_on_carrier`]).
 pub(crate) fn curved_overlap<T: Decide>(
     body: &Body<T>,
     a: EdgeKey,
@@ -5567,9 +5571,8 @@ pub(crate) fn curved_overlap<T: Decide>(
 ) -> bool {
     curved::ends_on_carrier(body, a, band)
         && curved::ends_on_carrier(body, b, band)
-        && matches!(
-            curved::interiors_meeting(body, a, b, band, &mut Vec::new()),
-            Some(Some(curved::Interior { overlap: true, .. }))
+        && curved::one_curve_overlap(
+            curved::interiors_meeting(body, a, b, band, &mut Vec::new()).as_ref(),
         )
 }
 

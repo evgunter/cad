@@ -514,7 +514,8 @@ pub(super) fn joined<'s, T: Decide>(
 /// **Whether each of `edge`'s stored ends lies within the band's
 /// escalation of its carrier's own end there**: the premise [`joined`]
 /// names a span's ends on ([`Span::joined`]), which tier 3's carrier
-/// re-certification holds at rest. `false` where the edge does not read.
+/// re-certification holds at rest. `false` where the edge does not read,
+/// or a distance has no point value to compare.
 pub(super) fn ends_on_carrier<T: Decide>(body: &Body<T>, edge: EdgeKey, band: Band) -> bool {
     let Some(r) = read(body, edge, band, &mut Vec::new()) else {
         return false;
@@ -527,7 +528,7 @@ pub(super) fn ends_on_carrier<T: Decide>(body: &Body<T>, edge: EdgeKey, band: Ba
                 (p - r.curve.eval(t))
                     .norm()
                     .point_value()
-                    .is_none_or(|off| off <= band.escalate())
+                    .is_some_and(|off| off <= band.escalate())
             })
     })
 }
@@ -566,6 +567,17 @@ pub(super) struct Interior<T: Real> {
     /// Whether the carriers are one curve: the edges then overlap
     /// along a run of it, rather than crossing or touching at a point.
     pub(super) overlap: bool,
+}
+
+/// **Whether a meeting [`interiors_meeting`] read is an overlap along one
+/// curve**: a meeting on both interiors of two carriers read as one
+/// curve. A meeting on both interiors of two curves that are not one is a
+/// crossing or a touch, even where the two leave a vertex alike to second
+/// order: an ellipse and its osculating circle at a point off the
+/// ellipse's vertices meet there three times over and cross once more
+/// (`an_ellipse_and_its_osculating_circle_cross_again_and_are_no_overlap`).
+pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> bool {
+    matches!(met, Some(Some(Interior { overlap: true, .. })))
 }
 
 /// **The first meeting [`geom_brep::curve_pair::meet`] places on both
@@ -637,7 +649,7 @@ mod tests {
     use geom::Curve3;
     use geom_core::{Band, Point3, Tol, Vec3};
 
-    use super::{Read, curved_interiors_meet, interior_meeting, reads_meet};
+    use super::{Read, ValidationError, curved_interiors_meet, interior_meeting, reads_meet};
     use crate::EdgeCurveSpec;
 
     /// **A touch read on a curved edge ends with its reason's recourse**:
@@ -1474,6 +1486,83 @@ mod tests {
                 "{what}: an escalation is pushed exactly where undecided: {errors:?}"
             );
         }
+    }
+
+    /// **A meeting on both interiors of two curves that are not one is no
+    /// overlap.** Two unit circles about `(0, 0)` and `(1, 0)`, each
+    /// spanned over most of its turn, cross on both interiors: the meeting
+    /// is read and is no overlap along one curve. The ellipse `a = 2`,
+    /// `b = 1` and its osculating circle at `θ = π/4`, off its vertices,
+    /// both leaving that one stored point, tie there at higher order
+    /// (`tied_vertex::rows::an_ellipse_and_its_osculating_circle_tie_at_higher_order`)
+    /// and cross again at `5π/4`; the reading escalates in band
+    /// (`curve_pair_coplanar_sub_side`) at the triple contact, so it reads
+    /// no overlap either. Red if a meeting on both interiors is read as an
+    /// overlap whatever the carriers.
+    #[test]
+    fn a_meeting_of_two_curves_that_are_not_one_is_no_overlap() {
+        use core::f64::consts::{FRAC_PI_4, PI};
+        let one =
+            |met: &Option<Option<super::Interior<f64>>>| super::one_curve_overlap(met.as_ref());
+        let a = read(
+            circle(Point3::new(0.0, 0.0, 0.0), 1.0),
+            (-0.5 * PI, 1.5 * PI - 0.1),
+        );
+        let b = read(
+            circle(Point3::new(1.0, 0.0, 0.0), 1.0),
+            (0.5 * PI, 2.5 * PI - 0.1),
+        );
+        let mut errors = Vec::new();
+        let met = interior_meeting(&Body::new(), &a, &b, band(), &mut errors);
+        assert!(
+            errors.is_empty() && matches!(&met, Some(Some(m)) if !m.overlap),
+            "a crossing on both interiors: {errors:?}"
+        );
+        assert!(!one(&met), "two crossing circles are no overlap");
+        let e = ellipse(2.0, 1.0, Vec3::unit_x());
+        let theta = FRAC_PI_4;
+        let p = e.eval(theta);
+        let (d1, d2) = (e.deriv(theta), e.deriv2(theta));
+        let speed = d1.norm();
+        let unit = d1 / speed;
+        // The curvature vector square to the tangent, toward the centre.
+        let bend = (d2 - unit * d2.dot(unit)) / (speed * speed);
+        let radius = 1.0 / bend.norm();
+        let centre = p + bend * (radius * radius);
+        let osculating = Curve3::circle(
+            centre,
+            Vec3::unit_z(),
+            geom_core::Size::fixture(radius),
+            (p - centre) / radius,
+        );
+        // Both start on one stored point, as two edges leaving a vertex do.
+        let key = |k: u64| -> crate::geometry::PointKey {
+            slotmap::KeyData::from_ffi(k | 1 << 32).into()
+        };
+        let held = |curve: Curve3<f64>, span: (f64, f64), end: u64| {
+            let ends = Some([(key(1), p), (key(end), curve.eval(span.1))]);
+            Read {
+                ends,
+                ..read(curve, span)
+            }
+        };
+        let ellipse_arc = held(e, (theta, theta + 1.75 * PI), 2);
+        let circle_arc = held(osculating, (0.0, 1.9 * PI), 3);
+        let mut errors = Vec::new();
+        let met = interior_meeting(&Body::new(), &ellipse_arc, &circle_arc, band(), &mut errors);
+        assert!(
+            met.is_none()
+                && matches!(
+                    errors.as_slice(),
+                    [ValidationError::CensusEscalated { cause }]
+                        if cause.predicate == Some("curve_pair_coplanar_sub_side")
+                ),
+            "the triple contact escalates: {errors:?}"
+        );
+        assert!(
+            !one(&met),
+            "an ellipse and its osculating circle are no overlap"
+        );
     }
 
     /// **An arc ending tangent on a line's interior meets it at no
