@@ -238,8 +238,8 @@ fn the_check_has_one_caller_and_it_is_the_export_door() {
         }
         found
     };
-    // Each crate's `src`, and the demos': not their tests, which call the
-    // check to hold it.
+    // Each crate's `src` and the demos' (a crate reaches `mesh` through
+    // `pncad` too): not their tests, which call the check to hold it.
     let mut every_src: Vec<String> = std::fs::read_dir(root.join("crates"))
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
@@ -248,7 +248,17 @@ fn the_check_has_one_caller_and_it_is_the_export_door() {
         .chain(["demos/tour/src".to_owned(), "demos/wild/src".to_owned()])
         .collect();
     every_src.sort();
-    assert!(every_src.len() > 10, "the crates' sources are walked");
+    assert!(
+        [
+            "crates/mesh/src",
+            "crates/viewer/src",
+            "crates/stl/src",
+            "crates/pncad/src"
+        ]
+        .iter()
+        .all(|src| every_src.iter().any(|walked| walked == src)),
+        "the readers of a mesh are walked: {every_src:?}"
+    );
     assert_eq!(
         calls("check_shell_signs(", &every_src),
         ["crates/stl/src/solid.rs: 1"],
