@@ -4,6 +4,8 @@ kind: issue
 title: viewer: a placement's mate value rows show a driven formula without the value it reads
 status: open
 opened: 2026-12-03
+priority: P1
+cost: M
 ---
 
 Found by the sweep of `a-driven-value-shows-its-number-without-its-expression`
