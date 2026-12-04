@@ -7,7 +7,8 @@
 //! document's canonical bytes, named by its pin; the store keeps each
 //! once, in one of two areas ([`Area`]): the versions area holds every
 //! head and everything a head pins, transitively, and is the only area
-//! a resolution reads; the history area is for undo. Beside each
+//! a resolution reads; the history area holds each document's undo
+//! history ([`history`]). Beside each
 //! version the store marks which documents hold it, since a fork shares
 //! its original's versions and a pin alone does not say which document
 //! it is of. Where the files live is a [`Backend`]: a directory
@@ -71,9 +72,13 @@
 //!
 //! [`DocumentId::derive`]: crate::document::DocumentId::derive
 
+pub mod history;
 pub mod store;
 
-pub use store::{Area, Backend, DirBackend, MemoryBackend, STORE_DIR, STORE_FORMAT, StoreLock};
+pub use history::{Attached, HistoryArea, HistoryNode, NodeId, Nodes, Version};
+pub use store::{
+    Area, Backend, DirBackend, MemoryBackend, STORE_DIR, STORE_FORMAT, STORE_IGNORE, StoreLock,
+};
 
 use editor_core::say;
 use std::collections::{BTreeMap, BTreeSet};
@@ -661,6 +666,16 @@ fn scan(store: &dyn Backend) -> Result<BTreeMap<DocumentId, PathBuf>, WorkspaceE
     Ok(by_id)
 }
 
+/// **Writes the store's format file where it has none** — the store's
+/// first write, by whichever area makes it. The caller holds the
+/// store's lock, so two first writers do not both write it.
+fn write_format_if_absent(store: &dyn Backend) -> Result<(), WorkspaceError> {
+    if store.format()?.is_none() {
+        store.write_format(STORE_FORMAT.as_bytes())?;
+    }
+    Ok(())
+}
+
 /// Refuses a store this build does not read: a format file naming
 /// another layout, or none where the store holds anything.
 fn check_format(store: &dyn Backend) -> Result<(), WorkspaceError> {
@@ -704,7 +719,7 @@ impl Workspace {
     #[must_use]
     pub fn in_memory() -> Self {
         Self {
-            store: Arc::new(MemoryBackend::new(PathBuf::new())),
+            store: Arc::new(MemoryBackend::unrooted()),
             by_id: BTreeMap::new(),
         }
     }
@@ -1109,9 +1124,7 @@ impl Workspace {
             let bytes = canonical_bytes(old, tol).map_err(|e| saved(id, e))?;
             self.owe_version(id, bytes, &mut closure)?;
         }
-        if self.store.format()?.is_none() {
-            self.store.write_format(STORE_FORMAT.as_bytes())?;
-        }
+        write_format_if_absent(&*self.store)?;
         let mut written = BTreeSet::new();
         for Owe { id, pin, bytes } in closure.owed {
             if let Some(bytes) = bytes
@@ -1122,6 +1135,12 @@ impl Workspace {
             if !self.store.marked(id, pin)? {
                 self.store.mark(id, pin)?;
             }
+        }
+        // A state is a version no head is: each written into the
+        // versions area above, whole and flushed, leaves the history
+        // area, and stays held.
+        for &pin in &written {
+            self.store.forget_state(pin)?;
         }
         self.store.write_head(&path, &text)?;
         self.by_id.insert(id, path.clone());

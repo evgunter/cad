@@ -436,21 +436,18 @@ fn r1_hide_probe_and_mate_compose_without_a_silent_state() {
 
 // ── 4. The store under an open session ───────────────────────────
 
-/// **The scan-at-resolution posture is bounded by the evaluation
-/// memo, and this row is where that shows.**
+/// **The memo serves the pinned content however the store changes**
+/// (IDENTITY DI2).
 ///
-/// `DirResolver` really does consult the directory when an
-/// `InstantiatePart` resolves — but the seam primes every run from the
-/// previous completed evaluation, so an unchanged document's
-/// instantiate nodes hit the memo and never reach the resolver again.
-/// The consequence, pinned below: a store that changes UNDER an open
-/// session is not seen, however many times the session re-evaluates.
-/// The session then shows a picture the file no longer means — which a
-/// fresh open, asserted beside it, does report.
-///
-/// This asserts the behaviour that ships, not the behaviour the
-/// posture reads as promising. If the memo is ever keyed against the
-/// resolver, this row goes red and is the place to update.
+/// `DirResolver` consults the directory when an `InstantiatePart`
+/// resolves, but the seam primes every run from the previous completed
+/// evaluation, and an instance's content key is its pin, so an
+/// unchanged document's instantiate nodes hit the memo and never reach
+/// the resolver again: a part removed UNDER an open session is still
+/// the content the document pins, however many times the session
+/// re-evaluates. A fresh open, which holds no such content, refuses
+/// the pins its store does not hold. Red if the memo is gated on the
+/// store or the resolver.
 #[test]
 fn r1_the_memo_bounds_scan_at_resolution_a_changed_store_is_not_re_read() {
     let tol = Tol::witness();
@@ -475,14 +472,13 @@ fn r1_the_memo_bounds_scan_at_resolution_a_changed_store_is_not_re_read() {
         assert_eq!(
             row.status,
             RowStatus::Ok,
-            "SHIPPED BEHAVIOUR, recorded not endorsed: the memo answers for every \
-             instantiate node, so the removed part is never noticed: {row:?}"
+            "the memo answers for every instantiate node with the pinned \
+             content: {row:?}"
         );
     }
 
     // …while a FRESH open of the same file, against the same store,
-    // badges its references typed. The open session and the file
-    // disagree, and only the file is right.
+    // badges its references typed: it lacks an input.
     let fresh = asm::open_bench(&bench, tol);
     let mut failed = 0usize;
     for row in fresh.tree_rows() {
@@ -523,20 +519,18 @@ fn r1_the_memo_bounds_scan_at_resolution_a_changed_store_is_not_re_read() {
     );
 }
 
-/// **Save-as rebinds the resolver, and the rebind RE-RESOLVES** (the
-/// fix-pass behaviour: the seam primes its memo only under the SAME
-/// resolver, by `Arc` identity, so a rebind's next run consults the
-/// new directory for every reference).
+/// **Save-as rebinds the resolver, and the memo serves the pins across
+/// it** (IDENTITY DI2: the memo is not gated on resolver identity).
 ///
 /// Saving the assembly into a directory holding no parts' files
 /// carries every version it pins into that folder's store (ASSEMBLY
-/// AQ1, the write doors). The live session's next run crosses the seam
-/// for both parts again, rather than serving them from the memo the
-/// old resolver primed, and stays whole; a fresh open of the moved
-/// file, with the old directory's parts and store gone, is whole too,
-/// so the new directory alone holds what the instances pin.
+/// AQ1, the write doors). The live session's next run serves both parts
+/// from the memo, since a version cannot change, and stays whole; a
+/// fresh open of the moved file, with the old directory's parts and
+/// store gone, is whole too, so the new directory alone holds what the
+/// instances pin. Red if a rebind re-evaluates the parts.
 #[test]
-fn r1_save_as_rebinds_the_directory_and_the_rebind_re_resolves() {
+fn r1_save_as_rebinds_the_directory_and_the_memo_serves_the_pins() {
     let tol = Tol::witness();
     let bench = asm::bench("r1saveas", tol);
     let mut session = asm::open_bench(&bench, tol);
@@ -565,8 +559,7 @@ fn r1_save_as_rebinds_the_directory_and_the_rebind_re_resolves() {
         assert_eq!(
             row.status,
             RowStatus::Ok,
-            "the LIVE session re-resolved against the new directory, which \
-             the save gave the parts' versions: {row:?}"
+            "the LIVE session stays whole across the rebind: {row:?}"
         );
     }
     assert_eq!(
@@ -574,9 +567,9 @@ fn r1_save_as_rebinds_the_directory_and_the_rebind_re_resolves() {
             .evaluation()
             .expect("the rebind's run landed")
             .part_evaluations,
-        2,
-        "both parts crossed the seam again, under the new resolver, rather \
-         than being served from the old one's memo"
+        0,
+        "neither part crossed the seam again: the memo served both pins \
+         under the new resolver"
     );
 
     // What the file actually means in its new home, with nothing left
