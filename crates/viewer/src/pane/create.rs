@@ -619,6 +619,93 @@ impl NewDatum {
 /// What the revolve button says, before the selected profile's name.
 pub(crate) const REVOLVE: &str = "Revolve";
 
+crate::vocab::vocabulary! {
+    /// **The tube buttons**, in the rows' order: each inserts a solid
+    /// tube ([`SessionOp::AddTube`]) or a hollow one
+    /// ([`SessionOp::AddHollowTube`]), different node kinds, with a full
+    /// ring or an arc for its window. Both choices are made here because
+    /// no edit re-writes either.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(crate) enum NewTube {
+        /// A solid tube, the full ring.
+        Ring = "New ring tube",
+        /// A solid tube, an arc of the ring, wedge caps closing its ends.
+        Elbow = "New elbow tube",
+        /// A hollow tube, the full ring.
+        HollowRing = "New hollow ring tube",
+        /// A hollow tube, an arc of the ring.
+        HollowElbow = "New hollow elbow tube",
+    }
+
+    /// Every button, with its label.
+    pub(crate) const ALL;
+}
+
+impl NewTube {
+    /// Whether the button's tube is hollow: a `Node::HollowTube`, not a
+    /// `Node::Tube`.
+    fn hollow(self) -> bool {
+        matches!(self, Self::HollowRing | Self::HollowElbow)
+    }
+
+    /// Whether the button's tube is a full ring rather than an arc.
+    fn full(self) -> bool {
+        matches!(self, Self::Ring | Self::HollowRing)
+    }
+
+    /// The kind noun of the node the button mints, which its label
+    /// counts by.
+    fn noun(self) -> &'static str {
+        if self.hollow() {
+            HOLLOW_TUBE_NOUN
+        } else {
+            TUBE_NOUN
+        }
+    }
+
+    /// What the button's hover says: the tube it inserts, and that its
+    /// kind is for good.
+    fn hover(self) -> &'static str {
+        match self {
+            Self::Ring => {
+                "a full torus about its own z axis; its two radii are its rows \
+                 once it is made, and it stays whole: no edit makes it an elbow"
+            }
+            Self::Elbow => {
+                "a quarter of a torus about its own z axis, its two ends capped \
+                 flat; its radii and the angles its ends stand at are its rows once \
+                 it is made, and it stays an elbow: no edit makes it whole"
+            }
+            Self::HollowRing => {
+                "a full torus about its own z axis whose section is an annulus a \
+                 wall thick; its radii and its wall are its rows once it is made, \
+                 and it stays whole and hollow: no edit makes it an elbow or \
+                 fills it"
+            }
+            Self::HollowElbow => {
+                "a quarter of a torus about its own z axis, its section an annulus \
+                 a wall thick and its two ends capped flat; its radii, its wall and \
+                 the angles its ends stand at are its rows once it is made, and it \
+                 stays a hollow elbow: no edit makes it whole or fills it"
+            }
+        }
+    }
+}
+
+/// A tube's spine radius as inserted, metres.
+const DEFAULT_TUBE_MAJOR_RADIUS: f64 = 0.02;
+
+/// A tube's cross-sectional radius as inserted, metres: a hollow
+/// tube's outer one.
+const DEFAULT_TUBE_MINOR_RADIUS: f64 = 0.005;
+
+/// A hollow tube's wall as inserted, metres.
+const DEFAULT_TUBE_WALL: f64 = 0.001;
+
+/// An elbow's window as inserted, radians: a quarter turn from the
+/// tube's own `x`.
+const DEFAULT_ELBOW_WINDOW: [f64; 2] = [0.0, core::f64::consts::FRAC_PI_2];
+
 /// The depth an extrude is inserted at, metres.
 const DEFAULT_EXTRUDE_DISTANCE: f64 = 0.01;
 
@@ -646,6 +733,16 @@ const MAX_TRACE_CROSSING: u32 = 4;
 /// pick.
 pub(crate) const USE_THE_PICKED_FACE: &str = "use the picked face";
 
+/// What the loft panel says of its picks.
+const LOFT_PICKS: &str = "pick two or more profiles, in the tree or by their outlines, in the \
+     order the skin runs through them: each later one stands a step further up the first one's z. \
+     Only the first may be drawn on a face; the later ones are free profiles";
+
+/// What the shell panel says of its picks.
+const SHELL_PICKS: &str = "pick the faces to open, in the order they open, on one body: a picked \
+     face picked again closes, and picked once more opens last. Or pick the body alone in the tree \
+     for a sealed hollow. Its wall is a millimetre, its row once made";
+
 /// What the split panel says of its picks.
 const SPLIT_PICKS: &str = "pick a face: its body is split along its plane — pick another face to \
      cut along that one; a tree pick re-picks the body";
@@ -659,6 +756,8 @@ const PROFILE_NOUN: &str = "Profile";
 const EXTRUDE_NOUN: &str = "Extrude";
 const REVOLVE_NOUN: &str = "Revolve";
 const DATUM_NOUN: &str = "Datum";
+const TUBE_NOUN: &str = "Tube";
+const HOLLOW_TUBE_NOUN: &str = "HollowTube";
 
 pub(crate) const INSTANCE_NOUN: &str = "InstantiatePart";
 
@@ -669,8 +768,9 @@ pub(crate) const ADD_FEATURE: &str = "Add feature";
 /// make another one.
 pub(crate) const COMBINE_BODIES: &str = "Combine bodies";
 
-/// The heading of the section whose tools reshape a body's edges.
-pub(crate) const BLEND_EDGES: &str = "Blend edges";
+/// The heading of the section whose tools reshape a body that exists:
+/// the blend tool, on its edges, and the shell tool, on its faces.
+pub(crate) const RESHAPE_BODY: &str = "Reshape a body";
 
 /// The heading of the section whose tools place a body: an instance of
 /// another document, the Transform tool, and the placement editor.
@@ -866,6 +966,36 @@ fn revolve_axis_x(lo: f64, hi: f64) -> Result<f64, NoAxis> {
     }
 }
 
+/// **The tube a tube row's button commits**, at the default values in
+/// `notation`'s units.
+pub(crate) fn tube_op(notation: Notation, button: NewTube) -> Result<SessionOp, DimensionError> {
+    let window = if button.full() {
+        pncad::document::TubeWindow::Full
+    } else {
+        let [t0, t1] = DEFAULT_ELBOW_WINDOW;
+        pncad::document::TubeWindow::Arc {
+            t0: notation.angle_literal(t0)?,
+            t1: notation.angle_literal(t1)?,
+        }
+    };
+    let major_radius = notation.length_literal(DEFAULT_TUBE_MAJOR_RADIUS)?;
+    let minor_radius = notation.length_literal(DEFAULT_TUBE_MINOR_RADIUS)?;
+    Ok(if button.hollow() {
+        SessionOp::AddHollowTube {
+            major_radius,
+            window,
+            minor_radius,
+            wall: notation.length_literal(DEFAULT_TUBE_WALL)?,
+        }
+    } else {
+        SessionOp::AddTube {
+            major_radius,
+            window,
+            minor_radius,
+        }
+    })
+}
+
 impl ViewerBehavior<'_> {
     /// The creation sections, each behind its own header and each tool
     /// or form in it behind its own button, so the pane at rest is the
@@ -881,6 +1011,9 @@ impl ViewerBehavior<'_> {
             self.new_profile_ui(ui);
             self.profile_on_face_ui(ui);
             self.new_datum_ui(ui);
+            self.new_tube_ui(ui);
+            ui.separator();
+            self.loft_tool_ui(ui);
         });
         // The combining tools sit in their own section:
         // everything above makes a body out of nothing, everything
@@ -898,12 +1031,15 @@ impl ViewerBehavior<'_> {
             // out of a split's or a pattern's several.
             self.projection_tool_ui(ui);
         });
-        // The blend tools sit in their own section: they
-        // take a body that exists and reshape its EDGES, which is a
-        // third kind of move again — and the only one whose picks are
-        // a set rather than a seat.
-        ui.collapsing(BLEND_EDGES, |ui| {
+        // The reshaping tools sit in their own section: they take a
+        // body that exists and reshape it where its picks say — the
+        // blend at its EDGES, the shell at the faces it opens — which
+        // is a third kind of move again, and the only one whose picks
+        // are a set or a list on one body rather than a seat.
+        ui.collapsing(RESHAPE_BODY, |ui| {
             self.blend_tool_ui(ui);
+            ui.separator();
+            self.shell_tool_ui(ui);
         });
         // The tools that place a body: an instance of a part, the
         // Transform tool's door, and the placement editor it opens.
@@ -1565,6 +1701,37 @@ impl ViewerBehavior<'_> {
         });
     }
 
+    /// **New ring tube, New elbow tube, and their hollow twins**: the
+    /// four [`NewTube`] buttons, the solid pair on one line and the
+    /// hollow pair on the next, each inserting its tube at default
+    /// values ([`SessionOp::AddTube`], [`SessionOp::AddHollowTube`]),
+    /// labelled by its kind and selected,
+    /// so its Properties slot rows are where its radii, a hollow tube's
+    /// wall and an elbow's angles are written (create, then edit). A
+    /// tube reads no node, so both rows are offered whatever is
+    /// selected.
+    pub(crate) fn new_tube_ui(&mut self, ui: &mut egui::Ui) {
+        let mut chosen = None;
+        for row in NewTube::ALL.chunks(2) {
+            ui.horizontal(|ui| {
+                for &(button, label) in row {
+                    if ui.button(label).on_hover_text(button.hover()).clicked() {
+                        chosen = Some(button);
+                    }
+                }
+            });
+        }
+        let Some(button) = chosen else {
+            return;
+        };
+        match tube_op(*self.notation, button) {
+            Ok(op) => self.push_labelled(button.noun(), op),
+            Err(error) => self
+                .notices
+                .push(frame::tool_news(&FormKind::Tube.refuses(&error))),
+        }
+    }
+
     /// **The profile-on-a-face form** ([`SessionOp::DrawOnFace`]): the
     /// face the profile is drawn on, on its chart, and optionally a face
     /// it traces, with the branch of the trace it takes. Its commit
@@ -1824,6 +1991,66 @@ impl ViewerBehavior<'_> {
             && let Some(open) = self.tools.boolean_mut()
         {
             open.clear();
+        }
+    }
+
+    /// **The loft tool's panel**: the sections held in skin order
+    /// ([`crate::combine::LoftTool`]), and the one committed edit,
+    /// withheld while fewer than two are held. The commit writes each
+    /// later section's station as one slide along the first's `z`, a
+    /// step further than the one before
+    /// ([`crate::combine::loft_op`]); its numbers are slot rows of the
+    /// loft from there.
+    pub(crate) fn loft_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.loft() else {
+            return self.tool_door(ui, ToolKind::Loft);
+        };
+        let line = tool.line(frame::landed_speaker(self.session.landed_pair()));
+        let held = Some((tool.picks().len(), Picked::Sections));
+        let work =
+            tool.sections()
+                .map_err(CommitFault::from)
+                .map(|(first, then)| -> ClickWork<'static> {
+                    Box::new(move |_, notation| {
+                        Ok(crate::combine::loft_op(first, &then, notation)?)
+                    })
+                });
+        crate::widgets::message(ui, ToolKind::Loft.says(&LOFT_PICKS));
+        crate::widgets::message_toned(ui, line, &self.theme, Tone::Advisory);
+        if self.tool_commit_row(ui, ToolKind::Loft, held, work)
+            && let Some(open) = self.tools.loft_mut()
+        {
+            open.clear();
+        }
+    }
+
+    /// **The shell tool's panel**: the body held and the faces it opens
+    /// in their order ([`crate::shelltool::ShellTool::line`]), the freeze
+    /// sentence, and the one committed edit, withheld while no body is
+    /// held. The shell is inserted at
+    /// [`crate::shelltool::default_thickness`], and its thickness is then
+    /// its Properties slot row.
+    pub(crate) fn shell_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.shell() else {
+            return self.tool_door(ui, ToolKind::Shell);
+        };
+        let line = tool.line(frame::landed_speaker(self.session.landed_pair()));
+        let count = tool.count();
+        let work = crate::shelltool::default_thickness(self.notation.length)
+            .map_err(CommitFault::from)
+            .and_then(|thickness| formed(tool.op(thickness)));
+        crate::widgets::message(ui, ToolKind::Shell.says(&SHELL_PICKS));
+        crate::widgets::message_toned(
+            ui,
+            crate::shelltool::FREEZE_NOTE,
+            &self.theme,
+            Tone::Advisory,
+        );
+        crate::widgets::message_toned(ui, line, &self.theme, Tone::Advisory);
+        if self.tool_commit_row(ui, ToolKind::Shell, Some((count, Picked::Faces)), work)
+            && let Some(tool) = self.tools.shell_mut()
+        {
+            tool.clear();
         }
     }
 
@@ -2152,6 +2379,8 @@ impl ViewerBehavior<'_> {
             },
             ToolKind::Part => "Part",
             ToolKind::Assertion => "Assertion",
+            ToolKind::Loft => "Loft",
+            ToolKind::Shell => "Shell",
         })
     }
 
@@ -2289,6 +2518,10 @@ pub(crate) enum Picked {
     Edges,
     /// The boolean tool's bodies.
     Bodies,
+    /// The loft tool's sections.
+    Sections,
+    /// The shell tool's body and faces.
+    Faces,
 }
 
 impl Picked {
@@ -2297,6 +2530,8 @@ impl Picked {
         match self {
             Self::Edges => "drop every picked edge and start on any body",
             Self::Bodies => "drop every picked body",
+            Self::Sections => "drop every picked section",
+            Self::Faces => "drop the body and every picked face, and start on any body",
         }
     }
 }
@@ -2896,13 +3131,16 @@ mod revolve_default_axis {
 #[cfg(test)]
 mod creation_nouns {
     #![allow(clippy::expect_used)]
+    #![allow(clippy::panic)]
 
     use pncad::document::{
         ContentPin, Doc, DocRef, DocumentId, Node, ProfileProgram, node_kind_noun,
     };
     use pncad::geom_core::Tol;
 
-    use super::{DATUM_NOUN, EXTRUDE_NOUN, INSTANCE_NOUN, PROFILE_NOUN, REVOLVE_NOUN};
+    use super::{
+        DATUM_NOUN, EXTRUDE_NOUN, INSTANCE_NOUN, NewTube, PROFILE_NOUN, REVOLVE_NOUN, tube_op,
+    };
     use crate::session::{DocSession, SessionOp};
     use crate::test_support::{len, square_profile};
 
@@ -2941,6 +3179,59 @@ mod creation_nouns {
             space: pncad::document::VarId::WORLD,
         };
         assert_eq!(minted_noun(&mut session, datum), DATUM_NOUN);
+    }
+
+    /// **Each tube button mints its node kind with its window kind, at
+    /// defaults that build**, under that kind's noun, and is selected:
+    /// every entry of [`NewTube::ALL`], a solid one a `Tube` and a
+    /// hollow one a `HollowTube`, a ring a full window and an elbow an
+    /// arc, each evaluating to a body. Breaks if a button commits the
+    /// other kind of either, a default the tube refuses (a minor radius
+    /// at or past the major one, a wall as thick as the section), a
+    /// label that counts another node kind's, or an op the chrome does
+    /// not select.
+    #[test]
+    fn each_tube_button_mints_its_kind_with_its_window_kind() {
+        let tol = Tol::witness();
+        let doc: Doc<ProfileProgram> = Doc::empty_derived("creation-nouns-tube", tol);
+        let mut session = DocSession::inline(doc, tol);
+        for (button, _) in NewTube::ALL {
+            let op = tube_op(pncad::quantity::Notation::DEFAULT, button).expect("the defaults");
+            assert!(
+                op.selects_what_it_makes(),
+                "{button:?}: the tube is selected"
+            );
+            let outcome = session.perform(op);
+            assert!(
+                outcome.refusal.is_none(),
+                "{button:?}: {:?}",
+                outcome.refusal
+            );
+            let node = outcome.made.expect("the button made a node");
+            let made = session.doc().node(node).expect("the minted node is live");
+            assert_eq!(node_kind_noun(made), button.noun(), "{button:?}: the noun");
+            let window = match (button.hollow(), made) {
+                (false, Node::Tube { window, .. }) | (true, Node::HollowTube { window, .. }) => {
+                    window
+                }
+                _ => panic!("{button:?}: the button's kind, not {made:?}"),
+            };
+            assert_eq!(
+                matches!(window, pncad::document::TubeWindow::Full),
+                button.full(),
+                "{button:?}: the window kind: {window:?}"
+            );
+            session.pump();
+            let evaluation = session.evaluation().expect("the inline seam landed");
+            assert!(
+                evaluation
+                    .value(node)
+                    .and_then(|value| value.payload.one_body().flatten())
+                    .is_some(),
+                "{button:?}: the defaults build a body: {:?}",
+                evaluation.node_error(node)
+            );
+        }
     }
 
     /// The part chooser's noun is the kind of the node `AddInstance`

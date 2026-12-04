@@ -110,7 +110,7 @@ refusal offers to create it — the form opened and prefilled, with the
 dimension left as your pick.
 
 The Properties panel at rest is its doors: the creation sections
-(**Add feature**, **Combine bodies**, **Blend edges**, **Assemble
+(**Add feature**, **Combine bodies**, **Reshape a body**, **Assemble
 parts**) fold, and inside each every tool and form is a button that
 opens it. A creation whose operation takes the selection is drawn
 beside the selection instead, while its operation would accept it:
@@ -1138,8 +1138,9 @@ them (`frame`'s module header says why a counting row would guard the
 wrong thing).
 
 **The one exception is the startup initializer**, `app::ViewerApp::new`'s
-`status: frame::startup_notices(…)`: the preferences file's complaints
-written into the field before the first frame, where the session's
+`status: frame::startup_notices(…)`: the preferences file's complaints,
+and the launch directory's when it cannot be read, written into the
+field before the first frame, where the session's
 first accepted act silently deletes them. Joining the notices is not
 the fix — a complaint about the file as it stands is a read of held
 state, so it wants a badge, and badging it means holding it and
@@ -1331,11 +1332,12 @@ were one notice's list. They are not: nothing counts them and no
 preamble introduces them, so there is no enclosing sentence for them to
 be the items of — an unknown key, an unresolved theme name and an
 unresolved preset name are separate pieces of news that happen to share
-a subject. Neither hold above was available to them either. Three of
-`prefs::Notice`'s four arms write a `LIST_SEPARATOR` inside one
-sentence, so no claim about the sentences holds; and two of the four
-echo a TOML key straight out of the user's file, which may contain any
-character, so no second mark could have been out of band. So
+a subject. Neither hold above was available to them either. A notice
+may write a `LIST_SEPARATOR` inside one sentence (`Notice::UnknownTheme`
+does), so no claim about the sentences holds; and a `prefs::Notice`
+echoes what the user's file said — a key, a theme or preset name, a
+unit symbol — where a TOML key or string may contain any character, so
+no second mark could have been out of band. So
 `frame::startup_notices` builds one `frame::Message` per notice and
 joins them with `frame::Message::joined`, which puts the startup line
 under the same hold as a frame's: the boundary is the bullet, the door
@@ -1343,12 +1345,16 @@ takes it out of every text that reaches it, and the line splits back
 into the notices it was made from. The claim is
 `a_startup_line_splits_back_into_the_preferences_notices_it_was_made_from`
 and `a_startup_notice_echoing_a_key_that_holds_the_boundary_mark_still_splits_back`
-(`crates/viewer/tests/frame_policy.rs`). The door still takes
-`&[String]` from three types — `prefs::Notice`, which is what both the
-file's own complaints and the theme and preset resolutions produce,
-`prefs::PrefsError` and `prefs::StoreError` — because what holds the
-line is the door each string passes through and not the type it arrived
-as.
+(`crates/viewer/tests/frame_policy.rs`). The door takes
+`frame::StartupNotice`, one arm per source — `prefs::Notice`, which is
+what both the file's own complaints and the theme, preset and unit
+resolutions produce, `prefs::PrefsError`, `prefs::StoreError` and the
+unreadable launch directory — each rendered by its own `Display`. That
+bounds where a startup sentence comes from, not who may build one: the
+arms are public over public types, and `Notice::UnknownKey` takes any
+text. The separator guarantee does not rest on that type either: what
+holds the line is the door each notice passes through, not the arm it
+arrived as.
 
 **What is NOT a consumer, and the test rather than the list.** Sharing
 the spelling is not membership: `LIST_SEPARATOR` is `"; "`, two
@@ -2156,6 +2162,30 @@ is its preview.
   (`PickedKind::Datum`): a datum picked whole fills a plane seat through
   its xy plane (`PlaneSeats::feed`) and a mate's far side through the
   role of the row's kind (`MateTool::pick_datum`).
+- **New ring tube** and **New elbow tube** each insert a solid tube
+  (`SessionOp::AddTube`, `Node::Tube`) at default radii, unplaced in
+  its own space, reading no node. Which of the two buttons is the
+  window's kind, a full ring or an arc: no `DocEdit` re-writes a
+  `TubeWindow`, so the kind is fixed when the tube is made, and the
+  radii and an elbow's two end angles are its slot rows from there.
+  Radii or a window the tube cannot build are its own refusal at
+  evaluation.
+  **New hollow ring tube** and **New hollow elbow tube** are their
+  twins (`SessionOp::AddHollowTube`, `Node::HollowTube`): a hollow
+  tube is a different node kind, not a solid one with a wall, so it has
+  buttons of its own, and its wall is a slot row after the radii. The
+  four buttons are one vocabulary (`pane::create::NewTube`), each
+  entry its label, its hover and the node and window kind it inserts.
+- **Loft** opens the loft tool, which holds two or more profiles in
+  the order they are picked, the skin's order (`combine::LoftTool`, as
+  the boolean tool holds a union's members). Its commit inserts the
+  loft (`SessionOp::AddLoft`) with each later section slid a step
+  further along the first section's own z than the one before
+  (`combine::LOFT_SECTION_STEP`) and v degree 1; each slide and the
+  degree are its slot rows from there. Which moves a station takes is
+  not a row: only `DocEdit::SetLoftSections` re-writes it. Only the
+  first section may be a profile drawn on a face: the loft's evaluation
+  refuses a later one that is, so the tool's prompt says so.
 - **Place** on an unplaced body inserts its placement with no mates
   and opens the placement editor on it. Every mate is added there. A
   second Place of a body reads the source the first one does, so what
@@ -2169,12 +2199,12 @@ is its preview.
 
 ### The seated tools whose values have a home
 
-Six seated tools hold no value field; what they used to type is a row
+Seven seated tools hold no value field; what they used to type is a row
 of the node they insert, or a pick.
 
 **A creation tool's commit waiting on a pick is withheld and names
-the pick.** The seated tools', the blend tool's and the
-profile-on-a-face form's commits are drawn by one row
+the pick.** The seated tools', the blend tool's, the shell tool's and
+the profile-on-a-face form's commits are drawn by one row
 (`pane::create`'s `withheld_commit_row`), which takes the op as the
 tool's door forms it and reads the fault off it: a pick not held — a
 `seats::SeatError`, its role named the way the panel line names it —
@@ -2193,6 +2223,22 @@ add-variable form and the selection's own buttons (re-point,
   picked edges, because the faces beside an edge, not its length,
   bound the blend a body takes. The size is then the blend's
   `SlotId::Radius` or `SlotId::ChamferDistance` row.
+- **Shell.** The tool (`shelltool::ShellTool`) holds one body and the
+  faces of it the shell opens, in the order they are picked, which is
+  the order `Node::Shell` opens them in. The panel lists them in that
+  order. A picked face picked again closes, and picked once more opens
+  last. A face on another body is refused (`ShellEvent::OtherTarget`)
+  and the held faces stand, as the blend tool refuses an edge on
+  another body. A tree pick holds the node whole (`Shelled::Whole`),
+  with no face, for the sealed hollow, so the commit waits only for the
+  body (`Seat::ShelledBody`). With faces held, a tree pick is refused
+  (`ShellEvent::FacesHeld`). The insert (`SessionOp::AddShell`) writes
+  the wall at `shelltool::default_thickness`, a millimetre in the
+  working unit, takes over what read the body, as a blend does, and
+  selects the shell. The wall is then its `SlotId::ShellThickness` row,
+  and the faces freeze at the commit, which the panel says
+  (`shelltool::FREEZE_NOTE`). The tool sits beside the blend tool under
+  **Reshape a body**.
 - **Mirror.** The form holds no label field (`ToolKind::offers_label`).
   The gesture's noun is the mirror: the insert writes the image and
   `body ∪ image` for every body, placed or not, and answers the image

@@ -325,7 +325,8 @@ macro_rules! each_cited {
                 $c!(*operand, Shell, *shell)
             }
             BooleanError::Revert { operand, source } => match source {
-                crate::revert::RevertError::CoincidentEdges { edges: [e, f], .. } => {
+                crate::revert::RevertError::CoincidentEdges { edges: [e, f], .. }
+                | crate::revert::RevertError::CoincidentArcs { edges: [e, f], .. } => {
                     $c!(*operand, Edge, *e);
                     $c!(*operand, Edge, *f);
                 }

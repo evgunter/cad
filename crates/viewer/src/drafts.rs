@@ -66,6 +66,8 @@ pub(crate) struct Drafts {
     pub(crate) expr_text: String,
     /// The naming field, while it is open ([`NameDraft`]).
     pub(crate) name_draft: Option<NameDraft>,
+    /// The selected variable's rename field ([`RenameDraft`]).
+    pub(crate) rename_draft: Option<RenameDraft>,
     /// **Whether the add-variable form is open** — its `New variable…`
     /// door clicked, or an unknown-variable refusal's offer landed
     /// ([`crate::recourse::Heard::CreateVariable`]). Closed, the form's fields
@@ -1097,6 +1099,23 @@ pub(crate) struct NameDraft {
     pub(crate) text: String,
 }
 
+/// **The selected variable's rename field**: the variable, the name
+/// the document gave it when the text was seeded from it, and the text.
+///
+/// The text is the document's name until the person types; a rename
+/// the door refuses leaves the document's name where it was, so the
+/// text stays to amend. Any other change of the name (a rename that
+/// landed, an undo) reseeds it from the document.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RenameDraft {
+    /// The variable the field renames.
+    pub(crate) var: VarId,
+    /// The document's name for it when the text was seeded.
+    pub(crate) seeded: Option<VarName>,
+    /// The text in the field.
+    pub(crate) text: String,
+}
+
 /// **Which variable's row to bring into view and focus**
 /// ([`Drafts::variable_focus`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1119,6 +1138,7 @@ impl Default for Drafts {
             expr_target: None,
             expr_text: String::new(),
             name_draft: None,
+            rename_draft: None,
             new_variable_name: String::new(),
             new_variable_open: false,
             new_variable_dimension: None,
@@ -1604,6 +1624,7 @@ impl Drafts {
             expr_target: _,
             expr_text: _,
             name_draft: _,
+            rename_draft: _,
             new_variable_offer: _,
             variable_focus: _,
             mate_value_edits: _,

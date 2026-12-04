@@ -375,7 +375,9 @@ impl RunStanding {
             run.order
                 .iter()
                 .copied()
-                .filter(|&node| run.usable(node).is_err())
+                // A family evaluated once per member built, as its members
+                // did: it lacks no value a reader reads.
+                .filter(|&node| run.built(node).is_err())
                 .collect(),
         ))
     }

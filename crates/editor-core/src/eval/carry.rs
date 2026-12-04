@@ -32,7 +32,7 @@ use crate::coincide::CitedInput;
 
 /// **A body value's at-rest result**, as its copies carry it.
 ///
-/// A family's (an `Instances` value's) is its members' together: their
+/// A family's (the bodies its read gathers) is its members' together: their
 /// findings, each once; their parts, summed; and each member's own
 /// carry ([`Self::members`]), whose records are keyed in that member's
 /// arena. It holds no records, pieces or census of its own.

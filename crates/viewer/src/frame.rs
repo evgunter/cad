@@ -184,7 +184,8 @@
 //!
 //! **The exception is the startup initializer**, `ViewerApp::new`'s
 //! `status: startup_notices(&notices)` — the preferences file's
-//! complaints rendered into the field before any frame has run, where
+//! complaints, and the launch directory's when it cannot be read,
+//! rendered into the field before any frame has run, where
 //! the session's first accepted act silently deletes them. It cannot
 //! simply join the notices: a complaint about the file as it stands is
 //! a read of held state, so under this module's own rule it wants a
@@ -244,7 +245,7 @@ use crate::layout::LayoutReport;
 use crate::matetool::MateToolEvent;
 use crate::pickcache::{IndexSeam, NotIndexed};
 use crate::pickindex::{EdgeNamesRefused, PickError, PickIndex, PickIndexError, UndrawnBody};
-use crate::prefs::{StoreError, Unusable};
+use crate::prefs::{Notice, PrefsError, StoreError, Unusable};
 use crate::recourse::Failure;
 use crate::scene::FittedDelta;
 use crate::scene::SceneError;
@@ -722,7 +723,8 @@ pub enum RankedVerdict {
 /// apply(&mut status, cursor_status(IdStep::Void));
 /// ```
 ///
-/// and the same call through this door does:
+/// and the same call through this door does, which is what holds the
+/// claim (stable rustdoc does not check the error code above):
 ///
 /// ```
 /// use viewer::frame::{cursor_status, deliver, Message};
@@ -821,7 +823,9 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::Reevaluate
         | SessionOp::Open(_)
         | SessionOp::Save(_)
+        | SessionOp::Overwrite(_)
         | SessionOp::SaveAsNewDocument(_)
+        | SessionOp::SaveAnyway(..)
         | SessionOp::SetBodyOn { .. }
         | SessionOp::SetSpaceHidden { .. }
         | SessionOp::BeginFreeMove { .. }
@@ -837,6 +841,9 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::EditProfile { .. }
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddRevolve { .. }
+        | SessionOp::AddTube { .. }
+        | SessionOp::AddHollowTube { .. }
+        | SessionOp::AddLoft { .. }
         | SessionOp::AddBoolean { .. }
         | SessionOp::AddSplit { .. }
         | SessionOp::AddMirror { .. }
@@ -846,6 +853,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AddPattern { .. }
         | SessionOp::AddFusedPattern { .. }
         | SessionOp::AddFillet { .. }
+        | SessionOp::AddShell { .. }
         | SessionOp::AddChamfer { .. }
         | SessionOp::AddPart { .. }
         | SessionOp::AddInstance { .. }
@@ -1503,11 +1511,17 @@ pub fn outcome_notices(outcome: &OpOutcome) -> impl Iterator<Item = Message> + '
         withdrawn,
         maintenance,
         layout,
+        history,
     } = outcome;
     Withdrawal::all(withdrawn)
         .map(|withdrawal| withdrawal.notice())
         .chain(maintenance_notices(maintenance))
         .chain(layout_notices(layout))
+        .chain(history.iter().map(|notice| {
+            // Retold at every action the folder refuses, but the open's
+            // is said once.
+            Message::new(Subject::Document, notice.to_string(), Retold::Never)
+        }))
 }
 
 /// **What of a document's saved layout an open or a save did not
@@ -1954,7 +1968,7 @@ impl Badge {
 ///
 /// **What it does not buy.** It covers a seam's own refusal TYPE, so
 /// a door whose input is not one — [`tool_news`]'s panel refusal,
-/// [`startup_notices`]' text — spells its subject at the door. And a shared
+/// [`startup_notices`]' notices — spells its subject at the door. And a shared
 /// [`Subject`] is not a shared seam: the scene (which the δ field's
 /// doors share, [`SCENE_SEAM`]) and the pick index
 /// ([`PICK_INDEX_SEAM`]) are separate seams under
@@ -2036,9 +2050,7 @@ impl SeamSubject for EdgeNamesRefused {
 // So each door below answers the subject from the TYPED refusal it is
 // handed, and the writer hands its refusal over rather than picking.
 // Most are pinned twice over: the door takes one error type, so
-// calling the wrong door does not compile. A door whose input is text
-// rather than a typed refusal, such as `startup_notices`, is not
-// pinned, and says so at its own doc.
+// calling the wrong door does not compile.
 
 /// **What a pick against a missing index says** — the one seam
 /// refusal that stays on the line, and the boundary the channel test
@@ -2113,21 +2125,66 @@ pub fn store_refusal(error: &StoreError) -> Message {
     Message::new(Subject::Preferences, error.to_string(), Retold::Never)
 }
 
-/// **What the preferences file had to say at startup**, and `None`
-/// when it had nothing.
+/// **Something startup has to say before the first frame**: what
+/// `app::ViewerApp::new` collects from the preferences store and the
+/// launch directory, each as the type its source produced it.
 ///
-/// [`Subject::Preferences`]. **Not type-pinned**: the notices arrive
-/// already rendered, as whatever `app::ViewerApp::new` collected before
-/// the first frame — at this writing the preferences file's
-/// [`crate::prefs::Notice`]s (its own complaints AND the theme and
-/// preset resolutions), a [`crate::prefs::PrefsError`] when the
-/// document is not TOML at all, a [`crate::prefs::StoreError`] when the
-/// store could not be read, and a sentence `ViewerApp::new` writes
-/// itself when the launch directory cannot be read. The door takes
-/// `&[String]`, so nothing here bounds that list and a new startup
-/// complaint joins it without touching this function. What this door
-/// buys is one place the decision is made rather than a type that
-/// forbids the other answer.
+/// The arms are the sources, so a new startup complaint is a new arm
+/// here and [`startup_notices`] reads every one of them the same way.
+#[derive(Debug)]
+pub enum StartupNotice {
+    /// What the preferences file said while still loading: its own
+    /// complaints and the theme, preset and unit resolutions.
+    Preferences(Notice),
+    /// A preferences document that is not a TOML table at all.
+    PrefsUnparsed(PrefsError),
+    /// A preferences store that could not be read.
+    PrefsUnread(StoreError),
+    /// A launch directory that could not be read, so a file dialog
+    /// falls through it ([`dialog_dir`]).
+    LaunchDirUnreadable(std::io::Error),
+}
+
+impl std::fmt::Display for StartupNotice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Preferences(notice) => write!(f, "{notice}"),
+            Self::PrefsUnparsed(error) => write!(f, "{error}"),
+            Self::PrefsUnread(error) => write!(f, "{error}"),
+            Self::LaunchDirUnreadable(error) => write!(
+                f,
+                "launch directory unreadable ({error}); a file dialog opens where its \
+                 backend chooses until one is used"
+            ),
+        }
+    }
+}
+
+/// **What startup had to say**, and `None` when it had nothing.
+///
+/// [`Subject::Preferences`]. **Typed by source, not by sentence**: the
+/// door takes [`StartupNotice`]s, so every sentence through it arrives
+/// as one of startup's source types, rendered by that type's own
+/// `Display`, and gets this subject and this [`Retold`]. The arms are
+/// public over public types, so the type bounds where a sentence came
+/// from and how it is spelled, not who may build one —
+/// `Notice::UnknownKey` takes any text. Bare text does not build:
+///
+/// ```compile_fail,E0308
+/// use viewer::frame::startup_notices;
+///
+/// startup_notices(&["preferences: unknown setting `x`".to_string()]);
+/// ```
+///
+/// where a preferences notice does, which is what holds the claim
+/// (stable rustdoc does not check the error code above):
+///
+/// ```
+/// use viewer::frame::{startup_notices, StartupNotice};
+/// use viewer::prefs::Notice;
+///
+/// startup_notices(&[StartupNotice::Preferences(Notice::UnknownKey("x".into()))]);
+/// ```
 ///
 /// # Several notices, not the items of one notice's list
 ///
@@ -2141,21 +2198,20 @@ pub fn store_refusal(error: &StoreError) -> Message {
 /// and [`LIST_SEPARATOR`] between them was its rendering.
 ///
 /// **So the guarantee is the one the outer level already holds**, and
-/// it is needed here rather than merely available. A
-/// [`crate::prefs::Notice`] arm may write a [`LIST_SEPARATOR`] inside
-/// one sentence — `WrongType`, `UnknownTheme` and `UnknownPreset` do,
-/// and so does the launch-directory sentence — so a flat join on that
-/// mark made a two-notice line read as four items, reachable with no
-/// error path at all from a file naming a theme and a preset the
-/// registries no longer hold. No second mark could have been chosen
-/// instead: `UnknownKey` and `WrongType` echo a key straight out of
-/// the user's file, and a TOML quoted key may hold any character, so
-/// nothing is out of band here. Nor can the guarantee rest on the list
-/// of sources, which nothing bounds. What holds the line is
-/// [`Message::new`] taking the boundary mark out of every text that
-/// reaches it and [`Message::joined`] being the only thing that writes
-/// one — a claim about the door rather than about anybody's sentences.
-pub fn startup_notices(notices: &[String]) -> Option<Message> {
+/// it is needed here rather than merely available. A notice may write
+/// a [`LIST_SEPARATOR`] inside one sentence — `Notice::UnknownTheme`
+/// and [`StartupNotice::LaunchDirUnreadable`] among them — so a flat
+/// join on that mark made a two-notice line read as four items,
+/// reachable with no error path at all from a file naming a theme and
+/// a preset the registries no longer hold. No second mark could have
+/// been chosen instead: a [`Notice`] echoes what the user's file said
+/// — a key, a theme or preset name, a unit symbol — and a TOML key or
+/// string may hold any character, so nothing is out of band here. Nor
+/// can the guarantee rest on the arms' sentences, for the same reason. What holds the line is [`Message::new`] taking
+/// the boundary mark out of every text that reaches it and
+/// [`Message::joined`] being the only thing that writes one — a claim
+/// about the door rather than about anybody's sentences.
+pub fn startup_notices(notices: &[StartupNotice]) -> Option<Message> {
     let notices: Vec<Message> = notices
         .iter()
         // Never ranked — it is the field's initial value, set before any
@@ -2163,7 +2219,7 @@ pub fn startup_notices(notices: &[String]) -> Option<Message> {
         // because nothing is sure to say it again: these are the file's
         // complaints and the launch directory's, and neither is
         // promised at the next launch.
-        .map(|text| Message::new(Subject::Preferences, text.as_str(), Retold::Never))
+        .map(|notice| Message::new(Subject::Preferences, notice.to_string(), Retold::Never))
         .collect();
     (!notices.is_empty()).then(|| Message::joined(Subject::Preferences, &notices))
 }
@@ -2265,6 +2321,7 @@ pub fn tool_notice(
         ToolNotice::Missed { .. } => Subject::Tool,
         ToolNotice::Mate(_)
         | ToolNotice::Blend(_)
+        | ToolNotice::Shell(_)
         | ToolNotice::Mirror(_)
         | ToolNotice::Split(_)
         | ToolNotice::Assertion(_)
@@ -2301,6 +2358,14 @@ pub fn tool_notice(
         ToolNotice::Blend(BlendEvent::TargetLost { .. }) => Retold::Never,
         ToolNotice::Blend(BlendEvent::EdgesLost { .. }) => Retold::Never,
         ToolNotice::Blend(BlendEvent::OtherTarget { .. }) => Retold::Again,
+        ToolNotice::Shell(
+            crate::shelltool::ShellEvent::TargetLost { .. }
+            | crate::shelltool::ShellEvent::FacesLost { .. },
+        ) => Retold::Never,
+        ToolNotice::Shell(
+            crate::shelltool::ShellEvent::OtherTarget { .. }
+            | crate::shelltool::ShellEvent::FacesHeld { .. },
+        ) => Retold::Again,
         // A declined click, like the blend tool's other-target pick:
         // the same miss says it again.
         ToolNotice::Missed { .. } => Retold::Again,
@@ -2354,7 +2419,8 @@ pub fn tool_status(before: Option<ToolKind>, now: Option<ToolKind>) -> StatusUpd
 /// tool_news(&"the camera has no finite projection".to_string());
 /// ```
 ///
-/// where a panel's refusal does:
+/// where a panel's refusal does, which is what holds the claim (stable
+/// rustdoc does not check the error code above):
 ///
 /// ```
 /// use viewer::frame::tool_news;

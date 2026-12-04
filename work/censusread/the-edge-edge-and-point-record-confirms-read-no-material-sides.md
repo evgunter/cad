@@ -2,10 +2,11 @@
 id: the-edge-edge-and-point-record-confirms-read-no-material-sides
 kind: issue
 title: The edge–edge and point record confirms read only that the cells meet, never which sides their materials lie on
-status: open
+status: dispatched
 opened: 2026-10-19
-priority: P2
+priority: P1
 cost: M
+branch: embedcorner/confirm-reads-sides
 ---
 
 
@@ -74,3 +75,12 @@ rulings are read now. The record confirm itself
 Moved from RESTREAD to CONTACTHOLD on 2026-11-20, by `git mv`, when RESTREAD merged into CONTACTHOLD: RESTREAD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CONTACTHOLD carries.
 
 Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+## 2026-12-04: raised to P1 and dispatched by EMBEDCORNER (the edge–edge confirm, lines and curves)
+
+- **Ruling.** PR 8208 (Ev, adopted 2026-12-04, DESIGN `[topology.tiers]` item 3) made the at-rest gate the reader of a coincidence's sides, backed by a record and nothing else. This row's edge–edge confirm is that reader, so it is the ruling's first step.
+- **A new witness: the bar overstates what it read.** Probes are on `embedcorner/design-tied-arc-sides-tier-a` @ cccfd7b008, in `crates/topo/tests/a_doubled_line_does_not_revert.rs`.
+  - `probe_finish_gate_on_the_recorded_unequal_pinch`: the census refuses `CoincidentWedgesOverlap`, while `finish` returns `Ok`, its bar reading **`Tier3Prime`**. This holds at all 5 poses.
+  - `probe_finish_gate_reads_no_sides_of_a_recorded_pair`: the line slit grafted reversed. `finish` returns `Ok(Tier3)`.
+- **Scope of this dispatch.** Only the edge–edge confirm (`confirm_edge_edge`), for line and curved pairs, through the one wedge test (`wedges_overlap_at`, from PR 8189). The point lane and the edge–face lane stay on this row.
+- **Branch.** `embedcorner/confirm-reads-sides`, stacked on PR 8189.
