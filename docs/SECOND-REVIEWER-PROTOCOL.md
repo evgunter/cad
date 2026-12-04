@@ -1,10 +1,11 @@
-# Model comparison — protocol
+# Second reviewer — protocol
 
-Opened by Ev, in-chat, 2026-11-10, the day after the Fable 5.2
-release. This file holds ONLY the protocol in force now; it is edited
-in place when the protocol changes and carries no history — git does.
-The dated entries live in `docs/MODEL-COMPARE-LOG.md`, the rows one
-file each in `docs/model-compare-log/rows/`.
+Opened by Ev, in-chat, 2026-12-04, when the model comparison
+concluded (`docs/doc-ledger/model-compare-experiment-concludes.md`).
+This file holds ONLY the protocol in force now; it is edited in place
+when the protocol changes and carries no history — git does. The
+dated entries live in `docs/SECOND-REVIEWER-LOG.md`, the rows one file
+each in `docs/second-reviewer-log/rows/`.
 
 **The question: on a dual-tier unit, what does a second reviewer buy
 beside a Fable 5.2 reviewer, and does it matter whether the second is
@@ -13,29 +14,16 @@ is Fable; one draw per unit decides whether the second is Opus or a
 second Fable. Comparing the two arms separates the value of a second
 model from the value of a second reading.
 
-**Concluded (Ev, in-chat, 2026-12-04, on readout 1).** From 2026-11-10
-to 2026-12-04 this experiment compared Opus and Fable as IMPLEMENTERS
-and as REVIEWERS, with two independent draws per unit. Both questions
-are closed. The models they settled are standing assignments in
-`memories/orchestration-model.md`, not rules of this protocol:
-implementers and their fix passes run on Opus 5.5, and a single
-review runs on Fable 5.2 by default. Rows recorded before this change
-answer those questions; rows recorded under this protocol answer the
-one above and are not pooled with them for it (a readout may show the
-earlier one-Opus-one-Fable pairs beside them, apart).
-
-The experiment succeeds the concluded model A/B
-(`docs/doc-ledger/model-ab-experiment-concludes.md`), whose instrument
-it reuses where noted, under the protocol/log split. Its rows are not
-pooled with that log's: different models, a different population, a
-different instrument. This is process data, not a design reference:
-nothing here binds kernel design.
+This is a new experiment, not a continuation of the model comparison
+or of the dual Opus review stream: it reuses their instrument where
+noted, and its rows are not pooled with theirs. This is process data,
+not a design reference: nothing here binds kernel design.
 
 **Changing the protocol** is Ev's call, and is a commit that edits
 this file. Every row names the protocol it was recorded under by
 COMMIT HASH: the last commit on main that touched this file when the
 row is recorded (`git log -1 --format=%h origin/main --
-docs/MODEL-COMPARE-PROTOCOL.md`, after a fetch).
+docs/SECOND-REVIEWER-PROTOCOL.md`, after a fetch).
 
 ## Rules
 
@@ -78,7 +66,7 @@ docs/MODEL-COMPARE-PROTOCOL.md`, after a fetch).
      first did not.
 
    Each byte, its arm and the date are committed at once to a branch
-   under `analysis/model-compare/`, never to the unit's branch.
+   under `analysis/second-reviewer/`, never to the unit's branch.
    Changing the ratio is a protocol change.
 3. **What an arm covers.** The arm is the second reviewer; a re-review
    by that reviewer after the fix pass is the same arm. If a
@@ -111,7 +99,7 @@ docs/MODEL-COMPARE-PROTOCOL.md`, after a fetch).
      slots**: the same claims to falsify, the same pointer to
      `docs/prompts/reviewer-style-lane.md`, the same rubric.
 6. **What a row records.** One file,
-   `docs/model-compare-log/rows/PR-<n>.md`, named by the unit's PR,
+   `docs/second-reviewer-log/rows/PR-<n>.md`, named by the unit's PR,
    with:
    - **protocol** hash; **unit** (program, item, PR); **letter**,
      **tier** and its one-line reason; the draw's **byte** and **arm**
@@ -147,7 +135,7 @@ docs/MODEL-COMPARE-PROTOCOL.md`, after a fetch).
    dollars. Because a reviewer's own severity label is part of what
    is measured, the pair's two reports are kept for blind re-grading:
    both attribution-stripped reports (`A.md`, `B.md`) and the blind
-   coding are committed to the unit's `analysis/model-compare/`
+   coding are committed to the unit's `analysis/second-reviewer/`
    branch, beside its bytes, when the coding is done. Later escapes
    (rule 10) count against both reviews of a pair that missed them.
    The orchestrator's TAKEN / ARGUED DOWN calls are recorded but,
@@ -157,11 +145,10 @@ docs/MODEL-COMPARE-PROTOCOL.md`, after a fetch).
 8. **Fair rows.** A change to one side's method — a narrowed scope, a
    lifted battery, a permitted substitution, a re-dispatch on the
    other model, an interrupted or truncated phase — is written into
-   the row naming the agent and its arm. A half of a row (implementer
-   or reviewer) whose agent ran under a method the other arm would not
-   have had is recorded in full and excluded from that question's
-   counts; the test is "would the other arm have been permitted the
-   same". Unrecoverable figures are missing data, never zeros. A
+   the row naming the agent and its arm. A row whose second reviewer
+   ran under a method the other arm's would not have had is recorded
+   in full and excluded from the counts; the test is "would the other
+   arm have been permitted the same". Unrecoverable figures are missing data, never zeros. A
    re-dispatch on Opus because Fable is unavailable is not this
    rule's case: rule 12 governs it.
 9. **Record at merge.** The row rides the unit's own PR as its LAST
@@ -176,7 +163,7 @@ docs/MODEL-COMPARE-PROTOCOL.md`, after a fetch).
     naming it, the arm, and whether any review raised it.
 11. **Readouts are off-file**, on the standing A/B rule: a directional
     result creates expectancy effects on triage, adjudication and
-    dispatch. They live on a branch under `analysis/model-compare/`;
+    dispatch. They live on a branch under `analysis/second-reviewer/`;
     an orchestrator with a dispatch in flight should not read them. A
     full readout runs when Ev asks for one; when ten fair concurrent
     pairs per arm have landed since the last readout, the orchestrator
@@ -191,7 +178,7 @@ docs/MODEL-COMPARE-PROTOCOL.md`, after a fetch).
     until the limit resets, and **no row is recorded for any unit with
     a review dispatched during the outage**. No draws are taken during
     the outage. The draws already taken stay on the
-    `analysis/model-compare/` branch, with a note there naming each
+    `analysis/second-reviewer/` branch, with a note there naming each
     unit that records no row and why. Draws resume, and rows are
     recorded again, with the first dispatch after the reset. (Single
     reviews are outside this experiment; what they do in an outage is

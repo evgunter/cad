@@ -23,7 +23,7 @@ standing rules:
   the work", except the switch runbook, which is read only when
   switching.
 - The protocol of each experiment it has in flight
-  (`docs/DESIGN-FORK-PROTOCOL.md`, `docs/MODEL-COMPARE-PROTOCOL.md`).
+  (`docs/DESIGN-FORK-PROTOCOL.md`, `docs/SECOND-REVIEWER-PROTOCOL.md`).
 
 Ev's standing instructions for implementation work:
 
@@ -32,8 +32,7 @@ Ev's standing instructions for implementation work:
   delegated to subagents, which may spawn their own. **Which model
   runs a phase**: an implementer and its fix pass run on Opus 5.5,
   and a review on Fable 5.2 unless its tier below says otherwise (Ev,
-  2026-12-04, concluding the model comparison's implementer and
-  reviewer questions); an experiment that specifies a phase's model
+  2026-12-04, concluding the model comparison); an experiment that specifies a phase's model
   governs it ([[experiments]]); anywhere else, use the default, or
   whatever you would normally choose (Ev, 2026-11-10).
 - **Prioritize latency: parallelize whenever possible** (Ev,
@@ -79,7 +78,7 @@ Ev's standing instructions for implementation work:
   - **Dual review**: logic that is especially tricky, or an
     architectural or design decision whose impact is broad or which
     would be hard to change later. Who its reviewers are and how they
-    run is `docs/MODEL-COMPARE-PROTOCOL.md`'s alone ([[experiments]]),
+    run is `docs/SECOND-REVIEWER-PROTOCOL.md`'s alone ([[experiments]]),
     so read it at dispatch.
 - **Continue autonomously** to the next genuine branch point. High-
   confidence design PRs (dominant-argument conventions, faithful
