@@ -4,12 +4,7 @@
 
 Probes are `presentation_rows::probe_b_*`, plus the new `probe_d_loops`, on `embedcorner/review-short-shared-edge-b`. Mutants are `REVIEW_M=ML|MR|M6|M7`. That branch is never merged.
 
-What I ran (dev):
-- topo `injective::`: 371/371 with the probes;
-- the four mutants;
-- the probes, unmutated and under ML;
-- CI run 47225112108 and its kernel log;
-- the measure branch's `fix/` and `frozen/` records.
+What I ran (dev): topo `injective::` (371/371 with the probes), the four mutants, the probes unmutated and under ML, CI run 47225112108's kernel log, and the measure branch's `fix/` and `frozen/` records.
 
 ## Claims
 
@@ -48,8 +43,7 @@ None walks its edges over a smaller domain than its walls.
 - The P0 row says 16 asks, 15 of them moved.
 - The oblique cut reads `cornered >= 10` (sweep test `:5093`).
 - `far_corner`'s doc gives the three defences (closed `E`, a second edge at `V′`, `V′`'s refusal).
-- The other items are in as listed: one `corner_reach`, the `lift` comment, `End::of` with its comment, the lens sentence, and the ruling row's fixture note.
-- `work.py lint` is clean.
+- The rest are in as listed (one `corner_reach`, the `lift` comment, `End::of` with its comment, the lens sentence, the ruling row's fixture note), and `work.py lint` is clean.
 
 **5. CI on `acaf013eaf`: HOLDS.** Run 47225112108: kernel is red only on the cone-legs row (three eps rows) and on `a_cone_cut_out_through_its_base_…` and `a_nodes_corners_hold_and_its_lens_refuses` (slow set). The new rows, the band row (78 s) and the oblique cut pass. App, lint, corrupt input and the meter are green.
 
