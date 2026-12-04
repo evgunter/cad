@@ -127,13 +127,14 @@ a pick), so the master joins the target's space. No code change was owed; the
 row the issue asked for is committed as
 `tests/mate_tool_flow.rs`
 `a_mate_on_a_pattern_copy_refuses_free_move_on_its_master_and_the_family`.
-Both doors now answer: the family draws every member, post_b's own place
-included, so `free_move_check(post_b)` refuses `NotDrawn` (it is no handle on
-the picture; never the `Ok` this issue measured), and the family is the node a
-pick on a copy reaches. Before the mate on copy 1 of a circular pattern over
-`post_b`, free-move on the pattern moves post_b's own space; after it, it
-refuses `AdmissionFault::InTheWorld` (today's spelling of the refusal the issue
-wanted from `MateConstrained`), and `post_b` stands in the world.
+Both doors now refuse, typed, before the mate and after it: the family
+draws every member, post_b's own place included, so `free_move_check(post_b)`
+refuses `NotDrawn` (post_b is no handle on the picture; never the `Ok` this
+issue measured), and the members are drawn through the family's placement,
+which stands in the world, so `free_move_check(<the family's placement>)` (the
+node a pick on a copy reaches) refuses `AdmissionFault::InTheWorld`. The mate
+on copy 1 of a circular pattern over `post_b` opens the editor on `post_b` and
+places it, from a space of its own, into the world.
 
 Sweep (addendum point 4), over `crates/viewer/src`: `name\.node\b|\.name\.node|own\.node`
 hits only `session/select.rs` `Selection::nodes` (the nodes a selection is
