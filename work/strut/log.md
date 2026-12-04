@@ -254,3 +254,9 @@ ratified text, so the orchestrator adopted them rather than opening an
   - The second fixed the binding census for three new variants. A compound `Bounds` bound was restructured as a per-scalar `ConstructionFacts` trait, not allowlisted. Main's PR 8036 `ring_drum` was moved to construction state. This pass was interrupted by a container restart and resumed on the same arm.
 
   The model-compare row was the PR's last commit. Lesson: the lane's "all gates pass" loop misreported a failing gate, so a gate claim should be checked by running that gate on its own. The U2 lane is stood down. U1 (PR 7924) still waits on Ev's recourse ruling.
+
+- 2026-12-04: Ev ruled on PR 7924: "the recommendation sounds good".
+  - **(a)** `SeamCrossing` stays `Refusal::Unbuilt`, names its blocker, and offers no false recourse.
+  - **(b)** A P1 row for the mixed/open seam-crossing carve.
+
+  The U1 lane is resumed to set the text and pin it, file (b), merge main (7941 and 8034 have landed since, and blend hand-split fixtures will meet check 12), and run the gates one by one plus a non-test build.
