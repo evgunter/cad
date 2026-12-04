@@ -270,3 +270,23 @@ AUTHOR's narrative is recoverable from
 - `the-transform-tool-and-the-placement-editor-are-one-editor-under-two-names`: two Opus 5.5 designers (method change, see `docs/DESIGN-FORK-LOG.md` row 8205). They agreed on one placement tool and one opening rule, and reconciled the pattern family (it opens from every door) and the unfinished-row rules. On the opening pick they crossed sides in each of two rounds, so it goes to Ev as a split with the name. `a-pick-opening-the-edit-door-starts-a-mate-row` is folded into it. Off-question defects the designers found (the mate tool ignores a tree pick with nothing open; any pick re-seats loaded row 0; `offers_label` is true for Transform) are part of that build, so they are not filed separately.
 - `the-viewer-cannot-author-a-loft-tube-shell-or-sweep` split per verb (PR 8204, merged): tube and hollow tube (M), loft and shell (H) are viewer-only and in build on lane `doors-verbs`. Sweep is blocked on `work/pydoor/the-klein-loop-sweep-has-no-document-spelling.md` (`wire_sweep` refuses every sweep), so it is not this sitting's.
 - Friction: SSH to github.com:22 times out on this box from about 09:15; pushes go over HTTPS with gh's credential helper, and `new-lane.sh` fails (it clones over ssh).
+
+## 2026-12-04 afternoon — Ev rules on 8205; tube, hollow tube, loft, shell and the rename land; the Place tool is in its fix pass
+
+- **Ev's ruling on `[ev]` 8205** (merged): the opening pick only chooses the placement, and the tool is "Place". Ev added that easily reversed, user-visible choices are picked rather than asked. The `[ev]` memory PR 8210 for that was closed on Ev's word ("only really relevant to gui programs"), and the rule went into `plan.md` instead.
+- Merged, each after a single FULL review (Opus 5.5), with its fix pass:
+  - 8209: variable rename on its row (orchestrator's read). The pattern-mates free-move row was already fixed by `c2ad374d81` (DI5); a test pins today's answers.
+  - 8207: tube.
+  - 8218: hollow tube (STYLE review; the vocab gate had caught a hand-written `const ALL`).
+  - 8225: loft.
+  - 8234: shell.
+- Sweep stays open, blocked on PYDOOR's klein-loop row.
+- 8219, the Place tool: FULL review found a MAJOR. Focus kept across a landing re-seated a just-committed mate on the next pick, the silent re-seat the ruling removes. A fix pass is in flight.
+- Class findings filed:
+  - `the-tools-ordered-pick-lists-each-reimplement-pick-survival`;
+  - `the-shell-tool-copies-the-blend-tool-layer-by-layer`;
+  - `every-tool-commit-withheld-sweep-is-a-hand-written-list`;
+  - `a-creation-op-added-on-main-leaves-node-labels-red-until-a-branch-touches-it`;
+  - LATHE `a-tubes-refusals-speak-of-a-profile-and-a-rust-identifier`.
+- **Red main, ours:** 8207, 8218 and 8225 each merged green but left `node_labels`' slow roster test red, because the slow set runs only on PRs that touch the row. 8234 carried the fix, so main is green again with its merge.
+- Friction: the box ran at load ~11 most of the day, and the machine-wide build slot was held for hours at a time (another program's clippy, and one of our own stale ones). Every lane verified on hosted CI only.
