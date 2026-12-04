@@ -1903,6 +1903,27 @@ mod tests {
         }
     }
 
+    /// REVIEW PROBE (oneround/rounded-fields-review). [`running_offsets`]
+    /// is "[`offsets`] in running arithmetic", and a shadowed value is
+    /// "bit-identical to the plain one" (`geom_core::running`'s module
+    /// docs; `Height::running_at`: "its value that one bit for bit"). At
+    /// the seam's own vertex, `θ = 0` with `phase = (1, 0)`, the plain
+    /// first offset is `−(+0) = −0`.
+    #[test]
+    fn review_probe_the_running_offsets_are_the_plain_ones_to_the_bit() {
+        for theta in [0.0f64, 1e-9, 0.7] {
+            let plain = super::offsets(theta, (1.0, 0.0));
+            let (first, second) = super::running_offsets(theta, (1.0, 0.0));
+            assert_eq!(
+                (first.value.to_bits(), second.value.to_bits()),
+                (plain.0.to_bits(), plain.1.to_bits()),
+                "θ {theta}: running ({:?}, {:?}) against plain {plain:?}",
+                first.value,
+                second.value
+            );
+        }
+    }
+
     /// The stored point and the phase of an ellipse held on its arc.
     fn anchor_of(e: &super::Ellipse<f64>) -> Option<(Point3<f64>, (f64, f64))> {
         match e.held {

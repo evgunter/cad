@@ -1455,4 +1455,71 @@ mod tests {
             "an enclosure drifts by nothing"
         );
     }
+
+    // ---- review probes (oneround/rounded-fields-review); each asserts
+    // the SOUND property, so a red row is the finding. ----
+
+    /// `scaled` by a power of two charges nothing: where the product
+    /// underflows it rounds, and the bound stays zero.
+    #[test]
+    fn review_probe_scaled_by_a_power_of_two_is_uncharged_where_it_underflows() {
+        let x = Rounded::exact(f64::from_bits(3)); // 3·2⁻¹⁰⁷⁴
+        let got = x.scaled(crate::lit!(0.5));
+        // exact: 1.5·2⁻¹⁰⁷⁴; computed: a whole multiple of 2⁻¹⁰⁷⁴.
+        let exact_twice = 3.0 * f64::from_bits(1); // 2·exact, representable
+        let drift_twice = (2.0 * got.value - exact_twice).abs();
+        assert!(
+            drift_twice <= 2.0 * got.error,
+            "0.5·(3·2⁻¹⁰⁷⁴) = {:e} drifts by {:e} past its bound {:e}",
+            got.value,
+            drift_twice / 2.0,
+            got.error
+        );
+    }
+
+    /// `scaled` by a power of two that overflows keeps a finite bound on
+    /// an infinite value.
+    #[test]
+    fn review_probe_scaled_overflow_keeps_a_finite_bound() {
+        let x = Rounded { value: 1e300, error: 1e-10 };
+        let got = x.scaled(crate::lit!(1.2676506002282294e30)); // 2¹⁰⁰
+        assert!(
+            got.value.is_finite() || !got.error.is_finite(),
+            "an overflowed value {:e} carries the finite bound {:e}",
+            got.value,
+            got.error
+        );
+    }
+
+    /// `euclidean` of bounds whose squares underflow reads zero.
+    #[test]
+    fn review_probe_euclidean_of_small_bounds_is_not_zero() {
+        let got = euclidean([1e-170, 1e-170, 0.0]);
+        assert!(got >= 1e-170, "√(Σb²) of two 1e-170 bounds reads {got:e}");
+    }
+
+    /// `Neg` is documented exact with the value "bit-identical to the
+    /// plain expression's" (module docs): the plain `-x` of `+0` is `-0`.
+    #[test]
+    fn review_probe_neg_is_bit_identical_to_the_plain_negation() {
+        let got = -Rounded::exact(0.0f64);
+        assert_eq!(got.value.to_bits(), (-0.0f64).to_bits(), "−(+0) reads {:?}", got.value);
+    }
+
+    /// A door that returns the bare bound is a reader of the field: one
+    /// value through `widest_bound` or `summed_bound` is `.error`.
+    #[test]
+    fn review_probe_the_bound_doors_read_the_field_of_one_value() {
+        let x = Rounded { value: 1.0, error: 0.125 };
+        assert_eq!((widest_bound([x]), summed_bound([x]), box_drift([[x]])[0]), (0.125, 0.125, 0.125));
+    }
+
+    /// `summed_bound` and `widest_bound` of a NEGATIVE stored bound (the
+    /// field is public; `with_charge` takes magnitudes for this reason).
+    #[test]
+    fn review_probe_a_negative_stored_bound_shrinks_a_sum() {
+        let at = |value: f64, error: f64| Rounded { value, error };
+        let got = summed_bound([at(0.0, 1.0), at(0.0, -1.0)]);
+        assert!(got >= 1.0, "a sum of bounds 1 and −1 reads {got}");
+    }
 }
