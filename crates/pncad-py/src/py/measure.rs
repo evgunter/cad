@@ -11,7 +11,8 @@
 //! # One measure, one primitive; arithmetic is a formula
 //!
 //! A [`MeasurePrimitive`] is one closed-form measurement of two
-//! references, and `Node.measure` is the node holding it; its value is
+//! references, or the count of one body's solids, and `Node.measure` is
+//! the node holding it; its value is
 //! the node's output (`Doc.output`). Arithmetic over measured values is
 //! an ordinary `Formula` over those outputs, which an assertion reads
 //! or a definition names: there is no second arithmetic language.
@@ -46,11 +47,11 @@ use pncad::document as d;
 
 use super::doc::NodeId;
 
-/// **Which closed-form measurement a measure computes**, and of which
-/// two references.
+/// **Which measurement a measure computes**, and of which references.
 ///
-/// Three verbs. `distance` and `angle` are the two geometric
-/// readings, and `gap` is C5's SIGNED mating gap.
+/// Four verbs. `distance` and `angle` are the two geometric
+/// readings, `gap` is C5's SIGNED mating gap, and `solids` counts a
+/// body's solids.
 ///
 /// The shape is `StationMove`'s: a frozen value class of static
 /// constructors, one per kernel arm, spelled in snake case. Each reference is a `(node, name)` pair: the entity's stable
@@ -61,8 +62,16 @@ use super::doc::NodeId;
 pub(crate) struct MeasurePrimitive {
     /// The primitive, each reference the operand it is read as.
     pub(crate) inner: d::MeasurePrimitive<d::Operand>,
-    /// The two references as they were passed, in argument order.
-    refs: [MeasureRef; 2],
+    /// The references as they were passed, in argument order.
+    refs: Refs,
+}
+
+/// A primitive's references as they were passed: two cells or poses, or
+/// the one body a count reads.
+#[derive(Clone)]
+enum Refs {
+    Two([MeasureRef; 2]),
+    Body(super::doc::OperandArg),
 }
 
 /// **Where a cell is read**: a node, or one member of a family read by
@@ -133,7 +142,7 @@ impl MeasurePrimitive {
     ) -> PyResult<Self> {
         Ok(Self {
             inner: make(a.operand()?, b.operand()?),
-            refs: [a, b],
+            refs: Refs::Two([a, b]),
         })
     }
 }
@@ -189,28 +198,51 @@ impl MeasurePrimitive {
         })
     }
 
-    /// The verb, as the one stable word: `"distance"`, `"angle"` or
-    /// `"gap"` — the kernel's own `verb()`, which
+    /// **The number of solids in a body** — a `Count`: `0` for the empty
+    /// value, the body of no solids, which every body seat reads by its
+    /// algebra. An assertion over it states that a body exists
+    /// (`solids(x) >= 1`) or is one piece (`solids(x) = 1`); inside a
+    /// binder, read plainly, it counts the member at the binder's index.
+    #[staticmethod]
+    fn solids(of: super::doc::OperandArg) -> Self {
+        Self {
+            inner: d::MeasurePrimitive::Solids {
+                of: of.clone().read(),
+            },
+            refs: Refs::Body(of),
+        }
+    }
+
+    /// The verb, as the one stable word: `"distance"`, `"angle"`,
+    /// `"gap"` or `"solids"` — the kernel's own `verb()`, which
     /// is also what its refusals name themselves with.
     #[getter]
     fn verb(&self) -> &'static str {
         self.inner.verb()
     }
 
-    /// What this primitive measures: `"length"` or `"angle"`. Fixed
-    /// per verb — E3's "the quantity kind rides the expression".
+    /// What this primitive measures: `"length"`, `"angle"` or
+    /// `"count"`. Fixed per verb — E3's "the quantity kind rides the
+    /// expression".
     #[getter]
     fn dimension(&self) -> &'static str {
         dimension_tag(self.inner.dim())
     }
 
-    /// The two references, in ARGUMENT order, as they were passed (a
+    /// The references, in ARGUMENT order, as they were passed (a
     /// `(node, name)` pair, a `PoseDef` or a `Var`): a `gap`'s pair
-    /// reads `(outer, inner)` and not a re-sorted one.
+    /// reads `(outer, inner)` and not a re-sorted one, and a `solids`
+    /// reads its one body.
     #[getter]
-    fn refs(&self, py: Python<'_>) -> PyResult<(Py<PyAny>, Py<PyAny>)> {
-        let [a, b] = &self.refs;
-        Ok((a.object(py)?, b.object(py)?))
+    fn refs<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
+        let objects = match &self.refs {
+            Refs::Two(refs) => refs
+                .iter()
+                .map(|r| r.object(py))
+                .collect::<PyResult<Vec<_>>>()?,
+            Refs::Body(of) => vec![body_object(py, of)?],
+        };
+        pyo3::types::PyTuple::new(py, objects)
     }
 
     fn __eq__(&self, other: &Self) -> bool {
@@ -225,7 +257,20 @@ impl MeasurePrimitive {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         self.inner.verb().hash(&mut hasher);
-        for r in &self.refs {
+        let refs = match &self.refs {
+            Refs::Two(refs) => refs.as_slice(),
+            Refs::Body(of) => {
+                match of {
+                    super::doc::OperandArg::Node(node) => (0u8, node.0).hash(&mut hasher),
+                    super::doc::OperandArg::Var(var) => (2u8, var.0).hash(&mut hasher),
+                    super::doc::OperandArg::Pose(_) | super::doc::OperandArg::Pick(_) => {
+                        1u8.hash(&mut hasher);
+                    }
+                }
+                &[]
+            }
+        };
+        for r in refs {
             match r {
                 MeasureRef::Cell((CellAt::Plain(node), _)) => (0u8, node.0).hash(&mut hasher),
                 MeasureRef::Cell((CellAt::Member(read), _)) => match read.family() {
@@ -242,6 +287,17 @@ impl MeasurePrimitive {
     fn __repr__(&self) -> String {
         format!("MeasurePrimitive.{}(…)", self.inner.verb())
     }
+}
+
+/// The one body a count reads, as it was passed.
+fn body_object(py: Python<'_>, of: &super::doc::OperandArg) -> PyResult<Py<PyAny>> {
+    use super::doc::OperandArg as A;
+    Ok(match of {
+        A::Node(node) => Py::new(py, *node)?.into_any(),
+        A::Var(var) => Py::new(py, *var)?.into_any(),
+        A::Pose(pose) => Py::new(py, pose.clone())?.into_any(),
+        A::Pick(pick) => Py::new(py, pick.clone())?.into_any(),
+    })
 }
 
 /// The relation an assertion states between its value and its bound

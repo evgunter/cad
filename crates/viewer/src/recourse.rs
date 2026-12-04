@@ -478,10 +478,8 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::RecordMispaired { .. }
         | K::WrongOperand { .. }
         | K::EmptyOperand { .. }
-        | K::EmptyMember { .. }
         | K::NotFinished { .. }
         | K::UnfinishedLeaf { .. }
-        | K::EmptyHalf { .. }
         | K::MemberOutOfRange { .. }
         | K::MemberRefused { .. }
         | K::TwoBinders { .. }
@@ -634,7 +632,8 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::PlacementFails { .. }
         | Refusal::StrandedPick { .. }
         | Refusal::InTheProduct { .. }
-        | Refusal::ClaimHeld { .. } => Offers::default(),
+        | Refusal::ClaimHeld { .. }
+        | Refusal::OneSeatMeasure { .. } => Offers::default(),
     }
 }
 

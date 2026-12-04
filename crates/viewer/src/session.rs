@@ -2663,6 +2663,7 @@ impl DocSession {
             | SessionOp::AddMirror { .. }
             | SessionOp::AddAssertion { .. }
             | SessionOp::AssertQuieting { .. }
+            | SessionOp::AssertSolids { .. }
             | SessionOp::Place { .. }
             | SessionOp::AddPattern { .. }
             | SessionOp::AddFusedPattern { .. }
@@ -2758,6 +2759,11 @@ impl DocSession {
             SessionOp::AddMirror { body, plane } => self.add_mirror(body, &plane),
             SessionOp::AddAssertion { a, b, claim } => self.add_assertion(a, b, claim),
             SessionOp::AssertQuieting { quieting } => self.assert_quieting(quieting),
+            SessionOp::AssertSolids {
+                of,
+                relation,
+                bound,
+            } => self.assert_solids(of, relation, bound),
             SessionOp::Place { body, target, name } => self.place(body, target, name),
             SessionOp::AddPattern { input, count, rule } => {
                 self.add_pattern(input, count, rule, PatternOutputChoice::Instances)
@@ -4349,30 +4355,7 @@ impl DocSession {
         b: AssertedSeat,
         claim: AssertedClaim,
     ) -> Result<Creating, Refusal> {
-        let doc = self.committed_doc();
-        let read = |seat: AssertedSeat| -> Result<Operand, Refusal> {
-            match seat {
-                AssertedSeat::Body(read) => {
-                    let read = as_body(doc, read);
-                    self.require_read(&read, NodeKindWanted::Body)?;
-                    Ok(drawn_copy(doc, &read).unwrap_or(read))
-                }
-                AssertedSeat::Face(face) => {
-                    let body = crate::world::body_read(doc, face.node, Some(face.body))
-                        .ok_or_else(|| Refusal::NotABodyRead {
-                            read: Box::new(Operand::Node(face.node)),
-                        })?;
-                    let (body, names) =
-                        picked_selection(doc, self.evaluation(), body, vec![face.name])
-                            .ok_or_else(|| Refusal::PickedMember {
-                                node: doc.spoken(face.node),
-                            })?;
-                    Ok(Operand::select(body, names))
-                }
-                AssertedSeat::Minted(reference) => Ok(reference.operand(doc)),
-            }
-        };
-        let (a, b) = (read(a)?, read(b)?);
+        let (a, b) = (self.asserted(a)?, self.asserted(b)?);
         Ok(match claim {
             AssertedClaim::Clearance(bounds) => {
                 let node = Node::clearance(a, b, bounds);
@@ -4383,27 +4366,55 @@ impl DocSession {
                 relation,
                 bound,
             } => {
-                let primitive = measured(measure, a, b);
-                creating(move |run| {
-                    let measured = run.measure(std::slice::from_ref(&primitive))?;
-                    let [output] = measured.outputs[..] else {
-                        unreachable!("one primitive measured defines one output")
-                    };
-                    // The output read at its own kind's dimension, so a
-                    // bound of another is the door's `assertion_dimension`.
-                    let dim = run
-                        .doc()
-                        .var(output)
-                        .and_then(|var| var.kind().dimension())
-                        .unwrap_or_else(|| bound.dim());
-                    run.insert(Node::Assertion(pncad::document::Claim::Value {
-                        value: Formula::var(output, dim),
-                        bound,
-                        relation,
-                    }))
-                })
+                let primitive =
+                    measured(measure, a, b).ok_or(Refusal::OneSeatMeasure { measure })?;
+                asserting(primitive, relation, bound)
             }
         })
+    }
+
+    /// **Assert how many solids a body is** ([`SessionOp::AssertSolids`]):
+    /// the seat read as [`Self::add_assertion`] reads one, the count over
+    /// it, and the assertion over the count, in one action.
+    fn assert_solids(
+        &self,
+        of: AssertedSeat,
+        relation: pncad::document::AssertionRelation,
+        bound: Formula,
+    ) -> Result<Creating, Refusal> {
+        let of = self.asserted(of)?;
+        Ok(asserting(
+            pncad::document::MeasurePrimitive::Solids { of },
+            relation,
+            bound,
+        ))
+    }
+
+    /// **One seat of an assertion, read** where it is drawn
+    /// ([`Self::add_assertion`]).
+    fn asserted(&self, seat: AssertedSeat) -> Result<Operand, Refusal> {
+        let doc = self.committed_doc();
+        match seat {
+            AssertedSeat::Body(read) => {
+                let read = as_body(doc, read);
+                self.require_read(&read, NodeKindWanted::Body)?;
+                Ok(drawn_copy(doc, &read).unwrap_or(read))
+            }
+            AssertedSeat::Face(face) => {
+                let body =
+                    crate::world::body_read(doc, face.node, Some(face.body)).ok_or_else(|| {
+                        Refusal::NotABodyRead {
+                            read: Box::new(Operand::Node(face.node)),
+                        }
+                    })?;
+                let (body, names) = picked_selection(doc, self.evaluation(), body, vec![face.name])
+                    .ok_or_else(|| Refusal::PickedMember {
+                        node: doc.spoken(face.node),
+                    })?;
+                Ok(Operand::select(body, names))
+            }
+            AssertedSeat::Minted(reference) => Ok(reference.operand(doc)),
+        }
     }
 
     /// **Author a finding's assertion** ([`SessionOp::AssertQuieting`]):
@@ -5958,6 +5969,32 @@ fn taking_over(
     Box::new(move |run, held| {
         let wrote = action(run)?;
         takeover.repoint(run, wrote, held)
+    })
+}
+
+/// **A measure and the assertion over its output**, one action: the
+/// output read at its own kind's dimension, so a bound of another is the
+/// door's `assertion_dimension`.
+fn asserting(
+    primitive: pncad::document::MeasurePrimitive<Operand>,
+    relation: pncad::document::AssertionRelation,
+    bound: Formula,
+) -> Creating {
+    creating(move |run| {
+        let measured = run.measure(std::slice::from_ref(&primitive))?;
+        let [output] = measured.outputs[..] else {
+            unreachable!("one primitive measured defines one output")
+        };
+        let dim = run
+            .doc()
+            .var(output)
+            .and_then(|var| var.kind().dimension())
+            .unwrap_or_else(|| bound.dim());
+        run.insert(Node::Assertion(pncad::document::Claim::Value {
+            value: Formula::var(output, dim),
+            bound,
+            relation,
+        }))
     })
 }
 

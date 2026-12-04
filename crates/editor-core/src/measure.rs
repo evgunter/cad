@@ -2,7 +2,8 @@
 //!
 //! A [`Measure`](crate::Node::Measure) node is an operation holding ONE
 //! [`MeasurePrimitive`]: a closed-form measurement of two sited
-//! references. It defines one scalar output of the primitive's
+//! references, or the count of a body's solids. It defines one scalar
+//! output of the primitive's
 //! dimension, and that output is **observed** (D10): a function of the
 //! built geometry rather than of what was written, read only by an
 //! [`Assertion`](crate::Node::Assertion), directly or through a
@@ -80,6 +81,15 @@ pub enum MeasurePrimitive<R = SitedRef> {
         /// The contained carrier.
         inner: R,
     },
+    /// **The number of solids in a body** → [`Dimension::Count`]: `0` for
+    /// ∅, the body of no solids (`docs/DESIGN.md`
+    /// `[topology.conventions]`). An assertion over it states that a body
+    /// exists (`solids(x) ≥ 1`) or is one piece (`solids(x) = 1`)
+    /// (`[assertions]`).
+    Solids {
+        /// The body counted.
+        of: R,
+    },
 }
 
 /// **The measure primitive as a file holds it**: the live primitives,
@@ -99,6 +109,9 @@ enum MeasurePrimitiveWire<R> {
     Gap {
         outer: R,
         inner: R,
+    },
+    Solids {
+        of: R,
     },
     /// The retired measured minimum ([`RetiredMinClearance`]).
     MinClearance {
@@ -137,6 +150,7 @@ impl<R> TryFrom<MeasurePrimitiveWire<R>> for MeasurePrimitive<R> {
             MeasurePrimitiveWire::Distance { a, b } => Ok(Self::Distance { a, b }),
             MeasurePrimitiveWire::Angle { a, b } => Ok(Self::Angle { a, b }),
             MeasurePrimitiveWire::Gap { outer, inner } => Ok(Self::Gap { outer, inner }),
+            MeasurePrimitiveWire::Solids { of } => Ok(Self::Solids { of }),
             MeasurePrimitiveWire::MinClearance { .. } => Err(RetiredMinClearance),
         }
     }
@@ -148,22 +162,26 @@ impl<R> MeasurePrimitive<R> {
         match self {
             Self::Distance { .. } | Self::Gap { .. } => Dimension::Length,
             Self::Angle { .. } => Dimension::Angle,
+            Self::Solids { .. } => Dimension::Count,
         }
     }
 
-    /// The two references, in argument order.
-    pub fn refs(&self) -> [&R; 2] {
+    /// The references, in argument order: two for a closed form, one
+    /// for a count.
+    pub fn refs(&self) -> Vec<&R> {
         match self {
-            Self::Distance { a, b } | Self::Angle { a, b } => [a, b],
-            Self::Gap { outer, inner } => [outer, inner],
+            Self::Distance { a, b } | Self::Angle { a, b } => vec![a, b],
+            Self::Gap { outer, inner } => vec![outer, inner],
+            Self::Solids { of } => vec![of],
         }
     }
 
-    /// The two references, in argument order, exclusive.
-    pub fn refs_mut(&mut self) -> [&mut R; 2] {
+    /// The references, in argument order, exclusive.
+    pub fn refs_mut(&mut self) -> Vec<&mut R> {
         match self {
-            Self::Distance { a, b } | Self::Angle { a, b } => [a, b],
-            Self::Gap { outer, inner } => [outer, inner],
+            Self::Distance { a, b } | Self::Angle { a, b } => vec![a, b],
+            Self::Gap { outer, inner } => vec![outer, inner],
+            Self::Solids { of } => vec![of],
         }
     }
 
@@ -184,6 +202,7 @@ impl<R> MeasurePrimitive<R> {
                 outer: f(outer)?,
                 inner: f(inner)?,
             },
+            Self::Solids { of } => MeasurePrimitive::Solids { of: f(of)? },
         })
     }
 
@@ -207,6 +226,7 @@ impl<R> MeasurePrimitive<R> {
             Self::Distance { .. } => MeasureVerb::Distance,
             Self::Angle { .. } => MeasureVerb::Angle,
             Self::Gap { .. } => MeasureVerb::Gap,
+            Self::Solids { .. } => MeasureVerb::Solids,
         }
     }
 }
@@ -222,6 +242,7 @@ impl<R> MeasurePrimitive<R> {
 /// | `distance` | a `Face`, an `Edge` or a `Vertex` |
 /// | `angle` | a `Face` or an `Edge` |
 /// | `gap` | a `Face`, an `Edge` or a `Vertex` |
+/// | `solids` | a `Body` |
 ///
 /// What stays at evaluation is the carrier CLASS (a cone face in a
 /// `distance`, a pair with no closed form): a surface class is not a
@@ -236,6 +257,8 @@ pub enum MeasureVerb {
     Angle,
     /// [`MeasurePrimitive::Gap`].
     Gap,
+    /// [`MeasurePrimitive::Solids`].
+    Solids,
 }
 
 impl MeasureVerb {
@@ -246,6 +269,7 @@ impl MeasureVerb {
             Self::Distance => "distance",
             Self::Angle => "angle",
             Self::Gap => "gap",
+            Self::Solids => "solids",
         }
     }
 
@@ -261,6 +285,7 @@ impl MeasureVerb {
             ),
             Self::Angle => matches!(kind, K::Face | K::Edge),
             Self::Gap => matches!(kind, K::Face | K::Edge | K::Vertex | K::Plane | K::Frame),
+            Self::Solids => matches!(kind, K::Body),
         }
     }
 

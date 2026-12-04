@@ -550,6 +550,9 @@ pub(crate) fn primitive<T: geom_brep::ScalarLanes, R>(
         MeasurePrimitive::Distance { .. } => distance(a, b, band),
         MeasurePrimitive::Angle { .. } => angle(a, b),
         MeasurePrimitive::Gap { .. } => gap(a, b, band),
+        MeasurePrimitive::Solids { .. } => {
+            unreachable!("a count of solids reads a body, not two carriers")
+        }
     }
 }
 
@@ -1169,7 +1172,7 @@ pub(crate) fn value_of<T: geom_brep::ScalarLanes>(
     match verb {
         crate::measure::MeasureVerb::Gap => gap_value(a, b, band),
         crate::measure::MeasureVerb::Distance => distance(a, b, band).and_then(finite),
-        crate::measure::MeasureVerb::Angle => {
+        crate::measure::MeasureVerb::Angle | crate::measure::MeasureVerb::Solids => {
             unreachable!("the quieting rule asks a Gap or a Distance")
         }
     }
@@ -1408,7 +1411,12 @@ pub(crate) fn observe<T: topo::AtRestPolicy + Decide, P>(
     use std::collections::BTreeSet;
     let outputs = doc.observed_outputs(var);
     if outputs.is_empty() {
-        return crate::expr::eval_var(var, dim, env).map_err(ObservedRefusal::Expr);
+        return if dim == crate::Dimension::Count {
+            counted(var, env)
+        } else {
+            crate::expr::eval_var(var, dim, env)
+        }
+        .map_err(ObservedRefusal::Expr);
     }
     // A measure's output read directly is the value the measure
     // computed, which passed the non-finite door at the measure.
@@ -1446,6 +1454,18 @@ pub(crate) fn observe<T: topo::AtRestPolicy + Decide, P>(
         }
     }
     crate::expr::eval_var(var, dim, &local).map_err(ObservedRefusal::Expr)
+}
+
+/// **A count read where a value is compared** — an assertion's bound
+/// over a count of solids: exact through [`crate::expr::eval_var_count`],
+/// then promoted as `count_to_scalar` promotes a count (spec D4).
+fn counted<T: Decide>(
+    var: crate::VarId,
+    env: &crate::expr::VarEnv<T>,
+) -> Result<T, crate::expr::EvalError> {
+    let n = crate::expr::eval_var_count(var, env)?;
+    let small = i32::try_from(n).map_err(|_| crate::expr::EvalError::CountToScalarOutOfRange(n))?;
+    Ok(T::count(small))
 }
 
 /// **`formula` evaluated with measured values bound**: [`observe`] for

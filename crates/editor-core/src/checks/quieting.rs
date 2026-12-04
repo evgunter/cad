@@ -215,6 +215,7 @@ impl Quieting {
             MeasureVerb::Gap => MeasurePrimitive::Gap { outer: a, inner: b },
             MeasureVerb::Distance => MeasurePrimitive::Distance { a, b },
             MeasureVerb::Angle => MeasurePrimitive::Angle { a, b },
+            MeasureVerb::Solids => unreachable!("no finding is quieted by a count of solids"),
         }
     }
 
@@ -225,6 +226,7 @@ impl Quieting {
         let dimension = match self.measure {
             MeasureVerb::Angle => crate::Dimension::Angle,
             MeasureVerb::Gap | MeasureVerb::Distance => crate::Dimension::Length,
+            MeasureVerb::Solids => crate::Dimension::Count,
         };
         Claim::Value {
             value: Formula::var(value, dimension),
@@ -313,6 +315,7 @@ impl Quieting {
             MeasureVerb::Gap => "Gap",
             MeasureVerb::Distance => "Distance",
             MeasureVerb::Angle => "Angle",
+            MeasureVerb::Solids => "Solids",
         };
         let [a, b] = &self.references;
         crate::sentence!(measure, "(", reference(a), ", ", reference(b), ") = 0")

@@ -477,3 +477,89 @@ fn a_seat_the_measure_cannot_read_is_refused_in_the_kernels_words() {
         clearance.refusal
     );
 }
+
+/// **Through the tool, `solids(x) ≥ 1` over one picked block is the
+/// kernel's count and the assertion over it, which holds**: the tool
+/// reads the first seat alone, the op is
+/// [`SessionOp::AssertSolids`], and the landed verdict counts the one
+/// block's one solid against the bound 1. The same measure asked of
+/// the two-seat door is refused, naming the verb and the op that
+/// authors it, and writes nothing.
+///
+/// Red if the tool hands a count to the two-seat door, the count is
+/// authored as anything but `solids` over the seat, or the two-seat
+/// door drops the second seat silently.
+#[test]
+fn solids_over_one_block_asserts_that_it_exists() {
+    use viewer::combine::{AssertionMeasure, AssertionTool, BoundChoice};
+    let tol = Tol::witness();
+    let (mut session, copies) = touching(tol);
+    let mut tool = AssertionTool::new();
+    assert!(
+        tool.seat_body(session.committed_doc(), copies[0]).is_none(),
+        "the block is drawn once"
+    );
+    let claim = AssertionMeasure::Solids
+        .claim(BoundChoice::AtLeast, AssertionMeasure::Solids.at(len(0.0)))
+        .expect("solids ≥ 1 is a claim");
+    let op = tool.op(claim).expect("the one seat it reads is held");
+    assert!(
+        matches!(
+            &op,
+            SessionOp::AssertSolids {
+                relation: AssertionRelation::AtLeast,
+                ..
+            }
+        ),
+        "the tool authors the one-seat op: {op:?}"
+    );
+    let made = add(&mut session, op);
+    let doc = session.committed_doc();
+    let Some(Node::Assertion(Claim::Value { value, .. })) = doc.node(made) else {
+        panic!("a value claim");
+    };
+    assert!(
+        matches!(
+            doc.var(*value)
+                .and_then(|var| var.def().output())
+                .and_then(|(measure, _)| doc.node(measure)),
+            Some(Node::Measure {
+                primitive: pncad::document::MeasurePrimitive::Solids { .. },
+            })
+        ),
+        "the claim reads a count of solids"
+    );
+    let (_, eval) = session.landed_pair().expect("the scene landed");
+    assert!(
+        matches!(
+            eval.value(made).map(|v| &v.payload),
+            Some(pncad::document::ValuePayload::Assertion(
+                pncad::analysis::AssertionVerdict::Holds { measured, bound }
+            )) if (*measured, *bound) == (1.0, 1.0)
+        ),
+        "one block is one solid, which exists: {:?}",
+        eval.result(made)
+    );
+
+    let before = session.committed_doc().clone();
+    let outcome = session.perform(SessionOp::AddAssertion {
+        a: AssertedSeat::Body(copies[0].into()),
+        b: AssertedSeat::Body(copies[1].into()),
+        claim: AssertedClaim::Value {
+            measure: MeasureVerb::Solids,
+            relation: AssertionRelation::AtLeast,
+            bound: Formula::count(1),
+        },
+    });
+    let Some(refused @ Refusal::OneSeatMeasure { .. }) = &outcome.refusal else {
+        panic!("a count of solids reads one seat: {:?}", outcome.refusal);
+    };
+    assert_eq!(
+        refused.to_string(),
+        "solids reads one body, not two seats: assert it over its one seat",
+    );
+    assert!(
+        session.committed_doc().bit_eq(&before),
+        "a refusal writes nothing"
+    );
+}

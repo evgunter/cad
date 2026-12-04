@@ -237,6 +237,8 @@ fn author_written(
         MeasureVerb::Gap => MeasurePrimitive::Gap { outer: a, inner: b },
         MeasureVerb::Distance => MeasurePrimitive::Distance { a, b },
         MeasureVerb::Angle => MeasurePrimitive::Angle { a, b },
+        // A count of one body's solids is no length a check can quiet.
+        MeasureVerb::Solids => return None,
     };
     let measured = action.measure(&[primitive]).ok()?;
     let assertion = action

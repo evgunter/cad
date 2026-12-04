@@ -944,6 +944,9 @@ vocabulary! {
         Gap,
         /// The `Distance(a, b)`.
         Distance,
+        /// `solids(a)`, the count of a body's solids: `≥ 1` states that
+        /// the body exists.
+        Solids,
     }
 
     /// Every choice — the form's radio row.
@@ -959,6 +962,27 @@ impl AssertionMeasure {
             Self::Clearance => None,
             Self::Gap => Some(V::Gap),
             Self::Distance => Some(V::Distance),
+            Self::Solids => Some(V::Solids),
+        }
+    }
+
+    /// **How many seats this choice reads**: one body for a count of
+    /// solids, two for every other.
+    pub fn seats(self) -> usize {
+        match self {
+            Self::Solids => 1,
+            Self::Clearance | Self::Gap | Self::Distance => 2,
+        }
+    }
+
+    /// **The bound the form inserts**: contact (`0`, a length) for a
+    /// clearance or a measure between two seats, and existence (`1`, a
+    /// count) for a count of solids. Each is then a slot row of the
+    /// assertion.
+    pub fn at(self, contact: Formula) -> Formula {
+        match self {
+            Self::Solids => Formula::count(1),
+            Self::Clearance | Self::Gap | Self::Distance => contact,
         }
     }
 
@@ -1207,11 +1231,13 @@ impl AssertionTool {
         ])
     }
 
-    /// **The one committed edit**: `claim` between the two seats.
+    /// **The one committed edit**: `claim` between the two seats, or a
+    /// count of solids over the first ([`SessionOp::AssertSolids`]).
     ///
     /// # Errors
     ///
-    /// [`SeatError::Empty`] naming the first seat still open.
+    /// [`SeatError::Empty`] naming the first seat still open that the
+    /// claim reads.
     pub fn op(&self, claim: AssertedClaim) -> Result<SessionOp, SeatError> {
         let seat = |i: usize| match &self.picks[i] {
             Some(AssertedPick::Body(node)) => Ok(AssertedSeat::Body(Operand::Node(node.id()))),
@@ -1221,6 +1247,18 @@ impl AssertionTool {
                 seat: asserted(i).0,
             }),
         };
+        if let AssertedClaim::Value {
+            measure: pncad::document::MeasureVerb::Solids,
+            relation,
+            bound,
+        } = claim
+        {
+            return Ok(SessionOp::AssertSolids {
+                of: seat(0)?,
+                relation,
+                bound,
+            });
+        }
         Ok(SessionOp::AddAssertion {
             a: seat(0)?,
             b: seat(1)?,

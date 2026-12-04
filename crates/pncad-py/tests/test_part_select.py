@@ -21,7 +21,6 @@ import unittest
 
 from pncad import (
     Doc,
-    EvaluationError,
     Formula,
     Node,
     evaluate,
@@ -76,13 +75,6 @@ def mass_of(ev, node):
     body = ev.value(node).body()
     body.validate()
     return pinned(body)
-
-
-def refusal(testcase, doc, node):
-    """The typed refusal `node` evaluates to, as its stable tag."""
-    with testcase.assertRaises(EvaluationError) as caught:
-        evaluate(doc).value(node)
-    return caught.exception.kind
 
 
 class TestTheHalfIsItsPort(unittest.TestCase):
@@ -180,20 +172,22 @@ class TestTheHalfIsItsPort(unittest.TestCase):
         self.assertEqual(len(lower), 6)
 
 
-class TestTheRefusalsAreTyped(unittest.TestCase):
-    """A half's own refusal, `empty_half`, reached from Python."""
+class TestAnEmptyHalfIsTheEmptyValue(unittest.TestCase):
+    """A half with no material is the empty value, read from Python."""
 
-    def test_a_half_with_no_material_refuses(self):
-        """A tool plane that misses the box entirely: a reader of the
-        empty side refuses, and a reader of the side WITH material still
-        evaluates — the refusal is the read's, not the split's."""
+    def test_a_half_with_no_material_reads_as_empty(self):
+        """A tool plane that misses the box entirely: a union of the
+        empty side is the empty value, which holds no body, and a reader
+        of the side WITH material holds its body."""
         doc = Doc()
         cube = box(doc)
         split = split_at(doc, cube, z=2.0)
         above = still(doc, doc.output(split, 0))
         below = still(doc, doc.output(split, 1))
-        self.assertEqual(refusal(self, doc, above), "empty_half")
-        self.assertTrue(evaluate(doc).succeeded(below))
+        ev = evaluate(doc)
+        self.assertTrue(ev.succeeded(above))
+        self.assertEqual(ev.value(above).bodies(), [])
+        self.assertEqual(len(ev.value(below).bodies()), 1)
 
 
 if __name__ == "__main__":

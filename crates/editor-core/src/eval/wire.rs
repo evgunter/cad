@@ -580,7 +580,8 @@ where
                 (unprojected, vals, env.lane.params),
                 doc,
                 tol,
-            )?;
+            )?
+            .members;
             wire_subtract(
                 &crate::verbs::boolean::boolean(),
                 id,
@@ -1549,21 +1550,18 @@ fn family_read<T: topo::AtRestPolicy + Decide>(
 }
 
 /// **A family of bodies read whole, as its bodies** (a splice, `…xs`, an
-/// assemble's yield), in index order. An empty place refuses
-/// [`NodeErrorKind::EmptyMember`] naming the family and the member's
-/// index values, as an empty operand read at one seat refuses: ∅ is a
-/// typed result (`docs/DESIGN.md` `[topology.conventions]`), and no seat
-/// absorbs it (`[loud-failure]`).
+/// assemble's yield), in index order, each with its place. An empty
+/// place is ∅, which every seat that reads a family whole joins as the
+/// identity (`docs/DESIGN.md` `[topology.conventions]`), so it holds
+/// no body here.
 fn spliced_bodies<T: topo::AtRestPolicy + Decide>(
     bodies: &super::FamilyBodies<T>,
-    at: RecipeNodeId,
-) -> Result<Vec<super::Framed<T>>, NodeErrorKind> {
+) -> impl Iterator<Item = (usize, &super::Framed<T>, &super::FamilyPlace<T>)> {
     bodies
         .places
         .iter()
         .enumerate()
-        .map(|(i, place)| place.body.clone().ok_or_else(|| bodies.empty_member(at, i)))
-        .collect()
+        .filter_map(|(i, place)| place.body.as_ref().map(|body| (i, body, place)))
 }
 
 /// The linear classification band (kernel-ambient tolerance).
@@ -2818,6 +2816,17 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
     tol: Tol,
 ) -> OpResult<T> {
     let dim = primitive.dim();
+    if let crate::measure::MeasurePrimitive::Solids { of } = primitive {
+        return solids_of(doc, results_at(0), *of).map(|count| {
+            OpOut::plain(
+                ValuePayload::Measure {
+                    value: T::from_f64(count as f64),
+                    dim,
+                },
+                names::empty(),
+            )
+        });
+    }
     let mut cells = Vec::with_capacity(2);
     let mut poses = Vec::with_capacity(2);
     for (index, &var) in primitive.refs().into_iter().enumerate() {
@@ -2982,6 +2991,23 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
         ValuePayload::Measure { value, dim },
         names::empty(),
     ))
+}
+
+/// **How many solids the body `of` reads holds**
+/// ([`crate::measure::MeasurePrimitive::Solids`]): `0` for ∅, which every
+/// body seat reads by its algebra, the body of no solids.
+fn solids_of<T: Decide + topo::AtRestPolicy>(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    results: &Results<T>,
+    of: crate::VarId,
+) -> Result<usize, NodeErrorKind> {
+    let slot = crate::OperandSlot::Measured(crate::MeasureVerb::Solids, 0);
+    let at = super::read_at(doc, slot, of)?;
+    let value = value_as(results, at, super::family::BODY)?;
+    match value.payload.one_body() {
+        Some(body) => Ok(body.map_or(0, |body| body.body().solids().count())),
+        None => Err(wrong_operand(value, at, super::family::BODY)),
+    }
 }
 
 /// **A clearance assertion's verdict** (E3's clearance amendment, E7):
@@ -3245,6 +3271,15 @@ fn wire_split<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     (_, results): (&crate::doc::Doc<ProfileProgram>, &Results<T>),
     tol: Tol,
 ) -> OpResult<T> {
+    // A split of ∅ is ∅ on both sides.
+    if matches!(
+        value_as(results, target, super::family::BODY)?
+            .payload
+            .one_body(),
+        Some(None)
+    ) {
+        return Ok(empty_split(target_read));
+    }
     // It computes in its operand's frame, its tool read into it.
     let operand = read_body(results, target)?;
     let body = operand
@@ -3299,28 +3334,46 @@ fn wire_split<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             )
         })
         .collect();
-    // Each side's carry at its half's output body: its body holds the
-    // records the split's door carried onto it, citing the operand's
-    // read.
+    split_out(ValuePayload::Split { above, below }, outputs, target_read).recording(
+        &coincidences,
+        &crate::coincide::RowInputs {
+            a: (target_read, &target_table),
+            b: None,
+            tool: Some(tool_read),
+        },
+    )
+}
+
+/// A split's two halves and their names: each side's carry at its
+/// half's output body, its body holding the records the split's door
+/// carried onto it, citing the operand's read.
+fn split_out<T: topo::AtRestPolicy + Decide>(
+    payload: ValuePayload<T>,
+    outputs: Vec<super::OutputNames>,
+    target_read: crate::VarId,
+) -> OpOut<T> {
     let sides = [(); 2].map(|()| {
         super::Carry::default().recording(
             super::Citing::Own,
             vec![crate::coincide::CitedInput::Read(target_read)],
         )
     });
-    OpOut::per_output(ValuePayload::Split { above, below }, outputs)
-        .carrying(super::Carry {
-            members: Some(Arc::from(sides)),
-            ..super::Carry::default()
-        })
-        .recording(
-            &coincidences,
-            &crate::coincide::RowInputs {
-                a: (target_read, &target_table),
-                b: None,
-                tool: Some(tool_read),
-            },
-        )
+    OpOut::per_output(payload, outputs).carrying(super::Carry {
+        members: Some(Arc::from(sides)),
+        ..super::Carry::default()
+    })
+}
+
+/// **A split of ∅**: both halves ∅, each named by nothing.
+fn empty_split<T: topo::AtRestPolicy + Decide>(target_read: crate::VarId) -> OpOut<T> {
+    split_out(
+        ValuePayload::Split {
+            above: SplitSide::Empty,
+            below: SplitSide::Empty,
+        },
+        vec![super::OutputNames::new(names::empty(), Arc::default()); 2],
+        target_read,
+    )
 }
 
 /// **A mirror** (D10 `[repetition]`): the body `source` defines,
@@ -3345,6 +3398,15 @@ fn wire_mirror<T: Decide + topo::AtRestPolicy>(
     results: &Results<T>,
     tol: Tol,
 ) -> OpResult<T> {
+    // A mirror of ∅ is ∅.
+    if matches!(
+        value_as(results, source, super::family::BODY)?
+            .payload
+            .one_body(),
+        Some(None)
+    ) {
+        return Ok(OpOut::empty());
+    }
     // It computes in its source's frame, its plane read into it.
     let body = read_body(results, source)?;
     let plane = &plane.read_into(body.frame(), band(tol)?)?;
@@ -3543,22 +3605,6 @@ fn selection_table<T: topo::AtRestPolicy + Decide>(
         return Err(NodeErrorKind::EmptyOperand { input: *family });
     }
     Ok(place.names.shared_table())
-}
-
-/// One half of a split's value, or [`NodeErrorKind::EmptyHalf`].
-fn split_side<T: topo::AtRestPolicy + Decide>(
-    of: RecipeNodeId,
-    half: SplitHalf,
-    above: &SplitSide<T>,
-    below: &SplitSide<T>,
-) -> Result<super::Framed<T>, NodeErrorKind> {
-    match match half {
-        SplitHalf::Above => above,
-        SplitHalf::Below => below,
-    } {
-        SplitSide::Body(b) => Ok(b.clone()),
-        SplitSide::Empty => Err(NodeErrorKind::EmptyHalf { input: of, half }),
-    }
 }
 
 /// The reads `node`'s operands make, each at its seat, in field order:
@@ -4034,23 +4080,30 @@ fn pick_of<T: topo::AtRestPolicy + Decide>(
             .map_err(|dup| NodeErrorKind::Naming(names::NamingError::from(dup)))?;
         (body, table, piece.carry.member(index as usize))
     } else {
-        let Some(body) = bodies.first() else {
-            unreachable!("a piece that is a body holds one")
+        let [body] = &bodies[..] else {
+            unreachable!("a piece that is a body holds one place")
         };
         (body.clone(), piece.table.as_ref().clone(), &piece.carry)
     };
-    let table = names::finish(table, body.body(), 0).map_err(NodeErrorKind::Naming)?;
     // The piece already stands where its holder stands.
     let carry = member_carry.copied(
         super::carry::Stands::Still,
         &crate::coincide::CitedInput::Read(piece.read),
     )?;
+    // A piece that is ∅ is read as ∅.
+    let (payload, table) = match body {
+        Some(body) => {
+            let table = names::finish(table, body.body(), 0).map_err(NodeErrorKind::Naming)?;
+            (ValuePayload::Body(body), Arc::new(table))
+        }
+        None => (ValuePayload::Boolean(BooleanValue::Empty), names::empty()),
+    };
     Ok((
         placement,
         u32::MAX - var.0.ordinal(),
         super::NodeValue {
-            payload: ValuePayload::Body(body),
-            outputs: Arc::new([super::OutputNames::new(Arc::new(table), Arc::default())]),
+            payload,
+            outputs: Arc::new([super::OutputNames::new(table, Arc::default())]),
             carry,
             ..value.clone()
         },
@@ -4140,7 +4193,26 @@ fn split_port<T: topo::AtRestPolicy + Decide>(
     let ValuePayload::Split { above, below } = &value.payload else {
         return Err(wrong_operand(value, split, super::family::SPLIT));
     };
-    let body = split_side(split, half, above, below)?;
+    // A half the plane leaves empty is ∅, read as each seat reads ∅.
+    let side = match half {
+        SplitHalf::Above => above,
+        SplitHalf::Below => below,
+    };
+    let at = half.output_body() as usize;
+    let SplitSide::Body(body) = side else {
+        let empty = OpOut::<T>::empty();
+        return Ok(Some((
+            split,
+            half.output_body(),
+            super::NodeValue {
+                payload: empty.payload,
+                outputs: empty.outputs.into(),
+                carry: value.carry.member(at).clone(),
+                ..value.clone()
+            },
+        )));
+    };
+    let body = body.clone();
     // The half's names are its own output's (N1, the scope).
     let names = value.output(port).cloned().unwrap_or_else(|| {
         unreachable!(
@@ -4150,7 +4222,6 @@ fn split_port<T: topo::AtRestPolicy + Decide>(
     });
     let (of, index, projected) = projected(split, value, body, names, half.output_body())?;
     // A half carries its own side's records, keyed in its arena.
-    let at = half.output_body() as usize;
     let carry = value.carry.member(at).clone();
     Ok(Some((of, index, super::NodeValue { carry, ..projected })))
 }
@@ -4306,6 +4377,15 @@ fn wire_subtract<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     boolean_sweep: topo::SweepStrategy,
     tol: Tol,
 ) -> OpResult<T> {
+    // `∅ − t = ∅`.
+    if matches!(
+        value_as(results, from_at, super::family::BODY)?
+            .payload
+            .one_body(),
+        Some(None)
+    ) {
+        return Ok(OpOut::empty());
+    }
     let from = distribute::Operand::read(results, from_at, from_read, doc, tol)?;
     match <[MemberRead<T>; 1]>::try_from(tools) {
         Ok([tool]) => {
@@ -4725,11 +4805,10 @@ fn in_member_space(
 /// member order, modulo the members' places, and the fold's follow the
 /// order, as a step's refusal does.
 ///
-/// **Nothing ∅-absorbing is invented** (`docs/DESIGN.md`
-/// `[topology.conventions]`, `[loud-failure]`). A member that evaluates
-/// to an empty boolean refuses `EmptyOperand` naming that member, and a
-/// family read whole whose member is empty refuses `EmptyMember`
-/// naming it ([`spliced_bodies`]). An
+/// **∅ is read by its algebra** (`docs/DESIGN.md`
+/// `[topology.conventions]`): a member that is ∅, spelled or a family's
+/// member read whole, is the identity of a union, which joins the rest,
+/// and absorbs an intersect, which is ∅ ([`member_reads`]). An
 /// intersect whose pair or fold step is empty is the typed empty
 /// result. A union fold step that returns empty from two real bodies is
 /// a kernel bug, at every step including the last: it panics and names
@@ -4748,13 +4827,16 @@ fn wire_combine<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     boolean_sweep: topo::SweepStrategy,
     tol: Tol,
 ) -> OpResult<T> {
-    let members = member_reads(
+    let MemberReads { members, met_empty } = member_reads(
         (op, node, bodies, crate::operand::Seats::MEMBERS),
         id,
         (results, vals, params),
         doc,
         tol,
     )?;
+    if met_empty && op == BooleanOp::Intersect {
+        return Ok(OpOut::empty());
+    }
     combine_members(verb, op, id, own_read(doc, id), members, boolean_sweep, tol)
 }
 
@@ -4776,6 +4858,12 @@ fn own_read(doc: &crate::doc::Doc<ProfileProgram>, id: RecipeNodeId) -> crate::V
 /// family's rows for that member. A union's, an intersect's and an
 /// assemble's members, and a subtract's tools, are read alike; an
 /// intersect's member that holds pieces is met piece by piece.
+///
+/// **A member that is ∅ holds no body to read**, so it is not listed,
+/// and [`MemberReads::met_empty`] says one was met: the union and the
+/// subtract's tools join the rest (∅ is the identity of `∪`, and
+/// `a − ∅ = a`), and an intersect is ∅ (∅ absorbs `∩`), as
+/// `docs/DESIGN.md` `[topology.conventions]` reads ∅.
 fn member_reads<T: Decide + topo::AtRestPolicy>(
     (op, node, bodies, seats): (
         BooleanOp,
@@ -4787,19 +4875,17 @@ fn member_reads<T: Decide + topo::AtRestPolicy>(
     (results, vals, params): (&Results<T>, &SlotValues<T>, &crate::expr::VarEnv<T>),
     doc: &crate::doc::Doc<ProfileProgram>,
     tol: Tol,
-) -> Result<Vec<MemberRead<T>>, NodeErrorKind> {
+) -> Result<MemberReads<T>, NodeErrorKind> {
     use crate::OperandSlot as O;
+    let mut met_empty = false;
     // Each member of a family of bodies read whole (the one door,
     // [`super::FamilyResult::bodies`]), in index order, each named as the
     // family names it at its place, that member alone
     // ([`names::name_member`]).
     let whole = |read: crate::VarId, at: RecipeNodeId, results: &Results<T>| {
         let bodies = family_read(results, at, port_of(doc, read, at))?;
-        let held = spliced_bodies(bodies, at)?;
-        held.into_iter()
-            .zip(&bodies.places)
-            .enumerate()
-            .map(|(i, (body, place))| {
+        let held = spliced_bodies(bodies)
+            .map(|(i, body, place)| {
                 let table = names::name_member(
                     at,
                     &bodies.member_at(i),
@@ -4810,14 +4896,15 @@ fn member_reads<T: Decide + topo::AtRestPolicy>(
                 Ok(MemberRead {
                     read,
                     node: at,
-                    framed: body,
+                    framed: body.clone(),
                     table,
                     // Each member's own, its records keyed in its arena.
                     carry: place.carry.kept(doc, tol),
                     pieces: None,
                 })
             })
-            .collect::<Result<Vec<_>, NodeErrorKind>>()
+            .collect::<Result<Vec<_>, NodeErrorKind>>()?;
+        Ok::<_, NodeErrorKind>((held, bodies.places.iter().any(|p| p.body.is_none())))
     };
     let mut members = Vec::new();
     match bodies {
@@ -4833,7 +4920,9 @@ fn member_reads<T: Decide + topo::AtRestPolicy>(
             }
             let slot = seats.of(O::Members);
             let at = super::read_at(doc, slot, family.read)?;
-            members.extend(whole(family.read, at, results)?);
+            let (held, empty) = whole(family.read, at, results)?;
+            members.extend(held);
+            met_empty |= empty;
         }
         crate::Bodies::Spelled(entries) => {
             for (i, entry) in entries.iter().enumerate() {
@@ -4850,10 +4939,16 @@ fn member_reads<T: Decide + topo::AtRestPolicy>(
                 // inside a binder is of the member at the reader's own
                 // values.
                 if entry.is_splice() {
-                    members.extend(whole(read, at, results)?);
+                    let (held, empty) = whole(read, at, results)?;
+                    members.extend(held);
+                    met_empty |= empty;
                     continue;
                 }
                 let value = value_as(results, at, super::family::BODY)?;
+                if matches!(value.payload.one_body(), Some(None)) {
+                    met_empty = true;
+                    continue;
+                }
                 let pieces = match op {
                     BooleanOp::Intersect if value.carry.pieces.is_some() => Some(Arc::new(
                         distribute::Operand::read(results, at, read, doc, tol)?,
@@ -4871,7 +4966,14 @@ fn member_reads<T: Decide + topo::AtRestPolicy>(
             }
         }
     }
-    Ok(members)
+    Ok(MemberReads { members, met_empty })
+}
+
+/// [`member_reads`]' answer: the members that hold a body, and whether
+/// a member read was ∅.
+struct MemberReads<T: topo::AtRestPolicy + Decide> {
+    members: Vec<MemberRead<T>>,
+    met_empty: bool,
 }
 
 /// **An intersect distributes over a member that holds pieces**
@@ -5718,14 +5820,15 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
     let mut fused = topo::Assembled::new();
     // Each operand's bodies, read once, with its table and what it
     // carries: a yield is the family of bodies its port yields (the one
-    // door, [`super::FamilyResult::bodies`]), and an empty place refuses;
-    // any other read is one body.
+    // door, [`super::FamilyResult::bodies`]), each at its place; any
+    // other read is one body. ∅ is the identity of `⊔`: an empty place,
+    // or an operand that is ∅, holds no body and grafts nothing.
     let operands = members
         .iter()
         .map(|&(of, read, results, yielded)| {
             if let Some(port) = yielded {
                 let bodies = family_read(results, of, port)?;
-                let held = spliced_bodies(bodies, of)?;
+                let held = bodies.places.iter().map(|p| p.body.clone()).collect();
                 return Ok((
                     read,
                     bodies.names.shared_table(),
@@ -5735,16 +5838,14 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
                 ));
             }
             let value = value_as(results, of, super::family::BODY)?;
-            let body = match value.payload.one_body() {
-                Some(Some(body)) => body.clone(),
-                Some(None) => return Err(NodeErrorKind::EmptyOperand { input: of }),
-                None => return Err(wrong_operand(value, of, super::family::BODY)),
+            let Some(body) = value.payload.one_body() else {
+                return Err(wrong_operand(value, of, super::family::BODY));
             };
             Ok((
                 read,
                 read_table(value),
                 value.carry.clone(),
-                vec![body],
+                vec![body.cloned()],
                 false,
             ))
         })
@@ -5755,10 +5856,10 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
     let frame = super::Framed::computing_among(
         operands
             .iter()
-            .flat_map(|(_, _, _, bodies, _)| bodies.iter()),
+            .flat_map(|(_, _, _, bodies, _)| bodies.iter().flatten()),
     )
     .map_or(super::Frame::Own, |first| first.frame().clone());
-    let mut named: Vec<(crate::VarId, Arc<NameTable>, Vec<topo::GraftKeys>)> =
+    let mut named: Vec<(crate::VarId, Arc<NameTable>, Vec<Option<topo::GraftKeys>>)> =
         Vec::with_capacity(members.len());
     let mut pieces: Vec<super::Piece<T>> = Vec::with_capacity(members.len());
     let mut citing: Vec<crate::coincide::CitedInput> = Vec::with_capacity(members.len());
@@ -5768,6 +5869,10 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
             names::narrow(place, names::Numbered::InputPosition).map_err(NodeErrorKind::Naming)?;
         let mut bridges = Vec::with_capacity(bodies.len());
         for (i, body) in bodies.iter().enumerate() {
+            let Some(body) = body else {
+                bridges.push(None);
+                continue;
+            };
             // A family's rows answer each member by its index.
             let output = match family {
                 true => {
@@ -5786,12 +5891,13 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
                     body: body.body(),
                 })
             })?;
-            bridges.push(keys);
+            bridges.push(Some(keys));
         }
         // Each body it grafts is one arrival, cited by the member's read.
         citing.extend(
             bridges
                 .iter()
+                .flatten()
                 .map(|_| crate::coincide::CitedInput::Read(read)),
         );
         parts += carry.parts;

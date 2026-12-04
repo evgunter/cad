@@ -1242,22 +1242,6 @@ impl<T: topo::AtRestPolicy + Decide> FamilyBodies<T> {
             .zip(self.places[place].at.iter().copied())
             .collect()
     }
-
-    /// **The refusal of a whole read meeting an empty place**: the
-    /// family `input`'s member at `place` holds no body there
-    /// ([`NodeErrorKind::EmptyMember`], naming its index values) — ∅ is
-    /// a typed result (`docs/DESIGN.md` `[topology.conventions]`), and
-    /// no seat absorbs it (`[loud-failure]`).
-    pub(crate) fn empty_member(&self, input: RecipeNodeId, place: usize) -> NodeErrorKind {
-        NodeErrorKind::EmptyMember {
-            input,
-            at: self
-                .member_at(place)
-                .into_iter()
-                .map(|(index, value)| (index, i64::from(value)))
-                .collect(),
-        }
-    }
 }
 
 /// **What stands in the results for an operation a node reads**: one
@@ -1858,10 +1842,10 @@ pub struct Pieces<T: topo::AtRestPolicy + Decide> {
 pub struct Piece<T: topo::AtRestPolicy + Decide> {
     /// The variable the `⊔` read it through.
     pub read: crate::VarId,
-    /// Its bodies in the holder's space: one, or until patterns are
-    /// index variables a pattern's family. A copy holds its source's
+    /// Its bodies in the holder's space, each at its place: one, or a
+    /// family's, `None` at a place that is ∅. A copy holds its source's
     /// pieces under its own map ([`Framed::moved`]).
-    pub bodies: Vec<Framed<T>>,
+    pub bodies: Vec<Option<Framed<T>>>,
     /// Whether it is a family, whatever its count.
     pub family: bool,
     /// Its names, indexing `bodies` by position: the member's own.
@@ -2207,23 +2191,14 @@ pub enum NodeErrorKind {
         /// What the input's value is.
         found: &'static str,
     },
-    /// A body operand evaluated to the typed empty value — the kernel
-    /// ops take real bodies only: ∅ is a typed result
-    /// (`docs/DESIGN.md` `[topology.conventions]`), and an op that
-    /// absorbed it would answer where it declined (`[loud-failure]`).
+    /// **A read of a cell or a point of ∅**: a seat that reads the body
+    /// for its geometry (a pose read off a face, a traced face, a
+    /// selection's or a blend's cells) found the typed empty value,
+    /// which has none. Every body seat reads ∅ by its algebra instead
+    /// (`docs/DESIGN.md` `[topology.conventions]`).
     EmptyOperand {
         /// The empty input node.
         input: RecipeNodeId,
-    },
-    /// **A family read whole holds a member that is the typed empty
-    /// value** (D10 `[repetition]`): a seat that takes the family's
-    /// bodies refuses it as [`Self::EmptyOperand`] refuses one empty
-    /// operand, naming the member.
-    EmptyMember {
-        /// The family's node.
-        input: RecipeNodeId,
-        /// Each index the family reaches, at the empty member's value.
-        at: Vec<(crate::VarId, i64)>,
     },
     /// The body this operation produced is not a finished body: an
     /// operation that assembles a body itself (a graft of pieces)
@@ -2257,17 +2232,6 @@ pub enum NodeErrorKind {
         /// The finish's findings.
         findings: topo::NotFinished,
     },
-    /// A read of a split's port found its half holding no
-    /// material — the tool plane missed the target on that side. Its
-    /// own arm rather than [`NodeErrorKind::EmptyOperand`]: that
-    /// one's prose is a boolean's, and what is empty here is a side
-    /// of a cut, which has a name.
-    EmptyHalf {
-        /// The split node whose value was read.
-        input: RecipeNodeId,
-        /// The empty half.
-        half: crate::names::SplitHalf,
-    },
     /// An indexed read `xs[i, j]` whose index leaves the family's
     /// range (D10 `[repetition]`): the read is unresolved, typed. A
     /// negative index lands here too — the index is neither wrapped nor
@@ -2280,9 +2244,7 @@ pub enum NodeErrorKind {
         at: Vec<i64>,
     },
     /// **A family that refused at one value of its indices**, naming
-    /// the member (D10 `[repetition]`): a definer that refused there, or
-    /// a member whose half a reader of the family's yielded half finds
-    /// empty ([`Self::EmptyHalf`]), which the member itself is not.
+    /// the member (D10 `[repetition]`): a definer that refused there.
     MemberRefused {
         /// Each index the definer reaches, at the member's value.
         at: Vec<(crate::VarId, i64)>,
@@ -2899,31 +2861,8 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::EmptyOperand { input } => say!(
                 f,
                 by.node_as(*input, "input"),
-                " is the empty value — the body ops take real bodies"
+                " is the empty value, which has no cell or point to read"
             ),
-            Self::EmptyMember { input, at } => {
-                let at = crate::Sentence::joined(
-                    at.iter().map(|&(index, value)| {
-                        sentence!(by.read(index), format_args!(" = {value}"))
-                    }),
-                    ", ",
-                );
-                say!(
-                    f,
-                    "the member of ",
-                    by.node_as(*input, "input"),
-                    " at ",
-                    at,
-                    format_args!(
-                        " is the empty value — the body ops take real \
-                     bodies. {}",
-                        crate::sentence::Recourse(
-                            "read the members that are bodies by index, or change the member's \
-                         operands so it keeps material"
-                        )
-                    )
-                )
-            }
             // The findings are the at-rest gate's.
             Self::NotFinished { findings } => write!(
                 f,
@@ -2954,18 +2893,6 @@ impl crate::spoken::Say for NodeErrorKind {
                     findings.render(geom_brep::recourse::Reading::AtRest)
                 )
             }
-            Self::EmptyHalf { input, half } => say!(
-                f,
-                format_args!(
-                    "the split's {} half (",
-                    match half {
-                        crate::names::SplitHalf::Above => "above",
-                        crate::names::SplitHalf::Below => "below",
-                    }
-                ),
-                by.node(*input),
-                ") holds no material"
-            ),
             Self::NoSuchPiece { pick, at } => write!(
                 f,
                 "the pick {pick} names no piece at step {} of its path: its copy's source holds \
@@ -3007,14 +2934,7 @@ impl crate::spoken::Say for NodeErrorKind {
                     }),
                     ", ",
                 );
-                match &**source {
-                    // The member evaluated; its half is what a reader of
-                    // the family's yielded half finds empty.
-                    Self::EmptyHalf { .. } => {
-                        say!(f, "at the member ", at, ": ", Said(&**source, by))
-                    }
-                    _ => say!(f, "the member at ", at, " refused: ", Said(&**source, by)),
-                }
+                say!(f, "the member at ", at, " refused: ", Said(&**source, by))
             }
             Self::TwoBinders { a, b } => say!(
                 f,
@@ -7531,6 +7451,7 @@ where
                 P::Gap { .. } => 3,
                 // Tag 4 was a retired primitive's: a content-key tag is
                 // an identity, so it retired with it and is not reused.
+                P::Solids { .. } => 5,
             });
             for &r in primitive.refs() {
                 let names = selected(selections, r);

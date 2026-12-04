@@ -266,6 +266,7 @@ fn primitive<R>(verb: MeasureVerb, a: R, b: R) -> MeasurePrimitive<R> {
         MeasureVerb::Distance => MeasurePrimitive::Distance { a, b },
         MeasureVerb::Angle => MeasurePrimitive::Angle { a, b },
         MeasureVerb::Gap => MeasurePrimitive::Gap { outer: a, inner: b },
+        MeasureVerb::Solids => unreachable!("the table holds the two-seat verbs"),
     }
 }
 

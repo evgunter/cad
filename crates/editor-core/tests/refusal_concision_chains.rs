@@ -230,7 +230,6 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "AssertionDimension",
     "CurvedSolidFrontier",
     "DegenerateDirection",
-    "EmptyHalf",
     "EmptyOperand",
     "MeasureNotParallel",
     "MeasureRefUnreadable/Readback",
@@ -781,8 +780,8 @@ test_utils::f6_variants! {
     const NODE_ERROR_KIND: NodeErrorKind = [
         Expr, Profile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
         Boolean, Transform, Mirror, Motion, Skin, Loft, CurvedSolidFrontier, MissingInput, UnresolvedRead, SelectResolve,
-        ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand, EmptyMember,
-        NotFinished, UnfinishedLeaf, EmptyHalf, MemberOutOfRange, MemberRefused, TwoBinders, YieldsNothing,
+        ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
+        NotFinished, UnfinishedLeaf, MemberOutOfRange, MemberRefused, TwoBinders, YieldsNothing,
         IndexCount, IndexCountOutOfRange, NoSuchPiece, PieceShape,
         DegenerateDirection, NonFiniteDirection, UnderflowedDirection, Band, MissingSlot,
         Escalated, MeasureEscalated, PlacementAxisEscalated, PoseDirectionEscalated,
@@ -1296,8 +1295,6 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         | NodeErrorKind::RecordMispaired(_)
         | NodeErrorKind::WrongOperand { .. }
         | NodeErrorKind::EmptyOperand { .. }
-        | NodeErrorKind::EmptyMember { .. }
-        | NodeErrorKind::EmptyHalf { .. }
         | NodeErrorKind::ContactCarry { .. }
         | NodeErrorKind::MemberOutOfRange { .. }
         | NodeErrorKind::TwoBinders { .. }
@@ -1775,13 +1772,6 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         row(
-            "EmptyMember",
-            NodeErrorKind::EmptyMember {
-                input: RecipeNodeId::new(0, tagged(3)),
-                at: vec![(editor_core::VarId::new(0, tagged(2)), 1)],
-            },
-        ),
-        row(
             "NotFinished/NegativeVolume",
             NodeErrorKind::NotFinished {
                 findings: topo::NotFinished::for_tests(vec![
@@ -1853,13 +1843,6 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
                         solid: topo::SolidKey::default(),
                     },
                 ]),
-            },
-        ),
-        row(
-            "EmptyHalf",
-            NodeErrorKind::EmptyHalf {
-                input: RecipeNodeId::new(0, tagged(3)),
-                half: editor_core::SplitHalf::Above,
             },
         ),
         row(

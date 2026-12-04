@@ -602,6 +602,17 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         },
         "measured",
     );
+    // An existence claim writes the count of solids and the assertion
+    // over it, and the label lands on the assertion.
+    run(
+        &mut session,
+        SessionOp::AssertSolids {
+            of: viewer::session::AssertedSeat::Body(block.into()),
+            relation: pncad::document::AssertionRelation::AtLeast,
+            bound: pncad::document::Formula::count(1),
+        },
+        "exists",
+    );
     // A finding's claim, authored from the value the kernel minted, on
     // a scene of its own: two blocks side by side rest on each other.
     let mut touching = crate::offers::blocks(tol, viewer::test_support::CLEARANCE_SIDE);

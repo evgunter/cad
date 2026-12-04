@@ -241,6 +241,8 @@ mod emit_ball_cut_by_brick;
 mod emit_boolean_vertex_keys;
 #[path = "emit_union_member_order.rs"]
 mod emit_union_member_order;
+#[path = "empty_is_a_body.rs"]
+mod empty_is_a_body;
 #[path = "eval10_section_reads_the_nominal.rs"]
 mod eval10_section_reads_the_nominal;
 #[path = "eval4_accept_funnel.rs"]

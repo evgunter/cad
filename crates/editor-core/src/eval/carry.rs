@@ -345,7 +345,11 @@ fn moved_pieces<T: topo::AtRestPolicy + Decide>(
                 bodies: piece
                     .bodies
                     .iter()
-                    .map(|body| body.moved(map).map_err(NodeErrorKind::Motion))
+                    .map(|body| {
+                        body.as_ref()
+                            .map(|body| body.moved(map).map_err(NodeErrorKind::Motion))
+                            .transpose()
+                    })
                     .collect::<Result<_, _>>()?,
                 carry: piece.carry.standing(Stands::Moved(map), None)?,
                 ..piece.clone()

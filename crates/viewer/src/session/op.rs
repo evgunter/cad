@@ -965,6 +965,21 @@ pub enum SessionOp {
         /// The assertion, as the finding carries it.
         quieting: pncad::document::Quieting,
     },
+    /// **Assert how many solids a body is** — the assertion tool's
+    /// commit for its one-seat measure: `solids(of)`, the measure node
+    /// over the seat, and a `Node::Assertion` relating its count to the
+    /// bound, one action and one undo. `solids(of) ≥ 1` states that the
+    /// body exists, which is how a document says so: ∅, the body of no
+    /// solids, is read by every body seat by its algebra and refuses
+    /// nowhere (`docs/DESIGN.md` `[topology.conventions]`).
+    AssertSolids {
+        /// The body counted.
+        of: AssertedSeat,
+        /// How the count must relate to the bound.
+        relation: pncad::document::AssertionRelation,
+        /// The bound, a count.
+        bound: Formula,
+    },
     /// Insert one pattern of an existing body — the pattern tool's one
     /// committed edit: an index `k = index(count)` and one placement of
     /// the body in its own space whose values read it (D10
@@ -1456,6 +1471,7 @@ impl SessionOp {
             | Self::AddMirror { .. }
             | Self::AddAssertion { .. }
             | Self::AssertQuieting { .. }
+            | Self::AssertSolids { .. }
             | Self::Place { .. }
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
@@ -1596,6 +1612,7 @@ impl SessionOp {
             | Self::AddMirror { .. }
             | Self::AddAssertion { .. }
             | Self::AssertQuieting { .. }
+            | Self::AssertSolids { .. }
             | Self::Place { .. }
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
@@ -1835,6 +1852,7 @@ impl SessionOp {
             | Self::AddMirror { .. }
             | Self::AddAssertion { .. }
             | Self::AssertQuieting { .. }
+            | Self::AssertSolids { .. }
             | Self::Place { .. }
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
@@ -1977,6 +1995,7 @@ impl SessionOp {
             | Self::AddMirror { .. }
             | Self::AddAssertion { .. }
             | Self::AssertQuieting { .. }
+            | Self::AssertSolids { .. }
             | Self::Place { .. }
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
@@ -2018,6 +2037,7 @@ impl SessionOp {
             Self::AddBoolean { .. }
             | Self::AddAssertion { .. }
             | Self::AssertQuieting { .. }
+            | Self::AssertSolids { .. }
             | Self::Place { .. }
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
@@ -2147,6 +2167,7 @@ impl SessionOp {
             | Self::AddMirror { .. }
             | Self::AddAssertion { .. }
             | Self::AssertQuieting { .. }
+            | Self::AssertSolids { .. }
             | Self::Place { .. }
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
@@ -2212,18 +2233,21 @@ pub enum AssertedClaim {
     },
 }
 
-/// **The primitive `verb` names over `a` and `b`**, in seat order.
+/// **The primitive `verb` names over `a` and `b`**, in seat order;
+/// `None` for a measure that reads one seat, a count of solids
+/// ([`SessionOp::AssertSolids`]).
 #[must_use]
 pub fn measured(
     verb: pncad::document::MeasureVerb,
     a: Operand,
     b: Operand,
-) -> pncad::document::MeasurePrimitive<Operand> {
+) -> Option<pncad::document::MeasurePrimitive<Operand>> {
     use pncad::document::{MeasurePrimitive as M, MeasureVerb as V};
     match verb {
-        V::Gap => M::Gap { outer: a, inner: b },
-        V::Distance => M::Distance { a, b },
-        V::Angle => M::Angle { a, b },
+        V::Gap => Some(M::Gap { outer: a, inner: b }),
+        V::Distance => Some(M::Distance { a, b }),
+        V::Angle => Some(M::Angle { a, b }),
+        V::Solids => None,
     }
 }
 
