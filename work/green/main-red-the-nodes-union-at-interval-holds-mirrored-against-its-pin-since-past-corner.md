@@ -1,7 +1,7 @@
 ---
 id: main-red-the-nodes-union-at-interval-holds-mirrored-against-its-pin-since-past-corner
 kind: issue
-title: Main red in the slow set since past-corner: a_nodes_corners_hold_and_its_lens_refuses reads the on-the-grid union, mirrored, Holds at Interval against its pin of a refusal off the nodes
+title: Main red in the slow set since past-corner: a_nodes_corners_hold reads the on-the-grid union, mirrored, Holds at Interval against its pin of a refusal off the nodes
 status: open
 opened: 2026-12-03
 priority: P0
@@ -12,7 +12,7 @@ refs: [a-crosss-cap-and-wall-refuse-across-their-rim-at-interval]
 
 Filed by `embedchart/both-shared` (PR 8129) on 2026-12-03.
 
-`sweep::all self_intersection_proves_injectivity::a_nodes_corners_hold_and_its_lens_refuses`
+`sweep::all self_intersection_proves_injectivity::a_nodes_corners_hold`
 (slow set) panics: "on the grid, ∪, mirrored across a generic plane at
 Interval: refuses off the nodes: Holds". The row pins `∪` at `Interval`
 refusing (`Budget` or `Uncertified { Departure }`) away from the nodes

@@ -21382,6 +21382,155 @@ mod presentation_rows {
         );
     }
 
+    /// **The graph over two runs onto one edge holds both faces' reach of
+    /// that edge** ([`graph_of`], [`graph_run`]): the faces inside and
+    /// outside a circle's upper half and an ellipse's lower half, both
+    /// shared, each read as one run of the two through `(1, 0)`, in cells
+    /// of different sizes. The slope the graph is read at holds the
+    /// ellipse's slope over each face's reach of it, so it is the same
+    /// whichever face is asked first. Red if it holds one face's reach
+    /// only.
+    #[test]
+    fn the_graph_over_two_runs_holds_both_faces_reach_of_the_next_edge() {
+        let s = floor();
+        let local = both_arcs();
+        let near = Near {
+            edges: vec![(0, 0), (1, 1)],
+            vertices: Vec::new(),
+        };
+        let flat = Curve3::ellipse(
+            origin(),
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+            iv0(1.0),
+            iv0(0.5),
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            band(),
+        )
+        .expect("the half-ellipse");
+        let pi = core::f64::consts::PI;
+        let lid = halves(true, 11, Some((flat.clone(), pi)));
+        let rest = halves(false, 11, Some((flat, pi)));
+        let mut asked = 0;
+        for (hx, hy) in [(0.02, 0.15), (0.15, 0.02), (0.01, 0.3)] {
+            let cell = |b, n, h: f64| Piece {
+                face: face(n),
+                surface: &s,
+                whole: false,
+                boundary: b,
+                u: (1.0 - h, 1.0 + h),
+                v: (-h, h),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            let (x, y) = (cell(&lid, 1, hx), cell(&rest, 2, hy));
+            let (Ok(Presentation::Of(qx)), Ok(Presentation::Of(qy))) = (
+                present_plane(&x, &[0, 1], &[], band()),
+                present_plane(&y, &[0, 1], &[], band()),
+            ) else {
+                panic!("{hx} {hy}: both faces are presented");
+            };
+            let runs = |q: &Presented<'_>| matches!(&q.zero, Zero::Curve(_, c) if c.run.is_some());
+            if !(runs(&qx) && runs(&qy)) {
+                continue;
+            }
+            let slope = |g: Option<(Psi, On)>| match g {
+                Some((Psi::Graph { slope, .. }, _)) => slope,
+                other => panic!("{hx} {hy}: the graph over two runs: {other:?}"),
+            };
+            let (a, b) = (
+                slope(graph_of(&x, &y, &near, &qx, &qy)),
+                slope(graph_of(&y, &x, &near, &qy, &qx)),
+            );
+            assert!(
+                a.lo() == b.lo() && a.hi() == b.hi(),
+                "{hx} {hy}: the slope holds both reaches, in either order: {a:?} {b:?}"
+            );
+            asked += 1;
+        }
+        assert!(asked > 0, "some cell reads both faces as runs");
+    }
+
+    /// **A corner of two shared arcs is typed unread where no run reads
+    /// it** ([`reading_in`]): on a cylinder's chart, periodic, two
+    /// harmonic arcs meeting at `(1, ½)` at a straight angle, an
+    /// inflection, are `Structural` at the vertex, not `Local`; and on a
+    /// plane, an arc of the shared circle lying back over the shared
+    /// upper half is `Structural` too. Each guard types what the run would
+    /// refuse at every depth; red if either is left to split.
+    #[test]
+    fn a_corner_of_two_shared_arcs_no_run_reads_is_structural() {
+        let s = cylinder();
+        let e = harmonic_rim(
+            10,
+            [3, 1],
+            harmonic([1.0, 1.0], 1.0, (-0.5, 0.0, 0.0)),
+            (-0.2, 0.0),
+        );
+        let o = harmonic_rim(
+            11,
+            [1, 4],
+            harmonic([1.0, 0.0], 1.0, (0.5, 0.0, 0.0)),
+            (0.0, 0.2),
+        );
+        let at = |t: f64, p: f64, a: f64| on_cyl(1.0 + t, p + a * t.cos());
+        let b = Boundary {
+            sense: true,
+            edges: vec![e, o],
+            vertices: BTreeMap::from([
+                (vertex(1), on_cyl(1.0, 0.5)),
+                (vertex(3), at(-0.2, 1.0, -0.5)),
+                (vertex(4), at(0.2, 0.0, 0.5)),
+            ]),
+            extent: Some([(0.7, 1.3), (0.2, 0.8)]),
+            outer: None,
+            facts: None,
+        }
+        .with_runs();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u: (0.98, 1.02),
+            v: (0.48, 0.52),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        assert_eq!(
+            read(present_chart(&piece, &[0, 1], &[], band())),
+            Read::Structural,
+            "an inflection of two shared arcs on a periodic chart"
+        );
+        let floor = floor();
+        let both = both_arcs();
+        let (z, x) = (
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+        );
+        let back = halves(
+            true,
+            11,
+            Some((
+                Curve3::circle(origin(), z, iv0(1.0), x),
+                core::f64::consts::FRAC_PI_2,
+            )),
+        );
+        assert_eq!(
+            read(present_plane(
+                &piece_on(&floor, &back, &both, 1),
+                &[0, 1],
+                &[],
+                band()
+            )),
+            Read::Structural,
+            "a shared arc lying back over the shared upper half"
+        );
+    }
+
     /// **At a vertex a pair shares alone, the graph separator is built over
     /// the conic a face is read on along** ([`graph_of`]): it lists the
     /// read arc and the vertex. A quadrant of the plane `x = 1` leaving
