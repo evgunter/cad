@@ -1279,6 +1279,10 @@ impl Equation<'_> {
     /// expression's longest beginning that fits followed by `…`, else
     /// `…` alone in the expression's place. The name is never cut: it is
     /// what the field is.
+    ///
+    /// `fits` is asked of a handful of heads, not one per character: a
+    /// longer beginning is never narrower, so the cut point is found by
+    /// halving.
     #[must_use]
     pub fn head_fitting(&self, fits: impl Fn(&str) -> bool) -> (Option<String>, bool) {
         let whole = self.head();
@@ -1293,12 +1297,18 @@ impl Equation<'_> {
             let head: String = chars[..kept].iter().collect();
             Self::head_of(self.name, Some(format!("{}…", head.trim_end()).as_str()))
         };
-        let head = (0..chars.len())
-            .rev()
-            .map(&cut)
-            .find(|head| head.as_deref().is_none_or(&fits))
-            .unwrap_or_else(|| cut(0));
-        (head, true)
+        // The longest kept beginning in `0..len` whose head fits; 0
+        // (`…` alone) where none does.
+        let (mut fitting, mut over) = (0, chars.len());
+        while over - fitting > 1 {
+            let mid = fitting + (over - fitting) / 2;
+            if cut(mid).as_deref().is_none_or(&fits) {
+                fitting = mid;
+            } else {
+                over = mid;
+            }
+        }
+        (cut(fitting), true)
     }
 
     fn head_of(name: Option<&str>, expression: Option<&str>) -> Option<String> {
@@ -1339,14 +1349,18 @@ impl Written {
     /// `var` as `doc` writes it.
     #[must_use]
     pub fn of(doc: &Doc<ProfileProgram>, var: VarId) -> Self {
-        let defined = doc.var(var).and_then(|held| held.def().defined());
+        let defined = doc
+            .var(var)
+            .and_then(|held| held.def().defined())
+            .map(|expr| Definition::of(doc, expr));
         Self {
             name: doc
                 .var_name(var)
                 .map(|_| crate::tree::spelled_var(&doc.spoken_var(var))),
             expression: defined
-                .filter(|expr| SlotDriver::of(doc, *expr).is_driven())
-                .map(|expr| doc.unparse(expr)),
+                .as_ref()
+                .and_then(Definition::driving)
+                .map(str::to_owned),
         }
     }
 
@@ -1417,8 +1431,39 @@ pub fn defined_equation<'a>(
 ) -> Equation<'a> {
     Equation {
         name,
-        expression: row.driver.is_driven().then_some(row.formula.as_str()),
+        expression: row.definition.driving(),
         value: reading_text(&row.value, row.dimension, notation),
+    }
+}
+
+/// **A definition as the document writes it** — read once, here, for
+/// every row that says a variable's definition ([`DefinedRow`],
+/// [`Written`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Definition {
+    /// The definition, unparsed (`Doc::unparse`).
+    pub formula: String,
+    /// Whether it is an expression or a bare literal ([`SlotDriver::of`])
+    /// — a count may be either.
+    pub driver: SlotDriver,
+}
+
+impl Definition {
+    /// `expr` as `doc` writes it.
+    #[must_use]
+    pub fn of(doc: &Doc<ProfileProgram>, expr: &ExprTree<impl LeafSet>) -> Self {
+        Self {
+            formula: doc.unparse(expr),
+            driver: SlotDriver::of(doc, expr),
+        }
+    }
+
+    /// **The expression said ahead of the value** ([`Equation`]): the
+    /// formula where it is an expression; nothing for a literal, whose
+    /// formula is the value.
+    #[must_use]
+    pub fn driving(&self) -> Option<&str> {
+        self.driver.is_driven().then_some(self.formula.as_str())
     }
 }
 
@@ -1680,11 +1725,8 @@ pub struct DefinedRow {
     pub label: SpokenVar,
     /// Its dimension.
     pub dimension: Dimension,
-    /// Its definition, unparsed (`Doc::unparse`).
-    pub formula: String,
-    /// Whether the definition is an expression or a bare literal
-    /// ([`SlotDriver::of`]) — a count may be either.
-    pub driver: SlotDriver,
+    /// Its definition, as the document writes it.
+    pub definition: Definition,
     /// What the definition reads — one value, or one per member where
     /// it reaches an index ([`Reading`]) — or the typed reason it reads
     /// nothing.
@@ -1735,8 +1777,7 @@ pub fn defined_rows(doc: &Doc<ProfileProgram>) -> Vec<DefinedRow> {
                 var,
                 label: doc.spoken_var(var),
                 dimension: expr.dim(),
-                formula: doc.unparse(expr),
-                driver: SlotDriver::of(doc, expr),
+                definition: Definition::of(doc, expr),
                 value: reading(doc, expr, expr.dim()),
             })
         })
@@ -1754,8 +1795,7 @@ pub fn index_count_row(doc: &Doc<ProfileProgram>, var: VarId) -> Option<DefinedR
         var,
         label: doc.spoken_var(var),
         dimension: Dimension::Count,
-        formula: doc.unparse(count),
-        driver: SlotDriver::of(doc, count),
+        definition: Definition::of(doc, count),
         value: reading(doc, count, Dimension::Count),
     })
 }
@@ -2632,7 +2672,7 @@ mod written_tests {
 mod equation_shape {
     use super::Equation;
 
-    fn said(name: Option<&'static str>, expression: Option<&'static str>) -> Equation<'static> {
+    fn said<'a>(name: Option<&'a str>, expression: Option<&'a str>) -> Equation<'a> {
         Equation {
             name,
             expression,
@@ -2683,6 +2723,17 @@ mod equation_shape {
             said(Some("x"), None).head_fitting(|_| false),
             (Some("x =".to_owned()), false),
             "a literal has nothing to cut"
+        );
+        let long = "w".repeat(1024);
+        let asked = core::cell::Cell::new(0);
+        let _ = said(Some("x"), Some(&long)).head_fitting(|head| {
+            asked.set(asked.get() + 1);
+            head.chars().count() <= 40
+        });
+        assert!(
+            asked.get() <= 12,
+            "a 1024-character expression asks `fits` {} times, not one per character",
+            asked.get()
         );
     }
 }

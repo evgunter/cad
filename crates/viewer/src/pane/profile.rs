@@ -24,8 +24,8 @@ use crate::sketch::{self, PreviewError, ProfilePreview};
 use crate::theme::Theme;
 use crate::tools::FormKind;
 use crate::widgets::{
-    ArgDoors, FieldVocabulary, GestureVocabulary, WrittenIn, angle_picker, length_picker,
-    new_row_step, path_step_fields, value_field_ops,
+    ArgDoors, FieldShowing, FieldVocabulary, GestureVocabulary, WrittenIn, angle_picker,
+    length_picker, new_row_step, path_step_fields, value_field_ops,
 };
 
 impl ViewerBehavior<'_> {
@@ -216,7 +216,13 @@ fn held_field(
     refused: Option<&str>,
     notices: &mut Vec<frame::Message>,
 ) -> Option<HeldEntry> {
-    let mut showing = slot_showing(row, Some(name), refused, notation);
+    // The line's whole width: the step's arguments are on their own
+    // line(s) (`step_rows_ui`), so a field that has no room left on
+    // this one goes to the next, where it has all of it.
+    let mut showing = FieldShowing {
+        room: Some(ui.max_rect().width()),
+        ..slot_showing(row, Some(name), refused, notation)
+    };
     let driven = row.driver.is_driven();
     if !driven {
         showing.number = props::shown_value(showing.writing.unit, *held);
@@ -534,9 +540,11 @@ pub(crate) fn edit_door_ui(
             .enumerate()
             .map(|(row, (view, held))| match view {
                 Ok(step) => StepRow::Step(step),
-                Err(_) => StepRow::Written(
-                    held.words(args.rows.get(row).map_or(&[], Vec::as_slice), notation),
-                ),
+                Err(_) => StepRow::Written(held.words(
+                    landed,
+                    args.rows.get(row).map_or(&[], Vec::as_slice),
+                    notation,
+                )),
             })
             .collect();
         let shown = list.clone();
@@ -934,69 +942,83 @@ pub(crate) fn step_rows_ui(
     let mut was_drawn = drawn(ui);
     for (index, &state) in states.iter().enumerate() {
         let row_salt = format!("{salt}_step_{index}");
-        ui.horizontal(|ui| {
-            // Zero-based, because "loop 0 step 2" is.
-            ui.weak(format!("{index}"));
-            if step_control(ui, GLYPH_REMOVE, "remove this step", None) {
-                remove = Some(index);
-            }
-            let earlier_reason = (index == 0).then_some(STEP_IS_FIRST);
-            if step_control(ui, GLYPH_UP, "move this step earlier", earlier_reason) {
-                swap = Some((index, index - 1));
-            }
-            let later_reason = (index == last).then_some(STEP_IS_LAST);
-            if step_control(ui, GLYPH_DOWN, "move this step later", later_reason) {
-                swap = Some((index, index + 1));
-            }
-            // **Insert after this row.** A chain is written in the
-            // middle as often as at the end, so every row carries
-            // the control, and the last row's is the append. It sits
-            // in the row's own control cluster: a row's width is its
-            // verb's, so at the far end the `+` would move from row
-            // to row and, on the widest, sit past the edge of a pane
-            // that does not scroll sideways.
-            if step_control(ui, "+", "insert a step after this one", None) {
-                insert = Some(index + 1);
-            }
-            let step = match &mut steps[index] {
-                StepRow::Step(step) => step,
-                StepRow::Written(words) => {
-                    ui.label(words.as_str());
-                    return;
+        let has_fields = ui
+            .horizontal(|ui| {
+                // Zero-based, because "loop 0 step 2" is.
+                ui.weak(format!("{index}"));
+                if step_control(ui, GLYPH_REMOVE, "remove this step", None) {
+                    remove = Some(index);
                 }
-            };
-            let verb = step.verb();
-            egui::ComboBox::from_id_salt((salt, "verb", index))
-                .selected_text(verb.to_string())
-                .width(120.0)
-                .show_ui(ui, |ui| {
-                    for &option in Verb::ALL {
-                        let refusal = sketch::admits_at(state, option).err();
-                        // `add_enabled` on the widget itself, not
-                        // an `add_enabled_ui` around it: the
-                        // reason a choice is greyed out is told
-                        // through `on_disabled_hover_text`, and
-                        // that is a `Response`'s door — a region's
-                        // response shows nothing.
-                        let row = ui.add_enabled(
-                            refusal.is_none(),
-                            egui::Button::selectable(option == verb, option.to_string()),
-                        );
-                        match refusal {
-                            Some(state) => {
-                                // The verb's `Display`, which is
-                                // the word the combo shows.
-                                row.on_disabled_hover_text(sketch::not_well_typed(option, state));
-                            }
-                            None if row.clicked() && option != verb => {
-                                reverb = Some((index, option, state));
-                            }
-                            None => {}
-                        }
+                let earlier_reason = (index == 0).then_some(STEP_IS_FIRST);
+                if step_control(ui, GLYPH_UP, "move this step earlier", earlier_reason) {
+                    swap = Some((index, index - 1));
+                }
+                let later_reason = (index == last).then_some(STEP_IS_LAST);
+                if step_control(ui, GLYPH_DOWN, "move this step later", later_reason) {
+                    swap = Some((index, index + 1));
+                }
+                // **Insert after this row.** A chain is written in the
+                // middle as often as at the end, so every row carries
+                // the control, and the last row's is the append. It sits
+                // in the row's own control cluster: a row's width is its
+                // verb's, so at the far end the `+` would move from row
+                // to row and, on the widest, sit past the edge of a pane
+                // that does not scroll sideways.
+                if step_control(ui, "+", "insert a step after this one", None) {
+                    insert = Some(index + 1);
+                }
+                let step = match &mut steps[index] {
+                    StepRow::Step(step) => step,
+                    StepRow::Written(words) => {
+                        ui.label(words.as_str());
+                        return false;
                     }
-                });
-            path_step_fields(ui, &row_salt, (&mut *args, index), state, step);
-        });
+                };
+                let verb = step.verb();
+                egui::ComboBox::from_id_salt((salt, "verb", index))
+                    .selected_text(verb.to_string())
+                    .width(120.0)
+                    .show_ui(ui, |ui| {
+                        for &option in Verb::ALL {
+                            let refusal = sketch::admits_at(state, option).err();
+                            // `add_enabled` on the widget itself, not
+                            // an `add_enabled_ui` around it: the
+                            // reason a choice is greyed out is told
+                            // through `on_disabled_hover_text`, and
+                            // that is a `Response`'s door — a region's
+                            // response shows nothing.
+                            let row = ui.add_enabled(
+                                refusal.is_none(),
+                                egui::Button::selectable(option == verb, option.to_string()),
+                            );
+                            match refusal {
+                                Some(state) => {
+                                    // The verb's `Display`, which is
+                                    // the word the combo shows.
+                                    row.on_disabled_hover_text(sketch::not_well_typed(
+                                        option, state,
+                                    ));
+                                }
+                                None if row.clicked() && option != verb => {
+                                    reverb = Some((index, option, state));
+                                }
+                                None => {}
+                            }
+                        }
+                    });
+                true
+            })
+            .inner;
+        // **The step's arguments on their own line(s)**, under its
+        // controls: each field has the pane's width rather than what
+        // the index, the controls and the verb leave, and a field the
+        // line has no room left for goes onto the next line whole —
+        // before its expression is cut (`widgets::field_head`).
+        if has_fields && let StepRow::Step(step) = &mut steps[index] {
+            ui.horizontal_wrapped(|ui| {
+                path_step_fields(ui, &row_salt, (&mut *args, index), state, step);
+            });
+        }
         args.under(ui, index);
         let now = drawn(ui);
         if now && !was_drawn {

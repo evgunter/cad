@@ -1039,9 +1039,11 @@ pub(crate) struct FieldShowing {
     pub(crate) expression: Option<String>,
     /// **The room the row leaves the field, where that is more than a
     /// field over a number has** — a row whose field is all it holds
-    /// besides a picker gives its expression the width left over.
-    /// `None` in a row of several fields, each of which keeps the room
-    /// it has over a number.
+    /// besides its picker and words gives its expression the width left
+    /// over, and a profile editor's held step, whose arguments wrap on
+    /// lines of their own, the line's whole width. `None` in a row of
+    /// several fields that does not wrap (a vector's components), each
+    /// of which keeps the room it has over a number.
     pub(crate) room: Option<f32>,
     /// The notation the field shows and authors in, and its tick.
     pub(crate) writing: crate::forms::FieldWriting,
@@ -1114,29 +1116,41 @@ struct OpenEdit {
 /// What a value field says ahead of its value, and the room it says it
 /// in ([`field_head`]).
 struct FieldHead {
-    /// The head ([`props::Equation::head`]), and whether it cut the
-    /// expression short to fit.
-    head: (Option<String>, bool),
+    /// The head, and whether it cut the expression short to fit.
+    head: (String, bool),
     /// The field's room ([`field_head`]).
     room: f32,
 }
 
-/// **A field's head, in the room the row gives the field**: the room
-/// the field has over a number with its name ahead of it
-/// ([`NumberField::room`] of `<name> `) — what a row of fields was laid
-/// out for — or `wider`, where the row leaves the field more than that
-/// ([`FieldShowing::room`]); and in it the head and `value`, the
-/// expression cut short ([`props::Equation::head_fitting`]) until both
-/// fit. So a field an expression drives takes no more of its row than
-/// the row gives it, and the fields after it stay where they were.
+/// **A field's head, in the room the row gives the field**.
+///
+/// The head is the field's [`props::Equation::head`]: `<name> =` over
+/// a number, `<name> = <expression> =` over a value an expression
+/// drives. Where the row names the field beside it (a Properties row's
+/// label) the name is not said again, and `=` alone stands ahead of a
+/// number, so the row reads `distance = 0.004` beside
+/// `distance = 2 * t = 0.004 m`.
+///
+/// The room is the field's over a number with that literal head ahead
+/// of it ([`NumberField::room`]), or `wider` where the row leaves the
+/// field more ([`FieldShowing::room`]). In it go the head and `value`,
+/// the expression cut short ([`props::Equation::head_fitting`]) until
+/// both fit. So a field an expression drives takes no more than the
+/// room the row gives it.
 fn field_head(
     ui: &egui::Ui,
     said: &props::Equation<'_>,
     value: &str,
     wider: Option<f32>,
 ) -> FieldHead {
-    let named = said.name.map(|name| format!("{name} ")).unwrap_or_default();
-    let room = NumberField::room(ui, &named).max(wider.unwrap_or(0.0));
+    let literal = props::Equation {
+        name: said.name,
+        expression: None,
+        value: String::new(),
+    }
+    .head()
+    .unwrap_or_else(|| props::DRIVEN.to_owned());
+    let room = NumberField::room(ui, &format!("{literal} ")).max(wider.unwrap_or(0.0));
     let font = egui::TextStyle::Button.resolve(ui.style());
     let width = |text: String| {
         ui.fonts_mut(|fonts| {
@@ -1148,8 +1162,10 @@ fn field_head(
     };
     let padding = 2.0 * ui.spacing().button_padding.x;
     let value = width(value.to_owned());
+    let (head, shortened) =
+        said.head_fitting(|head| width(format!("{head} ")) + value + padding <= room);
     FieldHead {
-        head: said.head_fitting(|head| width(format!("{head} ")) + value + padding <= room),
+        head: (head.unwrap_or(literal), shortened),
         room,
     }
 }
@@ -1277,10 +1293,7 @@ pub(crate) fn value_field_ops<Op>(
                 value: props::no_reading(unit),
             };
             let (head, shortened) = field_head(ui, &said, &said.value, wider).head;
-            let response = ui.weak(match head {
-                Some(head) => format!("{head} {}", said.value),
-                None => said.value.clone(),
-            });
+            let response = ui.weak(format!("{head} {}", said.value));
             if shortened {
                 response.on_hover_text(said.to_string());
             }
@@ -1321,10 +1334,9 @@ pub(crate) fn value_field_ops<Op>(
         head: (head, shortened),
         room,
     } = field_head(ui, &said, &said.value, wider);
-    let mut field = number_field(&mut number, writing.tick, over).in_room(room);
-    if let Some(head) = head {
-        field = field.prefix(format!("{head} "));
-    }
+    let mut field = number_field(&mut number, writing.tick, over)
+        .in_room(room)
+        .prefix(format!("{head} "));
     if said.expression.is_some() {
         field = field.said(said.to_string(), shortened);
     }
