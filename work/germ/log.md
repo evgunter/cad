@@ -2827,3 +2827,5 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
 - 2026-12-04 17:40 — **Usage is back** (user). The outage ended before the 12-06 reset.
   - **S7:** its session hit the account-wide weekly limit at 2026-12-03 21:33 UTC, about 26 minutes in, with nothing pushed. It is resumed in the same session. Its first dispatch fell in the outage, so it records no row (rule 12), and a fresh draw would not change that.
   - Draws resume with the next new unit. Noted on the model-compare branch.
+
+- 2026-12-04 — S7 (PR 8230) frozen at 9509ca2a6d (main merged at e57485c3fd). Dual review dispatched on one brief: R1 Fable, R2 Opus. The order came from a /dev/urandom byte (139) and is for independence only. No model-compare row, because the lane was dispatched during the outage (rule 12). After the merge, the spec's own line 11 ("deleted when the last stage merges") governs deleting docs/GERM-SIZES-BUILD-SPEC.md and closing the build row. The open rows that cite them get re-pointed in that follow-up.
