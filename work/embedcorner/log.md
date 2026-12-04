@@ -1080,3 +1080,15 @@ The reviewer is held for the delta.
 - B never received the 10:20Z fix list (message loss, not latency), so it checked the delta against both reviews' findings instead.
 
 **The merge.** The merge call (`merge_method=merge`, sha-pinned) was refused by the session's permission classifier, though the same call merged 8159 and 8142 earlier this sitting. Not worked around: 8188 is left mergeable for Ev or a later permission grant.
+
+## 2026-12-04 12:01Z — crease fork converged (conditional); check-in 93
+
+**The crease fork (8191).** Both designers reported by 11:14Z. Round 1 crossed: each moved to the other's mechanism. Round 2 converged on one vertex reading, chosen by a census, with the same rule on each branch:
+- if a tie with no analytic face is certified only by `tied_parted`: the general tie reading (the cone criterion, a same-side disjunct with guards, the closed-edge join presentation);
+- otherwise: the carrier outcome at a point corner's tied side, and `tied_parted` is retired.
+
+The 8191 lane is measuring P1–P3 on the measure branch. The `[ev]` PR follows with the measured branch. The record is on `analysis/design-fork/closed-curve-crease` (`9ad2024dc6`).
+
+**Error in my brief, named by both designers.** I wrote that no plane through P has the faces opposite. That is false: only the tie's own plane fails. The `[ev]` PR states the correction.
+
+**Class (log).** A sufficient condition coded as a reading's definition refuses valid cases with no new geometry. `tied_parted`'s "opposite sides" was one case of a cone criterion. When a reading refuses a valid body, ask whether it encodes a stated criterion, or only a sufficient case of one.
