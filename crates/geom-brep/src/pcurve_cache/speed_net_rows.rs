@@ -119,8 +119,7 @@ fn uneven_net() -> (Arc<geom::NurbsCurve3<f64>>, [f64; 6]) {
 ///
 /// *Breaks if* a span's speed is another span's (the pieces paired to
 /// the wrong span), the last or the first stretch stands for the largest,
-/// a ruled chart's second channel reads one stretch's speed, or a part's
-/// box is another part's.
+/// or a ruled chart's second channel reads one stretch's speed.
 #[test]
 fn an_uneven_nets_bound_dominates_on_every_asked_span() {
     let (net, k) = uneven_net();
@@ -198,7 +197,8 @@ fn a_span_on_or_ending_at_a_kink_reads_both_sides() {
 /// `(1, 0)` at height 0.3 crosses the axis; so does its piece about the
 /// crossing, however short.
 ///
-/// *Breaks if* a box reaching the axis reads a lever.
+/// *Breaks if* a box reaching the axis reads a lever, a part's box is
+/// its neighbour's, or a point on the axis meets no part.
 #[test]
 fn a_net_through_the_axis_refuses() {
     let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
