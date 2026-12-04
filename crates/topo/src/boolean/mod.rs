@@ -80,6 +80,7 @@ pub(crate) mod carrier_pair;
 mod carrier_touch;
 pub(crate) mod combine;
 mod face_reading;
+mod stretch_reading;
 pub use combine::{PlacedGraftError, graft_placed};
 /// **A pierce's refusal as a rung of the pierce pass's ladder**, by its
 /// own standing ([`BooleanError::refusal`]): kept by its kind, or, where
@@ -217,8 +218,10 @@ use crate::merge_faces::MergeCoplanarError;
 #[cfg(feature = "sweep-testing")]
 use crate::sweep_trace::SweepPairs;
 use crate::validate::ValidationError;
+#[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
+use geom_brep::CoincidenceMeasure;
 use geom_brep::ladder::{Answering, Evidence, Rung, climb_evidence};
-use geom_brep::{CarrierDesc, CarrierRelation, CoincidenceMeasure, ConsumedExtent, PlaneRung};
+use geom_brep::{CarrierDesc, CarrierRelation, ConsumedExtent, PlaneRung};
 
 pub use crate::contain::{
     ArcEndGaps, CONTAINMENT_RAISED, ContainDecision, ContainError, FaceContainment, contfp,
@@ -319,6 +322,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
     }
     Some(match predicate {
         "bool_point_in_solid_plane" => "which side of a face's plane a point lies on",
+        // Tier 3's tied vertex, which every door's finish reads.
+        "tied_vertex_ray" => "whether two edges leave a vertex along one direction",
+        "tied_vertex_sense" => "whether two edges along one line leave a vertex the same way",
         crate::side_reader::SIDE => "which side of a selection of faces lies outside every face",
         "bool_overlap_cut_order" => "where along an edge its meetings with a face's boundary lie",
         "bool_overlap_senses" => "whether two faces on one carrier face one way",
@@ -433,13 +439,40 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             "whether a crossing found along a spline edge lies on the face"
         }
         "spline_face_root_on" => "whether a meeting found on a spline face lies on it",
+        // The storing door's admit side (`geom_brep::certify`'s
+        // `admit_stored`): a searched crossing checked before it is stored,
+        // named for the door that proposed it.
+        "conic_stored_root_on" => {
+            "whether a crossing a conic's search found lies on the face's carrier"
+        }
+        "spline_face_stored_root_on" => {
+            "whether a line's crossing a spline face's search found lies on the face"
+        }
+        face_reading::RUN_BOX_APART => {
+            "whether a face's boundary edge stands clear of the ball that holds a \
+             crossing's run to its edge's end"
+        }
+        // The storing door's dual side (`geom_brep::curve_face::store`).
+        "curve_face_lift_slope" => {
+            "whether a searched crossing's curve leaves the face's carrier at a slope \
+             its tangent can be lifted through"
+        }
         "bool_point_past_every_reach" => "whether a point stands past every face of the solid",
         // The point-on-span reading's two halves, which the on-carrier
         // crossing and the boundary pass read: `geom`'s one-carrier
         // reading and `geom_brep::curve_pair`'s span reading.
         "curve_pair_span_end_chord"
         | "curve_pair_span_end_side"
-        | "curve_pair_span_end_straddle" => CrossingDecision::OnEdge.subject(),
+        | "curve_pair_span_end_straddle"
+        // A searched crossing's chord to its edge's end, read for every
+        // candidate within its reach (`geom_brep::curve_face::Along`).
+        | "curve_face_cross_end_reach" => CrossingDecision::OnEdge.subject(),
+        // The end rule's run, read on the face's carrier
+        // (`geom_brep::curve_face::carrier_distance::run_within`): whether
+        // a crossing is its edge's end's.
+        "curve_face_end_run" | "curve_face_end_run_at" | "curve_face_end_run_off_axis" => {
+            CrossingDecision::OnEdge.subject()
+        }
         "curve_carrier_gap"
         | "curve_carrier_clear"
         | "curve_carrier_straddle"
@@ -1911,8 +1944,7 @@ impl<T: crate::props::AtRestPolicy> Default for GluedPairs<T> {
 pub(crate) fn unreadable_extent(face: geom_brep::PairSide) -> BooleanError {
     BooleanError::InvalidInput {
         operand: face.of(Operand::BOTH),
-        what: "a glued face's consumed extent cannot be read (its box has no claim to make, \
-               or its boundary cannot be walked)",
+        what: crate::merge_faces::extent_unread!("a glued face's"),
     }
 }
 
@@ -1974,6 +2006,7 @@ fn unglued_corner(on: CornerOn, band: Band) -> BooleanError {
 /// [`BooleanError::PoisonedCarrierDatum`] where a datum it compares is
 /// not finite. Every door of the Boolean that reads a
 /// [`CoincidenceMeasure`] takes poison through here.
+#[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
 pub(crate) fn readable_coincidence(
     coincidence: CoincidenceMeasure,
     pair: [(Operand, FaceKey); 2],
@@ -1983,40 +2016,6 @@ pub(crate) fn readable_coincidence(
             Err(BooleanError::PoisonedCarrierDatum { pair, diag })
         }
         CoincidenceMeasure::Undecided(diag) => Ok(diag),
-    }
-}
-
-/// **A torus face of `pair` outside its ring convention**, as the
-/// carrier ladder refused it ([`geom_brep::CarrierEqError::OffRing`]), ended as the
-/// pierce normal ends the same refusal: decided, the shape the kernel
-/// has no representation for ([`BooleanError::DegenerateTorus`]); in
-/// band, the convention half's escalation ([`BooleanDecision::Torus`]).
-/// Both end in the half's lever.
-fn off_ring_torus(
-    torus: geom_brep::PairSide,
-    refusal: geom_brep::TorusRefusal,
-    pair: [(Operand, FaceKey); 2],
-) -> BooleanError {
-    torus_refusal_at(refusal, torus.of(pair))
-}
-
-/// [`BooleanError::of_torus_refusal`]'s body: a torus face `at` outside its
-/// ring convention, decided or in band.
-fn torus_refusal_at(
-    refusal: geom_brep::TorusRefusal,
-    (operand, face): (Operand, FaceKey),
-) -> BooleanError {
-    match refusal.standing() {
-        geom_brep::TorusStanding::InvalidInput(verdict) => BooleanError::DegenerateTorus {
-            operand,
-            face,
-            convention: refusal.convention,
-            verdict,
-        },
-        geom_brep::TorusStanding::Ranked(diag) => BooleanError::Escalated {
-            decision: BooleanDecision::Torus(refusal.convention),
-            diag,
-        },
     }
 }
 
@@ -3313,29 +3312,6 @@ pub enum BooleanError {
         /// Its surface kind — the C5 table row the refusal cites.
         kind: geom::SurfaceKind,
     },
-    /// An operand's torus face is definitely outside the ring convention
-    /// (D3: a horn or spindle torus, or one with no tube), a shape the
-    /// kernel has no representation for, read where its normal is
-    /// asked: the pierced face's ([`Self::of_pierced_normal`]), or a
-    /// section chord's region or holding face
-    /// ([`Self::of_aborted_normal`]). No tier-3 premise keeps one out:
-    /// at a dual an operand is a `Replay`, tier 2 alone. The decided arm
-    /// of the convention half whose in-band arm is
-    /// [`BooleanDecision::Torus`], and it ends in the same lever.
-    ///
-    /// As the convention states a torus decided outside it
-    /// ([`geom_brep::TorusRefusal::standing`]): an abort, a shape
-    /// the kernel's model never represents (row 1(a)).
-    DegenerateTorus {
-        /// The face's operand.
-        operand: Operand,
-        /// The torus face.
-        face: FaceKey,
-        /// The half of the convention that refused.
-        convention: TorusConvention,
-        /// Its decided verdict.
-        verdict: geom_brep::recourse::Refused,
-    },
     /// A pierce's FIRST-ORDER material verdict could not be resolved
     /// against the pierced face's curvature, and no second-order reading
     /// stands in for it: a held pierce's face leaves the pierced face
@@ -3422,6 +3398,28 @@ pub enum BooleanError {
         edge: EdgeKey,
         /// The band the clearance margins were classified against.
         band: Band,
+    },
+    /// An edge of the other operand crosses `face` of `operand` at a
+    /// place a search found, and the storing door did not store it
+    /// ([`geom_brep::curve_face::StoresCrossing`], DUAL-DESIGN DL5.2), as
+    /// `why` says. From a spline span's reading: the candidate has no
+    /// foot on a chart, this scalar's side of the door is not built for
+    /// the door that proposed it
+    /// ([`geom_brep::curve_face::StoreRefusal::NotBuilt`]: a line against
+    /// a spline face at a dual), or the residual's slope is zero there
+    /// at a dual (`FlatSlope`); a candidate read off the face is
+    /// [`BooleanError::SplineCrossingUnsettled`] there instead. From the
+    /// curved lane's conic spans: any of those, a candidate read off the
+    /// face included. A refusal read in the band escalates instead.
+    ///
+    /// A limit: a crossing the door takes not stored (row 2).
+    CrossingNotStored {
+        /// The operand whose face is crossed.
+        operand: Operand,
+        /// The face.
+        face: FaceKey,
+        /// The door's refusal.
+        why: geom_brep::curve_face::StoreRefusal,
     },
     /// An edge of `operand` meets a curved face of the other in band:
     /// a root door's decision falls in band (a classifying sign in the
@@ -4763,9 +4761,8 @@ pub enum BooleanError {
     /// material, or a parting or division that left what it never
     /// makes, which are the kernel's own defects.
     ///
-    /// An abort where the gap is the kernel's defect ([`EdgeInFaceGap::is_defect`], row 4) or a
-    /// torus outside the ring convention ([`EdgeInFaceGap::torus`], row 1(a), the convention's
-    /// own standing); a limit otherwise, a parting not built (row 2).
+    /// An abort where the gap is the kernel's defect ([`EdgeInFaceGap::is_defect`], row 4);
+    /// a limit otherwise, a parting not built (row 2).
     EdgeInFace {
         /// The edge, in the result's keys.
         edge: crate::entity::EdgeKey,
@@ -4941,12 +4938,12 @@ pub enum BooleanErrorKind {
     Band,
     /// [`BooleanError::CurvedBooleanUnsupported`].
     CurvedBooleanUnsupported,
-    /// [`BooleanError::DegenerateTorus`].
-    DegenerateTorus,
     /// [`BooleanError::CurvedSectorSideUnsupported`].
     CurvedSectorSideUnsupported,
     /// [`BooleanError::CurvedPierceUnsupported`].
     CurvedPierceUnsupported,
+    /// [`BooleanError::CrossingNotStored`].
+    CrossingNotStored,
     /// [`BooleanError::JunctionEndUnread`].
     JunctionEndUnread,
     /// [`BooleanError::CurvedPierceEscalated`].
@@ -5112,20 +5109,6 @@ pub enum BooleanErrorKind {
 }
 
 impl BooleanError {
-    /// **A torus face outside its ring convention**, as the convention
-    /// refused it ([`geom_brep::TorusRefusal`]), at the face `at`: decided,
-    /// the shape the kernel has no representation for
-    /// ([`Self::DegenerateTorus`], an abort as
-    /// [`geom_brep::TorusRefusal::standing`] states it); in band, the
-    /// convention half's escalation ([`BooleanDecision::Torus`]). Both end
-    /// in the half's lever.
-    pub(in crate::boolean) fn of_torus_refusal(
-        refusal: geom_brep::TorusRefusal,
-        at: (Operand, FaceKey),
-    ) -> Self {
-        torus_refusal_at(refusal, at)
-    }
-
     /// An escalation of the coincidence `which` between parts of the two
     /// solids, at a site whose door read the pair's declaration as
     /// `read` ahead of it ([`BooleanDecision::Coincidence`]): the refusal
@@ -5174,6 +5157,7 @@ impl BooleanError {
     /// An escalation of a plane-identity `rung` between neighbours of one
     /// operand, routed to the decision the rung asks there
     /// ([`BooleanDecision::of_plane_rung`]).
+    #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
     pub(crate) const fn plane_identity(rung: PlaneRung, diag: Indeterminate) -> Self {
         Self::Escalated {
             decision: BooleanDecision::of_plane_rung(rung),
@@ -5183,26 +5167,14 @@ impl BooleanError {
 
     /// **A face's outward normal that aborted a reading**, by the abort's
     /// own row ([`crate::face_normal::NormalAtError::standing`]), which is
-    /// all it takes, so a refusal that keeps its query cannot reach it:
-    /// an invalid input is the torus refusal on `operand`'s `face`
-    /// ([`Self::DegenerateTorus`]); a kernel fault is the invariant
-    /// `kernel` names.
+    /// all it takes, so a refusal that keeps its query cannot reach it: a
+    /// kernel fault is the invariant `kernel` names.
     pub(in crate::boolean) const fn of_aborted_normal(
         abort: crate::face_normal::NormalAbort,
-        (operand, face): (Operand, FaceKey),
         kernel: &'static str,
     ) -> Self {
         use crate::face_normal::NormalAbort;
         match abort {
-            NormalAbort::InvalidInput {
-                convention,
-                verdict,
-            } => Self::DegenerateTorus {
-                operand,
-                face,
-                convention,
-                verdict,
-            },
             NormalAbort::KernelFault => Self::ClassificationInvariant { what: kernel },
         }
     }
@@ -5243,15 +5215,6 @@ impl BooleanError {
             NormalAtError::Escalated { decision, diag } => Self::Escalated {
                 decision: BooleanDecision::of_normal(decision),
                 diag,
-            },
-            NormalAtError::DegenerateTorus {
-                convention,
-                verdict,
-            } => Self::DegenerateTorus {
-                operand,
-                face,
-                convention,
-                verdict,
             },
             NormalAtError::OffSurface => Self::ClassificationInvariant {
                 what: "pierce point definitely off the pierced face's surface",
@@ -5295,11 +5258,11 @@ impl BooleanError {
         match self {
             Self::Band(_) => BooleanErrorKind::Band,
             Self::CurvedBooleanUnsupported { .. } => BooleanErrorKind::CurvedBooleanUnsupported,
-            Self::DegenerateTorus { .. } => BooleanErrorKind::DegenerateTorus,
             Self::CurvedSectorSideUnsupported { .. } => {
                 BooleanErrorKind::CurvedSectorSideUnsupported
             }
             Self::CurvedPierceUnsupported { .. } => BooleanErrorKind::CurvedPierceUnsupported,
+            Self::CrossingNotStored { .. } => BooleanErrorKind::CrossingNotStored,
             Self::JunctionEndUnread { .. } => BooleanErrorKind::JunctionEndUnread,
             Self::CurvedPierceEscalated { .. } => BooleanErrorKind::CurvedPierceEscalated,
             Self::CrossingAtConeApex { .. } => BooleanErrorKind::CrossingAtConeApex,
@@ -5460,21 +5423,15 @@ impl BooleanError {
             }),
             Self::EdgeUndescribed { fitted: true, .. } => Ok(Refusal::Limit),
             Self::EdgeUndescribed { fitted: false, .. } => Err(Aborts),
-            Self::EdgeInFace {
-                gap: EdgeInFaceGap::DegenerateTorus(torus),
-                ..
-            } => torus.refusal(),
             Self::EdgeInFace { gap, .. } if gap.is_defect() => Err(Aborts),
             Self::EdgeInFace { .. } => Ok(Refusal::Limit),
             Self::CrossingAtConeApex { .. }
             | Self::NormalAtConeApex { .. }
             | Self::VertexNearConeAxis { .. } => Ok(Refusal::of_apex()),
             Self::NormalAtSplineCrease { reading, .. } => Ok(Refusal::of_crease(*reading)),
-            // A torus decided outside the convention aborts, by its type
-            // (`geom_brep::TorusStanding::InvalidInput`).
-            Self::DegenerateTorus { .. } => Err(Aborts),
             Self::CurvedSectorSideUnsupported { .. }
             | Self::CurvedPierceUnsupported { .. }
+            | Self::CrossingNotStored { .. }
             | Self::JunctionEndUnread { .. }
             | Self::CurvedBooleanUnsupported { .. }
             | Self::VertexPairAtConeApex { .. }
@@ -5583,6 +5540,15 @@ fn unsettled_crossing(why: geom_brep::roots::Unsettled) -> &'static str {
         U::Resolvent | U::CountDisagrees { .. } => "the count of its crossings did not certify",
         U::AtApex => "it meets the face within the tolerance of a cone's apex",
         U::Degenerate => "it runs along a ruling of the face",
+        U::Reach => {
+            "it crosses the face at so shallow an angle, or the face is so large beside the \
+             tolerance, that where the crossing lies along the edge is known only to a \
+             stretch with no bound, or one that reaches a boundary of the face: move the \
+             edge off that boundary, or steepen the crossing"
+        }
+        U::KernelLimit => {
+            "the kernel cannot read whether it lies on the face to within the tolerance"
+        }
     }
 }
 
@@ -5674,13 +5640,6 @@ impl BooleanError {
                 kind.word(),
                 meeting_recourse(kind.word()),
             ),
-            Self::DegenerateTorus {
-                convention,
-                verdict,
-                ..
-            } => f.write_str(
-                &geom_brep::TorusRefusal::decided(*convention, *verdict).said("a torus face's", at),
-            ),
             Self::JunctionEndUnread {
                 operand,
                 gap: JunctionEndGap::NoLane { curve, surface },
@@ -5762,6 +5721,14 @@ impl BooleanError {
                  {}",
                 operand_word(*operand),
                 geom_core::COINCIDENCE_RECOURSE,
+            ),
+            Self::CrossingNotStored { operand, why, .. } => write!(
+                f,
+                "an edge crosses a face of the {} operand at a point the Boolean found by \
+                 search and could not keep: {}. There is no way through this in the kernel \
+                 yet",
+                operand_word(*operand),
+                why.said(),
             ),
             Self::CurvedPierceEscalated {
                 operand,
@@ -6554,10 +6521,7 @@ impl BooleanError {
                 )
             }
             Self::EdgeInFace { edge, face, gap } => {
-                if let Some(torus) = gap.torus() {
-                    write!(f, "edge {edge:?} of the result lies in face {face:?}, and ")?;
-                    f.write_str(&torus.said("a torus face's", at))
-                } else if gap.is_defect() {
+                if gap.is_defect() {
                     write!(
                         f,
                         "edge {edge:?} of the result lies in face {face:?}, and {}. {}",
@@ -6632,7 +6596,7 @@ impl BooleanError {
                     f,
                     "an edge on the line from {from} to {to}, where two or more of the \
                      result's edges lie, bounds material the check cannot read: {}",
-                    why.sentence_on_line(at)
+                    why.sentence_on_line()
                 ),
             },
         }
@@ -6799,8 +6763,8 @@ pub fn sweep_traces_with_pad<T: Decide + Bounds + crate::props::AtRestPolicy>(
         band,
         reduce::boolean_arm_exists,
     )?;
-    reduce::gate_maximal_faces(a_operand, Operand::A, band)?;
-    reduce::gate_maximal_faces(b_operand, Operand::B, band)?;
+    reduce::gate_maximal_faces(a_operand, Operand::A, band, tol)?;
+    reduce::gate_maximal_faces(b_operand, Operand::B, band, tol)?;
 
     let mut a = a_operand.clone();
     let mut b = b_operand.clone();
@@ -6866,8 +6830,8 @@ pub fn sweep_split(
         band,
         reduce::boolean_arm_exists,
     )?;
-    reduce::gate_maximal_faces(a_operand, Operand::A, band)?;
-    reduce::gate_maximal_faces(b_operand, Operand::B, band)?;
+    reduce::gate_maximal_faces(a_operand, Operand::A, band, tol)?;
+    reduce::gate_maximal_faces(b_operand, Operand::B, band, tol)?;
     let mut a = a_operand.clone();
     let mut b = b_operand.clone();
     let mut acc = reduce::ContactAcc::default();
@@ -6916,8 +6880,8 @@ pub fn sweep_records(
         band,
         reduce::boolean_arm_exists,
     )?;
-    reduce::gate_maximal_faces(a_operand, Operand::A, band)?;
-    reduce::gate_maximal_faces(b_operand, Operand::B, band)?;
+    reduce::gate_maximal_faces(a_operand, Operand::A, band, tol)?;
+    reduce::gate_maximal_faces(b_operand, Operand::B, band, tol)?;
     let mut a = a_operand.clone();
     let mut b = b_operand.clone();
     let mut acc = reduce::ContactAcc::default();
@@ -6994,12 +6958,12 @@ pub(crate) fn through_the_join(
 /// The gate's refusal; [`BooleanError::Band`] where `tol` yields no
 /// band.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn maximal_faces_gate<T: Decide>(
+pub(crate) fn maximal_faces_gate<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     operand: Operand,
     tol: Tol,
 ) -> Result<(), BooleanError> {
-    reduce::gate_maximal_faces(body, operand, Band::linear(tol)?)
+    reduce::gate_maximal_faces(body, operand, Band::linear(tol)?, tol)
 }
 
 /// **The join's own refusal** of `op`, its pairs glued as the
@@ -7140,8 +7104,6 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         band,
         reduce::boolean_arm_exists,
     )?;
-    reduce::gate_maximal_faces(a_operand, Operand::A, band)?;
-    reduce::gate_maximal_faces(b_operand, Operand::B, band)?;
     let mut coincident: Vec<SettledPair> = declared.settled().collect();
     coincident.sort_by_key(|p| (p.a, p.b));
     coincident.dedup();
@@ -8134,7 +8096,7 @@ fn piece_classes<T: Real>(
 ///
 /// [`BooleanError::ClassificationInvariant`] for a pair the glue door
 /// glued on no decision; the placement's own refusal.
-fn verify_glued_contacts<T: Decide>(
+fn verify_glued_contacts<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     b: &Body<T>,
     decls: &Glue<T>,
@@ -8220,7 +8182,7 @@ impl<T: Real> VerifiedGlue<T> {
 /// interiors ([`locus_through_both_faces`], over where the faces' extents
 /// along it meet): a face–face row ([`VerifiedGlue::touches`]) citing the
 /// tangency's row, the next one recorded, on `margin`. Whether it does.
-fn record_touch<T: Decide>(
+fn record_touch<T: geom_brep::ScalarLanes>(
     verified: &mut VerifiedGlue<T>,
     [(a, fa), (b, fb)]: [(&Body<T>, FaceKey); 2],
     kinds: (geom::SurfaceKind, geom::SurfaceKind),
@@ -8267,7 +8229,7 @@ fn record_touch<T: Decide>(
 ///
 /// Where a declared face does not resolve: the operand gate
 /// (`validate_declarations`) resolved every one.
-fn given_verdicts<T: Decide>(
+fn given_verdicts<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     b: &Body<T>,
     decls: &Glue<T>,
@@ -8556,7 +8518,7 @@ pub(crate) struct TangentLine<T: Real> {
 /// The outer [`BooleanError`] where a face's extent or boundary cannot be
 /// read; the inner [`geom_brep::TangentLocusError`] where the carriers
 /// derive no line.
-fn tangent_line<T: Decide>(
+fn tangent_line<T: geom_brep::ScalarLanes>(
     (a, fa, sa): (&Body<T>, FaceKey, &geom::Surface<T>),
     (b, fb, sb): (&Body<T>, FaceKey, &geom::Surface<T>),
     band: Band,
@@ -8635,7 +8597,7 @@ pub(crate) enum RestTangent<T: Real> {
 ///
 /// Where `fa` or `fb`, faces the census or a record names, does not
 /// resolve.
-pub(crate) fn tangent_pair_at_rest<T: Decide>(
+pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     fa: FaceKey,
     fb: FaceKey,
@@ -8683,7 +8645,7 @@ pub(crate) fn tangent_pair_at_rest<T: Decide>(
 /// [`tangent_pair_at_rest`] of a pair outside the witness lane's line:
 /// the circle a coaxial pair's pose reading certifies
 /// ([`coaxial_circle`]), over its whole turn, or no locus.
-fn coaxial_pair_at_rest<T: Decide>(
+fn coaxial_pair_at_rest<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (fa, sa): (FaceKey, &geom::Surface<T>),
     (fb, sb): (FaceKey, &geom::Surface<T>),
@@ -8734,7 +8696,7 @@ pub(crate) struct RestLineInBothFaces<'b, T: Real> {
 /// # Errors
 ///
 /// What [`line_through_both_faces`] leaves unread.
-pub(crate) fn rest_line_in_both_faces<'b, T: Decide, E>(
+pub(crate) fn rest_line_in_both_faces<'b, T: geom_brep::ScalarLanes, E>(
     body: &'b Body<T>,
     faces: [FaceKey; 2],
     carrier: geom::Curve3<T>,
@@ -9049,7 +9011,7 @@ type CoaxialCircle<T> = Option<(geom::Circle<T>, MarginDiag, Option<T>)>;
 ///
 /// The outer [`BooleanError`] where a face's extent cannot be read; the
 /// inner [`geom_brep::SectionError`], the pose reading's refusal.
-pub(in crate::boolean) fn coaxial_circle<T: Decide>(
+pub(in crate::boolean) fn coaxial_circle<T: geom_brep::ScalarLanes>(
     (a, fa, sa): (&Body<T>, FaceKey, &geom::Surface<T>),
     (b, fb, sb): (&Body<T>, FaceKey, &geom::Surface<T>),
     band: Band,
@@ -9082,7 +9044,7 @@ pub(in crate::boolean) fn coaxial_circle<T: Decide>(
 /// # Errors
 ///
 /// That refusal, typed.
-fn coaxial_circle_typed<T: Decide>(
+fn coaxial_circle_typed<T: geom_brep::ScalarLanes>(
     a: (&Body<T>, FaceKey, &geom::Surface<T>),
     b: (&Body<T>, FaceKey, &geom::Surface<T>),
     read: DeclarationRead,
@@ -9103,7 +9065,7 @@ fn coaxial_circle_typed<T: Decide>(
 /// routing read the seam all round (outward normals aligned) and the two
 /// faces leave the rim on the same side ([`crate::rim_wedge::departures`]).
 /// A reading that does not decide is `false`.
-fn nested_rim<T: Decide>(
+fn nested_rim<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
@@ -9210,7 +9172,7 @@ pub fn rim_door(
 /// door then reads the rim as it would without the junction, so nothing
 /// here refuses: what an undecided routing means is the table's, and
 /// the routing's after it ([`route_rim`]).
-fn junction_of<T: Decide>(
+fn junction_of<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     b: &Body<T>,
     [(fa, sa), (fb, sb)]: [(FaceKey, &geom::Surface<T>); 2],
@@ -9309,7 +9271,7 @@ fn rim_unread<T: Real>(
 /// The wedge is levered at the farther of the two faces' extents, each
 /// read in its own operand ([`fn@crate::wedge_reach`]).
 #[allow(clippy::too_many_arguments)]
-fn route_rim<T: Decide>(
+fn route_rim<T: geom_brep::ScalarLanes>(
     (a, fa, sa): (&Body<T>, FaceKey, &geom::Surface<T>),
     (b, fb, sb): (&Body<T>, FaceKey, &geom::Surface<T>),
     rim: crate::rim_wedge::Rim<T>,
@@ -9362,7 +9324,7 @@ fn route_rim<T: Decide>(
 /// The pad a face's reach along a witness line is widened by: the
 /// band's sweep pad, a tolerance.
 fn witness_pad<T: Real>(band: Band) -> T {
-    T::from_f64(crate::boxes::sweep_pad(band))
+    crate::boxes::sweep_pad_width(band).at::<T>()
 }
 
 /// The parameter spans of the line `origin + t·dir` (`dir` unit) the
@@ -9377,7 +9339,7 @@ fn witness_pad<T: Real>(band: Band) -> T {
 /// not: widened, it would read extents meeting at one point as meeting
 /// along a length, where no interiors meet.
 #[allow(clippy::type_complexity)]
-fn witness_span<T: Decide>(
+fn witness_span<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
@@ -9436,7 +9398,7 @@ pub(crate) fn tangent_extents_meet<T: Decide>(
 /// [`line_through_both_faces`] leaves unread: a placement margin in
 /// band, the containment door's own refusal, or a curved trim the chart
 /// door gives no verdict for ([`BooleanError::CurvedBooleanUnsupported`]).
-fn locus_through_both_faces<T: Decide>(
+fn locus_through_both_faces<T: geom_brep::ScalarLanes>(
     faces: [(&Body<T>, FaceKey, Operand, geom::SurfaceKind); 2],
     locus: &geom::Curve3<T>,
     overlap: (T, T),
@@ -9589,7 +9551,7 @@ pub(crate) enum FaceUnread {
 /// whose cuts are unknown and of the first window of each face that held
 /// a run only it read out, where there was such a run; else the first
 /// held station's refusals.
-pub(crate) fn line_through_both_faces<T: Decide, E>(
+pub(crate) fn line_through_both_faces<T: geom_brep::ScalarLanes, E>(
     faces: [(&Body<T>, FaceKey); 2],
     locus: &geom::Curve3<T>,
     overlap: (T, T),
@@ -10181,8 +10143,7 @@ mod tests {
         };
         let torus = |c: Point3<f64>| Surface::Torus {
             frame: geom::Frame::new(c, z, x),
-            major_radius: big,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
         };
         let samples = |s: &Surface<f64>| -> Vec<Point3<f64>> {
             let tau = core::f64::consts::TAU;
@@ -10606,6 +10567,11 @@ mod tests {
                 edge,
                 band,
             },
+            BooleanError::CrossingNotStored {
+                operand: Operand::A,
+                face,
+                why: geom_brep::curve_face::StoreRefusal::NoFoot,
+            },
             BooleanError::JunctionEndUnread {
                 operand: Operand::A,
                 face,
@@ -10954,9 +10920,9 @@ mod tests {
             match kind {
                 BooleanErrorKind::Band => "Band",
                 BooleanErrorKind::CurvedBooleanUnsupported => "CurvedBooleanUnsupported",
-                BooleanErrorKind::DegenerateTorus => "DegenerateTorus",
                 BooleanErrorKind::CurvedSectorSideUnsupported => "CurvedSectorSideUnsupported",
                 BooleanErrorKind::CurvedPierceUnsupported => "CurvedPierceUnsupported",
+                BooleanErrorKind::CrossingNotStored => "CrossingNotStored",
                 BooleanErrorKind::JunctionEndUnread => "JunctionEndUnread",
                 BooleanErrorKind::CurvedPierceEscalated => "CurvedPierceEscalated",
                 BooleanErrorKind::CrossingAtConeApex => "CrossingAtConeApex",
@@ -11080,8 +11046,7 @@ mod tests {
                 geom_core::Vec3::unit_z(),
                 geom_core::Vec3::unit_x(),
             ),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
         };
         let faces = [(Operand::A, fa, &sphere), (Operand::B, fb, &torus)];
         let refused = |unread| match rim_unread(unread, DeclarationRead::Moot, faces) {

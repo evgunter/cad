@@ -485,20 +485,21 @@ BOUNDS_ALLOWLIST=(
   # boxes.rs's two are the box builders (`face_box`, `edge_box`), each
   # its cover's bracketed box; its point read needs no `Bounds`.
   'crates/topo/src/boxes.rs 2 2026-07-29 (M5 PR 8), the driver amendment'
-  # carrier_touch.rs's three and face_reading.rs's four are the crossing
-  # layer's touch reading (GERM U4b moved the ball rule into the face
-  # reading, and its window reading localizes as the cluster reading
-  # does; carrier_touch's clusters stay for the spline composite alone,
-  # and the edge prune stays in carrier_touch, which names the splitting
-  # engine's distance floor at its base pin, `engine-leaves.counts`):
-  # `clusters` and the face reading's `localize`, each the subdivision
+  # carrier_touch.rs's three and face_reading.rs's seven are the crossing
+  # layer's touch reading (SPLICE 8039: the off-face reading's one walk
+  # is carrier_touch's, `Walk`, and its `off_face` is the face reading's
+  # window reader; the edge prune stays in carrier_touch, which names the
+  # splitting engine's distance floor at its base pin,
+  # `engine-leaves.counts`): `off_face` and `Walk`, the subdivision
   # driver (a piece's half-length bracket stops the bisection at the
-  # tangency floor), and `off_face`, which carries the bound to call it
-  # and `ball_off_face`; `edge_clear_of_ball`, which prunes a boundary
+  # tangency floor), and `edge_clear_of_ball`, which prunes a boundary
   # edge by its certified box against the touch's ball before deciding a
   # distance bound (a box miss is a terminal clear, the disjointness
-  # direction #571 allows); and `ball_off_face`, `window_off_face` and
-  # `face_crossings`, which carry the bound to call it and order a
+  # direction #571 allows); and `ball_off_face` and its boundary half
+  # `ball_clear_of_boundary`, which call it, `cluster_off_face`,
+  # `window_off_face`, `joined_on_face` and its walk `walk_joined` (which
+  # call `Walk::read_run`) and `face_crossings`, which carry the bound to
+  # call them and order a
   # `Through` apex among the found meetings by their parameters'
   # brackets' upper ends (an order of points `cross` already placed
   # apart, read for position only). The bound is not a certifying one: the public
@@ -506,7 +507,11 @@ BOUNDS_ALLOWLIST=(
   # where these reads prune and stop a bisection on the base scalar's
   # brackets (`real.rs`'s entry).
   'crates/topo/src/boolean/carrier_touch.rs 3 2026-07-29 (M5 PR 8), the driver amendment'
-  'crates/topo/src/boolean/face_reading.rs 4 2026-07-29 (M5 PR 8), the driver amendment'
+  # The joined end's `run_clear_of_boundary` and its generic ball
+  # `ball_clear_at` read no bracket: the run is on the value channel, and
+  # its ball reads each edge's box by `Margin::less` and then its arc's
+  # distance floor.
+  'crates/topo/src/boolean/face_reading.rs 7 2026-07-29 (M5 PR 8), the driver amendment'
   # mod.rs's four are the reduction's doors: `boolean_reduce`, the
   # strategy driver it and the ops call (`boolean_reduce_declared_strategy`),
   # and the two trace doors (`sweep_traces`, `sweep_traces_with_pad`).
@@ -571,14 +576,15 @@ BOUNDS_ALLOWLIST=(
   # `sweep_and_settle`, is the one driver every boolean sweeps through,
   # and rides the same seam: it forwards to `sweep_direction` twice and
   # reads no bracket of its own (`Decide` alone does not compile there).
-  # Seven more ride to the touch reading the same way: `curved_face_arm`,
-  # `wall_crossing`, `span_verdict` (the one event reading both lanes take,
-  # `wall_crossing`'s body until GERM U4c) and `settle_deferred` to
-  # `face_reading::face_crossings`, and the spline span's
-  # `composite_count` and its two lanes, `spline_plane_crossings` and
-  # `spline_wall_event`, to `carrier_touch::off_face`; none reads a
-  # bracket of its own (without `Bounds` those calls do not compile).
-  # 5 + 7 = 12.
+  # Six more ride to the touch reading the same way: `curved_face_arm`,
+  # `wall_crossing`, `span_verdict` (the one event reading both lanes
+  # take), `settle_deferred`, and the spline span's `spline_verdict` and
+  # its curved lane `spline_wall_event`, to
+  # `face_reading::face_crossings`; none reads a bracket of its own
+  # (without `Bounds` those calls do not compile). 5 + 6 = 11, and one
+  # test row's generic reader (`end_rule_rows::…_reads_at_a_dual_as_its_base_build`),
+  # which builds the same fixture at `f64` and `Dual64` and calls
+  # `spline_verdict`: 12.
   'crates/topo/src/boolean/reduce.rs 12 2026-07-29 (M5 PR 8), the driver amendment'
   # nary.rs's two are `nary_boolean`, the n-ary union and intersect,
   # and `run_members`, its body: it reads each member's box through
@@ -1112,6 +1118,13 @@ BOUNDS_ALLOWLIST=(
   # it is public so the at-rest rows can run the limb directly.
   # C2 as ratified on PR 5652 adds `analytic_edge_limbs`, the analytic
   # pair's limbs for a carrier of every kind, at `analytic_rung3`'s bound.
+  # The within-band reader (`[ev]` PR 7898, 2026-11-30): C2 limb 2's
+  # reader under its own name, its measured miss, and its rows' limb 2
+  # alone, at the analytic limbs' bound. 6 -> 8: `stages`, the reader's
+  # body run detached so that only its answer is logged, is `read`'s own
+  # bound split off it (one seam, no new reader).
+  'crates/geom-brep/src/within_band.rs 8 PR 7898 (2026-11-30), the within-band reader at limb 2s bound, bounded on certifying scalars with both bracket doors; necessity in geom-core real.rs'
+  'crates/geom-brep/src/within_band/rows.rs 2 PR 7898 (2026-11-30), the within-band rows reading limb 2 alone at the readers bound'
   'crates/geom-brep/src/edge_nurbs.rs 24 M7-8, the declare-and-check edge lane; the rung-3 tube body at M6-2; its NURBS x NURBS twin (nurbs_pair_limbs) at the same bound; its incidence alone for OnPair (plane_nurbs_incidence) at the same bound; C2 2026-10-24 (PR 5652), the analytic limbs for every carrier kind at the same bound; the pcurve mint'"'"'s image of every carrier on a spline chart (general_chart_image) at chart_image'"'"'s bound, PR 6532 under the M7-8 / C2 precedent, retroactive Ev review; the lane'"'"'s curved-partner twin (curved_nurbs_limbs) and the body the two share (residual_nurbs_limbs) at plane_nurbs_limbs'"'"'s bound, 2026-11-12 under the M7-8 / C2 precedent, retroactive Ev review; the tangent witness limb 2 and touch (tangent_witness_limb, tangent_touch_limb) at the analytic limbs bound, 2026-11-29 under the C2 precedent (C7), retroactive Ev review; necessity in geom-core real.rs'
   # M7-8's 2026-09-02 amendment, the lane's split as a BOUND: the one
   # DOOR that names the certified body `plane_nurbs_limbs`, the lane's
@@ -1133,7 +1146,11 @@ BOUNDS_ALLOWLIST=(
   # declared over `Certifies`, so the two that were a sole
   # `CertifiedBounds` name it; the block's one read is the seed's bracket
   # midpoint, as before, and neither decides anything.
-  'crates/geom-brep/src/certify.rs 6 M7-8 2026-09-02, the lane split as a BOUND; the lane door value `NurbsLane::certified` and its wiring row at the same bound; 2026-10-25, the edge door split as a BOUND, the certifying doors and their engine (which reads limb 2 for a net stated on an analytic chart, PR 6826)'
+  # certify.rs 6 -> 7: the storing door's admitting side at a `Sym`
+  # (`StoresCrossing for Sym<T>`), which names the lane's bound to call
+  # `NurbsLane::admit_stored`; that function reads the candidate's bracket
+  # midpoint inside the lane's own block and adds no bound.
+  'crates/geom-brep/src/certify.rs 7 M7-8 2026-09-02, the lane split as a BOUND; the lane door value `NurbsLane::certified` and its wiring row at the same bound; 2026-10-25, the edge door split as a BOUND, the certifying doors and their engine (which reads limb 2 for a net stated on an analytic chart, PR 6826); 2026-12-02, the storing door (GERM U4d, `[ev]` PR 8020) admits at a `Sym` through `NurbsLane::admit_stored`, at the same bound'
   # 2026-10-25, the edge door split as a BOUND (PR 5689): the certifying
   # scalars' edge door bodies their policies run, at the certifying
   # doors' own bound, and nothing else in the file.
@@ -1171,7 +1188,7 @@ BOUNDS_ALLOWLIST=(
   # is why the census took the C10 tree as its pre-filter — the driver
   # amendment's seam, argued in the ledger under 2026-07-29 beside
   # `separation`.
-  'crates/topo/src/validate.rs 22 2026-09-02, the certified at-rest validator; the three census doors and ring_pairs under 2026-07-29 (M5 PR 8), the driver amendment'
+  'crates/topo/src/validate.rs 23 2026-09-02, the certified at-rest validator; the three census doors and ring_pairs under 2026-07-29 (M5 PR 8), the driver amendment; geometric, the structural door (validate_geometric_structural, same bound, same battery) handing back the per-entity facts it decided, 2026-11-23 (PR 6893: a caller holding an unfinished body runs the local battery to get the value)'
   # The census's BVH pre-filter: `Trees::build`, `Candidates::build`,
   # the three census entries above them (`census_and_certify`,
   # `census_traces`, `census_with`) and the backstop's own tree over its

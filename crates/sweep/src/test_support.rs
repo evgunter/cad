@@ -596,7 +596,12 @@ pub fn two_lunes(body: &mut Body<f64>, tol: Tol) {
         at_point(centre + pole * radius.get()),
         at_point(centre - pole * radius.get()),
     );
-    let circle = geom::Curve3::circle(centre, pole.cross(dir), radius.get(), pole);
+    let circle = geom::Curve3::circle(
+        centre,
+        pole.cross(dir),
+        geom_core::Size::fixture(radius.get()),
+        pole,
+    );
     body.mef(
         MefSite::Chords { he1, he2 },
         geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::PI)
@@ -1467,7 +1472,6 @@ pub fn assert_naming_totality<T: topo::AtRestPolicy>(
         .blends
         .iter()
         .map(|(f, _)| *f)
-        .chain(rec.joined_blends.iter().map(|(f, _)| *f))
         .chain(rec.corners.iter().map(|(f, _)| *f))
         .chain(rec.bands.iter().map(|(f, _)| *f))
         .collect();
@@ -1598,19 +1602,13 @@ pub fn assert_naming_totality<T: topo::AtRestPolicy>(
             "{what}: a retired vertex does not survive: {v:?}"
         );
     }
-    // The edges a band replaced: a closed chain's arcs (`bands`), an
-    // open link's edge (`blends`) or a joined open chain's edges
-    // (`joined_blends`) — together, exactly the request.
+    // The edges a band replaced: a closed chain's arcs (`bands`) or an
+    // open link's edge (`blends`) — together, exactly the request.
     let mut banded: Vec<EdgeKey> = rec
         .bands
         .iter()
         .flat_map(|(_, edges)| edges.iter().copied())
         .chain(rec.blends.iter().map(|(_, e)| *e))
-        .chain(
-            rec.joined_blends
-                .iter()
-                .flat_map(|(_, edges)| edges.iter().copied()),
-        )
         .collect();
     // (c)
     for (k, _) in source.edges() {
@@ -2294,6 +2292,38 @@ pub fn cylinder_of_arcs_at(
     tol: Tol,
 ) -> Body<f64> {
     prism_at(arc_polygon(n, r, c), z0, h, tol)
+}
+
+/// **A slot boss on a round post**: the three-arc unit cylinder about
+/// the origin, `z ∈ [0, 1]`, united with the block `x ∈ [-3, 0]`,
+/// `y ∈ [-1, 1]`, `z ∈ [0.5, 1]` whose top is the post's. The top rim
+/// runs from the block's lines into the post's arcs at `(0, ±1)` and on
+/// across the post's period cut at `(1, 0, 1)`, where two faces of the
+/// post's one cylinder record meet: two of its links on one support pair
+/// inside a mixed chain.
+///
+/// # Panics
+///
+/// If the union refuses, a fixture bug.
+#[must_use]
+pub fn slot_on_a_post(tol: Tol) -> Body<f64> {
+    let post = cylinder_of_arcs_at(3, 1.0, Point2::new(0.0, 0.0), 0.0, 1.0, tol);
+    let slot: Body<f64> = brick((-3.0, 0.0), (-1.0, 1.0), (0.5, 1.0), tol);
+    realized(BooleanOp::Union, &post, &slot, tol)
+}
+
+/// **A stadium boss on a round post**: [`slot_on_a_post`] with a second
+/// three-arc cylinder about `(-3, 0)`, `z ∈ [0.5, 1]`, rounding the
+/// block's far end, so the top rim is one closed mixed chain of lines
+/// and arcs that still crosses the post's period cut at `(1, 0, 1)`.
+///
+/// # Panics
+///
+/// If a union refuses, a fixture bug.
+#[must_use]
+pub fn stadium_on_a_post(tol: Tol) -> Body<f64> {
+    let end = cylinder_of_arcs_at(3, 1.0, Point2::new(-3.0, 0.0), 0.5, 0.5, tol);
+    realized(BooleanOp::Union, &slot_on_a_post(tol), &end, tol)
 }
 
 /// **A block with an `n`-arc bore through it**: the `l × l × h` block

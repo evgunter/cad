@@ -144,3 +144,27 @@ Evidence from the `oneround/conic-pair-readers` implementer, on main
 - Sightings from TESSLANE's lanes on main `985009a7b7`, each a build of bare main: `mesh` `lift_probes::the_spline_section_bodies_read_lifts_that_close` 1,096.6 s (15.9 s on the main of 2026-11-23; 1,177 s and 1,181 s on a branch holding that main); `quadric_pair_sections`' rows 20 to 37 minutes each, four still running at 37; a `sweep` torus × rod body at ε 1e-12 not built after 21 minutes. The same stack as the 2026-11-30 section above.
 - The hot loop read in the tree: `refined`'s `held` scans every run, once per knot of every insertion plan. If there is a plan per inserted knot (not yet counted), that is about N·p × N × N for a net of N breakpoints, on section loops of 160 to 2,937 controls.
 - **TESSLANE has dispatched a lane on that loop alone**, and on the mesh-budget job's missing `timeout-minutes`: unit `work/tesslane/the-spline-incidence-refine-scans-every-run-for-every-knot-of-every-plan.md`, branch `tesslane/spline-incidence-refine-cost`. It changes no answer. The wrong `point_in_solid` answer above, and whatever cost remains once the loop is cheap, stay on this row.
+
+## 2026-12-02: another row, on main (GERM S4, PR 8014's fix pass)
+
+`sweep::all reach_cone_root_lane::every_op_on_a_cone_wall_answers_its_truth_or_refuses_typed`
+reached no verdict in 30 minutes on clean `origin/main` `8322ecca16`, run alone
+(`cargo test -p sweep --test all -- --exact …`, one test thread) on the dev
+profile at `opt-level = 2` (`CARGO_PROFILE_{DEV,TEST}_OPT_LEVEL=2`), on a
+4-core box sharing it with one other 2-thread nextest run. A gdb sample at
+6 minutes: `spline_incidence::refined` ← `curve_face::composite::walk::method`
+← `curve_face::cross` ← `OnSurface::meet` ← `topo::region::landings` ←
+`RuledFaceRegion::contains` ← `solid_contain::point_in_solid`, the hot loop
+TESSLANE's unit `the-spline-incidence-refine-scans-every-run-for-every-knot-of-every-plan`
+takes. PR 8014's head ran the same row 58 minutes without a verdict, with the
+same stack, so the cost is main's and not that PR's. A tracker note prices
+this row at about 20 s (`work/embedchart/departure-reads-no-curved-corner-off-its-shared-edge.md`).
+
+## 2026-12-02: the refine lookup made cheap (TESSLANE's unit, PR 8040), and what is left
+
+Timed on one 4-core box at the mesh budget job's profile env (opt-level 1, line tables), with an incremental build, on the branch after it merged main `2e4f3fdb`:
+
+- `mesh` `lift_probes::the_spline_section_bodies_read_lifts_that_close` alone under nextest: **31.0 s**. That compares with 1,096.6 s on main `985009a7b7` (TESSLANE's sighting above, another box) and 15.62 s before PR 7801 (the slow-set note in `.config/nextest.toml`).
+- `cargo test -p mesh --features budget --no-fail-fast`, the job's old spelling: **`tests/all` 322 passed in 705.2 s**, against 20,575 s on 2026-11-26 (GREEN's row) and 137 s on 2026-11-21. Nine rows still ran past 60 s, among them five of `quadric_pair_sections`, `reach_probes::crossing_rods_keep_no_side_a_neighbour_can_make` and `winding_rows::the_whole_frustum_refuses_in_its_window_and_meshes_outside_it`.
+
+**What is left, sampled by gdb** during that run's last single-threaded minutes (one `quadric_pair_sections` row, RSS about 6 GB): the stack is the same (`refined` ← `curve_face::composite::walk::pieces` ← `curve_face::cross` ← `OnSurface::meet` ← `topo::region::landings`). Its leaves are now `geom_core::spline::algebra::insert_knot_plan` (cloning the knot vector, `KnotVector::multiplicity_of`) and `CurvePlan::apply_homogeneous`, not the lookup. `algebra::refine_plan` composes single insertions: one `CurvePlan` per inserted knot, each holding a whole knot vector, weight vector and step list, all materialised before the first is applied. So one refine still costs about (N·p)² in time and in memory for N breakpoints. Folding those plans into one (the Book's A5.4), or applying them as they are made, changes the arithmetic, so it is not a bit-for-bit change and was not made here. Whether one net is refined again and again (and so wants keeping) was not measured.

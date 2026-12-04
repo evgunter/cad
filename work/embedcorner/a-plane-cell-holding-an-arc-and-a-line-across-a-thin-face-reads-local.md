@@ -2,12 +2,19 @@
 id: a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local
 kind: issue
 title: A plane tangent to a hole at a vertex it shares alone with the hole's wall: both faces presented as points and no separator parts them (once: a thin face between an arc and a line read Local)
-status: open
+status: parked
 opened: 2026-11-22
 priority: P0
 cost: M
-rides_with: a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving
+blocked_on: [a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth]
 ---
+
+## Decided (PR 8059, Ev, 2026-12-03)
+
+This plane tangent to a hole at a vertex it shares alone is a tied vertex. It is read by the second-order arm
+(`a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth`,
+whose Decided section lists the build). In the interim it refuses typed
+at once (`a-cell-holding-a-tied-vertex-refuses-second-order-at-once`).
 
 
 ## Finding
@@ -55,3 +62,38 @@ presented `Zero::Point`, unparted at depth 40: the plane is tangent to
 the hole (by the fixture's name), so the two faces meet at zero angle at
 the vertex. Banded P0 (a valid body refused at the door) and priced M on
 that witness; the row is re-titled to it.
+
+## Traced (EMBEDCORNER, lane embedcorner/tangent-pair, 2026-12-02)
+
+The one witness left after the 2026-12-02 re-measure,
+`sweep::all wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op`
+(`plate ∪ cutter`, `f64`, 5 of 6 door asks embedded), is not this row's
+cause, and is not `a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving`'s
+either: the trace on `embedcorner/tangent-pair-measure` (`TMP_TRACE`,
+each separator's signs per piece pair) is unchanged by that unit's fix.
+
+- **The pair**: the cutter's wall `x = 1` (plane `2v3`) and the hole's
+  wall (cylinder `7v1`), sharing vertex `5v1` at `(1, 0, 1)` alone, no
+  edge in reach. Both are presented as a corner at `5v1`
+  (`Zero::Point`): the plane by its two edges there, the cylinder by its
+  seam ruling `x = 1, y = 0` and its top circle.
+- **The separator offered**: the wedge plane through `5v1`
+  (`wedges_apart`), `n ≈ (1, −0.0008, −0.0008)`: the plane's piece
+  leaves it at a sine of `7.67e-4`, the cylinder's is not signed
+  (`None`). No graph (no curve read past the vertex). Refused
+  `Uncertified { shared: Vertex(5v1), arm: Departure }` at depth 40.
+- **Why no plane parts them**: the hole's wall is tangent to `x = 1`
+  along its seam ruling, which ends at `5v1`, so the cylinder's corner
+  at `5v1` leaves along `±y` in `x = 1`, and so does the plane's: the
+  two corners' cones share a ray, and by Gordan no plane through the
+  vertex signs both strictly. The faces part only at second order (the
+  wall falls away from `x = 1` as `y²/2`). The bodies are owed a
+  certificate (the faces meet at `5v1` alone), but no first-order
+  separator gives one at any depth.
+
+What a fix needs: a second-order separator at a vertex the pair shares
+alone (for example the plane through the vertex plus the curvature
+term of the face tangent to it), or a refusal that names the tangency
+(`SecondOrder` at a vertex) rather than splitting to the floor. This
+row's three-edge cell across a thin face is gone from the census
+(re-measure row 7); what is left is this tangency.

@@ -14,7 +14,7 @@
 //! third edge split at its foot, and at an overrun the far band's
 //! cut-off `mev`'d from there out to the mitre's end on the near band's
 //! face ([`overrun_cut`]). Per support face,
-//! one strut `mev` at each corner, joint or turn station of its requested
+//! one strut `mev` at each corner or turn station of its requested
 //! edges, and one trimline `mef` per requested edge between the feet at
 //! its two stations, carving the face into the SHRUNK face — every edge
 //! the request does not name kept where it was — plus one strip per
@@ -26,10 +26,7 @@
 //! the mitre `mef`'d across one band, a
 //! `kef` and a `kev` retiring the strut, the third edge's piece and the
 //! vertex ([`turn_fusion`]); per cut-off its last step folds the sliver into
-//! the band and retires the old vertex; per joint (two links of one
-//! chain on the same two supports, [`Joint`]) one `kef` and one `kev`
-//! fuse the two links' strips into one band face and retire the joint
-//! vertex, leaving its two feet on the band's trimlines; per junction
+//! the band and retires the old vertex; per junction
 //! (two links on different supports, [`HostJunction`]) the edge between its
 //! mates split at the mate foot before the struts, a strut on the host,
 //! and after the link `kef`s one `kev` retiring the strut and the vertex
@@ -57,7 +54,7 @@ use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 
 use super::end_face::{CapSliver, CutRims, EndCut, cut_off, fold_sliver};
 use crate::blend::admit::{
-    AdmittedOpen, CornerFaces, CornerLinks, Foot, HostJunction, Joint, OpenBand, PlannedStation,
+    AdmittedOpen, CornerFaces, CornerLinks, Foot, HostJunction, OpenBand, PlannedStation,
     RequestedBoundary, StationKind,
 };
 use crate::blend::arms::{
@@ -450,18 +447,13 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Decide>(
             feet[slot(host)?] = Foot::PerEdge(rests.map(|(e, r)| (e, r.centre + n_e * toward)));
             // The patch's ring: `r + r` through the one mint, then decided a
             // ring on the run's band like any producer's torus.
-            let two_r = sized(radius + radius, ArmSize::CornerRing)
-                .map_err(refused_at(EntityId::Vertex(vertex)))?;
-            let ring = geom::RingTorus::of(two_r.get(), radius, band).map_err(|not| {
-                BlendError::CornerRing {
-                    vertex,
-                    source: not.escalation(band),
-                }
-            })?;
+            let at = EntityId::Vertex(vertex);
+            let tube = sized(radius, ArmSize::Ball).map_err(refused_at(at))?;
+            let ring = crate::blend::arms::corner_ring(tube, at, band)?;
             (
                 CornerArcs::Mixed {
                     sections: [rests[0], rests[1], section(odd, q, a_odd_unit)],
-                    host: (p_e, two_r.get()),
+                    host: (p_e, ring.major_radius()),
                 },
                 Surface::Torus {
                     frame: frame_about(q, a_odd_unit, rests[0].1.centre - q, band).map_err(
@@ -470,8 +462,7 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Decide>(
                             EntityId::Vertex(vertex),
                         ),
                     )?,
-                    major_radius: ring.major_radius(),
-                    minor_radius: ring.minor_radius(),
+                    ring,
                 },
             )
         }
@@ -599,65 +590,6 @@ fn chamfer_feet<T: Decide + Bounds>(
     Ok(feet)
 }
 
-/// One joint, planned: the joint and its foot on each of its two
-/// supports, in [`Joint::faces`] order.
-pub(in crate::blend) struct JointPlan<'a, T: Real> {
-    pub(in crate::blend) joint: &'a Joint,
-    pub(in crate::blend) feet: [Point3<T>; 2],
-}
-
-/// Plan a joint: its foot on each support is the joint vertex
-/// projected onto the arriving link's trimline there.
-///
-/// Both links' arms are one function of the same two planes, so their
-/// trimlines on a support are one line and the projection lands on
-/// both; the arriving link's is read because the joint names it. The
-/// same derivation serves both verbs — a fillet's trimline and a
-/// chamfer's are each a line parallel to the edge — so, unlike a
-/// corner, a joint has no per-verb arm.
-///
-/// # Errors
-///
-/// [`BlendError::BodyNotIntact`] when the joint's arriving link is not
-/// among `opens` or its vertex has no point;
-/// [`BlendError::UnsupportedGeometry`] when a trimline is not a line.
-pub(in crate::blend) fn joint_plan<'a, T: Decide>(
-    body: &Body<T>,
-    joint: &'a Joint,
-    opens: &[AdmittedOpen<'_, T>],
-) -> Result<JointPlan<'a, T>, BlendError> {
-    let vertex = joint.vertex();
-    let link = opens
-        .iter()
-        .find(|o| o.edge() == joint.arriving())
-        .map(AdmittedOpen::link)
-        .ok_or_else(|| {
-            disagrees(
-                EntityId::Vertex(vertex),
-                "a joint's arriving link is not an admitted planar link",
-            )
-        })?;
-    let p = point_of(body, vertex)
-        .ok_or_else(|| unresolved(EntityId::Vertex(vertex), "a joint's stored point"))?;
-    let mut feet = [p; 2];
-    for (foot, face) in feet.iter_mut().zip(joint.faces()) {
-        let Some((trim, _)) = link.trim_on(face) else {
-            return Err(disagrees(
-                EntityId::Vertex(vertex),
-                "a joint's face is not a support of its arriving link",
-            ));
-        };
-        let Some(line) = trim.as_line() else {
-            return Err(unbuilt_geometry(
-                EntityId::Edge(link.edge),
-                "a planar band's trimline is not a line",
-            ));
-        };
-        *foot = line.foot(p);
-    }
-    Ok(JointPlan { joint, feet })
-}
-
 /// One junction, planned: the junction, the link its reading is read
 /// off — the one whose host-side traversal starts there — and the
 /// reading ([`junction::read`]).
@@ -769,14 +701,13 @@ pub(in crate::blend) fn mixed_link_plans<T: Decide>(
 }
 
 /// **Every planned station, as support admission reads them**
-/// ([`PlannedStation`]): each corner on its three faces, each joint on
-/// its two, each cut-off on its band's two supports, each turn at the
+/// ([`PlannedStation`]): each corner on its three faces, each cut-off
+/// on its band's two supports, each turn at the
 /// trimlines' crossing on its shared face and at its foot on each of its
 /// third edge's faces, and each junction at its host foot on the host
 /// and its mate foot on each mate.
 pub(in crate::blend) fn planned_stations<T: Real>(
     corners: &[Corner<'_, T>],
-    joints: &[JointPlan<'_, T>],
     cut_offs: &[CutOffPlan<'_, T>],
     turns: &[Turn<T>],
     junctions: &[JunctionPlan<'_, T>],
@@ -792,15 +723,6 @@ pub(in crate::blend) fn planned_stations<T: Real>(
         planned.push(PlannedStation {
             vertex: c.links.vertex(),
             on: on.map(|(f, foot)| (*f, foot, kind(*f))).collect(),
-        });
-    }
-    for j in joints {
-        let on = j.joint.faces().into_iter().zip(j.feet);
-        planned.push(PlannedStation {
-            vertex: j.joint.vertex(),
-            on: on
-                .map(|(f, p)| (f, Foot::At(p), StationKind::Joint))
-                .collect(),
         });
     }
     for c in cut_offs {
@@ -1055,7 +977,7 @@ pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
 /// **What the plan read for the blank carve**, in one value because the
 /// eight are one reading of one source body and travel together: the
 /// PLANAR open bands and their links, the corners, cut-offs and turns
-/// their ends terminate at, the joints and junctions inside them, each
+/// their ends terminate at, the junctions inside them, each
 /// link of a band with junctions, and the support faces they are carved
 /// along.
 pub(in crate::blend) struct BlankPlan<'a, T: Real> {
@@ -1064,15 +986,13 @@ pub(in crate::blend) struct BlankPlan<'a, T: Real> {
     pub(in crate::blend) corners: &'a [Corner<'a, T>],
     pub(in crate::blend) cut_offs: &'a [CutOffPlan<'a, T>],
     pub(in crate::blend) turns: &'a [TurnPlan<'a, T>],
-    pub(in crate::blend) joints: &'a [JointPlan<'a, T>],
     pub(in crate::blend) junctions: &'a [JunctionPlan<'a, T>],
     pub(in crate::blend) mixed: &'a [MixedLinkPlan<T>],
     pub(in crate::blend) supports: &'a [RequestedBoundary<T>],
 }
 
 /// One band face the blank carve leaves: the link it is ordered and
-/// named by — a band's lowest-keyed link, or each link of a band with
-/// junctions — the face, and the surface it carries.
+/// named by, the face, and the surface it carries.
 pub(in crate::blend) type BandRow<'a, T> = (AdmittedOpen<'a, T>, FaceKey, Surface<T>);
 
 /// The one half-edge of `face`'s cycles that starts at `foot` — where a
@@ -1096,13 +1016,12 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
     tol: Tol,
     kind: BlendKind,
 ) -> Result<(Vec<BandRow<'a, T>>, Vec<FaceKey>, Described<T>), BlendError> {
-    let (bands, opens, corners, cut_offs, turns, joints, junctions, mixed, supports) = (
+    let (bands, opens, corners, cut_offs, turns, junctions, mixed, supports) = (
         plan.bands,
         plan.opens,
         plan.corners,
         plan.cut_offs,
         plan.turns,
-        plan.joints,
         plan.junctions,
         plan.mixed,
         plan.supports,
@@ -1235,7 +1154,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
         splits.push(split);
     }
 
-    // ---- Per support face: a strut at every corner and joint station,
+    // ---- Per support face: a strut at every corner and turn station,
     // then a trimline chord per requested edge between its two feet. The
     // stations and the edges were walked, admitted and footed in the
     // plan phase ([`RequestedBoundary`]) — so this loop reads no source
@@ -1244,7 +1163,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
     // face's strip (for the kef), keyed structurally.
     let mut strip_half: BTreeMap<(EdgeKey, FaceKey), HalfEdgeKey> = BTreeMap::new();
     // Per vertex: its strut edges, one per support (for the corner and
-    // joint fusions).
+    // turn fusions).
     let mut strut_of: BTreeMap<VertexKey, Vec<EdgeKey>> = BTreeMap::new();
     // Per (mixed corner, its host, pair edge): that pair band's foot there.
     let mut host_foot_of: BTreeMap<(VertexKey, FaceKey, EdgeKey), VertexKey> = BTreeMap::new();
@@ -1675,8 +1594,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
         turn_fusion(body, t, cut, strut, ends, sources, &mut described, rec, tol)?;
     }
 
-    // ---- Per cut-off: fold the sliver into the band ([`fold_sliver`]),
-    // before the joints' kefs retire any link's merged strip loop. ----
+    // ---- Per cut-off: fold the sliver into the band ([`fold_sliver`]). ----
     for (c, rims) in cut_offs.iter().zip(&cuts) {
         let e = c.link.edge();
         let band = hex_face(body, e)
@@ -1684,96 +1602,37 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
         fold_sliver(body, sources, band, c.end.vertex, rims, rec, tol)?;
     }
 
-    // ---- Per joint: fuse the two links' strips into one band face.
-    // After the link kefs the joint vertex carries only its two struts,
-    // each separating the arriving link's strip from the leaving one's;
-    // a kef across the lower-keyed one merges the strips, and the other
-    // is left a spur whose far vertex is the joint. ----
-    for jp in joints {
-        let vertex = jp.joint.vertex();
-        let mut struts_here: Vec<EdgeKey> = strut_of.get(&vertex).cloned().unwrap_or_default();
-        struts_here.sort_unstable();
-        let [merge, spur] = struts_here[..] else {
-            return Err(invariant_broken(
-                EntityId::Vertex(vertex),
-                "a joint did not receive a strut on each of its two supports",
-            ));
-        };
-        let Some((hp, _)) = halves_of(body, merge) else {
-            unreachable!("joint fusion: a strut edge was minted by this phase's strut `mev`")
-        };
-        sources.kef_minted(body, hp, "joint-strut kef", tol)?;
-        let Some((hp, hm)) = halves_of(body, spur) else {
-            unreachable!(
-                "joint fusion: the spur strut was minted by this phase and the kef above \
-                 killed the other strut"
-            )
-        };
-        let dying = if body.half_edge_end(hm) == Some(vertex) {
-            hm
-        } else {
-            hp
-        };
-        debug_assert!(
-            body.kev_merged_members(dying).is_ok_and(|m| m.is_empty()),
-            "joint kev: the spur's far vertex has valence one"
-        );
-        body.kev(dying).map_err(|e| op("joint kev", e))?;
-        rec.dead.vertices.push(vertex);
-    }
-
-    // One band face per band: the face every link's surviving strip
-    // loop now belongs to — a joint's kef killed one of each pair. A band
-    // with junctions keeps one face per link, the section between each
-    // two.
+    // One band face per link: a band of one link is its strip, and a
+    // band with junctions keeps one face per link, the section between
+    // each two. The source edges were excised across their strips (the
+    // kefs above): they are gone from the result.
     let mut blend_faces = Vec::with_capacity(bands.len());
     for band in bands {
-        if !band.junctions().is_empty() {
-            let mut faces: Vec<FaceKey> = Vec::new();
-            for o in band.links() {
-                let e = o.edge();
-                let f = hex_face(body, e)
-                    .ok_or_else(|| unresolved(EntityId::Edge(e), "a merged strip's face"))?;
-                let surface = mixed
+        let mut faces: Vec<FaceKey> = Vec::new();
+        for o in band.links() {
+            let e = o.edge();
+            let f = hex_face(body, e)
+                .ok_or_else(|| unresolved(EntityId::Edge(e), "a merged strip's face"))?;
+            let surface = if band.junctions().is_empty() {
+                o.link().blend.surface.clone()
+            } else {
+                mixed
                     .iter()
                     .find(|m| m.edge == e)
                     .map(|m| m.surface.clone())
-                    .ok_or_else(|| disagrees(EntityId::Edge(e), "a mixed link is unplanned"))?;
-                if faces.contains(&f) {
-                    return Err(disagrees(
-                        EntityId::Edge(e),
-                        "two links of a band with junctions merged into one face",
-                    ));
-                }
-                faces.push(f);
-                rec.dead.edges.push(e);
-                rec.blends.push((f, e));
-                blend_faces.push((o, f, surface));
+                    .ok_or_else(|| disagrees(EntityId::Edge(e), "a mixed link is unplanned"))?
+            };
+            if faces.contains(&f) {
+                return Err(disagrees(
+                    EntityId::Edge(e),
+                    "two links of a band with junctions merged into one face",
+                ));
             }
-            continue;
+            faces.push(f);
+            rec.dead.edges.push(e);
+            rec.blends.push((f, e));
+            blend_faces.push((o, f, surface));
         }
-        let mut live = band.links().filter_map(|o| hex_face(body, o.edge()));
-        let first = band.first().edge();
-        let f = live
-            .next()
-            .ok_or_else(|| unresolved(EntityId::Edge(first), "a merged strip's face"))?;
-        if live.any(|g| g != f) {
-            return Err(disagrees(
-                EntityId::Edge(first),
-                "a band's links did not fuse into one face across their joints",
-            ));
-        }
-        let edges: Vec<EdgeKey> = band.links().map(|o| o.edge()).collect();
-        // The source edges were excised across their strips (the kefs
-        // above): they are gone from the result.
-        rec.dead.edges.extend(edges.iter().copied());
-        if let [edge] = edges[..] {
-            rec.blends.push((f, edge));
-        } else {
-            rec.joined_blends.push((f, edges));
-        }
-        let lowest = band.lowest();
-        blend_faces.push((lowest, f, lowest.link().blend.surface.clone()));
     }
     Ok((blend_faces, corner_faces, described))
 }
@@ -2136,21 +1995,24 @@ mod tests {
         (verdict, v)
     }
 
-    /// **A mixed corner's ring is minted, `r + r` through the one mint and
-    /// then decided a ring on the run's band.** The corner's links are
+    /// **A mixed corner's ring is minted at its two halves, each the
+    /// ball's `r`, decided a ring on the run's band, and then `R = r + r`.**
+    /// The corner's links are
     /// the battery's at a buildable size; its torus is asked at a ball
     /// past half the float range, where `r + r` is no size, and at one
     /// inside the band, where the ring is not decided. Both refuse typed
-    /// at the corner's vertex, and the buildable size mints the ring at
+    /// at the corner's vertex, the second as the premise it breaks
+    /// (`RING_PAST_THE_BAND`), and the buildable size mints the ring at
     /// `2r` over `r`.
     ///
     /// The plan is called directly: from a request, a ring inside the band
     /// is a radius inside the band, which the battery's levered
-    /// predicates escalate before any corner is planned, so `CornerRing`
-    /// is not reachable through the doors before predicates 1 and 2.
+    /// predicates escalate before any corner is planned, so the ring's
+    /// refusal is not reachable through the doors before predicates 1
+    /// and 2.
     ///
     /// Mutant: the corner torus stating its radii without
-    /// `RingTorus::of` builds the ring inside the band.
+    /// `RingTorus::of_halves` builds the ring inside the band.
     #[test]
     fn a_mixed_corners_ring_is_minted_on_the_runs_band() {
         let body = crate::test_support::prism_at(
@@ -2193,16 +2055,11 @@ mod tests {
             corner_plan(&body, links, Some(mixed), size, BlendKind::Fillet, band)
         };
         let built = plan(0.1).expect("the buildable size plans");
-        let Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } = built.surface
-        else {
+        let Surface::Torus { ring, .. } = built.surface else {
             panic!("a mixed fillet corner's patch is a torus");
         };
         assert_eq!(
-            (major_radius, minor_radius),
+            (ring.major_radius(), ring.minor_radius()),
             (0.2, 0.1),
             "the ring is 2r over r"
         );
@@ -2218,15 +2075,28 @@ mod tests {
         }
         let tiny = band.zero() / 2.0;
         match plan(tiny).map(|c| c.surface) {
-            Err(crate::blend::BlendError::CornerRing { vertex, source }) => {
-                assert_eq!(vertex, v, "the refusal names the corner");
-                assert_eq!(
-                    source.predicate,
-                    Some("torus_tube_positive"),
-                    "the tube half"
-                );
+            Err(crate::blend::BlendError::SurgeryInvariant {
+                at: topo::EntityId::Vertex(at),
+                detail,
+            }) => {
+                assert_eq!(at, v, "the refusal names the corner");
+                assert_eq!(detail, crate::blend::arms::RING_PAST_THE_BAND);
             }
             other => panic!("a ring inside the band refuses at the corner, got {other:?}"),
         }
+        // The refusal as a caller reads it: one sentence, single-spaced.
+        let rendered = match plan(tiny) {
+            Err(e) => e.to_string(),
+            Ok(_) => panic!("a ring inside the band refuses at the corner"),
+        };
+        assert!(
+            rendered.starts_with(
+                "a corner torus's ring, whose tube and ring half are the request's size the \
+                 size gate decided past the band, was not decided a ring where its surface is \
+                 minted — at "
+            ),
+            "{rendered}"
+        );
+        assert!(!rendered.contains("  "), "no run of spaces: {rendered}");
     }
 }

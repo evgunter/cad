@@ -496,7 +496,7 @@ fn ruled(kinds: (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
 ///
 /// A face box's own refusal; [`BooleanError::ClassificationInvariant`]
 /// where the face tree returns an index past its input.
-pub(super) fn overlapping_pairs<T: Decide + Bounds>(
+pub(super) fn overlapping_pairs<T: geom_brep::ScalarLanes + Bounds>(
     site: geom_core::k_stats::QuerySite,
     a: &Body<T>,
     b: &Body<T>,
@@ -650,7 +650,7 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
     let region = match (box_hull(&a_boxes), box_hull(&b_boxes)) {
         (Some(ha), Some(hb)) if ha.overlaps(&hb) => hull(a_covers)
             .zip(hull(b_covers))
-            .map(|(ca, cb)| crate::cover::meet_within(&ca, &cb, pad)),
+            .map(|(ca, cb)| crate::cover::meet_within(&ca, &cb, boxes::sweep_pad_width(band))),
         _ => None,
     };
     let served = |body: &Body<T>,

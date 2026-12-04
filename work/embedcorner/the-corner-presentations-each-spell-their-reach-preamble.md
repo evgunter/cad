@@ -2,12 +2,14 @@
 id: the-corner-presentations-each-spell-their-reach-preamble
 kind: issue
 title: The corner presentations each spell their reach preamble and leaves_line call: present_line_corner by hand beside the shared reach_holds_only and in_frame of the two affine ones
-status: dispatched
+status: closed
 opened: 2026-11-17
 priority: P1
 cost: M
 branch: embedcorner/reach-preamble
 refs: [7974]
+pr: 8024
+closed: 2026-12-02
 ---
 
 ## Finding
@@ -66,3 +68,7 @@ unifying them would change what they read:
 vertex only. Both concede the same thing: the stored vertex's certified
 tolerance off the carrier (the module docs' separator concession). But
 nothing ties the two lists to one rule.
+
+## Closed (2026-12-02)
+
+Built by PR 8024 (`embedcorner/reach-preamble`), single FULL review approving, fix pass read. The three corner presentations read their reach ball, speeds and periodicity off one reach presentation (`Presented::ball`, `leaves_line` taking `R`); `vertex_alone` is the one home of "the shared cell is one vertex alone"; `wraps` the one home of "a rectangle spans a whole turn"; every plane frame reads `Frame::v_ref()`. An affine frame over a periodic chart is refused in `leaves_line` unless its caller states it read the copies. The spellings that accept something else (`vertex_corner`, `planes_through`'s first vertex, the lens, the copy defences) are kept and named at their sites. A row now sees the corner readers' speed lever. Residue filed on this slate: the graph separator's vertex list (P2, design), the graph reader's lever (P3), a flat spline rectangle re-entering its own jet (P3).

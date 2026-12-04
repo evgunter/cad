@@ -193,7 +193,7 @@ fn the_branch_doors_arms_mirror_the_charts_own_singularities() {
             Vec3::<f64>::new(0.0, 0.0, 1.0),
             Vec3::<f64>::new(1.0, 0.0, 0.0),
         ),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(
@@ -209,8 +209,7 @@ fn the_branch_doors_arms_mirror_the_charts_own_singularities() {
             Vec3::<f64>::new(0.0, 0.0, 1.0),
             Vec3::<f64>::new(1.0, 0.0, 0.0),
         ),
-        major_radius: 1.0,
-        minor_radius: 0.25,
+        ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
     };
 
     // A great-circle arc from latitude 0.5 OVER the north pole.
@@ -218,7 +217,7 @@ fn the_branch_doors_arms_mirror_the_charts_own_singularities() {
         Curve3::circle(
             Point3::<f64>::new(0.0, 0.0, 0.0),
             Vec3::<f64>::new(0.0, -1.0, 0.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::<f64>::new(1.0, 0.0, 0.0),
         ),
         0.5,
@@ -254,7 +253,7 @@ fn the_branch_doors_arms_mirror_the_charts_own_singularities() {
         Curve3::circle(
             Point3::<f64>::new(1.0, 0.0, 0.0),
             Vec3::<f64>::new(0.0, 1.0, 0.0),
-            0.25,
+            geom_core::Size::fixture(0.25),
             Vec3::<f64>::new(1.0, 0.0, 0.0),
         ),
         0.0,

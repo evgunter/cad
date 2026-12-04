@@ -2,11 +2,13 @@
 id: a-cell-holding-two-converging-walls-is-left-to-a-smaller-cell-that-never-comes
 kind: issue
 title: beside_curve's last arm reads Local where a cell holds two walls (two curves, or a curve and a line) that converge at a point, tangent or at a corner with a third edge, so no smaller cell holds one alone
-status: dispatched
+status: closed
 opened: 2026-11-21
 priority: P0
 cost: M
+pr: 8029
 branch: embedcorner/converging-walls
+closed: 2026-12-02
 ---
 
 
@@ -81,3 +83,17 @@ case may be H.
 - Checked: which walls the cell holds and that each is read, printed.
   The tangency of the converging pairs is read off the fixtures,
   unchecked.
+
+## Closed
+
+PR 8029 reads a cell holding two walls and no vertex by one of them,
+the other decided on its face side: a coordinate line by its own
+rectangle (`beside_line`, `wall_within`), a curve as a graph whose step
+2 admits a wall beside it column by column on a sheared axis
+(`beside_wall`, `beside_of`, `graph_beside`); and a corner with a third
+wall through it, no end of the wall in reach (`beside_wall`'s
+three-wall arm, `corner_beside`). Every no-vertex cell that refused at
+the last arm in the twelve tests is read. The residue is three rows:
+`a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth`,
+`a-corner-whose-other-edge-is-short-reads-no-wall-from-its-far-end`,
+`two-shared-walls-converging-are-presented-on-one-and-never-parted`.

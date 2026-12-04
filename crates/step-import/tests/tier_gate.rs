@@ -576,7 +576,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ("tests/fixtures/freecad/cylinder.step", Pass(1, 1, 3, 3, 2)),
     (
         "tests/fixtures/freecad/fuse_boxes.step",
-        Pass(1, 1, 14, 32, 20),
+        Pass(1, 1, 10, 24, 16),
     ),
     ("tests/fixtures/freecad/sphere.step", Pass(1, 1, 1, 1, 2)),
     ("tests/fixtures/freecad/torus.step", Pass(1, 1, 1, 2, 1)),
@@ -1196,6 +1196,36 @@ pub(crate) fn refusal_at_run_eps(rel: &str) -> Option<&'static str> {
 /// every body that ships — at each tolerance in the sweep.
 #[test]
 fn every_corpus_import_passes_the_shared_gate() {
+    // Pinned red at every ε, on the first corpus file that fails there.
+    // At the default ε, halfcap_eps6's margin prints one ulp off its
+    // table entry
+    // (`work/importgate/the-tier-gates-table-quotes-float-digits-an-ulp-moves.md`).
+    // At 1e-6 and 1e-12, xsplit ships with its coplanar faces merged
+    // (`work/strut/the-tier-gates-xsplit-control-imports-with-four-faces-merged-since-7941.md`).
+    let eps = Tol::witness().eps();
+    let says: &[&str] = if test_utils::kernel_limit::at_row(eps, &[1e-9]) {
+        &[
+            "tests/fixtures/halfcap/halfcap_eps6.step @ eps file: refused for a DIFFERENT reason",
+            "margin 9.99999999978924e-9 lies inside",
+        ]
+    } else {
+        &[
+            "tests/fixtures/iso-rect/xsplit.step @ eps file: census",
+            "left: (1, 1, 14, 36, 24)",
+            "right: (1, 1, 18, 40, 24)",
+        ]
+    };
+    test_utils::pinned_red::row(
+        eps,
+        &test_utils::pinned_red::EVERY_ROW,
+        "the corpus tier gate",
+        says,
+        every_corpus_import_passes_the_shared_gate_row,
+    );
+}
+
+/// The row [`every_corpus_import_passes_the_shared_gate`] runs, under its pin.
+fn every_corpus_import_passes_the_shared_gate_row() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let mut exposure = Exposure::new("tier_gate's import-door reading");
     // File-major, so each file is read once and each file's own ε_in

@@ -163,6 +163,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ),
     ("running.rs: divisor: name", FORWARDS),
     ("solved.rs: decide_admit: row", FORWARDS),
+    ("solved.rs: decide_reaching: row", FORWARDS),
     (
         "sym.rs: register_equal: return SymRegistration::Witnessed;",
         NOT_A_NAME,

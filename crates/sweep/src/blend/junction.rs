@@ -5,12 +5,15 @@
 //! mixed rim ([`super::surgery`]'s `rim_phase_mixed`) and the open band
 //! ([`super::open::planar`]'s `blank_phase`), and this module is the one
 //! home of that shape and of its moves. Where two links of a chain meet
-//! at all is the chain model's [`super::chain::Junction`]; whether an
-//! open chain's junction is a joint instead, its two links on one
-//! support pair, is [`super::battery::JointVerdict`]; the open band's
-//! admitted instance of this shape is [`super::admit::HostJunction`].
+//! at all is the chain model's [`super::chain::Junction`]; whether its
+//! two links lie on one support pair or two is the junction verdict
+//! ([`super::battery::SupportPairs`]); the open band's admitted instance
+//! of this shape is [`super::admit::HostJunction`].
 //!
-//! - the shape, read once for both admissions ([`shape`]);
+//! - the admission both carves share ([`admit`]): it reads the verdict,
+//!   refuses a junction on one support pair (the band crossing a cut
+//!   between two faces of one record, or a pinch), and on two reads the
+//!   shape ([`shape`]);
 //! - where its feet are, and the section between them ([`read`]);
 //! - the split of the edge between its two mates at the mate foot
 //!   ([`split_mate`], over [`split_at`]);
@@ -44,13 +47,13 @@
 
 use geom::{Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
-use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Tol};
+use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Size, Tol};
 use topo::construction::{Construct, MevSite};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 
 use super::admit::{RequestedBoundary, StationKind};
 use super::arms::{BallSection, EdgeBlend, frame_about};
-use super::battery::same_supports;
+use super::battery::{SupportPairs, junction_pairs};
 use super::build::outward_of;
 use super::chain::Link;
 use super::naming::BlendNaming;
@@ -66,9 +69,9 @@ use super::{BlendError, BlendSite, UnbuiltEnd, carrier_frame_refused};
 /// A junction's link is none of the bands with a section.
 pub(super) const JUNCTION_UNSECTIONED: &str =
     "a chain's junction joins a link that is no plane–plane band, torus or frustum";
-/// Two consecutive links on one support pair among links on others.
-pub(super) const JUNCTION_ON_ONE_PAIR: &str =
-    "a chain of links on different supports has two consecutive links on one support pair";
+/// Two consecutive links on the same two faces: a pinch.
+pub(super) const JUNCTION_PINCH: &str =
+    "two consecutive links of a chain lie on the same two faces, and no carve fuses them";
 /// The two links share no one face.
 pub(super) const JUNCTION_NO_HOST: &str =
     "a chain's links meet at a junction on supports that share no one face";
@@ -82,8 +85,37 @@ pub(super) const JUNCTION_VALENCE: &str =
 pub(super) const JUNCTION_EDGE_ASTRAY: &str =
     "a chain's junction edge does not separate the junction's two other supports";
 
-/// **Read the junction at `vertex` between `arriving` and `leaving`**
-/// as the trihedron the two make there: its HOST the shared face, the
+/// **Admit the junction at `vertex` between `arriving` and `leaving`**
+/// inside a mixed or open chain, by the junction verdict
+/// ([`junction_pairs`]): on two support pairs, its [`shape`]. On one,
+/// the band would run on through the vertex as one surface, which no
+/// carve here builds: across the cut between two faces of one surface
+/// record it refuses [`BlendError::SeamCrossing`], and on the same two
+/// faces, a pinch, [`JUNCTION_PINCH`]. `named` is the edge a refusal
+/// names.
+///
+/// # Errors
+///
+/// Those above, and [`shape`]'s.
+pub(super) fn admit<T: Decide, B>(
+    body: &Body<T>,
+    vertex: VertexKey,
+    arriving: &Link<T, B>,
+    leaving: &Link<T, B>,
+    named: EdgeKey,
+) -> Result<Trihedron, BlendError> {
+    match junction_pairs(body, arriving, leaving)? {
+        SupportPairs::Two => shape(body, vertex, arriving, leaving, named),
+        SupportPairs::AcrossCut => Err(BlendError::SeamCrossing {
+            edge: named,
+            vertex,
+        }),
+        SupportPairs::SameFaces => Err(unbuilt_chain(named, JUNCTION_PINCH)),
+    }
+}
+
+/// **Read the junction at `vertex` between `arriving` and `leaving`**,
+/// two links on different support pairs ([`admit`]), as the trihedron the two make there: its HOST the shared face, the
 /// MATES its others, the edge between them its third. The links are
 /// each a band with a section (a cylinder or a strip over two planes, or
 /// a torus or a frustum about its supports' axis); the two on different supports sharing exactly one face,
@@ -96,7 +128,7 @@ pub(super) const JUNCTION_EDGE_ASTRAY: &str =
 /// [`BlendError::UnsupportedChain`] with one of the `JUNCTION_*` details;
 /// [`BlendError::BodyNotIntact`] when the orbit or the edge does not
 /// resolve.
-pub(super) fn shape<T: Decide, B>(
+fn shape<T: Decide, B>(
     body: &Body<T>,
     vertex: VertexKey,
     arriving: &Link<T, B>,
@@ -107,18 +139,26 @@ pub(super) fn shape<T: Decide, B>(
     if !(sectioned(arriving) && sectioned(leaving)) {
         return Err(unbuilt_chain(named, JUNCTION_UNSECTIONED));
     }
-    if same_supports(body, arriving, leaving)? {
-        return Err(unbuilt_chain(named, JUNCTION_ON_ONE_PAIR));
-    }
-    let host = shared_face(arriving.supports(), leaving.supports())
-        .map_err(|_| unbuilt_chain(named, JUNCTION_NO_HOST))?;
+    // On two support pairs the links' faces differ, since one face pair
+    // is one record pair: they share one face or none, never both.
+    let host = match shared_face(arriving.supports(), leaving.supports()) {
+        Ok(host) => host,
+        Err(Misread::NoShared) => return Err(unbuilt_chain(named, JUNCTION_NO_HOST)),
+        Err(m) => unreachable!(
+            "junction shape: links on two support pairs share at most one face, so the shared \
+             face reads one or none, not {m:?}"
+        ),
+    };
     if outward_of(body, host).is_none() {
         return Err(unbuilt_chain(named, JUNCTION_HOST_CURVED));
     }
     Trihedron::read(body, vertex, [arriving, leaving])?.map_err(|m| match m {
-        Misread::NoShared | Misread::BothShared => unbuilt_chain(named, JUNCTION_NO_HOST),
         Misread::Valence => unbuilt_chain(named, JUNCTION_VALENCE),
         Misread::Astray => unbuilt_chain(named, JUNCTION_EDGE_ASTRAY),
+        Misread::NoShared | Misread::BothShared => unreachable!(
+            "junction shape: the links' one shared face was read above, and the trihedron \
+             reads the same two face pairs, not {m:?}"
+        ),
     })
 }
 
@@ -286,8 +326,7 @@ pub(super) fn band_chart<T: Decide>(
         (
             &Surface::Torus {
                 frame: torus_frame,
-                major_radius,
-                minor_radius,
+                ring,
                 ..
             },
             _,
@@ -300,8 +339,7 @@ pub(super) fn band_chart<T: Decide>(
                     torus_frame.axis_unit(),
                     center - c.eval(geom::mid_param(t0, t1)),
                 )?,
-                major_radius,
-                minor_radius,
+                ring,
             }
         }
         (
@@ -585,7 +623,7 @@ pub(super) fn rim_trim_circles<T: Real>(
     edge: EdgeKey,
     blend: &EdgeBlend<T>,
     first_is_a: bool,
-) -> Result<((Point3<T>, T), (Point3<T>, T)), BlendError> {
+) -> Result<((Point3<T>, Size<T>), (Point3<T>, Size<T>)), BlendError> {
     let ((first_trim, _), (other_trim, _)) = blend.trims(first_is_a);
     let Curve3::Circle(conic_k) = *first_trim else {
         return Err(unbuilt_geometry(
@@ -595,7 +633,7 @@ pub(super) fn rim_trim_circles<T: Real>(
     };
     let carrier_frame = conic_k.frame();
     let pc = carrier_frame.origin();
-    let pr = conic_k.radius();
+    let pr = conic_k.radius_size();
     let Curve3::Circle(conic_k) = *other_trim else {
         return Err(unbuilt_geometry(
             EntityId::Edge(edge),
@@ -604,7 +642,7 @@ pub(super) fn rim_trim_circles<T: Real>(
     };
     let carrier_frame = conic_k.frame();
     let sc = carrier_frame.origin();
-    let sr = conic_k.radius();
+    let sr = conic_k.radius_size();
     Ok(((pc, pr), (sc, sr)))
 }
 
@@ -661,7 +699,7 @@ pub(super) fn rim_carrier<T: Decide>(
 pub(super) fn scaled<T: Real>(
     rc: &RimCarrier<T>,
     center: Point3<T>,
-    radius: T,
+    radius: Size<T>,
     forward: bool,
 ) -> (Curve3<T>, T, T) {
     let circle = Curve3::Circle(geom::Circle::new(rc.frame.with_origin(center), radius));
@@ -680,7 +718,7 @@ pub(super) fn scaled<T: Real>(
 /// the ladder's struts at every vertex of its ring, the annulus's at a
 /// crossing whose host side has no seam to split
 /// (`surgery::HostFoot::Strut`), the mixed rim's at every junction, and
-/// the planar open band's at every corner, joint, mitre and junction.
+/// the planar open band's at every corner, mitre and junction.
 ///
 /// The foot `fp` is the SCALED rim carrier evaluated at the vertex's own
 /// parameter, so the azimuth is inherited from the rim exactly rather

@@ -41,7 +41,7 @@ fn cone_about(apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
     let axis = axis.normalize();
     Surface::Cone {
         frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     }
 }
 
@@ -984,7 +984,7 @@ fn a_crossing_reads_the_same_wherever_the_cones_seam_stands() {
                 Vec3::unit_z(),
                 Vec3::new(seam.cos(), seam.sin(), 0.0),
             ),
-            half_angle: FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
         };
         let section = built(&cone, &rod, region());
         assert_eq!(section.nodes().len(), 1, "seam {seam:.3}: one crossing");

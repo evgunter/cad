@@ -3687,7 +3687,7 @@ pub(super) fn pierce_germ_dir<T: Decide>(
 /// [`BooleanError::ApexSection`] where the table and the walk disagree
 /// on the apex, the split's rating of the same reading
 /// ([`crate::SplitReduceError::ApexSection`]).
-fn pierce_apex_germ<T: Decide>(
+fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
     (piercing_body, operand): (&Body<T>, Operand),
     (vertex, s, apex): (VertexKey, &BoolSector<T>, &crate::sector_face::ConeApex<T>),
     (p, n_pierced): (geom_core::Point3<T>, OutwardNormal<T>),
@@ -4269,7 +4269,7 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let o = Point3::new(0.0, 0.0, 0.0);
         let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
-        let arc = geom::Curve3::circle(o + z, x.cross(z), 1.0, -z);
+        let arc = geom::Curve3::circle(o + z, x.cross(z), geom_core::Size::fixture(1.0), -z);
         let span = core::f64::consts::FRAC_PI_2;
         let extent = geom_brep::edge_extent_inf(&arc, 0.0, span);
         let bend = ConicBend::of(&arc, arc.deriv(0.0), arc.deriv2(0.0), span);

@@ -328,7 +328,7 @@ struct PlaneReads<T> {
 /// [`BooleanError::ClassificationInvariant`] for a line whose ends
 /// straddle a plane with no crossing strictly inside it.
 #[allow(clippy::type_complexity)]
-fn plane_reads<T: Decide>(
+fn plane_reads<T: geom_brep::ScalarLanes>(
     (carrier, (t0, t1)): (&geom::Curve3<T>, (T, T)),
     [pu, pv]: [Point3<T>; 2],
     (planes, axis): ([node::Bisector<T>; 2], Vec3<T>),
@@ -380,13 +380,61 @@ fn plane_reads<T: Decide>(
                 }
                 Vec::new()
             }
-            Ok(Crossings { meetings, .. }) => meetings
-                .into_iter()
-                .filter_map(|m| match m.on_span {
-                    OnSpan::Inside { t } => Some(t),
-                    OnSpan::End(_) => None,
-                })
-                .collect(),
+            // A line's and a conic's plane crossings are closed forms: each
+            // root is solved.
+            Ok(Crossings { pose, meetings }) => {
+                let solved = |place: &geom_brep::curve_face::Place<T>| {
+                    place
+                        .solved()
+                        .map(|(t, _)| t)
+                        .ok_or(BooleanError::ClassificationInvariant {
+                            what: "the factored reading was handed a searched plane crossing",
+                        })
+                };
+                let mut inside = Vec::with_capacity(meetings.len());
+                for m in meetings {
+                    match m.on_span {
+                        OnSpan::Inside => inside.push(solved(&m.place)?),
+                        // At an end by its chord: the endpoint posture
+                        // reads it.
+                        OnSpan::End(_) => {}
+                        // An end's by a run on the bisector plane. This
+                        // read holds each end to its own vertex's
+                        // distance (`ends`), not to the run, so it reads
+                        // the run's one root at its own place on the
+                        // span, as with no run
+                        // (`geom_brep::curve_face::own_place`).
+                        OnSpan::Joined { several, .. } => {
+                            use geom_brep::curve_face::{JoinedKind, OwnPlace, own_place};
+                            use geom_brep::curve_pair::MeetFault;
+                            let kind = JoinedKind::of(m.kind, Some(&pose));
+                            let fault = match own_place(&span, &m.place, several, kind, band) {
+                                OwnPlace::Inside(place) => {
+                                    inside.push(solved(&place)?);
+                                    continue;
+                                }
+                                OwnPlace::Past => continue,
+                                // The plane is no face whose trim could
+                                // set a window aside.
+                                OwnPlace::Window(_, fault) => fault,
+                                OwnPlace::Several => MeetFault::Unsupported {
+                                    pose: "several roots joined to an edge's end by a run on a \
+                                           bisector plane",
+                                },
+                            };
+                            let why = geom_brep::curve_face::CrossWhy::Method {
+                                door: geom_brep::curve_face::Door::PlaneCrossing,
+                                fault,
+                            };
+                            match refused(why) {
+                                Some(e) => return Err(e),
+                                None => return Ok(None),
+                            }
+                        }
+                    }
+                }
+                inside
+            }
             // Every window refuses: the plane is no face whose trim could
             // set one aside.
             Err(refusal) => match refused(refusal.leading().why) {
@@ -498,7 +546,7 @@ enum Pass {
 /// [`plane_reads`]'s, among them `VertexOnVertex` for crossings in band
 /// of each other; `VertexOnVertex` for a node crossing, or an end on
 /// both planes, in band of `p`.
-fn passes<T: Decide>(
+fn passes<T: geom_brep::ScalarLanes>(
     y: &Body<T>,
     edge: crate::entity::EdgeKey,
     p: Point3<T>,

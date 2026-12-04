@@ -55,7 +55,6 @@ use super::{
 };
 use crate::ExtentBall;
 use crate::intersect::SectionError;
-use crate::torus_convention::TorusRefusal;
 use geom_core::k_stats::decide_across_reported;
 
 // ---------------------------------------------------------------------
@@ -186,8 +185,6 @@ pub enum TorusQuestion {
 /// **Why a torus pose is not decided.**
 #[derive(Clone, Debug, PartialEq)]
 pub enum TorusPoseRefusal {
-    /// A torus not shown inside its ring convention.
-    Torus(TorusRefusal),
     /// Two tori decided one surface: a coincidence to declare, not a
     /// section.
     Coincident,
@@ -203,7 +200,6 @@ pub enum TorusPoseRefusal {
 impl From<TorusPoseRefusal> for SectionError {
     fn from(refusal: TorusPoseRefusal) -> Self {
         match refusal {
-            TorusPoseRefusal::Torus(t) => Self::DegenerateTorus(t),
             TorusPoseRefusal::Coincident => Self::CoincidentSurfaces,
             TorusPoseRefusal::Undecided { diag, .. } => Self::Escalated(diag),
         }
@@ -217,60 +213,27 @@ pub struct Ring<T: Real> {
     frame: geom::Frame<T>,
     center: Point3<T>,
     axis: geom_core::UnitVec3<T>,
-    big_r: T,
-    r: T,
+    ring: geom::RingTorus<T>,
 }
 
-impl<T: Decide> Ring<T> {
-    /// The torus `s` shown inside its ring convention; `None` for another
-    /// kind. A centre, axis or `u_ref` that is not a finite number reaches
-    /// the convention's margins as poison, so the torus is not shown a
-    /// ring and refuses typed there: every ring this mints has finite
-    /// data.
-    pub(super) fn of(s: &Surface<T>, band: Band) -> Option<Result<Self, TorusPoseRefusal>> {
+impl<T: Real> Ring<T> {
+    /// The torus `s`, its ring as the torus holds it ([`geom::RingTorus`],
+    /// decided where the torus was minted); `None` for another kind.
+    pub(super) fn of(s: &Surface<T>) -> Option<Self> {
         let Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
         } = *s
         else {
             return None;
         };
         // The frame's own axis, the witness it holds: not squared again.
-        let (center, axis, u_ref) = (
-            carrier_frame.origin(),
-            carrier_frame.axis_unit(),
-            carrier_frame.u_ref(),
-        );
-        let finite = [
-            center.x,
-            center.y,
-            center.z,
-            axis.get().x,
-            axis.get().y,
-            axis.get().z,
-            u_ref.x,
-            u_ref.y,
-            u_ref.z,
-        ]
-        .into_iter()
-        .all(geom_core::is_finite_length);
-        let defect = if finite {
-            T::zero()
-        } else {
-            (T::zero() - T::one()).sqrt()
-        };
-        Some(
-            TorusRefusal::require(major_radius + defect, minor_radius + defect, band)
-                .map_err(TorusPoseRefusal::Torus)
-                .map(|_| Self {
-                    frame: carrier_frame,
-                    center,
-                    axis,
-                    big_r: major_radius,
-                    r: minor_radius,
-                }),
-        )
+        Some(Self {
+            frame: carrier_frame,
+            center: carrier_frame.origin(),
+            axis: carrier_frame.axis_unit(),
+            ring,
+        })
     }
 }
 
@@ -292,44 +255,52 @@ impl<T: Real> Ring<T> {
         self.axis.get()
     }
 
+    /// `R`, the ring's major radius.
+    fn big_r(self) -> T {
+        self.ring.major_radius()
+    }
+
+    /// `r`, the ring's tube.
+    fn r(self) -> T {
+        self.ring.minor_radius()
+    }
+
     /// `[R, r]`.
     pub fn radii(&self) -> [T; 2] {
-        [self.big_r, self.r]
+        [self.big_r(), self.r()]
     }
 
     fn data(self) -> TorusData<T> {
         TorusData {
             center: self.center,
             axis: self.axis,
-            major_radius: self.big_r,
-            minor_radius: self.r,
+            ring: self.ring,
         }
     }
 
     fn core(self) -> Core<T> {
-        Core::of(&self.frame(), self.big_r)
+        Core::of(&self.frame(), self.ring.major())
     }
 
     /// The ball holding the torus, and so every section of it: its
-    /// tube's ([`Cover::tube`]). A ring's data is finite ([`Ring::of`]),
-    /// so it has one.
+    /// tube's ([`Cover::tube`]). A ring's radii are sizes, so only a
+    /// placement that is no finite number has no tube, and its ball is
+    /// poison ([`ExtentBall::of_covered`]), which a reading levered at it
+    /// escalates.
     pub fn ball(self) -> ExtentBall<T> {
-        match Cover::tube(&self.frame(), self.big_r, self.r) {
-            Some(tube) => ExtentBall::of_cover(&tube),
-            None => unreachable!("Ring::of mints a ring of finite data only"),
-        }
+        ExtentBall::of_covered(Cover::tube(&self.frame(), self.big_r(), self.r()).as_ref())
     }
 
     /// The size of the torus's coordinates: its centre's distance from
     /// the origin and its reach from it, what a reading's rounding is a
     /// charge of.
     pub(super) fn size(self) -> T {
-        (self.center - Point3::origin()).norm() + self.big_r + self.r
+        (self.center - Point3::origin()).norm() + self.big_r() + self.r()
     }
 
     /// The parallel of radius `rho` at height `z`: the torus's own frame
     /// moved up its axis, so nothing is decided or re-squared.
-    fn parallel(self, rho: T, z: T) -> Curve3<T> {
+    fn parallel(self, rho: geom_core::Size<T>, z: T) -> Curve3<T> {
         Curve3::Circle(geom::Circle::new(
             self.frame.with_origin(self.center + self.axis.get() * z),
             rho,
@@ -450,25 +421,28 @@ fn pinched(p: Pinch) -> SectionError {
 
 /// Two parallels through the crossings of the tube circle `(R, 0)` of
 /// radius `r` with the circle `(x2, z2)` of radius `r2` in the meridian
-/// half-plane.
+/// half-plane. Each crossing lies on the tube circle, so its distance
+/// from the axis is at least `R − r` in real numbers; no row decides it
+/// at the crossing, and its mint refuses typed ([`SectionError::Size`]).
 fn crossing_parallels<T: Real>(
     ring: Ring<T>,
     (x2, z2, r2): (T, T, T),
     winds: [bool; 2],
-) -> Vec<SectionComponent<T>> {
-    let (c1, c2) = (Point2::new(ring.big_r, T::zero()), Point2::new(x2, z2));
+) -> Result<Vec<SectionComponent<T>>, SectionError> {
+    let (c1, c2) = (Point2::new(ring.big_r(), T::zero()), Point2::new(x2, z2));
     let toward = c2 - c1;
-    Circles::new(toward.norm(), ring.r, r2)
+    Circles::new(toward.norm(), ring.r(), r2)
         .at(c1, c2)
         .crossings()
         .into_iter()
         .map(|p| {
-            SectionComponent::closed_form(
+            let rho = crate::intersect::section_size(p.x, "crossing parallel's radius")?;
+            Ok(SectionComponent::closed_form(
                 ComponentShape::Loop,
                 winds,
                 None,
-                ClassCarrier::Closed(ring.parallel(p.x, p.y)),
-            )
+                ClassCarrier::Closed(ring.parallel(rho, p.y)),
+            ))
         })
         .collect()
 }
@@ -548,8 +522,8 @@ pub enum StStance {
     Apart,
 }
 
-/// **The sphere × torus pose, decided once**: the sphere's radius and the
-/// torus's ring convention guarded, the sphere's centre read against the
+/// **The sphere × torus pose, decided once**: the sphere's radius
+/// guarded (the torus holds its ring), the sphere's centre read against the
 /// torus axis, and the critical gap decided (module docs).
 #[derive(Clone, Debug)]
 pub struct SphereTorusPose<T: Real> {
@@ -565,7 +539,7 @@ pub struct SphereTorusPose<T: Real> {
 
 impl<T: Decide> SphereTorusPose<T> {
     /// **Decides the pose of `a` and `b`**, a sphere and a torus in either
-    /// order. In order: the ring convention;
+    /// order. In order:
     /// `st_coaxial`, the centre's distance from the torus axis; then the
     /// coaxial tube row (`st_coaxial_tube`) or the closed-form critical
     /// gap (`st_critical_gap`).
@@ -588,9 +562,8 @@ impl<T: Decide> SphereTorusPose<T> {
             return None;
         };
         let center = frame.origin();
-        let ring = Ring::of(torus, band)?;
+        let ring = Ring::of(torus)?;
         Some((|| {
-            let ring = ring?;
             let q = center - ring.center;
             let (perp, s) = square_part(q, ring.axis.get());
             let coaxial =
@@ -602,8 +575,8 @@ impl<T: Decide> SphereTorusPose<T> {
                 // circle there, read across the offset `s` the reading
                 // dropped: each core point's true distance is within `s`
                 // of it.
-                let d = Vec2::new(ring.big_r, h).norm();
-                let cut = (d + ring.r - radius.get()).min(radius.get() - (d - ring.r).abs());
+                let d = Vec2::new(ring.big_r(), h).norm();
+                let cut = (d + ring.r() - radius.get()).min(radius.get() - (d - ring.r()).abs());
                 let tube = decide_across_reported(
                     ["st_coaxial_tube", "st_coaxial_tube_floor"],
                     cut,
@@ -689,23 +662,30 @@ impl<T: Decide> SphereTorusPose<T> {
     /// the tube circle and the sphere's meridian in their half-plane
     /// ([`geom_core::CirclesAt::foot`], external and internal alike),
     /// swept about the axis. `None` for every other pose.
-    pub(crate) fn tangent_parallel(&self) -> Option<Curve3<T>> {
+    ///
+    /// # Errors
+    ///
+    /// [`SectionError::Size`] where the contact's distance from the axis
+    /// is no size: it lies on the tube circle, at least `R − r` off the
+    /// axis in real numbers, which no row decides at the contact.
+    pub(crate) fn tangent_parallel(&self) -> Result<Option<Curve3<T>>, SectionError> {
         let StStance::Coaxial { tube, .. } = self.stance else {
-            return None;
+            return Ok(None);
         };
         if tube.0 != Sign::Zero {
-            return None;
+            return Ok(None);
         }
         let ring = self.ring;
         let ca = (self.center - ring.center).dot(ring.axis.get());
         let (c1, c2) = (
-            Point2::new(ring.big_r, T::zero()),
+            Point2::new(ring.big_r(), T::zero()),
             Point2::new(T::zero(), ca),
         );
-        let p = Circles::new((c2 - c1).norm(), ring.r, self.radius)
+        let p = Circles::new((c2 - c1).norm(), ring.r(), self.radius)
             .at(c1, c2)
             .foot();
-        Some(ring.parallel(p.x, p.y))
+        let rho = crate::intersect::section_size(p.x, "tangent parallel's radius")?;
+        Ok(Some(ring.parallel(rho, p.y)))
     }
 
     /// The margins that decided [`Self::tangent_parallel`]: the
@@ -734,18 +714,18 @@ fn sphere_gap<T: Decide>(
     radius: T,
     band: Band,
 ) -> Result<TorusGap<T>, TorusPoseRefusal> {
-    let levels = [ring.r + radius, (ring.r - radius).abs()];
+    let levels = [ring.r() + radius, (ring.r() - radius).abs()];
     let of = |d: T| (d - levels[0]).abs().min((d - levels[1]).abs());
     let (near, far) = (
-        of(Vec2::new(rho - ring.big_r, h).norm()),
-        of(Vec2::new(rho + ring.big_r, h).norm()),
+        of(Vec2::new(rho - ring.big_r(), h).norm()),
+        of(Vec2::new(rho + ring.big_r(), h).norm()),
     );
     let gap = near.min(far);
     let size = ring.size() + radius + rho + h.abs();
     let read =
         decide_across_reported(ST_GAP, gap, rounding_charge(size), band).map_err(undecided_gap)?;
     let side = (near - far).select_le_zero(T::one(), T::zero() - T::one());
-    let at = ring.center + perp / rho * (ring.big_r * side);
+    let at = ring.center + perp / rho * (ring.big_r() * side);
     Ok(closed_gap(ST_GAP[0], read, Some(at)))
 }
 
@@ -767,15 +747,15 @@ pub(super) fn sphere_torus<T: Decide>(
             match tube.0 {
                 Sign::Positive => {
                     let ca = (pose.center - ring.center).dot(ring.axis.get());
-                    crossing_parallels(ring, (T::zero(), ca, pose.radius), winds)
+                    crossing_parallels(ring, (T::zero(), ca, pose.radius), winds)?
                 }
-                Sign::Zero => vec![tangent_parallel_component(pose.tangent_parallel(), winds)],
+                Sign::Zero => vec![tangent_parallel_component(pose.tangent_parallel()?, winds)],
                 Sign::Negative => Vec::new(),
             }
         }
         StStance::Apart => {
             let meridian =
-                SphereMeridian::of(ring.center, ring.axis.get(), ring.big_r, pose.center);
+                SphereMeridian::of(ring.center, ring.axis.get(), ring.big_r(), pose.center);
             let radii = ring.radii();
             match pose.gap {
                 TorusGap::Transverse => {
@@ -856,13 +836,14 @@ pub struct CylinderTorusPose<T: Real> {
     cylinder_first: bool,
     ring: Ring<T>,
     radius: T,
+    radius_size: geom_core::Size<T>,
     stance: CtStance<T>,
     gap: TorusGap<T>,
 }
 
 impl<T: Decide> CylinderTorusPose<T> {
     /// **Decides the pose of `a` and `b`**, a cylinder and a torus in
-    /// either order: the ring convention; the
+    /// either order: the
     /// axis pose over the torus's ball, then square; then the coaxial wall
     /// row or the critical gap's sweep.
     ///
@@ -883,19 +864,18 @@ impl<T: Decide> CylinderTorusPose<T> {
             return None;
         };
         let cylinder_axis = cylinder.axis_line()?;
-        let ring = Ring::of(torus, band)?;
+        let ring = Ring::of(torus)?;
         Some((|| {
-            let ring = ring?;
             let ring_axis = ring.frame().axis_line();
             let line = Spine::Line(cylinder_axis);
-            let sweep = || swept(ring, line, [ring.r, radius.get()], &CT_GAP, band);
+            let sweep = || swept(ring, line, [ring.r(), radius.get()], &CT_GAP, band);
             let (stance, gap) =
                 match axis_pose(ring_axis, cylinder_axis, |_| T::zero(), ring.ball(), band) {
                     AxisPose::Coaxial { slack, margin } => {
                         const WALL: &str = "section_torus_coaxial_wall";
                         let wall = decide_across_reported(
                             [WALL, "section_torus_coaxial_wall_floor"],
-                            ring.r - (radius.get() - ring.big_r).abs(),
+                            ring.r() - (radius.get() - ring.big_r()).abs(),
                             slack,
                             band,
                         )
@@ -925,6 +905,7 @@ impl<T: Decide> CylinderTorusPose<T> {
                 cylinder_first,
                 ring,
                 radius: radius.get(),
+                radius_size: radius.size(),
                 stance,
                 gap,
             })
@@ -989,7 +970,7 @@ impl<T: Decide> CylinderTorusPose<T> {
     pub(crate) fn tangent_parallel(&self) -> Option<Curve3<T>> {
         match self.stance {
             CtStance::Coaxial { wall, .. } if wall.0 == Sign::Zero => {
-                Some(self.ring.parallel(self.radius, T::zero()))
+                Some(self.ring.parallel(self.radius_size, T::zero()))
             }
             _ => None,
         }
@@ -1031,8 +1012,8 @@ pub(super) fn cylinder_torus<T: Decide>(
             let winds = order(torus_first, [true, true]);
             match wall.0 {
                 Sign::Positive => {
-                    let dr = rc - ring.big_r;
-                    let t = ((ring.r - dr.abs()) * (ring.r + dr.abs())).sqrt();
+                    let dr = rc - ring.big_r();
+                    let t = ((ring.r() - dr.abs()) * (ring.r() + dr.abs())).sqrt();
                     Components::Counted(
                         [t, T::zero() - t]
                             .into_iter()
@@ -1041,7 +1022,7 @@ pub(super) fn cylinder_torus<T: Decide>(
                                     ComponentShape::Loop,
                                     winds,
                                     None,
-                                    ClassCarrier::Closed(ring.parallel(rc, z)),
+                                    ClassCarrier::Closed(ring.parallel(pose.radius_size, z)),
                                 )
                             })
                             .collect(),
@@ -1146,7 +1127,7 @@ const TUBE_REACH: &str = "section_torus_coaxial_tube_reach";
 const TUBE_NEST: &str = "section_torus_coaxial_tube_nest";
 
 impl<T: Decide> TorusTorusPose<T> {
-    /// **Decides the pose of two tori**: both ring conventions; whether
+    /// **Decides the pose of two tori**: whether
     /// they are one surface ([`tori_coincide`]); the axis pose of the
     /// second over the smaller ball; a coaxial pair's tube rows, or the
     /// critical gap's sweep on either core.
@@ -1159,15 +1140,11 @@ impl<T: Decide> TorusTorusPose<T> {
         b: &Surface<T>,
         band: Band,
     ) -> Option<Result<Self, TorusPoseRefusal>> {
-        let (ra, rb) = (Ring::of(a, band)?, Ring::of(b, band)?);
+        let (r1, r2) = (Ring::of(a)?, Ring::of(b)?);
         Some((|| {
-            let (r1, r2) = (ra?, rb?);
             match tori_coincide(r1.data(), r2.data(), band) {
                 TorusCoincidence::One(_) => return Err(TorusPoseRefusal::Coincident),
                 TorusCoincidence::Undecided(diag) => return Err(undecided_symmetry(diag)),
-                TorusCoincidence::OffRing { refusal, .. } => {
-                    return Err(TorusPoseRefusal::Torus(refusal));
-                }
                 TorusCoincidence::Apart { .. } => {}
             }
             // Both balls hold the section: the smaller is the tighter
@@ -1196,7 +1173,11 @@ impl<T: Decide> TorusTorusPose<T> {
             ) {
                 AxisPose::Coaxial { slack, margin } => {
                     let z2 = (c2 - r1.center).dot(r1.axis.get());
-                    let tubes = Circles::new(Vec2::new(r2.big_r - r1.big_r, z2).norm(), r1.r, r2.r);
+                    let tubes = Circles::new(
+                        Vec2::new(r2.big_r() - r1.big_r(), z2).norm(),
+                        r1.r(),
+                        r2.r(),
+                    );
                     let mut tube = None;
                     for (row, m) in [(TUBE_REACH, tubes.reach()), (TUBE_NEST, tubes.internal())] {
                         let read = decide_across_reported([row, floor_of(row)], m, slack, band)
@@ -1288,14 +1269,14 @@ fn floor_of(row: &'static str) -> &'static str {
 /// first sweep decides finds what the other order's sweeps find, one of
 /// them deciding.
 fn torus_gap<T: Decide>([a, b]: [Ring<T>; 2], band: Band) -> Result<TorusGap<T>, TorusPoseRefusal> {
-    swept(a, circle(b), [a.r, b.r], &TT_GAP, band)
-        .or_else(|first| swept(b, circle(a), [b.r, a.r], &TT_GAP, band).map_err(|_| first))
+    swept(a, circle(b), [a.r(), b.r()], &TT_GAP, band)
+        .or_else(|first| swept(b, circle(a), [b.r(), a.r()], &TT_GAP, band).map_err(|_| first))
 }
 
 fn circle<T: Real>(ring: Ring<T>) -> Spine<T> {
     Spine::Circle {
         axis: ring.frame().axis_line(),
-        radius: ring.big_r,
+        radius: ring.big_r(),
     }
 }
 
@@ -1315,7 +1296,11 @@ pub(super) fn torus_torus<T: Decide>(
             match tube.0 {
                 Sign::Positive => {
                     let z2 = (r2.center - r1.center).dot(r1.axis.get());
-                    Components::Counted(crossing_parallels(r1, (r2.big_r, z2, r2.r), [true, true]))
+                    Components::Counted(crossing_parallels(
+                        r1,
+                        (r2.big_r(), z2, r2.r()),
+                        [true, true],
+                    )?)
                 }
                 Sign::Zero => Components::Counted(vec![tangent_component(None, [true, true])]),
                 Sign::Negative => Components::Counted(Vec::new()),

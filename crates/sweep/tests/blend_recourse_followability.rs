@@ -68,7 +68,7 @@ use sweep::blend::{
     FILLET3_CONVEXITY_RECOURSE, FILLET3_CORNER_INDEPENDENCE_RECOURSE, FILLET3_CORNER_RECOURSE,
     FILLET3_GEOMETRY_RECOURSE, FILLET3_KNIFE_RECOURSE, FILLET3_RADIUS_RECOURSE,
     FILLET3_RING_RECOURSE, FILLET3_SPINE_KIND_RECOURSE, FILLET3_SPINE_RECOURSE,
-    FILLET3_TURN_RECOURSE, KnifeRefusal, UnbuiltEnd,
+    FILLET3_TURN_RECOURSE, KnifeRefusal, SEAM_CROSSING_TEXT, UnbuiltEnd,
 };
 use sweep::test_support::dome_rims::EQUATOR;
 use sweep::test_support::lantern_rims::NECK;
@@ -885,9 +885,9 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         0.1,
         "single plane–plane links at fully-requested corners",
     );
-    // The joined clause: a cube whose bottom side was authored as a
-    // declared straight continuation, its walls merged — two of its
-    // rims are two links each on one support pair.
+    // A cube whose bottom side was authored as a declared straight
+    // continuation, its walls merged: the continuation's vertex is
+    // joined at rest, so each rim reaches the blend as one link.
     let t = tol();
     let joined: profile::ProfileLoop<f64> = profile::Open
         .at(Point2::new(0.0, 0.0))
@@ -922,7 +922,7 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         &merged,
         &query::all_edges(&merged),
         0.1,
-        "plane–plane links joined where consecutive links share both supports",
+        "plane–plane links of a merged continuation, each rim one link",
     );
     builds(&d, &[equator], 0.1, "a closed circular plane–sphere rim");
     let waisted = keyed::waisted(tol());
@@ -1080,9 +1080,64 @@ fn the_chamfer_arm_recourse_names_a_plane_plane_pair_that_chamfers() {
 }
 
 // ------------------------------------------------------------------
-// Advice that is NOT a named constant. `Recourse::None` routes these
-// two away from every constant above and they advise anyway.
+// No named constant. `Recourse::None` routes these three away from
+// every constant above: two advise anyway, and `SeamCrossing` names its
+// blocker and advises nothing.
 // ------------------------------------------------------------------
+
+/// **`SeamCrossing` names its blocker and offers no recourse.**
+///
+/// The stadium boss on a round post is the witness of
+/// `work/strut/a-blend-band-crosses-a-curved-supports-seam-inside-a-mixed-or-open-chain.md`:
+/// its top rim is one closed mixed chain that crosses the post's period
+/// cut at `(1, 0, 1)`. Both verbs refuse there with exactly
+/// [`SEAM_CROSSING_TEXT`], ending in `NOT_YET_ENDING`, and append no
+/// recourse at all, named or otherwise: no request the caller can make
+/// crosses the cut today (Ev, PR 7924). The slot's open run on the same post says the same.
+#[test]
+fn the_seam_crossing_refusal_names_its_blocker_and_no_recourse() {
+    let t = tol();
+    let at = |b: &Body<f64>, v| topo::readback::vertex_point(b, v).expect("a live vertex");
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    let top = |b: &Body<f64>, keep: &dyn Fn(Point3<f64>, Point3<f64>) -> bool| -> Vec<EdgeKey> {
+        b.edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                let (u, v) = b.edge_vertices(e).expect("live");
+                let (p, q) = (at(b, u), at(b, v));
+                near(p.z, 1.0) && near(q.z, 1.0) && keep(p, q)
+            })
+            .collect()
+    };
+    let stadium = sweep::test_support::stadium_on_a_post(t);
+    let closed = top(&stadium, &|_, _| true);
+    let slot = sweep::test_support::slot_on_a_post(t);
+    let run = top(&slot, &|p, q| !(near(p.x, -3.0) && near(q.x, -3.0)));
+    for chamfer in [false, true] {
+        for (body, edges, what) in [
+            (&stadium, &closed, "the stadium's whole closed rim"),
+            (&slot, &run, "the slot's open run"),
+        ] {
+            let err = refusal(body, edges, 0.1, what, chamfer);
+            let BlendError::SeamCrossing { vertex, .. } = &err else {
+                panic!("{what}: expected SeamCrossing, got {err:?}")
+            };
+            let p = at(body, *vertex);
+            assert!(near(p.x, 1.0) && near(p.y, 0.0), "{what}: refused at {p:?}");
+            assert_eq!(
+                err.to_string(),
+                SEAM_CROSSING_TEXT,
+                "{what}: the whole text"
+            );
+            assert!(!err.to_string().contains("Recourse"), "{what}: no recourse");
+            assert!(
+                err.to_string().ends_with(geom_core::NOT_YET_ENDING),
+                "{what}: the not-yet ending"
+            );
+            carries_no_named_recourse(&err, what);
+        }
+    }
+}
 
 /// The refusal appends no named recourse constant — what the table
 /// routes as `Recourse::None` — and still says something.

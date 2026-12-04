@@ -31,8 +31,7 @@ fn torus() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: 1.0,
-        minor_radius: 0.2,
+        ring: geom::RingTorus::fixture(1.0, 0.2, geom_core::Tol::witness()),
     }
 }
 
@@ -50,7 +49,7 @@ fn meridian(lift: f64) -> (Surface<f64>, Curve3<f64>) {
     let circle = Curve3::circle(
         Point3::new(1.0, 0.0, 0.0),
         Vec3::new(0.0, 1.0, 0.0),
-        0.2 + lift,
+        geom_core::Size::fixture(0.2 + lift),
         Vec3::new(1.0, 0.0, 0.0),
     );
     (ball, circle)
@@ -67,7 +66,12 @@ fn villarceau() -> (Surface<f64>, Curve3<f64>) {
     };
     (
         plane,
-        Curve3::circle(Point3::new(0.0, small, 0.0), m, big, u),
+        Curve3::circle(
+            Point3::new(0.0, small, 0.0),
+            m,
+            geom_core::Size::fixture(big),
+            u,
+        ),
     )
 }
 
@@ -85,7 +89,7 @@ fn equator() -> (Surface<f64>, Curve3<f64>) {
     let circle = Curve3::circle(
         Point3::origin(),
         Vec3::new(0.0, 0.0, 1.0),
-        1.2,
+        geom_core::Size::fixture(1.2),
         Vec3::new(1.0, 0.0, 0.0),
     );
     (bore, circle)
@@ -177,8 +181,7 @@ fn a_small_toruss_lever_is_decided_as_a_length() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: 9.0 * s,
-        minor_radius: s,
+        ring: geom::RingTorus::fixture(9.0 * s, s, geom_core::Tol::witness()),
     };
     let top = Surface::Plane {
         frame: frame(
@@ -190,7 +193,7 @@ fn a_small_toruss_lever_is_decided_as_a_length() {
     let latitude = Curve3::circle(
         Point3::new(0.0, 0.0, s),
         Vec3::new(0.0, 0.0, 1.0),
-        9.0 * s,
+        geom_core::Size::fixture(9.0 * s),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let got = geom_brep::analytic_edge_limbs(&latitude, WHOLE, &small, &top, band());

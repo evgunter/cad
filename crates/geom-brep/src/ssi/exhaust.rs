@@ -1033,18 +1033,19 @@ fn sweep_r3(
         let e1 = implicit_sign_enclosure(s1, cell);
         let e2 = implicit_sign_enclosure(s2, cell);
         if !e1.is_certified() || !e2.is_certified() {
-            // Both kinds are in the roster (above), so a refused
-            // enclosure is a degenerate torus, behind the doors' own
-            // ring-convention decisions. A cylinder or a sphere is never
-            // one, its radius being a witness ([`geom::Radius`]); nor is
-            // a cone with certified data, whose sign enclosure off its
-            // gate is its quadric, which divides by nothing.
+            // Both kinds are in the roster (above), and none of them
+            // divides by a quantity its data can zero: a cylinder's or a
+            // sphere's radius is a witness ([`geom::Radius`]), a torus's
+            // radii a ring ([`geom::RingTorus`]), so `r > 0` and
+            // `|q|² + R² − r² > 0`; a cone's sign enclosure off its gate
+            // is its quadric. A refused enclosure is so a form that
+            // is no finite number over the cell: a placement or a size that
+            // is none (NaN, ∞), or whose square overflows the floats.
             return Err(SsiError::UnsupportedCertificate {
-                what: "a degenerate operand — a torus tube of zero radius, or a \
-                       torus whose |q|² + R² − r² reaches zero (a spindle or horn \
-                       torus near its axis), each of which its implicit form \
-                       divides by — has no ring-computable implicit enclosure, so \
-                       its domain cannot be proved exhausted",
+                what: "an operand whose implicit form is no finite number over a cell \
+                       (its placement or size not finite, or too large to square) has no \
+                       ring-computable implicit enclosure, so its domain cannot be \
+                       proved exhausted",
             });
         }
         Ok(excludes_zero(e1) || excludes_zero(e2))
@@ -1431,12 +1432,14 @@ mod tests {
     use crate::ssi::SsiError;
 
     /// **The ℝ³ sweep's refusal arm**, below the pose that guards every
-    /// door to it: a torus whose tube has zero radius has no
-    /// ring-computable implicit enclosure (its form divides by the tube),
-    /// so the first cell's enclosure is refused and the sweep says so
-    /// typed, naming the cause, rather than refining to its cell budget.
+    /// door to it: an operand whose implicit form is no finite number
+    /// over the root box (a ring torus so large that its form overflows
+    /// the floats, and one placed at NaN) has no ring-computable implicit
+    /// enclosure, so the first cell's enclosure is refused and the sweep
+    /// says so typed, naming the cause, rather than refining to its cell
+    /// budget.
     #[test]
-    fn a_zero_tube_operand_refuses_the_enclosure_typed() {
+    fn an_operand_no_float_holds_refuses_the_enclosure_typed() {
         use geom::Surface;
         use geom_core::{Point3, Vec3};
         let frame = |x: f64| {
@@ -1445,11 +1448,6 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             )
-        };
-        let ring = Surface::Torus {
-            frame: frame(0.0),
-            major_radius: 0.5,
-            minor_radius: 0.0,
         };
         let wall = Surface::Cylinder {
             frame: frame(0.03),
@@ -1461,12 +1459,21 @@ mod tests {
             FloorKind::Seeding,
         )
         .unwrap();
-        match super::seed_r3(&wall, &ring, floor) {
-            Err(SsiError::UnsupportedCertificate { what }) => {
-                assert!(what.contains("zero radius"), "{what}");
-                assert!(what.contains("cannot be proved exhausted"), "{what}");
+        for (what_torus, at, (big, small)) in [
+            ("overflowing", 0.0, (1e200, 1e199)),
+            ("at NaN", f64::NAN, (2.0, 0.5)),
+        ] {
+            let torus = Surface::Torus {
+                frame: frame(at),
+                ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
+            };
+            match super::seed_r3(&wall, &torus, floor) {
+                Err(SsiError::UnsupportedCertificate { what }) => {
+                    assert!(what.contains("no finite number over a cell"), "{what}");
+                    assert!(what.contains("cannot be proved exhausted"), "{what}");
+                }
+                other => panic!("{what_torus}: expected the enclosure refusal, got {other:?}"),
             }
-            other => panic!("expected the enclosure refusal, got {other:?}"),
         }
     }
 
@@ -1784,8 +1791,7 @@ mod tests {
         let (big, small) = (1.0, 0.1);
         let torus = Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: big,
-            minor_radius: small,
+            ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
         };
         let (c, rs) = (Point3::new(1.0, 0.0, 0.1), 0.15);
         let sphere = Surface::Sphere {

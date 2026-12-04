@@ -10,9 +10,9 @@
 //!    station whose radius bounds the patch's enclosure. Every
 //!    non-seam boundary edge, and every vertex of the face, is decided
 //!    clear of that ball in metres, each on its own carrier
-//!    (`splitting::containment::arc_distance_floor`: a line by its
-//!    segment, any other carrier by its cover's nearest distance, and a
-//!    spiric or a spline else piece by piece). An edge's 3-D box is never read: a
+//!    (`splitting::containment::arc_distance_floor`: a line or a
+//!    circle by its cover's nearest distance, any other carrier by that
+//!    and then piece by piece). An edge's 3-D box is never read: a
 //!    long diagonal edge's box covers every cell beside it. So is every
 //!    singular point of the carrier, which a patch can be connected
 //!    through without being connected in the face: a cone's apex, and
@@ -50,7 +50,7 @@ use crate::Body;
 use crate::contain::{CurvedPlacement, FaceContainment, contfp, curved_face_placement};
 use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
-use crate::splitting::containment::{ArcFloor, arc_distance_floor};
+use crate::splitting::containment::arc_distance_floor;
 use crate::validate::decide;
 
 /// The rows a feature is decided clear of a patch's ball on: metres
@@ -60,12 +60,27 @@ use crate::validate::decide;
 ///
 /// A vertex's point.
 const CELL_REGION_VERTEX: &str = "cell_region_vertex_gap";
-/// A line edge's segment.
-const SEGMENT: &str = "cell_region_segment_gap";
-/// A circular or elliptic edge's arc floor.
-const CONIC: &str = "cell_region_conic_gap";
-/// The ball holding a spiric or spline edge's arc.
-const BALL: &str = "cell_region_ball_gap";
+/// The edge rows, by the carrier the floor was read on: a line edge's
+/// segment; a circular or elliptic edge's cover, and an elliptic one's
+/// pieces past it; a spiric or spline edge's cover, and its pieces past
+/// it. A walk's piece decisions count on its carrier's row.
+const ARC_ROWS: FloorRows = FloorRows {
+    segment: "cell_region_segment_gap",
+    conic: "cell_region_conic_gap",
+    ball: "cell_region_ball_gap",
+};
+
+/// **The rows an arc's distance floor is decided on**, one per carrier
+/// it reads ([`crate::splitting::containment::ArcFloor::clears_as`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FloorRows {
+    /// A line edge's.
+    pub(crate) segment: &'static str,
+    /// A circular or elliptic edge's.
+    pub(crate) conic: &'static str,
+    /// A spiric or spline edge's.
+    pub(crate) ball: &'static str,
+}
 /// A carrier's singular set: a cone's apex, a torus's axis.
 const CELL_REGION_SINGULAR: &str = "cell_region_singular_gap";
 
@@ -89,7 +104,7 @@ pub enum CellRegion {
 /// the chart [`Surface::eval`] reads. A face that does not resolve, a
 /// loop that does not walk, and a carrier with no point door are all
 /// [`CellRegion::Undecided`].
-pub fn cell_region<T: Decide + CertifiedBounds>(
+pub fn cell_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
     u: (f64, f64),
@@ -128,7 +143,7 @@ pub(crate) fn centre(u: (f64, f64), v: (f64, f64)) -> (f64, f64) {
 /// of the boundary: the clear tests read its lift, which at `T` is the
 /// lift of the station evaluated at `T`, bound for bound, so a cell that
 /// stops there never builds a value of `T`.
-pub(crate) fn cell_region_lifted<T: Decide + CertifiedBounds>(
+pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
     (stored, surface, boundary): (&Surface<T>, &Surface<Interval>, &[BoundaryStop]),
@@ -170,7 +185,7 @@ pub(crate) fn cell_region_lifted<T: Decide + CertifiedBounds>(
 /// `None` instead (the cell kept): its station has no premise check (not
 /// [`geom_brep::is_analytic`]), and the spline region's search is the only
 /// reading of it, which the door could not settle.
-pub fn station_region<T: Decide + CertifiedBounds>(
+pub fn station_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
     (u, v): (f64, f64),
@@ -181,7 +196,7 @@ pub fn station_region<T: Decide + CertifiedBounds>(
     place(body, face, surface, station, band)
 }
 
-fn place<T: Decide>(
+fn place<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     surface: &Surface<T>,
@@ -268,14 +283,8 @@ impl Ball {
         params: (Interval, Interval),
         band: Band,
     ) -> bool {
-        arc_distance_floor(carrier, params, self.centre).is_some_and(|floor| {
-            let row = match floor {
-                ArcFloor::Segment(_) => SEGMENT,
-                ArcFloor::Conic(_) => CONIC,
-                ArcFloor::Ball { .. } => BALL,
-            };
-            floor.clears(|d| self.clear_as(row, d, band))
-        })
+        arc_distance_floor(carrier, params, self.centre)
+            .is_some_and(|floor| floor.clears_as(ARC_ROWS, |row, d| self.clear_as(row, d, band)))
     }
 }
 
@@ -367,7 +376,7 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         };
         let (t0, t1) = curve.params();
         stops.push(BoundaryStop::Arc(Box::new((
-            curve.carrier().map_scalar(Interval::from_certified),
+            curve.carrier().map_scalar(geom_core::lift::Certified),
             (Interval::from_certified(t0), Interval::from_certified(t1)),
         ))));
     }
@@ -383,14 +392,8 @@ fn clear_of_boundary_as(
 ) -> bool {
     stops.iter().all(|stop| match stop {
         BoundaryStop::Vertex(p) => clear_as(CELL_REGION_VERTEX, (*p - station).norm()),
-        BoundaryStop::Arc(arc) => arc_distance_floor(&arc.0, arc.1, station).is_some_and(|floor| {
-            let row = match floor {
-                ArcFloor::Segment(_) => SEGMENT,
-                ArcFloor::Conic(_) => CONIC,
-                ArcFloor::Ball { .. } => BALL,
-            };
-            floor.clears(|d| clear_as(row, d))
-        }),
+        BoundaryStop::Arc(arc) => arc_distance_floor(&arc.0, arc.1, station)
+            .is_some_and(|floor| floor.clears_as(ARC_ROWS, clear_as)),
         BoundaryStop::Unreadable => false,
     })
 }

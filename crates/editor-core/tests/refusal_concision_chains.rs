@@ -835,10 +835,10 @@ mod kernel {
         pub(super) const REVOLVE_ERROR: RevolveError = [
             Band, EmptyProfile, NonFiniteAxis, UnderflowedAxis, DegenerateAxis, AxisEscalated, Turn,
             DegenerateAngle, FullRangeAngle, AngleEscalated, VertexCrossesAxis,
-            SliverRadius, WallRadius, WallInvariant, ArcCrossesAxis, SliverAxisClearance, ApexEndOffSheet,
+            SliverRadius, WallRadius, WallHalfAngle, WallInvariant, ArcCrossesAxis, SliverAxisClearance, ApexEndOffSheet,
             NonManifoldAxisContact, AxisGapEscalated, HoleTouchesAxis, VoidInsertion,
             CosurfaceEscalated, SliverJoin, SliverRim, SmoothJoinRefuted,
-            PinnedRunStation, Op, NotFinished,
+            PinnedRunStation, MergeUndecided, Op, NotFinished,
         ];
     }
 
@@ -891,7 +891,7 @@ mod kernel {
             FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
             ChamferArmUnsupported, WedgeUnsettled, Escalated, RepeatedEdge, NonpositiveSize,
-        SizeBeyondRange, ComputedSize, CornerRing, UnsupportedChain,
+        SizeBeyondRange, ComputedSize, UnsupportedChain, SeamCrossing,
         UnsupportedGeometry,
         BodyNotIntact, NotFinished, Carry, SurgeryInvariant,
             RingClearance, WhollyInside, Op, Join,
@@ -953,7 +953,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `TraceFault`'s arms, for the `Trace/Carrier/` rows.
         pub(super) const TRACE_FAULT: TraceFault = [
-            Unsupported, Unbounded, Grazing, Apex, OnCarrier, Escalated, Unsettled, Torus, Frame,
+            Unsupported, Unbounded, Grazing, Apex, OnCarrier, Escalated, Unsettled, Frame,
         ];
     }
 
@@ -1025,14 +1025,13 @@ mod kernel {
             EmptyGroup, GroupChartsDiffer, PlaceholderSurface, ApexWindow,
             NappeStraddles, ApexWindowUnknown, NeighborPairUnroutable,
             NeighborPoseUnroutable, EdgeUncovered, FittedBoundaryUnsupported,
-            CarrierLaneUnsupported, MovedCircleCollapses,
-            IsoRow, VertexDisagreement, EdgeSection, CornerSection,
+            CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
+            IsoRow, VertexDisagreement, VertexBeyondRange, EdgeSection, CornerSection,
             DeclaredEdgeTilted, MixedEdge, ReanchorPastCarrierEnd, ReanchorCollapse,
             ReanchorInconclusive, NurbsLaneUnsupported, TogetherNonPlanar,
             TogetherPartialSet, TogetherCorner, TogetherChartMixed,
             TogetherFaceRepeated, TogetherEdgeDisagreement, TogetherAxialUnsupported,
             TogetherNotAxial, TogetherAxialCorner, TogetherAxialEdge, TogetherConicArc,
-            DegenerateTorus,
             Escalated, Op, Join, ResultNotClosed,
         ];
     }
@@ -2184,6 +2183,15 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
             },
         ),
         (
+            "WallHalfAngle",
+            E::WallHalfAngle {
+                loop_index: 0,
+                segment_index: 3,
+                refusal: geom::HalfAngle::new(core::f64::consts::FRAC_PI_2)
+                    .expect_err("a quarter turn is no half-angle"),
+            },
+        ),
+        (
             "WallInvariant",
             E::WallInvariant {
                 loop_index: 0,
@@ -2312,6 +2320,15 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
             E::PinnedRunStation {
                 loop_index: 0,
                 vertex_index: 2,
+            },
+        ),
+        (
+            "MergeUndecided",
+            E::MergeUndecided {
+                refusal: Box::new(topo::MergeCoplanarError::Escalated {
+                    decision: topo::MergeDecision::NeighbourCoincidence,
+                    diag: diag(),
+                }),
             },
         ),
         ("Op", E::Op { source: euler() }),
@@ -2693,8 +2710,13 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 "Section(Carrier)",
                 J::Section {
                     face,
-                    source: geom_brep::SectionError::Carrier(geom::EllipseInvalid::Escalated(
-                        payloads::named("ellipse_minor_positive"),
+                    source: geom_brep::SectionError::Carrier(geom::EllipseInvalid::Frame(
+                        geom_core::OrthonormalizeError {
+                            axis: geom_core::OrthoAxis::V,
+                            error: geom_core::UnitVec3Error::Escalated(payloads::named(
+                                "ellipse_frame",
+                            )),
+                        },
                     )),
                 },
             ),
@@ -4124,13 +4146,6 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "CornerRing",
-            E::CornerRing {
-                vertex,
-                source: escalated("torus_tube_positive"),
-            },
-        ),
-        (
             "UnsupportedChain",
             E::UnsupportedChain {
                 edge,
@@ -4141,6 +4156,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                          replacement needs",
             },
         ),
+        ("SeamCrossing", E::SeamCrossing { edge, vertex }),
         (
             "UnsupportedGeometry",
             E::UnsupportedGeometry {
@@ -5030,17 +5046,6 @@ fn trace() -> Vec<(String, NodeErrorKind)> {
             F::Carrier(TraceFault::Unsettled(geom_brep::roots::Unsettled::Meter {
                 row: "test_meter",
             })),
-        ),
-        (
-            "Carrier/Torus",
-            F::Carrier(TraceFault::Torus(
-                geom_brep::TorusRefusal::of(
-                    geom_brep::TorusConvention::Ring,
-                    Err(diag()),
-                    diag().band,
-                )
-                .expect("a half the band left undecided refuses"),
-            )),
         ),
         (
             "Carrier/Frame",
@@ -6361,6 +6366,14 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 },
             ),
             (
+                "MovedCircleBeyondRange",
+                R::MovedCircleBeyondRange {
+                    edge,
+                    distance: f64::MAX,
+                    refusal: geom_core::Size::new(f64::INFINITY).unwrap_err(),
+                },
+            ),
+            (
                 "IsoRow",
                 R::IsoRow {
                     edge,
@@ -6371,6 +6384,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 "VertexDisagreement",
                 R::VertexDisagreement { vertex, gap: 0.01 },
             ),
+            ("VertexBeyondRange", R::VertexBeyondRange { vertex }),
             (
                 "EdgeSection",
                 R::EdgeSection {
@@ -6484,31 +6498,6 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 R::TogetherConicArc {
                     edge,
                     conic: geom_brep::OpenConic::Hyperbola,
-                },
-            ),
-            (
-                "DegenerateTorus/Undecided",
-                R::DegenerateTorus {
-                    edge,
-                    refusal: geom_brep::TorusRefusal::of(
-                        geom_brep::TorusConvention::Ring,
-                        Err(named("ring_torus_convention")),
-                        band(),
-                    )
-                    .expect("a half the band left undecided refuses"),
-                },
-            ),
-            (
-                "DegenerateTorus/Refused",
-                R::DegenerateTorus {
-                    edge,
-                    refusal: geom_brep::TorusRefusal::decided(
-                        geom_brep::TorusConvention::Tube,
-                        geom_brep::recourse::Refused::Zero(geom_brep::recourse::Classified {
-                            margin: geom_core::MarginDiag::value(5.0e-10),
-                            band: band(),
-                        }),
-                    ),
                 },
             ),
             ("Escalated", R::Escalated { source: diag() }),

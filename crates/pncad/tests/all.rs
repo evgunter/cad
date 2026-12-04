@@ -276,9 +276,8 @@ fn contain_payload(e: &pncad::topo::boolean::ContainError) {
 // Defined directly in its crate's root module with no `pub use` line,
 // which is why a re-export-driven scan walked past it.
 fn ellipse_payload(e: &pncad::geom::EllipseInvalid) {
-    if let pncad::geom::EllipseInvalid::Escalated(inner) = e {
-        named::<&pncad::geom_core::Indeterminate>(inner);
-    }
+    let pncad::geom::EllipseInvalid::Frame(inner) = e;
+    named::<&pncad::geom_core::OrthonormalizeError>(inner);
 }
 
 // A public error-adjacent struct carrying a cross-crate refusal.
@@ -1336,8 +1335,8 @@ fn revolved_kind_is_matchable(kind: &RevolvedKind<f64>) -> &'static str {
         } => {
             named::<FaceKey>(*start_cap);
             named::<FaceKey>(*end_cap);
-            named::<&Vec<Vec<EdgeKey>>>(start_meridians);
-            named::<&Vec<Vec<EdgeKey>>>(end_meridians);
+            named::<&Vec<Vec<Option<EdgeKey>>>>(start_meridians);
+            named::<&Vec<Vec<Option<EdgeKey>>>>(end_meridians);
             "partial"
         }
         RevolvedKind::Full { wire, meridians } => {
@@ -1537,6 +1536,7 @@ fn normalization_kind_is_readable(kind: &NormalizationKind) -> &'static str {
             "collapsed_side_made_one"
         }
         NormalizationKind::JoinedEdges => "joined_edges",
+        NormalizationKind::MergedFaces => "merged_faces",
         NormalizationKind::EdgeSplitAtC0Knot => "edge_split_at_c0_knot",
         NormalizationKind::FaceSplitAtC0Knot => "face_split_at_c0_knot",
         NormalizationKind::PlacementReMinted {

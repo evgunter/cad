@@ -467,14 +467,13 @@ fn enclosed(
         }
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ..
         }
         | Surface::Spindle {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ..
         } => {
+            let (major_radius, minor_radius) = chart.revolved_radii();
             let (center, axis, u_ref) = (
                 carrier_frame.origin(),
                 carrier_frame.axis(),

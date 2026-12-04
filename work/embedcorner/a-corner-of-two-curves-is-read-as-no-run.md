@@ -2,12 +2,14 @@
 id: a-corner-of-two-curves-is-read-as-no-run
 kind: issue
 title: A corner where a curve gives way to another curve (an arc into an arc of another radius, two conics at a lens tip) is read as no run: the next edge would need the read curve's own runs, others and apart
-status: dispatched
+status: closed
 opened: 2026-11-22
 priority: P0
 cost: M
 refs: [a-line-tangent-to-an-arc-at-their-vertex-is-read-by-no-corner-presentation, departure-reads-no-curved-corner-off-its-shared-edge]
 branch: embedcorner/curve-corner
+pr: 8028
+closed: 2026-12-02
 ---
 
 ## Finding
@@ -83,3 +85,7 @@ vertex to their far end, every other run apart from `R`
   edge** (`edge_piece(other, *other_span, false, &[image])`). Right
   for a line. A curved next edge that is a closed conic needs its
   seam read as the first edge's is, or to be refused there.
+
+## Closed (2026-12-02)
+
+Built by PR 8028 (`embedcorner/curve-corner`), dual review (two Opus reviewers, both approving with fixes), fix pass re-read by one reviewer and approved. A plane face's corner whose next edge is a curve is read as one run through the vertex (`Reading::Curve`, `curve_onward`): the next edge's chart curve cut over its whole span into runs over the columns, the vertex's run advancing away on its first piece and reaching past the columns' far end, every other run held `apart` from `R`; the same helpers (`advance`, `halved`, `sliced`, `run_reach`) as the first curve's reading. The unsound fixture of PR 7320 stays unread; each load-bearing guard is red under its mutant, and a fuzzer of corners of two conics checks presentations against the face's loop. The four-arc barrel's caps and the compound corner of two arcs hold at `f64`; the barrel's `Interval` exit is its side walls' tangent seam (EMBEDSMOOTH's `three-fillet-bodies…`). Still unread, on EMBEDCHART's `departure-reads-no-curved-corner-off-its-shared-edge`: such a corner on a periodic chart, at a vertex shared alone, or a graph over neither axis. Filed: `which-end-of-an-edge-is-the-vertex-and-its-away-sign-is-spelled-at-six-sites` (P1).

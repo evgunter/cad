@@ -2156,7 +2156,7 @@ fn has_lone_vertex<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
 /// definitely off a curved face's carrier (a planar face's placement
 /// never says so): the section did not put it there
 /// ([`witness_reads`]).
-pub(crate) fn place_witness<T: Decide>(
+pub(crate) fn place_witness<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     p: Point3<T>,
@@ -2206,7 +2206,7 @@ pub(crate) struct FaceRow<T: Real> {
 /// # Errors
 ///
 /// The box builder's own errors.
-pub(crate) fn face_rows<T: Decide + Bounds>(
+pub(crate) fn face_rows<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     band: Band,
 ) -> Result<Vec<FaceRow<T>>, BooleanError> {
@@ -2235,7 +2235,11 @@ fn overlap_reach<T: Real>(
     b: &crate::cover::FaceCovered<T>,
     band: Band,
 ) -> geom_brep::Reach<T> {
-    geom_brep::Reach::Ball(crate::cover::meet_within(a, b, boxes::sweep_pad(band)))
+    geom_brep::Reach::Ball(crate::cover::meet_within(
+        a,
+        b,
+        boxes::sweep_pad_width(band),
+    ))
 }
 
 /// **The section certificate's per-pair rule** for A's face `fa` (the
@@ -2374,7 +2378,7 @@ fn witness_pair(
 /// ([`crate::live::NAMES_ONLY_LIVE`] / [`crate::body::WALKS_CLOSE`];
 /// [`crate::live::OPERATORS_KEEP_LINKS`]).
 #[track_caller]
-fn face_boundary_meets<T: Decide + Bounds>(
+fn face_boundary_meets<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     face: FaceKey,
     (circle, region): (crate::separating::Item<T>, &bvh::Aabb),
@@ -4291,7 +4295,7 @@ pub(super) enum DoorInBand {
 /// [`BooleanError::Escalated`] on the door's margin in band, typed as
 /// `door` says; [`BooleanError::ClassificationInvariant`] where the point
 /// reads off the carrier.
-pub(super) fn piece_reading<T: Decide>(
+pub(super) fn piece_reading<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
@@ -6810,8 +6814,8 @@ struct SphereCutIn<T: Real> {
     face: FaceKey,
     /// The sphere's center.
     center: Point3<T>,
-    /// Its radius.
-    radius: T,
+    /// Its radius, the sphere's witness's size.
+    radius: geom_core::Size<T>,
     /// The section the cut is across.
     section: CutSection<T>,
     /// The normal of the meridian plane the cut runs in, where the
@@ -7084,7 +7088,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                         (holder, SectionRefusal::Loop) => {
                                             cut_ins.push(plane_circle_cut_in(
                                                 (x_is, holder),
-                                                (center, radius.get()),
+                                                (center, radius.size()),
                                                 (foot, rho),
                                                 (normal, u_ref),
                                             ));
@@ -7291,7 +7295,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// ([`sphere_plane_circle`]), on the plane's `normal` and `u_ref`.
 fn plane_circle_cut_in<T: Real>(
     (operand, holder): (Operand, FaceKey),
-    (center, radius): (Point3<T>, T),
+    (center, radius): (Point3<T>, geom_core::Size<T>),
     (foot, rho): (Point3<T>, T),
     (normal, u_ref): (Vec3<T>, Vec3<T>),
 ) -> SphereCutIn<T> {
@@ -7324,16 +7328,16 @@ fn plane_circle_cut_in<T: Real>(
 fn plane_cut_of_sphere<T: Decide>(
     (operand, holder): (Operand, FaceKey),
     center: Point3<T>,
-    radius: T,
+    radius: geom_core::Size<T>,
     plane: geom::Frame<T>,
     band: Band,
 ) -> Result<Option<SphereCutIn<T>>, BooleanError> {
     let normal = plane.axis();
-    match ball_against_plane(center, radius, plane.origin(), normal, band) {
+    match ball_against_plane(center, radius.get(), plane.origin(), normal, band) {
         Ok((NonzeroSign::Positive, s)) => Ok(Some(plane_circle_cut_in(
             (operand, holder),
             (center, radius),
-            sphere_plane_circle(center, radius, normal, s),
+            sphere_plane_circle(center, radius.get(), normal, s),
             (normal, plane.u_ref()),
         ))),
         Ok((NonzeroSign::Negative, _)) => Ok(None),
@@ -7380,7 +7384,7 @@ fn sphere_pair_cut<T: Decide>(
                 operand,
                 face: holder,
                 center,
-                radius: radius.get(),
+                radius: radius.size(),
                 section: CutSection::Circle {
                     foot,
                     rho,
@@ -7407,7 +7411,7 @@ fn sphere_pair_cut<T: Decide>(
 /// escape, so it is asked of the ball whatever part of the sphere the
 /// faces on it keep: a reach of those faces is a subset of the ball, and
 /// a face clear of that subset may still lie inside the ball.
-fn ball_may_reach<T: Decide>(
+fn ball_may_reach<T: geom_brep::ScalarLanes>(
     (y, yf, face_box): (&Body<T>, FaceKey, &bvh::Aabb),
     (center, radius, ball_box): (Point3<T>, T, &bvh::Aabb),
     axes: &[geom_core::UnitVec3<T>],
@@ -7587,7 +7591,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             decision: BooleanDecision::Sphere(SphereQuestion::CutIn),
             diag,
         };
-        let r = cut.radius;
+        let r = cut.radius.get();
         let sign_as = |name, m: Margin<T>| decide(name, m, band).map_err(esc);
         let face = body.proven_face(cut.face);
         let sphere = face.record().surface;
@@ -7656,6 +7660,10 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             }
             Err(geom_brep::curve_pair::on_surface::FamilyRefusal::NoFrame { .. }) => {
                 return Err(refuse_at(cut.face, "the sphere's meridian has no plane"));
+            }
+            // The meridian's radius is the sphere's witness, a size.
+            Err(geom_brep::curve_pair::on_surface::FamilyRefusal::Size { .. }) => {
+                return Err(corrupt("cut-in: the sphere's meridian radius is no size"));
             }
             Err(geom_brep::curve_pair::on_surface::FamilyRefusal::NoSuchFamily(refused)) => {
                 unreachable!("a sphere has meridians: {refused:?}")
@@ -8009,10 +8017,28 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     Margin::metered(t1 - t0, geom_core::InfSpeed::new(cr)),
                 )? == Sign::Positive;
                 for meeting in roots {
-                    let p = meeting.point;
+                    // A circle against a plane is a closed form: solved.
+                    let Some((t, p)) = meeting.place.solved() else {
+                        return Err(corrupt(
+                            "cut-in: a boundary arc's crossing of the cut's meridian plane \
+                             is no closed form",
+                        ));
+                    };
+                    // A meeting an end holds by its run is at that end.
+                    let p = match meeting.on_span {
+                        geom_brep::curve_face::OnSpan::Joined { end, .. } => {
+                            carrier.eval(match end {
+                                geom_brep::curve_pair::SpanEnd::Start => t0,
+                                geom_brep::curve_pair::SpanEnd::Stop => t1,
+                            })
+                        }
+                        geom_brep::curve_face::OnSpan::Inside
+                        | geom_brep::curve_face::OnSpan::End(_) => p,
+                    };
                     let (theta, at_end) = match meeting.on_span {
-                        geom_brep::curve_face::OnSpan::Inside { t } => (t, false),
-                        geom_brep::curve_face::OnSpan::End(_) => (t0, true),
+                        geom_brep::curve_face::OnSpan::Inside => (t, false),
+                        geom_brep::curve_face::OnSpan::End(_)
+                        | geom_brep::curve_face::OnSpan::Joined { .. } => (t0, true),
                     };
                     let at_pole = sign_as(
                         "bool_sphere_cut_pole",
@@ -8201,7 +8227,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     ),
                 },
             )?,
-            r,
+            cut.radius,
         ));
         let plane = body.add_surface(geom::Surface::Plane {
             frame: meridian_plane(cut.center, k_dir, h),
@@ -10384,8 +10410,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: big,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
         };
         let normal = Vec3::new(sin, 0.0, -cos);
         let bitangent = geom::Surface::Plane {
@@ -10393,7 +10418,12 @@ mod tests {
         };
         let center = Point3::new(0.0, r, 0.0);
         let touch = Point3::new(big - r * sin, 0.0, r * cos);
-        let circle = geom::Curve3::circle(center, normal, big, (touch - center) / big);
+        let circle = geom::Curve3::circle(
+            center,
+            normal,
+            geom_core::Size::fixture(big),
+            (touch - center) / big,
+        );
         for i in 0..geom_brep::CERT_SAMPLES {
             let p = circle.eval(geom_brep::sample_param(-1.0, 1.0, i));
             let on = |s: &geom::Surface<f64>| geom_brep::implicit_residual(s, p).abs() < 1e-12;
@@ -10724,7 +10754,7 @@ mod tests {
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let fitted = geom::Curve3::Nurbs(std::sync::Arc::new(

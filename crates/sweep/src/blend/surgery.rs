@@ -40,13 +40,11 @@
 //! trivalent corners in [`super::open::planar`], the ruled band cut off
 //! at plane caps in [`super::open::ruled`]. Both are admitted here
 //! ([`OpenBand`]) and carve on the clone this door makes. A planar band
-//! may run across joints (`admit::Joint`) — consecutive links on the
-//! same two support faces, which a coplanar-face merge leaves wherever
-//! a wall was subdivided — and is then carved as ONE face over all its
-//! links; or across junctions (`admit::HostJunction`) onto links on other
-//! supports, a torus or frustum link between two of them, and is then carved one
-//! face per link with the section between each two
-//! ([`super::junction`]).
+//! may run across junctions (`admit::HostJunction`) onto links on other
+//! supports, a torus or frustum link between two of them, and is then
+//! carved one face per link with the section between each two
+//! ([`super::junction`]). Two consecutive links on one support pair
+//! refuse ([`junction::admit`]).
 //!
 //! **Closed chains** come in THREE shapes, which are different
 //! surgeries and not settings of one — see [`RimShape`]: the ladder and
@@ -154,8 +152,9 @@
 //!
 //! # Out of scope, refused typed
 //!
-//! Multi-link open chains other than plane–plane links joined on one
-//! support pair (junction carry-through),
+//! A junction of an open or mixed chain whose two links lie on one
+//! support pair (a seam crossing, or a pinch), or that is no host
+//! junction ([`junction::admit`]),
 //! the ends a straight band's cut-off does not build (an oblique end
 //! face under a cylinder band, which the battery's
 //! `fillet3_cap_transverse` refuses, a curved end face, a foot landing
@@ -206,7 +205,7 @@
 //! [`SourceFaces::kef_minted`], the one face-destroying door of this
 //! file and of the two open bands under `open/`.
 
-use geom_core::{OrthonormalizeError, RigidMotion, UnitVec3};
+use geom_core::{OrthonormalizeError, RigidMotion, Size, UnitVec3};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use topo::construction::Construct;
@@ -229,7 +228,7 @@ use super::admit::{AdmittedOpen, CornerLinks, OpenBand, RequestedBoundary, Stati
 use super::arms::{BallSection, Banded, BlendArm, TrimShape, frame_about, frame_along};
 use super::band_end::Turn;
 use super::battery::{
-    BatteryVerdict, Convexity, blend_sense, face_clearance_margin, same_supports,
+    BatteryVerdict, Convexity, SupportPairs, blend_sense, face_clearance_margin, junction_pairs,
 };
 use super::build::{Blended, face_cycle, face_cycle_edges, fan_at, outward_of};
 use super::chain::{Chain, ChainClosure, Link};
@@ -238,9 +237,8 @@ use super::junction::{self, RimCarrier, rim_carrier, rim_trim_circles, scaled, s
 use super::naming::{BlendNaming, RimSide, second_support_is_host};
 use super::open::end_face::{CapSliver, CycleReading, EndCut, foot_param, shared_rims_clear};
 use super::open::planar::{
-    BlankPlan, Corner, CutOffPlan, JointPlan, JunctionPlan, MixedLinkPlan, TurnPlan, blank_phase,
-    corner_plan, cut_off_plan, joint_plan, junction_plan, mixed_link_plans, planned_stations,
-    turn_plan,
+    BlankPlan, Corner, CutOffPlan, JunctionPlan, MixedLinkPlan, TurnPlan, blank_phase, corner_plan,
+    cut_off_plan, junction_plan, mixed_link_plans, planned_stations, turn_plan,
 };
 use super::open::ruled::{RuledPlan, ruled_phase};
 use super::reach::{RingOn, TakenRing, Unclear, sure};
@@ -470,7 +468,7 @@ struct AnnulusRim {
     /// source ([`HostFoot`]). A one-edge rim has exactly one: its own
     /// vertex, where the mate wall's doubly-traversed seam meets it, and
     /// the host's where the host is a wall.
-    crossings: Vec<SeamCrossing>,
+    crossings: Vec<AnnulusSeam>,
     /// Which crossing carries the band's SLIT, and therefore the
     /// azimuth of the band chart's own seam. Every other crossing is
     /// walked through.
@@ -535,12 +533,12 @@ enum HostSide {
 
 /// One vertex a closed rim's arcs meet at, with the mate's seam meridian
 /// and where the host's foot comes from.
-struct SeamCrossing {
+struct AnnulusSeam {
     /// The vertex itself.
     vertex: VertexKey,
     /// What supplies the band's foot on the HOST side here.
     host: HostFoot,
-    /// The MATE side's seam meridian at [`SeamCrossing::vertex`]. Split
+    /// The MATE side's seam meridian at [`AnnulusSeam::vertex`]. Split
     /// at the mate trimline, its rim-side piece becomes the band's slit
     /// at the closure crossing and dies at every other.
     mate_seam: EdgeKey,
@@ -607,7 +605,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     rims.sort_by_key(|r| r.chain.first().edge);
     shared_support_gate(&rims)?;
     // The two open bands part here: a PLANAR link ends at corners,
-    // joints and cut-offs and carves its supports locally (below); a
+    // turns, junctions and cut-offs and carves its supports locally (below); a
     // RULED link is cut off at both ends and carves in `ruled`. Both are
     // admitted opens.
     let (planar, ruled): (Vec<AdmittedOpen<'_, T>>, Vec<AdmittedOpen<'_, T>>) = opens
@@ -621,12 +619,6 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         .filter(|b| !b.first().link().arm.is_ruled())
         .collect();
 
-    // ---- Joints: each one's two feet, read off the source. ----
-    let mut joints: Vec<JointPlan<'_, T>> = Vec::new();
-    for joint in planar_bands.iter().flat_map(|b| b.joints()) {
-        joints.push(joint_plan(source, joint, &planar)?);
-    }
-    let is_joint = |v: VertexKey| joints.iter().any(|j| j.joint.vertex() == v);
     // ---- Junctions: each one's feet and section, and each link of a
     // band with junctions, read off the source. ----
     let mut junctions: Vec<JunctionPlan<'_, T>> = Vec::new();
@@ -639,8 +631,8 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     }
     let is_junction = |v: VertexKey| junctions.iter().any(|j| j.junction.vertex() == v);
 
-    // ---- Ends: every planar open-link end that is not a joint or a
-    // junction is a CUT-OFF where the verdict classified an end face, a
+    // ---- Ends: every planar open-link end that is not a junction is a
+    // CUT-OFF where the verdict classified an end face, a
     // TURN where it decided one, and otherwise a fully-requested
     // trivalent corner. Each corner's incidence list is
     // seeded by the link that discovered it, so it is non-empty by
@@ -650,7 +642,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     let mut turning: Vec<(&Turn<T>, Vec<AdmittedOpen<'_, T>>)> = Vec::new();
     for o in &planar {
         for v in [o.link().start, o.link().end] {
-            if is_joint(v) || is_junction(v) {
+            if is_junction(v) {
                 continue;
             }
             if let Some((_, section)) = verdict.end_faces.iter().find(|(e, _)| *e == v) {
@@ -738,7 +730,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         }
     }
     support_keys.sort_unstable();
-    let planned = planned_stations(&corners, &joints, &cut_offs, &verdict.turns, &junctions);
+    let planned = planned_stations(&corners, &cut_offs, &verdict.turns, &junctions);
     let mut supports: Vec<RequestedBoundary<T>> = Vec::with_capacity(support_keys.len());
     for f in support_keys {
         supports.push(RequestedBoundary::admit(source, f, &planar, &planned)?);
@@ -859,7 +851,6 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         corners: &corners,
         cut_offs: &cut_offs,
         turns: &turns,
-        joints: &joints,
         junctions: &junctions,
         mixed: &mixed,
         supports: &supports,
@@ -1181,10 +1172,11 @@ fn resolve_rim<'a, T: Decide + Bounds>(
     let is_plane = |f: FaceKey| -> Option<bool> {
         Some(matches!(body.face_surface(f).ok()?, Surface::Plane { .. }))
     };
-    // Links on different supports are the MIXED rim, one band face per
-    // link; links all on one support pair are one torus band.
-    for link in chain.rest() {
-        if !same_supports(body, link0, link)? {
+    // A junction on two support pairs makes the MIXED rim, one band
+    // face per link; links all on one support pair are one torus band.
+    let links: Vec<&Link<T>> = chain.links().collect();
+    for j in &chain.junctions {
+        if junction_pairs(body, links[j.arriving], links[j.leaving])? == SupportPairs::Two {
             return resolve_mixed_rim(body, chain);
         }
     }
@@ -1470,11 +1462,11 @@ fn resolve_seam_split_rim<'a, T: Decide + Bounds>(
             "a closed rim's two supports are ONE surface, so the band has no two sides",
         ));
     }
-    for link in chain.links() {
-        let (a, b) = pair_of(link)?;
-        if (a, b) != (ka, kb) && (b, a) != (ka, kb) {
+    let links: Vec<&Link<T>> = chain.links().collect();
+    for j in &chain.junctions {
+        if !junction_pairs(body, links[j.arriving], links[j.leaving])?.one() {
             return Err(unbuilt_chain(
-                link.edge,
+                links[j.leaving].edge,
                 "a closed chain's arcs do not share ONE support pair, as a seam-split rim's \
              arcs do",
             ));
@@ -1601,8 +1593,9 @@ fn resolve_seam_split_rim<'a, T: Decide + Bounds>(
         // would end up inside a strip the carve excises. The recourse is
         // true at the site because its clause asks for the rim to be the
         // host's WHOLE outer cycle. A finished host pinched at a one-edge
-        // rim refuses before it, at the one-edge rim door
-        // (`fillet_h5_r2_probes::a_finished_pinched_host_refuses_at_the_one_edge_rim_door`),
+        // rim (a pocket whose mouth has a corner at the rim's vertex)
+        // refuses before it, at the one-edge rim door
+        // (`fillet_h5_r2_probes::a_host_pinched_by_a_pocket_at_a_rim_vertex_refuses_at_the_one_edge_rim_door`),
         // so no finished fixture reaches this arm.
         if cycle != want {
             return Err(unbuilt_chain(
@@ -1727,7 +1720,7 @@ fn resolve_seam_split_rim<'a, T: Decide + Bounds>(
                 ));
             }
         };
-        crossings.push(SeamCrossing {
+        crossings.push(AnnulusSeam {
             vertex,
             host,
             mate_seam,
@@ -1744,13 +1737,17 @@ fn resolve_seam_split_rim<'a, T: Decide + Bounds>(
     })
 }
 
+/// A closed mixed rim's junctions share no one host face.
+const MIXED_RIM_NO_HOST: &str =
+    "a closed chain of links on different supports shares no one support face";
+
 /// **Resolve a closed chain whose links lie on different supports** onto
 /// its one shared HOST face and each link's own MATE, with the edge the
 /// carve splits at every junction ([`MixedRim`]). Every gate reads the
 /// source body, before any mutation:
 ///
-/// - every junction read as the open door reads one ([`junction::shape`]):
-///   its links bands with a section on different supports,
+/// - every junction read as the open door reads one ([`junction::admit`]):
+///   its links bands with a section on two support pairs,
 ///   sharing one plane, the vertex carrying one other edge between the
 ///   two mates;
 /// - ONE host for every junction, whose rim cycle (its outer cycle or a
@@ -1763,10 +1760,10 @@ fn resolve_mixed_rim<'a, T: Decide>(
     let link0 = chain.first();
     let links: Vec<&Link<T>> = chain.links().collect();
     // Each junction read once, as the open door reads it
-    // ([`junction::shape`]); every link of a closed chain meets two.
+    // ([`junction::admit`]); every link of a closed chain meets two.
     let mut shapes: Vec<(VertexKey, Trihedron)> = Vec::with_capacity(links.len());
     for j in &chain.junctions {
-        let shape = junction::shape(
+        let shape = junction::admit(
             body,
             j.vertex,
             links[j.arriving],
@@ -1780,10 +1777,7 @@ fn resolve_mixed_rim<'a, T: Decide>(
     // over several faces refuse here.
     let host = shapes[0].1.shared;
     if shapes.iter().any(|(_, s)| s.shared != host) {
-        return Err(unbuilt_chain(
-            link0.edge,
-            "a closed chain of links on different supports shares no one support face",
-        ));
+        return Err(unbuilt_chain(link0.edge, MIXED_RIM_NO_HOST));
     }
     let mates: Vec<FaceKey> = links.iter().map(|l| l.across(host)).collect();
     let chain_edges: Vec<EdgeKey> = links.iter().map(|l| l.edge).collect();
@@ -2197,7 +2191,7 @@ fn resolve_annulus<T: Decide + Bounds>(
         ));
     }
     Ok(RimShape::Annulus(AnnulusRim {
-        crossings: vec![SeamCrossing {
+        crossings: vec![AnnulusSeam {
             vertex,
             host: host_foot,
             mate_seam,
@@ -2649,7 +2643,7 @@ pub(super) fn piece_along<T: Decide + Bounds>(
         }
         Curve3::Ellipse(ref e) => {
             let f = e.frame();
-            let unit = geom::Circle::new(f, T::one());
+            let unit = geom::Circle::new(f, geom_core::Size::one());
             let (p, q) = geom::Conic::along(e, u);
             let lifted = f.u_ref() * p + f.v_ref() * q;
             let (low, high) = unit.arc_along((ta, tb), f.origin(), lifted);
@@ -3587,7 +3581,7 @@ impl<T: Decide + Bounds> StripLevel<T> {
                 .get_face(face)
                 .ok_or_else(|| unresolved(EntityId::Face(face), "a rim's support"))?;
             match body.get_surface(fd.surface) {
-                Ok(Surface::Plane { .. }) => (ci, None, si, rim_circle.radius()),
+                Ok(Surface::Plane { .. }) => (ci, None, si.get(), rim_circle.radius()),
                 Ok(Surface::Cylinder { .. } | Surface::Cone { .. } | Surface::Sphere { .. }) => {
                     let u = rim_circle.axis();
                     (
@@ -4532,16 +4526,16 @@ fn seamed_band<T: Decide>(
     match link.blend.surface {
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring: torus_ring,
             ..
         } => {
+            let major_radius = torus_ring.major_radius();
+            let minor_radius = torus_ring.minor_radius();
             let center = carrier_frame.origin();
             Ok((
                 Surface::Torus {
                     frame: seamed(center, carrier_frame.axis_unit())?,
-                    major_radius,
-                    minor_radius,
+                    ring: torus_ring,
                 },
                 ContactCarrier::SeamArc {
                     center: center + radial * major_radius,
@@ -4831,7 +4825,8 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
             // The slit's true carrier: the band's meridian at this
             // vertex's azimuth (radial read off the foot, which lies
             // on the trim circle).
-            let (seamed, slit) = seamed_band(rim.chain.first(), (ca, sa), strut_hes[idx].1, band)?;
+            let (seamed, slit) =
+                seamed_band(rim.chain.first(), (ca, sa.get()), strut_hes[idx].1, band)?;
             junction::retire(body, *sp, *v, mr, "rim closure kev", tol)?;
             // The slit SURVIVES as the band's own double-traversed
             // meridian: a birth row, not a death.
@@ -5363,7 +5358,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
         arcs.push(ArcPlan {
             host_curve,
             host_window: (hp0, hp1),
-            host_circle: (ca, sa),
+            host_circle: (ca, sa.get()),
             mate_curve,
             mate_window: (mp0, mp1),
             at: (ix_of(s)?, ix_of(e)?),
@@ -6198,7 +6193,7 @@ pub(super) fn arc_window<T: Decide + Bounds>(
 /// [`geom_core::OrthoAxis::U`], with no stored axis, feet in line with it.
 fn contact_arc_frame<T: Decide>(
     center: Point3<T>,
-    radius: T,
+    radius: Size<T>,
     (p0, p1): (Point3<T>, Point3<T>),
     plane: Option<UnitVec3<T>>,
     band: Band,
@@ -6214,7 +6209,7 @@ fn contact_arc_frame<T: Decide>(
                 at,
             ))
         }
-        None => frame_along(center, turn / radius, d0, band)?,
+        None => frame_along(center, turn / radius.get(), d0, band)?,
     };
     let circle = geom::Circle::new(frame, radius);
     let end = geom::Conic::azimuth(&circle, p1).near(T::from_f64(core::f64::consts::FRAC_PI_2));
@@ -6309,6 +6304,14 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
             radius,
             ..
         }) => {
+            // The radius is a minted band's size (its tube, its ring's
+            // minor, `r + r` at a corner) or the request's own, minted at
+            // the door: a size by construction.
+            let radius = Size::new(radius).map_err(|_| BlendError::SurgeryInvariant {
+                at: EntityId::Edge(edge),
+                detail: "a contact arc's radius is no size, though it is a minted band's or \
+                         the request's",
+            })?;
             let (circle, end) = contact_arc_frame(center, radius, (p0, p1), plane, band).map_err(
                 carrier_frame_refused(BlendSite::Link { edge: link }, EntityId::Edge(edge)),
             )?;
@@ -6524,7 +6527,6 @@ fn records_rooted<T: Real>(source: &topo::Body<T>, rec: &BlendNaming) {
     // walk above.
     let BlendNaming {
         blends,
-        joined_blends,
         corners,
         trims,
         feet,
@@ -6552,7 +6554,6 @@ fn records_rooted<T: Real>(source: &topo::Body<T>, rec: &BlendNaming) {
     let edge_sources = blends
         .iter()
         .map(|(_, e)| e)
-        .chain(joined_blends.iter().flat_map(|(_, b)| b))
         .chain(trims.iter().map(|(_, e, _)| e))
         .chain(arcs.iter().map(|(_, _, e)| e))
         .chain(bands.iter().flat_map(|(_, b)| b))
@@ -6684,24 +6685,25 @@ mod tests {
         };
         let z = UnitVec3::exact_z();
         refused_under(
-            super::contact_arc_frame(c, 0.1, (c, y), Some(z), band),
+            super::contact_arc_frame(c, geom_core::Size::fixture(0.1), (c, y), Some(z), band),
             OrthoAxis::V,
             "foot at the centre",
         );
         refused_under(
-            super::contact_arc_frame(c, 0.1, (c, y), None, band),
+            super::contact_arc_frame(c, geom_core::Size::fixture(0.1), (c, y), None, band),
             OrthoAxis::U,
             "foot at the centre, no axis",
         );
         let opposite = Point3::new(-0.1, 0.0, 0.0);
         refused_under(
-            super::contact_arc_frame(c, 0.1, (x, opposite), None, band),
+            super::contact_arc_frame(c, geom_core::Size::fixture(0.1), (x, opposite), None, band),
             OrthoAxis::U,
             "feet in line",
         );
         for (plane, what) in [(Some(z), "on +z"), (Some(-z), "on -z"), (None, "no axis")] {
-            let (circle, end) = super::contact_arc_frame(c, 0.1, (x, y), plane, band)
-                .unwrap_or_else(|e| panic!("{what}: a quarter arc mints: {e:?}"));
+            let (circle, end) =
+                super::contact_arc_frame(c, geom_core::Size::fixture(0.1), (x, y), plane, band)
+                    .unwrap_or_else(|e| panic!("{what}: a quarter arc mints: {e:?}"));
             assert!(
                 (end - core::f64::consts::FRAC_PI_2).abs() < 1e-15,
                 "{what}: end {end}"
@@ -6913,18 +6915,22 @@ mod tests {
             assert_eq!(pa.x, pb.x);
             assert_eq!(pa.y, pb.y);
             assert_eq!(pa.z, pb.z);
-            assert_eq!(ra, rb);
+            assert_eq!(ra.get(), rb.get());
         }
         assert!(
-            a.0.1 > a.1.1,
+            a.0.1.get() > a.1.1.get(),
             "the plane trim is the widened (outer) circle: {} vs {}",
-            a.0.1,
-            a.1.1
+            a.0.1.get(),
+            a.1.1.get()
         );
         // And the blind read on the swapped blend is exactly the bug
         // the selection retires: it would hand back the sphere trim.
         let blind = rim_trim_circles(e, &swapped, true).expect("circles");
-        assert_eq!(blind.0.1, a.1.1, "slot-blind trim_a IS the sphere trim");
+        assert_eq!(
+            blind.0.1.get(),
+            a.1.1.get(),
+            "slot-blind trim_a IS the sphere trim"
+        );
     }
 
     /// **A boundary piece's extremes are its ends' unless the piece
@@ -6947,7 +6953,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let at = |t: f64| Point3::new(t.cos(), t.sin(), 0.0);
@@ -7065,7 +7071,12 @@ mod tests {
             let mid = |m: T| geom_core::mid_param(m.lo(), m.hi());
             let circle = |x: f64, y: f64| {
                 let z = Vec3::new(T::zero(), T::zero(), T::one());
-                Curve3::circle(p(x, y), z, T::from_f64(0.1), v(1.0, 0.0))
+                Curve3::circle(
+                    p(x, y),
+                    z,
+                    geom_core::Size::fixture(T::from_f64(0.1)),
+                    v(1.0, 0.0),
+                )
             };
             let turn = (T::zero(), T::tau());
             let margin =
@@ -7094,7 +7105,7 @@ mod tests {
             let apex = Curve3::circle(
                 p(-0.1, -0.1),
                 Vec3::new(T::zero(), T::zero(), T::one()),
-                T::from_f64(0.13),
+                geom_core::Size::fixture(T::from_f64(0.13)),
                 v(1.0, 0.0),
             );
             close(
@@ -7219,8 +7230,8 @@ mod tests {
                     Vec3::new(0.0, 0.6, 0.8),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                major,
-                minor,
+                geom_core::Size::fixture(major),
+                geom_core::Size::fixture(minor),
             ))
         };
         let nurbs = Curve3::Nurbs(Arc::new(
@@ -7242,8 +7253,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             offset: 0.7,
         };
         for (name, carrier, window) in [
@@ -7362,8 +7372,8 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            0.5,
-            2.0,
+            geom_core::Size::fixture(0.5),
+            geom_core::Size::fixture(2.0),
         ));
         let c = Point3::new(0.0, 0.0, 0.0);
         let ends = (ellipse.eval(0.0), ellipse.eval(TAU));
@@ -7493,5 +7503,283 @@ mod tests {
             ..BlendNaming::default()
         };
         records_rooted(&topo::Body::<f64>::new(), &rec);
+    }
+
+    /// **The mixed doors refuse a split on one support record and read
+    /// one on two as a host junction.**
+    ///
+    /// A box whose top is split by a chord from the front rim to the back
+    /// one, its front rim split there: built as construction state
+    /// (`brick`, `split_edge`, `mef_chord`, `describe_at_rest`), never
+    /// finished, so the doors are read whatever the at-rest gate says of
+    /// a split top. On ONE plane record the two front halves lie on one
+    /// support pair; with the chord's new face moved onto a record of its
+    /// own (`Rechart`), on two. Predicate 4 reads the junction tangent
+    /// both ways; the open door refuses the one-record split
+    /// [`BlendError::SeamCrossing`] at the split vertex and admits the
+    /// two-record one as a host junction on the front wall, the two tops
+    /// its mates. A stadium with the same split top, its closed top rim
+    /// requested, is a mixed rim both ways: on one record the closed
+    /// door refuses as the open door refuses the box, and on two it meets
+    /// the mixed rim's own shared-face refusal. A front rim split with no
+    /// chord leaves its halves on the same two faces, a pinch, which the
+    /// open door refuses typed.
+    #[test]
+    fn the_mixed_doors_refuse_a_split_on_one_record_and_read_two_as_a_host_junction() {
+        use super::super::BlendKind;
+        use super::super::admit::OpenBand;
+        use super::super::battery::{BlendRequest, run_battery_for};
+        use super::super::junction::JUNCTION_PINCH;
+        use super::{MIXED_RIM_NO_HOST, resolve_rim};
+        use geom_core::{Band, Point2};
+        use profile::{SketchPlane, test_support::bulge_loop};
+        use topo::construction::{MefSite, Rechart};
+        use topo::{Body, FaceKey, VertexKey};
+
+        let t = Tol::witness();
+        let band = Band::linear(t).expect("the run's linear band");
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        let at = |b: &Body<f64>, v: VertexKey| {
+            topo::readback::vertex_point(b, v).expect("a live vertex")
+        };
+        let faces = |b: &Body<f64>, e: EdgeKey| {
+            let ed = b.get_edge(e).expect("a live edge");
+            let f = |h| {
+                b.get_loop(b.get_half_edge(h).expect("live").parent_loop)
+                    .expect("live")
+                    .face
+            };
+            (f(ed.he_plus), f(ed.he_minus))
+        };
+        // The edges whose two ends both satisfy `on`.
+        let edges_on = |b: &Body<f64>, on: &dyn Fn(Point3<f64>) -> bool| -> Vec<EdgeKey> {
+            b.edges()
+                .map(|(e, _)| e)
+                .filter(|&e| {
+                    let (u, v) = b.edge_vertices(e).expect("live");
+                    on(at(b, u)) && on(at(b, v))
+                })
+                .collect()
+        };
+        let split_mid = |b: &mut Body<f64>, e: EdgeKey| {
+            let curve = b.get_edge(e).expect("live").curve;
+            let (t0, t1) = b
+                .get_curve_geom(curve)
+                .and_then(|c| c.certified())
+                .expect("a certified carrier")
+                .params();
+            b.split_edge(e, 0.5 * (t0 + t1), t).expect("the rim splits")
+        };
+        // A chord across `face` between two of its boundary vertices, and
+        // the face that now holds the first one's half-edge.
+        let chord = |b: &mut Body<f64>, face: FaceKey, va: VertexKey, vb: VertexKey| {
+            let from = |b: &Body<f64>, v| {
+                b.half_edges()
+                    .find(|(_, he)| {
+                        he.start == v && b.get_loop(he.parent_loop).expect("live").face == face
+                    })
+                    .map(|(h, _)| h)
+                    .expect("the vertex bounds the face")
+            };
+            let (he1, he2) = (from(b, va), from(b, vb));
+            let made = b
+                .mef_chord(MefSite::Chords { he1, he2 }, t)
+                .expect("the chord splits the face");
+            b.describe_at_rest(made.edge, t)
+                .expect("the chord is described");
+            b.get_loop(b.get_half_edge(he1).expect("live").parent_loop)
+                .expect("live")
+                .face
+        };
+        let recharted = |mut b: Body<f64>, f: FaceKey| {
+            let surface = b.face_surface(f).expect("a stored surface").clone();
+            let sense = b.get_face(f).expect("live").sense;
+            let charts = vec![Rechart::new(surface, f, sense)];
+            let carried = b.carried_redescriptions(&charts).expect("the move plans");
+            b.set_face_surfaces_describing(charts, &carried, t)
+                .expect("the face takes its own record");
+            b
+        };
+        let surface = |b: &Body<f64>, f: FaceKey| b.get_face(f).expect("live").surface;
+        let battery = |b: &Body<f64>, edges: &[EdgeKey], size: f64, kind: BlendKind| {
+            let req = BlendRequest {
+                body: b,
+                edges: edges.to_vec(),
+                size,
+            };
+            run_battery_for(&req, band, kind).expect("the battery passes the request")
+        };
+        let split_vertex = |b: &Body<f64>, edges: &[EdgeKey]| -> VertexKey {
+            let (a0, a1) = b.edge_vertices(edges[0]).expect("live");
+            let (b0, b1) = b.edge_vertices(edges[1]).expect("live");
+            [a0, a1]
+                .into_iter()
+                .find(|v| *v == b0 || *v == b1)
+                .expect("the halves meet")
+        };
+
+        // ---- The split-top box, on one record and on two. ----
+        let mut boxy: Body<f64> = crate::test_support::brick((0.0, 2.0), (0.0, 2.0), (0.0, 2.0), t);
+        let rim = |y: f64| move |p: Point3<f64>| near(p.y, y) && near(p.z, 2.0);
+        let (front, back) = (edges_on(&boxy, &rim(0.0))[0], edges_on(&boxy, &rim(2.0))[0]);
+        let top = {
+            let (f, g) = faces(&boxy, front);
+            let (u, v) = faces(&boxy, back);
+            if f == u || f == v { f } else { g }
+        };
+        let (sa, sb) = (split_mid(&mut boxy, front), split_mid(&mut boxy, back));
+        let new_top = chord(&mut boxy, top, sa.vertex, sb.vertex);
+        let tops: Vec<FaceKey> = boxy
+            .faces()
+            .map(|(f, _)| f)
+            .filter(|&f| surface(&boxy, f) == surface(&boxy, top))
+            .collect();
+        assert_eq!(tops.len(), 2, "the chord splits the top on one record");
+        let two = recharted(boxy.clone(), new_top);
+        assert_ne!(
+            surface(&two, tops[0]),
+            surface(&two, tops[1]),
+            "the moved half carries a record of its own"
+        );
+        for (label, body, one_record) in [("one record", &boxy, true), ("two records", &two, false)]
+        {
+            let halves = edges_on(body, &rim(0.0));
+            assert_eq!(halves.len(), 2, "{label}: the front rim is split in two");
+            let v = split_vertex(body, &halves);
+            for kind in [BlendKind::Fillet, BlendKind::Chamfer] {
+                let verdict = battery(body, &halves, 0.25, kind);
+                let [chain] = &verdict.chains[..] else {
+                    panic!("{label} {kind:?}: the halves walk into one chain");
+                };
+                assert_eq!(
+                    chain.junctions[0].vertex, v,
+                    "{label}: the junction is the split vertex"
+                );
+                assert_eq!(
+                    verdict.joints.len(),
+                    1,
+                    "{label} {kind:?}: predicate 4 reads the junction tangent"
+                );
+                let door = OpenBand::admit(body, chain);
+                if one_record {
+                    assert!(
+                        matches!(
+                            door.as_ref().err(),
+                            Some(BlendError::SeamCrossing { vertex, .. }) if *vertex == v
+                        ),
+                        "{label} {kind:?}: the open door refuses the crossing, got {:?}",
+                        door.err()
+                    );
+                } else {
+                    let band = door.expect("the open door admits a host junction");
+                    let [hj] = band.junctions() else {
+                        panic!("{label} {kind:?}: one host junction");
+                    };
+                    let mut mates = hj.mates();
+                    mates.sort_unstable();
+                    let mut want = tops.clone();
+                    want.sort_unstable();
+                    assert_eq!(
+                        (hj.vertex(), mates.to_vec()),
+                        (v, want),
+                        "{label} {kind:?}: hosted on the front wall, the tops its mates"
+                    );
+                }
+            }
+        }
+
+        // ---- The split-top stadium's closed top rim, at the closed door. ----
+        let lp = |x: f64, y: f64, bulge: f64| (Point2::new(x, y), bulge);
+        let mut stadium = crate::test_support::extruded(
+            SketchPlane::xy(),
+            vec![bulge_loop(vec![
+                lp(-1.0, -0.5, 0.0),
+                lp(1.0, -0.5, 1.0),
+                lp(1.0, 0.5, 0.0),
+                lp(-1.0, 0.5, 1.0),
+            ])],
+            1.0,
+            t,
+        );
+        let side = |y: f64| move |p: Point3<f64>| near(p.y, y) && near(p.z, 1.0);
+        let (south, north) = (
+            edges_on(&stadium, &side(-0.5))[0],
+            edges_on(&stadium, &side(0.5))[0],
+        );
+        let lid = {
+            let (f, g) = faces(&stadium, south);
+            let (u, v) = faces(&stadium, north);
+            if f == u || f == v { f } else { g }
+        };
+        let (sa, sb) = (
+            split_mid(&mut stadium, south),
+            split_mid(&mut stadium, north),
+        );
+        let new_lid = chord(&mut stadium, lid, sa.vertex, sb.vertex);
+        let lids: Vec<FaceKey> = stadium
+            .faces()
+            .map(|(f, _)| f)
+            .filter(|&f| surface(&stadium, f) == surface(&stadium, lid))
+            .collect();
+        let rim_of = |b: &Body<f64>| -> Vec<EdgeKey> {
+            b.edges()
+                .map(|(e, _)| e)
+                .filter(|&e| {
+                    let (f, g) = faces(b, e);
+                    lids.contains(&f) != lids.contains(&g)
+                })
+                .collect()
+        };
+        let two = recharted(stadium.clone(), new_lid);
+        for kind in [BlendKind::Fillet, BlendKind::Chamfer] {
+            let rim = rim_of(&stadium);
+            assert_eq!(rim.len(), 6, "two arcs and four line halves");
+            let v = split_vertex(&stadium, &edges_on(&stadium, &side(-0.5)));
+            let verdict = battery(&stadium, &rim, 0.1, kind);
+            let [chain] = &verdict.chains[..] else {
+                panic!("{kind:?}: the rim is one closed chain");
+            };
+            let got = resolve_rim(&stadium, chain).err();
+            assert!(
+                matches!(&got, Some(BlendError::SeamCrossing { vertex, .. }) if *vertex == v),
+                "{kind:?}: one record, the closed door refuses the crossing as the open door \
+                 does, got {got:?}"
+            );
+            let rim = rim_of(&two);
+            let verdict = battery(&two, &rim, 0.1, kind);
+            let [chain] = &verdict.chains[..] else {
+                panic!("{kind:?}: the rim is one closed chain on two records");
+            };
+            let got = resolve_rim(&two, chain).err();
+            assert!(
+                matches!(
+                    &got,
+                    Some(BlendError::UnsupportedChain { detail, .. })
+                        if *detail == MIXED_RIM_NO_HOST
+                ),
+                "{kind:?}: two records, a mixed rim with no one shared face, got {got:?}"
+            );
+        }
+
+        // ---- A pinch: the front rim split with no chord. ----
+        let mut pinch: Body<f64> =
+            crate::test_support::brick((0.0, 2.0), (0.0, 2.0), (0.0, 2.0), t);
+        let front = edges_on(&pinch, &rim(0.0))[0];
+        split_mid(&mut pinch, front);
+        let halves = edges_on(&pinch, &rim(0.0));
+        for kind in [BlendKind::Fillet, BlendKind::Chamfer] {
+            let verdict = battery(&pinch, &halves, 0.25, kind);
+            let [chain] = &verdict.chains[..] else {
+                panic!("{kind:?}: the halves walk into one chain");
+            };
+            let got = OpenBand::admit(&pinch, chain).err();
+            assert!(
+                matches!(
+                    &got,
+                    Some(BlendError::UnsupportedChain { detail, .. }) if *detail == JUNCTION_PINCH
+                ),
+                "{kind:?}: halves on the same two faces refuse as a pinch, got {got:?}"
+            );
+        }
     }
 }

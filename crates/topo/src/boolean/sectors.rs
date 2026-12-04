@@ -1894,7 +1894,7 @@ enum PlaneRead {
 /// over the face's plane decided first (`bool_germ_tie_plane`), then its
 /// place in the face's trim ([`crate::solid_contain::point_in_face`]).
 /// A trim the walk cannot read is refused.
-fn on_planar_face<T: Decide>(
+fn on_planar_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     p: Point3<T>,
@@ -1916,7 +1916,7 @@ fn on_planar_face<T: Decide>(
 /// **Where `p`, on the plane of `face`, sits in its trim**
 /// ([`crate::solid_contain::point_in_face`]); `None` where the face is
 /// not a plane. A trim the walk cannot read is refused.
-fn in_trim<T: Decide>(
+fn in_trim<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     p: Point3<T>,
@@ -1929,7 +1929,7 @@ fn in_trim<T: Decide>(
 }
 
 /// [`in_trim`] on the face's plane normal `normal`.
-fn trim_read<T: Decide>(
+fn trim_read<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     normal: Vec3<T>,
@@ -1957,7 +1957,7 @@ fn trim_read<T: Decide>(
 /// in. `None`: undecided — a midpoint or a closed edge on the face's
 /// boundary, a face that is not a plane, or no single face across `pe`.
 /// A trim the walk cannot read is refused.
-fn runs_in<T: Decide>(
+fn runs_in<T: geom_brep::ScalarLanes>(
     (side, e, closed): (GermSide<'_, T>, Along, Option<ClosedTouch>),
     (partner, pe): (GermSide<'_, T>, Along),
     band: Band,
@@ -2630,7 +2630,7 @@ pub(super) type PairSites<'a, T> = ([&'a Body<T>; 2], [VertexKey; 2]);
 /// the two fans are one cone's. A pair meeting along a ray within both
 /// sectors is a crossing; a coincident pair overlaps or only touches
 /// ([`sector_overlap`], [`super::fan::fans_overlap`]).
-pub(super) fn pair_search<T: Decide>(
+pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
     (bodies, vertices): PairSites<'_, T>,
     sectors: [&[BoolSector<T>]; 2],
     contacts: &super::ReductionContacts,
@@ -3792,7 +3792,7 @@ mod tests {
         let carrier = geom::Curve3::circle(
             geom_core::Point3::origin() + bend,
             Vec3::new(1.0, 0.0, 0.0).cross(bend),
-            1.0,
+            geom_core::Size::fixture(1.0),
             -bend,
         );
         let extent = geom_brep::edge_extent_inf(&carrier, 0.0, span);
@@ -4016,12 +4016,17 @@ mod tests {
                             let big_n = Vec3::new(-beta.sin() * cg, sg, beta.cos() * cg);
                             let u = -big_n;
                             let carrier = if along_n == along_t {
-                                geom::Curve3::circle(base + big_n * along_n, u.cross(t), along_n, u)
+                                geom::Curve3::circle(
+                                    base + big_n * along_n,
+                                    u.cross(t),
+                                    geom_core::Size::fixture(along_n),
+                                    u,
+                                )
                             } else {
                                 geom::Curve3::Ellipse(geom::Ellipse::new(
                                     geom::Frame::new(base + big_n * along_n, u.cross(t), u),
-                                    along_n,
-                                    along_t,
+                                    geom_core::Size::fixture(along_n),
+                                    geom_core::Size::fixture(along_t),
                                 ))
                             };
                             (carrier, big_n)
@@ -4165,7 +4170,12 @@ mod tests {
         let span = (0.2 * b.zero() / r).sqrt();
         let z = Vec3::new(0.0, 0.0, 1.0);
         let x = Vec3::new(1.0, 0.0, 0.0);
-        let carrier = geom::Curve3::circle(geom_core::Point3::origin() + z * r, x.cross(z), r, -z);
+        let carrier = geom::Curve3::circle(
+            geom_core::Point3::origin() + z * r,
+            x.cross(z),
+            geom_core::Size::fixture(r),
+            -z,
+        );
         let chord = carrier.eval(span).distance(geom_core::Point3::origin());
         let far = (carrier.eval(span) - geom_core::Point3::origin()).z;
         assert!(
@@ -5212,7 +5222,7 @@ mod tests {
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Cone {
                     frame: geom::Frame::new(apex, axis, edge.normalize()),
-                    half_angle: 0.5,
+                    half_angle: geom::HalfAngle::fixture(0.5),
                 },
                 sense: true,
             },
@@ -5250,7 +5260,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let (rho, reach) = (0.1, 0.08);
         let p = Point3::new(rho, 0.0, rho / alpha.tan());

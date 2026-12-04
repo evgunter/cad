@@ -81,45 +81,15 @@ use geom_core::Indeterminate;
 use geom_core::k_stats::decide;
 
 /// **Why a conic root door refused**, in the door's own words: the
-/// caller names the decision an escalation is. `X` is what a torus door
-/// refuses its torus with ([`Self::Torus`]): a door that reads no torus
-/// leaves it [`core::convert::Infallible`], so the arm cannot be built, and
-/// a reader of that door's refusal need not, and cannot, end a torus.
+/// caller names the decision an escalation is.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum DoorRefusal<X = core::convert::Infallible> {
+pub enum DoorRefusal {
     /// A classifying sign the door needed, or a touch it read, fell in
     /// the band's escalation gap.
     Escalated(Indeterminate),
     /// The door's readings contradict, or it was handed a carrier or a
     /// surface of a kind it does not read: a kernel defect.
     Invariant(&'static str),
-    /// **A torus outside the ring convention**, the convention's refusal
-    /// carried whole ([`crate::TorusRefusal`]), as the plane × torus
-    /// section carries it. A torus door reads only a ring: its harmonics
-    /// take the convention's witness ([`crate::conic_torus_harmonics`]),
-    /// and the door asks for it before any pose. The standing is the
-    /// convention's own ([`crate::TorusRefusal::standing`]): an undecided
-    /// half is ranked by its margin, and a torus decided outside it is
-    /// invalid input.
-    Torus(X),
-}
-
-impl<X> DoorRefusal<X> {
-    /// **This refusal with its torus arm split off**: the torus's own
-    /// refusal, or the refusal of a door that reads no torus, which every
-    /// other arm is. A reader of a torus door ends the first its own way
-    /// and hands the second to the reader of every door.
-    ///
-    /// # Errors
-    ///
-    /// The torus arm's `X`.
-    pub fn without_torus(self) -> Result<DoorRefusal, X> {
-        match self {
-            Self::Escalated(diag) => Ok(DoorRefusal::Escalated(diag)),
-            Self::Invariant(what) => Ok(DoorRefusal::Invariant(what)),
-            Self::Torus(torus) => Err(torus),
-        }
-    }
 }
 
 /// What the certified roots of a circle against a surface say about the
@@ -143,11 +113,11 @@ pub type CircleRoots<T> = Roots<T, { 2 * MAX_DEGREE }, OnCarrier>;
 /// [`DoorRefusal::Escalated`] for a sign in the band's gap, and
 /// [`DoorRefusal::Invariant`] for a fault or a count past the degree.
 #[cfg(test)]
-pub(super) fn door_shape<T: Decide, X>(
+pub(super) fn door_shape<T: Decide>(
     span: &crate::curve_pair::Span<'_, T>,
     walked: &super::cross::Walked<T>,
     band: Band,
-) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal<X>> {
+) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal> {
     use crate::curve_pair::MeetFault;
     match walked.on_span(span, band).first() {
         None => Roots::of(&walked.roots)
@@ -299,8 +269,8 @@ pub struct SlackRefused<T> {
 /// On any other refusal.
 #[cfg(test)]
 #[allow(clippy::panic)]
-pub fn door_answer<T: geom_core::Real, X: core::fmt::Debug>(
-    got: Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal<X>>,
+pub fn door_answer<T: geom_core::Real>(
+    got: Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal>,
 ) -> Result<CircleRoots<T>, Option<Unsettled>> {
     match got {
         Ok(found) => found.map_err(Some),
