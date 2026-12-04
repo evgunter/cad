@@ -190,16 +190,6 @@ impl CarrierUse {
         self.aligned
     }
 
-    /// The orientation as the carrier ladder spells it.
-    #[must_use]
-    pub const fn relation(self) -> CarrierRelation {
-        if self.aligned {
-            CarrierRelation::SameOriented
-        } else {
-            CarrierRelation::SameOpposite
-        }
-    }
-
     /// The two faces the verdict is used on, in the order checked.
     #[must_use]
     pub const fn faces(self) -> [FaceKey; 2] {
