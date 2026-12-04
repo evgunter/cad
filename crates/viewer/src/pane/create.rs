@@ -2567,21 +2567,26 @@ mod layout_tests {
 /// a row red.
 #[cfg(test)]
 mod tone_tests {
+    use std::collections::BTreeMap;
     use std::path::PathBuf;
+    use std::sync::Arc;
 
     use pncad::document::DocumentId;
 
     use super::part_listing;
     use crate::pane::headless::{Landed, Voices, find, find_opening, landed_voiced};
-    use crate::parts::{PartCensus, PartChooser, PartEntry};
+    use crate::parts::{PartCensus, PartChooser, StoreRead};
     use crate::session::Refusal;
     use crate::theme::Theme;
 
+    /// The chooser over a read of `dir` whose scan answered `documents`,
+    /// drawn for a document none of them is.
     fn listed(
         dir: Option<&str>,
-        offered: Result<Vec<PartEntry>, Refusal>,
+        documents: Result<BTreeMap<DocumentId, PathBuf>, Refusal>,
     ) -> (Vec<Landed>, Voices) {
-        let chooser = PartChooser::opened(PartCensus::taken(dir.map(PathBuf::from), offered));
+        let read = StoreRead::scanned(dir.map(PathBuf::from), documents);
+        let chooser = PartChooser::opened(PartCensus::of(Arc::new(read), DocumentId(1)));
         landed_voiced(&Theme::DEFAULT, |ui, theme| {
             part_listing(ui, theme, &chooser);
         })
@@ -2609,7 +2614,7 @@ mod tone_tests {
     /// read is a report, and quiet.
     #[test]
     fn an_empty_listing_is_drawn_loud_under_a_quiet_header() {
-        let (painted, voices) = listed(Some("/parts"), Ok(Vec::new()));
+        let (painted, voices) = listed(Some("/parts"), Ok(BTreeMap::new()));
         assert_eq!(
             find_opening(&painted, "this directory holds no documents at all").ink,
             Some(voices.actionable)
@@ -2623,11 +2628,10 @@ mod tone_tests {
         let id = DocumentId(7);
         let (painted, voices) = listed(
             Some("/parts"),
-            Ok(vec![PartEntry {
+            Ok(BTreeMap::from([(
                 id,
-                path: PathBuf::from("/parts/bracket.pncad"),
-                open_document: false,
-            }]),
+                PathBuf::from("/parts/bracket.pncad"),
+            )])),
         );
         assert_eq!(find(&painted, "parts in /parts").ink, Some(voices.weak));
         assert_eq!(find(&painted, &id.to_string()).ink, Some(voices.weak));
