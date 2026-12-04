@@ -8,7 +8,8 @@
 //! the content does. A [`DocRef`] pairs them, and that pair is what a
 //! cross-document reference carries: Cargo.lock semantics, where
 //! editing the referenced document never silently retargets the
-//! reference — the store refuses the stale pin instead.
+//! reference — the store keeps every version it is given, and serves
+//! the one the reference pins.
 //!
 //! Identity crosses as the canonical 32 hex digits (`Doc.id`'s own
 //! spelling) rather than as an opaque handle class, so the id a
@@ -80,7 +81,7 @@ fn workspace_err(py: Python<'_>, err: &ws::WorkspaceError) -> PyErr {
     let none = || py.None();
     // Field extraction and message rendering are separate: the
     // message is `WorkspaceError`'s own `Display` (real prose,
-    // including `PIN_MISMATCH_RECOURSE`), and the payload is these
+    // including `NOT_HELD_RECOURSE`), and the payload is these
     // attributes.
     let (p, i, first, second, wanted, found) = match err {
         E::Io { path: at, .. } => (path(at), none(), none(), none(), none(), none()),
@@ -111,9 +112,9 @@ fn workspace_err(py: Python<'_>, err: &ws::WorkspaceError) -> PyErr {
         E::Header { path: at, .. }
         | E::Load { path: at, .. }
         | E::Pin { path: at, .. }
-        | E::SaveTargetNotInStore { path: at } => {
-            (path(at), none(), none(), none(), none(), none())
-        }
+        | E::SaveTargetNotInStore { path: at }
+        | E::StoreFormat { path: at, .. }
+        | E::WouldDropHead { path: at, .. } => (path(at), none(), none(), none(), none(), none()),
         E::UnknownId { id: which } | E::Save { id: which, .. } => {
             (none(), id(which), none(), none(), none(), none())
         }
@@ -123,12 +124,32 @@ fn workspace_err(py: Python<'_>, err: &ws::WorkspaceError) -> PyErr {
             id: which,
             path: at,
         } => (path(at), id(which), none(), none(), none(), none()),
-        E::PinMismatch {
+        // `path` and `found` are the document's head, where it has one.
+        E::NotHeld {
+            id: which,
+            wanted: w,
+            head,
+        } => match head {
+            Some(pncad::workspace::HeadAt { path: at, pin: f }) => {
+                (path(at), id(which), none(), none(), pin(w), pin(f))
+            }
+            None => (none(), id(which), none(), none(), pin(w), none()),
+        },
+        E::VersionHash { path: at, found: f } => (path(at), none(), none(), none(), none(), pin(f)),
+        // `wanted` is the head the save named, `found` the one there.
+        E::HeadMoved {
             id: which,
             path: at,
-            wanted: w,
+            expected: w,
             found: f,
-        } => (path(at), id(which), none(), none(), pin(w), pin(f)),
+        } => (
+            path(at),
+            id(which),
+            none(),
+            none(),
+            pin(w),
+            f.as_ref().map_or_else(none, pin),
+        ),
         E::RandomnessUnavailable { .. } | E::Update { .. } => {
             (none(), none(), none(), none(), none(), none())
         }
@@ -255,7 +276,40 @@ impl DocRef {
     }
 }
 
-/// A directory of save files, scanned into an id → path map.
+/// Which head a save replaces: a `ContentPin`, the head the caller
+/// last read, or `"overwrite"`, whatever head is there. Anything else
+/// is a boundary `ValueError`.
+fn replaces(arg: &Bound<'_, PyAny>) -> PyResult<ws::Replaces> {
+    if let Ok(pin) = arg.extract::<ContentPin>() {
+        return Ok(ws::Replaces::Head(pin.0));
+    }
+    if arg
+        .extract::<String>()
+        .is_ok_and(|text| text == "overwrite")
+    {
+        return Ok(ws::Replaces::Overwrite);
+    }
+    Err(pyo3::exceptions::PyValueError::new_err(format!(
+        "not a head to replace: {arg} — `replaces` is the ContentPin of the head this save \
+         replaces, or \"overwrite\""
+    )))
+}
+
+/// What a write door does with a pinned version no store holds, from
+/// Python's `missing=`: `"refuse"` or `"keep"`, and nothing else.
+fn missing(arg: &str) -> PyResult<ws::Missing> {
+    match arg {
+        "refuse" => Ok(ws::Missing::Refuse),
+        "keep" => Ok(ws::Missing::Keep),
+        other => Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "not what to do with a missing version: {other:?} — `missing` is \"refuse\" or \
+             \"keep\""
+        ))),
+    }
+}
+
+/// A folder's heads, scanned into an id → path map, and the store
+/// beside them that keeps every version it is given.
 #[pyclass(module = "pncad")]
 pub(crate) struct Workspace {
     inner: ws::Workspace,
@@ -316,15 +370,16 @@ impl Workspace {
         Ok(out.unbind())
     }
 
-    /// Load the document a `DocRef` names, through the full door
-    /// sequence `load` runs — validation, replay, ambient-ε
-    /// reconciliation — and hand it back **iff its recomputed pin is
-    /// the pin the reference carries**.
+    /// Load the version a `DocRef` pins, whatever the document's head,
+    /// through the full door sequence `load` runs — validation, replay,
+    /// ambient-ε reconciliation. The store serves any version it holds:
+    /// every head, and every version a save through this store ever
+    /// wrote or pinned.
     ///
-    /// A moved pin is a typed refusal (`variant == "pin_mismatch"`,
-    /// carrying `wanted` and `found`), never a silent retarget: a
-    /// reference names a VERSION, and the recourse is to record the
-    /// acceptance of the new one.
+    /// A version the store does not hold is a typed refusal
+    /// (`variant == "not_held"`, carrying `wanted`, and the head as
+    /// `path` and `found` where the document has one), never a silent
+    /// retarget: a reference names a VERSION.
     ///
     /// The load's replay runs below the `Doc` wrapper, so the returned
     /// document reports no `last_maintenance` even where the replayed
@@ -342,18 +397,16 @@ impl Workspace {
             .map_err(|err| workspace_err(py, &err))
     }
 
-    /// The pin the store's CURRENT content for `id` hashes to — the
-    /// version a reference would move onto.
-    ///
-    /// Differs from `resolve` by exactly one thing: no expected pin
-    /// is supplied, so there is nothing to disagree with.
+    /// The pin the document's head hashes to — the version a
+    /// reference would move onto, and the one a save names as the head
+    /// it replaces.
     ///
     /// Raises `WorkspaceError`, typed.
     fn current_pin(&self, py: Python<'_>, id: &str) -> PyResult<ContentPin> {
         let tol = Tol::witness();
         self.inner
-            .current_pin(document_id(id)?, tol)
-            .map(ContentPin)
+            .head(document_id(id)?, tol)
+            .map(|(_, pin)| ContentPin(pin))
             .map_err(|err| workspace_err(py, &err))
     }
 
@@ -363,13 +416,24 @@ impl Workspace {
     /// The name is a pure function of the identity, so two runs write
     /// the same store. An id the store already holds refuses
     /// (`variant == "duplicate_id"`) and nothing is written. The file
-    /// is the document's state, exactly as `Doc.save` writes it.
+    /// is the document's state, exactly as `Doc.save` writes it, and
+    /// the store keeps the version and every version it pins; a pinned
+    /// version this store does not hold refuses (`variant ==
+    /// "not_held"`). So an assembly is created after its parts: created
+    /// first, it refuses `not_held` for the first part it pins.
+    ///
+    /// `missing="keep"` saves anyway: a pinned version nothing holds is
+    /// left not held, as it already was, and every version the store
+    /// holds is kept as before. Every write door takes `missing`, and
+    /// its default is `"refuse"`.
     ///
     /// Raises `WorkspaceError`, typed.
-    fn create(&mut self, py: Python<'_>, doc: &super::doc::Doc) -> PyResult<String> {
+    #[pyo3(signature = (doc, *, missing = "refuse"))]
+    fn create(&mut self, py: Python<'_>, doc: &super::doc::Doc, missing: &str) -> PyResult<String> {
         let tol = Tol::witness();
+        let missing = self::missing(missing)?;
         self.inner
-            .create(&doc.inner, tol)
+            .create(&doc.inner, &[], missing, tol)
             .map(|p| p.display().to_string())
             .map_err(|err| workspace_err(py, &err))
     }
@@ -379,14 +443,29 @@ impl Workspace {
     ///
     /// This door never creates: an id the scan never saw refuses
     /// (`variant == "unknown_id"`). The identity is unchanged and the
-    /// content is not, so every reference by id stays valid and every
-    /// reference by PIN goes stale — which is the point.
+    /// content is not; the head replaced stays in the store, so every
+    /// reference by id and every reference by PIN stays valid.
+    ///
+    /// `replaces` is required: the `ContentPin` of the head this save
+    /// replaces (`current_pin(id)` when it was read), or `"overwrite"`.
+    /// A head that is not the one named refuses (`variant ==
+    /// "head_moved"`, `wanted` the head named and `found` the one
+    /// there) and nothing is written.
     ///
     /// Raises `WorkspaceError`, typed.
-    fn resave(&mut self, py: Python<'_>, doc: &super::doc::Doc) -> PyResult<String> {
+    #[pyo3(signature = (doc, *, replaces, missing = "refuse"))]
+    fn resave(
+        &mut self,
+        py: Python<'_>,
+        doc: &super::doc::Doc,
+        replaces: &Bound<'_, PyAny>,
+        missing: &str,
+    ) -> PyResult<String> {
         let tol = Tol::witness();
+        let replaces = self::replaces(replaces)?;
+        let missing = self::missing(missing)?;
         self.inner
-            .resave(&doc.inner, tol)
+            .resave(&doc.inner, replaces, &[], missing, tol)
             .map(|p| p.display().to_string())
             .map_err(|err| workspace_err(py, &err))
     }
@@ -412,9 +491,10 @@ impl Workspace {
     /// write would delete that part from the store.
     ///
     /// Otherwise the scan says which act this is: at the id's own
-    /// scanned path it is a resave, and for an unclaimed id it is a
-    /// create at the caller's name (`create` forces `{id}.pncad`;
-    /// this door does not).
+    /// scanned path it is a resave of the head `replaces` names, as
+    /// `resave` reads it, and for an unclaimed id it is a create at the
+    /// caller's name (`create` forces `{id}.pncad`; this door does not),
+    /// which only `"overwrite"` names, there being no head.
     ///
     /// `target` names a file in THIS store: a bare file name, or a
     /// path whose parent is `root`, with the `.pncad` extension.
@@ -423,10 +503,20 @@ impl Workspace {
     /// store, and copying a document between stores is not this door.
     ///
     /// Raises `WorkspaceError`, typed.
-    fn save_at(&mut self, py: Python<'_>, doc: &super::doc::Doc, target: &str) -> PyResult<String> {
+    #[pyo3(signature = (doc, target, *, replaces, missing = "refuse"))]
+    fn save_at(
+        &mut self,
+        py: Python<'_>,
+        doc: &super::doc::Doc,
+        target: &str,
+        replaces: &Bound<'_, PyAny>,
+        missing: &str,
+    ) -> PyResult<String> {
         let tol = Tol::witness();
+        let replaces = self::replaces(replaces)?;
+        let missing = self::missing(missing)?;
         self.inner
-            .save_at(&doc.inner, target, tol)
+            .save_at(&doc.inner, target, replaces, &[], missing, tol)
             .map(|p| p.display().to_string())
             .map_err(|err| workspace_err(py, &err))
     }
@@ -451,15 +541,18 @@ impl Workspace {
     /// caller's value and the fresh one is answered here.
     ///
     /// Raises `WorkspaceError`, typed.
+    #[pyo3(signature = (doc, target, *, missing = "refuse"))]
     fn save_as_new_document(
         &mut self,
         py: Python<'_>,
         doc: &super::doc::Doc,
         target: &str,
+        missing: &str,
     ) -> PyResult<(String, String)> {
         let tol = Tol::witness();
+        let missing = self::missing(missing)?;
         self.inner
-            .save_as_new_document(&doc.inner, target, tol)
+            .save_as_new_document(&doc.inner, target, &[], missing, tol)
             .map(|(id, path)| (id.hex(), path.display().to_string()))
             .map_err(|err| workspace_err(py, &err))
     }
@@ -591,6 +684,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(canonical_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(content_pin, m)?)?;
     m.add_function(wrap_pyfunction!(header_document_id, m)?)?;
-    m.add("PIN_MISMATCH_RECOURSE", ws::PIN_MISMATCH_RECOURSE)?;
+    m.add("NOT_HELD_RECOURSE", ws::NOT_HELD_RECOURSE)?;
+    m.add("HEAD_MOVED_RECOURSE", ws::HEAD_MOVED_RECOURSE)?;
     Ok(())
 }

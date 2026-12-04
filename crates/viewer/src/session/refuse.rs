@@ -468,11 +468,24 @@ pub enum Refusal {
     ///
     /// Behind a pointer for [`Refusal::Edit`]'s reason: its widest arms
     /// carry two paths (a duplicate id names both claimants) or a path
-    /// with two pins (a mismatch names what was wanted and what was
-    /// found). Shared rather than boxed, so a read of the folder can
+    /// with two pins (a version not held names the one wanted and the
+    /// head's). Shared rather than boxed, so a read of the folder can
     /// keep the refusal it met and say it again to each door that asks
     /// (`parts::StoreRead::pin_of`).
     Workspace(std::sync::Arc<WorkspaceError>),
+    /// A save refused `NotHeld`: the document pins a version no store
+    /// holds. Said as the store's diagnosis, then the three ways out
+    /// (`pncad::workspace::SAVE_NOT_HELD_RECOURSE`), the last of which
+    /// is offered as a control ([`AnywayChoice`]): the same save door,
+    /// `act`, at `path`, saving anyway.
+    SaveNotHeld {
+        /// The store's refusal.
+        error: std::sync::Arc<WorkspaceError>,
+        /// The save door that refused.
+        act: crate::session::SaveAct,
+        /// Where it saved.
+        path: PathBuf,
+    },
     /// The open document was asked to instantiate ITSELF.
     ///
     /// Refused at the door rather than left to fail later. A
@@ -713,6 +726,7 @@ impl Refusal {
             | Self::NothingToDo { .. }
             | Self::NoDocumentDirectory
             | Self::Workspace(_)
+            | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
             // Spoken off the document the admission read, which is the
             // shown one; a refusal outlives no edit of it.
@@ -751,6 +765,7 @@ impl Refusal {
             | Self::Range(_)
             | Self::NoDocumentDirectory
             | Self::Workspace(_)
+            | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
             | Self::ProfileEditStale { .. }
             | Self::BundleStale { .. }
@@ -805,6 +820,7 @@ impl Refusal {
             | Self::Range(_)
             | Self::NoDocumentDirectory
             | Self::Workspace(_)
+            | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
             | Self::ProfileEditStale { .. }
             | Self::BundleStale { .. }
@@ -1214,6 +1230,12 @@ impl Refusal {
                     let text = error.to_string();
                     say!(out, text)
                 }
+                DocIoError::History(error) => {
+                    say!(
+                        out,
+                        pncad::document::Labelled(&**error, pncad::document::Labels::Kept)
+                    )
+                }
             },
             Self::NothingToDo { direction } => {
                 say!(out, format_args!("nothing to {}", direction.verb()))
@@ -1234,6 +1256,14 @@ impl Refusal {
             Self::Workspace(error) => say!(
                 out,
                 pncad::document::Labelled(&**error, pncad::document::Labels::Kept)
+            ),
+            Self::SaveNotHeld { error, .. } => say!(
+                out,
+                pncad::document::Labelled(&**error, pncad::document::Labels::Stripped),
+                format_args!(
+                    ". {}",
+                    pncad::document::Recourse(pncad::workspace::SAVE_NOT_HELD_RECOURSE)
+                )
             ),
             Self::SelfInstance { id } => say!(
                 out,
@@ -1441,6 +1471,96 @@ impl SaveChoice {
     /// Saving at the chosen name as a new document.
     pub fn fork(&self) -> SessionOp {
         SessionOp::SaveAsNewDocument(self.requested.clone())
+    }
+}
+
+/// **The choice a save whose file another writer saved since puts in
+/// front of the person**, drawn from `HeadMoved`'s own payload: write
+/// over what the file holds now, save the session's document as a new
+/// document beside it, or reopen the file and drop the session's own
+/// edits. Dismissing it is the fourth answer and emits nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HeadChoice {
+    path: PathBuf,
+}
+
+impl HeadChoice {
+    /// The choice over the file at `path`.
+    pub(crate) fn new(path: PathBuf) -> Self {
+        Self { path }
+    }
+
+    /// Where the new document is saved: beside the file, its stem
+    /// marked, so the file another writer saved is left as it is. A
+    /// file already there holding another document refuses the fork
+    /// (`SaveWouldReplaceDocument`), whose recourse is another name.
+    fn fork_path(&self) -> PathBuf {
+        let stem = self
+            .path
+            .file_stem()
+            .map_or_else(|| "document".into(), |stem| stem.to_string_lossy());
+        self.path
+            .with_file_name(format!("{stem}-new.{}", pncad::workspace::DOC_EXTENSION))
+    }
+
+    /// The label of the control that writes over the file.
+    pub fn overwrite_label(&self) -> String {
+        format!("Overwrite {}", file_name(&self.path))
+    }
+
+    /// The label of the control that saves as a new document.
+    pub fn fork_label(&self) -> String {
+        format!("Save as a new document, {}", file_name(&self.fork_path()))
+    }
+
+    /// The label of the control that reopens the file.
+    pub fn reopen_label(&self) -> String {
+        format!("Reopen {}", file_name(&self.path))
+    }
+
+    /// Writing over whatever the file holds.
+    pub fn overwrite(&self) -> SessionOp {
+        SessionOp::Overwrite(self.path.clone())
+    }
+
+    /// Saving the session's document as a new document beside it.
+    pub fn fork(&self) -> SessionOp {
+        SessionOp::SaveAsNewDocument(self.fork_path())
+    }
+
+    /// Opening the file as it stands.
+    pub fn reopen(&self) -> SessionOp {
+        SessionOp::Open(self.path.clone())
+    }
+}
+
+/// **The save-anyway control a save refused `NotHeld` offers**: the
+/// same save door again, leaving the versions no store holds not held,
+/// as they already are in the document. An explicit act; dismissing it
+/// emits nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AnywayChoice {
+    act: crate::session::SaveAct,
+    path: PathBuf,
+}
+
+impl AnywayChoice {
+    /// The choice of saving anyway, by door `act`, at `path`.
+    pub(crate) fn new(act: crate::session::SaveAct, path: PathBuf) -> Self {
+        Self { act, path }
+    }
+
+    /// The label of the control.
+    pub fn label(&self) -> String {
+        format!(
+            "Save {} anyway, leaving the missing versions not held",
+            file_name(&self.path)
+        )
+    }
+
+    /// Saving anyway.
+    pub fn save_anyway(&self) -> SessionOp {
+        SessionOp::SaveAnyway(self.act, self.path.clone())
     }
 }
 

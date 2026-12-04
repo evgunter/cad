@@ -13,7 +13,7 @@ use std::sync::Arc;
 use geom::Surface;
 use geom_core::{Decide, RigidMotion, Tol};
 
-use super::{Results, read_named_body, select_one};
+use super::{Results, read_body, select_one};
 use crate::eval::{Frame, NodeErrorKind};
 use crate::expr::VarEnv;
 use crate::names;
@@ -199,7 +199,7 @@ pub(crate) fn drawn_in<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             let projected = super::project_selection(doc, slot, var, results, env)?;
             let results = projected.as_ref().unwrap_or(results);
             let (node, ent) = select_one(doc, results, slot, var, env)?;
-            let framed = read_named_body(results, node, ent.body)?;
+            let framed = read_body(results, node)?;
             let Some(face) = names::EntityKey::face(ent.key) else {
                 unreachable!("the traced seat admits a face alone")
             };

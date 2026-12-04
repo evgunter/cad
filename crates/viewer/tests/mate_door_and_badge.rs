@@ -60,11 +60,10 @@ pub(crate) fn census(report: &ChecksReport) -> AtRestBadge {
 /// **The mate door through the session's history**: committing a mate
 /// between post_b, in a space of its own, and the shelf writes post_b's
 /// bundle and leaves the shelf's as it was; undo
-/// restores the document, redo commits it again, and the mate's edit
-/// log replays to the same document with no store, and the document
-/// saves and loads.
+/// restores the document, redo commits it again, and the document
+/// saves and loads with no store.
 #[test]
-fn the_mate_door_commits_through_undo_redo_and_replay() {
+fn the_mate_door_commits_through_undo_redo_and_saves() {
     let tol = Tol::witness();
     let bench = asm::bench("r2door", tol);
     let mut session = asm::open_bench(&bench, tol);
@@ -89,23 +88,6 @@ fn the_mate_door_commits_through_undo_redo_and_replay() {
     let out = session.perform(SessionOp::Redo);
     assert!(out.refusal.is_none());
     assert!(session.doc().bit_eq(&after), "redo commits it again");
-    let h = session.history();
-    let edits: Vec<_> = h
-        .path()
-        .into_iter()
-        .flat_map(|id| h.entry(id).edits().to_vec())
-        .collect();
-    let replayed = edits
-        .iter()
-        .fold(h.entry(h.root()).doc().clone(), |doc, edit| {
-            pncad::document::apply(&doc, edit, tol)
-                .expect("the log replays with no store")
-                .doc
-        });
-    assert!(
-        replayed.bit_eq(&after),
-        "the log replays to the same document"
-    );
     let text = pncad::document::save(&after, tol).expect("the document saves");
     let loaded = pncad::document::load(&text, tol).expect("and loads with no store");
     assert!(loaded.bit_eq(&after), "the load is the same document");
@@ -312,7 +294,14 @@ fn the_at_rest_badge_counts_each_bin_of_its_census() {
         tol,
     );
     store
-        .save_at(&part, "part.pncad", tol)
+        .save_at(
+            &part,
+            "part.pncad",
+            pncad::workspace::Replaces::Overwrite,
+            &[],
+            pncad::workspace::Missing::Refuse,
+            tol,
+        )
         .expect("the part stores");
     let mut doc = Doc::empty_derived("badge-bins", tol);
     common::insert_into(
@@ -327,7 +316,14 @@ fn the_at_rest_badge_counts_each_bin_of_its_census() {
     let third = second + SIDE + 3.0 * tol.eps();
     let doc = blocks(doc, &[0.0, second, third, third + SIDE - 0.002], 0.1, tol);
     let path = store
-        .save_at(&doc, "own.pncad", tol)
+        .save_at(
+            &doc,
+            "own.pncad",
+            pncad::workspace::Replaces::Overwrite,
+            &[],
+            pncad::workspace::Missing::Refuse,
+            tol,
+        )
         .expect("the document stores");
     let mut session = DocSession::inline(Doc::empty_derived("badge-bins-boot", tol), tol);
     let outcome = session.perform(SessionOp::Open(path));

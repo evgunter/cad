@@ -104,16 +104,17 @@ use viewer::display::DisplayFault;
 use viewer::props::SlotValue;
 use viewer::session::{
     CancelDoor, DocSession, FaceSelection, FreeMoveName, GestureName, Hovered, PartSelectSpec,
-    PatternRuleSpec, RangeTarget, Refusal, Selection, SessionOp, ValueGestureName,
+    PatternRuleSpec, RangeTarget, Refusal, SaveAct, Selection, SessionOp, ValueGestureName,
 };
 
-/// The number of `SessionOp` variants, which is also the number of
-/// samples `every_op` owes. Not a free-standing claim: `expected`'s
+/// The number of answers `expected` hands out, which is also the
+/// number of samples `every_op` owes: one per `SessionOp` variant, and
+/// two for `SaveAnyway`, whose answer is the door it repeats. Not a free-standing claim: `expected`'s
 /// exhaustive match hands out the indices `0..OP_COUNT`, and
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 66;
+const OP_COUNT: usize = 72;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -228,7 +229,13 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::ReadFolder,
         SessionOp::Open(save_to.with_file_name("no-such-document.pncad")),
         SessionOp::Save(save_to.to_path_buf()),
+        SessionOp::Overwrite(save_to.to_path_buf()),
         SessionOp::SaveAsNewDocument(save_to.with_file_name("forked.pncad")),
+        SessionOp::SaveAnyway(SaveAct::Save, save_to.to_path_buf()),
+        SessionOp::SaveAnyway(
+            SaveAct::NewDocument,
+            save_to.with_file_name("forked-anyway.pncad"),
+        ),
         SessionOp::SetBodyOn { node, on: false },
         SessionOp::SetSpaceHidden {
             space: VarId::WORLD,
@@ -265,6 +272,28 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             ],
             axis_heading: Formula::turn_over(4).expect("a quarter turn"),
             angle: common::ang(1.0),
+        },
+        SessionOp::AddTube {
+            major_radius: len(0.02),
+            window: pncad::document::TubeWindow::Full,
+            minor_radius: len(0.005),
+        },
+        SessionOp::AddHollowTube {
+            major_radius: len(0.02),
+            window: pncad::document::TubeWindow::Full,
+            minor_radius: len(0.005),
+            wall: len(0.001),
+        },
+        SessionOp::AddLoft {
+            first: node,
+            then: vec![(
+                node,
+                vec![pncad::document::StationMove::Slide {
+                    along: pncad::document::Axis3::Z,
+                    by: len(0.01),
+                }],
+            )],
+            v_degree: Formula::count(1),
         },
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![node.into(), node.into()]),
@@ -491,6 +520,12 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // all is an open question; this row records today's answer and
         // makes a change to it visible.
         SessionOp::Save(_) => (21, true),
+        // The same write naming no head, permitted as Save is.
+        SessionOp::Overwrite(_) => (66, true),
+        // Save anyway repeats the door it names, so it is permitted as
+        // that door is: Save and Overwrite are, the fork is not.
+        SessionOp::SaveAnyway(SaveAct::Save | SaveAct::Overwrite, _) => (67, true),
+        SessionOp::SaveAnyway(SaveAct::NewDocument, _) => (68, false),
         SessionOp::SetBodyOn { .. } => (22, true),
         // The free-move gesture is a SECOND drag with its own state
         // and its own in-flight refusal; a value gesture says nothing
@@ -505,6 +540,9 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::AddDatum { .. } => (63, false),
         SessionOp::AddExtrude { .. } => (31, false),
         SessionOp::AddRevolve { .. } => (32, false),
+        SessionOp::AddTube { .. } => (69, false),
+        SessionOp::AddHollowTube { .. } => (70, false),
+        SessionOp::AddLoft { .. } => (71, false),
         SessionOp::AddBoolean { .. } => (33, false),
         SessionOp::AddSplit { .. } => (34, false),
         SessionOp::AddPattern { .. } => (36, false),
@@ -840,7 +878,14 @@ fn a_value_gesture_and_a_free_move_probe_do_not_disturb_each_other() {
         ),
     );
     let mut ws = pncad::workspace::Workspace::open(&bench.dir).expect("the workspace opens");
-    ws.resave(&doc, tol).expect("the assembly stores");
+    ws.resave(
+        &doc,
+        pncad::workspace::Replaces::Overwrite,
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("the assembly stores");
     let mut session = common::asm::open_bench(&bench, tol);
     session.pump();
     assert!(
@@ -1068,7 +1113,9 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::ReadFolder
         | SessionOp::Open(_)
         | SessionOp::Save(_)
+        | SessionOp::Overwrite(_)
         | SessionOp::SaveAsNewDocument(_)
+        | SessionOp::SaveAnyway(..)
         | SessionOp::SetBodyOn { .. }
         | SessionOp::SetSpaceHidden { .. }
         | SessionOp::BeginFreeMove { .. }
@@ -1082,6 +1129,9 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::EditProfile { .. }
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddRevolve { .. }
+        | SessionOp::AddTube { .. }
+        | SessionOp::AddHollowTube { .. }
+        | SessionOp::AddLoft { .. }
         | SessionOp::AddBoolean { .. }
         | SessionOp::AddSplit { .. }
         | SessionOp::AddMirror { .. }
