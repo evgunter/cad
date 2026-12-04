@@ -7839,7 +7839,8 @@ fn corner_of(
         [v, w] => match (at.contains(&v), at.contains(&w)) {
             (true, false) => (v, false),
             (false, true) => (w, false),
-            (true, true) => (v, true),
+            (true, true) if !tmp_mut("nolens") => (v, true),
+            (true, true) => return None,
             (false, false) => return None,
         },
         _ => return None,
@@ -9430,7 +9431,7 @@ fn chord_on(
         )
     };
     let ((x0, y0), (x1, y1)) = (place(line.eval(*t0)), place(line.eval(*t1)));
-    if !(one(y0) && one(y1)) {
+    if !(one(y0) && one(y1)) && !tmp_mut("lchord") {
         return None;
     }
     // `W` runs on past `V` away from `E`: its far end lies past `V` along
@@ -9451,7 +9452,7 @@ fn chord_on(
         Margin::sign_of(away(far_x) * away(xe)),
         Band::enclosure_sign(),
     );
-    (opposite == Some(Sign::Negative)).then_some((f, w))
+    (opposite == Some(Sign::Negative) || tmp_mut("lback")).then_some((f, w))
 }
 
 /// **Whether a cell's corner at a vertex the pair shares alone is read
@@ -10417,13 +10418,17 @@ fn lens_parts(
     band: Band,
 ) -> bool {
     let face = at(face.signum());
+    let flip = at(if tmp_mut("ltoward") { -1.0 } else { 1.0 });
+    let take = if tmp_mut("loneend") { 1 } else { usize::MAX };
+    let skip = usize::from(tmp_mut("lsecond"));
     !ends.is_empty()
-        && ends.iter().all(|end| {
-            definite_as(
-                SELF_INTERSECTION_DEPARTURE_SIDE,
-                Margin::sign_of(end.past.dot(n) * face),
-                Band::enclosure_sign(),
-            ) == Some(Sign::Positive)
+        && ends.iter().skip(skip).take(take).all(|end| {
+            (tmp_mut("lnofact")
+                || definite_as(
+                    SELF_INTERSECTION_DEPARTURE_SIDE,
+                    Margin::sign_of(end.past.dot(n) * face * flip),
+                    Band::enclosure_sign(),
+                ) == Some(Sign::Positive))
                 && lens_bends(carrier, n, end.t, end.leaving, face, end.arm, band)
         })
 }
@@ -10533,13 +10538,38 @@ fn lens_runs(
     for k in lifts {
         for (i, &t) in pieces.iter().enumerate() {
             let runs = in_run(k, i);
-            if runs > 1 || (runs == 0 && meets(k, t)) {
+            if (runs > 1 && !tmp_mut("loverlap"))
+                || (runs == 0 && meets(k, t) && !tmp_mut("lmiddle"))
+            {
                 return None;
             }
         }
     }
+    if tmp_mut("lhull") {
+        let whole = Interval::from_bounds(span.0, span.1);
+        return Some([whole, whole]);
+    }
+    if tmp_mut("lhullr") {
+        let mut hull: Option<(f64, f64)> = None;
+        for k in copies(periodic, reach, r)? {
+            for &t in &pieces {
+                if meets(k, t) {
+                    hull = Some(
+                        hull.map_or((t.lo(), t.hi()), |(l, h)| (l.min(t.lo()), h.max(t.hi()))),
+                    );
+                }
+            }
+        }
+        let (l, h) = hull?;
+        let whole = Interval::from_bounds(l, h);
+        return Some([whole, whole]);
+    }
     let params = |(end, _): (End, [f64; 2]), run: &Vec<usize>| -> Option<Interval> {
-        let far = pieces[*run.last()?];
+        let far = if tmp_mut("lfirst") {
+            pieces[*run.first()?]
+        } else {
+            pieces[*run.last()?]
+        };
         Some(match end {
             End::Start => Interval::from_bounds(span.0, far.hi()),
             End::Finish => Interval::from_bounds(far.lo(), span.1),
@@ -10575,6 +10605,13 @@ fn lens_bends(
         Ok(Sign::Negative) | Err(_)
     );
     let bend = n.dot(carrier.deriv2(t)) / (size * carrier.deriv(t).norm_squared()) * face;
+    let bend = if tmp_mut("lsign") { bend.abs() } else { bend };
+    let bend = if tmp_mut("llever") {
+        bend * at(1e12)
+    } else {
+        bend
+    };
+    let off = off && !tmp_mut("lslope");
     !off && definite_as(
         SELF_INTERSECTION_SECOND_ORDER,
         Margin::sagitta(bend, arm),
@@ -40107,4 +40144,131 @@ mod lens_reading_rows {
         let r = ((-0.2, 0.2), (-0.25, 0.05));
         assert!(lens_runs(&hoop(0.1), (0.0, TURN), ENDS, [false; 2], r).is_none());
     }
+
+    // ---- REVIEW PROBES (reviewer B) ----
+
+    /// Probe: a run past the circle's widest point (where `H″` turns
+    /// over, the S-shape in the run) must not part.
+    #[test]
+    fn probe_a_run_past_the_widest_point_is_not_parted() {
+        assert!(!lens_parts(
+            &circle(1.0),
+            up(),
+            &[end(FRAC_PI_2 + 0.3, 1.0)],
+            band()
+        ));
+    }
+
+    /// Probe: mirrored across the axis (face below, circle below, tie
+    /// below) the verdict is the control's.
+    #[test]
+    fn probe_mirrored_lens_is_parted() {
+        let c = Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(
+                Point3::new(0.0, -1.0, 0.0),
+                Vec3::new(0.0, 0.0, -1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            geom_core::Size::fixture(1.0),
+        ))
+        .map_scalar(geom_core::lift::Embed);
+        // frame normal −z, x-ref +x: second axis = (−z)×x = −y; C(t) = (cos t, −1 − sin t).
+        let below = (v3(0.0, -1.0, 0.0), 1.0);
+        let e = LensEnd {
+            past: v3(0.0, -1.0, 0.0),
+            ..end(0.3, 1.0)
+        };
+        assert!(lens_parts(&c, below, &[e], band()));
+        // and the same with n kept +y, face −1
+        let e2 = LensEnd {
+            past: v3(0.0, -1.0, 0.0),
+            ..end(0.3, 1.0)
+        };
+        assert!(lens_parts(&c, (v3(0.0, 1.0, 0.0), -1.0), &[e2], band()));
+    }
+
+    /// Probe: the curve reversed (the piece leaving the origin along
+    /// `−x`, t decreasing from −π/2) is parted, as the control.
+    #[test]
+    fn probe_reversed_lens_is_parted() {
+        let e = LensEnd {
+            t: Interval::from_bounds(-FRAC_PI_2 - 0.3, -FRAC_PI_2),
+            leaving: v3(-1.0, 0.0, 0.0),
+            ..end(0.3, 1.0)
+        };
+        assert!(lens_parts(&circle(1.0), up(), &[e], band()));
+    }
+
+    /// Probe: near misses one band apart at the second end only: the first
+    /// end well past, the second a hundredth under the escalation.
+    #[test]
+    fn probe_second_end_a_hundredth_under_is_not_parted() {
+        let arm = |k: f64| (2.0 * band().escalate() * k).sqrt();
+        assert!(!lens_parts(
+            &circle(1.0),
+            up(),
+            &[end(0.3, 1.0), end(1e-6, arm(0.99))],
+            band()
+        ));
+    }
+
+    /// Probe: the run's later pieces matter. The circle's first piece
+    /// bends toward the face; a run of four pieces whose last passes the
+    /// widest point must not part (red under `lfirst`).
+    #[test]
+    fn probe_a_run_whose_later_piece_turns_over_is_not_parted() {
+        // The unit circle centred (0, −1): u = sin t, v = −(1 − cos t),
+        // leaving the origin along +u, the face toward −v. `R` reaches
+        // past the circle's widest point (t = π/2) but not its bottom
+        // (0, −2): each end's run holds pieces past the quarter turn,
+        // where the curve turns back toward the line.
+        let r = ((-1.2, 1.2), (-1.05, 0.05));
+        let runs = lens_runs(&hoop(1.0), (0.0, TURN), ENDS, [false; 2], r).unwrap();
+        assert!(runs[0].hi() > FRAC_PI_2, "{runs:?}");
+        let c = Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(
+                Point3::new(0.0, -1.0, 0.0),
+                Vec3::new(0.0, 0.0, -1.0),
+                Vec3::new(0.0, 1.0, 0.0),
+            ),
+            geom_core::Size::fixture(1.0),
+        ))
+        .map_scalar(geom_core::lift::Embed);
+        let e = LensEnd {
+            t: runs[0],
+            leaving: v3(1.0, 0.0, 0.0),
+            past: v3(0.0, -1.0, 0.0),
+            arm: fixture_lever(iv0(1.0)),
+        };
+        assert!(
+            !lens_parts(&c, (v3(0.0, -1.0, 0.0), 1.0), &[e], band()),
+            "{runs:?}"
+        );
+    }
+
+    /// Probe: two ends a fraction of the band apart (the loop's far end
+    /// stopping 1e-12 short of a turn): two runs, disjoint, each from
+    /// its own end; no gap is read through.
+    #[test]
+    fn probe_two_vertices_a_fraction_of_a_band_apart_give_two_runs() {
+        let r = ((-0.2, 0.2), (-0.15, 0.05));
+        let runs = lens_runs(&hoop(0.1), (0.0, TURN - 1e-12), ENDS, [false; 2], r).unwrap();
+        assert!(runs[0].hi() < runs[1].lo(), "{runs:?}");
+        assert!(
+            runs[0].lo() == 0.0 && runs[1].hi() == TURN - 1e-12,
+            "{runs:?}"
+        );
+    }
+
+    /// Probe: the middle just inside `R` by a hair: refused.
+    #[test]
+    fn probe_middle_a_hair_inside_r_is_refused() {
+        let r = ((-0.2, 0.2), (-0.2 - 1e-12, 0.05));
+        assert!(lens_runs(&hoop(0.1), (0.0, TURN), ENDS, [false; 2], r).is_none());
+    }
+}
+
+/// REVIEW PROBE ONLY: `TMP_MUT` names a comma-separated set of mutants.
+fn tmp_mut(name: &str) -> bool {
+    std::env::var("TMP_MUT").is_ok_and(|m| m.split(',').any(|x| x == name))
 }

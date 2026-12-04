@@ -325,3 +325,47 @@ fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
         }
     }
 }
+
+/// REVIEW PROBE (reviewer B): the bore-rim lens at other tilts and
+/// azimuths, each half in every pose: the verdict is printed; a
+/// `Crosses` on these valid halves would be a false negative, and a
+/// panic a fault. Not a pinned row.
+#[test]
+fn probe_bore_rim_lens_at_other_witness_shapes() {
+    for (t, az) in [(0.05_f64, 0.3_f64), (0.6, 0.3), (0.2, 1.7), (0.2, -2.4)] {
+        let lp = bulge_loop(
+            [(0.5, 0.0), (1.0, 0.0), (1.0, 1.0), (0.5, 1.0)]
+                .iter()
+                .map(|&(x, y)| (Point2::new(x, y), 0.0))
+                .collect(),
+        );
+        let profile = Profile::new(SketchPlane::xy(), vec![lp])
+            .validate(tol())
+            .unwrap();
+        let axis = sweep::RevolveAxis {
+            origin: Point2::new(0.0, 0.0),
+            dir: Vec2::new(0.0, 1.0),
+        };
+        let tube = sweep::revolve(&profile, axis, sweep::Revolution::Full, tol())
+            .unwrap()
+            .body
+            .into_body();
+        let d = Vec3::new(az.cos(), 0.0, az.sin());
+        let n = Vec3::new(0.0, 1.0, 0.0) * t.cos() - d * t.sin();
+        let p = Point3::new(0.5 * d.x, 1.0, 0.5 * d.z);
+        let plane = topo::test_support::split_plane(p, n, tol());
+        let halves: [Body<f64>; 2] = halves_at_rest("the bore rim", &tube, &plane);
+        for (i, half) in halves.into_iter().enumerate() {
+            let half = finished("a half", half, tol());
+            for (label, body, _) in posed(&format!("t={t} az={az} half {i}"), &half) {
+                for (solid, verdict) in at_its_ties(&label, &body) {
+                    println!("PROBE {label} {solid:?}: {verdict:?}");
+                    assert!(
+                        !matches!(verdict, Embedding::Crosses(_)),
+                        "{label}: {verdict:?}"
+                    );
+                }
+            }
+        }
+    }
+}
