@@ -104,9 +104,9 @@
 # `--check-listing` once per censused crate, so about +7 s in a job
 # whose two probe steps already sum to ~220 s; `discipline` pays +2 s
 # on the pass and +3 s on the self-test; `mirror` pays the self-test
-# only. NOTHING IN `ci.yml` CARRIES A `timeout-minutes` — zero
-# occurrences — so no budget is at risk and this is a statement about
-# wall clock, not about a threshold. Every other gate in the directory
+# only. No job these steps run in carries a `timeout-minutes`, so no
+# budget is at risk and this is a statement about wall clock, not
+# about a threshold. Every other gate in the directory
 # is unmoved to two decimal places (0.02–0.52 s).
 #
 # There is NO PREFILTER between the file list and the reader,

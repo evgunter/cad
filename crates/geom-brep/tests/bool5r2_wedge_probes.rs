@@ -83,7 +83,7 @@ fn the_width_does_not_depend_on_the_stored_direction_of_the_second_meridian() {
             let flipped = Curve3::circle(
                 Point3::origin(),
                 Vec3::new(-theta.sin(), theta.cos(), 0.0),
-                RS,
+                geom_core::Size::fixture(RS),
                 Vec3::new(theta.cos(), theta.sin(), 0.0),
             );
             let recut = vec![
@@ -165,7 +165,7 @@ fn great_on(
     let e2 = axis.cross(u_ref);
     let h = u_ref * u.cos() + e2 * u.sin();
     topo::edge(
-        Curve3::circle(center, h.cross(axis), radius, h),
+        Curve3::circle(center, h.cross(axis), geom_core::Size::fixture(radius), h),
         t0,
         t1,
         a,

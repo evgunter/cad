@@ -378,7 +378,7 @@ mod tests {
                     Vec3::new(0.0, 0.0, -1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle: core::f64::consts::FRAC_PI_4,
+                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
             },
             Surface::Sphere {
                 frame: geom::Frame::new(
@@ -394,8 +394,7 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                major_radius: 1.0,
-                minor_radius: 0.25,
+                ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
             },
         ];
         for s in &surfaces {

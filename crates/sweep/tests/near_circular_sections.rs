@@ -582,7 +582,7 @@ fn frustum(scale: f64) -> Frustum {
                 Vec3::new(0.0, -1.0, 0.0),
                 Vec3::unit_x(),
             ),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         },
         r0,
         r1,

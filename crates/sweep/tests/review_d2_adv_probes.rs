@@ -401,7 +401,6 @@ fn class(e: &BlendError) -> &'static str {
         BlendError::NonpositiveSize { .. } => "NonpositiveSize(row 1)",
         BlendError::SizeBeyondRange { .. } => "SizeBeyondRange(row 1(b))",
         BlendError::ComputedSize { .. } => "ComputedSize(row 1(b))",
-        BlendError::CornerRing { .. } => "CornerRing(row 1(b))",
         BlendError::UnsupportedChain { .. } => "UnsupportedChain(row 2)",
         BlendError::SeamCrossing { .. } => "SeamCrossing(row 2)",
         BlendError::UnsupportedGeometry { .. } => "UnsupportedGeometry(row 2)",

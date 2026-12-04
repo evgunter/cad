@@ -50,7 +50,7 @@ enum Placed {
 /// normal to within `band.escalate()`, as `geom_brep`'s bisector pose
 /// asserts), so it is held in band ([`crate::held::Held::in_band`]). A
 /// reading off a wall is a desync.
-fn placed<T: Decide>(
+fn placed<T: geom_brep::ScalarLanes>(
     (operand, body): (Operand, &Body<T>),
     face: crate::entity::FaceKey,
     node: geom_core::Point3<T>,

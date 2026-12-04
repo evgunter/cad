@@ -81,7 +81,7 @@ fn circle(center: Point3<f64>, radius: f64) -> Curve3<f64> {
     Curve3::circle(
         center,
         Vec3::new(0.0, 0.0, 1.0),
-        radius,
+        geom_core::Size::fixture(radius),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -146,8 +146,7 @@ fn a_separation_past_eps_between_samples_refuses_at_the_touch() {
     let half = 0.5 * phi;
     let torus = Surface::Torus {
         frame: frame(Point3::origin()),
-        major_radius: 1.0,
-        minor_radius: 0.2,
+        ring: geom::RingTorus::fixture(1.0, 0.2, geom_core::Tol::witness()),
     };
     let top = Point3::new(0.0, 0.0, 0.2);
     let tilted = Surface::Plane {
@@ -160,7 +159,7 @@ fn a_separation_past_eps_between_samples_refuses_at_the_touch() {
     let carrier = Curve3::circle(
         top,
         Vec3::new(half.sin(), 0.0, half.cos()),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(half.cos(), 0.0, -half.sin()),
     );
     let got = certify_pair(torus, tilted, carrier, BETWEEN);
@@ -214,16 +213,22 @@ fn the_touch_reads_a_gap_at_its_size_on_every_kind() {
     let at = |h: f64| Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, h), z, x),
     };
-    let ring = |h: f64, radius: f64| Curve3::circle(Point3::new(0.0, 0.0, h), z, radius, x);
+    let ring = |h: f64, radius: f64| {
+        Curve3::circle(
+            Point3::new(0.0, 0.0, h),
+            z,
+            geom_core::Size::fixture(radius),
+            x,
+        )
+    };
     let torus = Surface::Torus {
         frame: frame(Point3::origin()),
-        major_radius: 1.0,
-        minor_radius: 0.2,
+        ring: geom::RingTorus::fixture(1.0, 0.2, geom_core::Tol::witness()),
     };
     let alpha = 0.5f64;
     let cone = Surface::Cone {
         frame: frame(Point3::origin()),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let (h, slant) = (0.7, g / alpha.cos());
     let rows: [(&str, Surface<f64>, Curve3<f64>, f64); 7] = [
@@ -303,8 +308,7 @@ fn ball_in_the_hole(
     };
     let torus = Surface::Torus {
         frame: frame(Point3::origin()),
-        major_radius: 1.0,
-        minor_radius: 0.2,
+        ring: geom::RingTorus::fixture(1.0, 0.2, geom_core::Tol::witness()),
     };
     certify_pair(sphere, torus, carrier, window)
 }

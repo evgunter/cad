@@ -182,7 +182,7 @@ impl Cell {
 /// the reader of each cell's witness: `None` for a cell already read or
 /// one that offers none.
 #[allow(clippy::type_complexity)]
-fn cells<'a, T: Decide>(
+fn cells<'a, T: geom_brep::ScalarLanes>(
     body: &'a Body<T>,
     faces: &'a [FaceKey],
     band: Band,
@@ -279,7 +279,7 @@ fn witness_rung<T: Decide, S, K, E: From<LadderRefusal>>(
 /// `probe`'s refusal, verbatim; the ladder's own ([`LadderRefusal`])
 /// where the complex does not walk or a face's interior candidate
 /// refuses other than in band.
-pub(crate) fn ladder<T: Decide, S, E: From<LadderRefusal>>(
+pub(crate) fn ladder<T: geom_brep::ScalarLanes, S, E: From<LadderRefusal>>(
     body: &Body<T>,
     faces: &[FaceKey],
     band: Band,
@@ -330,7 +330,7 @@ pub(crate) enum Agreed<S> {
 ///
 /// As [`ladder`]: a refusal about the complex or the probed surface
 /// stops the reading.
-pub(crate) fn ladder_agreeing<T: Decide, S, E: From<LadderRefusal>>(
+pub(crate) fn ladder_agreeing<T: geom_brep::ScalarLanes, S, E: From<LadderRefusal>>(
     body: &Body<T>,
     faces: &[FaceKey],
     band: Band,
@@ -385,7 +385,7 @@ pub(crate) fn ladder_agreeing<T: Decide, S, E: From<LadderRefusal>>(
 ///
 /// [`LadderRefusal`] where the face does not walk or its in-face walk
 /// refuses other than in band.
-pub(crate) fn planar_interior_point<T: Decide>(
+pub(crate) fn planar_interior_point<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,
@@ -401,7 +401,7 @@ pub(crate) fn planar_interior_point<T: Decide>(
 /// midpoint of each pair of the face's vertices, over its outer loop
 /// and every ring, then the points across its edges ([`across_edges`]).
 /// `None` when no candidate certifies.
-fn face_interior_point<T: Decide>(
+fn face_interior_point<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     normal: Vec3<T>,
@@ -604,7 +604,7 @@ fn chord_midpoint<T: Decide>(a: Point3<T>, b: Point3<T>) -> Point3<T> {
 /// carrier the walk cannot cross among them, and that face then offers
 /// no candidate, as a curved face offers none. Any other refusal is an
 /// error.
-fn certified_in_face<T: Decide>(
+fn certified_in_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     normal: Vec3<T>,
@@ -806,7 +806,7 @@ mod rung_three_rows {
         let circle = geom::Curve3::circle(
             center,
             Vec3::new(0.0, 0.0, 1.0),
-            0.2,
+            geom_core::Size::fixture(0.2),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let spec = geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::TAU)

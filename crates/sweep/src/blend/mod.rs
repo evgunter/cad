@@ -1318,14 +1318,11 @@ pub const FILLET3_CARRIER_FRAME_RECOURSE: &str = "move the faces the blend round
 /// `blend_recourse_followability::the_corner_independence_recourse_is_followed_by_each_of_its_levers`.
 pub const FILLET3_CORNER_INDEPENDENCE_RECOURSE: &str = "tilt the faces meeting at the corner so the three are \
      clearly not all parallel to one line, or blend at a larger size, which the margin grows with";
-/// The recourse for a band that would cross the cut between two faces
-/// of one support surface inside a chain that is not that surface's
-/// whole closed rim ([`BlendError::SeamCrossing`]): the closed rim's
-/// carve crosses such cuts as one band, and the open and mixed carves
-/// cross none.
-pub const FILLET3_SEAM_CROSSING_RECOURSE: &str = "request the whole closed rim the cut lies on, \
-     every arc of it in one operation (the rim query, `rim_of`, lists them from any one arc): \
-     its carve crosses the cut as one band";
+/// The whole text of [`BlendError::SeamCrossing`]: the blocker, and no
+/// recourse, since no request the caller can make today crosses the cut.
+pub const SEAM_CROSSING_TEXT: &str = "a blend band cannot yet cross a curved support's seam \
+     inside a mixed or open chain: the band would cross the cut between two faces of one support \
+     surface here";
 /// The recourse for a chain that stops at a CHART SEAM on an otherwise
 /// smooth rim.
 ///
@@ -1922,17 +1919,6 @@ pub enum BlendError {
         /// given, every other as computed.
         refusal: geom_core::SizeRefusal,
     },
-    /// **A mixed corner's torus is not a ring on the run's band**: its
-    /// ring (`R = r + r` over tube `r`) decided under the convention's
-    /// own rows ([`geom::RingTorus::of`]) not `Positive`, which is the
-    /// request's size undecided against the tolerance. A limit whose
-    /// lever is the size.
-    CornerRing {
-        /// The corner.
-        vertex: VertexKey,
-        /// The refusing half's escalation ([`geom::NotARing::escalation`]).
-        source: Indeterminate,
-    },
     /// **Frontier** (D2 addendum row 2): a property of the requested
     /// CHAIN puts it outside the built door.
     ///
@@ -1962,7 +1948,9 @@ pub enum BlendError {
     /// record's period cut, tier 3's maximal faces leaving no two faces
     /// of one plane record meeting. The band is one surface through the
     /// cut, and only the closed rim's carve on one support pair crosses
-    /// one.
+    /// one yet. Its text, [`SEAM_CROSSING_TEXT`], names that blocker
+    /// and no recourse (Ev, PR 7924): the work that lifts it is
+    /// `work/strut/a-blend-band-crosses-a-curved-supports-seam-inside-a-mixed-or-open-chain.md`.
     SeamCrossing {
         /// An edge of the chain that names the site.
         edge: EdgeKey,
@@ -2229,7 +2217,6 @@ impl BlendError {
             | Self::Escalated { .. }
             | Self::NonpositiveSize { .. }
             | Self::SizeBeyondRange { .. }
-            | Self::CornerRing { .. }
             | Self::NotFinished { .. }
             | Self::Carry { .. }
             | Self::RingClearance { .. }
@@ -2447,21 +2434,10 @@ impl BlendError {
                  another radius or setback",
                 size.name()
             ),
-            Self::CornerRing { source, .. } => write!(
-                f,
-                "the mixed corner's torus is not a ring at this tolerance ({}). Recourse: \
-                 supply a radius or setback the tolerance decides positive",
-                source.margin
-            ),
             Self::UnsupportedChain { detail, .. } => {
                 write!(f, "{detail}. Recourse: {FILLET3_ASSEMBLY_RECOURSE}")
             }
-            Self::SeamCrossing { .. } => write!(
-                f,
-                "the band would cross the cut between two faces of one support surface inside \
-                 a chain that is not that surface's whole closed rim, and only a closed rim's \
-                 carve crosses one. Recourse: {FILLET3_SEAM_CROSSING_RECOURSE}"
-            ),
+            Self::SeamCrossing { .. } => f.write_str(SEAM_CROSSING_TEXT),
             Self::UnsupportedGeometry { detail, .. } => {
                 write!(f, "{detail}. Recourse: {FILLET3_GEOMETRY_RECOURSE}")
             }
@@ -2562,7 +2538,7 @@ impl core::error::Error for BlendError {}
 /// `test-support` for the same reason `test_support` is — a `tests/`
 /// file cannot name a `#[cfg(test)]` item.
 #[cfg(any(test, feature = "test-support"))]
-pub const ALL_RECOURSES: [(&str, &str); 33] = [
+pub const ALL_RECOURSES: [(&str, &str); 32] = [
     ("radius", FILLET3_RADIUS_RECOURSE),
     ("contact", FILLET3_CONTACT_RECOURSE),
     ("contact-arm", FILLET3_CONTACT_ARM_RECOURSE),
@@ -2584,7 +2560,6 @@ pub const ALL_RECOURSES: [(&str, &str); 33] = [
     ("turn", FILLET3_TURN_RECOURSE),
     ("cap-tilt", FILLET3_CAP_TILT_RECOURSE),
     ("seam-vertex", FILLET3_SEAM_VERTEX_RECOURSE),
-    ("seam-crossing", FILLET3_SEAM_CROSSING_RECOURSE),
     ("mixed-corner", FILLET3_MIXED_CORNER_RECOURSE),
     ("assembly", FILLET3_ASSEMBLY_RECOURSE),
     ("geometry", FILLET3_GEOMETRY_RECOURSE),
@@ -2610,8 +2585,8 @@ mod recourse_tests {
         Convexity, FILLET3_ASSEMBLY_RECOURSE, FILLET3_CHAIN_RECOURSE, FILLET3_CLEARANCE_RECOURSE,
         FILLET3_CLEARANCE_SPLIT_RECOURSE, FILLET3_CONVEXITY_RECOURSE, FILLET3_GEOMETRY_RECOURSE,
         FILLET3_INSIDE_RECOURSE, FILLET3_MIXED_CORNER_RECOURSE, FILLET3_RADIUS_RECOURSE,
-        FILLET3_RING_RECOURSE, FILLET3_SEAM_CROSSING_RECOURSE, FILLET3_SPINE_KIND_RECOURSE,
-        FILLET3_SPINE_RECOURSE, OddEdge, UnbuiltEnd,
+        FILLET3_RING_RECOURSE, FILLET3_SPINE_KIND_RECOURSE, FILLET3_SPINE_RECOURSE, OddEdge,
+        UnbuiltEnd,
     };
     use super::{
         FILLET3_BALL_ROOM_RECOURSE, FILLET3_KNIFE_RECOURSE, FILLET3_LAMINA_RECOURSE, KnifeRefusal,
@@ -2661,8 +2636,9 @@ mod recourse_tests {
     enum Recourse {
         /// This sentence, and no other.
         Exactly(&'static str),
-        /// None at all: the variant reports invalid input, or forwards
-        /// another error's own text.
+        /// None at all: the variant reports invalid input, forwards
+        /// another error's own text, or names a blocker no request lifts
+        /// today (`SeamCrossing`).
         None,
     }
 
@@ -2751,7 +2727,7 @@ mod recourse_tests {
             BlendError::Escalated { decision, .. } => Recourse::Exactly(decision.lever()),
             // The surgery's own frontiers (D2 addendum row 2).
             BlendError::UnsupportedChain { .. } => Recourse::Exactly(FILLET3_ASSEMBLY_RECOURSE),
-            BlendError::SeamCrossing { .. } => Recourse::Exactly(FILLET3_SEAM_CROSSING_RECOURSE),
+            BlendError::SeamCrossing { .. } => Recourse::None,
             BlendError::UnsupportedGeometry { .. } => Recourse::Exactly(FILLET3_GEOMETRY_RECOURSE),
             BlendError::RingClearance { .. } => Recourse::Exactly(FILLET3_RING_RECOURSE),
             BlendError::WhollyInside { .. } => Recourse::Exactly(FILLET3_INSIDE_RECOURSE),
@@ -2761,7 +2737,6 @@ mod recourse_tests {
             // A limit whose own Display ends on its lever, the size.
             BlendError::SizeBeyondRange { .. } => Recourse::None,
             BlendError::ComputedSize { .. } => Recourse::None,
-            BlendError::CornerRing { .. } => Recourse::None,
             BlendError::BodyNotIntact { .. } => Recourse::None,
             BlendError::NotFinished { .. } => Recourse::None,
             BlendError::Carry { .. } => Recourse::Exactly(topo::CarryRefusal::RECOURSE),
@@ -2904,15 +2879,6 @@ mod recourse_tests {
                 at: EntityId::Edge(EdgeKey::default()),
                 size: super::arms::ArmSize::Trim,
                 refusal: geom_core::Size::new(f64::INFINITY).expect_err("an infinite size refuses"),
-            },
-            BlendError::CornerRing {
-                vertex: VertexKey::default(),
-                source: geom::require_ring_torus(
-                    2e-12,
-                    1e-12,
-                    Band::linear(geom_core::Tol::witness()).expect("the witness band"),
-                )
-                .expect_err("a ring inside the band refuses"),
             },
             BlendError::UnsupportedChain {
                 edge: EdgeKey::default(),

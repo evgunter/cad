@@ -107,6 +107,14 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("CYL_REACH"),
     NameCarrier::Const("PLANE_REACH"),
     NameCarrier::Const("SPHERE_REACH"),
+    // `curve_face::cross`'s end reading with a searched crossing's reach.
+    NameCarrier::Const("END_REACH"),
+    // The ring composite's walk: the residual at a located crossing or
+    // an end, an end's stretch, and a crossing's chord to a crease, each
+    // decided under its constant.
+    NameCarrier::Const("ROOT_ON"),
+    NameCarrier::Const("STRETCH"),
+    NameCarrier::Const("AT_CREASE"),
     // The forwarders that hand on their callers' names, declared so
     // those names are read.
     NameCarrier::Call("frame_seam"),
@@ -146,6 +154,10 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("spread_readings"),
     NameCarrier::Call("harmonic_roots_as"),
     NameCarrier::Call("constant_residual_as"),
+    NameCarrier::Call("plane_conic_offset_as"),
+    NameCarrier::Call("lane_first_as"),
+    NameCarrier::Call("harmonic_constant_as"),
+    NameCarrier::Call("circle_torus_shape_as"),
     NameCarrier::Call("extremes_residual_as"),
     NameCarrier::Call("torus_lift_as"),
     NameCarrier::Call("within_as"),

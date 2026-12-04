@@ -98,9 +98,9 @@ pub(crate) fn row_normal<T: Decide>(wall: &Surface<T>, image: &Pcurve<T>, t: T) 
 /// `(t0, t1)`**, the premise of the module's first harmonic. A cone's row
 /// must not reach its apex (`v = 0`): a parallel's `v` is decided nonzero,
 /// and a generator's `v` at both ends is decided nonzero and of one sign
-/// (it is linear in `t`). A torus must be a ring torus, `R − r` decided
-/// positive. Planes, cylinders and spheres have no singular point on their
-/// normals.
+/// (it is linear in `t`). A torus holds a ring ([`geom::RingTorus`],
+/// `R > r > 0` decided where it was minted), whose chart has no singular
+/// point, as planes, cylinders and spheres have none on their normals.
 ///
 /// # Errors
 ///
@@ -160,17 +160,6 @@ pub(crate) fn row_clear_of_singularities<T: Decide>(
                 Ok(row)
             }
         }
-        Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } => match side("shared_row_ring_torus", major_radius - minor_radius)
-            .map_err(escalated)?
-            .sign
-        {
-            Sign::Positive => Ok(row),
-            _ => singular,
-        },
         _ => Ok(row),
     }
 }
@@ -533,7 +522,7 @@ mod tests {
             },
             Surface::Cone {
                 frame: geom::Frame::new(o, x, u_ref),
-                half_angle: 0.5,
+                half_angle: geom::HalfAngle::fixture(0.5),
             },
             Surface::Sphere {
                 frame: geom::Frame::new(o, x, u_ref),
@@ -541,8 +530,7 @@ mod tests {
             },
             Surface::Torus {
                 frame: geom::Frame::new(o, x, u_ref),
-                major_radius: 1.1,
-                minor_radius: 0.3,
+                ring: geom::RingTorus::fixture(1.1, 0.3, geom_core::Tol::witness()),
             },
         ];
         let angle = |phase: f64, winding: i32| Channel::Angle { phase, winding };
@@ -598,5 +586,39 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// **A row on a torus decides nothing of its ring**: the torus holds
+    /// its ring ([`geom::RingTorus`]), whose chart has no singular point,
+    /// so the row's reading classifies no margin of the ring half
+    /// `R − r`, under any row. A watched margin is matched bit for bit
+    /// (`geom_core::k_stats::margin_watch`): a re-decision spelled otherwise
+    /// escapes it, and its name is caught by the ring's own rows.
+    #[test]
+    fn a_row_on_a_torus_decides_nothing_of_its_ring() {
+        let (big, small) = (1.1, 0.3);
+        let torus = Surface::Torus {
+            frame: geom::Frame::new(
+                geom_core::Point3::new(0.4, -0.7, 1.3),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
+        };
+        let image = Pcurve::Harmonic {
+            u: Channel::Angle {
+                phase: 0.1,
+                winding: 1,
+            },
+            v: Channel::Angle {
+                phase: 0.4,
+                winding: 0,
+            },
+        };
+        let watch = geom_core::k_stats::margin_watch::watch(&[big - small]);
+        let row =
+            row_clear_of_singularities(SurfaceKey::default(), &torus, &image, (0.2, 1.1), band());
+        assert!(row.is_ok(), "{row:?}");
+        assert_eq!(watch.finish(), [], "the ring half decided again");
     }
 }

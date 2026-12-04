@@ -53,7 +53,7 @@ fn arc(depth: f64, span: (f64, f64), forward: bool, tags: (u32, u32)) -> LoopEdg
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            depth * t(),
+            geom_core::Size::fixture(depth * t()),
         )),
         span.0,
         span.1,
@@ -87,7 +87,7 @@ fn measured(edges: &[LoopEdge<f64>]) -> Result<f64, PropsError> {
     let axis = Vec3::new(0.0, 0.0, 1.0);
     let cone = geom::Surface::Cone {
         frame: geom::Frame::new(apex, axis, Vec3::unit_x()),
-        half_angle: 30f64.to_radians(),
+        half_angle: geom::HalfAngle::fixture(30f64.to_radians()),
     };
     cone_face_closed_form(
         &cone,

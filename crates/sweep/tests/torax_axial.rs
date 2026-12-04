@@ -52,7 +52,6 @@ use sweep::{Revolution, RevolveAxis, revolve};
 use topo::{Body, FaceKey, LoopBoundary, ShellError, VertexKey, transform_rigid};
 
 use crate::common::charts::hollow_moves;
-use crate::common::latitude_seam::latitude_on_partial_wall;
 use crate::common::poses::torax_pose;
 use crate::common::torus_walls::{
     assert_hollow_area, assert_hollow_volume, cut_cap_area, disc_cut_volume, disc_cut_wall_area,
@@ -171,14 +170,11 @@ fn residual(s: &Surface<f64>, p: Point3<f64>) -> f64 {
             let center = frame.origin();
             p.distance(center) - radius.get()
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let center = frame.origin();
-            (rho - *major_radius).hypot(h - center.y) - *minor_radius
+            (rho - major_radius).hypot(h - center.y) - minor_radius
         }
         other => panic!("no fixture here carries a {other:?}"),
     }
@@ -638,63 +634,6 @@ fn torax_the_klein_elbow_hollows_to_its_measured_volume() {
     );
 }
 
-/// **A two-arc lune's equator seam re-authors, certifies, and the
-/// hollow measures as the plain lune's does.** The half-disc's arc is
-/// split at the equator; the revolve builds the run as one sphere wall,
-/// so the seam its vertex would revolve into is cut by hand
-/// (`common::latitude_seam::latitude_on_partial_wall`): a
-/// `RevolvedPoint`-declared chart seam between two sphere faces, and
-/// the moved meridian caps turn both of its ends off their old sketch
-/// planes about the axis. The rims here are circles (a plane cuts a
-/// sphere in one), so nothing ahead of the seam refuses at the attach
-/// layer: reaching tier 3 is the seam's re-authored declaration
-/// certifying against its moved latitude circle. The hollow then
-/// meets the one-arc lune's closed form
-/// (`torax_the_sphere_lune_hollows_to_its_closed_form`).
-#[test]
-fn torax_a_two_arc_lune_re_authors_its_equator_seam_and_hollows() {
-    let r = 0.3_f64;
-    let quarter_arc = -(core::f64::consts::PI / 8.0).tan();
-    let profile = Profile::new(
-        SketchPlane::xy(),
-        vec![bulge_loop(vec![
-            (Point2::new(0.0, -r), 0.0),
-            (Point2::new(0.0, r), quarter_arc),
-            (Point2::new(r, 0.0), quarter_arc),
-        ])],
-    )
-    .validate(tol())
-    .expect("the two-arc lune's cross-section validates");
-    let body = revolve(
-        &profile,
-        RevolveAxis {
-            origin: Point2::new(0.0, 0.0),
-            dir: Vec2::new(0.0, 1.0),
-        },
-        Revolution::Partial(core::f64::consts::FRAC_PI_2),
-        tol(),
-    )
-    .expect("the two-arc lune revolves")
-    .body;
-    let mut body = body.into_body();
-    let sphere = body
-        .faces()
-        .find(|(fk, _)| matches!(body.face_surface(*fk), Ok(geom::Surface::Sphere { .. })))
-        .expect("the sphere wall")
-        .1
-        .surface;
-    latitude_on_partial_wall(
-        &mut body,
-        sphere,
-        Point2::new(r, 0.0),
-        core::f64::consts::FRAC_PI_2,
-    );
-    let walls = body.faces().filter(|(_, f)| f.surface == sphere).count();
-    assert_eq!(walls, 2, "the seam splits the sphere wall in two");
-    assert_eq!(topo::validate_geometric(&body, tol()), Ok(()));
-    assert_hollow_lune("the two-arc lune", &body, r, 0.05);
-}
-
 /// **The sphere lune's rim SOLVES through the axial door, in closed
 /// form** — the row that used to pin its refusal, flipped, with the
 /// old door recorded.
@@ -1002,20 +941,20 @@ fn assert_hollow_lune(label: &str, body: &Body<f64>, r: f64, t: f64) {
     );
 }
 
-/// **The half-turn lune's shell refuses at its axis edge**: its two
-/// caps are two half-planes of one plane, which the revolve leaves on
-/// one record, split by the axis edge, both facing the same way. The
-/// offset door moves that record by `t` and refuses the axis edge,
-/// whose minted curve stands exactly `t` off a moved surface it
-/// separates. It refuses that edge rather than returning a body that
-/// leaves it behind. A hollow half ball is buildable, so the refusal is
-/// the door's defect, and this row is its witness
+/// **The half-turn lune's shell refuses at an edge of its one cap**: its
+/// two caps are one plane facing one way across the axis, which the
+/// revolve merges into one cap. The offset door moves that cap's plane
+/// by `t` and refuses an edge it bounds, whose minted curve stands off a
+/// moved surface it separates. It refuses that edge rather than
+/// returning a body that leaves it behind. A hollow half ball is
+/// buildable, so the refusal is the door's defect, and this row is its
+/// witness
 /// (`work/shell/the-general-offset-door-moves-a-record-two-solids-share-as-one.md`).
 #[test]
-fn torax_the_half_turn_lune_refuses_at_its_axis_edge() {
+fn torax_the_half_turn_lune_refuses_at_an_edge_of_its_one_cap() {
     let t = 0.05;
     let body = finished("the operand", lune(0.3, core::f64::consts::PI), tol());
-    let e = topo::shell(&body, t, tol()).expect_err("the door refuses the axis edge");
+    let e = topo::shell(&body, t, tol()).expect_err("the door refuses an edge of the cap");
     println!(
         "[torax] the half-turn lune: {e_at}",
         e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -1027,21 +966,35 @@ fn torax_the_half_turn_lune_refuses_at_its_axis_edge() {
         );
     };
     let topo::ReplaceFaceError::TogetherEdgeDisagreement { edge, gap } = *error else {
-        panic!("the door refuses the axis edge's curve: {error:?}");
+        panic!("the door refuses an edge's curve: {error:?}");
     };
     let sides = topo::readback::edge_sides(&body, edge).expect("the refused edge is the operand's");
     let (a, b) = sides.surfaces();
-    assert_eq!(
-        a, b,
-        "the refused edge lies between two faces of one record"
+    let kinds = [a, b].map(|s| body.get_surface(s).map(Surface::kind).ok());
+    let e = body.get_edge(edge).expect("the refused edge is live");
+    let ends = [e.he_plus, e.he_minus].map(|h| {
+        let v = body.get_half_edge(h).expect("a live half-edge").start;
+        topo::readback::vertex_point(&body, v).expect("a live vertex")
+    });
+    println!("[torax] the refused edge: {kinds:?} {ends:?} gap {gap}");
+    // Measured: the half circle the one cap meets the sphere wall along,
+    // pole to pole, its curve 0.050254481002604094 off a moved surface.
+    assert!(
+        kinds.contains(&Some(geom::SurfaceKind::Plane))
+            && kinds.contains(&Some(geom::SurfaceKind::Sphere)),
+        "the refused edge lies between the one cap and the sphere wall: {kinds:?}"
+    );
+    let mut ys = ends.map(|p| p.y);
+    ys.sort_by(f64::total_cmp);
+    assert!(
+        ends.iter().all(|p| p.x.hypot(p.z) <= 1e-12)
+            && (ys[0] + 0.3).abs() <= 1e-12
+            && (ys[1] - 0.3).abs() <= 1e-12,
+        "the refused edge runs pole to pole: {ends:?}"
     );
     assert!(
-        matches!(body.get_surface(a), Ok(Surface::Plane { .. })),
-        "the refused edge lies between the two caps"
-    );
-    assert!(
-        (gap - t).abs() < 1e-12,
-        "the axis edge's curve stands the offset off a moved surface, got {gap}"
+        (gap - 0.050_254_481_002_604_094).abs() <= 1e-12,
+        "the measured gap: {gap}"
     );
 }
 

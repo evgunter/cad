@@ -32,7 +32,10 @@ fn case(
     let mt = m.cross(t_hat);
     let u0 = t_hat * 0.7f64.cos() - mt * 0.7f64.sin();
     let piece = CircleArc {
-        circle: geom::Circle::new(geom::Frame::new(o, w(m), w(u0)), r),
+        circle: geom::Circle::new(
+            geom::Frame::new(o, w(m), w(u0)),
+            geom_core::Size::fixture(r),
+        ),
         span: (0.0, 1.4),
     };
     let path = Path {
@@ -189,6 +192,7 @@ fn a_graze_within_the_gaps_band_escalates_and_the_next_path_decides() {
     let sphere = Quadric::Sphere {
         centre: o,
         radius: r,
+        size: geom_core::Size::fixture(r),
         arm: geom_core::test_support::fixture_lever(r),
     };
     let leg = |a, b| sphere.paths((a, b), band).unwrap().remove(0);
@@ -350,7 +354,7 @@ fn steep_section(
     let w = |v: Vec3<f64>| q[0] * v.x + q[1] * v.y + q[2] * v.z;
     let cone = geom::Surface::Cone {
         frame: geom::Frame::new(apex, q[2], q[0]),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let n = w(Vec3::new(theta.sin(), 0.0, theta.cos()));
     let o = apex + q[2] * h0;
@@ -537,7 +541,7 @@ fn parallel_ruling(
                         z,
                         w(Vec3::new((-0.3f64).cos(), (-0.3f64).sin(), 0.0)),
                     ),
-                    ln * alpha.sin(),
+                    geom_core::Size::fixture(ln * alpha.sin()),
                 ),
                 span: (0.0, 0.6),
             };
@@ -567,7 +571,7 @@ fn a_crossing_decided_out_of_span_is_passed_over_though_another_reading_escalate
     let piece = CircleArc {
         circle: geom::Circle::new(
             geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            1.0,
+            geom_core::Size::fixture(1.0),
         ),
         span: (0.0, end),
     };
@@ -612,7 +616,7 @@ fn a_pair_that_says_nothing_answers_past_a_pair_in_band() {
     let piece = CircleArc {
         circle: geom::Circle::new(
             geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            1.0,
+            geom_core::Size::fixture(1.0),
         ),
         span: (0.0, 1.0),
     };

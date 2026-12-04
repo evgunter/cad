@@ -57,3 +57,31 @@ there and not taken).
 None on main: the cone's section image is PR 7605's. On main every
 split cone refuses at both scalars
 (`self_intersection_proves_injectivity::a_split_cone_refuses_on_a_pair_holding_its_wall`).
+
+## 2026-12-01: a cone cut out through its base, at Interval below 1e-11 (`embed/stuck-typing`)
+
+Evidence added, with the refusing exit traced. The suite's
+`a_cone_cut_out_through_its_base_holds_in_every_placement`
+(`THROUGH_BASE`, `THROUGH_BASE_ON_GRID`) holds at both scalars in four
+placements at the default ε and at 1e-6. At ε = 1e-12 the `f64` legs
+hold (206 to 420 splits) and the `Interval` twin holds in one leg (off
+the grid, as built, 221 splits); in six legs it refuses
+`Uncertified { Departure }` at an edge after a walk to the depth floor
+(13,536 to 34,096 splits), and the on-grid mirror's rows are not
+completed (the pcurve envelope limit the split cone's row already
+reads).
+
+On the base those `Interval` legs refused too, at the both-stuck return
+after one split, on the wall against the BASE piece (`3v1`, `6v1`).
+That return no longer fires there (the two parts are stuck at different
+vertices). What refuses now is another pair: the wall against the CUT
+CAP (`3v1`, `7v3`) across their shared section edge. Traced on the grid
+as built (the reviewer's trace of PR 7974, reproduced by the lane):
+of 22,400 asks with a stuck part, 22,290 (99.5%) are the wall typed
+`Structural(Edge(4))`, stuck along the section edge, against the cap
+PRESENTED, with no shared vertex near, in cells about 0.003 wide; the
+walk ends at its depth floor after 22,470 splits. So it is this row's
+edge (a section arc the wall does not read at `Interval` at this band)
+met by the one-stuck-one-presented walk of
+`a-face-with-no-chart-is-split-to-the-depth-floor-beside-a-local-partner`.
+The row pins each leg by what it reads, and costs about 170 s at 1e-12.

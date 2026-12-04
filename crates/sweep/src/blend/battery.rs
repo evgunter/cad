@@ -299,6 +299,9 @@ impl<T: Decide> Link<T, ArmRecord<T>> {
         let blend = self.blend.mint(regular, band).map_err(|miss| match miss {
             Unminted::Size(refusal) => refused_at(at)(refusal),
             Unminted::Ball(_) => invariant_broken(at, super::arms::BALL_PAST_THE_BAND),
+            Unminted::HalfAngle(_) => {
+                invariant_broken(at, super::arms::FRUSTUM_OFF_ITS_EIGHTH_TURN)
+            }
             Unminted::Unregulated => invariant_broken(
                 at,
                 "a band reached the mint with no spine-regularity token for its own spine, \
@@ -2620,9 +2623,10 @@ pub(crate) fn turn_reading<T: Decide>(
 ///
 /// [`BlendError::Escalated`] on an in-band departure
 /// ([`BlendDecision::CapTransverse`]); [`BlendError::SurgeryInvariant`]
-/// if the ellipse door refuses the semi-axes, which are the radius
-/// `fillet3_radius_headroom` decided definitely positive (its margin
-/// `(1 − r·κ)·r` is) and that radius over a cosine.
+/// where a semi-axis is no size or the ellipse has no frame. The minor
+/// semi-axis is the radius `fillet3_radius_headroom` decided definitely
+/// positive (its margin `(1 − r·κ)·r` is), and the major that radius
+/// over the cosine `fillet3_corner_independence` keeps off zero.
 pub fn cap_transverse<T: Decide + Bounds>(
     vertex: VertexKey,
     cap_normal: Vec3<T>,
@@ -2641,16 +2645,30 @@ pub fn cap_transverse<T: Decide + Bounds>(
         // definite verdicts are the departure.
         Sign::Positive | Sign::Negative => {
             let u_major = geom_brep::tilted_section_major(n, tilt);
-            let major = radius / n.dot(tau).abs();
+            let surgery = |detail| BlendError::SurgeryInvariant {
+                at: EntityId::Vertex(vertex),
+                detail,
+            };
+            let minor = geom_core::Size::new(radius).map_err(|_| {
+                surgery(
+                    "an oblique end face's minor semi-axis is no size, though it is the \
+                     radius fillet3_radius_headroom decided positive",
+                )
+            })?;
+            let major = geom_core::Size::new(radius / n.dot(tau).abs()).map_err(|_| {
+                surgery(
+                    "an oblique end face's major semi-axis is no size, though it is the \
+                     radius over a cosine fillet3_corner_independence keeps off zero",
+                )
+            })?;
             let origin = Point3::new(T::zero(), T::zero(), T::zero());
-            Curve3::ellipse(origin, n, major, radius, u_major, band)
+            Curve3::ellipse(origin, n, major, minor, u_major)
                 .map(EndSection::Ellipse)
-                .map_err(|_: EllipseInvalid| BlendError::SurgeryInvariant {
-                    at: EntityId::Vertex(vertex),
-                    detail: "an oblique end face's ellipse came out with a semi-axis not \
-                             definitely positive or not finite, though it is the radius \
-                             fillet3_radius_headroom decided positive, over a cosine the \
-                             tilt gate read definite",
+                .map_err(|_: EllipseInvalid| {
+                    surgery(
+                        "an oblique end face's ellipse has no frame, though its normal and \
+                         its major direction are unit and square",
+                    )
                 })
         }
     }
@@ -3571,6 +3589,22 @@ mod coaxial_spine_rows {
             tol,
         );
         let body = finished("body", frustum.body.clone(), tol);
+        // The surface of revolution of radii `(R, r)`, as a chart to read
+        // points off: a torus where they are a ring (`geom::RingTorus`),
+        // the sheet's form otherwise, whose chart is the same formula.
+        let revolved = |frame: geom::Frame<f64>, major: f64, minor: f64| {
+            if minor > 0.0 && major > 1.01 * minor {
+                Surface::Torus {
+                    frame,
+                    ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
+                }
+            } else {
+                Surface::Spindle {
+                    frame,
+                    sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
+                }
+            }
+        };
         // The base rim: profile vertex `(1, 0)`.
         let edges = frustum.rim_in(&body, 0, 1);
         assert!(!edges.is_empty(), "the base rim");
@@ -3590,13 +3624,11 @@ mod coaxial_spine_rows {
                     panic!("r = {r}: the coaxial arm's band is a torus");
                 };
                 let (major_radius, minor_radius) = (spine, tube.get());
-                let surface = Surface::Torus {
-                    frame: carrier_frame,
-                    major_radius,
-                    minor_radius,
-                };
+                let surface = revolved(carrier_frame, major_radius, minor_radius);
                 let circle = |t: &TrimRecord<f64>| match t.curve {
-                    TrimShape::Circle { frame, radius } => geom::Circle::new(frame, radius),
+                    TrimShape::Circle { frame, radius } => {
+                        geom::Circle::new(frame, geom_core::Size::fixture(radius))
+                    }
                     TrimShape::Line(_) => panic!("r = {r}: a coaxial trimline is a circle"),
                 };
                 let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
@@ -3636,31 +3668,26 @@ mod coaxial_spine_rows {
                     (major_radius + s).abs() < 1e-12,
                     "r = {r}: the spine at |s|"
                 );
-                // The signed form's surface, chart for chart.
-                let signed = Surface::Torus {
-                    frame: geom::Frame::new(center, axis, radial),
-                    major_radius: s,
-                    minor_radius,
+                // The signed form's chart, point for point: the revolved
+                // circle's formula at the signed major `s`, which at
+                // `r = 0.5` (`s < −r`) is no surface a face holds.
+                let signed = |u: f64, v: f64| {
+                    let out = radial * u.cos() + axis.cross(radial) * u.sin();
+                    center + out * (s + minor_radius * v.cos()) + axis * (minor_radius * v.sin())
                 };
                 for (i, j) in (0..6).flat_map(|i| (0..6).map(move |j| (i, j))) {
                     let (u, v) = (f64::from(i) * 1.1, f64::from(j) * 1.1);
-                    let gap =
-                        (surface.eval(u, core::f64::consts::PI - v) - signed.eval(u, v)).norm();
+                    let gap = (surface.eval(u, core::f64::consts::PI - v) - signed(u, v)).norm();
                     assert!(
                         gap < 1e-12,
                         "r = {r}: the chart at ({u}, {v}) moved by {gap}"
                     );
                 }
-                // Each trimline, the signed circle's parametrisation at a
-                // positive radius.
+                // Each trimline, the signed circle's parametrisation (its
+                // radius a size by type).
                 for trim in [&link.blend.trim_a, &link.blend.trim_b] {
                     let c = circle(trim);
                     let trim = Curve3::Circle(c);
-                    assert!(
-                        c.radius() > 0.0,
-                        "r = {r}: a trimline's radius, {}",
-                        c.radius()
-                    );
                     // The contact: where the circle crosses the rim's
                     // sheet, at the ball's radius from its centre.
                     let at = |x: f64| ((c.frame().origin() + radial * x) - ball).norm() - r;
@@ -3677,9 +3704,19 @@ mod coaxial_spine_rows {
                     // seamed a half turn on: `(u·cos θ + v·sin θ)·(−r)` is
                     // `((−u)·cos θ + (axis × −u)·sin θ)·r`.
                     let signed = if rho > 0.0 {
-                        Curve3::circle(c.frame().origin(), axis, rho, radial)
+                        Curve3::circle(
+                            c.frame().origin(),
+                            axis,
+                            geom_core::Size::fixture(rho),
+                            radial,
+                        )
                     } else {
-                        Curve3::circle(c.frame().origin(), axis, -rho, -radial)
+                        Curve3::circle(
+                            c.frame().origin(),
+                            axis,
+                            geom_core::Size::fixture(-rho),
+                            -radial,
+                        )
                     };
                     for k in 0..8 {
                         let t = f64::from(k) * 0.8;

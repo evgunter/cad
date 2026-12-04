@@ -48,8 +48,8 @@ fn section(a: f64, b: f64) -> Ellipse<f64> {
         Point3::new(ANCHOR.0, ANCHOR.1, ANCHOR.2),
         v(AXIS),
         v(TOWARD),
-        a,
-        b,
+        geom_core::Size::fixture(a),
+        geom_core::Size::fixture(b),
     )
 }
 
@@ -152,7 +152,10 @@ fn read(x: &Curve3<f64>, sx: (f64, f64), y: &Curve3<f64>, sy: (f64, f64)) -> (Re
         .map_err(|r| r.fault);
     let i = <Interval as Real>::from_f64;
     let mid = |x: Interval| 0.5 * (geom_core::Bounds::lo(x) + geom_core::Bounds::hi(x));
-    let (xi, yi) = (x.map_scalar(i), y.map_scalar(i));
+    let (xi, yi) = (
+        x.map_scalar(geom_core::lift::Stated(i)),
+        y.map_scalar(geom_core::lift::Stated(i)),
+    );
     let at_i = meet(
         &Span::new(&xi, (i(sx.0), i(sx.1))),
         &Span::new(&yi, (i(sy.0), i(sy.1))),
@@ -2746,8 +2749,14 @@ fn a_circle_through_a_point_of_an_arc_held_ellipse_meets_it() {
         let normal = (f.tan * 0.5_f64.sin() + w * 0.5_f64.cos()).normalize();
         let in_plane = normal.cross(w.cross(f.tan)).normalize();
         let common = f.tan.cross(normal.cross(in_plane)).normalize();
-        let circle =
-            |off: f64| Curve3::circle(f.p - in_plane * f.r + common * off, normal, f.r, in_plane);
+        let circle = |off: f64| {
+            Curve3::circle(
+                f.p - in_plane * f.r + common * off,
+                normal,
+                geom_core::Size::fixture(f.r),
+                in_plane,
+            )
+        };
         let (bad, hit) = Case {
             f: &f,
             family: "circle across",
@@ -2837,7 +2846,14 @@ fn a_circle_in_the_plane_crossing_the_arc_meets_it() {
     let (mut failed, mut met) = (Vec::new(), Vec::new());
     for f in poses() {
         let centre = f.p + f.tan * (0.6 * f.r);
-        let circle = |lift: f64| Curve3::circle(centre + f.n * lift, f.n, f.r, -f.tan);
+        let circle = |lift: f64| {
+            Curve3::circle(
+                centre + f.n * lift,
+                f.n,
+                geom_core::Size::fixture(f.r),
+                -f.tan,
+            )
+        };
         let at = f.crossing(|q| (q - centre).norm() - f.r, f.theta - 0.4 * f.r / f.b);
         let (bad, hit) = Case {
             f: &f,
@@ -2871,8 +2887,8 @@ fn a_small_ellipse_in_the_plane_crossing_the_arc_meets_it() {
         let small = |lift: f64| {
             Curve3::Ellipse(Ellipse::new(
                 geom::Frame::new(centre + f.n * lift, f.n, -f.tan),
-                2.0 * f.r,
-                f.r,
+                geom_core::Size::fixture(2.0 * f.r),
+                geom_core::Size::fixture(f.r),
             ))
         };
         let level = |q: Point3<f64>| {
@@ -2944,8 +2960,8 @@ fn two_arc_held(slow: bool) {
                     m.transform_point(Point3::new(ANCHOR.0, ANCHOR.1, ANCHOR.2)) + apart * by,
                     m.transform_vec(v(AXIS)),
                     m.transform_vec(v(TOWARD)),
-                    f.a,
-                    f.b,
+                    geom_core::Size::fixture(f.a),
+                    geom_core::Size::fixture(f.b),
                 ))
             };
             let (bad, hit) = Case {
@@ -3001,8 +3017,8 @@ fn two_arc_held_ellipses_in_one_plane_meet_where_they_are_turned_at_f64() {
             m.transform_point(Point3::new(ANCHOR.0, ANCHOR.1, ANCHOR.2)),
             m.transform_vec(v(AXIS)),
             m.transform_vec(v(TOWARD)),
-            a,
-            b,
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
         ));
         let (at, _) = read(&ce, span, &other, span);
         let swing_gap = band().zero() == 1e-9;
@@ -3036,14 +3052,15 @@ fn an_interval_window_reads_a_part_it_has_not_decided_empty() {
     let i = <Interval as Real>::from_f64;
     for (a, theta) in [(1e4, 0.5), (1e6, 2.0)] {
         let e = section(a, 0.3 * a);
-        let carrier = Curve3::Ellipse(e).map_scalar(i);
+        let carrier = Curve3::Ellipse(e).map_scalar(geom_core::lift::Stated(i));
         {
             let p = e.point_at(theta);
             let tan = e.derivative_at(theta).normalize();
             let across = e.axis().cross(tan).normalize();
             let w = (across * 0.7_f64.cos() + e.axis() * 0.7_f64.sin()).normalize();
             let in_plane = tan.cross(w.cross(tan)).normalize();
-            let circle = Curve3::circle(p - in_plane, tan, 1.0, in_plane).map_scalar(i);
+            let circle = Curve3::circle(p - in_plane, tan, geom_core::Size::fixture(1.0), in_plane)
+                .map_scalar(geom_core::lift::Stated(i));
             let got = meet(
                 &Span::new(&carrier, (i(theta - 0.1), i(theta + 0.1))),
                 &Span::new(&circle, (i(-1.0), i(1.0))),
@@ -3095,7 +3112,7 @@ fn an_arc_held_edges_plane_reads_a_line_against_it() {
         let pierce = under(f.p - through * 2.0, f.tan, through);
         assert!(
             matches!(&pierce, Ok(CoSurface::Roots(r)) if r.len() == 1
-                && (r[0].point - f.p).norm() <= band().escalate()),
+                && (r[0].place.point() - f.p).norm() <= band().escalate()),
             "a = {a:e}, piercing at 30°: {pierce:?}"
         );
     }
@@ -3153,7 +3170,7 @@ fn the_plane_door_reads_a_plane_grazing_an_arc_held_ellipse() {
         let f = near(a);
         let vertex = f.e.point_at(0.0);
         let half = 10.0 / (0.3 * a);
-        let lifted = f.carrier.map_scalar(i);
+        let lifted = f.carrier.map_scalar(geom_core::lift::Stated(i));
         // A graze's run: the arc within the escalation of the plane
         // about the vertex, `√(2e·ρ)`, `ρ = b²/a` the vertex's radius.
         let run = (2.0 * band.escalate() * (0.3 * a).powi(2) / a).sqrt() / (0.3 * a);

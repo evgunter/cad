@@ -275,7 +275,12 @@ fn x_axis() -> Vec3<f64> {
 
 /// The rim about `+z` at height `z`, radius `r`.
 fn rim(z: f64, r: f64) -> Curve3<f64> {
-    Curve3::circle(Point3::new(0.0, 0.0, z), z_axis(), r, x_axis())
+    Curve3::circle(
+        Point3::new(0.0, 0.0, z),
+        z_axis(),
+        geom_core::Size::fixture(r),
+        x_axis(),
+    )
 }
 
 /// The swept fixtures of `common/`.
@@ -318,7 +323,7 @@ fn one_circle_cuts() -> Vec<Named> {
     };
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        half_angle: FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
     };
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
@@ -326,8 +331,7 @@ fn one_circle_cuts() -> Vec<Named> {
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     let up = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), z_axis(), x_axis()),
@@ -464,7 +468,12 @@ fn level(z0: f64, up: bool) -> Surface<f64> {
 
 /// The rim about `−z` at height `z`, radius `r`: a band's top rim.
 fn rim_down(z: f64, r: f64) -> Curve3<f64> {
-    Curve3::circle(Point3::new(0.0, 0.0, z), -z_axis(), r, x_axis())
+    Curve3::circle(
+        Point3::new(0.0, 0.0, z),
+        -z_axis(),
+        geom_core::Size::fixture(r),
+        x_axis(),
+    )
 }
 
 /// The seamless pipe of `topo`'s row: radius 1, floor at `z = 0`, the
@@ -477,8 +486,8 @@ fn seamless_pipe() -> Body<f64> {
     let roof = Point3::new(0.0, 0.0, h);
     let ellipse = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(roof, -n, major),
-        r / c,
-        r,
+        geom_core::Size::fixture(r / c),
+        geom_core::Size::fixture(r),
     ));
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
@@ -501,7 +510,7 @@ fn seamless_pipe() -> Body<f64> {
 fn seamless_frustum() -> Body<f64> {
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        half_angle: FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
     };
     let caps = [level(1.0, false), level(2.0, true)];
     seamless_band(cone, rim(1.0, 1.0), rim_down(2.0, 2.0), caps, None)
@@ -513,14 +522,13 @@ fn seamless_torus_band() -> Body<f64> {
     let (major, minor) = (2.0, 0.5);
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
     let (z, r) = (minor * FRAC_PI_4.sin(), major + minor * FRAC_PI_4.cos());
     let meridian = Curve3::circle(
         Point3::new(major, 0.0, 0.0),
         Vec3::new(0.0, -1.0, 0.0),
-        minor,
+        geom_core::Size::fixture(minor),
         x_axis(),
     );
     let strut = EdgeCurveSpec::arc_of_circle(meridian, -FRAC_PI_4, FRAC_PI_4).unwrap();

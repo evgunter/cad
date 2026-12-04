@@ -65,7 +65,7 @@ fn great<T: Real>(u: f64, t0: f64, t1: f64, a: u32, b: u32) -> LoopEdge<T> {
     let carrier = Curve3::circle(
         Point3::new(f(0.0), f(0.0), f(0.0)),
         Vec3::new(f(u.sin()), f(-u.cos()), f(0.0)),
-        f(RS),
+        geom_core::Size::fixture(f(RS)),
         Vec3::new(f(u.cos()), f(u.sin()), f(0.0)),
     );
     let (lo, hi, forward) = if t0 < t1 {
@@ -81,7 +81,7 @@ fn great_raw(t0: f64, t1: f64, a: u32, b: u32) -> LoopEdge<f64> {
     let carrier = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, -1.0, 0.0),
-        RS,
+        geom_core::Size::fixture(RS),
         Vec3::new(1.0, 0.0, 0.0),
     );
     LoopEdge::hand_built(carrier, t0, t1, true, a, b)
@@ -306,7 +306,7 @@ fn a_full_period_rim_passes_the_span_bound() {
             Curve3::circle(
                 Point3::new(0.0, 0.0, RS * v.sin()),
                 Vec3::new(0.0, 0.0, 1.0),
-                RS * v.cos(),
+                geom_core::Size::fixture(RS * v.cos()),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             t0,

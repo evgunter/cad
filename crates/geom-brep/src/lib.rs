@@ -80,10 +80,18 @@ pub mod fitted_lane;
 
 /// The seal of the lane traits (`NurbsLaneOf`, `SplineFootOf`,
 /// `FittedLaneOf`, `OffsetFitLaneOf`, `SsiLaneOf`): each is implemented
-/// by its lane and by [`geom_core::NoLane`], and by nothing else.
+/// by its lane and by [`geom_core::NoLane`], and by nothing else; and
+/// of the per-scalar trait ([`ScalarLanes`]), implemented by the
+/// kernel's scalars and by nothing else.
 mod lane_seal {
     pub trait Sealed {}
     impl Sealed for geom_core::NoLane {}
+    impl Sealed for f64 {}
+    impl Sealed for geom_core::Interval {}
+    #[cfg(feature = "probe")]
+    impl Sealed for geom_core::Probe {}
+    impl<T: geom_core::Real> Sealed for geom_core::Sym<T> {}
+    impl<T> Sealed for geom_core::Dual<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::NurbsLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::SplineFoot<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::FittedLane<T> {}
@@ -137,6 +145,7 @@ pub mod ssi;
 pub mod tangent;
 pub mod torus_convention;
 pub mod variety;
+pub mod within_band;
 
 pub use carrier_eq::{
     CarrierDesc, CarrierEqError, CarrierRelation, CarrierVerdict, CoincidenceMeasure,
@@ -199,9 +208,10 @@ pub use enters::{
     tied_germ_turn,
 };
 pub use extent::{
-    ExtentBall, Forgets, LeverBounds, Reach, anchored_at, cover_diameter,
-    edge_coordinate_reach_below, edge_extent_inf, edge_extent_sup, edge_reach_bounds,
-    edges_extent_inf, points_diameter, points_lever_from, span_reach_bounds, surface_anchored_at,
+    BoundaryStations, EdgeLocus, ExtentBall, Forgets, LeverBounds, Reach, SpanPiece, anchored_at,
+    centre_line, cover_diameter, edge_coordinate_reach_below, edge_extent_inf, edge_extent_sup,
+    edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter, points_lever_from,
+    span_pieced, span_pieces, span_reach_bounds, surface_anchored_at,
 };
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
 /// The ring-torus convention's one home is `geom` (below this crate, so
@@ -253,19 +263,20 @@ pub use offset_fit_lane::{OFFSET_FIT_DOOR_HOLDERS, OffsetFitLane, OffsetFitLaneO
 pub use offset_meters::ChartArmRefusal;
 pub use pair_section::{
     ApexContact, ArcPlace, AxisPose, CarriedComponent, CarriedSection, CarryError, CarryRefusal,
-    CcDecision, CcNode, CcStance, ChartReach, ClassCarrier, Coincident, ComponentEnds,
-    ComponentShape, Components, ConeTorusPose, ConeTorusRefusal, CsDecision, CsStance, CtStance,
-    CylinderCylinderPose, CylinderSpherePose, CylinderTorusPose, FittedCarrier, Gap, HeldRead,
-    KnownPair, KnownRow, KtQuestion, KtStance, LoopTubeRefusal, NoCarrier, NodeEnd, NodeEnds,
-    NodeLine, NodeSet, PadBox, PadsStop, PairPose, PairSection, PairSide, PlaneTorusMeridian,
-    PlaneTorusPose, PoseRefusal, PtCut, PtPinch, PtStance, RaySense, Reached, RegionPlacement,
-    Ring, SectionComponent, SectionDecision, SectionNode, SectionPick, SectionRead, SiteFoot,
-    SiteReading, SiteRefusal, SpanEnd, SphereTorusPose, SplineImplicitPose, SplinePairPose,
-    SquareWall, SsiLane, SsiLaneOf, StStance, TT_COINCIDENT, TT_COINCIDENT_FLOOR, TorusCoincidence,
-    TorusData, TorusDatum, TorusDisplacement, TorusGap, TorusPoseRefusal, TorusQuestion,
-    TorusTorusPose, TtStance, Turn, Winding, WindsRefusal, ZeroKind, ZeroVerdict, axis_pose,
-    coaxial_tangent_circle, line_tilt, pair_section, pair_section_held, plane_torus_closed_form,
-    spline_pair_section, square_part, tori_coincide,
+    CcDecision, CcNode, CcStance, ChartReach, ClassCarrier, CoaxialTangent, Coincident,
+    ComponentEnds, ComponentShape, Components, ConeTorusPose, ConeTorusRefusal, CsDecision,
+    CsStance, CtStance, CylinderCylinderPose, CylinderSpherePose, CylinderTorusPose, FittedCarrier,
+    Gap, HeldRead, KnownPair, KnownRow, KtQuestion, KtStance, LoopTubeRefusal, NoCarrier, NodeEnd,
+    NodeEnds, NodeLine, NodeSet, PadBox, PadsStop, PairPose, PairSection, PairSide,
+    PlaneTorusMeridian, PlaneTorusPose, PoseRefusal, PtCut, PtPinch, PtStance, RaySense, Reached,
+    RegionPlacement, Ring, SectionComponent, SectionDecision, SectionNode, SectionPick,
+    SectionRead, SiteFoot, SiteReading, SiteRefusal, SpanEnd, SphereTorusPose, SplineImplicitPose,
+    SplinePairPose, SquareWall, SsiLane, SsiLaneOf, StStance, TT_COINCIDENT, TT_COINCIDENT_FLOOR,
+    TorusCoincidence, TorusData, TorusDatum, TorusDisplacement, TorusGap, TorusPoseRefusal,
+    TorusQuestion, TorusTorusPose, TtStance, Turn, Winding, WindsRefusal, ZeroKind, ZeroVerdict,
+    axis_pose, coaxial_tangent, coaxial_tangent_circle, coaxial_tangent_kinds, line_tilt,
+    pair_section, pair_section_held, plane_torus_closed_form, spline_pair_section, square_part,
+    tori_coincide,
 };
 /// [`CarryError`]'s and [`CarryRefusal`]'s compiler-derived kinds, for a
 /// roster that samples every arm.
@@ -314,4 +325,5 @@ pub use tangent::{
     TANGENT_DRIFT_COAXIAL, TangentJet, TangentSpanBounds, tangent_certificate_lane, tangent_jet,
     tangent_span_bounds,
 };
-pub use torus_convention::{TorusConvention, TorusRefusal, TorusStanding};
+pub use torus_convention::{TorusConvention, TorusRefusal};
+pub use within_band::{BandReading, BandRefusal, ScalarLanes};

@@ -273,7 +273,11 @@ sub-arc joints, below.
 A station inside a run has no entity in the body: a cap carries the run as
 one rim edge, as the wall is one face (`docs/DESIGN.md`, maximal edges),
 and a partial revolve's run of on-axis segments is one axis edge. It
-stays in the profile, where `ProfileVertexRef` names it.
+stays in the profile, where `ProfileVertexRef` names it. A half turn's
+caps are one plane facing one way across each axis edge, so the revolve
+ends with the merge that makes them one cap (`docs/DESIGN.md`, maximal
+faces), reported on its key bundle: the axis edges lie inside that cap,
+and a meridian that meets its twin at a pole is joined to it.
 Loft builds one wall per corresponding segment pair: across sections
 nothing declares two walls one surface, and the station pins the ruling.
 The skin writes an arc wider than the sub-arc ceiling (about 95.6°) as
@@ -852,7 +856,11 @@ doors (`junction::admit`) and the reach's sections all read it, and the
 shape (`junction::shape`) is read only on two. Two consecutive links on
 one support pair inside such a chain on two faces of one record put
 the band across the cut between them, at rest a curved record's period
-cut, and refuse `SeamCrossing`; on the same two faces (a pinch) they
+cut, and refuse `SeamCrossing`, which names that blocker and offers no
+recourse until the mixed and open carves cross a cut as the annulus
+does
+(`work/strut/a-blend-band-crosses-a-curved-supports-seam-inside-a-mixed-or-open-chain.md`);
+on the same two faces (a pinch) they
 refuse `UnsupportedChain`, as does a chain sharing no one face. The section is named `BandSection { vertex }`,
 after the junction vertex it replaces.
 

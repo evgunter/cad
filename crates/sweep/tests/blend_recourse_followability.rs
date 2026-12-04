@@ -67,8 +67,8 @@ use sweep::blend::{
     FILLET3_BALL_ROOM_RECOURSE, FILLET3_CHAIN_RECOURSE, FILLET3_CLEARANCE_RECOURSE,
     FILLET3_CONVEXITY_RECOURSE, FILLET3_CORNER_INDEPENDENCE_RECOURSE, FILLET3_CORNER_RECOURSE,
     FILLET3_GEOMETRY_RECOURSE, FILLET3_KNIFE_RECOURSE, FILLET3_RADIUS_RECOURSE,
-    FILLET3_RING_RECOURSE, FILLET3_SEAM_CROSSING_RECOURSE, FILLET3_SPINE_KIND_RECOURSE,
-    FILLET3_SPINE_RECOURSE, FILLET3_TURN_RECOURSE, KnifeRefusal, UnbuiltEnd,
+    FILLET3_RING_RECOURSE, FILLET3_SPINE_KIND_RECOURSE, FILLET3_SPINE_RECOURSE,
+    FILLET3_TURN_RECOURSE, KnifeRefusal, SEAM_CROSSING_TEXT, UnbuiltEnd,
 };
 use sweep::test_support::dome_rims::EQUATOR;
 use sweep::test_support::lantern_rims::NECK;
@@ -1080,23 +1080,22 @@ fn the_chamfer_arm_recourse_names_a_plane_plane_pair_that_chamfers() {
 }
 
 // ------------------------------------------------------------------
-// Advice that is NOT a named constant. `Recourse::None` routes these
-// two away from every constant above and they advise anyway.
+// No named constant. `Recourse::None` routes these three away from
+// every constant above: two advise anyway, and `SeamCrossing` names its
+// blocker and advises nothing.
 // ------------------------------------------------------------------
 
-/// **`FILLET3_SEAM_CROSSING_RECOURSE` — "request the whole closed rim
-/// the cut lies on" — re-refuses on the rim it names.**
+/// **`SeamCrossing` names its blocker and offers no recourse.**
 ///
-/// The slot on a round post reaches `SeamCrossing` through both doors
-/// on its open top run (lines into the post's arcs, across its period
-/// cut at `(1, 0, 1)`), carrying the constant. The request the sentence
-/// names, the whole closed top rim, refuses `SeamCrossing` again at the
-/// same cut, under both verbs, as does the stadium's whole closed rim:
-/// the closed mixed rim's carve crosses no period cut either. This row
-/// measures the sentence as it ships; its wording is Ev's ruling 4 on
-/// PR 7891, and the re-refusal is the question open on PR 7924.
+/// The stadium boss on a round post is the witness of
+/// `work/strut/a-blend-band-crosses-a-curved-supports-seam-inside-a-mixed-or-open-chain.md`:
+/// its top rim is one closed mixed chain that crosses the post's period
+/// cut at `(1, 0, 1)`. Both verbs refuse there with exactly
+/// [`SEAM_CROSSING_TEXT`] and append no recourse at all, named or
+/// otherwise: no request the caller can make crosses the cut today (Ev,
+/// PR 7924). The slot's open run on the same post says the same.
 #[test]
-fn the_seam_crossing_recourse_re_refuses_on_the_whole_rim_it_names() {
+fn the_seam_crossing_refusal_names_its_blocker_and_no_recourse() {
     let t = tol();
     let at = |b: &Body<f64>, v| topo::readback::vertex_point(b, v).expect("a live vertex");
     let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
@@ -1110,34 +1109,28 @@ fn the_seam_crossing_recourse_re_refuses_on_the_whole_rim_it_names() {
             })
             .collect()
     };
-    let at_cut = |b: &Body<f64>, err: &BlendError| match err {
-        BlendError::SeamCrossing { vertex, .. } => {
-            let p = at(b, *vertex);
-            near(p.x, 1.0) && near(p.y, 0.0)
-        }
-        _ => false,
-    };
-    let slot = sweep::test_support::slot_on_a_post(t);
-    let run = top(&slot, &|p, q| !(near(p.x, -3.0) && near(q.x, -3.0)));
-    let whole = top(&slot, &|_, _| true);
     let stadium = sweep::test_support::stadium_on_a_post(t);
     let closed = top(&stadium, &|_, _| true);
+    let slot = sweep::test_support::slot_on_a_post(t);
+    let run = top(&slot, &|p, q| !(near(p.x, -3.0) && near(q.x, -3.0)));
     for chamfer in [false, true] {
-        let err = refusal(&slot, &run, 0.1, "the slot's open run", chamfer);
-        assert!(
-            at_cut(&slot, &err),
-            "the open run crosses the cut, got {err:?}"
-        );
-        carries(&err, FILLET3_SEAM_CROSSING_RECOURSE, "the slot's open run");
-        for (body, rim, what) in [
-            (&slot, &whole, "the slot's whole top rim"),
+        for (body, edges, what) in [
             (&stadium, &closed, "the stadium's whole closed rim"),
+            (&slot, &run, "the slot's open run"),
         ] {
-            let again = refusal(body, rim, 0.1, what, chamfer);
-            assert!(
-                at_cut(body, &again),
-                "{what}: the named request refuses at the same cut, got {again:?}"
+            let err = refusal(body, edges, 0.1, what, chamfer);
+            let BlendError::SeamCrossing { vertex, .. } = &err else {
+                panic!("{what}: expected SeamCrossing, got {err:?}")
+            };
+            let p = at(body, *vertex);
+            assert!(near(p.x, 1.0) && near(p.y, 0.0), "{what}: refused at {p:?}");
+            assert_eq!(
+                err.to_string(),
+                SEAM_CROSSING_TEXT,
+                "{what}: the whole text"
             );
+            assert!(!err.to_string().contains("Recourse"), "{what}: no recourse");
+            carries_no_named_recourse(&err, what);
         }
     }
 }

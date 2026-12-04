@@ -2,10 +2,12 @@
 id: main-red-three-embedding-suite-rows-at-1e-6-and-1e-12-on-2f92f7ad
 kind: issue
 title: Main red (ε rows): three rows of the embedding suite are red on bare main 2f92f7ad7b at 1e-6 and 1e-12, none filed
-status: open
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: M
+closed: 2026-12-03
+pr: 8085
 ---
 
 
@@ -42,3 +44,10 @@ Whose each is, as far as the names say (not traced):
 Each needs one run at its ε on the commit before its last edit to say
 which change moved it. Whoever takes one moves it to its owner's slate.
 (EMBED orchestrator)
+
+## Closed
+
+Held and filed, one row per test (PR 8085, GREEN U27). Each is `test_utils::pinned_red::row` at its ε, with the texts re-read on main `d21a7a0eb7` (probe run 47049820759).
+- `footballs_crossing_beside_an_apex_never_read_embedded`, 1e-6: written by PR 7769 and red at 1e-6 since it merged. Filed as `work/embedwalk/footballs-crossing-beside-an-apex-run-out-of-cell-pairs-at-1e-6.md` (P1).
+- `a_metric_bound_reads_a_violation_past_a_refusal`, 1e-12: green 11-25, red 11-26. Filed as `work/embedwalk/a-metric-bound-meets-no-refusal-on-its-body-at-1e-12.md` (P2).
+- `a_split_cone_refuses_on_a_pair_holding_its_wall`, 1e-12: LATHE's one-band rewrite in PR 7414 is the suspect. Filed as `work/lathe/a-split-cones-mirrored-wall-cut-refuses-uncertified-at-interval-at-1e-12.md` (P2).

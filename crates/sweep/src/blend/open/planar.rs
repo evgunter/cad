@@ -447,18 +447,13 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Decide>(
             feet[slot(host)?] = Foot::PerEdge(rests.map(|(e, r)| (e, r.centre + n_e * toward)));
             // The patch's ring: `r + r` through the one mint, then decided a
             // ring on the run's band like any producer's torus.
-            let two_r = sized(radius + radius, ArmSize::CornerRing)
-                .map_err(refused_at(EntityId::Vertex(vertex)))?;
-            let ring = geom::RingTorus::of(two_r.get(), radius, band).map_err(|not| {
-                BlendError::CornerRing {
-                    vertex,
-                    source: not.escalation(band),
-                }
-            })?;
+            let at = EntityId::Vertex(vertex);
+            let tube = sized(radius, ArmSize::Ball).map_err(refused_at(at))?;
+            let ring = crate::blend::arms::corner_ring(tube, at, band)?;
             (
                 CornerArcs::Mixed {
                     sections: [rests[0], rests[1], section(odd, q, a_odd_unit)],
-                    host: (p_e, two_r.get()),
+                    host: (p_e, ring.major_radius()),
                 },
                 Surface::Torus {
                     frame: frame_about(q, a_odd_unit, rests[0].1.centre - q, band).map_err(
@@ -467,8 +462,7 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Decide>(
                             EntityId::Vertex(vertex),
                         ),
                     )?,
-                    major_radius: ring.major_radius(),
-                    minor_radius: ring.minor_radius(),
+                    ring,
                 },
             )
         }
@@ -2001,21 +1995,24 @@ mod tests {
         (verdict, v)
     }
 
-    /// **A mixed corner's ring is minted, `r + r` through the one mint and
-    /// then decided a ring on the run's band.** The corner's links are
+    /// **A mixed corner's ring is minted at its two halves, each the
+    /// ball's `r`, decided a ring on the run's band, and then `R = r + r`.**
+    /// The corner's links are
     /// the battery's at a buildable size; its torus is asked at a ball
     /// past half the float range, where `r + r` is no size, and at one
     /// inside the band, where the ring is not decided. Both refuse typed
-    /// at the corner's vertex, and the buildable size mints the ring at
+    /// at the corner's vertex, the second as the premise it breaks
+    /// (`RING_PAST_THE_BAND`), and the buildable size mints the ring at
     /// `2r` over `r`.
     ///
     /// The plan is called directly: from a request, a ring inside the band
     /// is a radius inside the band, which the battery's levered
-    /// predicates escalate before any corner is planned, so `CornerRing`
-    /// is not reachable through the doors before predicates 1 and 2.
+    /// predicates escalate before any corner is planned, so the ring's
+    /// refusal is not reachable through the doors before predicates 1
+    /// and 2.
     ///
     /// Mutant: the corner torus stating its radii without
-    /// `RingTorus::of` builds the ring inside the band.
+    /// `RingTorus::of_halves` builds the ring inside the band.
     #[test]
     fn a_mixed_corners_ring_is_minted_on_the_runs_band() {
         let body = crate::test_support::prism_at(
@@ -2058,16 +2055,11 @@ mod tests {
             corner_plan(&body, links, Some(mixed), size, BlendKind::Fillet, band)
         };
         let built = plan(0.1).expect("the buildable size plans");
-        let Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } = built.surface
-        else {
+        let Surface::Torus { ring, .. } = built.surface else {
             panic!("a mixed fillet corner's patch is a torus");
         };
         assert_eq!(
-            (major_radius, minor_radius),
+            (ring.major_radius(), ring.minor_radius()),
             (0.2, 0.1),
             "the ring is 2r over r"
         );
@@ -2083,15 +2075,28 @@ mod tests {
         }
         let tiny = band.zero() / 2.0;
         match plan(tiny).map(|c| c.surface) {
-            Err(crate::blend::BlendError::CornerRing { vertex, source }) => {
-                assert_eq!(vertex, v, "the refusal names the corner");
-                assert_eq!(
-                    source.predicate,
-                    Some("torus_tube_positive"),
-                    "the tube half"
-                );
+            Err(crate::blend::BlendError::SurgeryInvariant {
+                at: topo::EntityId::Vertex(at),
+                detail,
+            }) => {
+                assert_eq!(at, v, "the refusal names the corner");
+                assert_eq!(detail, crate::blend::arms::RING_PAST_THE_BAND);
             }
             other => panic!("a ring inside the band refuses at the corner, got {other:?}"),
         }
+        // The refusal as a caller reads it: one sentence, single-spaced.
+        let rendered = match plan(tiny) {
+            Err(e) => e.to_string(),
+            Ok(_) => panic!("a ring inside the band refuses at the corner"),
+        };
+        assert!(
+            rendered.starts_with(
+                "a corner torus's ring, whose tube and ring half are the request's size the \
+                 size gate decided past the band, was not decided a ring where its surface is \
+                 minted — at "
+            ),
+            "{rendered}"
+        );
+        assert!(!rendered.contains("  "), "no run of spaces: {rendered}");
     }
 }

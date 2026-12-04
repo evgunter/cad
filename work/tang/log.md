@@ -1107,5 +1107,81 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
 - 2026-11-30 — Ev on [ev] PR 7882 (comment 7285168618): 'this sounds good, but would it make sense to not just add the circle case but instead generalize it to any similar case?' The same three designers are resumed for a round on the general form (any tangent curve, and the point), the rule's shape-independence where κ_rel varies or vanishes, the text, and the build.
 - 2026-11-30 — [ev] PR 7882 updated in place for Ev's comments. All three designers (rounds 2–3) agree on the general text: C7 and tier 3 state the rule for any tangent locus, per piece (κ_rel one definite sign), with neutral points as section nodes and every unbuilt curve refusing typed. Only the coaxial circle is built. Round 3 settled B against A and C on the neutral point; B moved. Waiting for Ev's answer.
 - 2026-11-30 — Ev approved [ev] PR 7882 ('looks good!'): the general tangent-locus text, with the circle built. Merged; fork-log row 7882 completed (A and B Opus 5.5, C Fable 5.2; all three matched, with Ev's generalization). The circle build's step 1, `a-cylinder-through-a-hole-tangent-along-a-ruling-with-no-vertex-there-refuses-curved-pierce`, is re-banded P1 (blocker rule) and specced: letter M, tier dual (crossing-layer reading every circle pose depends on). `dev1` is parked on it. Branch `tang/glued-locus-touch`.
+- 2026-11-30 — U2c delta check (head 15d5c670): MERGE. The rename is gone; Minted/Moved name the failing arc; 26/26 bisector_nodes rows pass; mutating the Minted arm turns 6 rows red. Small follow-ups sent to the lane before merge: tighten the seam matcher to Minted, scope the rebase mapping, generalize the sentence's recourse, note the Split/BoolPlanar apex fault on its row.
+- 2026-11-30 — Merged PR 7906 (U2c: rims through a node; the tee and the doubly capped cross at their closed forms, three ε, both orders; a nearly tangent section arc refuses typed `SectionArcTangent` naming its own chord or edge). Last pass took the delta check's (a), (c) and (d); (b), scoping the moved-edge mapping, was not done (the lane hit its Fable limit), and the sentence no longer asserts different parts. Model-compare row PR-7906 recorded as the PR's last commit. The pinch row's remaining work is `a-rim-through-a-node-whose-cap-the-partner-wall-crosses-is-unbuilt` (P1, design).
+- 2026-11-30 ~19:50Z — Fable's weekly limit was reached (the U2c lane's last turn: "resets Dec 7"). Following Ev's earlier outage ruling, new dispatches run on Opus and record no model-compare rows until Fable is back. A Fable draw is not run. Design forks that need a Fable designer (`a-rim-through-a-node-whose-cap-the-partner-wall-crosses-is-unbuilt`) are held for the reset, unless Ev rules otherwise.
+- 2026-11-30 — PR 7936 (circle build step 1: a covered edge's touch on a glued line is read off the glue's locus; a vertex-free internal kiss's JoinDesync carry fix) opened by the glued-locus lane. First review dispatched on Opus (Fable out; no draw run, no row). A second review runs only on a MAJOR.
+- 2026-11-30 — PR 7936, review 1 (Opus, head 63827af6e9): NOT-MERGEABLE-AS-IS, two DEMONSTRATED MAJORs. M1: an edge passing the glued line inside the zero band's √(2R·band) strip is read as no meeting, and the body ships with that touch unrecorded (main refused). M2: more material-crescent poses than the disclosed one now build a body that 3′ contradicts, where main refused. Rulings: the strip keeps its deferral (typed, as on main; reading it as a touch is filed P2); every newly reached material-crescent op refuses typed, preferably at the FF row per the open P2 row. Minors: a duplicate filing dropped, tests to assert 3′, records and every op. Fix pass dispatched; a second review on Opus follows (Fable out).
 - 2026-11-30 — (VGEOM, `vgeom/boolean-site`) crossing note: `topo::BooleanError::site()` and `topo::NaryRefusal::site()` are added in `crates/topo/src/boolean/site.rs` (additive; no refusal's behaviour or text changes). `site()` matches `BooleanError` exhaustively with no catch-all, so a new variant must say in it which operand entities it cites before it compiles.
+- 2026-12-01 — PR 7936 fix pass after review 1 (head 3caed127a).
+  - M1: the deferral is kept when a deferred edge meets the line nowhere; the arms' own band reading is the strip test. Pinned at the bore offsets. The touch reading is filed P2.
+  - M2, route (a): the result gate reads each same-solid FF record through the census's tangent reading (`CuspEdgesMissing`). Every material crescent this PR reaches refuses typed, and plate ∖ rod does too, for free. The crescent row's op half is advanced.
+  - Minors taken. NOTE 7 filed P3. A GREEN P1 is filed: two editor-core slab rows are red on bare main.
+  - Hosted CI is backlogged; the lane's local sets are green. Second review dispatched on Opus (Fable out); it attacks the new gate read for false refusals.
+- 2026-12-01 — PR 7936 review 2 (Opus, head 3caed127a): APPROVE-WITH-FIXES. No wrong body in ~1,300 calls against base; nothing base built is refused.
+  - MAJOR-1: an unselected slow row (`a_rod_in_a_bore_refuses_at_the_crossing_layer`) goes red because 14 poses now build correctly. Its refusals depend on half-face order: re-pin it and file the order dependence P2.
+  - MINOR-1: the M2 gate (`Held::cusps`) is a second reader; main's record-reading finish already refuses every crescent as `ContactContradicted`. Ruled: remove the gate and re-pin to the finish.
+  - Strip row strengthened; a stale premise fixed; a moved pin's 3′ given the union's records; style. Last fix pass dispatched, then a delta check and merge.
 - 2026-11-30 — (VGEOM, `vgeom/resting-tool-site`) crossing note: `nary::cut_by_material` now reads the B side of the cut's refusal back to the tool's keys through `material::Through` (`impl site::ReadBack for Through`, `BooleanError::read_back_b`); the refusal's variant and text are unchanged. `site.rs`'s `each_cited!` is now the one table both `site()` and the read-back match, so a new `BooleanError` variant states its cited keys there.
+- 2026-12-01 — Merged PR 7936 (circle build step 1: a covered edge's touch on a glued line is read off the glue's locus; a vertex-free internal kiss's carry keyed apart).
+  - Review 2: APPROVE-WITH-FIXES (Opus; no wrong body in ~1,300 calls against base).
+  - Its fix pass: the rod-in-bore slow row was re-pinned and its face-order dependence filed P2. The redundant `Held::cusps` gate was removed, since main's record-reading finish refuses every material crescent as `ContactContradicted`. The strip row was strengthened.
+  - Delta check: MERGE.
+  - The cone-wall slow test is equally slow on main at default ε; the ~5 min nightly figure is its 1e-6 row.
+  - Hosted kernel reds are inherited and filed: the ruling 1e-12 row, the prism corner, offer_rows, square_search.
+  - One merge conflict with main (`.config/nextest.toml`, union). No row (Fable out).
+  - Steps 2–4 of the circle build are next.
+- 2026-12-01 — Circle build steps 2–4 (`dev1-cylinder-sphere-circle-locus-arm`) dispatched on Opus (Fable out; no draw run, no row). Letter M, tier dual (sequential). Branch `tang/circle-locus-arm`, which may split with `tang/circle-locus-sectors` for step 4. Step 1's review lessons are in the brief: the band strip beside the locus, no second gate reader, slow rows re-run.
+- 2026-12-01 — PR 7987 opened by the circle lane: circle build steps 2–4 in one PR.
+  - Step 4 needs no reader of its own: κ_rel is constant along a coaxial circle (one piece), and main's finish refuses a material crescent.
+  - All six coaxial poses answer every op at closed forms, three ε. Main refused every one.
+  - A torus R-tan guard is kept for GERM's line×torus door.
+  - First review dispatched on Opus (Fable out; no row).
+- 2026-12-01 — PR 7987 review 1 (Opus, head 464c56308c): APPROVE-WITH-FIXES, no MAJOR. Across 396 probe outcomes nothing ships wrong or unrecorded. Fix pass dispatched:
+  - the n-ary ball-on-torus refusal: pin it, and fix or file it;
+  - the coaxial cylinder×torus poses the guard refuses: pin them and file P2;
+  - a row that pins the coaxiality's share of the margin (mutation M2 survived);
+  - a probe of an ellipse edge beside a torus circle; a MAJOR if it ships wrong;
+  - style and stale comments.
+  A delta check follows.
+- 2026-12-01 — PR 7987 delta check (eed12079b): FIX FIRST.
+  - The lane's ellipse probe is a regression. An elliptical edge beside a glued torus circle faults (`ClassificationInvariant`, Aborts) at d = 1e-6 and 1e-5, where main refused typed (`CurvedPierceEscalated`). It builds unchecked at d = 1e-2, and a second pose's ∪ escalates the census.
+  - Ruled: extend the torus guard to every non-circle edge so these refuse typed. Pin both poses across d, ops, orders and ε. Check ellipse edges beside other glued circles.
+  - Also: body honesty (two inherited ε reds, one unfiled), carry the certified circle via `Rim::on_frame`, and tighter n-ary and cyl×torus pins.
+  - The merge resolution and the M2 row held. A second Opus review follows the fix.
+- 2026-12-01 — PR 7987 fix pass after the delta check (head 8c402132b). The MAJOR's cause was the glue's one-sided cover vouching for every edge of a face.
+  - The guard now sits at the glue door: a coaxial circle whose torus face has a non-circle edge of the other operand within reach is not glued.
+  - A germ on a glued circle refuses typed. New `beside_the_circle` rows (two ellipse vertices, a ball under a tilted top; five offsets, every op, both orders, three ε) are green.
+  - Pins tightened. The near_misses 1e-6 red is filed on GREEN. The rounding-close circle (Q2) is filed P3 rather than built.
+  - Second review dispatched on Opus. It attacks whether the cover's vouching is sound edge by edge on non-torus pairs too.
+- 2026-12-01 — PR 7987 review 2 (Opus, head f3a63e209): NOT-MERGEABLE-AS-IS, one DEMONSTRATED MAJOR.
+  - When an edge crosses the glued circle, so that a glued face holds only an arc of it, the union's finish census escalates (Aborts) where main refused typed. Seen with: a tilted block top cutting a ball's equator, a notch through a bore, an off-axis hole crossing a torus's touch circle.
+  - The delta-check fix holds: the re-run probe shows no fault anywhere.
+  - Ruled: one glue-door rule for all four pair kinds, telling crossings the census confirms (seams, the headline poses) from those it cannot. Decline to glue the latter, so main's path holds. Crossing offsets join the rows. If no clean rule exists, the lane stops and reports.
+  - A third review follows.
+- 2026-12-02 — PR 7987 fix pass after review 2 (head 1c79fd2f0).
+  - One glue-door rule for every pair kind: a coaxial circle is left unglued where an edge of either operand stands within the pad of it, unless that edge is a rim riding the circle or every one of its faces is uncut by the circle (one carrier with the glued face, or ending on the circle). The torus clause stays.
+  - Measured: seams, riding rims and capsule seams build; edges of faces cutting the trim escalate. With the crossing clause off, the notch, hole and tilted-top rows go red.
+  - Rows now cover crossing offsets. Local ci profile is green. Third review dispatched on Opus.
+- 2026-12-02 — PR 7987 review 3 (Opus, head 1c79fd2f0): NOT-MERGEABLE-AS-IS, one DEMONSTRATED MAJOR.
+  - The glue-door guard's reach is the first-order pad (~1.2e-8). Tangent carriers part to second order, so a notch floor √(2k·zero) above a ball's equator escapes the guard, and both unions fault (`EdgeInFace{Crossed}`, Aborts) where main refused typed.
+  - Exemptions (a) and (b) held against every pose built.
+  - Ruled: the reach is the second-order strip (step 1's lesson), one reach for every pair kind; notch rows at k ∈ {0.1 … 1000} on all three pair families.
+  - Minors: the half-rod lost build filed P3; the guard at fold steps; the exact outcome pinned where cells build; the unread kernel ε reds must be listed.
+  - The guard has now found a wider case three times. If the next check finds another, the PR narrows to poses it can defend.
+- 2026-12-02 — PR 7987 fix pass after review 3 (head 38fe05d55, with main merged in).
+  - The guard's reach is now the second-order strip, max(pad, 2√(2ρm)+m). The radius ρ is the pair's relative curvature radius across the circle, read from a new `CoaxialTangent.parting`.
+  - The guard also runs at n-ary fold steps.
+  - Notch rows k ∈ {0.1 … 1000} on three pair families, three ε, all pinned exactly. Cutting the reach back to the pad turns them red.
+  - Hosted CI read to the end: every red is on an open main-red row.
+  - The half-rod lost build and the torus-clause exemption are filed P3.
+  - Focused delta check dispatched: ρ per pair, the strip's edge, the pins, the fold step.
+- 2026-12-02 — PR 7987 focused delta check (38fe05d55): FIX FIRST.
+  - What held: ρ is right per pair, the strip ends near k≈80ρ, and the rows bite.
+  - The failure: at ε 1e-12 only, the ball-in-notched-bore poses between the strip's end and k=1000 Abort (`Euler(DescriptionUncertified{MappedSource})`), as do the n-ary folds. Main refuses all of them typed.
+  - This is the fourth wider case. Narrowed as planned: the guard's reach becomes scale-relative, max(strip, ρ), one parting radius. Near-circle builds main refuses anyway are given up.
+  - The 1e-12 MappedSource escalation will be filed P2 as the condition for later widening. A last delta check follows.
+- 2026-12-02 — Merged PR 7987 (circle build steps 2–4: a coaxial pair tangent along its circle is glued and read at every op; the glue-door guard reaches one parting radius). The last delta check found no Aborts, no off-closed-form build, no mixed cell and nothing lost against main, across 17 offsets × 6 families × 3 ε. The reach mutation goes red. No row (Fable out). The circle row is closed.
+- 2026-12-02 — Hand-back. The P1 slate is done apart from two design rows held for the Fable reset (Dec 7): the rim-through-a-node fork, and the pinch row, which waits on it. Program status set to `ready`; plan.md has the hand-back; load is 14/30.
+- 2026-12-03 — (GREEN U27, PR 8085) Crossing note: ORBIT's `the-off-face-touches-at-x250-escalate-a-tangent-locus-ahead-of-the-rods-pins-at-1e-12` names your PR 7987 (`tang/circle-locus-arm`) as the likely mover. On 12-01 a touch at ×250 refused FallbackExtentUnsupported at ε 1e-12, and it now escalates `Coincidence(TangentLocus)` at `st_critical_gap`. Not bisected.
+- 2026-12-03 — (GREEN U24, PR 8109) Crossing note: your PR 7880 (`dc6604a106`, `tang/tangent-witness-limb2`) moved editor-core's sym11 `r2_link` frozen column 656 → 669 at ε 1e-9, with symbolic and numeric unchanged, so thirteen newly frozen nodes and no decision moved. Bisected in CI and judged an expected consequence. The pin's doc now names 7880; the row is `work/green/main-red-sym11-r2-link-frozen-rose-to-669-over-its-ceiling-656`.

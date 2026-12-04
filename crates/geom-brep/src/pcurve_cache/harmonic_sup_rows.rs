@@ -107,7 +107,7 @@ pub(super) fn certifies(
         lift_pcurve(stored),
         f(t0),
         f(t1),
-        &carrier.map_scalar(f),
+        &carrier.map_scalar(geom_core::lift::Stated(f)),
         &surface.map_scalar(geom_core::lift::Stated(&f)),
         band(),
     )
@@ -160,7 +160,7 @@ pub(super) fn circle(
 ) -> Curve3<f64> {
     Curve3::Circle(geom::Circle::new(
         geom::Frame::new(center, axis, u_ref),
-        radius,
+        geom_core::Size::fixture(radius),
     ))
 }
 
@@ -236,8 +236,8 @@ fn cylinder_meridian_a_radial_circle_reads_once() {
     let u_ref = a.normalize();
     let carrier = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::new(r, 0.0, 1.0), u_ref.cross(Vec3::unit_y()), u_ref),
-        a.norm(),
-        d,
+        geom_core::Size::fixture(a.norm()),
+        geom_core::Size::fixture(d),
     ));
     let image = chart_pcurve(&carrier, &cyl, band()).unwrap();
     let span = (0.0, 2.0 * band().escalate() / d);
@@ -255,7 +255,7 @@ fn cone_rim_a_still_winding_reads_its_drift_once() {
     let h = 15.0 * zero();
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     let carrier = circle(Point3::new(0.0, 0.0, h), Vec3::unit_z(), d, Vec3::unit_x());
     let image = chart_pcurve(&carrier, &cone, band()).unwrap();
@@ -305,8 +305,7 @@ fn the_torus_parallels_still_winding_reads_its_drift_once() {
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 1.0,
-        minor_radius: 0.25,
+        ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
     };
     let mut terms = EnvelopeTerms::new();
     incidence(
@@ -334,7 +333,7 @@ fn a_tilted_parallel_reads_its_tilt_once() {
     let half_angle: f64 = 0.45;
     let cone = Surface::Cone {
         frame: geom::Frame::new(center, axis, u_ref),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(center, axis, u_ref),
@@ -342,8 +341,7 @@ fn a_tilted_parallel_reads_its_tilt_once() {
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(center, axis, u_ref),
-        major_radius: 1.0,
-        minor_radius: 0.25,
+        ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
     };
     let off = 0.85 * zero();
     for (what, surface, rim_center, radius) in [
@@ -409,7 +407,7 @@ fn focal_cone_a_drifted_slant_pair_reads_once() {
     let half_angle: f64 = 0.45;
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     let tilt: f64 = 0.5;
     let side = Vec3::unit_y();
@@ -443,8 +441,7 @@ fn focal_torus_a_drifted_meridional_pair_reads_once() {
     let (major, minor) = (1.0, 0.25);
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
     let tilt = (minor / major).asin();
     let carrier = circle(
@@ -485,7 +482,7 @@ fn certifies_projected(
     )
     .unwrap_or_else(|e| panic!("{what}: certifies at f64: {e:?}"));
     let f = Interval::from_f64;
-    let carrier_i = carrier.map_scalar(f);
+    let carrier_i = carrier.map_scalar(geom_core::lift::Stated(f));
     let surface_i = surface.map_scalar(geom_core::lift::Stated(&f));
     let image_i = projected::project(&carrier_i, Some((f(t0), f(t1))), &surface_i, band())
         .unwrap_or_else(|e| panic!("{what}: projects at Interval: {e:?}"));
@@ -568,7 +565,7 @@ fn general_sphere_circle(shift: Vec3<f64>) -> Curve3<f64> {
     Curve3::circle(
         Point3::origin() + n * 0.6 + shift,
         n,
-        0.8,
+        geom_core::Size::fixture(0.8),
         Vec3::new(tilt.cos(), 0.0, -tilt.sin()),
     )
 }
@@ -652,12 +649,11 @@ fn a_tilt_in_the_band_decides_no_class() {
     let half_angle: f64 = 0.45;
     let cone = Surface::Cone {
         frame: geom::Frame::new(center, axis, u_ref),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(center, axis, u_ref),
-        major_radius: 1.0,
-        minor_radius: 0.25,
+        ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
     };
     let off = 0.8 * band().escalate();
     for (what, surface, rim_center, radius, want) in [
@@ -690,7 +686,7 @@ fn a_tilt_in_the_band_decides_no_class() {
         };
         let derived_at = || {
             let (c, s) = (
-                carrier.map_scalar(at),
+                carrier.map_scalar(geom_core::lift::Stated(at)),
                 surface.map_scalar(geom_core::lift::Stated(&at)),
             );
             derive_harmonic(&c, &s, Placement::own(&c, &s), band()).map(|_| ())
@@ -712,7 +708,7 @@ fn a_tilt_in_the_band_decides_no_class() {
             let (minted, minted_at) = (
                 chart_pcurve(&carrier, surface, band()),
                 chart_pcurve(
-                    &carrier.map_scalar(at),
+                    &carrier.map_scalar(geom_core::lift::Stated(at)),
                     &surface.map_scalar(geom_core::lift::Stated(&at)),
                     band(),
                 ),
@@ -803,10 +799,10 @@ fn a_circle_near_a_pole_the_general_lane_cannot_image_ends_not_yet() {
         let carrier = Curve3::circle(
             Point3::origin() + n * h,
             n,
-            (1.0 - h * h).sqrt(),
+            geom_core::Size::fixture((1.0 - h * h).sqrt()),
             Vec3::unit_y(),
         )
-        .map_scalar(&at);
+        .map_scalar(geom_core::lift::Stated(&at));
         let sphere = unit_sphere().map_scalar(geom_core::lift::Stated(&at));
         let image = chart_pcurve(&carrier, &sphere, band())?;
         let tau = at(core::f64::consts::TAU);
@@ -891,8 +887,13 @@ fn an_in_band_class_on_the_sphere_takes_the_projected_lane() {
         let theta = (mid / rho).asin();
         let (s, c) = theta.sin_cos();
         let n = Vec3::new(0.0, -s, c);
-        let carrier =
-            Curve3::circle(Point3::origin() + n * h, n, rho, Vec3::unit_x()).map_scalar(&at);
+        let carrier = Curve3::circle(
+            Point3::origin() + n * h,
+            n,
+            geom_core::Size::fixture(rho),
+            Vec3::unit_x(),
+        )
+        .map_scalar(geom_core::lift::Stated(&at));
         let sphere = unit_sphere().map_scalar(geom_core::lift::Stated(&at));
         let image = chart_pcurve(&carrier, &sphere, band())?;
         let tau = at(core::f64::consts::TAU);

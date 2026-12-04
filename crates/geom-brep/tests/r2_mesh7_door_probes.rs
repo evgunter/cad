@@ -40,12 +40,18 @@ fn villarceau_loop() -> (Surface<f64>, Vec<LoopEdge<f64>>) {
         (1.0 - (minor / major) * (minor / major)).sqrt(),
     );
     let n = v3(0.0, -s, c);
-    let circle = |cx: f64| Curve3::circle(p3(cx, 0.0, 0.0), n, major, v3(1.0, 0.0, 0.0));
+    let circle = |cx: f64| {
+        Curve3::circle(
+            p3(cx, 0.0, 0.0),
+            n,
+            geom_core::Size::fixture(major),
+            v3(1.0, 0.0, 0.0),
+        )
+    };
     let third = core::f64::consts::PI / 3.0;
     let surface = Surface::Torus {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
     // A: t ∈ [2π/3, 4π/3] runs P1 → P2; B: t ∈ [−π/3, π/3] runs P2 → P1.
     let loop_edges = vec![
@@ -61,14 +67,11 @@ fn villarceau_loop() -> (Surface<f64>, Vec<LoopEdge<f64>>) {
 #[test]
 fn the_villarceau_arcs_lie_on_the_torus_and_close_a_loop() {
     let (surface, edges) = villarceau_loop();
-    let Surface::Torus {
-        major_radius,
-        minor_radius,
-        ..
-    } = surface
-    else {
+    let Surface::Torus { ring, .. } = surface else {
         panic!("torus")
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     for e in &edges {
         for i in 0..=16 {
             let t = e.t0 + (e.t1 - e.t0) * f64::from(i) / 16.0;
@@ -122,7 +125,12 @@ fn a_zero_extent_cylinder_face_passes_the_shape_door_and_not_the_flux_lane() {
     };
     let rim = |v: f64, u0: f64, u1: f64, a: u32, b: u32| {
         edge(
-            Curve3::circle(p3(0.0, 0.0, v), v3(0.0, 0.0, 1.0), 1.0, v3(1.0, 0.0, 0.0)),
+            Curve3::circle(
+                p3(0.0, 0.0, v),
+                v3(0.0, 0.0, 1.0),
+                geom_core::Size::fixture(1.0),
+                v3(1.0, 0.0, 0.0),
+            ),
             u0,
             u1,
             a,

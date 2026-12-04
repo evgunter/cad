@@ -47,3 +47,15 @@ there in a local debug build and 302–455 s on the hosted gate.
 Where the time goes (is each box's span expansion redone, and is the
 60-box count the budget a refusal exhausts?), and whether a description
 that ends in `TubeStraddles` can refuse in seconds.
+
+## Re-measured on main's reading (SPLICE `splice/stretch-reading`, 2026-12-02)
+
+The stretch reading (C5's curve × face clause, PR 7887's ruling) now
+reads the tube's seams past the rim, so the witness reaches this
+description and is re-pinned at it (`EdgeKey(11v3)` as read, `9v3`
+reversed). A local release run of the test's two unions took 362–392 s;
+a stack sample sat again in `describe_minted_edges` →
+`certify_edge_spec` → `residual_nurbs_limbs` → `certify_branch` →
+`chart_domain_limb` → `image_escape`, re-expanding Bézier spans at
+`Interval` (`CurveCertData::coordinate_spans`, `blossom::span_restrict`).
+
