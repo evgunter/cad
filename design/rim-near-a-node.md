@@ -88,20 +88,14 @@ ratified text.
   - From the band's edge to `√(2Kε)`: `∪` in both orders and `B ∖ A` refuse typed; `∩` in both orders
     and `A ∖ B` build at their closed forms.
   - Its doc's "all six alike" becomes "alike per operation in either order".
-- **What it leaves possible.** The kernel still builds the sliver and then throws it away. That costs
-  time, not correctness.
-- **Reversible.** Yes.
+- **Leaves possible:** the sliver is built, then refused (time, not correctness). **Reversible:** yes.
 
 **(2) The construction refuses all six at the section. Not recommended.**
 - How it would work: the join would read the bulge of each section arc between two close crossings,
   ½·κ·(L/2)², against the band, and refuse that one structural act for every operation.
-- Pros:
-  - it refuses earlier;
-  - the row's "all six alike" would stand as written.
-- Cons:
-  - it refuses `A ∩ B` and `A ∖ B`, valid results that hold nothing in band, on account of a decision
-    that is moot for them;
-  - it adds a second reading of the same quantity the gate reads.
+- Pros: it refuses earlier, and the row's "all six alike" stands as written.
+- Cons: it refuses `A ∩ B` and `A ∖ B`, valid results holding nothing in band, on a decision moot for
+  them; and it adds a second reading of the quantity the gate reads.
 - **Reversible.** Yes, but it widens what refuses.
 
 **(3) The construction acts on the Zero (collapses the sliver into the line). Not buildable.**
