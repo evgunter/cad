@@ -1299,6 +1299,38 @@ impl NotFinished {
     }
 }
 
+impl NotFinished {
+    /// **What this refusal is to a caller** ([`geom_brep::ladder::Refusal`]),
+    /// read off its findings alone ([`ValidationError::refusal`]): any
+    /// definite finding aborts, whatever stands beside it; otherwise the
+    /// findings rank as a ladder ranks its rungs
+    /// ([`geom_brep::ladder::Evidence`]), the first unbuilt or limit
+    /// finding before the first in band, so the recourse offered is one
+    /// that can clear every finding.
+    ///
+    /// # Errors
+    ///
+    /// [`geom_brep::ladder::Aborts`] where any finding is definite.
+    pub fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
+        use geom_brep::ladder::{Aborts, Evidence, Ranked};
+        let mut evidence = Evidence::default();
+        for finding in &self.findings {
+            let standing = finding.refusal();
+            if let Ok(refusal) = standing {
+                evidence.keep(refusal, refusal);
+            } else {
+                return Err(Aborts);
+            }
+        }
+        match evidence.ranked() {
+            Ranked::Blocked(refusal) | Ranked::InBand(refusal) | Ranked::Unsettled(refusal) => {
+                Ok(refusal)
+            }
+            Ranked::Neither => unreachable!("a gate that refused found something"),
+        }
+    }
+}
+
 impl Deref for NotFinished {
     type Target = [ValidationError];
 
@@ -1694,6 +1726,248 @@ impl ValidationError {
             | Self::SameSideInterference { .. }
             | Self::TouchInterference { .. } => F::Interference,
         }
+    }
+}
+
+impl ValidationError {
+    /// **What this finding is to a caller of the door whose result it
+    /// refuses** ([`geom_brep::ladder::Refusal`]), the one place each
+    /// finding's standing is stated, read from what it read
+    /// (`[failure.taxonomy]`, `[tolerance]`'s structural act):
+    ///
+    /// - a reading in band, or one whose margin was poisoned, is ranked
+    ///   by its margin, or kept in band where it carries none: the
+    ///   operands' ill-conditioning, whose lever the finding's ending
+    ///   names;
+    /// - a Zero no act is built for, and a lane the kernel does not run
+    ///   here, is unbuilt (row 2, spelled [`Refusal::Limit`] until the
+    ///   ladder carries its own arm,
+    ///   `work/onecopy/row-2-is-a-typed-standing-in-code.md`), as is a
+    ///   limit of how a quantity is measured;
+    /// - a definite contradiction of what is stored, a broken structure,
+    ///   and a payload that mixes classes abort: the door built it
+    ///   wrong, or the finding is not yet split by cause.
+    ///
+    /// Each arm agrees with the finding's ending: a finding that ends in
+    /// the defect ending aborts. Exhaustive with no catch-all arm.
+    ///
+    /// # Errors
+    ///
+    /// [`Aborts`] for a definite finding.
+    ///
+    /// [`Refusal::Limit`]: geom_brep::ladder::Refusal::Limit
+    /// [`Aborts`]: geom_brep::ladder::Aborts
+    #[allow(clippy::too_many_lines)] // one arm per finding
+    pub fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
+        use crate::validate::{OrientationUnread, Undecidable};
+        use geom_brep::ladder::{Aborts, Refusal};
+        match self {
+            // In band: a margin the band could not decide.
+            Self::DegenerateTorusEscalated { cause, .. }
+            | Self::SurfaceDatumUndecided { verdict: cause, .. }
+            | Self::WrapTipUndecided { cause, .. }
+            | Self::RingContactEscalated { source: cause, .. }
+            | Self::CycleSideUndecided { source: cause, .. }
+            | Self::RingPairContactEscalated { source: cause, .. }
+            | Self::PinchCornerEscalated { source: cause, .. }
+            | Self::TiedVertexUnread {
+                cause: crate::TieRefused::InBand(cause),
+                ..
+            } => Ok(Refusal::Margin(*cause)),
+            Self::CensusEscalated { cause }
+                if crate::census::is_span_precision(cause.predicate) =>
+            {
+                Ok(Refusal::Limit)
+            }
+            Self::CensusEscalated { cause } => Ok(Refusal::Margin(*cause)),
+            Self::SliverDihedral { check, cause, .. } => check.refusal(cause),
+            Self::MixedDihedral { stations, .. } if stations.is_first_order() => {
+                Ok(Refusal::InBand)
+            }
+            Self::NoDihedralArm {
+                verdict: geom_brep::recourse::Refused::Zero(_),
+                ..
+            }
+            | Self::SeamRegionCoverUnresolved { .. } => Ok(Refusal::InBand),
+            Self::JoinUndecidedAtRest { undecided } => undecided.refusal(),
+            Self::MergeUndecidedAtRest { refusal, .. } => match &**refusal {
+                crate::merge_faces::MergeCoplanarError::Escalated { diag, .. } => {
+                    Ok(Refusal::Margin(*diag))
+                }
+                _ => Err(Aborts),
+            },
+            Self::ChartSingularityUndecided { reading, .. } => Ok(reading.refusal()),
+            Self::RingNestingUndecided { source, .. } => source.refusal(),
+            Self::FaceThroughEdgeWedgeUndecided { why, .. }
+            | Self::CoincidentWedgesOverlapUndecided { why, .. }
+            | Self::BoundaryCrossesItselfUndecided { why, .. } => why.refusal(),
+            Self::OrientationUndecided { reading, .. } => match reading {
+                OrientationUnread::Pair(pair) => Ok(Refusal::Margin(pair.gap)),
+                OrientationUnread::Ray(source) => source.refusal(),
+                OrientationUnread::Volume { .. } => Err(Aborts),
+            },
+            Self::ShellRoleUndecided { error, .. } => shell_role_refusal(error),
+            Self::CensusUndecidable { reason, .. } => match reason {
+                Undecidable::ThinInBand => Ok(Refusal::InBand),
+                Undecidable::MayOverlap => Ok(Refusal::Limit),
+            },
+            // An incidence read: in band where it is undecided, a defect
+            // where it is a definite miss.
+            Self::PlanarFaceResidual { .. }
+            | Self::PlanarFaceEscalated { .. }
+            | Self::PlanarBoundaryResidual { .. }
+            | Self::PlanarBoundaryEscalated { .. }
+            | Self::EdgeCertification { .. }
+            | Self::Pcurve { .. } => match self.incidence_read() {
+                Some(geom_brep::IncidenceRead::Undecided(cause)) => Ok(Refusal::Margin(cause)),
+                _ => Err(Aborts),
+            },
+            // A tie whose parting reads Zero at both bounds: tier 3 has
+            // no reading of a tie past second order.
+            Self::TiedVertexUnread {
+                cause: crate::TieRefused::HigherOrder,
+                ..
+            } => Ok(Refusal::Limit),
+            // A lane the kernel does not run here, or a limit of how a
+            // quantity is measured.
+            Self::ApproxLaneUnsupported { .. }
+            | Self::SheetApexReached { .. }
+            | Self::VolumeSignUnresolved { .. }
+            | Self::CensusUnsupported { .. }
+            | Self::CensusLaneUnsupported { .. } => Ok(Refusal::Limit),
+            Self::VolumeUncomputable { source, .. } => mass_props_refusal(source),
+            // Definite: a contradiction of what is stored, or a broken
+            // structure.
+            Self::OutsideSessionBox { .. }
+            | Self::Band { .. }
+            | Self::DanglingDescription { .. }
+            | Self::UncertifiableSurface { .. }
+            | Self::PoisonedSurfaceDescription { .. }
+            | Self::ApproxCertification { .. }
+            | Self::DegenerateTorus { .. }
+            | Self::PoisonedSurfaceDatum { .. }
+            | Self::UnrepresentableSurfaceDatum { .. }
+            | Self::PoisonedCurveDatum { .. }
+            | Self::DescriptionNotAdjacent { .. }
+            | Self::TransverseNotIntrinsic { .. }
+            | Self::MixedDihedral { .. }
+            | Self::ScaffoldAtRest { .. }
+            | Self::JoinableVertexAtRest { .. }
+            | Self::MergeableFacesAtRest { .. }
+            | Self::TangentNotIntrinsic { .. }
+            | Self::LaminaWedge { .. }
+            | Self::NoDihedralArm { .. }
+            | Self::LoopRoleInverted { .. }
+            | Self::CurvedSenseInverted { .. }
+            | Self::SeamRegionOvercovered { .. }
+            | Self::ChartSingularityNotAVertex { .. }
+            | Self::WrapTipOffChartSingularity { .. }
+            | Self::WrapTipWithoutChartSingularity { .. }
+            | Self::NegativeVolume { .. }
+            | Self::SliverInsideOut { .. }
+            | Self::RingMeetsOuter { .. }
+            | Self::RingOutsideOuter { .. }
+            | Self::CycleOffFaceSide { .. }
+            | Self::EssentialCyclesUnpaired { .. }
+            | Self::RingMeetsRing { .. }
+            | Self::PinchCornerCrossed { .. }
+            | Self::TiedVertexUnread { .. }
+            | Self::ShellWinding { .. }
+            | Self::SolidOuterShells { .. }
+            | Self::UnrecordedContact { .. }
+            | Self::StaleContactDeclaration { .. }
+            | Self::ContactContradicted { .. }
+            | Self::FaceThroughEdgeWedge { .. }
+            | Self::CoincidentWedgesOverlap { .. }
+            | Self::BoundaryCrossesItself { .. }
+            | Self::ArcEndOffCorner { .. }
+            | Self::InstanceInterference { .. }
+            | Self::SameSideInterference { .. }
+            | Self::TouchInterference { .. }
+            | Self::CuspEdgesMissing { .. }
+            | Self::MaterialOnBothSides { .. }
+            | Self::DanglingTopology { .. }
+            | Self::DanglingGeometry { .. }
+            | Self::NextPrevMismatch { .. }
+            | Self::LoopCycleOverrun { .. }
+            | Self::ParentLoopMismatch { .. }
+            | Self::UnreachableHalfEdge { .. }
+            | Self::EdgeHalvesIdentical { .. }
+            | Self::EdgeSlotBackpointerMismatch { .. }
+            | Self::HalfEdgeUnclaimed { .. }
+            | Self::HalfEdgeMultiplyClaimed { .. }
+            | Self::EdgeNotAntiparallel { .. }
+            | Self::EmanatingStartMismatch { .. }
+            | Self::EmptyLoopVertexWithEmanating { .. }
+            | Self::LoneVertexWithIncidence { .. }
+            | Self::VertexOrbitOverrun { .. }
+            | Self::OrbitForeignMember { .. }
+            | Self::SplitVertexOrbit { .. }
+            | Self::OuterListedAsRing { .. }
+            | Self::BackPointerMismatch { .. }
+            | Self::OrphanEntity { .. }
+            | Self::MultiplyOwned { .. }
+            | Self::OrphanGeometry { .. }
+            | Self::Unmovable { .. }
+            | Self::SolidWithoutShells { .. }
+            | Self::ShellWithoutFaces { .. }
+            | Self::EdgeAcrossShells { .. }
+            | Self::MissingProvenance { .. }
+            | Self::LeakedProvenance { .. }
+            | Self::ScaffoldingEmptyLoop { .. }
+            | Self::ScaffoldingStrutVertex { .. }
+            | Self::ShellDisconnected { .. }
+            | Self::NullScaffoldShared { .. }
+            | Self::LeakedNullFaceRecord { .. }
+            | Self::StaleNullFaceLoop { .. }
+            | Self::StaleNullFaceOwnership { .. }
+            | Self::NullEdgeAtRest { .. }
+            | Self::NullFaceAtRest { .. } => Err(Aborts),
+        }
+    }
+}
+
+/// A shell's role refusal as a finding's standing
+/// ([`ValidationError::ShellRoleUndecided`]): an aimed pair or a volume
+/// in band is ranked by it, a sign left unresolved by how the volume was
+/// measured is a limit, and a refused measurement or ray stands as its
+/// own refusal does.
+fn shell_role_refusal(
+    error: &crate::props::ShellClassifyError,
+) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
+    use crate::props::ShellClassifyError;
+    use geom_brep::ladder::{Aborts, Refusal};
+    match error {
+        ShellClassifyError::Escalated { source, .. } => Ok(Refusal::Margin(*source)),
+        ShellClassifyError::RayInBand { pair, .. } => Ok(Refusal::Margin(pair.gap)),
+        ShellClassifyError::ZeroVolume { .. } | ShellClassifyError::Straddles { .. } => {
+            Ok(Refusal::InBand)
+        }
+        ShellClassifyError::SignUnresolved { .. } => Ok(Refusal::Limit),
+        ShellClassifyError::Props { source, .. } => mass_props_refusal(source),
+        ShellClassifyError::Corner { volume, .. } => shell_role_refusal(volume),
+        ShellClassifyError::Ray { source, .. } => source.refusal(),
+        ShellClassifyError::Band { .. } => Err(Aborts),
+    }
+}
+
+/// A volume's refusal as a finding's standing
+/// ([`ValidationError::VolumeUncomputable`]'s docs): a face or a ringed
+/// curved face whose measurement lane is not built is unbuilt; corrupt
+/// structure, a bad band and a definite inconsistency abort.
+fn mass_props_refusal(
+    source: &crate::props::MassPropsError,
+) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
+    use crate::props::MassPropsError;
+    use geom_brep::ladder::{Aborts, Refusal};
+    use geom_brep::props::PropsError;
+    match source {
+        MassPropsError::Face {
+            source: PropsError::Unimplemented | PropsError::NotIsoRectangle { .. },
+            ..
+        }
+        | MassPropsError::RingOnCurvedFace { .. } => Ok(Refusal::Limit),
+        _ => Err(Aborts),
     }
 }
 

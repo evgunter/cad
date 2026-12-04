@@ -4708,10 +4708,11 @@ pub enum BooleanError {
     /// each is a defect in what the door built, a wrong verdict of the
     /// validator's own, or a reading in band its family's lever reaches.
     ///
-    /// No ladder reads it (raised by the result's gate, after the reduction where every reader of
-    /// [`Self::refusal`] runs), so [`geom_core::ladder::Aborts`] stands in for a class it does not
-    /// have: its findings mix readings in band and kernel faults. The first ladder that reads one
-    /// splits it by cause.
+    /// Its standing is its findings' ([`crate::NotFinished::refusal`],
+    /// `[tolerance]`'s structural act refused at the result's gate): a
+    /// reading in band is the operands' ill-conditioning, a Zero with no
+    /// act built is unbuilt, and any definite finding is a kernel fault,
+    /// whatever stands beside it.
     ResultInvalid {
         /// The finish's findings.
         findings: crate::NotFinished,
@@ -5396,22 +5397,12 @@ impl BooleanError {
                 ToolFuseRefusal::Step(error) => error.refusal(),
                 ToolFuseRefusal::Holding { .. } => Ok(Refusal::Limit),
             },
+            Self::ResultInvalid { findings } => findings.refusal(),
             Self::ShellWitnessExhausted { first_in_band, .. } => first_in_band
                 .as_ref()
                 .map_or(Ok(Refusal::InBand), PointInSolidError::refusal),
             Self::JoinPartnersTied | Self::JoinPairsTied => Ok(Refusal::InBand),
-            Self::JoinUndecided(u) => match &u.reading {
-                edge_join::JoinReading::Regularity(diag)
-                | edge_join::JoinReading::Crease(diag)
-                | edge_join::JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(
-                    diag,
-                ))
-                | edge_join::JoinReading::Carrier(diag) => Ok(Refusal::Margin(*diag)),
-                edge_join::JoinReading::CarrierUnwalked(why) => Ok(why.refusal()),
-                edge_join::JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(_)) => {
-                    Err(Aborts)
-                }
-            },
+            Self::JoinUndecided(u) => u.refusal(),
             Self::LineMaterialUnread { why, .. } => Ok(match why {
                 LineUnread::Along | LineUnread::NoReference => Refusal::Limit,
                 LineUnread::Unplaced | LineUnread::Contradicted => Refusal::InBand,
@@ -5491,7 +5482,6 @@ impl BooleanError {
             | Self::SeamOrientation { .. }
             | Self::ZipCorrespondence { .. }
             | Self::Merge(_)
-            | Self::ResultInvalid { .. }
             | Self::GraftRecertify(_)
             | Self::Pieces(_) => Err(Aborts),
         }

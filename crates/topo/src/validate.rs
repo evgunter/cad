@@ -3201,6 +3201,21 @@ impl WedgeCheck {
         }
     }
 
+    /// This decision's standing for an undecided `cause`, as its ending
+    /// ([`Self::ending`]) reads it: ranked by the margin, except where
+    /// the ending is a defect's.
+    pub(crate) const fn refusal(
+        self,
+        cause: &Indeterminate,
+    ) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
+        match self {
+            Self::Arm | Self::Dihedral | Self::SecondOrder | Self::MaterialPairing => {
+                Ok(geom_brep::ladder::Refusal::Margin(*cause))
+            }
+            Self::Sign | Self::MaterialSide => Err(geom_brep::ladder::Aborts),
+        }
+    }
+
     /// This decision's one ending for an undecided `cause`, read at rest.
     fn ending(self, cause: &Indeterminate) -> Cow<'static, str> {
         let arm = RefusedArm::Undecided(cause);

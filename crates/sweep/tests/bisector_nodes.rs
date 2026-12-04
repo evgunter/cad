@@ -603,8 +603,19 @@ impl Answer {
 ///   (`work/tang/two-caps-one-off-the-station-desync-the-join.md`).
 ///
 /// Every operation in both operand orders, the differences both ways:
-/// all six build, at the closed forms, or all six refuse with one kind
-/// of refusal, and none ends in a kernel fault.
+/// each operation answers alike in either operand order, and none ends
+/// in a kernel fault. Every pose but one builds in all six cells, at the
+/// closed forms, or refuses in all six with one kind of refusal.
+///
+/// That one is *one cap* from the crossings' band edge to `√(2Kε)`: the
+/// rim bulges `d²/2` out of `A`'s wall between its two crossings, so a
+/// result that keeps `B`'s cap keeps a lune that thin, in band, and the
+/// result's gate refuses it typed, as the operands' ill-conditioning
+/// (`[tolerance]`'s structural act). `A ∪ B`, `B ∪ A` and `B ∖ A` keep
+/// it and refuse; `A ∩ B`, `B ∩ A` and `A ∖ B` do not and build. At
+/// `1·√escalate` tier 3 reads the lune's width four times over, at one
+/// vertex, and every cell still builds; that cell moves with the lune's
+/// span-height reading (`embedcorner/lune-width`).
 ///
 /// **Listed apart, two poses that answer by operand order**
 /// (`work/tang/a-seam-near-a-node-on-a-rim-refuses-by-sweep-order.md`).
@@ -632,7 +643,7 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
     let (zero, root) = (band.zero(), band.escalate().sqrt());
     let across = |b: &Body<f64>| spin(b, Vec3::new(1.0, 0.0, 0.0), -PI / 2.0);
     let (v_through, v_capped) = (4.0 * PI, 2.0 * PI);
-    let (mut built, mut ring_refused, mut splits) = (0, 0, 0);
+    let (mut built, mut ring_refused, mut splits, mut lunes) = (0, 0, 0, 0);
     // In zeros of the band, then in `√escalate` (with that multiple).
     let offsets = [0.3, 0.8, 1.0, 1.5, 4.0, 7.0, 15.0, 40.0]
         .map(|k| (k * zero, None))
@@ -756,6 +767,20 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
                         "{cut}: every cell escalates: {answers:?}"
                     );
                 }
+                Owes::Alike
+                    if what == "one cap"
+                        && k > 7.5
+                        && d < (2.0 * band.escalate()).sqrt()
+                        && roots != Some(1.0) =>
+                {
+                    let lune = Answer::Refused(topo::BooleanErrorKind::ResultInvalid);
+                    assert_eq!(
+                        answers,
+                        [lune, lune, Built, Built, Built, lune],
+                        "{cut}: the cells that keep the lune refuse it, the others build"
+                    );
+                    lunes += 1;
+                }
                 Owes::Alike => assert!(
                     answers.iter().all(|x| *x == answers[0]),
                     "{cut}: every operation and order answers alike: {answers:?}"
@@ -843,6 +868,10 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
         "the ring's cells were read: {ring_refused}"
     );
     assert_eq!(splits, 4, "both poses that answer by order, at two offsets");
+    assert_eq!(
+        lunes, 4,
+        "the lune refused at 15 and 40 zeros, 0.03 and 0.3·√escalate"
+    );
 }
 
 /// **An arc beside a far node refuses as itself.** `A` is three parts

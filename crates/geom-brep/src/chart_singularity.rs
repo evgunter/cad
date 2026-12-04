@@ -426,6 +426,18 @@ pub enum Undecided {
 }
 
 impl Undecided {
+    /// What this reading is to a ladder ([`Refusal`]): its reading's
+    /// standing ([`Unread::refusal`]).
+    #[must_use]
+    pub const fn refusal(&self) -> Refusal {
+        match self {
+            Self::Boundary(cause) | Self::Side(SideUnread::Banded(cause)) => {
+                Refusal::Margin(*cause)
+            }
+            Self::Side(SideUnread::Straddle) | Self::SplineSide => Refusal::Limit,
+        }
+    }
+
     /// The undecided reading `why` is, or `None` for an exempt one.
     #[must_use]
     pub fn of<T>(why: &Unread<T>) -> Option<Self> {
