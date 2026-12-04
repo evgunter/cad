@@ -1,0 +1,54 @@
+D1-agreed-zero-at-below (r1 R2)
+  202
+  s
+  ['     Summary [ 132.210s] 7112 tests run: 7112 passed, 984 skipped']
+D2-partner-tilt-x100 (r1 R5)
+  164
+  s
+  ['     Summary [ 112.886s] 7112 tests run: 7112 passed, 984 skipped']
+D3-overlap-line-at-second-bound (r1 R9)
+  138
+  s
+  ['     Summary [  95.681s] 7112 tests run: 7112 passed, 984 skipped']
+D4-gap-read-at-m-minus-g-only
+  130
+  s
+  ['error: test run failed']
+  geom-brep sector_shape::tests::an_arm_placed_from_another_point_decides_past_its_gap
+  topo star::corner::tests::a_placed_direction_is_read_with_its_gap
+D5-gap-read-at-m-plus-g-only
+  124
+  s
+  ['error: test run failed']
+  geom-brep sector_shape::tests::an_arm_placed_from_another_point_decides_past_its_gap
+  topo star::corner::tests::a_placed_direction_is_read_with_its_gap
+D6-wedge-side-drops-placed-gap
+  123
+  s
+  ['error: test run failed']
+  topo star::review_r1_delta::r1_delta_a_straight_corner_beside_an_edge_double_counts_its_gap
+D7-wedge-gaps-not-summed (max)
+  120
+  s
+  ['error: test run failed']
+  topo star::review_r1_delta::r1_delta_a_straight_corner_beside_an_edge_double_counts_its_gap
+D8-halves-swapped
+  124
+  s
+  ['error: test run failed']
+  topo boolean::fate::straight_corner_rows::a_straight_corners_bounds_each_reach_to_their_own_end
+  topo census::edge_halves_rows::a_point_inside_a_line_edge_reads_each_half_at_its_own_reach
+D9-arm-gaps-not-summed (max)
+  125
+  s
+  ['     Summary [  86.314s] 7112 tests run: 7112 passed, 984 skipped']
+D10-placed-unwidened-above
+  136
+  s
+  ['error: test run failed']
+  geom-brep sector_shape::tests::a_reach_read_from_another_point_widens_by_their_distance
+D11-middle-harmonic-to-lesser
+  133
+  s
+  ['     Summary [  88.191s] 7112 tests run: 7112 passed, 984 skipped']
+ALLDONE
