@@ -66,8 +66,8 @@ def in_closure(text, pos):
             opens.pop()
     # The statement at each level: from the level's open bracket (or its
     # last `;`) to where the next level in opens (or the call starts).
-    ends = opens[1:] + [pos]
-    for start, end in zip(opens, ends):
+    ends = [*opens[1:], pos]
+    for start, end in zip(opens, ends, strict=True):
         seg = text[start:end]
         cut = seg.rfind(';')
         if cut >= 0:
