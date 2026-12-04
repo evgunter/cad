@@ -456,8 +456,13 @@ fn net_stretches(
     let mut stretches = Vec::new();
     for ((a, b), sup) in spans {
         let (lo, hi) = (a.lo().max(t0), b.hi().min(t1));
-        if !(lo <= hi) {
-            continue;
+        // A span clear of the asked one is skipped. Ends that do not
+        // compare (a NaN) bound nothing, so they refuse; the domain check
+        // above and `max`/`min` leave none to reach here.
+        match lo.partial_cmp(&hi) {
+            Some(std::cmp::Ordering::Greater) => continue,
+            Some(_) => {}
+            None => return Err(NoSpeedBound::NetUnbounded),
         }
         if !(sup.is_certified() && sup.hi().is_finite()) {
             return Err(NoSpeedBound::NetUnbounded);
