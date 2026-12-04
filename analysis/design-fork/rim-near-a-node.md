@@ -57,3 +57,20 @@ Each designer was shown the other's first report. Each was asked whether a refus
   - Now agreed: refuse per result, the `HigherOrder` split, and the 4× fix.
   - Open: whether the width is read at construction (R) or only at rest (G, with tier 3 fixed). Underneath that: B's `[one-way.readings]` "one reading of one fact" against A's "the door makes the structural act without reading it".
 - **Identity:** every designer commit carries a `Co-Authored-By` trailer naming the model (A: `276489ab27`; B: all three). They are not scrubbed, because history is never rewritten. Under this sitting's all-Opus deviation both designers are the same model, so the trailers break no blinding that matters. The branches are never merged.
+
+## Round 2 (dispatched 23:25Z, both in by 23:26Z)
+
+Each designer was shown the other's round 1. Each was asked whether `[one-way.readings]` answers the unread-act argument, which objections to G survive the 4× fix, and whether one function both callers call takes what both want.
+
+- **A** (`3b3e60727`): R, per result, built on one shared reading: the height of a curve span off a carrier at the band.
+  - The crossing reading calls it for a run between two crossings. Tier 3 calls it for a lune or lens face, and that call is the 4× fix.
+  - `[one-way.readings]` forbids two predicates for one fact, not two consumers.
+  - With the 4× fix in, two of the objections to G still stand: the crossing reading stays uncertified (its in-band "two transverse crossings" is an unread act), and the refusal's keys belong to a discarded body.
+  - Fallback: if Ev rules that the run's height is a fact of the result, G plus the 4× fix.
+- **B** (`24e0e739f`): back at R, per result, as R′. One function reads the width of two curve runs that share both ends, and both the door and tier 3 call it.
+  - `[one-way.readings]` does not license an unread act.
+  - A's per-result refusal at the reading removes B's moot objection.
+  - B re-adopts the `[tolerance]` narrowing for doors.
+  - Caveat (unsure): the function must be stated over carriers and spans, since at the act the section may not yet be an edge.
+- **What moved:** both converged on R, per result, with one shared span-height reading called by the crossing reading and by tier 3 (which is the 4× fix). Both narrow `[tolerance]`'s gate clause for door results.
+- **Provenance both designers got wrong:** the gate clause ("at the reading or at the result's finished-body gate") is not agent-written. It came in with b732274743, `[ev]` PR 5113 (decision 3), which Ev asked for: "it seems like we need a general principle". In that PR's thread the gate's in-band refusal is `Escalated`, typed, and a definite finding there is the defect. So narrowing it changes a principle Ev ratified. Both designers are sent this before their final reports.
