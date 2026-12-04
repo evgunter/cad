@@ -439,8 +439,9 @@ pub trait Real:
     /// # Errors
     ///
     /// The half's own finding, where it ran.
-    fn certified<D: crate::Certification<Self>>(half: D)
-    -> Result<Self::Carries<D::Record>, D::Finding>;
+    fn certified<D: crate::Certification<Self>>(
+        half: D,
+    ) -> Result<Self::Carries<D::Record>, D::Finding>;
 
     /// **What a variant that holds a proposal holds it as** (DL5.2,
     /// DL5.3): the value where the scalar certifies, and a type with no
