@@ -7506,7 +7506,7 @@ fn present_corner<'a>(
             present_walls(piece, c, (we, wo), near_edges, near_vertices, band)
         }
         Reading::Line(o, reflex) => {
-            present_line_corner(piece, c, sheet, o, band).or_else(|unread| match reflex {
+            present_line_corner(piece, c, sheet, &o, band).or_else(|unread| match reflex {
                 Reflex::OneRun => run_from_line(piece, c, unread, near_edges, near_vertices, band),
                 Reflex::Unread => Err(unread),
             })
@@ -7576,10 +7576,13 @@ enum Reading {
     /// torus's, the other edge a wall image; or a ruling or a rim's arc
     /// of a cone's, the other edge a section ellipse's focal image or a
     /// projected image; or a parallel or a meridian of a sphere's, the
-    /// other edge a circle off it, its projected image. Where the curve
-    /// is not decided onto the line's face side, the two are read as one
-    /// run by the curve ([`run_from_line`]) where the [`Reflex`] says so.
-    Line(ChartCurve, Reflex),
+    /// other edge a circle off it, its projected image; or, on any of
+    /// the four, the shared edge a coordinate line and the other edge
+    /// another. The other edge's chart path over its parameters
+    /// ([`wall_paths`]). Where the curve is not decided onto the line's
+    /// face side, the two are read as one run by the curve
+    /// ([`run_from_line`]) where the [`Reflex`] says so.
+    Line((ChartCurve, (f64, f64)), Reflex),
     /// The shared edge is a plane's line edge, the other edge a curve,
     /// its chart curve this ([`chart_curve`]).
     PlaneLine(ChartCurve),
@@ -7594,7 +7597,8 @@ enum Reflex {
     /// ([`run_from_line`]): a torus's parallel and wall image.
     OneRun,
     /// Nothing: the line's refusal stands. A cylinder's, a cone's or a
-    /// sphere's line corner, whose run no reading takes.
+    /// sphere's line corner, whose run no reading takes, and a corner of
+    /// two lines on any chart.
     Unread,
 }
 
@@ -7687,25 +7691,48 @@ fn reading_in(
         // can turn on both axes, are not argued. On a cone the line is a
         // ruling or a rim's arc and the curve a section ellipse's focal
         // image.
-        let line = matches!(e.uses.as_slice(), [u] if u.iso.is_some_and(|i| !i.full));
-        if !(line && curved(o)) || whole {
+        //
+        // The other edge may be a coordinate line too: its path is the
+        // segment between its ends' chart points ([`wall_paths`]), whose
+        // rate on the held axis is one value, so [`leaves_line`] reads it
+        // on any of the four charts. A cell holding the two lines and no
+        // curve is the chart's own clips' to read ([`present_chart`]), so
+        // this reading meets the corner only beside a curve.
+        let line = |r: &Rim| matches!(r.uses.as_slice(), [u] if u.iso.is_some_and(|i| !i.full));
+        if !line(e) || whole {
             return None;
         }
-        let curve = match o.uses.as_slice() {
-            [u] => u.curve.clone()?,
+        if line(o) {
+            let regular = matches!(
+                s,
+                Surface::Cylinder { .. }
+                    | Surface::Cone { .. }
+                    | Surface::Sphere { .. }
+                    | Surface::Torus { .. }
+            );
+            let [path] = wall_paths(s, o, band)?.try_into().ok()?;
+            return regular.then_some(Reading::Line(path, Reflex::Unread));
+        }
+        if !curved(o) {
+            return None;
+        }
+        let (curve, span) = match (o.uses.as_slice(), o.arc.as_ref()) {
+            ([u], Some((_, span))) => (u.curve.clone()?, (span.0.lo(), span.1.hi())),
             _ => return None,
         };
         let projected = matches!(curve.row(), geom_brep::Pcurve::Projected(_));
         match s {
             Surface::Cylinder { .. } if curve.harmonic().is_some() || projected => {
-                Some(Reading::Line(curve, Reflex::Unread))
+                Some(Reading::Line((curve, span), Reflex::Unread))
             }
             Surface::Cone { .. } if curve.is_focal() || projected => {
-                Some(Reading::Line(curve, Reflex::Unread))
+                Some(Reading::Line((curve, span), Reflex::Unread))
             }
-            Surface::Sphere { .. } if projected => Some(Reading::Line(curve, Reflex::Unread)),
+            Surface::Sphere { .. } if projected => {
+                Some(Reading::Line((curve, span), Reflex::Unread))
+            }
             Surface::Torus { .. } if curve.wall().is_some() && parallel(e) => {
-                Some(Reading::Line(curve, Reflex::OneRun))
+                Some(Reading::Line((curve, span), Reflex::OneRun))
             }
             _ => None,
         }
@@ -8449,7 +8476,8 @@ fn curve_onward(
 /// **Present a cell at a corner by its coordinate line** ([`present_corner`]):
 /// `R` the cell and the vertex's chart point, clipped to the line's face
 /// side, its side on the line the zero. Nothing in reach of `R` may bound
-/// the face but the line's edge, the other one, whose chart curve
+/// the face but the line's edge, the other one, whose chart path `h`
+/// over `span` (a curve, or another coordinate line's segment)
 /// leaves the vertex into the face's side ([`leaves_line`]), and walls
 /// beside decided strictly on that side wherever the cell stops
 /// ([`corner_beside`], [`walls_read`] through [`wall_past`]), each read
@@ -8459,7 +8487,7 @@ fn present_line_corner<'a>(
     piece: &Piece<'a>,
     c: Corner,
     sheet: [Sheet; 2],
-    h: ChartCurve,
+    (h, span): &(ChartCurve, (f64, f64)),
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let b = piece.boundary;
@@ -8467,10 +8495,10 @@ fn present_line_corner<'a>(
     let (Some(e), Some(o)) = (b.edges.get(c.read), b.edges.get(c.other)) else {
         return Err(Unpresented::Local);
     };
-    let ([ue], [_]) = (e.uses.as_slice(), o.uses.as_slice()) else {
+    let [ue] = e.uses.as_slice() else {
         return Err(Unpresented::Local);
     };
-    let (Some(iso), Some((_, span))) = (ue.iso, o.arc.as_ref()) else {
+    let Some(iso) = ue.iso else {
         return Err(Unpresented::Local);
     };
     if iso.full {
@@ -8524,12 +8552,17 @@ fn present_line_corner<'a>(
             Axis::U => (across, along),
             Axis::V => (along, across),
         };
-        // Defence. On the moving axis a copy of the line's edge a turn on
-        // lies in `R` only where its ends do, which `R` holds on this
-        // sheet; on the held axis `R` lies within the cell and its line,
-        // and a cell meeting two copies of the face's extent is refused by
-        // [`sheets`] before any corner is read.
-        if wraps(periodic_axes(surface), [x, y]) || !chart_regular(surface, y) {
+        // Asked of hull(`R`, cell), the one domain every edge and wall is
+        // read over below. Defence on a turn: on the moving axis a copy of
+        // the line's edge a turn on lies in `R` only where its ends do,
+        // which `R` holds on this sheet; on the held axis the hull lies
+        // within the cell and its line, and a cell meeting two copies of
+        // the face's extent is refused by [`sheets`] before any corner is
+        // read. Load-bearing at a collapse: the cell's part across the
+        // line can reach a cone's apex or a sphere's pole that `R` does
+        // not.
+        let (hx, hy) = hull_of((x, y), cell);
+        if wraps(periodic_axes(surface), [hx, hy]) || !chart_regular(surface, hy) {
             return Err(Unpresented::Local);
         }
         Ok((
@@ -8555,7 +8588,11 @@ fn present_line_corner<'a>(
     // `R` stops at the line, so the cell's part across it is not in `R`:
     // the edges and the walls beside are all read over `R` and the cell
     // together, one domain, so that part holds no boundary either and,
-    // meeting `E`'s outside, none of the face.
+    // meeting `E`'s outside, none of the face. For a straight `O` the
+    // domain of its walk is subsumed, so no row reds it there: a segment
+    // read rising off the line rises along its whole length, and a copy
+    // a turn on meets the hull only in a cell a turn wide, which
+    // [`sheets`] refuses. A curved `O` can loop into that part.
     let (wx, wy) = hull_of((reach.x, reach.y), cell);
     let walked = Presented {
         surface,
@@ -8570,8 +8607,8 @@ fn present_line_corner<'a>(
         c.vertex,
         &walked,
         false,
-        &h,
-        (span.0.lo(), span.1.hi()),
+        h,
+        *span,
         End::of(o, c.vertex).ok_or(Unpresented::Local)?,
         (held, sigma),
         point(vm),
@@ -23685,11 +23722,16 @@ mod presentation_rows {
     ///   the wall check is [`wall_within`]'s or is not strict at the line.
     /// - `O'` short, to `F' = (0.98, 0.54)` in the cell, and a wall from
     ///   `F'` out of reach whose own far end is out of the cell: read; in
-    ///   it: not. The first red if `F'` is not admitted, the second if any
-    ///   vertex but the corner's two and the two far ends is.
+    ///   it: not. The second red if any vertex but the corner's two and
+    ///   the two far ends is.
     /// - `O'` the parallel `v = 0.52` to `F' = (0.98, 0.52)`, and a wall
-    ///   from `F'`: read. Red if `F'` is not admitted: the corner at `Q`
-    ///   is two coordinate lines, which no line corner reads from `Q`.
+    ///   from `F'`: read.
+    ///
+    /// In both cases with `F'` the corner at `Q` is read too, from `Q`,
+    /// `F'` its other edge's far end and `V` its line's
+    /// ([`beside_wall`] takes the first corner that reads), so the
+    /// two-ended reach's admission of `F'` is red only in
+    /// [`a_planes_short_line_between_two_corners_is_read_from_both_ends`].
     /// - The ruling stored as the enclosure `[1 − d, 1 + d]`: read; with a
     ///   wall on `u = 1 + d/2` past `Q`, not. Red if the wall test reads
     ///   the line's far bound, not its near one.
@@ -23861,9 +23903,7 @@ mod presentation_rows {
             Read::Local,
             "a wall across the ruling in R past the cell"
         );
-        // `O'` the parallel `v = 0.52` to `F' = (0.98, 0.52)`: the corner at
-        // `Q` is two coordinate lines, which no line corner reads, so only
-        // the far end's reading admits `F'`.
+        // `O'` the parallel `v = 0.52` to `F' = (0.98, 0.52)`.
         let parallel = || {
             let mut r = harmonic_rim(
                 12,
@@ -24060,6 +24100,273 @@ mod presentation_rows {
             matches!(at((0.95, 1.0)), Read::Of(..)),
             "a cell stopping at the ruling: {:?}",
             at((0.95, 1.0))
+        );
+    }
+
+    /// **A cylinder face's corner of two coordinate lines at
+    /// `V = (1, ½)`**, `read` (edge 0) shared, `other` (edge 1) and
+    /// `extra` after; [`by_ruling_holding`]'s chart in the cell `cell`,
+    /// its local edges `edges`, holding the vertices `holds`, `V` shared.
+    fn two_lines(
+        read: Rim,
+        other: Rim,
+        extra: Vec<Rim>,
+        edges: Vec<usize>,
+        holds: &[VertexKey],
+        cell: ((f64, f64), (f64, f64)),
+    ) -> Read {
+        let b = Boundary {
+            sense: true,
+            edges: [read, other].into_iter().chain(extra).collect(),
+            vertices: BTreeMap::from([(vertex(1), on_cyl(1.0, 0.5))]),
+            extent: None,
+            outer: None,
+            facts: None,
+        }
+        .with_runs();
+        by_ruling_holding(b, edges, holds, &[vertex(1)], cell)
+    }
+
+    /// **A corner of two coordinate lines with a curve leaving the other
+    /// line's far end is read by the shared line** ([`reading`]'s line
+    /// arm, [`present_line_corner`]), the cell holding `V = (1, ½)`, the
+    /// other line's far end `F` and the curve `W` leaving it:
+    ///
+    /// - the ruling `u = 1` up from `V` shared, the face at `u < 1`, the
+    ///   parallel `v = ½` from `F = (0.99, ½)` to `V`, `W` from `F` up
+    ///   into the face: read, `R` the cell to the ruling. Leaving `V` the
+    ///   other way, `F = (1.01, ½)`: not read.
+    /// - the parallel `v = ½` to `V` shared, the face at `v > ½`, the
+    ///   ruling from `V` to `F = (1, 0.51)`, `W` from `F` into the face:
+    ///   read, `R` the cell above the parallel. Down to `F = (1, 0.49)`:
+    ///   not read. With `W` ending in the cell, at `(0.98, 0.53)`: not
+    ///   read.
+    /// - the ruling cut to `V′ = (1, 0.52)`, the parallel from `(½, ½)`,
+    ///   and `W` leaving `V′` ([`far_corner`]): into the face, read;
+    ///   across the ruling, not.
+    ///
+    /// The first two each red if [`leaves_line`] is not asked of the
+    /// straight other edge from `V` (one from its start, one from its
+    /// end), or if `F` is not admitted; the third if any vertex of the
+    /// cell is; the last if [`leaves_line`] is not asked from `V′`.
+    #[test]
+    fn a_corner_of_two_coordinate_lines_beside_a_curve_is_read_by_the_shared_line() {
+        let cell = ((0.95, 1.05), (0.45, 0.55));
+        let at_f = [vertex(1), vertex(3)];
+        let ruling = || rim(10, [1, 2], Axis::U, 1.0, (1.0, 0.5), (1.0, 1.0));
+        let leftward = |f: f64| {
+            (
+                rim(11, [3, 1], Axis::V, 0.5, (f, 0.5), (1.0, 0.5)),
+                harmonic_rim(
+                    12,
+                    [5, 3],
+                    harmonic([f - 0.3, 0.8], 1.0, (0.0, 0.0, -1.0)),
+                    (0.0, 0.3),
+                ),
+            )
+        };
+        let (o, w) = leftward(0.99);
+        assert_eq!(
+            two_lines(ruling(), o, vec![w], vec![0, 1, 2], &at_f, cell),
+            Read::Of((0.95, 1.0), (0.45, 0.55)),
+            "the ruling shared, the parallel leaving V into the face"
+        );
+        let (o, w) = leftward(1.01);
+        assert_eq!(
+            two_lines(ruling(), o, vec![w], vec![0, 1, 2], &at_f, cell),
+            Read::Local,
+            "the ruling shared, the parallel leaving V across it"
+        );
+        let parallel = || rim(10, [2, 1], Axis::V, 0.5, (0.5, 0.5), (1.0, 0.5));
+        let upward = |f: f64, to: f64| {
+            (
+                rim(11, [1, 3], Axis::U, 1.0, (1.0, 0.5), (1.0, f)),
+                harmonic_rim(
+                    12,
+                    [3, 5],
+                    harmonic([1.0, f], -1.0, (0.0, 0.0, 1.0)),
+                    (0.0, to),
+                ),
+            )
+        };
+        let (o, w) = upward(0.51, 0.3);
+        assert_eq!(
+            two_lines(parallel(), o, vec![w], vec![0, 1, 2], &at_f, cell),
+            Read::Of((0.95, 1.05), (0.5, 0.55)),
+            "the parallel shared, the ruling leaving V into the face"
+        );
+        let (o, w) = upward(0.49, 0.3);
+        assert_eq!(
+            two_lines(parallel(), o, vec![w], vec![0, 1, 2], &at_f, cell),
+            Read::Local,
+            "the parallel shared, the ruling leaving V across it"
+        );
+        let (o, w) = upward(0.51, 0.02);
+        assert_eq!(
+            two_lines(
+                parallel(),
+                o,
+                vec![w],
+                vec![0, 1, 2],
+                &[vertex(1), vertex(3), vertex(5)],
+                cell
+            ),
+            Read::Local,
+            "the curve's own far end in the cell"
+        );
+        let short = || rim(10, [1, 2], Axis::U, 1.0, (1.0, 0.5), (1.0, 0.52));
+        let long = || rim(11, [3, 1], Axis::V, 0.5, (0.5, 0.5), (1.0, 0.5));
+        let from_q = |lu: f64| {
+            harmonic_rim(
+                12,
+                [2, 5],
+                harmonic([1.0, 0.52], lu, (0.0, 0.0, 1.0)),
+                (0.0, 0.3),
+            )
+        };
+        let at_q = [vertex(1), vertex(2)];
+        assert_eq!(
+            two_lines(
+                short(),
+                long(),
+                vec![from_q(-1.0)],
+                vec![0, 1, 2],
+                &at_q,
+                cell
+            ),
+            Read::Of((0.95, 1.0), (0.45, 0.55)),
+            "the curve leaving the ruling's far end into the face"
+        );
+        assert_eq!(
+            two_lines(
+                short(),
+                long(),
+                vec![from_q(1.0)],
+                vec![0, 1, 2],
+                &at_q,
+                cell
+            ),
+            Read::Local,
+            "the curve leaving the ruling's far end across it"
+        );
+    }
+
+    /// **A corner of two coordinate lines reads its wall beside strictly
+    /// off the shared line, over `R` and the cell** ([`wall_past`]): the
+    /// ruling `u = 1` shared, the face at `u < 1`, the parallel `v = ½`
+    /// from `(½, ½)`, and the wall `u = w`, `v ∈ [0.52, 0.9]`: one ulp
+    /// short of the ruling, read; on it or one ulp past it, not. Red,
+    /// the second if the test is not strict, the first if it is asked one
+    /// ulp into the face. And the parallel `v = ½` shared, the face at
+    /// `v > ½`, the ruling from `V` up out of the cell, and the wall
+    /// `v = 0.47` across the cell below the parallel, outside `R`: not
+    /// read; at `v = 0.6`, out of the cell: read. Red if the walls are
+    /// asked over `R` alone.
+    ///
+    /// The walls are presentation-level: listed among the cell's edges,
+    /// their ends out of its list.
+    #[test]
+    fn a_corner_of_two_coordinate_lines_reads_its_wall_strictly_off_the_line() {
+        let cell = ((0.95, 1.05), (0.45, 0.55));
+        let at_ruling = |w: f64| {
+            two_lines(
+                rim(10, [1, 2], Axis::U, 1.0, (1.0, 0.5), (1.0, 1.0)),
+                rim(11, [3, 1], Axis::V, 0.5, (0.5, 0.5), (1.0, 0.5)),
+                vec![harmonic_rim(
+                    12,
+                    [5, 6],
+                    harmonic([w, 0.0], 0.0, (0.0, 0.0, 1.0)),
+                    (0.52, 0.9),
+                )],
+                vec![0, 1, 2],
+                &[vertex(1)],
+                cell,
+            )
+        };
+        assert_eq!(
+            at_ruling(1.0f64.next_down()),
+            Read::Of((0.95, 1.0), (0.45, 0.55)),
+            "a wall one ulp short of the ruling"
+        );
+        for (w, what) in [
+            (1.0, "on the ruling"),
+            (1.0f64.next_up(), "one ulp past it"),
+        ] {
+            assert_eq!(at_ruling(w), Read::Local, "a wall {what}");
+        }
+        let at_parallel = |c: f64| {
+            two_lines(
+                rim(10, [2, 1], Axis::V, 0.5, (0.5, 0.5), (1.0, 0.5)),
+                rim(11, [1, 3], Axis::U, 1.0, (1.0, 0.5), (1.0, 1.0)),
+                vec![harmonic_rim(
+                    12,
+                    [6, 7],
+                    harmonic([0.9, c], 1.0, (0.0, 0.0, 0.0)),
+                    (0.0, 0.2),
+                )],
+                vec![0, 1, 2],
+                &[vertex(1)],
+                cell,
+            )
+        };
+        assert_eq!(
+            at_parallel(0.47),
+            Read::Local,
+            "a wall in the cell's part across the parallel"
+        );
+        assert_eq!(
+            at_parallel(0.6),
+            Read::Of((0.95, 1.05), (0.5, 0.55)),
+            "a wall out of the cell"
+        );
+    }
+
+    /// **A corner of two coordinate lines is the chart's clips' where no
+    /// curve is in reach, and the shared line's beside one**
+    /// ([`present_chart`]'s curved dispatch): the parallel `v = ½` shared,
+    /// the face at `v > ½`, the ruling up from `V = (1, ½)`, in the cell
+    /// `(0.95, 1.05) × (0.45, 0.55)`. With the ruling run out of the cell
+    /// and the two lines alone in reach, the clips cut the cell at both,
+    /// `u ≤ 1` and `v ≥ ½`; with the ruling ending at `F = (1, 0.51)` in
+    /// the cell and the curve leaving `F` in reach, the line corner
+    /// presents `R`, the cell above the parallel, which the ruling does
+    /// not clip. Red, the first, if the line corner reads a corner of two
+    /// lines with no curve in reach; the second if it is not reached
+    /// beside one.
+    #[test]
+    fn a_corner_of_two_coordinate_lines_is_the_clips_where_no_curve_is_in_reach() {
+        let cell = ((0.95, 1.05), (0.45, 0.55));
+        let parallel = || rim(10, [2, 1], Axis::V, 0.5, (0.5, 0.5), (1.0, 0.5));
+        let ruling = |f: f64| rim(11, [1, 3], Axis::U, 1.0, (1.0, 0.5), (1.0, f));
+        let w = harmonic_rim(
+            12,
+            [3, 5],
+            harmonic([1.0, 0.51], -1.0, (0.0, 0.0, 1.0)),
+            (0.0, 0.3),
+        );
+        assert_eq!(
+            two_lines(
+                parallel(),
+                ruling(1.0),
+                vec![],
+                vec![0, 1],
+                &[vertex(1)],
+                cell
+            ),
+            Read::Of((0.95, 1.0), (0.5, 0.55)),
+            "the two lines alone: the clips"
+        );
+        assert_eq!(
+            two_lines(
+                parallel(),
+                ruling(0.51),
+                vec![w],
+                vec![0, 1, 2],
+                &[vertex(1), vertex(3)],
+                cell
+            ),
+            Read::Of((0.95, 1.05), (0.5, 0.55)),
+            "the curve leaving F in reach: the line corner"
         );
     }
 
@@ -37192,6 +37499,50 @@ mod focal_rows {
         assert!(chart_regular(&s, (0.5, 1.0)));
         assert!(!chart_regular(&s, (-1.0, 1.0)), "across the apex");
         assert!(chart_regular(&s, (-1.0, -0.5)), "the other nappe");
+    }
+
+    /// **A rim's corner on a cone reads no cell whose part across the rim
+    /// reaches the apex** ([`present_line_corner`], [`chart_regular`]
+    /// asked of hull(`R`, cell)): the rim `v = c` of a face above it,
+    /// `c` the section's point of azimuth `1`, run to that point, and the
+    /// section arc leaving it up into the face. In a cell from below the
+    /// rim to just above it: read, the rim's side the zero. In the same
+    /// cell run down through `v = 0`: not read, though `R`, which stops
+    /// at the rim, is clear of the apex. Red if the chart's defences are
+    /// asked of `R` alone: the walk then reads its speeds over a
+    /// rectangle with a collapsed side.
+    #[test]
+    fn a_cones_rim_corner_reads_no_cell_reaching_the_apex_across_the_rim() {
+        let image = section(0.0, true);
+        let (ta, tb) = (anomaly_of(&image, 1.0), anomaly_of(&image, 2.0));
+        let (corner, far) = (stored(&image, ta), stored(&image, tb));
+        let start = (corner.0 - 0.5, corner.1);
+        let b = Boundary {
+            sense: true,
+            edges: vec![
+                line_rim(10, [2, 1], Axis::V, start, corner),
+                section_rim(11, [1, 3], &image, (ta, tb)),
+            ],
+            vertices: BTreeMap::from([
+                (vertex(1), on_cone(corner.0, corner.1)),
+                (vertex(2), on_cone(start.0, start.1)),
+                (vertex(3), on_cone(far.0, far.1)),
+            ]),
+            extent: Some([(start.0, far.0), (corner.1, far.1)]),
+            outer: None,
+            facts: None,
+        };
+        let u = (corner.0 - 0.01, corner.0 + 0.03);
+        let read = on_wall(&b, &[0], true, u, (corner.1 - 0.03, corner.1 + 0.03));
+        assert!(
+            matches!(read, Read::Of(Zeroed::Line(_), true)),
+            "clear of the apex: {read:?}"
+        );
+        assert_eq!(
+            on_wall(&b, &[0], true, u, (-0.05, corner.1 + 0.03)),
+            Read::Local,
+            "the cell's part across the rim through the apex"
+        );
     }
 
     /// **A corner's two edges a gap apart in azimuth are one point only
