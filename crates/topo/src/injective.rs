@@ -1521,6 +1521,9 @@ fn tied_apart(
     qy: &Presented<'_>,
     band: Band,
 ) -> bool {
+    if tmp_mut("noarm") {
+        return false;
+    }
     let Some(v) = vertex_alone(&near.edges, &near.vertices) else {
         return false;
     };
@@ -1548,7 +1551,32 @@ fn tied_apart(
     let Some(&q) = x.boundary.vertices.get(&v) else {
         return false;
     };
-    tied_parted(qx, qy, v, q, tie, toward, band)
+    let read = tied_parted(qx, qy, v, q, tie, toward, band);
+    if read {
+        tmp_arm("vertex", x.face, y.face);
+    }
+    if std::env::var_os("TMP_TIED").is_some() {
+        let z = |p: &Presented<'_>| match &p.zero {
+            Zero::Point(..) => "Point",
+            Zero::Through(..) => "Through",
+            Zero::None => "None",
+            Zero::Side(..) => "Side",
+            Zero::Past(..) => "Past",
+            Zero::Corner(..) => "Corner",
+            Zero::Curve(..) => "Curve",
+        };
+        eprintln!(
+            "TMPTIED {} {:?}/{:?} at {:?} zeros {}/{} test={}",
+            if read { "read" } else { "unread" },
+            x.face,
+            y.face,
+            v,
+            z(qx),
+            z(qy),
+            std::thread::current().name().unwrap_or("?")
+        );
+    }
+    read
 }
 
 /// **Two faces' pieces at a tied vertex, read apart under the plane of
@@ -1609,16 +1637,26 @@ fn tied_parted(
     ) else {
         return false;
     };
+    let toward = if tmp_mut("toward") { flip(toward) } else { toward };
     let toward = at(if toward == Sign::Negative { -1.0 } else { 1.0 });
-    let level = is_zero((y.slope - x.slope) * tie.arm.length(), band);
-    x.side == flip(y.side)
-        && parts([x.sine, y.sine], &psi, Some(tie.arm), band)
+    let level = tmp_mut("slope") || is_zero((y.slope - x.slope) * tie.arm.length(), band);
+    let lever = if tmp_mut("vlever") {
+        Lever::curvature_radius(tie.arm.length() * at(1e6))
+    } else {
+        tie.arm
+    };
+    let lo = |s: &TiedSide, i: usize| s.bends.len() == 2 && i == 0;
+    (x.side == flip(y.side) || tmp_mut("opp"))
+        && (tmp_mut("parts") || parts([x.sine, y.sine], &psi, Some(tie.arm), band))
         && level
-        && x.bends.iter().all(|&bx| {
-            y.bends.iter().all(|&by| {
+        && x.bends.iter().enumerate().all(|(i, &bx)| {
+            y.bends.iter().enumerate().all(|(j, &by)| {
+                let on_lo = lo(&x, i) || lo(&y, j);
+                let d = (by - bx) * if on_lo && tmp_mut("lotoward") { -toward } else { toward };
+                let d = if on_lo && tmp_mut("anylo") { d.abs() } else { d };
                 definite_as(
                     SELF_INTERSECTION_SECOND_ORDER,
-                    Margin::sagitta((by - bx) * toward, tie.arm),
+                    Margin::sagitta(d, lever),
                     band,
                 ) == Some(Sign::Positive)
             })
@@ -1669,20 +1707,25 @@ fn tied_side(
     let (side, place, arms) = match p.zero {
         Zero::Point(s, t, w) if w == v => {
             let (side, other) = match (on(s), on(t)) {
+                _ if tmp_mut("sideon") => (s, t),
                 (true, false) => (s, t),
                 (false, true) => (t, s),
                 _ => return None,
             };
             (side, p.bound(other), vec![p.span(side)])
         }
-        // `on(s)` and the place's check cover each other: a side off `ψ`
-        // does not pass `q`, so either refuses it alone
-        // (`a_side_through_the_vertex_off_the_plane_is_not_read_apart`
-        // reds only with both dropped).
-        Zero::Through(s, _, w) if w == v && on(s) => {
+        Zero::Through(s, _, w) if w == v && !tmp_mut("nothrough") && (tmp_mut("throughon") || on(s)) => {
             let place = p.place(s, q, tie.ray, band)?;
             let (lo, hi) = p.span(s);
-            (s, place, vec![(lo, place), (place, hi)])
+            let arms = if tmp_mut("onehalf") {
+                vec![(place, hi)]
+            } else if tmp_mut("hull") {
+                vec![(lo, hi)]
+            } else {
+                vec![(lo, place), (place, hi)]
+            };
+            let place = if tmp_mut("slopemid") { geom::mid_param(lo, hi) } else { place };
+            (s, place, arms)
         }
         _ => return None,
     };
@@ -2619,7 +2662,7 @@ impl<'a> Presented<'a> {
             }
             geom::mid_param(lo, hi)
         };
-        is_zero((image(t) - q).norm(), band).then_some(t)
+        (tmp_mut("place") || is_zero((image(t) - q).norm(), band)).then_some(t)
     }
 
     /// The unit axes a [`Zero::Point`]'s corner leaves into the rectangle
@@ -12141,7 +12184,7 @@ fn departure(
                 .facts
                 .as_ref()
                 .and_then(|f| f.ties.get(v))
-                .is_some_and(Vec::is_empty)
+                .is_some_and(|ties| (ties.is_empty() || tmp_mut("interim")) && !tmp_mut("noexit"))
         })
     };
     match near.vertices.iter().find(|v| tied(v)) {
@@ -12235,7 +12278,14 @@ fn first_order(
             shared: SharedCell::Edge(edge),
             arm: CertificateArm::SecondOrder,
         });
-        let read = second_order_edge(x, y, &px, &py, edge, extent, band);
+        let read = if tmp_mut("noarm") {
+            EndRead::Never
+        } else {
+            second_order_edge(x, y, &px, &py, edge, extent, band)
+        };
+        if read == EndRead::Parted {
+            tmp_arm("edge", x.face, y.face);
+        }
         let stuck = stuck(x, &px).is_some() || stuck(y, &py).is_some();
         return match end_exit(read, stuck) {
             EndExit::Certify => Outcome::Certified {
@@ -39657,4 +39707,16 @@ mod tied_rows {
             }
         }
     }
+}
+
+/// MEASUREMENT ONLY: which second-order arm read a pair.
+fn tmp_arm(arm: &str, a: FaceKey, b: FaceKey) {
+    if std::env::var_os("TMP_ARM").is_some() {
+        eprintln!("TMPARM {arm} {a:?}/{b:?} test={}", std::thread::current().name().unwrap_or("?"));
+    }
+}
+
+/// MEASUREMENT ONLY: whether the mutant `name` is on (`TMP_MUT`).
+fn tmp_mut(name: &str) -> bool {
+    std::env::var("TMP_MUT").is_ok_and(|m| m.split(',').any(|x| x == name))
 }
