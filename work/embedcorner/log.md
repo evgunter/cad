@@ -1489,3 +1489,18 @@ The lane's reason is that a plane tangent to a hole and the hole's cylinder meet
   - Mutants: M1 reds exactly the 4 gate rows, M10 all 21 Boolean rows, and M11 the lamina row.
   - The rest of the review is taken. S3 folded `Sides` into `Reading::Sides`.
 - The delta check is sent to the reviewer (session_013QoYWUnJp2nqYid79ME3QJ) with six claims, including the narrow split's semantics and whether S3's fold is a new conflation.
+
+## 2026-12-04 22:58Z — PR 8222 merged
+
+- **PR 8222 (confirm-reads-sides) merged** at 241a8aecdc, head a5a993b321.
+  - The delta check came back LAND: 0 MAJOR, 0 MINOR, 3 NOTEs. NOTEs A and C were text fixes, taken. The last commit changed one message string and its doc, and I merged it over a running CI.
+  - The narrow (b) is confirmed: the line read and finish see the same body, and the lamina keeps its tier-3 answer.
+  - The lane and the reviewer are archived.
+- **`tier-3-hands-a-coincident-tie-to-the-gate` is re-parked on PR 7481 alone.** The edge–edge confirm it waited on has landed. The censusread row stays open for the point, edge–face, crossing and vertex lanes; a coincidence needs none of them.
+- **The track now:**
+  - 8191 waits on Ev, with the arm-(e′) census still running;
+  - 8195 is held on 8191;
+  - 8188 waits on Ev to merge;
+  - 7481 is unowned (asked of Ev).
+
+  The gate item is parked on 7481, and no other P0/P1 row is dispatchable.
