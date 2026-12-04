@@ -184,7 +184,8 @@
 //!
 //! **The exception is the startup initializer**, `ViewerApp::new`'s
 //! `status: startup_notices(&notices)` — the preferences file's
-//! complaints rendered into the field before any frame has run, where
+//! complaints, and the launch directory's when it cannot be read,
+//! rendered into the field before any frame has run, where
 //! the session's first accepted act silently deletes them. It cannot
 //! simply join the notices: a complaint about the file as it stands is
 //! a read of held state, so under this module's own rule it wants a
@@ -722,7 +723,8 @@ pub enum RankedVerdict {
 /// apply(&mut status, cursor_status(IdStep::Void));
 /// ```
 ///
-/// and the same call through this door does:
+/// and the same call through this door does, which is what holds the
+/// claim (stable rustdoc does not check the error code above):
 ///
 /// ```
 /// use viewer::frame::{cursor_status, deliver, Message};
@@ -2123,9 +2125,9 @@ pub enum StartupNotice {
     /// complaints and the theme, preset and unit resolutions.
     Preferences(Notice),
     /// A preferences document that is not a TOML table at all.
-    Unparsed(PrefsError),
+    PrefsUnparsed(PrefsError),
     /// A preferences store that could not be read.
-    Unread(StoreError),
+    PrefsUnread(StoreError),
     /// A launch directory that could not be read, so a file dialog
     /// falls through it ([`dialog_dir`]).
     LaunchDirUnreadable(std::io::Error),
@@ -2135,8 +2137,8 @@ impl std::fmt::Display for StartupNotice {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Preferences(notice) => write!(f, "{notice}"),
-            Self::Unparsed(error) => write!(f, "{error}"),
-            Self::Unread(error) => write!(f, "{error}"),
+            Self::PrefsUnparsed(error) => write!(f, "{error}"),
+            Self::PrefsUnread(error) => write!(f, "{error}"),
             Self::LaunchDirUnreadable(error) => write!(
                 f,
                 "launch directory unreadable ({error}); a file dialog opens where its \
@@ -2148,10 +2150,13 @@ impl std::fmt::Display for StartupNotice {
 
 /// **What startup had to say**, and `None` when it had nothing.
 ///
-/// [`Subject::Preferences`]. **Type-pinned to startup's sources**: the
-/// door takes [`StartupNotice`]s, so every sentence through it is one
-/// of that enum's arms and gets this subject and this [`Retold`]. Bare
-/// text does not build:
+/// [`Subject::Preferences`]. **Typed by source, not by sentence**: the
+/// door takes [`StartupNotice`]s, so every sentence through it arrives
+/// as one of startup's source types, rendered by that type's own
+/// `Display`, and gets this subject and this [`Retold`]. The arms are
+/// public over public types, so the type bounds where a sentence came
+/// from and how it is spelled, not who may build one —
+/// `Notice::UnknownKey` takes any text. Bare text does not build:
 ///
 /// ```compile_fail,E0308
 /// use viewer::frame::startup_notices;
@@ -2159,7 +2164,8 @@ impl std::fmt::Display for StartupNotice {
 /// startup_notices(&["preferences: unknown setting `x`".to_string()]);
 /// ```
 ///
-/// where a preferences notice does:
+/// where a preferences notice does, which is what holds the claim
+/// (stable rustdoc does not check the error code above):
 ///
 /// ```
 /// use viewer::frame::{startup_notices, StartupNotice};
@@ -2180,17 +2186,16 @@ impl std::fmt::Display for StartupNotice {
 /// and [`LIST_SEPARATOR`] between them was its rendering.
 ///
 /// **So the guarantee is the one the outer level already holds**, and
-/// it is needed here rather than merely available. A [`Notice`] arm may
-/// write a [`LIST_SEPARATOR`] inside one sentence — `WrongType`,
-/// `UnknownTheme`, `UnknownPreset` and `UnknownUnit` do, and so does
-/// [`StartupNotice::LaunchDirUnreadable`] — so a flat join on that mark
-/// made a two-notice line read as four items, reachable with no error
-/// path at all from a file naming a theme and a preset the registries
-/// no longer hold. No second mark could have been chosen instead:
-/// `UnknownKey` and `WrongType` echo a key straight out of the user's
-/// file, and a TOML quoted key may hold any character, so nothing is
-/// out of band here. Nor can the guarantee rest on the arms' sentences,
-/// for the same reason. What holds the line is [`Message::new`] taking
+/// it is needed here rather than merely available. A notice may write
+/// a [`LIST_SEPARATOR`] inside one sentence — `Notice::UnknownTheme`
+/// and [`StartupNotice::LaunchDirUnreadable`] among them — so a flat
+/// join on that mark made a two-notice line read as four items,
+/// reachable with no error path at all from a file naming a theme and
+/// a preset the registries no longer hold. No second mark could have
+/// been chosen instead: a [`Notice`] echoes what the user's file said
+/// — a key, a theme or preset name, a unit symbol — and a TOML key or
+/// string may hold any character, so nothing is out of band here. Nor
+/// can the guarantee rest on the arms' sentences, for the same reason. What holds the line is [`Message::new`] taking
 /// the boundary mark out of every text that reaches it and
 /// [`Message::joined`] being the only thing that writes one — a claim
 /// about the door rather than about anybody's sentences.
@@ -2393,7 +2398,8 @@ pub fn tool_status(before: Option<ToolKind>, now: Option<ToolKind>) -> StatusUpd
 /// tool_news(&"the camera has no finite projection".to_string());
 /// ```
 ///
-/// where a panel's refusal does:
+/// where a panel's refusal does, which is what holds the claim (stable
+/// rustdoc does not check the error code above):
 ///
 /// ```
 /// use viewer::frame::tool_news;

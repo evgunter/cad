@@ -981,10 +981,10 @@ impl ViewerApp {
                         .map(StartupNotice::Preferences)
                         .collect(),
                 ),
-                Err(error) => (Prefs::default(), vec![StartupNotice::Unparsed(error)]),
+                Err(error) => (Prefs::default(), vec![StartupNotice::PrefsUnparsed(error)]),
             },
             Ok(None) => (Prefs::default(), Vec::new()),
-            Err(error) => (Prefs::default(), vec![StartupNotice::Unread(error)]),
+            Err(error) => (Prefs::default(), vec![StartupNotice::PrefsUnread(error)]),
         };
         let (theme, theme_notice) = saved.resolve_theme();
         let (input, keys_notice) = saved.resolve_keys();

@@ -43,7 +43,7 @@ use viewer::input::{self, InputMap, ViewportSize};
 use viewer::pickcache::{self, CacheStep, IndexLanding, IndexSeam, PickCache};
 use viewer::pickindex::{self, IdMap, PatchNameFault, PictureKey};
 use viewer::platform;
-use viewer::prefs::{Absent, Notice, Prefs, PrefsStore};
+use viewer::prefs::{Absent, Notice, Prefs, PrefsError, PrefsStore};
 use viewer::props::SlotValue;
 use viewer::scene::{self, DisplayTolerance, FittedDelta, PLATE_EXTENT};
 use viewer::session::{
@@ -620,7 +620,7 @@ fn a_startup_line_splits_back_into_the_preferences_notices_it_was_made_from() {
 }
 
 /// **The mark cannot be held by any claim about the sentences here,
-/// because two of the four arms echo text out of the user's file.**
+/// because a preferences notice echoes text out of the user's file.**
 ///
 /// A TOML quoted key may hold anything, [`prefs::Notice::UnknownKey`]
 /// prints it back, and so a preferences notice can carry any character
@@ -650,6 +650,50 @@ fn a_startup_notice_echoing_a_key_that_holds_the_boundary_mark_still_splits_back
         "one boundary in a line of two notices, whatever the file said: {}",
         line.text()
     );
+}
+
+/// **The startup arms that are not a `prefs::Notice`, word for word
+/// through the door.** The split-back rows compare against each
+/// notice's own rendering, so they cannot see a sentence change; these
+/// can, the launch directory's above all, whose words live in
+/// `frame::StartupNotice`'s `Display` and nowhere else.
+#[test]
+fn each_non_notice_startup_arm_reaches_the_line_in_its_own_words() {
+    for (notice, said) in [
+        (
+            StartupNotice::PrefsUnparsed(PrefsError::NotATable),
+            "preferences must be a TOML table",
+        ),
+        (
+            StartupNotice::PrefsUnread(viewer::prefs::StoreError {
+                doing: "read",
+                because: "permission denied".to_owned(),
+            }),
+            "preferences: could not read (permission denied)",
+        ),
+        (
+            StartupNotice::LaunchDirUnreadable(std::io::Error::other("no such directory")),
+            "launch directory unreadable (no such directory); a file dialog opens where \
+             its backend chooses until one is used",
+        ),
+    ] {
+        let line = frame::startup_notices(&[notice]).expect("a notice at startup is news");
+        assert_eq!(
+            line.text(),
+            said,
+            "the arm's sentence, unchanged by the door"
+        );
+        assert_eq!(
+            line.subject(),
+            frame::Subject::Preferences,
+            "startup news is filed under preferences: {said}"
+        );
+        assert_eq!(
+            line.retold(),
+            frame::Retold::Never,
+            "nothing promises the next launch says it again: {said}"
+        );
+    }
 }
 
 /// **Every subject this unit assigned, pinned.**
