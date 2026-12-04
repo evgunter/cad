@@ -9,7 +9,7 @@
 //! non-dyadic coordinates, and mirrored across a generic plane.
 //!
 //! The embedding question reads the tie from the verdict, at second
-//! order, and holds both bodies embedded in every pose.
+//! order.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::bores::halves_at_rest;
@@ -18,7 +18,9 @@ use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, SketchPlane};
 use sweep::test_support::{brick, finished, sketch_at};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
+use topo::clearance::{
+    Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
+};
 use topo::{AtRestBody, Body};
 
 fn tol() -> Tol {
@@ -277,10 +279,14 @@ fn at_its_ties(label: &str, body: &Body<f64>) -> Vec<(topo::SolidKey, Embedding)
 /// The second-order arm reads the wall and the hole at the vertex they
 /// share alone, and the first-order separators read the horns in smaller
 /// cells, where those pairs split rather than refuse at once. The bore
-/// rim's lens halves are embedded in every pose too: each face's lens,
-/// its curve tangent to its straight side at both ends, both in one
-/// cell, is read at both ends at second order. Red if a tie refuses at
-/// once where the arm reads it, or a lens half is not read.
+/// rim's lens half (half 1) is embedded in every pose too: each face's
+/// lens, its curve tangent to its straight side at both ends, both in
+/// one cell, is read at both ends at second order. Half 0, whose bore
+/// wall and section share both arcs of the section ellipse, refuses
+/// typed, `Departure` at a shared edge
+/// (`work/embedcorner/two-faces-sharing-both-arcs-of-a-conic-through-a-touch-vertex-refuse-structural-at-once.md`).
+/// Red if a tie refuses at once where the arm reads it, or the lens half
+/// is not read.
 #[test]
 fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
     for (label, body, _) in posed("plate ∪ cutter", &plane_tangent_to_a_hole()) {
@@ -297,10 +303,24 @@ fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
     for (i, half) in halves.iter().enumerate() {
         for (label, body, _) in posed(&format!("half {i}"), half) {
             for (solid, verdict) in at_its_ties(&label, &body) {
-                assert!(
-                    matches!(verdict, Embedding::Embedded),
-                    "{label}, {solid:?}: a lens half is read: {verdict:?}"
-                );
+                if i == 1 {
+                    assert!(
+                        matches!(verdict, Embedding::Embedded),
+                        "{label}, {solid:?}: the lens half is read: {verdict:?}"
+                    );
+                } else {
+                    assert!(
+                        matches!(
+                            verdict,
+                            Embedding::Refused(EngineRefusal::Uncertified {
+                                shared: SharedCell::Edge(_),
+                                arm: CertificateArm::Departure,
+                                ..
+                            })
+                        ),
+                        "{label}, {solid:?}: the shared-ellipse half refuses typed: {verdict:?}"
+                    );
+                }
             }
         }
     }
