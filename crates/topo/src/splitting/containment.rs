@@ -2253,6 +2253,108 @@ mod tests {
         );
     }
 
+    /// REVIEW PROBE (PR 8152): random elliptic arcs entering a ball by
+    /// `delta`; the floor must never clear one, at f64 or through the
+    /// cell's interval ball, at 1e-9 and 1e-12.
+    #[test]
+    fn review_probe_floor_never_clears_an_entering_ellipse_arc() {
+        use geom_core::{Interval, Real as _};
+        let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut rnd = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) as f64 / (1u64 << 53) as f64
+        };
+        fn ellipse<T: geom_core::Real>(o: [f64; 3], n: [f64; 3], u: [f64; 3], a: f64, b: f64) -> geom::Curve3<T> {
+            let at = T::from_f64;
+            geom::Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(
+                    Point3::new(at(o[0]), at(o[1]), at(o[2])),
+                    Vec3::new(at(n[0]), at(n[1]), at(n[2])),
+                    Vec3::new(at(u[0]), at(u[1]), at(u[2])),
+                ),
+                geom_core::Size::fixture(at(a)),
+                geom_core::Size::fixture(at(b)),
+            ))
+        }
+        let (mut tried, mut cleared_entering, mut cleared_clear) = (0, 0, 0);
+        for eps in [1e-9, 1e-12] {
+            let band = Band::linear_at(Tol::witness(), eps).unwrap();
+            for _ in 0..4000 {
+                let a = 0.05 + 3.0 * rnd();
+                let b = a * (0.2 + 0.8 * rnd());
+                // a random orthonormal frame
+                let n0 = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5];
+                let nn = (n0[0] * n0[0] + n0[1] * n0[1] + n0[2] * n0[2]).sqrt();
+                let n = [n0[0] / nn, n0[1] / nn, n0[2] / nn];
+                let w = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5];
+                let d = w[0] * n[0] + w[1] * n[1] + w[2] * n[2];
+                let u0 = [w[0] - d * n[0], w[1] - d * n[1], w[2] - d * n[2]];
+                let un = (u0[0] * u0[0] + u0[1] * u0[1] + u0[2] * u0[2]).sqrt();
+                let u = [u0[0] / un, u0[1] / un, u0[2] / un];
+                let v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+                let o = [4.0 * rnd() - 2.0, 4.0 * rnd() - 2.0, 4.0 * rnd() - 2.0];
+                let t0 = 6.0 * rnd() - 3.0;
+                let t1 = t0 + 0.01 + 6.0 * rnd();
+                let q = [4.0 * rnd() - 2.0, 4.0 * rnd() - 2.0, 4.0 * rnd() - 2.0];
+                let pt = |t: f64| {
+                    let (c, s) = (t.cos(), t.sin());
+                    [o[0] + a * c * u[0] + b * s * v[0], o[1] + a * c * u[1] + b * s * v[1], o[2] + a * c * u[2] + b * s * v[2]]
+                };
+                let dist = |t: f64| {
+                    let p = pt(t);
+                    ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt()
+                };
+                // dense min, then golden refinement about the best sample
+                let n_s = 20000;
+                let (mut bt, mut bd) = (t0, dist(t0));
+                for i in 0..=n_s {
+                    let t = t0 + (t1 - t0) * i as f64 / n_s as f64;
+                    if dist(t) < bd {
+                        (bt, bd) = (t, dist(t));
+                    }
+                }
+                let h = (t1 - t0) / n_s as f64;
+                let (mut lo, mut hi) = ((bt - h).max(t0), (bt + h).min(t1));
+                for _ in 0..200 {
+                    let m1 = lo + (hi - lo) * 0.381_966;
+                    let m2 = hi - (hi - lo) * 0.381_966;
+                    if dist(m1) < dist(m2) { hi = m2 } else { lo = m1 }
+                }
+                let dmin = dist(0.5 * (lo + hi)).min(bd);
+                let e: geom::Curve3<f64> = ellipse(o, n, u, a, b);
+                let ei: geom::Curve3<Interval> = ellipse(o, n, u, a, b);
+                for delta in [1e-3, 1e-6, 1e-9, 1e-11, 1e-12, 3e-13, -1e-13, -1e-11, -1e-9, -1e-6, -1e-3] {
+                    let r = dmin + delta;
+                    if r <= 0.0 {
+                        continue;
+                    }
+                    tried += 1;
+                    let lever = |gap: f64| {
+                        matches!(
+                            decide("containment_test_gap", Margin::of(gap - r), band),
+                            Ok(Sign::Positive)
+                        )
+                    };
+                    let f = arc_distance_floor(&e, (t0, t1), Point3::new(q[0], q[1], q[2])).unwrap().clears(lever);
+                    let qi = Point3::new(q[0], q[1], q[2]).map(Interval::from_f64);
+                    let ball = crate::cell_region::Ball::holding(qi, Point3::new(qi.x + Interval::from_f64(r), qi.y, qi.z));
+                    let i = ball.clear_of_arc_as(&ei, (Interval::from_f64(t0), Interval::from_f64(t1)), band);
+                    if delta > 0.0 && (f || i) {
+                        cleared_entering += 1;
+                        eprintln!("REVIEW UNSOUND eps {eps} delta {delta} f64 {f} iv {i} a {a} b {b} o {o:?} n {n:?} u {u:?} span ({t0},{t1}) q {q:?} dmin {dmin}");
+                    }
+                    if delta <= -1e-6 && i {
+                        cleared_clear += 1;
+                    }
+                }
+            }
+        }
+        eprintln!("REVIEW tried {tried} cleared_entering {cleared_entering} cleared_clear(delta<=-1e-6, iv) {cleared_clear}");
+        assert_eq!(cleared_entering, 0);
+    }
+
     /// [`ConicArc::of`] over a fixture span, its extent decided forward
     /// as certification decides it.
     fn conic_of<T: Decide>(
