@@ -3,10 +3,10 @@
 # Prints, per mutant set, the rows that go red.
 cd "$(dirname "$0")/../.."
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-/home/user/zt-mtarget}
-M=(place slopemid onehalf hull toward lotoward anylo vlever slope opp parts throughon)
+M=(place slopemid onehalf beforeonly hull toward lotoward anylo vlever slope opp parts throughon sideon nowhole)
 run() {
   local red
-  red=$(TMP_MUT="$1" cargo nextest run -p topo --lib --no-fail-fast -E 'test(/tied_rows/)' 2>&1 | grep -E '^\s+FAIL' | sed -E 's/.*tied_rows::([a-z_0-9]+).*/\1/' | sort -u | tr '\n' ' ')
+  red=$(TMP_MUT="$1" cargo nextest run -p topo --lib --no-fail-fast -E 'test(/tied_rows/) | test(/zero_of_reads_a_shared_vertex_on_one_clips_side_through_it/)' 2>&1 | grep -E '^\s+FAIL' | sed -E 's/.*::([a-z_0-9]+)[^a-z_0-9]*$/\1/' | sort -u | tr '\n' ' ')
   echo "$1: ${red:-(none)}"
 }
 run none
