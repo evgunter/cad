@@ -175,3 +175,52 @@ disjunct, which is the implementing lane's first step. The measurement is:
 **Check on the cap's presentation.** It is presented as a `Pair` in some cells. `tied_side` reads
 `Zero::Point` only, so each piece of the pair must be read as its own corner, one per tie (+ray and
 −ray). Otherwise the pair still refuses after both changes.
+
+## Round 2
+
+**The deciding test: does the final state hold one second-order vertex reading or two?** Both
+mechanisms are exact at second order, so neither gives a wrong certificate that the other avoids.
+That makes the cost of a wrong certificate a tie. What separates them:
+- **Carrier outcome.** It leaves pairs on two non-analytic carriers to `tied_parted`. Unless there
+  are no such pairs, the code keeps two readings of one contact for good, the case the prompt names
+  ("represented twice").
+- **General tie reading.** It is the general form. Once the join presentation lands, which we agree
+  it must under either answer, the carrier outcome adds no pair the tie reading misses. At most it
+  adds pairs whose other face has some presentation gap that hasn't been found yet. Each such gap is
+  a presentation defect to fix, not a reason for a second reading.
+- **Which unification matters.** Unifying with the edge half is attractive, but the edge half has no
+  presentation burden to share: its separating face is never presented. Unifying across tied
+  vertices removes an actual duplicate. The tie reading wins here.
+- **The guard surface.** This points the other way. `curving` and `curves_off` are already reviewed
+  and pinned by mutants. The bend sign that becomes load-bearing in the same-side case is new
+  surface. It counts, but it is bounded: one sign, read from the jets, checked against `toward`,
+  with one mutant. It does not outweigh keeping one reading.
+
+**A final state I would accept.** Exactly one vertex reading, chosen by P2:
+- **P2 finds pairs on two non-analytic carriers that only `tied_parted` reads.** Keep the general
+  tie reading (with the same-side case and the folded-faces refusal) plus the join presentation. Do
+  not build the carrier outcome.
+- **P2 finds none.** Build the carrier outcome, retire `tied_parted`, and keep the join presentation
+  as its own row. That is one vertex reading, shared with the edge half.
+- **Not accepted:** both readings kept permanently. Building the carrier outcome first, as
+  sequencing, is fine only if `tied_parted` is retired, or corrected and kept as the only reading,
+  in the same program.
+
+**How each measurement moves me.**
+- **P1, the cap's corners under the cylinder carrier.**
+  - Reads as expected (x-side about 1, the tied line about +2/m, every piece a `Point`): the carrier
+    outcome is feasible with no presentation work. That favours it only if P2 also finds no
+    non-analytic pairs.
+  - Some cap piece is a `Pair` that is not split, or a straight side runs through P: the carrier
+    outcome needs presentation work as well, its one advantage is gone, and I go firmly to the tie
+    reading.
+- **P2, the census counts.**
+  - Count of ties with no analytic face that only `tied_parted` certifies is above zero: the tie
+    reading.
+  - That count is zero: the carrier outcome, with `tied_parted` retired.
+  - The opposite-sides versus same-side counts don't change the choice. They set how large a red
+    row the same-side case needs.
+- **P3, the join plus the same-side case on the witnesses.**
+  - Both rows read `Embedded` and the lookalike refuses: the tie reading is proven on this body.
+  - It still refuses: the cause is the next gap to find. If P1 succeeded, take the carrier outcome
+    for analytic pairs, and file what P3 exposed against the presentation, not the reading.
