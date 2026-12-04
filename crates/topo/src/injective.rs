@@ -8487,6 +8487,13 @@ fn lies_back(e: &Rim, o: &Rim, v: VertexKey) -> bool {
 /// together, G1 at every join, so two arcs meeting at both ends are the
 /// whole conic once round — and the face's loop runs on from `e` into
 /// `o` at `v` ([`one_way`]).
+///
+/// The join at `w` adds nothing a body presents: one conic, the two
+/// under a turn, and `o` continuing `e` at `v` already run the two round
+/// the conic one way, so `e` continues `o` at `w`. It is kept as a
+/// stated defence, and no row reds it alone; with the join at `v` also
+/// dropped, two circles kinked at both joins
+/// (`two_shared_arcs_of_two_circles_are_not_read_as_one`) are read.
 fn both_arcs(s: &Surface<Interval>, e: &Rim, o: &Rim, v: VertexKey, band: Band) -> bool {
     let w = e
         .ends
@@ -8506,6 +8513,11 @@ fn both_arcs(s: &Surface<Interval>, e: &Rim, o: &Rim, v: VertexKey, band: Band) 
 /// ([`continues`]), the loop then runs round the conic one way over both
 /// arcs, so the side of the conic `e`'s traversal names is the side `o`'s
 /// names too: the face's side comes from its loop, not from the cell.
+///
+/// A stated defence: a valid loop through `v`, where [`beside_of`]
+/// admits no third edge in reach, runs on from `e` into `o` there. Its
+/// row turns one arc's use on a fixture
+/// (`two_shared_arcs_the_loop_runs_two_ways_round_are_not_read_as_one`).
 fn one_way(e: &Rim, o: &Rim, v: VertexKey) -> bool {
     match (
         e.uses.as_slice(),
