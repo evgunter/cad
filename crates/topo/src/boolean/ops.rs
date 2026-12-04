@@ -1027,24 +1027,40 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// **∖'s check on an operand part it reverts and nothing joins
 /// afterwards**: the single-operand fallback's B whole, and the
 /// containment fallback's cavity. Each line where two of its edges lie
-/// ([`crate::census::collinear_overlaps`]) reaches the result as the
-/// reversal leaves it, so each is refused: where four or more sheets
-/// meet on a line, reversing each face's side always mis-pairs them.
+/// ([`crate::census::collinear_overlaps`]), and each curve two of its
+/// curved edges overlap along ([`crate::census::curved_overlaps`]),
+/// reaches the result as the reversal leaves it, so each is refused:
+/// where four or more sheets meet along one carrier, reversing each
+/// face's side always mis-pairs them. A curved pair whose one-curve
+/// reading escalates in band is not read as one here, so it is reverted;
+/// tier 3 refuses it where the two tie at a vertex (`HigherOrder`), and
+/// nothing else does.
 ///
 /// # Errors
 ///
-/// [`BooleanError::Revert`]: such a line. [`BooleanError::Escalated`]
+/// [`BooleanError::Revert`]: such a line or curve. [`BooleanError::Escalated`]
 /// ([`BooleanDecision::LineEdges`]): a pair the band cannot read, an
 /// in-band reading of the input.
-fn no_unjoined_line<T: Decide + Bounds>(
+fn no_unjoined_coincidence<T: Decide + Bounds>(
     body: &crate::body::Body<T>,
     band: Band,
 ) -> Result<(), BooleanError> {
     let lines = crate::census::collinear_overlaps(body, band).map_err(collinear_escalated)?;
-    match lines.first() {
-        Some(line) => Err(BooleanError::Revert {
+    if let Some(line) = lines.first() {
+        return Err(BooleanError::Revert {
             operand: Operand::B,
             source: line.refusal(),
+        });
+    }
+    let pad = crate::boxes::sweep_pad(band);
+    let boxed = |e| crate::boxes::edge_box(body, e, pad);
+    match crate::census::curved_overlaps(body, band, boxed).first() {
+        Some(&(edges, at)) => Err(BooleanError::Revert {
+            operand: Operand::B,
+            source: crate::revert::RevertError::CoincidentArcs {
+                edges,
+                at: crate::census::witness(at),
+            },
         }),
         None => Ok(()),
     }
@@ -8466,7 +8482,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             if op == BooleanOp::Subtract {
                 // Read here: the void door decides nothing, so its own
                 // reading is structural.
-                no_unjoined_line(&b_body, band)?;
+                no_unjoined_coincidence(&b_body, band)?;
             }
             let solid = single_solid(&body).map_err(|e| super::CarveStep::Fallback.refused(e))?;
             let graft = if op == BooleanOp::Subtract {
@@ -8861,7 +8877,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
     let reduction_contacts = contacts.clone();
     let mut body = body;
     if kind == BooleanResultKind::OperandB && op == BooleanOp::Subtract {
-        no_unjoined_line(&body, band)?;
+        no_unjoined_coincidence(&body, band)?;
         body = body.revert().map_err(|source| BooleanError::Revert {
             operand: Operand::B,
             source,

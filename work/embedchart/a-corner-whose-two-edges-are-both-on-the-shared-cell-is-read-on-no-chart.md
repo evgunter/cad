@@ -2,7 +2,9 @@
 id: a-corner-whose-two-edges-are-both-on-the-shared-cell-is-read-on-no-chart
 kind: issue
 title: A corner whose two edges are both on the shared cell is read on no chart: corner_of's both-shared case falls to None, so the pencil's cut caps, the grazing plane, rims crossing and a ruling across an ellipse refuse at the both-stuck return, with the plane's four walls at the vertex as their partner
-status: dispatched
+status: closed
+closed: 2026-12-03
+pr: 8129
 opened: 2026-12-03
 priority: P0
 cost: H
@@ -34,3 +36,25 @@ The plane's four walls at one vertex (the old row's fourth shape: `rims_crossing
 - The pencil's `one_conic` false also touches EMBEDCONE's parked `two-arcs-of-one-ellipse-stated-a-quarter-turn-apart-are-not-one-conic`.
 - A both-shared corner where the two faces are tangent at the vertex is the lens (`a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order`), which refuses typed `SecondOrder` and is not this row: topo's `node_probe_rows::a_piece…` now exits there.
 - Probed earlier (curve-corner trace, 2026-12-02): `corner_of` reading the corner, and its run read with no `past`, turns `a_ruling_across…` (17 `Embedded`); where both faces then run over the same arcs they end unparted, since `graph_of` refuses two running faces (`(Some(_), Some(_)) => return None`).
+
+## Closed by `embedchart/both-shared` (PR 8129)
+
+`corner_of` names the corner (`Corner::both`, the arc of lower key read).
+`reading_in` reads it at a straight angle only: as one conic, or as one run
+on a chart with no periodic axis, the next edge not decided to lean; a
+corner of the two is the lens and stays unread, so `lens` still names it
+`SecondOrder`. The zero is not `past`: the run lies on the two arcs, both on
+the shared cell. `graph_of` builds the graph across two shared edges along
+the edge a curve is read on, and over two runs onto one edge.
+`unsigned_against` holds a face stuck against a partner stuck at the vertex
+where its corner has no one-conic reading, so such a pair refuses at once.
+
+What moved (census door): `a_ruling_across_an_ellipse…` 13 E / 4 R → 17 E;
+`reach_cone_split` 492 E / 102 R → 548 E / 46 R; the cone-apex families
+102 E / 62 R → 104 E / 60 R (its 2 `Crosses` unchanged); the pencil, the cap
+cut and `rims_crossing…` refuse as before. Re-homed:
+`a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run`
+(the pencil, the `Interval` wall, the cones),
+`a-planes-four-walls-at-one-vertex-are-read-by-no-presentation`
+(`rims_crossing…`), and EMBEDWALK's
+`a-grazing-planes-bodies-run-the-distance-walk-to-the-depth-floor`.
