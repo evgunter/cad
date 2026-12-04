@@ -13381,7 +13381,10 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 ///   height along the stored axis `n`, its radius `√(r² + h²)`, so it
 ///   holds every point of each member's circle (a frame's axis is unit
 ///   by its type). Each lists the edge
-///   and its ends, and nothing of the partner.
+///   and its ends, and nothing of the partner;
+/// - across one shared circle that a side runs on past
+///   ([`Zero::Past`]): the sphere through it, as for a side through a
+///   vertex, leaned at the shared vertex the cell holds.
 ///
 /// Every value is computed at the lane scalar from the stored carrier,
 /// so each member of a family has its own `n` and `q` in these
@@ -13462,10 +13465,19 @@ fn planes_through(
                 (Psi::Linear { n, q }, through(&held))
             })
             .collect();
-        // A circle a side through the shared vertex names: a sphere
-        // through it too.
+        // A circle a side through the shared vertex names, or the one
+        // shared circle a side runs on past ([`Zero::Past`]): a sphere
+        // through it too. Either side is read only against a partner
+        // whose zero is on the shared cell ([`through_read`],
+        // [`past_read`]), the sphere holding the side's whole circle.
+        let past = |p: &Presented<'_>| matches!(p.zero, Zero::Past(..));
+        let about = named.or_else(|| match rims[..] {
+            [r] if past(px) => Some((r, px, py)),
+            [r] if past(py) => Some((r, py, px)),
+            _ => None,
+        });
         let vertex = anchor(x, near).map(pmid);
-        if let Some((r, side, other)) = named
+        if let Some((r, side, other)) = about
             && let Some((Curve3::Circle(circle), _)) = r.arc.as_ref()
             && let [(q, n)] = frames[..]
         {
