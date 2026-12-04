@@ -1,0 +1,198 @@
+diff --git a/crates/geom-brep/src/sector_shape.rs b/crates/geom-brep/src/sector_shape.rs
+index 6804036322..50759ea735 100644
+--- a/crates/geom-brep/src/sector_shape.rs
++++ b/crates/geom-brep/src/sector_shape.rs
+@@ -1339,3 +1339,81 @@ mod tests {
+         (pooled, retired)
+     }
+ }
++
++/// Review r1 delta probes (not for merging).
++#[cfg(test)]
++#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
++mod review_r1_delta {
++    use super::*;
++    use geom::Curve3;
++    use geom_core::Point3;
++
++    /// The two-circle pose: A centred at (1,0) radius 1 and B centred at
++    /// (1,δ) radius √(1+δ²), both through V = 0 and W = (2,0), each a 270°
++    /// arc out of V downward. Returns (unit tangents, A's and B's carriers
++    /// and spans, A's reach from V (its diametral point, W), B's).
++    pub(super) fn two_circles(
++        delta: f64,
++    ) -> (
++        (UnitVec3<f64>, UnitVec3<f64>),
++        [(Curve3<f64>, (f64, f64)); 2],
++        [f64; 2],
++    ) {
++        let v = Point3::new(0.0, 0.0, 0.0);
++        // A runs 270° (past W, its diametral point: reach 2); B runs 162°,
++        // ending short of W, so the two arcs meet only at V (reach: its
++        // chord, under a half turn).
++        let mk = |c: Point3<f64>, turn: f64| {
++            let r = (v - c).norm();
++            // Clockwise about +z from V: downward first.
++            let axis = Vec3::new(0.0, 0.0, -1.0);
++            let carrier = Curve3::circle(c, axis, r, (v - c).normalize());
++            let span = (0.0, turn * core::f64::consts::PI);
++            let reach = if turn > 1.0 { 2.0 * r } else { (carrier.eval(span.1) - v).norm() };
++            (UnitVec3::squared(axis.cross(v - c)), carrier, span, reach)
++        };
++        let (ta, ca, sa, ra) = mk(Point3::new(1.0, 0.0, 0.0), 1.5);
++        let (tb, cb, sb, rb) = mk(Point3::new(1.0, delta, 0.0), 0.9);
++        ((ta, tb), [(ca, sa), (cb, sb)], [ra, rb])
++    }
++
++    /// **E3: past a half turn the head's lever serves a definite sign the
++    /// base leaves in band, false of the arcs.** δ = 5.5e-9, band
++    /// (1e-9, 1e-8), K = 10. Every point of A stands within δ of B's
++    /// carrier, on both sides of it (A crosses B at W); the head reads the
++    /// tangents' turn (≈ δ) at A's reach 2: ≈ 1.1e-8, past the escalation.
++    #[test]
++    fn r1_two_circles_past_a_half_turn_read_definite_at_the_head() {
++        let delta = 5.5e-9;
++        let ((ta, tb), [(ca, sa), _], [ra, rb]) = two_circles(delta);
++        let cb = Point3::new(1.0, delta, 0.0);
++        let rb_r = (1.0 + delta * delta).sqrt();
++        let (mut lo, mut hi) = (0.0_f64, 0.0_f64);
++        for k in 0..=3000 {
++            let p = ca.eval(sa.1 * f64::from(k) / 3000.0);
++            let s = (p - cb).norm() - rb_r;
++            lo = lo.min(s);
++            hi = hi.max(s);
++        }
++        assert!(
++            hi < 1e-8 && -lo < 1e-8 && hi > 0.0 && lo < 0.0,
++            "A within δ of B, both sides: [{lo:e}, {hi:e}]"
++        );
++        let o = Point3::origin();
++        let arm = CornerArm::of(
++            EdgeReach::of_chord(o, Point3::new(ra, 0.0, 0.0)),
++            EdgeReach::of_chord(o, Point3::new(rb, 0.0, 0.0)),
++        );
++        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
++        let band = Band::new(1e-9, 1e-8).unwrap();
++        let s1 = sector_shape((ta, tb), arm, n, false, band);
++        let s2 = sector_shape((tb, ta), arm, n, false, band);
++        let definite = |s: &Result<SectorShape<f64>, SectorFault>| {
++            matches!(s, Ok(SectorShape { bisector: None, .. }))
++        };
++        assert!(
++            definite(&s1) || definite(&s2),
++            "head: one order reads definitely convex: {s1:?} / {s2:?}"
++        );
++    }
++}
+diff --git a/crates/topo/src/star.rs b/crates/topo/src/star.rs
+index 75e2858cd3..ae54fad4c7 100644
+--- a/crates/topo/src/star.rs
++++ b/crates/topo/src/star.rs
+@@ -169,6 +169,8 @@ mod cut;
+ mod departure;
+ 
+ mod order;
++#[cfg(test)]
++mod review_r1_delta;
+ mod walk;
+ pub(crate) use cut::{Cut, CutEnd, GermLineFault, Leaned, apart, cuts, germ_line, span};
+ pub(crate) use departure::{Behind, Departure};
+diff --git a/crates/topo/src/star/review_r1_delta.rs b/crates/topo/src/star/review_r1_delta.rs
+new file mode 100644
+index 0000000000..58bb2a38bb
+--- /dev/null
++++ b/crates/topo/src/star/review_r1_delta.rs
+@@ -0,0 +1,93 @@
++//! Review r1 delta probes on PR 7942's head 200d80338f (not for merging).
++#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
++
++use geom_brep::{EdgeReach, LeverBounds};
++use geom_core::test_support::fixture_lever;
++use geom_core::{Band, Point3, UnitVec3, Vec3};
++
++use crate::validate::{WedgeSide, wedge_holds_named};
++
++fn exact(l: f64) -> LeverBounds<f64> {
++    LeverBounds::Exact(fixture_lever(l))
++}
++
++fn band() -> Band {
++    Band::new(1e-9, 1.5e-9).unwrap()
++}
++
++fn side(d: Vec3<f64>, l: f64) -> WedgeSide<f64> {
++    WedgeSide::along(UnitVec3::squared(d), exact(l))
++}
++
++/// r1's first-read pinch-lever probe at the head: the base read crossed.
++#[test]
++fn r1_delta_pinch_lever_reads_as_the_base() {
++    let t = 5e-9_f64;
++    let got = wedge_holds_named(
++        &crate::rows::PINCH_CORNER,
++        Vec3::new(0.0, 0.0, 1.0),
++        side(Vec3::new(1.0, 0.0, 0.0), 1e-3),
++        side(Vec3::new(0.0, 1.0, 0.0), 1e-3),
++        side(Vec3::new(t.cos(), t.sin(), 0.0), 1.0),
++        band(),
++    );
++    assert_eq!(got, Ok(true), "base: crossed");
++}
++
++/// r1's first-read jet probe at the head: the base read not inside.
++#[test]
++fn r1_delta_pinch_jet_reads_as_the_base() {
++    let l = 1e-3;
++    let a = 0.9e-9 / l;
++    let got = wedge_holds_named(
++        &crate::rows::PINCH_CORNER,
++        Vec3::new(0.0, 0.0, 1.0),
++        side(Vec3::new(1.0, 0.0, 0.0), l),
++        side(Vec3::new(0.0, 1.0, 0.0), l),
++        side(Vec3::new(a.cos(), -a.sin(), 0.0), l),
++        band(),
++    );
++    assert_eq!(got, Ok(false), "base: not inside");
++}
++
++/// **The census's straight corner at a point beside a line edge sums the
++/// gap of its two halves, which leave one foot.** Each half is minted at
++/// `q`'s foot and placed at `q` (gap `g`); the wedge sums the two sides'
++/// gaps, so its own turn (two opposite rays out of one foot, a reading of
++/// exactly zero) is decided as `±2g`. With `g = 0.6ε` the corner's turn
++/// refuses for every probe; with `g = 0.4ε` it answers.
++#[test]
++fn r1_delta_a_straight_corner_beside_an_edge_double_counts_its_gap() {
++    let foot = Point3::origin();
++    let read = |g: f64| {
++        let q = Point3::new(0.0, g, 0.0);
++        let half = |dir: Vec3<f64>, l: f64| {
++            WedgeSide::placed(
++                UnitVec3::squared(dir),
++                EdgeReach::fixture_at(exact(l), foot).placed_at(q),
++            )
++        };
++        let from = half(Vec3::new(1.0, 0.0, 0.0), 1.0);
++        let to = half(Vec3::new(-1.0, 0.0, 0.0), 1.0);
++        // A probe well inside the half-plane, from q itself.
++        let d = side(Vec3::new(0.0, 1.0, 0.0), 1.0);
++        wedge_holds_named(
++            &crate::rows::OVERLAP_CORNER,
++            Vec3::new(0.0, 0.0, 1.0),
++            from,
++            to,
++            d,
++            Band::new(1e-9, 1e-8).unwrap(),
++        )
++    };
++    assert_eq!(
++        read(0.4e-9),
++        Ok(true),
++        "g = 0.4ε: the half-plane holds the probe"
++    );
++    let err = read(0.6e-9).expect_err("g = 0.6ε: the turn of two opposite rays refuses");
++    assert!(
++        err.predicate.is_some_and(|p| p.contains("overlap_corner")),
++        "{err:?}"
++    );
++}

@@ -1,0 +1,183 @@
+diff --git a/crates/geom-brep/src/sector_shape.rs b/crates/geom-brep/src/sector_shape.rs
+index 8ca4650ae2..86db8ee07c 100644
+--- a/crates/geom-brep/src/sector_shape.rs
++++ b/crates/geom-brep/src/sector_shape.rs
+@@ -1043,3 +1043,69 @@ mod tests {
+         (pooled, retired)
+     }
+ }
++
++/// Review r1 probe on the base (not for merging).
++#[cfg(test)]
++#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
++mod review_r1_probes {
++    use super::*;
++    use geom::Curve3;
++    use geom_core::Point3;
++
++    /// The head's lens row, on the base: each bound scaled to its old
++    /// lever, `edge_extent_inf`.
++    #[test]
++    fn r1_a_lens_thinner_than_the_band_reads_definitely_convex() {
++        let (r, h) = (1000.0_f64, 0.2e-9_f64);
++        let chord = (8.0 * r * h).sqrt();
++        let v = Point3::new(0.0, 0.0, 0.0);
++        let arc = |s: f64| {
++            let c = Point3::new(chord / 2.0, s * (h - r), 0.0);
++            let axis = Vec3::new(0.0, 0.0, -s);
++            let half = (chord / 2.0 / r).asin();
++            let carrier = Curve3::circle(c, axis, r, (v - c).normalize());
++            let lever = crate::edge_extent_inf(&carrier, 0.0, 2.0 * half).length();
++            assert!((lever - chord).abs() < 1e-15, "old lever is the chord");
++            axis.cross(v - c).normalize() * lever
++        };
++        let (a, b) = (arc(1.0), arc(-1.0));
++        let band = Band::new(1e-9, 1.5e-9).unwrap();
++        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
++        let shape = sector_shape(a, b, n, false, band);
++        assert!(
++            matches!(shape, Ok(SectorShape { bisector: None, .. })),
++            "base: definitely convex: {shape:?}"
++        );
++    }
++}
++
++/// Review r1 delta probe on the base (not for merging).
++#[cfg(test)]
++#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
++mod review_r1_delta {
++    use super::*;
++    use geom::Curve3;
++    use geom_core::Point3;
++
++    /// The head's two-circle row on the base: each bound scaled to its
++    /// old lever, `edge_extent_inf` (1.707 for a 270° arc of radius 1).
++    #[test]
++    fn r1_two_circles_past_a_half_turn_read_definite_at_the_head() {
++        let delta = 5.5e-9;
++        let v = Point3::new(0.0, 0.0, 0.0);
++        let mk = |c: Point3<f64>, turn: f64| {
++            let r = (v - c).norm();
++            let axis = Vec3::new(0.0, 0.0, -1.0);
++            let carrier = Curve3::circle(c, axis, r, (v - c).normalize());
++            let lever = crate::edge_extent_inf(&carrier, 0.0, turn * core::f64::consts::PI).length();
++            axis.cross(v - c).normalize() * lever
++        };
++        let (a, b) = (mk(Point3::new(1.0, 0.0, 0.0), 1.5), mk(Point3::new(1.0, delta, 0.0), 0.9));
++        assert!((a.norm() - (1.0 + 0.5_f64.sqrt())).abs() < 1e-9, "{a:?}");
++        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
++        let band = Band::new(1e-9, 1e-8).unwrap();
++        let s1 = sector_shape(a, b, n, false, band);
++        let s2 = sector_shape(b, a, n, false, band);
++        assert!(s1.is_err() && s2.is_err(), "base: refused both ways: {s1:?} / {s2:?}");
++    }
++}
+diff --git a/crates/topo/src/boolean/fate.rs b/crates/topo/src/boolean/fate.rs
+index 742862255e..1db3b87499 100644
+--- a/crates/topo/src/boolean/fate.rs
++++ b/crates/topo/src/boolean/fate.rs
+@@ -3030,3 +3030,39 @@ mod declined_normal_rows {
+         );
+     }
+ }
++
++/// Review r1 probe on the base (not for merging): the jet in two parts in
++/// the base's own cut corner.
++#[cfg(test)]
++#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
++mod review_r1_probes {
++    use geom_brep::LeverBounds;
++    use geom_core::test_support::fixture_lever;
++    use geom_core::{Band, Vec3};
++
++    use super::{Holds, Leaving, corner_holds};
++
++    #[test]
++    fn r1_jet_decided_in_two_parts_reads_in_where_every_point_is_in_band() {
++        let l = 1e-3;
++        let a = 0.9e-9 / l;
++        let kappa = 2.0 * 1.6e-9 / (l * l);
++        let ex = LeverBounds::Exact(fixture_lever(l));
++        let z = Some(Vec3::new(0.0, 0.0, 0.0));
++        let out = Leaving { dir: Vec3::new(1.0, 0.0, 0.0), reach: ex, bend: z };
++        let back = Leaving { dir: Vec3::new(0.0, 1.0, 0.0), reach: ex, bend: z };
++        let d = Leaving {
++            dir: Vec3::new(a.cos(), -a.sin(), 0.0),
++            reach: ex,
++            bend: Some(Vec3::new(0.0, kappa, 0.0)),
++        };
++        let got = corner_holds(
++            d.ray(),
++            (out, back),
++            || Ok(false),
++            Vec3::new(0.0, 0.0, 1.0),
++            Band::new(1e-9, 1.5e-9).unwrap(),
++        );
++        assert_eq!(got.unwrap(), Holds::In, "base cut corner: In as well");
++    }
++}
+diff --git a/crates/topo/src/star.rs b/crates/topo/src/star.rs
+index d590e923ff..0d3dd01b70 100644
+--- a/crates/topo/src/star.rs
++++ b/crates/topo/src/star.rs
+@@ -168,6 +168,8 @@ mod cut;
+ 
+ mod order;
+ mod walk;
++#[cfg(test)]
++mod review_r1_probes;
+ pub(crate) use cut::{Cut, CutEnd, GermLineFault, Leaned, apart, cuts, germ_line, span};
+ pub(crate) use order::{OrderFault, Ties, Turn, before, germ_order, leaned, same_sense, turn};
+ pub(crate) use walk::{Bound, Corner, Datum, Orbit, Star, StarFace, StarFault, departure};
+diff --git a/crates/topo/src/star/review_r1_probes.rs b/crates/topo/src/star/review_r1_probes.rs
+new file mode 100644
+index 0000000000..b9fbb0bb99
+--- /dev/null
++++ b/crates/topo/src/star/review_r1_probes.rs
+@@ -0,0 +1,46 @@
++//! Review r1 probes on the base (not for merging).
++#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
++
++use geom_core::{Band, Vec3};
++
++fn band() -> Band {
++    Band::new(1e-9, 1.5e-9).unwrap()
++}
++
++/// The head's jet row, on the base's tier-3 pinch reading (no bend read):
++/// the tilt reads Zero, so not inside.
++#[test]
++fn r1_jet_decided_in_two_parts_reads_in_where_every_point_is_in_band() {
++    let l = 1e-3;
++    let a = 0.9e-9 / l;
++    let out = Vec3::new(1.0, 0.0, 0.0) * l;
++    let back = Vec3::new(0.0, 1.0, 0.0) * l;
++    let d = Vec3::new(a.cos(), -a.sin(), 0.0) * l;
++    let pinch = crate::validate::wedge_holds_named(
++        &crate::rows::PINCH_CORNER,
++        Vec3::new(0.0, 0.0, 1.0),
++        out,
++        back,
++        d,
++        band(),
++    );
++    assert_eq!(pinch, Ok(false), "base pinch: not inside");
++}
++
++/// The head's pinch-lever row, on the base: levered at `d`'s length.
++#[test]
++fn r1_pinch_corner_reads_two_parting_lines_as_tied() {
++    let t = 5e-9_f64;
++    let a = Vec3::new(1.0, 0.0, 0.0) * 1e-3;
++    let b = Vec3::new(0.0, 1.0, 0.0) * 1e-3;
++    let d = Vec3::new(t.cos(), t.sin(), 0.0);
++    let pinch = crate::validate::wedge_holds_named(
++        &crate::rows::PINCH_CORNER,
++        Vec3::new(0.0, 0.0, 1.0),
++        a,
++        b,
++        d,
++        band(),
++    );
++    assert_eq!(pinch, Ok(true), "base: crossed");
++}
