@@ -142,8 +142,8 @@ fn main() {
     pump_until_idle(&mut session, "after undo/redo");
     println!("   history states: {}", session.history().len());
 
-    // Save the branch's current document and re-open it: a file is the
-    // document's state, so the reopened history has nothing to undo.
+    // Save the branch's current document and re-open it: the file is
+    // the current document, and the folder's history reaches past it.
     let scratch = std::env::temp_dir().join(format!("r1-e2e-{}", std::process::id()));
     std::fs::create_dir_all(&scratch).expect("a scratch folder");
     let out = scratch.join("ring-branch.pncad");
@@ -158,8 +158,8 @@ fn main() {
         reopened.doc().bit_eq(session.committed_doc()),
         "the current document, not the abandoned branch"
     );
-    assert!(!reopened.can_undo(), "undo ends at an open");
-    println!("   saved + reopened: the current document, nothing to undo");
+    assert!(reopened.can_undo(), "undo reaches past the open");
+    println!("   saved + reopened: the current document, its history behind it");
 
     // -- 2. The long evaluation: diefillet on the threaded seam, with
     // a real mid-flight cancel. -------------------------------------

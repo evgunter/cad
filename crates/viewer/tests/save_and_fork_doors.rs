@@ -10,14 +10,14 @@ use pncad::geom_core::Tol;
 use pncad::workspace::{Workspace, WorkspaceError};
 use viewer::docio;
 use viewer::history::History;
-use viewer::session::{DocSession, Refusal, SessionOp, Step};
+use viewer::session::{DocSession, Refusal, SessionOp};
 
 fn ids_in(history: &History) -> Vec<DocumentId> {
     let mut out = Vec::new();
     let mut stack = vec![history.root()];
     while let Some(at) = stack.pop() {
         let entry = history.entry(at);
-        out.push(entry.doc().id());
+        out.push(entry.node().id);
         stack.extend(entry.children().iter().copied());
     }
     assert_eq!(out.len(), history.len(), "the walk reaches every state");
@@ -124,12 +124,17 @@ fn new_save_beside_fork_undo_resave_and_reopen_both() {
                 .is_none()
         );
         assert_eq!(session.committed_doc().id(), id);
-        assert!(matches!(
-            session.perform(SessionOp::Undo).refusal,
-            Some(Refusal::NothingToDo {
-                direction: Step::Undo
-            })
-        ));
+        assert!(
+            session.history().can_undo(),
+            "the folder's history reaches past the open"
+        );
+        while session.perform(SessionOp::Undo).refusal.is_none() {
+            assert_eq!(session.committed_doc().id(), id, "each under its own id");
+        }
+        assert!(
+            session.committed_doc().is_empty(),
+            "back to the empty new document"
+        );
     }
     std::fs::remove_dir_all(&dir).expect("removable");
 }

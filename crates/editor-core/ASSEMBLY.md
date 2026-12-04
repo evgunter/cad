@@ -747,10 +747,15 @@ only, so a failed assertion quiets nothing.
   a directory and an in-memory backend): the versions area, with the
   documents marked as holding each version, resolve by id and pin, and
   the write doors with their closure and `replaces`, the session's Save
-  among them. Open: the history area's writer and the session's
-  history, copying from the parts the evaluation holds, an untitled
-  session's store copied in at its first save, and prune
-  (`work/versions/`), and what an id anchors to beyond one directory.*
+  among them; the history area (`pncad::workspace::HistoryArea`:
+  `history/nodes/<id>/<node>` beside `history/states/<pin>`, and a
+  cursor per document under `cursors/`, the store's one ignore entry)
+  and the session's history over it (`viewer::history`), written per
+  action, attached at a reopen, copied under a fork's id and into the
+  folder a save moves to, an untitled session's at its first save.
+  Open: copying from the parts the evaluation holds, the browser
+  session on the in-memory store, and prune (`work/versions/`), and
+  what an id anchors to beyond one directory.*
 - **AQ2, AQ3, AQ7** — discharged into A13, A11, A12.
 - **AQ4 — per-instance arguments.** Not implemented. Intended form:
   `InstantiatePart { …, args }` applying the pinned recipe at `args`.

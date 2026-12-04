@@ -7,7 +7,8 @@
 //! document's canonical bytes, named by its pin; the store keeps each
 //! once, in one of two areas ([`Area`]): the versions area holds every
 //! head and everything a head pins, transitively, and is the only area
-//! a resolution reads; the history area is for undo. Beside each
+//! a resolution reads; the history area holds each document's undo
+//! history ([`history`]). Beside each
 //! version the store marks which documents hold it, since a fork shares
 //! its original's versions and a pin alone does not say which document
 //! it is of. Where the files live is a [`Backend`]: a directory
@@ -67,9 +68,13 @@
 //!
 //! [`DocumentId::derive`]: crate::document::DocumentId::derive
 
+pub mod history;
 pub mod store;
 
-pub use store::{Area, Backend, DirBackend, MemoryBackend, STORE_DIR, STORE_FORMAT, StoreLock};
+pub use history::{Attached, HistoryArea, HistoryNode, NodeId, Version};
+pub use store::{
+    Area, Backend, DirBackend, MemoryBackend, STORE_DIR, STORE_FORMAT, STORE_IGNORE, StoreLock,
+};
 
 use editor_core::say;
 use std::collections::{BTreeMap, BTreeSet};

@@ -68,7 +68,7 @@ use pncad::prelude::StableName;
 use pncad::quantity::UnitDef;
 use pncad::select::Resolution;
 use pncad::topo::Body;
-use pncad::workspace::Replaces;
+use pncad::workspace::{HistoryArea, Replaces, WorkspaceError};
 
 use crate::blend::BlendKindChoice;
 use crate::combine::{self, PatternOutputChoice, StepClearFault};
@@ -81,7 +81,7 @@ use crate::evalseam::{
 };
 use crate::g1;
 use crate::generation::Generation;
-use crate::history::{History, HistoryId};
+use crate::history::{History, HistoryId, Rehome};
 use crate::layout::{self, Layout, LayoutFault, LayoutReport};
 use crate::parts::{self, PartFiles};
 use crate::pickcache;
@@ -1214,7 +1214,9 @@ impl DocSession {
             // second copy nobody ever looks at.
             requested_doc: Arc::new(Doc::empty_derived("unsubmitted", tol)),
             requested_resolver: None,
-            history: History::new(doc),
+            history: History::new(doc, tol).unwrap_or_else(|error| {
+                unreachable!("a session opens on a document the validator takes: {error}")
+            }),
             tol,
             gesture: g1::Slot::closed(),
             eval,
@@ -3517,8 +3519,10 @@ impl DocSession {
             Step::Undo => self.history.undo(),
             Step::Redo => self.history.redo(),
         };
-        if moved.is_none() {
-            return OpOutcome::refused(Refusal::NothingToDo { direction });
+        match moved {
+            Ok(Some(_)) => {}
+            Ok(None) => return OpOutcome::refused(Refusal::NothingToDo { direction }),
+            Err(error) => return OpOutcome::refused(error.into()),
         }
         // An insert's frame is its history step's: the undo of the step
         // takes it back, and its redo writes it again.
@@ -3675,14 +3679,43 @@ impl DocSession {
             .transpose()
     }
 
+    /// **The history a save at `path` under `id` writes before its
+    /// head**: the session's nodes kept in their store and its cursor
+    /// set, where the file stays in that folder under the same id; every
+    /// node copied into the target folder's store under `id` otherwise
+    /// (a save into another folder, a session's first save, a fork),
+    /// taken once the head lands.
+    fn history_for(
+        &mut self,
+        path: &Path,
+        id: pncad::document::DocumentId,
+    ) -> Result<Option<Rehome>, WorkspaceError> {
+        let dir = docio::file_dir(path);
+        let home = self.history.store().map(HistoryArea::root);
+        if id == self.history.id() && home.is_some_and(|root| docio::same_file(root, &dir)) {
+            self.history.keep(None)?;
+            self.history.set_cursor()?;
+            return Ok(None);
+        }
+        self.history.rehome(id, HistoryArea::open(dir)?).map(Some)
+    }
+
     /// Write the committed document at `path` through that folder's
     /// store ([`docio::save`]), identity kept, replacing the head
-    /// `replaces` names, with every version it pins copied in.
+    /// `replaces` names, with every version it pins copied in, after
+    /// its history ([`Self::history_for`]).
     fn save(&mut self, path: &Path, replaces: Replaces) -> OpOutcome {
+        let rehome = match self.history_for(path, self.history.id()) {
+            Ok(rehome) => rehome,
+            Err(error) => return OpOutcome::refused(error.into()),
+        };
         let source = self.version_source();
         let from = sources(&source);
         match docio::save(path, self.history.doc(), replaces, &from, self.tol) {
             Ok(_) => {
+                if let Some(rehome) = rehome {
+                    self.history.rehomed(rehome);
+                }
                 self.read_head = Some(self.committed_pin());
                 self.bind_file(path);
                 self.reread_store(None);
@@ -3697,15 +3730,27 @@ impl DocSession {
 
     /// The fork (DI4): the committed document under a fresh random
     /// id, written at `path` through that folder's store
-    /// ([`docio::save_as_new_document`]), and then the whole history
-    /// re-identified under the new id. The write comes first, so a
-    /// refused one leaves the session as it was.
+    /// ([`docio::save_as_new_document`]) after the history's nodes are
+    /// copied there under the new id ([`Self::history_for`]), and then
+    /// the whole history re-identified under it. A refused write
+    /// leaves the session as it was.
     fn save_as_new_document(&mut self, path: &Path) -> OpOutcome {
+        // The `Err` arm is UNTESTED, as at `new_document`.
+        let id = match pncad::workspace::random_document_id() {
+            Ok(id) => id,
+            Err(error) => return OpOutcome::refused(error.into()),
+        };
+        let rehome = match self.history_for(path, id) {
+            Ok(rehome) => rehome,
+            Err(error) => return OpOutcome::refused(error.into()),
+        };
         let source = self.version_source();
         let from = sources(&source);
-        match docio::save_as_new_document(path, self.history.doc(), &from, self.tol) {
-            Ok(id) => {
-                self.history.under_identity(id);
+        match docio::save_as_new_document(path, self.history.doc(), id, &from, self.tol) {
+            Ok(_) => {
+                if let Some(rehome) = rehome {
+                    self.history.rehomed(rehome);
+                }
                 self.read_head = Some(self.committed_pin());
                 // Every state's document changed under its id.
                 self.forget_priced_delete();
@@ -3758,7 +3803,8 @@ impl DocSession {
             Ok(id) => id,
             Err(error) => return OpOutcome::refused(error.into()),
         };
-        self.history = History::new(Doc::empty(id, self.tol));
+        self.history = History::new(Doc::empty(id, self.tol), self.tol)
+            .unwrap_or_else(|error| unreachable!("an empty document saves: {error}"));
         self.path = None;
         self.resolver = None;
         self.store = Arc::new(parts::StoreRead::unbacked());
@@ -5028,10 +5074,15 @@ impl DocSession {
     /// one a person or a script made. A document opened with both
     /// already in it has no such step.
     fn minted_together(&self, a: RecipeNodeId, b: RecipeNodeId) -> bool {
+        // A state the store cannot serve shows no such step, so the
+        // door keeps the space.
         let path = self.history.path();
         path.windows(2).any(|step| {
-            let before = self.history.entry(step[0]).doc();
-            let after = self.history.entry(step[1]).doc();
+            let (Ok(before), Ok(after)) =
+                (self.history.doc_at(step[0]), self.history.doc_at(step[1]))
+            else {
+                return false;
+            };
             [a, b]
                 .iter()
                 .all(|&id| before.node(id).is_none() && after.node(id).is_some())
@@ -5194,6 +5245,9 @@ impl DocSession {
         match staged {
             Ok((staged, Made { node, moved, seed })) => {
                 let recorded = self.record_run(staged, seed);
+                if recorded.refusal.is_some() {
+                    return recorded;
+                }
                 self.follow(&moved, outside);
                 OpOutcome {
                     made: Some(node),
@@ -5644,8 +5698,10 @@ impl DocSession {
             maintenance,
             minted,
         } = staged;
-        let committed = edits.clone();
-        self.history.commit_group(edits, doc);
+        if let Err(error) = self.history.commit(doc) {
+            return OpOutcome::refused(error.into());
+        }
+        let committed = edits;
         let pruned = self
             .display
             .prune(self.history.doc(), &self.run_standing(), None);
