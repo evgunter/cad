@@ -6,6 +6,8 @@ status: open
 opened: 2026-11-30
 priority: P1
 cost: H
+design: true
+refs: [8239]
 ---
 
 
@@ -81,3 +83,20 @@ turns them red.
 ## Answered, and what this row now is (2026-12-04)
 
 Both questions on this row are answered by Ev: what a definite sign over an extent is (PR 7948, approved 2026-12-01, its wording accepted 2026-12-02) and what the claims are called (PR 8214, 2026-12-04). So this is a unit to specify, not a question: the three claim types (`AllZero`, `AllNonzero`, `SomeNonzero`), each holding what proves it and minted only by what proves it; `decide_across` returning the All types; the face-pair door's two-carrier answer as `Two(SomeNonzero)`; and every site that today mints a definite sign over an extent from a tilt times a far distance, or from a datum of two carriers alone, re-read (a bound from below over the cover, or a known point's own stand-off) or refusing. It moves decisions: every body whose outcome moves is counted, and a class that newly refuses is reported to Ev before it lands (PR 7140). Its site list is being scoped on the level base before it is cut and dispatched.
+
+## Scoped, and the claims in code weighed (2026-12-04)
+
+**The scoping** (read-only, on `origin/oneround/ev-definite-sign` at `f57f3e0907`; nothing built or run) found the class at 264 production hits of `Margin::{levered, levered_at, bound_levered, sagitta, levered_inv, over_lever}` and 18 production calls of `geom_core::k_stats::decide_across(_reported)`, in thirteen site classes, and proposed a cut: the types and doors first with no site converted, then point stand-offs per carrier kind, the face-pair door (after the verdict/use unit), the split, the wedge on a line hinge (after turn-lever), corners (after sector-departure), STEP import's `faces_run` and the offset doors, the spline lanes, and `Holds` / `Differs` last. A disposition then read every one of the 149 levered definite signs the scoping had left unclassified: 41 are a tilt or curvature times a far distance decided past the band, 66 are no claim over an extent (parameter orderings, orientation picks, aperture guards), and the rest are bounds over a cover, known points' stand-offs or datums of two carriers alone.
+
+**Where a false definite sign reaches a consumer that acts on it**, plainest first (the disposition's ranking; each read at its function, readers further downstream not followed): `topo::splitting::join::line_pairs` (`split_join_face_line`, this row's case exactly, with a face vertex in hand); `geom_brep::intersect::ruled_parallel` (sends plane and cylinder to a tilted ellipse where the reach sees rulings); `intersect::plane_cone_section` (`pn_apex_section` builds two generators within band of each other); `cylinder_axes_parallel_reported` into `pair_section::cylinders::decide_stance`; `topo::boolean::section_cert::{cone_plane, cone_cone}`; `chord_join::arc_leaving_as`; `curve_face::pose::curvature`; the SSI's transversality reads; `props::curved::require_one_chart_branch`; `curve_pair::pose::{route, line_line}`; `boolean::arcs::arcs_along`; the parity counters in `solid_contain`, `ring_path` and `boolean::trace`; `profile::path::resolve_taken`.
+
+**Findings on the way, to be fixed by the unit that converts each site:**
+- `intersect`'s `pn_apex_section` passes `Margin::levered(discr, extent).value()` as `decide_across`'s DATUM (and `apex_gap` as its swing): a tilt times a lever inside the door whose floor is only a bound from below if its datum is a reading. Both designers read it.
+- More `decide_across` callers hand it a rounding charge than the scoping's four (`ST_GAP`, `APEX_ON_TORUS`, the join's arc-clear and `off_conic_slack`): `pair_section::cones::read_across` and `st_coaxial_tube` too. Their answer is one number's band verdict, a `Sign`, and no claim over an extent.
+- `Margin::sagitta` (κL²/2) bounds a circle's sagitta from BELOW (r − √(r² − L²) ≥ L²/2r), so a Zero decided at it is no `AllZero`. The site is `topo::splitting::rules` (`Margin::sagitta(kappa, extent)`). Whether its Zero arm is acted on as every point Zero was not read; the unit that converts the osculation sites reads it and fixes or files.
+- The both-bounds families (`LeverBounds` with `decide_at_lever`; `ReachBounds` with `decide_at_reach` on `oneround/turn-lever`) exist to serve a definite sign at a bound from below. Under the approved text that proves a claim only as a known point's own stand-off, which the Some door reads directly, so they retire as their sites convert.
+
+**What the claims are in code** was weighed by two designers over three rounds and is with Ev as PR 8239 (`oneround/ev-claim-types`, on PR 7948's branch): concrete types in `geom_brep` made by two doors (an All door that works out its bound from the extent, the cover's own range of the stand-off first; a Some door that reads one known point's stand-off), every other deciding door returning a `Sign`, a first unit that builds all of it and converts no site; four changes to the consumed-extent bullet. Left to the first unit's implementer by both designers: whether a claim holds its reach shared or borrowed (`PairVerdict` is `Copy` and stored), and the signed line form a corner is held against. The section classifiers (the ranking's second to fifth) wait on the Open item that PR adds: what a section's class holds its reach against.
+
+The reports: the scoping, the disposition and every designer reply are in the orchestrator's working directory (`~/.local/share/cad-work/oneround-forks/dsu/`), and the designers' on `analysis/design-fork/the-three-claim-types-in-code`. Recorded at 20:13Z.
+

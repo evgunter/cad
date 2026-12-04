@@ -114,7 +114,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 73;
+const OP_COUNT: usize = 75;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -161,6 +161,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
     let var = VarId::new(0, 0x7468_6963_6b6e);
     vec![
         SessionOp::Select(Selection::Node(node)),
+        SessionOp::Follow(Selection::Node(node)),
         SessionOp::Hover(Some(Hovered::Face(FaceSelection {
             name: face(node),
             node,
@@ -332,6 +333,11 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             distance: len(0.001),
             selection: vec![face(node)],
         },
+        SessionOp::AddShell {
+            target: node,
+            thickness: len(0.001),
+            open: vec![face(node)],
+        },
         SessionOp::AddPart {
             of: node,
             select: PartSelectSpec::Instance(1),
@@ -483,6 +489,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // Layer-3 moves: neither the document nor the history is
         // touched, so a drag has nothing to protect from them.
         SessionOp::Select(_) => (0, true),
+        // A link followed is a selection move, as `Select` is.
+        SessionOp::Follow(_) => (72, true),
         SessionOp::Hover(_) => (1, true),
         SessionOp::DeleteNode { .. } => (2, false),
         SessionOp::SetSlot { .. } => (3, false),
@@ -550,6 +558,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::AddTube { .. } => (69, false),
         SessionOp::AddHollowTube { .. } => (70, false),
         SessionOp::AddLoft { .. } => (71, false),
+        SessionOp::AddShell { .. } => (73, false),
         SessionOp::AddBoolean { .. } => (33, false),
         SessionOp::AddSplit { .. } => (34, false),
         SessionOp::AddPattern { .. } => (36, false),
@@ -613,7 +622,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // The same insert door, from a finding's value.
         SessionOp::AssertQuieting { .. } => (64, false),
         // The same insert door, over one body's count.
-        SessionOp::AssertSolids { .. } => (72, false),
+        SessionOp::AssertSolids { .. } => (74, false),
     }
 }
 
@@ -1090,6 +1099,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
     match op {
         SessionOp::CancelGesture | SessionOp::CancelFreeMove => true,
         SessionOp::Select(_)
+        | SessionOp::Follow(_)
         | SessionOp::Hover(_)
         | SessionOp::DeleteNode { .. }
         | SessionOp::RemoveConstraint { .. }
@@ -1151,6 +1161,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AddFusedPattern { .. }
         | SessionOp::AddFillet { .. }
         | SessionOp::AddChamfer { .. }
+        | SessionOp::AddShell { .. }
         | SessionOp::AddPart { .. }
         | SessionOp::AddInstance { .. }
         | SessionOp::AcceptPartVersion { .. }

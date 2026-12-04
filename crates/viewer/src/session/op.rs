@@ -44,8 +44,16 @@ pub enum SaveAct {
 /// One typed operation on the session.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SessionOp {
-    /// Move the selection.
+    /// Move the selection: a pick in the viewport or a click on a
+    /// feature-tree row, which an open tool also takes as its pick
+    /// (`tools::Tools::feed`).
     Select(Selection),
+    /// **Move the selection to what a followed link names**: a mention
+    /// in a sentence, a row's pointer at the row carrying its cause, a
+    /// badge's named node. The session performs it as
+    /// [`SessionOp::Select`]; it is navigation and never a pick, so no
+    /// open tool takes it.
+    Follow(Selection),
     /// Move the transient hover, or clear it with `None`.
     ///
     /// **Hover is layer-3 state and nothing else**: it never enters
@@ -396,8 +404,8 @@ pub enum SessionOp {
     /// The re-read is the session's read of its folder
     /// ([`crate::parts::StoreRead`]), which the Add part listing and each
     /// reference's standing are read off: a part saved since the last
-    /// read is offered its accept here, while the memo keeps drawing the
-    /// version the reference pins.
+    /// read is offered its accept here, while the memo, which is not
+    /// gated on the store, keeps drawing the version the reference pins.
     Reevaluate,
     /// **Read the document's folder again** ([`crate::parts::StoreRead`]),
     /// evaluating nothing: the Add part listing and each reference's
@@ -426,13 +434,15 @@ pub enum SessionOp {
     ///
     /// **A save-as MOVES the document seam**: the directory rule
     /// follows the file, so the session rebinds to the folder it saved
-    /// into. The save carries every version the document pins into
-    /// that folder's store, copied from the session's own folder, so
-    /// its instances resolve there as they did; a version neither
-    /// store holds refuses the save `NotHeld` before anything is
-    /// written, offering to save anyway ([`SessionOp::SaveAnyway`]),
-    /// and a session folder that does not scan refuses it with the
-    /// scan's refusal.
+    /// into. **Every save carries every version the document pins into
+    /// that folder's store**, copied from the session's own folder or
+    /// from the parts the landed evaluation holds (each only where its
+    /// bytes hash to the pin), so its instances resolve there as they
+    /// did; a version none of them holds refuses the save `NotHeld`
+    /// before anything is written, offering to save anyway
+    /// ([`SessionOp::SaveAnyway`]), and where nothing else held it a
+    /// session folder that does not scan refuses it with the scan's
+    /// refusal.
     ///
     /// **A save names the head it replaces**: at the session's own file
     /// it replaces the version the session last read there (at open, or
@@ -1094,6 +1104,26 @@ pub enum SessionOp {
         /// The edges to chamfer, by stable name.
         selection: Vec<StableName>,
     },
+    /// Insert one shell of an existing body: the body hollowed to a wall
+    /// of `thickness`, the faces of `open` opened into rims, in the
+    /// order given (`Node::shell`; a chart's rim is its first designated
+    /// face). The shell tool's one committed edit.
+    ///
+    /// **An empty `open` is the sealed hollow**, not a refusal: the node
+    /// admits it. As with [`SessionOp::AddFillet`], the target's KIND
+    /// refuses here ([`Refusal::WrongNodeKind`]), the names freeze at
+    /// the insert (#217), and whether each still resolves, and whether
+    /// the body takes the wall, are the node's own refusals at
+    /// evaluation. The shell takes over what read the body (A10), as a
+    /// blend does.
+    AddShell {
+        /// The body that is hollowed.
+        target: RecipeNodeId,
+        /// The wall's thickness (`Length`).
+        thickness: Formula,
+        /// The faces opened, by stable name, in designation order.
+        open: Vec<StableName>,
+    },
     /// Insert one MEMBER of a family as a body of its own: a placement
     /// standing in the family's space whose read is the family indexed
     /// at `select` (`BodyRead::indexed`), drawn as a creation is.
@@ -1476,6 +1506,7 @@ impl SessionOp {
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
+            | Self::AddShell { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. } => true,
@@ -1483,6 +1514,7 @@ impl SessionOp {
             Self::AddMate { .. }
             | Self::SetBundle { .. }
             | Self::Select(_)
+            | Self::Follow(_)
             | Self::Hover(_)
             | Self::DeleteNode { .. }
             | Self::RemoveConstraint { .. }
@@ -1566,6 +1598,7 @@ impl SessionOp {
             Self::CancelGesture
             | Self::CancelFreeMove
             | Self::Select(_)
+            | Self::Follow(_)
             | Self::Hover(_)
             | Self::DeleteNode { .. }
             | Self::RemoveConstraint { .. }
@@ -1617,6 +1650,7 @@ impl SessionOp {
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
+            | Self::AddShell { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -1794,6 +1828,7 @@ impl SessionOp {
     pub fn permitted_during_value_gesture(&self) -> bool {
         match self {
             Self::Select(_)
+            | Self::Follow(_)
             | Self::Hover(_)
             | Self::PreviewGesture { .. }
             | Self::CommitGesture { .. }
@@ -1857,6 +1892,7 @@ impl SessionOp {
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
+            | Self::AddShell { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -1940,6 +1976,7 @@ impl SessionOp {
         match self {
             Self::Open(_) | Self::NewDocument { .. } => false,
             Self::Select(_)
+            | Self::Follow(_)
             | Self::Hover(_)
             | Self::PreviewGesture { .. }
             | Self::CommitGesture { .. }
@@ -2000,6 +2037,7 @@ impl SessionOp {
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
+            | Self::AddShell { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -2031,7 +2069,10 @@ impl SessionOp {
             | Self::AddHollowTube { .. }
             | Self::AddLoft { .. }
             | Self::AddSplit { .. }
-            | Self::AddMirror { .. } => true,
+            | Self::AddMirror { .. }
+            // The shell tool is under the create rule (no label field),
+            // and its wall is edited on its slot row next.
+            | Self::AddShell { .. } => true,
             // Not a creation, or a creation whose gesture keeps the
             // selection where it was.
             Self::AddBoolean { .. }
@@ -2048,6 +2089,7 @@ impl SessionOp {
             | Self::AddMate { .. }
             | Self::SetBundle { .. }
             | Self::Select(_)
+            | Self::Follow(_)
             | Self::Hover(_)
             | Self::DeleteNode { .. }
             | Self::RemoveConstraint { .. }
@@ -2112,6 +2154,7 @@ impl SessionOp {
         match self {
             Self::Open(_) | Self::NewDocument { .. } => true,
             Self::Select(_)
+            | Self::Follow(_)
             | Self::Hover(_)
             | Self::PreviewGesture { .. }
             | Self::CommitGesture { .. }
@@ -2172,6 +2215,7 @@ impl SessionOp {
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
+            | Self::AddShell { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }

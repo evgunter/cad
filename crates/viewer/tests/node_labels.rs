@@ -653,6 +653,16 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         },
         "bevelled",
     );
+    // The sealed hollow: a shell opening no face.
+    run(
+        &mut session,
+        SessionOp::AddShell {
+            target: block,
+            thickness: len(0.001),
+            open: Vec::new(),
+        },
+        "hollowed",
+    );
     run(
         &mut session,
         SessionOp::AddInstance { id: bench.post.id },
@@ -666,6 +676,43 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
             space: pncad::document::VarId::WORLD,
         },
         "plane",
+    );
+    // A tube, solid and hollow, reads no node: each lands unplaced in
+    // a space of its own.
+    run(
+        &mut session,
+        SessionOp::AddTube {
+            major_radius: len(0.02),
+            window: pncad::document::TubeWindow::Full,
+            minor_radius: len(0.005),
+        },
+        "ring",
+    );
+    run(
+        &mut session,
+        SessionOp::AddHollowTube {
+            major_radius: len(0.02),
+            window: pncad::document::TubeWindow::Full,
+            minor_radius: len(0.005),
+            wall: len(0.001),
+        },
+        "pipe",
+    );
+    // A loft through the profile and a copy of it slid up its z.
+    run(
+        &mut session,
+        SessionOp::AddLoft {
+            first: profile,
+            then: vec![(
+                profile,
+                vec![pncad::document::StationMove::Slide {
+                    along: pncad::document::Axis3::Z,
+                    by: len(0.01),
+                }],
+            )],
+            v_degree: Formula::count(1),
+        },
+        "skin",
     );
     // A mate is a constraint in a placement's bundle and makes no node,
     // so it is no creation and takes no label.

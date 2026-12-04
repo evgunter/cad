@@ -738,6 +738,11 @@ const LOFT_PICKS: &str = "pick two or more profiles, in the tree or by their out
      order the skin runs through them: each later one stands a step further up the first one's z. \
      Only the first may be drawn on a face; the later ones are free profiles";
 
+/// What the shell panel says of its picks.
+const SHELL_PICKS: &str = "pick the faces to open, in the order they open, on one body: a picked \
+     face picked again closes, and picked once more opens last. Or pick the body alone in the tree \
+     for a sealed hollow. Its wall is a millimetre, its row once made";
+
 /// What the split panel says of its picks.
 const SPLIT_PICKS: &str = "pick a face: its body is split along its plane — pick another face to \
      cut along that one; a tree pick re-picks the body";
@@ -763,8 +768,9 @@ pub(crate) const ADD_FEATURE: &str = "Add feature";
 /// make another one.
 pub(crate) const COMBINE_BODIES: &str = "Combine bodies";
 
-/// The heading of the section whose tools reshape a body's edges.
-pub(crate) const BLEND_EDGES: &str = "Blend edges";
+/// The heading of the section whose tools reshape a body that exists:
+/// the blend tool, on its edges, and the shell tool, on its faces.
+pub(crate) const RESHAPE_BODY: &str = "Reshape a body";
 
 /// The heading of the section whose tools place a body: an instance of
 /// another document, the Transform tool, and the placement editor.
@@ -1025,12 +1031,15 @@ impl ViewerBehavior<'_> {
             // out of a split's or a pattern's several.
             self.projection_tool_ui(ui);
         });
-        // The blend tools sit in their own section: they
-        // take a body that exists and reshape its EDGES, which is a
-        // third kind of move again — and the only one whose picks are
-        // a set rather than a seat.
-        ui.collapsing(BLEND_EDGES, |ui| {
+        // The reshaping tools sit in their own section: they take a
+        // body that exists and reshape it where its picks say — the
+        // blend at its EDGES, the shell at the faces it opens — which
+        // is a third kind of move again, and the only one whose picks
+        // are a set or a list on one body rather than a seat.
+        ui.collapsing(RESHAPE_BODY, |ui| {
             self.blend_tool_ui(ui);
+            ui.separator();
+            self.shell_tool_ui(ui);
         });
         // The tools that place a body: an instance of a part, the
         // Transform tool's door, and the placement editor it opens.
@@ -1819,12 +1828,48 @@ impl ViewerBehavior<'_> {
                 );
             }
             Some(Err(fault)) => {
-                crate::widgets::message_toned(
-                    ui,
-                    format!("the trace: {fault}"),
-                    &self.theme,
-                    Tone::Actionable,
-                );
+                // A latched face whose node failed, or waits on one that
+                // did, refuses its read as a consequence of that failure:
+                // quiet, pointing at the row that says it (E1). Any
+                // other refusal is the trace's own.
+                let cause = match fault {
+                    crate::session::SketchTraceFault::Trace(traced)
+                        if matches!(**traced, pncad::trace::SketchTraceError::Read(_)) =>
+                    {
+                        self.session.landed_pair().and_then(|(_, ev)| {
+                            [&self.drafts.on_face, &self.drafts.trace_face]
+                                .into_iter()
+                                .flatten()
+                                .find_map(|held| crate::tree::cause_row(held.face().node, ev))
+                        })
+                    }
+                    _ => None,
+                };
+                match cause {
+                    Some(cause) => {
+                        let by = frame::landed_speaker(self.session.landed_pair());
+                        let said = pncad::document::sentence!(
+                            "the trace waits on ",
+                            by.node(cause),
+                            ", which failed"
+                        );
+                        let followed = crate::widgets::sentence(
+                            ui,
+                            &said,
+                            self.session.doc(),
+                            Some((&self.theme, Tone::Advisory)),
+                        );
+                        self.ops.extend(followed.map(SessionOp::Follow));
+                    }
+                    None => {
+                        crate::widgets::message_toned(
+                            ui,
+                            format!("the trace: {fault}"),
+                            &self.theme,
+                            Tone::Actionable,
+                        );
+                    }
+                }
             }
             None => {}
         }
@@ -2019,6 +2064,36 @@ impl ViewerBehavior<'_> {
             && let Some(open) = self.tools.loft_mut()
         {
             open.clear();
+        }
+    }
+
+    /// **The shell tool's panel**: the body held and the faces it opens
+    /// in their order ([`crate::shelltool::ShellTool::line`]), the freeze
+    /// sentence, and the one committed edit, withheld while no body is
+    /// held. The shell is inserted at
+    /// [`crate::shelltool::default_thickness`], and its thickness is then
+    /// its Properties slot row.
+    pub(crate) fn shell_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.shell() else {
+            return self.tool_door(ui, ToolKind::Shell);
+        };
+        let line = tool.line(frame::landed_speaker(self.session.landed_pair()));
+        let count = tool.count();
+        let work = crate::shelltool::default_thickness(self.notation.length)
+            .map_err(CommitFault::from)
+            .and_then(|thickness| formed(tool.op(thickness)));
+        crate::widgets::message(ui, ToolKind::Shell.says(&SHELL_PICKS));
+        crate::widgets::message_toned(
+            ui,
+            crate::shelltool::FREEZE_NOTE,
+            &self.theme,
+            Tone::Advisory,
+        );
+        crate::widgets::message_toned(ui, line, &self.theme, Tone::Advisory);
+        if self.tool_commit_row(ui, ToolKind::Shell, Some((count, Picked::Faces)), work)
+            && let Some(tool) = self.tools.shell_mut()
+        {
+            tool.clear();
         }
     }
 
@@ -2348,6 +2423,7 @@ impl ViewerBehavior<'_> {
             ToolKind::Part => "Part",
             ToolKind::Assertion => "Assertion",
             ToolKind::Loft => "Loft",
+            ToolKind::Shell => "Shell",
         })
     }
 
@@ -2487,6 +2563,8 @@ pub(crate) enum Picked {
     Bodies,
     /// The loft tool's sections.
     Sections,
+    /// The shell tool's body and faces.
+    Faces,
 }
 
 impl Picked {
@@ -2496,6 +2574,7 @@ impl Picked {
             Self::Edges => "drop every picked edge and start on any body",
             Self::Bodies => "drop every picked body",
             Self::Sections => "drop every picked section",
+            Self::Faces => "drop the body and every picked face, and start on any body",
         }
     }
 }
