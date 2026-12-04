@@ -1554,7 +1554,7 @@ fn tied_apart(
     let Some(&q) = x.boundary.vertices.get(&v) else {
         return false;
     };
-    tied_parted([(qx, x.boundary), (qy, y.boundary)], v, q, tie, toward, band)
+    tied_parted(qx, qy, v, q, tie, toward, band)
 }
 
 /// **Two faces' pieces at a tied vertex, read apart under the plane of
@@ -1589,7 +1589,8 @@ fn tied_apart(
 /// Reading tier 3's sign only refuses a pair whose sides part the other
 /// way than the fact says, which a valid body does not present.
 fn tied_parted(
-    [(qx, bx), (qy, by)]: [(&Presented<'_>, &Boundary); 2],
+    qx: &Presented<'_>,
+    qy: &Presented<'_>,
     v: VertexKey,
     q: Point3<Interval>,
     tie: &Tie,
@@ -1601,8 +1602,8 @@ fn tied_parted(
         q,
     };
     let (Some(x), Some(y)) = (
-        tied_side(&psi, qx, bx, v, tie, band),
-        tied_side(&psi, qy, by, v, tie, band),
+        tied_side(&psi, qx, v, tie, band),
+        tied_side(&psi, qy, v, tie, band),
     ) else {
         return false;
     };
@@ -1641,15 +1642,12 @@ struct TiedSide {
 fn tied_side(
     psi: &Psi,
     p: &Presented<'_>,
-    b: &Boundary,
     v: VertexKey,
     tie: &Tie,
     band: Band,
 ) -> Option<TiedSide> {
-    let (s, t, w) = match &p.zero {
-        Zero::Point(s, t, w) => (*s, *t, *w),
-        Zero::Curve(s, c) => return tied_curve(psi, p, (*s, c), b, v, tie, band),
-        _ => return None,
+    let Zero::Point(s, t, w) = p.zero else {
+        return None;
     };
     if w != v {
         return None;
@@ -1674,60 +1672,6 @@ fn tied_side(
     let (c1, _) = p.along_twice_on(side.axis().other(), (cx, cx), (cy, cy));
     Some(TiedSide {
         side: sign,
-        sine,
-        slope: c1.dot(a) / c1.dot(r),
-        bend: (g2.dot(a) * run - g1.dot(a) * g2.dot(r)) / run.powi(3),
-    })
-}
-
-/// **A face's tied side that is its zero curve** ([`tied_side`]): a
-/// closed edge read through its own join at the vertex `v` the pair
-/// shares alone ([`join_of`]), the curve `past` `v`, on a conic carrier.
-/// The curve lies on `ψ` at the band ([`Curved::psi`]) and the face
-/// leaves `ψ` across it at a sine decided one strict sign over the
-/// rectangle, as a [`Zero::Point`]'s tied side does; its jets are the
-/// carrier's, over the curve's parameters in the rectangle and `v`'s,
-/// read by its closed form through the join, which [`join_smooth`]
-/// holds to be the edge's own to the band. The carrier lies within the
-/// edge's certified tolerance of the chart curve read on `ψ`: the
-/// separator's ε concession (module docs), as [`lens_bends`] reads a
-/// lens's carrier.
-fn tied_curve(
-    psi: &Psi,
-    p: &Presented<'_>,
-    (s, c): (Side, &Curved),
-    b: &Boundary,
-    v: VertexKey,
-    tie: &Tie,
-    band: Band,
-) -> Option<TiedSide> {
-    if c.past != Some(v) || c.run.is_some() {
-        return None;
-    }
-    let &[key] = c.along.edges.as_slice() else {
-        return None;
-    };
-    let e = b.edges.iter().find(|r| r.key == key)?;
-    let (carrier, (t_v, _)) = e.arc.as_ref()?;
-    if e.ends != [v, v] || !matches!(carrier, Curve3::Circle(_) | Curve3::Ellipse(_)) {
-        return None;
-    }
-    if !c.psi(psi).is_some_and(|x| is_zero(x, band)) {
-        return None;
-    }
-    let f = p.leaving(s);
-    let Some(Departs::At(side, sine)) =
-        departing(psi.rate(p.whole(), f) / (psi.gradient_norm() * f.norm()))
-    else {
-        return None;
-    };
-    let (r, a) = (tie.ray, tie.parting_dir);
-    let ts = hull(iv(c.t), *t_v);
-    let (g1, g2) = (carrier.deriv(ts), carrier.deriv2(ts));
-    let run = g1.dot(r);
-    let c1 = carrier.deriv(*t_v);
-    Some(TiedSide {
-        side,
         sine,
         slope: c1.dot(a) / c1.dot(r),
         bend: (g2.dot(a) * run - g1.dot(a) * g2.dot(r)) / run.powi(3),
@@ -6220,14 +6164,7 @@ fn curved_walls<'a>(
     Some(match walls {
         [e] => match b.edges.get(*e).and_then(|r| wall_image(piece.surface, r)) {
             Some(w) => present_wall(piece, *e, w, None, near_edges, near_vertices, band),
-            None => present_curved(
-                piece,
-                *e,
-                join_of(piece.surface, b, *e, near_edges, near_vertices, band),
-                near_edges,
-                near_vertices,
-                band,
-            ),
+            None => present_curved(piece, *e, None, near_edges, near_vertices, band),
         },
         _ => corner_of(b, walls, near_edges, near_vertices, &piece.local.vertices)
             .and_then(|c| present_corner(piece, c, sheet, near_edges, near_vertices, band))
@@ -6462,21 +6399,7 @@ fn through_of(
         return Ok(None);
     };
     if e.ends[0] == e.ends[1] {
-        // A closed edge has no end to read through but its own join
-        // ([`join_of`]): read over the whole curve as a conic corner is.
-        let joined = c.alone && c.read == c.other && !stops && whole_turn(t0, t1);
-        if !joined {
-            return Err(Unpresented::Local);
-        }
-        let half = TURN * (0.5 + 1.0 / 64.0);
-        return Ok(Some(Through {
-            corner: c,
-            end: End::Start,
-            t: t0,
-            span: (t0 - half, t0 + half),
-            conic: true,
-            stops: false,
-        }));
+        return Err(Unpresented::Local);
     }
     let end = End::of(e, c.vertex).ok_or(Unpresented::Local)?;
     let t = end.pick((t0, t1));
@@ -7873,69 +7796,6 @@ fn one_shared_vertex(vertices: &[VertexKey]) -> Option<VertexKey> {
 /// shared vertex ([`corner_of`]'s `alone`, [`graph_of`]).
 fn vertex_alone<E>(near_edges: &[E], near_vertices: &[VertexKey]) -> Option<VertexKey> {
     one_shared_vertex(near_vertices).filter(|_| near_edges.is_empty())
-}
-
-/// **A closed edge's join, at a vertex the pair shares alone**: the cell's
-/// one wall `ei` a closed edge, off the shared cell, whose one vertex is
-/// the shared cell alone ([`vertex_alone`]), its join G1 to the band
-/// ([`join_smooth`]). It is a corner of the edge with itself: the edge's
-/// own closed form continues it through the vertex, as an arc's next arc
-/// of one conic does ([`Reading::Conic`]), so it is read over the whole
-/// curve ([`through_of`]), with only the vertex on the shared cell. A
-/// seam ending there is no wall ([`seam`]). `None` for anything else.
-fn join_of(
-    surface: &Surface<Interval>,
-    b: &Boundary,
-    ei: usize,
-    near_edges: &[usize],
-    near_vertices: &[VertexKey],
-    band: Band,
-) -> Option<Corner> {
-    let e = b.edges.get(ei)?;
-    let v = vertex_alone(near_edges, near_vertices)?;
-    (e.ends == [v, v] && join_smooth(surface, e, band)).then_some(Corner {
-        vertex: v,
-        read: ei,
-        other: ei,
-        alone: true,
-        run: false,
-        lens: false,
-    })
-}
-
-/// **A closed edge's join is G1 to the band**: its one use's chart
-/// curve leaves its start and arrives at its end along one direction in
-/// the surface's metric, the sine between the two, times the chord from
-/// the start to the curve's point half its span on, decided `Zero`
-/// ([`SELF_INTERSECTION_CORNER`]), and the two not opposed. It is one
-/// value of the edge, the same at every depth. The curve's closed form
-/// continued past its end is then its start to within the band over the
-/// edge's own size, which [`join_of`]'s reading and the tied arm's jets
-/// through the vertex ([`tied_curve`]) read it as.
-fn join_smooth(surface: &Surface<Interval>, e: &Rim, band: Band) -> bool {
-    let ([u], Some((_, (t0, t1)))) = (e.uses.as_slice(), e.arc.as_ref()) else {
-        return false;
-    };
-    let Some(chart) = chart_curve(surface, e, u, band) else {
-        return false;
-    };
-    let jet = |t: Interval| {
-        let [cu, cv] = chart.at(t);
-        let j = surface.jet(cu, cv);
-        (
-            j.point,
-            j.du * chart.rate(Axis::U, t) + j.dv * chart.rate(Axis::V, t),
-        )
-    };
-    let ((p0, d0), (_, d1)) = (jet(*t0), jet(*t1));
-    let (half, _) = jet(at(geom::mid_param(t0.lo(), t1.hi())));
-    let chord = (half - p0).norm();
-    let sine = d0.cross(d1).norm() / (d0.norm() * d1.norm());
-    d0.dot(d1).lo() > 0.0
-        && matches!(
-            decide(SELF_INTERSECTION_CORNER, Margin::of(sine * chord), band),
-            Ok(Sign::Zero)
-        )
 }
 
 /// **The corner a cell's two walls make**: two open edges with one end
