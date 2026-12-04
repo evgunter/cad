@@ -2,10 +2,8 @@
 id: a-cone-cut-whose-rim-vertex-lies-beside-the-walls-wrap-edge-refuses-departure
 kind: issue
 title: A cone cut whose rim vertex lies beside the wall's wrap edge refuses departure
-status: closed
+status: open
 opened: 2026-11-30
-closed: 2026-12-03
-branch: embedchart/nodes-union-repin
 priority: P1
 cost: M
 ---
@@ -52,12 +50,14 @@ corner every one of these refuses, so nothing held that now refuses.
 pins the cut at 0.4 refusing in every pose at both scalars, one section
 arc asserted; the leg moves when this is read.
 
-## Closed (2026-12-03, `embedchart/nodes-union-repin`)
+## Read since past-corner (2026-12-03, `embedchart/nodes-union-repin`)
 
 Read by EMBEDCORNER's PR 8075 (`embedcorner/past-corner`), soundly,
-and re-pinned `Embedded`. It came to light as a main red: the row
+and re-pinned `Embedded` (PR 8152). The row reads ready to close;
+its status is EMBEDCONE's. It came to light as a main red: the row
 read `Embedded` at `BASE_CUT_BESIDE_THE_WRAP, AsBuilt` against its pin.
 
+- **Mutant.** With the walk off, the re-pinned row refuses again.
 - **What moved.** At `psi` 0.4 all eight legs (four poses, both
   scalars) read `Embedded`, and so do all eight at 0.45. With the
   ellipse piece walk off (`TMP_NOWALK`, measurement only) every leg
