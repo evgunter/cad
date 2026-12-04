@@ -3298,7 +3298,11 @@ fn present_chart_in<'a>(
             _ => [Sheet::Free; 2],
         }
     } else {
-        match sheets(piece.surface, b, cell, band)? {
+        let sh = sheets(piece.surface, b, cell, band);
+        if std::env::var_os("TMP_PC").is_some() && matches!(piece.surface, Surface::Cylinder { .. }) {
+            eprintln!("TMPPC sheets cell u{:?} v{:?} local={:?} lv={:?} -> {:?}", piece.u, piece.v, piece.local.edges, piece.local.vertices, sh.as_ref().map(|x| match x { Sheets::On(s) => format!("{s:?}"), Sheets::Missed => "Missed".into() }));
+        }
+        match sh? {
             Sheets::On(s) => s,
             Sheets::Missed => return Ok(Presentation::Vacuous),
         }
@@ -3314,6 +3318,9 @@ fn present_chart_in<'a>(
             .filter(|&i| b.edges.get(i).is_some_and(|e| e.arc.is_some() && !seam(e)))
             .collect();
         if let Some(read) = curved_walls(piece, &walls, sheet, near_edges, near_vertices, band) {
+            if std::env::var_os("TMP_PC").is_some() && matches!(piece.surface, Surface::Cylinder { .. }) {
+                eprintln!("TMPPC curved_walls walls={walls:?} keys={:?} -> {}", walls.iter().map(|&i| (b.edges[i].key, tmp_curve(&b.edges[i]), b.edges[i].ends)).collect::<Vec<_>>(), tmp_pk(&read));
+            }
             return match read {
                 Err(Unpresented::Local) => {
                     {
@@ -8610,13 +8617,14 @@ fn present_line_corner<'a>(
             along,
         ))
     };
+    let tmp = |what: &str, e: &Unpresented| { if std::env::var_os("TMP_PC").is_some() { eprintln!("TMPPC line_corner {c:?} fails at {what}: {e:?}"); } };
     let (reach, along, beside, second) = corner_reach(piece, c, o, band, |far| {
         if far {
             rect(&[vm, vm_far])
         } else {
             rect(&[vm])
         }
-    })?;
+    }).inspect_err(|e| tmp("reach", e))?;
     // `R` stops at the line, so the cell's part across it is not in `R`:
     // the edges and the walls beside are all read over `R` and the cell
     // together, one domain, so that part holds no boundary either and,
@@ -8645,9 +8653,9 @@ fn present_line_corner<'a>(
         (held, sigma),
         point(vm),
         band,
-    )?;
+    ).inspect_err(|e| tmp("leaves", e))?;
     if let Some(f) = &second {
-        f.leaves(&walked, &f.path, (held, sigma), point(vm_far), band)?;
+        f.leaves(&walked, &f.path, (held, sigma), point(vm_far), band).inspect_err(|e| tmp("far leaves", e))?;
     }
     if !beside.is_empty() {
         // Only presentation rows reach this with a wall beside; no body
@@ -8657,6 +8665,7 @@ fn present_line_corner<'a>(
         let on_face_side =
             |h: &ChartCurve, span| wall_past(h, span, periodic, (wx, wy), side, line);
         if !walls_read(piece, &beside, band, on_face_side) {
+            tmp("walls", &Unpresented::Local);
             return Err(Unpresented::Local);
         }
     }
