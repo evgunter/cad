@@ -11949,7 +11949,7 @@ fn confirm_edge_edge<T: Decide>(
 /// it confirms.**
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Sides {
-    /// It reads them: the gate's confirmation ([`confirm_only`]), which
+    /// It reads them: the gate's confirmation ([`confirm_only`](fn@confirm_only)), which
     /// no sweep of the body precedes.
     Read,
     /// It does not: the census's passes 5 and 5′ read every certified
