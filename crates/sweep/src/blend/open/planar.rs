@@ -67,7 +67,7 @@ use crate::blend::band_end::{EndSection, MixedVertex, Overrun, Turn, TurnRunOut}
 use crate::blend::battery::{Convexity, signed};
 use crate::blend::build::{corner_missed, octant_chart, outward_of};
 use crate::blend::chain::Link;
-use crate::blend::junction::{self, JunctionReading, MixedTrim, Passage, strut_foot};
+use crate::blend::junction::{self, Carried, JunctionReading, MixedTrim, strut_foot};
 use crate::blend::naming::BlendNaming;
 use crate::blend::surgery::{
     CORNER_SUPPORT_NOT_PLANAR, ContactCarrier, Described, ExpectedSource, SourceFaces, chord_site,
@@ -692,10 +692,10 @@ pub(in crate::blend) fn mixed_link_plans<T: Decide>(
     };
     let mut plans = Vec::new();
     for run in open.runs() {
-        let links: Vec<&Link<T>> = run.iter().map(AdmittedOpen::link).collect();
-        let (first, _) = met(links[0])?;
+        let links = run.map(AdmittedOpen::link);
+        let (first, _) = met(links.first())?;
         let surface = junction::band_chart(body, &links, Some(&first.reading), band)?;
-        for l in links {
+        for &l in links.iter() {
             let (jp, mate) = met(l)?;
             let host = jp.junction.host();
             plans.push(MixedLinkPlan {
@@ -1354,9 +1354,11 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
         once(&mut hexagon, e, survivor_loop, EntityId::Edge(e))?;
     }
 
-    // ---- Per junction: once both links' strips are merged, the strut
-    // and the junction vertex retire and the split's piece becomes the
-    // section ([`junction::retire`]). ----
+    // ---- Per junction: once both links' strips are merged, it passes
+    // by its passage ([`junction::pass`]): the strut and the junction
+    // vertex retire and the split's piece becomes the section, or the
+    // band carries through the cut, the strips keyed to the loop that
+    // died moving to the one that kept the face. ----
     for band in bands {
         let named: Vec<EdgeKey> = band.links().map(|o| o.edge()).collect();
         for j in band.junctions() {
@@ -1376,28 +1378,27 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
                     ));
                 }
             };
-            let foot = foot_at(&foot_of, v, j.host())?;
-            match j.passage() {
-                Passage::Section => {
-                    junction::retire(body, strut, v, splits[ix].near, "junction kev", tol)?;
-                    junction::record(
-                        &mut described,
-                        rec,
-                        &splits[ix],
-                        foot,
-                        v,
-                        junctions[ix].reading.section,
-                        junctions[ix].reader,
-                        &named,
-                    );
-                }
-                Passage::Crossing => {
-                    let (killed, kept) =
-                        junction::carry_through(body, strut, v, splits[ix].near, sources, tol)?;
-                    for merged in hexagon.values_mut().filter(|l| **l == killed) {
-                        *merged = kept;
-                    }
-                    junction::record_crossing(rec, &splits[ix], foot, v, &named);
+            let at = junction::AtJunction {
+                vertex: v,
+                strut,
+                host_foot: foot_at(&foot_of, v, j.host())?,
+                split: &splits[ix],
+                section: junctions[ix].reading.section,
+                reader: junctions[ix].reader,
+            };
+            let carried = junction::pass(
+                body,
+                j.passage(),
+                &at,
+                &named,
+                sources,
+                &mut described,
+                rec,
+                tol,
+            )?;
+            if let Some(Carried { killed, kept }) = carried {
+                for merged in hexagon.values_mut().filter(|l| **l == killed) {
+                    *merged = kept;
                 }
             }
         }
@@ -1634,7 +1635,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
     for band in bands {
         let mut faces: Vec<FaceKey> = Vec::new();
         for run in band.runs() {
-            let o = run[0];
+            let o = *run.first();
             let face_of = |e: EdgeKey| {
                 hex_face(body, e)
                     .ok_or_else(|| unresolved(EntityId::Edge(e), "a merged strip's face"))
@@ -1651,7 +1652,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
                         disagrees(EntityId::Edge(o.edge()), "a mixed link is unplanned")
                     })?
             };
-            for l in &run {
+            for l in run.iter() {
                 if face_of(l.edge())? != f {
                     return Err(disagrees(
                         EntityId::Edge(l.edge()),
@@ -1667,12 +1668,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
                 ));
             }
             faces.push(f);
-            match run[..] {
-                [_] => rec.blends.push((f, o.edge())),
-                _ => rec
-                    .bands
-                    .push((f, run.iter().map(AdmittedOpen::edge).collect())),
-            }
+            junction::name_run(rec, f, &run.map(AdmittedOpen::edge));
             blend_faces.push((o, f, surface));
         }
     }

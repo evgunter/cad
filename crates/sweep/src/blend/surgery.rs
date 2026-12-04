@@ -42,15 +42,18 @@
 //! ([`OpenBand`]) and carve on the clone this door makes. A planar band
 //! may run across junctions (`admit::HostJunction`) onto links on other
 //! supports, a torus or frustum link between two of them, and is then
-//! carved one face per link with the section between each two
-//! ([`super::junction`]). Two consecutive links on one support pair
-//! refuse ([`junction::admit`]).
+//! carved one face per run of links ([`junction::runs`]): a link alone
+//! where it meets its neighbours along sections, the section between
+//! each two runs, and links on one support pair across the cut between
+//! two faces of one curved record together, one face carried over the
+//! cut ([`junction::carry_through`]). Two consecutive links on the same
+//! two faces, a pinch, refuse ([`junction::admit`]).
 //!
 //! **Closed chains** come in THREE shapes, which are different
 //! surgeries and not settings of one — see [`RimShape`]: the ladder and
 //! the annulus, one torus band over a rim on one support pair, and the
-//! MIXED rim, one band face per link where the links' supports differ
-//! ([`rim_phase_mixed`]).
+//! MIXED rim, where the links' supports differ at a junction, one band
+//! face per run of links as on an open band ([`rim_phase_mixed`]).
 //!
 //! The **LADDER** rim (the pip rims): the chain must be a ring of its
 //! PLANE support and the entire boundary of its curved support (a
@@ -244,7 +247,6 @@ use super::open::planar::{
 };
 use super::open::ruled::{RuledPlan, ruled_phase};
 use super::reach::{RingOn, TakenRing, Unclear, sure};
-use super::trihedron::Trihedron;
 use super::{
     BlendDecision, BlendError, BlendKind, BlendSite, Breach, UnbuiltEnd, carrier_frame_refused,
     classify,
@@ -454,7 +456,7 @@ struct MixedRim {
     crossings: Vec<MixedCrossing>,
     /// The links each band face covers, as chain-link positions
     /// ([`junction::runs`]).
-    runs: Vec<Vec<usize>>,
+    runs: Vec<junction::Run<usize>>,
 }
 
 /// One junction of a [`MixedRim`].
@@ -1182,7 +1184,8 @@ fn resolve_rim<'a, T: Decide + Bounds>(
         Some(matches!(body.face_surface(f).ok()?, Surface::Plane { .. }))
     };
     // A junction on two support pairs makes the MIXED rim, one band
-    // face per link; links all on one support pair are one torus band.
+    // face per run of links; links all on one support pair are one torus
+    // band.
     let links: Vec<&Link<T>> = chain.links().collect();
     for j in &chain.junctions {
         if junction_pairs(body, links[j.arriving], links[j.leaving])? == SupportPairs::Two {
@@ -1769,27 +1772,12 @@ fn resolve_mixed_rim<'a, T: Decide>(
     let link0 = chain.first();
     let links: Vec<&Link<T>> = chain.links().collect();
     // Each junction read once, as the open door reads it
-    // ([`junction::admit`]); every link of a closed chain meets two.
+    // ([`junction::admit_chain`]); every link of a closed chain meets two.
     let n = links.len();
-    let mut shapes: Vec<(VertexKey, Trihedron, Passage)> = Vec::with_capacity(n);
-    let mut crossing_after = vec![false; n];
-    for j in &chain.junctions {
-        if j.leaving != (j.arriving + 1) % n {
-            return Err(disagrees(
-                EntityId::Vertex(j.vertex),
-                "a closed chain's junction does not join consecutive links in walk order",
-            ));
-        }
-        let (shape, passage) = junction::admit(
-            body,
-            j.vertex,
-            links[j.arriving],
-            links[j.leaving],
-            link0.edge,
-        )?;
-        crossing_after[j.arriving] = passage == Passage::Crossing;
-        shapes.push((j.vertex, shape, passage));
-    }
+    let junction::ChainPassages {
+        junctions: shapes,
+        runs,
+    } = junction::admit_chain(body, chain, link0.edge)?;
     // Faces, not surfaces: the carve cuts the host's one cycle, so every
     // junction must share ONE face. Links sharing only the host's surface
     // over several faces refuse here.
@@ -1873,7 +1861,6 @@ fn resolve_mixed_rim<'a, T: Decide>(
             passage: *passage,
         });
     }
-    let runs = junction::runs(n, true, |i| crossing_after[i]);
     Ok(RimPlan {
         chain,
         hosts: vec![host; n],
@@ -5875,10 +5862,14 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
     }
     let mut surfaces = Vec::with_capacity(mixed.runs.len());
     for run in &mixed.runs {
-        let i = run[0];
+        let i = *run.first();
         let at = starters.iter().position(|&s| s == i).map(|k| &readings[k]);
-        let run_links: Vec<&Link<T>> = run.iter().map(|&i| links[i]).collect();
-        surfaces.push(junction::band_chart(body, &run_links, at, band)?);
+        surfaces.push(junction::band_chart(
+            body,
+            &run.map(|&i| links[i]),
+            at,
+            band,
+        )?);
     }
 
     // ---- (1) The mate splits, on the live edge off the rim. ----
@@ -5992,16 +5983,32 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
         sources.kef_minted(body, halves[i], "mixed rim kef", tol)?;
     }
 
-    // ---- (6) The junctions retire ([`junction::retire`]), and the band
-    // carries through each crossing ([`junction::carry_through`]). ----
+    // ---- (6) Each junction passes by its passage ([`junction::pass`]):
+    // the strut retires, leaving the section, or the band carries through
+    // the cut. Their sections are described after the links' trims
+    // below: the description pass reads its certificates in that order,
+    // which names the refusal where two would refuse. ----
+    let mut sections: Described<T> = Vec::new();
+    let band_named = band_identity(rim);
     for (k, c) in mixed.crossings.iter().enumerate() {
-        let (strut, near) = (host_struts[k].1, mate_feet[k].near);
-        match c.passage {
-            Passage::Section => junction::retire(body, strut, c.vertex, near, "junction kev", tol)?,
-            Passage::Crossing => {
-                junction::carry_through(body, strut, c.vertex, near, sources, tol)?;
-            }
-        }
+        let at = junction::AtJunction {
+            vertex: c.vertex,
+            strut: host_struts[k].1,
+            host_foot: host_feet[k],
+            split: &mate_feet[k],
+            section: readings[k].section,
+            reader: links[starters[k]].edge,
+        };
+        junction::pass(
+            body,
+            c.passage,
+            &at,
+            &band_named,
+            sources,
+            &mut sections,
+            rec,
+            tol,
+        )?;
     }
 
     let mut faces = Vec::with_capacity(mixed.runs.len());
@@ -6015,7 +6022,7 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
                     )
                 })
         };
-        let face = face_of(run[0]);
+        let face = face_of(*run.first());
         if rim.mates.contains(&face)
             || face == host
             || faces.iter().any(|(f, _, _)| *f == face)
@@ -6027,13 +6034,8 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
                  run's links into two faces",
             ));
         }
-        faces.push((face, surface.clone(), links[run[0]].edge));
-        match run[..] {
-            [i] => rec.blends.push((face, links[i].edge)),
-            _ => rec
-                .bands
-                .push((face, run.iter().map(|&i| links[i].edge).collect())),
-        }
+        faces.push((face, surface.clone(), links[*run.first()].edge));
+        junction::name_run(rec, face, &run.map(|&i| links[i].edge));
     }
 
     let mut described: Described<T> = Vec::new();
@@ -6046,24 +6048,7 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
             .push((mate_trims[i].edge, l.edge, RimSide::Mate));
         rec.dead.edges.push(l.edge);
     }
-    let band_named = band_identity(rim);
-    for (k, c) in mixed.crossings.iter().enumerate() {
-        match c.passage {
-            Passage::Section => junction::record(
-                &mut described,
-                rec,
-                &mate_feet[k],
-                host_feet[k],
-                c.vertex,
-                readings[k].section,
-                links[starters[k]].edge,
-                &band_named,
-            ),
-            Passage::Crossing => {
-                junction::record_crossing(rec, &mate_feet[k], host_feet[k], c.vertex, &band_named)
-            }
-        }
-    }
+    described.extend(sections);
     Ok((faces, described))
 }
 

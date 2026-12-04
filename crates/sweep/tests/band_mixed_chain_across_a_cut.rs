@@ -1,16 +1,31 @@
 //! **A blend band crosses a curved support's period cut inside a mixed
 //! or open chain as one face.**
 //!
-//! The witness is the stadium boss on a round post
-//! (`sweep::test_support::stadium_on_a_post`), built through public
-//! unions: its top rim is one closed mixed chain, a line, two arcs of the
-//! post, a line and the far end's arc, and the post's period cut at
-//! `(1, 0, 1)` lies between the two post arcs, two faces of one cylinder
-//! record. The slot on the same post (`slot_on_a_post`) has the open
-//! run: the two lines and the two post arcs, cut off square at `x = −3`.
-//! At the cut the two links lie on one support pair, so the band runs on
-//! over it as one torus or frustum face, the post's wall keeping its cut
-//! below the band.
+//! The witnesses are a round post's top rim run into other links:
+//!
+//! - the stadium boss on the post
+//!   (`sweep::test_support::stadium_on_a_post_at`): its top rim is one
+//!   closed mixed chain, a line, two arcs of the post, a line and the far
+//!   end's arc, and the post's period cut at `(1, 0, 1)` lies between the
+//!   two post arcs, two faces of one cylinder record;
+//! - the slot on the same post (`slot_on_a_post_at`): the open run of
+//!   the two lines and the two post arcs, cut off square at `x = −3`;
+//! - the stadium on a post cut at 80°, 200° and 320°: two cuts in one
+//!   run, one of them 10° from the section at `(0, 1)`;
+//! - the slot on a post cut at 90°, 210° and 330°: a cut on the tangent
+//!   point a section stands on;
+//! - the VEE TIP: a post cut at 130°, 250° and 10°, united with a square
+//!   tangent to it at ±135° whose far corner, at `(−√2, 0)`, is a 90°
+//!   tip. The whole top loop is requested, so the run of the post's four
+//!   arcs turns 270° across three cuts, its arcs 5°, 120°, 120° and 25°.
+//!   Its chord-weighted middle is the run's own, at 0°; the arc middles'
+//!   plain sum points near 163°, which would seam the run's chart at
+//!   about −16.5°, on the face. It is the row that holds
+//!   `junction::run_middle`'s weighting.
+//!
+//! At each cut the two links lie on one support pair, so the band runs
+//! on over it as one torus or frustum face, the post's wall keeping its
+//! cut below the band, and the face's chart seam lies off the face.
 //!
 //! The oracle is Pappus by pieces. A convex fillet of radius `r` removes
 //! the section `A = r²(1 − π/4)`, its centroid `d = r(10 − 3π)/(3(4 − π))`
@@ -20,13 +35,13 @@
 //! against the band's own: per unit length of a line `r(π/2 − 2)` or
 //! `s(√2 − 2)`, and per radian of a unit arc a further `r²(3/2 − π/2)`
 //! or `−(s²/2)(√2 − 1)`. A cut-off end face loses its sliver, the
-//! section itself.
+//! section itself. Where two line bands meet mitred at a convex corner of
+//! plan angle `π − θ`, each one's centroid line and band stop short of
+//! the mitre plane: the volume regains `A·d` and the area moves by the
+//! per-radian term, each times `2·tan(θ/2)` (the vee's 90° tip: 2).
 //!
 //! Every row runs at `f64` and at `Interval`, as built, moved off the
-//! grid and turned about a generic axis. The witnesses are built here at
-//! either scalar ([`slot_at`], [`stadium_at`]), the same unions as the
-//! `f64` fixtures: the boolean door's bound is a compound a suite under
-//! `tests/` may spell and `test_support` may not.
+//! grid and turned about a generic axis.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -37,8 +52,9 @@ use crate::band_open_mixed_chain::assert_chamfer_unbuilt_at_the_tightest;
 use geom_core::Point2;
 use geom_core::{Affine3, Bounds, CertifiedBounds, Decide, Interval, Point3, Tol, Vec3};
 use sweep::blend::{BlendError, Blended, chamfer_edges, fillet_edges};
-use sweep::test_support::{arc_polygon, assert_naming_totality, brick, finished, prism_at};
-use topo::boolean::{BooleanInputs, BooleanOp, SweepStrategy, boolean_op_with};
+use sweep::test_support::{
+    Unites, assert_naming_totality, prism_at, slot_on_a_post_at, stadium_on_a_post_at,
+};
 use topo::{AtRestBody, Body, EdgeKey, FaceKey, FinishedBody, validate_geometric};
 
 fn tol() -> Tol {
@@ -47,7 +63,7 @@ fn tol() -> Tol {
 
 /// The scalars a row runs at.
 trait Scalar:
-    Decide
+    Unites
     + Bounds
     + CertifiedBounds
     + topo::CertifiedPolicy
@@ -56,7 +72,7 @@ trait Scalar:
 {
 }
 impl<T> Scalar for T where
-    T: Decide
+    T: Unites
         + Bounds
         + CertifiedBounds
         + topo::CertifiedPolicy
@@ -114,11 +130,15 @@ impl Verb {
         .map_err(|e| e.error)
     }
 
-    /// The refusal pinned at `Interval` at ε = 1e-12: the fillet's
-    /// torus touch stalls ([`assert_torus_touch_stalls`]) or, at the
-    /// larger radius, a section's shared row escalates its touch first,
-    /// as on every mixed rim ([`assert_touch_escalation`]); the chamfer's
-    /// mixed chain refuses as every one does.
+    /// The refusal pinned at `Interval` at ε = 1e-12, as these
+    /// witnesses read it: the fillet's torus touch stalls
+    /// ([`assert_torus_touch_stalls`]) or a section's shared row
+    /// escalates its touch first, as on every mixed rim
+    /// ([`assert_touch_escalation`]); the chamfer's mixed chain refuses
+    /// as every one does. Which of the fillet's two comes first is the
+    /// fixture's, by its radius and pose, and the stall's height is
+    /// measured on these posts: the pins say what these bodies do, not
+    /// what every crossing does at that ε.
     fn tightest(self, what: &str, e: &BlendError) {
         match self {
             Self::Fillet if format!("{e:?}").contains("shared_row_touch") => {
@@ -222,7 +242,8 @@ fn top<T: Decide + Bounds>(
     edges
 }
 
-/// The two arcs of the post on the rim: those with an end at the cut.
+/// The rim's arcs of the post about the origin: both ends on its unit
+/// circle. The lines and the far end's arc each have an end off it.
 fn post_arcs<T: Decide + Bounds>(body: &Body<T>, rim: &[EdgeKey]) -> Vec<EdgeKey> {
     let at = |v| {
         topo::readback::vertex_point(body, v)
@@ -236,107 +257,197 @@ fn post_arcs<T: Decide + Bounds>(body: &Body<T>, rim: &[EdgeKey]) -> Vec<EdgeKey
             let (u, v) = body.edge_vertices(e).expect("a live edge");
             [at(u), at(v)]
                 .iter()
-                .any(|p| near(p.x, 1.0) && near(p.y, 0.0))
+                .all(|p| near(p.x * p.x + p.y * p.y, 1.0))
         })
         .collect();
     arcs.sort_unstable();
     arcs
 }
 
-/// One witness: the body, its requested edges, the line length and the
-/// arc turn the request rounds, and how many end faces cut it off.
+/// One witness: the body, its requested edges, the line length, the arc
+/// turn and the mitred corners the request rounds, and how many end
+/// faces cut it off.
 struct Witness<T: Decide> {
     what: &'static str,
     body: Body<T>,
     edges: Vec<EdgeKey>,
-    /// The post's two arcs, which one band face covers.
+    /// The post's arcs on the rim, which one band face covers.
     across: Vec<EdgeKey>,
     lines: f64,
     turn: f64,
+    /// `Σ 2·tan(θ/2)` over the convex corners two line bands meet
+    /// mitred at, each turning the outline by `θ`.
+    mitre: f64,
     cut_offs: f64,
     /// The band faces: one per line, one per arc run.
     faces: usize,
     /// The junctions on two support pairs.
     sections: usize,
+    /// The post's cuts the band crosses, each kept below it at `1 − r`.
+    crossed: usize,
+    /// The post's other cuts, each `0.5` long below the boss.
+    below: usize,
+    /// The radii a row blends at.
+    radii: [f64; 2],
 }
 
-/// The `n = 3` arc cylinder of unit radius about `c`, `z ∈ [z0, z0 + h]`,
-/// at `T`: `sweep::test_support::cylinder_of_arcs_at`'s prism, its
-/// vertices lifted.
-fn post_at<T: Scalar>(c: Point2<f64>, z0: f64, h: f64) -> Body<T> {
-    let verts = arc_polygon(3, 1.0, c)
-        .into_iter()
-        .map(|(p, bulge)| (p.map(T::from_f64), T::from_f64(bulge)))
+/// The unit post about the origin, `z ∈ [0, 1]`, its circle authored as
+/// arcs from each of `cuts` (degrees, counter-clockwise) to the next, so
+/// its period cuts stand at those turns.
+fn post_cut_at<T: Scalar>(cuts: [f64; 3]) -> Body<T> {
+    let f = T::from_f64;
+    let verts = (0..3)
+        .map(|i| {
+            let a = cuts[i].to_radians();
+            let mut b = cuts[(i + 1) % 3].to_radians();
+            if b <= a {
+                b += 2.0 * PI;
+            }
+            (
+                Point2::new(f(a.cos()), f(a.sin())),
+                f(((b - a) / 4.0).tan()),
+            )
+        })
         .collect();
-    prism_at(verts, T::from_f64(z0), T::from_f64(h), tol())
+    prism_at(verts, f(0.0), f(1.0), tol())
 }
 
-/// `a ∪ b` through the realized boolean, at `T`.
-fn united<T: Scalar>(a: Body<T>, b: Body<T>) -> Body<T> {
-    boolean_op_with(
-        BooleanOp::Union,
-        &finished("the witness's operand A", a, tol()),
-        &finished("the witness's operand B", b, tol()),
-        &BooleanInputs::default(),
-        SweepStrategy::Realized,
+/// [`slot_on_a_post_at`] on a post cut at `cuts`.
+fn slot_cut_at<T: Scalar>(cuts: [f64; 3]) -> Body<T> {
+    T::united(
+        post_cut_at(cuts),
+        sweep::test_support::brick((-3.0, 0.0), (-1.0, 1.0), (0.5, 1.0), tol()),
         tol(),
     )
-    .unwrap_or_else(|e| panic!("the witness's union builds, got {e}"))
-    .body()
-    .expect("the witness's union is a body")
-    .body
-    .clone()
-    .into_body()
 }
 
-/// `sweep::test_support::slot_on_a_post`, at `T`: the post, `z ∈ [0, 1]`,
-/// united with the block `x ∈ [-3, 0]`, `y ∈ [-1, 1]`, `z ∈ [0.5, 1]`.
-fn slot_at<T: Scalar>() -> Body<T> {
-    united(
-        post_at(Point2::new(0.0, 0.0), 0.0, 1.0),
-        brick((-3.0, 0.0), (-1.0, 1.0), (0.5, 1.0), tol()),
+/// [`stadium_on_a_post_at`] on a post cut at `cuts`.
+fn stadium_cut_at<T: Scalar>(cuts: [f64; 3]) -> Body<T> {
+    T::united(
+        slot_cut_at(cuts),
+        sweep::test_support::cylinder_of_arcs_in(3, 1.0, Point2::new(-3.0, 0.0), 0.5, 0.5, tol()),
+        tol(),
     )
 }
 
-/// `sweep::test_support::stadium_on_a_post`, at `T`: the slot with a
-/// second post about `(-3, 0)`, `z ∈ [0.5, 1]`, rounding its far end.
-fn stadium_at<T: Scalar>() -> Body<T> {
-    united(slot_at(), post_at(Point2::new(-3.0, 0.0), 0.5, 0.5))
+/// The vee tip: the post cut at 130°, 250° and 10°, united with the
+/// square `z ∈ [0.5, 1]` on the diagonal from the origin to `(−√2, 0)`,
+/// whose two far sides touch the post at ±135°.
+fn vee_tip<T: Scalar>() -> Body<T> {
+    let f = T::from_f64;
+    let s = core::f64::consts::FRAC_1_SQRT_2;
+    let square = [(-s, -s), (0.0, 0.0), (-s, s), (-SQRT_2, 0.0)]
+        .into_iter()
+        .map(|(x, y)| (Point2::new(f(x), f(y)), f(0.0)))
+        .collect();
+    T::united(
+        post_cut_at([130.0, 250.0, 10.0]),
+        prism_at(square, f(0.5), f(0.5), tol()),
+        tol(),
+    )
 }
 
-fn witnesses<T: Scalar>() -> [Witness<T>; 2] {
-    let stadium: Body<T> = stadium_at();
+/// The slot's run: the top rim but the end at `x = −3`.
+fn slot_run<T: Decide + Bounds>(body: &Body<T>) -> Vec<EdgeKey> {
+    top(body, |p, q| !(near(p.x, -3.0) && near(q.x, -3.0)))
+}
+
+#[allow(clippy::too_many_lines)] // one literal per witness.
+fn witnesses<T: Scalar>() -> Vec<Witness<T>> {
+    let stadium: Body<T> = stadium_on_a_post_at(tol());
     let rim = top(&stadium, |_, _| true);
     assert_eq!(rim.len(), 5, "the stadium's rim: line, arc, arc, line, arc");
-    let across = post_arcs(&stadium, &rim);
-    let slot: Body<T> = slot_at();
-    let run = top(&slot, |p, q| !(near(p.x, -3.0) && near(q.x, -3.0)));
+    let slot: Body<T> = slot_on_a_post_at(tol());
+    let run = slot_run(&slot);
     assert_eq!(run.len(), 4, "the slot's run: line, arc, arc, line");
-    let slot_across = post_arcs(&slot, &run);
+    let two_cuts: Body<T> = stadium_cut_at([80.0, 200.0, 320.0]);
+    let two_cuts_rim = top(&two_cuts, |_, _| true);
+    assert_eq!(two_cuts_rim.len(), 6, "line, three arcs, line, arc");
+    let on_tangent: Body<T> = slot_cut_at([90.0, 210.0, 330.0]);
+    let on_tangent_run = slot_run(&on_tangent);
+    assert_eq!(on_tangent_run.len(), 4, "line, arc, arc, line");
+    let vee: Body<T> = vee_tip();
+    let vee_rim = top(&vee, |_, _| true);
+    assert_eq!(vee_rim.len(), 6, "the vee's rim: line, four arcs, line");
+    let s = 0.1;
     [
         Witness {
             what: "the stadium's closed rim",
+            across: post_arcs(&stadium, &rim),
             body: stadium,
             edges: rim,
-            across,
             lines: 6.0,
             turn: 2.0 * PI,
+            mitre: 0.0,
             cut_offs: 0.0,
             faces: 4,
             sections: 4,
+            crossed: 1,
+            below: 2,
+            radii: [s, 0.25],
         },
         Witness {
             what: "the slot's open run",
+            across: post_arcs(&slot, &run),
             body: slot,
             edges: run,
-            across: slot_across,
             lines: 6.0,
             turn: PI,
+            mitre: 0.0,
             cut_offs: 2.0,
             faces: 3,
             sections: 2,
+            crossed: 1,
+            below: 2,
+            radii: [s, 0.25],
+        },
+        Witness {
+            what: "the stadium's rim across two cuts, one 10° from a section",
+            across: post_arcs(&two_cuts, &two_cuts_rim),
+            body: two_cuts,
+            edges: two_cuts_rim,
+            lines: 6.0,
+            turn: 2.0 * PI,
+            mitre: 0.0,
+            cut_offs: 0.0,
+            faces: 4,
+            sections: 4,
+            crossed: 2,
+            below: 1,
+            radii: [s, 0.25],
+        },
+        Witness {
+            what: "the slot's run with a cut on a section's tangent point",
+            across: post_arcs(&on_tangent, &on_tangent_run),
+            body: on_tangent,
+            edges: on_tangent_run,
+            lines: 6.0,
+            turn: PI,
+            mitre: 0.0,
+            cut_offs: 2.0,
+            faces: 3,
+            sections: 2,
+            crossed: 1,
+            below: 2,
+            radii: [s, 0.25],
+        },
+        Witness {
+            what: "the vee tip's 270° run across three cuts",
+            across: post_arcs(&vee, &vee_rim),
+            body: vee,
+            edges: vee_rim,
+            lines: 2.0,
+            turn: 1.5 * PI,
+            mitre: 2.0,
+            cut_offs: 0.0,
+            faces: 3,
+            sections: 2,
+            crossed: 3,
+            below: 0,
+            radii: [0.05, s],
         },
     ]
+    .into()
 }
 
 /// Blend `w` at `r` under `verb` in every pose and check the carve:
@@ -344,11 +455,15 @@ fn witnesses<T: Scalar>() -> [Witness<T>; 2] {
 /// per other link, the post's cut kept below the band, and the volume
 /// and area moved at their closed forms.
 fn row<T: Scalar>(scalar: &str, verb: Verb, w: &Witness<T>, r: f64) {
-    assert_eq!(w.across.len(), 2, "{}: the post's two arcs", w.what);
+    assert!(
+        w.across.len() == w.crossed + 1,
+        "{}: the post's arcs on the rim, one more than its cuts there",
+        w.what
+    );
     let (a, d) = verb.section(r);
     let (per_length, per_radian) = verb.strip(r);
-    let dv = -a * (w.lines + w.turn * (1.0 - d));
-    let da = per_length * (w.lines + w.turn) + per_radian * w.turn - a * w.cut_offs;
+    let dv = -a * (w.lines + w.turn * (1.0 - d) - d * w.mitre);
+    let da = per_length * (w.lines + w.turn) + per_radian * (w.turn + w.mitre) - a * w.cut_offs;
     for (pose, body) in poses(w.body.clone()) {
         let what = format!("{scalar}: {} {verb:?}ed at {r}, {pose}", w.what);
         let out = match verb.run(&body, &w.edges, T::from_f64(r)) {
@@ -370,7 +485,7 @@ fn row<T: Scalar>(scalar: &str, verb: Verb, w: &Witness<T>, r: f64) {
         covered.sort_unstable();
         assert_eq!(
             covered, w.across,
-            "{what}: the band face covers both post arcs"
+            "{what}: the band face covers the post's arcs"
         );
         assert!(
             rec.blends
@@ -401,11 +516,10 @@ fn row<T: Scalar>(scalar: &str, verb: Verb, w: &Witness<T>, r: f64) {
             geom::Surface::Torus { frame, .. } | geom::Surface::Cone { frame, .. } => frame,
             _ => unreachable!("matched a torus or a cone above"),
         };
-        let seam = seam_gap(&out.body, *band, frame);
+        let seam = seam_margin(&out.body, *band, frame);
         assert!(
             seam > 1e-6,
-            "{what}: the band's chart seam runs in the face's open turn, off the face, \
-             got a margin of {seam}"
+            "{what}: the band's chart seam lies outside the face's turn, got a margin of {seam}"
         );
         assert_eq!(
             rec.sections.len(),
@@ -413,14 +527,20 @@ fn row<T: Scalar>(scalar: &str, verb: Verb, w: &Witness<T>, r: f64) {
             "{what}: a section at every junction but the cut"
         );
         let cuts = cut_lengths(&out.body);
+        let want: Vec<f64> = core::iter::repeat_n(1.0 - r, w.crossed)
+            .chain(core::iter::repeat_n(0.5, w.below))
+            .collect();
         assert!(
-            cuts.len() == 3 && near(cuts[0], 1.0 - r) && near(cuts[1], 0.5) && near(cuts[2], 0.5),
-            "{what}: the post keeps its cut at the band, up to the band's foot, got {cuts:?}"
+            cuts.len() == want.len() && cuts.iter().zip(&want).all(|(c, w)| near(*c, *w)),
+            "{what}: the post keeps each cut at the band, up to the band's foot, got {cuts:?}"
         );
         let ((v0, wv0), (a0, wa0)) = measure(&body);
         let ((v1, wv1), (a1, wa1)) = measure(&out.body);
+        // The vee's mitres, where two cylinder bands meet along a curve
+        // no closed form carries, widen the area's enclosure to about
+        // 4e-7; every other witness's stays under 1e-7.
         assert!(
-            wv0 + wv1 < 1e-7 && wa0 + wa1 < 1e-7,
+            wv0 + wv1 < 1e-6 && wa0 + wa1 < 1e-6,
             "{what}: the enclosures are claims: ±{} and ±{}",
             wv0 + wv1,
             wa0 + wa1
@@ -438,35 +558,78 @@ fn row<T: Scalar>(scalar: &str, verb: Verb, w: &Witness<T>, r: f64) {
     }
 }
 
-/// How far, in turn, the chart seam of `frame` (its `u = 0` half-plane)
-/// stays from `face`: each vertex of the face read as its turn about the
-/// frame's axis, in `[0, 2π)`, the seam lies in the widest gap between
-/// consecutive turns, the one that wraps through `0`, and the margin is
-/// its distance to the nearer vertex there. Negative when the seam
-/// falls in another gap, across the face.
-fn seam_gap<T: Decide + Bounds>(body: &Body<T>, face: FaceKey, frame: &geom::Frame<T>) -> f64 {
+/// **How far the chart seam of `frame` stays outside `face`'s turn**,
+/// in radians, negative where it falls inside. The face's turn about
+/// the frame's axis is read off its boundary: each edge of its one loop
+/// is sampled along its stored carrier, in the loop's order, and the
+/// turn of each sample from the frame's `u` reference is unwrapped
+/// continuously around the loop. The loop must close on no net turn (a
+/// face short of a whole turn about the axis), and the face then spans
+/// exactly the unwrapped range its boundary sweeps; the seam, `u = 0`,
+/// is every whole turn, and the margin is its distance outside that
+/// range.
+fn seam_margin<T: Scalar>(body: &Body<T>, face: FaceKey, frame: &geom::Frame<T>) -> f64 {
+    const SAMPLES: u32 = 64;
     let o = frame.origin().map(mid);
     let (u, v) = (frame.u_ref().map(mid), frame.v_ref().map(mid));
-    let mut turns: Vec<f64> = body
+    let turn_of = |p: Point3<f64>| {
+        let d = p - o;
+        d.dot(v).atan2(d.dot(u))
+    };
+    let f = body.get_face(face).expect("a live face");
+    assert!(
+        f.rings.is_empty(),
+        "a band face short of a whole turn has one loop"
+    );
+    let mut samples: Vec<Point3<f64>> = Vec::new();
+    let first = body
         .half_edges()
-        .filter(|&(h, _)| body.face_of_half_edge(h) == Some(face))
-        .map(|(_, he)| he.start)
-        .map(|vk| {
-            let d = topo::readback::vertex_point(body, vk)
-                .expect("a live vertex")
-                .map(mid)
-                - o;
-            d.dot(v).atan2(d.dot(u)).rem_euclid(2.0 * PI)
-        })
-        .collect();
-    turns.sort_by(f64::total_cmp);
-    let (first, last) = (turns[0], turns[turns.len() - 1]);
-    let wrap = 2.0 * PI - last + first;
-    let widest = turns.windows(2).map(|p| p[1] - p[0]).fold(0.0, f64::max);
-    if wrap >= widest {
-        first.min(2.0 * PI - last)
+        .find(|(_, he)| he.parent_loop == f.outer)
+        .map(|(h, _)| h)
+        .expect("the face's loop is a cycle");
+    let mut h = first;
+    loop {
+        let he = body.get_half_edge(h).expect("a live half-edge");
+        let start = topo::readback::vertex_point(body, he.start)
+            .expect("a live vertex")
+            .map(mid);
+        let curve = body.stored_curve(he.edge).expect("a stored carrier");
+        let (t0, t1) = curve.params();
+        let mut along: Vec<Point3<f64>> = (0..=SAMPLES)
+            .map(|i| {
+                let t = t0 + (t1 - t0) * T::from_f64(f64::from(i) / f64::from(SAMPLES));
+                curve.carrier().eval(t).map(mid)
+            })
+            .collect();
+        if (along[0] - start).norm() > (along[along.len() - 1] - start).norm() {
+            along.reverse();
+        }
+        samples.extend(&along[..along.len() - 1]);
+        h = he.next;
+        if h == first {
+            break;
+        }
+    }
+    let mut at = turn_of(samples[0]);
+    let (mut lo, mut hi) = (at, at);
+    for pair in samples.windows(2).chain(core::iter::once(
+        [samples[samples.len() - 1], samples[0]].as_slice(),
+    )) {
+        let step = (turn_of(pair[1]) - turn_of(pair[0]) + PI).rem_euclid(2.0 * PI) - PI;
+        at += step;
+        lo = lo.min(at);
+        hi = hi.max(at);
+    }
+    assert!(
+        (at - turn_of(samples[0])).abs() < 1e-6,
+        "the face's loop winds about the band's axis: the face is no band short of a turn"
+    );
+    let tau = 2.0 * PI;
+    let seam = (lo / tau).ceil() * tau;
+    if seam < hi {
+        -(seam - lo).min(hi - seam)
     } else {
-        -1.0
+        (seam - hi).min(lo - (seam - tau))
     }
 }
 
@@ -494,14 +657,15 @@ fn cut_lengths<T: Decide + Bounds>(body: &Body<T>) -> Vec<f64> {
 
 fn rows<T: Scalar>(scalar: &str, verb: Verb) {
     for w in &witnesses::<T>() {
-        for r in [0.1, 0.25] {
+        for r in w.radii {
             row(scalar, verb, w, r);
         }
     }
 }
 
-/// **A fillet's band crosses the post's cut as one torus face**, on the
-/// stadium's closed rim and the slot's open run.
+/// **A fillet's band crosses the post's cuts as one torus face**, on
+/// every witness: closed and open, two cuts in a run, a cut on a
+/// section's tangent point, and the vee tip's three-quarter run.
 #[test]
 fn a_fillet_band_crosses_a_posts_cut_as_one_face() {
     rows::<f64>("f64", Verb::Fillet);
@@ -512,8 +676,8 @@ fn a_fillet_band_crosses_a_posts_cut_as_one_face_at_interval() {
     rows::<Interval>("Interval", Verb::Fillet);
 }
 
-/// **A chamfer's band crosses the post's cut as one frustum face**, on
-/// the same two witnesses.
+/// **A chamfer's band crosses the post's cuts as one frustum face**, on
+/// the same witnesses.
 #[test]
 fn a_chamfer_band_crosses_a_posts_cut_as_one_face() {
     rows::<f64>("f64", Verb::Chamfer);

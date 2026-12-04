@@ -803,8 +803,8 @@ the two mates splits at the mate foot, a strut reaches the host foot,
 each link's trims are cut and its arc excised, and the strut's `kev`
 re-bases the split piece into the SECTION between the two feet: the
 ball's circle, or the chamfer's generator. Each link keeps its own band
-face but a run across cuts, which keeps one (below), and the section is described as the shared row of the two bands'
-charts (a cylinder's transverse circle, a torus's meridian; a strip's
+face, except that links joined across a cut share one (below). The
+section is described as the shared row of the two bands' charts (a cylinder's transverse circle, a torus's meridian; a strip's
 line, a cone's generator, along which the strip is the cone's tangent
 plane; `geom_brep::analytic_shared_row`); a section whose row does not
 certify at the scalar refuses `UnsupportedGeometry` at its link. At
@@ -852,7 +852,8 @@ recourse
 A support is its stored surface record, and one junction verdict
 (`battery::SupportPairs`) says whether two consecutive links lie on one
 support pair or two; predicate 4's band reading, the closed and open
-doors (`junction::admit`) and the reach's sections all read it, and the
+doors (`junction::admit_chain`, over `junction::admit`) and the reach's
+sections all read it, and the
 shape (`junction::shape`) is read for both: two faces with a host
 between them. Two consecutive links on one support pair inside such a
 chain, on two faces of one record, put the band across the cut between
@@ -863,8 +864,9 @@ merges the two links' band sectors (`junction::carry_through`, the
 annulus's move too), so a run of links across cuts is ONE band face,
 its surface charted once and seamed opposite the run's middle
 (`junction::band_chart`) and named among the `bands` by the run's
-edges (`band_mixed_chain_across_a_cut`); a
-crossing is a junction with no section. On the same two faces (a
+edges (`junction::name_run`, `band_mixed_chain_across_a_cut`); a
+crossing is a junction with no section. Both carves pass a junction by
+its passage through one dispatch (`junction::pass`). On the same two faces (a
 pinch) the links refuse `UnsupportedChain`, as does a chain sharing no
 one face. The section is named `BandSection { vertex }`, after the
 junction vertex it replaces.

@@ -137,29 +137,6 @@ pub(super) struct HostJunction {
 }
 
 impl HostJunction {
-    /// Admit the junction at `vertex` between `arriving` and `leaving`
-    /// through the one reading of a junction inside a mixed or open
-    /// chain ([`junction::admit`]); `chain` is the edge the chain refuses
-    /// under.
-    ///
-    /// # Errors
-    ///
-    /// [`junction::admit`]'s.
-    fn admit<T: Decide>(
-        body: &Body<T>,
-        vertex: VertexKey,
-        arriving: &Link<T>,
-        leaving: &Link<T>,
-        chain: EdgeKey,
-    ) -> Result<Self, BlendError> {
-        let (shape, passage) = junction::admit(body, vertex, arriving, leaving, chain)?;
-        Ok(Self {
-            vertex,
-            shape,
-            passage,
-        })
-    }
-
     /// How the band passes the junction.
     pub(super) fn passage(&self) -> Passage {
         self.passage
@@ -215,7 +192,7 @@ pub(super) struct OpenBand<'a, T: Real> {
     rest: Vec<AdmittedOpen<'a, T>>,
     junctions: Vec<HostJunction>,
     /// The links each band face covers, as walk-order positions.
-    runs: Vec<Vec<usize>>,
+    runs: Vec<junction::Run<usize>>,
 }
 
 impl<'a, T: Decide> OpenBand<'a, T> {
@@ -244,26 +221,18 @@ impl<'a, T: Decide> OpenBand<'a, T> {
         // and octant chart each fold the link's stored convexity
         // verdict — one decision, derived at every site that needs
         // its sign, on either side.
-        let links: Vec<&'a Link<T>> = chain.links().collect();
-        let mut junctions = Vec::with_capacity(chain.junctions.len());
-        let mut crossing_after = vec![false; links.len()];
-        for j in &chain.junctions {
-            if j.leaving() != j.arriving() + 1 {
-                return Err(disagrees(
-                    EntityId::Vertex(j.vertex),
-                    "an open chain's junction does not join consecutive links in walk order",
-                ));
-            }
-            let (Some(a), Some(b)) = (links.get(j.arriving()), links.get(j.leaving())) else {
-                return Err(disagrees(
-                    EntityId::Vertex(j.vertex),
-                    "a chain junction names a link position the chain does not carry",
-                ));
-            };
-            let junction = HostJunction::admit(body, j.vertex, a, b, chain.first().edge)?;
-            crossing_after[j.arriving()] = junction.passage() == Passage::Crossing;
-            junctions.push(junction);
-        }
+        // Every junction through the one reading of a junction inside a
+        // mixed or open chain ([`junction::admit_chain`]).
+        let junction::ChainPassages { junctions, runs } =
+            junction::admit_chain(body, chain, chain.first().edge)?;
+        let junctions: Vec<HostJunction> = junctions
+            .into_iter()
+            .map(|(vertex, shape, passage)| HostJunction {
+                vertex,
+                shape,
+                passage,
+            })
+            .collect();
         let at_junction = |v: VertexKey| junctions.iter().any(|j| j.vertex == v);
         for link in chain.links() {
             open_link(link, at_junction(link.start) && at_junction(link.end))?;
@@ -274,7 +243,7 @@ impl<'a, T: Decide> OpenBand<'a, T> {
             first,
             rest,
             junctions,
-            runs: junction::runs(links.len(), false, |i| crossing_after[i]),
+            runs,
         })
     }
 
@@ -304,13 +273,11 @@ impl<'a, T: Decide> OpenBand<'a, T> {
 
     /// **The runs of links one band face each covers**, in walk order:
     /// each link alone where its junctions are sections, and links joined
-    /// across cuts together ([`junction::runs`]). Never empty, nor is a run.
-    pub(super) fn runs(&self) -> Vec<Vec<AdmittedOpen<'a, T>>> {
+    /// across cuts together ([`junction::runs`]). Never empty, and a
+    /// run is never empty by its type ([`junction::Run`]).
+    pub(super) fn runs(&self) -> Vec<junction::Run<AdmittedOpen<'a, T>>> {
         let links: Vec<AdmittedOpen<'a, T>> = self.links().collect();
-        self.runs
-            .iter()
-            .map(|run| run.iter().map(|&i| links[i]).collect())
-            .collect()
+        self.runs.iter().map(|run| run.map(|&i| links[i])).collect()
     }
 }
 
