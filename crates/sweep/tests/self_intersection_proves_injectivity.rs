@@ -10873,3 +10873,221 @@ fn a_cap_joining_arcs_of_two_ellipses_holds_above_its_cuts_and_refuses_below() {
         "every cut above, at f64 and wherever it splits at Interval: {embedded:?}"
     );
 }
+
+/// REVIEW PROBE (PR 8152): every cell `cell_region` places `Outside` in
+/// the on-grid union's legs, sampled against the union's faces read
+/// analytically (rod `A` about `z`, `B` about `y`, radius 1, |axial| ≤ 4,
+/// seams at azimuth 0.4 and π + 0.4), the mirror undone.
+#[test]
+fn review_union_outside_cells_are_off_their_faces() {
+    use std::collections::{BTreeMap, BTreeSet};
+    let [_, (_, float), _] = node_operations::<f64>(1.0, core::f64::consts::FRAC_PI_2);
+    let [_, (_, twin), _] = node_operations::<Interval>(1.0, core::f64::consts::FRAC_PI_2);
+    let nn = 14f64.sqrt();
+    let n = [1.0 / nn, 2.0 / nn, 3.0 / nn];
+    let unmirror = |p: [f64; 3]| {
+        let d = (p[0] - 0.1) * n[0] + (p[1] + 0.2) * n[1] + (p[2] - 0.4) * n[2];
+        [p[0] - 2.0 * d * n[0], p[1] - 2.0 * d * n[1], p[2] - 2.0 * d * n[2]]
+    };
+    let ident = |p: [f64; 3]| p;
+    let mid = |x: Interval| 0.5 * (x.lo() + x.hi());
+    // violation of an azimuth half: `a` against [s, s + π]
+    let az_off = |a: f64, s: f64| {
+        let t = (a - s).rem_euclid(TAU);
+        if t <= core::f64::consts::PI {
+            -(t.min(core::f64::consts::PI - t))
+        } else {
+            (t - core::f64::consts::PI).min(TAU - t)
+        }
+    };
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Label {
+        // (wall A?, sign of the axial-free coordinate, half starting at 0.4?)
+        Wall(bool, f64, bool),
+        Cap(bool, f64),
+    }
+    let off = |l: Label, p: [f64; 3]| -> f64 {
+        let [x, y, z] = p;
+        match l {
+            Label::Wall(true, s, h) => {
+                let a = y.atan2(x);
+                (1.0 - (x * x + z * z))
+                    .max(y.abs() - s * z)
+                    .max(z.abs() - 4.0)
+                    .max(az_off(a, if h { 0.4 } else { 0.4 + core::f64::consts::PI }))
+            }
+            Label::Wall(false, s, h) => {
+                let a = z.atan2(x);
+                (1.0 - (x * x + y * y))
+                    .max(z.abs() - s * y)
+                    .max(y.abs() - 4.0)
+                    .max(az_off(a, if h { 0.4 } else { 0.4 + core::f64::consts::PI }))
+            }
+            Label::Cap(true, _) => x * x + y * y - 1.0,
+            Label::Cap(false, _) => x * x + z * z - 1.0,
+        }
+    };
+    let legs: Vec<(&str, Body<Interval>, bool)> = vec![
+        ("mirrored, Interval", mirrored_generically(&twin.clone().into_body()), true),
+        ("as built, Interval", twin.clone().into_body(), false),
+    ];
+    let _ = float;
+    for (what, body, m) in legs {
+        let un: &dyn Fn([f64; 3]) -> [f64; 3] = if m { &unmirror } else { &ident };
+        let pt = |v: VertexKey| {
+            let p: Point3<Interval> = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            un([mid(p.x), mid(p.y), mid(p.z)])
+        };
+        let face_of = |he| body.get_loop(body.get_half_edge(he).unwrap().parent_loop).unwrap().face;
+        let mut verts: BTreeMap<FaceKey, Vec<[f64; 3]>> = BTreeMap::new();
+        for (_, e) in body.edges() {
+            for h in [e.he_plus, e.he_minus] {
+                let s = body.get_half_edge(h).unwrap().start;
+                verts.entry(face_of(h)).or_default().push(pt(s));
+            }
+        }
+        let mut labels = BTreeMap::new();
+        for (k, vs) in &verts {
+            let on = |f: &dyn Fn(&[f64; 3]) -> f64| vs.iter().all(|p| f(p).abs() < 1e-6);
+            let near = |q: [f64; 3]| {
+                vs.iter().any(|p| (p[0] - q[0]).abs() + (p[1] - q[1]).abs() + (p[2] - q[2]).abs() < 1e-6)
+            };
+            let l = match surface(&body, *k) {
+                Surface::Plane { .. } => {
+                    let zc: f64 = vs.iter().map(|p| p[2]).sum::<f64>() / vs.len() as f64;
+                    let yc: f64 = vs.iter().map(|p| p[1]).sum::<f64>() / vs.len() as f64;
+                    if (zc.abs() - 4.0).abs() < 1e-6 { Label::Cap(true, zc.signum()) } else {
+                        assert!((yc.abs() - 4.0).abs() < 1e-6, "{k:?} {vs:?}");
+                        Label::Cap(false, yc.signum())
+                    }
+                }
+                _ => {
+                    let a = on(&|p| p[0] * p[0] + p[1] * p[1] - 1.0);
+                    let b = on(&|p| p[0] * p[0] + p[2] * p[2] - 1.0);
+                    assert!(a != b, "{what}: wall {k:?} on one cylinder: {vs:?}");
+                    let s = vs.iter().map(|p| if a { p[2] } else { p[1] }).sum::<f64>().signum();
+                    let h1 = near([-1.0, 0.0, 0.0]);
+                    let h2 = near([1.0, 0.0, 0.0]);
+                    assert!(h1 != h2, "{what}: wall {k:?} at one node: {vs:?}");
+                    Label::Wall(a, s, h1)
+                }
+            };
+            eprintln!("REVIEW {what}: face {k:?} = {l:?}");
+            labels.insert(*k, l);
+        }
+        topo::cell_region::REVIEW_CELLS.lock().unwrap().clear();
+        topo::cell_region::REVIEW_ON.store(true, std::sync::atomic::Ordering::Relaxed);
+        let r = injective(&body, None, BUDGET);
+        topo::cell_region::REVIEW_ON.store(false, std::sync::atomic::Ordering::Relaxed);
+        let cells: BTreeSet<(FaceKey, [u64; 4])> = topo::cell_region::REVIEW_CELLS
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|&(f, u, v)| (f, [u.0.to_bits(), u.1.to_bits(), v.0.to_bits(), v.1.to_bits()]))
+            .collect();
+        let (mut worst, mut bad, mut swapped_bad) = (f64::INFINITY, 0, 0);
+        for (f, b) in &cells {
+            let [u0, u1, v0, v1] = b.map(f64::from_bits);
+            let s = surface(&body, *f);
+            let l = labels[f];
+            let swapped = match l {
+                Label::Wall(a, sg, h) => Label::Wall(a, sg, !h),
+                c => c,
+            };
+            let (mut m, mut ms) = (f64::INFINITY, f64::INFINITY);
+            for i in 0..=40 {
+                for j in 0..=40 {
+                    let (u, v) = (u0 + (u1 - u0) * i as f64 / 40.0, v0 + (v1 - v0) * j as f64 / 40.0);
+                    let p = s.eval_at(u, v);
+                    let q = un([mid(p.x), mid(p.y), mid(p.z)]);
+                    m = m.min(off(l, q));
+                    ms = ms.min(off(swapped, q));
+                }
+            }
+            if m <= 1e-12 {
+                bad += 1;
+                eprintln!("REVIEW {what}: ON ITS FACE {f:?} {l:?} u ({u0},{u1}) v ({v0},{v1}) min off {m:e}");
+            }
+            if ms <= 0.0 {
+                swapped_bad += 1;
+            }
+            worst = worst.min(m);
+        }
+        eprintln!(
+            "REVIEW {what}: verdict {:?}; {} distinct Outside cells; on-face {bad}; least off-margin {worst:e}; the other half's label fails {swapped_bad}",
+            r.verdict,
+            cells.len()
+        );
+        assert_eq!(bad, 0, "{what}");
+    }
+}
+
+/// REVIEW PROBE (PR 8152): the cone cut beside the wrap, read off the
+/// kernel's own wall chart: the wall's height over the base plane, and
+/// the depth-5 cell's distance from the section ellipse (the wall ∩ the
+/// cut plane, solved in closed form, kept where `y ≥ 0`).
+#[test]
+fn review_cone_beside_the_wrap_geometry() {
+    for psi in [0.4, 0.45] {
+        let cut: SplitCone = ((1.9, 0.47, 0.11), (0.052, 0.031, psi), true);
+        let body = split_cone::<f64>(cut, SplitPose::AsBuilt);
+        let (q, phi) = (0.052_f64, 0.031_f64);
+        let nrm = [phi.sin() * psi.cos(), phi.cos(), phi.sin() * psi.sin()];
+        // the section: r(a) on the wall y = (1.9 − r)/13
+        let section: Vec<[f64; 3]> = (0..=100_000)
+            .filter_map(|i| {
+                let a = TAU * i as f64 / 100_000.0;
+                let den = phi.sin() * (a - psi).cos() - phi.cos() / 13.0;
+                let r = phi.cos() * (q - 1.9 / 13.0) / den;
+                let y = (1.9 - r) / 13.0;
+                (r > 0.47 && r <= 1.9 + 1e-12 && y >= -1e-12).then(|| [r * a.cos(), y, r * a.sin()])
+            })
+            .collect();
+        let azs: Vec<f64> = section.iter().map(|p| p[2].atan2(p[0])).collect();
+        eprintln!(
+            "REVIEW psi {psi}: section samples {}, azimuth extent {:?}",
+            section.len(),
+            (azs.iter().cloned().fold(f64::INFINITY, f64::min), azs.iter().cloned().fold(f64::NEG_INFINITY, f64::max))
+        );
+        for (k, _) in body.faces() {
+            let s = surface(&body, k);
+            if matches!(s, Surface::Plane { .. }) {
+                continue;
+            }
+            // height off the base plane over the wall's chart, and the cell
+            let mut worst_ratio = (f64::INFINITY, f64::NEG_INFINITY);
+            for i in 0..=200 {
+                for j in 0..=200 {
+                    let u = TAU * i as f64 / 200.0;
+                    let v = -1.9 + (1.9 - 0.47) * j as f64 / 200.0;
+                    let p = s.eval_at(u, v);
+                    let r = (p.x * p.x + p.z * p.z).sqrt();
+                    if r < 1.9 - 1e-9 {
+                        let ratio = p.y / (1.9 - r);
+                        worst_ratio = (worst_ratio.0.min(ratio), worst_ratio.1.max(ratio));
+                    }
+                }
+            }
+            let (mut dmin, mut azr) = (f64::INFINITY, (f64::INFINITY, f64::NEG_INFINITY));
+            let mut above = f64::INFINITY;
+            for i in 0..=60 {
+                for j in 0..=60 {
+                    let u = 2.749 + (core::f64::consts::PI - 2.749) * i as f64 / 60.0;
+                    let v = -1.906 + (1.906 - 1.189) * j as f64 / 60.0;
+                    let p = s.eval_at(u, v);
+                    let a = p.z.atan2(p.x);
+                    azr = (azr.0.min(a), azr.1.max(a));
+                    above = above.min(nrm[0] * p.x + nrm[1] * (p.y - q) + nrm[2] * p.z);
+                    for c in &section {
+                        let d = ((p.x - c[0]).powi(2) + (p.y - c[1]).powi(2) + (p.z - c[2]).powi(2)).sqrt();
+                        dmin = dmin.min(d);
+                    }
+                }
+            }
+            eprintln!(
+                "REVIEW psi {psi}: face {k:?} {:?}: height/(1.9 − r) over the chart in {worst_ratio:?}; cell u [2.749, π] × v [−1.906, −1.189]: azimuths {azr:?}, least signed height over the cut plane {above:e}, least distance to the section {dmin:e}",
+                core::mem::discriminant(&s)
+            );
+        }
+    }
+}

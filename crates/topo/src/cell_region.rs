@@ -163,7 +163,12 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     let at = stored.eval_at(mu, mv);
     match place(body, face, stored, at, band) {
         Some(FaceContainment::In) => CellRegion::Inside,
-        Some(FaceContainment::Out) => CellRegion::Outside,
+        Some(FaceContainment::Out) => {
+            if REVIEW_ON.load(std::sync::atomic::Ordering::Relaxed) {
+                REVIEW_CELLS.lock().unwrap().push((face, u, v));
+            }
+            CellRegion::Outside
+        }
         Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)) | None => {
             CellRegion::Undecided
         }
@@ -397,3 +402,12 @@ fn clear_of_boundary_as(
         BoundaryStop::Unreadable => false,
     })
 }
+
+/// REVIEW PROBE (PR 8152): every cell `cell_region` placed `Outside`.
+#[doc(hidden)]
+pub static REVIEW_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// REVIEW PROBE (PR 8152).
+#[doc(hidden)]
+#[allow(clippy::type_complexity)]
+pub static REVIEW_CELLS: std::sync::Mutex<Vec<(FaceKey, (f64, f64), (f64, f64))>> =
+    std::sync::Mutex::new(Vec::new());
