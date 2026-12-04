@@ -4511,7 +4511,7 @@ mod tests {
         let req = BlendRequest {
             body: &body,
             edges: rim,
-            size: 0.1,
+            size: geom_core::Size::fixture(0.1),
         };
         let band = Band::linear(t).expect("the witness band");
         let verdict = run_battery_for(&req, band, BlendKind::Fillet).expect("the battery passes");

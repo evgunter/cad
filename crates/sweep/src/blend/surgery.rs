@@ -7627,7 +7627,7 @@ mod tests {
             let req = BlendRequest {
                 body: b,
                 edges: edges.to_vec(),
-                size,
+                size: geom_core::Size::fixture(size),
             };
             run_battery_for(&req, band, kind).expect("the battery passes the request")
         };
