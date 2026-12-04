@@ -88,3 +88,4 @@ A third, 2026-11-26 (PR 7801 at `d98cd3bf6`): `CAD_FUZZ_SEED=0xc8c4a2645bb07846`
 - 2026-12-03 — **another seed, from EMBEDCORNER's PR 8075** (since its previous head, which passed this job, the diff changed only `work/` files): the same job drew `0xd5aad2ac8344ea94` on head `66106d48d3` (run 47138113194, merge ref onto main `0f5a4e05b6`) and panicked on `HalfEdgeKey(4v1)` at `crates/topo/src/pcurves/site.rs:395:36`. Not replayed on main by this lane.
 
 Another seed (EMBEDCHART lane `embedchart/vertex-curves`, PR 8138's `corrupt input (release profile)` gate, 2026-12-04): `CAD_FUZZ_SEED=0x5e36251b87c3804a CAD_FUZZ_EFFORT=1`, `review_d18::torn_bodies_fail_reads_only_on_a_row_four_premise`, `split_reduce` panicking at `pcurves/site.rs:395` "HalfEdgeKey(3v1) is a member of its own loop". That PR touches no `pcurves` or construction code.
+And `CAD_FUZZ_SEED=0xac749c42205debe5` on the next run of that gate: the same panic at `HalfEdgeKey(4v1)`.
