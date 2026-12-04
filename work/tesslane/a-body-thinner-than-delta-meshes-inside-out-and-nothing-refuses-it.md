@@ -2,11 +2,10 @@
 id: a-body-thinner-than-delta-meshes-inside-out-and-nothing-refuses-it
 kind: issue
 title: A body thinner than δ meshes as one sheet counted twice: tessellate returns Ok with a mesh of zero or negative signed volume, check_volume's bound is vacuous there, and the export gate reverses every facet
-status: parked
+status: open
 opened: 2026-11-23
 priority: P1
 cost: M
-blocked_on: [the-mesh-cures-a-side-two-faces-can-both-make-three-ways]
 ---
 
 
@@ -57,3 +56,13 @@ Weighed by three designers apart and reconciled in three rounds, on what the rev
 
 **Left open on purpose:** two sheets can cross while the net volume stays positive, so the sign is necessary for a solid's boundary and not sufficient. If the measurement after PR 7573 shows no sign failure at the viewer's probe or down its fit ladder, whether the read could move into `tessellate` is asked again here.
 
+
+## Ev's answer (PR 7592, 2026-12-04), and what it leaves open
+
+Ev took the recommendation: "ok sure, i think that works, though i'm not sure that refusing it at export is necessarily what we'll want in the long run (it's a little weird to have this be the only thing that is valid internally but won't export, which i think it is)".
+
+So the page stands as PR 7592 wrote it, and the check and the export refusal above are what this row builds. The reservation binds how they are built: the refusal lives in one place (the export path's call of the one public check), typed, so that a later decision on what a body that is valid in the kernel but has no inside at this δ should do at export (refuse; export at a finer δ chosen for it; or something else) changes one call and no mesh. That later decision is not this row's, and it has no row of its own until someone has a body that wants it.
+
+What the sign check does not catch, measured in PR 7573's delta review and said to Ev before the answer: a thin cap clipped by a third face comes back closed, positive and within δ at a few percent of its volume (113 of 2,048 cells under half of main's volume, the worst at 1.4% where main has 78%), at a δ ten or more times the cap's height. Whether the join keeps such caps open is PR 7573's measurement, and no promise of this page.
+
+This row no longer waits on the join's split: the check and the refusal read a returned mesh and a body, whatever the join did.
