@@ -54,16 +54,12 @@ Runs were on the dev profile, over topo's `injective::` rows: 370 rows plus my 1
    - Census: rounded cylinder 108 E 28 R → 120 E 16 R (witness cells: torus `4v1` × cylinders
      across `7v1`, the 1.08e-4 ruling and an ellipse); other fixtures differ only in `ms`.
    - The suite's negatives are green in CI (fast and slow sets).
-8. **CI: HOLDS.** `test (kernel)` on `a7b17f0c4` is red only on three rows, at every ε:
-   - the cone-legs row (`ruled_region_rows::a_cones_circle_legs…`);
-   - `a_cone_cut_out_through_its_base…` and `a_nodes_corners_hold_and_its_lens_refuses`, in the
-     slow set.
-
-   The same cone-legs row is red on `scalar/a-value-view-door…` (run 47260884454) and
-   `green/p1-batch-a` (47262026679). The two slow rows are red on `embedcorner/second-order-arm`
-   (47255692328). Main's push CI skips the tests, so other lanes' CI is the evidence. The new body
-   row passed in the slow set (5.8 s). `recourse_roster`, `offer_rows` and `square_search` did not
-   fail here.
+8. **CI: HOLDS.** `test (kernel)` on `a7b17f0c4` is red only on: the cone-legs row
+   (`ruled_region_rows::a_cones_circle_legs…`, every ε); and in the slow set,
+   `a_cone_cut_out_through_its_base…` and `a_nodes_corners_hold_and_its_lens_refuses`.
+   Main's push CI skips the tests, so other lanes' CI is the evidence. Cone-legs is red on
+   `scalar/a-value-view-door…` (run 47260884454) and `green/p1-batch-a` (47262026679); the two
+   slow rows on `embedcorner/second-order-arm` (47255692328). The new body row passed (5.8 s).
 
 ## Findings
 
