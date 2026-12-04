@@ -78,3 +78,7 @@ The Fable usage limit was hit at about 14:02 UTC. It resets 2026-12-06 at 14:00 
 Units dispatched during this outage, which ran on Opus with no draws and record NO row (rule 12):
 - S3c `spindle holds its sheet` (PR 8043): the implementer was dispatched 2026-12-02 16:14 UTC, and its single FULL review 20:50 UTC, both Opus. It merged 2026-12-03 01:32 UTC.
 - S5 (branch `germ/sizes-s5`, dual tier): dispatched 2026-12-03 01:33 UTC on Opus. It is in flight and stays on Opus as work in flight.
+- S5 (PR 8072): merged 2026-12-03 21:06 UTC; Opus throughout, dual review by two Opus reviewers, no draw. No row.
+- S7 `retire-rechecks` (branch `germ/sizes-s7`, dual tier): dispatched 2026-12-03 21:07 UTC on Opus during the outage. The account-wide limit stopped that session at 21:33 UTC with nothing pushed, and it resumed on 2026-12-04 after usage returned. An agent was dispatched during the outage, so it records no row (rule 12). Its review pair is drawn for independence only, with no row.
+
+The outage ended early: usage returned 2026-12-04 (reported about 17:39 UTC). Draws resume with the first new unit dispatched after that.
