@@ -278,3 +278,10 @@ ratified text, so the orchestrator adopted them rather than opening an
   - **Filed on GREEN:** a rounded-pocket embedding slow row that is red on main.
 
   Reviewer draw: byte 30, Opus. The single FULL review is dispatched on the frozen head.
+
+- 2026-12-04: PR 8187 FULL review (Opus reviewer, byte 30, frozen 917b79d7d3, 261793 tokens, 4,670,976 ms): mergeable with MINORs, 0 MAJOR.
+  - **Executed:** adversarial probes (two cuts in one run, a cut beside or on a section, a 270° vee-tip run across three cuts), each tier-3 valid with ΔV/ΔA at Pappus; 9 mutants.
+  - **MINORs:** M4 survives, and the PR body's claim that "no fixture builds one" is false, because the vee-tip kills it; `seam_gap` is wrong beyond the fixtures; stale prose.
+  - **Style:** new parallel copies (the dispatch, the naming choice, the consecutive-links check); the A2 refusal is unreachable; the fixture duplication is unfiled.
+
+  The fix pass is sent to the implementer's arm. Disk was freed by removing U1's target (30G) and clone.
