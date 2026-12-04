@@ -65,7 +65,7 @@ use crate::entity::FaceKey;
 /// ```compile_fail,E0308
 /// fn keeps(verdict: topo::boolean::SameCarrier<f64>) {
 ///     let _ = topo::boolean::tables::surviving_copy(
-///         topo::boolean::BooleanOp::Union,
+///         topo::BooleanOp::Union,
 ///         verdict,
 ///     );
 /// }

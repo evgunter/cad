@@ -694,3 +694,81 @@ fn a_tangency_along_a_line_glues_with_both_cover_directions() {
         }
     }
 }
+
+/// **A glued pair's verdict is read over every face its glue moves,
+/// and is a use on each.** A brick's face `y = 0` over `x ∈ [0, 1]`, and
+/// a prism whose wall `y = 0` is two faces, over `x ∈ [0, 1]` and
+/// `[1, 2]`, left on one surface record (a body below tier 3: its two
+/// wall faces are not maximal). The brick's face meets both wall faces,
+/// so each pair is decided and neither side's record is worn outside the
+/// decided faces (the tops and the bottoms, glued as continuations, are
+/// other records): the first-written side's record is kept, and the
+/// glue moves the prism's decided face with its same-record neighbour.
+/// Each pair's verdict is read over the brick's face and both wall faces,
+/// and is a use on the brick's face against each face the glue moves.
+/// Red where the glue uses a verdict read over the decided faces alone,
+/// and where the use's key check passes a face the verdict was not read
+/// over.
+#[test]
+fn a_glued_verdict_is_a_use_on_every_face_its_glue_moves() {
+    let brick = brick::<f64>((0.0, 1.0), (-1.0, 0.0), (0.0, 1.0), tol());
+    let mut prism = prism_z::<f64>(
+        &[(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)],
+        0.0,
+        1.0,
+        tol(),
+    );
+    let [w1, w2] = [prism.side_faces[0], prism.side_faces[1]];
+    let (key, sense) = prism
+        .body
+        .get_face(w1)
+        .map(|wall| (wall.surface, wall.sense))
+        .unwrap();
+    prism
+        .body
+        .set_face_surface_unvouched_for_tests(w2, crate::euler::FaceSurface::Shared { key, sense })
+        .unwrap();
+    let b = &prism.body;
+    let face = brick
+        .faces()
+        .map(|(k, _)| k)
+        .find(|&k| {
+            matches!(face_carrier_desc(&brick, k),
+                Some(CarrierDesc::Plane(geom_brep::PlaneDesc { normal, .. })) if normal.y > 0.99)
+        })
+        .unwrap();
+    let decls = glue::decided_glue(&brick, b, &Glue::none(), band())
+        .unwrap()
+        .into_owned();
+    let decided = decls.one_carrier_faces();
+    let mut read = Vec::new();
+    for pair in decls.pairs.iter().filter(|p| p.a == face) {
+        let Some(super::Glued::OneCarrier { verdict, .. }) = pair.decided() else {
+            panic!("the door glued {pair:?} one carrier");
+        };
+        let census = pair.census(&brick, b, &decided);
+        assert_eq!(census.kept, super::Operand::A, "the brick's record is kept");
+        assert_eq!(
+            census.moved,
+            [w1, w2].into(),
+            "the glue moves the decided wall face and its neighbour"
+        );
+        assert_eq!(
+            verdict.read_over()[1].iter().copied().collect::<Vec<_>>(),
+            vec![w1, w2],
+            "{pair:?}: the verdict is read over both wall faces"
+        );
+        for &f in &census.moved {
+            assert!(
+                verdict.used_on((&brick, pair.a), (b, f)).is_some(),
+                "{pair:?}: the verdict is a use on the moved face {f:?}"
+            );
+        }
+        read.push((pair.a, pair.b));
+    }
+    assert_eq!(
+        read,
+        vec![(face, w1), (face, w2)],
+        "the brick's face is glued to both wall faces"
+    );
+}
