@@ -677,6 +677,11 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
             "asks only `is_err()` and draws nothing; the node's row carries it",
         ),
         (
+            "shelltool.rs",
+            ".usable(",
+            "asks only `is_err()` and draws nothing, the blend tool's survival step over faces; the node's row carries it",
+        ),
+        (
             "matetool.rs",
             "face_carrier_kind(",
             "`MateReading::at_site` asks only whether a picked face's carrier is no plane, to \
