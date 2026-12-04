@@ -486,3 +486,16 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   EMBEDCONE. New GREEN P0s: the 1e-12 cross-mirror rows, and `review_curved`'s
   six germ-plane invariant failures on main. Main's only kernel red is now
   `ruled_region` 30/29 (hosted).
+
+## 2026-12-04 22:30Z
+
+- vertex-curves (8138) MERGED at `fc60aa717` after its fix pass
+  (`23fb9b1b1`): rows for `alone_run`'s turn and conic-carrier guards, the
+  thin-cylinder row reads the lean in the metric again, the sampled-face-point
+  oracle, `alone_run` scoped to plane and cylinder charts, `span_width` and
+  `alone_pair` as one home each. 8129's merge kept `!= OnShared::Both` and
+  `stuck(.., near)` (read in the tree). Census 48 asks Refused→Embedded, none
+  from Crosses; tour byte-identical. CI's lint red was main's (pncad-py
+  `Doc.action`, fixed on main by d91bd8d before the merge).
+- Departure row closed: every shape it carried has its own row.
+- Lens-pencil (draft 8236) still finishing; dual review when it reports.

@@ -2,12 +2,12 @@
 id: departure-reads-no-curved-corner-off-its-shared-edge
 kind: issue
 title: A pair sharing a vertex alone where one face's corner is two curves refuses: vertex_corner reads no quadrant with both edges curved, nor a straight angle one_conic cannot confirm (a rim across, the crossing rods, the tee at Interval)
-status: dispatched
+status: closed
+closed: 2026-12-04
 opened: 2026-10-29
 priority: P0
 cost: H
 pr: 8138
-branch: embedchart/vertex-curves
 ---
 
 ## Finding
@@ -1133,3 +1133,18 @@ corners. The other ten witnesses are SAME. (Taken first on main
 
 What this row still carries is the shapes the 2026-12-03 split moved
 out of it. The vertex-alone shape has no refusing witness left.
+
+## Closed (EMBEDCHART, 2026-12-04)
+
+PR 8138 merged at `fc60aa717` after its fix pass. The vertex-alone,
+two-curve shape has no refusing witness left on its 17 witnesses (48 asks
+`Refused → Embedded`, none from `Crosses`). Every other shape this row
+carried was moved out on 2026-12-03 and has its own row: both-shared
+corners (closed by PR 8129), the cone side of the apex tests
+(`a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant`), the
+cone's focal section arcs (EMBEDCONE), the periodic past-corner run
+(EMBEDCORNER's `a-cell-a-shared-curve-passes-beyond-its-corner-meets-no-run-in-its-columns`),
+and the through-the-vertex floor
+(`a-vertex-alone-pair-both-read-on-through-the-vertex-refuses`).
+`alone_run` is scoped to plane and cylinder charts; a sphere, cone or torus
+alone run is read by nothing yet, and has no witness.
