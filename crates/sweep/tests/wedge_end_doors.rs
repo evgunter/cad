@@ -1287,15 +1287,20 @@ fn a_wrap_seam_is_left_alone() {
 }
 
 /// **A moved body's kept ties are what tier 3 reads afresh off the
-/// image**: the plane tangent to a hole (`plate ∪ cutter`), turned about a
-/// generic axis and mirrored across a generic plane, its ties carried by
-/// the move (`Tier3Facts::moved`) against a fresh tier 3 read of the image.
+/// image, field for field**: the plane tangent to a hole
+/// (`plate ∪ cutter`) under a turn about a generic axis, a mirror across a
+/// generic plane, a mirror then a turn, a turn then a mirror, and two
+/// mirrors; its ties carried by the move (`Tier3Facts::moved`) against a
+/// fresh tier 3 read of the image.
 ///
-/// Each carried tie has a fresh one at the same vertex on the same two
-/// edges. In the fresh one's order, the two agree on the sides (each
-/// leaving the vertex, a horn's leaving side first), the ray, the whole
-/// parting and the horn. Red if a move leaves a tie's directions where
-/// they were, or a mirror leaves its sides arriving at the vertex.
+/// At each vertex the carried and fresh ties are as many, and each carried
+/// one has a fresh one on the same two edges in the same order, agreeing on
+/// the sides, the ray with its sign, `across`, the parting, `parting_dir`
+/// (what the second-order arm reads), `kappa_rel`, the arm and the horn.
+/// Red if a move leaves a tie's directions where they were, a mirror leaves
+/// one direction un-negated (`parting_dir` included), or a mirror leaves its
+/// sides or edges in the order they arrived. Adopted from the delta
+/// review's probe.
 #[test]
 fn the_moved_tie_fact_matches_a_fresh_read_of_the_image() {
     use geom_core::Affine3;
@@ -1311,74 +1316,80 @@ fn the_moved_tie_fact_matches_a_fresh_read_of_the_image() {
         other => panic!("plate ∪ cutter: {other:?}"),
     };
     let axis = Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt());
-    let turned = built
-        .moved(
+    let other = Vec3::new(-2.0, 0.5, 1.0) * (1.0 / 5.25_f64.sqrt());
+    let turn = |b: &topo::AtRestBody<f64>| {
+        b.moved(
             &geom_core::test_support::rigid(
-                &Affine3::rotation_about_axis(Point3::origin(), axis, 0.7),
+                &Affine3::rotation_about_axis(Point3::new(0.3, 0.1, -0.2), axis, 0.7),
                 tol(),
             ),
             tol(),
         )
-        .unwrap();
-    let mirrored = built
-        .mirrored(
-            &topo::Reflection::across(Point3::new(0.1, -0.2, 0.3), axis, tol()).unwrap(),
+        .unwrap()
+    };
+    let mirror = |b: &topo::AtRestBody<f64>, n: Vec3<f64>| {
+        b.mirrored(
+            &topo::Reflection::across(Point3::new(0.1, -0.2, 0.3), n, tol()).unwrap(),
             tol(),
         )
-        .unwrap();
+        .unwrap()
+    };
+    let poses = [
+        ("turned", turn(&built)),
+        ("mirrored", mirror(&built, axis)),
+        ("mirrored then turned", turn(&mirror(&built, axis))),
+        ("turned then mirrored", mirror(&turn(&built), other)),
+        ("mirrored twice", mirror(&mirror(&built, axis), other)),
+    ];
+    let close = |a: Vec3<f64>, b: Vec3<f64>| (a - b).norm() < 1e-9 * b.norm().max(1.0);
     let mut read = 0;
-    for (what, moved) in [("turned", &turned), ("mirrored", &mirrored)] {
+    let mut bad = Vec::new();
+    for (what, moved) in &poses {
         let body: Body<f64> = moved.clone().into_body();
         let fresh = topo::geometric(&body, tol()).expect("the image is at rest");
         let carried = moved.geometric();
         for (vertex, _) in body.vertices() {
-            for c in carried.facts().ties(vertex) {
-                let f = fresh
-                    .facts()
-                    .ties(vertex)
-                    .iter()
-                    .find(|f| f.edges() == c.edges() || f.edges() == [c.edges()[1], c.edges()[0]])
-                    .unwrap_or_else(|| panic!("{what}: no fresh tie for {c:?}"));
-                let leaves = |he| body.get_half_edge(he).unwrap().start == vertex;
-                assert!(
-                    c.sides().into_iter().all(leaves),
-                    "{what}: the carried sides leave the vertex: {c:?}"
-                );
-                let (sides, edges, parting) = if f.edges() == c.edges() {
-                    (c.sides(), c.edges(), c.parting())
-                } else {
-                    let [a, b] = c.sides();
-                    let [e, g] = c.edges();
-                    ([b, a], [g, e], -c.parting())
-                };
-                assert_eq!(edges, f.edges(), "{what}: the edges");
-                if f.horn().is_some() {
-                    assert_eq!(
-                        sides,
-                        f.sides(),
-                        "{what}: a horn's sides, leaving side first"
-                    );
-                } else {
-                    let mut s = sides;
-                    let mut g = f.sides();
-                    s.sort();
-                    g.sort();
-                    assert_eq!(s, g, "{what}: the sides");
-                }
-                assert!(c.ray().dot(f.ray()).abs() > 1.0 - 1e-9, "{what}: the ray");
-                assert!(
-                    (parting - f.parting()).norm() < 1e-9 * f.parting().norm().max(1.0),
-                    "{what}: the parting, {parting:?} against {:?}",
-                    f.parting()
-                );
-                assert_eq!(
-                    c.horn().map(|(_, e)| e),
-                    f.horn().map(|(_, e)| e),
-                    "{what}: the horn"
-                );
+            let (cs, fs) = (carried.facts().ties(vertex), fresh.facts().ties(vertex));
+            if cs.len() != fs.len() {
+                bad.push(format!(
+                    "{what}: {vertex:?} carried {} fresh {}",
+                    cs.len(),
+                    fs.len()
+                ));
+            }
+            for c in cs {
                 read += 1;
+                let Some(f) = fs.iter().find(|f| f.edges() == c.edges()) else {
+                    bad.push(format!(
+                        "{what}: no fresh tie on {:?} in that order (fresh {:?})",
+                        c.edges(),
+                        fs.iter().map(|f| f.edges()).collect::<Vec<_>>()
+                    ));
+                    continue;
+                };
+                let mut no = |field: &str, ok: bool| {
+                    if !ok {
+                        bad.push(format!(
+                            "{what} {vertex:?}: {field}: carried {c:?} fresh {f:?}"
+                        ));
+                    }
+                };
+                no("sides", c.sides() == f.sides());
+                no("ray (signed)", close(c.ray(), f.ray()));
+                no("across", close(c.across(), f.across()));
+                no("parting", close(c.parting(), f.parting()));
+                no("parting_dir", close(c.parting_dir(), f.parting_dir()));
+                no("kappa_rel", (c.kappa_rel() - f.kappa_rel()).abs() < 1e-9);
+                no("arm", (c.arm().length() - f.arm().length()).abs() < 1e-9);
+                no("horn", c.horn() == f.horn());
             }
         }
     }
-    assert!(read >= 4, "the ties read: {read}");
+    assert!(
+        bad.is_empty(),
+        "{} mismatches:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
+    assert!(read >= 20, "the ties read: {read}");
 }

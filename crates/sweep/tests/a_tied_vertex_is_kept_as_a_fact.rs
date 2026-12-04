@@ -8,10 +8,10 @@
 //! asked as built, turned about a generic axis, a hundred units out on
 //! non-dyadic coordinates, and mirrored across a generic plane.
 //!
-//! The embedding question reads the tie from the verdict and, the
-//! second-order arm not built, refuses a solid holding one
-//! `Uncertified { shared: Vertex(v), arm: SecondOrder }`, naming a
-//! vertex the tie is kept at.
+//! The embedding question reads the tie from the verdict: the
+//! second-order arm parts the plane tangent to a hole at the vertex it
+//! shares alone with the wall, so that solid is embedded in every pose,
+//! and the lens halves, which no arm reads, refuse typed.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::bores::halves_at_rest;

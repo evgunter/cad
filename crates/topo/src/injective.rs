@@ -534,7 +534,13 @@ pub(crate) struct Facts {
     singular: BTreeSet<VertexKey>,
     /// **Each vertex of the face tier 3 kept a tie at**, with the ties
     /// the question reads there: those whose arm crossed onto its lane.
-    /// An empty list is a tie kept with no run the question reads.
+    /// An empty list would be a vertex whose every kept tie's arm failed
+    /// to cross. Tier 3 produces none today: it keeps a tie only once the
+    /// funnel decided the sagitta at that same arm ([`crate::tied_vertex`]),
+    /// and the funnel refuses exactly the arms the crossing drops (a NaN
+    /// at `f64`, an enclosure decorated below `Def` at `Interval`). Only a
+    /// presentation fixture holds one ([`Boundary::with_tie`]); what
+    /// [`departure`] does with it is a fail-closed defence.
     ties: BTreeMap<VertexKey, Vec<Tie>>,
 }
 
@@ -741,7 +747,7 @@ impl Boundary {
     /// question reads: one along `+x`, parting along `+y`, over a unit
     /// arm, between edges no face holds.
     pub(crate) fn with_read_tie(mut self, vertex: VertexKey) -> Self {
-        let key = |n: u64| -> EdgeKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let key = margin_rows::key::<EdgeKey>;
         let unit = |x: f64, y: f64| Vec3::new(at(x), at(y), at(0.0));
         self.facts
             .get_or_insert_with(Facts::default)
@@ -11987,16 +11993,24 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// so a coincidence of the faces is one of some piece pair, and the pair
 /// is certified only where all of them are.
 ///
-/// **A tied vertex both cells hold with no run** ([`Facts::ties`]):
+/// **A tied vertex with no run the question reads** ([`Facts::ties`]):
 /// where no separator parts the pair and it would split, it refuses
-/// `SecondOrder` naming the vertex at once, where tier 3 kept a tie
-/// there but the question reads none of its ties, because none of their
-/// arms crossed onto the question's lane. The second-order arm levers at
-/// a tie's arm, so with none it decides nothing at any depth. Everywhere
-/// else a pair that would split splits, as the arm says: the arm, or the
+/// `SecondOrder` naming the vertex at once, where a face's facts list the
+/// vertex as tied but hold none of its ties, every arm having failed to
+/// cross onto the question's lane. The second-order arm levers at a tie's
+/// arm, so with none it decides nothing at any depth. Everywhere else a
+/// pair that would split splits, as the arm says: the arm, or the
 /// first-order separators in a smaller cell, may part it. The arm itself
 /// refuses at once where the edge it reads has no analytic carrier on
 /// either face or no run ([`EndRead::Never`]).
+///
+/// **That refusal fires on no body today**: a fail-closed defence, not a
+/// reading. Tier 3 keeps a tie only where the funnel decided its sagitta
+/// at the tie's own arm, and the funnel refuses every arm the crossing
+/// drops, so no body's facts hold a tied vertex with an empty list
+/// ([`Facts::ties`]). Only the presentation fixture [`Boundary::with_tie`]
+/// reaches it (`a_pair_holding_a_tied_vertex_refuses_second_order_naming_it`);
+/// a tier 3 that kept a tie it did not decide would meet it.
 fn departure(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -38518,13 +38532,24 @@ mod tied_rows {
     //! pair the arm parts (the control) or one it must not, which it
     //! would part with that guard dropped.
     //!
+    //! **Most negatives are presentation fixtures**: pairs no body
+    //! produces, because tier 3 refuses the body first or the presenter
+    //! never hands them over. Only `along` (a zero on another edge than
+    //! the end) is a negative a real body reaches. The fixtures:
+    //! `opp` (two faces on one side), `slope` (a side leaving off the
+    //! ray), `vlever` (a bend under the band at the tie's arm), `sideon`
+    //! (no side on the plane), `parts` (an opening under the band),
+    //! `onside` (a zero side off the carrier), `norun` (an end with no
+    //! run), and `stuck` (read through [`end_exit`] alone). They pin each
+    //! guard as code, a defence a later tier 3 or presenter could reach.
+    //!
     //! The vertex arm's pair: the plane `y = 0` above the ray `+x`
     //! (`(u, v) ↦ (u, 0, v)`), its side `v = 0` on the separator `z = 0`,
     //! against a cylinder of radius `R` about the `z` axis through
     //! `(0, R, 0)` below it, its rim `v = 0` leaving the origin along `+x`
     //! and bending toward `+y`. The tie: ray `+x`, parting `+y`, the
     //! cylinder's edge second.
-    use super::margin_rows::{band, iv0};
+    use super::margin_rows::{band, iv0, key};
     use super::*;
     use geom_core::Tol;
     use geom_core::test_support::fixture_lever;
@@ -38535,10 +38560,6 @@ mod tied_rows {
 
     fn p3(x: f64, y: f64, z: f64) -> Point3<Interval> {
         Point3::new(iv0(x), iv0(y), iv0(z))
-    }
-
-    fn key<K: From<slotmap::KeyData>>(n: u64) -> K {
-        slotmap::KeyData::from_ffi((1u64 << 32) | n).into()
     }
 
     /// A plane through the origin: `(u, v) ↦ u·a + v·b`, `a` and `b`
@@ -38806,10 +38827,12 @@ mod tied_rows {
         assert!(!end_read(0.2, 1), "a zero side off the carrier");
     }
 
-    /// **An end's exit**: certified where parted, split where undecided
-    /// and neither face stuck, refused at once where no depth decides it
-    /// or a face is stuck. Red if a stuck face is split (`stuck`), or a
-    /// pair with no carrier or no run walks to the floor.
+    /// **An end's exit**, read through [`end_exit`] alone: certified
+    /// where parted, split where undecided and neither face stuck, refused
+    /// at once where no depth decides it or a face is stuck. Red if a stuck
+    /// face is split (`stuck`) or a reading no depth decides splits.
+    /// Whether [`second_order_edge`] reads a pair with no run as such is
+    /// [`an_end_with_no_run_is_never_read_at_second_order`]'s.
     #[test]
     fn an_end_splits_only_where_a_smaller_cell_may_read_it() {
         assert_eq!(end_exit(EndRead::Parted, false), EndExit::Certify);
@@ -38825,5 +38848,52 @@ mod tied_rows {
             EndExit::Refuse,
             "no carrier, or no run"
         );
+    }
+
+    /// **An end with no run is never read** (a presentation fixture: tier
+    /// 3 keeps a run beside every End class it keeps): the wedge-0 arm's
+    /// pair, the plane's carrier against the cylinder curving off it along
+    /// the shared edge, read through [`second_order_edge`] with tier 3's
+    /// run and with none. With a run it parts; with none it is
+    /// [`EndRead::Never`], which [`end_exit`] refuses at once, as no depth
+    /// brings a run. Red if a missing run reads as undecided and splits
+    /// (`norun`).
+    #[test]
+    fn an_end_with_no_run_is_never_read_at_second_order() {
+        let (w, b) = (wall(), bore(v3(1.0, 0.0, 0.0), 1.0));
+        let (boundary, local) = (Boundary::default(), Local::default());
+        let cell = |surface| Piece {
+            face: FaceKey::default(),
+            surface,
+            whole: false,
+            boundary: &boundary,
+            u: (0.0, 0.5),
+            v: (0.0, 1.0),
+            local: &local,
+            ball: Ball::holding(p3(0.0, 0.0, 0.0), p3(0.0, 0.0, 0.0)),
+        };
+        let (x, y) = (cell(&w), cell(&b));
+        let zero = Zero::Side(
+            Side::XLo,
+            Along {
+                edges: vec![key(1)],
+                ..Along::default()
+            },
+        );
+        let px = Err(Unpresented::Local);
+        let py = Ok(Presentation::Of(Box::new(piece(
+            &b,
+            (0.0, 0.5),
+            (0.0, 1.0),
+            zero,
+        ))));
+        let read = |extent| second_order_edge(&x, &y, &px, &py, key(1), extent, band());
+        assert_eq!(
+            read(Some(fixture_lever(iv0(1.0)))),
+            EndRead::Parted,
+            "the control, at a unit run"
+        );
+        assert_eq!(read(None), EndRead::Never, "no run");
+        assert_eq!(end_exit(read(None), false), EndExit::Refuse, "no run");
     }
 }

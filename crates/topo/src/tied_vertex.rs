@@ -180,7 +180,6 @@ pub(crate) fn read_tie<T: Decide>(
             sides: [x.he, y.he],
             edges: [x.edge, y.edge],
             ray: x.dir,
-            across: direction,
             kappa_rel: size,
             parting: square,
             parting_dir: direction,
@@ -198,12 +197,11 @@ pub(crate) fn read_tie<T: Decide>(
         sides: [x.he, y.he],
         edges: [x.edge, y.edge],
         ray: x.dir,
-        across,
         kappa_rel: square.dot(across),
         parting: square,
         parting_dir: direction,
         arm,
-        horn: Some((face, end)),
+        horn: Some(crate::rest_facts::Horn { face, end, across }),
     })
 }
 
@@ -376,7 +374,7 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                     None => read
                         .iter()
                         .find(|r| {
-                            matches!(r, Ok(t) if matches!(t.horn, Some((_, geom_brep::WedgeEnd::Cusp))))
+                            matches!(r, Ok(t) if matches!(t.horn(), Some((_, geom_brep::WedgeEnd::Cusp))))
                         })
                         .map_or(read[0], |r| *r),
                 };
@@ -542,11 +540,11 @@ mod rows {
             let line = side::<T>(1, [1.0, 0.0, 0.0], [0.0; 3], 1.0);
             let arc = side::<T>(2, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0);
             let horn = read_tie(&line, &arc, Some((face(), n)), band()).unwrap();
-            assert_eq!(horn.horn, Some((face(), WedgeEnd::Cusp)), "{what}");
+            assert_eq!(horn.horn(), Some((face(), WedgeEnd::Cusp)), "{what}");
             let whole = read_tie(&arc, &line, Some((face(), n)), band()).unwrap();
-            assert_eq!(whole.horn, Some((face(), WedgeEnd::Slit)), "{what}");
+            assert_eq!(whole.horn(), Some((face(), WedgeEnd::Slit)), "{what}");
             let alone = read_tie(&line, &arc, None, band()).unwrap();
-            assert_eq!(alone.horn, None, "{what}");
+            assert_eq!(alone.horn(), None, "{what}");
             [horn, whole, alone]
         }
         at::<Interval>("interval");
@@ -556,15 +554,15 @@ mod rows {
                 "κ_rel {}",
                 tie.kappa_rel
             );
-            assert!(tie.across.dot(tie.ray).abs() < 1e-12, "across ⊥ ray");
+            assert!(tie.across().dot(tie.ray).abs() < 1e-12, "across ⊥ ray");
         }
         let [horn, whole, _] = at::<f64>("f64");
         assert!(
-            (horn.across - Vec3::new(0.0, 1.0, 0.0)).norm() < 1e-12,
+            (horn.across() - Vec3::new(0.0, 1.0, 0.0)).norm() < 1e-12,
             "the horn parts toward +y"
         );
         assert!(
-            (whole.across - Vec3::new(0.0, -1.0, 0.0)).norm() < 1e-12,
+            (whole.across() - Vec3::new(0.0, -1.0, 0.0)).norm() < 1e-12,
             "read back, toward −y"
         );
     }
@@ -782,6 +780,6 @@ mod rows {
             Err(TieRefused::InBand(_))
         ));
         let alone = read_at_corner(Ok(None), face(), &line, &arc, band()).unwrap();
-        assert_eq!(alone.horn, None);
+        assert_eq!(alone.horn(), None);
     }
 }
