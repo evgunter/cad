@@ -1254,8 +1254,10 @@ impl Refusal {
             Self::SaveNotHeld { error, .. } => say!(
                 out,
                 pncad::document::Labelled(&**error, pncad::document::Labels::Stripped),
-                ". ",
-                pncad::document::Recourse(pncad::workspace::SAVE_NOT_HELD_RECOURSE)
+                format_args!(
+                    ". {}",
+                    pncad::document::Recourse(pncad::workspace::SAVE_NOT_HELD_RECOURSE)
+                )
             ),
             Self::SelfInstance { id } => say!(
                 out,
