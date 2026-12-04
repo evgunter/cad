@@ -800,6 +800,27 @@ pub enum SessionOp {
         /// The cross-sectional radius (`Length`).
         minor_radius: Formula,
     },
+    /// **Insert one hollow tube** — [`SessionOp::AddTube`]'s twin and
+    /// what a New hollow tube button commits: a `Node::HollowTube`,
+    /// whose `minor_radius` is the OUTER cross-sectional radius and
+    /// whose wall is `wall` thick. A separate op for the reason the node
+    /// is a separate kind: a solid tube and a hollow one are different
+    /// artifacts, and hollowness is spelled by kind, never by an
+    /// optional wall. Everything [`SessionOp::AddTube`] says about the
+    /// landing, the selection and the window holds here unaltered, and
+    /// the wall's verdicts (positive, a bore, a gap the stored radii
+    /// keep) are the tube's own at evaluation.
+    AddHollowTube {
+        /// The spine circle's radius (`Length`).
+        major_radius: Formula,
+        /// The traversed window: the full ring (a torus shell), or an
+        /// arc between two angles (`Angle`).
+        window: pncad::document::TubeWindow<Formula>,
+        /// The OUTER cross-sectional radius (`Length`).
+        minor_radius: Formula,
+        /// The wall thickness (`Length`).
+        wall: Formula,
+    },
     /// Insert one boolean of existing bodies — the boolean tool's one
     /// committed action (GAUTH-4).
     ///
@@ -1413,6 +1434,7 @@ impl SessionOp {
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
+            | Self::AddHollowTube { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -1553,6 +1575,7 @@ impl SessionOp {
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
+            | Self::AddHollowTube { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -1791,6 +1814,7 @@ impl SessionOp {
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
+            | Self::AddHollowTube { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -1932,6 +1956,7 @@ impl SessionOp {
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
+            | Self::AddHollowTube { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -1969,6 +1994,7 @@ impl SessionOp {
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
+            | Self::AddHollowTube { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. } => true,
             // Not a creation, or a creation whose gesture keeps the
@@ -2100,6 +2126,7 @@ impl SessionOp {
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
+            | Self::AddHollowTube { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -2299,6 +2326,13 @@ pub struct OpOutcome {
     /// [`SessionOp::Save`], [`SessionOp::Overwrite`],
     /// [`SessionOp::SaveAsNewDocument`] and [`SessionOp::SaveAnyway`].
     pub layout: LayoutReport,
+    /// **What of the document's history the folder did not read or
+    /// keep** ([`crate::history::HistoryNotice`]): at an open, a
+    /// history not read or node files passed over; at an action, a
+    /// folder that refused to keep it, said at every action it refuses.
+    /// Neither refuses the open or the action: the head depends on
+    /// nothing else (GUI-DESIGN GQ3).
+    pub history: Option<crate::history::HistoryNotice>,
 }
 
 impl OpOutcome {
