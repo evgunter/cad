@@ -2,8 +2,10 @@
 id: the-rounded-mouth-scene-is-green-at-every-lane-but-stands-beside-the-registry
 kind: issue
 title: corpus/mod.rs's stage6_beside_the_registry doc should say why the two green shaft_and_bearing scenes stay beside the registry
-status: open
+status: closed
 opened: 2026-11-14
+closed: 2026-12-03
+pr: 8176
 priority: P4
 cost: E
 ---
@@ -28,3 +30,7 @@ What would close it: that doc edit in `corpus/mod.rs`, no scene moved.
 registry battery on every PR that selects editor-core, while `coincidence_door.rs` already pins
 each per ε. Grain: a doc sentence saying why they stay beside
 (`editor-core/tests/corpus/mod.rs:409-432`). Reform: reform/the-rounded-mouth-scene-is-green-at-every-lane-but-stands-beside-the-registry.md
+
+## Closed
+
+`stage6_beside_the_registry`'s doc (`crates/editor-core/tests/corpus/mod.rs`) now says `with_a_ball` and `rounded_mouth` meet the bar and stay beside the registry by choice: `coincidence_door.rs` pins each at every ε, and the registry battery's per-PR cost is not spent on them. The pointer to this row is dropped, and no scene moved.

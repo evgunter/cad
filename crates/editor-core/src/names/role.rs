@@ -1116,7 +1116,6 @@ pub struct RunLine {
 #[derive(
     Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
-#[serde(deny_unknown_fields)]
 pub enum Qualifier {
     /// The divider walls a boolean's or a union's face piece borders,
     /// each cited by its parent's name, sorted and deduplicated (N2,
