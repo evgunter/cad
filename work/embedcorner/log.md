@@ -1281,3 +1281,25 @@ Designers A and B are archived.
 - Style S6–S8.
 
 **Friction.** A shallow checkout cannot answer the ratification check in `CLAUDE.md` ("in a shallow checkout every file reads as added at a graft"). `git fetch --filter=blob:none --unshallow` followed by a bisect over the file's commit list answered it in about 2 minutes. That is worth a line in the git-workflow memory; it is Ev's call, so it is not written there.
+
+## 2026-12-04 17:20Z — tier fork: both designers recommend C; round 1 on a ratified sentence; 8189 drops (b)
+
+**First reports** (record on `analysis/design-fork/tied-arc-sides-tier` @ 60bc2cf6f9). Both designers recommend C:
+- tier 3 finds a tied coincidence, lines and one-curve arcs alike, and reads no sides;
+- the at-rest gate's record confirmation reads the sides, and refuses a coincidence that nothing backs.
+
+Their premise correction, shared by both:
+- No door stops at tier 3 by design. Every finishing door pays `finish`, and `finish`'s `confirm_only` → `confirm_edge_edge` reads no sides.
+- A probed `finish` returning `Ok(Tier3Prime)` on a recorded wrong-side line pair, at 5 poses (`embedcorner/design-tied-arc-sides-tier-a` @ cccfd7b008).
+- That is already filed, at P2: `work/censusread/the-edge-edge-and-point-record-confirms-read-no-material-sides.md`. A's probe is a new witness, and the bar overstating it argues for P1. Both go to that row's PR once Ev rules.
+
+**Round 1, on one point both missed.** Both back an unrecorded tied line pair by shared point keys. `crates/topo/README.md`'s finished-body paragraph says the census "infers no record from shared bounds".
+- That sentence is ratified: it first appears at a969fd87c0, the `[ev]` PR 5967 ("a finished body carries its contact records…"), which evgunter merged on 2026-10-28.
+- Both designers were asked whether C contradicts it, and if so what happens to today's straight slits and in what order.
+
+**8189 drops (b) now (a sequencing ruling).**
+- Neither designer keeps tier 3's side reading. Dropping it returns tier 3 to main's ratified refusal of every curved `HigherOrder` tie, so nothing becomes less safe.
+- 8189 lands its census curved lane, pass 5′, the wedge test and ∖'s `CoincidentArcs`.
+- The keel witness is re-pinned to its main refusal, and the unit row stays open, blocked on the `[ev]` PR.
+- The alternative was holding all of 8189 for Ev. It was rejected because the sound parts would have waited for nothing.
+- The question goes to Ev as its own `[ev]` PR, editing the README and DESIGN `[topology.tiers]` item 3, once round 1 is in.
