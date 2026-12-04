@@ -590,7 +590,6 @@ fn every_door_name_carries_a_listed_prefix() {
             "line_patch.rs: NARROW",
             "line_patch.rs: PAST_THE_BAND",
             "line_patch.rs: PAST_THE_END",
-            "line_patch.rs: WINDING",
             "spiric_plane.rs: OVAL_IN_BAND",
             "spiric_plane.rs: OVAL_SIDE",
             "spline_face.rs: AT_THE_END",
