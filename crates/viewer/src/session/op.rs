@@ -396,8 +396,8 @@ pub enum SessionOp {
     /// The re-read is the session's read of its folder
     /// ([`crate::parts::StoreRead`]), which the Add part listing and each
     /// reference's standing are read off: a part saved since the last
-    /// read is offered its accept here, while the memo keeps drawing the
-    /// version the reference pins.
+    /// read is offered its accept here, while the memo, which is not
+    /// gated on the store, keeps drawing the version the reference pins.
     Reevaluate,
     /// **Read the document's folder again** ([`crate::parts::StoreRead`]),
     /// evaluating nothing: the Add part listing and each reference's
@@ -426,13 +426,15 @@ pub enum SessionOp {
     ///
     /// **A save-as MOVES the document seam**: the directory rule
     /// follows the file, so the session rebinds to the folder it saved
-    /// into. The save carries every version the document pins into
-    /// that folder's store, copied from the session's own folder, so
-    /// its instances resolve there as they did; a version neither
-    /// store holds refuses the save `NotHeld` before anything is
-    /// written, offering to save anyway ([`SessionOp::SaveAnyway`]),
-    /// and a session folder that does not scan refuses it with the
-    /// scan's refusal.
+    /// into. **Every save carries every version the document pins into
+    /// that folder's store**, copied from the session's own folder or
+    /// from the parts the landed evaluation holds (each only where its
+    /// bytes hash to the pin), so its instances resolve there as they
+    /// did; a version none of them holds refuses the save `NotHeld`
+    /// before anything is written, offering to save anyway
+    /// ([`SessionOp::SaveAnyway`]), and where nothing else held it a
+    /// session folder that does not scan refuses it with the scan's
+    /// refusal.
     ///
     /// **A save names the head it replaces**: at the session's own file
     /// it replaces the version the session last read there (at open, or

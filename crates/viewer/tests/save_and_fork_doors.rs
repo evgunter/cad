@@ -619,13 +619,13 @@ fn the_head_moved_reopen_reads_the_file_as_it_stands() {
 /// offer to save anyway by the same door. Taken, save anyway lands:
 /// every pin something holds still resolves, and the one nothing held
 /// still refuses `NotHeld`, as it did before the save. The bench's post
-/// is rewritten by hand with its store gone, so the version the open
-/// assembly pins is held nowhere.
+/// is rewritten by hand with its store gone before the assembly opens,
+/// so the version the assembly pins is held nowhere, its evaluation
+/// included.
 #[test]
 fn a_document_pinning_a_version_nothing_holds_refuses_then_saves_anyway() {
     let tol = Tol::witness();
     let bench = asm::bench("save-unheld", tol);
-    let mut session = asm::open_bench(&bench, tol);
     asm::drop_store(&bench);
     let post_file = Workspace::open(&bench.dir).expect("scans").documents()[&bench.post.id].clone();
     let post = pncad::document::load(&std::fs::read_to_string(&post_file).expect("reads"), tol)
@@ -636,6 +636,7 @@ fn a_document_pinning_a_version_nothing_holds_refuses_then_saves_anyway() {
         pncad::document::save(&edited, tol).expect("saves"),
     )
     .expect("the post rewrites");
+    let mut session = asm::open_bench(&bench, tol);
     let before = std::fs::read_to_string(&bench.asm_path).expect("reads");
     let beside = bench.dir.join("assembly-new.pncad");
     let mut anyway = Vec::new();
@@ -723,6 +724,67 @@ fn a_document_pinning_a_version_nothing_holds_refuses_then_saves_anyway() {
     let out = session.perform(anyway[2].clone());
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     assert!(beside.exists(), "the fork saved anyway");
+    std::fs::remove_dir_all(&bench.dir).expect("removable");
+}
+
+/// **Save writes back a version only the evaluation holds**: the
+/// bench's post is rewritten by hand, its store gone, after the
+/// assembly opened and evaluated, so no store holds the version the
+/// assembly pins and the evaluation does. Reevaluate still serves it
+/// from the memo; Save then writes it back from the evaluation, and the
+/// folder's store resolves it, as a fresh open shows. Red if Save
+/// refuses `NotHeld` with the version in hand, or writes it short.
+#[test]
+fn a_save_writes_back_a_version_only_the_evaluation_holds() {
+    let tol = Tol::witness();
+    let bench = asm::bench("save-writes-back", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    asm::drop_store(&bench);
+    let post_file = Workspace::open(&bench.dir).expect("scans").documents()[&bench.post.id].clone();
+    let post = pncad::document::load(&std::fs::read_to_string(&post_file).expect("reads"), tol)
+        .expect("loads");
+    let (edited, _) = common::square_profile(&post, 0.005, tol);
+    std::fs::write(
+        &post_file,
+        pncad::document::save(&edited, tol).expect("saves"),
+    )
+    .expect("the post rewrites");
+    assert!(
+        matches!(
+            Workspace::open(&bench.dir)
+                .expect("scans")
+                .resolve(&bench.post, tol),
+            Err(WorkspaceError::NotHeld { .. })
+        ),
+        "no store holds the pinned post"
+    );
+    session.perform(SessionOp::Reevaluate);
+    session.pump();
+    assert_eq!(
+        session.evaluation().expect("landed").part_evaluations,
+        0,
+        "the memo serves the pinned post"
+    );
+
+    let out = session.perform(SessionOp::Save(bench.asm_path.clone()));
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    let store = Workspace::open(&bench.dir).expect("scans");
+    let served = store
+        .resolve(&bench.post, tol)
+        .unwrap_or_else(|e| panic!("the post's pinned version is held again: {e}"));
+    assert_eq!(
+        pncad::document::content_pin(&served, tol).expect("pins"),
+        bench.post.pin,
+        "and it is that version"
+    );
+    let fresh = asm::open_bench(&bench, tol);
+    for row in asm::instance_rows(&fresh) {
+        assert_eq!(
+            row.status,
+            viewer::tree::RowStatus::Ok,
+            "a fresh open resolves every instance: {row:?}"
+        );
+    }
     std::fs::remove_dir_all(&bench.dir).expect("removable");
 }
 
@@ -868,16 +930,17 @@ fn pathdiff(target: &std::path::Path, base: &std::path::Path) -> std::path::Path
 }
 
 /// **A session folder that does not scan is not read as one holding
-/// nothing**: two files there claiming one id, the assembly saved into
-/// an empty folder refuses with that scan's `DuplicateId`, the reason
-/// its parts could not be copied, rather than `NotHeld`.
+/// nothing**: two files there claiming one id since before the assembly
+/// opened, so its evaluation holds no part either, the assembly saved
+/// into an empty folder refuses with that scan's `DuplicateId`, the
+/// reason its parts could not be copied, rather than `NotHeld`.
 #[test]
 fn a_save_as_from_a_folder_that_does_not_scan_says_why() {
     let tol = Tol::witness();
     let bench = asm::bench("save-as-unscanned", tol);
-    let mut session = asm::open_bench(&bench, tol);
     let post_file = Workspace::open(&bench.dir).expect("scans").documents()[&bench.post.id].clone();
     std::fs::copy(&post_file, bench.dir.join("post-copy.pncad")).expect("copies");
+    let mut session = asm::open_bench(&bench, tol);
     let elsewhere = common::tempdir("save-as-unscanned-empty");
     let refusal = session
         .perform(SessionOp::Save(elsewhere.join("assembly.pncad")))

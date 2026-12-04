@@ -249,6 +249,16 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         self.parts.keys()
     }
 
+    /// **The document this run holds for `doc_ref`**: the one a part it
+    /// built read, at any depth, or `None` where it built none of that
+    /// reference. It is what the resolver answered, which A4 says
+    /// hashes to the pin; a caller that writes it as that version
+    /// checks the hash itself.
+    #[must_use]
+    pub fn held_part(&self, doc_ref: &crate::ident::DocRef) -> Option<&Arc<crate::ProfileDoc>> {
+        self.parts.held(doc_ref)
+    }
+
     /// **The resolver this run crossed the document seam with**
     /// ([`EvalOptions::resolver`]), `None` for a run that resolved no
     /// part.
@@ -4511,7 +4521,8 @@ impl PriorRefusal {
             parallel: _,
             // Compared: a boolean's log and refusals read it.
             boolean_sweep,
-            // The store, checked by whoever mounts it (IDENTITY DI2).
+            // Not compared: a version cannot change, so a reused part is
+            // the pinned content under any store (IDENTITY DI2).
             resolver: _,
             // Keyed: the box and the seed are in every slot's value.
             param_box: _,

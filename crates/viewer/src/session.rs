@@ -393,15 +393,64 @@ fn carry_unmoved(
 
 /// A position in a profile program as the slot vocabulary spells it.
 /// The sources a save copies pinned versions from: the session's own
-/// store, where it has one and it scans.
-fn sources<E>(
-    source: &Result<Option<pncad::workspace::Workspace>, E>,
-) -> Vec<&dyn pncad::workspace::VersionSource> {
+/// store, where it has one and it scans, then the parts its evaluation
+/// holds.
+fn sources<'a, E>(
+    source: &'a Result<Option<pncad::workspace::Workspace>, E>,
+    held: &'a HeldParts,
+) -> Vec<&'a dyn pncad::workspace::VersionSource> {
     source
         .iter()
         .flatten()
         .map(|s| s as &dyn pncad::workspace::VersionSource)
+        .chain([held as &dyn pncad::workspace::VersionSource])
         .collect()
+}
+
+/// **The parts the landed evaluation holds, as a source a save copies a
+/// pinned version from**: a part's document is that version only where
+/// its canonical bytes hash to the pin, and one whose bytes do not is
+/// no source.
+pub(crate) struct HeldParts(Option<Arc<Evaluation<f64>>>);
+
+/// What the evaluation holds for one version ([`HeldParts::held`]).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Held {
+    /// The version's canonical bytes.
+    Version(Vec<u8>),
+    /// A document whose canonical bytes do not hash to the pin, or that
+    /// does not serialize.
+    OffPin,
+}
+
+impl HeldParts {
+    /// The parts `evaluation` holds.
+    pub(crate) fn of(evaluation: Option<Arc<Evaluation<f64>>>) -> Self {
+        Self(evaluation)
+    }
+
+    /// What the evaluation holds for `doc_ref`, `None` where it holds no
+    /// document for it.
+    pub(crate) fn held(&self, doc_ref: &DocRef, tol: Tol) -> Option<Held> {
+        let doc = self.0.as_ref()?.held_part(doc_ref)?;
+        Some(match pncad::document::canonical_bytes(doc, tol) {
+            Ok(bytes) if ContentPin::of_bytes(&bytes) == doc_ref.pin => Held::Version(bytes),
+            Ok(_) | Err(_) => Held::OffPin,
+        })
+    }
+}
+
+impl pncad::workspace::VersionSource for HeldParts {
+    fn version(
+        &self,
+        doc_ref: &DocRef,
+        tol: Tol,
+    ) -> Result<Option<Vec<u8>>, pncad::workspace::WorkspaceError> {
+        Ok(match self.held(doc_ref, tol) {
+            Some(Held::Version(bytes)) => Some(bytes),
+            Some(Held::OffPin) | None => None,
+        })
+    }
 }
 
 /// A save's refusal, said as the reason where it is: a version the
@@ -409,20 +458,34 @@ fn sources<E>(
 /// source it would have been copied from, did not scan, refuses with
 /// that scan's refusal, since a folder that does not scan is never
 /// read as a folder that holds nothing; otherwise a version not held
-/// refuses with the offer to save anyway by the same door `act`.
+/// refuses with the offer to save anyway by the same door `act`, saying
+/// so where the evaluation held a document for it that is not that
+/// version.
 fn save_refusal(
     error: pncad::workspace::WorkspaceError,
     source: Result<Option<pncad::workspace::Workspace>, pncad::workspace::WorkspaceError>,
+    held: &HeldParts,
     act: SaveAct,
     path: &Path,
+    tol: Tol,
 ) -> Refusal {
     match (&error, source) {
         (pncad::workspace::WorkspaceError::NotHeld { .. }, Err(scan)) => scan.into(),
-        (pncad::workspace::WorkspaceError::NotHeld { .. }, Ok(_)) => Refusal::SaveNotHeld {
-            error: Arc::new(error),
-            act,
-            path: path.to_path_buf(),
-        },
+        (pncad::workspace::WorkspaceError::NotHeld { id, wanted, .. }, Ok(_)) => {
+            let off_pin = held.held(
+                &DocRef {
+                    id: *id,
+                    pin: *wanted,
+                },
+                tol,
+            ) == Some(Held::OffPin);
+            Refusal::SaveNotHeld {
+                error: Arc::new(error),
+                off_pin,
+                act,
+                path: path.to_path_buf(),
+            }
+        }
         _ => error.into(),
     }
 }
@@ -468,9 +531,8 @@ pub struct DocSession {
     /// landed pair and the outstanding request name the SAME document
     /// value for as long as they agree, which is most of the time.
     requested_doc: Arc<Doc<ProfileProgram>>,
-    /// The resolver that request resolves through — the landed run's
-    /// memo is only a memo for a run under the same one
-    /// ([`DocSession::memo_under`]).
+    /// The resolver that request resolves through, which its landing's
+    /// certify run resolves through too.
     requested_resolver: Option<Arc<dyn PartResolver>>,
     /// Everything this session knows *because of* the document under
     /// it — one value, so that replacing that document is one
@@ -920,8 +982,6 @@ struct LandedRun {
     /// taken once at landing: what the picture reads
     /// ([`DocSession::run_standing`]).
     standing: crate::world::RunStanding,
-    /// The resolver [`LandedRun::evaluation`] resolved through.
-    resolver: Option<Arc<dyn PartResolver>>,
     /// The document [`LandedRun::evaluation`] answers.
     ///
     /// **Resolution is a question about a PAIR.** `resolve` reads the
@@ -1015,7 +1075,6 @@ impl core::fmt::Debug for LandedRun {
         let Self {
             evaluation: _,
             standing: _,
-            resolver: _,
             doc: _,
             generation,
             gather,
@@ -1822,15 +1881,12 @@ impl DocSession {
         Some(self.resolver_seam())
     }
 
-    /// **The landed run as a memo for a run under `resolver`**, or
-    /// `None` when it resolved through another seam — the seam's own
-    /// priming rule ([`crate::evalseam::same_resolver`]), for the runs
-    /// taken beside it.
-    fn memo_under(&self, resolver: &Option<Arc<dyn PartResolver>>) -> Option<Arc<Evaluation<f64>>> {
+    /// **The landed run as a memo** for the runs taken beside the seam,
+    /// under any resolver, as the seam primes its own (IDENTITY DI2).
+    fn memo(&self) -> Option<Arc<Evaluation<f64>>> {
         self.derived
             .landed
             .as_ref()
-            .filter(|run| crate::evalseam::same_resolver(&run.resolver, resolver))
             .map(|run| Arc::clone(&run.evaluation))
     }
 
@@ -2279,7 +2335,6 @@ impl DocSession {
         self.derived.landed = Some(LandedRun {
             standing: crate::world::RunStanding::of(&done.evaluation),
             evaluation: done.evaluation,
-            resolver: self.requested_resolver.clone(),
             doc: Arc::clone(&self.requested_doc),
             generation: done.generation,
             gather,
@@ -3698,8 +3753,9 @@ impl DocSession {
 
     /// Write the committed document at `path` through that folder's
     /// store ([`docio::save`]), identity kept, replacing the head
-    /// `replaces` names, with every version it pins copied in; `act`
-    /// is the door, which a refusal offers to repeat saving anyway.
+    /// `replaces` names, with every version it pins copied in from the
+    /// session's folder or its evaluation ([`sources`]); `act` is the
+    /// door, which a refusal offers to repeat saving anyway.
     fn save(
         &mut self,
         path: &Path,
@@ -3708,7 +3764,8 @@ impl DocSession {
         act: SaveAct,
     ) -> OpOutcome {
         let source = self.version_source();
-        let from = sources(&source);
+        let held = HeldParts::of(self.memo());
+        let from = sources(&source, &held);
         match docio::save(path, self.history.doc(), replaces, &from, missing, self.tol) {
             Ok(_) => {
                 self.read_head = Some(self.committed_pin());
@@ -3719,7 +3776,9 @@ impl DocSession {
                     ..OpOutcome::default()
                 }
             }
-            Err(error) => OpOutcome::refused(save_refusal(error, source, act, path)),
+            Err(error) => {
+                OpOutcome::refused(save_refusal(error, source, &held, act, path, self.tol))
+            }
         }
     }
 
@@ -3730,7 +3789,8 @@ impl DocSession {
     /// refused one leaves the session as it was.
     fn save_as_new_document(&mut self, path: &Path, missing: Missing) -> OpOutcome {
         let source = self.version_source();
-        let from = sources(&source);
+        let held = HeldParts::of(self.memo());
+        let from = sources(&source, &held);
         match docio::save_as_new_document(path, self.history.doc(), &from, missing, self.tol) {
             Ok(id) => {
                 self.history.under_identity(id);
@@ -3748,16 +3808,22 @@ impl DocSession {
                     ..OpOutcome::default()
                 }
             }
-            Err(error) => {
-                OpOutcome::refused(save_refusal(error, source, SaveAct::NewDocument, path))
-            }
+            Err(error) => OpOutcome::refused(save_refusal(
+                error,
+                source,
+                &held,
+                SaveAct::NewDocument,
+                path,
+                self.tol,
+            )),
         }
     }
 
     /// **The session is now backed by `path`.** The directory rule
     /// follows the file: a save into another folder rebinds the
-    /// resolver to it and re-evaluates, since references may resolve
-    /// differently there. Answers whether it did.
+    /// resolver to it and re-evaluates, since a reference that failed
+    /// may resolve there (the memo serves the rest). Answers whether it
+    /// did.
     fn bind_file(&mut self, path: &Path) -> bool {
         self.path = Some(path.to_path_buf());
         let dir = docio::file_dir(path);
@@ -4526,14 +4592,15 @@ impl DocSession {
             }
         };
         // The landed evaluation reads the pick where it answers the
-        // committed document under the resolver a run here would take;
-        // only where it does not is one run here.
+        // committed document; only where it does not is one run here.
         let resolver = self.run_resolver();
         let evaluated;
-        let ev: &Evaluation<f64> = match self.derived.landed.as_ref().filter(|run| {
-            (core::ptr::eq(run.doc.as_ref(), doc) || *run.doc == *doc)
-                && crate::evalseam::same_resolver(&run.resolver, &resolver)
-        }) {
+        let ev: &Evaluation<f64> = match self
+            .derived
+            .landed
+            .as_ref()
+            .filter(|run| core::ptr::eq(run.doc.as_ref(), doc) || *run.doc == *doc)
+        {
             Some(run) => &run.evaluation,
             None => {
                 evaluated = pncad::document::evaluate(
@@ -4697,7 +4764,7 @@ impl DocSession {
         let doc = self.committed_doc();
         let (onto, onto_node) = repoint_refusal(doc, source, onto, self.tol)?;
         let resolver = self.run_resolver();
-        let prior = self.memo_under(&resolver);
+        let prior = self.memo();
         // A split's halves carry the body's entities as themselves: the
         // takeover looks for a name's successor in them too.
         let intact = split_halves_read(doc, onto_node);
@@ -4749,7 +4816,7 @@ impl DocSession {
         let resolver = self.run_resolver();
         Takeover {
             reads: TakeoverReads {
-                prior: self.memo_under(&resolver),
+                prior: self.memo(),
                 resolver,
             },
             ..Takeover::of(self.committed_doc(), read)
@@ -7230,5 +7297,130 @@ mod tests {
             session.witness(violated).is_none(),
             "no pair is named in a run it was not certified for"
         );
+    }
+
+    /// **The evaluation is a source of a part's version only where the
+    /// part's canonical bytes hash to the pin** ([`super::HeldParts`]): a
+    /// resolver that answers one pin with other content leaves a part the
+    /// evaluation holds that is no version of that pin, and a save refused
+    /// for that version says so. Red if the source hands back bytes under
+    /// a pin they do not hash to, or the refusal stops saying why.
+    #[test]
+    fn the_evaluation_is_a_source_only_of_parts_that_hash_to_their_pin() {
+        use super::{Held, HeldParts, SaveAct};
+        use pncad::document::{
+            ContentPin, DocRef, DocumentId, EvalOptions, Operand, PartResolver, ProfileDoc,
+            ResolveFailure, VarId,
+        };
+        use pncad::workspace::{VersionSource, WorkspaceError};
+
+        /// Answers every pin with one document.
+        #[derive(Debug)]
+        struct Lying(ProfileDoc);
+        impl PartResolver for Lying {
+            fn resolve(&self, _: &DocRef, _: Tol) -> Result<ProfileDoc, ResolveFailure> {
+                Ok(self.0.clone())
+            }
+        }
+
+        let tol = Tol::witness();
+        let mut part = ProfileDoc::empty(DocumentId::derive("held-part"), tol);
+        let profile = crate::test_support::insert_into(
+            &mut part,
+            crate::test_support::rectangle([0.0, 0.0], 0.01, 0.01),
+            tol,
+        );
+        let extrude = crate::test_support::insert_into(
+            &mut part,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: crate::test_support::len(0.01),
+            },
+            tol,
+        );
+        let part = crate::test_support::placed(&part, extrude, tol).0;
+        let honest = DocRef {
+            id: part.id(),
+            pin: pncad::document::content_pin(&part, tol).expect("pins"),
+        };
+        let off = DocRef {
+            id: part.id(),
+            pin: ContentPin::of_bytes(b"another version"),
+        };
+        let absent = DocRef {
+            id: DocumentId::derive("held-elsewhere"),
+            pin: ContentPin::of_bytes(b"absent"),
+        };
+        let mut asm = ProfileDoc::empty(DocumentId::derive("held-asm"), tol);
+        for doc_ref in [honest, off] {
+            crate::test_support::insert_into(
+                &mut asm,
+                Node::instantiate_part(
+                    doc_ref,
+                    Operand::Var(VarId::WORLD),
+                    pncad::document::stand().bundle(),
+                ),
+                tol,
+            );
+        }
+        let evaluation = pncad::document::evaluate::<f64>(
+            &asm,
+            None,
+            &pncad::document::CancelToken::new(),
+            &EvalOptions {
+                resolver: Some(Arc::new(Lying(part.clone()))),
+                ..EvalOptions::default()
+            },
+            tol,
+        );
+        let held = HeldParts::of(Some(Arc::new(evaluation)));
+
+        let bytes = pncad::document::canonical_bytes(&part, tol).expect("serializes");
+        assert_eq!(
+            held.version(&honest, tol).expect("reads"),
+            Some(bytes),
+            "the part whose bytes hash to its pin is that version"
+        );
+        assert_eq!(
+            held.held(&off, tol),
+            Some(Held::OffPin),
+            "held, off its pin"
+        );
+        assert_eq!(
+            held.version(&off, tol).expect("reads"),
+            None,
+            "a part held under a pin its bytes do not hash to is no source"
+        );
+        assert_eq!(held.held(&absent, tol), None, "a part not held");
+        assert_eq!(held.version(&absent, tol).expect("reads"), None);
+
+        let refusal = |wanted: DocRef| {
+            super::save_refusal(
+                WorkspaceError::NotHeld {
+                    id: wanted.id,
+                    wanted: wanted.pin,
+                    head: None,
+                },
+                Ok(None),
+                &held,
+                SaveAct::Save,
+                std::path::Path::new("assembly.pncad"),
+                tol,
+            )
+        };
+        const SAYS: &str = "the evaluation holds that part, but its document no longer writes \
+                            as that version";
+        let said = refusal(off);
+        assert!(
+            matches!(said, Refusal::SaveNotHeld { off_pin: true, .. }),
+            "{said:?}"
+        );
+        assert!(said.to_string().contains(SAYS), "{said}");
+        let said = refusal(absent);
+        assert!(
+            matches!(said, Refusal::SaveNotHeld { off_pin: false, .. }),
+            "{said:?}"
+        );
+        assert!(!said.to_string().contains(SAYS), "{said}");
     }
 }
