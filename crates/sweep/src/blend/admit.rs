@@ -45,7 +45,7 @@ use super::BlendError;
 use super::battery::Convexity;
 use super::build::{fan_at, outward_of};
 use super::chain::{Chain, Link};
-use super::junction;
+use super::junction::{self, Passage};
 use super::surgery::{
     CORNER_SUPPORT_NOT_PLANAR, disagrees, unbuilt_chain, unbuilt_geometry, unresolved, unwalked,
 };
@@ -125,31 +125,32 @@ impl<'a, T: Real> AdmittedOpen<'a, T> {
 /// the open carve's stations: on the host the band's foot lies inside
 /// the face and a strut reaches it, and on each mate it lies on the
 /// edge between them, which the carve splits there.
+///
+/// Across a cut between two faces of one curved record, the two links
+/// lie on one support pair and the band carries on over the cut as one
+/// face ([`junction::Passage::Crossing`]); the edge between the mates is
+/// that cut.
 pub(super) struct HostJunction {
     vertex: VertexKey,
     shape: Trihedron,
+    passage: Passage,
 }
 
 impl HostJunction {
-    /// Admit the junction at `vertex` between `arriving` and `leaving`
-    /// through the one reading of a junction inside a mixed or open
-    /// chain ([`junction::admit`]); `chain` is the edge the chain refuses
-    /// under.
-    ///
-    /// # Errors
-    ///
-    /// [`junction::admit`]'s.
-    fn admit<T: Decide>(
-        body: &Body<T>,
-        vertex: VertexKey,
-        arriving: &Link<T>,
-        leaving: &Link<T>,
-        chain: EdgeKey,
-    ) -> Result<Self, BlendError> {
-        Ok(Self {
+    /// The token of a junction the one reading of a junction inside a
+    /// mixed or open chain admitted ([`junction::admit_chain`]): its
+    /// vertex, its shape and its passage.
+    fn admitted((vertex, shape, passage): (VertexKey, Trihedron, Passage)) -> Self {
+        Self {
             vertex,
-            shape: junction::admit(body, vertex, arriving, leaving, chain)?,
-        })
+            shape,
+            passage,
+        }
+    }
+
+    /// How the band passes the junction.
+    pub(super) fn passage(&self) -> Passage {
+        self.passage
     }
 
     /// The junction vertex.
@@ -191,8 +192,9 @@ impl HostJunction {
 /// A one-link chain is a band of one link. A chain of several is the
 /// MIXED chain, each consecutive pair meeting at a [`HostJunction`]: a
 /// rounded outline's run of lines and arcs, whose torus or frustum
-/// links lie between two junctions. Two consecutive links on one
-/// support pair refuse ([`junction::admit`]).
+/// links lie between two junctions, and one band face covers each run
+/// of links across cuts ([`junction::runs`]). Two consecutive links on
+/// the same two faces refuse ([`junction::admit`]).
 ///
 /// Non-emptiness is the shape, as on [`super::chain::Chain`]: the
 /// first link lives in its own field.
@@ -200,6 +202,8 @@ pub(super) struct OpenBand<'a, T: Real> {
     first: AdmittedOpen<'a, T>,
     rest: Vec<AdmittedOpen<'a, T>>,
     junctions: Vec<HostJunction>,
+    /// The links each band face covers, as walk-order positions.
+    runs: Vec<junction::Run<usize>>,
 }
 
 impl<'a, T: Decide> OpenBand<'a, T> {
@@ -208,7 +212,7 @@ impl<'a, T: Decide> OpenBand<'a, T> {
     ///
     /// # Errors
     ///
-    /// [`HostJunction::admit`]'s refusals at a junction;
+    /// [`junction::admit_chain`]'s refusals at a junction;
     /// [`BlendError::UnsupportedChain`] when a link's arm is neither
     /// plane–plane nor ruled nor a band of revolution between two
     /// junctions.
@@ -228,23 +232,12 @@ impl<'a, T: Decide> OpenBand<'a, T> {
         // and octant chart each fold the link's stored convexity
         // verdict — one decision, derived at every site that needs
         // its sign, on either side.
-        let links: Vec<&'a Link<T>> = chain.links().collect();
-        let mut junctions = Vec::with_capacity(chain.junctions.len());
-        for j in &chain.junctions {
-            let (Some(a), Some(b)) = (links.get(j.arriving()), links.get(j.leaving())) else {
-                return Err(disagrees(
-                    EntityId::Vertex(j.vertex),
-                    "a chain junction names a link position the chain does not carry",
-                ));
-            };
-            junctions.push(HostJunction::admit(
-                body,
-                j.vertex,
-                a,
-                b,
-                chain.first().edge,
-            )?);
-        }
+        // Every junction through the one reading of a junction inside a
+        // mixed or open chain ([`junction::admit_chain`]).
+        let junction::ChainPassages { junctions, runs } =
+            junction::admit_chain(body, chain, chain.first().edge)?;
+        let junctions: Vec<HostJunction> =
+            junctions.into_iter().map(HostJunction::admitted).collect();
         let at_junction = |v: VertexKey| junctions.iter().any(|j| j.vertex == v);
         for link in chain.links() {
             open_link(link, at_junction(link.start) && at_junction(link.end))?;
@@ -255,6 +248,7 @@ impl<'a, T: Decide> OpenBand<'a, T> {
             first,
             rest,
             junctions,
+            runs,
         })
     }
 
@@ -277,9 +271,18 @@ impl<'a, T: Decide> OpenBand<'a, T> {
     }
 
     /// The junctions between consecutive links — empty on a one-link
-    /// band; a band with junctions carves one face per link.
+    /// band; a band with junctions carves one face per run of links.
     pub(super) fn junctions(&self) -> &[HostJunction] {
         &self.junctions
+    }
+
+    /// **The runs of links one band face each covers**, in walk order:
+    /// each link alone where its junctions are sections, and links joined
+    /// across cuts together ([`junction::runs`]). Never empty, and a
+    /// run is never empty by its type ([`junction::Run`]).
+    pub(super) fn runs(&self) -> Vec<junction::Run<AdmittedOpen<'a, T>>> {
+        let links: Vec<AdmittedOpen<'a, T>> = self.links().collect();
+        self.runs.iter().map(|run| run.map(|&i| links[i])).collect()
     }
 }
 
