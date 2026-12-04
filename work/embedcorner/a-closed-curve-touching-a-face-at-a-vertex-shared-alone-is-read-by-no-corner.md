@@ -2,10 +2,11 @@
 id: a-closed-curve-touching-a-face-at-a-vertex-shared-alone-is-read-by-no-corner
 kind: issue
 title: A closed edge whose one vertex another face touches alone (a plane touching a bore's rim at its seam) is read by no corner: the vertex-alone pair refuses Departure
-status: open
+status: dispatched
 opened: 2026-12-04
 priority: P1
 cost: M
+branch: embedcorner/closed-curve-vertex-alone
 ---
 
 
