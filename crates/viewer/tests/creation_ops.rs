@@ -1205,15 +1205,29 @@ fn a_tube_is_inserted_alone_and_edited_in_its_slot_rows() {
             panic!("{window:?}: the tube alone: {:?}", outcome.minted)
         };
         assert_eq!(outcome.made, Some(tube), "{window:?}: the made node");
+        let doc = session.committed_doc();
+        let Some(Node::Tube { window: kept, .. }) = doc.node(tube) else {
+            panic!("{window:?}: a tube: {:?}", doc.node(tube))
+        };
         assert_eq!(
-            session.committed_doc().node(tube),
-            Some(&Node::Tube {
-                major_radius: len(0.02),
-                window: window.clone(),
-                minor_radius: len(0.005),
-            }),
-            "{window:?}: the node as given"
+            matches!(kept, TubeWindow::Full),
+            matches!(window, TubeWindow::Full),
+            "{window:?}: the window kind as given: {kept:?}"
         );
+        let given = |slot| match (slot, &window) {
+            (SlotId::TubeMajorRadius, _) => Some(len(0.02)),
+            (SlotId::TubeMinorRadius, _) => Some(len(0.005)),
+            (SlotId::TubeWindowStart, TubeWindow::Arc { t0, .. }) => Some(t0.clone()),
+            (SlotId::TubeWindowEnd, TubeWindow::Arc { t1, .. }) => Some(t1.clone()),
+            _ => None,
+        };
+        for &slot in &slots {
+            assert_eq!(
+                doc.slot_expansion(tube, slot),
+                given(slot),
+                "{window:?}: {slot:?} as given"
+            );
+        }
         session.pump();
         let eval = session.evaluation().expect("the inline seam landed");
         assert!(
@@ -1233,12 +1247,13 @@ fn a_tube_is_inserted_alone_and_edited_in_its_slot_rows() {
             value: props::SlotValue::of(Dimension::Length, 0.004).expect("a length"),
         });
         assert!(edited.refusal.is_none(), "{window:?}: {:?}", edited.refusal);
-        let Some(Node::Tube { minor_radius, .. }) = session.committed_doc().node(tube) else {
-            panic!("{window:?}: the tube is still a tube")
-        };
+        let minor_radius = session
+            .committed_doc()
+            .slot_expansion(tube, SlotId::TubeMinorRadius);
         assert!(
             minor_radius
-                .literal_value()
+                .as_ref()
+                .and_then(Formula::literal_value)
                 .is_some_and(|written| near(written, 0.004)),
             "{window:?}: the slot row wrote the tube's minor radius: {minor_radius:?}"
         );
