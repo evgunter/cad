@@ -826,3 +826,29 @@ The fix pass is done. Frozen head `143cc0d38`; measure data at `fa0abf4d3`.
 **Class, logged here:** a subsumption disclosed beside a guard can name the wrong cover. When two guards each mask the other, a single-mutant table shows both as subsumed, and only a pair mutant reds the row. A reviewer checking a "subsumed" note should run the mutant pairs, not only read the stated reason. This is the fifth sighting of the guard-no-row-reds class, and the first where the disclosure itself was wrong.
 
 Archived reviewer A. B is held for the delta check.
+
+## 2026-12-04 05:33Z — 8142's delta review adjudicated: APPROVE-WITH-FIXES, all findings taken
+
+The single FULL delta review (`c46405dbd`) found no false certificate. Every guard mutant reds its row, and the moved tie matches a fresh tier 3 read under five motions.
+
+**The composed exit fires on no body (MINOR-1).**
+- Tier 3 keeps a tie only where the funnel decided the sagitta at that same arm. The funnel refuses exactly the arms `lever()` drops, so `ties[v]` is never empty.
+- Taken: keep the exit as a fail-closed defence and disclose that it cannot be reached, beside it (22:10Z ruling).
+- This is a sixth sighting of the guard-no-row-reds class. It is the second exit this sitting that the measured census showed to be vacuous: 8153's time saving is gone too (345 s against 214 s).
+
+**Cost of the composed rule.** The bore-rim lens, which 8153 refused at once, now splits 1536–1815 times per pose before refusing `{Edge(6v1), Departure}`. That is accepted under the composed rule. The lens P0 that 8142 filed is the reading that ends it, and it is next after 8142 lands.
+
+**Also taken:**
+- MINOR-2: a `norun` row for `second_order_edge`'s `extent: None` path;
+- the moved-tie row's gap under `nodirneg`, closed by the reviewer's probe row;
+- the presentation-fixture disclosure in `mod tied_rows`;
+- the deleted depth pin, accounted for;
+- style: S-1 (false text), S-2 (the silent `unwrap_or(he)` made to fail loud), S-5, and S-6 (or logged).
+
+**Routed to the lane:**
+- NOTE-1: three ruling tests lost Embedded asks across the main merge. They need attributing; a row is filed if 8126 or 8153 caused it.
+- NOTE-2: the slow row `a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent` is red on main at `dca0912256` (`TiedVertexUnread HigherOrder`), with no row filed. It needs bisecting and a row, weighed P1 if it is ours.
+
+**CI.** The timing-bar red is main's: 1.036 s on green/p1-batch-a with no 8142.
+
+The delta reviewer is held to check the fix delta.
