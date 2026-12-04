@@ -62,12 +62,8 @@ fn a_candidate_on_its_root_is_admitted_with_what_its_residual_read() {
 #[test]
 fn a_candidate_whose_check_bounds_no_reach_is_refused_unbounded() {
     for reach in [f64::NAN, f64::INFINITY, -1.0] {
-        let refused = decide_admit::<f64, f64>(
-            "solved_row",
-            0.25,
-            band(),
-            reaching(0.25, 0.0, reach),
-        );
+        let refused =
+            decide_admit::<f64, f64>("solved_row", 0.25, band(), reaching(0.25, 0.0, reach));
         assert!(
             matches!(
                 refused,
@@ -133,8 +129,7 @@ fn the_reach_moves_the_bands_thresholds_apart() {
 
 #[test]
 fn a_candidate_off_its_root_is_refused_off_by_its_row() {
-    let refused =
-        decide_admit::<f64, f64>("solved_row", 0.25, band(), residual_about(0.5, 0.0));
+    let refused = decide_admit::<f64, f64>("solved_row", 0.25, band(), residual_about(0.5, 0.0));
     assert_eq!(
         refused,
         Err(Unadmitted::Off {
@@ -158,12 +153,8 @@ fn at_interval_one_point_is_admitted_only_where_every_member_reads_on() {
         matches!(narrow.map(|(a, _)| a.into_parts().0), Ok(t) if t.lo() == 0.25 && t.hi() == 0.25),
         "a family whose members all read on at the candidate admits the candidate as one point: {narrow:?}"
     );
-    let wide = decide_admit::<Interval, Interval>(
-        "solved_row",
-        0.25,
-        band(),
-        residual_about(0.25, 1.0),
-    );
+    let wide =
+        decide_admit::<Interval, Interval>("solved_row", 0.25, band(), residual_about(0.25, 1.0));
     assert!(
         matches!(wide, Err(Unadmitted::Undecided(_))),
         "a family whose residual at the candidate reaches past the band refuses at the door: {wide:?}"
