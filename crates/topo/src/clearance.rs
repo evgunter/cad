@@ -4349,10 +4349,11 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                                 let q = row.pcurve.eval(t);
                                 [lift.of(q.x), lift.of(q.y)]
                             };
+                            let (te, tx) = row.entry_exit();
                             row_of(
                                 &row.pcurve,
                                 (lift.of(t0), lift.of(t1)),
-                                [end(t0), end(t1)],
+                                [end(te), end(tx)],
                                 lift,
                             )
                         }),
@@ -4470,7 +4471,7 @@ enum Row {
     /// A coordinate line whose moving coordinate is monotone
     /// ([`monotone_line`]): its two ends' chart points `[u, v]`, whose
     /// hull is the row's.
-    Ends([[Interval; 2]; 2]),
+    Ends([[Interval; 2]; 2], Axis),
     /// Any other image, which may bulge past its ends: its chart box over
     /// its whole span, `[u, v]`, which holds it.
     Bulging([Interval; 2]),
@@ -4502,7 +4503,8 @@ fn row_of<T: CertifiedBounds>(
     lift: Lift<'_, T>,
 ) -> Option<Row> {
     if monotone_line(pcurve, lift) {
-        return Some(Row::Ends(ends));
+        let (held, _, _) = iso_of(pcurve, lift)?;
+        return Some(Row::Ends(ends, held));
     }
     let w = pcurve.map_scalar(lift.sealed()).chart_box(t0, t1);
     Some(Row::Bulging([
@@ -4526,9 +4528,51 @@ fn extent_of(
 ) -> Option<[(f64, f64); 2]> {
     let mut hull = [(f64::INFINITY, f64::NEG_INFINITY); 2];
     let mut bulged = false;
+    let mut rows: Vec<Row> = rows.collect::<Option<Vec<Row>>>()?;
+    if std::env::var_os("PROBE_JOINT").is_some() {
+        let n = rows.len();
+        for i in 0..n {
+            let j = (i + 1) % n;
+            if i == j {
+                continue;
+            }
+            let (Row::Ends(a, ha), Row::Ends(b, hb)) = (&rows[i], &rows[j]) else {
+                continue;
+            };
+            let (a_exit, b_entry, ha, hb) = (a[1], b[0], *ha, *hb);
+            if ha == hb {
+                continue;
+            }
+            // Row i holds axis ha: its exit's ha coordinate is the line.
+            // Row j moves on ha: tighten its entry's ha to the meet.
+            let tighten = |line: Interval, end: Interval| -> Option<Interval> {
+                let lo = line.lo().max(end.lo());
+                let hi = line.hi().min(end.hi());
+                (lo <= hi).then(|| Interval::from_bounds(lo, hi))
+            };
+            let k = usize::from(ha == Axis::V);
+            if let Some(t) = tighten(a_exit[k], b_entry[k]) {
+                if let Row::Ends(b, _) = &mut rows[j] {
+                    if std::env::var_os("PROBE_PRINT").is_some() && b[0][k].hi() - b[0][k].lo() > 1e-15 {
+                        eprintln!("[J] entry {:?} -> {:?}", b[0][k], t);
+                    }
+                    b[0][k] = t;
+                }
+            }
+            let k = usize::from(hb == Axis::V);
+            if let Some(t) = tighten(b_entry[k], a_exit[k]) {
+                if let Row::Ends(a, _) = &mut rows[i] {
+                    if std::env::var_os("PROBE_PRINT").is_some() && a[1][k].hi() - a[1][k].lo() > 1e-15 {
+                        eprintln!("[J] exit {:?} -> {:?}", a[1][k], t);
+                    }
+                    a[1][k] = t;
+                }
+            }
+        }
+    }
     for row in rows {
-        let boxes: Vec<[Interval; 2]> = match row? {
-            Row::Ends(ends) => ends.to_vec(),
+        let boxes: Vec<[Interval; 2]> = match row {
+            Row::Ends(ends, _) => ends.to_vec(),
             Row::Bulging(enclosure) => {
                 bulged = true;
                 vec![enclosure]
