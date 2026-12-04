@@ -4574,6 +4574,9 @@ fn extent_of(
         let boxes: Vec<[Interval; 2]> = match row {
             Row::Ends(ends, _) => ends.to_vec(),
             Row::Bulging(enclosure) => {
+                if std::env::var_os("PROBE_PRINT").is_some() {
+                    eprintln!("[B] box {enclosure:?}");
+                }
                 bulged = true;
                 vec![enclosure]
             }
@@ -4586,6 +4589,9 @@ fn extent_of(
                 *h = (h.0.min(c.lo()), h.1.max(c.hi()));
             }
         }
+    }
+    if std::env::var_os("PROBE_PRINT").is_some() && hull[0].0 > 6.0 {
+        eprintln!("[H] periodic {periodic:?} hull {hull:?} bulged {bulged}");
     }
     if bulged && injective::wraps(periodic, hull) {
         return None;
