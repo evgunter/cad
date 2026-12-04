@@ -1,11 +1,13 @@
 ---
 id: the-value-view-audit-left-four-reader-chains-untraced
-kind: issue
+kind: unit
 title: The value-view audit left four reader chains untraced
-status: open
+status: dispatched
 opened: 2026-12-03
 priority: P1
 parent: a-value-view-door-may-return-a-number-and-spline-walls-feet-do
+cost: M
+branch: scalar/a-pierces-normal-is-read-on-the-value-channel
 ---
 
 `crates/geom-core/README.md` DL5.3: code a dual reaches through its
