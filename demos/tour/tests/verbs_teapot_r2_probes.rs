@@ -883,7 +883,7 @@ fn r2_annular_mouth_anatomy() {
                 let origin = frame.origin();
                 format!("plane(y={:.3})", origin.y)
             }
-            Ok(Surface::Cylinder { radius, .. }) => format!("cyl(r={radius:.3})"),
+            Ok(Surface::Cylinder { radius, .. }) => format!("cyl(r={:.3})", radius.get()),
             other => format!("{other:?}"),
         };
         println!("[r2-10]   face {k:?}: {s}, rings = {}", f.rings.len());

@@ -2,14 +2,15 @@
 id: a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band
 kind: issue
 title: A spline wall's seam ending exactly on another face's edge reads in band at about 1.5–3 ε (CurvedPierceEscalated, Crossing(OnEdge)); klein wall 3 and the bent-tube rim are its witnesses
-status: parked
+status: closed
 opened: 2026-11-23
 priority: P0
 cost: M
 branch: splice/seam-on-edge
 design: true
-pr: 7876
+pr: 8039
 blocked_on: [a-stretch-near-a-faces-boundary-is-read-by-the-boundary-pass-and-the-door]
+closed: 2026-12-03
 ---
 
 
@@ -65,3 +66,7 @@ Read a seam ending on a face's edge as meeting it there: an enclosure of
 the meeting that shrinks with ε (the reader carrying the seam's end and
 the edge's plane exactly), or a decision by identity that the seam's end
 lies on the edge's carrier. Re-measure both witnesses after.
+
+## Closed (2026-12-03, PR 8039)
+
+The seam's end on the neck's edge is now read as the meeting it is: the boundary pass carries the end meeting's stretch, and the seam's run along the neck lies inside that stretch, so it is that end's (C5's stretch rule, ruled on PR 7887). Klein walls 3 and 4 move past this stop to `GermFrameUnsupported { a_face: 6v1 Cone, b_face: 3v3 Nurbs }` (`ci-tour`, 2026-12-02). The bent-tube rim-arc witness passes on the gate (404 s).

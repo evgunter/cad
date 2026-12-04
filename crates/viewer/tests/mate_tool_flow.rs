@@ -620,7 +620,14 @@ fn a_pick_on_a_union_of_instances_stands_on_the_member() {
         tol,
     );
     let mut ws = pncad::workspace::Workspace::open(&bench.dir).expect("the workspace opens");
-    ws.resave(&doc, tol).expect("the assembly stores");
+    ws.resave(
+        &doc,
+        pncad::workspace::Replaces::Overwrite,
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("the assembly stores");
     let mut session = asm::open_bench(&bench, tol);
     session.pump();
     let post_top = asm::pick_face(
@@ -689,7 +696,14 @@ fn the_transform_tool_reaches_an_instance_through_a_unions_name() {
         tol,
     );
     let mut ws = pncad::workspace::Workspace::open(&bench.dir).expect("the workspace opens");
-    ws.resave(&doc, tol).expect("the assembly stores");
+    ws.resave(
+        &doc,
+        pncad::workspace::Replaces::Overwrite,
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("the assembly stores");
     let mut session = asm::open_bench(&bench, tol);
     session.pump();
     let on_copy = asm::pick_face(
@@ -916,7 +930,9 @@ fn nested_session(bench: &asm::Bench, tag: &str, tol: Tol) -> (DocSession, [Reci
     );
     let doc = editor_core::test_support::assemble_world_copies(doc, tol);
     let mut ws = pncad::workspace::Workspace::open(&bench.dir).expect("the workspace opens");
-    let path = ws.create(&doc, tol).expect("the nested assembly stores");
+    let path = ws
+        .create(&doc, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("the nested assembly stores");
     let mut session = DocSession::inline(Doc::empty_derived("nested-boot", tol), tol);
     let outcome = session.perform(SessionOp::Open(path));
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);

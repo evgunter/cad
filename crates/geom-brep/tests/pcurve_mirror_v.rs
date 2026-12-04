@@ -469,7 +469,7 @@ fn mirrored_chart_images_recertify_on_the_reverted_plane_with_the_same_certifica
             Curve3::circle(
                 Point3::new(0.3, 0.4, 0.0),
                 Vec3::unit_z(),
-                1.0,
+                geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
             ),
             0.2,

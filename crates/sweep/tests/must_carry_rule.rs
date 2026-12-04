@@ -496,7 +496,7 @@ fn out_of_lane_triple() -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: half,
+        half_angle: geom::HalfAngle::fixture(half),
     };
     // The ruling in the x = z half-plane, and the plane containing it
     // and the cone's tangent plane's other direction (ŷ).
@@ -561,7 +561,7 @@ fn resting_cylinder() -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: MERIDIAN_R,
+        radius: geom::Radius::fixture(MERIDIAN_R, geom_core::Tol::witness()),
     };
     let ruling = Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_z());
     (plane, cylinder, ruling)
@@ -605,12 +605,12 @@ fn the_rule_answers_one_pair_the_same_way_in_both_surface_orders() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: MERIDIAN_R,
+        radius: geom::Radius::fixture(MERIDIAN_R, geom_core::Tol::witness()),
     };
     let arc = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
-        MERIDIAN_R,
+        geom_core::Size::fixture(MERIDIAN_R),
         Vec3::new(1.0, 0.0, 0.0),
     );
     assert!(
@@ -822,7 +822,7 @@ fn the_rule_meters_the_schedules_interior_stations_in_lane_or_out() {
             Vec3::new(pr(0.0), pr(0.0), pr(1.0)),
             Vec3::new(pr(1.0), pr(0.0), pr(0.0)),
         ),
-        radius: pr(MERIDIAN_R),
+        radius: geom::Radius::fixture(pr(MERIDIAN_R), geom_core::Tol::witness()),
     };
     let plane = Surface::Plane {
         frame: geom::Frame::new(
@@ -1034,7 +1034,7 @@ fn probe_surface(s: &Surface<f64>) -> Surface<geom_core::k_stats::Probe> {
             );
             Surface::Cone {
                 frame: geom::Frame::new(apex.map(Probe), axis.map(Probe), u_ref.map(Probe)),
-                half_angle: Probe(half_angle),
+                half_angle: geom::HalfAngle::fixture(Probe(half_angle.get())),
             }
         }
         _ => panic!("only the out-of-lane triple's kinds are lifted here"),

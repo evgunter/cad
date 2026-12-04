@@ -382,7 +382,7 @@ fn cone_family(no_split: bool) {
             let axis = m.transform_vec(Vec3::new(0.0, -1.0, 0.0));
             let cone = Surface::Cone {
                 frame: geom::Frame::new(apex, axis, m.transform_vec(Vec3::unit_x())),
-                half_angle: alpha,
+                half_angle: geom::HalfAngle::fixture(alpha),
             };
             let (o_frame, y_frame) = (
                 m.transform_point(Point3::new(0.0, 0.0, 0.0)),
@@ -462,7 +462,7 @@ fn cyl_family(no_split: bool) {
         let o = m.transform_point(Point3::new(0.0, 0.0, 0.0));
         let cyl = Surface::Cylinder {
             frame: geom::Frame::new(o, axis, m.transform_vec(Vec3::unit_x())),
-            radius: scale,
+            radius: geom::Radius::fixture(scale, geom_core::Tol::witness()),
         };
         let across = (4.0 * scale * scale + scale * scale).sqrt();
         let reach = Reach::fixture(

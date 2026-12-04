@@ -1293,11 +1293,16 @@ fn outline_reach_points(
 
 /// **An affine map's rigid motion**: the one place the viewer reads a
 /// display map as the rigid motion it is ([`Frame::admission_fault`]
-/// admits no other), squared about its image of `z`.
+/// admits no other), squared about its image of `z`, unit to rounding as
+/// a rigid map's image is and held as such
+/// ([`UnitVec3::held`](pncad::geom_core::UnitVec3::held),
+/// [`RigidMotion::squared_about_stated`](pncad::geom_core::RigidMotion::squared_about_stated)).
 pub(crate) fn rigid_of(map: &Affine3<f64>) -> pncad::geom_core::RigidMotion<f64> {
-    pncad::geom_core::RigidMotion::squared(
+    pncad::geom_core::RigidMotion::squared_about_stated(
         map.transform_point(pncad::geom_core::Point3::origin()),
-        map.transform_vec(pncad::geom_core::Vec3::new(0.0, 0.0, 1.0)),
+        pncad::geom_core::UnitVec3::held(
+            map.transform_vec(pncad::geom_core::Vec3::new(0.0, 0.0, 1.0)),
+        ),
         map.transform_vec(pncad::geom_core::Vec3::new(1.0, 0.0, 0.0)),
     )
 }

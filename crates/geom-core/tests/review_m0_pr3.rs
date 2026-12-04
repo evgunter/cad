@@ -17,14 +17,14 @@
 //! # Leak checks (compile-fail probes, documentary)
 //!
 //! The review's `leakchecks/` crate proved the pre-decision discipline is
-//! structural. Kept in `compile_fail` doctest form to match the repo
-//! idiom (see `crates/topo/src/entity.rs`); note rustdoc does not run
-//! integration-test doctests, so these document the review's findings
-//! rather than executing as gates.
+//! structural. The blocks below record the review's findings and nothing
+//! runs them (rustdoc collects no doctest from an integration-test
+//! target), so the claims they state are unguarded here.
 //!
 //! LEAK CHECK 1 — generic `Real` code cannot compare:
 //!
-//! ```compile_fail,E0369
+//! ```text
+//! // rustc refuses this with E0369
 //! use geom_core::Real;
 //! fn f<T: Real>(a: T, b: T) -> bool { a < b }
 //! ```
@@ -32,7 +32,8 @@
 //! LEAK CHECK 2 — generic `Real` code cannot call `sign_within`
 //! (`Decide` is a separate trait, not implied by `Real`):
 //!
-//! ```compile_fail,E0599
+//! ```text
+//! // rustc refuses this with E0599
 //! use geom_core::{Band, Real, Decide as _};
 //! fn f<T: Real>(a: T, band: Band) -> bool { a.sign_within(band).map(|d| d.sign).is_ok() }
 //! ```
@@ -45,7 +46,8 @@
 //! at operation entry (see `Band::linear`'s docs), so the conversion is
 //! deliberately absent:
 //!
-//! ```compile_fail,E0277
+//! ```text
+//! // rustc refuses this with E0277
 //! use geom_core::{Band, Decide, Indeterminate, Sign, Tol};
 //! fn classify(m: f64) -> Result<Sign, Indeterminate> {
 //!     let band = Band::linear(Tol::witness())?; // BandError does not become Indeterminate

@@ -317,7 +317,7 @@ fn cylinder_walls(body: &Body<f64>) -> Vec<(FaceKey, f64)> {
         .filter_map(|f| {
             let s = body.face_surface(f).ok()?;
             match s {
-                geom::Surface::Cylinder { radius, .. } => Some((f, *radius)),
+                geom::Surface::Cylinder { radius, .. } => Some((f, radius.get())),
                 _ => None,
             }
         })
@@ -398,7 +398,8 @@ fn a_revolve_over_an_on_axis_edge_mints_no_wall_for_it() {
     let mut tori = 0;
     for face in topo::query::all_faces(&body) {
         let carrier = body.face_surface(face).expect("a live face on a carrier");
-        if let geom::Surface::Torus { minor_radius, .. } = carrier {
+        if let geom::Surface::Torus { ring, .. } = carrier {
+            let minor_radius = ring.minor_radius();
             assert!(
                 (minor_radius - R).abs() < 1e-9,
                 "{face:?}: the arc's wall has minor radius {minor_radius}, not the arc's {R}"
@@ -483,7 +484,7 @@ fn the_memo_never_serves_a_sweep_a_stale_spelling() {
     let rb = cylinder_walls(&(body_of(&ev3, b)))[0].1;
     assert_eq!(
         ra, R,
-        "A is the literal {R}; a memo-served A would follow `r`"
+        "A is the literal {R}; let minor_radius = ring.minor_radius(); a memo-served A would follow `r`"
     );
     assert_eq!(rb, 2.0 * R, "B is `r`, which moved to {}", 2.0 * R);
 }

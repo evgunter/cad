@@ -580,7 +580,7 @@ fn clear_of(
         if ends.is_some_and(|ends| on_the_line(spec, ends, bent, eps_in)) {
             return true;
         }
-        let carrier = spec.carrier.map_scalar(|x| Interval::from_bounds(x, x));
+        let carrier = spec.carrier.map_scalar(geom_core::lift::Embed);
         let piece = |a: f64, b: f64| piece_box(&carrier, a, b);
         parts(
             &piece,
@@ -1352,7 +1352,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::new(cx, 0.5, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            0.2,
+            geom_core::Size::fixture(0.2),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let t0 = core::f64::consts::FRAC_PI_8;
@@ -1599,7 +1599,7 @@ mod tests {
                     let circle = Curve3::circle(
                         Point3::new(c.0, c.1, 0.0),
                         Vec3::new(0.0, 0.0, 1.0),
-                        r,
+                        geom_core::Size::fixture(r),
                         Vec3::new(1.0, 0.0, 0.0),
                     );
                     let t0 = core::f64::consts::FRAC_PI_8;
@@ -2164,7 +2164,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::new(0.4, 0.5, lift),
             Vec3::new(0.0, 0.0, 1.0),
-            0.2,
+            geom_core::Size::fixture(0.2),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let spec = solid.edges.get_mut(&20).unwrap();
@@ -2441,7 +2441,7 @@ mod tests {
             Curve3::circle(
                 Point3::new(cx, cy, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
-                r,
+                geom_core::Size::fixture(r),
                 Vec3::new(1.0, 0.0, 0.0),
             )
         }

@@ -397,7 +397,16 @@ fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
 /// unjudged, and SECTCONE owes the judgement
 /// (`work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section.md`).
 /// Once that row closes, this pin goes and the row above carries the
-/// fence.
+/// fence. GERM U4c (the planar lane reads `cross`) re-took it: 152
+/// points of eight documents (`heat_sink`, the `nested_islands`
+/// trio, `crossing_slots`, `corner_table`, `boss_union`,
+/// `plate_param`) moved, each to an enclosure inside the one it had,
+/// with no outcome moving. Measured against main at `0bc2bfd6e2`, where
+/// this pin is itself red: since the last re-take, main moved 28 points
+/// of the die documents (`die_pips`, `die_tool`, `die_composed_tour`)
+/// and then 8 of `cut_cylinder`'s, each inside the enclosure it had, and
+/// its digest there reads `(0x845d_efdd_ea44_1993, 0x3b4c_27c5_83be_0477)`.
+/// The 152 points are this lane's move on top.
 #[test]
 fn the_interval_corpus_holds_sectcones_move_unjudged() {
     use geom_core::{Bounds, Interval};
@@ -415,8 +424,9 @@ fn the_interval_corpus_holds_sectcones_move_unjudged() {
         got,
         // Re-pinned: a family of bodies' outcome is the word `family`, where
         // its `Instances` value's was `instances` (every per-member node is
-        // `NodeResult::Members`); seen as `instances`, the old pin holds.
-        (0x65a3_e8c9_a172_dd99, 0x2041_1c3a_fa0b_a8cd),
+        // `NodeResult::Members`); seen as `instances`, main's pin
+        // (0x5658_15cd_2062_3a69, 0xd7d9_e083_61a1_f5b5) holds.
+        (0x5ebc_2745_350b_a749, 0x2229_cca4_662d_75b5),
         "the corpus's Interval geometry moved"
     );
 }

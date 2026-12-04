@@ -1709,7 +1709,7 @@ mod crease {
         let lower = geom::Curve3::circle(
             p3(0.0, 0.0),
             Vec3::new(c(0.0), c(0.0), c(1.0)),
-            c(1.0),
+            geom_core::Size::fixture(c(1.0)),
             Vec3::new(c(1.0), c(0.0), c(0.0)),
         );
         let mut body = fresh_keyed_body::<T>();
@@ -1724,7 +1724,7 @@ mod crease {
                             Vec3::new(c(0.0), c(0.0), c(1.0)),
                             Vec3::new(c(1.0), c(0.0), c(0.0)),
                         ),
-                        radius: c(1.0),
+                        radius: geom::Radius::fixture(c(1.0), geom_core::Tol::witness()),
                     },
                     sense: true,
                 },
@@ -1877,8 +1877,7 @@ mod carry {
         };
         let spiric = |offset: f64| Curve3::Spiric {
             frame: geom::Frame::new(o, z, x),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             offset,
         };
         vec![
@@ -1895,13 +1894,21 @@ mod carry {
             ),
             (
                 "circle",
-                Curve3::Circle(geom::Circle::new(frame, 1.5)),
-                Curve3::Circle(geom::Circle::new(frame, up(1.5))),
+                Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(1.5))),
+                Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(up(1.5)))),
             ),
             (
                 "ellipse",
-                Curve3::Ellipse(geom::Ellipse::new(frame, 2.0, 1.0)),
-                Curve3::Ellipse(geom::Ellipse::new(frame, 2.0, up(1.0))),
+                Curve3::Ellipse(geom::Ellipse::new(
+                    frame,
+                    geom_core::Size::fixture(2.0),
+                    geom_core::Size::fixture(1.0),
+                )),
+                Curve3::Ellipse(geom::Ellipse::new(
+                    frame,
+                    geom_core::Size::fixture(2.0),
+                    geom_core::Size::fixture(up(1.0)),
+                )),
             ),
             ("spiric", spiric(0.75), spiric(up(0.75))),
             ("nurbs", net(0.8), net(up(0.8))),
@@ -2009,8 +2016,12 @@ mod carry {
     fn a_piece_of_a_circle_turned_in_its_reference_direction_carries_nothing() {
         let o = Point3::new(0.0, 0.0, 0.0);
         let z = Vec3::new(0.0, 0.0, 1.0);
-        let circle =
-            |u: Vec3<f64>| Curve3::Circle(geom::Circle::new(geom::Frame::new(o, z, u), 1.0));
+        let circle = |u: Vec3<f64>| {
+            Curve3::Circle(geom::Circle::new(
+                geom::Frame::new(o, z, u),
+                geom_core::Size::fixture(1.0),
+            ))
+        };
         let (kept, turned) = (
             circle(Vec3::new(1.0, 0.0, 0.0)),
             circle(Vec3::new(0.0, 1.0, 0.0)),
@@ -2701,11 +2712,16 @@ mod class_zero_rows {
                 (axis, t0, t1)
             }
         };
-        let lower = geom::Curve3::circle(p3(centre), v3(axis), c(rho + grow), v3(u_ref));
+        let lower = geom::Curve3::circle(
+            p3(centre),
+            v3(axis),
+            geom_core::Size::fixture(c(rho + grow)),
+            v3(u_ref),
+        );
         let upper = geom::Curve3::circle(
             p3([0.0, 0.0, Z1]),
             Vec3::unit_z(),
-            c(r1 + grow_upper),
+            geom_core::Size::fixture(c(r1 + grow_upper)),
             Vec3::unit_x(),
         );
         let mut body = Body::<T>::new();
@@ -2715,7 +2731,7 @@ mod class_zero_rows {
             FaceSurface::New {
                 surface: geom::Surface::Sphere {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    radius: c(1.0),
+                    radius: geom::Radius::fixture(c(1.0), geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -3110,7 +3126,7 @@ mod pair_carrier {
     fn unit_sphere<T: Decide>() -> geom::Surface<T> {
         geom::Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: T::one(),
+            radius: geom::Radius::fixture_at(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -3192,14 +3208,24 @@ mod pair_carrier {
         let circle = |turn: f64| {
             let (u, t0, t1, _) = frame(axis, beta + turn);
             (
-                geom::Curve3::circle(p3(centre), v3(axis), c(rho), v3(u)),
+                geom::Curve3::circle(
+                    p3(centre),
+                    v3(axis),
+                    geom_core::Size::fixture(c(rho)),
+                    v3(u),
+                ),
                 t0,
                 t1,
             )
         };
         let (lower, t0, t1) = circle(0.0);
         let upper = if parallel {
-            let k = geom::Curve3::circle(p3([0.0, 0.0, Z1]), Vec3::unit_z(), c(r1), Vec3::unit_x());
+            let k = geom::Curve3::circle(
+                p3([0.0, 0.0, Z1]),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(c(r1)),
+                Vec3::unit_x(),
+            );
             geom_brep::EdgeCurveSpec::arc_of_circle(k, c(0.0), c(core::f64::consts::PI)).unwrap()
         } else {
             let (k, u0, u1) = circle(turn);
@@ -3428,10 +3454,15 @@ mod pair_carrier {
     fn a_chord_between_two_records_of_one_plane_joins_back_at_f64() {
         for (label, body) in a_chord_between_two_records_of_one_plane_joins_back::<f64>("f64", true)
         {
-            assert_eq!(
+            // The two records of one plane are the fixture's construction
+            // state: one face the merge would make, check 12's one finding.
+            let rest = crate::test_support::but_mergeable_at(
                 crate::validate_geometric(&body, tol()),
-                Ok(()),
-                "{label}: the joined brick is valid at rest"
+                &crate::test_support::glued_edges(&body, geom_core::Tol::witness()),
+            );
+            assert!(
+                rest.is_empty(),
+                "{label}: the joined brick is valid at rest but for its split top: {rest:?}"
             );
         }
     }

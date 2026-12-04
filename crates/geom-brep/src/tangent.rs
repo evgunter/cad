@@ -250,7 +250,7 @@ pub fn tangent_span_bounds<T: Real>(
     t0: T,
     t1: T,
 ) -> Option<TangentSpanBounds<T>> {
-    let step = (t1 - t0) / T::from_f64(f64::from(crate::certify::CERT_SAMPLES - 1));
+    let step = (t1 - t0) / T::count(crate::certify::CERT_SAMPLES - 1);
     tangent_step_bounds(s1, s2, carrier, step)
 }
 
@@ -298,7 +298,7 @@ pub(crate) fn tangent_step_bounds<T: Real>(
         let eight = T::from_f64(8.0);
         match *s {
             Surface::Plane { .. } => Some(T::zero()),
-            Surface::Sphere { radius, .. } => Some(eight * dir.get().norm() / radius.powi(2)),
+            Surface::Sphere { radius, .. } => Some(eight * dir.get().norm() / radius.get().powi(2)),
             Surface::Cylinder { frame, radius, .. } => {
                 let axis = frame.axis();
                 let d_ax = dir.get().dot(axis);
@@ -306,7 +306,7 @@ pub(crate) fn tangent_step_bounds<T: Real>(
                 // Only the axis-TRANSVERSE component turns the Gauss
                 // map or moves ρ: a ruling (the C5 tangent-arm mint)
                 // has exactly zero drift, and the bound says so.
-                Some(eight * d_perp2.max(T::zero()).sqrt() / radius.powi(2))
+                Some(eight * d_perp2.max(T::zero()).sqrt() / radius.get().powi(2))
             }
             // No closed second-fundamental-form bound for a spline
             // stand-in, so no tangent span bound — `Approx` declines
@@ -405,21 +405,18 @@ fn circle_span_bounds<T: Real>(
                 // `dev` collapses to the distance from the sphere
                 // centre to the circle's axis line — exactly the
                 // coaxiality defect.
-                let drift = eight * dev_rot(axis, carrier_frame.origin(), false) / r.powi(2);
+                let drift = eight * dev_rot(axis, carrier_frame.origin(), false) / r.get().powi(2);
                 Some((drift, None))
             }
             Surface::Cylinder {
                 frame, radius: r, ..
             } => {
-                let drift = eight * dev_rot(frame.axis(), frame.origin(), true) / r.powi(2);
+                let drift = eight * dev_rot(frame.axis(), frame.origin(), true) / r.get().powi(2);
                 Some((drift, None))
             }
-            Surface::Torus {
-                frame,
-                major_radius,
-                minor_radius,
-                ..
-            } => {
+            Surface::Torus { frame, ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 // The torus Hessian is not bounded by 1/r_minor alone:
                 // the major-direction term adds `|d|/|w| ≤ r/(R − r)`,
                 // so the effective radius is `r·(R − r)/R`.
