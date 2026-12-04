@@ -10336,13 +10336,13 @@ fn lens_leaves(
     };
     let runs = lens_runs(h, span, [lv, lw], periodic, (reach.x, reach.y)).ok_or_else(unread)?;
     let facts = piece.boundary.facts.as_ref().ok_or_else(unread)?;
-    let face = at(face.signum());
+    let mut read = Vec::with_capacity(2);
     for (((vertex, _), (end, _)), (line, t)) in ends
         .into_iter()
         .zip([lv, lw])
         .zip(lines.into_iter().zip(runs))
     {
-        let tie = facts
+        let (tie, past) = facts
             .ties
             .get(&vertex)
             .into_iter()
@@ -10351,26 +10351,54 @@ fn lens_leaves(
                 [a, b] if a == line && b == o.key => Some((t, 1.0)),
                 [a, b] if a == o.key && b == line => Some((t, -1.0)),
                 _ => None,
-            });
-        let Some((tie, past)) = tie else {
-            return Err(unread());
-        };
-        // The side of the straight edge tier 3 puts `O` past, read along
-        // `n`: it must be the face's.
-        let fact = definite_as(
-            SELF_INTERSECTION_DEPARTURE_SIDE,
-            Margin::sign_of(tie.parting_dir.dot(n) * at(past) * face),
-            Band::enclosure_sign(),
-        );
-        if fact != Some(Sign::Positive) {
-            return Err(unread());
-        }
-        let leaving = carrier.deriv(at(end.pick(span))) * at(end.away());
-        if !lens_bends(carrier, n, t, leaving, face, tie.arm, band) {
-            return Err(unread());
-        }
+            })
+            .ok_or_else(unread)?;
+        read.push(LensEnd {
+            t,
+            leaving: carrier.deriv(at(end.pick(span))) * at(end.away()),
+            past: tie.parting_dir * at(past),
+            arm: tie.arm,
+        });
     }
-    Ok(())
+    lens_parts(carrier, (n, face), &read, band)
+        .then_some(())
+        .ok_or_else(unread)
+}
+
+/// **One end of a lens's curve, as [`lens_parts`] reads it**: the
+/// parameters of the piece leaving the vertex ([`lens_runs`]), the
+/// curve's rate there pointing away from the vertex, the direction
+/// tier 3's tie puts the curve past the straight edge (its whole
+/// parting, [`Tie::parting_dir`], turned to the curve's), and the tie's
+/// arm.
+#[derive(Clone, Copy, Debug)]
+struct LensEnd {
+    t: Interval,
+    leaving: Vec3<Interval>,
+    past: Vec3<Interval>,
+    arm: Lever<Interval>,
+}
+
+/// **Whether a lens's curve stands off its straight side toward the face
+/// at every end** ([`lens_leaves`]'s core): at each end the fact's
+/// direction is decided toward the face along `n` (`face`, `±1`), and the
+/// piece bends that way past the band ([`lens_bends`]).
+fn lens_parts(
+    carrier: &Curve3<Interval>,
+    (n, face): (Vec3<Interval>, f64),
+    ends: &[LensEnd],
+    band: Band,
+) -> bool {
+    let face = at(face.signum());
+    !ends.is_empty()
+        && ends.iter().all(|end| {
+            definite_as(
+                SELF_INTERSECTION_DEPARTURE_SIDE,
+                Margin::sign_of(end.past.dot(n) * face),
+                Band::enclosure_sign(),
+            ) == Some(Sign::Positive)
+                && lens_bends(carrier, n, end.t, end.leaving, face, end.arm, band)
+        })
 }
 
 /// **A lens read from its curve** ([`graph_read`], through a
@@ -39323,4 +39351,156 @@ fn tmp_arm(arm: &str, a: FaceKey, b: FaceKey) {
 /// MEASUREMENT ONLY: whether the mutant `name` is on (`TMP_MUT`).
 fn tmp_mut(name: &str) -> bool {
     std::env::var("TMP_MUT").is_ok_and(|m| m == name)
+}
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod lens_reading_rows {
+    //! The lens reading's guards over hand-built curves and ties
+    //! ([`lens_parts`], [`lens_runs`]): each row a lens the reading parts
+    //! (the control) or one it must not, which it would part with that
+    //! guard dropped. They are presentation fixtures: tier 3 refuses a
+    //! body whose tie parts the wrong way first, so no body row reaches
+    //! the negatives.
+    //!
+    //! The straight side is the `x` axis, the face above it (`n = +y`);
+    //! the curve is the circle of radius `R` centred `(0, R, 0)`, tangent
+    //! to the axis at the origin and leaving it along `+x` at `t = −π/2`.
+    use super::margin_rows::{band, iv0, v3};
+    use super::*;
+    use core::f64::consts::FRAC_PI_2;
+    use geom_core::test_support::fixture_lever;
+
+    fn circle(r: f64) -> Curve3<Interval> {
+        Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(
+                Point3::new(0.0, r, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            geom_core::Size::fixture(r),
+        ))
+        .map_scalar(geom_core::lift::Embed)
+    }
+
+    /// The piece leaving the origin over `[−π/2, −π/2 + w]`, along `+x`,
+    /// the tie putting the curve past the axis toward `+y`, at `arm`.
+    fn end(w: f64, arm: f64) -> LensEnd {
+        LensEnd {
+            t: Interval::from_bounds(-FRAC_PI_2, -FRAC_PI_2 + w),
+            leaving: v3(1.0, 0.0, 0.0),
+            past: v3(0.0, 1.0, 0.0),
+            arm: fixture_lever(iv0(arm)),
+        }
+    }
+
+    /// The face above the axis.
+    fn up() -> (Vec3<Interval>, f64) {
+        (v3(0.0, 1.0, 0.0), 1.0)
+    }
+
+    /// **The control**: the circle bends toward the face at curvature 1,
+    /// read at a unit arm: parted.
+    #[test]
+    fn a_lens_bending_toward_the_face_is_parted() {
+        assert!(lens_parts(&circle(1.0), up(), &[end(0.3, 1.0)], band()));
+    }
+
+    /// **The sign is decided toward the face, not apart**: the face below
+    /// the axis, the tie and the circle above it. Red if the bend is read
+    /// by its magnitude and the side by the fact alone.
+    #[test]
+    fn a_lens_bending_off_the_face_is_not_parted() {
+        let below = (v3(0.0, -1.0, 0.0), 1.0);
+        let off = LensEnd {
+            past: v3(0.0, -1.0, 0.0),
+            ..end(0.3, 1.0)
+        };
+        assert!(!lens_parts(&circle(1.0), below, &[off], band()));
+    }
+
+    /// **The lever is the tie's arm**: a unit curvature at an arm whose
+    /// sagitta is half the band's escalation, under it; at four times the
+    /// arm, past it. Red if another arm is levered.
+    #[test]
+    fn a_lens_bend_under_the_band_at_the_ties_arm_is_not_parted() {
+        let arm = band().escalate().sqrt();
+        assert!(!lens_parts(&circle(1.0), up(), &[end(0.3, arm)], band()));
+        assert!(
+            lens_parts(&circle(1.0), up(), &[end(0.3, arm * 4.0)], band()),
+            "four times the arm"
+        );
+    }
+
+    /// **Both ends are read**: the second end's piece is the circle's
+    /// top, bending back toward the axis. Red if only the first is read.
+    #[test]
+    fn a_lens_whose_second_end_bends_off_the_face_is_not_parted() {
+        let top = LensEnd {
+            t: Interval::from_bounds(FRAC_PI_2 - 0.1, FRAC_PI_2 + 0.1),
+            leaving: v3(-1.0, 0.0, 0.0),
+            ..end(0.3, 1.0)
+        };
+        assert!(!lens_parts(
+            &circle(1.0),
+            up(),
+            &[end(0.3, 1.0), top],
+            band()
+        ));
+    }
+
+    /// **The curve does not leave the vertex off the face at first
+    /// order**: it leaves below the axis at a sine far past the band at
+    /// the arm, though it bends toward the face. Red if the leaving rate
+    /// is not read.
+    #[test]
+    fn a_lens_leaving_off_the_face_is_not_parted() {
+        let below = LensEnd {
+            leaving: v3(1.0, -0.5, 0.0),
+            ..end(0.3, 1.0)
+        };
+        assert!(!lens_parts(&circle(1.0), up(), &[below], band()));
+    }
+
+    /// **The direction is the fact's**: the tie puts the curve past the
+    /// axis away from the face, though the curve bends toward it.
+    #[test]
+    fn a_lens_whose_tie_parts_it_off_the_face_is_not_parted() {
+        let flipped = LensEnd {
+            past: v3(0.0, -1.0, 0.0),
+            ..end(0.3, 1.0)
+        };
+        assert!(!lens_parts(&circle(1.0), up(), &[flipped], band()));
+    }
+
+    /// The chart curve `u = sin t`, `v = −h·(1 − cos t)` over a turn: a
+    /// loop leaving the origin along `+u` and back to it, its middle at
+    /// `(0, −2h)`.
+    fn hoop(h: f64) -> ChartCurve {
+        ChartCurve::harmonic_for_tests(Harmonic {
+            p0: [iv0(0.0), iv0(-h)],
+            pa: [iv0(0.0), iv0(h)],
+            pb: [iv0(1.0), iv0(0.0)],
+            pl: [iv0(0.0), iv0(0.0)],
+        })
+    }
+
+    const ENDS: [(End, [f64; 2]); 2] = [(End::Start, [0.0; 2]), (End::Finish, [0.0; 2])];
+
+    /// **The control**: the loop's two ends meet `R` about the origin and
+    /// its middle misses it: a run at each end, each from its own.
+    #[test]
+    fn a_lens_curves_middle_missing_r_gives_a_run_at_each_end() {
+        let r = ((-0.2, 0.2), (-0.15, 0.05));
+        let runs = lens_runs(&hoop(0.1), (0.0, TURN), ENDS, [false; 2], r).unwrap();
+        assert!(runs[0].hi() < 1.0 && runs[1].lo() > TURN - 1.0, "{runs:?}");
+    }
+
+    /// **Every other piece misses `R`**: `R` reaches the loop's middle,
+    /// `(0, −0.2)`, which neither end's run holds. Red if the middle is
+    /// not read.
+    #[test]
+    fn a_lens_curves_middle_coming_back_into_r_is_not_read() {
+        let r = ((-0.2, 0.2), (-0.25, 0.05));
+        assert!(lens_runs(&hoop(0.1), (0.0, TURN), ENDS, [false; 2], r).is_none());
+    }
 }
