@@ -651,6 +651,7 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
     /// The kernel doors whose refusal carries a `NodeStanding`.
     const STANDING_DOORS: &[&str] = &[
         ".usable(",
+        ".built(",
         "resolve(RunCtx",
         "face_frame(",
         "face_carrier_kind(",
@@ -675,8 +676,15 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
     const ADMITTED: &[(&str, &str, &str)] = &[
         (
             "blend.rs",
-            ".usable(",
+            ".built(",
             "asks only `is_err()` and draws nothing; the node's row carries it",
+        ),
+        (
+            "combine.rs",
+            ".usable(",
+            "`step_clear_of` reads the standing through `built` above, re-read as drawn; this \
+             second read only tells a family (no one body to step clear of, `NotOneBody`) \
+             from one value",
         ),
         (
             "matetool.rs",
@@ -687,10 +695,23 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
         ),
         (
             "world.rs",
-            ".usable(",
-            "`RunStanding::of` asks only whether a node has a value; the tree's re-read moves a \
-             standing between failed and poisoned, never to or from a value, and the hover on a \
-             stand-in names its reader as the document says it",
+            ".built(",
+            "`RunStanding::of` asks only whether a node built (a value, or a family evaluated \
+             once per member); the tree's re-read moves a standing between failed and poisoned, \
+             never to or from a value, and the hover on a stand-in names its reader as the \
+             document says it",
+        ),
+        (
+            "display.rs",
+            ".built(",
+            "the session box skips a drawn node that built nothing: it has no body to bound, \
+             and its row draws its own standing",
+        ),
+        (
+            "display.rs",
+            ".built(",
+            "`probe_key_of` refuses a free move on a node that built nothing (`Unplaced::Refused`) \
+             and draws nothing; the node's row draws its own standing",
         ),
         (
             "features.rs",
@@ -764,12 +785,6 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
             "session.rs",
             "run_checks_at_rest_on(",
             "the no-body subject's registry run; dropped the same way",
-        ),
-        (
-            "session.rs",
-            ".usable(",
-            "`body_reach` sizes a trace's window off the body's value; a refusal is dropped \
-             (`.ok()`) and the window falls back to a unit reach, never drawn",
         ),
         (
             "session.rs",

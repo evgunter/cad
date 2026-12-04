@@ -4675,9 +4675,12 @@ mod properties_pane_tests {
     /// activation button**. The one answer every row here that opens a
     /// tool reads.
     fn section_of(kind: crate::tools::ToolKind) -> &'static str {
-        use crate::pane::create::{ASSEMBLE_PARTS, BLEND_EDGES, COMBINE_BODIES, REQUIREMENTS};
+        use crate::pane::create::{
+            ADD_FEATURE, ASSEMBLE_PARTS, BLEND_EDGES, COMBINE_BODIES, REQUIREMENTS,
+        };
         use crate::tools::ToolKind;
         match kind {
+            ToolKind::Loft => ADD_FEATURE,
             ToolKind::Place => ASSEMBLE_PARTS,
             ToolKind::Boolean
             | ToolKind::Split
@@ -4772,13 +4775,15 @@ mod properties_pane_tests {
         assert!(painted.contains(&line), "{line:?} in {painted:?}");
     }
 
-    /// **The mate panel, painted by the app**: a face pick on the
-    /// startup body survives the landed survival step and is said the
-    /// way the seated panels say a pick.
+    /// **The placement editor's panel, painted by the app**: a face pick
+    /// on the startup body survives the landed survival step and is said
+    /// the way the seated panels say a pick. The first pick only opens
+    /// the copy's placement; the second starts the mate.
     #[test]
     fn the_mate_panel_shows_its_held_picks() {
         let (_, painted) = painted_with_tool(crate::tools::ToolKind::Place, |_| {
-            vec![Selection::Face(cap_of(pncad::prelude::CapEnd::End))]
+            let cap = Selection::Face(cap_of(pncad::prelude::CapEnd::End));
+            vec![cap.clone(), cap]
         });
         // A pick is the face in its words, on the copy clicked.
         let line = format!(
@@ -9846,7 +9851,12 @@ mod properties_pane_tests {
         use pncad::select::Resolution;
         let (mut driven, top, boss) = Driven::holding_the_top_cap_by_a_boss();
         driven.app.tools.open(crate::tools::ToolKind::Place);
-        driven.click_through(vec![Selection::Face(top.clone()), Selection::None]);
+        // The opening pick only chooses the placement; the next is held.
+        driven.click_through(vec![
+            Selection::Face(top.clone()),
+            Selection::Face(top.clone()),
+            Selection::None,
+        ]);
         let on = |driven: &Driven| {
             driven
                 .app
@@ -10479,8 +10489,8 @@ mod properties_pane_tests {
             Selection::Face(b),
             Selection::None,
         ]);
-        // Both caps are on the one copy, so each is its on pick, the
-        // second in place of the first.
+        // The first cap only opens the copy's placement; the second is
+        // the new row's on pick.
         let marked = driven.marks();
         assert_eq!(
             (marked.highlight().selected, marked.highlight().held),
@@ -10835,7 +10845,10 @@ mod properties_pane_tests {
         }]);
         driven.settle();
         driven.app.tools.open(crate::tools::ToolKind::Place);
+        // The opening pick only chooses the placement; the next two are
+        // the new row's.
         driven.click_through(vec![
+            Selection::Face(cap_of(pncad::prelude::CapEnd::End)),
             Selection::Face(cap_of(pncad::prelude::CapEnd::End)),
             Selection::Face(cap_of(pncad::prelude::CapEnd::Start)),
             Selection::None,
@@ -10884,8 +10897,8 @@ mod properties_pane_tests {
             test_utils::refusal::tag(placement().0.digest())
         );
         // Both picks are caps of the one copy, so the panel names the
-        // copy's placement by the landed label, and says the empty `to`
-        // seat.
+        // copy's placement by the landed label, and says the new row, its
+        // `to` seat empty, is incomplete.
         assert!(
             shown.iter().any(|t| t.contains(&base)) && !shown.iter().any(|t| t.contains("plinth")),
             "the panel says the landed label: {shown:?}"
@@ -10893,8 +10906,8 @@ mod properties_pane_tests {
         assert!(
             shown
                 .iter()
-                .any(|t| t.contains("mate 1's to seat is empty")),
-            "the panel says what the draft lacks: {shown:?}"
+                .any(|t| t.contains(crate::pane::create::INCOMPLETE_MATE)),
+            "the panel says what the row lacks: {shown:?}"
         );
     }
 
@@ -11161,12 +11174,14 @@ mod properties_pane_tests {
         );
     }
 
-    /// **A waiting draft that writes no bundle says so, and draws the
-    /// copy where the document stands it**: a slide typed beside a mate
-    /// row whose seats are empty waits for the picture, but no bundle is
-    /// derived, so nothing is solved and nothing is carried.
+    /// **A new row with its seats empty holds no waiting draft back**:
+    /// a slide typed beside a mate row whose seats are empty waits for
+    /// the picture as the slide alone would. The row is incomplete, left
+    /// out of the bundle, so the bundle is derived and the copy is drawn
+    /// where the slide stands it, 5 mm along x; the panel never says the
+    /// draft writes no bundle.
     #[test]
-    fn a_waiting_draft_that_writes_no_bundle_says_so_and_draws_the_committed_copy() {
+    fn a_waiting_draft_beside_an_incomplete_row_is_drawn_where_it_stands() {
         let (mut driven, open) = gated();
         driven.settle();
         let committed = drawn_box(&driven, placement());
@@ -11175,18 +11190,26 @@ mod properties_pane_tests {
             tool.add_mate(pncad::document::VarKind::Plane);
         });
         assert!(
-            painted.iter().any(|run| run
-                .contains("writes no bundle yet: the copy is drawn where the document stands it")),
-            "the panel says the draft draws nothing: {painted:?}"
+            driven
+                .app
+                .tools
+                .placement()
+                .is_some_and(|tool| tool.incomplete(0)),
+            "the premise: the new row is incomplete"
         );
         assert!(
-            driven.app.placement_preview().is_none(),
-            "nothing is carried"
+            painted
+                .iter()
+                .any(|run| run.contains(crate::pane::create::INCOMPLETE_MATE))
+                && !painted
+                    .iter()
+                    .any(|run| run.contains("writes no bundle yet")),
+            "the panel marks the row and holds nothing back: {painted:?}"
         );
         let drawn = drawn_box(&driven, placement());
         assert!(
-            moved_by(&committed, &drawn, [0.0; 3]),
-            "the copy is drawn where the document stands it: {committed:?} -> {drawn:?}"
+            moved_by(&committed, &drawn, [0.005, 0.0, 0.0]),
+            "the copy is drawn where the slide stands it: {committed:?} -> {drawn:?}"
         );
     }
 
@@ -11445,7 +11468,13 @@ mod properties_pane_tests {
             })
         };
         driven.app.tools.open(crate::tools::ToolKind::Place);
-        driven.click_through(vec![edge(copy), edge(placement()), Selection::None]);
+        // The opening pick only chooses the placement.
+        driven.click_through(vec![
+            edge(copy),
+            edge(copy),
+            edge(placement()),
+            Selection::None,
+        ]);
         driven.click(crate::pane::create::ASSEMBLE_PARTS);
         driven.click("direction");
         let shown: Vec<String> = driven.quiet().into_iter().map(|(text, _)| text).collect();
@@ -15432,10 +15461,11 @@ mod properties_pane_tests {
         /// How many members the placement's family evaluates to.
         fn members(driven: &Driven, row: RecipeNodeId) -> usize {
             let eval = driven.app.session.evaluation().expect("landed");
-            match &eval.value(row).expect("the family evaluated").payload {
-                pncad::prelude::ValuePayload::Instances(members) => members.len(),
-                other => panic!("a family evaluates to its members: {other:?}"),
-            }
+            eval.result(row)
+                .and_then(|result| result.members())
+                .expect("a family evaluates to its members")
+                .members
+                .len()
         }
 
         /// **The index's count is one row, reached with nothing selected

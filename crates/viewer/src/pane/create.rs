@@ -737,6 +737,10 @@ pub(crate) const USE_THE_PICKED_FACE: &str = "use the picked face";
 /// still empty** ([`PlacementEditor::incomplete`]): the bundle leaves it
 /// out, so the rest of the draft commits without it.
 pub(crate) const INCOMPLETE_MATE: &str = "incomplete: not part of the placement yet";
+/// What the loft panel says of its picks.
+const LOFT_PICKS: &str = "pick two or more profiles, in the tree or by their outlines, in the \
+     order the skin runs through them: each later one stands a step further up the first one's z. \
+     Only the first may be drawn on a face; the later ones are free profiles";
 
 /// What the split panel says of its picks.
 const SPLIT_PICKS: &str = "pick a face: its body is split along its plane — pick another face to \
@@ -1006,6 +1010,8 @@ impl ViewerBehavior<'_> {
             self.profile_on_face_ui(ui);
             self.new_datum_ui(ui);
             self.new_tube_ui(ui);
+            ui.separator();
+            self.loft_tool_ui(ui);
         });
         // The combining tools sit in their own section:
         // everything above makes a body out of nothing, everything
@@ -1983,6 +1989,36 @@ impl ViewerBehavior<'_> {
         }
     }
 
+    /// **The loft tool's panel**: the sections held in skin order
+    /// ([`crate::combine::LoftTool`]), and the one committed edit,
+    /// withheld while fewer than two are held. The commit writes each
+    /// later section's station as one slide along the first's `z`, a
+    /// step further than the one before
+    /// ([`crate::combine::loft_op`]); its numbers are slot rows of the
+    /// loft from there.
+    pub(crate) fn loft_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.loft() else {
+            return self.tool_door(ui, ToolKind::Loft);
+        };
+        let line = tool.line(frame::landed_speaker(self.session.landed_pair()));
+        let held = Some((tool.picks().len(), Picked::Sections));
+        let work =
+            tool.sections()
+                .map_err(CommitFault::from)
+                .map(|(first, then)| -> ClickWork<'static> {
+                    Box::new(move |_, notation| {
+                        Ok(crate::combine::loft_op(first, &then, notation)?)
+                    })
+                });
+        crate::widgets::message(ui, ToolKind::Loft.says(&LOFT_PICKS));
+        crate::widgets::message_toned(ui, line, &self.theme, Tone::Advisory);
+        if self.tool_commit_row(ui, ToolKind::Loft, held, work)
+            && let Some(open) = self.tools.loft_mut()
+        {
+            open.clear();
+        }
+    }
+
     /// The split tool's panel: the target and the plane it is cut
     /// along, held as picks ([`crate::combine::SplitTool`]), and the one
     /// committed edit, withheld while a pick is missing.
@@ -2277,6 +2313,7 @@ impl ViewerBehavior<'_> {
             },
             ToolKind::Part => "Part",
             ToolKind::Assertion => "Assertion",
+            ToolKind::Loft => "Loft",
         })
     }
 
@@ -2414,6 +2451,8 @@ pub(crate) enum Picked {
     Edges,
     /// The boolean tool's bodies.
     Bodies,
+    /// The loft tool's sections.
+    Sections,
 }
 
 impl Picked {
@@ -2422,6 +2461,7 @@ impl Picked {
         match self {
             Self::Edges => "drop every picked edge and start on any body",
             Self::Bodies => "drop every picked body",
+            Self::Sections => "drop every picked section",
         }
     }
 }

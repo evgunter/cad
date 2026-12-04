@@ -136,7 +136,7 @@ fn a_family_of_boolean_results_reads_whole_and_by_index() {
     );
     let ev = run(&doc);
     assert!(
-        matches!(ev.value(cut).map(|v| &v.payload), Some(ValuePayload::Instances(b)) if b.len() == 3),
+        fixture::gathered(&ev, cut).len() == 3,
         "the cut is a family of three bodies: {:?}",
         ev.result(cut)
     );
@@ -204,10 +204,7 @@ fn a_family_with_an_empty_member_refuses_whole_and_reads_its_bodies_by_index() {
     );
     let ev = run(&doc);
     assert!(
-        matches!(
-            ev.value(cut).map(|v| &v.payload),
-            Some(ValuePayload::Instances(b)) if matches!(b[..], [Some(_), None, Some(_)])
-        ),
+        matches!(fixture::gathered(&ev, cut)[..], [Some(_), None, Some(_)]),
         "the cut is a family of bodies with member 1 empty: {:?}",
         ev.result(cut)
     );
@@ -272,23 +269,23 @@ fn a_family_with_an_empty_member_refuses_whole_and_reads_its_bodies_by_index() {
 }
 
 /// **A family with an empty member is a family of bodies to every
-/// reader past the evaluator** (`F[k] − F[1]`): its kind is a family
-/// of bodies' word; an interrogator reads member 2's body at its place
-/// and its face by the family's name for it, and finds no body at the
-/// empty member's place; and the product of its world copies is its
-/// two bodies. Red if the empty member makes the family read as no
-/// body, shifts member 2 onto place 1, or makes the product refuse.
+/// reader past the evaluator** (`F[k] − F[1]`): it is a family of
+/// bodies; an interrogator reads member 2's body at its place and its
+/// face by the family's name for it, and finds no body at the empty
+/// member's place; and the product of its world copies is its two bodies,
+/// the empty member contributing none (Ev, PR 7938, 2026-12-02). Red if
+/// the empty member makes the family read as no body, shifts member 2
+/// onto place 1, or the product refuses the empty place.
 #[test]
-fn a_family_with_an_empty_member_is_its_bodies_at_the_product_and_the_interrogators() {
+fn a_family_with_an_empty_member_is_its_bodies_at_the_interrogators_and_in_the_product() {
     let (doc, _, cut) =
         cut_row(|doc, _, row| (doc, BodyRead::indexed(row, vec![Formula::count(1)])));
     let (doc, _) = fixture::place_each(doc, cut);
     let ev = run(&doc);
-    let value = ev.value(cut).expect("the cut evaluated");
-    assert_eq!(
-        value.payload.kind_name(),
-        ValuePayload::<f64>::Instances(vec![]).kind_name(),
-        "a family with an empty member is spoken as a family of bodies"
+    assert!(
+        matches!(ev.result(cut), Some(NodeResult::Members(family)) if family.of_bodies()),
+        "a family with an empty member is a family of bodies: {:?}",
+        ev.result(cut)
     );
     let var = doc.output(cut, 0).expect("the cut defines its output");
     let read = |i| ev.read_body(var, i).expect("the cut stands");
@@ -321,13 +318,9 @@ fn a_family_with_an_empty_member_is_its_bodies_at_the_product_and_the_interrogat
         Ok(geom::SurfaceKind::Plane),
         "member 2's face, read by the family's name for it"
     );
-    let product = editor_core::product(&doc, &ev, Tol::witness());
-    assert_eq!(
-        product.as_ref().ok().map(|p| p.solids().count()),
-        Some(2),
-        "the product is the family's two bodies: {:?}",
-        product.err()
-    );
+    let product = editor_core::product(&doc, &ev, Tol::witness())
+        .unwrap_or_else(|e| panic!("the empty member contributes nothing: {e}"));
+    assert_eq!(product.solids().count(), 2, "members 0 and 2");
 }
 
 /// **A frame read off a family whose first member is empty** (`F[k] −
@@ -354,11 +347,16 @@ fn a_corner_frame_over_a_family_reads_its_first_body_member() {
     );
 }
 
-/// **The product of a row of three copies of `p ⊔ q`** (two blocks
-/// touching at x = 0.25), each less a fixed tool that empties the member
-/// at `empty` and misses the others, placed in the world: its solid
-/// count, its contact records, and its census.
-fn product_with_an_empty_member(empty: usize) -> (usize, usize, Vec<topo::ValidationError>) {
+/// A product's solid count, contact records and census.
+type Gathered = (usize, usize, Vec<topo::ValidationError>);
+
+/// A product's refusal, with the placement and the row's index.
+type Refused = (editor_core::ProductError, RecipeNodeId, editor_core::VarId);
+
+/// **A row of three copies of `p ⊔ q`, each less a tool that empties
+/// member `empty` (none past the row), each placed**: the document, its
+/// evaluation and the per-member placement.
+fn pairs_with_an_empty_member(empty: usize) -> (ProfileDoc, Evaluation<f64>, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("g-family-product-carries", Tol::witness());
     let (doc, p) = block(doc, (0.0, 0.25), (0.0, 1.0), 1.0);
     let (doc, q) = block_on(doc, p, (0.25, 0.5), (0.0, 1.0), 0.0, 1.0);
@@ -380,76 +378,122 @@ fn product_with_an_empty_member(empty: usize) -> (usize, usize, Vec<topo::Valida
         },
     );
     let doc = fixture::yielded(doc, cut);
-    let (doc, _) = fixture::place_each(doc, cut);
+    let (doc, placed) = fixture::place_each(doc, cut);
     let ev = run(&doc);
-    let places: Vec<bool> = match ev.value(cut).map(|v| &v.payload) {
-        Some(ValuePayload::Instances(b)) => b.iter().map(Option::is_some).collect(),
-        _ => panic!("the cut is a family of bodies: {:?}", ev.result(cut)),
-    };
+    let places: Vec<bool> = fixture::gathered(&ev, cut)
+        .iter()
+        .map(Option::is_some)
+        .collect();
     assert_eq!(
         places,
         (0..3).map(|k| k != empty).collect::<Vec<_>>(),
         "the tool empties member {empty} alone"
     );
-    let product = editor_core::product_recorded(&doc, &ev, Tol::witness())
-        .unwrap_or_else(|e| panic!("the product of the cut (member {empty} empty): {e:?}"));
-    (
-        product.body.solids().count(),
-        product.contacts().rows().len(),
-        product.census,
-    )
+    (doc, ev, placed)
 }
 
-/// **An empty member shifts no carry at the product**: each present
-/// member is gathered with its own records, wherever the empty one
-/// stands — two solids and one recorded touch per present member, and
-/// no census finding. Red if a body past the empty member reads the
-/// carry at its position among the present bodies rather than at its
-/// place: it takes the empty member's, loses its touch's record and is
-/// censused as an unrecorded contact.
+/// **The product of a row of three copies of `p ⊔ q`** (two blocks
+/// touching at x = 0.25), each less a fixed tool that empties the member
+/// at `empty` (none past the row) and misses the others, placed in the
+/// world: its solid count, its contact records, and its census; or its
+/// refusal, with the placement and the row's index.
+fn product_with_an_empty_member(empty: usize) -> Result<Gathered, Refused> {
+    let (doc, ev, placed) = pairs_with_an_empty_member(empty);
+    let k = doc.var_named("k").unwrap();
+    editor_core::product_recorded(&doc, &ev, Tol::witness())
+        .map(|product| {
+            (
+                product.body.solids().count(),
+                product.contacts().rows().len(),
+                product.census,
+            )
+        })
+        .map_err(|e| (e, placed, k))
+}
+
+/// **An empty member contributes no body to the product, and every other
+/// member is gathered with its own records** (Ev, PR 7938, 2026-12-02):
+/// wherever the empty one stands, the product is the other two members,
+/// four solids and one recorded touch each, and no census finding; with
+/// no empty member, six solids and three touches. Red if the product
+/// refuses an empty place, or a body reads the carry of a place other
+/// than its own: it loses its touch's record and is censused as an
+/// unrecorded contact.
 #[test]
-fn an_empty_member_shifts_no_carry_at_the_product() {
+fn an_empty_member_contributes_nothing_and_each_member_keeps_its_carry() {
     for empty in 0..3 {
-        let (solids, contacts, census) = product_with_an_empty_member(empty);
+        let (solids, contacts, census) = product_with_an_empty_member(empty)
+            .unwrap_or_else(|e| panic!("member {empty} empty: the product gathers: {e:?}"));
         assert_eq!(
             solids, 4,
-            "member {empty} empty: two solids per present member"
+            "member {empty} empty: two solids per other member"
         );
         assert_eq!(
             contacts, 2,
-            "member {empty} empty: each present member's touch is recorded"
+            "member {empty} empty: each other member's touch"
         );
         assert!(
             census.is_empty(),
             "member {empty} empty: no census finding: {census:?}"
         );
     }
+    let (solids, contacts, census) =
+        product_with_an_empty_member(3).expect("no member empty: the product gathers");
+    assert_eq!(solids, 6, "two solids per member");
+    assert_eq!(contacts, 3, "each member's touch is recorded");
+    assert!(census.is_empty(), "no census finding: {census:?}");
+}
+
+/// **A family's bodies keep their places and their carries where a
+/// middle member is empty**: read by place, as the checks and the pick
+/// read a placement's bodies (`subject_body`, `product::node_sources`),
+/// member 0 and member 2 are each at their own index with their own
+/// recorded touch, and the empty member 1 holds nothing at its place.
+/// Red if a body past the empty member slides onto its place, or reads
+/// the carry of a place other than its own.
+#[test]
+fn an_empty_middle_member_shifts_no_place_and_no_carry_in_a_placements_bodies() {
+    let (_, ev, placed) = pairs_with_an_empty_member(1);
+    let touches =
+        |i: u32| editor_core::subject_body(&ev, placed, i).map(|(_, records)| records.rows().len());
+    assert_eq!(
+        touches(0),
+        Some(1),
+        "member 0 at place 0, its touch recorded"
+    );
+    assert_eq!(
+        touches(1),
+        None,
+        "the empty member holds nothing at its place"
+    );
+    assert_eq!(
+        touches(2),
+        Some(1),
+        "member 2 at place 2, its own touch recorded"
+    );
 }
 
 /// **A family every member of which is empty** (`F[k] − F[k]`) is still
-/// a family of bodies, holding none: its kind is a family of bodies'
-/// word, no place holds a body, and its world copies gather nothing,
-/// exactly as one empty result's copy does. Red if an all-empty family
-/// reads as a family of no bodies (`Family`), or its product differs
-/// from an empty result's.
+/// a family of bodies, holding none: no place holds a body, and the
+/// product of its world copies is empty, no member contributing a body
+/// (Ev, PR 7938, 2026-12-02). Red if an all-empty family reads as a
+/// family of no bodies, or its product refuses.
 #[test]
-fn a_family_every_member_of_which_is_empty_gathers_as_an_empty_result_does() {
+fn a_family_every_member_of_which_is_empty_is_an_empty_product() {
     let (doc, _, cut) = cut_row(|doc, _, row| {
         let tool = fixture::member_here(&doc, Operand::Node(row));
         (doc, tool)
     });
     let (doc, _) = fixture::place_each(doc, cut);
     let ev = run(&doc);
-    let value = ev.value(cut).expect("the cut evaluated");
     assert!(
-        matches!(&value.payload, ValuePayload::Instances(b) if matches!(b[..], [None, None, None])),
-        "every member is empty: {:?}",
-        value.payload
+        matches!(ev.result(cut), Some(NodeResult::Members(family)) if family.of_bodies()),
+        "an all-empty family is a family of bodies: {:?}",
+        ev.result(cut)
     );
-    assert_eq!(
-        value.payload.kind_name(),
-        "instances",
-        "a family of bodies' word"
+    assert!(
+        matches!(fixture::gathered(&ev, cut)[..], [None, None, None]),
+        "every member is empty"
     );
     let var = doc.output(cut, 0).expect("the cut defines its output");
     for i in 0..3 {
@@ -461,27 +505,7 @@ fn a_family_every_member_of_which_is_empty_gathers_as_an_empty_result_does() {
             "no body at place {i}"
         );
     }
-    let empty_doc = ProfileDoc::empty_derived("g-family-empty-one", Tol::witness());
-    let (empty_doc, b) = block(empty_doc, (0.0, 1.0), (0.0, 1.0), 1.0);
-    let (empty_doc, less) = insert(
-        empty_doc,
-        Node::Subtract {
-            from: BodyRead::plain(Operand::Node(b)),
-            tool: BodyRead::plain(Operand::Node(b)).into(),
-        },
-    );
-    let (empty_doc, _) = fixture::place(empty_doc, less);
-    let empty_ev = run(&empty_doc);
-    let solids = |doc: &ProfileDoc, ev: &Evaluation<f64>| {
-        editor_core::product(doc, ev, Tol::witness())
-            .map(|body| body.solids().count())
-            .map_err(|e| format!("{e:?}"))
-    };
-    assert_eq!(
-        solids(&doc, &ev).map_err(|_| ()),
-        solids(&empty_doc, &empty_ev).map_err(|_| ()),
-        "an all-empty family gathers as one empty result does: {:?} vs {:?}",
-        solids(&doc, &ev),
-        solids(&empty_doc, &empty_ev)
-    );
+    let product = editor_core::product(&doc, &ev, Tol::witness())
+        .unwrap_or_else(|e| panic!("an all-empty family contributes nothing: {e}"));
+    assert_eq!(product.solids().count(), 0, "no member holds a body");
 }

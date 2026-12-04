@@ -385,11 +385,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
     session.pump();
     {
         let eval = session.evaluation().expect("the pattern landed");
-        let ValuePayload::Instances(instances) =
-            &eval.value(pattern).expect("the pattern evaluated").payload
-        else {
-            panic!("a pattern evaluates to its instances");
-        };
+        let instances = crate::fixture::gathered(eval, pattern);
         assert_eq!(instances.len(), 4, "four blocks round the crown");
     }
     // Fusing THESE onto the rook is refused at the door, typed: a union's
@@ -550,13 +546,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
     session.pump();
     {
         let eval = session.evaluation().expect("the undo re-evaluated");
-        let ValuePayload::Instances(instances) = &eval
-            .value(pattern)
-            .expect("the pattern is whole again")
-            .payload
-        else {
-            panic!("a pattern evaluates to its instances");
-        };
+        let instances = crate::fixture::gathered(eval, pattern);
         assert_eq!(instances.len(), 4, "all four instances back");
     }
 

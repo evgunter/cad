@@ -587,7 +587,9 @@ impl BlendTool {
         eval: &Evaluation<f64>,
         index: &PickIndex,
     ) -> Option<BlendEvent> {
-        if let Err(standing) = eval.usable(target.node()) {
+        // A pattern target built, as its members did: its edges are named
+        // in its family's table (`Evaluation::built`).
+        if let Err(standing) = eval.built(target.node()) {
             return Some(BlendEvent::TargetHasNoValue {
                 target,
                 standing: crate::tree::standing_as_drawn(standing, eval),
@@ -752,7 +754,7 @@ impl BlendTool {
         // picks the moment an upstream slot went momentarily bad. Say
         // nothing and wait for a run that has an answer; the node's
         // badge carries its standing.
-        if eval.usable(target.node()).is_err() {
+        if eval.built(target.node()).is_err() {
             return Vec::new();
         }
         let live: BTreeSet<StableName> = pncad::select::all_edges(eval, target.node())
