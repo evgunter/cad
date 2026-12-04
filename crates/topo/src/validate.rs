@@ -558,13 +558,14 @@ pub(crate) fn decide_levered<T: Decide>(
 
 /// The reading `margin` gives at a length `lever` sets: decided once
 /// under `names.0` where the lever is exact, else at both its bounds
-/// ([`decide_agreed`]), so a margin that grows with the length (a
-/// second-order departure's `l²`) is never read from one end alone.
-/// That holds where both ends are known; a reach whose bound from above
-/// may be missing is read at [`geom_brep::decide_at_reach`] instead,
-/// which serves a definite sign read at its bound from below (a farther
-/// lever only moves a margin farther from its mark) and reads the bound
-/// from above only for a Zero.
+/// ([`decide_agreed`]). `margin` is any function of the length, so it is
+/// never read from one end alone. Whether one end can answer is a
+/// question of the reading's shape, as `geom_brep`'s `reach` module
+/// states it: a coefficient fixed before the lever enters, times the
+/// lever or half its square, keeps its sign at every length, so a
+/// definite sign at one end is one at the other.
+/// [`geom_brep::decide_at_reach`] takes only readings of that shape and
+/// serves such a sign from the bound from below.
 ///
 /// # Errors
 ///

@@ -415,7 +415,7 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
     /// The bound from below ([`reach_over`]): the farthest of the stored
     /// points the reach is read off.
     #[must_use]
-    pub fn below(&self) -> geom_core::Lever<T> {
+    pub(crate) fn below(&self) -> geom_core::Lever<T> {
         self.below
     }
 

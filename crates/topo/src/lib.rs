@@ -377,6 +377,20 @@ pub mod test_support {
         crate::clearance::posed_extents_holding(body, face, point, band)
     }
 
+    /// **An edge's reach from below, for a test that reads the length**:
+    /// [`crate::edge_wedge_reach`]'s bound from below. A production reader
+    /// hands the reach to `geom_brep::decide_at_reach` or a gate instead
+    /// ([`crate::wedge_reach::EdgeReach::bounds`]); the bare length leaves
+    /// the crate only here, behind the test arms.
+    #[must_use]
+    pub fn reach_below(
+        body: &Body<f64>,
+        edge: crate::EdgeKey,
+        band: geom_core::Band,
+    ) -> Option<geom_core::Lever<f64>> {
+        crate::edge_wedge_reach(body, edge, band).map(|reach| reach.below())
+    }
+
     /// The at-rest window's reasons for an incidence refusal, one per
     /// read (`validate::incidence_reasons`): a test outside this crate
     /// reads them rather than copying their words.

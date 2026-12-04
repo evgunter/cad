@@ -2,8 +2,21 @@
 tests named beside it, records which fail, and restores the files.
 
 Run from the repository root: python3 analysis/oneround/turn-lever/mutants.py
-[name ...] [--out FILE]. CARGO_TARGET_DIR is the caller's; results go to FILE
-(default: mutants-result.txt in the current directory), one line per run.
+[name ...] [--out FILE]. Results go to FILE (default: mutants-result.txt in
+the current directory), one line per run.
+
+The environment is the caller's, and the table was taken in this one:
+- CARGO_TARGET_DIR set to a target directory of the run's own;
+- CI's test-job build settings exported (`.github/workflows/ci.yml`, job
+  `test`): CARGO_PROFILE_{DEV,TEST}_DEBUG=line-tables-only,
+  CARGO_PROFILE_TEST_STRIP=debuginfo, CARGO_PROFILE_{DEV,TEST}_OPT_LEVEL=1,
+  CARGO_PROFILE_{DEV,TEST}_LTO=off. Without them cargo builds at its default
+  settings, slower and larger;
+- nothing else building on the box. Each mutant rebuilds geom-brep, topo and
+  sweep's test binaries, and one reviewer's run beside an editor-core build
+  was killed for memory.
+The script sets CARGO_INCREMENTAL=0 itself. It plants each mutant in the
+working tree and restores the file after the run, so run it on a clean tree.
 """
 
 import os
