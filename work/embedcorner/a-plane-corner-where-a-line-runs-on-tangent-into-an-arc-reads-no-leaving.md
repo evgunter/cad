@@ -1,11 +1,14 @@
 ---
 id: a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving
 kind: issue
-title: A plane face's corner where a line runs on tangent into an arc reads no leaving: the arc's rise over the line is zero at the vertex, so leaves_line spends its halvings and refuses
-status: open
+title: At a plane face's corner where a line runs on tangent into an arc, both faces are presented and no separator parts them: one f64 and eight Interval pairs (once: leaves_line read no leaving there)
+status: closed
 opened: 2026-11-21
 priority: P0
 cost: M
+closed: 2026-12-02
+pr: 8036
+branch: embedcorner/tangent-pair
 ---
 
 
@@ -101,3 +104,81 @@ else of the 42 moved.
 **Not read:** the same joint on a curved chart (`present_line_corner`,
 a cylinder's ruling and a curve tangent to it).
 
+
+## Re-measured (2026-12-02): the row's cause is gone; ten pairs both presented and unparted remain
+
+Through the census door, the row's 42 plane × cylinder tests, on main
+`cff2be1fe6` (`embedcorner/remeasure-main`, `measure/remeasure-main.md`)
+and on EMBED's stuck-typing head `e8d3e2cd5f`
+(`embedcorner/remeasure-stuck`, `measure/remeasure-stuck.md`). Every test
+passes; the door's verdicts:
+
+- **32 of 42 hold on main, 31 on stuck-typing's tree.** `leaves_line`
+  refusing at the tangent vertex is the exit of none: the plane is never
+  `Local` there.
+- **One is the corner of two curves** (`a_compound_corner_of_two_arcs_builds`):
+  `a-corner-of-two-curves-is-read-as-no-run`'s exit, in flight there.
+- **One at `f64`**: `every_edge_of_a_rounded_pocket…` (`editor-core`),
+  the plane presented by the one-run reading (`Of(Curve(run))`), the
+  cylinder by its side (`Of(Side)`), at the vertex, depth 40, and no
+  separator parts them.
+- **Eight on main (nine on stuck-typing's tree) only at `Interval`**, all
+  with both faces presented and unparted at depth 37–40, in three
+  shapes: at the vertex with the plane read as the run; at the vertex
+  with the plane read as two corner pieces (`Pair`); along the line edge
+  with both faces `Of(Side)`. Three also have a `Budget(Pairs)` exit and
+  two the distance walk's `Budget(Depth)`.
+
+What is left of the row is therefore no longer a missing reading but a
+pair of presented parts that no separator signs: the planes that part
+two wedges (`planes_through`) and the graph separator, at a tangent
+line-and-arc joint. Untraced past the refusing pair.
+
+## Closed (EMBEDCORNER, lane embedcorner/tangent-pair, 2026-12-02)
+
+Re-measured on `embed/stuck-typing` (EMBEDCORNER's `remeasure-stuck`):
+no exit is `leaves_line`'s any more; at a tangent line-and-arc joint
+of a plane face, against the fillet's cylinder, both faces are
+presented and no separator parts them, one witness at `f64` and nine
+at `Interval`. Traced on `embedcorner/tangent-pair-measure` (each
+separator's signs per piece pair at the refusal), the ten split three
+ways.
+
+- **The heading** (six `Interval` witnesses: the L plate, two arcs in
+  one run, the rounded plate at Pappus, both lattice-drawn outlines,
+  the outline through a disc). The cylinder's part of the depth-40
+  cell is a strip `6e-13` of a turn wide along the shared line, and
+  `heading` read its direction off the chord from the shared vertex
+  to the strip's middle: along the line to rounding, its part across
+  the line `5e-11` of it and on the plane's side. The bisector of the
+  two headings was then no plane (`planes_through` offered nothing),
+  in every cell at the vertex, at every depth. `heading` now reads a
+  zero side's direction off the chart's derivative across it, as
+  `sign_on` reads the face leaving the separator. With exact headings
+  the bisector's `a − b` lost its bisecting part below a dihedral of
+  `1.5e-8` (the fold of
+  `a_crease_under_the_carrier_and_under_the_bisecting_plane_decides_alike`);
+  it reads `t × (a + b)` there.
+- **The graph's run** (the `f64` witness, editor-core's
+  `every_edge_of_a_rounded_pocket_fillets_at_its_closed_form`). The top
+  is read as one run through the vertex, the line shared and run on
+  along the arc; the cell lies on the line's side and holds the arc only
+  at the vertex (`edge_piece`'s reach, `2.3e-8` of a turn). `graph_run`
+  held the arc's advance along `t` over that reach against the band
+  as a length (`9.4e-9` m), so the graph separator was never offered.
+  It now reads the advance for its sign, as `departing` reads a face's
+  own side.
+- **The extent's sliver** (three `Interval` witnesses: turned and
+  moved rounded rectangles chamfered, the short-and-close witnesses,
+  the turned L plate): a cylinder's cell just past its seam line keeps
+  a sliver of its extent with no zero. Re-homed:
+  `a-cell-just-past-a-curved-faces-line-keeps-a-sliver-of-its-extent-with-no-zero`
+  (EMBEDCHART's ground).
+
+Measured through the census door, before → after (door asks, embedded
+/ refused): the rounded pocket `f64` 9/2 → 11/0; L plate `Interval`
+6/2 → 8/0; two arcs `Interval` 2/2 → 4/0; rounded plate at Pappus 4/4
+→ 8/0; lattice pocket's mouth 12/2 → 14/0; lattice rounded plate 4/4
+→ 8/0; outline through a disc 4/4 → 8/0. Unmoved: the three on the
+sliver row, and `wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op`
+(the rider, a tangency at a vertex alone, traced into its own row).

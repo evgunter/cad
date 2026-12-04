@@ -114,7 +114,7 @@ fn nurbs_circle() -> NurbsCurve3<f64> {
 }
 
 fn analytic_circle() -> Curve3<f64> {
-    Curve3::circle(center(), axis(), RADIUS, u_ref())
+    Curve3::circle(center(), axis(), geom_core::Size::fixture(RADIUS), u_ref())
 }
 
 /// The per-arc certificate: hull bounds on both implicit residuals, in

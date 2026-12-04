@@ -53,7 +53,121 @@ fn sliver_radius_is_typed() {
     ]);
     let vp = validated(vec![lp]);
     let e = revolve(&vp, axis_y(), Revolution::Full, Tol::witness()).unwrap_err();
-    assert!(matches!(e, RevolveError::SliverRadius { .. }), "{e:?}");
+    // The vertex's radius is the cylinder wall's, and this is its one
+    // mint: under the revolve's own row, on the run's band.
+    match e {
+        RevolveError::SliverRadius { source, .. } => {
+            assert_eq!(source.predicate, Some("axis_vertex_radius"));
+            assert_eq!(
+                source.band,
+                geom_core::Band::linear(Tol::witness()).unwrap()
+            );
+        }
+        e => panic!("{e:?}"),
+    }
+}
+
+/// The environment's K the wall-radius probe runs at: under 2, where a
+/// band's escalation edge lies within twice its zero.
+const NARROW_K: &str = "1.5";
+
+/// **A cone wall whose angle to the axis rounds to a quarter turn is
+/// refused typed, at the half-angle's mint.** The top edge rises `δ`
+/// along the axis, which the band reads clear of zero, over a radial
+/// run of `4e16·δ`: oblique on the band, and `atan` of the slope is the
+/// `f64` nearest π/2, which is no half-angle. The refusal names the
+/// wall and one recourse.
+///
+/// Mutant: `classify_segment` minting through a clamp to one ulp under
+/// a quarter turn builds a cone here.
+#[test]
+fn a_cone_wall_a_quarter_turn_off_the_axis_has_no_half_angle() {
+    let rise = 100.0 * eps();
+    let run = 4e16 * rise;
+    let lp = ProfileLoop::polygon([
+        Point2::new(1.0, 0.0),
+        Point2::new(1.0 + run, 0.0),
+        Point2::new(1.0 + run, 1.0),
+        Point2::new(1.0, 1.0 + rise),
+    ]);
+    let vp = validated(vec![lp]);
+    let e = revolve(&vp, axis_y(), Revolution::Full, Tol::witness()).unwrap_err();
+    match &e {
+        RevolveError::WallHalfAngle {
+            segment_index,
+            refusal: geom::HalfAngleRefusal::Right { angle },
+            ..
+        } => {
+            assert_eq!(*segment_index, 2);
+            assert_eq!(angle.as_given(), None, "told as computed: {angle:?}");
+        }
+        other => panic!("a wall at a quarter turn has no half-angle: {other:?}"),
+    }
+    let text = e.to_string();
+    assert_eq!(test_utils::refusal::recourse_markers(&text), 1, "{text}");
+    assert!(
+        text.starts_with("the cone swept by profile loop 0 segment 2 has no half-angle: "),
+        "{text}"
+    );
+}
+
+/// **A cylinder wall from a vertex the band reads on the axis has no
+/// radius**, at a K under 2. The loop's left side runs from `0.9ε` to
+/// `1.6ε` off the axis: at K = 1.5 the first reads on the axis and the
+/// second past the band, while their difference `0.7ε` reads zero, so
+/// the side is a line parallel to the axis whose start is pinned. Its
+/// wall would be a cylinder of the radius the vertex's classification
+/// read zero, and the revolve refuses it typed under that
+/// classification's row, on the run's band. At K ≥ 2 no profile reaches
+/// the arm, so the row runs in a child process at K = 1.5.
+#[test]
+fn a_wall_parallel_to_the_axis_from_a_pinned_vertex_has_no_radius() {
+    let exe = std::env::current_exe().expect("test exe path");
+    let probe = "child_a_wall_parallel_to_the_axis_from_a_pinned_vertex";
+    let filter = match module_path!().split_once("::") {
+        Some((_, m)) => format!("{m}::{probe}"),
+        None => probe.to_string(),
+    };
+    let out = std::process::Command::new(&exe)
+        .args([filter.as_str(), "--ignored", "--exact", "--nocapture"])
+        .env("CAD_AMBIGUITY_K", NARROW_K)
+        .output()
+        .expect("the probe process spawns");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success() && stdout.contains("1 passed"),
+        "{probe} at K {NARROW_K}:\n{stdout}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// [`a_wall_parallel_to_the_axis_from_a_pinned_vertex_has_no_radius`]'s
+/// body, at the K its parent sets.
+#[test]
+#[ignore = "run by its parent, at a K under 2"]
+fn child_a_wall_parallel_to_the_axis_from_a_pinned_vertex() {
+    let tol = Tol::witness();
+    assert!(tol.k() < 2.0, "the parent sets K under 2: {}", tol.k());
+    let e = eps();
+    let side = [Point2::new(0.9 * e, 0.0), Point2::new(1.6 * e, 1.0)];
+    let far = [Point2::new(1.0, 1.0), Point2::new(1.0, 0.0)];
+    // Either winding: the canonical form orients the loop.
+    for points in [
+        [side[0], side[1], far[0], far[1]],
+        [side[1], side[0], far[1], far[0]],
+    ] {
+        let vp = validated(vec![ProfileLoop::polygon(points)]);
+        match revolve(&vp, axis_y(), Revolution::Full, tol) {
+            Err(RevolveError::WallRadius {
+                refusal: geom::RadiusRefusal::Band(source),
+                ..
+            }) => {
+                assert_eq!(source.predicate, Some("axis_vertex_radius"));
+                assert_eq!(source.band, geom_core::Band::linear(tol).unwrap());
+            }
+            other => panic!("a pinned start's parallel wall: {other:?}"),
+        }
+    }
 }
 
 #[test]
@@ -294,4 +408,42 @@ fn a_sheet_arc_dipping_across_the_axis_crosses_it() {
             got.map(|_| "built")
         );
     }
+}
+
+/// **A revolved cylinder's radius is decided once, where its vertex is
+/// classified**: a washer's two walls are cylinders whose radii are
+/// their vertices' radial coordinates, each decided positive under
+/// `axis_vertex_radius`, and that decision is the wall's radius witness.
+/// The revolve's log holds no second reading of a radius.
+///
+/// Mutant: `classify_segment` minting the cylinder's radius afresh
+/// (`geom::Radius::new(va.r, band)`) logs `surface_radius_positive`.
+#[test]
+fn a_revolved_cylinders_radius_is_decided_once_at_its_vertex() {
+    let vp = validated(vec![washer()]);
+    let log = geom_core::k_stats::Bracket::open();
+    let built = revolve(&vp, axis_y(), Revolution::Full, Tol::witness());
+    let recorded = log.finish();
+    let body = built.expect("the washer revolves").body;
+    let radii: Vec<f64> = body
+        .faces()
+        .filter_map(|(f, _)| match body.face_surface(f) {
+            Ok(geom::Surface::Cylinder { radius, .. }) => Some(radius.get()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        radii.len(),
+        2,
+        "the washer has two cylinder walls: {radii:?}"
+    );
+    let rows: Vec<&str> = recorded.verdicts.iter().map(|v| v.predicate).collect();
+    assert!(
+        rows.contains(&"axis_vertex_radius"),
+        "the vertices' radii are decided: {rows:?}"
+    );
+    assert!(
+        !rows.contains(&"surface_radius_positive"),
+        "no wall's radius is decided a second time: {rows:?}"
+    );
 }

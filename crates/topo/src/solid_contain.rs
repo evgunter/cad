@@ -213,7 +213,7 @@ pub(crate) use crate::rows::RayRows;
 use geom_brep::ladder::{Answering, Climb, Rung, climb};
 use geom_core::UnitVec3;
 use geom_core::period::{Exact, Extent, Period, TurnRows, Within};
-use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Sign, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real as _, Sign, Vec3};
 
 use crate::body::Body;
 use crate::chart_groups::ChartGroups;
@@ -1011,7 +1011,7 @@ pub(super) fn closed_sphere_group<T: Decide>(
 /// is not read as [`PointInSolidError::PartialSplineFace`]. A face of the
 /// selection that
 /// does not resolve panics.
-pub(crate) fn face_geo<T: Decide>(
+pub(crate) fn face_geo<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     charts: &ChartGroups,
@@ -1030,7 +1030,7 @@ pub(crate) fn face_geo<T: Decide>(
 /// [`face_geo`]'s dispatch, past the predicate: an arm for each kind
 /// [`ray_crosses`] lists, and [`PointInSolidError::KindUnsupported`] for
 /// each it does not, named variant by variant.
-fn face_geo_arms<T: Decide>(
+fn face_geo_arms<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     charts: &ChartGroups,
@@ -1050,11 +1050,16 @@ fn face_geo_arms<T: Decide>(
             match ruled_face_region(body, face)? {
                 Some(region) => Ok(FaceGeo::Cylinder {
                     axis: geom::Line { origin, dir: axis },
-                    radius,
+                    radius: radius.get(),
                     region,
                     sense: f.sense(),
                 }),
-                None => partial_wall(body, face, (geom::Line { origin, dir: axis }, radius), band),
+                None => partial_wall(
+                    body,
+                    face,
+                    (geom::Line { origin, dir: axis }, radius.get()),
+                    band,
+                ),
             }
         }
         &Surface::Cone {
@@ -1067,7 +1072,7 @@ fn face_geo_arms<T: Decide>(
                         origin: apex,
                         dir: axis,
                     },
-                    half_angle,
+                    half_angle: half_angle.get(),
                     region,
                     sense: f.sense(),
                 }),
@@ -1079,7 +1084,7 @@ fn face_geo_arms<T: Decide>(
                             origin: apex,
                             dir: axis,
                         },
-                        half_angle,
+                        half_angle.get(),
                     ),
                     band,
                 ),
@@ -1090,14 +1095,14 @@ fn face_geo_arms<T: Decide>(
             match closed_sphere_group(body, face, charts) {
                 Some(representative) => Ok(FaceGeo::Sphere {
                     center,
-                    radius,
+                    radius: radius.get(),
                     representative,
                     sense: proven(&body.faces, representative, EntityId::Face).sense,
                 }),
                 None => match sphere_face_region(body, face)? {
                     Some(region) => Ok(FaceGeo::SpherePatch {
                         center,
-                        radius,
+                        radius: radius.get(),
                         region,
                         sense: f.sense(),
                     }),
@@ -1105,12 +1110,9 @@ fn face_geo_arms<T: Decide>(
                 },
             }
         }
-        &Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        &Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis_unit());
             if let Some(representative) = torus_closed_group(body, face, charts)? {
                 return Ok(FaceGeo::Torus {
@@ -1183,7 +1185,7 @@ pub(crate) const POINT_AXIS: &str = "bool_point_axis";
 /// padded by the sweep pad, as [`crate::separating`] pads each item it
 /// reads; `q` is exact and takes none. A face with no claim to make
 /// answers `false`.
-fn past_every_reach<T: Decide>(
+fn past_every_reach<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     faces: &[FaceKey],
     q: Point3<T>,
@@ -1194,7 +1196,7 @@ fn past_every_reach<T: Decide>(
     let mut dirs = separating::face_axes(faces.iter().map(|&f| (body, f)), band, None);
     let anchor = separating::mean(items().filter_map(|i| separating::anchor(body, i)));
     dirs.extend(anchor.and_then(|a| geom_core::UnitVec3::new(q - a, POINT_AXIS, band).ok()));
-    let pad = T::from_f64(crate::boxes::sweep_pad(band));
+    let pad = crate::boxes::sweep_pad_width(band).at::<T>();
     dirs.into_iter().any(|dir| {
         let Some((lo, hi)) = separating::support_along(body, items(), dir, band) else {
             return false;
@@ -1251,7 +1253,7 @@ pub(crate) fn uncrossable<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Po
 /// # Errors
 ///
 /// As [`boundary_point`] and [`partial_ball`].
-fn partial_wall<T: Decide>(
+fn partial_wall<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     (axis, radius): (geom::Line<T>, T),
@@ -1272,7 +1274,7 @@ fn partial_wall<T: Decide>(
 /// # Errors
 ///
 /// As [`partial_ball`].
-fn partial_cone<T: Decide>(
+fn partial_cone<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     (axis, half_angle): (geom::Line<T>, T),
@@ -1298,7 +1300,7 @@ fn partial_cone<T: Decide>(
 /// # Panics
 ///
 /// Where `face`, a face of the selection, does not resolve.
-fn partial_ball<T: Decide>(
+fn partial_ball<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     anchor: Point3<T>,
@@ -1892,7 +1894,7 @@ fn latitude_extremes<T: Decide>(
 /// Where a loop `face` lists does not resolve (D2 row 4): a torn outer
 /// loop is not an empty one. The links hold at rest and, on the
 /// reduction's working copies, by [`crate::live::OPERATORS_KEEP_LINKS`].
-pub(crate) fn point_in_face<T: Decide>(
+pub(crate) fn point_in_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     normal: Vec3<T>,
@@ -2555,7 +2557,7 @@ fn at_hit(e: PointInSolidError) -> RayFault<PointInSolidError> {
 /// # Panics
 ///
 /// For an empty selection: every caller asks it of one holding a face.
-pub(crate) fn selection_reach<T: Decide>(
+pub(crate) fn selection_reach<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     faces: &[FaceKey],
     q: Point3<T>,
@@ -2705,7 +2707,7 @@ const SCHEDULE_ROWS: RayRows = crate::rows::SCHEDULE_RAY;
 /// One ray of the sweep: the side its running count reads
 /// ([`Crossings::first_count_as`]), or `None` where it crosses nothing
 /// that counts.
-fn cast_ray<T: Decide>(
+fn cast_ray<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geos: &[(FaceKey, FaceGeo<T>)],
     ray: &geom::Ray<T>,
@@ -2909,8 +2911,34 @@ impl<T: Copy> RayHit<T> {
     }
 }
 
-/// A ray's crossings, each a [`RayHit`].
-pub(crate) type RayCrossings<T> = Crossings<T, RayHit<T>>;
+/// A ray's crossings, each a [`RayHit`], placed along the ray on the
+/// value channel ([`geom_core::Real::Value`]): every reading the walk takes of
+/// them is a selection (an order, a pair, a count), and a spline face's
+/// crossing is a proposal, whose place has no `T` (DUAL-DESIGN DL5.3).
+pub(crate) type RayCrossings<T> = Crossings<Value<T>, RayHit<Value<T>>>;
+
+/// A scalar's value channel ([`geom_core::Real::Value`]).
+type Value<T> = <T as geom_core::Real>::Value;
+
+/// A spline face's crossing on the ray ([`spline_crossings`]): its
+/// advance and its charge, on the value channel, and its side.
+type SplineRoot<T> = ((Value<T>, Value<T>), RootSide);
+
+/// **Whether advance `at`, on the value channel, lies ahead of `ray`'s
+/// start**: [`geom::Ray::ahead`] read on the value channel.
+fn ahead_of<T: Decide>(
+    ray: &geom::Ray<T>,
+    at: Value<T>,
+    site: &'static str,
+    band: Band,
+) -> Result<Sign, Indeterminate> {
+    let past = if geom_core::is_exact_zero(ray.start()) {
+        at
+    } else {
+        at - ray.start().without_tangent()
+    };
+    decide(site, Margin::of(past), band)
+}
 
 /// A planar face's plane as one ray crosses it: the advance, the
 /// crossing point and the face's outward sign there.
@@ -2935,7 +2963,7 @@ struct PlaneCross<T: geom_core::Real> {
 /// where along the ray it meets what it reads nothing at
 /// ([`RayHit::mark`]). A seam inside a face bounds nothing and is none of
 /// these.
-struct EdgeMeets<T> {
+struct EdgeMeets<T: geom_core::Real> {
     met: Vec<Met<T>>,
     /// The line edges between two planar faces decided, met or not.
     lines: std::collections::BTreeSet<crate::entity::EdgeKey>,
@@ -2951,7 +2979,7 @@ struct EdgeMeets<T> {
     /// here is harmless: the turn is read only for a face no edge is met
     /// at, so a face with a met line never takes it.
     clear: std::collections::BTreeSet<crate::entity::EdgeKey>,
-    marks: Vec<RayHit<T>>,
+    marks: Vec<RayHit<Value<T>>>,
     /// The vertices read so far, each once.
     vertices: Vec<crate::entity::VertexKey>,
 }
@@ -2980,13 +3008,19 @@ enum Cross {
 }
 
 /// **A root of a curved face's carrier** on the ray: the face, its
-/// advance, and how its outward sign is read there ([`RootSide`]).
+/// advance on the value channel, and how its outward sign is read there
+/// ([`RootSide`]).
 #[derive(Clone, Copy)]
-struct RootCross<T> {
+struct RootCross<T: geom_core::Real> {
     face: FaceKey,
-    t: T,
+    t: Value<T>,
     /// The rounding `t` is charged ([`RayHit::slack`]).
-    slack: T,
+    slack: Value<T>,
+    /// An analytic carrier's root as it was solved, and its point: its
+    /// face's region and incidence are read there. `None` for a spline
+    /// face's crossing, which is a proposal and holds no `T`; its region
+    /// is read by its chart rectangle ([`RootSide::Spline`]).
+    solved: Option<(T, Point3<T>)>,
     side: RootSide,
     /// Its place among its face's roots: two faces on one carrier read
     /// the same roots in the same order.
@@ -3097,7 +3131,7 @@ fn edge_meets<T: Decide>(
             }
             inside = false;
             if decide(rows.edge_span(), Margin::of(hi), band) != Ok(Sign::Negative) {
-                meets.marks.push(RayHit::marked(faces, at, Mark::Graze));
+                meets.mark(faces, at, Mark::Graze);
             }
             break;
         }
@@ -3118,6 +3152,13 @@ fn edge_meets<T: Decide>(
 }
 
 impl<T: Decide> EdgeMeets<T> {
+    /// **Marks the ray at advance `at`** against `faces` ([`Mark`]), on
+    /// the value channel with the walk's other hits.
+    fn mark(&mut self, faces: [FaceKey; 2], at: T, mark: Mark) {
+        self.marks
+            .push(RayHit::marked(faces, at.without_tangent(), mark));
+    }
+
     /// **Reads vertex `v`** of an edge between `faces` against `ray` from
     /// its start to advance `top`, once per vertex: within the band of the
     /// ray it is a corner, on it a graze, marked where the ray comes
@@ -3153,13 +3194,13 @@ impl<T: Decide> EdgeMeets<T> {
         ) {
             Ok(geom_core::k_stats::Magnitude::Positive) => {}
             Ok(geom_core::k_stats::Magnitude::Zero) => {
-                self.marks.push(RayHit::marked(faces, along, Mark::Graze));
+                self.mark(faces, along, Mark::Graze);
             }
-            Err(gap) => self.marks.push(RayHit::marked(
+            Err(gap) => self.mark(
                 faces,
                 along,
                 Mark::SetAside(crate::side_reader::MarkKind::Corner, gap),
-            )),
+            ),
         }
         Ok(())
     }
@@ -3174,8 +3215,8 @@ impl<T: Decide> EdgeMeets<T> {
             .copied()
         {
             let mark = met.gap.mark(other.gap);
-            self.marks.push(RayHit::marked(met.faces, met.at, mark));
-            self.marks.push(RayHit::marked(other.faces, other.at, mark));
+            self.mark(met.faces, met.at, mark);
+            self.mark(other.faces, other.at, mark);
         }
         self.met.push(met);
     }
@@ -3585,7 +3626,7 @@ fn worse<E>(
 /// the meter cannot place) grazes, and so does the apex's double root
 /// ([`ConeRoots::Apex`]), where the cone has no tangent plane. A rung in
 /// band, escalated at `face`.
-fn cone_door<T: Decide>(
+fn cone_door<T: geom_brep::ScalarLanes>(
     ray: &geom::Ray<T>,
     (cone, face): ((geom::Line<T>, T), FaceKey),
     run: (T, T),
@@ -3627,7 +3668,7 @@ fn cone_door<T: Decide>(
 /// # Errors
 ///
 /// A graze, or a decision in band.
-fn carrier_roots<T: Decide>(
+fn carrier_roots<T: geom_brep::ScalarLanes>(
     geos: &[(FaceKey, FaceGeo<T>)],
     ray: &geom::Ray<T>,
     reach: T,
@@ -3643,15 +3684,24 @@ fn carrier_roots<T: Decide>(
         let read = (|| {
             let escalate = |diag| RayFault::InBand(PointInSolidError::Escalated { face, diag });
             let first = roots.len();
-            let mut push = |t: T, slack: T, side: RootSide| {
+            let mut push_at = |(t, slack): (Value<T>, Value<T>), solved, side: RootSide| {
                 let ordinal = roots.len() - first;
                 roots.push(RootCross {
                     face,
                     t,
                     slack,
+                    solved,
                     side,
                     ordinal,
                 });
+            };
+            let d = ray.line().dir.get();
+            let mut push = |t: T, slack: T, side: RootSide| {
+                push_at(
+                    (t.without_tangent(), slack.without_tangent()),
+                    Some((t, q + d * t)),
+                    side,
+                );
             };
             match *geo {
                 FaceGeo::Cylinder {
@@ -3750,8 +3800,8 @@ fn carrier_roots<T: Decide>(
                     }
                 }
                 FaceGeo::Spline { ref surface, .. } => {
-                    for (t, slack, side) in spline_crossings(ray, surface, reach, band, face)? {
-                        push(t, slack, side);
+                    for (at, side) in spline_crossings(ray, surface, reach, band, face)? {
+                        push_at(at, None, side);
                     }
                 }
                 FaceGeo::Plane(..)
@@ -3776,8 +3826,9 @@ fn carrier_roots<T: Decide>(
 /// its start to `reach` past its line's origin, which holds every face
 /// of the selection: the curve × face table's spline face door
 /// ([`geom_brep::curve_face::cross()`], its line arm), each crossing at
-/// the middle of its cell's span along the ray, charged half that span,
-/// with its incidence and its cell's chart rectangle.
+/// its proposal's candidate, charged half its bracket, with its incidence
+/// and its cell's chart rectangle. A proposal holds no `T`: the walk
+/// orders and counts it on the value channel, and stores nothing.
 ///
 /// # Errors
 ///
@@ -3785,14 +3836,14 @@ fn carrier_roots<T: Decide>(
 /// the band's gap, a graze otherwise (a tangency, a crease, two
 /// crossings or a crossing and the ray's start within the band of each
 /// other), so the walk casts its next ray.
-fn spline_crossings<T: Decide>(
+fn spline_crossings<T: geom_brep::ScalarLanes>(
     ray: &geom::Ray<T>,
     surface: &Surface<T>,
     reach: T,
     band: Band,
     face: FaceKey,
-) -> Result<Vec<(T, T, RootSide)>, RayFault<PointInSolidError>> {
-    use geom_brep::curve_face::{CrossWhy, OnSpan, cross};
+) -> Result<Vec<SplineRoot<T>>, RayFault<PointInSolidError>> {
+    use geom_brep::curve_face::{CrossWhy, OnSpan, Place, cross};
     use geom_brep::curve_pair::{MeetFault, Span};
     let carrier = geom::Curve3::Line(ray.line());
     let span = Span::new(&carrier, (ray.start(), reach));
@@ -3808,24 +3859,30 @@ fn spline_crossings<T: Decide>(
             RayFault::InBand(PointInSolidError::Escalated { face, diag })
         })
     })?;
-    crossings
-        .meetings
-        .into_iter()
-        .map(|m| match (m.on_span, m.chart) {
-            (OnSpan::Inside { t }, Some(on)) if on.incidence != Sign::Zero => Ok((
-                t,
-                (on.along.1 - on.along.0) / T::from_f64(2.0),
-                RootSide::Spline {
-                    incidence: on.incidence,
-                    rect: on.rect,
-                },
-            )),
+    let mut roots = Vec::with_capacity(crossings.meetings.len());
+    for m in crossings.meetings {
+        match (m.on_span, m.place, m.chart) {
+            (OnSpan::Inside, Place::Proposed(found), Some(on)) if on.incidence != Sign::Zero => {
+                // The line's cell on the chart: the candidate with half
+                // its bracket for its width. The door states no reach, so
+                // the bracket is all that bounds the root here
+                // (`work/splice/a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach.md`).
+                let (lo, hi) = found.bracket();
+                roots.push((
+                    (found.candidate(), (hi - lo) / Value::<T>::from_f64(2.0)),
+                    RootSide::Spline {
+                        incidence: on.incidence,
+                        rect: on.rect,
+                    },
+                ));
+            }
             // A crossing within the band of the ray's start or of its
             // reach's end, which reads no side.
-            (OnSpan::End(_), _) => Err(RayFault::Graze),
-            _ => Err(RayFault::Fatal(PointInSolidError::CorruptFace { face })),
-        })
-        .collect()
+            (OnSpan::End(_) | OnSpan::Joined { .. }, _, _) => return Err(RayFault::Graze),
+            _ => return Err(RayFault::Fatal(PointInSolidError::CorruptFace { face })),
+        }
+    }
+    Ok(roots)
 }
 
 /// **The outward sign of curved `face` at `root`**: its decided root
@@ -3857,9 +3914,14 @@ fn root_outward<T: Decide>(
     ray: &geom::Ray<T>,
     band: Band,
 ) -> Result<Sign, RayFault<PointInSolidError>> {
-    let geom::Line { origin: q, dir: d } = ray.line();
+    let d = ray.line().dir;
     let escalate = |diag| RayFault::InBand(PointInSolidError::Escalated { face, diag });
-    let p = q + d.get() * root.t;
+    // A cone's or a torus's root is solved: its point is read there.
+    let solved = || {
+        root.solved
+            .map(|(_, p)| p)
+            .ok_or(RayFault::Fatal(PointInSolidError::CorruptFace { face }))
+    };
     match (root.side, geo) {
         (RootSide::Ordered(sign), _) => Ok(sign),
         (
@@ -3874,6 +3936,7 @@ fn root_outward<T: Decide>(
                 ..
             },
         ) => {
+            let p = solved()?;
             let wp = p - apex;
             let hp = wp.dot(axis.get());
             if decide("bool_ray_cone_nappe", Margin::of(hp), band).map_err(escalate)? == Sign::Zero
@@ -3897,6 +3960,7 @@ fn root_outward<T: Decide>(
             ))
         }
         (RootSide::Torus, &(FaceGeo::Torus { sense, .. } | FaceGeo::TorusPatch { sense, .. })) => {
+            let p = solved()?;
             Ok(oriented(
                 decide(
                     "bool_ray_torus_incidence",
@@ -4051,37 +4115,39 @@ fn spline_root_held<T: Decide>(
     }
 }
 
-/// **Whether trimmed curved `face` holds the point `p` of its carrier**,
-/// read off its own region: `None` on its boundary, or where its region
-/// cannot place `p` (a walk no ray of its own settled), which reads no
-/// side; a face the region cannot read there blocks the ray. A spline
-/// face's crossing is placed by its chart rectangle, `side`'s
+/// **Whether trimmed curved `face` holds `root`**, read off its own
+/// region at the root's solved point: `None` on its boundary, or where
+/// its region cannot place the point (a walk no ray of its own settled),
+/// which reads no side; a face the region cannot read there blocks the
+/// ray. A spline face's crossing is placed by its chart rectangle
 /// ([`spline_root_held`]).
 ///
 /// # Errors
 ///
 /// A decision in band, a limit of the region's reader, or a broken face.
-fn root_held<T: Decide>(
+fn root_held<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     geo: &FaceGeo<T>,
-    (p, side): (Point3<T>, RootSide),
+    root: &RootCross<T>,
     band: Band,
 ) -> Result<Option<bool>, RayFault<PointInSolidError>> {
-    let reading = match geo {
-        // A spline face's crossing is placed by its rectangle, not its
-        // point: the point is a bracket's middle.
-        FaceGeo::Spline { .. } => {
-            let RootSide::Spline { rect, .. } = side else {
-                return Err(RayFault::Fatal(PointInSolidError::CorruptFace { face }));
-            };
+    let corrupt = RayFault::Fatal(PointInSolidError::CorruptFace { face });
+    let p = match (geo, root.side, root.solved) {
+        // A spline face's crossing is placed by its rectangle: it is a
+        // proposal, with no point at `T`.
+        (FaceGeo::Spline { .. }, RootSide::Spline { rect, .. }, None) => {
             return spline_root_held(face, geo, rect, band);
         }
+        (FaceGeo::Spline { .. }, ..) | (_, _, None) => return Err(corrupt),
+        (_, _, Some((_, p))) => p,
+    };
+    let reading = match geo {
         FaceGeo::Cylinder { region, .. } | FaceGeo::Cone { region, .. } => {
             return region_hit(face, region.contains(p, band));
         }
         FaceGeo::SpherePatch { region, .. } => region.contains(p, band),
         FaceGeo::TorusPatch { region, .. } => region.contains(p, band),
-        _ => return Err(RayFault::Fatal(PointInSolidError::CorruptFace { face })),
+        _ => return Err(corrupt),
     };
     match reading {
         Ok(side) => Ok(side),
@@ -4131,7 +4197,7 @@ fn root_held<T: Decide>(
 /// an image of its wall says ([`wall_crosses_by_turn`]). A ray within the band of a vertex,
 /// or a wedge, is marked there and reads nothing where its count reaches
 /// the mark ([`RayHit::mark`]).
-pub(crate) fn ray_crossings<T: Decide>(
+pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geos: &[(FaceKey, FaceGeo<T>)],
     ray: &geom::Ray<T>,
@@ -4145,12 +4211,12 @@ pub(crate) fn ray_crossings<T: Decide>(
     let turn_ray = TurnRay { band, rows };
     // A crossing at advance `t`, somewhere in `span`; behind the ray's
     // start it is none.
-    let mut offer = |hit: RayHit<T>, span: (T, T), sideless: bool| {
+    let mut offer = |hit: RayHit<Value<T>>, span: (Value<T>, Value<T>), sideless: bool| {
         let escalate = |diag| PointInSolidError::Escalated {
             face: hit.face,
             diag,
         };
-        let ahead = ray_walk::crossing_side(ray.ahead(hit.at, rows.advance(), band))
+        let ahead = ray_walk::crossing_side(ahead_of(ray, hit.at, rows.advance(), band))
             .map_err(|f| f.map(escalate))?;
         if ahead == Sign::Positive {
             crossings.push_span(hit.at, span, hit, sideless);
@@ -4249,16 +4315,19 @@ pub(crate) fn ray_crossings<T: Decide>(
     }
     // ---- Each met edge, half a crossing for each face at the crossing it
     // stands for, or nothing. ----
+    let lower = |x: T| x.without_tangent();
     for m in &meets.met {
         let [a, b] = m.faces;
-        let mut ends = [(m.at, 0, T::zero()); 2];
+        let (at, span) = (lower(m.at), (lower(m.span.0), lower(m.span.1)));
+        let zero = Value::<T>::zero();
+        let mut ends = [(at, 0, zero); 2];
         let mut stands = true;
         for (end, (&f, &c)) in ends.iter_mut().zip(m.faces.iter().zip(&m.cross)) {
             let plane = planes.iter().find(|p| p.face == f);
             let (t, side, slack) = match c {
-                Cross::Plane => {
-                    plane.map_or((m.at, Sign::Zero, T::zero()), |p| (p.t, p.outward, p.slack))
-                }
+                Cross::Plane => plane.map_or((at, Sign::Zero, zero), |p| {
+                    (lower(p.t), p.outward, lower(p.slack))
+                }),
                 Cross::Root(k) => (
                     roots[k].t,
                     root_outward(
@@ -4294,7 +4363,7 @@ pub(crate) fn ray_crossings<T: Decide>(
             // pass an edge of it read clear at the crossings, and cross its
             // carrier past that edge, outside the face.
             if stands && !every_edge_read(body, f, &meets.lines) {
-                let off = (m.span.0 - t).max(t - m.span.1).max(T::zero());
+                let off = (span.0 - t).max(t - span.1).max(zero);
                 // Near where the offset is within the band. One that is
                 // unread is not near: the crossing then stands only
                 // where the face holds it, the reading that asks more.
@@ -4309,11 +4378,15 @@ pub(crate) fn ray_crossings<T: Decide>(
                     (Cross::Plane, Some(p)) => {
                         point_in_face(body, f, p.normal, p.p, band).map_err(at_hit)
                     }
+                    // A root an edge stands for is an analytic carrier's,
+                    // solved ([`curved_edges`]).
                     (Cross::Root(k), _) => {
-                        let geo = geo_of(f)
-                            .ok_or(RayFault::Fatal(PointInSolidError::CorruptFace { face: f }))?;
-                        if reaches_root_in_band(body, f, ray, m, t, band, rows)? {
-                            root_held(f, geo, (q + d.get() * t, roots[k].side), band)
+                        let corrupt =
+                            || RayFault::Fatal(PointInSolidError::CorruptFace { face: f });
+                        let geo = geo_of(f).ok_or_else(corrupt)?;
+                        let (root, _) = roots[k].solved.ok_or_else(corrupt)?;
+                        if reaches_root_in_band(body, f, ray, m, root, band, rows)? {
+                            root_held(f, geo, &roots[k], band)
                         } else {
                             Ok(None)
                         }
@@ -4335,9 +4408,9 @@ pub(crate) fn ray_crossings<T: Decide>(
         // behind.
         let ahead = [ta, tb]
             .iter()
-            .all(|&t| ray.ahead(t, rows.advance(), band) == Ok(Sign::Positive));
+            .all(|&t| ahead_of(ray, t, rows.advance(), band) == Ok(Sign::Positive));
         if !stands || !ahead || sa == 0 || sb == 0 {
-            for at in [m.at, ta, tb] {
+            for at in [at, ta, tb] {
                 offer(RayHit::marked([a, b], at, Mark::Graze), (at, at), true)?;
             }
             continue;
@@ -4350,13 +4423,13 @@ pub(crate) fn ray_crossings<T: Decide>(
                 count: (sa + sb) / 2,
                 face: a,
                 other: Some(b),
-                at: m.at,
-                slack: T::zero(),
+                at,
+                slack: zero,
                 mark: None,
             },
             (
-                m.span.0.min(ta - ea).min(tb - eb),
-                m.span.1.max(ta + ea).max(tb + eb),
+                span.0.min(ta - ea).min(tb - eb),
+                span.1.max(ta + ea).max(tb + eb),
             ),
             false,
         )?;
@@ -4379,28 +4452,30 @@ pub(crate) fn ray_crossings<T: Decide>(
             Some(inside) => Some(inside),
             None => point_in_face(body, face, c.normal, c.p, band).map_err(at_hit)?,
         };
-        let point = (c.t - c.slack, c.t + c.slack);
+        let (t, slack) = (lower(c.t), lower(c.slack));
+        let point = (t - slack, t + slack);
         match inside {
             Some(false) => {}
             Some(true) => offer(
-                RayHit::crossing(face, c.t, c.slack, count(c.outward)),
+                RayHit::crossing(face, t, slack, count(c.outward)),
                 point,
                 false,
             )?,
-            None => offer(RayHit::crossing(face, c.t, c.slack, 0), point, true)?,
+            None => offer(RayHit::crossing(face, t, slack, 0), point, true)?,
         }
     }
     for m in meets.marks {
         offer(m, (m.at, m.at), true)?;
     }
     // A curved face's crossing at `t`, `outward` its sign there.
-    let mut offer_root = |face: FaceKey, (t, slack): (T, T), outward: Sign, edge: bool| {
-        offer(
-            RayHit::crossing(face, t, slack, count(outward)),
-            (t - slack, t + slack),
-            edge || outward == Sign::Zero,
-        )
-    };
+    let mut offer_root =
+        |face: FaceKey, (t, slack): (Value<T>, Value<T>), outward: Sign, edge: bool| {
+            offer(
+                RayHit::crossing(face, t, slack, count(outward)),
+                (t - slack, t + slack),
+                edge || outward == Sign::Zero,
+            )
+        };
     // ---- Each root of a trimmed curved face no edge stands for, tested
     // against the face's own region: a root outside it is no crossing of
     // this face, and one on its boundary, or one the region cannot place,
@@ -4435,13 +4510,15 @@ pub(crate) fn ray_crossings<T: Decide>(
             };
             // A wall face met at no edge, every edge of which the ray was
             // decided clear of, is held where the turn of its loops says.
-            let p = q + d.get() * r.t;
-            let turned = match *geo {
-                FaceGeo::Cylinder {
-                    axis: geom::Line { origin, dir: axis },
-                    radius,
-                    ..
-                } if !meets.met.iter().any(|m| m.faces.contains(&r.face))
+            let turned = match (geo, r.solved) {
+                (
+                    &FaceGeo::Cylinder {
+                        axis: geom::Line { origin, dir: axis },
+                        radius,
+                        ..
+                    },
+                    Some((_, p)),
+                ) if !meets.met.iter().any(|m| m.faces.contains(&r.face))
                     && every_bound_read(body, r.face, &meets.clear) =>
                 {
                     wall_crosses_by_turn(body, r.face, (origin, axis, radius), (p, reach), turn_ray)
@@ -4450,7 +4527,7 @@ pub(crate) fn ray_crossings<T: Decide>(
             };
             let reading = match turned {
                 Ok(Some(inside)) => Ok(Some(inside)),
-                Ok(None) => root_held(r.face, geo, (p, r.side), band),
+                Ok(None) => root_held(r.face, geo, &r, band),
                 Err(fault) => Err(fault),
             };
             match reading {
@@ -4618,7 +4695,7 @@ pub(crate) fn ray_crossings<T: Decide>(
                     (near, oriented(Sign::Negative, sense)),
                     (far, oriented(Sign::Positive, sense)),
                 ] {
-                    offer_root(face, (t, slack), outward, false)?;
+                    offer_root(face, (lower(t), lower(slack)), outward, false)?;
                 }
             }
             // The closed torus group: every root of the tube's quartic,
@@ -4651,13 +4728,14 @@ pub(crate) fn ray_crossings<T: Decide>(
                 for &t in found.roots() {
                     let root = RootCross {
                         face,
-                        t,
-                        slack: geom_core::rounding_charge(t.abs()),
+                        t: lower(t),
+                        slack: lower(geom_core::rounding_charge(t.abs())),
+                        solved: Some((t, q + d.get() * t)),
                         side: RootSide::Torus,
                         ordinal: 0,
                     };
                     let outward = root_outward(body, face, geo, root, ray, band)?;
-                    offer_root(face, (t, root.slack), outward, false)?;
+                    offer_root(face, (root.t, root.slack), outward, false)?;
                 }
             }
         }
@@ -5869,25 +5947,23 @@ mod kind_arm_tests {
                     },
                     SurfaceKind::Cylinder => Surface::Cylinder {
                         frame: geom::Frame::new(o, z, x),
-                        radius: 0.5,
+                        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
                     },
                     SurfaceKind::Cone => Surface::Cone {
                         frame: geom::Frame::new(o, z, x),
-                        half_angle: 0.5,
+                        half_angle: geom::HalfAngle::fixture(0.5),
                     },
                     SurfaceKind::Sphere => Surface::Sphere {
                         frame: geom::Frame::new(o, z, x),
-                        radius: 0.5,
+                        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
                     },
                     SurfaceKind::Torus => Surface::Torus {
                         frame: geom::Frame::new(o, z, x),
-                        major_radius: 0.4,
-                        minor_radius: 0.1,
+                        ring: geom::RingTorus::fixture(0.4, 0.1, geom_core::Tol::witness()),
                     },
                     SurfaceKind::Spindle => Surface::Spindle {
                         frame: geom::Frame::new(o, z, x),
-                        major_radius: -0.3,
-                        minor_radius: 0.5,
+                        sheet: geom::SpindleSheet::fixture(-0.3, 0.5, geom_core::Tol::witness()),
                     },
                     SurfaceKind::Nurbs => geom::test_support::unit_patch(),
                     SurfaceKind::Approx => Surface::Approx(std::sync::Arc::new(
@@ -6048,7 +6124,7 @@ mod reach_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let (q, d) = (Point3::new(-3.0, 0.6, 0.5), Vec3::new(1.0, 0.0, 0.0));
         let root = 2.2;
@@ -6220,6 +6296,69 @@ mod spline_crossing_rows {
             matches!(&got, Ok(c) if c.len() == 1),
             "{:?}",
             got.map(|c| c.len())
+        );
+    }
+
+    /// **A spline face's crossing reads at a dual as its base build's.**
+    /// The arm's crossing is a proposal: the walk takes its candidate and
+    /// bracket on the value channel, so a ray across [`wall`] at `Dual64`,
+    /// every number a constant, is crossed once, at the `f64` build's
+    /// advance and charge, bit for bit, with its incidence.
+    #[test]
+    fn a_spline_faces_crossing_reads_at_a_dual_as_its_base_build() {
+        use geom_core::Dual64;
+        let band = Band::new(1e-9, 1e-6).unwrap();
+        let lift = Dual64::constant;
+        let dir = geom_core::UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "row", band).unwrap();
+        let base = spline_crossings(
+            &geom::Ray::new(Point3::new(0.0, 0.3, 1.1), dir),
+            &wall(),
+            5.0,
+            band,
+            FaceKey::default(),
+        )
+        .expect("the wall reads at f64");
+        let dual = spline_crossings(
+            &geom::Ray::new(
+                Point3::new(lift(0.0), lift(0.3), lift(1.1)),
+                geom_core::UnitVec3::new(Vec3::new(lift(1.0), lift(0.0), lift(0.0)), "row", band)
+                    .unwrap(),
+            ),
+            &wall().map_scalar(geom_core::lift::Stated(&lift)),
+            lift(5.0),
+            band,
+            FaceKey::default(),
+        )
+        .expect("the wall reads at a dual");
+        let [((t, slack), side)] = base[..] else {
+            panic!("one crossing at f64: {}", base.len());
+        };
+        let [((t_dual, slack_dual), side_dual)] = dual[..] else {
+            panic!("one crossing at a dual: {}", dual.len());
+        };
+        assert_eq!(
+            (t.to_bits(), slack.to_bits()),
+            (t_dual.to_bits(), slack_dual.to_bits()),
+            "the dual places the crossing where its base build does"
+        );
+        let (
+            RootSide::Spline { incidence, .. },
+            RootSide::Spline {
+                incidence: dual_in, ..
+            },
+        ) = (side, side_dual)
+        else {
+            panic!("a spline face's crossing");
+        };
+        assert_eq!(incidence, dual_in, "the same incidence");
+        // The wall's crossing at `z = 1.1`: `x = 1 + 0.75·(1 − (1 − 1.1)²)`
+        // on its quadratic in `z`, read off the control rows.
+        let z: f64 = 1.1;
+        let s = z / 2.0;
+        let x = (1.0 - s).powi(2) + 2.0 * s * (1.0 - s) * 1.75 + s * s;
+        assert!(
+            (t - x).abs() < 1e-6,
+            "the crossing is the wall's: {t} against {x}"
         );
     }
 }

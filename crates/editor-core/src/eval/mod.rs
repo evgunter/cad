@@ -3059,6 +3059,34 @@ impl NodeErrorKind {
         }
     }
 
+    /// **The reference this node could not resolve, and the seam rule
+    /// that refused it**: `None` for every arm but a part whose
+    /// resolver refused ([`PartFault::Unresolved`]). A part that
+    /// resolved and then failed inside, or was never tried, did not fail
+    /// on its reference.
+    #[must_use]
+    pub fn unresolved_reference(
+        &self,
+    ) -> Option<(&crate::ident::DocRef, crate::part::ResolveFault)> {
+        match self {
+            Self::Part {
+                doc_ref,
+                fault: parts::PartFault::Unresolved { fault, .. },
+            } => Some((doc_ref, *fault)),
+            _ => None,
+        }
+    }
+
+    /// **Whether this node failed on its pin**: the store holds no
+    /// version the reference pins ([`crate::ResolveFault::NotHeld`]).
+    #[must_use]
+    pub fn fails_on_its_pin(&self) -> bool {
+        matches!(
+            self.unresolved_reference(),
+            Some((_, crate::part::ResolveFault::NotHeld))
+        )
+    }
+
     /// **Every refusal this one carries, outermost first**, each with
     /// the document its node is in: the one reading every surface draws
     /// a traceback from. A part inside a part yields one level per
@@ -4279,7 +4307,7 @@ fn probe_env<'e, T: EvalScalar>(
                 Some(&crate::doc::FreeVar::Continuous { dim, value, .. }) => {
                     crate::expr::ParamValue::Continuous {
                         dim,
-                        value: T::from_f64(value),
+                        value: crate::expr::authored(value),
                     }
                 }
                 Some(&crate::doc::FreeVar::Count { value }) => {

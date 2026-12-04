@@ -1172,7 +1172,7 @@ fn axis_distance<T: Real>(chart: DescribedChart<'_, T>, vertex: geom_core::Point
         geom::Line { origin, dir: axis }.distance(vertex)
     };
     match *chart.surface() {
-        Surface::Cylinder { radius, .. } => Some(radius),
+        Surface::Cylinder { radius, .. } => Some(radius.get()),
         Surface::Sphere { frame, .. }
         | Surface::Torus { frame, .. }
         | Surface::Spindle { frame, .. } => {
@@ -1936,7 +1936,7 @@ impl Orbit {
     pub(crate) fn step<T: Real>(self, period: Period<T>) -> Period<T> {
         match self.steps() {
             1 => period,
-            n => Period::new(period.length() * T::from_f64(1.0 / f64::from(n))),
+            n => Period::new(period.length() * T::count_ratio(1_u32, n)),
         }
     }
 }

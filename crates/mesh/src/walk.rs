@@ -1694,25 +1694,23 @@ mod tests {
         let surface = match kind {
             ChartKind::Cylinder { r } => Surface::Cylinder {
                 frame: geom::Frame::new(o, axis, u_ref),
-                radius: r,
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
             ChartKind::Cone { half_angle } => Surface::Cone {
                 frame: geom::Frame::new(o, axis, u_ref),
-                half_angle,
+                half_angle: geom::HalfAngle::fixture(half_angle),
             },
             ChartKind::Sphere { r } => Surface::Sphere {
                 frame: geom::Frame::new(o, axis, u_ref),
-                radius: r,
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
             ChartKind::Torus { major, minor } => Surface::Torus {
                 frame: geom::Frame::new(o, axis, u_ref),
-                major_radius: major,
-                minor_radius: minor,
+                ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
             },
             ChartKind::Spindle { major, minor } => Surface::Spindle {
                 frame: geom::Frame::new(o, axis, u_ref),
-                major_radius: major,
-                minor_radius: minor,
+                sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
             },
         };
         Chart::of(&surface).unwrap()

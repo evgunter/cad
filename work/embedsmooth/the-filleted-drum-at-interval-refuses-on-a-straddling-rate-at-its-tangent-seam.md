@@ -2,10 +2,13 @@
 id: the-filleted-drum-at-interval-refuses-on-a-straddling-rate-at-its-tangent-seam
 kind: issue
 title: With the sliver refused, the filleted drum at Interval refuses across the circle its fillet band shares with its top plane: its pairs split on a rate enclosure that straddles zero
-status: open
+status: closed
 opened: 2026-11-17
 priority: P0
 cost: M
+branch: embedsmooth/sliver-heading
+pr: 8027
+closed: 2026-12-02
 ---
 
 
@@ -218,3 +221,160 @@ sphere, a cone's whole turn) would meet it again. The three-arc disc at
 `Interval` still refuses, now on two of its wall's cylinders across their
 shared edge (`Uncertified`, departure arm), which main reads with the
 same receipt to the bit when that pair is asked alone (untraced).
+
+## 2026-12-02: re-measured on main (EMBEDSMOOTH lane drum-remeasure)
+
+Main `985009a7b7`, default ε. Each witness run as committed, then with
+temporary prints (removed): the verdict door
+(`topo::clearance::embedded`) asked of each census body the blend
+built, at both scalars, and an exit trace in `injective::departure`.
+On main the at-rest gate does not ask the door (`embed/gate` is
+unmerged), so a census test that builds says nothing about embedding;
+the door was asked directly. Receipts are `discharged / splits`.
+
+**Already flipped, nothing to flip.** PR 7786
+(`b5cba79cbd`) pinned the drum's `Interval` half, the three-arc disc's
+top plane against its band, and every plane against a torus patch of
+`a_support_face_c1_through_a_vertex_at_interval` as holding. All seven
+witnesses pass as committed.
+
+| witness | pose / size | `f64` | `Interval` |
+|---|---|---|---|
+| `a_filleted_drum_certifies_across_its_fillet` | | Holds, 393 / 382 | Holds, 393 / 382 (asserted) |
+| `a_support_face_c1_through_a_vertex_*` | inset corner, plane × patch | Embedded (`_is_embedded_at_its_tangent_joints`) | Embedded, 51 / 48 |
+| | inset corner, whole | Embedded | Embedded, 909 / 861 |
+| | rounded plate, 8 planes × patches | Embedded | each Embedded, 53 / 50 |
+| | rounded plate, whole | Embedded | `Budget(Pairs)` at `6v1 × 22v1`, plane × cylinder, 47,932 / 65,420 (pinned refused) |
+| `a_rounded_plate_filleted_all_round_*` (door on the result) | r = 0.05 | Embedded, 4,652 / 4,536 | `Budget(Pairs)` at `5v1 × 29v1`, plane × cylinder, 47,611 / 65,420 |
+| | r = 0.14 | Embedded, 2,310 / 2,174 | `Uncertified` Departure, `1v1 × 27v1` edge `57v1`, plane × cylinder, 9,226 / 12,514 |
+| `a_lattice_drawn_rounded_plate_fillets_whole` (door) | r = 0.05 | Embedded, 4,718 / 4,602 | `Uncertified` Departure, `1v1 × 33v1` edge `63v1`, plane × cylinder, 4,856 / 4,772 |
+| | r = 0.14 | Embedded, 2,334 / 2,198 | `Uncertified` Departure, `1v1 × 27v1` edge `57v1`, plane × cylinder, 4,645 / 5,533 |
+| `an_l_plates_rounded_corner_run_*` (door) | r = 0.1 | Embedded, 590 / 546 | Embedded, 583 / 539 |
+| | r = 0.14 | Embedded, 491 / 446 | `Uncertified` Departure, `1v1 × 15v1` edge `32v1`, plane × cylinder, 27,937 / 40,205 |
+| `two_arcs_in_one_run_build` (door) | six `f64` rows / `(0.3, 0.5)`, r = 0.1 | all Embedded | `Budget(Pairs)` at `5v1 × 18v1`, plane × cylinder, 43,586 / 65,486 |
+| `a_three_arc_discs_filleted_rim_holds_across_its_joints` | as built | Holds, 792 / 776 | `Uncertified` Departure, `3v1 × 5v1` edge `4v1`, cylinder × cylinder, 14,027 / 22,621 (asserted) |
+| | turned about a generic axis | Holds, 1,073 / 1,052 | Holds, 1,911 / 1,890 (not asked by the test) |
+| | a hundred units out | Holds, 798 / 782 | `Uncertified` Departure, `3v1 × 5v1` edge `4v1`, 15,459 / 21,165 (not asked) |
+| | mirrored across a generic plane | Holds, 957 / 936 | Holds, 11,046 / 11,025 (not asked) |
+
+**Every refusal that remains is one exit: a cylinder face presented
+over a rectangle without width, past the ruling it shares.** Traced per
+departure visit of each refusing body:
+
+- **The cylinder's window is its whole turn**
+  (`clearance::window_of`, `Surface::Cylinder` → `full_turn()`), and
+  its dyadic cells put a cell boundary exactly on the shared ruling
+  where the ruling sits at a dyadic fraction of the turn: `0 = 2π` for
+  the disc's joint `4v1` (wall `5v1` spans `[4π/3, 2π]`), `3π/4` and
+  `5π/4` for the plates' fillet strips. In the cell past the ruling the
+  face's part is the ruling's own enclosure, and `present` gives it as
+  a `Zero::Side` on the shared edge over a rectangle `1.4e-14` to
+  `3.2e-13` rad wide (disc: `x ∈ (0, 2.66e-15)`; plates:
+  `(2.35619449019230798, 2.35619449019234528)` and the like). The
+  partner is a `Zero::Side` on the same edge with width
+  (`1e-3 .. 8e-3`). That cell is never split in `u`, so every partner
+  cell along the ruling meets it, to the depth floor. Of the refusing
+  pairs' departure visits, those that end unseparated with that sliver:
+  9,640 of 9,653 (disc `3v1 × 5v1`), 11,399 of 11,508 (plate
+  `5v1 × 29v1`), 963 of 1,048 (plate and lattice plate `1v1 × 27v1`,
+  r = 0.14), 137 of 299 (lattice plate `1v1 × 33v1`, r = 0.05, the plane
+  presented there by a `Zero::Curve` run on along the next edge),
+  12,622 of 12,717 (L-plate `1v1 × 15v1`) and 19,232 of 19,337 (two
+  arcs `5v1 × 18v1`). Each refusing pair's stop cell is such a cell:
+  on the plates a cylinder cell ending on `3π/4`
+  (`u ∈ (2.3500585670408025, 2.3561944901923453)`) or starting on
+  `5π/4`; on the disc `x ∈ (0, 0.00307)`. The disc's other two joints, at `2π/3` and `4π/3`, are not
+  dyadic: 5 unseparated visits each.
+- **No separator is oriented by it.** `planes_through`'s plane through
+  a line edge takes its normal from `heading`, toward each rectangle's
+  middle; a sliver's middle lies on the edge, so its heading is the
+  edge's own direction and `bisector` returns `None`. On the plates the
+  traced exit is then `graph=None` with no plane at all (most pairs),
+  or a plane and graph whose sine reads `[0, 0]` on the plane face and
+  `[-9.3e-14, 3.8e-14]` on the sliver. On the disc a plane is built
+  from rounding noise: the sliver reads definite (`+7.67e-4`) and wall
+  `3v1` straddles at every depth, `[-7.67e-4, 5.37e-3]` on a cell
+  `6.1e-3` rad wide, `[-3.8e-4, 2.7e-3]` at half that.
+- **The pose dependence** follows: translated, the disc keeps its
+  frame and refuses alike; turned or mirrored, it holds.
+
+**Reading.** This is this row's mechanism, the class its 2026-11-25
+section predicted ("a window that still reaches past a tangent seam"),
+on the one carrier PR 7786 did not narrow: the cylinder. It is also
+this row's second witness (the rounded plate's wall planes against its
+fillet cylinders across their rulings, a 4e-14 rad rectangle at
+`3π/4`), which main does not close: the test passes only because the
+gate does not ask. Not the three-arc disc's cell-side row. The fix
+acts on one of the two places this row's 2026-11-17 trace named:
+- **the window**: `window_of`'s cylinder arm gives a cylinder face the
+  `u` span its boundary's pcurves cover, as `cover::bounded_torus_window`
+  does for a torus, so no cell past the ruling holds the face; or
+- **the reading of a sliver**: `heading` (and through it
+  `planes_through`'s `about` and `graph_of`) takes a zero-side
+  rectangle's direction from the chart's derivative across that side,
+  not from its middle (the 2026-11-17 "heading" variant).
+
+`three-fillet-bodies-embedded-at-f64-refuse-at-interval-on-pairs-untraced`'s
+rounded plate refuses here on main (`6v1 × 22v1`, the table), and its
+four-arc barrel's two walls across their tangent seam is the disc's
+shape; the barrel was not re-measured.
+
+## Built (EMBEDSMOOTH lane sliver-heading, 2026-12-02)
+
+The reading of a sliver, the second of the two places above.
+`injective::heading`, across a zero side (`Zero::Side`, `Zero::Past`,
+`Zero::Through`), is the middle of the chart's derivative across that
+side over the rectangle (the presentation's cached jet), turned toward
+the rectangle: the quantity `sign_on` decides the face's departure by.
+On a rectangle with no width across the side it is the face's inward
+tangent off the edge, where the middle-aimed heading was the edge's own
+direction. It feeds both readers, `planes_through` (`about`, and the
+vertex-alone heading plane) and `graph_of`. One rule, not a sliver
+special case: on a rectangle with width it is near the old heading's
+across part, which is why no receipt below moved by more than a few
+pairs where the old reading already held. A curved side, a corner and
+no zero keep the middle-aimed heading. `clearance::window_of` is
+untouched; the sliver cell is still presented, and now read.
+
+Measured at the default ε, the verdict door asked directly (temporary
+hook, removed), `discharged / splits`, main `985009a7b7` (the table
+above) against this branch:
+
+| witness | main at `Interval` | here at `Interval` |
+|---|---|---|
+| three-arc disc, as built | `Uncertified` `3v1 × 5v1`, 14,027 / 22,621 | Holds, 871 / 855 |
+| turned | Holds, 1,911 / 1,890 | Holds, 1,157 / 1,136 |
+| a hundred units out | `Uncertified` `3v1 × 5v1`, 15,459 / 21,165 | Holds, 879 / 863 |
+| mirrored | Holds, 11,046 / 11,025 | Holds, 1,151 / 1,130 |
+| filleted drum | Holds, 393 / 382 | Holds, 393 / 382 |
+| rounded plate, whole (`a_support_face_c1_through_a_vertex_at_interval`) | `Budget(Pairs)` `6v1 × 22v1`, 47,932 / 65,420 | Embedded, 2,472 / 2,356 |
+| inset corner, whole | Embedded, 909 / 861 | Embedded, 909 / 861 |
+| rounded plate all round, r = 0.05 | `Budget(Pairs)` `5v1 × 29v1` | Embedded, 4,652 / 4,536 |
+| r = 0.14 | `Uncertified` `1v1 × 27v1` | Embedded, 2,370 / 2,234 |
+| lattice plate, r = 0.05 | `Uncertified` `1v1 × 33v1` | Embedded, 4,718 / 4,602 |
+| r = 0.14 | `Uncertified` `1v1 × 27v1` | Embedded, 2,398 / 2,262 |
+| L-plate, r = 0.1 | Embedded, 583 / 539 | Embedded, 583 / 539 |
+| r = 0.14 | `Uncertified` `1v1 × 15v1` | Embedded, 491 / 446 |
+| two arcs, `(0.3, 0.5)`, r = 0.1 | `Budget(Pairs)` `5v1 × 18v1` | Embedded, 1,356 / 1,306 |
+
+At `f64` every witness keeps its verdict on main (receipts within a few pairs). The disc's row asks all four
+poses at both scalars and asserts the hold; the rounded plate's whole
+pin asserts `Embedded`. The census witnesses (plates, L-plate, two
+arcs) go through the blend's door, which the at-rest gate does not ask
+on main: their `Interval` holds are measured here, not pinned, until
+the at-rest gate asks the verdict door (EMBEDGATE), which re-measures
+them.
+
+**What still refuses through the same window, not through this
+reading**: the rounded octagon of `arcs_flanking_a_short_flat_fillet_whole`
+at `Interval`, `Uncertified` wall cylinder `3v1` against band `18v1`
+across `49v1` (11,778 / 11,792; `f64` Embedded). The cylinder's cell is
+`u ∈ (2π − 4.7e-14, 2π)`, the cell past its ruling at the turn's end,
+the same sliver; but the shared cell there is the arc `49v1` and its end
+vertex, not the ruling, so the sliver is presented with no zero
+(`Zero::None`) and its sign is read by value, which straddles at the
+vertex. The band across from it is presented as `Side(YLo)` 125
+times, `Point(XLo, YLo)` 77 times and `Side(XLo)` 4 times (the review's
+trace). No heading reaches it; the window would. Recorded on
+`three-fillet-bodies-embedded-at-f64-refuse-at-interval-on-pairs-untraced`,
+which lists that test.

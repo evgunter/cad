@@ -74,7 +74,7 @@ impl<T: Real> AxisFrame<T> {
     pub(super) fn latitude(
         &self,
         center: Point3<T>,
-        radius: T,
+        radius: geom_core::Size<T>,
         sense: Sign,
         station: Placing<T>,
     ) -> geom::Curve3<T> {
@@ -403,10 +403,27 @@ impl<T: Decide> RadialReach<T> {
 pub(super) struct VertexClass<T: Real> {
     /// Definitely on the axis (pole/apex/shared-cap class).
     pub(super) pinned: bool,
-    /// The raw radial coordinate (definitely positive when not
-    /// `pinned`; kept for carrier radii).
+    /// The raw radial coordinate (kept for carrier radii).
     pub(super) r: T,
+    /// The radial coordinate as a cylinder wall's radius: the witness
+    /// its classification minted where it decided `r` positive, or the
+    /// verdict that pinned the vertex.
+    pub(super) radius: Result<geom::Radius<T>, geom_core::Decided>,
 }
+
+impl<T: Real> VertexClass<T> {
+    /// **The radius of a latitude through this vertex**: its witness's
+    /// size, where its classification decided its distance from the axis
+    /// positive; `None` at a pinned vertex, which no latitude passes.
+    pub(super) fn latitude(&self) -> Option<geom_core::Size<T>> {
+        self.radius.ok().map(geom::Radius::size)
+    }
+}
+
+/// [`RevolveError::WallInvariant`]'s premise for a latitude through a
+/// vertex its loop's classes put off the axis.
+pub(super) const LATITUDE_OFF_THE_AXIS: &str = "a latitude through a vertex the loop's \
+     classes put off the axis, whose witness its classification minted";
 
 /// A segment's wall class in swept order: `OnAxis` (no wall), or the
 /// surface of revolution it sweeps as sketch-level data
@@ -457,43 +474,43 @@ pub(super) enum WallKind<T: Real> {
     },
     /// Line ∥ axis: a cylinder.
     Cylinder {
-        /// Radius = the start vertex's radial coordinate.
-        radius: T,
+        /// Radius = the start vertex's radial coordinate, decided
+        /// positive where the vertex was classified.
+        radius: geom::Radius<T>,
     },
     /// Oblique line: a cone.
     Cone {
         /// The generator line's axis crossing, sketch coordinates.
         apex_sk: Point2<T>,
         /// Half-angle α ∈ (0, π/2) between axis and generator.
-        half_angle: T,
+        half_angle: geom::HalfAngle<T>,
     },
     /// Arc centered on the axis: a sphere (endpoints on the axis are
     /// poles).
     Sphere {
         /// The carrier center (on the axis), sketch coordinates.
         center_sk: Point2<T>,
-        /// The carrier radius.
-        radius: T,
+        /// The carrier radius, decided positive where the wall was
+        /// classified.
+        radius: geom::Radius<T>,
     },
     /// Arc centered off the axis on a circle clear of it: a ring torus.
     Torus {
         /// The carrier center, sketch coordinates.
         center_sk: Point2<T>,
-        /// Major radius `R` = the center's radial coordinate.
-        major: T,
-        /// Minor radius `r` = the carrier radius (`R > r` classified).
-        minor: T,
+        /// `R` = the center's radial coordinate over `r` = the carrier
+        /// radius, decided a ring where the wall was classified.
+        ring: geom::RingTorus<T>,
     },
     /// Arc centered off the axis on a circle that reaches it: one sheet
     /// of a spindle or horn torus.
     Spindle {
         /// The carrier center, sketch coordinates.
         center_sk: Point2<T>,
-        /// Signed major radius `R` = the center's radial coordinate
-        /// (`−r < R ≤ r`, `R ≠ 0` classified).
-        major: T,
-        /// Minor radius `r` = the carrier radius.
-        minor: T,
+        /// Signed major radius `R`, the center's radial coordinate or the
+        /// horn's `r`, over `r` = the carrier radius, decided a sheet
+        /// where the wall was classified.
+        sheet: geom::SpindleSheet<T>,
     },
 }
 
@@ -505,6 +522,13 @@ pub(super) struct LoopClasses<T: Real> {
     /// Per swept segment `j`.
     pub(super) walls: Vec<WallClass<T>>,
 }
+
+/// **The premise a vertex's radius stands on**, as the revolve names it
+/// where the radius witness finds the distance no finite length: a
+/// validated profile's coordinates square without leaving the format,
+/// and the axis is finite, so a vertex's distance from it is finite.
+const VERTEX_RADIUS_IS_A_LENGTH: &str = "a profile vertex's distance from the axis, decided \
+     positive, was no finite length where its wall's radius is minted";
 
 /// Classifies one swept loop: per-vertex radial classes, per-segment
 /// wall classes, and the arc-interior half-plane checks (file docs).
@@ -520,23 +544,51 @@ pub(super) fn classify_loop<T: Decide>(
     let mut verts = Vec::with_capacity(n);
     for s in segs {
         let r = frame.r(s.a);
-        let pinned = match decide("axis_vertex_radius", Margin::of(r), band).map_err(|source| {
-            RevolveError::SliverRadius {
-                loop_index,
-                vertex_index: s.canonical_vertex,
-                source,
+        // The vertex's class is the radius witness's mint, under the
+        // vertex's own row: a radial coordinate decided positive is the
+        // radius of the cylinder a line through it parallel to the axis
+        // sweeps, and is decided once.
+        let radius = match geom::Radius::of(
+            r,
+            geom_core::SizeRole::Computed,
+            geom::RadiusMint::RevolveVertex.site(),
+            band,
+        ) {
+            Ok(radius) => Ok(radius),
+            Err(geom::NotARadius::NotPositive(geom::RadiusNotPositive { verdict, .. })) => {
+                match verdict {
+                    Err(source) => {
+                        return Err(RevolveError::SliverRadius {
+                            loop_index,
+                            vertex_index: s.canonical_vertex,
+                            source,
+                        });
+                    }
+                    Ok(decided) if decided.sign == Sign::Negative => {
+                        return Err(RevolveError::VertexCrossesAxis {
+                            loop_index,
+                            vertex_index: s.canonical_vertex,
+                        });
+                    }
+                    Ok(decided) => Err(decided),
+                }
             }
-        })? {
-            Sign::Zero => true,
-            Sign::Positive => false,
-            Sign::Negative => {
-                return Err(RevolveError::VertexCrossesAxis {
+            // A validated profile's coordinates square without leaving
+            // the format (its length gates), and the axis is finite, so
+            // a distance between them is a finite length.
+            Err(geom::NotARadius::Unbounded(_)) => {
+                return Err(RevolveError::WallInvariant {
                     loop_index,
-                    vertex_index: s.canonical_vertex,
+                    segment_index: s.canonical_segment,
+                    detail: VERTEX_RADIUS_IS_A_LENGTH,
                 });
             }
         };
-        verts.push(VertexClass { pinned, r });
+        verts.push(VertexClass {
+            pinned: radius.is_err(),
+            r,
+            radius,
+        });
     }
     let mut walls = Vec::with_capacity(n);
     for (j, s) in segs.iter().enumerate() {
@@ -632,8 +684,21 @@ pub(super) fn classify_segment<T: Decide>(
             // the canonical axial direction, the plane annulus the
             // canonical radial one.
             if matches!(sr, Sign::Zero) {
+                // A pinned start whose line runs parallel to the axis
+                // (a band whose escalation edge lies within twice its
+                // zero) has a radius the band read zero.
+                let radius = va.radius.map_err(|decided| RevolveError::WallRadius {
+                    loop_index,
+                    segment_index: s.canonical_segment,
+                    refusal: geom::RadiusRefusal::Band(geom_core::k_stats::gate_rejection(
+                        geom::RadiusMint::RevolveVertex.site().row(),
+                        decided,
+                        band,
+                        geom_core::SizedPass::Positive,
+                    )),
+                })?;
                 return Ok(WallClass::Wall {
-                    kind: WallKind::Cylinder { radius: va.r },
+                    kind: WallKind::Cylinder { radius },
                     sense: !matches!(canonical(sz), Sign::Negative),
                 });
             }
@@ -652,7 +717,14 @@ pub(super) fn classify_segment<T: Decide>(
             // zero of r along the chord (r is linear on a line).
             let sstar = (T::zero() - va.r) / dr;
             let apex_sk = s.a + (s.b - s.a) * sstar;
-            let half_angle = (dr.abs() / dz.abs()).atan();
+            let half_angle =
+                geom::HalfAngle::new((dr.abs() / dz.abs()).atan()).map_err(|refusal| {
+                    RevolveError::WallHalfAngle {
+                        loop_index,
+                        segment_index: s.canonical_segment,
+                        refusal,
+                    }
+                })?;
             Ok(WallClass::Wall {
                 kind: WallKind::Cone {
                     apex_sk,
@@ -692,6 +764,12 @@ pub(super) fn classify_segment<T: Decide>(
                 if !matches!(interior()?, Sign::Positive) {
                     return Err(crosses());
                 }
+                let radius =
+                    geom::Radius::new(radius, band).map_err(|_| RevolveError::WallInvariant {
+                        loop_index,
+                        segment_index: s.canonical_segment,
+                        detail: crate::swept::ARC_RADIUS_PAST_THE_BAND,
+                    })?;
                 return Ok(WallClass::Wall {
                     kind: WallKind::Sphere {
                         center_sk: centre,
@@ -706,11 +784,17 @@ pub(super) fn classify_segment<T: Decide>(
             // the side of the axis the arc lies on, with `R = rc`.
             let reach = classify(ClearanceDecision::ArcReach, Margin::of(rc - radius))?;
             if matches!(reach, Sign::Positive) {
+                let ring = geom::RingTorus::new(rc, radius, band).map_err(|_| {
+                    RevolveError::WallInvariant {
+                        loop_index,
+                        segment_index: s.canonical_segment,
+                        detail: crate::swept::ARC_RING_PAST_THE_BAND,
+                    }
+                })?;
                 return Ok(WallClass::Wall {
                     kind: WallKind::Torus {
                         center_sk: centre,
-                        major: rc,
-                        minor: radius,
+                        ring,
                     },
                     sense,
                 });
@@ -746,11 +830,17 @@ pub(super) fn classify_segment<T: Decide>(
                     vertex_index: s.canonical_vertex,
                 });
             }
+            let sheet = geom::SpindleSheet::new(major, radius, band).map_err(|_| {
+                RevolveError::WallInvariant {
+                    loop_index,
+                    segment_index: s.canonical_segment,
+                    detail: crate::swept::ARC_SHEET_PAST_THE_BAND,
+                }
+            })?;
             Ok(WallClass::Wall {
                 kind: WallKind::Spindle {
                     center_sk: centre,
-                    major,
-                    minor: radius,
+                    sheet,
                 },
                 sense,
             })

@@ -131,11 +131,11 @@ pub enum ChainClosure {
 
 /// A junction of a chain: the vertex at which two consecutive links
 /// meet, with the two links that meet there. Predicate 4 decides each
-/// one a turn, where the chain breaks, or tangent; a tangent one is a
-/// joint, one band over one support pair (`battery::JointVerdict`), or
-/// a band passing between links on different supports, whose shape
-/// `blend::junction` reads and which the open band admits as an
-/// `admit::HostJunction`.
+/// one a turn, where the chain breaks, or tangent; the junction verdict
+/// (`battery::SupportPairs`) reads a tangent one as one band over one
+/// support pair, or as a band passing between links on different
+/// supports, whose shape `blend::junction` reads and which the open
+/// band admits as an `admit::HostJunction`.
 ///
 /// The links are carried BY POSITION in [`Chain::links`]' order, read
 /// off the walk that found them incident to the vertex — so the check

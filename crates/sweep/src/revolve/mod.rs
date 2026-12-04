@@ -116,7 +116,9 @@
 //! mid-parameter point — the S2 witness contract; for a full-period rim
 //! that is the start point's antipode), a partial revolve's on-axis
 //! edges upgrade to `Intersection { start cap, end cap }` when the caps
-//! are definitely transverse (θ ≠ π), and a full revolve's meridians
+//! are definitely transverse (θ ≠ π) — where they join smoothly (θ = π)
+//! the caps are one plane facing one way, and the build ends with the
+//! merge that makes them one cap (`partial::closing_merge`) — and a full revolve's meridians
 //! become wrap edges on periodic walls and images at rest in the wall's
 //! chart on a lamina's plane annulus (a wire's plane walls carry no
 //! meridian at all). No edge KEEPS its `MappedCurve` past this
@@ -243,8 +245,9 @@ pub struct Revolved<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> 
     pub bands: Vec<Vec<BandWall>>,
     /// Latitude edges (partial: wedge arcs; full: full-period rims,
     /// self-loops at the surviving meridian vertices), per loop, per
-    /// canonical vertex (`None`: on-axis vertex, or a station inside a
-    /// run, which has no entity).
+    /// canonical vertex (`None`: on-axis vertex, a station inside a
+    /// run, which has no entity, or a partial turn's rim between two
+    /// walls its closing merge glued into one).
     pub rims: Vec<Vec<Option<EdgeKey>>>,
     /// Pole vertices, per loop, per canonical vertex: the ONE body
     /// vertex an on-axis profile vertex revolves to (the rotation
@@ -403,20 +406,24 @@ pub enum RevolvedKind<T: Real> {
         /// the plane's `−n` side: θ > 0 for a profile right of the
         /// authored axis, θ < 0 for one to its left (module docs).
         start_cap: FaceKey,
-        /// The end cap — on the sketch plane rotated by θ.
+        /// The end cap — on the sketch plane rotated by θ. The start
+        /// cap's own key where a half turn merged the two
+        /// (`closing_merge`).
         end_cap: FaceKey,
         /// Start-chain meridian edges, per loop, per canonical segment:
         /// a run's segments read its one meridian. For an on-axis
         /// segment this is the shared axis edge of its run (the same
-        /// key appears in `end_meridians`).
-        start_meridians: Vec<Vec<EdgeKey>>,
+        /// key appears in `end_meridians`). `Some` throughout where the
+        /// caps are two; where a half turn merged them (`closing_merge`), an
+        /// axis edge is inside the one cap, `None`, and a meridian joined
+        /// across a pole to its twin is the joined edge in both chains.
+        start_meridians: Vec<Vec<Option<EdgeKey>>>,
         /// End-chain meridian edges, per loop, per canonical segment.
-        end_meridians: Vec<Vec<EdgeKey>>,
-        /// The row of the caps' coincidence where an axis edge joins its
-        /// two caps smoothly (a half turn): the caps then wear one
-        /// surface record (`topo::Body::one_record_across`). `None`
-        /// where they are two.
-        coplanar_caps: Option<topo::Coincidence>,
+        end_meridians: Vec<Vec<Option<EdgeKey>>>,
+        /// The merge the turn ended with, where it glued a run or joined
+        /// an edge ([`ClosingMerge`]), every key of this bundle read
+        /// through it; `None` where the turn left nothing to merge.
+        closing_merge: Option<ClosingMerge>,
         /// The joint centres, start then end: the outer section's centre
         /// ([`partial::section_centre`]) carried to each station, which
         /// [`revolved_caps`] reports as each cap's frame origin.
@@ -443,6 +450,23 @@ pub enum RevolvedKind<T: Real> {
         /// a run's segments read its one meridian).
         meridians: Vec<Vec<Option<EdgeKey>>>,
     },
+}
+
+/// **The merge a partial turn ends with** (`docs/DESIGN.md`, maximal
+/// faces; Ev's PR 7891 ruling): every partial turn ends with
+/// `topo::Body::merge_coplanar_faces`, and where it acted the bundle
+/// reports it here ([`RevolvedKind::Partial`]'s `closing_merge`). A half
+/// turn's two caps are one plane facing one way on one record, and the
+/// merge makes them one cap; walls the turn builds on one record from
+/// arcs of one circle are glued as the merge glues any run.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClosingMerge {
+    /// The caps' coincidence row where an axis edge joined them smoothly
+    /// (a half turn), both cells naming the one cap; `None` where the
+    /// caps stay two.
+    pub caps: Option<topo::Coincidence>,
+    /// The merge's report.
+    pub merge: Box<topo::MergeCoplanarOutcome>,
 }
 
 /// The two wedge-cap frames of a PARTIAL revolve, in the operation's
@@ -620,6 +644,62 @@ pub enum RevolveError {
         /// The predicate-layer escalation.
         source: Indeterminate,
     },
+    /// **A wall's premise did not hold**: a step read something of the
+    /// validated profile that its validation had decided otherwise. A
+    /// sphere's wall holds its arc's radius, whose witness
+    /// ([`geom::Radius::new`]) is minted on the run's band, the band the
+    /// profile's own gate decided that radius positive on
+    /// (`arc_radius`), so the mint refusing is a kernel defect and not a
+    /// limit of the input; likewise a vertex's distance from the axis
+    /// that is no finite length. Carries no recourse.
+    WallInvariant {
+        /// Canonical index of the loop.
+        loop_index: usize,
+        /// Canonical index of the wall's segment.
+        segment_index: usize,
+        /// The premise that did not hold.
+        detail: &'static str,
+    },
+    /// **A cylinder wall has no radius its surface can hold**: the
+    /// radius is its start vertex's distance from the axis, which the
+    /// vertex's classification read zero (a line the band reads parallel
+    /// to the axis through a vertex it reads on it: a band whose
+    /// escalation edge lies within twice its zero).
+    WallRadius {
+        /// Canonical index of the loop.
+        loop_index: usize,
+        /// Canonical index of the wall's segment.
+        segment_index: usize,
+        /// The mint's refusal.
+        refusal: geom::RadiusRefusal,
+    },
+    /// **A cone wall has no half-angle its surface can hold**
+    /// ([`geom::HalfAngle::new`]): the wall's line is so far off the
+    /// axis's direction, though the band reads it oblique, that its
+    /// angle to the axis rounds to a quarter turn (a rise along the axis
+    /// under about 1.7 parts in 10¹⁶ of its radial run): the refusal is
+    /// `Right`.
+    ///
+    /// The mint's other refusals are reached by no profile whose deltas
+    /// are finite. The angle is then `atan(|Δr|/|Δz|)` of two finite
+    /// numbers, so it is no NaN and bounded; and the band read `Δr`
+    /// clear of its zero, so the quotient is at least that zero over the
+    /// largest finite `Δz`, a positive number (a subnormal at worst) for
+    /// any zero above ~1e-15 m, and its arctangent does not round to
+    /// zero. A delta can overflow, though: no gate bounds a profile's
+    /// coordinates (the session box, D4 ¶4, is deferred in `profile`), so
+    /// a line between `z` near `−f64::MAX` and near `f64::MAX` has
+    /// `Δz = ∞` and the mint refuses `Zero` (with `Δr` also infinite,
+    /// `NaN`). Those halves are listed in
+    /// `work/germ/the-aperture-guards-decided-negative-arms-are-vacuous-on-a-typed-cone.md`.
+    WallHalfAngle {
+        /// Canonical index of the loop.
+        loop_index: usize,
+        /// Canonical index of the wall's segment.
+        segment_index: usize,
+        /// The mint's refusal.
+        refusal: geom::HalfAngleRefusal,
+    },
     /// An arc segment's interior definitely dips into `r < 0`: it
     /// reaches `m = c − r·ê_r`, its circle's point of least radius, on
     /// a sphere's or a sheet's circle (`axis_arc_interior`, the
@@ -772,6 +852,17 @@ pub enum RevolveError {
         /// Canonical index of the station vertex.
         vertex_index: usize,
     },
+    /// The merge a partial turn ends with ([`topo::Body::merge_coplanar_faces`])
+    /// cannot read the body the turn built ([failure.taxonomy] row 1,
+    /// the input's): a pair of its faces whose margin lies in the band,
+    /// or a vertex the closing join reads in it. The size is finer than
+    /// the run, and the refusal carries the merge's own recourse. Every
+    /// other refusal of that merge is a kernel defect, and the build
+    /// panics on it.
+    MergeUndecided {
+        /// The merge's refusal.
+        refusal: Box<topo::MergeCoplanarError>,
+    },
     /// An Euler operator or attachment gate refused — including every
     /// D4 ¶2 certification failure
     /// ([`EulerOpError::DescriptionUncertified`]).
@@ -860,11 +951,12 @@ impl ClearanceDecision {
     /// where [`Self::sized`], the lever alone otherwise (D4 ¶1 (i)).
     #[must_use]
     pub fn ending(self, diag: &Indeterminate) -> String {
-        if self.sized() {
-            diag.ending(geom_core::COINCIDENCE_RECOURSE)
+        let kind = if self.sized() {
+            geom_core::EndingKind::Sized(geom_core::COINCIDENCE_RECOURSE)
         } else {
-            diag.lever_ending(geom_core::COINCIDENCE_RECOURSE)
-        }
+            geom_core::EndingKind::Lever(geom_core::COINCIDENCE_RECOURSE)
+        };
+        kind.end(diag)
     }
 }
 
@@ -948,6 +1040,33 @@ impl RevolveError {
                 f,
                 "profile loop {loop_index} vertex {vertex_index} sits a sliver away from the \
                  revolve axis: {source}"
+            ),
+            Self::WallRadius {
+                loop_index,
+                segment_index,
+                refusal,
+            } => f.write_str(&refusal.told(format_args!(
+                "the wall swept by profile loop {loop_index} segment {segment_index}"
+            ))),
+            Self::WallHalfAngle {
+                loop_index,
+                segment_index,
+                refusal,
+            } => write!(
+                f,
+                "the cone swept by profile loop {loop_index} segment {segment_index} has no \
+                 half-angle: {refusal}. Recourse: make the segment parallel to the axis, \
+                 perpendicular to it, or clearly oblique"
+            ),
+            Self::WallInvariant {
+                loop_index,
+                segment_index,
+                detail,
+            } => write!(
+                f,
+                "{detail} (profile loop {loop_index}, segment {segment_index}): the revolve \
+                 contradicted the profile's validation (a kernel bug); nothing about the \
+                 profile needs changing"
             ),
             Self::ArcCrossesAxis {
                 loop_index,
@@ -1064,6 +1183,11 @@ impl RevolveError {
                 "loop {loop_index} vertex {vertex_index} joins two walls of one run but lies \
                  on the axis, so the run's wall has no strut there"
             ),
+            // The merge's own sentence names the undecided pair or vertex
+            // and its recourse.
+            Self::MergeUndecided { refusal } => {
+                write!(f, "{}", geom_brep::recourse::read_at(&**refusal, at))
+            }
             Self::Op { source } => {
                 write!(
                     f,

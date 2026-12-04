@@ -417,7 +417,7 @@ fn wider_in_band(s: &Surface<f64>) -> Surface<f64> {
             );
             Surface::Cylinder {
                 frame: geom::Frame::new(origin, axis, u_ref),
-                radius: radius + in_band(),
+                radius: geom::Radius::fixture(radius.get() + in_band(), geom_core::Tol::witness()),
             }
         }
         _ => unreachable!("the poisoned face is a cylinder wall"),
@@ -545,7 +545,7 @@ fn an_edge_off_its_surface_refuses_with_that_cause() {
             Vec3::new(0.0, 0.0, -1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: 0.5,
+        half_angle: geom::HalfAngle::fixture(0.5),
     });
     assert_eq!(
         mesh::tessellate(&body, 5e-2, Tol::witness()).map(|_| ()),
@@ -588,7 +588,7 @@ fn poisoned_ellipse_wall() -> (Body<f64>, topo::FaceKey) {
         topo::construction::FaceSurface::New {
             surface: Surface::Cylinder {
                 frame: geom::Frame::new(origin, axis, u_ref),
-                radius: radius + in_band(),
+                radius: geom::Radius::fixture(radius.get() + in_band(), geom_core::Tol::witness()),
             },
             sense,
         },

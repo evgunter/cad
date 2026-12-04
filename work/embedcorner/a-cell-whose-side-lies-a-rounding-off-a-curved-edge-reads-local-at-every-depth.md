@@ -2,13 +2,14 @@
 id: a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth
 kind: issue
 title: A cell whose side lies a rounding off a curved edge it does not hold is read by no presentation at any depth, so the collinear-cap drum's own body runs out of depth at f64
-status: open
+status: closed
 opened: 2026-11-17
 priority: P0
 cost: M
 refs: [the-sliver-concession-reads-inside-the-band-against-the-finished-body-clause]
-pr: 7113
-branch: embed/lune
+pr: 8032
+branch: embedcorner/drum-rounding
+closed: 2026-12-02
 ---
 
 
@@ -178,3 +179,22 @@ alone, and this row's cell is reached by every drum of the family now.
   half-circles are drawn by hand
   (`a_drum_of_radius_0_7_runs_out_of_depth_off_its_half_circle`). The
   row is open again and moved to EMBEDCORNER, `beside_curve`'s ground.
+
+## Re-measured (2026-12-02): the drum still runs out of depth, at an exit neither tree traced
+
+The radius-0.7 drum still runs out of depth on both trees (its pin
+passes; the collinear-cap drum holds). On main `cff2be1fe6`
+(`embedcorner/remeasure-main`): `Budget(Depth)` at depth 40 between the
+disc `1v3` and the half-annulus `2v1`, whose cells sit either side of
+`u = −0.35` (the half-annulus's side at `−0.35000000000000003`), raised
+by the walk's distance split (`Bound::pair`, `clearance.rs`), not by
+`departure`: the two cells' locals have no near shared cell. On
+stuck-typing's head (`embedcorner/remeasure-stuck`): the disc is
+`Of(Curve)` at the half-circle and the half-annulus `Local` in the cell
+just outside it, at a site that is neither `beside_curve`'s last arm nor
+`unread`; `graph_read`, the row's site, was not instrumented. Neither
+says whether the half-annulus's local boundary lacks the edge.
+
+## Closed (2026-12-02)
+
+Built by PR 8032 (`embedcorner/drum-rounding`), single FULL review approving with fixes, fix pass read. The trace: the annulus's cell lies one rounding (5.55e-17) off the ring at the four points where the disc's window touches it, and `graph_read`'s step 1 took only a run meeting the cell, so no presentation read it at any depth; main's distance-split `Budget(Depth)` and stuck-typing's `Local` were two pairs of one walk. `graph_read` now reads the run nearest the cell; soundness rests on step 2 (`apart` over `R`'s range, `alone` over `R`'s ball) spanning the gap, and a side sweep of 5,432 cells around the rim is a row. The radius-0.7 drum and its ring family hold in every pose at both scalars. Filed on EMBEDWALK: the region test is ball-only and the distance split reads a cell's whole rectangle.

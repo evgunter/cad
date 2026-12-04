@@ -84,3 +84,16 @@ rest and turned (`a_material_crescent_the_reading_reaches_refuses_typed`).
 A crescent across a divided wall still refuses `CarryRefused` first.
 Every material-crescent pose the vertex-free reading reaches refuses
 typed; none builds.
+
+## 2026-12-01 — the circle reaches the same refusal (`tang/circle-locus-arm`)
+
+The coaxial kisses along a circle now glue, and their material
+crescents meet this row's form along a closed locus: a unit ball inside
+a unit rod, rod less ball, and a torus sunk in a slab, slab less torus,
+each refuse at the finish on the walls' face–face record
+(`ResultInvalid { ContactContradicted }`, the tangent table's `Overlap`
+row), at rest and turned, at ε default, 1e-6 and 1e-12
+(`crates/sweep/tests/a_coaxial_kiss_along_a_circle.rs`). C7 and tier 3
+owe two coincident cusp edges along the circle, cutting the face they
+lie in in two (no ring, no slit). Whoever builds the line form builds
+the closed one beside it.

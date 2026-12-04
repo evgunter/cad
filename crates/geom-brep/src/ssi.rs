@@ -382,20 +382,6 @@ pub enum SsiError {
         /// The verdict on the gap, with the margin it classified.
         verdict: Refused,
     },
-    /// A cylinder's or a sphere's radius is decided zero or negative:
-    /// refused by the pair's pose before any rung, as the section table
-    /// refuses it ([`crate::CylinderSpherePose`],
-    /// [`crate::pair_section::ConeRuledPose`]).
-    RadiusNotPositive {
-        /// Whose radius.
-        radius: crate::SectionRadius,
-    },
-    /// A torus operand is not shown inside its ring convention (its tube
-    /// radius positive and smaller than its ring's): refused at the door,
-    /// as [`crate::intersect::route_pose`] refuses its pose. The torus's
-    /// enclosures divide by `|q|² + R² − r²`, which a spindle or horn
-    /// torus reaches zero in.
-    DegenerateTorus(crate::torus_convention::TorusRefusal),
     /// Two tori decided one surface (`tt_coincident` decided `Zero`): a
     /// coincidence (D10), which no march traces, refused at the door.
     CoincidentTori,
@@ -866,11 +852,6 @@ impl core::fmt::Display for SsiError {
                 pair.surfaces(),
                 verdict.margin()
             ),
-            Self::RadiusNotPositive { radius } => write!(
-                f,
-                "ssi: {} reads no, so the pair has no section to trace",
-                radius.subject()
-            ),
             Self::CoincidentTori => write!(
                 f,
                 "ssi: the two tori are one surface, a coincidence, so the pair has no section to \
@@ -879,19 +860,6 @@ impl core::fmt::Display for SsiError {
             Self::DegenerateCone { what } => {
                 write!(f, "ssi: {what}, so the pair has no section to trace")
             }
-            // The refusal's own words (`TorusRefusal::said`); a torus
-            // decided outside the convention adds this door's consequence,
-            // which an undecided half does not yet have.
-            Self::DegenerateTorus(refusal) => match refusal.standing() {
-                crate::torus_convention::TorusStanding::Ranked(_) => {
-                    write!(f, "ssi: {}", refusal.said("the torus's", None))
-                }
-                crate::torus_convention::TorusStanding::InvalidInput(_) => write!(
-                    f,
-                    "ssi: {}, so the pair has no section to trace",
-                    refusal.said("the torus's", None)
-                ),
-            },
             Self::OperandNotFinite { operand, datum } => write!(
                 f,
                 "ssi: the {operand}'s {datum} is not a finite number, so it describes no \
@@ -1386,19 +1354,11 @@ impl SsiError {
     }
 
     /// The march's refusal of a torus `pair`'s pose that was not
-    /// decided: the partner's radius decided not positive, a torus
-    /// outside its ring convention, two tori decided one, or a pose
-    /// question in the band.
+    /// decided: two tori decided one, or a pose question in the band.
     #[must_use]
     pub fn of_torus_pose(pair: TorusPair, refusal: crate::TorusPoseRefusal) -> Self {
         use crate::{TorusPoseRefusal, TorusQuestion};
         match refusal {
-            TorusPoseRefusal::Radius {
-                radius,
-                verdict: Err(cause),
-            } => TraceDecision::PairRadius(radius).escalated(cause),
-            TorusPoseRefusal::Radius { radius, .. } => Self::RadiusNotPositive { radius },
-            TorusPoseRefusal::Torus(t) => Self::DegenerateTorus(t),
             TorusPoseRefusal::Coincident => Self::CoincidentTori,
             TorusPoseRefusal::Undecided {
                 question: TorusQuestion::Symmetry,
@@ -1418,14 +1378,13 @@ impl SsiError {
     }
 
     /// The march's refusal of a cone × torus pose that was not decided
-    /// ([`crate::ConeTorusRefusal`]): a torus outside its ring
-    /// convention, a cone outside its own, a ruling in the torus's
-    /// tangent plane at the apex, or a pose question in the band.
+    /// ([`crate::ConeTorusRefusal`]): a cone outside its convention, a
+    /// ruling in the torus's tangent plane at the apex, or a pose question
+    /// in the band.
     #[must_use]
     pub fn of_cone_torus_pose(refusal: crate::ConeTorusRefusal) -> Self {
         use crate::{ConeTorusRefusal, KtQuestion};
         match refusal {
-            ConeTorusRefusal::Torus(t) => Self::DegenerateTorus(t),
             ConeTorusRefusal::Aperture { what, .. } => Self::DegenerateCone { what },
             ConeTorusRefusal::ApexRuling { .. } => Self::UnsupportedCertificate {
                 what: crate::pair_section::cone_torus::APEX_RULING,
@@ -1458,10 +1417,6 @@ impl SsiError {
                 TraceDecision::ConeRuledTangency.escalated(diag)
             }
             E::Escalated(diag) => TraceDecision::ConeRuledPose.escalated(diag),
-            E::RadiusEscalated { radius, diag } => {
-                TraceDecision::PairRadius(radius).escalated(diag)
-            }
-            E::RadiusNotPositive { radius } => Self::RadiusNotPositive { radius },
             E::ConeAtTheBand { what } | E::DegenerateOperand { what } => {
                 Self::DegenerateCone { what }
             }
@@ -1474,12 +1429,15 @@ impl SsiError {
                 what: "the cone pair's ruling sweep reads disagree, so its section is not \
                        accounted",
             },
+            E::Size { .. } => Self::UnsupportedCertificate {
+                what: "the cone pair's section circle is past what the representation \
+                       carries",
+            },
             E::WrongLane { .. }
             | E::RoutesToGeneralRung { .. }
             | E::NoRegion { .. }
             | E::BeyondOperandExtent { .. }
             | E::CoincidentSurfaces
-            | E::DegenerateTorus(_)
             | E::Carrier(_)
             | E::Spiric(_)
             | E::Unordered { .. }
@@ -1490,17 +1448,11 @@ impl SsiError {
     }
 
     /// The march's refusal of a cylinder × sphere pose that was not
-    /// decided: a radius decided not positive, or a pose question in the
-    /// band.
+    /// decided: a pose question in the band.
     #[must_use]
     pub fn of_pose(refusal: crate::PoseRefusal) -> Self {
         use crate::{CsDecision, PoseRefusal};
         match refusal {
-            PoseRefusal::Radius {
-                radius,
-                verdict: Err(cause),
-            } => TraceDecision::PairRadius(radius).escalated(cause),
-            PoseRefusal::Radius { radius, .. } => Self::RadiusNotPositive { radius },
             PoseRefusal::Undecided {
                 decision: CsDecision::Coaxial,
                 diag,
@@ -1528,16 +1480,12 @@ impl SsiError {
                 CertCheck::Transversality.recourse(verdict.arm(), reading)
             }
             Self::PairTangent { pair, verdict } => pair.sized().recourse(verdict.arm(), reading),
-            Self::RadiusNotPositive { radius } => radius
-                .sized()
-                .recourse(RefusedArm::SignCertain(None), reading),
             Self::CoincidentTori => {
                 TORI_COINCIDENT.recourse(RefusedArm::SignCertain(None), reading)
             }
             Self::DegenerateCone { .. } => {
                 CONE_APERTURE.recourse(RefusedArm::SignCertain(None), reading)
             }
-            Self::DegenerateTorus(refusal) => refusal.recourse(reading),
             Self::Escalated { decision, cause } => {
                 SsiDecision::Trace(*decision).ending(cause, reading)
             }
@@ -2656,10 +2604,6 @@ pub enum TraceDecision {
     /// The torus pose's lever and pivot margins and `tt_coincident`: how
     /// the second torus's axis stands to the first's.
     TorusTorusAxis,
-    /// `cs_cylinder_radius`, `cs_sphere_radius`: whether an operand's
-    /// radius is positive ([`SsiError::RadiusNotPositive`] is its
-    /// verdict).
-    PairRadius(crate::SectionRadius),
     /// `ssi_boundary_on_partner` and `ssi_boundary_corner`: how far a
     /// side or a corner of the wall lies from its partner. Every arm is
     /// reported (a region in the band), so only a poisoned distance
@@ -2716,7 +2660,6 @@ impl TraceDecision {
                 "the cylinder's axis lies on the torus's axis, parallel to it, or square to it"
             }
             Self::TorusTorusAxis => "the two tori's axes are one, or parallel",
-            Self::PairRadius(radius) => radius.subject(),
             Self::BoundarySection => "the wall's boundary lies on the plane",
         }
     }
@@ -2763,7 +2706,6 @@ impl TraceDecision {
             Self::SphereTorusCoaxial => SPHERE_TORUS_COAXIAL.recourse(arm, at),
             Self::CylinderTorusAxis => CYLINDER_TORUS_AXIS.recourse(arm, at),
             Self::TorusTorusAxis => TORUS_TORUS_AXIS.recourse(arm, at),
-            Self::PairRadius(radius) => radius.sized().recourse(arm, at),
             Self::StepProgress | Self::ClosureTangent | Self::BranchOpenEnd
                 if cause.margin.is_invalid() =>
             {
@@ -3260,8 +3202,7 @@ fn finite_net(operand: &'static str, net: &NurbsSurface<f64>) -> Result<(), SsiE
 /// Any [`SsiError`]; in particular
 /// [`SsiError::ExhaustivenessInconclusive`] when the domain cannot be
 /// proved exhausted at the floor, [`SsiError::PairTangent`] when the
-/// pose is tangent, [`SsiError::RadiusNotPositive`] for a radius not
-/// definitely positive, [`SsiError::TransversalityBand`] when a march
+/// pose is tangent, [`SsiError::TransversalityBand`] when a march
 /// meets a near-tangent crossing, and [`SsiError::OperandNotFinite`] for
 /// an operand that is not finite.
 pub fn cylinder_sphere_ssi(
@@ -3368,9 +3309,7 @@ pub(crate) fn march_cylinder_sphere(
 /// # Errors
 ///
 /// As [`cylinder_sphere_ssi`], the pair's tangency being
-/// [`TangentPair::SphereTorus`]'s; a torus not shown inside its ring
-/// convention (a spindle or horn torus) refuses
-/// [`SsiError::DegenerateTorus`] before any rung.
+/// [`TangentPair::SphereTorus`]'s.
 pub fn sphere_torus_ssi(
     a: &Surface<f64>,
     b: &Surface<f64>,
@@ -4562,7 +4501,7 @@ mod ending_tests {
     /// On a plane, a sphere or a cylinder the carrier's own length scale
     /// is its curvature radius, so `E / max(1, κE)` and the fold
     /// `min(r, E)` are one number to rounding: flat (`κ = 0`), on either
-    /// side of `κE = 1` and at it, and at a collapsed radius (`κ = ∞`).
+    /// side of `κE = 1` and at it.
     /// Poison in either input stays poison in both. A NURBS carrier is
     /// where they part: the fold has no length scale to read there.
     #[test]
@@ -4576,15 +4515,15 @@ mod ending_tests {
         };
         let sphere = |radius| Surface::Sphere {
             frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let cylinder = |radius| Surface::Cylinder {
             frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let e = 0.3;
         let mut rows = vec![("plane", plane.clone(), 0.0)];
-        for r in [0.0, 0.1, e * (1.0 - 1e-15), e, e * (1.0 + 1e-15), 2.0] {
+        for r in [0.1, e * (1.0 - 1e-15), e, e * (1.0 + 1e-15), 2.0] {
             rows.push(("sphere", sphere(r), 1.0 / r));
             rows.push(("cylinder", cylinder(r), 1.0 / r));
         }
@@ -5222,7 +5161,7 @@ mod ending_tests {
     }
 
     /// How many arms [`SsiError`] has: [`arm`]'s numbering.
-    const ARMS: usize = 50;
+    const ARMS: usize = 48;
 
     /// Each arm's number. No wildcard: a new arm does not compile until
     /// it is numbered, and [`each_ssi_ending_is_its_decisions`] then
@@ -5274,11 +5213,9 @@ mod ending_tests {
             SsiError::PairBoundaryUnresolved { .. } => 42,
             SsiError::SeedOutsideTube { .. } => 43,
             SsiError::CarrierEnclosure(_) => 44,
-            SsiError::RadiusNotPositive { .. } => 45,
-            SsiError::DegenerateTorus(_) => 46,
-            SsiError::CoincidentTori => 47,
-            SsiError::PairRowTangent => 48,
-            SsiError::DegenerateCone { .. } => 49,
+            SsiError::CoincidentTori => 45,
+            SsiError::PairRowTangent => 46,
+            SsiError::DegenerateCone { .. } => 47,
         }
     }
 
@@ -5330,19 +5267,6 @@ mod ending_tests {
                     pair: super::TangentPair::CylinderSphere,
                     verdict: zero,
                 },
-            ),
-            (
-                "radius",
-                SsiError::RadiusNotPositive {
-                    radius: crate::SectionRadius::Sphere,
-                },
-            ),
-            (
-                "torus",
-                SsiError::DegenerateTorus(crate::torus_convention::TorusRefusal::decided(
-                    crate::torus_convention::TorusConvention::Ring,
-                    zero,
-                )),
             ),
             ("coincident tori", SsiError::CoincidentTori),
             (
