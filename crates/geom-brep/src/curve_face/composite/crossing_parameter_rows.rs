@@ -482,3 +482,61 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
         walked.windows
     );
 }
+
+/// MEASUREMENT (temporary): the walk's `f64` bracket per fixture.
+#[test]
+fn measure_the_walks_bracket() {
+    let report = |label: &str, net: &NurbsCurve3<f64>, surface: &Surface<f64>, len: f64| {
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
+        let span = Span::new(&carrier, (0.0, 1.0));
+        let walked = super::method(&span, surface, band());
+        let root = residual_root(net, surface);
+        for (k, (&t, &(a, b))) in walked.roots.iter().zip(&walked.brackets).enumerate() {
+            eprintln!(
+                "MEASURE composite {label} root {k}: t={t:e} bracket=({a:e},{b:e}) width={:e} adjacent={} ulps={} len_zero_bands={:e} form_vs_residual_zero_bands={:e} reach_zero_bands={:e}",
+                b - a,
+                b == a.next_up(),
+                (b.to_bits() as i64 - a.to_bits() as i64),
+                (b - a) * len / ZERO,
+                (0.5 * (a + b) - root).abs() * len / ZERO,
+                walked.reaches()[k].metres(ZERO) / ZERO,
+            );
+        }
+        eprintln!("MEASURE composite {label}: roots={} windows={:?}", walked.roots.len(), walked.windows);
+    };
+    for sin in [1e-2, 1e-3] {
+        let t_star = 0.3;
+        let d = Vec3::new((1.0f64 - sin * sin).sqrt(), 0.0, sin);
+        let net = segment(3, Point3::origin() - d * t_star, Point3::origin() + d * (1.0 - t_star));
+        let ground = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        report(&format!("plane sin={sin}"), &net, &ground, 1.0);
+    }
+    for (major, minor, sin) in [(100.0, 0.1, 1e-3), (100.0, 0.1, 1e-2), (100.0, 0.01, 1e-2), (10.0, 0.01, 1e-2), (10.0, 0.01, 1e-3), (2.0, 0.5, 1e-2)] {
+        let n = unit(Vec3::new(0.3, 0.5, 0.81));
+        let e1 = unit(n.cross(Vec3::unit_z()));
+        let e2 = n.cross(e1);
+        let q = Point3::new(0.1, 0.2, 0.3);
+        let ring = Surface::Torus {
+            frame: geom::Frame::new(q - e1 * (major + minor), n, e1),
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
+        };
+        let d = unit(e2 * (1.0f64 - sin * sin).sqrt() + e1 * sin);
+        let len = 0.5 * (major + minor) * sin;
+        let net = segment(3, q - d * (0.37 * len), q + d * (0.63 * len));
+        report(&format!("torus {major}x{minor} sin={sin}"), &net, &ring, len);
+    }
+    // A cylinder of radius 1 km and a sphere.
+    for sin in [1e-2, 1e-3] {
+        let radius = 1000.0;
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(-radius, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+        };
+        let d = unit(Vec3::new(sin, (1.0f64 - sin * sin).sqrt(), 0.0));
+        let len = 0.5 * radius * sin;
+        let net = segment(3, Point3::origin() - d * (0.37 * len), Point3::origin() + d * (0.63 * len));
+        report(&format!("cylinder 1km sin={sin}"), &net, &wall, len);
+    }
+}

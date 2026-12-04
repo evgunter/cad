@@ -779,6 +779,8 @@ pub mod conic_quadric;
 pub mod cross;
 #[cfg(test)]
 mod cull_rows;
+#[cfg(test)]
+mod door_reach_rows;
 pub mod ellipse_torus;
 pub mod end_root;
 #[cfg(test)]
