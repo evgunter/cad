@@ -46,7 +46,9 @@ fn block(
 fn two_world_copies(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId) {
     let doc = Doc::empty_derived("probe-boolean-held-face", tol);
     let (doc, plain) = block(&doc, [0.0, 0.0], [SIDE, SIDE], SIDE, tol);
-    let (doc, pocket) = block(&doc, [0.001, 0.015], [0.004, 0.004], SIDE / 2.0, tol);
+    let (doc, raw) = block(&doc, [0.0, 0.0], [0.004, 0.004], SIDE / 2.0, tol);
+    // The pocket joins the block's space (each extrude has its own).
+    let (doc, pocket) = crate::fixture::slid(doc, plain, raw, [0.001, 0.015, 0.0]);
     let (doc, pocketed) = common::inserted(
         &doc,
         Node::Subtract {
