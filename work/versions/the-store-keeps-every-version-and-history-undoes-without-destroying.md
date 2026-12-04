@@ -2,13 +2,13 @@
 id: the-store-keeps-every-version-and-history-undoes-without-destroying
 kind: unit
 title: Work out what the document store keeps, so a pin is always honoured and any undo is non-destructive, and then build it
-status: open
+status: parked
 opened: 2026-11-23
 priority: P0
 cost: X
 points: 30
-design: true
 refs: [7462]
+blocked_on: [the-store-keeps-versions-in-two-areas-and-resolves-any-held-pin, the-session-reuses-carried-parts-ungated-and-reevaluate-re-reads-the-store, undo-persists-every-action-into-the-folders-history, python-reads-heads-and-history-and-holds-an-in-memory-workspace, the-wasm-viewer-takes-the-in-memory-store]
 ---
 
 Ruled into existence by Ev on PR 7462 (2026-11-23): "maybe open a new program for it where it just has an extra hard P0 like 'figure out how to do this and then do it'". Ev on what the version control was meant to be: "i don't think it was entirely planned out, just that it should allow arbitrary non-destructive undo". Filed by the VSEAM orchestrator.
@@ -44,3 +44,22 @@ Each of these is a design question. A change to IDENTITY DI2, ASSEMBLY AQ1, GQ3 
 ## Price
 
 X, 30 points by hand. The row covers a design fork with three ratified texts in play, a store-format change in `pncad::workspace`, a kernel reuse rule in editor-core, the session's read in the viewer and a history store: about four hard units' work.
+
+## 2026-12-03 — weighed: one store per folder that only grows
+
+Three designers weighed the row over five rounds of reconciliation and converged (fork-log row, this row's `[ev]` PR). The agreed design is written into the docs it governs: ASSEMBLY AQ1 (the store), A4, IDENTITY DI2 (the session's read; the memo half stands), DESIGN `[assemblies.pins]` (the store only grows), GQ3 and GUI-6 (undo across a reopen; the branch picker stays banked) and LONGTERM's "Undo as a history tree".
+
+What the evidence above proposed and the weighing changed:
+- the kernel `holds` check is dropped: the pinned content is the correct result, a fresh run's `NotHeld` is a missing input, and Save writes back what the store lacks from the evaluation;
+- prune is banked, not built, with the roots the evidence named (every head and what it pins);
+- the kept area is the store's versions area, keyed by pin alone, beside a history area; git tracks both by default.
+
+Build order, from the designers' cuts (the orchestrator's to settle at dispatch): the session's read and the offer from pin vs head, which on today's store changes no meaning; the store with Python's save doors (`NotHeld`, `replaces`, both backends); retiring `same_resolver` and the re-mount, only after the store; history across reopen; Python's reads; wasm wiring. No kernel unit. (VERSIONS orchestrator)
+
+## 2026-12-04 — Ev's answer (PR 8166)
+
+"this sounds great!" — the design is approved as written. On the two smaller choices:
+1. "my lean is 'after every action', but i could definitely imagine that not working well and needing to be reverted later". History is written as each action is taken, not at Save (the designers had all leaned at Save). AQ1 says so. If per-action writing proves costly (folder churn, a git tree that changes on every edit, write latency), going back to writing at Save is a known, sanctioned revert, and the history unit should keep the write point in one place so that revert stays small.
+2. "i agree with the 'every action's state' lean". Every action's state is kept.
+
+`design` is cleared: the build is cut into units here (VERSIONS orchestrator).

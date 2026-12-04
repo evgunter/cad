@@ -5,8 +5,8 @@
 
 use eframe::egui;
 use pncad::document::{
-    Axis3, Dimension, Doc, Evaluation, Frame, HeldNodes, ProfileProgram, RecipeNodeId, Said,
-    Sentence, SlotId, VarId, VarName,
+    Axis3, Dimension, Doc, Evaluation, Frame, HeldNodes, MateRef, ProfileProgram, RecipeNodeId,
+    Said, Sentence, SlotId, VarId, VarName,
 };
 use pncad::quantity::UnitDef;
 use pncad::select::{AboutReference, Resolution};
@@ -36,6 +36,12 @@ pub(crate) use crate::recourse::ADD_TO_THE_PRODUCT;
 
 /// What the button taking a copy out of the product says.
 pub(crate) const TAKE_OUT_OF_THE_PRODUCT: &str = "Take out of the product";
+
+/// The label on a listed mate's remove button.
+pub(crate) const REMOVE_CONSTRAINT: &str = "remove";
+
+/// The label on the button that opens a placement's editor.
+pub(crate) const EDIT_PLACEMENT: &str = "edit placement";
 
 /// What the add-variable form's commit button says: what it makes, so
 /// it reads apart from every other commit on screen.
@@ -76,6 +82,7 @@ impl ViewerBehavior<'_> {
                     );
                 }
                 self.feature_rows_ui(ui, node, &groups);
+                self.placement_editing_ui(ui);
                 let doc = self.session.doc();
                 let related = crate::relations::relations(
                     doc,
@@ -109,6 +116,7 @@ impl ViewerBehavior<'_> {
                 if let Some(feature) = self.session.selection().node() {
                     self.feature_rows_ui(ui, feature, &groups);
                 }
+                self.placement_editing_ui(ui);
             }
             Selection::Variable(var) => {
                 // **The previewed document here, deliberately**: this
@@ -693,6 +701,32 @@ impl ViewerBehavior<'_> {
             if ui.button(offer.label).clicked() {
                 self.ops.push(offer.op);
             }
+        }
+    }
+
+    /// **The selected placement's mates and the doors onto its editor**
+    /// ([`placement_controls`]), read off the committed document, the
+    /// one the editor opens on. The placement is the one the selection
+    /// draws ([`Selection::seat_node`]): under a viewport pick the copy
+    /// the ray met, not the feature that minted the face.
+    fn placement_editing_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(node) = self.session.selection().seat_node() else {
+            return;
+        };
+        let doc = self.session.committed_doc();
+        let Some(held) = doc.node(node) else {
+            return;
+        };
+        let clicks = placement_controls(ui, &crate::tree::constraint_rows(node, held));
+        let opened = if let Some(mate) = clicks.remove {
+            crate::matetool::MateTool::edit_striking(doc, mate)
+        } else if clicks.edit {
+            crate::matetool::MateTool::edit(doc, node)
+        } else {
+            return;
+        };
+        if let Some(news) = self.tools.open_mate_or_news(opened) {
+            self.notices.push(news);
         }
     }
 
@@ -1473,6 +1507,42 @@ impl Direction {
             Self::ReadBy => format!("{} of:", seat.label()),
         }
     }
+}
+
+/// What a click on a placement's controls asked for.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct PlacementClicks {
+    /// The mate whose remove button was clicked.
+    pub(crate) remove: Option<MateRef>,
+    /// Whether the placement editor was asked for.
+    pub(crate) edit: bool,
+}
+
+/// **A placement's mates and the doors onto its editor, drawn**: one
+/// line per mate of `constraints`, said by its number in the bundle,
+/// with the button that opens the placement editor with it struck out,
+/// then the button that opens the editor as it stands. A value draws
+/// no line: its freedom is always set, so it has no remove, and its
+/// number is the placement's slot row. Nothing for a node that holds
+/// no constraint.
+pub(crate) fn placement_controls(
+    ui: &mut egui::Ui,
+    constraints: &[crate::tree::ConstraintRow],
+) -> PlacementClicks {
+    let mut clicks = PlacementClicks::default();
+    if constraints.is_empty() {
+        return clicks;
+    }
+    for mate in constraints.iter().filter(|held| held.is_mate) {
+        ui.horizontal(|ui| {
+            ui.label(&mate.said);
+            if ui.small_button(REMOVE_CONSTRAINT).clicked() {
+                clicks.remove = Some(mate.mate);
+            }
+        });
+    }
+    clicks.edit = ui.small_button(EDIT_PLACEMENT).clicked();
+    clicks
 }
 
 /// **A node's relation rows, drawn** ([`crate::relations::Relations`]):
@@ -2559,6 +2629,81 @@ mod tests {
     use pncad::document::RecipeNodeId;
 
     const NODE: RecipeNodeId = RecipeNodeId::new(0, test_utils::refusal::tagged(4));
+
+    /// **A placement's mates are listed with their remove buttons, and
+    /// each button removes its own mate**; a value has no line and no
+    /// button, and the editor's door stands under the list.
+    ///
+    /// Red if a mate loses its remove button, a button answers another
+    /// mate, a value is offered a remove, or a click on a mate's words
+    /// or on `edit placement` removes anything.
+    #[test]
+    fn a_placements_mates_are_removable_from_the_properties() {
+        use super::{EDIT_PLACEMENT, PlacementClicks, REMOVE_CONSTRAINT, placement_controls};
+        use crate::pane::headless::painted_after_clicking_nth;
+        use crate::tree::test_constraint_row;
+        use pncad::document::Coord;
+
+        let bundle = [
+            test_constraint_row(NODE, 8, 1, None),
+            test_constraint_row(NODE, 9, 2, Some(Coord::SPIN)),
+            test_constraint_row(NODE, 10, 3, None),
+        ];
+        assert_eq!(
+            painted_text(|ui| {
+                placement_controls(ui, &bundle);
+            }),
+            [
+                "constraint 1: mate",
+                REMOVE_CONSTRAINT,
+                "constraint 3: mate",
+                REMOVE_CONSTRAINT,
+                EDIT_PLACEMENT,
+            ]
+            .join("\n"),
+            "each mate with its button, no line for the value, then the editor's door"
+        );
+        assert_eq!(
+            painted_text(|ui| {
+                placement_controls(ui, &[]);
+            }),
+            "",
+            "a node that holds no constraint has no placement to edit"
+        );
+        let clicked = |target: &str, nth: usize| {
+            let asked = Cell::new(PlacementClicks::default());
+            painted_after_clicking_nth(target, nth, |ui| {
+                let clicks = placement_controls(ui, &bundle);
+                if clicks != PlacementClicks::default() {
+                    asked.set(clicks);
+                }
+            });
+            asked.take()
+        };
+        for (nth, mate) in [(0, bundle[0].mate), (1, bundle[2].mate)] {
+            assert_eq!(
+                clicked(REMOVE_CONSTRAINT, nth),
+                PlacementClicks {
+                    remove: Some(mate),
+                    edit: false
+                },
+                "remove button {nth} removes its own mate"
+            );
+        }
+        assert_eq!(
+            clicked("constraint 1: mate", 0),
+            PlacementClicks::default(),
+            "a mate's words remove nothing"
+        );
+        assert_eq!(
+            clicked(EDIT_PLACEMENT, 0),
+            PlacementClicks {
+                remove: None,
+                edit: true
+            },
+            "the editor's door opens the editor and removes nothing"
+        );
+    }
 
     /// **The header's Delete deletes the node its label calls the
     /// feature, the node the tree highlights.** A name the attribution
