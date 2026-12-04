@@ -491,7 +491,7 @@ impl Saying {
                     }
                 })
                 .ok()?;
-            let body = crate::eval::reference_body(&evaluation.nodes, slot, *read, at).ok()?;
+            let body = crate::eval::reference_body(doc, &evaluation.nodes, slot, *read, at).ok()?;
             framed.push((body, at.1));
         }
         let computing = crate::eval::Framed::computing_among(framed.iter().map(|(f, _)| *f))?;

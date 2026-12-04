@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use super::store::{self, Area, Backend, DirBackend};
+use super::store::{self, Area, Backend, DirBackend, MemoryBackend};
 use super::{WorkspaceError, check_format, write_format_if_absent};
 use crate::document::{ContentPin, DocumentId, ProfileDoc, canonical_bytes};
 use editor_core::persist::load_canonical;
@@ -215,6 +215,15 @@ impl HistoryArea {
         Self::over(Arc::new(DirBackend::new(dir.into())))
     }
 
+    /// The history area of an empty store held in memory
+    /// ([`MemoryBackend::unrooted`]).
+    #[must_use]
+    pub fn in_memory() -> Self {
+        Self {
+            store: Arc::new(MemoryBackend::unrooted()),
+        }
+    }
+
     /// The history area of `store`.
     ///
     /// # Errors
@@ -229,6 +238,13 @@ impl HistoryArea {
     #[must_use]
     pub fn root(&self) -> &std::path::Path {
         self.store.root()
+    }
+
+    /// The directory the store's files are in; `None` for a store held
+    /// in memory ([`Backend::dir`]).
+    #[must_use]
+    pub fn folder(&self) -> Option<&std::path::Path> {
+        self.store.dir()
     }
 
     /// **Writes `node` and its state**, `state`, which must be the
