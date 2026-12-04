@@ -2739,11 +2739,16 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
                     pncad::document::ClearanceBounds::AtLeast(Formula::zero(Dimension::Length)),
                 ),
             },
-            // A second section a profile, so the refusal is about the
-            // section under test.
+            // The first section a profile and the LAST the one under
+            // test, so the refusal is about a later section: the door
+            // checks every section, not only the first (the first's
+            // check is the row after this loop).
             Seat::LoftSection => SessionOp::AddLoft {
-                first: filled(Seat::LoftSection),
-                then: vec![(profile, Vec::new())],
+                first: profile,
+                then: vec![
+                    (profile, slid(0.01)),
+                    (filled(Seat::LoftSection), slid(0.02)),
+                ],
                 v_degree: Formula::count(1),
             },
             Seat::PatternBody => SessionOp::AddPattern {
@@ -2778,6 +2783,29 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
             ),
         }
     }
+    // A loft's FIRST section is checked too, by the same kind.
+    let out = session.perform(SessionOp::AddLoft {
+        first: body,
+        then: vec![(profile, slid(0.01))],
+        v_degree: Formula::count(1),
+    });
+    assert!(
+        matches!(
+            &out.refusal,
+            Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Profile }) if node.id() == body
+        ),
+        "a loft's first section refuses a body: {:?}",
+        out.refusal
+    );
+}
+
+/// A loft station a single legal slide of `by` metres along the first
+/// section's `z`, the move the loft tool commits.
+fn slid(by: f64) -> Vec<pncad::document::StationMove<Formula>> {
+    vec![pncad::document::StationMove::Slide {
+        along: pncad::document::Axis3::Z,
+        by: len(by),
+    }]
 }
 
 /// The routing is NARROW: a pick both seats admit follows the plain

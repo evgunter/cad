@@ -1,6 +1,8 @@
-//! **Combining bodies**: the modal layer-3 tools that turn body picks
-//! into exactly one committed combining edit, and the lowering their
-//! ops go through (GAUTH-4, Phase B).
+//! **The seated creation tools**: the modal layer-3 tools that turn
+//! node picks into exactly one committed edit — the combining ones
+//! (boolean, part), the ones that cut, copy or repeat one body (split,
+//! mirror, pattern) and the loft, which skins picked profiles into a
+//! body — and the lowering their ops go through (GAUTH-4, Phase B).
 //!
 //! # Shape
 //!
@@ -2041,7 +2043,7 @@ pub fn member_read(read: impl Into<Operand>, at: &[i64]) -> pncad::document::Bod
 /// which every count of sections admits. A station's SHAPE (which
 /// moves, along which axes) is not edited here: only
 /// `DocEdit::SetLoftSections` re-writes it.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoftTool {
     sections: Vec<SpokenNode>,
 }
@@ -2115,17 +2117,15 @@ impl LoftTool {
     ///
     /// # Errors
     ///
-    /// [`SeatError::Empty`] naming [`Seat::LoftSection`] while fewer
-    /// than two sections are held. Node kinds refuse at the session
-    /// door.
+    /// [`SeatError::Empty`] naming [`Seat::LoftSection`] while none is
+    /// held, and [`SeatError::OnlyOne`] while one is. Node kinds refuse
+    /// at the session door.
     pub fn sections(&self) -> Result<(RecipeNodeId, Vec<RecipeNodeId>), SeatError> {
+        let seat = Seat::LoftSection;
         match &self.sections[..] {
-            [first, then @ ..] if !then.is_empty() => {
-                Ok((first.id(), then.iter().map(SpokenNode::id).collect()))
-            }
-            _ => Err(SeatError::Empty {
-                seat: Seat::LoftSection,
-            }),
+            [] => Err(SeatError::Empty { seat }),
+            [_] => Err(SeatError::OnlyOne { seat }),
+            [first, then @ ..] => Ok((first.id(), then.iter().map(SpokenNode::id).collect())),
         }
     }
 }

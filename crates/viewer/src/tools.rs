@@ -167,7 +167,11 @@ impl ToolKind {
     /// NODE picks, which a face and an edge answer equally well
     /// ([`Selection::seat_node`] reaches the drawn body either way); a
     /// profile's outline answers only a tool whose seat reads a profile,
-    /// so a body tool is never handed a node it cannot seat.
+    /// so a body tool is never handed a node it cannot seat. The loft
+    /// tool's sections read profiles, so its rule is the bare cursor's
+    /// ([`PickKinds::Any`]): no rule picks profiles alone, so a face or
+    /// an edge still lands a body as a section, which its commit door
+    /// refuses by kind (`Refusal::WrongNodeKind`) rather than the pick.
     pub fn pick_kinds(self) -> PickKinds {
         match self {
             // The mirror's and the split's plane is a face or a datum's

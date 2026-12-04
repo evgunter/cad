@@ -1375,9 +1375,10 @@ fn a_hollow_tube_is_inserted_alone_and_its_wall_refuses_at_evaluation() {
 /// profiles, each later one slid a step further up the first's `z`.
 /// The door inserts the one `Node::Loft`, its sections in pick order
 /// and their ids minted; it evaluates to a body, and its stations and
-/// degree are slot rows. Breaks if the pick order is not the skin
-/// order, the commit goes out with one section, or a station is not
-/// the step the tool says.
+/// degree are slot rows. The sections are picked OUT of the order they
+/// were made in, so a tool that sorts its picks by node is caught.
+/// Breaks if the pick order is not the skin order, the commit goes out
+/// with one section, or a station is not the step the tool says.
 #[test]
 fn a_loft_is_picked_in_skin_order_committed_and_edited_in_its_slot_rows() {
     use pncad::document::{Axis3, StationMove};
@@ -1386,11 +1387,14 @@ fn a_loft_is_picked_in_skin_order_committed_and_edited_in_its_slot_rows() {
 
     let tol = Tol::witness();
     let mut session = session(tol);
-    let sections = [
+    let made = [
         common::rectangle_in(&mut session, 0.02, 0.02),
         common::rectangle_in(&mut session, 0.01, 0.01),
         common::rectangle_in(&mut session, 0.02, 0.01),
     ];
+    // Picked in the order 3, 1, 2 of their making: the skin follows the
+    // picks, not the nodes' ids.
+    let sections = [made[2], made[0], made[1]];
     let mut tools = Tools::new();
     tools.open(ToolKind::Loft);
     let pick = |tools: &mut Tools, session: &DocSession, node| {
@@ -1409,11 +1413,16 @@ fn a_loft_is_picked_in_skin_order_committed_and_edited_in_its_slot_rows() {
     assert!(
         matches!(
             one,
-            Err(viewer::seats::SeatError::Empty {
+            Err(viewer::seats::SeatError::OnlyOne {
                 seat: Seat::LoftSection
             })
         ),
-        "one section is withheld: {one:?}"
+        "one section is withheld, as one and not as none: {one:?}"
+    );
+    assert_eq!(
+        one.map(|_| ()).map_err(|fault| fault.to_string()),
+        Err("one loft section picked: pick a second".to_owned()),
+        "the withheld commit's reason"
     );
     for &node in &sections[1..] {
         pick(&mut tools, &session, node);

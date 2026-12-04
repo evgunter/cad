@@ -286,7 +286,13 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         },
         SessionOp::AddLoft {
             first: node,
-            then: vec![(node, Vec::new())],
+            then: vec![(
+                node,
+                vec![pncad::document::StationMove::Slide {
+                    along: pncad::document::Axis3::Z,
+                    by: len(0.01),
+                }],
+            )],
             v_degree: Formula::count(1),
         },
         SessionOp::AddBoolean {

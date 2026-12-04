@@ -735,7 +735,8 @@ pub(crate) const USE_THE_PICKED_FACE: &str = "use the picked face";
 
 /// What the loft panel says of its picks.
 const LOFT_PICKS: &str = "pick two or more profiles, in the tree or by their outlines, in the \
-     order the skin runs through them: each later one stands a step further up the first one's z";
+     order the skin runs through them: each later one stands a step further up the first one's z. \
+     Only the first may be drawn on a face; the later ones are free profiles";
 
 /// What the split panel says of its picks.
 const SPLIT_PICKS: &str = "pick a face: its body is split along its plane — pick another face to \
@@ -1992,16 +1993,11 @@ impl ViewerBehavior<'_> {
     /// ([`crate::combine::loft_op`]); its numbers are slot rows of the
     /// loft from there.
     pub(crate) fn loft_tool_ui(&mut self, ui: &mut egui::Ui) {
-        let Some(tool) = self.tools.loft().cloned() else {
+        let Some(tool) = self.tools.loft() else {
             return self.tool_door(ui, ToolKind::Loft);
         };
-        crate::widgets::message(ui, ToolKind::Loft.says(&LOFT_PICKS));
-        crate::widgets::message_toned(
-            ui,
-            tool.line(frame::landed_speaker(self.session.landed_pair())),
-            &self.theme,
-            Tone::Advisory,
-        );
+        let line = tool.line(frame::landed_speaker(self.session.landed_pair()));
+        let held = Some((tool.picks().len(), Picked::Sections));
         let work =
             tool.sections()
                 .map_err(CommitFault::from)
@@ -2010,7 +2006,8 @@ impl ViewerBehavior<'_> {
                         Ok(crate::combine::loft_op(first, &then, notation)?)
                     })
                 });
-        let held = Some((tool.picks().len(), Picked::Sections));
+        crate::widgets::message(ui, ToolKind::Loft.says(&LOFT_PICKS));
+        crate::widgets::message_toned(ui, line, &self.theme, Tone::Advisory);
         if self.tool_commit_row(ui, ToolKind::Loft, held, work)
             && let Some(open) = self.tools.loft_mut()
         {

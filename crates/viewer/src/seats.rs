@@ -9,7 +9,8 @@
 //!
 //! **What a creation tool's commit waits for is a [`SeatError`]**,
 //! wherever the picks it waits on are held: the seated tools', the
-//! boolean tool's member list, the blend tool's edge set
+//! boolean tool's member list, the loft tool's section list, the blend
+//! tool's edge set
 //! ([`EdgeRole`]) and the profile-on-a-face form's latch
 //! ([`FaceRole::DrawnOn`]). Those commits are drawn by
 //! `crate::pane::create`'s one withheld commit row, which takes the
@@ -31,7 +32,11 @@
 //! beside its body kept; the boolean tool keeps both
 //! (`crate::combine::BooleanTool`) and says their drops and their empty
 //! refusals in this module's words, naming [`Seat::Member`],
-//! [`Seat::SubtractFrom`] and [`Seat::SubtractTool`].
+//! [`Seat::SubtractFrom`] and [`Seat::SubtractTool`]. A loft's sections
+//! are a list of the same shape (`crate::combine::LoftTool`), each pick
+//! appended in skin order, said as [`Seat::LoftSection`]; it waits on
+//! [`SeatError::Empty`] while it holds none and [`SeatError::OnlyOne`]
+//! while it holds one.
 //!
 //! # The picks are ROLES
 //!
@@ -316,6 +321,12 @@ pub enum SeatError {
         /// Which one.
         seat: Seat,
     },
+    /// A list that needs two or more picks holds one: the loft tool's
+    /// sections, which skin nothing until there is a second.
+    OnlyOne {
+        /// The list's seat.
+        seat: Seat,
+    },
     /// The plane the commit reads is not held yet — a split's or a
     /// mirror's, held beside its body seat as a face or as a plane
     /// variable, named by the role the panel line gives it.
@@ -348,6 +359,9 @@ impl core::fmt::Display for SeatError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let (unpicked, how) = match self {
             Self::Empty { seat } => (seat.name(), ""),
+            Self::OnlyOne { seat } => {
+                return write!(f, "one {} picked: pick a second", seat.name());
+            }
             Self::NoFace { role } => (role.name(), ""),
             Self::NoPlane { role } => (role.name(), ": pick a face or a datum"),
             Self::NoEdges { role } => (role.name(), ""),
