@@ -9103,12 +9103,19 @@ fn present_line_corner<'a>(
         cache: Cache::default(),
     };
     if c.lens {
+        // A lens is read on a cylinder's parallel alone ([`lens_reading`]):
+        // its held coordinate is the height along the axis.
+        let (Surface::Cylinder { .. }, Axis::V) = (surface, held) else {
+            return Err(Unpresented::Local);
+        };
+        let (_, n, _) = rect_jet(surface, walked.x, walked.y);
         lens_leaves(
             piece,
-            (e, o),
+            [e.key; 2],
+            o,
             &walked,
             &h,
-            (held, sigma),
+            (n, sigma),
             [
                 (c.vertex, point(vm)),
                 (
@@ -9235,6 +9242,46 @@ fn present_plane_corner<'a>(
         corner: true,
         cache: Cache::default(),
     };
+    // A plane's lens: `O` comes back to `V`'s point at its far end `F`,
+    // where the face's one other edge `W` runs on along `E`'s line
+    // ([`chord_on`]). `R` holds the cell, `V` and `F`, and nothing in its
+    // reach bounds the face but `E`, `O` and `W`; `O` is decided onto
+    // `y > 0` from both ends at second order ([`lens_leaves`]), and `W`
+    // lies on `y = 0` to the band, so `R`'s part below the line holds no
+    // boundary and the zero side is `E` and `W`.
+    if let Some((f, w)) = chord_on(piece, c, (e, o), [p, a, bv], band) {
+        let reach = rect(&[vx]);
+        corner_beside(piece, &reach, &[c.read, c.other, w], &[c.vertex, f], band)
+            .filter(Vec::is_empty)
+            .ok_or(Unpresented::Local)?;
+        let point = [at(vx), at(0.0)];
+        let wk = b.edges.get(w).ok_or(Unpresented::Local)?.key;
+        lens_leaves(
+            piece,
+            [e.key, wk],
+            o,
+            &reach,
+            &h.in_frame(p, lin),
+            (u_ref * bv[0] + v_ref * bv[1], 1.0),
+            [(c.vertex, point), (f, point)],
+            band,
+        )?;
+        return Ok(Presentation::Of(Box::new(Presented {
+            surface,
+            map: affine,
+            x: reach.x,
+            y: (0.0, y.1),
+            zero: Zero::Side(
+                Side::YLo,
+                Along {
+                    edges: vec![e.key, wk],
+                    ..Along::default()
+                },
+            ),
+            corner: true,
+            cache: Cache::default(),
+        })));
+    }
     // `R` holds the cell, so the edges and walls beside are read over `R`.
     let (reach, (), beside, second) = corner_reach(piece, c, o, band, |far| {
         Ok((
@@ -9289,6 +9336,87 @@ fn present_plane_corner<'a>(
         corner: true,
         cache: Cache::default(),
     })))
+}
+
+/// **A plane's lens at a line corner** ([`present_plane_corner`]): the
+/// corner's curve `O` ends at `F`, another vertex at the corner vertex
+/// `V`'s point (decided one at the band, as [`on_vertex`] reads a
+/// corner's two ends), and the face's one other edge `W` at `F` is a
+/// line on the read line `E`'s line, both its ends decided on it at the
+/// band, running on from `F` past `V` away from `E`. `frame` is
+/// `[p, a, b]`: `E`'s first point and its affine frame, `a` along it and
+/// `b` toward the face. Then `E` and `W` are one line through the lens's
+/// one point, and `O` leaves it there and comes back to it. `None`
+/// otherwise.
+fn chord_on(
+    piece: &Piece<'_>,
+    c: Corner,
+    (e, o): (&Rim, &Rim),
+    [p, a, bv]: [[Interval; 2]; 3],
+    band: Band,
+) -> Option<(VertexKey, usize)> {
+    let b = piece.boundary;
+    let f = far_end(o, c.vertex).filter(|&f| f != c.vertex)?;
+    let (pv, pf) = (*b.vertices.get(&c.vertex)?, *b.vertices.get(&f)?);
+    let one = |x: Interval| {
+        matches!(
+            decide(SELF_INTERSECTION_CORNER_VERTEX, Margin::of(x), band),
+            Ok(Sign::Zero)
+        )
+    };
+    if !one((pf - pv).norm()) {
+        return None;
+    }
+    let mut at_f = b
+        .edges
+        .iter()
+        .enumerate()
+        .filter(|&(i, r)| i != c.other && r.ends.contains(&f));
+    let (Some((w, rim)), None) = (at_f.next(), at_f.next()) else {
+        return None;
+    };
+    if w == c.read {
+        return None;
+    }
+    let &Surface::Plane { frame } = piece.surface else {
+        return None;
+    };
+    let (line, (t0, t1)) = rim.arc.as_ref().filter(|(k, _)| !k.is_curved())?;
+    let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
+    let len = (a[0].powi(2) + a[1].powi(2)).sqrt();
+    // A point's frame coordinates in metres: along `E` from `p`, and off
+    // its line toward the face.
+    let place = |x: Point3<Interval>| {
+        let w = x - origin;
+        let d = [w.dot(u_ref) - p[0], w.dot(v_ref) - p[1]];
+        (
+            (d[0] * a[0] + d[1] * a[1]) / len,
+            (d[0] * bv[0] + d[1] * bv[1]) / len,
+        )
+    };
+    let ((x0, y0), (x1, y1)) = (place(line.eval(*t0)), place(line.eval(*t1)));
+    if !(one(y0) && one(y1)) {
+        return None;
+    }
+    // `W` runs on past `V` away from `E`: its far end lies past `V` along
+    // the line, on the side `E` is not.
+    let (xv, _) = place(pv);
+    let far_x = if End::of(rim, f)? == End::Start {
+        x1
+    } else {
+        x0
+    };
+    let (xe, _) = place(e.arc.as_ref().map(|(l, (s0, s1))| {
+        let other = End::of(e, c.vertex).map_or(*s0, |end| end.pick((*s1, *s0)));
+        l.eval(other)
+    })?);
+    let away = |x: Interval| x - xv;
+    let opposite = definite_as(
+        SELF_INTERSECTION_CORNER,
+        Margin::sign_of(away(far_x) * away(xe)),
+        Band::enclosure_sign(),
+    );
+    (opposite == Some(Sign::Negative)).then_some((f, w))
 }
 
 /// **Whether a cell's corner at a vertex the pair shares alone is read
@@ -10138,106 +10266,101 @@ fn leaves_line(
 /// the piece of it leaving each vertex inside `R`.
 const HORN_PIECES: usize = 64;
 
-/// **A lens's other edge `O`, decided onto its read parallel `E`'s face
-/// side at second order from both ends** ([`present_line_corner`], step 1
-/// of [`present_corner`], for a [`Corner::lens`]): `ends` the two
-/// vertices with their chart points, `(held, sigma)` the parallel's held
-/// axis and the face's side of it, `reach` the domain the reading walks
-/// (`R` and the cell).
+/// **A lens's curve `O`, decided onto its straight side's face side at
+/// second order from both ends** (step 1 of [`present_corner`], for a
+/// lens: [`present_line_corner`] and [`lens_graph`] on a cylinder's
+/// parallel, [`present_plane_corner`] on a plane's line): `lines` the
+/// straight edge at each of the two vertices `ends` (with their points in
+/// `reach`'s frame), `n` the direction across the straight side, `face`
+/// (`±1`) the side of it along `n` the face is on, `h` the curve's chart
+/// curve in `reach`'s frame, `reach` the domain the reading walks (`R`
+/// and the cell).
 ///
-/// **The reading.** On a cylinder the held coordinate is the height along
-/// the axis `n`, so `O`'s height over `E` is `H(t) = n̂·(C_O(t) − V)`, the
-/// formula `H″ = b_O″ − g″·a_O′² − g′·a_O″` with `E`'s graph `g` constant.
-/// At each vertex `W` of the two, `H(t_W)` is zero to the band
+/// **The reading.** The straight side lies in a plane square to `n`: a
+/// parallel's, whose height along the axis is the chart's held
+/// coordinate, or a plane face's line in it. So `O`'s height over the
+/// straight side is `H(t) = n̂·(C_O(t) − V)`, the formula
+/// `H″ = b_O″ − g″·a_O′² − g′·a_O″` with the straight side's graph `g`
+/// constant. At each vertex `W`, `H(t_W)` is zero to the band
 /// ([`on_vertex`]), `H′(t_W)` is decided not to point off the face beyond
-/// the band at the tie's arm (tier 3 kept the two leaving `W` along one
-/// ray, [`Tie`]), and `H″`, enclosed over the piece of `O` leaving `W`
-/// inside `reach` ([`lens_runs`]) and taken as a relative curvature
-/// `H″ / (|n|·|C_O′|²)`, is decided strictly toward the face, its sagitta
-/// at the tie's arm past the band ([`lens_bends`]). By Taylor's theorem
-/// each piece then stands on the face's side of `E`, but within the
-/// conceded first-order terms. Every other piece of `O`, on every copy by
-/// whole turns, misses `reach` (the middle): so the boundary in `R` is
-/// `E` and the two pieces, which is [`present_corner`]'s step 1 with `V′`
-/// read as `V` is.
+/// the band at the tie's arm, and `H″`, enclosed over the piece of `O`
+/// leaving `W` inside `reach` ([`lens_runs`]) and taken as a relative
+/// curvature `H″ / (|n|·|C_O′|²)`, is decided strictly toward the face,
+/// its sagitta at the tie's arm past the band ([`lens_bends`]). By
+/// Taylor's theorem each piece stands on the face's side of the straight
+/// side, but within the conceded first-order terms. Every other piece of
+/// `O`, on every copy by whole turns, misses `reach` (the middle), so the
+/// boundary there is the straight side and the two pieces.
 ///
-/// The side is the face's (`sigma`), and tier 3's tie must put `O` past
-/// `E` toward it along its whole parting: the direction is the fact's,
-/// never chosen from the edges. The lever is the tie's arm, never the
-/// cell's. No tie at either vertex, or anything not decided, is `Local`:
-/// a smaller cell decides nothing more, but no in-band refusal is read
-/// off a cell.
+/// The tie is tier 3's, between `O` and the straight edge at `W`
+/// ([`Tie`]), and it must put `O` past that edge toward the face along
+/// its whole parting: the direction is the fact's, never chosen from the
+/// edges. The lever is the tie's arm, never the cell's. No tie at either
+/// vertex, or anything not decided, is `Local`: a smaller cell decides
+/// nothing more, but no in-band refusal is read off a cell.
+#[allow(clippy::too_many_arguments)]
 fn lens_leaves(
     piece: &Piece<'_>,
-    (e, o): (&Rim, &Rim),
+    lines: [EdgeKey; 2],
+    o: &Rim,
     reach: &Presented<'_>,
     h: &ChartCurve,
-    (held, sigma): (Axis, f64),
+    (n, face): (Vec3<Interval>, f64),
     ends: [(VertexKey, [Interval; 2]); 2],
     band: Band,
 ) -> Result<(), Unpresented> {
-    let unread = Unpresented::Local;
-    let (Surface::Cylinder { .. }, Axis::V) = (piece.surface, held) else {
-        return Err(unread);
-    };
-    let (_, n, _) = rect_jet(piece.surface, reach.x, reach.y);
-    let (carrier, span) = o.arc.as_ref().ok_or(Unpresented::Local)?;
+    let unread = || Unpresented::Local;
+    let (carrier, span) = o.arc.as_ref().ok_or_else(unread)?;
     let span = (span.0.lo(), span.1.hi());
     let periodic = match reach.map {
         Map::Chart => periodic_axes(reach.surface),
-        Map::Affine { .. } => return Err(unread),
+        Map::Affine { .. } if periodic_axes(reach.surface) == [false; 2] => [false; 2],
+        Map::Affine { .. } => return Err(unread()),
     };
     let speed = reach.speeds();
-    let mut legs = Vec::with_capacity(2);
-    for (w, point) in ends {
-        let end = End::of(o, w).ok_or(Unpresented::Local)?;
+    let legs = ends.map(|(w, point)| {
+        let end = End::of(o, w)?;
         let start = h.at(at(end.pick(span)));
         let k = turns_to(periodic, start, point);
-        if !on_vertex(shifted(start, k), point, speed, band) {
-            return Err(Unpresented::Local);
-        }
-        legs.push((w, end, k));
-    }
-    let [(v, ev, kv), (w, ew, kw)] = legs.as_slice() else {
-        return Err(unread);
+        on_vertex(shifted(start, k), point, speed, band).then_some((end, k))
+    });
+    let [Some(lv), Some(lw)] = legs else {
+        return Err(unread());
     };
-    let runs = lens_runs(
-        h,
-        span,
-        [(*ev, *kv), (*ew, *kw)],
-        periodic,
-        (reach.x, reach.y),
-    )
-    .ok_or(Unpresented::Local)?;
-    let ties = piece.boundary.facts.as_ref().ok_or(Unpresented::Local)?;
-    let face = at(sigma.signum());
-    for ((vertex, end), t) in [(*v, *ev), (*w, *ew)].into_iter().zip(runs) {
-        let tie = ties
+    let runs = lens_runs(h, span, [lv, lw], periodic, (reach.x, reach.y)).ok_or_else(unread)?;
+    let facts = piece.boundary.facts.as_ref().ok_or_else(unread)?;
+    let face = at(face.signum());
+    for (((vertex, _), (end, _)), (line, t)) in ends
+        .into_iter()
+        .zip([lv, lw])
+        .zip(lines.into_iter().zip(runs))
+    {
+        let tie = facts
             .ties
             .get(&vertex)
             .into_iter()
             .flatten()
             .find_map(|t| match t.edges {
-                [a, b] if a == e.key && b == o.key => Some((t, 1.0)),
-                [a, b] if a == o.key && b == e.key => Some((t, -1.0)),
+                [a, b] if a == line && b == o.key => Some((t, 1.0)),
+                [a, b] if a == o.key && b == line => Some((t, -1.0)),
                 _ => None,
             });
         let Some((tie, past)) = tie else {
-            return Err(Unpresented::Local);
+            return Err(unread());
         };
-        // The fact's side of `E` that `O` stands past, read across the
-        // parallel: it must be the face's.
+        // The side of the straight edge tier 3 puts `O` past, read along
+        // `n`: it must be the face's.
         let fact = definite_as(
             SELF_INTERSECTION_DEPARTURE_SIDE,
             Margin::sign_of(tie.parting_dir.dot(n) * at(past) * face),
             Band::enclosure_sign(),
         );
         if fact != Some(Sign::Positive) {
-            return Err(Unpresented::Local);
+            return Err(unread());
         }
         let leaving = carrier.deriv(at(end.pick(span))) * at(end.away());
         if !lens_bends(carrier, n, t, leaving, face, tie.arm, band) {
-            return Err(Unpresented::Local);
+            return Err(unread());
         }
     }
     Ok(())
@@ -10262,6 +10385,9 @@ fn lens_graph(
     r: ((f64, f64), (f64, f64)),
     band: Band,
 ) -> Option<()> {
+    let Surface::Cylinder { .. } = piece.surface else {
+        return None;
+    };
     if column != Axis::U {
         return None;
     }
@@ -10286,12 +10412,14 @@ fn lens_graph(
         cache: Cache::default(),
     };
     let sigma = if above { -1.0 } else { 1.0 };
+    let (_, n, _) = rect_jet(piece.surface, r.0, r.1);
     lens_leaves(
         piece,
-        (o, e),
+        [o.key; 2],
+        e,
         &reach,
         &h,
-        (Axis::V, sigma),
+        (n, sigma),
         [(th.corner.vertex, vertex), (far, point)],
         band,
     )
