@@ -7471,8 +7471,6 @@ mod properties_pane_tests {
             driven.app.scene_focus, the_extrude,
             "the scene lights the extrude t drives, as selecting it would"
         );
-        let painted = driven.quiet();
-        row_runs(&painted, |run| run.trim_end() == "t =");
         type_over_focused(&mut driven, "5");
         let (_, held) = t_held(&driven);
         assert!(
@@ -15539,6 +15537,11 @@ mod properties_pane_tests {
         let at = n_row[1].1.center();
         count_drive::bump(&mut driven, at);
         assert_eq!(count(&driven), 4, "one key is one");
+        // The click selected `n`, which redraws what stands above the
+        // list, so the row is read again where it now is.
+        let at = row_runs(&driven.quiet(), |run| run.trim_end() == "n =")[1]
+            .1
+            .center();
         count_drive::drag(&mut driven, at, 20);
         let dragged = count(&driven);
         assert!(
