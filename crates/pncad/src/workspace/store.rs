@@ -12,15 +12,26 @@
 //!   original's versions;
 //! - `ids/<id>/<pin>`: an empty marker, saying document `id` holds
 //!   version `pin`;
-//! - `history/`: the history area, which nothing writes yet;
+//! - `history/states/<pin>`: a state of the history area, a version
+//!   no head is: a save that writes a state into `versions/` removes
+//!   it from here ([`Backend::forget_state`]);
+//! - `history/nodes/<id>/<node>`: a history node of document `id`, in
+//!   a file named by the hash of its bytes ([`super::history`]);
+//! - `cursors/<id>`: the node document `id`'s head is, the one file
+//!   whose bytes change as the document moves, local to the folder's
+//!   copy;
+//! - `.gitignore`: written where the store has none ([`STORE_IGNORE`]:
+//!   its cursors, its lock and its temporaries), and given the
+//!   `/cursors/` line where it lacks it; any other line is the user's,
+//!   and stays;
 //! - `lock`: the file a write holds an OS lock on while it reads a head
 //!   and writes over it;
 //! - `tmp/`: where every write is made before it is renamed into place.
 //!
-//! No store file holds a clock, and the store writes no ignore entry.
-//! Every name is a function of what its file holds, and once a file
-//! holds what its name says it is never written again, so two copies of
-//! a store merge as the union of their files.
+//! No store file holds a clock. Every name but a cursor's is a
+//! function of what its file holds, and once such a file holds what its
+//! name says it is never written again, so two copies of a store merge
+//! as the union of their files; cursors are not shared.
 //!
 //! **A write lands whole.** The directory backend writes a file under
 //! `tmp/`, flushes it to disk, renames it into place and flushes the
@@ -39,6 +50,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use super::history::NodeId;
 use super::{DOC_EXTENSION, WorkspaceError};
 use crate::document::{ContentPin, DocumentId};
 
@@ -59,6 +71,20 @@ const TMP_DIR: &str = "tmp";
 /// The markers of which document holds which version, under
 /// [`STORE_DIR`].
 const IDS_DIR: &str = "ids";
+/// The history area's states, under its directory.
+const STATES_DIR: &str = "states";
+/// The history area's nodes, under its directory.
+const NODES_DIR: &str = "nodes";
+/// The documents' cursors, under [`STORE_DIR`].
+const CURSORS_DIR: &str = "cursors";
+/// The store's ignore file, under [`STORE_DIR`].
+const IGNORE_FILE: &str = ".gitignore";
+/// The ignore line for the store's cursors, which are local to a copy.
+const CURSORS_IGNORE: &str = "/cursors/";
+/// **What the store writes as its ignore file where it has none**: its
+/// cursors, its lock and its temporaries, none of which a copy of the
+/// store needs.
+pub const STORE_IGNORE: &str = "/cursors/\n/lock\n/tmp/\n";
 
 /// **Which area of a store a version is in.** The door that writes a
 /// version fixes its area.
@@ -67,9 +93,9 @@ pub enum Area {
     /// Every head and everything a head pins, transitively: the only
     /// area a resolution reads.
     Versions,
-    /// The history nodes, and the states that never became a head.
-    /// Nothing writes it yet; how its entries are named is the history
-    /// unit's to set.
+    /// The states of the history nodes that no head was when they
+    /// were written. Its nodes are not versions, and live beside them
+    /// ([`node_path`]).
     History,
 }
 
@@ -87,8 +113,33 @@ impl Area {
     /// refusal about that version names, whichever backend holds it.
     #[must_use]
     pub fn path(self, root: &Path, pin: ContentPin) -> PathBuf {
-        root.join(STORE_DIR).join(self.dir_name()).join(pin.hex())
+        let dir = root.join(STORE_DIR).join(self.dir_name());
+        match self {
+            Self::Versions => dir,
+            Self::History => dir.join(STATES_DIR),
+        }
+        .join(pin.hex())
     }
+}
+
+/// The directory holding document `id`'s history nodes under `root`.
+fn nodes_dir(root: &Path, id: DocumentId) -> PathBuf {
+    root.join(STORE_DIR)
+        .join(Area::History.dir_name())
+        .join(NODES_DIR)
+        .join(id.to_string())
+}
+
+/// Where history node `node` of document `id` lives under `root`.
+#[must_use]
+pub fn node_path(root: &Path, id: DocumentId, node: NodeId) -> PathBuf {
+    nodes_dir(root, id).join(node.hex())
+}
+
+/// Where document `id`'s cursor lives under `root`.
+#[must_use]
+pub fn cursor_path(root: &Path, id: DocumentId) -> PathBuf {
+    root.join(STORE_DIR).join(CURSORS_DIR).join(id.to_string())
 }
 
 /// Where the marker saying document `id` holds version `pin` lives
@@ -146,6 +197,10 @@ pub trait Backend: core::fmt::Debug + Send + Sync {
     /// The folder the store is of: a directory, or a name the
     /// in-memory backend spells its files under.
     fn root(&self) -> &Path;
+
+    /// The directory the store's files are in; `None` for a store held
+    /// in memory, whose root names no directory.
+    fn dir(&self) -> Option<&Path>;
 
     /// Every head, path-sorted: each `*.pncad` file directly in the
     /// root.
@@ -223,8 +278,60 @@ pub trait Backend: core::fmt::Debug + Send + Sync {
     /// [`WorkspaceError::Io`] naming the file.
     fn write_format(&self, bytes: &[u8]) -> Result<(), WorkspaceError>;
 
+    /// The bytes of history node `node` of document `id`, or `None`
+    /// where there is none. Whoever reads them checks they hash to
+    /// `node`.
+    ///
+    /// # Errors
+    ///
+    /// [`WorkspaceError::Io`] naming the node's file.
+    fn node(&self, id: DocumentId, node: NodeId) -> Result<Option<Vec<u8>>, WorkspaceError>;
+
+    /// Writes `bytes` whole as history node `node` of document `id`.
+    /// The store writes only bytes that hash to `node`.
+    ///
+    /// # Errors
+    ///
+    /// [`WorkspaceError::Io`] naming the node's file.
+    fn write_node(&self, id: DocumentId, node: NodeId, bytes: &[u8]) -> Result<(), WorkspaceError>;
+
+    /// The names of document `id`'s history nodes, sorted: each file
+    /// in its nodes directory named as a node.
+    ///
+    /// # Errors
+    ///
+    /// [`WorkspaceError::Io`] naming the directory.
+    fn nodes(&self, id: DocumentId) -> Result<Vec<NodeId>, WorkspaceError>;
+
+    /// What document `id`'s cursor holds, or `None` where it has none.
+    ///
+    /// # Errors
+    ///
+    /// [`WorkspaceError::Io`] naming the cursor.
+    fn cursor(&self, id: DocumentId) -> Result<Option<Vec<u8>>, WorkspaceError>;
+
+    /// Writes document `id`'s cursor whole, and the store's ignore
+    /// file where a copy of the store could be shared: [`STORE_IGNORE`]
+    /// where there is none, and the cursors' line added where it lacks
+    /// it, every other line kept.
+    ///
+    /// # Errors
+    ///
+    /// [`WorkspaceError::Io`] naming the cursor or the ignore file.
+    fn write_cursor(&self, id: DocumentId, bytes: &[u8]) -> Result<(), WorkspaceError>;
+
+    /// Removes state `pin` from the history area, where it is there.
+    /// Called once the versions area holds `pin` written and flushed,
+    /// so the state stays held.
+    ///
+    /// # Errors
+    ///
+    /// [`WorkspaceError::Io`] naming the state's file.
+    fn forget_state(&self, pin: ContentPin) -> Result<(), WorkspaceError>;
+
     /// Whether the store holds anything besides its format file, its
-    /// lock and its temporaries: a version, a marker, a history entry.
+    /// lock, its cursors and its temporaries: a version, a marker, a
+    /// history node or state.
     ///
     /// # Errors
     ///
@@ -325,6 +432,27 @@ fn sync_dir(dir: &Path) -> Result<(), WorkspaceError> {
     Ok(())
 }
 
+/// **The ignore file to write over `held`**, the one there: none where
+/// it has the cursors' line, [`STORE_IGNORE`] where there is no file,
+/// and `held` with that line added otherwise.
+fn ignored(held: Option<Vec<u8>>) -> Option<Vec<u8>> {
+    let Some(mut held) = held else {
+        return Some(STORE_IGNORE.as_bytes().to_vec());
+    };
+    if held
+        .split(|&b| b == b'\n')
+        .any(|line| line.trim_ascii() == CURSORS_IGNORE.as_bytes())
+    {
+        return None;
+    }
+    if !held.is_empty() && !held.ends_with(b"\n") {
+        held.push(b'\n');
+    }
+    held.extend_from_slice(CURSORS_IGNORE.as_bytes());
+    held.push(b'\n');
+    Some(held)
+}
+
 /// A file's bytes, or `None` where there is no file.
 fn read_if_there(path: &Path) -> Result<Option<Vec<u8>>, WorkspaceError> {
     match std::fs::read(path) {
@@ -347,6 +475,10 @@ fn has_entries(dir: &Path) -> Result<bool, WorkspaceError> {
 impl Backend for DirBackend {
     fn root(&self) -> &Path {
         &self.root
+    }
+
+    fn dir(&self) -> Option<&Path> {
+        Some(&self.root)
     }
 
     fn heads(&self) -> Result<Vec<PathBuf>, WorkspaceError> {
@@ -394,6 +526,54 @@ impl Backend for DirBackend {
 
     fn mark(&self, id: DocumentId, pin: ContentPin) -> Result<(), WorkspaceError> {
         self.write_whole(&marker_path(&self.root, id, pin), &[])
+    }
+
+    fn node(&self, id: DocumentId, node: NodeId) -> Result<Option<Vec<u8>>, WorkspaceError> {
+        read_if_there(&node_path(&self.root, id, node))
+    }
+
+    fn write_node(&self, id: DocumentId, node: NodeId, bytes: &[u8]) -> Result<(), WorkspaceError> {
+        self.write_whole(&node_path(&self.root, id, node), bytes)
+    }
+
+    fn nodes(&self, id: DocumentId) -> Result<Vec<NodeId>, WorkspaceError> {
+        let dir = nodes_dir(&self.root, id);
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(io(&dir)(e)),
+        };
+        let mut nodes = Vec::new();
+        for entry in entries {
+            let name = entry.map_err(io(&dir))?.file_name();
+            if let Some(node) = name.to_str().and_then(NodeId::parse_hex) {
+                nodes.push(node);
+            }
+        }
+        // No readdir-order dependence (D9).
+        nodes.sort();
+        Ok(nodes)
+    }
+
+    fn cursor(&self, id: DocumentId) -> Result<Option<Vec<u8>>, WorkspaceError> {
+        read_if_there(&cursor_path(&self.root, id))
+    }
+
+    fn write_cursor(&self, id: DocumentId, bytes: &[u8]) -> Result<(), WorkspaceError> {
+        let ignore = self.store_dir().join(IGNORE_FILE);
+        if let Some(bytes) = ignored(read_if_there(&ignore)?) {
+            self.write_whole(&ignore, &bytes)?;
+        }
+        self.write_whole(&cursor_path(&self.root, id), bytes)
+    }
+
+    fn forget_state(&self, pin: ContentPin) -> Result<(), WorkspaceError> {
+        let path = Area::History.path(&self.root, pin);
+        match std::fs::remove_file(&path) {
+            Ok(()) => path.parent().map_or(Ok(()), sync_dir),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(io(&path)(e)),
+        }
     }
 
     fn format(&self) -> Result<Option<Vec<u8>>, WorkspaceError> {
@@ -446,6 +626,8 @@ struct MemoryFiles {
     heads: BTreeMap<PathBuf, String>,
     areas: BTreeMap<(Area, ContentPin), Vec<u8>>,
     marks: BTreeSet<(DocumentId, ContentPin)>,
+    nodes: BTreeMap<(DocumentId, NodeId), Vec<u8>>,
+    cursors: BTreeMap<DocumentId, Vec<u8>>,
     format: Option<Vec<u8>>,
 }
 
@@ -460,6 +642,14 @@ impl MemoryBackend {
         }
     }
 
+    /// An empty store whose files are spelled as bare names: the store
+    /// the in-memory areas start from. It holds no format file, so there
+    /// is none to check.
+    #[must_use]
+    pub fn unrooted() -> Self {
+        Self::new(PathBuf::new())
+    }
+
     fn files(&self) -> std::sync::MutexGuard<'_, MemoryFiles> {
         // A panic while the lock was held cannot leave a file half
         // written: every write is one map insertion.
@@ -472,6 +662,10 @@ impl MemoryBackend {
 impl Backend for MemoryBackend {
     fn root(&self) -> &Path {
         &self.root
+    }
+
+    fn dir(&self) -> Option<&Path> {
+        None
     }
 
     fn heads(&self) -> Result<Vec<PathBuf>, WorkspaceError> {
@@ -526,6 +720,39 @@ impl Backend for MemoryBackend {
         Ok(())
     }
 
+    fn node(&self, id: DocumentId, node: NodeId) -> Result<Option<Vec<u8>>, WorkspaceError> {
+        Ok(self.files().nodes.get(&(id, node)).cloned())
+    }
+
+    fn write_node(&self, id: DocumentId, node: NodeId, bytes: &[u8]) -> Result<(), WorkspaceError> {
+        self.files().nodes.insert((id, node), bytes.to_vec());
+        Ok(())
+    }
+
+    fn nodes(&self, id: DocumentId) -> Result<Vec<NodeId>, WorkspaceError> {
+        Ok(self
+            .files()
+            .nodes
+            .range((id, NodeId::MIN)..)
+            .take_while(|((of, _), _)| *of == id)
+            .map(|(&(_, node), _)| node)
+            .collect())
+    }
+
+    fn cursor(&self, id: DocumentId) -> Result<Option<Vec<u8>>, WorkspaceError> {
+        Ok(self.files().cursors.get(&id).cloned())
+    }
+
+    fn write_cursor(&self, id: DocumentId, bytes: &[u8]) -> Result<(), WorkspaceError> {
+        self.files().cursors.insert(id, bytes.to_vec());
+        Ok(())
+    }
+
+    fn forget_state(&self, pin: ContentPin) -> Result<(), WorkspaceError> {
+        self.files().areas.remove(&(Area::History, pin));
+        Ok(())
+    }
+
     fn format(&self) -> Result<Option<Vec<u8>>, WorkspaceError> {
         Ok(self.files().format.clone())
     }
@@ -537,7 +764,7 @@ impl Backend for MemoryBackend {
 
     fn holds_any(&self) -> Result<bool, WorkspaceError> {
         let files = self.files();
-        Ok(!files.areas.is_empty() || !files.marks.is_empty())
+        Ok(!files.areas.is_empty() || !files.marks.is_empty() || !files.nodes.is_empty())
     }
 
     fn lock(&self) -> Result<StoreLock<'_>, WorkspaceError> {

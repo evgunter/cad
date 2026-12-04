@@ -481,6 +481,10 @@ pub enum Refusal {
     SaveNotHeld {
         /// The store's refusal.
         error: std::sync::Arc<WorkspaceError>,
+        /// The landed evaluation holds a document for the version the
+        /// store refused, whose canonical bytes do not hash to its pin,
+        /// so it was no source of that version.
+        off_pin: bool,
         /// The save door that refused.
         act: crate::session::SaveAct,
         /// Where it saved.
@@ -1230,6 +1234,12 @@ impl Refusal {
                     let text = error.to_string();
                     say!(out, text)
                 }
+                DocIoError::History(error) => {
+                    say!(
+                        out,
+                        pncad::document::Labelled(&**error, pncad::document::Labels::Kept)
+                    )
+                }
             },
             Self::NothingToDo { direction } => {
                 say!(out, format_args!("nothing to {}", direction.verb()))
@@ -1251,9 +1261,15 @@ impl Refusal {
                 out,
                 pncad::document::Labelled(&**error, pncad::document::Labels::Kept)
             ),
-            Self::SaveNotHeld { error, .. } => say!(
+            Self::SaveNotHeld { error, off_pin, .. } => say!(
                 out,
                 pncad::document::Labelled(&**error, pncad::document::Labels::Stripped),
+                if *off_pin {
+                    "; the evaluation holds that part, but its document no longer writes as that \
+                     version"
+                } else {
+                    ""
+                },
                 format_args!(
                     ". {}",
                     pncad::document::Recourse(pncad::workspace::SAVE_NOT_HELD_RECOURSE)
