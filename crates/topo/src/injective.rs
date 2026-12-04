@@ -539,7 +539,7 @@ pub(crate) struct Facts {
     /// funnel decided the sagitta at that same arm ([`crate::tied_vertex`]),
     /// and the funnel refuses exactly the arms the crossing drops (a NaN
     /// at `f64`, an enclosure decorated below `Def` at `Interval`). Only a
-    /// presentation fixture holds one ([`Boundary::with_tie`]); what
+    /// presentation fixture holds one (`Boundary::with_tie`); what
     /// [`departure`] does with it is a fail-closed defence.
     ties: BTreeMap<VertexKey, Vec<Tie>>,
 }
@@ -12008,7 +12008,7 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// reading. Tier 3 keeps a tie only where the funnel decided its sagitta
 /// at the tie's own arm, and the funnel refuses every arm the crossing
 /// drops, so no body's facts hold a tied vertex with an empty list
-/// ([`Facts::ties`]). Only the presentation fixture [`Boundary::with_tie`]
+/// ([`Facts::ties`]). Only the presentation fixture `Boundary::with_tie`
 /// reaches it (`a_pair_holding_a_tied_vertex_refuses_second_order_naming_it`);
 /// a tier 3 that kept a tie it did not decide would meet it.
 fn departure(
