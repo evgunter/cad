@@ -537,7 +537,7 @@ fn end_value<T: Decide>(piece: &Piece<T>, at_start: bool) -> T {
 /// The derivative's Bernstein row over the piece's own unit parameter
 /// (whose positive scale changes no sign): `n·(c[i+1] − c[i])`.
 fn derivative<T: Decide>(row: &[T]) -> Vec<T> {
-    let n = T::count(row.len().saturating_sub(1));
+    let n = T::integer(row.len().saturating_sub(1));
     row.windows(2).map(|w| n * (w[1] - w[0])).collect()
 }
 

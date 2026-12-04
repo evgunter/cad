@@ -12,7 +12,7 @@
 # signature takes no bare `f64`:
 #
 #   a number the source wrote   `Real::lit(geom_core::lit!(..))`
-#   a count                     `Real::count(n)`, `Real::count_ratio(i, n)`
+#   an integer                   `Real::integer(n)`, `Real::count_ratio(i, n)`
 #   a band                      `geom_core::BandWidth::at`
 #   an authored value           the document's parameter door
 #                               (`editor_core::expr::authored`), and the
@@ -123,7 +123,7 @@
 #     are not read. A local closure named `real` in such a file reads as
 #     a caller.
 #   - The other doors, each admitting a computed number the type cannot
-#     see: an integer cast from a computed float into `Real::count` or
+#     see: an integer cast from a computed float into `Real::integer` or
 #     `Real::count_ratio` (`(x * 1e9) as i64`), which is silent here;
 #     a `Band` built or padded from a computed `f64` (`Band::new`,
 #     `Band::padded`) into a `BandWidth`; a hand-written `impl Constant`
@@ -165,7 +165,7 @@ FROM_F64_RULES=(UNLISTED STALE CLASS WHERE)
 
 from_f64_rule_message() {
   case "$1" in
-    UNLISTED) printf '%s' "a from_f64 site that is neither a literal nor a listed site, or a new use of an authored door (expr::authored, pncad's real: read what it hands the door, then raise its file's caller entry). A number the source wrote enters through Real::lit(geom_core::lit!(..)), a count through Real::count, a band through BandWidth::at, an authored value through the document's parameter door; a place goes to a place-taking evaluator as an f64, a bound decides at f64, data is built at T. A site that cannot move yet goes on $FROM_F64_LIST as owed(<work item>)" ;;
+    UNLISTED) printf '%s' "a from_f64 site that is neither a literal nor a listed site, or a new use of an authored door (expr::authored, pncad's real: read what it hands the door, then raise its file's caller entry). A number the source wrote enters through Real::lit(geom_core::lit!(..)), a count through Real::integer, a band through BandWidth::at, an authored value through the document's parameter door; a place goes to a place-taking evaluator as an f64, a bound decides at f64, data is built at T. A site that cannot move yet goes on $FROM_F64_LIST as owed(<work item>)" ;;
     STALE) printf '%s' "a listed from_f64 site is gone (or fewer remain than listed): drop or lower its entry in $FROM_F64_LIST in the change that removed it" ;;
     CLASS) printf '%s' "an entry in $FROM_F64_LIST has an unknown class, an empty reason, or an owed class naming no work item under work/ that owns it (a status line, not closed)" ;;
     WHERE) printf '%s' "an entry in $FROM_F64_LIST is classed where its class may not stand: a door only as the one site FROM_F64_DOORS names by file, function and argument (crate-private if it takes an f64, but for FROM_F64_PUBLIC_DOORS), a scalar impl only in a fn from_f64 or fn from_computed under an impl of Real, a caller only as <call authored> or <call real>, a concrete point only where the receiver is spelled Interval, a fixture only in a test_support file or at a function FROM_F64_FIXTURES names; anything else is owed(<work item>)" ;;
@@ -265,7 +265,7 @@ FROM_F64_CLASS_RE='^(door|scalar|caller|concrete|fixture|owed[(][A-Za-z0-9_.-]+[
 # argument's parentheses and spaces written `_`.
 FROM_F64_DOORS=(
   crates/geom-core/src/constant.rs:lit:c.0
-  crates/geom-core/src/constant.rs:count:n.to_f64__
+  crates/geom-core/src/constant.rs:integer:n.to_f64__
   crates/geom-core/src/constant.rs:count_ratio:num.to_f64___/_den.to_f64__
   crates/geom-core/src/predicate.rs:at:self.0
   crates/editor-core/src/expr.rs:authored:value
@@ -420,7 +420,7 @@ support_file=crates/geom/src/test_support.rs
 gate_plant_clean() {
   gate_plant_clean_sources "$1"
   mkdir -p "$1/crates/geom/src" "$1/crates/geom-core/src" "$1/crates/editor-core/src" "$1/scripts/gates" "$1/work/geom"
-  printf 'pub(crate) fn count<T: Real, N: Count>(n: N) -> T {\n    T::from_f64(n.to_f64())\n}\n' > "$1/$door_file"
+  printf 'pub(crate) fn integer<T: Real, N: Integer>(n: N) -> T {\n    T::from_f64(n.to_f64())\n}\n' > "$1/$door_file"
   printf 'pub(crate) fn authored<T: Real>(value: f64) -> T {\n    T::from_f64(value)\n}\nfn leaf<T: Real>(q: Q) -> T {\n    authored(q.value) + q.coord.authored() + Coord::authored(q)\n}\n' > "$1/$authored_file"
   printf 'pub fn lifted<T: Real>(p: [f64; 3]) -> [T; 3] {\n    p.map(T::from_f64)\n}\n' > "$1/$support_file"
   {
@@ -435,7 +435,7 @@ gate_plant_clean() {
   } > "$1/$fixture_file"
   {
     printf '# file\tcount\tclass\tfn\targument\treason\n'
-    printf '%s\t1\tdoor\tcount\tn.to_f64()\tthe count door\n' "$door_file"
+    printf '%s\t1\tdoor\tinteger\tn.to_f64()\tthe integer door\n' "$door_file"
     printf '%s\t1\tdoor\tauthored\tvalue\tthe parameter door\n' "$authored_file"
     printf '%s\t1\tcaller\t-\t<call authored>\ta quantity literal\n' "$authored_file"
     printf '%s\t1\tfixture\tlifted\t<fn>\ta fixture lift\n' "$support_file"
@@ -483,8 +483,8 @@ plant_free_scalar() {
   printf '%s\t1\tscalar\tfrom_computed\tx\tsays it is an impl\n' "$fixture_file" >> "$1/$FROM_F64_LIST"
 }
 plant_second_door() {
-  printf 'impl Other {\n    pub fn count<T: Real>(x: f64) -> T {\n        T::from_f64(x)\n    }\n}\n' >> "$1/$door_file"
-  printf '%s\t1\tdoor\tcount\tx\tsays it is the door\n' "$door_file" >> "$1/$FROM_F64_LIST"
+  printf 'impl Other {\n    pub fn integer<T: Real>(x: f64) -> T {\n        T::from_f64(x)\n    }\n}\n' >> "$1/$door_file"
+  printf '%s\t1\tdoor\tinteger\tx\tsays it is the door\n' "$door_file" >> "$1/$FROM_F64_LIST"
 }
 plant_new_authored_caller() {
   printf 'pub fn g<T: Real>(x: f64) -> T {\n    crate::expr::authored::<T>(x.sqrt())\n}\n' > "$1/crates/editor-core/src/ratio.rs"
@@ -503,7 +503,7 @@ plant_concrete_beside_generic() { sed -i 's/^fn hull(lo: f64) -> Interval {$/&\n
 plant_public_door() { sed -i 's/^pub(crate) fn authored/pub fn authored/' "$1/$authored_file"; }
 plant_stale() { sed -i 's/T::from_f64($/foot_t(/' "$1/$fixture_file"; }
 plant_bad_class() { printf '%s\t1\tconstant\tf\tz\tit is a constant\n' "$fixture_file" >> "$1/$FROM_F64_LIST"; }
-plant_empty_reason() { printf '%s\t1\tdoor\tcount\tz\t\n' "$door_file" >> "$1/$FROM_F64_LIST"; }
+plant_empty_reason() { printf '%s\t1\tdoor\tinteger\tz\t\n' "$door_file" >> "$1/$FROM_F64_LIST"; }
 plant_missing_row() { sed -i 's/owed(owed-row)/owed(no-such-row)/' "$1/$FROM_F64_LIST"; }
 plant_closed_row() { printf -- '---\nid: owed-row\nstatus: closed\n---\n' > "$1/work/geom/owed-row.md"; }
 plant_statusless_row() { printf -- '---\nid: owed-row\n---\n' > "$1/work/geom/owed-row.md"; }

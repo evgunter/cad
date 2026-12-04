@@ -479,7 +479,7 @@ pub trait Real:
     ///
     /// **For a constant only**, and a constant enters by where it comes
     /// from (DL5.2): a number the source wrote through [`Real::lit`], a
-    /// count through [`Real::count`], a band through
+    /// integer through [`Real::integer`], a band through
     /// [`crate::BandWidth::at`], an authored value through the
     /// document's parameter door. This is the step those doors and a
     /// scalar's own impl take; which other calls still stand, and the
@@ -502,12 +502,12 @@ pub trait Real:
         crate::constant::lit(c)
     }
 
-    /// **A count**, at this scalar ([`crate::Count`]): a number of
-    /// pieces, an index, a degree. The integer itself at every scalar,
-    /// a literal at [`crate::Sym`], a zero tangent at a dual.
+    /// **An integer**, at this scalar ([`crate::Integer`]): a count, an
+    /// index, a degree, a rational's part. The integer itself at every
+    /// scalar, a literal at [`crate::Sym`], a zero tangent at a dual.
     #[must_use]
-    fn count<N: crate::Count>(n: N) -> Self {
-        crate::constant::count(n)
+    fn integer<N: crate::Integer>(n: N) -> Self {
+        crate::constant::integer(n)
     }
 
     /// **The `f64` quotient of two counts**, at this scalar: a
@@ -515,7 +515,7 @@ pub trait Real:
     /// a point at an enclosure scalar and never the enclosure of the
     /// rational. The same number at every valuation, as its counts are.
     #[must_use]
-    fn count_ratio<N: crate::Count, D: crate::Count>(num: N, den: D) -> Self {
+    fn count_ratio<N: crate::Integer, D: crate::Integer>(num: N, den: D) -> Self {
         crate::constant::count_ratio(num, den)
     }
 
@@ -2625,7 +2625,7 @@ const LESS_SIN_LAST_TERM: u16 = 10;
 pub(crate) fn less_sin_series<T: Real>(x: T, tail: T) -> T {
     let q = x.powi(2);
     let nested = (1..=LESS_SIN_LAST_TERM).rev().fold(tail, |inner, k| {
-        T::one() - q / T::count((2 * k + 2) * (2 * k + 3)) * inner
+        T::one() - q / T::integer((2 * k + 2) * (2 * k + 3)) * inner
     });
     x * q / T::from_f64(6.0) * nested
 }

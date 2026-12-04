@@ -619,7 +619,7 @@ fn averaged_knots_in<T: SpanLocate>(params: &[T], degree: usize) -> Result<Knots
     let n = params.len();
     let end = NonZeroUsize::new(degree + 1).unwrap_or(NonZeroUsize::MIN);
     let mut runs = vec![(T::zero(), end)];
-    let p = T::count(degree);
+    let p = T::integer(degree);
     for j in 1..(n - degree) {
         let mut s = T::zero();
         for u in &params[j..j + degree] {

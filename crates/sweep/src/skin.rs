@@ -778,7 +778,7 @@ pub fn segment_curve<T: SpanLocate>(seg: SketchSegment<T>) -> Result<NurbsCurve3
                 let at = m as f64 * MAX_SUB_ARC;
                 return Err(undecided(ArcSweepDecision::SubArcCount, lo - at, hi - at));
             }
-            let delta = theta / T::count(m);
+            let delta = theta / T::integer(m);
             let half = T::from_f64(0.5);
             // The weight `cos(Δ/2)` is held in `T`; where it is no point
             // (at an enclosure scalar, by rounding alone), the carrier's
@@ -863,7 +863,7 @@ pub fn segment_curve<T: SpanLocate>(seg: SketchSegment<T>) -> Result<NurbsCurve3
                 // count ratio [`geom_brep::sub_arc_joint`] spells at
                 // `f64`, which the mesher's chord schedule shares to
                 // land on the joint.
-                let (base, next) = (delta * T::count(k), T::count_ratio(k + 1, m));
+                let (base, next) = (delta * T::integer(k), T::count_ratio(k + 1, m));
                 control.push(tangent_point(base + delta * half));
                 weights.push(half_w);
                 control.push(sketch(arc.point_from(a, next)));
@@ -1047,7 +1047,7 @@ fn chord_length_parameters<T: SpanLocate>(
     if counted == 0 {
         return Err(SkinError::NoParameterStep { section: 1 });
     }
-    let denom = T::count(counted);
+    let denom = T::integer(counted);
     // Each section's mean is taken as `min + Σ (sᵢ − min) / m` over its
     // shares sorted on the value channel: a function of the multiset,
     // and EXACT when the rows agree (evenly stacked identical sections

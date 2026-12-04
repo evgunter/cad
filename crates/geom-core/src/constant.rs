@@ -1,7 +1,7 @@
 //! **A constant of the model enters by where it comes from** (the crate
 //! README, DL5.2, the table's last row). Two of its doors live here: the
 //! one a number written in the source enters by ([`Lit`], [`lit!`](crate::lit)) and
-//! the one a count enters by ([`Count`]). A band enters as
+//! the one an integer enters by ([`Integer`]). A band enters as
 //! [`BandWidth`](crate::BandWidth), on the tolerance type, and an
 //! authored value through the document's parameter door.
 //!
@@ -9,7 +9,7 @@
 //!
 //! - a [`Lit`] is built only from a [`Constant`]'s associated `const`
 //!   and has no arithmetic, so a run can pick one and cannot make one;
-//! - a [`Count`] is an integer type and nothing else. An integer cast
+//! - an [`Integer`] is an integer type and nothing else. An integer cast
 //!   from a computed float is still an integer: the type does not see
 //!   that, and no gate does;
 //! - a [`BandWidth`](crate::BandWidth) is built only from a
@@ -20,16 +20,16 @@
 //!   `pncad::authoring::real`) take an `f64` and check nothing. Their
 //!   callers are a pinned list (`scripts/gates/from-f64-allowlist.sh`).
 //!
-//! What each is at every scalar ([`Real::lit`], [`Real::count`],
+//! What each is at every scalar ([`Real::lit`], [`Real::integer`],
 //! [`Real::count_ratio`]):
 //!
 //! - `f64`: the number;
 //! - an enclosure scalar: its point;
 //! - [`Sym`](crate::Sym): a literal, the claim that it is the same
 //!   number at every valuation of the document's unknowns. A number in
-//!   the source is. A count is while the structure it counts is the one
-//!   the valuation was taken on, which is what a symbolic identity is
-//!   stated over;
+//!   the source is. An integer is: a count of the structure the run
+//!   selected, which a symbolic identity is stated over, or a rational's
+//!   part;
 //! - a dual: a zero tangent, the derivative of a number that no
 //!   parameter moves.
 //!
@@ -54,7 +54,7 @@
 //!
 //! ```compile_fail,E0277
 //! use geom_core::Real;
-//! let _ = f64::count(0.5_f64);
+//! let _ = f64::integer(0.5_f64);
 //! ```
 //!
 //! and beside each, what does enter:
@@ -66,15 +66,15 @@
 //!     2.0 * x
 //! }
 //! assert_eq!(f64::lit(lit!(twice(QUARTER))), 0.5);
-//! assert_eq!(f64::count(3_usize), 3.0);
+//! assert_eq!(f64::integer(3_usize), 3.0);
 //! assert_eq!(f64::count_ratio(1_u32, 4_u32), 0.25);
 //! ```
 //!
-//! The seal on [`Count`] and the outer generic `lit!` cannot name:
+//! The seal on [`Integer`] and the outer generic `lit!` cannot name:
 //!
 //! ```compile_fail,E0277
 //! struct Mine;
-//! impl geom_core::Count for Mine {}
+//! impl geom_core::Integer for Mine {}
 //! ```
 //!
 //! ```compile_fail,E0401
@@ -139,57 +139,58 @@ macro_rules! lit {
 }
 
 mod sealed {
-    pub trait Integer: Copy {
+    pub trait Whole: Copy {
         /// The integer as an `f64`.
         fn to_f64(self) -> f64;
     }
 }
 
-/// **An integer that counts**: a number of pieces, an index, a degree,
-/// a winding. Implemented for the integer types and nothing else, so
-/// what enters through [`Real::count`] was an integer when it entered.
+/// **An integer**: a count, an index, a degree, a winding, a rational's
+/// part. The door's evidence is integrality: implemented for the
+/// integer types and nothing else, so what enters through
+/// [`Real::integer`] was an integer when it entered.
 ///
 /// Exact for every magnitude up to 2⁵³, which the narrow types cannot
 /// pass and no count of things held in memory reaches; a wider integer
 /// past it enters as the nearest `f64`.
-pub trait Count: sealed::Integer {}
+pub trait Integer: sealed::Whole {}
 
-macro_rules! count_lossless {
+macro_rules! integer_lossless {
     ($($int:ty),*) => {$(
-        impl sealed::Integer for $int {
+        impl sealed::Whole for $int {
             fn to_f64(self) -> f64 {
                 f64::from(self)
             }
         }
-        impl Count for $int {}
+        impl Integer for $int {}
     )*};
 }
-macro_rules! count_wide {
+macro_rules! integer_wide {
     ($($int:ty),*) => {$(
-        impl sealed::Integer for $int {
+        impl sealed::Whole for $int {
             #[allow(clippy::cast_precision_loss)]
             fn to_f64(self) -> f64 {
                 self as f64
             }
         }
-        impl Count for $int {}
+        impl Integer for $int {}
     )*};
 }
-count_lossless!(u8, u16, u32, i8, i16, i32);
-count_wide!(u64, i64, u128, i128, usize, isize);
+integer_lossless!(u8, u16, u32, i8, i16, i32);
+integer_wide!(u64, i64, u128, i128, usize, isize);
 
 /// [`Real::lit`]'s body, the one step from a [`Lit`] to a scalar.
 pub(crate) fn lit<T: Real>(c: Lit) -> T {
     T::from_f64(c.0)
 }
 
-/// [`Real::count`]'s body, the one step from a count to a scalar.
-pub(crate) fn count<T: Real, N: Count>(n: N) -> T {
+/// [`Real::integer`]'s body, the one step from an integer to a scalar.
+pub(crate) fn integer<T: Real, N: Integer>(n: N) -> T {
     T::from_f64(n.to_f64())
 }
 
 /// [`Real::count_ratio`]'s body.
-pub(crate) fn count_ratio<T: Real, N: Count, D: Count>(num: N, den: D) -> T {
+pub(crate) fn count_ratio<T: Real, N: Integer, D: Integer>(num: N, den: D) -> T {
     T::from_f64(num.to_f64() / den.to_f64())
 }
 
@@ -216,10 +217,10 @@ mod tests {
     }
 
     #[test]
-    fn a_constant_a_count_and_a_count_ratio_are_literals_at_sym() {
+    fn a_constant_an_integer_and_a_count_ratio_are_literals_at_sym() {
         assert!(is_literal(Sym::<f64>::lit(lit!(0.5)), 0.5));
-        assert!(is_literal(Sym::<f64>::count(7_usize), 7.0));
-        assert!(is_literal(Sym::<f64>::count(-3_i32), -3.0));
+        assert!(is_literal(Sym::<f64>::integer(7_usize), 7.0));
+        assert!(is_literal(Sym::<f64>::integer(-3_i32), -3.0));
         assert!(is_literal(Sym::<f64>::count_ratio(1_u32, 3_u32), 1.0 / 3.0));
         // An opaque unknown of the same value is a different node: what
         // the doors would be if they entered through `from_computed`.
@@ -227,20 +228,20 @@ mod tests {
     }
 
     #[test]
-    fn a_constant_and_a_count_carry_no_tangent() {
+    fn a_constant_and_an_integer_carry_no_tangent() {
         let parts = |d: Dual64| (d.value, d.deriv);
         assert_eq!(parts(<Dual64 as Real>::lit(lit!(0.5))), (0.5, 0.0));
-        assert_eq!(parts(Dual64::count(4_u32)), (4.0, 0.0));
+        assert_eq!(parts(Dual64::integer(4_u32)), (4.0, 0.0));
         assert_eq!(parts(Dual64::count_ratio(1_u32, 4_u32)), (0.25, 0.0));
     }
 
     #[test]
-    fn a_count_is_the_integer_exactly_up_to_two_to_the_53() {
-        assert_eq!(f64::count(u32::MAX), 4_294_967_295.0);
-        assert_eq!(f64::count(i32::MIN), -2_147_483_648.0);
-        assert_eq!(f64::count(1_u64 << 53), 9_007_199_254_740_992.0);
-        assert_eq!(f64::count(0_usize).to_bits(), 0.0_f64.to_bits());
-        let i = Interval::count(3_u8);
+    fn an_integer_is_exact_up_to_two_to_the_53() {
+        assert_eq!(f64::integer(u32::MAX), 4_294_967_295.0);
+        assert_eq!(f64::integer(i32::MIN), -2_147_483_648.0);
+        assert_eq!(f64::integer(1_u64 << 53), 9_007_199_254_740_992.0);
+        assert_eq!(f64::integer(0_usize).to_bits(), 0.0_f64.to_bits());
+        let i = Interval::integer(3_u8);
         assert_eq!((crate::Bounds::lo(i), crate::Bounds::hi(i)), (3.0, 3.0));
     }
 

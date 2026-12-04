@@ -252,7 +252,7 @@ impl<T: Real> ProjectedChart<T> {
 
     fn sigma(&self) -> T {
         match self {
-            Self::Cone { nappe, .. } => T::count(nappe_sign(*nappe)),
+            Self::Cone { nappe, .. } => T::integer(nappe_sign(*nappe)),
             _ => T::one(),
         }
     }
