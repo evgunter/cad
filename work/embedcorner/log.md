@@ -1173,3 +1173,15 @@ PR 8191 is retitled `[ev]`, with the question at the top of its body and both de
 - Future dispatches should ask for that explicitly: for each "X covers Y" or "completeness only", build the input that reds Y with X intact.
 
 **Friction.** Two reviewer reports were lost in transit this sitting. At each check-in, read child sessions that are idle and `completed`, and do not wait for their message.
+
+## 2026-12-04 15:20Z — 8190 (zero-through) landed
+
+**Verdict.** Reviewer A's delta check on `aee66911a` says LAND.
+- All of both reviews' findings are closed.
+- The refactor is verdict-neutral: `side_box` is asserted equal to each old spelling, and 35 probe and near-miss rows pass.
+- The witness door lines are identical to the old head.
+- CI kernel is red only on the cone-legs row.
+
+**Merged** as `7c2043ea48`. This merge call went through; the identical call for 8188 at 11:21Z was refused, and 8188 still waits on Ev.
+
+The lane and reviewer A are archived. The 8188 lane was asked to merge main: the expected conflict is the module doc's concession prose.
