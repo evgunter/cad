@@ -30,3 +30,19 @@ Send an interim the moment items 1 and 2 are counted over the tour and `stl`'s s
 ## Added 21:14Z: item 7, to count beside item 1
 
 7. **Bodies whose mesh has an edge of more than two triangles.** `sweep`'s `united_at_the_run` rows (`a_closed_conic_in_the_partners_face::short_arcs_at_a_crescents_tip`, `...short_arcs_at_a_turned_tip_at_the_finest_band`) hold a body called SOUND in one shell whose mesh has four triangles at an edge along a run; `check_mesh` reads `NonManifoldEdge` and the rows accept it. Part 1 as written refuses these at every δ. Count them apart from every other "not closed": how many such meshes over the suites and the tour, of which bodies, whether each body is at rest, and what in the body the four-triangle edges are (one edge four faces share; two edges at the same points; a recorded contact). For each, say also what parts 2 and 3 read if part 1 is taken as "every edge has an even count and zero balance".
+
+## Added 21:55Z: the read as the designers finally signed it (after your interim)
+
+Your interim is received and its item 1 and 2 counts are on PR 8244. Since the brief was written the designers changed the read (the four-triangle-edge body of item 7 is why). Your prototype's refusals are a superset of the final read's, so the interim's counts stand as upper bounds; for the full report, count under BOTH and say where they differ.
+
+**The final read**, per solid, on the f32 coordinates, corners matched by coordinate:
+1. every edge is used as often one way as the other (not "exactly two triangles": an edge may carry four);
+2. every point off the mesh winds 0 or 1 about it;
+3. along each triangle the mesh winds 1 just behind and 0 just in front.
+
+Triangles may TOUCH (along a line or at a point, off any shared edge or corner): a touch is not a refusal. A crossing is (some point winds 2 or −1). A sheet counted twice is (the same winding on both sides of a triangle). A corner of one triangle in the interior of another's edge fails part 1 by coordinate.
+
+So in each table add a column: of the prototype's refusals, how many are touches or even-count edges that the final read passes. In particular:
+- item 5's ~20 at-rest meshes that read CROSSING on f64 and OK on f32 (the collapsed-side lofts, one `issue555_subfloor_cap` cell): are they touches or true crossings, and which way does the final read go on each coordinate set?
+- item 7's bodies: confirm the final read passes them, and say what the run is in the body (two edges between one vertex pair? a contact record held?), and which gate path admits it. `docs/DESIGN.md` `[open.self-contact]` lists "a slit or a keel along a line" among what refuses at the gate, and tier 3's sentence on two edges along one carrier ("a coincidence") admits it; I need the facts to file that on `topo`'s slate.
+- item 4 (cusps) is now the most wanted of what is left: it decides whether a refusal may say a finer δ clears it.
