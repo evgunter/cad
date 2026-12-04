@@ -1031,14 +1031,17 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// curved edges overlap along ([`crate::census::curved_overlaps`]),
 /// reaches the result as the reversal leaves it, so each is refused:
 /// where four or more sheets meet along one carrier, reversing each
-/// face's side always mis-pairs them.
+/// face's side always mis-pairs them. A curved pair whose one-curve
+/// reading escalates in band is not read as one here, so it is reverted;
+/// tier 3 refuses it where the two tie at a vertex (`HigherOrder`), and
+/// nothing else does.
 ///
 /// # Errors
 ///
-/// [`BooleanError::Revert`]: such a line. [`BooleanError::Escalated`]
+/// [`BooleanError::Revert`]: such a line or curve. [`BooleanError::Escalated`]
 /// ([`BooleanDecision::LineEdges`]): a pair the band cannot read, an
 /// in-band reading of the input.
-fn no_unjoined_line<T: Decide + Bounds>(
+fn no_unjoined_coincidence<T: Decide + Bounds>(
     body: &crate::body::Body<T>,
     band: Band,
 ) -> Result<(), BooleanError> {
@@ -8479,7 +8482,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             if op == BooleanOp::Subtract {
                 // Read here: the void door decides nothing, so its own
                 // reading is structural.
-                no_unjoined_line(&b_body, band)?;
+                no_unjoined_coincidence(&b_body, band)?;
             }
             let solid = single_solid(&body).map_err(|e| super::CarveStep::Fallback.refused(e))?;
             let graft = if op == BooleanOp::Subtract {
@@ -8874,7 +8877,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
     let reduction_contacts = contacts.clone();
     let mut body = body;
     if kind == BooleanResultKind::OperandB && op == BooleanOp::Subtract {
-        no_unjoined_line(&body, band)?;
+        no_unjoined_coincidence(&body, band)?;
         body = body.revert().map_err(|source| BooleanError::Revert {
             operand: Operand::B,
             source,

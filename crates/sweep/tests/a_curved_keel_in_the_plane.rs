@@ -17,10 +17,7 @@ use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
 use topo::splitting::plane_section;
-use topo::{
-    Body, BooleanResult, Cell, CensusContact, ContactRecords, SplitPart, ValidationError, subtract,
-    transform_rigid, validate_geometric, validate_pseudomanifold,
-};
+use topo::{Body, BooleanResult, ValidationError, subtract, transform_rigid};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -140,77 +137,29 @@ fn a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur_row() {
     }
 }
 
-/// The records tier 3′ names on `body` under `held`, each the contact it
-/// reports unrecorded, added to `held`; `None` where it finds anything
-/// else, or nothing unrecorded.
-fn completed(body: &Body<f64>, held: &ContactRecords) -> Option<ContactRecords> {
-    let Err(found) = validate_pseudomanifold(body, held, tol()) else {
-        return None;
-    };
-    let mut pairs = Vec::new();
-    for e in &found {
-        let ValidationError::UnrecordedContact { contact, .. } = e else {
-            return None;
-        };
-        pairs.push(match *contact {
-            CensusContact::EdgeEdgeOverlap { a, b } | CensusContact::EdgeEdgeCross { a, b, .. } => {
-                (Cell::Edge(a), Cell::Edge(b))
-            }
-            CensusContact::VertexOnEdge { vertex, edge } => {
-                (Cell::Vertex(vertex), Cell::Edge(edge))
-            }
-            CensusContact::VertexVertex { a, b } => (Cell::Vertex(a), Cell::Vertex(b)),
-            _ => return None,
-        });
-    }
-    let mut all = held.clone();
-    all.extend(
-        topo::test_support::records(body, pairs)
-            .rows()
-            .iter()
-            .cloned(),
-    );
-    Some(all)
-}
-
-/// Whether `found` is `CoincidentWedgesOverlap` alone.
-fn wedges_overlap(found: &Result<(), Vec<ValidationError>>) -> bool {
-    found.as_ref().is_err_and(|es| {
-        !es.is_empty()
-            && es
-                .iter()
-                .all(|e| matches!(e, ValidationError::CoincidentWedgesOverlap { .. }))
-    })
-}
-
-/// **The keel's two coincident arcs are read by their sides, right side
-/// and wrong.** Each slit half of the split above carries the keel as
-/// two arcs of one circle, its slit's two lips. The poses: the V turned
-/// −20°, 160°, −160°, −60° and 130°, its tip on the plane; turned −20°
-/// with its tip `0.6 ε` either side of it; and turned −20° and 160° with
-/// the body turned over about `x`, split at `y = −1`; each split with the
-/// plane's normal either way up, eighteen slit halves.
+/// **The keel's two coincident arcs tie at higher order, so the split
+/// refuses at its finish.** Split by the keel's plane, the side that
+/// carries the keel holds it as two arcs of one circle, its slit's two
+/// lips, which leave each of their shared ends along one ray and curve
+/// alike: tier 3 refuses the tie `TiedVertexUnread { HigherOrder }` and
+/// the split refuses `ResultNotAtRest` with it, nothing else
+/// (`work/heldrecords/a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs.md`
+/// owes the slit its records). The poses: the V turned −20°, 160°, −160°,
+/// −60° and 130°, its tip on the plane; turned −20° with its tip `0.6 ε`
+/// either side of it; and turned −20° and 160° with the body turned over
+/// about `x`, split at `y = −1`; each with the plane's normal either way
+/// up, eighteen splits.
 ///
-/// - **Right side.** The half passes tier 3, which leaves the lips' tie
-///   to the census because their two wedges read disjoint, and tier 3′
-///   with every contact it names recorded.
-/// - **Wrong side.** The half turned inside out, as a cavity in a brick.
-///   Each arc then bounds the turn less its own wedge, so the two wedges
-///   overlap. Grafted reversed, tier 3 refuses it on the lips' tie with
-///   the census's own `CoincidentWedgesOverlap`, as main refused the tie
-///   for want of a reading. `subtract(brick, half)` refuses the half
-///   before reverting it, `Revert { CoincidentArcs }`, as it refuses the
-///   line keel's `CoincidentEdges`.
-///
-/// The shared-rim union
+/// No half finishes, so neither its reversal nor `∖` can take it: the
+/// refusal of coincident arcs before `∖` reverts, and tier 3′'s reading
+/// of their sides, are pinned on an untied pair instead
+/// (`a_cylinder_and_an_annulus_pinched_along_one_circle`). The shared-rim
+/// union
 /// (`a_closed_conic_in_the_partners_face::a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent`)
-/// is a right side whose record is missing. Red if tier 3 passes a
-/// coincident curved tie without reading its sides, reads the right
-/// side's lips as overlapping, or `∖` reverts coincident arcs.
+/// refuses at its tie alike. Red if tier 3 passes a coincident curved tie.
 #[test]
-fn a_curved_keels_lips_are_read_by_their_sides_right_side_and_wrong() {
+fn a_curved_keels_lips_tie_at_higher_order_and_the_split_refuses() {
     let flip = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), PI);
-    let mut slits = 0;
     for (s, turn, over) in [
         (0.0, -20.0, false),
         (0.0, 160.0, false),
@@ -238,64 +187,25 @@ fn a_curved_keels_lips_are_read_by_their_sides_right_side_and_wrong() {
                 Vec3::new(0.0, up, 0.0),
                 tol(),
             );
-            let split = topo::split(&body, &plane, tol())
-                .unwrap_or_else(|e| panic!("{what}: the split refused {e:?}"));
-            for (side, part) in [("below", split.below), ("above", split.above)] {
-                let SplitPart::Body(half) = part else {
-                    continue;
-                };
-                let half = half.into_body();
-                let what = format!("{what}, the half {side}");
-                let none = ContactRecords::default();
-                let overlaps = validate_pseudomanifold(&half, &none, tol()).is_err_and(|es| {
-                    es.iter().any(|e| {
-                        matches!(
-                            e,
-                            ValidationError::UnrecordedContact {
-                                contact: CensusContact::EdgeEdgeOverlap { .. },
-                                ..
-                            }
-                        )
-                    })
-                });
-                if !overlaps {
-                    continue;
-                }
-                slits += 1;
-                assert_eq!(validate_geometric(&half, tol()), Ok(()), "{what}: tier 3");
-                let records = completed(&half, &none)
-                    .unwrap_or_else(|| panic!("{what}: tier 3′ finds more than contacts"));
-                assert_eq!(
-                    validate_pseudomanifold(&half, &records, tol()),
-                    Ok(()),
-                    "{what}: the right side, its records complete"
-                );
-                let lo = if over { (-3.0, 1.0) } else { (-1.0, 3.0) };
-                let host = sweep::test_support::brick::<f64>((-4.0, 4.0), lo, (-4.0, 4.0), tol());
-                let (solid, _) = host.solids().next().expect("the brick's solid");
-                let grafted = topo::test_support::grafted_reverted_unrefused(&host, solid, &half);
-                let tier3 = validate_geometric(&grafted, tol());
-                assert!(wedges_overlap(&tier3), "{what}: grafted, tier 3 {tier3:?}");
-                let cut = subtract(
-                    &finished("the brick", host.clone(), tol()),
-                    &finished("the half", half.clone(), tol()),
-                    tol(),
-                );
-                assert!(
-                    matches!(
-                        cut,
-                        Err(topo::BooleanError::Revert {
-                            source: topo::RevertError::CoincidentArcs { .. },
+            let got = topo::split(&body, &plane, tol()).map(drop);
+            assert!(
+                matches!(
+                    &got,
+                    Err(topo::SplitError::Finish(topo::SplitFinishError::ResultNotAtRest {
+                        findings,
+                        ..
+                    })) if findings.as_slice().iter().all(|e| matches!(
+                        e,
+                        ValidationError::TiedVertexUnread {
+                            cause: topo::TieRefused::HigherOrder,
                             ..
-                        })
-                    ),
-                    "{what}: ∖ {:?}",
-                    cut.map(drop)
-                );
-            }
+                        }
+                    ))
+                ),
+                "{what}: {got:?}"
+            );
         }
     }
-    assert_eq!(slits, 18, "a slit half at every pose");
 }
 
 /// **A curved keel closed at both ends refuses, as a construction gap.**

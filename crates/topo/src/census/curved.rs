@@ -511,28 +511,6 @@ pub(super) fn joined<'s, T: Decide>(
     (a, b)
 }
 
-/// **Whether each of `edge`'s stored ends lies within the band's
-/// escalation of its carrier's own end there**: the premise [`joined`]
-/// names a span's ends on ([`Span::joined`]), which tier 3's carrier
-/// re-certification holds at rest. `false` where the edge does not read,
-/// or a distance has no point value to compare.
-pub(super) fn ends_on_carrier<T: Decide>(body: &Body<T>, edge: EdgeKey, band: Band) -> bool {
-    let Some(r) = read(body, edge, band, &mut Vec::new()) else {
-        return false;
-    };
-    r.ends.is_some_and(|ends| {
-        [r.span.0, r.span.1]
-            .into_iter()
-            .zip(ends)
-            .all(|(t, (_, p))| {
-                (p - r.curve.eval(t))
-                    .norm()
-                    .point_value()
-                    .is_some_and(|off| off <= band.escalate())
-            })
-    })
-}
-
 /// Whether `r`'s edge starts at a conventional vertex: a closed edge's
 /// vertex with no identity of its own, so its point is the edge's
 /// interior too.

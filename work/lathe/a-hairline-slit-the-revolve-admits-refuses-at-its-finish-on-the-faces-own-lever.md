@@ -65,22 +65,9 @@ slit, and what the refusal names as the lever) stands; the finding the
 user is told at the finish is now the tied pole, whose lever is the
 relative curvature's reciprocal rather than the angle.
 
-## The window's poles are read by their wedges (EMBEDCORNER arc-overlap-tie, 2026-12-04)
+## Unchanged by EMBEDCORNER arc-overlap-tie (2026-12-04, PR 8189)
 
-Tier 3 now leaves a tie of two curved sides that curve alike to the
-census where its curved pass reads the two edges overlapping along one
-curve, and reads their two wedges there (`census::curved_tie`). It
-passes the tie where they read disjoint, and refuses it with the
-census's finding where they overlap or do not read.
-- **`bool5r1_probes`, blind window** (τ − angle = 6.0e-9): the lune
-  between the two meridians lies in the band, so the poles refuse at
-  tier 3 `CoincidentWedgesOverlapUndecided { why: InBand }`, where main
-  refused `TiedVertexUnread { HigherOrder }`. The raw measure still
-  refuses typed under `props_sphere_loop_cusp`.
-- **`bool5r1_probes`, the band** (3.0e-8): the one-circle reading is in
-  band, so the poles still refuse `TiedVertexUnread { HigherOrder }`.
-- **`bool5r2_wedge_reach`'s hairline:** the wedges read disjoint, so tier
-  3 passes the poles and the finish refuses `VolumeUncomputable` alone.
-- **5e-7:** builds.
-
-The probes assert each. This row's question stands.
+PR 8189 for a time let tier 3 pass a tie of two curved sides on one
+curve, which moved these probes. It dropped that change by the
+orchestrator's sequencing ruling; the tier question went to Ev. The
+probes and this row stand as PR 8097 left them.
