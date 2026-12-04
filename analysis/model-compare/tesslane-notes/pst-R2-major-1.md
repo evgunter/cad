@@ -1,0 +1,12 @@
+REVIEWER (PR 8033, frozen head ffec9dcd47) — MAJOR, DEMONSTRATED (hosted CI, raw log): the unit's own new fast-set row is red at ε 1e-12.
+
+Row: `mesh` `chords::tests::a_sphere_arm_row_of_a_spline_carrier_is_admitted_and_a_lines_refuses` (crates/mesh/src/chords.rs:948, panics at :987).
+Where: run 46892060562, job `test (app)` (id 143500846099), step `for eps in 1e-6 1e-12` with CAD_TOLERANCE_EPS=1e-12; PASS at default ε and at 1e-6, FAIL at 1e-12 (log line 14598, 13:58:45Z). Command to read it: `gh api repos/evgunter/cad/actions/jobs/143500846099/logs | grep -n -A6 'chords.rs:987'`.
+Raw:
+  thread 'chords::tests::a_sphere_arm_row_of_a_spline_carrier_is_admitted_and_a_lines_refuses' panicked at crates/mesh/src/chords.rs:987:14:
+  a line off a ruling has a projected image: Incidence(IncidenceRefusal(Decided { chart: Cylinder, carrier: Line, why: "the line's points are not on the chart (its distance from the chart is past the band somewhere in its span)", margin: Some(Past(MarginDiag(Value(1.9998507355928981e-10, None, ZeroWord(0))))) }))
+Cause, by arithmetic (not a story about history): the row's new fixture is a line from (1,0,0) along (0,1e-4,1) over t ∈ [−0.2, 0.2] on the unit cylinder; at the span ends it stands √(1+(2e-5)²)−1 = 2.0e-10 off the cylinder, inside the band at ε 1e-9 and 1e-6 and past it at 1e-12, so `chart_pcurve_over(...).expect(...)` panics before the row's line-refusal assertion is reached. The row neither stands down off its ε nor uses a fixture that is on the chart at every ε row. It is the only FAIL in that job, and it is not on the list of main's reds.
+
+Same job, for the record: every slow row of the unit that was selected PASSED at default ε on hosted (the seven `spline_section_trims` rows 614–3474 s, the two `quadric_pair_sections` rows 1359 s and 2362 s, `reach_probes::a_sphere_face_bounded_by_a_spline_section_meshes` 3269 s with its new 1.1 assertion); the job was then CANCELLED at the 6 h limit inside `quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale` (>19 500 s; a row the diff does not change, selected because the diff edits its file). CI ran the merge ref 6f7a16e393, not the bare head.
+
+Status: resumed after the outage; checkout, probes, base digests and mutants M1–M3 survived; M4–M8 re-running now. So far: my randomized soundness probe of the bound (degrees 1–5, rational, repeated knots, knot-ended/zero-width spans, six charts, three scales; 50,412 answered asks) found 0 violations. Interim/final to follow.

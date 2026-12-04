@@ -1,0 +1,12 @@
+PR 8033 review, INTERIM (~56 min), head ffec9dcd47. Verdict so far: APPROVE-WITH-FIXES trending; no MAJOR demonstrated.
+
+Executed so far:
+- Soundness probe (my own geom-brep row, local only): 200 random nets, degree 1–5, interior multiplicity up to p, rational weights 0.1–10, scales 1e-3..1e3, rings round/near the axis, on plane/cylinder/cone both nappes/sphere/torus. Spans: whole, random, knot-to-knot, half-spans ending on knots. 44,006 answered asks with NO violation (least bound/sampled 1.0004), 4,084 refused ThroughSingularSet. Claim 1 holds as far as I can push it.
+- Mutants (speed_net_rows + my probe): whole box → ring row red only (matches PR). One overlapped span → all red (matches PR). First stretch only → red. Open overlap → survives everything, and it is equivalent for nonzero spans (sound). The closed filter only loosens. Two mutants SURVIVE every committed row and only my probe catches them:
+  (a) window one control off (`i+1-p..=i` in span_speed_upper_bounds);
+  (b) span pieces paired to the wrong span (`chunks(per).rev()`). The search row's doc claims "Breaks if … a span's speed off another span": FALSE, DEMONSTRATED. On uniform rings every span has nearly the same speed.
+- PR search row: ~1/3–2/3 of asks refuse, silently accepted, with no floor on answers (seed 0xb530… and 3 others).
+- Pole / unreachable: `project_ending` sets pole only for a Conic on Sphere with a span, so a net never carries one. carrier_speed/Levers::of are private, and their only caller is the non-net arm. NotASpan guards reversed spans. Claim 4 holds by inspection.
+- geom-brep/geom: the PR's three "main's reds" are red on head locally. Their messages are unrelated to the diff (on_carrier seed census, recourse_roster const names, m5_pr7_ssi). The base check is still to do.
+- CI on this head (run 46892060562): kernel reds = ruled_region (default, 1e-6, 1e-12); at 1e-12 ruling_reading_rows and sweep prism-corner. tools = baseline_census. sym = sym11. demos = impeller only. The kernel job excludes mesh. test(app), the mesh budget meter and python are still running. The teapot wall row is not in CI's default filter, but tour_runs_green_at_eps_1e_12 PASSED (1138 s), and that walk calls wall_probes.
+Running now: 4 bodies of my own at ε 1e-9 (ball × cylinder with the ball turned about its pole axis so the seam crosses the section; turned ball × cylinder at scale 1e-3 and 1e3; rod through a donut's inner side). Each is all six ops at four δ via reach_probes::got. Still to do: base/head differential, cost (claim 7), tracker lint, style.
