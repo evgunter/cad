@@ -57,7 +57,7 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
             &super::snapshot(body),
             contacts,
             band,
-            region,
+            (region, super::Sides::Read),
             &mut errors,
         );
     }

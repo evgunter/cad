@@ -1106,7 +1106,14 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         trace,
         &mut errors,
     );
-    confirm_records(body, &geo, contacts, band, region, &mut errors);
+    confirm_records(
+        body,
+        &geo,
+        contacts,
+        band,
+        (region, Sides::Unread),
+        &mut errors,
+    );
     errors
 }
 
@@ -11460,9 +11467,6 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
     }
 }
 
-/// The confirmation direction of the certification diff: every
-/// declaration must have a geometric witness — dead keys, equal keys,
-/// and coincidence-free records are stale, typed.
 /// **What stands behind "a trim the containment door does not read"**:
 /// the door places a point in a face whose trim it has a reading for,
 /// and answers nothing (`Some(None)`, its remainder, no error behind it)
@@ -11475,12 +11479,17 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
 pub(crate) const TRIM_OUTSIDE_THE_CONTAINMENT_DOOR: crate::contact::ContactReach =
     crate::contact::ContactReach::NoLane;
 
+/// The confirmation direction of the certification diff: every
+/// declaration must have a geometric witness — dead keys, equal keys,
+/// and coincidence-free records are stale, typed.
+/// `sides` says whether an edge–edge overlap's wedges are read here
+/// ([`Sides`]).
 fn confirm_records<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
     contacts: &ContactRecords,
     band: Band,
-    region: Option<T::RegionLane>,
+    (region, sides): (Option<T::RegionLane>, Sides),
     errors: &mut Vec<ValidationError>,
 ) {
     for kind in contacts.kinds() {
@@ -11488,7 +11497,9 @@ fn confirm_records<T: crate::props::AtRestPolicy>(
             ContactKind::VertexVertex(a, b) => confirm_vertex_vertex(geo, a, b, band, errors),
             ContactKind::VertexEdge(v, e) => confirm_vertex_on_edge(body, geo, v, e, band, errors),
             ContactKind::VertexFace(v, f) => confirm_vertex_on_face(body, geo, v, f, band, errors),
-            ContactKind::EdgeEdge(a, b) => confirm_edge_edge(body, geo, a, b, band, errors),
+            ContactKind::EdgeEdge(a, b) => {
+                confirm_edge_edge(body, geo, (a, b), (band, sides), errors);
+            }
             ContactKind::EdgeFace(e, f) => confirm_edge_face(body, geo, e, f, band, errors),
             ContactKind::FaceFace(a, b) => {
                 confirm_face_pair(body, geo, (a, b), (band, region), Reading::Record, errors);
@@ -11919,14 +11930,17 @@ fn confirm_vertex_on_edge<T: Decide>(
 /// One edge-edge record's witness: both edges live, and
 /// their interiors meet — crossing inside both spans, or overlapping
 /// along a positive length — by the edge-edge lanes' own decisions on
-/// two lines, and the curved lane's
-/// ([`curved::curved_interiors_meet`]) where either is not one.
+/// two lines, and the curved lane's ([`curved::interiors_meeting`])
+/// where either is not one. Where `sides` asks, an overlap it confirms
+/// has its two material wedges read as pass 5 and pass 5′ read them
+/// ([`ee_overlap_sides`], [`curved_overlap_sides`]): the record answers
+/// for the overlap, never for its sides (D1). A crossing at a point is
+/// read for its meeting alone.
 fn confirm_edge_edge<T: Decide>(
     body: &Body<T>,
     geo: &Geo<T>,
-    a: EdgeKey,
-    b: EdgeKey,
-    band: Band,
+    (a, b): (EdgeKey, EdgeKey),
+    (band, sides): (Band, Sides),
     errors: &mut Vec<ValidationError>,
 ) {
     let stale = ValidationError::StaleContactDeclaration {
@@ -11935,17 +11949,40 @@ fn confirm_edge_edge<T: Decide>(
     let lookup = |k: EdgeKey| geo.line_edge(k);
     let (Some(ea), Some(eb)) = (lookup(a), lookup(b)) else {
         let live = |k| body.get_edge(k).is_some();
-        if !live(a)
-            || !live(b)
-            || curved::curved_interiors_meet(body, a, b, band, errors) == Some(false)
-        {
+        if !live(a) || !live(b) {
             errors.push(stale);
+            return;
+        }
+        match curved::interiors_meeting(body, a, b, band, errors) {
+            Some(None) => errors.push(stale),
+            Some(Some(met)) if met.overlap && sides == Sides::Read => {
+                errors.extend(curved_overlap_sides(body, (a, b), &met, band));
+            }
+            Some(Some(_)) | None => {}
         }
         return;
     };
-    if interiors_meet(ea, eb, band, errors) == Some(false) {
-        errors.push(stale);
+    match ee_meeting(ea, eb, band, errors) {
+        Some(None) => errors.push(stale),
+        Some(Some(Meeting::Overlap(span, _))) if sides == Sides::Read => {
+            errors.extend(ee_overlap_sides(body, (ea, eb), span, band));
+        }
+        Some(Some(_)) | None => {}
     }
+}
+
+/// **Whether a record's confirm reads the sides of an edge–edge overlap
+/// it confirms.**
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Sides {
+    /// It reads them: the gate's confirmation ([`confirm_only`]), which
+    /// no sweep of the body precedes.
+    Read,
+    /// It does not: the census's passes 5 and 5′ read every certified
+    /// overlap's sides, a recorded one included, and a door asking
+    /// whether a record would confirm ([`RecordConfirm::meets`]) asks
+    /// whether its cells meet.
+    Unread,
 }
 
 /// Whether two line edges' interiors meet, crossing or overlapping
@@ -12140,7 +12177,7 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
             &self.geo,
             &one,
             self.band,
-            self.region,
+            (self.region, Sides::Unread),
             &mut errors,
         );
         read_of(errors)
