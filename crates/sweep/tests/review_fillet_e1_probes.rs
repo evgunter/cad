@@ -88,8 +88,8 @@ fn the_size_is_minted_before_the_repeated_edge_gate_on_both_doors() {
 /// size's lever: a positive size for a zero, a negative and NaN, a
 /// finite one for an unbounded one.
 ///
-/// Mutants: the door minting at the computed role reds the told value;
-/// a door reading `lo() > 0` alone reds the unbounded row.
+/// Mutant: the door minting at the computed role (`Size::new`) reds
+/// the told value.
 #[test]
 fn both_doors_mint_one_refusal_for_one_value_that_is_no_size() {
     let t = Tol::witness();
@@ -234,8 +234,8 @@ mod certified {
     /// planes), the chamfer at its corner (`fillet3_corner_independence`,
     /// `|det|·d`).
     ///
-    /// Mutant: the door minting through a bracket read of its low end
-    /// reds both doors (`Size`).
+    /// Mutant: the door reading its bracket's low end (`lo() > 0`) beside
+    /// the mint reds both doors (`Size`).
     #[test]
     fn a_straddling_size_passes_the_door_and_escalates_at_the_battery() {
         let t = Tol::witness();

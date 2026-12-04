@@ -32,8 +32,8 @@ use topo::{Body, FaceKey, ReplaceFaceError};
 /// refuses it unbounded (`BlendError::Size`), not as a size that is not
 /// positive; a finite size is the lever, and the control follows it.
 ///
-/// Mutant: the door minting through a read that skips finiteness panics
-/// in the arm on the fillet.
+/// A door that skips the mint does not compile: the request holds a
+/// `Size`, which no unbounded value is.
 #[test]
 fn a_blend_of_infinite_size_is_refused_at_the_door() {
     use geom_core::SizeRefusal;

@@ -1378,8 +1378,8 @@ fn shell_of_a_hollow_runs_no_intersection_machinery() {
 /// zero passes the mint and refuses at `shell_thickness`, with no
 /// refusal of the mint's.
 ///
-/// Mutant: the band decision taken before the mint reds the zero and
-/// negative rows (`refusal: None`).
+/// Mutant: the gate reading `is_finite_length` in place of the mint
+/// reds the zero and negative rows (`refusal: None`).
 #[test]
 fn a_nonpositive_thickness_refuses_typed() {
     use geom_core::SizeRefusal;
