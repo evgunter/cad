@@ -2,7 +2,7 @@
 id: every-band-construction-is-the-class-not-every-map-err
 kind: issue
 title: The 'a typed cause is destroyed' sweeps key on map_err, and the class has more spellings: let-else, expect, From impls and unit variants at the rendering sites
-status: open
+status: review
 opened: 2026-09-11
 refs: [2378]
 priority: P1

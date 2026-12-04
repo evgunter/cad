@@ -190,6 +190,18 @@ write the scope sentence, grep for the **shape** — not the symbol — and put
 fixed, or not-this-unit and why. A pattern with no hits recorded is a claim; a
 hit list is a receipt.
 
+**Choose the instrument: sweep for the construction, not the idiom.** A class
+is usually one thing that can go wrong in many spellings, and a grep for one
+spelling finds only that spelling. PR 2378 swept for typed causes destroyed by
+`map_err(|_| ..)`, stated its blind spots honestly, and still missed a live
+`let Ok(x) = f() else { … }` in a file it had swept and a unit variant that
+dropped the payload at the site rendering it. The same class is also spelled
+`.ok()`, `unwrap_or_*`, `.expect(..)` and a narrowing `impl From`. Sweeping
+instead for where the thing whose cause can be lost is built (every
+`Band::linear`, `Band::angular_at` and `Band::new`), or for the error type's
+every use, found the miss in seconds. Name the type's constructors as the
+sweep's spine; the idioms are its second pass.
+
 Scope sentences read as completeness even when the claim above them does not
 share their scope. One euler-operator header asserts the universal — *"a
 mutation phase announces a failed lookup rather than discarding it, at every
