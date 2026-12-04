@@ -85,3 +85,8 @@ Each designer was shown the other's first report.
 
 - **Adopted:** the agreed recommendation. Match: both, after reconciliation; neither first report as delivered.
 - **The row's second half,** including the label→model mapping (both Opus), is committed on PR 8191 at `2cb4564038`.
+
+## After Ev's decision: round 3 (dispatched 2026-12-04 about 18:20Z)
+
+- **New fact** (lane, PR 8191 @ 1d32611911): the carrier outcome certifies none of `tied_parted`'s pairs. 1750 refusals across 5 census tests. At a plane tangent to a hole the carriers meet along a ruling through the vertex, so the agreed lemma ("some face's carrier separates") fails there.
+- Both designers were unarchived and shown the finding (not each other's answers). They were asked to verify it, apply their own census rule, say which answer gives one vertex reading, and say what (ii) owes.
