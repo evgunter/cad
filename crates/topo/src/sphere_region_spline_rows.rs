@@ -24,7 +24,7 @@ fn sphere() -> Charted<f64> {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         },
     )
 }
@@ -41,7 +41,7 @@ fn circle() -> SphereFaceRegion<f64> {
             carrier: geom::Curve3::circle(
                 Point3::new(0.0, 0.0, 0.5),
                 Vec3::new(0.0, 0.0, 1.0),
-                0.75f64.sqrt(),
+                geom_core::Size::fixture(0.75f64.sqrt()),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             t0: 0.0,
@@ -212,33 +212,153 @@ fn the_crossing_beside_a_spline_arcs_end_reaches_the_verdict() {
     assert!(tried >= 40, "{tried} points read");
 }
 
-/// **An end's meeting farther along a shallow approach is not placed at
-/// the end.** A great circle through the rim at azimuth `3·10⁻⁸`, three
-/// bands from [`halves`]'s vertex along it, meets the circle face's rim
-/// there, sided. The spline arc's end reads near and its stretch reaches
-/// past the band's zero of the vertex, so the leg is set aside rather
-/// than read with a landing at the vertex.
+/// **A crossing joined to the rim's vertex by a shallow run is the
+/// vertex's.** A great circle through the rim at azimuth `3·10⁻⁸`, `26ε`
+/// from [`circle`]'s vertex along it, leaves the rim at a slope of a
+/// thirtieth, so the vertex stands `0.86ε` off the leg's plane and the
+/// rim between them is on it throughout: the span's end rule
+/// (`geom_brep::curve_pair::Span::place_root`) reads the crossing as the
+/// vertex's, a sideless landing at the vertex and no sided one beside it.
+/// The spline arc's end reads near and its stretch reaches past the
+/// band's zero of the vertex, so the leg is set aside there, or reads as
+/// the circle does: no sideless landing but at the vertex.
 #[test]
-fn an_ends_meeting_along_a_shallow_approach_is_not_placed_at_the_end() {
+fn a_crossing_joined_to_the_vertex_by_a_shallow_run_is_the_vertexs() {
     let r = 0.75f64.sqrt();
+    let vertex = Point3::new(r, 0.0, 0.5);
     let at = Vec3::new(r * 3e-8f64.cos(), r * 3e-8f64.sin(), 0.5);
     let n = at.cross(Vec3::new(0.3, -0.7, 0.2));
+    let at_vertex = |y: &Point3<f64>| (*y - vertex).norm() < band().zero();
     let on_circle = landings_of(&circle(), n).expect("the circle reads the leg");
     assert!(
-        on_circle.iter().all(|(_, sideless)| !sideless),
-        "the circle's landings read a side: {on_circle:?}"
+        matches!(
+            on_circle[..],
+            [(y, true), (far, false)] | [(far, false), (y, true)]
+                if at_vertex(&y) && (far - vertex).norm() > 0.1
+        ),
+        "the circle's landings: the vertex's, sideless, and the far crossing: {on_circle:?}"
     );
     match landings_of(&halves(), n) {
         Err(_) => {}
         Ok(met) => assert!(
-            met.iter().all(|(y, sideless)| {
-                !sideless
-                    || on_circle
-                        .iter()
-                        .all(|(x, _)| (*x - *y).norm() < band().zero())
-            }),
-            "a landing at the vertex stands for a crossing past the band from it: {met:?} \
-             against the circle's {on_circle:?}"
+            met.iter().all(|(y, sideless)| !sideless || at_vertex(y)),
+            "a sideless landing off the vertex: {met:?} against the circle's {on_circle:?}"
         ),
     }
+}
+
+/// **A spline rim reads at a dual as its base build does.** [`halves`]
+/// built at `Dual64`, every number a constant, against its `f64` build:
+/// each point of a grid on the sphere, clear of the rim by a hundredth,
+/// reads the same side at both, and that side is the oracle's, the sign
+/// of the point's height against the rim's plane `z = ½`, folded once for
+/// the face's sense. The rim's crossings of a leg are proposals, placed
+/// along it on the value channel, so a leg's landings at the dual are the
+/// base build's, bit for bit.
+#[test]
+fn a_spline_rim_reads_at_a_dual_as_its_base_build() {
+    use geom_core::Dual64;
+    let lift = Dual64::constant;
+    let base = halves();
+    let dual = SphereFaceRegion::on(
+        Charted::record(
+            Default::default(),
+            &base
+                .charted
+                .surface()
+                .map_scalar(geom_core::lift::Stated(&lift)),
+        ),
+        true,
+        base.edges
+            .iter()
+            .map(|e| RegionEdge {
+                edge: e.edge,
+                r#loop: e.r#loop,
+                cycle: e.cycle,
+                carrier: e.carrier.map_scalar(geom_core::lift::Stated(&lift)),
+                t0: lift(e.t0),
+                t1: lift(e.t1),
+                turn: None,
+                forward: e.forward,
+            })
+            .collect(),
+    );
+    let mut sides = [0usize; 2];
+    let mut folded = None;
+    for i in 1..7 {
+        for j in 0..6 {
+            let theta = core::f64::consts::PI * f64::from(i) / 7.0;
+            let phi = TAU * (f64::from(j) + 0.37) / 6.0;
+            let p = Point3::new(
+                theta.sin() * phi.cos(),
+                theta.sin() * phi.sin(),
+                theta.cos(),
+            );
+            if (p.z - 0.5).abs() < 1e-2 {
+                continue;
+            }
+            let at_base = base.contains(p, band());
+            let at_dual = dual.contains(p.map(lift), band());
+            let Ok(Some(inside)) = at_base else {
+                panic!("{p:?}: the base build reads a side: {at_base:?}");
+            };
+            assert_eq!(
+                at_dual.ok(),
+                Some(Some(inside)),
+                "{p:?}: the dual reads the base build's side"
+            );
+            let above = p.z > 0.5;
+            let fold = *folded.get_or_insert(inside != above);
+            assert_eq!(inside, above != fold, "{p:?}: the side is the rim's");
+            sides[usize::from(inside)] += 1;
+        }
+    }
+    assert!(sides[0] > 0 && sides[1] > 0, "both sides read: {sides:?}");
+    // A leg's landings, bit for bit.
+    let n = Vec3::new(0.3, -0.7, 0.2).normalize();
+    let p = n.cross(Vec3::new(0.0, 0.0, 1.0)).normalize();
+    let t = n.cross(p).normalize();
+    let leg = base
+        .ray(
+            QueryFoot::read(base.charted.surface(), Point3::origin() + p, band()),
+            t,
+        )
+        .expect("the leg builds");
+    let dual_leg = dual
+        .ray(
+            QueryFoot::read(
+                dual.charted.surface(),
+                (Point3::origin() + p).map(lift),
+                band(),
+            ),
+            t.map(lift),
+        )
+        .expect("the leg builds at the dual");
+    let mut landed = 0;
+    for (e, d) in base.edges.iter().zip(&dual.edges) {
+        let at_base = region::landings(&base, e, &leg, band()).expect("the base build lands");
+        let at_dual = region::landings(&dual, d, &dual_leg, band()).expect("the dual lands");
+        assert_eq!(at_base.len(), at_dual.len(), "as many landings");
+        for ((y, t, sideless), (y_d, t_d, sideless_d)) in at_base.iter().zip(&at_dual) {
+            assert_eq!(
+                (
+                    y.x.to_bits(),
+                    y.y.to_bits(),
+                    y.z.to_bits(),
+                    t.to_bits(),
+                    sideless
+                ),
+                (
+                    y_d.x.to_bits(),
+                    y_d.y.to_bits(),
+                    y_d.z.to_bits(),
+                    t_d.to_bits(),
+                    sideless_d
+                ),
+                "the landing at the dual is the base build's"
+            );
+            landed += 1;
+        }
+    }
+    assert!(landed > 0, "the leg lands on the rim");
 }

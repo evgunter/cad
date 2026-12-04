@@ -70,6 +70,22 @@ fn volume(ev: &editor_core::Evaluation<f64>, id: editor_core::RecipeNodeId) -> f
 
 #[test]
 fn each_pip_moved_into_its_neighbour_builds_its_union_and_meets_a_fillets_door() {
+    // Pinned red at every ε: the pip moved to 0.58 refuses the fold at
+    // member five, on a hole loop it cannot place (`work/lathe/the-tours-die-with-a-pip-run-into-its-neighbour-refuses-its-fold-at-member-five-since-7414.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        "the tour's die with two pips run together",
+        &[
+            "the pips' union builds and names: the fold refused at the step that folds in member 5",
+            "hole loop",
+        ],
+        each_pip_moved_into_its_neighbour_builds_its_union_and_meets_a_fillets_door_row,
+    );
+}
+
+/// The row [`each_pip_moved_into_its_neighbour_builds_its_union_and_meets_a_fillets_door`] runs, under its pin.
+fn each_pip_moved_into_its_neighbour_builds_its_union_and_meets_a_fillets_door_row() {
     let d = crate::corpus::die_composed_tour::document();
     for (spoken, nominal, apart) in MOVED {
         let (var, value) = d

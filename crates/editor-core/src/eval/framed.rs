@@ -342,9 +342,22 @@ impl<T: topo::AtRestPolicy> Framed<T> {
     ///
     /// The inverse's overflow.
     pub(crate) fn space_origin(&self) -> Result<geom_core::Point3<T>, RigidMotionError> {
+        self.point_in_body(geom_core::Point3::origin())
+    }
+
+    /// **A point of its space, in the body's coordinates**: where a reach
+    /// about that point is measured from.
+    ///
+    /// # Errors
+    ///
+    /// The inverse's overflow.
+    pub(crate) fn point_in_body(
+        &self,
+        p: geom_core::Point3<T>,
+    ) -> Result<geom_core::Point3<T>, RigidMotionError> {
         Ok(match self.frame.map() {
-            None => geom_core::Point3::origin(),
-            Some(map) => map.inverse()?.origin(),
+            None => p,
+            Some(map) => map.inverse()?.transform_point(p),
         })
     }
 
@@ -518,16 +531,26 @@ impl GraftIn {
     }
 }
 
-impl From<GraftIn> for super::NodeErrorKind {
-    /// The refusal as an operation that grafts the copy raises it.
-    fn from(refusal: GraftIn) -> Self {
-        match refusal {
-            GraftIn::Motion(e) => Self::Motion(e),
-            GraftIn::Moved(findings) => Self::NotFinished { findings },
-            GraftIn::Graft(e) => Self::Boolean(*e),
-            GraftIn::Carry(refusal) => Self::Naming(crate::names::NamingError::Emission {
-                what: GraftIn::lost(&refusal),
-            }),
+impl GraftIn {
+    /// **The refusal as an operation that grafts `copy` raises it**: a
+    /// graft's site is read with its operand A the aggregate being built
+    /// and its B the copy.
+    pub(crate) fn refused<T: geom_core::Real>(
+        self,
+        copy: super::site::Side<'_, T>,
+    ) -> super::NodeErrorKind {
+        match self {
+            Self::Motion(e) => super::NodeErrorKind::Motion(e),
+            Self::Moved(findings) => super::NodeErrorKind::NotFinished { findings },
+            Self::Graft(error) => super::NodeErrorKind::Boolean {
+                site: super::Site::of(super::site::of_pair(&error, super::site::Side::Built, copy)),
+                error,
+            },
+            Self::Carry(refusal) => {
+                super::NodeErrorKind::Naming(crate::names::NamingError::Emission {
+                    what: Self::lost(&refusal),
+                })
+            }
         }
     }
 }

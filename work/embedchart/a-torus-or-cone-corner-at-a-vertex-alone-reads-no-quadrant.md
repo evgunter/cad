@@ -48,3 +48,31 @@ bullet). The f64 cavity rows that still run out of pairs include tori
 (`verbs_shell::the_full_period_torus_shells_solid_and_hollow_alike`,
 `shell7_r2_probes`' tori). They were not traced to the cell, and this
 corner is one place they could be refusing.
+
+## 2026-11-23 — measured on a cone (`embed/cone-image`)
+
+A cone's corner of a ruling (or a rim's arc) and a section ellipse's
+focal image is now read where one of the two is shared
+(`reading`'s line arm and `Reading::Curve`). At a vertex the pair shares
+alone it is still `Structural`: `vertex_corner` takes a harmonic chart
+curve only and says so at its site. Five census tests stop there; they
+are listed in `departure-reads-no-curved-corner-off-its-shared-edge`
+(2026-11-23).
+
+## Note (2026-12-03, `embedchart/chart-image`, PR 8050)
+
+`ChartCurve::Wall` is gone: `ChartCurve` is now the lifted row, a
+spiric wall row among them (`ChartCurve::wall` is its wall view). A row
+that is no harmonic one is read in an affine frame through
+`ChartCurve::in_frame`'s `Frame2`, an interval combination of the two
+axes' boxes and rates, so the wall's chart curve can now be read in the
+leaned coordinates by enclosure. Whether that reads this corner is not
+checked here; the claim above is unchanged.
+
+## A sphere's circle off the chart's lines (2026-12-03)
+
+`embedchart/sphere-corner` reads a sphere's off-axis circle by its
+stored projected row as the curve leaving a parallel or a meridian
+(`reading`'s line arm). A sphere's corner at a vertex the pair shares
+alone wants the same two-rate reading this row names for the torus:
+`vertex_corner` reads a plane's and a cylinder's only.

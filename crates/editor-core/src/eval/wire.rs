@@ -36,6 +36,7 @@ use super::anchor::{self, ProfilePre, ProfileValue};
 use super::slots::{self, SlotValues};
 use super::{BooleanValue, NodeErrorKind, NodeResult, PoseValue, SplitSide, ValuePayload};
 use crate::decision::Decision;
+use crate::mate::solve::distance_from;
 use crate::names::{self, NameTable, SplitHalf};
 use crate::node::{Axis3, Node, RecipeNodeId, SlotId};
 use crate::program::ProfileProgram;
@@ -530,8 +531,11 @@ where
             let posed = pose::eval_posed(doc, unprojected, O::Tool, *tool, env.lane.params, tol)?;
             // The cut lies on the plane, so its faces move with the plane
             // at the target's points: the turn once over.
-            let o = posed_origin(&posed, tol)?;
-            let reach = copy_reach(results, of, band(tol)?).map(|r| r + o);
+            let b = band(tol)?;
+            let tool_pose = posed.clone().in_its_space(b)?;
+            let reach = |about| {
+                copy_reach(results, of, about, b).map(|r| r + distance_from(&tool_pose, about))
+            };
             carries_datums(doc, unprojected, *tool, reach, false, tol)?;
             wire_split(
                 &crate::verbs::split::split(),
@@ -547,8 +551,11 @@ where
             let posed = pose::eval_posed(doc, unprojected, O::Plane, *plane, env.lane.params, tol)?;
             // A reflection moves its image by twice the plane's tilt
             // times the offset: the turn twice over.
-            let o = posed_origin(&posed, tol)?;
-            let reach = copy_reach(results, of, band(tol)?).map(|r| r + o);
+            let b = band(tol)?;
+            let plane_pose = posed.clone().in_its_space(b)?;
+            let reach = |about| {
+                copy_reach(results, of, about, b).map(|r| r + distance_from(&plane_pose, about))
+            };
             carries_datums(doc, unprojected, *plane, reach, true, tol)?;
             wire_mirror(body.read, of, posed, results, tol)
         }
@@ -596,7 +603,7 @@ where
             let each = project_each(&[(O::Source, source.read)])?;
             let values = each[0].as_ref().unwrap_or(unprojected);
             let of = at(O::Source, source.read)?;
-            let reach = copy_reach(values, of, band(tol)?);
+            let reach = copy_reach(values, of, geom_core::linalg::Point3::origin(), band(tol)?);
             let placed = fold_with(
                 doc,
                 unprojected,
@@ -690,7 +697,12 @@ where
             // The copy before placement is what its mates' `on` poses
             // read: the part's product where the part put it.
             let unplaced = wire_instantiate_part(id, doc_ref, interface, None, env, tol)?;
-            let reach = payload_reach(&unplaced.payload, id, band(tol)?);
+            let reach = payload_reach(
+                &unplaced.payload,
+                id,
+                geom_core::linalg::Point3::origin(),
+                band(tol)?,
+            );
             // `on` reads the copy alone (the door's `on_reads_the_copy`),
             // so the copy is all its reads need.
             let own: Results<T> =
@@ -712,11 +724,13 @@ where
     }
 }
 
-/// **A reader carrying what reaches `reach` from its space's origin
-/// through the datums `read` reads** (`[placement.datums]`): each
+/// **A reader carrying what reaches `reach(o)` from each datum's origin
+/// `o` through the datums `read` reads** (`[placement.datums]`): each
 /// datum's chart decided where the reader uses its turn
-/// ([`pose::datum_charts`]), twice over for a reader that `reflects`.
-/// A reach not in hand is the reader's body's, carried through the turn.
+/// ([`pose::datum_charts`]), twice over for a reader that `reflects`,
+/// over the reader's reach about that datum's origin, as a profile drawn
+/// on the datum is. A reach not in hand is the reader's body's, carried
+/// through the turn.
 ///
 /// # Errors
 ///
@@ -725,7 +739,7 @@ fn carries_datums<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
     results: &Results<T>,
     read: crate::pose::RoleRead<crate::VarId>,
-    reach: Result<f64, crate::mate::LeverRefusal>,
+    reach: impl Fn(geom_core::linalg::Point3<T>) -> Result<f64, crate::mate::LeverRefusal>,
     reflects: bool,
     tol: Tol,
 ) -> Result<(), NodeErrorKind> {
@@ -734,30 +748,17 @@ fn carries_datums<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     if charts.is_empty() {
         return Ok(());
     }
-    let reach = reach.map_err(|refusal| match refusal {
-        LeverRefusal::Shape { shape, refusal } => LeverRefusal::Carried { shape, refusal },
-        other => other,
-    });
+    let reach = |about| {
+        reach(about).map_err(|refusal| match refusal {
+            LeverRefusal::Shape { shape, refusal } => LeverRefusal::Carried { shape, refusal },
+            other => other,
+        })
+    };
     let b = band(tol)?;
     charts.into_iter().try_for_each(|chart| {
         let chart = if reflects { chart.doubled() } else { chart };
-        chart.carries(reach.clone(), geom_core::linalg::Point3::origin(), b, tol)
+        chart.carries(reach, b, tol)
     })
-}
-
-/// **How far a pose stands from its space's origin**: its point, its
-/// line's or its plane's foot, its frame's origin.
-///
-/// # Errors
-///
-/// As [`pose::Posed::in_its_space`].
-fn posed_origin<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
-    posed: &pose::Posed<T>,
-    tol: Tol,
-) -> Result<f64, NodeErrorKind> {
-    let o = crate::mate::solve::pose_origin(&posed.clone().in_its_space(band(tol)?)?)
-        - geom_core::linalg::Point3::origin();
-    Ok(crate::mate::SolveScalar::upper(o.norm()))
 }
 
 /// **A construction's value in the second computing frame**, where the
@@ -792,17 +793,18 @@ fn twisted<T: Decide + topo::AtRestPolicy>(
     Ok(out)
 }
 
-/// **A copy's reach, measured from its space's origin** — a shape's
-/// body's, as [`crate::mate::part_reach`] bounds a part's, each body
-/// read in its own coordinates about where its frame puts that origin
-/// ([`body_reach`]) — for the fold's arm.
+/// **A copy's reach, measured from `about`, a point of its space** — a
+/// shape's body's, as [`crate::mate::part_reach`] bounds a part's, each
+/// body read in its own coordinates about where its frame puts `about`
+/// ([`body_reach`]) — for the arm of a fold or of a datum's reader.
 fn copy_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     results: &Results<T>,
     at: RecipeNodeId,
+    about: geom_core::linalg::Point3<T>,
     band: Band,
 ) -> Result<f64, crate::mate::LeverRefusal> {
     match results.get(&at) {
-        Some(NodeResult::Ok(value)) => payload_reach(&value.payload, at, band),
+        Some(NodeResult::Ok(value)) => payload_reach(&value.payload, at, about, band),
         _ => Ok(0.0),
     }
 }
@@ -813,15 +815,16 @@ fn copy_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 fn payload_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     payload: &ValuePayload<T>,
     at: RecipeNodeId,
+    about: geom_core::linalg::Point3<T>,
     band: Band,
 ) -> Result<f64, crate::mate::LeverRefusal> {
     let farthest = |bodies: &mut dyn Iterator<Item = &super::Framed<T>>| {
         bodies
-            .map(|body| body_reach(body, at, band))
+            .map(|body| body_reach(body, at, about, band))
             .try_fold(0.0_f64, |held, r| r.map(|r| held.max(r)))
     };
     if let Some(body) = payload.one_body() {
-        return body.map_or(Ok(0.0), |body| body_reach(body, at, band));
+        return body.map_or(Ok(0.0), |body| body_reach(body, at, about, band));
     }
     match payload {
         ValuePayload::Instances(bodies) => farthest(&mut bodies.iter().flatten()),
@@ -835,14 +838,15 @@ fn payload_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     }
 }
 
-/// [`copy_reach`] of one body, read off the node `at`: from its space's
-/// origin.
+/// [`copy_reach`] of one body, read off the node `at`: from `about`, a
+/// point of its space.
 fn body_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     body: &super::Framed<T>,
     at: RecipeNodeId,
+    about: geom_core::linalg::Point3<T>,
     band: Band,
 ) -> Result<f64, crate::mate::LeverRefusal> {
-    body.space_origin()
+    body.point_in_body(about)
         .map_err(|_| crate::mate::ReachRefusal::NoFiniteBound)
         .and_then(|about| {
             crate::mate::reach::lever_reach(crate::mate::part_reach_from(body.body(), about, band))
@@ -997,15 +1001,14 @@ where
             refusal: Box::new(refusal),
         })
     };
-    // The read lines' farthest foot from the origin.
-    let lines = values
-        .iter()
-        .filter_map(|v| v.line)
-        .map(|line| {
-            let o = line.foot() - geom_core::linalg::Point3::origin();
-            crate::mate::SolveScalar::upper(o.norm())
-        })
-        .fold(0.0_f64, f64::max);
+    // The read lines' farthest from `about`, a point of the target space.
+    let lines = |about| {
+        values
+            .iter()
+            .filter_map(|v| v.line)
+            .map(|line| distance_from(&PoseValue::Axis(line), about))
+            .fold(0.0_f64, f64::max)
+    };
     // The chart of the one mate fixing a direction, read only where a
     // value is charted on it: a copy's decided over its reach; a datum's
     // minted over the session box's, its pole verdict alone, and left to
@@ -1070,29 +1073,16 @@ where
             FoldAs::Carries(reach) => reach.clone(),
             FoldAs::Datum => Ok(0.0),
         };
-        let arm = crate::mate::coset::Arm::of(carried.map_err(unleverable)?, lines)
-            .map_err(unleverable)?;
+        let arm = crate::mate::coset::Arm::of(
+            carried.map_err(unleverable)?,
+            lines(geom_core::linalg::Point3::origin()),
+        )
+        .map_err(unleverable)?;
         Some((arm, b))
     } else {
         None
     };
-    // A copy carries what its reads of datums use their turns at: its
-    // own points, about its target space's origin.
     let passed = crate::mate::value::distinct(passed);
-    if let FoldAs::Carries(reach) = &fold
-        && !passed.is_empty()
-    {
-        let arm = crate::mate::solve::arm_of(
-            reach.clone().map_err(unleverable)?,
-            mates.iter().map(|m| (&m.on, &m.to)),
-            &values,
-        )
-        .map_err(unleverable)?;
-        let origin = geom_core::linalg::Point3::origin();
-        for chart in &passed {
-            chart.carries(Ok(arm.get() + lines), origin, b, tol)?;
-        }
-    }
     let motion =
         match crate::mate::solve::solve_bundle(id, &equations, &mates, &values, chart, lever)? {
             // Every placement is the motion its solve composed, at every
@@ -1100,6 +1090,22 @@ where
             crate::mate::solve::Folded::Chained(motion)
             | crate::mate::solve::Folded::Pinned(motion) => motion,
         };
+    // A copy carries what its reads of datums use their turns at: its
+    // own points, which stand within its reach of where the motion puts
+    // its origin, measured about each datum's origin; and the read lines
+    // it spins about.
+    if let FoldAs::Carries(reach) = &fold
+        && !passed.is_empty()
+    {
+        let reach = reach.clone().map_err(unleverable)?;
+        let placed = motion.origin();
+        for chart in &passed {
+            let about = |o: geom_core::linalg::Point3<T>| {
+                Ok(crate::mate::value::reach_past(reach, placed, o) + lines(o))
+            };
+            chart.carries(about, b, tol)?;
+        }
+    }
     Ok(FoldOut {
         motion: Some(motion),
         own,
@@ -1109,8 +1115,10 @@ where
 
 /// **How a placement's fold decides its chart** ([`fold_with`]).
 enum FoldAs {
-    /// A copy, reaching this far from its space's origin: its chart, and
-    /// those of the datums its reads hold, decided over it.
+    /// A copy, reaching this far from its source's origin: its own chart
+    /// decided over its fold's arm, and those of the datums its reads
+    /// hold over its reach about each datum's origin, where its motion
+    /// stands it.
     Carries(Result<f64, crate::mate::LeverRefusal>),
     /// A datum, which carries nothing: its turn minted over the session
     /// box, its chart and those of the datums it reads passed on.
@@ -2177,17 +2185,18 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
         | verbs::VerbError::Split(topo::SplitError::Finish(topo::SplitFinishError::Carry {
             refusal,
         })) => NodeErrorKind::ContactCarry { refusal },
-        verbs::VerbError::Blend(sweep::blend::BlendRefusal { verb, error }) => {
-            NodeErrorKind::Blend {
-                verb,
-                error,
-                edge: None,
-            }
+        // Every other blend refusal, and every boolean refusal, cites
+        // entities of its operands, and only the operation that read
+        // them holds their tables. So `wire_blend` and `subtract_from`
+        // translate those refusals themselves and never pass them here,
+        // as `subtract_from` already does for a placed operand's
+        // `UnfinishedLeaf`.
+        verbs::VerbError::Blend(refusal) => {
+            unreachable!("a blend's refusal ({refusal:?}) is sited by the operation that ran it")
         }
-        verbs::VerbError::Boolean(error) => NodeErrorKind::Boolean(error),
-        // A placed operand's refusal names it, which only its operation
-        // knows: the one caller that places an operand (`subtract_from`)
-        // raises it as `UnfinishedLeaf` before it would reach here.
+        verbs::VerbError::Boolean(error) => {
+            unreachable!("a boolean's refusal ({error:?}) is sited by the operation that ran it")
+        }
         verbs::VerbError::Placed { operand, .. } => unreachable!(
             "a placed operand's refusal ({operand:?}) is raised by the operation that placed it"
         ),
@@ -2258,22 +2267,31 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     edges.sort_unstable();
     let out = (verb.build)(edges, size)
         .run(&body, tol)
-        .map_err(|refusal| match verb_refused(refusal) {
+        .map_err(|refusal| match refusal {
             // The kernel names its edge by key; the reader is told its
-            // name in the operand's table.
-            NodeErrorKind::Blend { verb, error, .. } => NodeErrorKind::Blend {
-                edge: error.edge().and_then(|e| {
-                    target_table
-                        .name_of(&names::EntityRef {
-                            body: 0,
-                            key: names::EntityKey::Edge(e),
+            // name in the operand's table, or that it has none.
+            verbs::VerbError::Blend(sweep::blend::BlendRefusal { verb, error })
+                if !matches!(error, sweep::blend::BlendError::Carry { .. }) =>
+            {
+                let site = super::site::read(
+                    error
+                        .edge()
+                        .map(|e| topo::SiteEntry {
+                            side: (),
+                            key: topo::EntityId::Edge(e),
+                            point: None,
                         })
-                        .map(|name| Box::new(name.clone()))
-                }),
-                verb,
-                error,
-            },
-            other => other,
+                        .into_iter()
+                        .collect(),
+                    |()| super::site::Side::of_input(target_read, 0, &target_table, &body),
+                );
+                NodeErrorKind::Blend {
+                    verb,
+                    error,
+                    site: super::Site::of(site),
+                }
+            }
+            other => verb_refused(other),
         })?;
     // A blend's run produces the blend record by construction; another
     // family here is a kernel bug, refused typed.
@@ -2788,29 +2806,39 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
         })
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
     let b = band(tol)?;
-    // A datum's chart a pose reference reads is decided over the farthest
-    // either reference reaches from the space's origin: a measure reads
-    // the turn where it reads the other reference.
-    let reach = {
-        let cells = cells
+    // A datum's chart a pose reference reads is decided where the measure
+    // reads the turn: at a point (a cell, bounded by its body's reach, or
+    // a point pose), and at that point's foot on an axis or a plane pose.
+    // The foot of `p` stands within `|p − o| + dist(o, pose)` of the
+    // datum's origin `o` (projection onto a line or plane moves no two
+    // points apart), so the reach is the farthest point and the farthest
+    // such pose added.
+    let at_rest = poses
+        .iter()
+        .map(|(_, _, posed)| posed.clone().in_its_space(b))
+        .collect::<Result<Vec<_>, NodeErrorKind>>()?;
+    let reach = |about| {
+        let (points, extents): (Vec<_>, Vec<_>) = at_rest
             .iter()
-            .map(|&(index, at, ..)| copy_reach(results_at(index), at, b));
-        let poses = poses.iter().map(|(_, _, posed)| posed_origin(posed, tol));
-        cells
-            .chain(
-                poses
-                    .collect::<Result<Vec<_>, NodeErrorKind>>()?
-                    .into_iter()
-                    .map(Ok),
-            )
-            .try_fold(0.0_f64, |held, r| r.map(|r| held.max(r)))
+            .partition(|pose| matches!(pose, PoseValue::Point { .. }));
+        let farthest = |poses: Vec<&PoseValue<T>>| {
+            poses
+                .into_iter()
+                .map(|pose| distance_from(pose, about))
+                .fold(0.0_f64, f64::max)
+        };
+        let point = cells
+            .iter()
+            .map(|&(index, at, ..)| copy_reach(results_at(index), at, about, b))
+            .try_fold(farthest(points), |held, r| r.map(|r| held.max(r)))?;
+        Ok(point + farthest(extents))
     };
     for (index, var, _) in &poses {
         carries_datums(
             doc,
             results_at(*index),
             crate::pose::RoleRead::plain(*var),
-            reach.clone(),
+            reach,
             false,
             tol,
         )?;
@@ -4435,6 +4463,19 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 };
                 NodeErrorKind::unfinished_in(input, Some(into))(findings)
             }
+            // Its site in the two operands' names: the body kept is
+            // place 0, the tool place 1.
+            verbs::VerbError::Boolean(error) => {
+                use super::site::Side;
+                NodeErrorKind::Boolean {
+                    site: super::Site::of(super::site::of_pair(
+                        &error,
+                        Side::of_input(from.read, 0, &from.table, &body_a),
+                        Side::of_input(b.read, 1, &b.table, body_b),
+                    )),
+                    error: Box::new(error),
+                }
+            }
             refusal => verb_refused(refusal),
         })?;
     match out {
@@ -4969,8 +5010,20 @@ fn images_apart<T: topo::AtRestPolicy + Decide + geom_core::Bounds>(
                     .unwrap_or_else(geom_core::RigidMotion::identity))
             })
             .collect::<Result<Vec<geom_core::RigidMotion<T>>, NodeErrorKind>>()?;
-        let certificate =
-            topo::Separation::of(m.framed.body(), tol).map_err(NodeErrorKind::Boolean)?;
+        // The box builder reads one body: whichever operand its refusal
+        // tags, the key indexes member `i`'s.
+        let place =
+            names::narrow(i, names::Numbered::InputPosition).map_err(NodeErrorKind::Naming)?;
+        let certificate = topo::Separation::of(m.framed.body(), tol).map_err(|error| {
+            let side = || super::site::Side::of_input(m.read, place, &m.table, m.framed.body());
+            NodeErrorKind::Boolean {
+                site: super::Site::at(
+                    super::site::of_pair(&error, side(), side()),
+                    super::NaryAt::Hull { member: place },
+                ),
+                error: Box::new(error),
+            }
+        })?;
         pairs.extend(
             certificate
                 .apart(&maps)
@@ -5356,15 +5409,18 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     match end {
         topo::NaryEnd::Built => {}
         topo::NaryEnd::Empty => return empty(),
-        topo::NaryEnd::Refused(topo::NaryRefusal::Step { member, error }) => {
-            return Err(NodeErrorKind::FoldStep {
-                member: names::narrow(member, names::Numbered::InputPosition)
-                    .map_err(NodeErrorKind::Naming)?,
-                read: members[member].read,
-                refusal: Box::new(NodeErrorKind::Boolean(*error)),
-            });
+        topo::NaryEnd::Refused(refusal) => {
+            return Err(nary_refused(
+                op,
+                refusal,
+                &Folded {
+                    id,
+                    members,
+                    table: &acc_table,
+                    body: acc_body,
+                },
+            )?);
         }
-        topo::NaryEnd::Refused(refusal) => return Err(nary_refused(op, refusal)),
     }
     // The members' own bodies and tables: where each member edge the
     // published table names pieces of is defined (`name_union`).
@@ -5526,14 +5582,70 @@ fn publishes_judged(op: BooleanOp, a: usize, b: usize) -> bool {
     }
 }
 
-/// **An n-ary refusal other than a fold step's**, which names no member
-/// ([`wire_combine`] names a step's): the pair boolean's or the box
-/// door's own, or two verdicts that disagree.
-fn nary_refused(op: BooleanOp, refusal: topo::NaryRefusal) -> NodeErrorKind {
-    match refusal {
-        topo::NaryRefusal::Hull { error, .. }
-        | topo::NaryRefusal::Judgement { error, .. }
-        | topo::NaryRefusal::Step { error, .. } => NodeErrorKind::Boolean(*error),
+/// **An n-ary refusal, in the node's terms**: the pair boolean's or the
+/// box door's, its site read in the members' names
+/// ([`super::site::read`]) and which run refused kept by its members'
+/// places; a fold step's names the member the step folds in
+/// ([`NodeErrorKind::FoldStep`]); two verdicts that disagree are a
+/// naming refusal.
+///
+/// # Errors
+///
+/// A member's place past the name vocabulary's width.
+fn nary_refused<T: Decide + topo::AtRestPolicy>(
+    op: BooleanOp,
+    refusal: topo::NaryRefusal,
+    folded: &Folded<'_, T>,
+) -> Result<NodeErrorKind, NodeErrorKind> {
+    let &Folded {
+        id,
+        members,
+        table,
+        body,
+    } = folded;
+    // Every member's place, narrowed once: a place the name vocabulary
+    // cannot hold refuses typed before any is read.
+    let places: Vec<(crate::VarId, u32)> = members
+        .iter()
+        .enumerate()
+        .map(|(i, m)| {
+            names::narrow(i, names::Numbered::InputPosition)
+                .map(|place| (m.read, place))
+                .map_err(NodeErrorKind::Naming)
+        })
+        .collect::<Result<_, _>>()?;
+    let place = |i: usize| places[i].1;
+    let site = super::site::read(refusal.site(), |side| match side {
+        topo::NarySide::Member(i) => super::site::Side::of_input(
+            members[i].read,
+            place(i),
+            &members[i].table,
+            &members[i].body,
+        ),
+        topo::NarySide::Accumulated { before } => super::site::Side::Accumulated {
+            node: id,
+            before: place(before),
+            table,
+            body,
+            members: &places,
+        },
+    });
+    let at = refused_at(&refusal, place);
+    Ok(match refusal {
+        topo::NaryRefusal::Hull { error, .. } | topo::NaryRefusal::Judgement { error, .. } => {
+            NodeErrorKind::Boolean {
+                error,
+                site: Box::new(super::Site { entries: site, at }),
+            }
+        }
+        topo::NaryRefusal::Step { member, error } => NodeErrorKind::FoldStep {
+            member: place(member),
+            read: members[member].read,
+            refusal: Box::new(NodeErrorKind::Boolean {
+                error,
+                site: super::Site::of(site),
+            }),
+        },
         topo::NaryRefusal::VerdictsDisagree { .. } => {
             NodeErrorKind::Naming(names::NamingError::Emission {
                 what: verdicts_disagree(op),
@@ -5543,7 +5655,36 @@ fn nary_refused(op: BooleanOp, refusal: topo::NaryRefusal) -> NodeErrorKind {
             "the n-ary door refused {members} members, though the lowering runs it over two or \
              more"
         ),
+    })
+}
+
+/// **Which of a combine's runs an n-ary refusal names**, by its
+/// members' places (`place`): a judgement's pair and a box read's
+/// member; `None` for a refusal a fold step raised, which
+/// [`NodeErrorKind::FoldStep`] names, and for one no run raised.
+fn refused_at(refusal: &topo::NaryRefusal, place: impl Fn(usize) -> u32) -> Option<super::NaryAt> {
+    match *refusal {
+        topo::NaryRefusal::Hull { member, .. } => Some(super::NaryAt::Hull {
+            member: place(member),
+        }),
+        topo::NaryRefusal::Judgement { a, b, .. } => Some(super::NaryAt::Judgement {
+            a: place(a),
+            b: place(b),
+        }),
+        topo::NaryRefusal::Step { .. }
+        | topo::NaryRefusal::VerdictsDisagree { .. }
+        | topo::NaryRefusal::Arity { .. } => None,
     }
+}
+
+/// **A fold as it stood when the kernel refused**: its members as the
+/// run read them, and the body it had folded before the refusing step
+/// with that body's table, in the fold's own space.
+struct Folded<'a, T: topo::AtRestPolicy + Decide> {
+    id: RecipeNodeId,
+    members: &'a [Member<T>],
+    table: &'a NameTable,
+    body: &'a topo::Body<T>,
 }
 
 /// Two of a boolean's pairwise verdicts glue one accumulation face to
@@ -5660,12 +5801,30 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
     let mut pieces: Vec<super::Piece<T>> = Vec::with_capacity(members.len());
     let mut citing: Vec<crate::coincide::CitedInput> = Vec::with_capacity(members.len());
     let mut parts = 0;
-    for (read, value, bodies, family) in operands {
+    for (place, (read, value, bodies, family)) in operands.into_iter().enumerate() {
         let table = read_table(value);
+        let input =
+            names::narrow(place, names::Numbered::InputPosition).map_err(NodeErrorKind::Naming)?;
         let mut bridges = Vec::with_capacity(bodies.len());
-        for body in &bodies {
-            let keys = super::Framed::graft_into(&frame, &mut fused, body, tol)
-                .map_err(NodeErrorKind::from)?;
+        for (i, body) in bodies.iter().enumerate() {
+            // A family's rows answer each member by its index.
+            let output = match family {
+                true => {
+                    names::narrow(i, names::Numbered::OutputBody).map_err(NodeErrorKind::Naming)?
+                }
+                false => 0,
+            };
+            let keys = super::Framed::graft_into(&frame, &mut fused, body, tol).map_err(|e| {
+                e.refused(super::site::Side::Operand {
+                    at: super::SiteOperand {
+                        read,
+                        member: Some(input),
+                    },
+                    table: &table,
+                    output,
+                    body: body.body(),
+                })
+            })?;
             bridges.push(keys);
         }
         // Each body it grafts is one arrival, cited by the member's read.
@@ -5948,7 +6107,7 @@ mod loop_coordinates_tests {
 mod union_row_tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::{in_member_space, judged_at, member_ranks};
+    use super::{in_member_space, judged_at, member_ranks, refused_at};
     use crate::coincide::{NamedCell, NamedCoincidence, RowOrigin};
     use crate::names::{CapEnd, EntityKind, RoleSeg, Sense, StableName};
     use crate::{RecipeNodeId, VarId};
@@ -6188,6 +6347,48 @@ mod union_row_tests {
             publish(&[at(0.0, [0, 2]), at(1e-9, [1, 2])]),
             [0, 1],
             "two pairs at two margins are two rows"
+        );
+    }
+
+    /// **An n-ary refusal keeps the members it names**: a box read its
+    /// member and a judgement its pair, each at the member's place, and a
+    /// fold step none (its `FoldStep` names the member).
+    #[test]
+    fn a_refusal_keeps_the_members_its_run_names() {
+        let error = || Box::new(topo::BooleanError::UnrepresentableResult);
+        // Places offset from the indices, so a place read where an index
+        // belongs shows.
+        let place = |i: usize| u32::try_from(i).unwrap() + 10;
+        assert_eq!(
+            refused_at(
+                &topo::NaryRefusal::Hull {
+                    member: 2,
+                    error: error()
+                },
+                place
+            ),
+            Some(crate::eval::NaryAt::Hull { member: 12 })
+        );
+        assert_eq!(
+            refused_at(
+                &topo::NaryRefusal::Judgement {
+                    a: 3,
+                    b: 1,
+                    error: error()
+                },
+                place
+            ),
+            Some(crate::eval::NaryAt::Judgement { a: 13, b: 11 })
+        );
+        assert_eq!(
+            refused_at(
+                &topo::NaryRefusal::Step {
+                    member: 2,
+                    error: error()
+                },
+                place
+            ),
+            None
         );
     }
 

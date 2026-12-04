@@ -658,6 +658,8 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
         "product_recorded(",
         "product(",
         "pick_face(",
+        "pick_front(",
+        "mark_in_front(",
         "run_checks_at_rest_on(",
     ];
     /// The re-reads a door call may sit inside, or share a statement
@@ -725,8 +727,13 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
         ),
         (
             "pickindex.rs",
-            "pick_face(",
-            "the moved instances' pass; the same argument as the one above",
+            "pick_front(",
+            "the front set's read; the same argument as `pick_face`'s above",
+        ),
+        (
+            "pickindex.rs",
+            "mark_in_front(",
+            "the occlusion probe's read; the same argument as `pick_face`'s above",
         ),
         (
             "scene.rs",
@@ -885,6 +892,7 @@ fn a_downstream_failure_alone_is_a_fault_the_reader_cannot_act_on() {
         repair_at: None,
         readout: None,
         offers: Vec::new(),
+        standing: None,
         constraints: Vec::new(),
     };
     let rows = [
@@ -1145,14 +1153,13 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
     }
 }
 
-/// **A placement's row carries its constraints as children**, in bundle
-/// order, each by its address — a mate and the values on the freedoms
-/// it leaves; the world, which every document holds and nothing
-/// deletes, has no row; and removing the mate through its child row's
-/// op writes the bundle whole without it, each freedom it fixed written
+/// **A placement's row carries its constraints**, in bundle order, each
+/// by its address — a mate and the values on the freedoms it leaves;
+/// the world, which every document holds and nothing deletes, has no
+/// row; and removing the mate through its op writes the bundle whole without it, each freedom it fixed written
 /// `0`, so the copy stays pinned and the row carries values alone.
 #[test]
-fn a_placement_row_carries_its_constraints_as_children() {
+fn a_placement_row_carries_its_constraints() {
     use viewer::tree::ConstraintRow;
 
     let tol = Tol::witness();

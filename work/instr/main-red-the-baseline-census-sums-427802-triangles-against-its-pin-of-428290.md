@@ -2,10 +2,12 @@
 id: main-red-the-baseline-census-sums-427802-triangles-against-its-pin-of-428290
 kind: issue
 title: main red: tess-lint's baseline_census::the_committed_baseline_sizes_this_much reads 427,802 triangles against its pin of 428,290 since the teapot and lily re-cut
-status: open
+status: closed
 opened: 2026-11-25
 priority: P1
 cost: E
+closed: 2026-12-02
+pr: 8086
 ---
 
 
@@ -28,3 +30,10 @@ own runbook says, and say what moved. Owed by the change that re-cut the
 baseline.
 
 Filed by the EMBEDWALK orchestrator.
+
+## Closed (GREEN, lane `green-p1-batch-a`, PR 8086)
+
+A duplicate of GREEN's
+`main-red-the-tess-lint-baseline-census-pins-the-triangle-count-before-the-teapot-re-cut`.
+PR 8086 re-takes every literal of `the_committed_baseline_sizes_this_much`
+from the committed baseline; the table is on GREEN's row.

@@ -167,15 +167,11 @@ fn the_half_dumbbell_is_a_valid_torus_waisted_solid_as_built() {
         let tori = faces_where(&body, is_torus);
         assert_eq!(tori.len(), 1, "a full revolve's wall is one face");
         for f in tori {
-            let geom::Surface::Torus {
-                frame,
-                major_radius,
-                minor_radius,
-                ..
-            } = *surface(&body, f)
-            else {
+            let geom::Surface::Torus { frame, ring, .. } = *surface(&body, f) else {
                 unreachable!()
             };
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let center = frame.origin();
             assert!(center.distance(Point3::origin()) < 1e-12);
             assert!((major_radius - MAJOR).abs() < 1e-12);
@@ -247,12 +243,14 @@ fn the_waist_meridian_reads_definitely_negative_on_the_sampled_enclosure() {
         let (t0, t1) = c.params();
         for fb in faces_where(&b, is_torus) {
             let s = surface(&b, fb);
-            let (lo, hi) =
-                geom_brep::circle_residual_extremes(s, &geom::Circle::new(conic_k.frame(), radius))
-                    .unwrap();
+            let (lo, hi) = geom_brep::circle_residual_extremes(
+                s,
+                &geom::Circle::new(conic_k.frame(), geom_core::Size::fixture(radius)),
+            )
+            .unwrap();
             let (arc_lo, arc_hi) = geom_brep::circle_arc_residual_range(
                 s,
-                &geom::Circle::new(conic_k.frame(), radius),
+                &geom::Circle::new(conic_k.frame(), geom_core::Size::fixture(radius)),
                 t0,
                 t1,
             )

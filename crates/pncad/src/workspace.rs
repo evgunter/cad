@@ -462,8 +462,23 @@ impl Workspace {
     /// [`WorkspaceError::Load`], [`WorkspaceError::Pin`] — the read
     /// side's own vocabulary, unchanged.
     pub fn current_pin(&self, id: DocumentId, tol: Tol) -> Result<ContentPin, WorkspaceError> {
-        let (_, _, pin) = self.load_pinned(id, tol)?;
-        Ok(pin)
+        self.head(id, tol).map(|(_, pin)| pin)
+    }
+
+    /// **The store's current content for `id`, with its pin**: what
+    /// [`Workspace::current_pin`] reads, the document kept, for a
+    /// caller that goes on to read the part's own references.
+    ///
+    /// # Errors
+    ///
+    /// As [`Workspace::current_pin`].
+    pub fn head(
+        &self,
+        id: DocumentId,
+        tol: Tol,
+    ) -> Result<(ProfileDoc, ContentPin), WorkspaceError> {
+        let (_, doc, pin) = self.load_pinned(id, tol)?;
+        Ok((doc, pin))
     }
 
     /// The shared read: locate, load through the full door sequence,

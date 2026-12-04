@@ -75,7 +75,7 @@ fn meters(v: (Length, Length, Length)) -> (f64, f64, f64) {
 
 /// The five fields a [`s::HitTestError`] projects, in order: the node,
 /// the failure it was poisoned through, the unnamed entity's kind and
-/// body index (the BUG arm alone), and — on the certified tie alone —
+/// body index (the BUG arm alone), and — on the tie alone —
 /// the tied hits.
 ///
 /// The tie's payload is a LIST of hits rather than a scalar, because
@@ -121,7 +121,7 @@ fn hit_test_fields(py: Python<'_>, err: &s::HitTestError) -> [Py<PyAny>; 5] {
         s::HitTestError::EvaluationOfAnotherDocument { .. } => {
             [none(), none(), none(), none(), none()]
         }
-        // The certified tie names no ONE node, so the node field stays
+        // The tie names no ONE node, so the node field stays
         // empty and every tied face rides in `hits` with its own.
         s::HitTestError::Ambiguous { hits } => {
             [none(), none(), none(), none(), obj(tied(py, hits))]
@@ -401,8 +401,6 @@ pub(crate) struct PickHit {
     node: NodeId,
     body: u32,
     t: f64,
-    t_lo: f64,
-    t_hi: f64,
     point: pncad::geom_core::Point3<f64>,
 }
 
@@ -432,40 +430,6 @@ impl PickHit {
     #[getter]
     fn t(&self) -> f64 {
         self.t
-    }
-
-    /// The lower end of the parameter's certified interval, in the
-    /// same units as `t`, and `t_lo <= t <= t_hi` always.
-    ///
-    /// The kernel orders two candidates only when one interval lies
-    /// wholly below the other. Where the intervals OVERLAP the
-    /// geometry has not said which surface is in front, and NOTHING
-    /// else decides: `t_lo` and `t_hi` are how wide a claim this hit
-    /// is, not a second answer and not a rule. Overlapping candidates
-    /// on one face are this hit, with the hull of their intervals;
-    /// overlapping candidates on several faces are `HitTestError`
-    /// with variant `ambiguous`, whose `hits` are all of them.
-    ///
-    /// The enclosure is conditional — it contains the true crossing's
-    /// parameter when that crossing is a point of the closed triangle
-    /// — and the interval is always centred on the point the kernel
-    /// answers, which is always on the triangle. The parameter is the
-    /// caller's own ray's, and an affine map carries a ray's parameter
-    /// with it: a hit found on a ray mapped into another frame is at
-    /// the same `t`, `t_lo` and `t_hi` on the ray it came from. What a
-    /// map does not carry is the certificate, which is the mapped
-    /// ray's as rounded: the viewer's own row
-    /// (`work/vgeom/a-moved-copys-pick-span-crosses-its-frame-unconverted.md`),
-    /// where a display frame moves an instance.
-    #[getter]
-    fn t_lo(&self) -> f64 {
-        self.t_lo
-    }
-
-    /// The upper end of that interval ([`PickHit::t_lo`]).
-    #[getter]
-    fn t_hi(&self) -> f64 {
-        self.t_hi
     }
 
     /// The hit point, `origin + t * direction` — dimensioned, and the
@@ -699,9 +663,9 @@ fn slot_name(
 /// no other spelling, and that is the point (module docs).
 ///
 /// Raises `HitTestError` with variant `ambiguous` where the ray meets
-/// several faces the arithmetic cannot order — the shared edge, the
-/// corner, the edge-on face in front of a transversal one — with
-/// every tied face's own hit on the exception's `hits`.
+/// several faces the run's band does not order — the shared edge, the
+/// corner, two coincident faces — with every tied face's own hit on
+/// the exception's `hits`.
 pub(crate) fn pick_face(
     py: Python<'_>,
     evaluation: &Evaluation,
@@ -726,8 +690,6 @@ fn projected(py: Python<'_>, hit: &s::PickHit) -> PyResult<PickHit> {
         node: NodeId(hit.node),
         body: hit.body,
         t: hit.t,
-        t_lo: hit.t_lo,
-        t_hi: hit.t_hi,
         point: hit.point,
     })
 }

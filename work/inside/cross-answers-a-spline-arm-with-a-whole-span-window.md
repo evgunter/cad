@@ -45,3 +45,9 @@ one window over the whole span.
 ## 2026-11-26 — two halves answered (INSIDE orchestrator)
 
 `cross` now reads `Door::SplineComposite`, a spline span against a plane, cylinder, cone, sphere or torus, at `T: Decide` (PR 7801). It also reads `Door::SplineFace` for a **line** carrier (PR 7798). Still `Enclosed`: a conic or spline span against a spline face. It needs its own Bernstein composition on the decided design (`work/inside/log.md`, 2026-11-25).
+
+## 2026-12-02 — narrowed by U4d (PR 8019)
+
+`PoseRefusal::Enclosed` is gone: the conic and spline spans against a spline face answer `PoseRefusal::Unbuilt(pose::CONIC_OR_SPLINE_ON_A_SPLINE_FACE)`, a route that names this row. The ring composite's windows are local (a refused piece, the run before a knot, a crease's stretch), and the sweep's spline lanes, the census and the plane split's stored crossing read it through `cross`. What is left here is the Bernstein composition for a conic or a spline span against a spline chart; the sweep reads those, and a line span, through `AtRestPolicy::spline_chart_meetings` (`inside/the-sweeps-line-arm-of-a-spline-face-cannot-read-cross`).
+
+Signed: (GERM U4d implementer)

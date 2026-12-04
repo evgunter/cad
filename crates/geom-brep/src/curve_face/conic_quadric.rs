@@ -233,7 +233,7 @@ impl ConicQuadricRefusal {
     /// The refusal without its arm, for a reader that names no decision
     /// per arm, in any door's refusal shape.
     #[must_use]
-    pub const fn door_refusal<X>(self) -> DoorRefusal<X> {
+    pub const fn door_refusal(self) -> DoorRefusal {
         match self {
             Self::Sphere(diag) | Self::Cylinder(diag) | Self::Cone(diag) => {
                 DoorRefusal::Escalated(diag)
@@ -261,7 +261,7 @@ impl ConicQuadricRefusal {
 /// another kind; the surface's arm for an escalation of the pose or of
 /// the method.
 #[cfg(test)]
-pub fn conic_quadric_roots<T: Decide>(
+pub fn conic_quadric_roots<T: crate::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     t0: T,
     t1: T,
@@ -298,7 +298,10 @@ pub fn conic_quadric_roots<T: Decide>(
         Err(PoseRefusal::InBand { diag, .. }) => return Err(arm(diag)),
         Err(PoseRefusal::Meter { row, .. }) => return Ok(Err(Unsettled::Meter { row })),
         Err(PoseRefusal::Fault(what)) => return Err(ConicQuadricRefusal::Invariant(what)),
-        Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_) | PoseRefusal::Torus(_)) => {
+        // The reader's kernel limit: nothing decides whether the span
+        // lies on the surface.
+        Err(PoseRefusal::KernelLimit(_)) => return Ok(Err(Unsettled::KernelLimit)),
+        Err(PoseRefusal::Unbuilt(_)) => {
             return Err(ConicQuadricRefusal::Invariant(DESYNC));
         }
     };
@@ -371,6 +374,8 @@ pub(super) fn conic_quadric_method<T: Decide>(
                 let fault = MeetFault::Unsettled(Unsettled::Meter { row: refused.row });
                 Walked {
                     roots: Vec::new(),
+                    brackets: Vec::new(),
+                    alongs: Vec::new(),
                     windows: refused
                         .roots
                         .iter()
@@ -384,7 +389,13 @@ pub(super) fn conic_quadric_method<T: Decide>(
                 frame, half_angle, ..
             } => {
                 let (apex, axis) = (frame.origin(), frame.axis_unit());
-                cone_ladder(&conic, (apex, axis, half_angle), (t0, t1), surface, band)?
+                cone_ladder(
+                    &conic,
+                    (apex, axis, half_angle.get()),
+                    (t0, t1),
+                    surface,
+                    band,
+                )?
             }
             _ => {
                 let QuadricLadder { h, quadric, frame } =
@@ -444,15 +455,19 @@ pub(super) fn quadric_ladder<T: Decide>(
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             (
-                crate::conic_sphere_harmonics(conic, center, radius),
-                (center, None, radius),
+                crate::conic_sphere_harmonics(conic, center, radius.get()),
+                (center, None, radius.get()),
             )
         }
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis_unit());
             (
-                crate::conic_cylinder_harmonics(conic, geom::Line { origin, dir: axis }, radius),
-                (origin, Some(axis), radius),
+                crate::conic_cylinder_harmonics(
+                    conic,
+                    geom::Line { origin, dir: axis },
+                    radius.get(),
+                ),
+                (origin, Some(axis), radius.get()),
             )
         }
         _ => return None,
@@ -640,7 +655,7 @@ pub(super) fn through_the_apex<T: Decide>(
     Ok(
         match deflated_roots(
             &conic,
-            (frame.axis_unit(), half_angle),
+            (frame.axis_unit(), half_angle.get()),
             span.params(),
             apex,
             band,
@@ -693,7 +708,7 @@ fn deflated_roots<T: Decide>(
     // band (`conic_quadric_cone_root_slack`, the arms' quantity with a
     // whole-bracket slope bound in place of their window's). A shallow
     // crossing reads neither, and refuses as the tangency it is near.
-    let width = T::from_f64(64.0) * T::from_f64(band.escalate()) / conic.speed_lo();
+    let width = T::from_f64(64.0) * band.escalate_width().at::<T>() / conic.speed_lo();
     let residual = |theta: T| {
         crate::conic_cone_residual(
             conic,
@@ -874,24 +889,26 @@ mod tests {
             origin: o,
             dir: geom_core::UnitVec3::checked(x),
         });
-        let circle = geom::Curve3::circle(o, z, 1.0, x);
-        let ellipse =
-            geom::Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(o, z, x), 1.0, 0.5));
+        let circle = geom::Curve3::circle(o, z, geom_core::Size::fixture(1.0), x);
+        let ellipse = geom::Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(o, z, x),
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture(0.5),
+        ));
         let sphere = geom::Surface::Sphere {
             frame: geom::Frame::new(o, z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let wall = geom::Surface::Cylinder {
             frame: geom::Frame::new(o, z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(o, z, x),
         };
         let torus = geom::Surface::Torus {
             frame: geom::Frame::new(o, z, x),
-            major_radius: 1.0,
-            minor_radius: 0.25,
+            ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
         };
         for (carrier, surface) in [
             (&line, &sphere),

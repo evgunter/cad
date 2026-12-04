@@ -14,7 +14,11 @@ fn ellipse(a: S, b: S) -> geom::Curve3<S> {
         Vec3::new(S::zero(), S::zero(), S::one()),
         Vec3::new(S::one(), S::zero(), S::zero()),
     );
-    geom::Curve3::Ellipse(geom::Ellipse::new(f, a, b))
+    geom::Curve3::Ellipse(geom::Ellipse::new(
+        f,
+        geom_core::Size::fixture(a),
+        geom_core::Size::fixture(b),
+    ))
 }
 fn circle(r: S) -> geom::Curve3<S> {
     let f = geom::Frame::new(
@@ -22,7 +26,7 @@ fn circle(r: S) -> geom::Curve3<S> {
         Vec3::new(S::zero(), S::zero(), S::one()),
         Vec3::new(S::zero(), S::one(), S::zero()),
     );
-    geom::Curve3::Circle(geom::Circle::new(f, r))
+    geom::Curve3::Circle(geom::Circle::new(f, geom_core::Size::fixture(r)))
 }
 
 #[test]
