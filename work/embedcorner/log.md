@@ -756,3 +756,9 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
 - **Remaining P0s:**
   - the two parked rows: the converging shared walls (blocked on another program's row), and the thin-face arc+line, which 8142 closes on its branch;
   - the arm (8142) and the interim (8153), both in flight.
+- 01:15Z: **PR 8153 review** (single FULL, `review/tied-interim.md` at `e20b9e8ef4` on `embedcorner/review-tied-interim`): APPROVE-WITH-FIXES.
+  - **MAJOR-1:** the stated cost is 8 boss walks (8v1, 11v1, 12v1), not 4. The 4 came from the pre-ruling placement. Text fix, with a committed re-measure: Ev's retroactive read rests on that section.
+  - **MAJOR-2:** the 8142 composition, already ruled at 23:00Z and assigned to 8142's fix pass.
+  - **Fix pass sent:** counts (231 `Crosses`), close the row, correct `departure`'s false "every smaller pair fails alike" doc, and pin the refusal depth in the sweep row.
+  - **To the 8142 lane:** keep one spelling of "this vertex is tied" (8153's `tied` set vs 8142's `ties` map), and one constructor for the `SecondOrder` refusal if touched.
+  - Reviewer archived.
