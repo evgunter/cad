@@ -12624,6 +12624,7 @@ fn first_order(
             });
         }
     }
+    tmp_lens(x, y, near, &px, &py);
     if matches!(px, Ok(Presentation::Vacuous)) || matches!(py, Ok(Presentation::Vacuous)) {
         return Outcome::Certified { corner: false };
     }
@@ -40107,4 +40108,127 @@ mod lens_reading_rows {
         let r = ((-0.2, 0.2), (-0.25, 0.05));
         assert!(lens_runs(&hoop(0.1), (0.0, TURN), ENDS, [false; 2], r).is_none());
     }
+}
+/// MEASUREMENT ONLY: a pair's pieces and presentations (`TMP_LENS`).
+fn tmp_lens(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    px: &Result<Presentation<'_>, Unpresented>,
+    py: &Result<Presentation<'_>, Unpresented>,
+) {
+    if std::env::var_os("TMP_LENS").is_none() {
+        return;
+    }
+    let kind = |s: &Surface<Interval>| match s {
+        Surface::Plane { .. } => "plane",
+        Surface::Cylinder { .. } => "cyl",
+        Surface::Cone { .. } => "cone",
+        Surface::Sphere { .. } => "sph",
+        Surface::Torus { .. } => "tor",
+        _ => "other",
+    };
+    let zero = |z: &Zero| match z {
+        Zero::None => "None".to_string(),
+        Zero::Side(..) => "Side".to_string(),
+        Zero::Past(..) => "Past".to_string(),
+        Zero::Corner(..) => "Corner".to_string(),
+        Zero::Point(_, _, v) => format!("Point({v:?})"),
+        Zero::Through(_, _, v) => format!("Through({v:?})"),
+        Zero::Curve(_, c) => format!("Curve(past={:?},run={})", c.past, c.run.is_some()),
+    };
+    let pres = |p: &Result<Presentation<'_>, Unpresented>| match p {
+        Err(Unpresented::Structural(s)) => format!("Structural({s:?})"),
+        Err(Unpresented::Local) => "Local".to_string(),
+        Err(Unpresented::Collapsed(v)) => format!("Collapsed({v:?})"),
+        Ok(Presentation::Vacuous) => "Vacuous".to_string(),
+        Ok(Presentation::Of(q)) => format!("Of({},corner={})", zero(&q.zero), q.corner),
+        Ok(Presentation::Pair(a, b)) => format!("Pair({},{})", zero(&a.zero), zero(&b.zero)),
+    };
+    let local = |p: &Piece<'_>| {
+        p.local
+            .edges
+            .iter()
+            .filter_map(|&i| p.boundary.edges.get(i))
+            .map(|e| format!("{:?}[{:?}>{:?}]", e.key, e.ends[0], e.ends[1]))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let nearkeys: Vec<EdgeKey> = near
+        .edges
+        .iter()
+        .filter_map(|&(i, _)| x.boundary.edges.get(i).map(|e| e.key))
+        .collect();
+    if std::env::var_os("TMP_TIES").is_some() {
+        let ties = |p: &Piece<'_>| {
+            near.vertices
+                .iter()
+                .map(|v| {
+                    let t = p.boundary.facts.as_ref().and_then(|f| f.ties.get(v));
+                    format!(
+                        "{v:?}:{:?}",
+                        t.map(|ts| ts
+                            .iter()
+                            .map(|t| format!(
+                                "{:?} ray=({:.4},{:.4},{:.4}) part=({:.4},{:.4},{:.4}) arm={:.3e}",
+                                t.edges,
+                                mid(t.ray.x), mid(t.ray.y), mid(t.ray.z),
+                                mid(t.parting_dir.x), mid(t.parting_dir.y), mid(t.parting_dir.z),
+                                mid(t.arm.length())
+                            ))
+                            .collect::<Vec<_>>())
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(";")
+        };
+        let curves = |p: &Piece<'_>| {
+            p.local
+                .edges
+                .iter()
+                .filter_map(|&i| p.boundary.edges.get(i))
+                .filter_map(|e| {
+                    let (_, (t0, t1)) = e.arc.as_ref()?;
+                    let [u] = e.uses.as_slice() else {
+                        return Some(format!("{:?}:uses={}", e.key, e.uses.len()));
+                    };
+                    let c = u.curve.as_ref()?;
+                    let a = c.at(*t0);
+                    let b = c.at(*t1);
+                    Some(format!(
+                        "{:?}:t=({:.4},{:.4}) at0=({:.4},{:.4}) at1=({:.4},{:.4}) plus={} iso={:?}",
+                        e.key, t0.lo(), t1.hi(), mid(a[0]), mid(a[1]), mid(b[0]), mid(b[1]), u.plus, u.iso.is_some()
+                    ))
+                })
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        eprintln!(
+            "TMPTIES x={:?} u=({:.5},{:.5}) v=({:.5},{:.5}) xt=[{}] xc=[{}] | y={:?} yt=[{}] test={}",
+            x.face, x.u.0, x.u.1, x.v.0, x.v.1, ties(x), curves(x), y.face, ties(y),
+            std::thread::current().name().unwrap_or("?"),
+        );
+    }
+    eprintln!(
+        "TMPLENS {:?}:{} / {:?}:{} near={:?} nv={:?} | xl=[{}] xv={:?} | yl=[{}] yv={:?} | px={} py={} test={}",
+        x.face,
+        kind(x.surface),
+        y.face,
+        kind(y.surface),
+        nearkeys,
+        near.vertices,
+        local(x),
+        x.local.vertices,
+        local(y),
+        y.local.vertices,
+        pres(px),
+        pres(py),
+        std::thread::current().name().unwrap_or("?"),
+    );
+}
+
+/// MEASUREMENT ONLY: a mutant switched on by name (`TMP_MUT`, a comma list).
+#[allow(dead_code)]
+fn tmp_mut(name: &str) -> bool {
+    std::env::var("TMP_MUT").is_ok_and(|m| m.split(',').any(|n| n == name))
 }
