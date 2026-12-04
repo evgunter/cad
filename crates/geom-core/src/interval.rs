@@ -517,7 +517,7 @@ impl Real for Interval {
 
     type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = C;
 
-    fn certified<D: crate::Certification<Self>>(
+    fn certified<D: crate::CertifyHalf<Self>>(
         half: D,
     ) -> Result<Self::Carries<D::Record>, D::Finding> {
         half.run()

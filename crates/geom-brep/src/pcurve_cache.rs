@@ -6207,7 +6207,7 @@ impl<T: Decide> PcurveCache<T> {
 }
 
 /// **A stored row's certification at rest, as a certify half**
-/// ([`geom_core::Certification`]): [`PcurveCache::recertify`] of `row`
+/// ([`geom_core::CertifyHalf`]): [`PcurveCache::recertify`] of `row`
 /// against `carrier` over `span` on `surface` at `band`, through the
 /// fitted door. A pass that runs at every scalar hands it to the scalar
 /// ([`geom_core::Real::certified`]), so the row is read where the scalar
@@ -6227,7 +6227,7 @@ pub struct RowAtRest<'a, T: Real> {
     pub band: Band,
 }
 
-impl<T: Real> geom_core::Certification<T> for RowAtRest<'_, T> {
+impl<T: Real> geom_core::CertifyHalf<T> for RowAtRest<'_, T> {
     type Record = PcurveCertificate<T>;
     type Finding = PcurveCertifyError;
 

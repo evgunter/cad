@@ -94,7 +94,7 @@ Ev ruled the question above on `[ev]` PR 8100 (DL5.3's paragraphs after "holds n
 
 **Landed.**
 
-- `geom_core::Certification` (a certify half as a value, its `run` declared `where T: Certifies + CertifiedBounds`; `crates/geom-core/src/certification.rs`) and `Real::certified`, implemented once per scalar: a certifying scalar runs the half and holds its record as `Carries`, a dual runs nothing and holds `Uncertified`, `Sym<T>` hands the half to `T`.
+- `geom_core::CertifyHalf` (a certify half as a value, its `run` declared `where T: Certifies + CertifiedBounds`; `crates/geom-core/src/certify_half.rs`) and `Real::certified`, implemented once per scalar: a certifying scalar runs the half and holds its record as `Carries`, a dual runs nothing and holds `Uncertified`, `Sym<T>` hands the half to `T`.
 - `Real::Admits` (the value where the scalar certifies, `Unadmitted` with no values at a dual), `Real::admitted` (the reader, written for every scalar) and `CertifiedEnclosure::admit` (the one constructor). No variant holds one yet.
 - `scripts/gates/certify-half-refusals-propagate.sh`: every production call of `Real::certified` ends in `?`.
 - **The door:** tier 3's re-certification of a stored row. `geom_brep::RowAtRest` is the half (`PcurveCache::recertify` through the fitted door), and `topo`'s `pcurve_pass` hands it to the scalar (`row_at_rest`). `pcurve_pass` no longer reads `T::fitted_lane()`.

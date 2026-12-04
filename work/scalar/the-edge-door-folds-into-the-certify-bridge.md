@@ -13,7 +13,7 @@ cost: M
 
 From the design fork ruled on `[ev]` PR 8100 (2026-12-03, `crates/geom-core/README.md` DL5.3): both designers recommend it as its own unit, and the pcurve-door unit's resumed brief names it as not that unit's. Read from the designers' reports and the tree; nothing run.
 
-The edge door (PR 5689) is a per-scalar method on `topo::AtRestPolicy` (`attach_edge`, `reattach_edge`) with a certifying body and a dual body per door in `crates/topo/src/policy_lane.rs`: `certifying_attach` / `certifying_reattach`, `minting_attach` / `minting_reattach`. Since PR 8100 the scalar itself carries the dual side of every certify half (`geom_core::Real::certified`, with `geom_core::Certification`), so the dual bodies are the shape DL5.3 now says no door has.
+The edge door (PR 5689) is a per-scalar method on `topo::AtRestPolicy` (`attach_edge`, `reattach_edge`) with a certifying body and a dual body per door in `crates/topo/src/policy_lane.rs`: `certifying_attach` / `certifying_reattach`, `minting_attach` / `minting_reattach`. Since PR 8100 the scalar itself carries the dual side of every certify half (`geom_core::Real::certified`, with `geom_core::CertifyHalf`), so the dual bodies are the shape DL5.3 now says no door has.
 
 What the designers found, in `policy_lane.rs` and `crates/geom-brep/src/certify.rs`:
 

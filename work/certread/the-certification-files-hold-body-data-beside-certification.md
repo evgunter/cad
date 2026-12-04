@@ -53,10 +53,10 @@ Still open, and it is this row:
 
 ## What the pcurve-door unit's first slice did, 2026-12-03
 
-`[ev]` PR 8100 answered how generic construction reaches a certify half: through the scalar (`geom_core::Real::certified`, `geom_core::Certification`). The first slice of `work/scalar/the-pcurve-door-is-two-functions-and-a-dual-holds-no-proposal` landed that bridge with one door on it, tier 3's re-certification of a stored row (`geom_brep::RowAtRest`). For this row:
+`[ev]` PR 8100 answered how generic construction reaches a certify half: through the scalar (`geom_core::Real::certified`, `geom_core::CertifyHalf`). The first slice of `work/scalar/the-pcurve-door-is-two-functions-and-a-dual-holds-no-proposal` landed that bridge with one door on it, tier 3's re-certification of a stored row (`geom_brep::RowAtRest`). For this row:
 
 - (a) is open as it was at the mint: `PcurveCache::certify` and `certify_projected` are still `T: Decide`, and a dual still builds a certificate through them. What closed is one caller: a dual's at-rest pass no longer runs `PcurveCache::recertify`, so it no longer certifies a projected (or any) row again at rest. The choice (a) left to its owner is made by DL5.3 as ruled: a dual's row carries no certificate, as its edges do.
 - (b) is still unmeasured by instantiation.
-- (c) is untouched: no file was split, and none of the four was listed. `RowAtRest` and its `impl Certification` sit in `pcurve_cache.rs` beside the door they call.
+- (c) is untouched: no file was split, and none of the four was listed. `RowAtRest` and its `impl CertifyHalf` sit in `pcurve_cache.rs` beside the door they call.
 
 What is left, and what it waits on, is that unit's "First slice" section.

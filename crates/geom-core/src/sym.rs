@@ -5487,10 +5487,10 @@ impl<T: Real> Real for Sym<T> {
     type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = T::Carries<C>;
 
     /// The lane scalar's door, handed the half as it runs at `Sym<T>`.
-    fn certified<D: crate::Certification<Self>>(
+    fn certified<D: crate::CertifyHalf<Self>>(
         half: D,
     ) -> Result<Self::Carries<D::Record>, D::Finding> {
-        T::certified(crate::certification::UnderTheTier(half))
+        T::certified(crate::certify_half::UnderTheTier(half))
     }
 
     /// The lane scalar's, as [`Real::Carries`] is.

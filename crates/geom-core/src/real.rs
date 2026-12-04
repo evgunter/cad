@@ -439,7 +439,7 @@ pub trait Real:
     /// # Errors
     ///
     /// The half's own finding, where it ran.
-    fn certified<D: crate::Certification<Self>>(
+    fn certified<D: crate::CertifyHalf<Self>>(
         half: D,
     ) -> Result<Self::Carries<D::Record>, D::Finding>;
 
@@ -2292,7 +2292,7 @@ pub mod bounds_allowlist {
     //! DL5.3) — a certify half's `run`.** Construction that runs at every
     //! scalar reaches certification through the scalar
     //! ([`Real::certified`](super::Real::certified)), which takes the half
-    //! as a value ([`Certification`](crate::Certification)) whose one
+    //! as a value ([`CertifyHalf`](crate::CertifyHalf)) whose one
     //! method is declared `where T: Certifies + CertifiedBounds`. The
     //! clause is on the method and not on the impl, so the impl is written
     //! for every scalar and the method is no function at a dual; it is the
@@ -2300,7 +2300,7 @@ pub mod bounds_allowlist {
     //! the pair (the lane constructors, the 2026-10-25 entry's doors), and
     //! because the symbolic tier certifies where the scalar under it has
     //! both bracket doors. The trait and the tier's forwarding of a half
-    //! (`geom_core::certification`) read no bracket. Every impl restates
+    //! (`geom_core::certify_half`) read no bracket. Every impl restates
     //! the clause, and is counted in its own file:
     //! `geom_brep::pcurve_cache`'s `RowAtRest`, a stored row's
     //! certification at rest, which hands its arguments to
@@ -2755,7 +2755,7 @@ impl Real for f64 {
 
     type Carries<C: Copy + Debug + Send + Sync + 'static> = C;
 
-    fn certified<D: crate::Certification<Self>>(
+    fn certified<D: crate::CertifyHalf<Self>>(
         half: D,
     ) -> Result<Self::Carries<D::Record>, D::Finding> {
         half.run()

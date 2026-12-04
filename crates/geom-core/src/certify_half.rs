@@ -17,9 +17,9 @@ use crate::sym::Sym;
 /// `run` is the door: it may name any certifying routine.
 ///
 /// ```compile_fail,E0277
-/// use geom_core::{Certification, Dual64};
+/// use geom_core::{CertifyHalf, Dual64};
 /// struct Half;
-/// impl<T: geom_core::Real> Certification<T> for Half {
+/// impl<T: geom_core::Real> CertifyHalf<T> for Half {
 ///     type Record = u32;
 ///     type Finding = ();
 ///     fn run(self) -> Result<u32, ()>
@@ -29,13 +29,13 @@ use crate::sym::Sym;
 ///         Ok(7)
 ///     }
 /// }
-/// let _ = <Half as Certification<Dual64>>::run(Half);
+/// let _ = <Half as CertifyHalf<Dual64>>::run(Half);
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use geom_core::Certification;
+/// use geom_core::CertifyHalf;
 /// struct Half;
-/// impl<T: geom_core::Real> Certification<T> for Half {
+/// impl<T: geom_core::Real> CertifyHalf<T> for Half {
 ///     type Record = u32;
 ///     type Finding = ();
 ///     fn run(self) -> Result<u32, ()>
@@ -47,7 +47,7 @@ use crate::sym::Sym;
 /// }
 /// // Construction at a bare bound cannot run the half either.
 /// fn runs<T: geom_core::Decide>() -> Result<u32, ()> {
-///     <Half as Certification<T>>::run(Half)
+///     <Half as CertifyHalf<T>>::run(Half)
 /// }
 /// ```
 ///
@@ -56,9 +56,9 @@ use crate::sym::Sym;
 /// cannot read it:
 ///
 /// ```compile_fail,E0308
-/// use geom_core::{Certification, Real};
+/// use geom_core::{CertifyHalf, Real};
 /// struct Half;
-/// impl<T: Real> Certification<T> for Half {
+/// impl<T: Real> CertifyHalf<T> for Half {
 ///     type Record = u32;
 ///     type Finding = ();
 ///     fn run(self) -> Result<u32, ()>
@@ -74,9 +74,9 @@ use crate::sym::Sym;
 /// ```
 ///
 /// ```
-/// use geom_core::{Certification, CertifiedEnclosure, Dual64, Interval, Real, Sym, Uncertified};
+/// use geom_core::{CertifyHalf, CertifiedEnclosure, Dual64, Interval, Real, Sym, Uncertified};
 /// struct Half;
-/// impl<T: Real> Certification<T> for Half {
+/// impl<T: Real> CertifyHalf<T> for Half {
 ///     type Record = u32;
 ///     type Finding = ();
 ///     fn run(self) -> Result<u32, ()>
@@ -99,7 +99,7 @@ use crate::sym::Sym;
 /// }
 /// assert_eq!(opens::<Sym<Sym<f64>>>(), Ok(7));
 /// ```
-pub trait Certification<T: Real> {
+pub trait CertifyHalf<T: Real> {
     /// What the checks certify: the record a certifying scalar holds.
     type Record: Copy + Debug + Send + Sync + 'static;
     /// The checks' refusal.
@@ -120,7 +120,7 @@ pub trait Certification<T: Real> {
 /// ([`Certifies`]), so the half runs there and nowhere else.
 pub(crate) struct UnderTheTier<D>(pub(crate) D);
 
-impl<T: Real, D: Certification<Sym<T>>> Certification<T> for UnderTheTier<D> {
+impl<T: Real, D: CertifyHalf<Sym<T>>> CertifyHalf<T> for UnderTheTier<D> {
     type Record = D::Record;
     type Finding = D::Finding;
 

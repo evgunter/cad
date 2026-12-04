@@ -494,7 +494,7 @@ impl<T: KinkJacobian> Real for Dual<T> {
     /// **Runs nothing** (DL5.3): the half's checks are the base
     /// evaluation's finding, and a dual pass does not make it again.
     /// This is a dual's side of every certify half.
-    fn certified<D: crate::Certification<Self>>(
+    fn certified<D: crate::CertifyHalf<Self>>(
         _half: D,
     ) -> Result<crate::real::Uncertified, D::Finding> {
         Ok(crate::real::Uncertified)
