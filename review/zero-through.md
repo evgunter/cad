@@ -6,9 +6,8 @@ pair-coverage is false (MAJOR-1, DEMONSTRATED). `throughon` reds alone on a fixt
 test it: a side through `q` but tilted out of `ψ`, which truly crosses the rim. The fix owed is
 a row and three comment sites. No code changes.
 
-**Probes** are on `embedcorner/review-zero-through-a`: the lane's `TMP_MUT` harness merged onto
-the head, four `tied_rows::probe_*` rows, two mutants of my own (`onebefore`, `hullboth`), and
-`review/zero-through-mutants.txt`.
+**Probes** (this branch): the lane's `TMP_MUT` harness on the head, four `tied_rows::probe_*` rows,
+my mutants `onebefore`/`hullboth`, results in `review/zero-through-mutants.txt`.
 
 ## Per claim
 1. **Taylor on each half: HOLDS (sure).**
