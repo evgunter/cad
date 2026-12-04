@@ -215,12 +215,12 @@ impl HistoryArea {
         Self::over(Arc::new(DirBackend::new(dir.into())))
     }
 
-    /// The history area of an empty store held in memory, its files
-    /// spelled as bare names ([`MemoryBackend`]).
+    /// The history area of an empty store held in memory
+    /// ([`MemoryBackend::unrooted`]).
     #[must_use]
     pub fn in_memory() -> Self {
         Self {
-            store: Arc::new(MemoryBackend::new(PathBuf::new())),
+            store: Arc::new(MemoryBackend::unrooted()),
         }
     }
 
@@ -238,6 +238,13 @@ impl HistoryArea {
     #[must_use]
     pub fn root(&self) -> &std::path::Path {
         self.store.root()
+    }
+
+    /// The directory the store's files are in; `None` for a store held
+    /// in memory ([`Backend::dir`]).
+    #[must_use]
+    pub fn folder(&self) -> Option<&std::path::Path> {
+        self.store.dir()
     }
 
     /// **Writes `node` and its state**, `state`, which must be the

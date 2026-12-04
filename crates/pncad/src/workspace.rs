@@ -719,7 +719,7 @@ impl Workspace {
     #[must_use]
     pub fn in_memory() -> Self {
         Self {
-            store: Arc::new(MemoryBackend::new(PathBuf::new())),
+            store: Arc::new(MemoryBackend::unrooted()),
             by_id: BTreeMap::new(),
         }
     }
