@@ -44,3 +44,14 @@ Each of these is a design question. A change to IDENTITY DI2, ASSEMBLY AQ1, GQ3 
 ## Price
 
 X, 30 points by hand. The row covers a design fork with three ratified texts in play, a store-format change in `pncad::workspace`, a kernel reuse rule in editor-core, the session's read in the viewer and a history store: about four hard units' work.
+
+## 2026-12-03 — weighed: one store per folder that only grows
+
+Three designers weighed the row over five rounds of reconciliation and converged (fork-log row, this row's `[ev]` PR). The agreed design is written into the docs it governs: ASSEMBLY AQ1 (the store), A4, IDENTITY DI2 (the session's read; the memo half stands), DESIGN `[assemblies.pins]` (the store only grows), GQ3 and GUI-6 (undo across a reopen; the branch picker stays banked) and LONGTERM's "Undo as a history tree".
+
+What the evidence above proposed and the weighing changed:
+- the kernel `holds` check is dropped: the pinned content is the correct result, a fresh run's `NotHeld` is a missing input, and Save writes back what the store lacks from the evaluation;
+- prune is banked, not built, with the roots the evidence named (every head and what it pins);
+- the kept area is the store's versions area, keyed by pin alone, beside a history area; git tracks both by default.
+
+Build order, from the designers' cuts (the orchestrator's to settle at dispatch): the session's read and the offer from pin vs head, which on today's store changes no meaning; the store with Python's save doors (`NotHeld`, `replaces`, both backends); retiring `same_resolver` and the re-mount, only after the store; history across reopen; Python's reads; wasm wiring. No kernel unit. (VERSIONS orchestrator)
