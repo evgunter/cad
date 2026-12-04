@@ -34,7 +34,7 @@ fn rim_circle() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, RIM_Z),
         Vec3::new(0.0, 0.0, 1.0),
-        rim_r(),
+        geom_core::Size::fixture(rim_r()),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -60,7 +60,7 @@ fn three_arc_rim() -> (Body<f64>, [EdgeKey; 3]) {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             sense: true,
         },

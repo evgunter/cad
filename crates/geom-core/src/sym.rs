@@ -5450,11 +5450,14 @@ struct SymOf<F>(core::marker::PhantomData<F>);
 impl<F: crate::value_view::OverScalar> crate::value_view::OverScalar for SymOf<F> {
     type At<S: Real> = F::At<Sym<S>>;
 
-    fn map<S: Real, U: Real>(x: &F::At<Sym<S>>, f: impl Fn(S) -> U) -> F::At<Sym<U>> {
-        F::map(x, |s: Sym<S>| Sym {
-            value: f(s.value),
-            node: s.node,
-        })
+    fn map<S: Real, U: Real>(x: &F::At<Sym<S>>, f: impl crate::lift::Lift<S, U>) -> F::At<Sym<U>> {
+        F::map(
+            x,
+            crate::lift::Tangentless(|s: Sym<S>| Sym {
+                value: f.of(s.value),
+                node: s.node,
+            }),
+        )
     }
 }
 
@@ -5482,6 +5485,24 @@ impl<T: Real> Real for Sym<T> {
     /// The lane scalar's: the tier changes how a margin decides, not
     /// whether the scalar certifies.
     type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = T::Carries<C>;
+
+    /// The lane scalar's door, handed the half as it runs at `Sym<T>`.
+    /// The half is a `CertifyHalf<Sym<T>>` and runs at the tier, not at
+    /// `T`: `UnderTheTier` is a `CertifyHalf<T>` whose `run` (where `T`
+    /// certifies, so the tier does) calls the half's own, so `T`'s
+    /// answer to "run or not" decides and the tier's arithmetic runs.
+    fn certified<D: crate::CertifyHalf<Self>>(
+        half: D,
+    ) -> Result<Self::Carries<D::Record>, D::Finding> {
+        T::certified(crate::certify_half::UnderTheTier(half))
+    }
+
+    /// The lane scalar's, as [`Real::Carries`] is.
+    type Admits<C: Clone + core::fmt::Debug + Send + Sync + 'static> = T::Admits<C>;
+
+    fn admitted<C: Clone + core::fmt::Debug + Send + Sync + 'static>(held: &T::Admits<C>) -> &C {
+        T::admitted(held)
+    }
 
     /// The node, whatever the lane scalar: the tier reads no value.
     type Expression = SymId;
@@ -5712,6 +5733,12 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
         held: &<Self as Real>::Carries<C>,
     ) -> &C {
         T::held(held)
+    }
+
+    fn admit<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
+        value: C,
+    ) -> <Self as Real>::Admits<C> {
+        T::admit(value)
     }
 }
 

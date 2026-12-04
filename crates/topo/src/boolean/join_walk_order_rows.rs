@@ -307,7 +307,7 @@ fn tilted_cut(tilt: f64, reach: f64) -> (Surface<f64>, Surface<f64>, geom_brep::
     let origin = Point3::new(0.3, -0.2, 0.0);
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(origin, Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let normal = Vec3::new(
         tilt.sin() * 0.7f64.cos(),
@@ -343,7 +343,7 @@ fn a_circle_on_a_sphere_walks_one_order_in_both_lanes() {
     let n = Vec3::new(1.0, -2.0, 2.0).normalize();
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.5,
+        radius: geom::Radius::fixture(1.5, geom_core::Tol::witness()),
     };
     let plane = Surface::Plane {
         frame: geom::Frame::new(center + n * 0.6, n, Vec3::unit_z().cross(n).normalize()),

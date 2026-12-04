@@ -61,3 +61,17 @@ Verbatim or near-verbatim between the two files:
 - A witness: a line or conic span, read by `face_crossings`, tangent to a
   curved carrier to higher order beside a face, or ending on its edge
   tangent to it.
+
+## Made one (SPLICE `splice/stretch-reading`, 2026-12-02)
+
+`face_reading::window_off_face` now reads a window by
+`carrier_touch::off_face`, the one localization: `face_reading`'s
+`localize`, its `CLUSTER_BUDGET` and `Unlocalized` are gone, the clear
+test decided once (`bool_touch_piece_clear`, a piece's least distance
+decided past the band), and a piece settled by its own ball as it walks
+for both readers. The second gap is read by the stretch reading
+(`topo::boolean::stretch_reading`): a cluster whose ball the face's
+boundary reaches is read at its meetings with the boundary, the stretch
+of an end's meeting the end's. The face reading's row that pinned the
+`− escalate` margin (`a_piece_within_the_escalation_of_the_carrier_is_not_cleared`)
+is now `a_piece_is_cleared_of_the_carrier_past_the_band_and_only_there`.

@@ -124,16 +124,14 @@
 //!   take the frame as square, so they read that plane and not the stated
 //!   curve's departure from it
 //!   (`work/onecopy/a-conics-harmonic-takes-its-stored-seam-as-square-to-its-axis.md`).
-//! - **Non-negative sizes.** A radius and both semi-axes are lengths,
-//!   in metres, and a negative one is unrepresentable: the fields are
-//!   private and the constructors ([`Circle::new`], [`Ellipse::new`])
-//!   panic on a size that is not finite or is definitely negative
-//!   ([`stored_size`]). The other orientation is the frame's, never a
-//!   size's sign. An enclosure across zero is representable, and the
-//!   speed readers read it soundly; a zero size is a collapsed length,
-//!   which certification's span meter refuses ([`speed_floor`]). A door
-//!   taking a caller's sizes ([`Curve3::ellipse`]) decides their sign
-//!   before it builds and refuses typed.
+//! - **Sizes are [`Size`]s** (DESIGN `[sizes]`). A radius and both
+//!   semi-axes are lengths, in metres, finite and strictly positive:
+//!   the constructors ([`Circle::new`], [`Ellipse::new`]) take them
+//!   minted, and a producer that computes one decides its own pose
+//!   before it mints. The other orientation is the frame's, never a
+//!   size's sign. An enclosure across zero is a size, and the speed
+//!   readers read it soundly; a size near zero is a short length, which
+//!   certification's span meter refuses ([`speed_floor`]).
 //! - **Equal semi-axes are an ellipse.** Whether a configuration is a
 //!   circle or an ellipse is decided once by its pose (a section table's
 //!   tilt reading), never by comparing the semi-axes.
@@ -155,26 +153,26 @@
     reason = "the conic's own module: the centre is derived here and nowhere else"
 )]
 
-use geom_core::{Decide, Point3, Real, Rounded, StoredHarmonic, UnitVec3, Vec3};
+use geom_core::lift::{Lift, TryLift};
+use geom_core::{Decide, Point3, Real, Rounded, Size, StoredHarmonic, UnitVec3, Vec3};
 
 use crate::azimuth::{self, Azimuth};
-use crate::cover::{Cover, ParamWindow};
+use crate::cover::{Cover, ParamWindow, Pieced};
 use crate::curves::Curve3;
 use crate::curves::boxes::ArcWindow;
 use crate::frame::Frame;
 
 /// **A full circle**, `P(θ) = center + (u_ref·cos θ + v_ref·sin θ)·radius`.
 ///
-/// Its invariants: the axis is unit, the radius never definitely
-/// negative ([`Circle::new`]), and the seam (`u_ref`) is carried whether
+/// Its invariants: the axis is unit, the radius a [`Size`], and the seam (`u_ref`) is carried whether
 /// or not a reader reads it.
 #[derive(Clone, Copy, Debug)]
 pub struct Circle<T: Real> {
     /// The placement, at the centre: `axis` the unit plane normal
     /// (right-hand winding), `u_ref` the seam, where `θ = 0` lives.
     at: Frame<T>,
-    /// The radius in metres, never definitely negative ([`Circle::new`]).
-    radius: T,
+    /// The radius in metres, a size.
+    radius: Size<T>,
 }
 
 /// **Which point an ellipse's placement stands at** ([module
@@ -206,11 +204,10 @@ pub struct Ellipse<T: Real> {
     at: Frame<T>,
     /// Which point `at` stands at.
     held: Held<T>,
-    /// The semi-axis along `u_ref`, in metres, never definitely negative
-    /// ([`Ellipse::new`]).
-    semi_u: T,
+    /// The semi-axis along `u_ref`, in metres, a size.
+    semi_u: Size<T>,
     /// The semi-axis along `axis × u_ref`, likewise.
-    semi_v: T,
+    semi_v: Size<T>,
 }
 
 /// An ellipse's principal frame with a chosen principal direction first
@@ -259,10 +256,12 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     fn v_ref(&self) -> Vec3<T>;
 
     /// `(semi_u, semi_v)` in stored order: a circle's are its radius
-    /// twice. Both are finite and never definitely negative (the
-    /// constructors' [`stored_size`]); an enclosure may reach below zero,
-    /// and the speed readers below read it soundly.
+    /// twice. Both are [`Size`]s; an enclosure may reach below zero, and
+    /// the speed readers below read it soundly.
     fn semi_axes(&self) -> (T, T);
+
+    /// [`Conic::semi_axes`] as the sizes they are stored as.
+    fn semi_sizes(&self) -> (Size<T>, Size<T>);
 
     /// The point at `theta`.
     fn point_at(&self, theta: T) -> Point3<T>;
@@ -348,6 +347,13 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// states its own. `None` for a datum that is not a finite number.
     fn cover_over(&self, window: ParamWindow<T>) -> Option<Cover<T>> {
         Cover::arc(&self.frame(), self.semi_axes(), window)
+    }
+
+    /// **The arc in pieces over `windows`, read for each piece's
+    /// nearest from a point**: each piece as [`Self::cover_over`]
+    /// covers it.
+    fn pieces_over(&self, windows: &[ParamWindow<T>]) -> Pieced<T> {
+        Pieced::arcs(&self.frame(), self.semi_axes(), windows)
     }
 
     /// **`p`'s height over the conic's plane**, `(p − x)·axis`, `x` the
@@ -491,6 +497,9 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     fn semi_axes(&self) -> (T, T) {
         (**self).semi_axes()
     }
+    fn semi_sizes(&self) -> (Size<T>, Size<T>) {
+        (**self).semi_sizes()
+    }
     fn point_at(&self, theta: T) -> Point3<T> {
         (**self).point_at(theta)
     }
@@ -529,6 +538,9 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     }
     fn cover_over(&self, window: ParamWindow<T>) -> Option<Cover<T>> {
         (**self).cover_over(window)
+    }
+    fn pieces_over(&self, windows: &[ParamWindow<T>]) -> Pieced<T> {
+        (**self).pieces_over(windows)
     }
     fn along(&self, n: Vec3<T>) -> (T, T) {
         (**self).along(n)
@@ -583,52 +595,6 @@ fn exact_point<T: Real>(p: Point3<T>) -> [Rounded<T>; 3] {
 
 /// A frame in running arithmetic: origin, `u_ref`, `v_ref`.
 type RunningFrame<T> = ([Rounded<T>; 3], [Rounded<T>; 3], [Rounded<T>; 3]);
-
-/// **A computed conic size as the row that decides it reads it**: `x`
-/// where [`Circle::new`] and [`Ellipse::new`] would store it bounded, and
-/// poison where they would panic on it as unbounded. The predicate is
-/// theirs, [`Real::is_bounded`], asked once here for every site that
-/// decides a computed size before it constructs: a site that read
-/// [`geom_core::is_finite_length`] instead would pass an enclosure
-/// with an infinite upper end at `Interval` (`[MAX, ∞]`), whose own
-/// width is not poison, into a constructor that refuses it. Its sign
-/// is the deciding row's question, not this one's: a bounded `x` reads
-/// as itself, so a row deciding the size decides it, and a poisoned
-/// read escalates that row.
-pub fn conic_size_read<T: Real>(x: T) -> T {
-    if x.is_bounded() {
-        x
-    } else {
-        T::from_f64(f64::NAN)
-    }
-}
-
-/// **A conic's size as it may be stored**: `x` itself, where it is a
-/// finite length that is not definitely negative.
-///
-/// `−x` decides above zero ([`Real::select_le_zero`] picks its second
-/// candidate) exactly where `x` is negative at every point it carries;
-/// an enclosure across zero hulls both candidates, so the second read,
-/// with the poison first, tells a decided negative from a straddle,
-/// which is representable. At `f64` it is `x < 0`.
-///
-/// # Panics
-///
-/// Where `x` is not bounded ([`Real::is_bounded`]) or is definitely
-/// negative, naming `door` and `name`. Only kernel code constructs a
-/// conic; a door taking a caller's size decides it first.
-fn stored_size<T: Real>(x: T, door: &str, name: &str) -> T {
-    let poison = T::from_f64(f64::NAN);
-    let minus = T::zero() - x;
-    let negative = minus.select_le_zero(T::zero(), poison).is_poison()
-        && !minus.select_le_zero(poison, T::zero()).is_poison();
-    assert!(
-        x.is_bounded() && !negative,
-        "{door}: {name} {x:?} is not a finite non-negative length \
-         (the other placement is the frame's)"
-    );
-    x
-}
 
 /// **The two offsets an arc-held ellipse's point is summed from**, the
 /// anchor at the anomaly whose `(cos, sin)` is `phase`:
@@ -842,18 +808,9 @@ fn over_anchor<T: Real>(amp: T, k: T, cross: T) -> T {
 
 impl<T: Real> Circle<T> {
     /// The circle of `radius` placed by `frame`.
-    ///
-    /// # Panics
-    ///
-    /// Where `radius` is not a finite length or is definitely negative
-    /// ([`stored_size`]): a door taking a caller's radius decides its
-    /// sign before it builds one.
     #[must_use]
-    pub fn new(frame: Frame<T>, radius: T) -> Self {
-        Self {
-            at: frame,
-            radius: stored_size(radius, "Circle::new", "radius"),
-        }
+    pub fn new(frame: Frame<T>, radius: Size<T>) -> Self {
+        Self { at: frame, radius }
     }
 
     /// **This circle with its placement mapped by `map`**: its image
@@ -876,16 +833,29 @@ impl<T: Real> Circle<T> {
     }
 
     /// **This circle at another scalar**: its placement as `frame`
-    /// carries it, its radius through `f`.
+    /// carries it, its radius through the sealed `lift`, a size there.
     pub fn map_scalar<U: Real>(
         &self,
         frame: impl FnOnce(&Frame<T>) -> Frame<U>,
-        f: impl Fn(T) -> U,
+        lift: &impl Lift<T, U>,
     ) -> Circle<U> {
         Circle {
             at: frame(&self.at),
-            radius: stored_size(f(self.radius), "Circle::map_scalar", "radius"),
+            radius: self.radius.lifted(lift),
         }
+    }
+
+    /// **This circle at another scalar, where the sealed `lift` has an
+    /// image for its radius** ([`TryLift`]): `None` where it has none.
+    pub fn try_map_scalar<U: Real>(
+        &self,
+        frame: impl FnOnce(&Frame<T>) -> Frame<U>,
+        lift: &impl TryLift<T, U>,
+    ) -> Option<Circle<U>> {
+        Some(Circle {
+            radius: self.radius.try_lifted(lift)?,
+            at: frame(&self.at),
+        })
     }
 
     /// **This circle moved so that its centre stands at `center`.**
@@ -928,6 +898,12 @@ impl<T: Real> Circle<T> {
     /// The radius.
     #[must_use]
     pub fn radius(&self) -> T {
+        self.radius.get()
+    }
+
+    /// The radius, the size it is stored as.
+    #[must_use]
+    pub fn radius_size(&self) -> Size<T> {
         self.radius
     }
 
@@ -981,7 +957,11 @@ impl<T: Real> Conic<T> for Circle<T> {
     }
 
     fn belly_along(&self, o: Point3<T>, n: Vec3<T>) -> T {
-        let curve = stored_harmonic(&self.at, (self.radius, self.radius), (T::zero(), T::zero()));
+        let curve = stored_harmonic(
+            &self.at,
+            (self.radius.get(), self.radius.get()),
+            (T::zero(), T::zero()),
+        );
         T::harmonic_belly(curve, point(o), vector(n))
     }
 
@@ -1002,59 +982,65 @@ impl<T: Real> Conic<T> for Circle<T> {
     }
 
     fn semi_axes(&self) -> (T, T) {
+        (self.radius.get(), self.radius.get())
+    }
+
+    fn semi_sizes(&self) -> (Size<T>, Size<T>) {
         (self.radius, self.radius)
     }
 
     fn point_at(&self, theta: T) -> Point3<T> {
-        self.at.origin() + self.azimuth(theta).radial.0 * self.radius
+        self.at.origin() + self.azimuth(theta).radial.0 * self.radius.get()
     }
 
     fn derivative_at(&self, theta: T) -> Vec3<T> {
-        self.azimuth(theta).tangential.0 * self.radius
+        self.azimuth(theta).tangential.0 * self.radius.get()
     }
 
     fn jet_at(&self, theta: T) -> (Point3<T>, Vec3<T>) {
         let frame = self.azimuth(theta);
         (
-            self.at.origin() + frame.radial.0 * self.radius,
-            frame.tangential.0 * self.radius,
+            self.at.origin() + frame.radial.0 * self.radius.get(),
+            frame.tangential.0 * self.radius.get(),
         )
     }
 
     fn second_derivative_at(&self, theta: T) -> Vec3<T> {
         let ((s, c), v_ref) = azimuth::basis(&self.at, theta);
-        (self.at.u_ref() * (-c) + v_ref * (-s)) * self.radius
+        (self.at.u_ref() * (-c) + v_ref * (-s)) * self.radius.get()
     }
 
     /// `(x/r, y/r)`'s direction, read as `(y·r, x·r)`, as an ellipse
     /// reads its own.
     fn azimuth(&self, p: Point3<T>) -> Azimuth<T> {
-        self.at.azimuth(p).scaled(self.radius, self.radius)
+        self.at
+            .azimuth(p)
+            .scaled(self.radius.get(), self.radius.get())
     }
 
     fn speed_lo(&self) -> T {
-        self.radius.max(T::zero())
+        self.radius.get().max(T::zero())
     }
 
     fn speed_hi(&self) -> T {
-        self.radius.abs()
+        self.radius.get().abs()
     }
 
     fn speed_at(&self, _theta: T) -> T {
-        self.radius.abs()
+        self.radius.get().abs()
     }
 
     fn running_point(&self, theta: T) -> [Rounded<T>; 3] {
         let (c, u, v) = running_frame(&self.at);
-        let r = Rounded::exact(self.radius);
+        let r = Rounded::exact(self.radius.get());
         let (sin, cos) = running_sin_cos(theta);
         core::array::from_fn(|i| c[i] + (u[i] * cos + v[i] * sin) * r)
     }
 
     fn major_frame(&self) -> MajorFrame<T> {
         MajorFrame {
-            major: self.radius,
-            minor: self.radius,
+            major: self.radius.get(),
+            minor: self.radius.get(),
             major_dir: self.at.u_ref(),
             phase: T::zero(),
         }
@@ -1261,19 +1247,13 @@ impl<T: Real> Ellipse<T> {
 
     /// The ellipse placed by `frame`, at its centre, with `semi_u` along
     /// its `u_ref` and `semi_v` along its `v_ref`.
-    ///
-    /// # Panics
-    ///
-    /// Where either semi-axis is not a finite length or is definitely
-    /// negative ([`stored_size`]): a door taking a caller's semi-axes
-    /// ([`Curve3::ellipse`]) decides their sign before it builds one.
     #[must_use]
-    pub fn new(frame: Frame<T>, semi_u: T, semi_v: T) -> Self {
+    pub fn new(frame: Frame<T>, semi_u: Size<T>, semi_v: Size<T>) -> Self {
         Self {
             at: frame,
             held: Held::Centre,
-            semi_u: stored_size(semi_u, "Ellipse::new", "semi_u"),
-            semi_v: stored_size(semi_v, "Ellipse::new", "semi_v"),
+            semi_u,
+            semi_v,
         }
     }
 
@@ -1286,12 +1266,16 @@ impl<T: Real> Ellipse<T> {
     /// centre, `semi_u` back from it, is derived. Unchecked;
     /// [`Curve3::ellipse_anchored`] is the deciding door.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the raw door squares its own frame; it is itself disallowed in production (clippy.toml)"
+    )]
     pub fn anchored(
         anchor: Point3<T>,
         axis: Vec3<T>,
         toward: Vec3<T>,
-        semi_u: T,
-        semi_v: T,
+        semi_u: Size<T>,
+        semi_v: Size<T>,
     ) -> Self {
         Self::anchored_on(Frame::new(anchor, axis, toward), semi_u, semi_v)
     }
@@ -1299,17 +1283,16 @@ impl<T: Real> Ellipse<T> {
     /// **[`Ellipse::anchored`] on a frame already minted**: the frame's
     /// origin the anchor, its axis the plane's normal and its `u_ref` the
     /// principal direction toward the anchor. Unchecked;
-    /// [`Curve3::ellipse_anchored`] decides the sizes and mints the frame
-    /// it hands here.
+    /// [`Curve3::ellipse_anchored`] mints the frame it hands here.
     #[must_use]
-    pub fn anchored_on(at: Frame<T>, semi_u: T, semi_v: T) -> Self {
+    pub fn anchored_on(at: Frame<T>, semi_u: Size<T>, semi_v: Size<T>) -> Self {
         Self {
             at,
             held: Held::Arc {
                 phase: (T::one(), T::zero()),
             },
-            semi_u: stored_size(semi_u, "Ellipse::anchored", "semi_u"),
-            semi_v: stored_size(semi_v, "Ellipse::anchored", "semi_v"),
+            semi_u,
+            semi_v,
         }
     }
 
@@ -1392,17 +1375,18 @@ impl<T: Real> Ellipse<T> {
     }
 
     /// **This ellipse at another scalar**: its placement as `frame`
-    /// carries it, its semi-axes and an anchor's phase through `f`.
+    /// carries it, its semi-axes and an anchor's phase through the
+    /// sealed `lift`, the semi-axes sizes there.
     pub fn map_scalar<U: Real>(
         &self,
         frame: impl FnOnce(&Frame<T>) -> Frame<U>,
-        f: impl Fn(T) -> U,
+        lift: &impl Lift<T, U>,
     ) -> Ellipse<U> {
         Ellipse {
             at: frame(&self.at),
-            held: self.held.with_phase(|(c0, s0)| (f(c0), f(s0))),
-            semi_u: stored_size(f(self.semi_u), "Ellipse::map_scalar", "semi_u"),
-            semi_v: stored_size(f(self.semi_v), "Ellipse::map_scalar", "semi_v"),
+            held: self.held.with_phase(|(c0, s0)| (lift.of(c0), lift.of(s0))),
+            semi_u: self.semi_u.lifted(lift),
+            semi_v: self.semi_v.lifted(lift),
         }
     }
 
@@ -1495,22 +1479,50 @@ impl<T: Real> Ellipse<T> {
         self.at.v_ref()
     }
 
+    /// **This ellipse at another scalar, where the sealed `lift` has an
+    /// image for its semi-axes and an anchor's phase** ([`TryLift`]):
+    /// `None` where it has none.
+    pub fn try_map_scalar<U: Real>(
+        &self,
+        frame: impl FnOnce(&Frame<T>) -> Frame<U>,
+        lift: &impl TryLift<T, U>,
+    ) -> Option<Ellipse<U>> {
+        let held = match self.held {
+            Held::Centre => Held::Centre,
+            Held::Arc { phase: (c0, s0) } => Held::Arc {
+                phase: (lift.try_of(c0)?, lift.try_of(s0)?),
+            },
+        };
+        Some(Ellipse {
+            held,
+            semi_u: self.semi_u.try_lifted(lift)?,
+            semi_v: self.semi_v.try_lifted(lift)?,
+            at: frame(&self.at),
+        })
+    }
+
     /// `(semi_u, semi_v)` in stored order.
     #[must_use]
     pub fn semi_axes(&self) -> (T, T) {
-        (self.semi_u, self.semi_v)
+        (self.semi_u.get(), self.semi_v.get())
     }
 
     /// The semi-axis along `u_ref`: one stored size, no region.
     #[must_use]
     pub fn semi_u(&self) -> T {
-        self.semi_u
+        self.semi_u.get()
     }
 
     /// The semi-axis along `axis × u_ref`: one stored size, no region.
     #[must_use]
     pub fn semi_v(&self) -> T {
-        self.semi_v
+        self.semi_v.get()
+    }
+
+    /// `(semi_u, semi_v)` in stored order, the sizes they are stored as.
+    #[must_use]
+    pub fn semi_sizes(&self) -> (Size<T>, Size<T>) {
+        (self.semi_u, self.semi_v)
     }
 
     /// **The semi-axes by size**: the larger and the smaller, in that
@@ -1518,7 +1530,10 @@ impl<T: Real> Ellipse<T> {
     /// pair, whose order is free.
     #[must_use]
     pub fn semi_axes_by_size(&self) -> (T, T) {
-        (self.semi_u.max(self.semi_v), self.semi_u.min(self.semi_v))
+        (
+            self.semi_u.get().max(self.semi_v.get()),
+            self.semi_u.get().min(self.semi_v.get()),
+        )
     }
 
     /// **The ellipse read as a plane section of a surface of revolution
@@ -1541,8 +1556,8 @@ impl<T: Real> Ellipse<T> {
     fn frame_turned_where(&self, turn: T) -> MajorFrame<T> {
         let e = self.quarter_turned_where(turn);
         MajorFrame {
-            major: e.semi_u,
-            minor: e.semi_v,
+            major: e.semi_u.get(),
+            minor: e.semi_v.get(),
             major_dir: e.at.u_ref(),
             phase: turn.select_le_zero(T::zero(), T::pi() * T::from_f64(0.5)),
         }
@@ -1570,9 +1585,9 @@ impl<T: Real> Ellipse<T> {
     ///
     /// # Panics
     ///
-    /// On a poison `turn`, which hulls the two sizes to poison: the
-    /// sizes are read as the constructors read them ([`stored_size`]),
-    /// so it is refused here rather than stored.
+    /// On a poison `turn`, which hulls the two sizes to poison: each
+    /// size held is minted ([`Size::new`]), and the hull of two sizes
+    /// is one wherever the turn is not poison.
     #[must_use]
     pub fn quarter_turned_where(&self, turn: T) -> Self {
         // The turn is read on the frame at the centre, which an ellipse
@@ -1583,7 +1598,11 @@ impl<T: Real> Ellipse<T> {
         } else {
             f.quarter_turned()
         };
-        let door = "Ellipse::quarter_turned_where";
+        let pick = |a: Size<T>, b: Size<T>| match Size::new(turn.select_le_zero(a.get(), b.get())) {
+            Ok(size) => size,
+            #[allow(clippy::panic)]
+            Err(e) => panic!("Ellipse::quarter_turned_where: the turn {turn:?} picks no size: {e}"),
+        };
         Self {
             at: self.stood(Frame::select_le_zero(turn, f, turned)),
             // `θ = s + π/2`: the anchor's anomaly from the turned seam
@@ -1591,16 +1610,8 @@ impl<T: Real> Ellipse<T> {
             held: self
                 .held
                 .with_phase(|(c0, s0)| (turn.select_le_zero(c0, s0), turn.select_le_zero(s0, -c0))),
-            semi_u: stored_size(
-                turn.select_le_zero(self.semi_u, self.semi_v),
-                door,
-                "semi_u",
-            ),
-            semi_v: stored_size(
-                turn.select_le_zero(self.semi_v, self.semi_u),
-                door,
-                "semi_v",
-            ),
+            semi_u: pick(self.semi_u, self.semi_v),
+            semi_v: pick(self.semi_v, self.semi_u),
         }
     }
 
@@ -1639,7 +1650,7 @@ impl<T: Real> Conic<T> for Ellipse<T> {
             Held::Centre => (T::zero(), T::zero()),
             Held::Arc { phase } => phase,
         };
-        let curve = stored_harmonic(&self.at, (self.semi_u, self.semi_v), phase);
+        let curve = stored_harmonic(&self.at, (self.semi_u.get(), self.semi_v.get()), phase);
         T::harmonic_belly(curve, point(o), vector(n))
     }
 
@@ -1650,8 +1661,8 @@ impl<T: Real> Conic<T> for Ellipse<T> {
             // anchor: `u·a` at the seam's own vertex, to the bit.
             Held::Arc { phase: (c0, s0) } => self.at.with_origin(
                 self.at.origin()
-                    - self.at.u_ref() * (self.semi_u * c0)
-                    - self.at.v_ref() * (self.semi_v * s0),
+                    - self.at.u_ref() * (self.semi_u.get() * c0)
+                    - self.at.v_ref() * (self.semi_v.get() * s0),
             ),
         }
     }
@@ -1674,6 +1685,10 @@ impl<T: Real> Conic<T> for Ellipse<T> {
 
     fn semi_axes(&self) -> (T, T) {
         Ellipse::semi_axes(self)
+    }
+
+    fn semi_sizes(&self) -> (Size<T>, Size<T>) {
+        Ellipse::semi_sizes(self)
     }
 
     fn height_along(&self, o: Point3<T>, n: Vec3<T>) -> Height<T> {
@@ -1713,23 +1728,31 @@ impl<T: Real> Conic<T> for Ellipse<T> {
         }
     }
 
+    fn pieces_over(&self, windows: &[ParamWindow<T>]) -> Pieced<T> {
+        match self.held {
+            Held::Centre => Pieced::arcs(&self.at, self.semi_axes(), windows),
+            Held::Arc { .. } => Pieced::covers(windows.iter().map(|&w| self.cover_over(w))),
+        }
+    }
+
     fn point_at(&self, theta: T) -> Point3<T> {
         match self.held {
             Held::Centre => {
                 let ((s, c), v_ref) = self.basis(theta);
-                self.at.origin() + (self.at.u_ref() * (self.semi_u * c) + v_ref * (self.semi_v * s))
+                self.at.origin()
+                    + (self.at.u_ref() * (self.semi_u.get() * c) + v_ref * (self.semi_v.get() * s))
             }
             Held::Arc { phase } => {
                 let (ku, kv) = offsets(theta, phase);
                 let (u, v) = (self.at.u_ref(), self.at.v_ref());
-                self.at.origin() + (u * (self.semi_u * ku) + v * (self.semi_v * kv))
+                self.at.origin() + (u * (self.semi_u.get() * ku) + v * (self.semi_v.get() * kv))
             }
         }
     }
 
     fn derivative_at(&self, theta: T) -> Vec3<T> {
         let ((s, c), v_ref) = self.basis(theta);
-        self.at.u_ref() * (-(self.semi_u * s)) + v_ref * (self.semi_v * c)
+        self.at.u_ref() * (-(self.semi_u.get() * s)) + v_ref * (self.semi_v.get() * c)
     }
 
     fn jet_at(&self, theta: T) -> (Point3<T>, Vec3<T>) {
@@ -1737,13 +1760,13 @@ impl<T: Real> Conic<T> for Ellipse<T> {
         let u_ref = self.at.u_ref();
         (
             self.point_at(theta),
-            u_ref * (-(self.semi_u * s)) + v_ref * (self.semi_v * c),
+            u_ref * (-(self.semi_u.get() * s)) + v_ref * (self.semi_v.get() * c),
         )
     }
 
     fn second_derivative_at(&self, theta: T) -> Vec3<T> {
         let ((s, c), v_ref) = self.basis(theta);
-        self.at.u_ref() * (-(self.semi_u * c)) + v_ref * (-(self.semi_v * s))
+        self.at.u_ref() * (-(self.semi_u.get() * c)) + v_ref * (-(self.semi_v.get() * s))
     }
 
     /// `(x/a, y/b)`'s direction, read as `(y·a, x·b)`: the same
@@ -1761,12 +1784,12 @@ impl<T: Real> Conic<T> for Ellipse<T> {
                 // added back, `y` itself (its zero's sign too) at the
                 // seam's own vertex.
                 Azimuth::of(
-                    w.dot(self.at.v_ref()) - (T::zero() - self.semi_v * s0),
-                    self.semi_u * c0 + w.dot(self.at.u_ref()),
+                    w.dot(self.at.v_ref()) - (T::zero() - self.semi_v.get() * s0),
+                    self.semi_u.get() * c0 + w.dot(self.at.u_ref()),
                 )
             }
         }
-        .scaled(self.semi_u, self.semi_v)
+        .scaled(self.semi_u.get(), self.semi_v.get())
     }
 
     fn speed_lo(&self) -> T {
@@ -1780,19 +1803,22 @@ impl<T: Real> Conic<T> for Ellipse<T> {
 
     fn speed_at(&self, theta: T) -> T {
         let (sin, cos) = theta.sin_cos();
-        ((self.semi_u * sin).powi(2) + (self.semi_v * cos).powi(2))
+        ((self.semi_u.get() * sin).powi(2) + (self.semi_v.get() * cos).powi(2))
             .sqrt()
             .max(self.speed_lo())
             .min(self.speed_hi())
     }
 
     fn major_frame(&self) -> MajorFrame<T> {
-        self.frame_turned_where(self.semi_v - self.semi_u)
+        self.frame_turned_where(self.semi_v.get() - self.semi_u.get())
     }
 
     fn running_point(&self, theta: T) -> [Rounded<T>; 3] {
         let (at, u, v) = running_frame(&self.at);
-        let (a, b) = (Rounded::exact(self.semi_u), Rounded::exact(self.semi_v));
+        let (a, b) = (
+            Rounded::exact(self.semi_u.get()),
+            Rounded::exact(self.semi_v.get()),
+        );
         match self.held {
             Held::Centre => {
                 let (sin, cos) = running_sin_cos(theta);
@@ -1812,7 +1838,11 @@ impl<T: Real> Curve3<T> {
     /// The circle of `radius` at `center` with normal `axis` and seam
     /// `u_ref`.
     #[must_use]
-    pub fn circle(center: Point3<T>, axis: Vec3<T>, radius: T, u_ref: Vec3<T>) -> Self {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the raw door squares its own frame; it is itself disallowed in production (clippy.toml)"
+    )]
+    pub fn circle(center: Point3<T>, axis: Vec3<T>, radius: Size<T>, u_ref: Vec3<T>) -> Self {
         Self::Circle(Circle::new(Frame::new(center, axis, u_ref), radius))
     }
 
@@ -1840,9 +1870,17 @@ mod tests {
         let (c, n) = (Point3::new(0.5, -1.0, 2.0), Vec3::new(2.0, 2.0, 1.0) / 3.0);
         let u = Vec3::new(1.0, -2.0, 2.0) / 3.0;
         [
-            Curve3::circle(c, n, 0.7, u),
-            Curve3::Ellipse(super::Ellipse::new(super::Frame::new(c, n, u), 0.9, 0.4)),
-            Curve3::Ellipse(super::Ellipse::new(super::Frame::new(c, n, u), 0.4, 0.9)),
+            Curve3::circle(c, n, geom_core::Size::fixture(0.7), u),
+            Curve3::Ellipse(super::Ellipse::new(
+                super::Frame::new(c, n, u),
+                geom_core::Size::fixture(0.9),
+                geom_core::Size::fixture(0.4),
+            )),
+            Curve3::Ellipse(super::Ellipse::new(
+                super::Frame::new(c, n, u),
+                geom_core::Size::fixture(0.4),
+                geom_core::Size::fixture(0.9),
+            )),
         ]
     }
 
@@ -1967,8 +2005,8 @@ mod tests {
             held: super::Held::Arc {
                 phase: (0.6 * pc, 0.8 * ps),
             },
-            semi_u: 0.75,
-            semi_v: 0.4,
+            semi_u: geom_core::Size::fixture(0.75),
+            semi_v: geom_core::Size::fixture(0.4),
         };
         let e = stated([1.0; 4]);
         let group = [
@@ -2006,7 +2044,11 @@ mod tests {
         // Held at the centre there is no phase to pair: every one of the
         // four sign patterns on the axis and `u_ref` is a restatement.
         let centred = |sn: f64, su: f64| {
-            super::Ellipse::new(crate::Frame::new(anchor, n * sn, u * su), 0.75, 0.4)
+            super::Ellipse::new(
+                crate::Frame::new(anchor, n * sn, u * su),
+                geom_core::Size::fixture(0.75),
+                geom_core::Size::fixture(0.4),
+            )
         };
         for sn in signs {
             for su in signs {
@@ -2023,7 +2065,8 @@ mod tests {
         // offsets `(ku, kv)`: the stored point plus two stored vectors
         // times two stored sizes times the offsets.
         let summed = |x: &super::Ellipse<f64>, (ku, kv): (f64, f64)| {
-            x.at.origin() + (x.at.u_ref() * (x.semi_u * ku) + x.at.v_ref() * (x.semi_v * kv))
+            x.at.origin()
+                + (x.at.u_ref() * (x.semi_u.get() * ku) + x.at.v_ref() * (x.semi_v.get() * kv))
         };
         for theta in [-2.9, -0.7, 0.0, 0.3, 1.1, 2.4, 5.0] {
             let p = Conic::point_at(&e, theta);
@@ -2065,10 +2108,18 @@ mod tests {
             let m = at.motion();
             bent |= m.u().get().dot(m.u().get()) != 1.0 || m.w().get().dot(m.u().get()) != 0.0;
             for x in [
-                super::Ellipse::new(at, 0.75, 0.4),
+                super::Ellipse::new(
+                    at,
+                    geom_core::Size::fixture(0.75),
+                    geom_core::Size::fixture(0.4),
+                ),
                 super::Ellipse {
                     held: super::Held::Arc { phase: (0.6, 0.8) },
-                    ..super::Ellipse::new(at, 0.75, 0.4)
+                    ..super::Ellipse::new(
+                        at,
+                        geom_core::Size::fixture(0.75),
+                        geom_core::Size::fixture(0.4),
+                    )
                 },
             ] {
                 let [_, half, back, both] = x.restatements();
@@ -2106,7 +2157,11 @@ mod tests {
             }
             // Held at a centre at the origin, the half turn's point is the
             // ellipse's negated.
-            let x = super::Ellipse::new(at.with_origin(Point3::origin()), 0.75, 0.4);
+            let x = super::Ellipse::new(
+                at.with_origin(Point3::origin()),
+                geom_core::Size::fixture(0.75),
+                geom_core::Size::fixture(0.4),
+            );
             let [_, half, ..] = x.restatements();
             for theta in [-2.9, -0.7, 0.3, 1.1, 2.4, 5.0] {
                 let (p, q) = (Conic::point_at(&x, theta), Conic::point_at(&half, theta));
@@ -2209,8 +2264,21 @@ mod tests {
         for (axis, seam) in frames {
             for anchor in anchors {
                 let frame = Frame::new(anchor, axis, seam);
-                let minted = Ellipse::anchored(anchor, axis, seam, 0.75, 0.4);
-                let mut held = vec![Ellipse::new(frame, 0.75, 0.4), minted];
+                let minted = Ellipse::anchored(
+                    anchor,
+                    axis,
+                    seam,
+                    geom_core::Size::fixture(0.75),
+                    geom_core::Size::fixture(0.4),
+                );
+                let mut held = vec![
+                    Ellipse::new(
+                        frame,
+                        geom_core::Size::fixture(0.75),
+                        geom_core::Size::fixture(0.4),
+                    ),
+                    minted,
+                ];
                 // Each phase a door states, by the reference.
                 held.extend(
                     [(0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)].map(|(c, s)| seamed(&minted, c, s)),
@@ -2221,7 +2289,8 @@ mod tests {
                         stored(&half(&x)),
                         "the half-turned restatement of {x:?}"
                     );
-                    let twin: Ellipse<Interval> = x.map_scalar(|f| f.map_scalar(lift), lift);
+                    let twin: Ellipse<Interval> =
+                        x.map_scalar(|f| f.map_scalar(lift), &geom_core::lift::Embed);
                     assert_eq!(
                         stored(&twin.restatements()[1]),
                         stored(&half(&twin)),
@@ -2267,8 +2336,20 @@ mod tests {
         let toward = Vec3::new(1.0, -2.0, 2.0);
         for far in [0.7, 30.0, 1500.0, 1e6] {
             for e in [
-                Ellipse::anchored(at, n, toward, far, far * 0.01),
-                Ellipse::anchored(at, n, toward, far, far),
+                Ellipse::anchored(
+                    at,
+                    n,
+                    toward,
+                    geom_core::Size::fixture(far),
+                    geom_core::Size::fixture(far * 0.01),
+                ),
+                Ellipse::anchored(
+                    at,
+                    n,
+                    toward,
+                    geom_core::Size::fixture(far),
+                    geom_core::Size::fixture(far),
+                ),
             ] {
                 let carrier = Curve3::Ellipse(e);
                 let k = carrier.conic().unwrap();
@@ -2280,7 +2361,8 @@ mod tests {
                 assert_eq!(bits(k.center() - o), bits((at - f.u_ref() * a) - o));
                 // The same ellipse held at that centre holds the frame it
                 // was given, bit for bit, and has no anchor.
-                let centred = Ellipse::new(f, a, b);
+                let centred =
+                    Ellipse::new(f, geom_core::Size::fixture(a), geom_core::Size::fixture(b));
                 let c: &dyn Conic<f64> = &centred;
                 assert!(anchor_of(&centred).is_none());
                 let held = c.frame();
@@ -2357,7 +2439,13 @@ mod tests {
         let toward = Vec3::new(1.0, -2.0, 2.0);
         let to = Point3::new(-7.25, 0.5, 11.0);
         for (a, b) in [(0.7, 0.3), (30.0, 41.0), (1500.0, 15.0)] {
-            let minted = Ellipse::anchored(at, n, toward, a, b);
+            let minted = Ellipse::anchored(
+                at,
+                n,
+                toward,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
+            );
             for e in [minted, minted.seamed_near(1.4), minted.seamed_near(2.9)] {
                 let step = to - e.center();
                 let slack =
@@ -2381,7 +2469,12 @@ mod tests {
                     );
                 }
             }
-            let centred = Ellipse::new(minted.frame(), a, b).centred_at(to);
+            let centred = Ellipse::new(
+                minted.frame(),
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
+            )
+            .centred_at(to);
             assert!(anchor_of(&centred).is_none());
             let got = centred.frame().origin();
             assert_eq!(
@@ -2406,8 +2499,18 @@ mod tests {
         use crate::{CurveDatum, DatumValue};
         let (at, n) = (Point3::new(3.5, -1.0, 2.0), Vec3::new(2.0, 2.0, 1.0));
         let toward = Vec3::new(1.0, -2.0, 2.0);
-        let arc = Ellipse::anchored(at, n, toward, 30.0, 41.0);
-        let centre = Ellipse::new(super::Frame::new(at, n, toward), 30.0, 41.0);
+        let arc = Ellipse::anchored(
+            at,
+            n,
+            toward,
+            geom_core::Size::fixture(30.0),
+            geom_core::Size::fixture(41.0),
+        );
+        let centre = Ellipse::new(
+            super::Frame::new(at, n, toward),
+            geom_core::Size::fixture(30.0),
+            geom_core::Size::fixture(41.0),
+        );
         let turned = Ellipse {
             held: Held::Arc { phase: (0.0, -1.0) },
             ..arc
@@ -2473,13 +2576,19 @@ mod tests {
         .unwrap();
         let by = Vec3::new(0.25, -4.0, 1.5);
         for (a, b) in [(0.7, 0.3), (30.0, 41.0), (1500.0, 15.0), (1e6, 1e4)] {
-            let e = Ellipse::anchored(at, n, toward, a, b);
+            let e = Ellipse::anchored(
+                at,
+                n,
+                toward,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
+            );
             let scale = (e.center() - o).norm() + 2.0 * a.max(b);
             let slack = 64.0 * f64::EPSILON * scale;
             for seam in [0.3, 1.4, 2.9, -1.5] {
                 for r in [e.seamed_near(seam), e.seamed_near(seam).reversed()] {
                     let (_, phase) = anchor_of(&r).unwrap();
-                    let lifted = r.map_scalar(|f| f.map_scalar(lift), lift);
+                    let lifted = r.map_scalar(|f| f.map_scalar(lift), &geom_core::lift::Embed);
                     let lifted_phase = match lifted.held {
                         super::Held::Arc { phase } => phase,
                         super::Held::Centre => {
@@ -2546,7 +2655,14 @@ mod tests {
         let toward = Vec3::new(1.0, -2.0, 2.0);
         let params = [-3.0, -1.2, 0.0, 0.4, 1.55, 2.9];
         for (a, b) in [(30.0, 41.0), (1500.0, 15.0)] {
-            let r = Ellipse::anchored(at, n, toward, a, b).seamed_near(1.4);
+            let r = Ellipse::anchored(
+                at,
+                n,
+                toward,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
+            )
+            .seamed_near(1.4);
             let (anchor, phase) = anchor_of(&r).unwrap();
             assert_eq!(phase, (0.0, -1.0));
             let (back, by_frame) = (r.reversed(), r.mapped(Frame::reversed));
@@ -2579,7 +2695,11 @@ mod tests {
                 "({a}, {b}): the frame's reversal stands {apart:e} off, not twice {}",
                 r.semi_v()
             );
-            let centred = Ellipse::new(r.frame(), r.semi_u(), r.semi_v());
+            let centred = Ellipse::new(
+                r.frame(),
+                geom_core::Size::fixture(r.semi_u()),
+                geom_core::Size::fixture(r.semi_v()),
+            );
             for t in params {
                 assert_eq!(
                     bits(centred.mapped(Frame::reversed).point_at(-t) - o),
@@ -2620,7 +2740,13 @@ mod tests {
         let (at, n) = (Point3::new(3.5, -1.0, 2.0), Vec3::new(2.0, 2.0, 1.0));
         let toward = Vec3::new(1.0, -2.0, 2.0);
         for (a, b) in [(0.7, 0.3), (30.0, 41.0), (1500.0, 15.0), (1e6, 1e4)] {
-            let e = Ellipse::anchored(at, n, toward, a, b);
+            let e = Ellipse::anchored(
+                at,
+                n,
+                toward,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
+            );
             let scale = (e.center() - o).norm() + 2.0 * a.max(b);
             let slack = 16.0 * f64::EPSILON * scale;
             for (seam, k) in [(0.3, 0), (1.4, 1), (2.9, 2), (-1.5, 3), (3.3, 2), (4.6, 3)] {
@@ -2660,7 +2786,7 @@ mod tests {
             }
             let lift = Interval::from_f64;
             let wide = |x: f64| Interval::from_bounds(x - 1e-13 * x.abs(), x + 1e-13 * x.abs());
-            let ei = e.map_scalar(|f| f.map_scalar(lift), wide);
+            let ei = e.map_scalar(|f| f.map_scalar(lift), &geom_core::lift::Stated(wide));
             let width = |p: Point3<Interval>| {
                 [p.x, p.y, p.z]
                     .into_iter()
@@ -2702,7 +2828,13 @@ mod tests {
         let toward = Vec3::new(1.0, -2.0, 2.0);
         let own = (at - Point3::origin()).norm();
         for a in [1e4, 1e5, 1e6] {
-            let e = Ellipse::anchored(at, n, toward, a, 0.37 * a);
+            let e = Ellipse::anchored(
+                at,
+                n,
+                toward,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(0.37 * a),
+            );
             let worst = |k: &Ellipse<f64>, at_param: f64| {
                 let speed = k.derivative_at(at_param);
                 [-3e-10, -1e-10, 7e-11, 2e-10, 3.3e-10]
@@ -2771,63 +2903,29 @@ mod tests {
         }
     }
 
-    /// **A reflected carrier is unrepresentable**: a negative semi-axis
-    /// is the other sense of traversal, which is the frame's (`−axis`,
-    /// and `−u_ref` for `semi_u`), so the constructor refuses it loudly.
-    #[test]
-    #[should_panic(expected = "Ellipse::new: semi_u -0.9 is not a finite non-negative length")]
-    fn an_ellipse_with_a_negative_semi_axis_panics_at_construction() {
-        let f = super::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
-        let _ = super::Ellipse::new(f, -0.9, 0.4);
-    }
-
-    /// The circle's constructor refuses a negative radius as the
-    /// ellipse's does.
-    #[test]
-    #[should_panic(expected = "Circle::new: radius -0.7 is not a finite non-negative length")]
-    fn a_circle_with_a_negative_radius_panics_at_construction() {
-        let f = super::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
-        let _ = super::Circle::new(f, -0.7);
-    }
-
-    /// An enclosure entirely below zero is a definite negative.
-    #[test]
-    #[should_panic(expected = "Ellipse::new: semi_v")]
-    fn an_interval_semi_axis_definitely_negative_panics_at_construction() {
-        use geom_core::Interval;
-        let f = super::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x())
-            .map_scalar(Interval::from_f64);
-        let _ = super::Ellipse::new(
-            f,
-            Interval::from_f64(0.9),
-            Interval::from_bounds(-0.8, -1e-20),
-        );
-    }
-
     /// **An enclosure across zero is representable, and the speed
     /// readers bound it**: `semi_u ∈ [−2, 1]`, `semi_v = 0.5` constructs
     /// (its sign is undecided, which a reader takes in band), the least
     /// speed is floored at zero, and the greatest reaches `2`, the
     /// magnitude the enclosure's negative end carries: read as the
     /// larger signed semi-axis it would be `1`, under the speed at
-    /// `θ = π/2`. A `−0.0` radius is no negative length.
+    /// `θ = π/2`.
     #[test]
     fn an_enclosure_across_zero_constructs_and_its_speeds_bound_it() {
         use geom_core::{Bounds, Interval};
         let f = super::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x())
             .map_scalar(Interval::from_f64);
-        let e = super::Ellipse::new(f, Interval::from_bounds(-2.0, 1.0), Interval::from_f64(0.5));
+        let e = super::Ellipse::new(
+            f,
+            geom_core::Size::fixture(Interval::from_bounds(-2.0, 1.0)),
+            geom_core::Size::fixture(Interval::from_f64(0.5)),
+        );
         let k: &dyn super::Conic<Interval> = &e;
         let (lo, hi) = (k.speed_lo(), k.speed_hi());
         assert!(lo.lo() >= 0.0 && lo.hi() >= 0.5, "speed_lo {lo:?}");
         assert!(hi.hi() >= 2.0, "speed_hi {hi:?} under |semi_u| = 2");
         let at = k.speed_at(Interval::from_f64(core::f64::consts::FRAC_PI_2));
         assert!(at.hi() >= 2.0 - 1e-12, "speed_at(π/2) {at:?}");
-        let flat = super::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
-        assert_eq!(
-            super::Circle::new(flat, -0.0).radius().to_bits(),
-            (-0.0f64).to_bits()
-        );
     }
 
     /// **A circle whose radius straddles zero has sound speeds**:
@@ -2840,7 +2938,10 @@ mod tests {
         use geom_core::{Bounds, Interval};
         let f = super::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x())
             .map_scalar(Interval::from_f64);
-        let c = super::Circle::new(f, Interval::from_bounds(-2.0, 1.0));
+        let c = super::Circle::new(
+            f,
+            geom_core::Size::fixture(Interval::from_bounds(-2.0, 1.0)),
+        );
         let k: &dyn super::Conic<Interval> = &c;
         let (lo, hi) = (k.speed_lo(), k.speed_hi());
         assert!(lo.lo() >= 0.0 && lo.hi() >= 1.0, "speed_lo {lo:?}");
@@ -2849,13 +2950,18 @@ mod tests {
         assert!(at.lo() >= 0.0 && at.hi() >= 2.0, "speed_at {at:?}");
     }
 
-    /// A poison turn reads poison sizes, which the checked constructor
-    /// refuses rather than store.
+    /// A poison turn picks no size: the hull of two sizes under a
+    /// poison turn is poison, which the mint refuses rather than store.
     #[test]
-    #[should_panic(expected = "Ellipse::quarter_turned_where: semi_u NaN")]
+    #[should_panic(expected = "Ellipse::quarter_turned_where: the turn NaN picks no size")]
     fn a_poison_seam_turn_panics_at_construction() {
         let f = super::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
-        let _ = super::Ellipse::new(f, 0.9, 0.4).seamed_near(f64::NAN);
+        let _ = super::Ellipse::new(
+            f,
+            geom_core::Size::fixture(0.9),
+            geom_core::Size::fixture(0.4),
+        )
+        .seamed_near(f64::NAN);
     }
 }
 

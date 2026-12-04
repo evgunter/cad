@@ -64,7 +64,7 @@ enum Chart {
         /// The stored frame, carried back by [`Chart::surface`].
         frame: geom::Frame<f64>,
         center: Point3<f64>,
-        radius: f64,
+        radius: geom::Radius<f64>,
         axis: UnitVec3<f64>,
         u_ref: Vec3<f64>,
     },
@@ -74,7 +74,7 @@ enum Chart {
         frame: geom::Frame<f64>,
         apex: Point3<f64>,
         axis: UnitVec3<f64>,
-        half_angle: f64,
+        half_angle: geom::HalfAngle<f64>,
         u_ref: Vec3<f64>,
     },
 }
@@ -773,7 +773,7 @@ fn meridian_ray(chart: Chart, k: usize, d: Vec3<f64>, nappe: f64) -> Ray {
             // decided apart from the axis and normalized, kept as its bits.
             carrier: crate::signed_zero::plus_zero_curve(geom::pole_form::sphere_meridian(
                 center,
-                radius,
+                radius.size(),
                 axis,
                 geom_core::UnitVec3::checked(d),
             )),
@@ -790,8 +790,8 @@ fn meridian_ray(chart: Chart, k: usize, d: Vec3<f64>, nappe: f64) -> Ray {
             // The azimuth is squared about the axis, so the generator
             // swings in one frame's plane ([`geom::pole_form::cone_generator`]).
             carrier: crate::signed_zero::plus_zero_curve(geom::pole_form::cone_generator(
-                geom_core::RigidMotion::squared_about(apex, axis, d),
-                half_angle,
+                geom_core::RigidMotion::squared_about_stated(apex, axis, d),
+                half_angle.get(),
             )),
             from: 0.0,
             sign: nappe,
@@ -1094,14 +1094,14 @@ mod side_through_a_pole {
         let rim = Curve3::circle(
             Point3::new(0.0, 0.0, b.sin()),
             Vec3::new(0.0, 0.0, 1.0),
-            b.cos(),
+            geom_core::Size::fixture(b.cos()),
             Vec3::new(1.0, 0.0, 0.0),
         );
         // θ runs from +x up through the north pole (θ = π/2) to −x.
         let meridian = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, -1.0, 0.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let edge = |start, end, carrier: &Curve3<f64>, t0, t1| EdgeSpec {
@@ -1128,7 +1128,7 @@ mod side_through_a_pole {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let use_ = |edge, forward| EdgeUse { edge, forward };
         let read = Read::of(crate::interpret::FileBand::with_run(1e-9, 1e-9, 10.0).unwrap());
@@ -1190,7 +1190,7 @@ mod an_undecided_distance_ahead_of_an_unsettled_edge {
         let rim = Curve3::circle(
             Point3::new(d, 0.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
-            (1.0 - d * d).sqrt(),
+            geom_core::Size::fixture((1.0 - d * d).sqrt()),
             Vec3::new(0.0, 1.0, 0.0),
         );
         let (delta, major) = (3e-9, 1e7);
@@ -1200,8 +1200,8 @@ mod an_undecided_distance_ahead_of_an_unsettled_edge {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
             ),
-            major,
-            1.0,
+            geom_core::Size::fixture(major),
+            geom_core::Size::fixture(1.0),
         ));
         let edges = BTreeMap::from([
             (
@@ -1265,7 +1265,7 @@ mod an_undecided_distance_ahead_of_an_unsettled_edge {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
             )]),
             band_seams: Default::default(),
@@ -1392,7 +1392,7 @@ mod meetings_are_the_kernels {
         let (z, x) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let Some(chart) = Chart::of(&sphere) else {
             unreachable!("a sphere has a chart")
@@ -1405,7 +1405,7 @@ mod meetings_are_the_kernels {
                 Curve3::circle(
                     Point3::new(0.0, 0.0, 0.0),
                     z,
-                    1.0,
+                    geom_core::Size::fixture(1.0),
                     Vec3::new(phi.cos(), phi.sin(), 0.0),
                 ),
             );
@@ -1467,7 +1467,7 @@ mod meetings_are_the_kernels {
         let half_angle = core::f64::consts::FRAC_PI_4;
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
         };
         let Some(chart) = Chart::of(&cone) else {
             unreachable!("a cone has a chart")
@@ -1484,7 +1484,12 @@ mod meetings_are_the_kernels {
         let (rim, rim_vertex) = closed(
             12,
             3,
-            Curve3::circle(Point3::new(0.0, 0.0, 2.0 * h), z, 2.0 * s, -x),
+            Curve3::circle(
+                Point3::new(0.0, 0.0, 2.0 * h),
+                z,
+                geom_core::Size::fixture(2.0 * s),
+                -x,
+            ),
         );
         let solid = face(
             cone,
@@ -1523,7 +1528,7 @@ mod meetings_are_the_kernels {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -1554,7 +1559,7 @@ mod meetings_are_the_kernels {
                 Curve3::circle(
                     Point3::new(0.0, 0.0, 0.0),
                     z,
-                    1.0,
+                    geom_core::Size::fixture(1.0),
                     Vec3::new(1.0_f64.cos(), 1.0_f64.sin(), 0.0),
                 ),
             );
@@ -1564,7 +1569,7 @@ mod meetings_are_the_kernels {
                 Curve3::circle(
                     Point3::new(0.0, 0.0, height),
                     z,
-                    r,
+                    geom_core::Size::fixture(r),
                     Vec3::new(phi.cos(), phi.sin(), 0.0),
                 ),
             );
@@ -1601,7 +1606,7 @@ mod meetings_are_the_kernels {
         );
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         let Some(chart) = Chart::of(&cone) else {
             unreachable!("a cone has a chart")
@@ -1652,7 +1657,7 @@ mod meetings_are_the_kernels {
         let ray = meridian_ray(chart, 0, x, 1.0);
         let meridian = geom::pole_form::sphere_meridian(
             Point3::new(0.0, 0.0, 0.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             geom::stated_direction(z),
             geom::stated_direction(x),
         );
@@ -1710,11 +1715,16 @@ mod a_wrap_edge_landing_where_the_loop_passes_twice {
         let theta = beta - tau;
         let p = Point3::new(theta.sin(), 0.0, theta.cos());
         let centre = Point3::new(0.0, 0.0, 0.0) + c * beta.cos();
-        let rim = Curve3::circle(centre, c, beta.sin(), (p - centre) * (1.0 / beta.sin()));
+        let rim = Curve3::circle(
+            centre,
+            c,
+            geom_core::Size::fixture(beta.sin()),
+            (p - centre) * (1.0 / beta.sin()),
+        );
         let parallel = Curve3::circle(
             Point3::new(0.0, 0.0, theta.cos()),
             Vec3::new(0.0, 0.0, 1.0),
-            theta.sin(),
+            geom_core::Size::fixture(theta.sin()),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let edge = |start, end, carrier: &Curve3<f64>, t1| EdgeSpec {
@@ -1752,7 +1762,7 @@ mod a_wrap_edge_landing_where_the_loop_passes_twice {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
             )]),
             band_seams: Default::default(),

@@ -29,7 +29,7 @@ fn off_axis_ball(delta: f64) -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let bore = Surface::Cylinder {
         frame: geom::Frame::new(
@@ -37,12 +37,12 @@ fn off_axis_ball(delta: f64) -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let halfway = Curve3::circle(
         Point3::new(0.5 * delta, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     (ball, bore, halfway)
@@ -88,7 +88,7 @@ fn a_witness_displaced_along_the_normal_reads_the_separation_not_the_sum() {
     let witness = Curve3::circle(
         Point3::origin(),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0 + lift,
+        geom_core::Size::fixture(1.0 + lift),
         Vec3::new(1.0, 0.0, 0.0),
     );
     // The premise: the witness stands `0.8ε` off each surface, so the
@@ -125,7 +125,7 @@ fn a_separation_past_eps_between_samples_escalates_at_the_touch() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 0.8,
+        radius: geom::Radius::fixture(0.8, geom_core::Tol::witness()),
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(
@@ -133,13 +133,12 @@ fn a_separation_past_eps_between_samples_escalates_at_the_touch() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: 1.0,
-        minor_radius: 0.2,
+        ring: geom::RingTorus::fixture(1.0, 0.2, geom_core::Tol::witness()),
     };
     let halfway = Curve3::circle(
         Point3::new(0.5 * delta, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
-        0.8,
+        geom_core::Size::fixture(0.8),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let h = 0.44;

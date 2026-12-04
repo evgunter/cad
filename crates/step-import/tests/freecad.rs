@@ -107,10 +107,12 @@ fn expect(name: &str) -> Expect {
         // 0.5·0.5·1. V = 1 + 1 − 0.25. The union tiles its top and its
         // bottom into three coplanar PLANE records each, and the two
         // later records of each are made one with the first
-        // (`NormalizationKind::OneRecord`): four joins.
+        // (`NormalizationKind::OneRecord`): four joins. The three faces
+        // on each are then one face (`NormalizationKind::MergedFaces`):
+        // the native union's 10 faces.
         "fuse_boxes" => Expect {
-            normalizations: 4,
-            ..plain((1, 1, 14, 32, 20), 1.75)
+            normalizations: 6,
+            ..plain((1, 1, 10, 24, 16), 1.75)
         },
         // Unit box with ONE vertical edge filleted at r = 0.25: the
         // fillet replaces a square corner prism by a quarter cylinder
@@ -494,6 +496,20 @@ fn structure_normalizations_are_reported_with_their_census_mapping() {
         assert_eq!(n.kernel_census, cens(kernel), "{name}: the kernel's census");
         assert!(n.face > 0, "{name}: the normalization names a real entity");
     }
+    // fuse_boxes' top and bottom, each three faces the file states on
+    // one plane, become one face each: the two edges and the vertex
+    // between each pair of tiles go with them.
+    let (_body, _eps, norms) = freecad_body("fuse_boxes");
+    let merged: Vec<_> = norms
+        .iter()
+        .filter(|n| n.kind == NormalizationKind::MergedFaces)
+        .map(|n| (n.file_census, n.kernel_census))
+        .collect();
+    assert_eq!(
+        merged,
+        vec![(cens((3, 4, 2)), cens((1, 0, 0))); 2],
+        "fuse_boxes: the top and the bottom each merged: {norms:?}"
+    );
     // And nothing else in the corpus is re-minted: normalization is a
     // bounded repair of named cases, not a habit.
     for name in FREECAD_FIXTURES {

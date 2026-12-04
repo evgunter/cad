@@ -282,9 +282,12 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::CancelEvaluation
         | SessionOp::StopRange
         | SessionOp::Reevaluate
+        | SessionOp::ReadFolder
         | SessionOp::Open(_)
         | SessionOp::Save(_)
+        | SessionOp::Overwrite(_)
         | SessionOp::SaveAsNewDocument(_)
+        | SessionOp::SaveAnyway(..)
         | SessionOp::SetBodyOn { .. }
         | SessionOp::SetSpaceHidden { .. }
         | SessionOp::BeginFreeMove { .. }
@@ -298,6 +301,8 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::EditProfile { .. }
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddRevolve { .. }
+        | SessionOp::AddTube { .. }
+        | SessionOp::AddHollowTube { .. }
         | SessionOp::AddInstance { .. }
         | SessionOp::AcceptPartVersion { .. }
         // A finding's offer, drawn beside the finding, not a tool's edit.
@@ -397,6 +402,8 @@ vocabulary! {
         Extrude,
         /// The revolve button beside a selected profile.
         Revolve,
+        /// The New tube buttons.
+        Tube,
         /// The profile editor.
         EditProfile,
         /// A node's label field, on a create form or in the properties
@@ -415,6 +422,7 @@ impl FormKind {
             Self::ProfileOnFace => "profile on a face",
             Self::Extrude => "extrude",
             Self::Revolve => "revolve",
+            Self::Tube => "tube",
             Self::EditProfile => "edit profile",
             Self::Label => "label",
         }
@@ -648,10 +656,27 @@ impl Tools {
     }
 
     /// **Open the placement editor holding `tool`** — a door opened on a
-    /// placement or a body rather than by a first pick (the tree's
-    /// `edit` and `remove`), closing whatever was open.
+    /// placement or a body rather than by a first pick (the Properties'
+    /// `edit placement` and `remove`, a finding's lead), closing
+    /// whatever was open.
     pub fn open_mate(&mut self, tool: MateTool) {
         self.open = Some(OpenTool::Mate(tool));
+    }
+
+    /// **The placement editor a door opened, open**
+    /// ([`Self::open_mate`]), or the news of why the door refused it:
+    /// `None` when it opened.
+    pub fn open_mate_or_news(
+        &mut self,
+        opened: Result<MateTool, crate::matetool::MateToolError>,
+    ) -> Option<crate::frame::Message> {
+        match opened {
+            Ok(tool) => {
+                self.open_mate(tool);
+                None
+            }
+            Err(error) => Some(crate::frame::tool_news(&ToolKind::Mate.refuses(&error))),
+        }
     }
 
     /// Open the assertion tool holding `tool`'s seats: the one a
