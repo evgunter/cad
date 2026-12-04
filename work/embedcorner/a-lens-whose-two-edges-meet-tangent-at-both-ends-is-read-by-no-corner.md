@@ -2,10 +2,11 @@
 id: a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner
 kind: issue
 title: A plane face's lens, two edges meeting tangent at both ends with both vertices in one cell (a plane touching a bore's rim), is read by no corner, so the pair refuses Departure
-status: open
+status: dispatched
 opened: 2026-12-03
 priority: P0
 cost: M
+branch: embedcorner/lens-second-order
 ---
 
 
