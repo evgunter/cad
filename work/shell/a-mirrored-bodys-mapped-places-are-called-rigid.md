@@ -2,8 +2,9 @@
 id: a-mirrored-bodys-mapped-places-are-called-rigid
 kind: issue
 title: MappedSource's place fields are documented as rigid placements, but a mirrored body's descriptions carry an improper one
-status: open
+status: closed
 opened: 2026-10-31
+closed: 2026-12-03
 priority: P3
 cost: C
 ---
@@ -37,3 +38,7 @@ proper or improper (a mirrored body's is improper) — or a stated reason
 the mirror should re-author its sketch data instead.
 
 Moved from `work/issues/` to `work/shell/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## Closed
+
+`crates/geom-brep/src/mapped.rs`: the three `place` field docs, the `PlacedSegment` variant doc and the module bullet now call a placement an isometry, proper or improper. The enum doc gains a paragraph saying that `topo`'s mirror composes its reflection into every description's `place` (`map_mapped_curve`), and that a reader deriving an orientation from `place` reads it reflected on a mirrored body.

@@ -2,8 +2,9 @@
 id: geom-brep-readme-c12-misstates-the-mesh-lanes
 kind: issue
 title: crates/geom-brep/README.md C12 (6) says pcurve-trimmed faces are not implemented and cites UnsupportedCurvedShape for it
-status: open
+status: closed
 opened: 2026-09-20
+closed: 2026-12-03
 priority: P4
 cost: E
 ---
@@ -49,3 +50,7 @@ Not checked: the other eight items of C12.
 Cut out of TESS by its semantic-seam split (`work/README.md`, Track size) when TESS measured 146 budget points against 30. Moved by `git mv`; the id and body are unchanged.
 
 Moved from TESSWORD to TESSLIE on 2026-11-20, by `git mv`, when TESSWORD merged into TESSLIE: TESSWORD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TESSLIE carries.
+
+## Closed
+
+C12 (6) in `crates/geom-brep/README.md` now says that a face that is no iso rectangle of its chart meshes on the trimmed lane from its loops' stored pcurves on every chart row (`mesh/src/trimmed.rs`, its chart scope). The row's proposed text (cylinder and spline only, `UnsupportedCurve` on cone, sphere and torus) is out of date: the trimmed lane has since taken every analytic chart. This re-words a clause because the code it describes moved. It is not a new decision.

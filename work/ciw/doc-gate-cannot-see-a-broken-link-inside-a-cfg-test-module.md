@@ -2,8 +2,9 @@
 id: doc-gate-cannot-see-a-broken-link-inside-a-cfg-test-module
 kind: issue
 title: doc-gate.sh's header does not say that #[cfg(test)] modules are outside its population
-status: open
+status: closed
 opened: 2026-09-16
+closed: 2026-12-03
 priority: P4
 cost: E
 ---
@@ -35,3 +36,7 @@ What would close it: the header paragraph stating the `cfg(test)` scope and its 
 The header prices a smaller extra pass at +33 to +58 s (`scripts/doc-gate.sh:383-395`).
 One incident (2026-09-16, two commits of a dangling name in a test module), none since.
 Replacement: say the scope in the header. See `reform/doc-gate-cannot-see-a-broken-link-inside-a-cfg-test-module.md`.
+
+## Closed
+
+`scripts/doc-gate.sh`'s header gains a paragraph saying that `#[cfg(test)]` modules are outside the gate's population at every pass, so links in them are unchecked. It cites the 2026-09-16 witness and why a `--cfg test` pass is declined (pass 3's pricing). The workspace-wide `gate_ok` line now names that scope.

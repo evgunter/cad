@@ -2,8 +2,9 @@
 id: doc-module-header-promises-a-door-it-does-not-hold
 kind: issue
 title: pncad-py — py/doc.rs's module header names evaluate (which lives in py/value.rs) and 3 of the 12 classes its register adds
-status: open
+status: closed
 opened: 2026-09-15
+closed: 2026-12-03
 priority: P4
 cost: E
 ---
@@ -41,3 +42,7 @@ the list that is actually true by construction.
 - `crates/pncad-py/src/py/doc.rs` — the `//!` header, and `register`
   at the foot of the file.
 - `crates/pncad-py/src/py/value.rs` — `evaluate`, where it lives.
+
+## Closed
+
+`crates/pncad-py/src/py/doc.rs`'s header no longer lists what the module holds. It names its subject, points at `register` for what it registers, and says evaluation is `crate::py::value`'s.

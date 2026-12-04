@@ -2,8 +2,9 @@
 id: north-star-audit-verb-list-names-arc-continue
 kind: issue
 title: docs/guide/north-star-audit.md's verb list still names arc_continue after BOOL-10 retires it
-status: open
+status: closed
 opened: 2026-09-08
+closed: 2026-12-03
 refs: [2135]
 priority: P4
 cost: E
@@ -17,3 +18,7 @@ replaces its one authored use); `docs/GUIDE.md`'s pip-ball example was
 re-authored in the unit because it is an executed block. The audit line
 is prose and wants the same re-spelling once BOOL-10 merges. Difficulty
 XS.
+
+## Closed
+
+`arc_continue` is dropped from the verb list in `docs/guide/north-star-audit.md`. BOOL-10 removed the verb, and the other verbs on the line are still served (`tangent_arc_to` checked in `py/path.rs` and `pncad.pyi`).

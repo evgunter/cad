@@ -2,8 +2,9 @@
 id: node-pick-answers-a-drawn-edges-rim-by-name
 kind: issue
 title: NodePick::boundary_rims answers each drawn edge's rim by name; VSEAM added it in PR 6129
-status: open
+status: closed
 opened: 2026-10-31
+closed: 2026-12-03
 priority: P4
 cost: C
 ---
@@ -27,3 +28,7 @@ drawn edge without an arena key crossing G1
 
 Close this once DOCTAIL has read it. If the door belongs somewhere else
 on this ground, move it then.
+
+## Closed
+
+An announcement, read: `NodePick::boundary_rims` and `RimNameFault` are still in `crates/editor-core/src/resolve/pick.rs`, where the viewer's pick index reads them. They stay where they are.

@@ -5,7 +5,8 @@ title: A degenerate triangle's substituted +Z normal is argued locally and unown
 status: open
 opened: 2026-09-12
 priority: P1
-cost: D
+cost: E
+design: true
 ---
 
 ## Finding
@@ -41,8 +42,9 @@ Two candidate resolutions, and the second is the better one:
    is still the viewer deciding what a tessellation may contain.
 2. **State the guarantee in `mesh`'s contract and pin it there.** If a
    patch may not contain zero-area triangles, this branch is dead and
-   the doc should say which claim makes it dead, the way
-   `datums::unit`'s fallback names `basis`' `1/√3` bound. If a patch
+   the guarantee belongs in `mesh`'s contract, pinned there, rather
+   than argued dead in prose at the viewer's branch (VIEW retired that
+   shape when it deleted `datums::unit` and its fallback). If a patch
    MAY contain them, the viewer's `+Z` is correct and this row closes
    with a citation instead of a change.
 
