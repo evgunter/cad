@@ -2,23 +2,27 @@
 
 ## For Ev
 
-**Recommendation (likely, revised in Round 1): refuse at the
-finished-body gate, typed and per result.** In this range, ∪ (both
-orders) and B ∖ A refuse; A ∩ B and A ∖ B build. Four changes:
-1. `ResultInvalid` takes its standing from its findings. It is a fault
-   only where some finding is a defect.
-2. Tier 3's `HigherOrder` cause is renamed for what it reads: the
-   shorter edge lies within the zero of the other along its whole
-   length. At a boolean's result that is a Zero the construction did not
-   act on, which is unbuilt (row 2).
-3. Tier 3 reads a two-ended sliver's true width, `d²/2`, not the
-   per-vertex `2d²`. Today the over-read lets a result holding an
-   in-band face pass.
-4. The row is re-pinned: alike per operation in either order, not
-   alike across all six.
+**Recommendation (likely, after Round 2): the door reads the run at
+the act and refuses per result, through one function tier 3 also
+calls.**
+- **The function.** One function reads the width of a two-ended sliver:
+  two curve runs that share both ends, `d²/2` here. It is the one reading
+  of that fact.
+- **The door.** Where the boolean keeps the rim's run off A's wall, it
+  calls that function on the rim arc and the line it is about to mint:
+  - definite keeps the run;
+  - in band refuses with the pose as lever;
+  - Zero refuses Unbuilt (row 2).
 
-My first answer (R below) put the refusal in the construction. I
-withdraw it.
+  It refuses only in the cells whose operation keeps that piece: ∪ in
+  both orders and B ∖ A. A ∩ B and A ∖ B build.
+- **Tier 3.** It calls the same function at rest, for imported bodies and
+  as the backstop. That fixes today's 4× over-read.
+- **`HigherOrder`.** It splits into "curve alike" and "within the zero
+  along the whole shorter edge".
+- **`[tolerance]`.** Its clause narrows for doors: a door refuses at the
+  reading. A gate finding on a door's result is a fault.
+- **The row.** It is re-pinned per operation, alike in either order.
 
 **The premise, corrected (sure; probed on main in `settle`):**
 - **It is a circle and a line, not two circles.** At 15 zeros
@@ -42,43 +46,35 @@ withdraw it.
   every cell builds. The sliver is 5e-9 wide, in band, but the
   per-vertex tie reads `2d²` = 2e-8 and decides it. A sliver closes
   again at its far end, so the tie over-reads its width by 4. That is
-  change 3.
+  folded into the shared function.
 - **PR 8191 does not bear on this.** It is about the embedding reading,
   which runs after tier 3 has passed. Here tier 3 refuses first.
 
 **Is `ResultInvalid { TiedVertexUnread }` a typed refusal or a kernel
-fault?** It is typed once its standing comes from its findings (likely):
-- `[coincidence.booleans]` asks that the result hold no in-band pair.
-  `[tolerance]` lets an in-band decision refuse "at the reading or at
-  the result's finished-body gate".
-- `ResultInvalid`'s own doc says its findings mix readings in band with
-  faults, and that "the first ladder that reads one splits it by cause".
-- The construction never decided the sliver's width, so nothing it
-  certified is contradicted.
+fault? Here, a fault the gate caught (likely).** The door kept the run
+off the wall without reading it. `ResultInvalid`'s doc anticipates
+splitting its findings by cause, which suits bodies at rest. For a
+door's result the reading is owed at the act.
 
-**Ratified text:** none changed. I first proposed narrowing the
-`[tolerance]` clause and withdraw that (Round 1).
+**Ratified text:** narrow the `[tolerance]` clause "at the reading or at
+the result's finished-body gate" so that a door refuses at the reading.
+That clause is agent-written (commit 674f746ed).
 
 **The answers, as final states.**
-- **G, the gate, typed, per result (recommended, likely).** The four
-  changes above.
-  - The one reading of the sliver's width is tier 3's, which an
-    imported body needs anyway.
-  - Cells that do not keep the sliver build.
-  - The refusal range runs to `√(2Kε)` ≈ 1.4e-4, so the row's 1·√escalate
-    cells move from build to refuse.
-  - What is left: the sliver is built and then refused (time only), and
-    the findings name keys of a body the caller never holds; the
-    sentence and recourse carry the meaning.
-  - Reversible: yes.
-- **R, the construction's crossing reading refuses per pose (withdrawn).**
-  It refuses ∩ and A ∖ B on a decision that is moot for them, and it adds
-  a second reading of the width the gate reads.
-- **P, pass the tie as before 8097 (rejected, sure).** It builds a body
-  with a face 1e-16 wide.
-- **Acting on the Zero (collapsing the sliver) is not buildable today.**
-  It would leave an edge that is off one of its faces' surfaces by up to
-  the band, which is the Unbuilt of change 2.
+- **R′ (recommended, likely):** the recommendation above.
+  - The door makes no unread act, and its refusal is put to the user on
+    the operands.
+  - One reading, two callers.
+  - Reversible.
+- **G (the gate alone, typed per result, with the 4× fix):**
+  defensible.
+  - It leaves the door making an unread act.
+  - Its refusal names keys of a body no caller holds.
+  - It needs `ResultInvalid` to take its standing from its findings.
+- **P (pass the tie, as before 8097):** rejected (sure). It builds a
+  face 1e-16 wide.
+- **Acting on the Zero (collapsing the sliver)** is not buildable today:
+  it leaves an edge off one of its surfaces by up to the band.
 
 ## For the orchestrator
 
@@ -91,45 +87,62 @@ fault?** It is typed once its standing comes from its findings (likely):
   - B ∩ A, the other poses and other ε were not run.
 - **Brief errors:** "two circles"; "parts past second order". 3000 zeros
   is also red on main.
-- **Off-question defect to file (P2):** change 3, the width over-read.
+- **Off-question defect to file (P2):** the width over-read, unless R′ lands first.
   Witness: the one-cap pose at `d` = 1e-4. It could join
   `a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner`.
 - **Sequencing:** change 1 touches every gate refusal and wants its own
   lane, with a sweep of the rows that match `ResultInvalid`.
 - Not bisected (8097 is still the suspect).
 
-## Round 1
+## Round 1 (summary)
 
-**1. Criterion: per pose or per result?** Per result (likely).
-- `[coincidence.booleans]` states the obligation of the result: "its
-  result holds no in-band pair".
-- `[tolerance]` ties a refusal to a structural act. For ∩ and A ∖ B, the
-  run's height decides no act: line or arc as the cap's boundary gives
-  the same body within ε. The kernel already names such a decision moot
-  (`Coincidence(…, Moot)`).
-- My "per pose" came from the reading being a pair outcome. A reading
-  can belong to a pair and still be moot for some operations.
+- **Moved to per result:** `[coincidence.booleans]` states its
+  obligation of the result, and the run's height decides nothing ∩ or
+  A ∖ B keeps.
+- **Two objections to R:**
+  - "a second reading of the width" (`[one-way.readings]`);
+  - "R refuses moot cells".
+- **Then:** moved to G, with the 4× fix made part of it.
+- **Correction:** I cited `Coincidence(…, Moot)` as an operation-moot
+  decision. It is not one (A's round 1): it means no declaration
+  settles the question. The per-result argument stands without it.
 
-**2. Are A's objections to R met?** No, and both stand.
-- Moot: as in 1.
-- A second reading: `[one-way.readings]` forbids two readings of one
-  fact. The sliver's width must be read at rest anyway, since an
-  imported body can hold the same sliver, so tier 3 is its one reading
-  and a reading at construction would be the second. The repair is to
-  make tier 3's reading right (change 3), not to add another.
+## Round 2
 
-**3. Is my objection to the gate met?**
-- "Certified, then not confirmed": met. The construction never decided
-  the width, and `ResultInvalid`'s doc does anticipate splitting by
-  cause. A is right (sure).
-- "The gate passes the 1·√escalate body": met only by change 3, which
-  A filed as unsure and off-question. I would make it part of the
-  answer. Without it, the gate's typed refusal stops at `√(Kε/2)` and a
-  body with an in-band face finishes.
-- "Keys of a discarded body": not met, but minor. The finding's sentence
-  and recourse ("move the cap") are what the caller acts on.
+**1. Does `[one-way.readings]` answer A's argument? No (likely).**
+- That rule forbids two predicates for one fact. It does not forbid
+  making an act without reading it.
+- Keeping the rim's run off A's wall is a structural act. It decides
+  which cells the result has. `[tolerance]` says "Zero acts …, in band
+  refuses" for every such act, and the door makes this one unread.
+- Tier 3 reading the result afterwards does not read the act. It reads
+  a body the caller never gets, with keys and a lever the caller cannot
+  use (A conceded this).
+- So the reading is owed at the act, whatever tier 3 does.
 
-**4. Position.** Moved to A's (1), with change 3 made part of it, which
-widens the row's refusal range to `√(2Kε)`. I would accept A's final
-state with that amendment, and I believe A would: A's report already
-predicts the same move if the over-read is confirmed.
+**2. Does a per-result refusal at the reading remove my moot
+objection? Yes.**
+- The door knows which side the piece lies on (OUT of A) and which
+  cells its operation keeps.
+- So R refuses ∪ in both orders and B ∖ A only, and ∩ and A ∖ B build.
+
+**3. A final state that gives both: yes, R′.**
+- One function reads the width of two curve runs that share both ends.
+  The door calls it on the rim arc and the line it would mint; tier 3
+  calls it on two edges of one face at rest.
+- `[one-way.readings]` asks for "one reading, which every consumer
+  reads". That is two consumers of one reading, not two readings.
+- The function also replaces tier 3's per-vertex `2d²` with the true
+  `d²/2`, so the 4× fix and the door's reading are one change.
+- Caveat (unsure): at construction, the door's pair is a curve and the
+  section it is about to mint, before that section is an edge. If the
+  section is not in hand at the act, the function takes the curve
+  against the surface's section line. The function must then be stated
+  over carriers and spans, not over edges, so that both callers fit.
+
+**4. Position.**
+- I am back at R, per result, as R′.
+- I adopt `[tolerance]`'s narrowing for doors, which I withdrew in
+  Round 1.
+- With per result agreed, I see no fork left for Ev beyond ratifying
+  the `[tolerance]` change, which is agent-written text (674f746ed).
