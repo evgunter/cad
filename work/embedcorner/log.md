@@ -1454,3 +1454,14 @@ The lane's reason is that a plane tangent to a hole and the hole's cylinder meet
   - PR 8191 has an interim block under "What is still unproven", with (e′) labelled as the lane's proposal.
   - Told the lane that (e′) matches the guard's intent, the coincidence C names. When built, it owes a lookalike row (a different tangent conic must refuse) and one shared "same conic" spelling with `one_curve_overlap`.
 - **Still running:** the census for the 82 notied asks and Crosses identity, about 2 h. **Friction:** a census-door run on one side takes 1.5–3 h, beyond both bars. It is the instrument every vertex-reading question here waits on. It is logged before; this is now about six runs today.
+
+## 2026-12-04 21:21Z — confirm-reads-sides frozen; review dispatched
+
+- **PR 8222 is frozen at 431c115bf6**, with gate ok green on all jobs.
+  - Ruling (a) is applied to 21 rows: the 15, plus 6 `union_flush` rows that moved once main was merged.
+  - `LineWedges` is pinned live where no record exists.
+  - The finding names both edges. It loses `from`/`to`, and its witness is now the span's middle.
+  - Public error moves are listed: editor-core, and the pncad-py tag `line_wedges` → `result_invalid`.
+  - The M6–M9 survivors are filed at `work/censusread/no-gate-row-tells-a-curved-runs-meeting-from-its-ends.md` (P3).
+  - One test drifted past the 1 s bar on main and went to the slow set (local A/B 4.85 s vs 4.80 s).
+- **Review dispatched: single FULL review, Opus 5.5** (session_013QoYWUnJp2nqYid79ME3QJ), on `briefs/review-confirm-reads-sides.md` (33cbd77d99) plus four additions: the 6 extra rows' helper, the lost `from`/`to`, the filed issue, and the slow-set attribution. **Tier reason:** the change tightens the gate, and a wrong reading refuses valid bodies or passes wrong-side ones. Fable is out per Ev, so no second-reviewer row.
