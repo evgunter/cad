@@ -6426,7 +6426,7 @@ fn through_of(
     // the vertex: read over the whole conic as a conic corner is, every
     // point of it the curve's own, so nothing is read past the vertex.
     let turn = c.lens && whole_turn(t0, t1);
-    let span = if stops {
+    let span = if stops || (c.both && tmp_mut("bothspan")) {
         (t0, t1)
     } else if conic || turn {
         let half = TURN * (0.5 + 1.0 / 64.0);
@@ -6670,7 +6670,7 @@ fn present_curved<'a>(
         // shared cell, nothing of it past.
         let both = through
             .as_ref()
-            .filter(|th| th.corner.both)
+            .filter(|th| th.corner.both && !tmp_mut("bothpast"))
             .and_then(|th| piece.boundary.edges.get(th.corner.other))
             .map(|o| o.key);
         let zero = if zeroed {
@@ -7879,7 +7879,7 @@ fn corner_of(
             alone: false,
             run: false,
             lens,
-            both: false,
+            both: tmp_mut("bothone"),
         }),
         (false, true) => Some(Corner {
             vertex: lens_at(rf),
@@ -7888,9 +7888,9 @@ fn corner_of(
             alone: false,
             run: false,
             lens,
-            both: false,
+            both: tmp_mut("bothone"),
         }),
-        (true, true) => {
+        (true, true) if !tmp_mut("noboth") => {
             // The arc read is the one of lower key, at its first common
             // end in the cell, so the reading does not depend on the order
             // the walls come in.
@@ -8493,9 +8493,9 @@ fn both_arcs(s: &Surface<Interval>, e: &Rim, o: &Rim, v: VertexKey, band: Band) 
     }
     is_curved(s, e)
         && reads_curve(s, e, band)
-        && continues(e, o, v)
-        && w.is_none_or(|w| continues(o, e, w))
-        && one_way(e, o, v)
+        && (tmp_mut("g1v") || continues(e, o, v))
+        && (tmp_mut("g1w") || w.is_none_or(|w| continues(o, e, w)))
+        && (tmp_mut("oneway") || one_way(e, o, v))
 }
 
 /// **The face's loop runs on from `e` into `o` at `v`**, by each edge's
@@ -40128,7 +40128,7 @@ fn tmp_arm(arm: &str, a: FaceKey, b: FaceKey) {
 
 /// MEASUREMENT ONLY: whether the mutant `name` is on (`TMP_MUT`).
 fn tmp_mut(name: &str) -> bool {
-    std::env::var("TMP_MUT").is_ok_and(|m| m == name)
+    std::env::var("TMP_MUT").is_ok_and(|m| m.split(',').any(|m| m == name))
 }
 
 #[cfg(test)]
