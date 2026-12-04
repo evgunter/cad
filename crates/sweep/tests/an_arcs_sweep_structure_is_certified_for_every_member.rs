@@ -289,7 +289,9 @@ fn a_joint_is_the_arcs_point_at_its_neighbours_angle_at_sym() {
         sign == Ok(Sign::Zero) && read.last().is_some_and(|d| d.proven)
     };
     let dyadic = |num: usize, den: usize| {
-        let gcd = (1..=num).rev().find(|g| num % g == 0 && den % g == 0);
+        let gcd = (1..=num)
+            .rev()
+            .find(|g| num.is_multiple_of(*g) && den.is_multiple_of(*g));
         (den / gcd.expect("a positive numerator")).is_power_of_two()
     };
     for (sweep, to_itself, m) in THIRDS_FIFTHS_SIXTHS {
