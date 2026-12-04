@@ -576,8 +576,8 @@ impl OpenTool {
             ToolKind::Part => Self::Part(PartTool::new()),
             ToolKind::Mirror => Self::Mirror(MirrorTool::new()),
             ToolKind::Assertion => Self::Assertion(AssertionTool::new()),
-            ToolKind::Loft => Self::Loft(LoftTool::new()),
-            ToolKind::Shell => Self::Shell(ShellTool::new()),
+            ToolKind::Loft => Self::Loft(LoftTool::default()),
+            ToolKind::Shell => Self::Shell(ShellTool::default()),
         }
     }
 

@@ -143,7 +143,7 @@ impl core::fmt::Display for ShellEvent {
 ///
 /// Every held face is on the held body: the faces are cleared whenever
 /// the body is, and a face pick on another body is refused.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ShellTool {
     target: Option<HeldTarget>,
     faces: Vec<FaceSelection>,
@@ -158,14 +158,6 @@ struct HeldTarget {
 }
 
 impl ShellTool {
-    /// A tool holding nothing.
-    pub const fn new() -> Self {
-        Self {
-            target: None,
-            faces: Vec::new(),
-        }
-    }
-
     /// The held body, once a pick has fixed it.
     pub fn target(&self) -> Option<DrawnBody> {
         self.target.as_ref().map(|held| held.at)
