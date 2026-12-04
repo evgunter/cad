@@ -1029,11 +1029,11 @@ pub struct Witnessed<'a> {
 /// refuses, so the badge says what the check found: overlaps between
 /// copies, loud and quiet, and the findings the census could not look at.
 ///
-/// Taken only for an assembly-shaped document (one holding at least
-/// one `InstantiatePart`) whose product gathered and whose checks ran.
-/// A part document's tiers are not this badge's subject. A gather
-/// refusal, of any class, leaves no product to read, so it takes no
-/// badge: it is [`DocSession::product_fault`]'s, and
+/// Taken wherever the product gathered and the checks ran, whatever
+/// the document instantiates: the census is each `⊔`'s, and a `⊔` of
+/// the document's own bodies is censused as one of instances is. A
+/// gather refusal, of any class, leaves no product to read, so it
+/// takes no badge: it is [`DocSession::product_fault`]'s, and
 /// `frame::badge_site` routes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AtRestBadge {
@@ -2111,10 +2111,6 @@ impl DocSession {
         // display fit ([`Gathered::body`]).
         let doc: &Doc<ProfileProgram> = &self.requested_doc;
         let cfg = ChecksConfig::default();
-        // Whether the document is assembly-shaped is a fact about its
-        // nodes: the `Ok` arm reads it for the badge, and the part-file
-        // scan below reads it too.
-        let assembly_shaped = assembly_shaped(doc);
         let (gather, checks) = match product_recorded(doc, &done.evaluation, self.tol) {
             Ok(product) => {
                 // The advisory registry. It REPORTS — a document with
@@ -2133,10 +2129,7 @@ impl DocSession {
                     self.tol,
                 )
                 .ok();
-                let at_rest = checks
-                    .as_ref()
-                    .filter(|_| assembly_shaped)
-                    .map(|(report, _)| AtRestBadge::of(report));
+                let at_rest = checks.as_ref().map(|(report, _)| AtRestBadge::of(report));
                 // Kept as the picture draws it: in the world, composed
                 // by the scene's door, never in the gather's computing
                 // frame.
@@ -2178,7 +2171,7 @@ impl DocSession {
         };
         // Only a document that instantiates a part has a part to name,
         // so only it pays the scan.
-        let files = if assembly_shaped {
+        let files = if instantiates_a_part(doc) {
             PartFiles::scanned(self.resolver.as_deref())
         } else {
             PartFiles::Unscanned
@@ -6799,11 +6792,9 @@ fn holds_a_clearance(evaluation: &Evaluation<f64>) -> bool {
     })
 }
 
-/// Whether a document is assembly-shaped — one of the two conditions
-/// [`AtRestBadge`] names for taking an at-rest badge: a document that
-/// instantiates no part has no cross-instance rest for the badge to
-/// answer about.
-fn assembly_shaped(doc: &Doc<ProfileProgram>) -> bool {
+/// Whether a document instantiates a part, so has a part file to name
+/// ([`PartFiles`]).
+fn instantiates_a_part(doc: &Doc<ProfileProgram>) -> bool {
     doc.ids()
         .iter()
         .filter_map(|&id| doc.node(id))
@@ -6811,7 +6802,7 @@ fn assembly_shaped(doc: &Doc<ProfileProgram>) -> bool {
 }
 
 /// Whether a node puts an instance of another document's part into
-/// this one — what [`assembly_shaped`] asks of every node.
+/// this one — what [`instantiates_a_part`] asks of every node.
 fn puts_an_instance(node: &Node<ProfileProgram>) -> bool {
     match node {
         Node::InstantiatePart { .. } => true,
