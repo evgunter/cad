@@ -5888,7 +5888,7 @@ fn sharing(
 /// read only up to it, where the `stops` guard refuses it `Local`, to
 /// be split to the depth budget.
 ///
-/// The half-turn cap keeps the continued span short of a turn, which
+/// The half-turn cap ([`span_width`]) keeps the continued span short of a turn, which
 /// [`present_curved`]'s and [`present_wall`]'s step 1 rest on: a span a
 /// turn long or more would carry its continuation round to its own far
 /// end, so the columns could hold the edge and its continuation both.
@@ -7719,18 +7719,24 @@ fn reading_in(
 
 /// **Whether a corner of two curves at a vertex the pair shares alone is
 /// read as one run through it** ([`Reading::Curve`] at an `alone`
-/// corner, [`present_corner`]'s "one run through the vertex"): a
-/// straight angle, the two arcs leaving the vertex in directions
-/// decided opposed ([`away_product`]) at a lean on each other
-/// ([`curves_lean`]) not decided, which no quadrant reads
-/// ([`curves_corner`]), of two arcs whose carriers are conics, the
-/// other spanning less than a turn. Two arcs of one conic as one value
-/// are [`Reading::Conic`]'s, read before this; two leaving along one
-/// ray, a cusp, are not read here.
+/// corner, [`present_corner`]'s "one run through the vertex"), on a
+/// plane's or a cylinder's chart. What the guard admits: two arcs whose
+/// tangents away from the vertex have a decided negative product
+/// ([`away_product`]: an obtuse angle, never a cusp) and a lean on each
+/// other ([`curves_lean`]) that is not decided, which no quadrant reads
+/// ([`curves_corner`]): together, a straight angle to within the
+/// corner band, and nothing a quadrant would read. Their carriers are
+/// conics, and the other arc spans less than a turn ([`span_width`]).
+/// Two arcs of one conic as one value are [`Reading::Conic`]'s, read
+/// before this; two leaving along one ray, a cusp, are not read here.
 ///
-/// The conics are what [`past_read`] rests on: over less than a turn a
-/// conic meets each point once, so of the run only the vertex has the
-/// vertex's image.
+/// The conics and the turn are what [`past_read`] rests on: over less
+/// than a turn a conic meets each point once, so of the run only the
+/// vertex has the vertex's image. The read arc's span read is held
+/// under a turn by [`through_of`]'s cap, the other's here. The run is
+/// argued on any chart, but read on a plane's and a cylinder's only,
+/// the charts its rows reach; a sphere's, a cone's or a torus's alone
+/// corner of two curves keeps its typing.
 fn alone_run(
     s: &Surface<Interval>,
     b: &Boundary,
@@ -7747,10 +7753,11 @@ fn alone_run(
                 Some((Curve3::Circle(_) | Curve3::Ellipse(_), _))
             )
     };
+    let charted = matches!(s, Surface::Plane { .. } | Surface::Cylinder { .. });
     let under_a_turn = o
         .arc
         .as_ref()
-        .is_some_and(|(_, (t0, t1))| t1.hi() - t0.lo() < TURN);
+        .is_some_and(|(_, span)| span_width(*span) < TURN);
     let chart = |r: &Rim| match r.uses.as_slice() {
         [u] => chart_curve(s, r, u, band),
         _ => None,
@@ -7763,7 +7770,18 @@ fn alone_run(
             .is_some_and(|lean| interval_sign_as(lean, SELF_INTERSECTION_CORNER, band).is_none())
     };
     let opposed = away_product(e, o, v).is_some_and(|p| p.hi() < 0.0);
-    conic(e) && conic(o) && under_a_turn && opposed && undecided()
+    charted && conic(e) && conic(o) && under_a_turn && opposed && undecided()
+}
+
+/// **An arc's span by its parameter**, `t₁ − t₀` over its enclosures'
+/// outer ends: the one reading of how far round its conic an arc runs,
+/// and the one home of the turn bounds on it. [`continues`] holds two
+/// arcs of one conic to a turn together. A run at a vertex alone
+/// ([`alone_run`]) holds its other arc under a turn here, and its read
+/// arc's span read under one by [`through_of`]'s cap. NaN reads as more
+/// than any bound.
+fn span_width((t0, t1): (Interval, Interval)) -> f64 {
+    t1.hi() - t0.lo()
 }
 
 /// **Whether two edges' carriers are one conic, as one value**: a
@@ -7878,7 +7896,7 @@ fn continues(e: &Rim, o: &Rim, v: VertexKey) -> bool {
     if o.uses.len() != 1 || !one_conic(e, o) || e.ends[0] == e.ends[1] || o.ends[0] == o.ends[1] {
         return false;
     }
-    let width = |(t0, t1): &(Interval, Interval)| t1.hi() - t0.lo();
+    let width = |span: &(Interval, Interval)| span_width(*span);
     // A NaN width reads as more than a turn.
     let within_a_turn = (width(se) + width(so))
         .partial_cmp(&(TURN + few_ulps(TURN)))
@@ -8776,10 +8794,8 @@ fn quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
 /// the curved one, and the curved one's chart curve. Read on a plane (a
 /// line edge and a conic, spiric or spline carrier's image) and on a
 /// cylinder (a coordinate line and a harmonic or projected chart curve),
-/// the charts that are regular everywhere. A line and an arc meeting at
-/// both ends, a half-disc, make the corner at `v`, as two arcs do in
-/// [`curves_corner`]: the other end is a vertex the quadrant's reach
-/// refuses. `None` for any other corner:
+/// the charts that are regular everywhere; a half-disc's corner too
+/// ([`alone_pair`]). `None` for any other corner:
 /// the vertex not shared alone, a wall on the shared cell, or edges or a
 /// surface of other kinds. Shared alone here is one shared vertex and
 /// neither wall near, not [`vertex_alone`]: a shared edge near that is no
@@ -8922,28 +8938,25 @@ fn present_vertex_corner<'a>(
     let d2 = unit2(tangent_away(&chart, end, tv).map(mid)).ok_or(Unpresented::Local)?;
     // `B` leans back off the curve's tangent by a share `λ` of `A`, so
     // the tangent is `λA + B`, strictly inside the quadrant.
-    let len = length(a_mid);
-    let axes = |lean: f64| {
-        (
-            a,
-            [
-                at((d2[0] - lean * d1[0]) * len),
-                at((d2[1] - lean * d1[1]) * len),
-            ],
-        )
+    let len = at(length(a_mid));
+    // `B` for a lean, or for every lean of an interval, by one spelling:
+    // `B` at any lean of `LEANS` lies within `B` over their hull.
+    let lean_b = |lean: Interval| {
+        [
+            (at(d2[0]) - lean * at(d1[0])) * len,
+            (at(d2[1]) - lean * at(d1[1])) * len,
+        ]
     };
-    // `B` on the edge's face side, at every lean the quadrant may take.
-    let side = |lean: f64| {
-        let bv = axes(lean).1;
-        let s = (n[0] * bv[0] + n[1] * bv[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt();
-        interval_sign_as(s, SELF_INTERSECTION_CORNER, band)
-    };
-    let sides = LEANS.map(side);
-    if sides.contains(&Some(Sign::Negative)) {
-        return Err(Unpresented::Structural(Stuck::at(v)));
-    }
-    if sides.iter().any(|s| *s != Some(Sign::Positive)) {
-        return Err(Unpresented::Local);
+    let axes = |lean: f64| (a, lean_b(at(lean)));
+    // `B` on the edge's face side, at every lean the quadrant may take,
+    // read once over the leans' hull.
+    let hull = Interval::from_bounds(LEANS[0], LEANS[LEANS.len() - 1]);
+    let bv = lean_b(hull);
+    let side = (n[0] * bv[0] + n[1] * bv[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt();
+    match interval_sign_as(side, SELF_INTERSECTION_CORNER, band) {
+        Some(Sign::Positive) => {}
+        Some(Sign::Negative) => return Err(Unpresented::Structural(Stuck::at(v))),
+        _ => return Err(Unpresented::Local),
     }
     present_quadrant(
         piece,
@@ -8963,10 +8976,8 @@ fn present_vertex_corner<'a>(
 
 /// **A corner of two curves at a vertex the pair shares alone**: the
 /// two edges, of lower key first, and their harmonic chart curves, on
-/// a plane or a cylinder (the charts [`vertex_corner`] reads). Two arcs
-/// meeting at both ends, a lens, make the corner at `v`: its other end
-/// is a vertex [`present_curves_corner`]'s reach refuses. `None` for
-/// anything else, and for two curves that lean on each other at `v` by
+/// a plane or a cylinder (the charts [`vertex_corner`] reads); a lens's
+/// corner too ([`alone_pair`]). `None` for anything else, and for two curves that lean on each other at `v` by
 /// no decided amount ([`curves_lean`]): a sector they bound is held by
 /// no quadrant at any depth.
 fn curves_corner(
@@ -9022,6 +9033,13 @@ fn curves_corner_in(
 /// `v`, on a chart [`quadrant_chart`] reads. Shared alone here is not
 /// [`vertex_alone`]: a shared edge near that is no wall of the corner,
 /// a seam, does not stop it.
+///
+/// **Two walls meeting at both ends** — a lens of two arcs, or a
+/// half-disc of an arc and its chord — make the corner at `v`, the one
+/// end shared: the other end is a vertex the quadrant's reach refuses
+/// ([`present_quadrant`], [`reach_holds_only`]), and where one wall is
+/// straight, the arc's leaving read refuses it too, since the arc comes
+/// back to the straight wall's line there ([`leaves_line`]).
 fn alone_pair(
     surface: &Surface<Interval>,
     b: &Boundary,
@@ -9252,7 +9270,10 @@ struct Leg {
 /// taken. A narrower quadrant holds the face's sector more closely, so
 /// more partners are parted from it; a wider one is read on a larger
 /// cell, where a leg has bent further off its tangent. Each is argued
-/// alike, so which is taken decides nothing.
+/// alike, so which is taken decides nothing about soundness, only what
+/// is certified. Every rung refuses `Local` alone ([`quadrant`] has no
+/// other refusal), so the last rung's refusal is the one returned and
+/// no rung's typing is lost.
 fn present_quadrant<'a>(
     piece: &Piece<'a>,
     v: VertexKey,
@@ -9276,10 +9297,12 @@ fn present_quadrant<'a>(
 /// corner**, as a share of the other axis ([`present_quadrant`]),
 /// narrowest first. The tangent is then strictly inside the quadrant,
 /// by an angle a leg's bending over the cell must not use up
-/// ([`leaves_line`]); the narrow lean holds the face's sector within a
-/// few degrees, which a graph separator at a vertex alone needs to
-/// part a sector lying close to the other face's heading about the
-/// curve's tangent.
+/// ([`leaves_line`]). The narrow lean is there for a graph separator at
+/// a vertex alone, which must part a sector lying close to the other
+/// face's heading about the curve's tangent: measured once, on the
+/// crossing rods' cap, the quarter lean overshot that heading by about
+/// 4° and a sixteenth stopped about 11° short of it. No other value was
+/// measured.
 const LEANS: [f64; 2] = [1.0 / 16.0, 1.0 / 4.0];
 
 /// [`present_quadrant`] with the axes `A` and `B` chosen.
@@ -11901,7 +11924,8 @@ fn stuck(
         Ok(Presentation::Of(q)) => match &q.zero {
             Zero::Curve(_, c)
                 if c.run.is_none()
-                    || c.past.is_some() && vertex_alone(&near.edges, &near.vertices) == c.past =>
+                    || (c.past.is_some()
+                        && vertex_alone(&near.edges, &near.vertices) == c.past) =>
             {
                 c.past.filter(|&v| piece.holds(v)).map(Stuck::at)
             }
