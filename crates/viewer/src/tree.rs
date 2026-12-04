@@ -302,11 +302,17 @@ pub struct TreeRow {
     /// value that says nothing beyond `Ok`, and on every other row,
     /// whose status says why there is none.
     pub readout: Option<Readout>,
-    /// **The acts a [`RowStatus::Failed`] row's own failure offers**
-    /// ([`crate::recourse::offers`]), read off the landed run only while
-    /// it is the committed document's (`DocSession::tree_rows`). Empty on
-    /// every other row.
+    /// **The acts this row offers**: a [`RowStatus::Failed`] row's own
+    /// failure's ([`crate::recourse::offers`]), then an instance's
+    /// standing's ([`crate::recourse::standing_offers`]), read off the
+    /// landed run only while it is the committed document's
+    /// (`DocSession::tree_rows`). Empty on every other row.
     pub offers: Vec<crate::recourse::Offer>,
+    /// **An instance row's standing** in the session's read of its
+    /// folder ([`crate::parts::StoreRead::standing`]): `None` on every
+    /// other row, and on an instance whose part the read holds no head
+    /// for.
+    pub standing: Option<crate::parts::Standing>,
     /// **A placement's constraints** ([`constraint_rows`]): a `Place`'s
     /// or an instance's bundle, in bundle order. Empty on every other
     /// row. A constraint is no node, so it has no row of its own in the
@@ -498,6 +504,9 @@ pub struct Asserted {
     pub verdict: AssertionVerdict<Computed>,
     /// How the value must relate to the bound.
     pub relation: AssertionRelation,
+    /// The bound as the author wrote it: its variable's name and
+    /// definition, said with its value ([`crate::props::Written::said`]).
+    pub bound: crate::props::Written,
     /// The measure under the value the assertion bounds, or `None` for a
     /// value no measure is under.
     pub measure: Option<SpokenNode>,
@@ -520,7 +529,8 @@ impl Asserted {
     }
 
     /// **The comparison the verdict decided**, as a report reads it
-    /// in `notation` — `0.0125 m >= 0.01 m` — or `None` where there is
+    /// in `notation` — `0.0125 m >= 0.01 m`, or `0.0125 m >= gap = 0.01 m`
+    /// where the bound is a named variable — or `None` where there is
     /// no verdict. Both numbers read in the one notation, whatever the
     /// bound was written in, so the two sides of one comparison never
     /// read in two.
@@ -531,7 +541,7 @@ impl Asserted {
                 "{} {} {}",
                 measured.spelled(notation),
                 self.relation.symbol(),
-                bound.spelled(notation)
+                self.bound.said(bound.spelled(notation))
             )),
             AssertionVerdict::Unevaluated { .. } | AssertionVerdict::Clearance(_) => None,
         }
@@ -561,21 +571,27 @@ pub struct Cleared {
 impl Eq for Cleared {}
 
 /// **One bound of a clearance, said**: its length, spelled when the
-/// row is drawn, or the formula as the document writes it where it
-/// has no value of its own (a bound over a measured output).
+/// row is drawn, with its variable's name and definition where the
+/// author wrote them, or the formula as the document writes it where
+/// it has no value of its own (a bound over a measured output).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Bound {
     /// The bound's value, a length.
-    Value(Computed),
+    Value {
+        /// The length.
+        value: Computed,
+        /// Its variable, as written.
+        written: crate::props::Written,
+    },
     /// The bound as written.
     Written(String),
 }
 
 impl Bound {
-    /// The bound in `notation`.
+    /// The bound in `notation` ([`crate::props::Written::said`]).
     pub fn spelled(&self, notation: Notation) -> String {
         match self {
-            Self::Value(value) => value.spelled(notation),
+            Self::Value { value, written } => written.said(value.spelled(notation)),
             Self::Written(written) => written.clone(),
         }
     }
@@ -746,10 +762,13 @@ fn cleared(
 ) -> Cleared {
     let by = Speaker::of(doc);
     let bound = |var: pncad::document::VarId| match crate::props::variable_value(doc, var) {
-        Some(crate::props::SlotValue::Continuous(canonical)) => Bound::Value(Computed {
-            canonical,
-            dimension: pncad::document::Dimension::Length,
-        }),
+        Some(crate::props::SlotValue::Continuous(canonical)) => Bound::Value {
+            value: Computed {
+                canonical,
+                dimension: pncad::document::Dimension::Length,
+            },
+            written: crate::props::Written::of(doc, var),
+        },
         Some(crate::props::SlotValue::Count(_)) | None => Bound::Written(by.read(var).to_string()),
     };
     // A face seat is its face, said; a body seat its read — a copy's
@@ -1192,6 +1211,7 @@ pub fn rows(
             repair_at,
             readout,
             offers: Vec::new(),
+            standing: None,
             constraints: constraint_rows(id, node),
         });
     }
@@ -1285,7 +1305,9 @@ fn asserted(
     };
     match node {
         Node::Assertion(editor_core::Claim::Value {
-            value, relation, ..
+            value,
+            relation,
+            bound,
         }) => {
             let dim = match doc.var(*value).and_then(|var| var.kind().dimension()) {
                 Some(dim) => dim,
@@ -1296,6 +1318,7 @@ fn asserted(
             Asserted {
                 verdict: map(verdict, dim),
                 relation: *relation,
+                bound: crate::props::Written::of(doc, *bound),
                 measure: doc
                     .observed_outputs(*value)
                     .into_iter()
@@ -2081,6 +2104,73 @@ mod picked_name {
             mate.line(mate.active(), by),
             format!("on: {}; to: {}", cap(place), cap(second)),
             "the mate says it alike, and the two copies apart"
+        );
+    }
+}
+
+#[cfg(test)]
+mod written_bounds {
+    use pncad::document::{AssertionRelation, AssertionVerdict, Dimension};
+
+    use super::{Asserted, Bound};
+    use crate::props::{Computed, Notation, Written};
+
+    fn length(canonical: f64) -> Computed {
+        Computed {
+            canonical,
+            dimension: Dimension::Length,
+        }
+    }
+
+    fn written(name: Option<&str>, expression: Option<&str>) -> Written {
+        Written {
+            name: name.map(str::to_owned),
+            expression: expression.map(str::to_owned),
+        }
+    }
+
+    /// **A requirement's bound reads as the author wrote it** — its
+    /// variable's name and definition, then its value — through the
+    /// one shape ([`crate::props::Equation`]), on an assertion's
+    /// comparison and a clearance's bound alike; an anonymous value
+    /// reads as its value alone.
+    ///
+    /// Red if either row drops the bound's name or expression, or says
+    /// an anonymous value with a name it does not have.
+    #[test]
+    fn a_requirements_bound_reads_as_its_author_wrote_it() {
+        let asserted = |bound| Asserted {
+            verdict: AssertionVerdict::Holds {
+                measured: length(0.0125),
+                bound: length(0.01),
+            },
+            relation: AssertionRelation::AtLeast,
+            bound,
+            measure: None,
+        };
+        for (bound, said) in [
+            (written(None, None), "0.0125 m >= 0.01 m"),
+            (written(Some("gap"), None), "0.0125 m >= gap = 0.01 m"),
+            (
+                written(Some("gap"), Some("2 * t")),
+                "0.0125 m >= gap = 2 * t = 0.01 m",
+            ),
+            (written(None, Some("2 * t")), "0.0125 m >= 2 * t = 0.01 m"),
+        ] {
+            assert_eq!(
+                asserted(bound).comparison(Notation::DEFAULT).as_deref(),
+                Some(said),
+                "the assertion's comparison"
+            );
+        }
+        let bound = Bound::Value {
+            value: length(0.002),
+            written: written(Some("gap"), Some("t / 10")),
+        };
+        assert_eq!(
+            bound.spelled(Notation::DEFAULT),
+            "gap = t / 10 = 0.002 m",
+            "a clearance's bound"
         );
     }
 }

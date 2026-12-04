@@ -79,8 +79,11 @@ pub(crate) struct Drafts {
     /// new variable's dimension, and a silently-defaulted one would
     /// be a guess none of this program's doors make.
     pub(crate) new_variable_dimension: Option<Dimension>,
-    /// Its value field.
-    pub(crate) new_variable_value: f64,
+    /// **The variable whose row the variables list brings into view and
+    /// focuses on its next drawing** ([`VariableFocus`]), once: an
+    /// `edit <var>` door clicked, or the add-variable form's
+    /// declaration accepted.
+    pub(crate) variable_focus: Option<VariableFocus>,
     /// The name an unknown-variable refusal offered to create
     /// ([`crate::recourse::Heard::CreateVariable`]); shown over the form while the
     /// name field still says it.
@@ -1094,6 +1097,17 @@ pub(crate) struct NameDraft {
     pub(crate) text: String,
 }
 
+/// **Which variable's row to bring into view and focus**
+/// ([`Drafts::variable_focus`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum VariableFocus {
+    /// A variable the document holds: an `edit <var>` door's.
+    Var(VarId),
+    /// The variable the add-variable form declared, by the name it was
+    /// declared under: the declaration's id is the document's to mint.
+    Declared(VarName),
+}
+
 impl Default for Drafts {
     /// The creation forms' sensible defaults (the GAUTH-1 spec): a
     /// 10 mm circle or rectangle, a split plane and a pattern axis
@@ -1108,7 +1122,7 @@ impl Default for Drafts {
             new_variable_name: String::new(),
             new_variable_open: false,
             new_variable_dimension: None,
-            new_variable_value: 0.0,
+            variable_focus: None,
             new_variable_offer: None,
             mate_value_edits: Vec::new(),
             mate_offset_edits: Vec::new(),
@@ -1145,7 +1159,6 @@ impl Drafts {
         self.new_variable_open = false;
         self.new_variable_name.clear();
         self.new_variable_dimension = None;
-        self.new_variable_value = 0.0;
         self.new_variable_offer = None;
     }
 
@@ -1191,12 +1204,14 @@ impl Drafts {
             self.expr_text.clear();
         }
         // The add-variable form's own declaration landed: the one
-        // naming the variable its field still says.
+        // naming the variable its field still says. Its row edits it
+        // from here.
         if let SessionOp::DeclareVar { name, .. } = op
             && self.new_variable_open
             && name.as_str() == self.new_variable_name.trim()
         {
             self.close_new_variable();
+            self.variable_focus = Some(VariableFocus::Declared(name.clone()));
         }
     }
 
@@ -1574,7 +1589,6 @@ impl Drafts {
             new_variable_open,
             new_variable_name,
             new_variable_dimension,
-            new_variable_value,
             new_doc_name,
             on_face_open,
             trace_gesture,
@@ -1591,6 +1605,7 @@ impl Drafts {
             expr_text: _,
             name_draft: _,
             new_variable_offer: _,
+            variable_focus: _,
             mate_value_edits: _,
             mate_offset_edits: _,
             mate_value_door: _,
@@ -1605,7 +1620,6 @@ impl Drafts {
             new_variable_open,
             new_variable_name,
             new_variable_dimension,
-            new_variable_value,
             new_doc_name,
             on_face_open,
             trace_gesture,
@@ -2056,7 +2070,6 @@ mod tests {
             new_variable_open: true,
             new_variable_name: "zz".to_owned(),
             new_variable_dimension: Some(Dimension::Length),
-            new_variable_value: 0.25,
             new_doc_name: Some("next".to_owned()),
             on_face_open: true,
             trace_gesture: gesture,
@@ -2078,6 +2091,7 @@ mod tests {
                 text: "depth".to_owned(),
             }),
             new_variable_offer: Some(VarName::from_static("zz")),
+            variable_focus: Some(super::VariableFocus::Var(VarId::new(0, 5))),
             mate_value_edits: vec![(<Coord<Operand>>::slide(TargetAxis::X), "5 mm".to_owned())],
             mate_offset_edits: vec![((node, 0), "5 mm".to_owned())],
             mate_value_door: Some(crate::matetool::PlaceDoor {
@@ -2116,9 +2130,8 @@ mod tests {
                 drafts.new_variable_open,
                 drafts.new_variable_name.as_str(),
                 drafts.new_variable_dimension,
-                drafts.new_variable_value,
             ),
-            (true, "zz", Some(Dimension::Length), 0.25),
+            (true, "zz", Some(Dimension::Length)),
             "the add-variable form"
         );
         assert_eq!(drafts.new_doc_name.as_deref(), Some("next"), "New…");
@@ -2157,6 +2170,7 @@ mod tests {
         );
         assert_eq!(drafts.name_draft, None, "the naming field");
         assert_eq!(drafts.new_variable_offer, None, "the offer");
+        assert_eq!(drafts.variable_focus, None, "the row to focus");
         assert!(
             drafts.mate_value_edits.is_empty()
                 && drafts.mate_offset_edits.is_empty()
