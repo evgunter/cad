@@ -11,7 +11,8 @@ triangle cannot be certified, the face refuses typed.
 δ does not bound volume. Once δ times a body's area reaches its
 volume, a mesh within δ of every face may enclose nothing: two faces
 closer together than δ can be met by one sheet. `tessellate` returns
-that mesh, as it returns any closed mesh that keeps the promise. A
+that mesh, as it returns any closed mesh that keeps the promise: closed
+is every edge used as often one way as the other. A
 reader that needs a solid's boundary asks whether each solid's mesh
 bounds a region (`[mesh.boundary]`).
 
@@ -49,18 +50,25 @@ the mesh as a whole encloses the body.
 
 `[mesh.boundary]`
 
-**A solid's mesh bounds a region when it is closed, no two of its
-triangles meet but at an edge or corner they share, and each of its
-pieces is wound outward at even depth and inward at odd.** A piece is
-the triangles joined through shared edges; its depth is how many of
-the solid's other pieces enclose it. A cavity's wall is a piece at
-depth one, so no shell's role is read.
+**A solid's mesh bounds a region when every edge is used as often one
+way as the other, every point off the mesh winds 0 or 1 about it, and
+along each triangle the mesh winds 1 just behind and 0 just in
+front.** A point's winding is how many times the oriented mesh wraps
+it: material is 1 and outside is 0. This is what `topo` says of a
+solid, read on its mesh.
 
+- **A crossing fails, and so does a sheet counted twice.** Where two
+  sheets cross, some point winds 2 or −1. A sheet counted twice winds
+  the same on both sides of its triangles.
+- **A solid that touches itself passes.** An edge may carry more than
+  two triangles, and triangles may touch along a line or at a point:
+  a solid that touches itself there, as `[topology.tiers]` admits,
+  meshes so.
 - **The mesh carries what the read needs.** Each patch names its
   solid, and the mesh its δ.
 - **The read is exact, on the coordinates a file holds.** It reads no
-  ε and no body. Corners are matched by coordinate, as a reader of the
-  file matches them.
+  ε, no body and no shell's role. Corners are matched by coordinate,
+  as a reader of the file matches them.
 - **It is asked of each solid apart**, as the kernel asks embedding
   (`[topology.tiers]`). Solids of one body may touch or overlap, and
   the read says nothing between them.
@@ -69,8 +77,9 @@ depth one, so no shell's role is read.
 - **`tessellate` does not read it.** A mesh within δ of a body thinner
   than δ may cross itself, and the viewer draws it.
 - **The STL writers take only a mesh that passed**, by type, and
-  refuse typed, naming δ and the two faces that meet. What is refused
-  is a δ for a body, not the body.
+  refuse typed, naming δ and what failed: a point, its winding and the
+  faces around it, or an edge used more often one way than the other.
+  A refusal says that a finer δ may separate the faces, and no more.
 
 ## The sizing rule
 
