@@ -6436,7 +6436,7 @@ fn through_of(
     // the vertex: read over the whole conic as a conic corner is, every
     // point of it the curve's own, so nothing is read past the vertex.
     let turn = c.lens && whole_turn(t0, t1);
-    let span = if stops {
+    let span = if stops || (c.both && tmp_mut("bothspan")) {
         (t0, t1)
     } else if conic || turn {
         let half = TURN * (0.5 + 1.0 / 64.0);
@@ -6680,7 +6680,7 @@ fn present_curved<'a>(
         // shared cell, nothing of it past.
         let both = through
             .as_ref()
-            .filter(|th| th.corner.both)
+            .filter(|th| th.corner.both && !tmp_mut("bothpast"))
             .and_then(|th| piece.boundary.edges.get(th.corner.other))
             .map(|o| o.key);
         let zero = if zeroed {
@@ -7889,7 +7889,7 @@ fn corner_of(
             alone: false,
             run: false,
             lens,
-            both: false,
+            both: tmp_mut("bothone"),
         }),
         (false, true) => Some(Corner {
             vertex: lens_at(rf),
@@ -7898,9 +7898,9 @@ fn corner_of(
             alone: false,
             run: false,
             lens,
-            both: false,
+            both: tmp_mut("bothone"),
         }),
-        (true, true) => {
+        (true, true) if !tmp_mut("noboth") => {
             // The arc read is the one of lower key, at its first common
             // end in the cell, so the reading does not depend on the order
             // the walls come in.
@@ -8502,9 +8502,14 @@ fn both_arcs(s: &Surface<Interval>, e: &Rim, o: &Rim, v: VertexKey, band: Band) 
         .find(|&w| w != v && o.ends.contains(&w));
     is_curved(s, e)
         && reads_curve(s, e, band)
-        && continues(e, o, v)
-        && w.is_none_or(|w| continues(o, e, w))
-        && one_way(e, o, v)
+        && (tmp_mut("g1v") || continues(e, o, v))
+        && (tmp_mut("g1w") || w.is_none_or(|w| continues(o, e, w)))
+        && (tmp_mut("oneway") || one_way(e, o, v))
+}
+
+/// REVIEW PROBE ONLY: whether the mutant `name` is on (`TMP_MUT`).
+fn tmp_mut(name: &str) -> bool {
+    std::env::var("TMP_MUT").is_ok_and(|m| m.split(',').any(|m| m == name))
 }
 
 /// **The face's loop runs on from `e` into `o` at `v`**, by each edge's
@@ -22553,6 +22558,175 @@ mod presentation_rows {
                     "kink {c} at {x}: not one circle: {:?}",
                     read(got)
                 );
+            }
+        }
+    }
+
+
+    // ---------------- REVIEW PROBES (review/two-shared-arcs.md, reviewer A)
+
+    fn probe_zero(
+        got: &Result<Presentation<'_>, Unpresented>,
+    ) -> Option<(Side, Vec<EdgeKey>, Option<VertexKey>, (f64, f64))> {
+        match got {
+            Ok(Presentation::Of(q)) => match &q.zero {
+                Zero::Curve(side, c) => Some((*side, c.along.edges.clone(), c.past, c.t)),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn probe_two(got: &Result<Presentation<'_>, Unpresented>) -> bool {
+        probe_zero(got).is_some_and(|z| z.1.len() == 2)
+    }
+
+    /// Claim 1: arcs of two circles one band apart (radius an ulp over,
+    /// centre an ulp off) are not read as one.
+    #[test]
+    fn probe_band_apart_is_not_one_conic() {
+        let s = floor();
+        let local = both_arcs();
+        let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0));
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let ulp = f64::EPSILON;
+        for (c, r) in [((0.0, 0.0), 1.0 + ulp), ((0.0, 1e-16), 1.0), ((1e-16, 0.0), 1.0)] {
+            let lower = Curve3::circle(
+                Point3::new(iv0(c.0), iv0(c.1), iv0(0.0)),
+                z,
+                geom_core::Size::fixture(iv0(r)),
+                x,
+            );
+            let b = halves(true, 11, Some((lower, core::f64::consts::PI)));
+            for (xv, v) in [(1.0, vertex(1)), (-1.0, vertex(2))] {
+                let local = Local { edges: vec![0, 1], vertices: vec![v] };
+                let got = on_both(&s, &b, &local, xv);
+                eprintln!("PROBE band c={c:?} r={r} at {xv}: {:?} {:?}", probe_zero(&got), read(on_both(&s, &b, &local, xv)));
+                assert!(!probe_two(&got), "band-apart read as one at {xv}: c={c:?} r={r}");
+            }
+        }
+    }
+
+    /// Claim 2: the disc's twin (both uses turned, face sense turned) is a
+    /// face on the same side of the circle. Its presented side must be the
+    /// disc's (inside), so the carrier arm cannot part the two.
+    #[test]
+    fn probe_twin_on_the_same_side() {
+        let s = floor();
+        for key in [11u64, 9] {
+            for inside in [true, false] {
+                let a = halves(inside, key, None);
+                let mut t = halves(inside, key, None);
+                t.sense = !t.sense;
+                for r in &mut t.edges {
+                    r.uses[0].plus = !r.uses[0].plus;
+                }
+                for (xv, v) in [(1.0, vertex(1)), (-1.0, vertex(2))] {
+                    let local = Local { edges: vec![0, 1], vertices: vec![v] };
+                    let ga = on_both(&s, &a, &local, xv);
+                    let gt = on_both(&s, &t, &local, xv);
+                    let (za, zt) = (probe_zero(&ga), probe_zero(&gt));
+                    eprintln!("PROBE twin key={key} inside={inside} at {xv}: a={za:?} twin={zt:?}");
+                    let cylinder = Psi::Carrier(Implicit::Cylinder {
+                        o: origin(),
+                        axis: geom_core::UnitVec3::exact_z(),
+                        r: iv0(1.0),
+                    });
+                    if let (Ok(Presentation::Of(p)), Ok(Presentation::Of(q))) = (&ga, &gt) {
+                        let sa = signed(&cylinder, None, p, None, arm(1.0), band());
+                        let st = signed(&cylinder, None, q, None, arm(1.0), band());
+                        eprintln!("PROBE twin signs key={key} inside={inside} at {xv}: {sa:?} {st:?}");
+                        assert!(
+                            !(sa.is_some() && st.is_some() && sa != st),
+                            "twin parted from its disc: key={key} inside={inside} at {xv}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// Claim 2, the swap: the lower arc of lower key is the arc read; the
+    /// side is still the loop's.
+    #[test]
+    fn probe_lower_key_reads_the_same_side() {
+        let s = floor();
+        for inside in [true, false] {
+            for (xv, v) in [(1.0, vertex(1)), (-1.0, vertex(2))] {
+                let local = Local { edges: vec![0, 1], vertices: vec![v] };
+                let (bh, bl) = (halves(inside, 11, None), halves(inside, 9, None));
+                let hi = on_both(&s, &bh, &local, xv);
+                let lo = on_both(&s, &bl, &local, xv);
+                let (zh, zl) = (probe_zero(&hi), probe_zero(&lo));
+                eprintln!("PROBE swap inside={inside} at {xv}: key11={zh:?} key9={zl:?}");
+                assert_eq!(zh.map(|z| z.0), zl.map(|z| z.0), "side moved with the key order");
+            }
+        }
+    }
+
+    /// Two shared arcs of one circle meeting at one end only (the lower
+    /// half split at (0, -1)); the cell about (1, 0) holds the upper arc
+    /// and the first quarter. Read; and kinked, not read.
+    #[test]
+    fn probe_one_common_end() {
+        let s = floor();
+        let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0));
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let quarter = core::f64::consts::FRAC_PI_2;
+        for c in [0.0, 1e-3] {
+            let r = (1.0 + c * c).sqrt();
+            let lower = Curve3::circle(
+                Point3::new(iv0(0.0), iv0(c), iv0(0.0)),
+                z,
+                geom_core::Size::fixture(iv0(r)),
+                Vec3::new(iv0(1.0 / r), iv0(-c / r), iv0(0.0)),
+            );
+            let mut b = halves(true, 11, Some((lower, quarter)));
+            b.edges[1].ends = [vertex(1), vertex(3)];
+            let mut rest = b.edges[1].clone();
+            rest.key = edge(12);
+            rest.ends = [vertex(3), vertex(2)];
+            rest.arc = Some((
+                Curve3::circle(origin(), z, geom_core::Size::fixture(iv0(1.0)), x),
+                (iv0(quarter), iv0(core::f64::consts::PI)),
+            ));
+            b.edges.push(rest);
+            b.vertices.insert(vertex(3), Point3::new(iv0(0.0), iv0(-1.0), iv0(0.0)));
+            let b = b.with_runs();
+            let local = Local { edges: vec![0, 1], vertices: vec![vertex(1)] };
+            let got = on_both(&s, &b, &local, 1.0);
+            eprintln!("PROBE one-end c={c}: {:?} {:?}", probe_zero(&got), read(on_both(&s, &b, &local, 1.0)));
+            assert_eq!(probe_two(&got), c == 0.0, "one common end, kink {c}");
+        }
+    }
+
+    /// The quarter-turn ellipse (P2): the lower arc the same ellipse with
+    /// its seam a quarter turn on (semi-axes swapped). Not read as one;
+    /// the control, stated alike, is.
+    #[test]
+    fn probe_quarter_turned_ellipse() {
+        let s = floor();
+        let local = both_arcs();
+        let pz = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
+        let mz = Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0));
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let y = Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0));
+        let size = |a: f64| geom_core::Size::fixture(iv0(a));
+        let pi = core::f64::consts::PI;
+        let upper = Curve3::ellipse(origin(), pz, size(1.0), size(0.5), x).unwrap();
+        for (quarter, lower, span) in [
+            (false, Curve3::ellipse(origin(), mz, size(1.0), size(0.5), x).unwrap(), (0.0, pi)),
+            (true, Curve3::ellipse(origin(), mz, size(0.5), size(1.0), y).unwrap(), (pi / 2.0, 1.5 * pi)),
+        ] {
+            let mut b = halves(true, 11, None);
+            b.edges[0].arc = Some((upper.clone(), (iv0(0.0), iv0(pi))));
+            b.edges[1].arc = Some((lower, (iv0(span.0), iv0(span.1))));
+            let b = b.with_runs();
+            for (xv, v) in [(1.0, vertex(1)), (-1.0, vertex(2))] {
+                let local = Local { edges: vec![0, 1], vertices: vec![v] };
+                let got = on_both(&s, &b, &local, xv);
+                eprintln!("PROBE quarter={quarter} at {xv}: {:?} {:?}", probe_zero(&got), read(on_both(&s, &b, &local, xv)));
+                assert!(!quarter || !probe_two(&got), "quarter {quarter} at {xv}");
             }
         }
     }
