@@ -264,7 +264,7 @@ impl ShellTool {
         let Some((_, eval)) = landed else {
             return Vec::new();
         };
-        if eval.usable(target.node()).is_err() {
+        if eval.built(target.node()).is_err() {
             return Vec::new();
         }
         let live: BTreeSet<StableName> = pncad::select::all_faces(eval, target.node())
