@@ -4590,7 +4590,7 @@ fn extent_of(
             }
         }
     }
-    if std::env::var_os("PROBE_PRINT").is_some() && hull[0].0 > 6.0 {
+    if std::env::var_os("PROBE_PRINT").is_some() && periodic[0] {
         eprintln!("[H] periodic {periodic:?} hull {hull:?} bulged {bulged}");
     }
     if bulged && injective::wraps(periodic, hull) {
