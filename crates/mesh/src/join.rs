@@ -620,8 +620,8 @@ fn point_at(
             ]
         }
         Surface::Sphere { .. } => [copy(Real::atan2(y, x), chart[0]), Real::atan2(h, rho)],
-        Surface::Torus { major_radius, .. } => {
-            let v = copy(Real::atan2(h, rho - major_radius), chart[1]);
+        Surface::Torus { ring, .. } => {
+            let v = copy(Real::atan2(h, rho - ring.major_radius()), chart[1]);
             let quarter = 0.25 * turn;
             if (a[1] - b[1]).abs() >= half
                 || (v - a[1]).abs() >= quarter
@@ -725,8 +725,7 @@ mod tests {
         };
         let torus = Surface::Torus {
             frame: frame(),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, Tol::witness()),
         };
         let at = |surface: &Surface<f64>, a: [f64; 2], b: [f64; 2]| {
             let (pa, pb) = (surface.eval(a[0], a[1]), surface.eval(b[0], b[1]));
@@ -774,14 +773,13 @@ mod tests {
             },
             Surface::Torus {
                 frame: frame(),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, Tol::witness()),
             },
         ];
         for half_angle in [0.1, 0.5, 1.2] {
             surfaces.push(Surface::Cone {
                 frame: frame(),
-                half_angle,
+                half_angle: geom::HalfAngle::fixture(half_angle),
             });
         }
         for surface in &surfaces {
@@ -843,8 +841,7 @@ mod tests {
         }
         let spindle = Surface::Spindle {
             frame: frame(),
-            major_radius: 0.4,
-            minor_radius: 1.0,
+            sheet: geom::SpindleSheet::fixture(0.4, 1.0, Tol::witness()),
         };
         let (a, b) = ([0.1, 0.4], [0.9, 1.0]);
         let ends = (spindle.eval(a[0], a[1]), spindle.eval(b[0], b[1]));
