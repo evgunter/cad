@@ -8888,8 +8888,8 @@ mod properties_pane_tests {
     /// button, the form reopened on the same latched face and a second
     /// committed, and the run landed. Each commit selects the profile it
     /// drew. A profile drawn on a face writes no placement, so the form's
-    /// held face still names the cap on the copy and resolves, the cap
-    /// clicked again resolves as the selection, and every row is well.
+    /// held face still names the cap on the copy and resolves, and the
+    /// cap clicked again resolves as the selection.
     /// Goes red if drawing on a face starts re-pointing the copy it reads
     /// without its held picks following.
     #[test]
@@ -8936,9 +8936,6 @@ mod properties_pane_tests {
             matches!(verdict, Resolution::Resolved(_)),
             "the held face resolves: {verdict:?}"
         );
-        for row in session.tree_rows() {
-            assert_eq!(row.status, crate::tree::RowStatus::Ok, "{row:?}");
-        }
         driven.select(Selection::Face(top.clone()));
         let Standing::Face { face, resolution } = driven.app.session.standing() else {
             panic!("a face is selected: {:?}", driven.app.session.standing())

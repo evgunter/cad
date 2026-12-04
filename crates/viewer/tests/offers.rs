@@ -538,9 +538,11 @@ fn an_unused_node_offers_the_product_door_only_where_it_draws_a_body() {
 /// touching blocks' at-rest coincidence, its cells drawn as the Checks
 /// window draws them ([`viewer::frame::check_rows`]); each face cell
 /// clicked selects a face on a placed copy whose name the landed run
-/// resolves. Red if a cell's selection is spelled on a node whose table
-/// does not carry the cell's name: Properties then reads the link as no
-/// longer resolving although nothing was edited.
+/// resolves. The finding names each cell as the product's `⊔` keys it
+/// (`From { read: <the copy's read>, of }`); the copy's own table holds
+/// `of`. Red if the link selects the product's spelling on the copy:
+/// Properties then reads it as no longer resolving although nothing was
+/// edited.
 #[test]
 fn a_face_a_coincidence_finding_names_selects_a_resolving_face() {
     let mut session = blocks(Tol::witness(), SIDE);
