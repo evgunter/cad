@@ -8,6 +8,7 @@ priority: P0
 cost: H
 parent: the-store-keeps-every-version-and-history-undoes-without-destroying
 branch: versions/the-store-keeps-versions
+pr: 8184
 ---
 
 

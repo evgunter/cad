@@ -8,6 +8,7 @@ priority: P3
 cost: M
 rides_with: the-store-keeps-versions-in-two-areas-and-resolves-any-held-pin
 branch: versions/the-store-keeps-versions
+pr: 8184
 ---
 
 
