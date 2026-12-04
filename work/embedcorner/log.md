@@ -1211,3 +1211,124 @@ The lane and reviewer A are archived. The 8188 lane was asked to merge main: the
   - `parallel_cylinder_join::a_tipped_rod_reads_alike_in_both_operand_orders`.
 
   Dropping them from the door's set, or caching their "before" per main commit, would cut a corner lane's census to roughly a third. Not yet dispatched.
+
+## 2026-12-04 15:40Z — crease fork ruled; carrier-outcome lane dispatched
+
+**Ruled.** Ev (PR 8191, 15:36Z) adopted the recommendation: tied vertices are read through one face's carrier, and `tied_parted` is retired.
+- The fork row's second half is committed on 8191 (`2cb4564038`). The analysis record is updated.
+- `[ev]` is off the title, and the answer is at the top of the body.
+
+**Dispatched.** The 8191 lane (`session_013QoYWVivhFsrWNT4TybbF1`) builds it on its own branch. Brief: `briefs/carrier-outcome.md` (`c892514f93`).
+- **Phase 1, this PR:** the outcome in `sign_on`'s point arm, the witnesses, the near misses, the guards, the census, and 8195's P1 checked on the measure branch.
+- **Phase 2, stacked:** the retirement, once the census shows the outcome certifies all of `tied_parted`'s pairs. 8190's Through moves landed after the 42-pair census, so they are named too.
+- **Review tier: dual (two Opus).**
+
+Designers A and B are archived.
+
+## 2026-12-04 16:35Z — 8195 adjudicated; 8191's base still unmerged
+
+**8195 (two-shared-arcs).** Both reviews are in.
+
+- A approves (`embedcorner/review-two-shared-arcs-a`, 0a332a6996).
+- B approves with fixes (`-b`, b715b9f0b5).
+- No MAJOR. The census is unchanged at 2887 / 97 / 187. The `Budget{Depth}` refusal is honest: it stops at the cap × wall pair, which is the crease P1.
+- The reviewers disagreed on the `g1w` cover:
+  - A judged it TRUE, on geometry whose arc ends sit at their keyed vertices.
+  - B demonstrated it false (`probe_b_g1w_alone`): one conic, under a turn, G1 at v, with the far end off key w.
+  - **Ruled for B.** The cover's real premise is tier 3's end certification, not `g1v`.
+- **Class: false cover, fourth this sitting** (8159, 8188, 8190, 8195). The dispatch rule logged at 14:35Z ("build the input that reds the covered guard with the cover intact") caught this one in review, not in the lane. Next lane briefs ask the lane to run that build itself before writing a cover paragraph.
+- **Fixes relayed (12 items):**
+  - the true premise at the claim site, with B's probe as a row;
+  - the `g1v` disclosure reworded;
+  - the census prose for the 4 Edge→Vertex moves;
+  - the fallthrough layers stated once;
+  - the stale `Along::params` / `Along::stops` docs, with the two-edge invariant at the claim site;
+  - the two negative rows pinning their exact outcome;
+  - `Corner`'s four bools made an enum if they are exclusive, or else a P2 row;
+  - the lower-key helper;
+  - `one_way` added to the private-spelling class row;
+  - the unit-only guards checked against 8142's P2 class row;
+  - the slow-set comment given its measured range;
+  - S8 left to the lane.
+- Reviewer A is archived. B is kept for a delta check of the enum refactor and MINOR-1.
+- **Known red, new to the list:** `band_closed_mixed_chain::every_edge_of_a_rounded_pocket_filleted_is_embedded_in_every_pose`. It is a slow-set row, red on main 9c83233b, already filed as `work/green/the-rounded-pocket-embedding-row-pins-an-edge-and-reads-a-vertex-on-main.md`.
+
+**8191.** The lane pushed phase-1 commits through 900b8c3394 but has still not merged its base `embedcorner/lens-second-order` (f5b658517). Hence the repeated "merge ref" reds. The 15:47Z instruction was probably lost in transit, so it was re-sent at 16:29Z.
+
+## 2026-12-04 17:00Z — 8189's (b) is a design fork; designers dispatched
+
+**The verdict.** The delta check of 8189 at d33045a414 (Appendix 2, `embedcorner/review-arc-overlap-tie` @ fea1f3a6) says LAND, with no correctness fix owed.
+- (a) holds: ∖ refuses `CoincidentArcs` at 18 keel halves, the rim union and a curved pinch.
+- (b) is sound: tier 3's `settle` reads a one-curve tie's wedges through `census::curved_tie`, and refuses a subset of what main refused.
+
+**Why (b) is Ev's call.** It moves a side reading into tier 3, and that reading is not local to the vertex. The boundary it moves is ratified.
+- The sentence is `crates/topo/README.md:829`: "Tier 3′ reads every touch for sides…".
+- I traced it after unshallowing main with `--filter=blob:none` and bisecting 426 README commits. It first appears at 7c3bac57e7, the merge applying Ev's PR 4795 rulings. 4795 was merged by evgunter on 2026-10-19. Its DESIGN.md wording then said "on one line"; it now says "on one piece".
+- It is therefore a change to a ratified decision, not a re-wording, and is treated as a fork.
+- Alternatives exist: the line split, where tier 3 passes the pair, tier 3′ reads it, and tier-3-only doors ship it unread, as they do for lines today. A middle path is also open.
+
+**The fork.**
+- Draw: bytes 212 and 235, so two designers. Both are Opus 5.5 (deviation: Fable is out per Ev).
+- Record on `analysis/design-fork/tied-arc-sides-tier` @ 253471a840.
+- Brief: `briefs/design-tied-arc-sides-tier.md` @ 0d9783c7c5.
+- Designer A is session_013QoYWXPe8ZDVf9t2GDBkjc; designer B is session_013QoYWYhTi2QAQuRGhGCiPN.
+- The protocol hash is now ddd201f411, since the unshallowed history resolves `git log -1 -- docs/DESIGN-FORK-PROTOCOL.md` past the merge. The 8191 row recorded 0697f55f2f, the merge that brought it in. The protocol's content is the same.
+
+**What the lane does meanwhile.** It was told to leave (b) and the README paragraph alone until the ruling. It does the fork-independent items now:
+- MINOR-3: the `answered` branch is kept, disclosed and filed as the curved pinwheel twin. The lane's claim that the line branch was unpinned was falsified.
+- An open, dated row for the `insert_voids` curved-pinch residue.
+- NOTE-5 and NOTE-6 in the body.
+- Style S6–S8.
+
+**Friction.** A shallow checkout cannot answer the ratification check in `CLAUDE.md` ("in a shallow checkout every file reads as added at a graft"). `git fetch --filter=blob:none --unshallow` followed by a bisect over the file's commit list answered it in about 2 minutes. That is worth a line in the git-workflow memory; it is Ev's call, so it is not written there.
+
+## 2026-12-04 17:20Z — tier fork: both designers recommend C; round 1 on a ratified sentence; 8189 drops (b)
+
+**First reports** (record on `analysis/design-fork/tied-arc-sides-tier` @ 60bc2cf6f9). Both designers recommend C:
+- tier 3 finds a tied coincidence, lines and one-curve arcs alike, and reads no sides;
+- the at-rest gate's record confirmation reads the sides, and refuses a coincidence that nothing backs.
+
+Their premise correction, shared by both:
+- No door stops at tier 3 by design. Every finishing door pays `finish`, and `finish`'s `confirm_only` → `confirm_edge_edge` reads no sides.
+- A probed `finish` returning `Ok(Tier3Prime)` on a recorded wrong-side line pair, at 5 poses (`embedcorner/design-tied-arc-sides-tier-a` @ cccfd7b008).
+- That is already filed, at P2: `work/censusread/the-edge-edge-and-point-record-confirms-read-no-material-sides.md`. A's probe is a new witness, and the bar overstating it argues for P1. Both go to that row's PR once Ev rules.
+
+**Round 1, on one point both missed.** Both back an unrecorded tied line pair by shared point keys. `crates/topo/README.md`'s finished-body paragraph says the census "infers no record from shared bounds".
+- That sentence is ratified: it first appears at a969fd87c0, the `[ev]` PR 5967 ("a finished body carries its contact records…"), which evgunter merged on 2026-10-28.
+- Both designers were asked whether C contradicts it, and if so what happens to today's straight slits and in what order.
+
+**8189 drops (b) now (a sequencing ruling).**
+- Neither designer keeps tier 3's side reading. Dropping it returns tier 3 to main's ratified refusal of every curved `HigherOrder` tie, so nothing becomes less safe.
+- 8189 lands its census curved lane, pass 5′, the wedge test and ∖'s `CoincidentArcs`.
+- The keel witness is re-pinned to its main refusal, and the unit row stays open, blocked on the `[ev]` PR.
+- The alternative was holding all of 8189 for Ev. It was rejected because the sound parts would have waited for nothing.
+- The question goes to Ev as its own `[ev]` PR, editing the README and DESIGN `[topology.tiers]` item 3, once round 1 is in.
+
+## 2026-12-04 17:32Z — tier fork to Ev: `[ev]` PR 8208
+
+- **Round 1 converged.** Both designers found PR 5967's "infers no record from shared bounds" ratified, and withdrew their shared-keys backing.
+- **Agreed C:**
+  - tier 3 finds a coincidence (two edges along one carrier, lines and arcs alike) and keeps no fact of it;
+  - the at-rest gate reads its sides, backed by a record and nothing else;
+  - the 4795 sentence stays.
+- **The diff** states it as a clause in DESIGN `[topology.tiers]` item 3. That clause also resolves the `StraightPair` exception, which item 3's jet-determinacy rule (PR 8059) never allowed.
+- **The record.** The fork-log row's first half is on the PR branch (cca4721b36). The analysis record is @ `analysis/design-fork/tied-arc-sides-tier`. Both designers are archived. The session is subscribed to PR 8208.
+- **The one remaining difference** is the order of the first two steps, which is a sequencing call and mine once Ev rules:
+  - B: confirmation reads sides first; it stands alone and fixes the false `Tier3Prime`.
+  - A: PR 7481 (the split records) first.
+  - My lean is to dispatch both at once, since they are independent.
+
+## 2026-12-04 17:46Z — 8208 adopted and merged; its first step dispatched
+
+**Ev adopted C on PR 8208** ("ok sure i think this is good"), after asking for an example of the coincidence.
+- I answered on the PR with the split's straight one-end slit and the curved keel in the plane, each with its wrong-side twin, and with why a coincidence is not a tie.
+- The fork-log row's second half is filled in (5e312c7921). `[ev]` is off the title, and the PR is merged (080fefddfe). The session is unsubscribed from it.
+
+**The follow-ups.** CENSUSREAD has no orchestrator (its track reads `ready`), so EMBEDCORNER takes them. They are the ruling's own sequence, and this sitting has the context.
+1. **Confirmation reads sides** (`work/censusread/the-edge-edge-and-point-record-confirms-read-no-material-sides.md`).
+   - Raised P2 → P1, with A's `Tier3Prime` probe as its witness. Scope: the edge–edge confirm, lines and curves.
+   - Dispatched: lane session_013QoYWUU4huJgxNZXmQmbJm, `embedcorner/confirm-reads-sides`, stacked on 8189. Brief `briefs/confirm-reads-sides.md` @ eed727d61f.
+   - **Review tier: single, FULL.** It tightens the gate, and a wrong reading either refuses valid bodies or keeps passing wrong-side ones.
+2. **The tier-3 hand-off**, filed P1 and parked: `work/embedcorner/tier-3-hands-a-coincident-tie-to-the-gate.md`, blocked on PR 7481 and on (1).
+
+**Friction / blocker.** PR 7481 (`heldrecords/split-on`: the split records the coincident edges it mints) has been open and untouched since 2026-11-25. The keel and the hand-off both wait on it. HELDRECORDS is not this program, so this goes to Ev rather than to a dispatch.

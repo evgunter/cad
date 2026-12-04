@@ -312,7 +312,14 @@ fn the_at_rest_badge_counts_each_bin_of_its_census() {
         tol,
     );
     store
-        .save_at(&part, "part.pncad", tol)
+        .save_at(
+            &part,
+            "part.pncad",
+            pncad::workspace::Replaces::Overwrite,
+            &[],
+            pncad::workspace::Missing::Refuse,
+            tol,
+        )
         .expect("the part stores");
     let mut doc = Doc::empty_derived("badge-bins", tol);
     common::insert_into(
@@ -327,7 +334,14 @@ fn the_at_rest_badge_counts_each_bin_of_its_census() {
     let third = second + SIDE + 3.0 * tol.eps();
     let doc = blocks(doc, &[0.0, second, third, third + SIDE - 0.002], 0.1, tol);
     let path = store
-        .save_at(&doc, "own.pncad", tol)
+        .save_at(
+            &doc,
+            "own.pncad",
+            pncad::workspace::Replaces::Overwrite,
+            &[],
+            pncad::workspace::Missing::Refuse,
+            tol,
+        )
         .expect("the document stores");
     let mut session = DocSession::inline(Doc::empty_derived("badge-bins-boot", tol), tol);
     let outcome = session.perform(SessionOp::Open(path));

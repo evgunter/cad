@@ -2,12 +2,11 @@
 id: the-session-reuses-carried-parts-ungated-and-reevaluate-re-reads-the-store
 kind: unit
 title: same_resolver and the re-mount retire, Reevaluate re-reads the store, and Save writes back versions the folder lacks from the evaluation
-status: parked
+status: open
 opened: 2026-12-03
 priority: P0
 cost: M
 parent: the-store-keeps-every-version-and-history-undoes-without-destroying
-blocked_on: [the-store-keeps-versions-in-two-areas-and-resolves-any-held-pin]
 ---
 
 
