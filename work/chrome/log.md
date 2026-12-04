@@ -2630,5 +2630,14 @@ Signed (CHROME orchestrator).
     - Should the variable row's dimension dropdown, which VR3 never lets change, become plain text?
     - Retroactive review of the single-body "at rest: clear" ruling.
   - **Model:** Opus only by Ev's instruction of 2026-12-03, so no model-compare rows from 8183 on.
+- 2026-12-04 — PR 8193 merges and closes `a-mate-value-row-shows-its-formula-without-its-value` (P1).
+  - **What a placement's mate rows show now:** a value row reads `slide along x =`, then the field holding `w / 2`, then `= 0.035 m`, read under the landed document. The offset row and the dropped-value advisory say the same equation.
+  - **While typing:** uncommitted text shows its own value when it parses and nothing when it doesn't. The field's width holds steady while typing.
+  - **Shape:** all of it comes from one place, `props::Equation::words`, and `slot_equation` and `formula_equation` share one split between driven and literal values (`value_equation`).
+  - **The "not measured" note:** it now wraps on its own line under its field. Before, it ran about 270 px past the pane at 1280×800, a fault older than this PR. No app fixture builds an unmeasured row, so the note is pinned by geometry.
+  - **Review:** single FULL. APPROVE-WITH-FIXES with minors only, one fix pass. The orchestrator read the fix diff itself and ran no second review.
+  - **Test cost:** the new app test runs 0.237 s alone, under the 0.25 s slow-set bar; the viewer app job re-measures no test against it (`work/ciw/the-viewer-app-feature-job-times-no-fast-set-row.md`).
+  - **Filed:** `whether-a-formula-is-a-literal-is-decided-in-several-places` (P3, E).
+  - **Model:** Opus by instruction, no draw, no model-compare row.
 
   (CHROME orchestrator)
