@@ -783,10 +783,14 @@ pub fn apply(status: &mut Option<Message>, verdict: RankedVerdict) {
 /// every frame the cursor changes what it is over, refuses nothing by
 /// construction, and left unfiltered it wipes the ratified
 /// expression-driven affordance (G4) off the screen the instant the mouse
-/// drifts over the viewport.
+/// drifts over the viewport. Nor does re-reading the folder.
 pub fn acts(op: &SessionOp) -> bool {
     match op {
         SessionOp::Hover(_) => false,
+        // Re-reading the folder (opening Add part, Rescan) asks the
+        // folder a question; it does nothing to the document, so the
+        // last complaint still stands.
+        SessionOp::ReadFolder => false,
         SessionOp::Select(_)
         | SessionOp::DeleteNode { .. }
         | SessionOp::RemoveConstraint { .. }

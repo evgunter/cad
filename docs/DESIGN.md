@@ -2170,6 +2170,8 @@ part);
   pin is a recorded edit. Since the pin is the content, the memo is a
   pure function of the document, and whether a store still holds the
   pinned bytes is the mounting session's question, never the memo's.
+  A folder's store only grows: a version it once held it holds for
+  good, so a pin it served once it always serves.
 - **A held value names the document it came from.**
   `[assemblies.pairing]` An evaluation, a solve or a pick carries the
   identity of the document it is of. A door that takes a document

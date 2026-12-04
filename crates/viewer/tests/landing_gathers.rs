@@ -4,9 +4,10 @@
 //! the product's own verdict, the advisory registry, the at-rest badge, and
 //! the session itself, which KEEPS the body for the display fit — and
 //! each of the first three used to derive it for itself. What replaced
-//! that is an ORDER (fault, registry, badge) in which one gather is
-//! enough, because only the badge consumes the product; the fourth
-//! consumer takes what the badge did not eat. An order is not a thing
+//! that is one gather read in order: the fault reads its refusal, the
+//! registry borrows the product, the badge reads the registry's report,
+//! and the session's kept body is the one consumer that takes the
+//! product (`scene::product_in_world`). An order is not a thing
 //! a reader can see holding, so it is counted: the gather carries a
 //! debug-only counter and these rows read the DIFFERENCE across one
 //! `land`, or across a read that must not gather at all.
@@ -43,8 +44,8 @@ use viewer::tree::RowStatus;
 /// Landing a result the session has already landed is the same call on
 /// the same inputs — `land` is a pure fold of a finished evaluation
 /// into the session — so the count is `land`'s alone. Counting across
-/// `pump` instead would fold in the EVALUATION's gathers, and an
-/// assembly's evaluation gathers each instantiated part's own product
+/// `pump` instead would fold in the EVALUATION's gathers, and the
+/// evaluation of a document of instances gathers each part's own product
 /// at the seam, which is a different document's and not this claim.
 fn gathers_of_one_landing(session: &mut DocSession) -> u64 {
     let evaluation = Arc::clone(
@@ -68,8 +69,8 @@ fn gathers_of_one_landing(session: &mut DocSession) -> u64 {
 }
 
 /// **A1 — a part document lands on one gather**, and carries all three
-/// of the landing's results from it: no fault, a report, and no badge
-/// (a part document is not assembly-shaped).
+/// of the landing's results from it: no fault, a report, and the
+/// at-rest badge, which reads one body's census as clear.
 #[test]
 fn a_part_document_lands_on_one_gather() {
     let tol = Tol::witness();
@@ -80,14 +81,22 @@ fn a_part_document_lands_on_one_gather() {
     assert_eq!(gathers_of_one_landing(&mut session), 1);
     assert!(session.product_fault().is_none(), "the product gathers");
     assert!(session.checks().is_some(), "and the registry reports");
-    assert!(session.at_rest().is_none(), "a part has no at-rest badge");
+    assert_eq!(
+        session.at_rest(),
+        Some(&AtRestBadge {
+            loud: 0,
+            quiet: 0,
+            could_not_look: 0
+        }),
+        "and the at-rest badge reads its census"
+    );
 }
 
-/// **A1 — an assembly-shaped document lands on one gather too**: the
+/// **A1 — a document of instances lands on one gather too**: the
 /// registry reads the product, and the at-rest badge reads the
 /// registry's report.
 #[test]
-fn an_assembly_shaped_document_lands_on_one_gather() {
+fn a_document_of_instances_lands_on_one_gather() {
     let tol = Tol::witness();
     let bench = common::asm::bench("docm5-one-gather", tol);
     let mut session = common::asm::open_bench(&bench, tol);
@@ -126,13 +135,14 @@ fn a_part_documents_body_is_borrowed_from_its_landing() {
     assert!(solids > 0, "and it is the drawable body");
 }
 
-/// **An assembly keeps its body, whatever its census found.** Two posts
+/// **A document of instances keeps its body, whatever its census
+/// found.** Two posts
 /// seated side by side under the shelf, three ε apart: inside the sliver
 /// band, so the census cannot look at the faces they stand off over.
 /// That is a could-not-look finding, which refuses nothing, and the landing keeps
 /// the product's body all the same.
 #[test]
-fn an_assembly_keeps_its_body_whatever_its_census_found() {
+fn a_document_of_instances_keeps_its_body_whatever_its_census_found() {
     let tol = Tol::witness();
     let bench = common::asm::bench("landed-body-assembly", tol);
     let mut session = common::asm::open_bench(&bench, tol);
@@ -206,7 +216,10 @@ fn a_gather_refusal_lands_with_a_fault_and_no_report() {
         session.checks().is_none(),
         "and the registry has no subject, so there is no report"
     );
-    assert!(session.at_rest().is_none(), "a part has no at-rest badge");
+    assert!(
+        session.at_rest().is_none(),
+        "a gather refusal takes no at-rest badge"
+    );
 }
 
 /// **A4 — a gather refusal the empty-product reading does not claim
@@ -261,7 +274,10 @@ fn a_stranded_product_lands_with_a_fault_and_no_report() {
         viewer::frame::product_badge(session.product_fault(), session.committed_doc()).is_some(),
         "no row holds the read, so the frame is the channel"
     );
-    assert!(session.at_rest().is_none(), "a part has no at-rest badge");
+    assert!(
+        session.at_rest().is_none(),
+        "a gather refusal takes no at-rest badge"
+    );
 }
 
 /// **A4 — a document that denotes no body is not a refusal**
@@ -292,14 +308,12 @@ fn a_document_with_no_body_lands_a_clean_report() {
     assert!(session.at_rest().is_none(), "and there is no badge");
 }
 
-/// **An ASSEMBLY with nothing in the world takes no at-rest badge
-/// either.** An instance placed into a space of its own is not in the
+/// **A document of instances with nothing in the world takes no
+/// at-rest badge either.** An instance placed into a space of its own is not in the
 /// world — the measure read at it places nothing — so the gather says
 /// `EmptyProduct` while the document still holds an `InstantiatePart`.
 /// The landing reads that refusal as an absence for the registry, and
-/// the at-rest badge agrees with it: there is no product for the check to
-/// judge, and an at-rest badge reading "at rest: product: …" would
-/// show a failure the line above it says is not one.
+/// takes no at-rest badge: there is no product for the badge to read.
 ///
 /// This is one instance of the rule the row below witnesses for a
 /// refusal proper — a gather refusal takes no at-rest badge, whatever
@@ -308,7 +322,7 @@ fn a_document_with_no_body_lands_a_clean_report() {
 /// session's door, over the one class the registry treats as an
 /// absence.
 #[test]
-fn a_body_less_assembly_takes_no_at_rest_badge() {
+fn a_document_of_instances_with_nothing_in_the_world_takes_no_at_rest_badge() {
     let tol = Tol::witness();
     let bench = common::asm::bench("body-less-assembly", tol);
     let mut asm = ProfileDoc::empty(DocumentId::derive("body-less-assembly"), tol);
@@ -326,7 +340,7 @@ fn a_body_less_assembly_takes_no_at_rest_badge() {
     let path = Workspace::open(&bench.dir)
         .expect("the bench's workspace opens")
         .create(&asm, tol)
-        .expect("the assembly stores");
+        .expect("the document stores");
     let mut session = DocSession::inline(Doc::empty_derived("body-less-boot", tol), tol);
     let outcome = session.perform(SessionOp::Open(path));
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
@@ -344,15 +358,15 @@ fn a_body_less_assembly_takes_no_at_rest_badge() {
     assert_eq!(
         session.at_rest(),
         None,
-        "and the at-rest badge agrees: an assembly with nothing in the world is not a refusal"
+        "and no at-rest badge is taken: there is no product for it to read"
     );
 }
 
-/// **An assembly whose gather REALLY refuses takes no at-rest badge
-/// either.** Beside an instance, an extrude whose distance divides by
-/// zero fails at evaluation, so the gather refuses with a class
-/// `ProductErrorKind::means_no_body` does not claim, in a document that
-/// is assembly-shaped. The at-rest check never ran, so it gave no verdict:
+/// **A document of instances whose gather REALLY refuses takes no
+/// at-rest badge either.** Beside an instance, an extrude whose distance
+/// divides by zero fails at evaluation, so the gather refuses with a
+/// class `ProductErrorKind::means_no_body` does not claim. The at-rest
+/// check never ran, so it gave no verdict:
 /// the refusal is `DocSession::product_fault`'s, and
 /// `frame::badge_site` routes it (a placement whose body failed to the
 /// feature tree).
@@ -362,7 +376,7 @@ fn a_body_less_assembly_takes_no_at_rest_badge() {
 /// session says nothing at rest, and the refusal is still loud where
 /// it belongs — the extrude's tree row reads `Failed`.
 #[test]
-fn an_assembly_whose_gather_refuses_takes_no_at_rest_badge() {
+fn a_document_of_instances_whose_gather_refuses_takes_no_at_rest_badge() {
     let tol = Tol::witness();
     let bench = common::asm::bench("refused-gather-assembly", tol);
     let asm = ProfileDoc::empty(DocumentId::derive("refused-gather-assembly"), tol);
@@ -382,7 +396,7 @@ fn an_assembly_whose_gather_refuses_takes_no_at_rest_badge() {
     let path = Workspace::open(&bench.dir)
         .expect("the bench's workspace opens")
         .create(&asm, tol)
-        .expect("the assembly stores");
+        .expect("the document stores");
     let mut session = DocSession::inline(Doc::empty_derived("refused-gather-boot", tol), tol);
     let outcome = session.perform(SessionOp::Open(path));
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);

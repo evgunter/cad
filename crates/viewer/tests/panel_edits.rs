@@ -1308,7 +1308,7 @@ fn an_expression_typed_into_a_parameter_defines_it() {
     let rows = props::defined_rows(session.doc());
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(rows[0].var, base_r);
-    assert_eq!(rows[0].formula, "rim * 2.0");
+    assert_eq!(rows[0].definition.formula, "rim * 2.0");
     assert!(
         props::variable_rows(session.doc())
             .iter()
@@ -1451,7 +1451,7 @@ fn a_count_typed_over_a_length_refuses_as_a_value_of_another_kind() {
     );
     assert!(!shown.contains("definition offered"), "{shown}");
     assert_eq!(
-        props::defined_rows(session.doc())[0].formula,
+        props::defined_rows(session.doc())[0].definition.formula,
         "rim * 2.0",
         "the definition stands"
     );
@@ -1489,7 +1489,7 @@ fn a_defined_parameters_field_redefines_or_frees_it() {
     };
     text(&mut session, "rim * 2.0");
     let row = &props::defined_rows(session.doc())[0];
-    assert_eq!(row.formula, "rim * 2.0");
+    assert_eq!(row.definition.formula, "rim * 2.0");
     assert_eq!(
         row.value,
         Ok(viewer::Reading::One(SlotValue::Continuous(0.04)))
@@ -1512,7 +1512,7 @@ fn a_defined_parameters_field_redefines_or_frees_it() {
 
     text(&mut session, "rim + 1 mm");
     assert_eq!(
-        props::defined_rows(session.doc())[0].formula,
+        props::defined_rows(session.doc())[0].definition.formula,
         "rim + 1 mm",
         "a formula redefines it"
     );

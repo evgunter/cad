@@ -577,11 +577,7 @@ fn the_field_shows_a_driven_slots_value_and_edits_its_source() {
         props::field_text(&row, session.notation()).expect("a driven row shows its reading");
     assert_eq!(
         shown,
-        format!(
-            "{} {}",
-            props::DRIVEN,
-            props::computed_text(Dimension::Length, value, Notation::DEFAULT)
-        ),
+        props::computed_text(Dimension::Length, value, Notation::DEFAULT),
         "the field shows the value, in the working notation a driven row is written in"
     );
     assert!(shown.ends_with(" m"), "and names that notation: {shown}");
@@ -593,7 +589,7 @@ fn the_field_shows_a_driven_slots_value_and_edits_its_source() {
         props::field_text(&row, session.notation()).expect("a driven row shows its reading");
     assert_eq!(
         shown,
-        format!("{} {}", props::DRIVEN, props::written_text(value, MM.def())),
+        props::written_text(value, MM.def()),
         "and re-reads in the notation the person switched to"
     );
     assert!(shown.ends_with(" mm"), "{shown}");
@@ -1215,7 +1211,7 @@ fn a_patterns_member_indexed_rows_show_each_members_value() {
         );
         assert_eq!(
             props::field_text(&row, Notation::DEFAULT).expect("a driven row shows its reading"),
-            format!("{} {} … {}", props::DRIVEN, said(0.0), said(2.0 * 0.07)),
+            format!("{} … {}", said(0.0), said(2.0 * 0.07)),
             "fused {fused}: the field shows the least member's value and the greatest's"
         );
         let k = &members.over()[0];
@@ -1257,11 +1253,7 @@ fn a_refused_member_past_the_spelled_ones_is_still_said() {
     let field = props::field_text(&row, Notation::DEFAULT).expect("a driven row shows its reading");
     assert_eq!(
         field,
-        format!(
-            "{} {} (1 of 10 members refused)",
-            props::DRIVEN,
-            props::NO_VALUE
-        ),
+        format!("{} (1 of 10 members refused)", props::NO_VALUE),
         "the field shows no span over a refused member"
     );
     let k = &members.over()[0];
@@ -1338,7 +1330,7 @@ fn a_non_monotone_slots_span_is_its_least_and_greatest() {
     assert_eq!(values, [0.001, 0.0, 0.001], "the slide falls and rises");
     assert_eq!(
         props::field_text(&row, Notation::DEFAULT).expect("a driven row shows its reading"),
-        format!("{} {} … {}", props::DRIVEN, said(0.0), said(0.001)),
+        format!("{} … {}", said(0.0), said(0.001)),
     );
 }
 
@@ -1399,11 +1391,7 @@ fn an_extrude_reading_an_index_reads_per_member_and_none_at_zero() {
     let k = &members.over()[0];
     assert_eq!(
         props::field_text(&row, Notation::DEFAULT).expect("a driven row shows its reading"),
-        format!(
-            "{} {k} has no members",
-            props::DRIVEN,
-            k = viewer::tree::spelled_var(k)
-        )
+        format!("{k} has no members", k = viewer::tree::spelled_var(k))
     );
     assert_eq!(
         members.spelled(Dimension::Length, Notation::DEFAULT),
