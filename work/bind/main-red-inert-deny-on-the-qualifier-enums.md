@@ -5,6 +5,7 @@ title: Main red: the deny_unknown_fields census finds the two Qualifier enums in
 status: closed
 opened: 2026-10-26
 closed: 2026-12-03
+pr: 8176
 priority: P4
 cost: C
 ---

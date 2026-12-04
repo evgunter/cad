@@ -5,6 +5,7 @@ title: NodePick::boundary_rims answers each drawn edge's rim by name; VSEAM adde
 status: closed
 opened: 2026-10-31
 closed: 2026-12-03
+pr: 8176
 priority: P4
 cost: C
 ---

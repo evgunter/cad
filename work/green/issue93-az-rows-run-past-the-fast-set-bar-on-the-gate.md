@@ -5,6 +5,7 @@ title: issue93_az_intersect's az_stencil_intersects_exact and az_plain_interval_
 status: closed
 opened: 2026-11-24
 closed: 2026-12-03
+pr: 8176
 priority: P2
 cost: C
 ---

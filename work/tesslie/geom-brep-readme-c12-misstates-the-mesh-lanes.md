@@ -5,6 +5,7 @@ title: crates/geom-brep/README.md C12 (6) says pcurve-trimmed faces are not impl
 status: closed
 opened: 2026-09-20
 closed: 2026-12-03
+pr: 8176
 priority: P4
 cost: E
 ---

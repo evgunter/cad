@@ -5,6 +5,7 @@ title: doc-gate.sh's header does not say that #[cfg(test)] modules are outside i
 status: closed
 opened: 2026-09-16
 closed: 2026-12-03
+pr: 8176
 priority: P4
 cost: E
 ---

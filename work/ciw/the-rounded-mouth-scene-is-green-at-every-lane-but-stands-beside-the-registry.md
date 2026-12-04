@@ -5,6 +5,7 @@ title: corpus/mod.rs's stage6_beside_the_registry doc should say why the two gre
 status: closed
 opened: 2026-11-14
 closed: 2026-12-03
+pr: 8176
 priority: P4
 cost: E
 ---

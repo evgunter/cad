@@ -5,6 +5,7 @@ title: MappedSource's place fields are documented as rigid placements, but a mir
 status: closed
 opened: 2026-10-31
 closed: 2026-12-03
+pr: 8176
 priority: P3
 cost: C
 ---

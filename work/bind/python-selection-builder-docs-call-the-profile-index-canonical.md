@@ -5,6 +5,7 @@ title: Python's selection-builder docs call seg/vertex a canonical chain index, 
 status: closed
 opened: 2026-09-16
 closed: 2026-12-03
+pr: 8176
 priority: P4
 cost: E
 ---

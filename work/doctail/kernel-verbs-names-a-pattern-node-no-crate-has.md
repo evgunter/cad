@@ -5,6 +5,7 @@ title: docs/KERNEL-VERBS.md names Node::Pattern and PlacedUnion as shipped, and 
 status: closed
 opened: 2026-11-22
 closed: 2026-12-03
+pr: 8176
 priority: P4
 cost: E
 ---

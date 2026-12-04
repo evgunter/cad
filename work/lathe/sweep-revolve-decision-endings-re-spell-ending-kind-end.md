@@ -6,6 +6,7 @@ title: sweep's ClearanceDecision::ending and TubeDecision::ending re-spell geom-
 status: closed
 opened: 2026-10-13
 closed: 2026-12-03
+pr: 8176
 cost: C
 ---
 

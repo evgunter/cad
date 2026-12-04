@@ -5,6 +5,7 @@ title: the degenerate-normal row's model resolution cites datums::unit, which no
 status: closed
 opened: 2026-09-16
 closed: 2026-12-03
+pr: 8176
 rides_with: degenerate-triangle-normal-is-substituted
 priority: P4
 cost: E

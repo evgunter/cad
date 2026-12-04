@@ -5,6 +5,7 @@ title: docs/guide/north-star-audit.md's verb list still names arc_continue after
 status: closed
 opened: 2026-09-08
 closed: 2026-12-03
+pr: 8176
 refs: [2135]
 priority: P4
 cost: E

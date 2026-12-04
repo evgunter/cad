@@ -5,6 +5,7 @@ title: props::quad::trimmed's closure-guard docs say the rectangle certificate's
 status: closed
 opened: 2026-10-30
 closed: 2026-12-03
+pr: 8176
 priority: P3
 cost: C
 ---

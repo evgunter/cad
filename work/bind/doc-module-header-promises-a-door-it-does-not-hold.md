@@ -5,6 +5,7 @@ title: pncad-py — py/doc.rs's module header names evaluate (which lives in py/
 status: closed
 opened: 2026-09-15
 closed: 2026-12-03
+pr: 8176
 priority: P4
 cost: E
 ---
