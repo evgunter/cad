@@ -386,8 +386,15 @@ fn a_refused_head_write_leaves_the_history_it_was_written_after() {
         set_thickness(&mut other, 0.030);
         other.committed_doc().clone()
     };
-    docio::save(&file, &moved, Replaces::Overwrite, &[], Missing::Refuse, tol)
-        .expect("the other writer saves");
+    docio::save(
+        &file,
+        &moved,
+        Replaces::Overwrite,
+        &[],
+        Missing::Refuse,
+        tol,
+    )
+    .expect("the other writer saves");
     assert!(
         session
             .perform(SessionOp::Save(file.clone()))
@@ -408,12 +415,22 @@ fn a_refused_head_write_leaves_the_history_it_was_written_after() {
     // Targets in another folder that hold another document.
     let elsewhere = common::tempdir("undo-before-head-elsewhere");
     let target = elsewhere.join("doc.pncad");
-    let stranger = session
-        .committed_doc()
-        .clone()
-        .under_identity(pncad::document::DocumentId::derive("undo-before-head-stranger"));
-    docio::save(&target, &stranger, Replaces::Overwrite, &[], Missing::Refuse, tol)
-        .expect("the stranger saves");
+    let stranger =
+        session
+            .committed_doc()
+            .clone()
+            .under_identity(pncad::document::DocumentId::derive(
+                "undo-before-head-stranger",
+            ));
+    docio::save(
+        &target,
+        &stranger,
+        Replaces::Overwrite,
+        &[],
+        Missing::Refuse,
+        tol,
+    )
+    .expect("the stranger saves");
     assert!(
         session
             .perform(SessionOp::Save(target.clone()))
@@ -446,7 +463,11 @@ fn a_refused_head_write_leaves_the_history_it_was_written_after() {
     .map(|entry| entry.expect("lists").file_name())
     .filter(|name| name.to_str() != Some(id.to_string().as_str()))
     .collect();
-    assert_eq!(forks.len(), 1, "the fork's nodes, under its own id: {forks:?}");
+    assert_eq!(
+        forks.len(),
+        1,
+        "the fork's nodes, under its own id: {forks:?}"
+    );
     let fork = pncad::document::DocumentId::parse_hex(forks[0].to_str().expect("utf-8"))
         .expect("a document id");
     assert_eq!(
@@ -491,8 +512,9 @@ fn a_history_the_folder_cannot_read_opens_the_head_and_says_so() {
         let middle = history.entry(middle).name();
         let node_file = store::node_path(&dir, id, middle);
         match case {
-            "format" => std::fs::write(store::format_path(&dir), "pncad-store 2 sha256\n")
-                .expect("writes"),
+            "format" => {
+                std::fs::write(store::format_path(&dir), "pncad-store 2 sha256\n").expect("writes")
+            }
             "corrupt" => {
                 let mut bytes = std::fs::read(&node_file).expect("reads");
                 bytes.push(b'x');
