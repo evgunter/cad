@@ -245,8 +245,9 @@ fn an_unsaved_action_survives_the_session_and_redo_reaches_it() {
 }
 
 /// **An action the store cannot keep lands, unwritten, and is said**:
-/// the history area's directory replaced by a file, so no state or node
-/// can be written. The action is in the session's history all the same,
+/// the history area's states directory replaced by a file, so no state
+/// can be written (the saved head's state is a version, and its node
+/// stays). The action is in the session's history all the same,
 /// with a notice at the action; once the folder can write again, the
 /// next action writes both, and a reopen redoes through them.
 #[test]
@@ -261,8 +262,13 @@ fn an_action_the_store_cannot_keep_lands_unwritten_and_is_said() {
             .refusal
             .is_none()
     );
-    let area = dir.join(pncad::workspace::STORE_DIR).join("history");
-    std::fs::remove_dir_all(&area).expect("the history area is on disk");
+    let area = dir
+        .join(pncad::workspace::STORE_DIR)
+        .join("history")
+        .join("states");
+    if area.exists() {
+        std::fs::remove_dir_all(&area).expect("the states are removable");
+    }
     std::fs::write(&area, b"not a directory").expect("writes");
     let before = session.history().len();
     let outcome = session.perform(SessionOp::SetVariable {
