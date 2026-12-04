@@ -77,9 +77,10 @@
 //! the same reason the margin is: it is an enclosure at the interval
 //! scalar and stating one end of it as the distance is the same defect
 //! one field over. A quantity the caller REQUESTED — a blend radius, a
-//! chamfer size — stays a bare `f64`: it is thin by construction at
-//! every scalar, there is no enclosure of it to report, and
-//! [`BlendError::Size`]'s told value has said so all along.
+//! chamfer size — is no measurement: it is thin by construction at
+//! every scalar, there is no enclosure of it to report, so a companion
+//! quoting it is a bare `f64`, and [`BlendError::Size`] tells it as
+//! given.
 //!
 //! Beside them sits one **routing** decision, which is not a validity
 //! predicate and is named apart for that reason:
@@ -2382,12 +2383,7 @@ impl BlendError {
             Self::Size { refusal } => write!(
                 f,
                 "the band's {refusal}. Recourse: supply a {supply} radius or setback",
-                supply = match refusal {
-                    geom_core::SizeRefusal::Unbounded { .. } => "finite",
-                    geom_core::SizeRefusal::Zero { .. }
-                    | geom_core::SizeRefusal::Negative { .. }
-                    | geom_core::SizeRefusal::NaN => "positive",
-                },
+                supply = refusal.wanted(),
             ),
             Self::ComputedSize { size, refusal, .. } => write!(
                 f,

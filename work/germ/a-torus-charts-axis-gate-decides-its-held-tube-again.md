@@ -48,3 +48,11 @@ fact) and row it under the margin watch (no `props_chart_axis_inside`
 classification equal to the held tube on a torus face's mass
 properties). Where one is not, the read is a different fact, and its
 doc should say so.
+
+## Next to retire (PR 8230's review, 2026-12-04)
+
+The review's first reviewer traced the band at `topo::props`' callers
+and found it `Band::linear(tol)`, the run's, the same band the ring's
+and the sheet's mints decide the tube on. What is left before the
+call goes is the same trace at tier 3's curved-face sense read and at
+`topo::cover`'s `sphere_window`, then the row under the margin watch.

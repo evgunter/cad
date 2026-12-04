@@ -327,7 +327,7 @@ fn p5_the_interval_witness_reports_the_declared_end_of_a_widened_parameter() {
     match refused(&doc, node) {
         ShellError::Thickness {
             thickness,
-            refusal: Some(geom_core::SizeRefusal::Negative { .. }),
+            refusal: topo::ThicknessRefusal::Size(geom_core::SizeRefusal::Negative { .. }),
         } => {
             assert_eq!(
                 thickness,

@@ -2367,13 +2367,16 @@ mod tests {
             .into_iter()
             .map(|(datum, value)| (datum, matches!(value, DatumValue::Held(_))))
             .collect();
+        let mut radii = 0;
         for (datum, held) in walked {
             let ring = matches!(
                 datum,
                 crate::CurveDatum::MajorRadius | crate::CurveDatum::MinorRadius
             );
             assert_eq!(held, ring, "the spiric's {datum:?}");
+            radii += usize::from(ring);
         }
+        assert_eq!(radii, 2, "the spiric walks its ring's two radii");
     }
 
     /// **The spine token decides the ring half on its band**: P3's margin

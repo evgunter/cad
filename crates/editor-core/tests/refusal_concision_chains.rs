@@ -6095,7 +6095,7 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                 "Thickness",
                 S::Thickness {
                     thickness: -0.1,
-                    refusal: geom_core::Size::given(-0.1).err(),
+                    refusal: topo::ThicknessRefusal::Size(geom_core::SizeRefusal::NaN),
                 },
             ),
             ("NoSolid", S::NoSolid),

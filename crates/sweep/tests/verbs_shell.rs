@@ -34,6 +34,7 @@ use sweep::test_support::{block, corners, prism, tube_frame};
 use sweep::{
     Extrusion, Revolution, RevolveAxis, TubeWindow, extrude, revolve, tube_along_arc_hollow,
 };
+use topo::ThicknessRefusal;
 use topo::construction::Construct;
 use topo::{Body, FaceKey, LoopBoundary, RimShell, ShellError, ShellKey, ShellRole};
 
@@ -1379,7 +1380,8 @@ fn shell_of_a_hollow_runs_no_intersection_machinery() {
 /// refusal of the mint's.
 ///
 /// Mutant: the gate reading `is_finite_length` in place of the mint
-/// reds the zero and negative rows (`refusal: None`).
+/// reds the zero and negative rows (the band's refusal in place of the
+/// mint's).
 #[test]
 fn a_nonpositive_thickness_refuses_typed() {
     use geom_core::SizeRefusal;
@@ -1397,11 +1399,15 @@ fn a_nonpositive_thickness_refuses_typed() {
             )
         };
         let kind_is = match refusal {
-            Some(SizeRefusal::Zero { size }) => t == 0.0 && size.as_given() == Some(0.0),
-            Some(SizeRefusal::Negative { size }) => t < 0.0 && size.as_given() == Some(t),
-            Some(SizeRefusal::NaN) => t.is_nan(),
-            Some(SizeRefusal::Unbounded { .. }) => false,
-            None => t == 1e-12,
+            ThicknessRefusal::Size(SizeRefusal::Zero { size }) => {
+                t == 0.0 && size.as_given() == Some(0.0)
+            }
+            ThicknessRefusal::Size(SizeRefusal::Negative { size }) => {
+                t < 0.0 && size.as_given() == Some(t)
+            }
+            ThicknessRefusal::Size(SizeRefusal::NaN) => t.is_nan(),
+            ThicknessRefusal::Size(SizeRefusal::Unbounded { .. }) => false,
+            ThicknessRefusal::Band(verdict) => t == 1e-12 && *verdict == Ok(geom_core::Sign::Zero),
         };
         assert!(kind_is, "t = {t}: {refusal:?}");
     }
@@ -1435,9 +1441,12 @@ fn an_overflowed_thickness_enclosure_refuses_at_the_mint() {
             panic!("{what}: expected the thickness gate, got {e:?}")
         };
         let kind_is = match what {
-            "[MAX, inf]" => matches!(refusal, Some(SizeRefusal::Unbounded { .. })),
-            "[-1, 0]" => matches!(refusal, Some(SizeRefusal::Zero { .. })),
-            _ => refusal.is_none(),
+            "[MAX, inf]" => matches!(
+                refusal,
+                ThicknessRefusal::Size(SizeRefusal::Unbounded { .. })
+            ),
+            "[-1, 0]" => matches!(refusal, ThicknessRefusal::Size(SizeRefusal::Zero { .. })),
+            _ => matches!(refusal, ThicknessRefusal::Band(Err(_))),
         };
         assert!(kind_is, "{what}: {refusal:?}");
     }
@@ -1463,7 +1472,7 @@ fn an_infinite_thickness_refuses_at_the_gate() {
             e,
             ShellError::Thickness {
                 thickness,
-                refusal: Some(geom_core::SizeRefusal::Unbounded { .. }),
+                refusal: ThicknessRefusal::Size(geom_core::SizeRefusal::Unbounded { .. }),
             } if thickness == f64::INFINITY
         ),
         "expected the thickness gate, got {e_at}",

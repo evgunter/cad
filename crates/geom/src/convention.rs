@@ -8,8 +8,8 @@ use geom_core::{Real, Vec3};
 /// **A stored frame squared** ([`crate::Frame::square`]): the unit axis
 /// along a stored `axis`, and the unit seam square to it
 /// toward a stored `u_ref`.
-/// The one home for a reader that needs the orthonormal frame a datum
-/// is only by convention (nothing margins a cone's frame at rest).
+/// The one home for a reader that squares a stored axis and seam
+/// itself.
 ///
 /// The seam is taken as `a × (u_ref × a)` over the unit `a`, which
 /// stands square to `a` to the rounding of its own size wherever the

@@ -326,7 +326,13 @@ pub fn read_as_tangent(
     }
     let band = Band::linear(tol).expect("the run's band");
     edges.iter().any(|&edge| {
-        match resolve_link(body, edge, stated(size), band, BlendKind::Fillet) {
+        match resolve_link(
+            body,
+            edge,
+            geom_core::Size::fixture(size),
+            band,
+            BlendKind::Fillet,
+        ) {
             Ok(Resolved::Smooth(..)) => true,
             Ok(Resolved::Link(link)) => {
                 link.convexity_margin.predicate == BlendDecision::KnifeEnd.predicate()
@@ -445,7 +451,7 @@ pub fn smooth_reading(
     let req = BlendRequest {
         body,
         edges: vec![edge],
-        size: stated(size),
+        size: geom_core::Size::fixture(size),
     };
     let verdict =
         run_battery(&req, band).unwrap_or_else(|e| panic!("a smooth seam is no refusal, got {e}"));
@@ -493,7 +499,7 @@ pub fn all_links(body: &Body<f64>, tol: Tol) -> Vec<Link<f64>> {
         &BlendRequest {
             body,
             edges,
-            size: stated(R),
+            size: geom_core::Size::fixture(R),
         },
         Band::linear(tol).unwrap(),
     )
@@ -2805,15 +2811,21 @@ pub fn resolved_links(
 ) -> Vec<Link<f64, ArmRecord<f64>>> {
     edges
         .iter()
-        .map(
-            |&e| match resolve_link(body, e, stated(size), band, BlendKind::Fillet) {
+        .map(|&e| {
+            match resolve_link(
+                body,
+                e,
+                geom_core::Size::fixture(size),
+                band,
+                BlendKind::Fillet,
+            ) {
                 Ok(Resolved::Link(link)) => link,
                 Ok(Resolved::Smooth(e, _)) => {
                     panic!("every requested edge resolves to a link, {e:?} is smooth")
                 }
                 Err(e) => panic!("every requested edge resolves to a link, got {e}"),
-            },
-        )
+            }
+        })
         .collect()
 }
 
@@ -2849,7 +2861,7 @@ pub fn turn_readings(
     turn_readings_of(
         body,
         edges,
-        edges.map(|e| resolve_link(body, e, stated(size), band, kind)),
+        edges.map(|e| resolve_link(body, e, geom_core::Size::fixture(size), band, kind)),
     )
 }
 
@@ -2870,7 +2882,7 @@ pub fn turn_readings_interval(
     turn_readings_of(
         body,
         edges,
-        edges.map(|e| resolve_link(body, e, stated(size), band, kind)),
+        edges.map(|e| resolve_link(body, e, geom_core::Size::fixture(size), band, kind)),
     )
 }
 
@@ -3027,13 +3039,4 @@ pub fn revolve_construction<T: geom_core::Decide + topo::AtRestPolicy>(
     tol: geom_core::Tol,
 ) -> Result<crate::Revolved<T, topo::Body<T>>, crate::RevolveError> {
     crate::revolve::revolve_construction(profile, axis, revolution, tol)
-}
-
-/// **A size a fixture states**: `x` through the one mint, as given.
-///
-/// # Panics
-///
-/// Where `x` is no size: a fixture states one.
-fn stated<T: Real>(x: T) -> geom_core::Size<T> {
-    geom_core::Size::given(x).unwrap_or_else(|e| panic!("a fixture states a size: {e}"))
 }

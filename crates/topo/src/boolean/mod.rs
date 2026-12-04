@@ -180,7 +180,7 @@ pub(crate) mod reduce;
 pub(crate) mod refusal_routes;
 pub use refusal_routes::{
     BooleanDecision, Coincide, CrossingDecision, DeclarationRead, LeverArm, SectorRung, SelfCheck,
-    Settling, SphereQuestion, TorusConvention, WallRung,
+    Settling, SphereQuestion, WallRung,
 };
 pub(crate) mod sectors;
 mod shell_witness;
@@ -425,10 +425,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             "whether a point stands clear of the locus where a face's carrier has no one \
              nearest point: a cylinder's axis, a sphere's centre, or a cone's apex plane"
         }
-        // `geom`'s torus convention, which the pierce point's normal
-        // reads before it differentiates the torus.
-        "torus_tube_positive" => TorusConvention::Tube.subject(),
-        "ring_torus_convention" => TorusConvention::Ring.subject(),
         "curve_face_cross_order" | "curve_face_cross_apart" | "spline_face_roots_apart" => {
             CrossingDecision::Order.subject()
         }

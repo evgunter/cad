@@ -238,6 +238,19 @@ pub enum SizeRefusal {
     },
 }
 
+impl SizeRefusal {
+    /// **What a size it refused must be instead**, as the adjective a
+    /// recourse asks for: `"finite"` for an unbounded value, `"positive"`
+    /// for a zero, a negative or NaN.
+    #[must_use]
+    pub fn wanted(&self) -> &'static str {
+        match self {
+            Self::Unbounded { .. } => "finite",
+            Self::Zero { .. } | Self::Negative { .. } | Self::NaN => "positive",
+        }
+    }
+}
+
 impl Tell for SizeRefusal {
     fn tell(&self, notation: Notation, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

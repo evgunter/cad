@@ -524,7 +524,7 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
         NodeErrorKind::Shell(inner) => match **inner {
             ShellError::Thickness {
                 thickness,
-                refusal: Some(geom_core::SizeRefusal::Negative { .. }),
+                refusal: topo::ThicknessRefusal::Size(geom_core::SizeRefusal::Negative { .. }),
             } => assert_eq!(thickness, -0.125),
             ref other => panic!("expected the thickness gate, got {other:?}"),
         },

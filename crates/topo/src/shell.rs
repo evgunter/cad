@@ -395,6 +395,19 @@ use crate::live::{BoundaryMember, NAMES_ONLY_LIVE, proven};
 use crate::props::ShellRole;
 use crate::replace_face::ReplaceFaceError;
 
+/// **Why a wall thickness builds no thin solid**: the one mint's refusal,
+/// or the band's verdict on a size.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ThicknessRefusal {
+    /// The thickness is no size ([`geom_core::Size::given`]): a zero,
+    /// a negative, NaN or an unbounded value, told as given.
+    Size(geom_core::SizeRefusal),
+    /// The thickness is a size the band does not decide positive
+    /// (`shell_thickness`): decided zero (under the band's zero, or an
+    /// enclosure reaching below it), or left undecided.
+    Band(Result<Sign, geom_core::Indeterminate>),
+}
+
 /// Typed refusal of the shell verb (closed enum, D4 ¶3).
 #[derive(Clone, Debug)]
 pub enum ShellError<T: Real> {
@@ -413,10 +426,8 @@ pub enum ShellError<T: Real> {
     Thickness {
         /// The thickness as given, echoed as data.
         thickness: T,
-        /// The one mint's refusal where the thickness is no size, its
-        /// value told as given ([`geom_core::Size::given`]); `None` where
-        /// it is a size and the band does not decide it positive.
-        refusal: Option<geom_core::SizeRefusal>,
+        /// Which read refused it.
+        refusal: ThicknessRefusal,
     },
     /// The body carries no solid, so there is nothing to thicken.
     /// This is an EMPTY operand, not an unsupported arity: shelling is
@@ -686,25 +697,20 @@ impl<T: Real> ShellError<T> {
             Self::Band { error } => write!(f, "{error}"),
             Self::Thickness {
                 thickness,
-                refusal: None,
+                refusal: ThicknessRefusal::Band(_),
             } => write!(
                 f,
                 "the wall thickness ({thickness:?} m) is not certifiably positive. Recourse: \
                  supply a positive thickness"
             ),
             Self::Thickness {
-                refusal: Some(refusal),
+                refusal: ThicknessRefusal::Size(refusal),
                 ..
             } => write!(
                 f,
                 "the wall thickness is no size: {refusal}. Recourse: supply a {supply} \
                  thickness",
-                supply = match refusal {
-                    geom_core::SizeRefusal::Unbounded { .. } => "finite",
-                    geom_core::SizeRefusal::Zero { .. }
-                    | geom_core::SizeRefusal::Negative { .. }
-                    | geom_core::SizeRefusal::NaN => "positive",
-                },
+                supply = refusal.wanted(),
             ),
             Self::NoSolid => write!(
                 f,
@@ -1599,19 +1605,19 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
 
     // ---- Decide: the thickness. ----
     // A size first, through the one mint: an infinite wall would decide
-    // positive, and no offset door can move a face by it. Then the band.
-    if let Err(refusal) = geom_core::Size::given(thickness) {
-        return Err(ShellError::Thickness {
-            thickness,
-            refusal: Some(refusal),
-        });
-    }
-    match decide("shell_thickness", Margin::of(thickness), band) {
+    // positive, and no offset door can move a face by it. Then the band,
+    // on the size held. The offset doors below move a face by a signed
+    // distance, so the verb carries the number on, not the size.
+    let size = geom_core::Size::given(thickness).map_err(|refusal| ShellError::Thickness {
+        thickness,
+        refusal: ThicknessRefusal::Size(refusal),
+    })?;
+    match decide("shell_thickness", Margin::of(size.get()), band) {
         Ok(Sign::Positive) => {}
-        _ => {
+        verdict => {
             return Err(ShellError::Thickness {
                 thickness,
-                refusal: None,
+                refusal: ThicknessRefusal::Band(verdict),
             });
         }
     }

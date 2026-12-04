@@ -143,7 +143,6 @@ pub mod sector_shape;
 pub(crate) mod shape_operator;
 pub mod ssi;
 pub mod tangent;
-pub mod torus_convention;
 pub mod variety;
 pub mod within_band;
 
@@ -322,5 +321,4 @@ pub use tangent::{
     TANGENT_DRIFT_COAXIAL, TangentJet, TangentSpanBounds, tangent_certificate_lane, tangent_jet,
     tangent_span_bounds,
 };
-pub use torus_convention::TorusConvention;
 pub use within_band::{BandReading, BandRefusal, ScalarLanes};
