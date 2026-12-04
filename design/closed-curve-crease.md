@@ -197,3 +197,61 @@ self-intersection. The arm refuses it, decided. Today's arm refuses both bodies 
 
 I did not build it. The workspace build plus the row is a long run, and the lane can run the probe
 before dispatch at no loss.
+
+## Round 2
+
+**1. The criterion: the general form, with presentation gaps counted as defects (likely).**
+
+The two mechanisms decide the same second-order condition. So the choice turns on which final state
+reads it in its general form.
+- The tie reading is exact on any carriers. It needs both faces presented.
+- The carrier outcome is exact only where a face is analytic. It needs only one face presented.
+- A presentation gap is a defect owed a fix under either answer. Neither designer treats the join
+  presentation as optional. So "needs one face presented, not two" is not a lasting advantage once
+  the final state is weighed.
+
+With that, the tie reading's set strictly contains the carrier outcome's. That points to the tie
+reading, so I move back toward my first answer.
+
+The other candidates:
+- **Non-analytic coverage.** It is the same point as the general form, seen from the census. Its
+  weight is what P2 measures.
+- **Which unification.** I count it neutral. The ruling on 8059 does not choose between the two.
+- **The guard surface.** It cuts the other way. The tie reading's bend sign becomes load-bearing
+  and is new, while `curving` is already reviewed.
+- **The cost of a wrong certificate.** It is equal in both: either is a false Embedded. It
+  therefore amplifies the guard-surface point; it is not separate from it.
+
+So the general form points one way, and the guard surface is the price of taking it.
+
+**2. A final state both of us would accept.** By round 1 B already holds it.
+- `tied_parted` becomes the one vertex reading:
+  - its criterion stated as "the parting lies outside cone(h_A, −h_B)";
+  - the same-side disjunct with its guards;
+  - the dihedral helper for the first-order gap.
+- The join presentation goes in on the same lane, not as a later row, since the disjunct reads
+  nothing here without it.
+- The carrier outcome is not built. It would be a second home for a contact the tie reading already
+  decides, and a mechanism nothing needs is a flaw.
+- The report should still say that the carrier route is exact where a face is analytic. That is
+  B's correction, and I take it: my round-0 objection to it was wrong.
+
+**3. How each measurement moves me.**
+- **P1, the cap's corners read under the cylinder carrier.** Success shows the carrier route works
+  today. It changes the ranking only together with a failed P3. A failure removes the carrier
+  outcome's "no presentation change" advantage outright.
+- **P2, census counts of ties.**
+  - Suppose every tie that `tied_parted` reads, or that refuses, has an analytic face. Then the
+    general form gains nothing measured, and the guard surface decides. I would back the carrier
+    outcome primary and retire `tied_parted`.
+  - Suppose some do not, or some same-side ties fall on non-analytic pairs. Then I hold the tie
+    reading.
+- **P3, the join and the disjunct on the witnesses.**
+  - The good outcome: both witness rows read Embedded, and the lookalike refuses. That confirms
+    the tie reading.
+  - Suppose the witnesses still refuse after both changes, for example on the cap's `Pair` pieces
+    or on an unbounded bend at every depth. Then the tie reading is not buildable as stated. I would
+    take the carrier outcome first, and come back to the tie disjunct only for non-analytic ties
+    that P2 finds.
+  - Suppose any same-side certificate lands on a body that is not valid by construction. That
+    falsifies the disjunct, and I would back the carrier outcome only.
