@@ -20,7 +20,7 @@
 
 use geom_brep::carrier_eq::PairDoorReading;
 use geom_brep::{CarrierEqError, CarrierRelation, CarrierVerdict};
-use geom_core::{Band, Decide, Decided, MarginDiag};
+use geom_core::{Band, Decided, MarginDiag};
 
 use super::{PairExtent, PairUnread, glue_extent, seated_carriers, seated_extent};
 use crate::Seat;
@@ -155,7 +155,7 @@ pub(super) enum Over<'a> {
 ///
 /// [`PairUnread`], as [`carrier_pair_relation`](super::carrier_pair_relation);
 /// the ladder's own refusals ride inside the `Ok`.
-pub(super) fn read<T: Decide>(
+pub(super) fn read<T: geom_brep::ScalarLanes>(
     (a, fa): (Seat<'_, T>, FaceKey),
     (b, fb): (Seat<'_, T>, FaceKey),
     over: &Over<'_>,

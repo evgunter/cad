@@ -299,6 +299,9 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     "TangentRuling": ("argued", "non-carriage with its falsifier, beside the declaration "
                       "of ContactVerdict in crates/topo/src/contact.rs; the carry is "
                       "work/bind/contact-verdict-is-a-rung-under-contact-contradicted.md"),
+    "TieRefused": ("argued", "non-carriage with its falsifier, beside the declaration "
+                   "in crates/topo/src/tied_vertex.rs; the carry is "
+                   "work/bind/tie-refused-is-a-rung-under-tied-vertex-unread.md"),
     "WedgeCheck": ("argued", "non-carriage with its falsifier, beside the declaration "
                    "in crates/topo/src/validate.rs; the carry is "
                    "work/bind/wedge-check-is-a-rung-under-sliver-dihedral.md"),

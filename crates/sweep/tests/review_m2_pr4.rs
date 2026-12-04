@@ -775,7 +775,7 @@ fn wrap_crossing_arc_run_builds_one_wall() {
     };
     let (origin, u_ref) = (frame.origin(), frame.u_ref());
     assert!(origin.x.abs() < 1e-12 && origin.y.abs() < 1e-12);
-    assert!((radius - 1.0).abs() < 1e-12);
+    assert!((radius.get() - 1.0).abs() < 1e-12);
     assert!(
         (u_ref.x - c60).abs() < 1e-12 && (u_ref.y - s60).abs() < 1e-12,
         "u_ref aims at the run's leading vertex: {u_ref:?}"

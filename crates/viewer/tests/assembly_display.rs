@@ -82,8 +82,9 @@ fn a_session_with_no_backing_file_resolves_nothing_and_refuses_typed() {
 fn a_missing_part_document_refuses_typed_and_badges_the_row() {
     let tol = Tol::witness();
     let bench = asm::bench("missing", tol);
-    // Remove the post document from the store: both post instances
-    // must refuse typed; the shelf still evaluates.
+    // Remove the post document from a folder without its store: both
+    // post instances must refuse typed; the shelf still evaluates.
+    asm::drop_store(&bench);
     std::fs::remove_file(bench.dir.join(format!("{}.pncad", bench.post.id)))
         .expect("the post file removes");
     let session = asm::open_bench(&bench, tol);
@@ -275,7 +276,9 @@ fn fused_pair(tag: &str, tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId, R
         tol,
     );
     let (doc, place) = common::placed_read(&doc, weld.into(), tol);
-    let path = ws.create(&doc, tol).expect("the fused assembly stores");
+    let path = ws
+        .create(&doc, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("the fused assembly stores");
     let mut session = DocSession::inline(
         pncad::document::Doc::empty_derived(&format!("gui4-{tag}-boot"), tol),
         tol,

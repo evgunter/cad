@@ -413,7 +413,7 @@ fn fixed_concave_arc_wall_sense_is_false() {
         let origin = frame.origin();
         // The region's interior probe, in the sketch plane.
         let d = Point2::new(1.0, 0.75) - Point2::new(origin.x, origin.y);
-        if d.norm() > radius {
+        if d.norm() > radius.get() {
             saw_concave = true;
             assert!(
                 !t.body.get_face(fk).unwrap().sense,

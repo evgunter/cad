@@ -46,3 +46,12 @@ pads, or whether the move is right.
 Bisect the drift between `795dc76fab` and `9550b98e39`. Decide whether
 each move is right, and say in the table's doc which build each entry
 was measured on.
+
+## 2026-12-01: the r 0.1 rim pose reads 7.3x its entry (TANG's PR 7987)
+
+On `origin/main` `c3953a7e76`'s sources, debug, alone (identical on the
+`tang/circle-locus-arm` branch), `cylinder_sphere_frame::a_ball_across_a_cylinder_wall_r_0_1_across_the_rim`
+fails its ε 1e-9 run: A ∪ B, B ∪ A and A ∖ B read pad 8.79e-7 against
+`guard=Some(4.8e-7)` (four times `MEASURED_PAD[8]`, 1.2e-7), so the
+pinned one-stop list gains three entries beside its B ∖ A `EdgeInFace`.
+That is past the 3.7x this row measured. 261 s on main, 241 s on the branch.

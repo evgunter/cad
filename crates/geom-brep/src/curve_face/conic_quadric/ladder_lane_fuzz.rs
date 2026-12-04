@@ -48,7 +48,7 @@ fn wall(r: f64) -> geom::Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -59,7 +59,7 @@ fn sphere(r: f64) -> geom::Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -72,7 +72,7 @@ fn cone(alpha: f64) -> geom::Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     }
 }
 
@@ -100,7 +100,7 @@ fn reach(c: &geom::Curve3<f64>, s: &geom::Surface<f64>) -> (f64, f64) {
                 }
                 geom::Surface::Sphere { radius, .. } | geom::Surface::Cylinder { radius, .. } => {
                     let d = crate::curve_face::conic_oracle::distance(s, p);
-                    d + d * d / (2.0 * radius)
+                    d + d * d / (2.0 * radius.get())
                 }
                 _ => unreachable!("the row reads spheres, walls and cones"),
             }
@@ -264,7 +264,7 @@ fn the_forced_ladder_contradicts_no_oracle() {
             let az = rng.range(0.0, TAU);
             let center = Point3::new(off * az.cos(), off * az.sin(), z);
             let u = normal.orthonormal_basis().0;
-            let c = geom::Curve3::circle(center, normal, rho, u);
+            let c = geom::Curve3::circle(center, normal, geom_core::Size::fixture(rho), u);
             let s = wall(r);
             wrong.extend(judge(
                 &mut rng,
@@ -280,7 +280,7 @@ fn the_forced_ladder_contradicts_no_oracle() {
             let rim = geom::Curve3::circle(
                 Point3::new(0.0, 0.0, z),
                 Vec3::new(0.0, 0.0, 1.0),
-                r + d,
+                geom_core::Size::fixture(r + d),
                 Vec3::new(1.0, 0.0, 0.0),
             );
             wrong.extend(judge(
@@ -316,8 +316,8 @@ fn the_forced_ladder_contradicts_no_oracle() {
                     normal,
                     e1 * spin.cos() + e2 * spin.sin(),
                 ),
-                a,
-                b,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
             ));
             let s = sphere(big);
             wrong.extend(judge(
@@ -351,7 +351,7 @@ fn the_forced_ladder_contradicts_no_oracle() {
             let c = geom::Curve3::circle(
                 Point3::new(off * az.cos(), off * az.sin(), height),
                 normal,
-                (reach - off + d).max(reach * 1e-3),
+                geom_core::Size::fixture((reach - off + d).max(reach * 1e-3)),
                 normal.orthonormal_basis().0,
             );
             wrong.extend(judge(

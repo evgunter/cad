@@ -6,7 +6,7 @@
 //!
 //! # The readings, in order
 //!
-//! 1. The torus's ring convention, then the cone's `0 < α < π/2`
+//! 1. The cone's `0 < α < π/2` (the torus holds its ring)
 //!    (`kt_aperture_sin`, `kt_aperture_cos`, levered from the apex over
 //!    the torus's ball).
 //! 2. The axis pose ([`super::torus::axis_pose`]) over the torus's own
@@ -51,7 +51,6 @@ use super::torus::{AxisPose, Ring, TorusGap, TorusPoseRefusal, Turn, axis_pose, 
 use super::{Components, PairPose, PairSection, ZeroVerdict, square_part};
 use crate::ExtentBall;
 use crate::intersect::SectionError;
-use crate::torus_convention::TorusRefusal;
 
 /// An undecided gap beside an apex within this fraction of the tube
 /// radius of the torus is read as the apex's question, not the gap's.
@@ -92,8 +91,6 @@ pub enum KtQuestion {
 /// **Why a cone × torus pose is not decided.**
 #[derive(Clone, Debug, PartialEq)]
 pub enum ConeTorusRefusal {
-    /// A torus not shown inside its ring convention.
-    Torus(TorusRefusal),
     /// The cone's half-angle decided at (`at_band`) or past an end of its
     /// convention `0 < α < π/2`.
     Aperture {
@@ -121,7 +118,6 @@ pub enum ConeTorusRefusal {
 impl From<ConeTorusRefusal> for SectionError {
     fn from(refusal: ConeTorusRefusal) -> Self {
         match refusal {
-            ConeTorusRefusal::Torus(t) => Self::DegenerateTorus(t),
             ConeTorusRefusal::Aperture {
                 at_band: true,
                 what,
@@ -192,12 +188,8 @@ impl<T: Decide> ConeTorusPose<T> {
             _ => return None,
         };
         let cone_axis = cone.axis_line()?;
-        let ring = Ring::of(torus, band)?;
+        let ring = Ring::of(torus)?;
         Some((|| {
-            let ring = ring.map_err(|refusal| match refusal {
-                TorusPoseRefusal::Torus(t) => ConeTorusRefusal::Torus(t),
-                other => unreachable!("a ring refuses by its convention alone, not {other:?}"),
-            })?;
             let apex = cone_axis.origin;
             let ball = ring.ball();
             let (sin, cos) = half_angle.sin_cos();

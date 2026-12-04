@@ -473,6 +473,16 @@ pub enum NormalizationKind {
     /// region — two edges and the vertex between them, become one edge
     /// — so the records' deltas still sum to the body's totals.
     JoinedEdges,
+    /// **Faces the file states on one surface, merged** (Ev's PR 7891
+    /// ruling; `docs/DESIGN.md`, maximal faces): neighbouring faces the
+    /// file states on one record facing one way, or on two records its
+    /// band reads one plane, are one face of the solid, and the import
+    /// ends with the merge, before its join. One record per merged run,
+    /// keyed by the least `ADVANCED_FACE` in it; its census pair is the
+    /// run's own region — its faces with the edges and vertices between
+    /// them, become one face — so the records' deltas still sum to the
+    /// body's totals.
+    MergedFaces,
     /// **An edge carrier split at its interior C⁰ knots** (Ev's PR 5913
     /// ruling; `docs/DESIGN.md` `[topology]`): a B-spline carrier with an
     /// interior knot run of multiplicity at least its degree has no

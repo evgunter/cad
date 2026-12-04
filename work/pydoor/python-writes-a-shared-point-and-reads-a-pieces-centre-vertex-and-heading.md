@@ -2,7 +2,7 @@
 id: python-writes-a-shared-point-and-reads-a-pieces-centre-vertex-and-heading
 kind: unit
 title: Python names a point to share it and reads a piece's centre, vertex and heading
-status: open
+status: parked
 opened: 2026-11-02
 priority: P1
 cost: M

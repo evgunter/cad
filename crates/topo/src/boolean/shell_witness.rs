@@ -563,6 +563,7 @@ mod tally_rows {
                 diag: geom_core::Indeterminate {
                     margin: geom_core::MarginDiag::INVALID,
                     band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
+                    // UNDECIDED-NAME: a hand-built escalation the tally passes over
                     predicate: Some("test_tally"),
                     terminal_sliver: false,
                 },
