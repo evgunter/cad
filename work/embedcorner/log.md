@@ -1254,3 +1254,30 @@ Designers A and B are archived.
 - **Known red, new to the list:** `band_closed_mixed_chain::every_edge_of_a_rounded_pocket_filleted_is_embedded_in_every_pose`. It is a slow-set row, red on main 9c83233b, already filed as `work/green/the-rounded-pocket-embedding-row-pins-an-edge-and-reads-a-vertex-on-main.md`.
 
 **8191.** The lane pushed phase-1 commits through 900b8c3394 but has still not merged its base `embedcorner/lens-second-order` (f5b658517). Hence the repeated "merge ref" reds. The 15:47Z instruction was probably lost in transit, so it was re-sent at 16:29Z.
+
+## 2026-12-04 17:00Z — 8189's (b) is a design fork; designers dispatched
+
+**The verdict.** The delta check of 8189 at d33045a414 (Appendix 2, `embedcorner/review-arc-overlap-tie` @ fea1f3a6) says LAND, with no correctness fix owed.
+- (a) holds: ∖ refuses `CoincidentArcs` at 18 keel halves, the rim union and a curved pinch.
+- (b) is sound: tier 3's `settle` reads a one-curve tie's wedges through `census::curved_tie`, and refuses a subset of what main refused.
+
+**Why (b) is Ev's call.** It moves a side reading into tier 3, and that reading is not local to the vertex. The boundary it moves is ratified.
+- The sentence is `crates/topo/README.md:829`: "Tier 3′ reads every touch for sides…".
+- I traced it after unshallowing main with `--filter=blob:none` and bisecting 426 README commits. It first appears at 7c3bac57e7, the merge applying Ev's PR 4795 rulings. 4795 was merged by evgunter on 2026-10-19. Its DESIGN.md wording then said "on one line"; it now says "on one piece".
+- It is therefore a change to a ratified decision, not a re-wording, and is treated as a fork.
+- Alternatives exist: the line split, where tier 3 passes the pair, tier 3′ reads it, and tier-3-only doors ship it unread, as they do for lines today. A middle path is also open.
+
+**The fork.**
+- Draw: bytes 212 and 235, so two designers. Both are Opus 5.5 (deviation: Fable is out per Ev).
+- Record on `analysis/design-fork/tied-arc-sides-tier` @ 253471a840.
+- Brief: `briefs/design-tied-arc-sides-tier.md` @ 0d9783c7c5.
+- Designer A is session_013QoYWXPe8ZDVf9t2GDBkjc; designer B is session_013QoYWYhTi2QAQuRGhGCiPN.
+- The protocol hash is now ddd201f411, since the unshallowed history resolves `git log -1 -- docs/DESIGN-FORK-PROTOCOL.md` past the merge. The 8191 row recorded 0697f55f2f, the merge that brought it in. The protocol's content is the same.
+
+**What the lane does meanwhile.** It was told to leave (b) and the README paragraph alone until the ruling. It does the fork-independent items now:
+- MINOR-3: the `answered` branch is kept, disclosed and filed as the curved pinwheel twin. The lane's claim that the line branch was unpinned was falsified.
+- An open, dated row for the `insert_voids` curved-pinch residue.
+- NOTE-5 and NOTE-6 in the body.
+- Style S6–S8.
+
+**Friction.** A shallow checkout cannot answer the ratification check in `CLAUDE.md` ("in a shallow checkout every file reads as added at a graft"). `git fetch --filter=blob:none --unshallow` followed by a bisect over the file's commit list answered it in about 2 minutes. That is worth a line in the git-workflow memory; it is Ev's call, so it is not written there.
