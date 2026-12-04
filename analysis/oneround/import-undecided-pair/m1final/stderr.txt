@@ -1,0 +1,174 @@
+ORM M1 build s=0
+ORM M1 import default
+ORM enter kind=plane solid=434 groups=16 eps_in=1e-9 run_eps=1e-9 zero=1e-9 escalate=1e-8
+ORM pairs kind=plane solid=434 {"Apart": 12, "Zero": 3}
+ORM read kind=plane solid=434 group_rec=221 keep_rec=5 gap=1e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=261 keep_rec=153 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=283 keep_rec=175 gap=2.5e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=300 keep_rec=192 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=317 keep_rec=209 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=329 keep_rec=5 gap=1e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=329 keep_rec=221 gap=0e0 zero=1e-9 escalate=1e-8 arm=Zero
+ORM read kind=plane solid=434 group_rec=369 keep_rec=153 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=369 keep_rec=261 gap=0e0 zero=1e-9 escalate=1e-8 arm=Zero
+ORM read kind=plane solid=434 group_rec=391 keep_rec=175 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=391 keep_rec=283 gap=2e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=408 keep_rec=192 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=408 keep_rec=300 gap=0e0 zero=1e-9 escalate=1e-8 arm=Zero
+ORM read kind=plane solid=434 group_rec=425 keep_rec=209 gap=2.5e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=425 keep_rec=317 gap=2e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM exit kind=plane solid=434 zero=3 apart=12 inband=0 nocover=0
+ORM enter kind=round solid=434 groups=0 eps_in=1e-9 run_eps=1e-9 zero=1e-9 escalate=1e-8
+ORM pairs kind=round solid=434 {}
+ORM exit kind=round solid=434 zero=0 apart=0 inband=0 nocover=0
+ORM M1 build s=0.5eps
+ORM M1 import default
+ORM enter kind=plane solid=434 groups=16 eps_in=1e-9 run_eps=1e-9 zero=1e-9 escalate=1e-8
+ORM pairs kind=plane solid=434 {"Apart": 12, "Zero": 3}
+ORM read kind=plane solid=434 group_rec=221 keep_rec=5 gap=1e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=261 keep_rec=153 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=283 keep_rec=175 gap=2.5e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=300 keep_rec=192 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=317 keep_rec=209 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=329 keep_rec=5 gap=1.0000000005e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=329 keep_rec=221 gap=5.000000413701855e-10 zero=1e-9 escalate=1e-8 arm=Zero
+ORM read kind=plane solid=434 group_rec=369 keep_rec=153 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=369 keep_rec=261 gap=0e0 zero=1e-9 escalate=1e-8 arm=Zero
+ORM read kind=plane solid=434 group_rec=391 keep_rec=175 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=391 keep_rec=283 gap=2e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=408 keep_rec=192 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=408 keep_rec=300 gap=0e0 zero=1e-9 escalate=1e-8 arm=Zero
+ORM read kind=plane solid=434 group_rec=425 keep_rec=209 gap=2.5e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=425 keep_rec=317 gap=2e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM exit kind=plane solid=434 zero=3 apart=12 inband=0 nocover=0
+ORM enter kind=round solid=434 groups=0 eps_in=1e-9 run_eps=1e-9 zero=1e-9 escalate=1e-8
+ORM pairs kind=round solid=434 {}
+ORM exit kind=round solid=434 zero=0 apart=0 inband=0 nocover=0
+ORM M1 build s=5eps
+ORM M1 import default
+ORM enter kind=plane solid=434 groups=16 eps_in=1e-9 run_eps=1e-9 zero=1e-9 escalate=1e-8
+ORM pair-inband kind=plane solid=434 recs=221,329 gap=Some(4.999999969612645e-9) shared_edges=0 shared_vertices=0
+ORM pairs kind=plane solid=434 {"Apart": 12, "InBand": 1, "Zero": 2}
+ORM read kind=plane solid=434 group_rec=221 keep_rec=5 gap=1e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=261 keep_rec=153 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=283 keep_rec=175 gap=2.5e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=300 keep_rec=192 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=317 keep_rec=209 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=329 keep_rec=5 gap=1.000000005e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=329 keep_rec=221 gap=4.999999969612645e-9 zero=1e-9 escalate=1e-8 arm=InBand
+ORM inband kind=plane solid=434 group_rec=329 group_faces=1 keep_rec=221 keep_home=221 keep_faces=1 gap=4.999999969612645e-9 shared_edges_group=0 shared_vertices_group=0 shared_edges_record=0 shared_vertices_record=0
+ORM cand kind=plane solid=434 group_rec=329 cand_rec=5 cand_home=5 pos=kept_before gap=1.000000005e0 arm=Apart shared_edges=0 shared_vertices=0
+ORM cand kind=plane solid=434 group_rec=329 cand_rec=221 cand_home=221 pos=the_inband_one gap=4.999999969612645e-9 arm=InBand shared_edges=0 shared_vertices=0
+ORM exit kind=plane solid=434 zero=0 apart=6 inband=1 nocover=0
+ORM M1 import eps_in=1e-12
+ORM enter kind=plane solid=434 groups=16 eps_in=1e-12 run_eps=1e-9 zero=1e-9 escalate=1e-8
+ORM pair-inband kind=plane solid=434 recs=221,329 gap=Some(4.999999969612645e-9) shared_edges=0 shared_vertices=0
+ORM pairs kind=plane solid=434 {"Apart": 12, "InBand": 1, "Zero": 2}
+ORM read kind=plane solid=434 group_rec=221 keep_rec=5 gap=1e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=261 keep_rec=153 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=283 keep_rec=175 gap=2.5e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=300 keep_rec=192 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=317 keep_rec=209 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=329 keep_rec=5 gap=1.000000005e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=329 keep_rec=221 gap=4.999999969612645e-9 zero=1e-9 escalate=1e-8 arm=InBand
+ORM inband kind=plane solid=434 group_rec=329 group_faces=1 keep_rec=221 keep_home=221 keep_faces=1 gap=4.999999969612645e-9 shared_edges_group=0 shared_vertices_group=0 shared_edges_record=0 shared_vertices_record=0
+ORM cand kind=plane solid=434 group_rec=329 cand_rec=5 cand_home=5 pos=kept_before gap=1.000000005e0 arm=Apart shared_edges=0 shared_vertices=0
+ORM cand kind=plane solid=434 group_rec=329 cand_rec=221 cand_home=221 pos=the_inband_one gap=4.999999969612645e-9 arm=InBand shared_edges=0 shared_vertices=0
+ORM exit kind=plane solid=434 zero=0 apart=6 inband=1 nocover=0
+ORM M1 import eps_in=1e-10
+ORM enter kind=plane solid=434 groups=16 eps_in=1e-10 run_eps=1e-9 zero=1e-9 escalate=1e-8
+ORM pair-inband kind=plane solid=434 recs=221,329 gap=Some(4.999999969612645e-9) shared_edges=0 shared_vertices=0
+ORM pairs kind=plane solid=434 {"Apart": 12, "InBand": 1, "Zero": 2}
+ORM read kind=plane solid=434 group_rec=221 keep_rec=5 gap=1e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=261 keep_rec=153 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=283 keep_rec=175 gap=2.5e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=300 keep_rec=192 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=317 keep_rec=209 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=329 keep_rec=5 gap=1.000000005e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=329 keep_rec=221 gap=4.999999969612645e-9 zero=1e-9 escalate=1e-8 arm=InBand
+ORM inband kind=plane solid=434 group_rec=329 group_faces=1 keep_rec=221 keep_home=221 keep_faces=1 gap=4.999999969612645e-9 shared_edges_group=0 shared_vertices_group=0 shared_edges_record=0 shared_vertices_record=0
+ORM cand kind=plane solid=434 group_rec=329 cand_rec=5 cand_home=5 pos=kept_before gap=1.000000005e0 arm=Apart shared_edges=0 shared_vertices=0
+ORM cand kind=plane solid=434 group_rec=329 cand_rec=221 cand_home=221 pos=the_inband_one gap=4.999999969612645e-9 arm=InBand shared_edges=0 shared_vertices=0
+ORM exit kind=plane solid=434 zero=0 apart=6 inband=1 nocover=0
+ORM M1 import eps_in=2e-9
+ORM enter kind=plane solid=434 groups=16 eps_in=2e-9 run_eps=1e-9 zero=2e-9 escalate=2e-8
+ORM pair-inband kind=plane solid=434 recs=221,329 gap=Some(4.999999969612645e-9) shared_edges=0 shared_vertices=0
+ORM pairs kind=plane solid=434 {"Apart": 12, "InBand": 1, "Zero": 2}
+ORM read kind=plane solid=434 group_rec=221 keep_rec=5 gap=1e0 zero=2e-9 escalate=2e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=261 keep_rec=153 gap=5e-1 zero=2e-9 escalate=2e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=283 keep_rec=175 gap=2.5e0 zero=2e-9 escalate=2e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=300 keep_rec=192 gap=5e-1 zero=2e-9 escalate=2e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=317 keep_rec=209 gap=5e-1 zero=2e-9 escalate=2e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=329 keep_rec=5 gap=1.000000005e0 zero=2e-9 escalate=2e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=329 keep_rec=221 gap=4.999999969612645e-9 zero=2e-9 escalate=2e-8 arm=InBand
+ORM inband kind=plane solid=434 group_rec=329 group_faces=1 keep_rec=221 keep_home=221 keep_faces=1 gap=4.999999969612645e-9 shared_edges_group=0 shared_vertices_group=0 shared_edges_record=0 shared_vertices_record=0
+ORM cand kind=plane solid=434 group_rec=329 cand_rec=5 cand_home=5 pos=kept_before gap=1.000000005e0 arm=Apart shared_edges=0 shared_vertices=0
+ORM cand kind=plane solid=434 group_rec=329 cand_rec=221 cand_home=221 pos=the_inband_one gap=4.999999969612645e-9 arm=InBand shared_edges=0 shared_vertices=0
+ORM exit kind=plane solid=434 zero=0 apart=6 inband=1 nocover=0
+ORM M1 import eps_in=1e-8
+ORM enter kind=plane solid=434 groups=16 eps_in=1e-8 run_eps=1e-9 zero=1e-8 escalate=1e-7
+ORM pairs kind=plane solid=434 {"Apart": 12, "Zero": 3}
+ORM read kind=plane solid=434 group_rec=221 keep_rec=5 gap=1e0 zero=1e-8 escalate=1e-7 arm=Apart
+ORM read kind=plane solid=434 group_rec=261 keep_rec=153 gap=5e-1 zero=1e-8 escalate=1e-7 arm=Apart
+ORM read kind=plane solid=434 group_rec=283 keep_rec=175 gap=2.5e0 zero=1e-8 escalate=1e-7 arm=Apart
+ORM read kind=plane solid=434 group_rec=300 keep_rec=192 gap=5e-1 zero=1e-8 escalate=1e-7 arm=Apart
+ORM read kind=plane solid=434 group_rec=317 keep_rec=209 gap=5e-1 zero=1e-8 escalate=1e-7 arm=Apart
+ORM read kind=plane solid=434 group_rec=329 keep_rec=5 gap=1.000000005e0 zero=1e-8 escalate=1e-7 arm=Apart
+ORM read kind=plane solid=434 group_rec=329 keep_rec=221 gap=4.999999969612645e-9 zero=1e-8 escalate=1e-7 arm=Zero
+ORM read kind=plane solid=434 group_rec=369 keep_rec=153 gap=5e-1 zero=1e-8 escalate=1e-7 arm=Apart
+ORM read kind=plane solid=434 group_rec=369 keep_rec=261 gap=0e0 zero=1e-8 escalate=1e-7 arm=Zero
+ORM read kind=plane solid=434 group_rec=391 keep_rec=175 gap=5e-1 zero=1e-8 escalate=1e-7 arm=Apart
+ORM read kind=plane solid=434 group_rec=391 keep_rec=283 gap=2e0 zero=1e-8 escalate=1e-7 arm=Apart
+ORM read kind=plane solid=434 group_rec=408 keep_rec=192 gap=5e-1 zero=1e-8 escalate=1e-7 arm=Apart
+ORM read kind=plane solid=434 group_rec=408 keep_rec=300 gap=0e0 zero=1e-8 escalate=1e-7 arm=Zero
+ORM read kind=plane solid=434 group_rec=425 keep_rec=209 gap=2.5e0 zero=1e-8 escalate=1e-7 arm=Apart
+ORM read kind=plane solid=434 group_rec=425 keep_rec=317 gap=2e0 zero=1e-8 escalate=1e-7 arm=Apart
+ORM exit kind=plane solid=434 zero=3 apart=12 inband=0 nocover=0
+ORM enter kind=round solid=434 groups=0 eps_in=1e-8 run_eps=1e-9 zero=1e-8 escalate=1e-7
+ORM pairs kind=round solid=434 {}
+ORM exit kind=round solid=434 zero=0 apart=0 inband=0 nocover=0
+ORM M1 import eps_in=1e-6
+ORM enter kind=plane solid=434 groups=16 eps_in=1e-6 run_eps=1e-9 zero=1e-6 escalate=9.999999999999999e-6
+ORM pairs kind=plane solid=434 {"Apart": 12, "Zero": 3}
+ORM read kind=plane solid=434 group_rec=221 keep_rec=5 gap=1e0 zero=1e-6 escalate=9.999999999999999e-6 arm=Apart
+ORM read kind=plane solid=434 group_rec=261 keep_rec=153 gap=5e-1 zero=1e-6 escalate=9.999999999999999e-6 arm=Apart
+ORM read kind=plane solid=434 group_rec=283 keep_rec=175 gap=2.5e0 zero=1e-6 escalate=9.999999999999999e-6 arm=Apart
+ORM read kind=plane solid=434 group_rec=300 keep_rec=192 gap=5e-1 zero=1e-6 escalate=9.999999999999999e-6 arm=Apart
+ORM read kind=plane solid=434 group_rec=317 keep_rec=209 gap=5e-1 zero=1e-6 escalate=9.999999999999999e-6 arm=Apart
+ORM read kind=plane solid=434 group_rec=329 keep_rec=5 gap=1.000000005e0 zero=1e-6 escalate=9.999999999999999e-6 arm=Apart
+ORM read kind=plane solid=434 group_rec=329 keep_rec=221 gap=4.999999969612645e-9 zero=1e-6 escalate=9.999999999999999e-6 arm=Zero
+ORM read kind=plane solid=434 group_rec=369 keep_rec=153 gap=5e-1 zero=1e-6 escalate=9.999999999999999e-6 arm=Apart
+ORM read kind=plane solid=434 group_rec=369 keep_rec=261 gap=0e0 zero=1e-6 escalate=9.999999999999999e-6 arm=Zero
+ORM read kind=plane solid=434 group_rec=391 keep_rec=175 gap=5e-1 zero=1e-6 escalate=9.999999999999999e-6 arm=Apart
+ORM read kind=plane solid=434 group_rec=391 keep_rec=283 gap=2e0 zero=1e-6 escalate=9.999999999999999e-6 arm=Apart
+ORM read kind=plane solid=434 group_rec=408 keep_rec=192 gap=5e-1 zero=1e-6 escalate=9.999999999999999e-6 arm=Apart
+ORM read kind=plane solid=434 group_rec=408 keep_rec=300 gap=0e0 zero=1e-6 escalate=9.999999999999999e-6 arm=Zero
+ORM read kind=plane solid=434 group_rec=425 keep_rec=209 gap=2.5e0 zero=1e-6 escalate=9.999999999999999e-6 arm=Apart
+ORM read kind=plane solid=434 group_rec=425 keep_rec=317 gap=2e0 zero=1e-6 escalate=9.999999999999999e-6 arm=Apart
+ORM exit kind=plane solid=434 zero=3 apart=12 inband=0 nocover=0
+ORM enter kind=round solid=434 groups=0 eps_in=1e-6 run_eps=1e-9 zero=1e-6 escalate=9.999999999999999e-6
+ORM pairs kind=round solid=434 {}
+ORM exit kind=round solid=434 zero=0 apart=0 inband=0 nocover=0
+ORM M1 build s=50eps
+ORM M1 import default
+ORM enter kind=plane solid=434 groups=16 eps_in=1e-9 run_eps=1e-9 zero=1e-9 escalate=1e-8
+ORM pairs kind=plane solid=434 {"Apart": 13, "Zero": 2}
+ORM read kind=plane solid=434 group_rec=221 keep_rec=5 gap=1e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=261 keep_rec=153 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=283 keep_rec=175 gap=2.5e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=300 keep_rec=192 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=317 keep_rec=209 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=329 keep_rec=5 gap=1.0000000500000001e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=329 keep_rec=221 gap=5.000000014021566e-8 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=369 keep_rec=153 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=369 keep_rec=261 gap=0e0 zero=1e-9 escalate=1e-8 arm=Zero
+ORM read kind=plane solid=434 group_rec=391 keep_rec=175 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=391 keep_rec=283 gap=2e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=408 keep_rec=192 gap=5e-1 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=408 keep_rec=300 gap=0e0 zero=1e-9 escalate=1e-8 arm=Zero
+ORM read kind=plane solid=434 group_rec=425 keep_rec=209 gap=2.5e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM read kind=plane solid=434 group_rec=425 keep_rec=317 gap=2e0 zero=1e-9 escalate=1e-8 arm=Apart
+ORM exit kind=plane solid=434 zero=2 apart=13 inband=0 nocover=0
+ORM enter kind=round solid=434 groups=0 eps_in=1e-9 run_eps=1e-9 zero=1e-9 escalate=1e-8
+ORM pairs kind=round solid=434 {}
+ORM exit kind=round solid=434 zero=0 apart=0 inband=0 nocover=0

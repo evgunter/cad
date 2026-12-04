@@ -143,6 +143,10 @@ pub(crate) fn one_record(
         .collect();
     let mut joined = Joined::default();
     let mut kept: Vec<usize> = Vec::new();
+    // ORM instrumentation: [zero, apart, inband, nocover] readings taken.
+    let mut orm = [0usize; 4];
+    orm::enter("plane", solid.id, groups.len(), file);
+    orm::all_pairs_plane(solid, file, &groups);
     for (gi, group) in groups.iter().enumerate() {
         // A record an earlier group of it joined has moved, every face.
         if joined.0.contains_key(&group.record) {
@@ -155,15 +159,24 @@ pub(crate) fn one_record(
                 continue;
             }
             let Some(gap) = locus_gap(solid, &keep.faces, &group.faces) else {
+                orm[3] += 1;
                 continue;
             };
+            orm::read("plane", solid.id, group.record, keep.record, gap, file);
             match file.read(STEP_ONE_RECORD, gap) {
-                Read::Apart => {}
+                Read::Apart => orm[1] += 1,
                 Read::Zero => {
+                    orm[0] += 1;
                     found = Some((ki, gap));
                     break;
                 }
                 Read::InBand => {
+                    orm[2] += 1;
+                    orm::plane_inband(solid, file, &groups, &kept, &joined, gi, ki, gap);
+                    if orm::keep_both() {
+                        continue;
+                    }
+                    orm::exit("plane", solid.id, orm);
                     return Err(file.refused(group.record, file.ambiguous(STEP_ONE_RECORD, gap)));
                 }
             }
@@ -193,6 +206,7 @@ pub(crate) fn one_record(
             gap,
         ));
     }
+    orm::exit("plane", solid.id, orm);
     one_round_record(solid, file, sink)
 }
 
@@ -223,6 +237,9 @@ fn one_round_record(
         .collect();
     let mut joined = Joined::default();
     let mut kept: Vec<usize> = Vec::new();
+    let mut orm = [0usize; 4];
+    orm::enter("round", solid.id, groups.len(), file);
+    orm::all_pairs_round(solid, file, &groups);
     for (gi, (record, sense, faces)) in groups.iter().enumerate() {
         if joined.0.contains_key(record) {
             continue;
@@ -242,15 +259,24 @@ fn one_round_record(
                 crate::reach::Reach::of(solid, keep_faces.iter().chain(faces.iter()).copied())
                     .and_then(|reach| round_gap(a, b, &reach))
             else {
+                orm[3] += 1;
                 continue;
             };
+            orm::read("round", solid.id, *record, keep, gap, file);
             match file.read(STEP_ONE_RECORD, gap) {
-                Read::Apart => {}
+                Read::Apart => orm[1] += 1,
                 Read::Zero => {
+                    orm[0] += 1;
                     found = Some((keep, gap));
                     break;
                 }
                 Read::InBand => {
+                    orm[2] += 1;
+                    orm::round_inband(solid, file, &groups, &kept, &joined, gi, ki, gap);
+                    if orm::keep_both() {
+                        continue;
+                    }
+                    orm::exit("round", solid.id, orm);
                     return Err(file.refused(*record, file.ambiguous(STEP_ONE_RECORD, gap)));
                 }
             }
@@ -267,7 +293,237 @@ fn one_round_record(
         joined.0.insert(*record, to);
         sink.push(report(solid.faces[faces[0]].id, to, *record, gap));
     }
+    orm::exit("round", solid.id, orm);
     Ok(())
+}
+
+/// ORM measurement instrumentation (throwaway; never lands). Every
+/// reading here is pure: it goes through `Decide::sign_within` and plain
+/// arithmetic, never the recording funnel, and mutates nothing.
+#[allow(clippy::print_stderr, clippy::too_many_arguments)]
+mod orm {
+    use super::{FileBand, Group, Joined, SolidSpec, locus_gap, round_gap};
+
+    pub(super) fn keep_both() -> bool {
+        std::env::var_os("ORM_KEEP_BOTH").is_some()
+    }
+
+    pub(super) fn enter(kind: &str, solid: u64, groups: usize, file: FileBand) {
+        eprintln!(
+            "ORM enter kind={kind} solid={solid} groups={groups} eps_in={:e} run_eps={:e} zero={:e} escalate={:e}",
+            file.eps_in(),
+            file.run_eps(),
+            file.band().zero(),
+            file.band().escalate()
+        );
+    }
+
+    pub(super) fn exit(kind: &str, solid: u64, n: [usize; 4]) {
+        eprintln!(
+            "ORM exit kind={kind} solid={solid} zero={} apart={} inband={} nocover={}",
+            n[0], n[1], n[2], n[3]
+        );
+    }
+
+    /// One reading the loop takes, before it is taken.
+    pub(super) fn read(kind: &str, solid: u64, group: u64, keep: u64, gap: f64, file: FileBand) {
+        eprintln!(
+            "ORM read kind={kind} solid={solid} group_rec={group} keep_rec={keep} gap={gap:e} zero={:e} escalate={:e} arm={}",
+            file.band().zero(),
+            file.band().escalate(),
+            arm(file, Some(gap))
+        );
+    }
+
+    /// Every pair of groups on two records facing one way, read on the
+    /// shell as the stage finds it (before any join): the readings the
+    /// loop takes and the ones it skips.
+    pub(super) fn all_pairs_plane(solid: &SolidSpec, file: FileBand, groups: &[Group]) {
+        let mut n = std::collections::BTreeMap::<&str, usize>::new();
+        for (gi, a) in groups.iter().enumerate() {
+            for b in &groups[gi + 1..] {
+                if a.record == b.record || a.facing.dot(b.facing) <= 0.0 {
+                    continue;
+                }
+                let g = locus_gap(solid, &a.faces, &b.faces);
+                let arm = arm(file, g);
+                *n.entry(arm).or_default() += 1;
+                if arm == "InBand" {
+                    let (e, v) = shared(solid, &a.faces, &b.faces);
+                    eprintln!(
+                        "ORM pair-inband kind=plane solid={} recs={},{} gap={g:?} shared_edges={e} shared_vertices={v}",
+                        solid.id, a.record, b.record
+                    );
+                }
+            }
+        }
+        eprintln!("ORM pairs kind=plane solid={} {n:?}", solid.id);
+    }
+
+    /// [`all_pairs_plane`] for the round records.
+    pub(super) fn all_pairs_round(
+        solid: &SolidSpec,
+        file: FileBand,
+        groups: &[(u64, bool, Vec<usize>)],
+    ) {
+        let mut n = std::collections::BTreeMap::<&str, usize>::new();
+        for (gi, (ra, sa, fa)) in groups.iter().enumerate() {
+            for (rb, sb, fb) in &groups[gi + 1..] {
+                if ra == rb || sa != sb {
+                    continue;
+                }
+                let (a, b) = (&solid.surfaces[ra].surface, &solid.surfaces[rb].surface);
+                let g = crate::reach::Reach::of(solid, fa.iter().chain(fb.iter()).copied())
+                    .and_then(|reach| round_gap(a, b, &reach));
+                let arm = arm(file, g);
+                *n.entry(arm).or_default() += 1;
+                if arm == "InBand" {
+                    let (e, v) = shared(solid, fa, fb);
+                    eprintln!(
+                        "ORM pair-inband kind=round solid={} recs={ra},{rb} gap={g:?} shared_edges={e} shared_vertices={v}",
+                        solid.id
+                    );
+                }
+            }
+        }
+        eprintln!("ORM pairs kind=round solid={} {n:?}", solid.id);
+    }
+
+    fn arm(file: FileBand, gap: Option<f64>) -> &'static str {
+        let Some(gap) = gap else { return "NoCover" };
+        match geom_core::Decide::sign_within(gap.abs(), file.band()) {
+            Ok(d) if d.sign.is_zero() => "Zero",
+            Ok(_) => "Apart",
+            Err(_) => "InBand",
+        }
+    }
+
+    /// (edges, vertices) the faces `a` and the faces `b` share.
+    fn shared(solid: &SolidSpec, a: &[usize], b: &[usize]) -> (usize, usize) {
+        let of = |fs: &[usize]| {
+            let mut e = std::collections::BTreeSet::new();
+            let mut v = std::collections::BTreeSet::new();
+            for &fi in fs {
+                for lp in &solid.faces[fi].loops {
+                    for u in &lp.uses {
+                        e.insert(u.edge);
+                        if let Some(spec) = solid.edges.get(&u.edge) {
+                            v.insert(spec.start);
+                            v.insert(spec.end);
+                        }
+                    }
+                }
+            }
+            (e, v)
+        };
+        let ((ea, va), (eb, vb)) = (of(a), of(b));
+        (ea.intersection(&eb).count(), va.intersection(&vb).count())
+    }
+
+    fn wearing(solid: &SolidSpec, record: u64) -> Vec<usize> {
+        (0..solid.faces.len())
+            .filter(|&fi| solid.faces[fi].record == record)
+            .collect()
+    }
+
+    fn pos(kept: &[usize], gi: usize, ki: usize, gj: usize, joined: bool) -> &'static str {
+        match (kept.iter().position(|&k| k == gj), kept.iter().position(|&k| k == ki)) {
+            (Some(j), Some(i)) if j < i => "kept_before",
+            (Some(j), Some(i)) if j == i => "the_inband_one",
+            (Some(_), _) => "kept_after",
+            (None, _) if joined => "joined_earlier",
+            (None, _) if gj > gi => "later_group",
+            (None, _) => "earlier_unkept",
+        }
+    }
+
+    pub(super) fn plane_inband(
+        solid: &SolidSpec,
+        file: FileBand,
+        groups: &[Group],
+        kept: &[usize],
+        joined: &Joined,
+        gi: usize,
+        ki: usize,
+        gap: f64,
+    ) {
+        let (group, keep) = (&groups[gi], &groups[ki]);
+        let home = joined.home(keep.record);
+        let (se, sv) = shared(solid, &group.faces, &keep.faces);
+        let (re, rv) = shared(solid, &group.faces, &wearing(solid, home));
+        eprintln!(
+            "ORM inband kind=plane solid={} group_rec={} group_faces={} keep_rec={} keep_home={} keep_faces={} gap={gap:e} shared_edges_group={se} shared_vertices_group={sv} shared_edges_record={re} shared_vertices_record={rv}",
+            solid.id,
+            group.record,
+            group.faces.len(),
+            keep.record,
+            home,
+            keep.faces.len()
+        );
+        for (gj, other) in groups.iter().enumerate() {
+            if gj == gi
+                || joined.home(other.record) == group.record
+                || other.facing.dot(group.facing) <= 0.0
+            {
+                continue;
+            }
+            let g = locus_gap(solid, &other.faces, &group.faces);
+            let (ce, cv) = shared(solid, &group.faces, &other.faces);
+            eprintln!(
+                "ORM cand kind=plane solid={} group_rec={} cand_rec={} cand_home={} pos={} gap={} arm={} shared_edges={ce} shared_vertices={cv}",
+                solid.id,
+                group.record,
+                other.record,
+                joined.home(other.record),
+                pos(kept, gi, ki, gj, joined.0.contains_key(&other.record)),
+                g.map_or("none".to_owned(), |g| format!("{g:e}")),
+                arm(file, g)
+            );
+        }
+    }
+
+    pub(super) fn round_inband(
+        solid: &SolidSpec,
+        file: FileBand,
+        groups: &[(u64, bool, Vec<usize>)],
+        kept: &[usize],
+        joined: &Joined,
+        gi: usize,
+        ki: usize,
+        gap: f64,
+    ) {
+        let (record, sense, faces) = &groups[gi];
+        let (keep, _, keep_faces) = &groups[ki];
+        let home = joined.home(*keep);
+        let (se, sv) = shared(solid, faces, keep_faces);
+        let (re, rv) = shared(solid, faces, &wearing(solid, home));
+        eprintln!(
+            "ORM inband kind=round solid={} group_rec={record} group_faces={} keep_rec={keep} keep_home={home} keep_faces={} gap={gap:e} shared_edges_group={se} shared_vertices_group={sv} shared_edges_record={re} shared_vertices_record={rv}",
+            solid.id,
+            faces.len(),
+            keep_faces.len()
+        );
+        for (gj, (other, other_sense, other_faces)) in groups.iter().enumerate() {
+            let other_home = joined.home(*other);
+            if gj == gi || other_home == *record || other_sense != sense {
+                continue;
+            }
+            let (a, b) = (
+                &solid.surfaces[&other_home].surface,
+                &solid.surfaces[record].surface,
+            );
+            let g = crate::reach::Reach::of(solid, other_faces.iter().chain(faces.iter()).copied())
+                .and_then(|reach| round_gap(a, b, &reach));
+            let (ce, cv) = shared(solid, faces, other_faces);
+            eprintln!(
+                "ORM cand kind=round solid={} group_rec={record} cand_rec={other} cand_home={other_home} pos={} gap={} arm={} shared_edges={ce} shared_vertices={cv}",
+                solid.id,
+                pos(kept, gi, ki, gj, joined.0.contains_key(other)),
+                g.map_or("none".to_owned(), |g| format!("{g:e}")),
+                arm(file, g)
+            );
+        }
+    }
 }
 
 /// A cylinder, cone, sphere or torus.

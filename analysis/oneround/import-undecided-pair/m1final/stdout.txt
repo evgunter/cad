@@ -1,0 +1,80 @@
+run: eps=1e-9 K=10
+== s = 0 = 0e0 m
+  native: Ok (kind Seamed, coincidences decided 5)
+  native: solids=1 faces=16 surface_records=16 top_faces=2 top_records=2
+    top face FaceKey(9v3): record=SurfaceKey(11v1) sense=true kind=plane z-2 in [0e0, 0e0]
+    top face FaceKey(14v3): record=SurfaceKey(16v1) sense=true kind=plane z-2 in [0e0, 0e0]
+    the two tops share an edge: false
+  export: Ok, 18663 bytes, PLANE entities=16, ADVANCED_FACE=16, uncertainty: ["#442 = UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.0E-9), #439, 'distance_accuracy_value', '');"]
+  import[default]: Ok solid, eps_in=1e-9
+    OneRecord join reported: face #364 kept #221 joined #329 moved_by=0e0
+    OneRecord join reported: face #386 kept #261 joined #369 moved_by=0e0
+    OneRecord join reported: face #420 kept #300 joined #408 moved_by=0e0
+  imported: solids=1 faces=16 surface_records=13 top_faces=2 top_records=1
+    top face FaceKey(3v1): record=SurfaceKey(7v1) sense=true kind=plane z-2 in [0e0, 0e0]
+    top face FaceKey(8v1): record=SurfaceKey(7v1) sense=true kind=plane z-2 in [0e0, 0e0]
+    the two tops share an edge: false
+== s = 0.5eps = 5e-10 m
+  native: Ok (kind Seamed, coincidences decided 5)
+  native: solids=1 faces=16 surface_records=16 top_faces=2 top_records=2
+    top face FaceKey(9v3): record=SurfaceKey(11v1) sense=true kind=plane z-2 in [0e0, 0e0]
+    top face FaceKey(14v3): record=SurfaceKey(16v1) sense=true kind=plane z-2 in [5.000000413701855e-10, 5.000000413701855e-10]
+    the two tops share an edge: false
+  export: Ok, 18784 bytes, PLANE entities=16, ADVANCED_FACE=16, uncertainty: ["#442 = UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.0E-9), #439, 'distance_accuracy_value', '');"]
+  import[default]: Ok solid, eps_in=1e-9
+    OneRecord join reported: face #364 kept #221 joined #329 moved_by=5.000000413701855e-10
+    OneRecord join reported: face #386 kept #261 joined #369 moved_by=0e0
+    OneRecord join reported: face #420 kept #300 joined #408 moved_by=0e0
+  imported: solids=1 faces=16 surface_records=13 top_faces=2 top_records=1
+    top face FaceKey(3v1): record=SurfaceKey(7v1) sense=true kind=plane z-2 in [0e0, 0e0]
+    top face FaceKey(8v1): record=SurfaceKey(7v1) sense=true kind=plane z-2 in [0e0, 0e0]
+    the two tops share an edge: false
+== s = 5eps = 5e-9 m
+  native: Ok (kind Seamed, coincidences decided 5)
+  native: solids=1 faces=16 surface_records=16 top_faces=2 top_records=2
+    top face FaceKey(9v3): record=SurfaceKey(11v1) sense=true kind=plane z-2 in [0e0, 0e0]
+    top face FaceKey(14v3): record=SurfaceKey(16v1) sense=true kind=plane z-2 in [4.999999969612645e-9, 4.999999969612645e-9]
+    the two tops share an edge: false
+  export: Ok, 18771 bytes, PLANE entities=16, ADVANCED_FACE=16, uncertainty: ["#442 = UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.0E-9), #439, 'distance_accuracy_value', '');"]
+  import[default]: Err
+    debug : Interpretation { id: 329, refusal: Ambiguous { reading: "step_one_record", gap: 4.999999969612645e-9, k: 10.0, run_eps: 1e-9 }, file: FileCoincidence { eps_in: 1e-9 } }
+    render: step import: entity #329: the distance 4.999999969612645e-9 m (step_one_record) lies in the band the file is read at (from the larger of its declared ε_in = 1e-9 m and this run's tolerance 1e-9 m), where it is undecided whether the two are one. Recourse: re-export the file, or, if this distance is intended, import with ε_in below 4.999999969612645e-10 m (re-export with a smaller declared uncertainty, or pass the override) and tighten the tolerance below 4.999999969612645e-10 m, or, if it is not, import with ε_in ≥ 4.999999969612645e-9 m
+  import[eps_in=1e-12]: Err
+    debug : Interpretation { id: 329, refusal: Ambiguous { reading: "step_one_record", gap: 4.999999969612645e-9, k: 10.0, run_eps: 1e-9 }, file: FileCoincidence { eps_in: 1e-12 } }
+    render: step import: entity #329: the distance 4.999999969612645e-9 m (step_one_record) lies in the band the file is read at (from the larger of its declared ε_in = 1e-12 m and this run's tolerance 1e-9 m), where it is undecided whether the two are one. Recourse: re-export the file, or, if this distance is intended, tighten the tolerance below 4.999999969612645e-10 m, or, if it is not, import with ε_in ≥ 4.999999969612645e-9 m
+  import[eps_in=1e-10]: Err
+    debug : Interpretation { id: 329, refusal: Ambiguous { reading: "step_one_record", gap: 4.999999969612645e-9, k: 10.0, run_eps: 1e-9 }, file: FileCoincidence { eps_in: 1e-10 } }
+    render: step import: entity #329: the distance 4.999999969612645e-9 m (step_one_record) lies in the band the file is read at (from the larger of its declared ε_in = 1e-10 m and this run's tolerance 1e-9 m), where it is undecided whether the two are one. Recourse: re-export the file, or, if this distance is intended, tighten the tolerance below 4.999999969612645e-10 m, or, if it is not, import with ε_in ≥ 4.999999969612645e-9 m
+  import[eps_in=2e-9]: Err
+    debug : Interpretation { id: 329, refusal: Ambiguous { reading: "step_one_record", gap: 4.999999969612645e-9, k: 10.0, run_eps: 1e-9 }, file: FileCoincidence { eps_in: 2e-9 } }
+    render: step import: entity #329: the distance 4.999999969612645e-9 m (step_one_record) lies in the band the file is read at (from the larger of its declared ε_in = 2e-9 m and this run's tolerance 1e-9 m), where it is undecided whether the two are one. Recourse: re-export the file, or, if this distance is intended, import with ε_in below 4.999999969612645e-10 m (re-export with a smaller declared uncertainty, or pass the override) and tighten the tolerance below 4.999999969612645e-10 m, or, if it is not, import with ε_in ≥ 4.999999969612645e-9 m
+  import[eps_in=1e-8]: Ok solid, eps_in=1e-8
+    OneRecord join reported: face #364 kept #221 joined #329 moved_by=4.999999969612645e-9
+    OneRecord join reported: face #386 kept #261 joined #369 moved_by=0e0
+    OneRecord join reported: face #420 kept #300 joined #408 moved_by=0e0
+  imported: solids=1 faces=16 surface_records=13 top_faces=2 top_records=1
+    top face FaceKey(3v1): record=SurfaceKey(7v1) sense=true kind=plane z-2 in [0e0, 0e0]
+    top face FaceKey(8v1): record=SurfaceKey(7v1) sense=true kind=plane z-2 in [0e0, 0e0]
+    the two tops share an edge: false
+  import[eps_in=1e-6]: Ok solid, eps_in=1e-6
+    OneRecord join reported: face #364 kept #221 joined #329 moved_by=4.999999969612645e-9
+    OneRecord join reported: face #386 kept #261 joined #369 moved_by=0e0
+    OneRecord join reported: face #420 kept #300 joined #408 moved_by=0e0
+  imported: solids=1 faces=16 surface_records=13 top_faces=2 top_records=1
+    top face FaceKey(3v1): record=SurfaceKey(7v1) sense=true kind=plane z-2 in [0e0, 0e0]
+    top face FaceKey(8v1): record=SurfaceKey(7v1) sense=true kind=plane z-2 in [0e0, 0e0]
+    the two tops share an edge: false
+== s = 50eps = 5.0000000000000004e-8 m
+  native: Ok (kind Seamed, coincidences decided 5)
+  native: solids=1 faces=16 surface_records=16 top_faces=2 top_records=2
+    top face FaceKey(9v3): record=SurfaceKey(11v1) sense=true kind=plane z-2 in [0e0, 0e0]
+    top face FaceKey(14v3): record=SurfaceKey(16v1) sense=true kind=plane z-2 in [5.000000014021566e-8, 5.000000014021566e-8]
+    the two tops share an edge: false
+  export: Ok, 18758 bytes, PLANE entities=16, ADVANCED_FACE=16, uncertainty: ["#442 = UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.0E-9), #439, 'distance_accuracy_value', '');"]
+  import[default]: Ok solid, eps_in=1e-9
+    OneRecord join reported: face #386 kept #261 joined #369 moved_by=0e0
+    OneRecord join reported: face #420 kept #300 joined #408 moved_by=0e0
+  imported: solids=1 faces=16 surface_records=14 top_faces=2 top_records=2
+    top face FaceKey(3v1): record=SurfaceKey(7v1) sense=true kind=plane z-2 in [0e0, 0e0]
+    top face FaceKey(8v1): record=SurfaceKey(12v1) sense=true kind=plane z-2 in [5.000000014021566e-8, 5.000000014021566e-8]
+    the two tops share an edge: false
