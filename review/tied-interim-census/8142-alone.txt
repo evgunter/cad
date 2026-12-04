@@ -1,0 +1,5 @@
+        PASS [   0.216s] (1/4) sweep::all wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op
+        FAIL [   0.290s] (2/4) sweep::all pi_seam_and_kiss_through_the_boolean::a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders
+        PASS [   0.526s] (3/4) sweep::all self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm
+        PASS [  10.428s] (4/4) sweep::all wedge_end_doors::a_box_over_the_cusp_line_answers_every_op
+        FAIL [   0.290s] (2/4) sweep::all pi_seam_and_kiss_through_the_boolean::a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders

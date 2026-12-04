@@ -1,0 +1,9 @@
+    cusp ∪, as built: Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(5v1), shared: Vertex(VertexKey(6v1)), arm: SecondOrder }) CellReceipt { candidates: 45, discharged: 12, violated: 0, within: 0, refused: 1, splits: 1, outside: 0, certified: 0, by_kind: 12, abandoned: 33 }
+    k = 0.9, order 0: refuses
+    plate ∪ cutter, as built: Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(2v3), shared: Vertex(VertexKey(11v1)), arm: SecondOrder }) CellReceipt { candidates: 44, discharged: 13, violated: 0, within: 0, refused: 1, splits: 0, outside: 0, certified: 0, by_kind: 13, abandoned: 30 }
+    the kiss is embedded: CellReceipt { candidates: 14, discharged: 9, violated: 0, within: 0, refused: 1, splits: 4, outside: 0, certified: 4, by_kind: 5, abandoned: 8 }
+    thread 'pi_seam_and_kiss_through_the_boolean::a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders' (2835) panicked at crates/sweep/tests/pi_seam_and_kiss_through_the_boolean.rs:892:47:
+    thread 'self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm' (2993) panicked at crates/sweep/tests/self_intersection_proves_injectivity.rs:346:5:
+    thread 'wedge_end_doors::a_box_over_the_cusp_line_answers_every_op' (3176) panicked at crates/sweep/tests/band_open_mixed_chain.rs:682:9:
+    thread 'wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op' (3188) panicked at crates/sweep/tests/band_open_mixed_chain.rs:682:9:
+--
