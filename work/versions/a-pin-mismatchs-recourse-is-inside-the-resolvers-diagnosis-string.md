@@ -2,10 +2,12 @@
 id: a-pin-mismatchs-recourse-is-inside-the-resolvers-diagnosis-string
 kind: issue
 title: a pin mismatch's recourse is inside the resolver's diagnosis string, so a viewer drawing the accept control prints it again
-status: open
+status: review
 opened: 2026-11-23
 priority: P3
 cost: M
+rides_with: the-store-keeps-versions-in-two-areas-and-resolves-any-held-pin
+branch: versions/the-store-keeps-versions
 ---
 
 

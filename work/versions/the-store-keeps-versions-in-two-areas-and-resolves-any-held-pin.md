@@ -2,7 +2,7 @@
 id: the-store-keeps-versions-in-two-areas-and-resolves-any-held-pin
 kind: unit
 title: The folder's store keeps versions and history in two areas, resolves any held pin, and every head-moving door writes its closure and names the head it replaces
-status: dispatched
+status: review
 opened: 2026-12-03
 priority: P0
 cost: H
