@@ -117,3 +117,34 @@ Questions exercised: Q1, Q2, Q3, Q4, Q5 and Q6 fully; Q7 and Q8 partly. I did no
 - **S9 (Q6, sure).** Disclosed deviations are scheduled or improvements:
   the plane and vertex-alone siblings are a P3 file; the 64-pieces refusal is a P2 file; the
   brief's third bullet (`wall_past` for `leaves_line` from `F`) is a weaker demand, an improvement.
+
+## Delta check: `a7b17f0c4..ea8401c8c` (one commit, no main merge)
+
+**LAND.** No fix is still owed. Mutants were run on the new head over topo's 372 `injective::` rows,
+all green unmutated.
+
+1. **Subsumption docs: TRUE.**
+   - The ML-guard comment and `walk_from_vertex`'s doc now name the pair: the hull walk, and the
+     wall test over the hull at the far end's wall.
+   - `a_long_other_line_whose_copy_meets_the_cell_is_not_read` is my `rb_c2_long_o…`.
+   - It is red under MLR, and green under ML alone and under MR alone.
+2. **Cone two-line row: HOLDS.**
+   - Red under MD, together with the rim row (MD: 2).
+   - `chart_regular` on a cone is `y.0 > 0.0 || y.1 < 0.0`. So a hull from `v = 1e-9` excludes the
+     apex and reads, and one from `v = 0` refuses. The row pins `0.0` and `−0.05`.
+3. **Re-counted table: spot-checks match.** M1 18, MLR 5, MD 2. Also ML 2 and MR 2.
+4. **Refactors: no reading changes, by inspection.**
+   - The straight arm keeps the same four surfaces, the same one-use gate and the same
+     `wall_paths` path. The curved arm's path from `wall_paths` equals the old
+     `(u.curve, (span.0.lo(), span.1.hi()))` off a plane.
+   - The old `curved(o)` gate is gone, so a full coordinate line `O` (iso `full`) now gets a path
+     too. `full` needs a closed edge, and `corner_of` makes no corner of one, so no corner reaches
+     it. NOTE only.
+   - The stale wall-beside note is removed, and `Reflex::Unread` is reworded.
+   - The fixture's `d` is stated as the cut at the default ε: `DEFAULT_EPS` is 1e-9, so 20ε is
+     2·10⁻⁸, which is true.
+5. **CI on `ea8401c8c`: HOLDS.** `test (kernel)` is red only on:
+   - the cone legs (fast set, every ε);
+   - `a_cone_cut_out_through_its_base…` and `a_nodes_corners_hold_and_its_lens_refuses` (slow set).
+
+   Both new rows and the body row pass.
