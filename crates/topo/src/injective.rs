@@ -1554,7 +1554,32 @@ fn tied_apart(
     let Some(&q) = x.boundary.vertices.get(&v) else {
         return false;
     };
-    tied_parted([(qx, x.boundary), (qy, y.boundary)], v, q, tie, toward, band)
+    let read = tied_parted([(qx, x.boundary), (qy, y.boundary)], v, q, tie, toward, band);
+    if std::env::var_os("TMP_P2").is_some() {
+        let psi = Psi::Linear {
+            n: tie.ray.cross(tie.parting_dir),
+            q,
+        };
+        let (sx, sy) = (
+            tied_side(&psi, qx, x.boundary, v, tie, band),
+            tied_side(&psi, qy, y.boundary, v, tie, band),
+        );
+        let sides = match (sx, sy) {
+            (Some(a), Some(b)) if a.side == b.side => "same",
+            (Some(_), Some(_)) => "opposite",
+            _ => "unread",
+        };
+        eprintln!(
+            "TMPP2 reach v={v:?} faces={:?}/{:?} edges={:?} impx={} impy={} sides={sides} certified={read} test={}",
+            x.face,
+            y.face,
+            tie.edges,
+            implicit_of(x, band).is_some(),
+            implicit_of(y, band).is_some(),
+            std::thread::current().name().unwrap_or("?"),
+        );
+    }
+    read
 }
 
 /// **Two faces' pieces at a tied vertex, read apart under the plane of
@@ -1620,7 +1645,14 @@ fn tied_parted(
             definite_as(SELF_INTERSECTION_SECOND_ORDER, Margin::sagitta(bend, tie.arm), band)
         );
     }
-    x.side == flip(y.side)
+    let same = x.side == y.side
+        && tmp_mut("sameside")
+        && definite_as(
+            SELF_INTERSECTION_DEPARTURE_SIDE,
+            Margin::sign_of((y.lean - x.lean) * at(mid(y.bend - x.bend).signum())),
+            Band::enclosure_sign(),
+        ) == Some(Sign::Positive);
+    (x.side == flip(y.side) || same)
         && parts([x.sine, y.sine], &psi, Some(tie.arm), band)
         && is_zero((y.slope - x.slope) * tie.arm.length(), band)
         && definite_as(
@@ -1641,6 +1673,8 @@ struct TiedSide {
     slope: Interval,
     /// That height's second derivative over the side.
     bend: Interval,
+    /// MEASUREMENT ONLY: the leaving direction's component along the parting.
+    lean: Interval,
 }
 
 /// **A face's tied side under [`tied_parted`]'s plane**: of its corner
@@ -1685,6 +1719,7 @@ fn tied_side(
     let (cx, cy) = (p.bound(xs), p.bound(ys));
     let (c1, _) = p.along_twice_on(side.axis().other(), (cx, cx), (cy, cy));
     Some(TiedSide {
+        lean: f.dot(a) / f.norm(),
         side: sign,
         sine,
         slope: c1.dot(a) / c1.dot(r),
@@ -1739,6 +1774,7 @@ fn tied_curve(
     let run = g1.dot(r);
     let c1 = carrier.deriv(*t_v);
     Some(TiedSide {
+        lean: f.dot(a) / f.norm(),
         side,
         sine,
         slope: c1.dot(a) / c1.dot(r),
@@ -7903,6 +7939,9 @@ fn join_of(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Option<Corner> {
+    if tmp_mut("nojoin") {
+        return None;
+    }
     let e = b.edges.get(ei)?;
     let v = vertex_alone(near_edges, near_vertices)?;
     (e.ends == [v, v] && join_smooth(surface, e, band)).then_some(Corner {
@@ -12777,6 +12816,7 @@ fn first_order(
         }
     }
     tmp_lens(x, y, near, &px, &py);
+    tmp_p1(x, y, near, &px, &py, band);
     if matches!(px, Ok(Presentation::Vacuous)) || matches!(py, Ok(Presentation::Vacuous)) {
         return Outcome::Certified { corner: false };
     }
@@ -40383,4 +40423,67 @@ fn tmp_lens(
 #[allow(dead_code)]
 fn tmp_mut(name: &str) -> bool {
     std::env::var("TMP_MUT").is_ok_and(|m| m.split(',').any(|n| n == name))
+}
+
+/// MEASUREMENT ONLY: every tie kept at a near vertex (`TMP_P2`), and a
+/// `Point` corner's rates under the other face's carrier (`TMP_P1`).
+fn tmp_p1(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    px: &Result<Presentation<'_>, Unpresented>,
+    py: &Result<Presentation<'_>, Unpresented>,
+    band: Band,
+) {
+    let test = std::thread::current().name().unwrap_or("?").to_string();
+    for v in &near.vertices {
+        let Some(ties) = x.boundary.facts.as_ref().and_then(|f| f.ties.get(v)) else {
+            continue;
+        };
+        for tie in ties {
+            if std::env::var_os("TMP_P2").is_some() {
+                eprintln!(
+                    "TMPP2 kept v={v:?} faces={:?}/{:?} edges={:?} impx={} impy={} alone={} test={test}",
+                    x.face,
+                    y.face,
+                    tie.edges,
+                    implicit_of(x, band).is_some(),
+                    implicit_of(y, band).is_some(),
+                    vertex_alone(&near.edges, &near.vertices).is_some(),
+                );
+            }
+            if std::env::var_os("TMP_P1").is_none() {
+                continue;
+            }
+            for (sep, other, name) in [(x, py, "y"), (y, px, "x")] {
+                let (Some(imp), Ok(other)) = (implicit_of(sep, band), other) else {
+                    continue;
+                };
+                let psi = Psi::Carrier(imp);
+                for (i, p) in other.pieces().iter().enumerate() {
+                    let Zero::Point(s, t, w) = p.zero else {
+                        eprintln!("TMPP1 {name} piece={i} zero=not-point test={test}");
+                        continue;
+                    };
+                    for axis in [Axis::U, Axis::V] {
+                        let (fw, fww) = p.along_twice(axis);
+                        let cos = fw.dot(tie.ray) / fw.norm();
+                        let sine = psi.rate(p.whole(), fw) / (psi.gradient_norm() * fw.norm());
+                        let kappa = psi
+                            .second(p.whole(), fw, fww)
+                            .map(|k| k / (psi.gradient_norm() * fw.norm_squared()));
+                        let off = kappa.is_some_and(|k| curves_off(k, Some(tie.arm), band));
+                        eprintln!(
+                            "TMPP1 {name} sep={:?} piece={i} point=({s:?},{t:?},{w:?}) axis={axis:?} cos_ray=[{:.3},{:.3}] sine=[{:.4},{:.4}] kappa={:?} curves_off={off} sine_sign={:?} arm={:.3} test={test}",
+                            sep.face,
+                            cos.lo(), cos.hi(), sine.lo(), sine.hi(),
+                            kappa.map(|k| (k.lo(), k.hi())),
+                            departing(sine).map(|d| format!("{d:?}")),
+                            mid(tie.arm.length()),
+                        );
+                    }
+                }
+            }
+        }
+    }
 }

@@ -1,0 +1,338 @@
+tied vertices (test, vertex, tie): 330
+    253 not reached by tied_apart
+      4 reached carrier=both certifies=no sides=same
+     33 reached carrier=both certifies=no sides=unread
+     42 reached carrier=both certifies=yes sides=opposite
+--
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(10v1) FaceKey(10v1)/FaceKey(13v1) tie=[EdgeKey(16v1), EdgeKey(23v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(10v1) FaceKey(10v1)/FaceKey(7v7) tie=[EdgeKey(16v1), EdgeKey(22v1)] carrier=both certifies=yes sides=opposite
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(10v1) FaceKey(13v1)/FaceKey(8v3) tie=[EdgeKey(23v1), EdgeKey(17v1)] carrier=both certifies=yes sides=opposite
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(10v1) FaceKey(13v1)/FaceKey(8v3) tie=[EdgeKey(24v1), EdgeKey(17v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(11v1) FaceKey(12v1)/FaceKey(7v1) tie=[EdgeKey(17v1), EdgeKey(23v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(11v1) FaceKey(12v1)/FaceKey(8v1) tie=[EdgeKey(23v1), EdgeKey(18v1)] carrier=both certifies=yes sides=opposite
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(11v1) FaceKey(12v1)/FaceKey(8v1) tie=[EdgeKey(24v1), EdgeKey(18v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(11v1) FaceKey(3v1)/FaceKey(8v3) tie=[EdgeKey(21v1), EdgeKey(5v3)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(11v1) FaceKey(3v1)/FaceKey(9v3) tie=[EdgeKey(18v1), EdgeKey(5v3)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(11v1) FaceKey(7v1)/FaceKey(9v3) tie=[EdgeKey(17v1), EdgeKey(22v1)] carrier=both certifies=yes sides=opposite
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(11v1) tie=[EdgeKey(16v1), EdgeKey(18v1)] not-reached (near pairs both-carrier: [True])
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(11v1) tie=[EdgeKey(16v1), EdgeKey(20v1)] not-reached (near pairs both-carrier: [True])
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(11v3) FaceKey(10v5)/FaceKey(9v5) tie=[EdgeKey(15v1), EdgeKey(18v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(11v3) FaceKey(7v5)/FaceKey(9v5) tie=[EdgeKey(15v1), EdgeKey(20v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(11v3) tie=[EdgeKey(18v1), EdgeKey(16v3)] not-reached (near pairs both-carrier: [True])
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(11v3) tie=[EdgeKey(21v1), EdgeKey(16v3)] not-reached (near pairs both-carrier: [True])
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(12v1) FaceKey(10v1)/FaceKey(13v1) tie=[EdgeKey(23v1), EdgeKey(16v1)] carrier=both certifies=yes sides=opposite
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(12v1) FaceKey(10v1)/FaceKey(13v1) tie=[EdgeKey(24v1), EdgeKey(16v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(12v1) FaceKey(12v1)/FaceKey(7v1) tie=[EdgeKey(23v1), EdgeKey(17v1)] carrier=both certifies=yes sides=opposite
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(12v1) FaceKey(12v1)/FaceKey(7v1) tie=[EdgeKey(24v1), EdgeKey(17v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(12v1) FaceKey(12v1)/FaceKey(8v1) tie=[EdgeKey(18v1), EdgeKey(23v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(12v1) FaceKey(13v1)/FaceKey(8v3) tie=[EdgeKey(17v1), EdgeKey(23v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(12v1) FaceKey(7v7)/FaceKey(8v3) tie=[EdgeKey(17v1), EdgeKey(22v1)] carrier=both certifies=yes sides=opposite
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(12v1) FaceKey(8v1)/FaceKey(9v3) tie=[EdgeKey(18v1), EdgeKey(22v1)] carrier=both certifies=yes sides=opposite
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(13v1) FaceKey(12v1)/FaceKey(8v1) tie=[EdgeKey(25v1), EdgeKey(18v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(13v1) tie=[EdgeKey(19v1), EdgeKey(24v1)] not-reached (near pairs both-carrier: [True])
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(14v3) FaceKey(13v1)/FaceKey(8v3) tie=[EdgeKey(25v1), EdgeKey(17v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(14v3) tie=[EdgeKey(20v3), EdgeKey(24v1)] not-reached (near pairs both-carrier: [True])
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(3v1) FaceKey(12v1)/FaceKey(2v1) tie=[EdgeKey(18v1), EdgeKey(5v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(3v1) FaceKey(2v1)/FaceKey(6v1) tie=[EdgeKey(19v1), EdgeKey(5v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(3v1) FaceKey(2v1)/FaceKey(6v1) tie=[EdgeKey(8v1), EdgeKey(5v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(3v1) tie=[EdgeKey(5v1), EdgeKey(18v1)] not-reached (near pairs both-carrier: [True])
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(3v1) tie=[EdgeKey(5v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(3v1) tie=[EdgeKey(5v1), EdgeKey(8v1)] not-reached (near pairs both-carrier: [True])
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(5v1) FaceKey(11v1)/FaceKey(2v1) tie=[EdgeKey(19v1), EdgeKey(7v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(5v1) FaceKey(2v1)/FaceKey(6v1) tie=[EdgeKey(20v1), EdgeKey(7v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(5v1) FaceKey(2v1)/FaceKey(6v1) tie=[EdgeKey(9v1), EdgeKey(7v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(5v1) FaceKey(3v1)/FaceKey(8v3) tie=[EdgeKey(20v1), EdgeKey(5v3)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(5v1) FaceKey(3v1)/FaceKey(9v3) tie=[EdgeKey(17v1), EdgeKey(5v3)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(5v1) tie=[EdgeKey(5v3), EdgeKey(17v1)] not-reached (near pairs both-carrier: [True])
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(5v1) tie=[EdgeKey(5v3), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(5v1) tie=[EdgeKey(8v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(5v1) tie=[EdgeKey(8v1), EdgeKey(20v1)] not-reached (near pairs both-carrier: [True])
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(5v1) tie=[EdgeKey(8v1), EdgeKey(9v1)] not-reached (near pairs both-carrier: [True])
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(6v1) FaceKey(11v1)/FaceKey(3v1) tie=[EdgeKey(23v1), EdgeKey(9v1)] carrier=both certifies=yes sides=opposite
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(6v1) FaceKey(11v1)/FaceKey(4v1) tie=[EdgeKey(10v1), EdgeKey(23v1)] carrier=both certifies=yes sides=opposite
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(6v1) FaceKey(12v1)/FaceKey(3v1) tie=[EdgeKey(24v1), EdgeKey(9v1)] carrier=both certifies=yes sides=opposite
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(6v1) FaceKey(12v1)/FaceKey(4v1) tie=[EdgeKey(10v1), EdgeKey(24v1)] carrier=both certifies=yes sides=opposite
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(6v1) FaceKey(13v1)/FaceKey(3v1) tie=[EdgeKey(22v1), EdgeKey(9v1)] carrier=both certifies=yes sides=opposite
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(6v1) FaceKey(13v1)/FaceKey(4v1) tie=[EdgeKey(10v1), EdgeKey(22v1)] carrier=both certifies=yes sides=opposite
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(8v1) FaceKey(11v1)/FaceKey(4v1) tie=[EdgeKey(12v1), EdgeKey(24v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(8v1) FaceKey(11v1)/FaceKey(4v1) tie=[EdgeKey(24v1), EdgeKey(11v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(8v1) FaceKey(12v1)/FaceKey(4v1) tie=[EdgeKey(12v1), EdgeKey(24v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(8v1) FaceKey(12v1)/FaceKey(4v1) tie=[EdgeKey(12v1), EdgeKey(25v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(8v1) FaceKey(12v1)/FaceKey(4v1) tie=[EdgeKey(24v1), EdgeKey(11v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(8v1) FaceKey(12v1)/FaceKey(4v1) tie=[EdgeKey(25v1), EdgeKey(11v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(8v1) FaceKey(12v1)/FaceKey(4v1) tie=[EdgeKey(26v1), EdgeKey(11v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(8v1) FaceKey(14v1)/FaceKey(4v1) tie=[EdgeKey(12v1), EdgeKey(23v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(8v1) FaceKey(14v1)/FaceKey(4v1) tie=[EdgeKey(23v1), EdgeKey(11v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(9v1) FaceKey(10v5)/FaceKey(9v5) tie=[EdgeKey(17v5), EdgeKey(15v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(9v1) FaceKey(7v5)/FaceKey(9v5) tie=[EdgeKey(20v1), EdgeKey(15v1)] carrier=both certifies=no sides=unread
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(9v1) tie=[EdgeKey(15v1), EdgeKey(17v5)] not-reached (near pairs both-carrier: [True])
+a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose VertexKey(9v1) tie=[EdgeKey(15v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::a_crescent_hole_is_a_slit_that_gains_its_horn VertexKey(13v1) tie=[EdgeKey(20v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::a_crescent_hole_is_a_slit_that_gains_its_horn VertexKey(6v1) tie=[EdgeKey(5v3), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::a_crescent_whose_arc_is_shorter_than_its_foot_refuses VertexKey(3v1) tie=[EdgeKey(2v1), EdgeKey(3v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::a_crescent_whose_arc_is_shorter_than_its_foot_refuses VertexKey(6v1) tie=[EdgeKey(9v1), EdgeKey(8v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::a_cylinder_plane_cusp_loses_its_horn_in_every_pose VertexKey(2v1) tie=[EdgeKey(1v1), EdgeKey(2v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::a_cylinder_plane_cusp_loses_its_horn_in_every_pose VertexKey(3v1) tie=[EdgeKey(2v1), EdgeKey(3v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::a_cylinder_plane_cusp_loses_its_horn_in_every_pose VertexKey(5v1) tie=[EdgeKey(8v1), EdgeKey(7v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::a_cylinder_plane_cusp_loses_its_horn_in_every_pose VertexKey(6v1) tie=[EdgeKey(9v1), EdgeKey(8v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::a_knifes_end_is_recorded_as_the_blends_choice VertexKey(13v1) tie=[EdgeKey(20v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::a_knifes_end_is_recorded_as_the_blends_choice VertexKey(3v1) tie=[EdgeKey(2v1), EdgeKey(3v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::a_knifes_end_is_recorded_as_the_blends_choice VertexKey(6v1) tie=[EdgeKey(5v3), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::a_knifes_end_is_recorded_as_the_blends_choice VertexKey(6v1) tie=[EdgeKey(9v1), EdgeKey(8v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::a_lune_cusp_loses_its_horn_and_a_lune_slit_gains_it VertexKey(13v1) tie=[EdgeKey(20v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::a_lune_cusp_loses_its_horn_and_a_lune_slit_gains_it VertexKey(3v1) tie=[EdgeKey(2v1), EdgeKey(3v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::a_lune_cusp_loses_its_horn_and_a_lune_slit_gains_it VertexKey(6v1) tie=[EdgeKey(5v3), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::a_lune_cusp_loses_its_horn_and_a_lune_slit_gains_it VertexKey(6v1) tie=[EdgeKey(9v1), EdgeKey(8v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::a_lune_refuses_a_ball_wider_than_its_crescent VertexKey(13v1) tie=[EdgeKey(20v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::a_lune_refuses_a_ball_wider_than_its_crescent VertexKey(3v1) tie=[EdgeKey(2v1), EdgeKey(3v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::a_lune_refuses_a_ball_wider_than_its_crescent VertexKey(6v1) tie=[EdgeKey(5v3), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::a_lune_refuses_a_ball_wider_than_its_crescent VertexKey(6v1) tie=[EdgeKey(9v1), EdgeKey(8v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::a_sphere_cone_cusp_rim_loses_its_ring VertexKey(2v1) tie=[EdgeKey(1v1), EdgeKey(2v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::the_chamfer_refuses_every_knife_at_its_one_arm VertexKey(13v1) tie=[EdgeKey(20v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::the_chamfer_refuses_every_knife_at_its_one_arm VertexKey(3v1) tie=[EdgeKey(2v1), EdgeKey(3v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::the_chamfer_refuses_every_knife_at_its_one_arm VertexKey(4v1) tie=[EdgeKey(3v1), EdgeKey(4v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::the_chamfer_refuses_every_knife_at_its_one_arm VertexKey(6v1) tie=[EdgeKey(5v3), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::the_chamfer_refuses_every_knife_at_its_one_arm VertexKey(6v1) tie=[EdgeKey(9v1), EdgeKey(8v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::the_chamfer_refuses_every_knife_at_its_one_arm VertexKey(9v1) tie=[EdgeKey(14v1), EdgeKey(13v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::the_lune_cusp_builds_to_its_room_and_the_slit_stops_at_two_thirds VertexKey(13v1) tie=[EdgeKey(20v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::the_lune_cusp_builds_to_its_room_and_the_slit_stops_at_two_thirds VertexKey(3v1) tie=[EdgeKey(2v1), EdgeKey(3v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::the_lune_cusp_builds_to_its_room_and_the_slit_stops_at_two_thirds VertexKey(6v1) tie=[EdgeKey(5v3), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::the_lune_cusp_builds_to_its_room_and_the_slit_stops_at_two_thirds VertexKey(6v1) tie=[EdgeKey(9v1), EdgeKey(8v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::the_lune_fillets_place_every_lattice_point VertexKey(13v1) tie=[EdgeKey(20v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::the_lune_fillets_place_every_lattice_point VertexKey(3v1) tie=[EdgeKey(2v1), EdgeKey(3v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::the_lune_fillets_place_every_lattice_point VertexKey(6v1) tie=[EdgeKey(5v3), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::the_lune_fillets_place_every_lattice_point VertexKey(6v1) tie=[EdgeKey(9v1), EdgeKey(8v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::the_valley_between_two_touching_tubes_fills VertexKey(4v1) tie=[EdgeKey(3v1), EdgeKey(4v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::the_valley_between_two_touching_tubes_fills VertexKey(9v1) tie=[EdgeKey(14v1), EdgeKey(13v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::the_valley_fills_at_interval VertexKey(4v1) tie=[EdgeKey(3v1), EdgeKey(4v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::the_valley_fills_at_interval VertexKey(9v1) tie=[EdgeKey(14v1), EdgeKey(13v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::the_valley_through_the_boolean_fills_in_either_order VertexKey(17v1) tie=[EdgeKey(15v1), EdgeKey(2v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::the_valley_through_the_boolean_fills_in_either_order VertexKey(18v5) tie=[EdgeKey(26v3), EdgeKey(23v3)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::the_valley_through_the_boolean_fills_in_either_order VertexKey(19v1) tie=[EdgeKey(6v1), EdgeKey(16v1)] not-reached (near pairs both-carrier: [True])
+a_knife_edge_fillet_builds_where_its_ball_is_defined::the_valley_through_the_boolean_fills_in_either_order VertexKey(8v5) tie=[EdgeKey(20v5), EdgeKey(28v9)] not-reached (near pairs both-carrier: [True])
+a_swept_cusp_is_legal_at_rest::a_cusp_extrude_is_legal_either_way_it_extrudes VertexKey(2v1) tie=[EdgeKey(1v1), EdgeKey(2v1)] not-reached (near pairs both-carrier: [True])
+a_swept_cusp_is_legal_at_rest::a_cusp_extrude_is_legal_either_way_it_extrudes VertexKey(3v1) tie=[EdgeKey(2v1), EdgeKey(3v1)] not-reached (near pairs both-carrier: [True])
+a_swept_cusp_is_legal_at_rest::a_cusp_extrude_is_legal_either_way_it_extrudes VertexKey(5v1) tie=[EdgeKey(8v1), EdgeKey(7v1)] not-reached (near pairs both-carrier: [True])
+a_swept_cusp_is_legal_at_rest::a_cusp_extrude_is_legal_either_way_it_extrudes VertexKey(6v1) tie=[EdgeKey(9v1), EdgeKey(8v1)] not-reached (near pairs both-carrier: [True])
+a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged_by_kind VertexKey(4v1) tie=[EdgeKey(3v1), EdgeKey(4v1)] not-reached (near pairs both-carrier: [False])
+a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged_by_kind VertexKey(9v1) tie=[EdgeKey(14v1), EdgeKey(13v1)] not-reached (near pairs both-carrier: [False])
+a_swept_cusp_is_legal_at_rest::a_cusp_revolve_is_legal_partial_and_full VertexKey(2v1) tie=[EdgeKey(1v1), EdgeKey(2v1)] not-reached (near pairs both-carrier: [True])
+a_swept_cusp_is_legal_at_rest::a_cusp_revolve_is_legal_partial_and_full VertexKey(5v1) tie=[EdgeKey(8v1), EdgeKey(7v1)] not-reached (near pairs both-carrier: [True])
+a_swept_cusp_is_legal_at_rest::a_hole_cusp_extrudes_to_a_legal_slit VertexKey(13v1) tie=[EdgeKey(20v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+a_swept_cusp_is_legal_at_rest::a_hole_cusp_extrudes_to_a_legal_slit VertexKey(6v1) tie=[EdgeKey(5v3), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+a_swept_cusp_is_legal_at_rest::a_hole_cusp_is_a_legal_slit_at_either_sign_and_either_winding VertexKey(13v1) tie=[EdgeKey(20v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+a_swept_cusp_is_legal_at_rest::a_hole_cusp_is_a_legal_slit_at_either_sign_and_either_winding VertexKey(14v1) tie=[EdgeKey(21v1), EdgeKey(20v1)] not-reached (near pairs both-carrier: [True])
+a_swept_cusp_is_legal_at_rest::a_hole_cusp_is_a_legal_slit_at_either_sign_and_either_winding VertexKey(6v1) tie=[EdgeKey(5v3), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+a_swept_cusp_is_legal_at_rest::a_hole_cusp_is_a_legal_slit_at_either_sign_and_either_winding VertexKey(7v1) tie=[EdgeKey(6v1), EdgeKey(7v1)] not-reached (near pairs both-carrier: [True])
+a_swept_cusp_is_legal_at_rest::a_loft_whose_sections_disagree_passes_with_the_seam_unjudged_by_kind VertexKey(3v1) tie=[EdgeKey(2v1), EdgeKey(3v1)] not-reached (near pairs both-carrier: [False])
+a_swept_cusp_is_legal_at_rest::a_loft_whose_sections_disagree_passes_with_the_seam_unjudged_by_kind VertexKey(6v1) tie=[EdgeKey(9v1), EdgeKey(8v1)] not-reached (near pairs both-carrier: [False])
+a_swept_cusp_is_legal_at_rest::a_raw_authored_cusp_is_legal_like_the_door VertexKey(2v1) tie=[EdgeKey(1v1), EdgeKey(2v1)] not-reached (near pairs both-carrier: [True])
+a_swept_cusp_is_legal_at_rest::a_raw_authored_cusp_is_legal_like_the_door VertexKey(3v1) tie=[EdgeKey(2v1), EdgeKey(3v1)] not-reached (near pairs both-carrier: [True])
+a_swept_cusp_is_legal_at_rest::a_raw_authored_cusp_is_legal_like_the_door VertexKey(5v1) tie=[EdgeKey(8v1), EdgeKey(7v1)] not-reached (near pairs both-carrier: [True])
+a_swept_cusp_is_legal_at_rest::a_raw_authored_cusp_is_legal_like_the_door VertexKey(6v1) tie=[EdgeKey(9v1), EdgeKey(8v1)] not-reached (near pairs both-carrier: [True])
+a_swept_cusp_is_legal_at_rest::a_revolve_wire_case_cusp_is_legal_on_its_one_rim VertexKey(2v1) tie=[EdgeKey(1v1), EdgeKey(2v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_plane_tangent_to_a_hole_keeps_its_tied_vertices VertexKey(11v1) FaceKey(2v3)/FaceKey(7v1) tie=[EdgeKey(17v1), EdgeKey(25v3)] carrier=both certifies=yes sides=opposite
+a_tied_vertex_is_kept_as_a_fact::a_plane_tangent_to_a_hole_keeps_its_tied_vertices VertexKey(11v1) FaceKey(2v3)/FaceKey(7v1) tie=[EdgeKey(25v3), EdgeKey(17v1)] carrier=both certifies=yes sides=opposite
+a_tied_vertex_is_kept_as_a_fact::a_plane_tangent_to_a_hole_keeps_its_tied_vertices VertexKey(11v1) FaceKey(2v3)/FaceKey(8v1) tie=[EdgeKey(18v1), EdgeKey(26v3)] carrier=both certifies=yes sides=opposite
+a_tied_vertex_is_kept_as_a_fact::a_plane_tangent_to_a_hole_keeps_its_tied_vertices VertexKey(11v1) FaceKey(2v3)/FaceKey(8v1) tie=[EdgeKey(26v3), EdgeKey(18v1)] carrier=both certifies=yes sides=opposite
+a_tied_vertex_is_kept_as_a_fact::a_plane_tangent_to_a_hole_keeps_its_tied_vertices VertexKey(5v1) FaceKey(2v3)/FaceKey(7v1) tie=[EdgeKey(33v1), EdgeKey(5v3)] carrier=both certifies=yes sides=opposite
+a_tied_vertex_is_kept_as_a_fact::a_plane_tangent_to_a_hole_keeps_its_tied_vertices VertexKey(5v1) FaceKey(2v3)/FaceKey(7v1) tie=[EdgeKey(5v3), EdgeKey(33v1)] carrier=both certifies=yes sides=opposite
+a_tied_vertex_is_kept_as_a_fact::a_plane_tangent_to_a_hole_keeps_its_tied_vertices VertexKey(5v1) FaceKey(2v3)/FaceKey(8v1) tie=[EdgeKey(35v1), EdgeKey(6v1)] carrier=both certifies=yes sides=opposite
+a_tied_vertex_is_kept_as_a_fact::a_plane_tangent_to_a_hole_keeps_its_tied_vertices VertexKey(5v1) FaceKey(2v3)/FaceKey(8v1) tie=[EdgeKey(6v1), EdgeKey(35v1)] carrier=both certifies=yes sides=opposite
+a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties VertexKey(10v1) tie=[EdgeKey(18v1), EdgeKey(22v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties VertexKey(10v1) tie=[EdgeKey(18v1), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties VertexKey(10v1) tie=[EdgeKey(22v1), EdgeKey(18v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties VertexKey(10v1) tie=[EdgeKey(22v1), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties VertexKey(10v1) tie=[EdgeKey(6v1), EdgeKey(18v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties VertexKey(10v1) tie=[EdgeKey(6v1), EdgeKey(22v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties VertexKey(11v1) tie=[EdgeKey(18v1), EdgeKey(20v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties VertexKey(11v1) tie=[EdgeKey(18v1), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties VertexKey(11v1) tie=[EdgeKey(20v1), EdgeKey(18v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties VertexKey(11v1) tie=[EdgeKey(20v1), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties VertexKey(11v1) tie=[EdgeKey(6v1), EdgeKey(18v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties VertexKey(11v1) tie=[EdgeKey(6v1), EdgeKey(20v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties VertexKey(7v3) tie=[EdgeKey(10v7), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties VertexKey(7v3) tie=[EdgeKey(14v3), EdgeKey(16v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties VertexKey(7v3) tie=[EdgeKey(16v1), EdgeKey(14v3)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties VertexKey(7v3) tie=[EdgeKey(19v1), EdgeKey(10v7)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(10v1) tie=[EdgeKey(18v1), EdgeKey(22v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(10v1) tie=[EdgeKey(18v1), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(10v1) tie=[EdgeKey(22v1), EdgeKey(18v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(10v1) tie=[EdgeKey(22v1), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(10v1) tie=[EdgeKey(6v1), EdgeKey(18v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(10v1) tie=[EdgeKey(6v1), EdgeKey(22v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(11v1) FaceKey(2v3)/FaceKey(7v1) tie=[EdgeKey(17v1), EdgeKey(25v3)] carrier=both certifies=yes sides=opposite
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(11v1) FaceKey(2v3)/FaceKey(7v1) tie=[EdgeKey(25v3), EdgeKey(17v1)] carrier=both certifies=yes sides=opposite
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(11v1) FaceKey(2v3)/FaceKey(8v1) tie=[EdgeKey(18v1), EdgeKey(26v3)] carrier=both certifies=yes sides=opposite
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(11v1) FaceKey(2v3)/FaceKey(8v1) tie=[EdgeKey(26v3), EdgeKey(18v1)] carrier=both certifies=yes sides=opposite
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(11v1) tie=[EdgeKey(18v1), EdgeKey(20v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(11v1) tie=[EdgeKey(18v1), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(11v1) tie=[EdgeKey(20v1), EdgeKey(18v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(11v1) tie=[EdgeKey(20v1), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(11v1) tie=[EdgeKey(6v1), EdgeKey(18v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(11v1) tie=[EdgeKey(6v1), EdgeKey(20v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(5v1) FaceKey(2v3)/FaceKey(7v1) tie=[EdgeKey(33v1), EdgeKey(5v3)] carrier=both certifies=yes sides=opposite
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(5v1) FaceKey(2v3)/FaceKey(7v1) tie=[EdgeKey(5v3), EdgeKey(33v1)] carrier=both certifies=yes sides=opposite
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(5v1) FaceKey(2v3)/FaceKey(8v1) tie=[EdgeKey(35v1), EdgeKey(6v1)] carrier=both certifies=yes sides=opposite
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(5v1) FaceKey(2v3)/FaceKey(8v1) tie=[EdgeKey(6v1), EdgeKey(35v1)] carrier=both certifies=yes sides=opposite
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(7v3) tie=[EdgeKey(10v7), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(7v3) tie=[EdgeKey(14v3), EdgeKey(16v1)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(7v3) tie=[EdgeKey(16v1), EdgeKey(14v3)] not-reached (near pairs both-carrier: [True])
+a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order VertexKey(7v3) tie=[EdgeKey(19v1), EdgeKey(10v7)] not-reached (near pairs both-carrier: [True])
+blend_recourse_followability::the_knife_recourse_is_followed_by_a_ball_that_fits_the_crescent VertexKey(13v1) tie=[EdgeKey(20v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+blend_recourse_followability::the_knife_recourse_is_followed_by_a_ball_that_fits_the_crescent VertexKey(6v1) tie=[EdgeKey(5v3), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+blend_recourse_followability::the_wedge_recourse_has_no_witness_in_this_suite VertexKey(13v1) tie=[EdgeKey(20v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+blend_recourse_followability::the_wedge_recourse_has_no_witness_in_this_suite VertexKey(6v1) tie=[EdgeKey(5v3), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm VertexKey(3v1) tie=[EdgeKey(2v1), EdgeKey(3v1)] not-reached (near pairs both-carrier: [True])
+self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm VertexKey(3v1) tie=[EdgeKey(3v1), EdgeKey(2v1)] not-reached (near pairs both-carrier: [True])
+self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm VertexKey(6v1) tie=[EdgeKey(8v1), EdgeKey(9v1)] not-reached (near pairs both-carrier: [True])
+self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm VertexKey(6v1) tie=[EdgeKey(9v1), EdgeKey(8v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal VertexKey(2v1) tie=[EdgeKey(13v5), EdgeKey(15v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal VertexKey(2v1) tie=[EdgeKey(15v1), EdgeKey(10v7)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal VertexKey(2v1) tie=[EdgeKey(15v1), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal VertexKey(2v1) tie=[EdgeKey(17v1), EdgeKey(15v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal VertexKey(2v1) tie=[EdgeKey(6v1), EdgeKey(17v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal VertexKey(5v3) tie=[EdgeKey(14v1), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal VertexKey(5v3) tie=[EdgeKey(15v1), EdgeKey(14v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal VertexKey(5v3) tie=[EdgeKey(16v1), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal VertexKey(5v3) tie=[EdgeKey(18v1), EdgeKey(16v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal VertexKey(5v3) tie=[EdgeKey(6v1), EdgeKey(15v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal VertexKey(5v3) tie=[EdgeKey(6v1), EdgeKey(18v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal VertexKey(6v3) tie=[EdgeKey(13v5), EdgeKey(16v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal VertexKey(6v3) tie=[EdgeKey(14v1), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal VertexKey(6v3) tie=[EdgeKey(16v1), EdgeKey(11v5)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal VertexKey(6v3) tie=[EdgeKey(16v1), EdgeKey(14v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal VertexKey(6v3) tie=[EdgeKey(6v1), EdgeKey(16v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(10v1) tie=[EdgeKey(16v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(10v1) tie=[EdgeKey(18v1), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(10v1) tie=[EdgeKey(22v1), EdgeKey(18v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(10v1) tie=[EdgeKey(6v1), EdgeKey(22v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(10v1) tie=[EdgeKey(9v7), EdgeKey(10v7)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(11v1) tie=[EdgeKey(18v1), EdgeKey(20v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(11v1) tie=[EdgeKey(20v1), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(11v1) tie=[EdgeKey(21v1), EdgeKey(20v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(11v1) tie=[EdgeKey(6v1), EdgeKey(18v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(11v1) tie=[EdgeKey(6v1), EdgeKey(21v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(12v1) tie=[EdgeKey(12v3), EdgeKey(18v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(12v1) tie=[EdgeKey(12v3), EdgeKey(20v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(12v1) tie=[EdgeKey(12v3), EdgeKey(21v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(12v1) tie=[EdgeKey(18v1), EdgeKey(22v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(12v1) tie=[EdgeKey(20v1), EdgeKey(22v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(12v1) tie=[EdgeKey(21v1), EdgeKey(24v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(12v1) tie=[EdgeKey(22v1), EdgeKey(12v3)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(12v1) tie=[EdgeKey(23v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(12v1) tie=[EdgeKey(24v1), EdgeKey(12v3)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(12v1) tie=[EdgeKey(24v1), EdgeKey(20v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(12v1) tie=[EdgeKey(25v1), EdgeKey(20v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(13v1) tie=[EdgeKey(12v3), EdgeKey(18v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(13v1) tie=[EdgeKey(12v3), EdgeKey(21v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(13v1) tie=[EdgeKey(12v3), EdgeKey(22v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(13v1) tie=[EdgeKey(12v3), EdgeKey(24v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(13v1) tie=[EdgeKey(12v3), EdgeKey(9v7)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(13v1) tie=[EdgeKey(16v3), EdgeKey(12v3)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(13v1) tie=[EdgeKey(18v1), EdgeKey(22v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(13v1) tie=[EdgeKey(19v1), EdgeKey(12v3)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(13v1) tie=[EdgeKey(21v1), EdgeKey(23v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(13v1) tie=[EdgeKey(22v1), EdgeKey(12v3)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(13v1) tie=[EdgeKey(22v1), EdgeKey(16v3)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(13v1) tie=[EdgeKey(22v1), EdgeKey(9v7)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(13v1) tie=[EdgeKey(23v1), EdgeKey(12v3)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(13v1) tie=[EdgeKey(24v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(13v1) tie=[EdgeKey(9v7), EdgeKey(12v3)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(13v1) tie=[EdgeKey(9v7), EdgeKey(23v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(2v1) tie=[EdgeKey(13v5), EdgeKey(15v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(2v1) tie=[EdgeKey(15v1), EdgeKey(10v7)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(2v1) tie=[EdgeKey(15v1), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(2v1) tie=[EdgeKey(17v1), EdgeKey(15v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(2v1) tie=[EdgeKey(6v1), EdgeKey(17v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(5v3) tie=[EdgeKey(14v1), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(5v3) tie=[EdgeKey(15v1), EdgeKey(14v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(5v3) tie=[EdgeKey(16v1), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(5v3) tie=[EdgeKey(18v1), EdgeKey(16v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(5v3) tie=[EdgeKey(6v1), EdgeKey(15v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(5v3) tie=[EdgeKey(6v1), EdgeKey(18v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(6v3) tie=[EdgeKey(12v3), EdgeKey(22v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(6v3) tie=[EdgeKey(12v3), EdgeKey(23v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(6v3) tie=[EdgeKey(13v5), EdgeKey(16v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(6v3) tie=[EdgeKey(13v7), EdgeKey(12v3)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(6v3) tie=[EdgeKey(14v1), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(6v3) tie=[EdgeKey(16v1), EdgeKey(11v5)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(6v3) tie=[EdgeKey(16v1), EdgeKey(14v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(6v3) tie=[EdgeKey(18v1), EdgeKey(14v3)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(6v3) tie=[EdgeKey(19v1), EdgeKey(12v3)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(6v3) tie=[EdgeKey(21v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(6v3) tie=[EdgeKey(22v1), EdgeKey(13v7)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(6v3) tie=[EdgeKey(23v1), EdgeKey(13v7)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(6v3) tie=[EdgeKey(23v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(6v3) tie=[EdgeKey(23v1), EdgeKey(20v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(6v3) tie=[EdgeKey(24v1), EdgeKey(14v3)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(6v3) tie=[EdgeKey(6v1), EdgeKey(16v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(7v3) tie=[EdgeKey(10v7), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(7v3) tie=[EdgeKey(16v1), EdgeKey(14v3)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(7v3) tie=[EdgeKey(17v1), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(7v3) tie=[EdgeKey(20v1), EdgeKey(17v1)] not-reached (near pairs both-carrier: [True])
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal VertexKey(7v3) tie=[EdgeKey(6v1), EdgeKey(20v1)] not-reached (near pairs both-carrier: [True])
+two_wedge_ends_on_one_line::a_brick_floating_in_a_lune_beside_unread_wedge_ends_refuses_unexamined VertexKey(3v1) tie=[EdgeKey(2v1), EdgeKey(3v1)] not-reached (near pairs both-carrier: [True])
+two_wedge_ends_on_one_line::a_brick_floating_in_a_lune_beside_unread_wedge_ends_refuses_unexamined VertexKey(6v1) tie=[EdgeKey(9v1), EdgeKey(8v1)] not-reached (near pairs both-carrier: [True])
+two_wedge_ends_on_one_line::two_lune_cavities_kissing_at_their_cusps_refuse_their_wedge_ends VertexKey(3v1) tie=[EdgeKey(2v1), EdgeKey(3v1)] not-reached (near pairs both-carrier: [True])
+two_wedge_ends_on_one_line::two_lune_cavities_kissing_at_their_cusps_refuse_their_wedge_ends VertexKey(6v1) tie=[EdgeKey(9v1), EdgeKey(8v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(10v1) tie=[EdgeKey(15v5), EdgeKey(17v5)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(10v1) tie=[EdgeKey(17v5), EdgeKey(15v5)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(13v1) tie=[EdgeKey(19v1), EdgeKey(20v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(13v1) tie=[EdgeKey(20v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(15v1) tie=[EdgeKey(26v5), EdgeKey(35v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(15v1) tie=[EdgeKey(35v1), EdgeKey(26v5)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(16v1) tie=[EdgeKey(27v5), EdgeKey(29v5)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(16v1) tie=[EdgeKey(29v5), EdgeKey(27v5)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(17v1) tie=[EdgeKey(34v1), EdgeKey(37v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(17v1) tie=[EdgeKey(37v1), EdgeKey(34v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(18v1) tie=[EdgeKey(24v3), EdgeKey(36v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(18v1) tie=[EdgeKey(36v1), EdgeKey(24v3)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(3v1) tie=[EdgeKey(2v1), EdgeKey(3v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(3v1) tie=[EdgeKey(3v1), EdgeKey(2v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(6v1) tie=[EdgeKey(5v3), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(6v1) tie=[EdgeKey(6v1), EdgeKey(5v3)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(6v1) tie=[EdgeKey(8v1), EdgeKey(9v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(6v1) tie=[EdgeKey(9v1), EdgeKey(8v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(7v1) tie=[EdgeKey(22v1), EdgeKey(25v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(7v1) tie=[EdgeKey(25v1), EdgeKey(22v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(8v1) tie=[EdgeKey(12v3), EdgeKey(24v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(8v1) tie=[EdgeKey(24v1), EdgeKey(12v3)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(9v1) tie=[EdgeKey(16v5), EdgeKey(23v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_box_over_the_cusp_line_answers_every_op VertexKey(9v1) tie=[EdgeKey(23v1), EdgeKey(16v5)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_cusp_body_meshes_and_measures_its_closed_form VertexKey(13v1) tie=[EdgeKey(20v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_cusp_body_meshes_and_measures_its_closed_form VertexKey(3v1) tie=[EdgeKey(2v1), EdgeKey(3v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_cusp_body_meshes_and_measures_its_closed_form VertexKey(6v1) tie=[EdgeKey(5v3), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_cusp_body_meshes_and_measures_its_closed_form VertexKey(6v1) tie=[EdgeKey(9v1), EdgeKey(8v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_nested_aligned_touch_answers_every_op VertexKey(1v1) FaceKey(3v1)/FaceKey(8v3) tie=[EdgeKey(13v1), EdgeKey(1v1)] carrier=both certifies=no sides=same
+wedge_end_doors::a_nested_aligned_touch_answers_every_op VertexKey(1v1) FaceKey(4v1)/FaceKey(7v5) tie=[EdgeKey(2v1), EdgeKey(12v1)] carrier=both certifies=no sides=same
+wedge_end_doors::a_nested_aligned_touch_answers_every_op VertexKey(3v1) FaceKey(3v1)/FaceKey(8v3) tie=[EdgeKey(5v1), EdgeKey(9v3)] carrier=both certifies=no sides=same
+wedge_end_doors::a_nested_aligned_touch_answers_every_op VertexKey(3v1) FaceKey(4v1)/FaceKey(7v5) tie=[EdgeKey(15v1), EdgeKey(6v1)] carrier=both certifies=no sides=same
+wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op VertexKey(11v1) FaceKey(2v3)/FaceKey(7v1) tie=[EdgeKey(17v1), EdgeKey(25v3)] carrier=both certifies=yes sides=opposite
+wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op VertexKey(11v1) FaceKey(2v3)/FaceKey(7v1) tie=[EdgeKey(25v3), EdgeKey(17v1)] carrier=both certifies=yes sides=opposite
+wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op VertexKey(11v1) FaceKey(2v3)/FaceKey(8v1) tie=[EdgeKey(18v1), EdgeKey(26v3)] carrier=both certifies=yes sides=opposite
+wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op VertexKey(11v1) FaceKey(2v3)/FaceKey(8v1) tie=[EdgeKey(26v3), EdgeKey(18v1)] carrier=both certifies=yes sides=opposite
+wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op VertexKey(5v1) FaceKey(2v3)/FaceKey(7v1) tie=[EdgeKey(33v1), EdgeKey(5v3)] carrier=both certifies=yes sides=opposite
+wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op VertexKey(5v1) FaceKey(2v3)/FaceKey(7v1) tie=[EdgeKey(5v3), EdgeKey(33v1)] carrier=both certifies=yes sides=opposite
+wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op VertexKey(5v1) FaceKey(2v3)/FaceKey(8v1) tie=[EdgeKey(35v1), EdgeKey(6v1)] carrier=both certifies=yes sides=opposite
+wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op VertexKey(5v1) FaceKey(2v3)/FaceKey(8v1) tie=[EdgeKey(6v1), EdgeKey(35v1)] carrier=both certifies=yes sides=opposite
+wedge_end_doors::a_split_through_the_hole_or_across_a_declared_cusp_still_cuts VertexKey(12v1) tie=[EdgeKey(20v1), EdgeKey(16v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_split_through_the_hole_or_across_a_declared_cusp_still_cuts VertexKey(3v1) tie=[EdgeKey(2v1), EdgeKey(3v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_split_through_the_hole_or_across_a_declared_cusp_still_cuts VertexKey(6v1) tie=[EdgeKey(9v1), EdgeKey(8v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::a_split_through_the_hole_or_across_a_declared_cusp_still_cuts VertexKey(9v1) tie=[EdgeKey(17v1), EdgeKey(13v3)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::offsetting_a_cusp_wall_refuses_the_tangent_section_at_the_strut VertexKey(13v1) tie=[EdgeKey(20v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::offsetting_a_cusp_wall_refuses_the_tangent_section_at_the_strut VertexKey(3v1) tie=[EdgeKey(2v1), EdgeKey(3v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::offsetting_a_cusp_wall_refuses_the_tangent_section_at_the_strut VertexKey(6v1) tie=[EdgeKey(5v3), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::offsetting_a_cusp_wall_refuses_the_tangent_section_at_the_strut VertexKey(6v1) tie=[EdgeKey(9v1), EdgeKey(8v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::shell_refuses_a_cusp_or_slit_body_typed VertexKey(13v1) tie=[EdgeKey(20v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::shell_refuses_a_cusp_or_slit_body_typed VertexKey(3v1) tie=[EdgeKey(2v1), EdgeKey(3v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::shell_refuses_a_cusp_or_slit_body_typed VertexKey(6v1) tie=[EdgeKey(5v3), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::shell_refuses_a_cusp_or_slit_body_typed VertexKey(6v1) tie=[EdgeKey(9v1), EdgeKey(8v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::the_chamfer_refuses_a_cusp_or_slit_strut_typed_and_the_fillet_builds_it VertexKey(13v1) tie=[EdgeKey(20v1), EdgeKey(19v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::the_chamfer_refuses_a_cusp_or_slit_strut_typed_and_the_fillet_builds_it VertexKey(3v1) tie=[EdgeKey(2v1), EdgeKey(3v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::the_chamfer_refuses_a_cusp_or_slit_strut_typed_and_the_fillet_builds_it VertexKey(6v1) tie=[EdgeKey(5v3), EdgeKey(6v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::the_chamfer_refuses_a_cusp_or_slit_strut_typed_and_the_fillet_builds_it VertexKey(6v1) tie=[EdgeKey(9v1), EdgeKey(8v1)] not-reached (near pairs both-carrier: [True])
+wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image VertexKey(11v1) FaceKey(2v3)/FaceKey(7v1) tie=[EdgeKey(17v1), EdgeKey(25v3)] carrier=both certifies=yes sides=opposite
+wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image VertexKey(11v1) FaceKey(2v3)/FaceKey(8v1) tie=[EdgeKey(26v3), EdgeKey(18v1)] carrier=both certifies=yes sides=opposite
+wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image VertexKey(5v1) FaceKey(2v3)/FaceKey(7v1) tie=[EdgeKey(33v1), EdgeKey(5v3)] carrier=both certifies=yes sides=opposite
+wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image VertexKey(5v1) FaceKey(2v3)/FaceKey(8v1) tie=[EdgeKey(6v1), EdgeKey(35v1)] carrier=both certifies=yes sides=opposite
