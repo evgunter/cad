@@ -506,6 +506,8 @@ pub(crate) fn number_field<Num: egui::emath::Numeric>(
         drag,
         prefix: String::new(),
         rendered,
+        room: None,
+        said: None,
     }
     .custom_formatter(move |value, _| over.text(value))
 }
@@ -545,6 +547,13 @@ pub(crate) struct NumberField<'a> {
     drag: egui::DragValue<'a>,
     prefix: String,
     rendered: std::rc::Rc<core::cell::RefCell<String>>,
+    /// The room the field is drawn in, where it is not the one its
+    /// prefix asks for ([`Self::room`]).
+    room: Option<f32>,
+    /// What the field says on hover, whole, where that is not its
+    /// prefix and its text, and whether its prefix cut it short
+    /// ([`Self::said`]).
+    said: Option<(String, bool)>,
 }
 
 impl<'a> NumberField<'a> {
@@ -553,6 +562,21 @@ impl<'a> NumberField<'a> {
         let prefix = prefix.to_string();
         self.drag = self.drag.prefix(prefix.clone());
         self.prefix = prefix;
+        self
+    }
+
+    /// **Draw the field in `room` points**, whatever its prefix: a field
+    /// whose prefix says more than its name keeps the room its name
+    /// gave it.
+    pub(crate) fn in_room(mut self, room: f32) -> Self {
+        self.room = Some(room);
+        self
+    }
+
+    /// **What the field says on hover**: `said`, and said whenever the
+    /// field is clipped or `shortened` — one hover, never two.
+    pub(crate) fn said(mut self, said: String, shortened: bool) -> Self {
+        self.said = Some((said, shortened));
         self
     }
 
@@ -631,8 +655,10 @@ impl egui::Widget for NumberField<'_> {
             drag,
             prefix,
             rendered,
+            room,
+            said,
         } = self;
-        let room = NumberField::room(ui, &prefix);
+        let room = room.unwrap_or_else(|| NumberField::room(ui, &prefix));
         let origin = ui.cursor().min;
         let height = ui.spacing().interact_size.y;
         let bounds = egui::Rect::from_min_size(origin, egui::vec2(room, height));
@@ -671,8 +697,17 @@ impl egui::Widget for NumberField<'_> {
                     visuals.text_color(),
                 );
             }
-            let whole = rendered.borrow().clone();
-            response = response.on_hover_text(format!("{prefix}{whole}"));
+        }
+        match said {
+            Some((said, shortened)) if clipped || shortened => {
+                response = response.on_hover_text(said);
+            }
+            Some(_) => {}
+            None if clipped => {
+                let whole = rendered.borrow().clone();
+                response = response.on_hover_text(format!("{prefix}{whole}"));
+            }
+            None => {}
         }
         response
     }
@@ -996,14 +1031,13 @@ pub(crate) struct FieldVocabulary<Number, Text> {
 /// a number read out of it becomes.
 #[derive(Clone, Debug)]
 pub(crate) struct FieldShowing {
-    /// What the field says ahead of its number, as its prefix: the
-    /// quantity's name ([`named_field`]'s rule), and the expression
-    /// driving it where one does ([`crate::props::Equation::lead`]).
-    /// `None` for a literal whose row names it.
-    pub(crate) lead: Option<String>,
-    /// What the field says whole, on hover, where its lead had to cut
-    /// the expression short.
-    pub(crate) hover: Option<String>,
+    /// The quantity's name, said ahead of its number
+    /// ([`crate::props::Equation::head`]); `None` for a field whose row
+    /// names it beside.
+    pub(crate) name: Option<String>,
+    /// The expression driving the value, said between the name and the
+    /// value; `None` for a literal and for a draft.
+    pub(crate) expression: Option<String>,
     /// The notation the field shows and authors in, and its tick.
     pub(crate) writing: crate::forms::FieldWriting,
     /// What the value IS — [`crate::props::SlotValue::of`]'s argument,
@@ -1070,6 +1104,51 @@ struct OpenEdit {
     /// the buffer (`drag_value.rs`, `change != 0.0`), and a field
     /// showing text is not stepped by a key.
     copy: String,
+}
+
+/// What a value field says ahead of its value, and the room it says it
+/// in ([`field_head`]).
+struct FieldHead {
+    /// The head ([`props::Equation::head`]), and whether it cut the
+    /// expression short to fit.
+    head: (Option<String>, bool),
+    /// The field's room: the room its name gives it as a literal.
+    room: f32,
+}
+
+/// **A field's head, in the room the row gives the field**: the room a
+/// literal field with the same name has ([`NumberField::room`] of its
+/// literal head) — what the row was laid out for — and in it the head
+/// and `value`, the expression cut short ([`props::Equation::head_fitting`])
+/// until both fit. So a field an expression drives is no wider than
+/// the same field over a number, and the fields after it stay where
+/// they were.
+fn field_head(ui: &egui::Ui, said: &props::Equation<'_>, value: &str) -> FieldHead {
+    let literal = props::Equation {
+        name: said.name,
+        expression: None,
+        value: String::new(),
+    }
+    .head();
+    let room = NumberField::room(
+        ui,
+        &literal.map(|head| format!("{head} ")).unwrap_or_default(),
+    );
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let width = |text: String| {
+        ui.fonts_mut(|fonts| {
+            fonts
+                .layout_no_wrap(text, font.clone(), egui::Color32::PLACEHOLDER)
+                .size()
+                .x
+        })
+    };
+    let padding = 2.0 * ui.spacing().button_padding.x;
+    let value = width(value.to_owned());
+    FieldHead {
+        head: said.head_fitting(|head| width(format!("{head} ")) + value + padding <= room),
+        room,
+    }
 }
 
 /// **A panel value field: one number, two doors and a gesture** — the
@@ -1167,8 +1246,8 @@ pub(crate) fn value_field_ops<Op>(
     notices: &mut Vec<crate::frame::Message>,
 ) {
     let FieldShowing {
-        lead,
-        hover,
+        name,
+        expression,
         writing,
         dimension,
         number,
@@ -1185,11 +1264,19 @@ pub(crate) fn value_field_ops<Op>(
         // stand-in — `0.0` — is a small literal landing over an
         // expression nobody typed.
         Err(unit) => {
-            let marker = props::no_reading(unit);
-            ui.weak(match lead {
-                Some(lead) => format!("{lead} {marker}"),
-                None => marker,
+            let said = props::Equation {
+                name: name.as_deref(),
+                expression: expression.as_deref(),
+                value: props::no_reading(unit),
+            };
+            let (head, shortened) = field_head(ui, &said, &said.value).head;
+            let response = ui.weak(match head {
+                Some(head) => format!("{head} {}", said.value),
+                None => said.value.clone(),
             });
+            if shortened {
+                response.on_hover_text(said.to_string());
+            }
             return;
         }
     };
@@ -1218,9 +1305,21 @@ pub(crate) fn value_field_ops<Op>(
                 )
             })
         });
-    let mut field = number_field(&mut number, writing.tick, over);
-    if let Some(lead) = lead {
-        field = field.prefix(format!("{lead} "));
+    let said = props::Equation {
+        name: name.as_deref(),
+        expression: expression.as_deref(),
+        value: fixed.clone().unwrap_or_default(),
+    };
+    let FieldHead {
+        head: (head, shortened),
+        room,
+    } = field_head(ui, &said, &said.value);
+    let mut field = number_field(&mut number, writing.tick, over).in_room(room);
+    if let Some(head) = head {
+        field = field.prefix(format!("{head} "));
+    }
+    if said.expression.is_some() {
+        field = field.said(said.to_string(), shortened);
     }
     let widget = ui.add(
         field
@@ -1253,10 +1352,6 @@ pub(crate) fn value_field_ops<Op>(
                 number
             }),
     );
-    let widget = match hover {
-        Some(hover) => widget.on_hover_text(hover),
-        None => widget,
-    };
     // The drag half only. A typed value is dispatched below, by the
     // match that knows which door the text takes — [`drag_ops`]'s
     // typed arm would emit the number door's operation before that
@@ -4760,7 +4855,7 @@ mod value_field_tests {
         );
         assert_eq!(
             text,
-            Some(format!("{} 4e308 mm", props::DRIVEN)),
+            Some("4e308 mm".to_owned()),
             "and says its value in the working unit"
         );
         assert_eq!(
@@ -4778,15 +4873,11 @@ mod value_field_tests {
         let super::FieldShowing { text, number, .. } = row.field();
         assert_eq!(
             text,
-            Some(format!(
-                "{} {}",
-                props::DRIVEN,
-                props::computed_text(
-                    Dimension::Length,
-                    // The chain's own products, left to right.
-                    (0..20).fold(0.004, |v, _| v * 1e15) * 1e8,
-                    crate::props::Notation::DEFAULT
-                )
+            Some(props::computed_text(
+                Dimension::Length,
+                // The chain's own products, left to right.
+                (0..20).fold(0.004, |v, _| v * 1e15) * 1e8,
+                crate::props::Notation::DEFAULT
             )),
             "in metres the same row reads its value"
         );
@@ -4925,7 +5016,7 @@ mod value_field_tests {
     /// **A driven field shows its value, and its keyboard edit opens on
     /// the whole source, all of it selected.**
     ///
-    /// The field's rest text is `= 0.008 m`, nine characters; the
+    /// The field's rest text is `0.008 m`, seven characters; the
     /// source is twelve. The widget selects the length of what it
     /// rendered, so an edit seeded without re-selecting would replace
     /// the first nine characters of the source and keep the rest —
@@ -4937,7 +5028,7 @@ mod value_field_tests {
         let mut row = Row::driven_distance("chrome-driven-seed", "base_r * 2.0");
         let (_, render) = row.showing();
         assert_eq!(
-            render, "= 0.008 m",
+            render, "0.008 m",
             "a driven slot shows the value its expression equals, and its unit"
         );
         row.click_in();

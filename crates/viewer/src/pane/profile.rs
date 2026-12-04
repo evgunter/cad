@@ -531,9 +531,12 @@ pub(crate) fn edit_door_ui(
         let mut list: Vec<StepRow> = view
             .into_iter()
             .zip(&edit.loops()[index])
-            .map(|(view, held)| match view {
+            .enumerate()
+            .map(|(row, (view, held))| match view {
                 Ok(step) => StepRow::Step(step),
-                Err(_) => StepRow::Written(held.words()),
+                Err(_) => StepRow::Written(
+                    held.words(args.rows.get(row).map_or(&[], Vec::as_slice), notation),
+                ),
             })
             .collect();
         let shown = list.clone();
@@ -2161,12 +2164,13 @@ mod tests {
             painted.iter().any(|text| text == "centre"),
             "the door draws the rectangle's centre: {painted:?}"
         );
-        // Each field is the run painted next after its label.
+        // Each field is the run painted next after its head,
+        // `<name> = ` ([`crate::props::Equation::head`]).
         for field in [
-            ["x ", "0.002"],
-            ["y ", "-0.001"],
-            ["width ", "0.03"],
-            ["height ", "0.01"],
+            ["x = ", "0.002"],
+            ["y = ", "-0.001"],
+            ["width = ", "0.03"],
+            ["height = ", "0.01"],
         ] {
             assert!(
                 painted.windows(2).any(|pair| pair == field),

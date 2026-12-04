@@ -1250,11 +1250,12 @@ pub fn reading_text(
 /// that shows a value an expression may drive says it in:
 /// `<name> = <expression> = <value>` where an expression drives it,
 /// `<name> = <value>` where it is literal, and without the name where
-/// the row says the name beside it (`= <expression> = <value>`).
+/// the row says the name beside it (`= <expression> = <value>`, or the
+/// value alone).
 ///
-/// A value field says it in two parts: [`Self::lead`] ahead of the
-/// number, as the field's prefix, and [`Self::tail`] in the number's
-/// place. A line says it whole (`Display`).
+/// A value field says it in two parts: [`Self::head`] ahead of the
+/// number, as the field's prefix, and the value in the number's place.
+/// A line says it whole (`Display`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Equation<'a> {
     /// What the value is of; `None` where the row names it beside.
@@ -1266,66 +1267,142 @@ pub struct Equation<'a> {
 }
 
 impl Equation<'_> {
-    /// **What is said ahead of the value**: `<name> = <expression>`,
-    /// `<name>`, `= <expression>`, or nothing. An expression longer than
-    /// `within` characters is cut to its first `within - 1` and `…`, so
-    /// a field's prefix stays bounded however long the expression;
-    /// `None` says it whole.
+    /// **What is said ahead of the value**: `<name> = <expression> =`,
+    /// `<name> =`, `= <expression> =`, or nothing.
     #[must_use]
-    pub fn lead(&self, within: Option<usize>) -> Option<String> {
-        let expression = self.expression.map(|expression| match within {
-            Some(within) if expression.chars().count() > within => {
-                let head: String = expression.chars().take(within.saturating_sub(1)).collect();
-                format!("{head}…")
-            }
-            _ => expression.to_owned(),
-        });
-        match (self.name, expression) {
-            (Some(name), Some(expression)) => Some(format!("{name} {DRIVEN} {expression}")),
-            (Some(name), None) => Some(name.to_owned()),
-            (None, Some(expression)) => Some(format!("{DRIVEN} {expression}")),
-            (None, None) => None,
-        }
+    pub fn head(&self) -> Option<String> {
+        Self::head_of(self.name, self.expression)
     }
 
-    /// **The value, after [`DRIVEN`] where anything is said ahead of
-    /// it** ([`Self::lead`]), alone where nothing is.
+    /// **The longest [`Self::head`] that `fits`**, and whether it had to
+    /// cut the expression short: the whole head where it fits, else the
+    /// expression's longest beginning that fits followed by `…`, else
+    /// `…` alone in the expression's place. The name is never cut: it is
+    /// what the field is.
     #[must_use]
-    pub fn tail(&self) -> String {
-        if self.name.is_some() || self.expression.is_some() {
-            format!("{DRIVEN} {}", self.value)
-        } else {
-            self.value.clone()
+    pub fn head_fitting(&self, fits: impl Fn(&str) -> bool) -> (Option<String>, bool) {
+        let whole = self.head();
+        let Some(expression) = self.expression else {
+            return (whole, false);
+        };
+        if whole.as_deref().is_none_or(&fits) {
+            return (whole, false);
+        }
+        let chars: Vec<char> = expression.chars().collect();
+        let cut = |kept: usize| {
+            let head: String = chars[..kept].iter().collect();
+            Self::head_of(self.name, Some(format!("{}…", head.trim_end()).as_str()))
+        };
+        let head = (0..chars.len())
+            .rev()
+            .map(&cut)
+            .find(|head| head.as_deref().is_none_or(&fits))
+            .unwrap_or_else(|| cut(0));
+        (head, true)
+    }
+
+    fn head_of(name: Option<&str>, expression: Option<&str>) -> Option<String> {
+        match (name, expression) {
+            (Some(name), Some(expression)) => {
+                Some(format!("{name} {DRIVEN} {expression} {DRIVEN}"))
+            }
+            (Some(name), None) => Some(format!("{name} {DRIVEN}")),
+            (None, Some(expression)) => Some(format!("{DRIVEN} {expression} {DRIVEN}")),
+            (None, None) => None,
         }
     }
 }
 
 impl core::fmt::Display for Equation<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self.lead(None) {
-            Some(lead) => write!(f, "{lead} {}", self.tail()),
-            None => f.write_str(&self.tail()),
+        match self.head() {
+            Some(head) => write!(f, "{head} {}", self.value),
+            None => f.write_str(&self.value),
         }
     }
 }
 
+/// **What the document says a variable is**: its name where it has
+/// one, and the expression that defines it where one does — the parts
+/// of its [`Equation`] that are written, carried so the value is spelled
+/// when the row is drawn ([`Self::said`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Written {
+    /// The variable's name, spelled; `None` for an anonymous one.
+    pub name: Option<String>,
+    /// Its definition where an expression defines it; `None` for a
+    /// value.
+    pub expression: Option<String>,
+}
+
+impl Written {
+    /// `var` as `doc` writes it.
+    #[must_use]
+    pub fn of(doc: &Doc<ProfileProgram>, var: VarId) -> Self {
+        let defined = doc.var(var).and_then(|held| held.def().defined());
+        Self {
+            name: doc
+                .var_name(var)
+                .map(|_| crate::tree::spelled_var(&doc.spoken_var(var))),
+            expression: defined
+                .filter(|expr| SlotDriver::of(doc, *expr).is_driven())
+                .map(|expr| doc.unparse(expr)),
+        }
+    }
+
+    /// **The variable said with `value`** ([`Equation`]): `gap = 2 mm`,
+    /// `gap = 2 * t = 2 mm`, or the value alone for an anonymous value.
+    /// An anonymous definition has no name to stand ahead of its
+    /// expression, and nothing beside it says one, so its expression
+    /// stands in the name's place: `2 * t = 2 mm`.
+    #[must_use]
+    pub fn said(&self, value: String) -> String {
+        let (name, expression) = match (&self.name, &self.expression) {
+            (None, Some(expression)) => (Some(expression.as_str()), None),
+            (name, expression) => (name.as_deref(), expression.as_deref()),
+        };
+        Equation {
+            name,
+            expression,
+            value,
+        }
+        .to_string()
+    }
+}
+
 /// **A slot's value said with what drives it** ([`Equation`]), named
-/// `name` where its field carries its name: its source and its reading
-/// ([`reading_text`]) where an expression drives it or it reads one
-/// value per member. `None` for a literal, whose field shows its number
-/// ([`field_text`]).
+/// `name` where the field or line carries its name: its source and its
+/// reading ([`reading_text`]) where an expression drives it or it reads
+/// one value per member; a literal's value as it is written, its source,
+/// with no expression.
 #[must_use]
 pub fn slot_equation<'a>(
     row: &'a SlotRow,
     name: Option<&'a str>,
     notation: Notation,
-) -> Option<Equation<'a>> {
-    let driven = row.driver.is_driven() || matches!(row.value, Ok(Reading::PerMember(_)));
-    driven.then(|| Equation {
-        name,
-        expression: row.source.as_deref(),
-        value: reading_text(&row.value, row.dimension, notation),
-    })
+) -> Equation<'a> {
+    if is_computed(row) {
+        Equation {
+            name,
+            expression: row.source.as_deref(),
+            value: reading_text(&row.value, row.dimension, notation),
+        }
+    } else {
+        Equation {
+            name,
+            expression: None,
+            value: row
+                .source
+                .clone()
+                .unwrap_or_else(|| reading_text(&row.value, row.dimension, notation)),
+        }
+    }
+}
+
+/// Whether a slot's value is one nobody wrote: an expression drives it,
+/// or it reads one value per member.
+fn is_computed(row: &SlotRow) -> bool {
+    row.driver.is_driven() || matches!(row.value, Ok(Reading::PerMember(_)))
 }
 
 /// **A defined variable's value said with its definition**
@@ -1348,21 +1425,21 @@ pub fn defined_equation<'a>(
 /// **What a slot's value field shows INSTEAD of its number**, and
 /// `None` where it shows its number.
 ///
-/// **A driven slot shows [`DRIVEN`] and the value its expression
-/// equals** — its [`slot_equation`]'s [`Equation::tail`], with the
-/// expression said ahead of it as the field's prefix
-/// ([`Equation::lead`]), and the source opening the field's keyboard
-/// edit ([`field_source`]). A literal whose value did not evaluate
-/// shows its source, which is a literal's and so a number and its unit.
+/// **A driven slot shows the value its expression equals** — its
+/// [`slot_equation`]'s value, with the expression said ahead of it as
+/// the field's prefix ([`Equation::head`]), and the source opening the
+/// field's keyboard edit ([`field_source`]). A literal whose value did
+/// not evaluate shows its source, which is a literal's and so a number
+/// and its unit.
 ///
 /// A literal that evaluated shows its number, and no text over it: the
 /// widget spells the number it is dragging ([`FieldNumber::text`]),
 /// and a pinned text would freeze the field mid-gesture.
 pub fn field_text(row: &SlotRow, notation: Notation) -> Option<String> {
-    match (slot_equation(row, None, notation), &row.value) {
-        (Some(equation), _) => Some(equation.tail()),
-        (None, Err(_)) => Some(row.source.clone().unwrap_or_default()),
-        (None, Ok(_)) => None,
+    match (is_computed(row), &row.value) {
+        (true, _) => Some(slot_equation(row, None, notation).value),
+        (false, Err(_)) => Some(row.source.clone().unwrap_or_default()),
+        (false, Ok(_)) => None,
     }
 }
 
@@ -2533,5 +2610,64 @@ mod written_tests {
             "the fixture's float of the unit types back as another value"
         );
         assert_eq!(number.seed(), "100.00000000000002");
+    }
+}
+
+#[cfg(test)]
+mod equation_shape {
+    use super::Equation;
+
+    fn said(name: Option<&'static str>, expression: Option<&'static str>) -> Equation<'static> {
+        Equation {
+            name,
+            expression,
+            value: "0.05 m".to_owned(),
+        }
+    }
+
+    /// **The one shape, arm by arm**: driven and literal, named and
+    /// named beside — the head a field draws ahead of its number and
+    /// the whole a line says.
+    #[test]
+    fn each_arm_says_the_one_shape() {
+        for (equation, head, whole) in [
+            (
+                said(Some("x"), Some("w/2")),
+                Some("x = w/2 ="),
+                "x = w/2 = 0.05 m",
+            ),
+            (said(Some("x"), None), Some("x ="), "x = 0.05 m"),
+            (said(None, Some("w/2")), Some("= w/2 ="), "= w/2 = 0.05 m"),
+            (said(None, None), None, "0.05 m"),
+        ] {
+            assert_eq!(equation.head().as_deref(), head, "{equation:?}");
+            assert_eq!(equation.to_string(), whole, "{equation:?}");
+        }
+    }
+
+    /// **A head that does not fit cuts its expression, never its
+    /// name**: the longest beginning that fits and `…`, down to `…`
+    /// alone; a head that fits is whole and not marked cut.
+    #[test]
+    fn a_head_cuts_its_expression_to_fit() {
+        let equation = said(Some("x"), Some("w/4 + w/4"));
+        assert_eq!(
+            equation.head_fitting(|_| true),
+            (Some("x = w/4 + w/4 =".to_owned()), false)
+        );
+        assert_eq!(
+            equation.head_fitting(|head| head.chars().count() <= 11),
+            (Some("x = w/4… =".to_owned()), true),
+            "a trailing space is not kept before the mark"
+        );
+        assert_eq!(
+            equation.head_fitting(|_| false),
+            (Some("x = … =".to_owned()), true)
+        );
+        assert_eq!(
+            said(Some("x"), None).head_fitting(|_| false),
+            (Some("x =".to_owned()), false),
+            "a literal has nothing to cut"
+        );
     }
 }
