@@ -9,6 +9,7 @@ the guide's own executed blocks.
 from typing import Literal
 
 from pncad import (
+    Each,
     Var,
     IndexedRead,
     MeasurePrimitive,
@@ -1132,3 +1133,34 @@ DocEdit.set_param(q9_solid, "distance", 1 * m)
 held: Var | None = doc.slot(q9_solid, "distance")
 if held is not None:
     Node.extrude(q9_solid, held)
+
+
+# A binder, written as one action (`Doc.each`): over a count, its body
+# handed the index and answering the yield; over several counts, a tuple
+# of indices; without a body, a block whose ends are the yields; and the
+# preset writers, each a binder around one placement.
+_each_doc = Doc()
+_each_body: NodeId = _each_doc.insert(
+    Node.extrude(
+        _each_doc.insert(Node.profile(circle((0 * m, 0 * m), 1 * m))),
+        Formula.length_in(1, m),
+    )
+)
+_each_space_or_none = _each_doc.space(_each_body)
+assert _each_space_or_none is not None
+_each_space: Var = _each_space_or_none
+_each_pitch: list[tuple[Literal["x", "y", "z"], Formula]] = [("x", Formula.length_in(3, m))]
+
+
+def _each_row(k: Var) -> NodeId:
+    return _each_doc.insert(
+        Node.linear_pattern(k, _each_body, _each_space, _each_pitch)
+    )
+
+
+_each_family: NodeId = _each_doc.each(3, _each_row)
+_each_named: NodeId = _each_doc.each(2, _each_row, name=VarName("j"))
+_each_block: Each = _each_doc.each(3)
+with _each_doc.each(3) as _each_k:
+    _each_doc.insert(Node.linear_pattern(_each_k, _each_body, _each_space, _each_pitch))
+_each_preset: NodeId = _each_doc.linear_pattern(3, _each_body, _each_space, _each_pitch)

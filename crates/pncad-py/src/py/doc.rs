@@ -1097,8 +1097,15 @@ pub(crate) struct Doc {
     /// Python wrapper owns the document and swaps it, so the record
     /// is held here for the same span the document it describes is —
     /// an invariant [`Doc::take_up`] holds by being the only place
-    /// either of the two is written.
+    /// either of the two is written (a binder door's rollback,
+    /// `each::Snapshot::restore`, puts both back through it too).
     pub(crate) maintenance: Vec<d::Maintenance>,
+    /// **The maintenance of the action a binder door has open**
+    /// (`Doc.each`, its block and the preset writers): every edit the
+    /// action takes up adds its record here, and the door makes the
+    /// whole of it `last_maintenance` when the action lands. `None`
+    /// outside such an action.
+    pub(crate) action: Option<Vec<d::Maintenance>>,
 }
 
 /// The wrapper's own plumbing: the ONE place an accepted document is
@@ -1182,7 +1189,7 @@ impl Doc {
     /// single edit, they project a kernel outcome whose document and
     /// maintenance were already paired below this wrapper, and they
     /// carry that pairing across whole.
-    fn accept(&mut self, applied: d::Applied<d::ProfileProgram>) -> d::EditRecord {
+    pub(crate) fn accept(&mut self, applied: d::Applied<d::ProfileProgram>) -> d::EditRecord {
         self.take_up(applied.doc, applied.maintenance);
         applied.record
     }
@@ -1190,7 +1197,10 @@ impl Doc {
     /// [`Doc::accept`]'s swap, for a kernel door that applied a whole
     /// action and answers its document and maintenance already paired
     /// (a [`d::Recorded`]) rather than one edit's [`d::Applied`].
-    fn take_up(&mut self, doc: d::ProfileDoc, maintenance: Vec<d::Maintenance>) {
+    pub(crate) fn take_up(&mut self, doc: d::ProfileDoc, maintenance: Vec<d::Maintenance>) {
+        if let Some(action) = &mut self.action {
+            action.extend(maintenance.iter().cloned());
+        }
         self.inner = doc;
         self.maintenance = maintenance;
     }
@@ -1204,7 +1214,7 @@ impl Doc {
     /// carries no label, then `SetLabel` on the id it minted — recorded
     /// as one action ([`d::Recording`]): both land or neither does, and
     /// the maintenance is the action's.
-    fn insert_node(
+    pub(crate) fn insert_node(
         &mut self,
         node: d::AuthoredNode,
         label: Option<d::Label>,
@@ -1295,6 +1305,7 @@ impl Doc {
         Ok(Self {
             inner,
             maintenance: Vec::new(),
+            action: None,
         })
     }
 
@@ -1704,6 +1715,174 @@ impl Doc {
                 );
                 edit_err_saying(py, &err, message)
             })
+    }
+
+    /// **A binder** `{k in domain: …}` (D10 `[repetition]`), written as
+    /// one action: the index, the steps and the yields, landing together
+    /// or not at all (`DocEdit.set_yields` and `VarDecl.index` write the
+    /// same binder edit by edit). `domain` is a count (an `int`, a count
+    /// `Formula` or a variable), a sequence of counts for a binder of
+    /// several indices (outermost first, a grid), or a family — a
+    /// pattern's node or a yield's `Var` — whose own binder is
+    /// re-entered, so its members are read in lockstep (`k in holes`).
+    ///
+    /// With `body`, the door declares the binder's indices (named
+    /// `name`, default `k`, made fresh where taken), calls `body` with
+    /// the index (a `Var`, or a tuple of them), and writes what `body`
+    /// returns — a node, a variable, or a sequence of them — as the
+    /// binder's yields: a family to every reader outside. It answers
+    /// `body`'s return. Without `body` it answers a block,
+    /// `with doc.each(n) as k:`, whose yields are the block's ends: each
+    /// node the block inserted inside the binder whose outputs nothing
+    /// else in the block reads.
+    ///
+    /// One action: if `body` or the block raises, or the kernel refuses
+    /// the binder or its yields (`EditError` `index`, `yields`,
+    /// `slot_var_kind`), the document is as it was and the error
+    /// propagates. A binder that yields nothing is refused there too
+    /// (`yields`); an assertion in a block is no yield. A family's
+    /// binder is re-entered with its own indices, so `name=` with a
+    /// family raises `ValueError`; so does an empty sequence of counts,
+    /// and a node that is no family a binder yields. A body's return
+    /// that is not a node, a variable or a sequence of them raises
+    /// `TypeError`, as does a `domain` of any other type.
+    /// `last_maintenance` afterwards reports the whole action: every
+    /// edit the door and the body applied.
+    #[pyo3(signature = (domain, body=None, *, name=None))]
+    fn each<'py>(
+        slf: &Bound<'py, Self>,
+        domain: &Bound<'py, PyAny>,
+        body: Option<&Bound<'py, PyAny>>,
+        name: Option<&VarName>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let domain = super::each::Domain::of(domain)?;
+        let name = name.map(|n| n.0.as_str().to_owned());
+        match body {
+            Some(body) => super::each::each_call(slf, &domain, body, name.as_deref()),
+            None => Ok(Bound::new(
+                slf.py(),
+                super::each::Each::new(slf.clone().unbind(), domain, name),
+            )?
+            .into_any()),
+        }
+    }
+
+    /// **A row, as a binder** `{k in 0..count: place(source, …)}`
+    /// (D10 `[repetition]`): `Node.linear_pattern`'s placement, written
+    /// inside a binder of `count` members (`Doc.each`) that yields it.
+    /// Answers the placement, a family: `Node.union(row)` fuses it,
+    /// `row[i]` reads one member, `doc.each(row, …)` maps over it.
+    /// `name` names the binder's index (default `k`, fresh where taken).
+    #[pyo3(signature = (count, source, target, steps, across=None, *, name=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn linear_pattern(
+        slf: &Bound<'_, Self>,
+        count: super::expr::SlotArg,
+        source: BodyArg,
+        target: SpaceArg,
+        steps: Vec<(DirectionArg, super::expr::SlotArg)>,
+        across: Option<Vec<String>>,
+        name: Option<&VarName>,
+    ) -> PyResult<NodeId> {
+        let py = slf.py();
+        super::each::preset(
+            slf,
+            &super::each::Domain::One(count),
+            name.map(|n| n.0.as_str()),
+            |k| Node::linear_pattern(py, VarArg::Id(k.extract()?), source, target, steps, across),
+        )
+    }
+
+    /// **A grid, as a binder** `{i in 0..m, j in 0..n: place(…)}`:
+    /// `Node.grid`'s placement inside one binder of two indices, each
+    /// `(count, direction, pitch)`, outermost first. Answers the
+    /// placement, the family indexed `[i, j]`.
+    #[pyo3(signature = (outer, inner, source, target, across=None, *, name=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn grid(
+        slf: &Bound<'_, Self>,
+        outer: (super::expr::SlotArg, DirectionArg, super::expr::SlotArg),
+        inner: (super::expr::SlotArg, DirectionArg, super::expr::SlotArg),
+        source: BodyArg,
+        target: SpaceArg,
+        across: Option<Vec<String>>,
+        name: Option<&VarName>,
+    ) -> PyResult<NodeId> {
+        let py = slf.py();
+        let (outer_n, outer_along, outer_pitch) = outer;
+        let (inner_n, inner_along, inner_pitch) = inner;
+        super::each::preset(
+            slf,
+            &super::each::Domain::Counts(vec![outer_n, inner_n]),
+            name.map(|n| n.0.as_str()),
+            |k| {
+                let (i, j): (Var, Var) = k.extract()?;
+                Node::grid(
+                    py,
+                    (VarArg::Id(i), outer_along, outer_pitch),
+                    (VarArg::Id(j), inner_along, inner_pitch),
+                    source,
+                    target,
+                    across,
+                )
+            },
+        )
+    }
+
+    /// **A ring, as a binder** `{k in 0..count: place(…)}`:
+    /// `Node.circular_pattern`'s placement inside a binder of `count`
+    /// members. Without `step` the ring is full (`turn / count`); with
+    /// it, the members turn `step` apart. Answers the placement.
+    #[pyo3(signature = (count, source, target, axis, *, step=None, slide=None, name=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn circular_pattern(
+        slf: &Bound<'_, Self>,
+        count: super::expr::SlotArg,
+        source: BodyArg,
+        target: SpaceArg,
+        axis: RingAxisArg,
+        step: Option<super::expr::SlotArg>,
+        slide: Option<super::expr::SlotArg>,
+        name: Option<&VarName>,
+    ) -> PyResult<NodeId> {
+        let py = slf.py();
+        let count = super::expr::Formula(count.formula(py, d::Dimension::Count)?);
+        let ring = match step {
+            Some(_) => None,
+            None => Some(super::expr::SlotArg::Formula(count.clone())),
+        };
+        super::each::preset(
+            slf,
+            &super::each::Domain::One(super::expr::SlotArg::Formula(count)),
+            name.map(|n| n.0.as_str()),
+            |k| {
+                Node::circular_pattern(
+                    py,
+                    &slf.borrow(),
+                    VarArg::Id(k.extract()?),
+                    source,
+                    target,
+                    axis,
+                    ring,
+                    step,
+                    slide,
+                )
+            },
+        )
+    }
+
+    /// **A bolt circle, as a binder**: a full ring of `count` copies of
+    /// `source` about `axis` (`Doc.circular_pattern` without `step`).
+    #[pyo3(signature = (count, source, target, axis, *, name=None))]
+    fn bolt_circle(
+        slf: &Bound<'_, Self>,
+        count: super::expr::SlotArg,
+        source: BodyArg,
+        target: SpaceArg,
+        axis: RingAxisArg,
+        name: Option<&VarName>,
+    ) -> PyResult<NodeId> {
+        Self::circular_pattern(slf, count, source, target, axis, None, None, name)
     }
 
     /// Insert a node and return its minted id — the common case,
@@ -3584,17 +3763,20 @@ impl Node {
     /// along a read direction, the two it does not run most along), or
     /// `x`, `y` and `z` in order.
     ///
-    /// `index` names an index the document declares
-    /// (`DocEdit.declare_var(k, VarDecl.index(n))`), so the placement
-    /// is a family of `n` members: `Node.union(row)` fuses them, and
-    /// `row[i]` reads one. Each pitch is a length (`ValueError`
+    /// `index` is the index the placement repeats over: a `Var` (the
+    /// handle `Doc.each` hands its body) or the name of one the document
+    /// declares. This is the step a binder holds; `Doc.linear_pattern`
+    /// writes it inside one that yields it, and a binder written edit by
+    /// edit (`VarDecl.index`, then `DocEdit.set_yields`) holds it the
+    /// same way. Yielded, the placement is a family of `n` members:
+    /// `Node.union(row)` fuses them, and `row[i]` reads one. Each pitch is a length (`ValueError`
     /// otherwise, as `MateValue`'s); the insert refuses a name the
     /// document does not hold (`unlowered_name`) as any formula's.
     #[staticmethod]
     #[pyo3(signature = (index, source, target, steps, across=None))]
     fn linear_pattern(
         py: Python<'_>,
-        index: &VarName,
+        index: VarArg,
         source: BodyArg,
         target: SpaceArg,
         steps: Vec<(DirectionArg, super::expr::SlotArg)>,
@@ -3605,7 +3787,7 @@ impl Node {
             .map(|(along, pitch)| pattern_step(py, along, &pitch))
             .collect::<PyResult<Vec<_>>>()?;
         pattern_node(pncad::pattern::linear_pattern(
-            &index.0,
+            &index,
             source.read(),
             target.read(),
             &steps,
@@ -3614,16 +3796,17 @@ impl Node {
     }
 
     /// **A grid**: `Node.linear_pattern` over two indices, each
-    /// `(index, direction, pitch)`, `inner`'s index declared within
-    /// `outer`'s (`VarDecl.index(n, within=outer)`), member `(i, j)`
+    /// `(index, direction, pitch)`, `inner`'s index the binder's second
+    /// after `outer`'s (`Doc.grid`, or `VarDecl.index(n, within=outer)`
+    /// edit by edit), member `(i, j)`
     /// slid along both — the family indexed `[outer, inner]`. Along two
     /// read directions, a parallelogram lattice.
     #[staticmethod]
     #[pyo3(signature = (outer, inner, source, target, across=None))]
     fn grid(
         py: Python<'_>,
-        outer: (VarName, DirectionArg, super::expr::SlotArg),
-        inner: (VarName, DirectionArg, super::expr::SlotArg),
+        outer: (VarArg, DirectionArg, super::expr::SlotArg),
+        inner: (VarArg, DirectionArg, super::expr::SlotArg),
         source: BodyArg,
         target: SpaceArg,
         across: Option<Vec<String>>,
@@ -3631,8 +3814,8 @@ impl Node {
         let (outer_k, outer_along, outer_pitch) = outer;
         let (inner_k, inner_along, inner_pitch) = inner;
         pattern_node(pncad::pattern::grid(
-            (&outer_k.0, pattern_step(py, outer_along, &outer_pitch)?),
-            (&inner_k.0, pattern_step(py, inner_along, &inner_pitch)?),
+            (&outer_k, pattern_step(py, outer_along, &outer_pitch)?),
+            (&inner_k, pattern_step(py, inner_along, &inner_pitch)?),
             source.read(),
             target.read(),
             slides_across(across)?,
@@ -3658,7 +3841,7 @@ impl Node {
     fn circular_pattern(
         py: Python<'_>,
         doc: &Doc,
-        index: &VarName,
+        index: VarArg,
         source: BodyArg,
         target: SpaceArg,
         axis: RingAxisArg,
@@ -3687,7 +3870,7 @@ impl Node {
         };
         pattern_node(pncad::pattern::circular_pattern(
             &doc.inner,
-            &index.0,
+            &index,
             source.read(),
             target.read(),
             ring_axis(py, axis, slide)?,
@@ -3701,7 +3884,7 @@ impl Node {
     fn bolt_circle(
         py: Python<'_>,
         doc: &Doc,
-        index: &VarName,
+        index: VarArg,
         count: super::expr::SlotArg,
         source: BodyArg,
         target: SpaceArg,
@@ -3710,7 +3893,7 @@ impl Node {
         let count = super::pose::scalar_at(py, d::Dimension::Count, &count, "ring's count")?;
         pattern_node(pncad::pattern::bolt_circle(
             &doc.inner,
-            &index.0,
+            &index,
             count,
             source.read(),
             target.read(),
@@ -4051,6 +4234,16 @@ impl VarArg {
         match self {
             Self::Id(var) => d::VarRef::Id(var.0),
             Self::Name(name) => d::VarRef::Name(name.0.clone()),
+        }
+    }
+}
+
+/// A pattern writer's index, by identity or by name.
+impl pncad::pattern::IndexRead for VarArg {
+    fn count_read(&self) -> d::Formula {
+        match self {
+            Self::Id(var) => pncad::pattern::IndexRead::count_read(&var.0),
+            Self::Name(name) => pncad::pattern::IndexRead::count_read(&name.0),
         }
     }
 }
@@ -4999,8 +5192,8 @@ impl DocEdit {
     /// order: `binder` is the binder's first index, and each of `yields`
     /// a variable inside it — a pattern's copy, `Doc.output(row, 0)` —
     /// that every reader outside reads as a family, one member per value
-    /// of the binder's indices. A binder that yields nothing refuses at
-    /// evaluation (`yields_nothing`).
+    /// of the binder's indices. A binder that yields nothing is refused
+    /// at the edit door (`EditError` `yields`).
     ///
     /// Refuses typed (`yields`) an index that opens no binder
     /// (`not_a_binder`), a yield that is an index (`yield_is_index`), is
@@ -5275,6 +5468,7 @@ pub(crate) fn load(py: Python<'_>, text: &str) -> PyResult<Doc> {
     Ok(Doc {
         inner,
         maintenance: Vec::new(),
+        action: None,
     })
 }
 
