@@ -22,7 +22,6 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::store::{self, Area, Backend, DirBackend};
 use super::{STORE_FORMAT, WorkspaceError, check_format};
@@ -181,9 +180,6 @@ pub struct Attached {
 #[derive(Clone, Debug)]
 pub struct HistoryArea {
     store: Arc<dyn Backend>,
-    /// Whether the store's format file is known to be there, so a
-    /// write need not read it again.
-    formatted: Arc<AtomicBool>,
 }
 
 impl HistoryArea {
@@ -205,11 +201,7 @@ impl HistoryArea {
     /// As [`Self::open`].
     pub fn over(store: Arc<dyn Backend>) -> Result<Self, WorkspaceError> {
         check_format(&*store)?;
-        let formatted = store.format()?.is_some();
-        Ok(Self {
-            store,
-            formatted: Arc::new(AtomicBool::new(formatted)),
-        })
+        Ok(Self { store })
     }
 
     /// The folder the store is of.
@@ -247,16 +239,16 @@ impl HistoryArea {
     }
 
     /// Writes the format file where the store has none, under the
-    /// store's lock.
+    /// store's lock. Read at every write: a store can lose its files
+    /// while a session holds it.
     fn formatted(&self) -> Result<(), WorkspaceError> {
-        if self.formatted.load(Ordering::Relaxed) {
+        if self.store.format()?.is_some() {
             return Ok(());
         }
         let _lock = self.store.lock()?;
         if self.store.format()?.is_none() {
             self.store.write_format(STORE_FORMAT.as_bytes())?;
         }
-        self.formatted.store(true, Ordering::Relaxed);
         Ok(())
     }
 
