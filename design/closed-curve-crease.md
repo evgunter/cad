@@ -298,9 +298,6 @@ at second order wherever a face has an analytic carrier. Its one limit is two no
   needs non-analytic coverage, the reviewed carrier reading is preferred. The tie reading would add
   a new, load-bearing bend-sign guard.
 
-**Ratified text:** none changes. E7's "second order where two faces … leave a shared edge or vertex
-along one tangent ray" already describes it.
-
 **Open before `tied_parted` goes.**
 - The carrier arm must certify all 42 pairs `tied_parted` certifies today. The lemma says it can,
   but that is not yet run.
@@ -316,7 +313,8 @@ unpresentable where the only separator is the other face's carrier. It is a sepa
 row (likely).
 
 **Confidence.**
-- The criterion, and that the carrier route is exact: sure.
+- The criterion, and that the carrier route is exact: sure. No ratified text changes; E7 already
+  describes it.
 - The carrier arm certifies the witness: likely, on the measured readings. The end-to-end verdict
   was measured only for the tie variant.
 - Retiring `tied_parted` loses nothing: likely, pending the 42-pair check.
