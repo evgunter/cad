@@ -1211,3 +1211,16 @@ The lane and reviewer A are archived. The 8188 lane was asked to merge main: the
   - `parallel_cylinder_join::a_tipped_rod_reads_alike_in_both_operand_orders`.
 
   Dropping them from the door's set, or caching their "before" per main commit, would cut a corner lane's census to roughly a third. Not yet dispatched.
+
+## 2026-12-04 15:40Z — crease fork ruled; carrier-outcome lane dispatched
+
+**Ruled.** Ev (PR 8191, 15:36Z) adopted the recommendation: tied vertices are read through one face's carrier, and `tied_parted` is retired.
+- The fork row's second half is committed on 8191 (`2cb4564038`). The analysis record is updated.
+- `[ev]` is off the title, and the answer is at the top of the body.
+
+**Dispatched.** The 8191 lane (`session_013QoYWVivhFsrWNT4TybbF1`) builds it on its own branch. Brief: `briefs/carrier-outcome.md` (`c892514f93`).
+- **Phase 1, this PR:** the outcome in `sign_on`'s point arm, the witnesses, the near misses, the guards, the census, and 8195's P1 checked on the measure branch.
+- **Phase 2, stacked:** the retirement, once the census shows the outcome certifies all of `tied_parted`'s pairs. 8190's Through moves landed after the 42-pair census, so they are named too.
+- **Review tier: dual (two Opus).**
+
+Designers A and B are archived.
