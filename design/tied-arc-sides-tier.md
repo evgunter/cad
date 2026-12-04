@@ -13,9 +13,8 @@ and arcs are treated alike.**
   or by shared point keys at both ends (today's reconstruction rule). An arc pair needs a record.
 - Two arcs on two curves that tie past second order still refuse `HigherOrder`.
 
-Terms: a **tie** is two edges leaving a vertex along one ray, which tier 3 reads one order down. The
-**gate** is `finish`, which every door that returns a finished body pays: tier 3, plus
-confirmation of the body's records. The **census** is tier 3′'s global reading of touches.
+Terms: a **tie** is two edges leaving a vertex along one ray. The **gate** is `finish`: tier 3
+plus confirmation of the body's records. The **census** is tier 3′'s global reading of touches.
 
 ### Premise check (sure)
 - **No door stops at tier 3 by design.** Every door that returns a finished body pays one gate:
@@ -26,72 +25,59 @@ confirmation of the body's records. The **census** is tier 3′'s global reading
     - the Boolean's extra line-only sweep (`coincident_wedges_disjoint`);
     - the full census, which runs at `⊔` (`finish_assembled`) and wherever a caller asks for
       `validate_pseudomanifold`.
-  - So what stops wrong sides is not which tier a door runs. It is whether a door's gate reads
-    sides at all, and today only the Boolean's does, and only for lines.
-- **`Body::revert` and the void door are not gates.** They return construction state. What they
-  leave is read by the finish of whoever uses it, so they owe nothing at rest. The split, the
-  shell and the Boolean are the gates.
+  - So what stops wrong sides is whether a gate reads sides at all: today only the Boolean's,
+    for lines.
+- **`Body::revert` and the void door are not gates.** They return construction state, read by
+  the finish of whoever uses it.
 - **The straight-pair pass contradicts ratified text.**
   - DESIGN `[topology.tiers]` item 3, ratified on PR 8059, makes a tied vertex legal "only where
     the tangency is jet-determinate".
-  - Two lines along one ray are not jet-determinate. `settle` passes them silently
-    (`Settled::StraightPair`), an exception agent-written in a delta fix and never put to you.
-  - The unit adds a second exception (`OneCurve`) beside it.
-- **The issue points at a reading with no owner.** The README's tier-3 paragraph promises D1 ("the
-  material sectors on one line are disjoint"). Tier 3′ is assigned to read it ("reads every touch
-  for sides"). Yet only the Boolean (for lines) and `⊔` actually read it.
-  - Tier 3's tie reading is the one place every gate already *finds* coincident edges, for free and
-    locally. Nothing acts on what it finds.
+  - Two lines along one ray are not. `settle` passes them silently (`StraightPair`), an
+    agent-written exception never put to you; the unit adds a second (`OneCurve`).
+- **The issue points at a reading with no owner.** README's tier-3 paragraph promises D1 (material
+  sectors on one line disjoint) and assigns tier 3′ to read it; only the Boolean (lines) and `⊔`
+  do. Tier 3's tie reading already *finds* coincident edges at every gate, locally; nothing acts
+  on it.
 
 ### Ratified text this changes
 - **README, the sentence near line 829** (PR 4795, approved by you). Keep it as it is and add one
   sentence after it: "Tier 3 finds the coincident edges that leave a vertex along one carrier and
   keeps no fact of them. Every at-rest gate reads each it finds for sides, as it reads each of its
   records, and refuses one that neither a record nor, for lines, shared point keys back."
-  - This extends side reading to the gate. It retires nothing the sentence decides.
+  It extends side reading to the gate and retires nothing the sentence decides.
 - **DESIGN item 3, after "and so is a tied vertex"**, add: "Two edges along one carrier there are a
-  coincidence, not a tie: tier 3 finds them and the gate reads them as tier 3′ does." This states
-  the exception that the code makes silently today.
+  coincidence, not a tie: tier 3 finds them and the gate reads them as tier 3′ does."
 - **The finished-body paragraph** ("tier 3′ over its records"): the gate's bar covers its records
   *and* the coincidences tier 3 found. Confirming a recorded overlap now reads its sides too. A
   record answers for the run, never for its sides, which is the unit's own wording in pass 5′.
 
 ### The answers, as final states
 **C — recommended: tier 3 finds, the gate reads, lines and arcs alike.**
-- What becomes true:
-  - Every finished body, whatever door built it, has every coincidence its gate knows of read for
-    sides. The gate knows its records and every coincidence tied at a vertex.
-  - A wrong-side tied pair, line or arc, is never certified.
-  - A coincidence decided from values ships recorded, as `[coincidence]` already requires. It
-    does not ship as a silent pass.
+- True: every finished body has every coincidence its gate knows of (its records, every tied
+  one) read for sides. A wrong-side tied pair, line or arc, is never certified. A value-decided
+  coincidence ships recorded, as `[coincidence]` requires, never as a silent pass.
 - The keel finishes once the split records its slit's two arcs. README already owes that ("the op
   records them, straight or curved alike";
   `work/heldrecords/a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs.md`, P1,
   dispatched). The record's confirmation then reads the right side as disjoint and passes.
-- Straight slits keep passing with no record, by shared point keys, and their sides are now read.
-- What it leaves open: an untied coincidence that nothing records (the untied curved pinch, or an
-  untied line overlap outside a Boolean). That gap is exactly plan step 5,
-  `the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`, already filed.
-- The code: tier 3 calls the one-curve reading only to classify the pair. `ee_overlap_sides` and
-  `curved_overlap_sides`, which the unit already reduced to one test (`wedges_overlap_at`), move to
-  the gate's confirmation. `settle` loses both exceptions in favour of one arm, `Coincident`.
-- Reversible: it is the stricter of the answers, and relaxing it later is easy.
+- Straight slits keep passing unrecorded, by shared point keys; their sides are now read.
+- Left open: an untied coincidence nothing records (the untied pinch; an untied line overlap
+  outside a Boolean), exactly plan step 5
+  (`the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`), filed.
+- Code: tier 3 uses the one-curve reading only to classify; the unit's one wedge test
+  (`wedges_overlap_at`) moves to the gate's confirmation; `settle` keeps one `Coincident` arm.
+  Stricter than the others, so easy to relax later.
 
 **A — the unit: tier 3 reads the sides of a tied one-curve pair itself; lines stay as today.**
-- Pros:
-  - It lands now, and the keel finishes now with no record.
-  - Every gate stops a wrong-side tied arc pair.
+- Pros: lands now; the keel finishes now with no record; every gate stops a wrong-side tied arc.
 - Cons:
-  - Lines and arcs get opposite rules. A tied wrong-side line pair still ships unread at every gate
-    but the Boolean's; a tied wrong-side arc pair refuses everywhere.
-  - Tier 3, the per-entity local battery, gains a pair reading over the run's meeting point and
-    far ends. That reading runs again in pass 5′ wherever tier 3′ runs.
-  - Tier 3 then refuses with census findings (`CoincidentWedgesOverlap`).
-  - Tier 3 certifies a value-decided coincidence that nothing records, which tier 3′ then refuses
-    as `UnrecordedContact`. The keel half shows this: tier 3 passes it, tier 3′ with no records
-    refuses it.
-  - Once step 5 lands, the census reads every touch at the gate, and A's tier-3 reading becomes a
-    duplicate to delete.
+  - Opposite rules: a tied wrong-side line pair still ships unread at every gate but the
+    Boolean's; the arc pair refuses everywhere.
+  - The local battery gains a pair reading over the run's far ends, run again in pass 5′, and
+    refuses with census findings (`CoincidentWedgesOverlap`).
+  - It certifies a value-decided coincidence nothing records, which tier 3′ refuses
+    (`UnrecordedContact`): the keel half passes tier 3 and fails tier 3′ with no records.
+  - Once step 5 lands it is a duplicate to delete.
 
 **D — A made symmetric: tier 3 reads the sides of both lines and arcs.**
 - Pros: one rule for both, it lands now, and it closes the line gap too.
@@ -105,22 +91,16 @@ confirmation of the body's records. The **census** is tier 3′'s global reading
   shared point keys suffice for a line, and a curve needs a record ("two arcs between two shared
   points need not be one arc"). A shared curve entry is the alternative already put to you in the
   curved-slit row.
-- **Does a door that stops at tier 3 owe anything about sides?** None stops there by design.
-  - A finishing door owes sides on every coincidence its gate knows of.
-  - A door that returns construction state (revert, the void door) owes nothing at rest.
-  - The gap left is the unrecorded, untied coincidence, which step 5 owes. (likely)
-- **What does a non-local reading at tier 3 cost?**
-  - Run time is small: ties are rare.
-  - The cost is semantic, and it decides (likely). Tier 3's verdict is a set of local facts per
-    entity, kept with the body and carried under motion. A reading over the run's far ends is a
-    fact of a *pair of cells*, which is the census's kind of fact. It also runs twice wherever
-    tier 3′ runs.
-- **The untied curved pinch:** treat it alike (likely).
-  - Recorded, the gate's confirmation reads its sides.
-  - Unrecorded, it waits on step 5, as an untied line overlap does.
-  - Under A, whether a wrong-side pinch refuses depends on where the seams fall. The same circles
-    turned 50° apart ship. A rule that hinges on parametrisation is a sign the reading sits at the
-    wrong place.
+- **Does a door that stops at tier 3 owe anything about sides?** None stops there by design. A
+  finishing door owes sides on every coincidence its gate knows of; a door returning construction
+  state owes nothing at rest; the unrecorded untied coincidence is step 5's. (likely)
+- **What does a non-local reading at tier 3 cost?** Run time little (ties are rare). The cost is
+  semantic and decides (likely): tier 3's verdict is local facts per entity, kept and carried under
+  motion; a reading over a run's far ends is a fact of a *pair of cells*, the census's kind, and
+  runs twice wherever tier 3′ runs.
+- **The untied curved pinch:** alike (likely). Recorded, confirmation reads its sides; unrecorded,
+  step 5. Under A, a wrong-side pinch refuses or ships by where its seams fall, a rule hinging on
+  parametrisation: the sign of a reading in the wrong place.
 
 ### Confidence
 - Recommendation C: **likely**.
@@ -131,28 +111,17 @@ confirmation of the body's records. The **census** is tier 3′'s global reading
 
 ## For the orchestrator
 
-- **Probe** (branch `embedcorner/design-tied-arc-sides-tier-b`, commit `329511dc5e`, never
-  merge):
-  - It logs every tied coincidence tier 3 passes (`StraightPair` / `OneCurve`), and whether the
-    two edges share both point keys.
-  - The run was `cargo nextest run --profile ci -p topo -p sweep` on the unit's head.
-  - The result: 7657 tests passed, with 1809 slow-set tests skipped, the keel rows among them.
-  - 59 tests reach a tied coincidence at tier 3.
-    - 51 carry only line pairs on shared point keys. C's gate would read their sides and nothing
-      else would change.
-    - 1 carries a one-curve pair on shared point keys
-      (`bool5r2_wedge_reach::a_hairline_revolve_of_a_dimpled_ring_refuses_typed_at_the_props_door`).
-    - 9 carry line pairs that nothing structural backs. That count is an upper bound, since the
-      probe does not see records.
-      - Four of them already refuse by design: the `boolean_pinch_copies` pair,
-        `ring_carry_through_by_piece`, and the `records_cite_their_decision` and
-        `pierce_strut_at_a_pinch` rows.
-      - The real candidates to flip are four: `union_flush_onto_edge_contact` (a dangling null
-        edge), `a_keel_wrapped_at_both_ends…::a_later_cut_across_the_ring_builds…` (the split's
-        own pinch, owed a record), `a_wrap_tip_sits_on_its_faces_chart_singularity`, and a
-        printing probe in `review_blend_k_rk_probes`.
-  - So C's cost of change is small, and ties are rare, which bears out the "cost is small" claim.
-  - The slow set and the other crates were not run.
+- **Probe** (`embedcorner/design-tied-arc-sides-tier-b` `329511dc5e`, never merge): logs every
+  tied coincidence tier 3 passes and whether the two edges share both point keys. Run:
+  `nextest --profile ci -p topo -p sweep` on the unit's head, 7657 passed, slow set (the keel rows
+  among it) skipped. 59 tests reach one: 51 only line pairs on shared point keys (C reads their
+  sides, nothing else changes); 1 a one-curve pair on shared keys (`bool5r2_wedge_reach::a_hairline_…`);
+  9 line pairs nothing structural backs (an upper bound: the probe sees no records). Of those 9,
+  four refuse by design already (`boolean_pinch_copies` ×2, `ring_carry_through_by_piece`,
+  `records_cite_their_decision`, `pierce_strut_at_a_pinch`); the candidates to flip are
+  `union_flush_onto_edge_contact` (a dangling null edge), `a_keel_wrapped_at_both_ends…::a_later_cut…`
+  (the split's own pinch, owed a record), `a_wrap_tip_sits_on_its_faces_chart_singularity`, and a
+  printing probe. So ties are rare and C's change cost is small. Slow set, other crates not run.
 - **Brief corrections:**
   - The tier-3-only doors (`Body::revert`, the void door) are not gates. `validate_geometric` is the
     verdict that `finish` gives a body handed no records.
@@ -172,10 +141,7 @@ confirmation of the body's records. The **census** is tier 3′'s global reading
 - **Keep from the unit under any answer:** ∖'s `CoincidentArcs` refusal before it reverts (it
   catches untied pairs too); the one wedge test `wedges_overlap_at`; and pass 5′ reading a
   recorded curved run's sides.
-- **Not checked:**
-  - whether the shell verb's finish ever holds a tied coincidence;
-  - the full fast set beyond `topo` and `sweep`;
-  - the editor-core and Python doors.
+- **Not checked:** the shell verb's finish; crates beyond `topo`/`sweep`; editor-core, Python.
 - I read neither PR 8189's body nor its review before forming this. The closed row
   `work/topo/revert-refuses-coincident-lines-but-reverts-coincident-arcs.md`, on the branch
   quotes the review's NOTE-3 and the orchestrator's ruling, and the brief pointed at it.
