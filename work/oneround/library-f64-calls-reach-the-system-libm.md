@@ -2,7 +2,7 @@
 id: library-f64-calls-reach-the-system-libm
 kind: issue
 title: Kernel library code calls the system libm on concrete f64 (hypot, powf, cbrt, exp, ln, and std trig that bypasses Real), against D9
-status: spec
+status: dispatched
 opened: 2026-12-01
 priority: P1
 cost: H
