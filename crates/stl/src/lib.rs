@@ -19,6 +19,15 @@
 //! carries through: **same mesh value + same options ⇒ byte-identical
 //! STL output** (D9).
 //!
+//! # A solid's boundary
+//!
+//! The writers hold no body and write any mesh. Whether a mesh is the
+//! boundary of its body's solids is asked at [`solid_boundary`], with
+//! the body at rest: `mesh::tessellate` owes distance and a closed
+//! manifold, and for a body thinner than δ may return a mesh with no
+//! inside (`crates/mesh/README.md`). An export of a solid goes through
+//! that door and then a writer.
+//!
 //! # The f32 narrowing is an honest display-layer loss
 //!
 //! STL stores f32. The certified δ+ε export promise (per-triangle
