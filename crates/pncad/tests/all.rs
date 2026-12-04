@@ -4535,7 +4535,7 @@ struct Recording {
 impl Recording {
     fn new() -> std::sync::Arc<Self> {
         std::sync::Arc::new(Self {
-            inner: pncad::workspace::MemoryBackend::new(std::path::PathBuf::new()),
+            inner: pncad::workspace::MemoryBackend::unrooted(),
             log: std::sync::Mutex::new(Vec::new()),
             refuse_versions: std::sync::atomic::AtomicBool::new(false),
         })
@@ -4554,6 +4554,9 @@ impl Recording {
 impl pncad::workspace::Backend for Recording {
     fn root(&self) -> &std::path::Path {
         self.inner.root()
+    }
+    fn dir(&self) -> Option<&std::path::Path> {
+        self.inner.dir()
     }
     fn heads(&self) -> Result<Vec<std::path::PathBuf>, pncad::workspace::WorkspaceError> {
         self.inner.heads()
@@ -4850,6 +4853,9 @@ struct Slow(pncad::workspace::DirBackend);
 impl pncad::workspace::Backend for Slow {
     fn root(&self) -> &std::path::Path {
         self.0.root()
+    }
+    fn dir(&self) -> Option<&std::path::Path> {
+        self.0.dir()
     }
     fn heads(&self) -> Result<Vec<std::path::PathBuf>, pncad::workspace::WorkspaceError> {
         self.0.heads()
@@ -5230,11 +5236,8 @@ fn a_history_node_is_named_by_its_bytes_and_spelled_one_way() {
 /// node pins.
 #[test]
 fn a_history_attaches_at_the_cursor_then_the_one_node_then_the_smallest() {
-    use pncad::workspace::{HistoryArea, HistoryNode, MemoryBackend, Version};
-    let area = HistoryArea::over(std::sync::Arc::new(MemoryBackend::new(
-        std::path::PathBuf::new(),
-    )))
-    .expect("an empty store");
+    use pncad::workspace::{HistoryArea, HistoryNode, Version};
+    let area = HistoryArea::in_memory();
     let tol = Tol::witness();
     let state = |h| Version::of(&ws_part_at("hist-attach", h), tol).expect("pins");
     let (a, b, c) = (state(1.0), state(2.0), state(3.0));

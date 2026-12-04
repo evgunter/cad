@@ -3762,7 +3762,8 @@ impl DocSession {
     /// head**: the session's nodes kept in their store and its cursor
     /// set, where the file stays in that folder under the same id; every
     /// node copied into the target folder's store under `id` otherwise
-    /// (a save into another folder, a session's first save, a fork),
+    /// (a save into another folder, a session's first save out of its
+    /// store in memory, a fork),
     /// taken once the head lands.
     fn history_for(
         &mut self,
@@ -3770,7 +3771,7 @@ impl DocSession {
         id: pncad::document::DocumentId,
     ) -> Result<Option<Rehome>, WorkspaceError> {
         let dir = docio::file_dir(path);
-        let home = self.history.store().map(HistoryArea::root);
+        let home = self.history.folder();
         if id == self.history.id() && home.is_some_and(|root| docio::same_file(root, &dir)) {
             self.history.keep(None)?;
             self.history.set_cursor()?;
