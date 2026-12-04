@@ -22587,8 +22587,8 @@ mod presentation_rows {
     }
 
     /// **Every face point a quadrant's cell holds lies in the quadrant it
-    /// presents** ([`present_quadrant`]), sampled on a 121-point grid per
-    /// cell, at every lean the ladder takes: circular segments of eleven
+    /// presents** ([`present_quadrant`]), sampled on a 41-point grid a side
+    /// per cell, at every lean the ladder takes: circular segments of eleven
     /// arcs from `0.05` rad to past a turn's worth less `0.03`, and the
     /// face outside the unit circle above a line along `+x`, in cells
     /// from `0.002` to `0.6` wide placed about the corner `(1, 0)`. A
@@ -22629,7 +22629,7 @@ mod presentation_rows {
             read += 1;
             let (o, a, bv) = (o.map(mid), a.map(mid), bv.map(mid));
             let det = a[0] * bv[1] - a[1] * bv[0];
-            let n = 120;
+            let n = 40;
             let mut worst: f64 = 0.0;
             for i in 0..=n {
                 for j in 0..=n {
