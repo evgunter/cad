@@ -439,9 +439,8 @@ wherever the face's presentation has one at the vertex:
 The carrier outcome, (i), is not kept. Before this goes to Ev as settled, one measurement must show
 the extended (ii) certifying everything (i) and (ii) certify together.
 
-**Correction first.** My last answer said (i) certifies nothing (ii) does not. That is false for
-(ii) as built: on PR 8195's four tests, (i) certifies 26 asks that (ii) does not. My claim rested
-on a census that moved only the two witness rows.
+**Correction first.** I said (i) certifies nothing (ii) does not. That is false for (ii) as built:
+on PR 8195's four tests, (i) certifies 26 asks that (ii) does not.
 
 **Why the 26 are (ii)'s gap and not a carrier's territory (likely).**
 - **Which pairs refuse.** In the 26, the cap's corner is read. The wall's face is presented as one
@@ -486,11 +485,9 @@ off.
 - On the five tests where `tied_parted` certifies today, the 82 asks must stay Embedded.
 - No ask may move from Crosses in the census, and the near misses must refuse.
 
-**Confidence.**
-- The 26 are a presentation gap in (ii): likely. This rests on the lane's trace and on "a carrier
-  separates ⇒ the criterion holds".
-- That implication: sure, at second order.
-- That (e) covers all 26 and the 82: unsure until measured.
+**Confidence.** "A carrier separates ⇒ the criterion holds": sure, at second order. The 26 are a
+presentation gap in (ii): likely, from the lane's trace. (e) covers all 26 and the 82: unsure until
+measured.
 
 ### For the orchestrator
 
