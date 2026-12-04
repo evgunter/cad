@@ -1,0 +1,349 @@
+{
+  "context": "PR 7686 (`boxfinish/signed-radius`, head ddbd1deced, base f2815a232a, 35 commits) makes profile arcs store a signed radius instead of its magnitude, with the sign carried as a literal ±1 at each arc verb. Readers that compared a measured rim with the stored radius (`rim − radius`) are re-posed onto a rationalized gap (`radius_gap`, `Arc2::off_carrier`), and `abs` sites in the verbs and fillet code are removed. The weighed design retires four symbolic registrations; the PR retires two and keeps `Arc2::register_radials` and `register_placed_carrier_ends`, disclosed in its body. The headline claim is that the cut plate now evaluates whole over its study box at enclosure scalars, and that this unit is what makes it do so. The body also claims that `f64` behaviour is unchanged except for an overflow case near 1e160, that no profile row changes colour, and gives receipts tables for re-cut pins, D-tab theorem counts and a verb-by-verb stage table on base and head. It lists flagged-and-kept sites, a tie arm that stores a measured radius, and sweep reds it says pre-exist.",
+  "items": [
+    {
+      "row": "B1",
+      "title": "Rationalized radius gap changes far-radius f64 validation decisions not listed in body",
+      "where": "`crates/profile/src/seg.rs` `check_carrier` (now `off_carrier`); row `a_far_arcs_lens_reads_its_own_width::a_far_arcs_lens_past_ten_eps_wide_validates`; other re-posed gap readers",
+      "what": "`check_carrier` moved from `rim(a) − radius` to the gap `(‖w‖² − r²)/(‖w‖ + r)`. At radius 1e6 one ulp of ‖w‖² (1.2e-4 at 1e12) over 2e6 gives 6.1e-11, where the root form rounded to exactly 0. The same form sits in the read-back, `circle_side`, `end_clear_of_circle` and `carrier_line_circle_margin`. The body says `f64` is unchanged except an overflow case.",
+      "evidence": "On head the named row is red at ε 1e-12 only (green on base), payload `ArcBelowSceneResolution { OnCarrier, margin 6.10e-11, headroom ≈ −9.9e5 }`; reverting the one line greens it. A 5040-document `f64` differential found 71 stage changes, all at radius ≳ 4e6 m; a 960-case differential found no decision moved.",
+      "consequence": "About 44 profile-only documents that validated on base refuse at the path door at default ε; no document builds on one tree only. No row pins this at default ε. Which answer is right at radius 1e6 was not established."
+    },
+    {
+      "row": "B2",
+      "title": "Head has no hosted CI run and conflicts with main",
+      "where": "PR 7686 checks; merge with `origin/main`",
+      "what": "The only check on head `ddbd1deced` is `merge ref`, which failed because the PR conflicts with main (`mergeable_state: dirty`), so CI created no run. `git merge-tree origin/main HEAD` conflicts in seven files: `profile/src/seg.rs`, `geom-core/src/lib.rs`, `m10_9_pins_interval.rs`, `seat7_sweep_lowering.rs`, `sym11_exact_channel_rows.rs`, `sym_9_retry_interval.rs`, `a_sweep_keeps_the_frame_it_is_handed.rs`. Four are pin files this unit re-cut.",
+      "evidence": "The check list was read at two times, unchanged; the run id is recorded as 138266480756 in one place and 45341655092 in another, possibly two id kinds for one run. The lint job's steps (fmt, run-gates, work.py lint, clippy, doc-gate) run locally on head pass.",
+      "consequence": "No hosted gate has checked this head; the per-PR gate runs the 1e-12 profile row that is red here. Resolving the conflicts re-cuts four pin files again."
+    },
+    {
+      "row": "B3",
+      "title": "Fillet offset comment claims a non-negative decision the gate does not make",
+      "where": "`crates/profile/src/sugar.rs` `offset_line_circle` (:1398), `offset_circles` (:1568); gate `FilletEnclosingCarrier` (:671)",
+      "what": "The comments say the enclosing-class gate decided ρ non-negative, but the gate refuses only a definite Negative; a Zero (ρ in band, possibly negative) passes, and the same function says both ρ straddle zero in general. With `abs` removed, `rho − |h|` and the circle-pair margins move by up to 2|ρ| for an in-band negative ρ.",
+      "evidence": "Established by reading the gate and the offsets. An 80-case fillet sweep on base and head moved no decision.",
+      "consequence": "An `f64` Zero/Negative fillet decision can move in this band; the change is not in the body's list and no row covers it. ρ does not reach a stored `Arc2::radius`. The comment states a false invariant."
+    },
+    {
+      "row": "B4",
+      "title": "PR body undercounts D-tab theorem changes and cites no row for one",
+      "where": "`crates/editor-core/tests/m10_bulge_interval.rs` `D_TAB_AT_THE_NOMINAL` (:291, :304); PR body receipts",
+      "what": "The body says the D-tab loses two theorems. Besides `circle_side` [2,2]→[0,4], `arc_span` moved [6,4]→[4,6] (commit 85b899d64), so four are lost. The bulge split's `pcurve_*_chart_incident` rows move [8,4]→[12,0] and [10,4]→[14,0], a gain of eight not in the body. The `circle_side` comment ('outruns the coefficient ring') cites no row; the cited bulge-beside-a-line row covers `arc_span`/`line_span` only.",
+      "evidence": "Read from the pin file and its history against the body text.",
+      "consequence": "The PR's receipts misstate what the D-tab lost and gained, and the `circle_side` loss has no tracking row."
+    },
+    {
+      "row": "B5",
+      "title": "Negative table radius now escalates instead of returning a typed defect",
+      "where": "`crates/profile/src/seg.rs` table door, `check_carrier`",
+      "what": "A table arc with negative stored radius and a vertex exactly on the mirror circle returned `InconsistentArc { OnCarrier }` on base and returns `Escalated { ArcStartOnCarrier, Invalid }` on head, the 0/0 mirror case. Nothing reads the vertex as 'on'. The change is not listed in the body.",
+      "evidence": "A probe run on base and head produced the two outcomes.",
+      "consequence": "For this input a typed defect became an escalation. The input is reachable only through the test-only table door."
+    },
+    {
+      "row": "B6",
+      "title": "Bulge tie arm storing a measured radius is reached by no row",
+      "where": "`arc_to(Bulge)` tie arm, `BuiltArc::lowered` with `turn: None`; DECIDE exact-zero row",
+      "what": "The design said a tied bulge refuses; the arm instead stores `rim(start)` under `Facts::Registered`, its doc leaving the sign 'for validation to decide'. No row exercises the arm; the evidence was added to DECIDE's exact-zero row, which does not reach it, and the deviation has no scheduled row. Its carrier-end facts are identities.",
+      "evidence": "Probes at `Interval` (bulge [−0.05, 0.05], [−1e-12, 1e-12], [−0.05, 0.4]), mid-path and as first leg, escalate `PathJunctionTurn` on an invalid margin before validation sees the arc. Through the fixture door the arm stores radius [2, inf] and validation escalates.",
+      "consequence": "What the arm stores is not pinned by any test, and the path its doc describes was not reached from the path door."
+    },
+    {
+      "row": "B7",
+      "title": "Unlisted raw radius-minus-rim reader in seg.rs circle-pair depth",
+      "where": "`crates/profile/src/seg.rs:2497` carrier-circles chord depth",
+      "what": "The depth `(r₁ − rim(foot) + r₂ − rim(foot))/2` subtracts the measured rim from the stored radius with the radius first, so a grep for `rim(..) − radius` misses it. It is not in the body's hit list or in the sites of the `a-measured-norm-less-a-stored-radius-…` row.",
+      "evidence": "Found by reading. One reading holds it right in value because it reads a measured foot; its effect on decisions was not traced.",
+      "consequence": "The body's reader sweep is incomplete by one site in `profile`; whether any result changes is not established."
+    },
+    {
+      "row": "B8",
+      "title": "Flagged-and-kept fillet sign sites and whether a row holds them",
+      "where": "`crates/profile/src/sugar.rs` `tangent_point` `copysign(rho)` (:1320); `line_line_fillet_trims` setback `radius·half_tan.abs()` (:284)",
+      "what": "The PR flags and keeps two pre-existing sign sites. The setback feeds stored trim points of a `Registered` arc and is the design's `σ·…` case left as an `abs` atom. The sites are disclosed in the body without a schedule.",
+      "evidence": "By reading. One reading finds the fillet row `fillet-side-and-centre-arcs-…` names neither site; another cites `work/profile/the-fillets-registered-tangency-says-it-holds-where-the-doors-decisions-hold.md` as holding the setback site.",
+      "consequence": "Two disclosed sign sites remain in fillet code; whether either has a tracking row depends on which of the two cited rows applies."
+    },
+    {
+      "row": "B9",
+      "title": "Doc comments still describe radius as magnitude and a link replaying whole",
+      "where": "`validate.rs` `loop_orientation` (:2659); `sym11_exact_channel_rows.rs` `PAST_THE_CEILING` doc (:38)",
+      "what": "`validate.rs` still says '`Seg::radius` is `signed_radius.abs()`'. The `sym11` doc says 'the link replays whole too … rule H proves … `carrier_matches_mapped_source`' while its own pin now expects `Some(\"mapped-source residual\")`. The link's replay box moved with its ceiling (3.03e2→4.395e2·ε), so 'refuses there' is not a like-for-like regression.",
+      "evidence": "By reading the comments against the changed code and pins.",
+      "consequence": "Two comments state facts this change made false; a reader of either is told the opposite of what the code or pin does."
+    },
+    {
+      "row": "B10",
+      "title": "Radial mint spelled two ways: test divides by radius, profile by rim",
+      "where": "`crates/sweep/src/swept.rs` test helper `arc_from` (:1607); `seg::mint_radial`; `check_directions`; reconciling comment `seg.rs:923`",
+      "what": "`arc_from` is documented as a second spelling of profile's private mint but now divides by the stored radius, while `seg::mint_radial` divides by the rim; `check_directions` also divides by the radius, and a comment reconciles the two. `mint_radial` keeping the rim ('the mint is not this unit's') names no row.",
+      "evidence": "By reading the three functions and their docs.",
+      "consequence": "A test copy disagrees with the function it says it copies, and one shape has two spellings; the kept rim form has no tracking row."
+    },
+    {
+      "row": "B11",
+      "title": "Arc2::carrier_end duplicates landing and on_turned_radial; registrations restate facts",
+      "where": "`crates/geom-core/src/arc.rs` `Arc2::carrier_end`, `landing`, `on_turned_radial`, `register_endpoints` (~:258, ~:345)",
+      "what": "`carrier_end` is now `landing` in a second spelling, a one-line wrapper apart, and `on_turned_radial` is a third spelling of the end from a start. Its test was rewritten to assert the two agree off the carrier. Four of `register_endpoints`' eight facts restate the other four. `carrier_end` is read only by `register_endpoints` on constructed arcs.",
+      "evidence": "By reading `arc.rs`.",
+      "consequence": "Code form: three spellings of one computation, and redundant registered facts."
+    },
+    {
+      "row": "B12",
+      "title": "sketch_vector Arc arm kept though its doc says no door reads it",
+      "where": "`crates/sweep/src/swept.rs` `sketch_vector` (:718)",
+      "what": "The Arc arm of `sketch_vector` is kept with a doc comment stating it is one 'which no door reads'.",
+      "evidence": "By reading the function and its doc.",
+      "consequence": "Code form: an unreachable arm, by its own documentation, remains in the module."
+    },
+    {
+      "row": "B13",
+      "title": "Arc2::radius positivity is stated in a doc but checked nowhere",
+      "where": "`crates/geom-core/src/arc.rs` `Arc2::radius` doc; `RawLoop`, `map_scalar`",
+      "what": "The doc says the stored radius is 'positive in value', but no door or type checks it; `RawLoop` and `map_scalar` carry any sign. DESIGN has a `Size` type for positive quantities. The positivity that the PR's first claim relies on is therefore a convention.",
+      "evidence": "By reading. Separately, 5040 `f64` documents and 170 boxed loops at `Interval` and `Sym<Interval>` produced no non-positive radius from the verbs.",
+      "consequence": "Contract form: a sign invariant downstream code relies on is unenforced for inputs that do not come through the verbs."
+    },
+    {
+      "row": "B14",
+      "title": "ValidatedSegment::lift doc has no sentence for point scalars",
+      "where": "`ValidatedSegment::lift` doc",
+      "what": "The lift now normalizes the radial at the target scalar. Its doc covers enclosure scalars only; at a point scalar (`f64`, `Dual64`) the normalize re-rounds, so the lift is no longer bit-for-bit, and the doc does not say so.",
+      "evidence": "By reading the function and doc.",
+      "consequence": "Contract text is missing for one class of scalar. The lift is used only by test support."
+    },
+    {
+      "row": "B15",
+      "title": "The ±1 arc sign is an unconstrained scalar type, three spellings",
+      "where": "`from_chord`, `from_chord_radials`, `lower_arc`, `tangent_arc` (bare `T`); `bulge_leg`, `BuiltArc::lowered` (`Option<T>`); `via_arc` (`ArcSweep`); `arc.rs:63`, `lib.rs:327`, `path.rs:4057`",
+      "what": "The sign is passed as a bare `T` in four functions, an `Option<T>` in two, and an `ArcSweep` in `via_arc`. `from_chord`'s doc says the ±1 is 'the caller's to have right'. The registration proofs rest on `σ² = 1`, which holds only for a literal.",
+      "evidence": "By reading the signatures and proof comments.",
+      "consequence": "Contract form: the type system does not guarantee the ±1 the soundness argument requires, and the concept has three spellings."
+    },
+    {
+      "row": "B16",
+      "title": "Stretched-radial row runs at f64 only, untested at enclosure scalars",
+      "where": "the PR's stretched table-radial row (sweep tests)",
+      "what": "The row added for the claim that a stretched table radial is handled runs at `f64` only, so the claim in its title is not tested at `Interval` or `Sym<Interval>`.",
+      "evidence": "By reading the row. Probes at stretches of 0.1·ε and 0.4·ε built squared at `f64` and refused typed at `EndpointStart` (poisoned frame) at `Interval` and `Sym<Interval>`, with no panic or false registration.",
+      "consequence": "Test coverage: the enclosure-scalar behaviour of this case is not pinned by any row."
+    },
+    {
+      "row": "B17",
+      "title": "Registration justification prose is long and repeated in four places",
+      "where": "`arc.rs`, `swept.rs` (`register_placed_carrier_ends`, :795), `sym.rs` module doc, allowlist header",
+      "what": "The proof that the kept registrations are sound is restated in four places. `register_placed_carrier_ends`' justification is about four times the length of its body and argues that a registration the design retired is harmless.",
+      "evidence": "By reading the four sites.",
+      "consequence": "Doc form: the same argument has four homes to keep in step."
+    },
+    {
+      "row": "A1",
+      "title": "Base column of the body's verb stage table, three cells",
+      "where": "PR body verb stage table, base `f2815a232a`",
+      "what": "The body's table gives, per verb, where validation stops on base and head. One measurement at ±1e-6 with the door shut finds base stops at `ArcStartOnCarrier` for bulge, tangent and via, not at `SegmentDirection` as tabled; circle, onto and fillet match, and head matches all twelve cells taken.",
+      "evidence": "That measurement ran on base and head. Another run of 80 cells (12 verbs × 6 widths plus 8 wide) at `Sym<Interval>` reproduced the body's table on base, including bulge 0.5 ± 0.02.",
+      "consequence": "If the first measurement applies, the body misstates the base stage for three verbs, and the before/after comparison for those verbs is off; the head column is not affected."
+    },
+    {
+      "row": "A2",
+      "title": "Reader sweep misses a measured-norm minus radius site in topo",
+      "where": "`crates/topo/src/boolean/reduce.rs` `junction_end_held`",
+      "what": "`junction_end_held` computes `(w − axis·h).norm() − rim.radius`, a measured norm less a stored radius of the kind the sweep re-posed. It is not in the body's hit list or in the sites of the `a-measured-norm-less-a-stored-radius-…` row. It lies outside this unit's crates; the suggested home is a row on topo's owner.",
+      "evidence": "Found by reading. Its effect on results was not traced.",
+      "consequence": "The reader sweep is incomplete by one site in `topo`; whether any decision changes is not established."
+    },
+    {
+      "row": "A3",
+      "title": "register_placed_carrier_ends doc claims facts hold for every carrier",
+      "where": "`crates/sweep/src/swept.rs` `register_placed_carrier_ends`; `spun_onto`; test-only `new_directed`",
+      "what": "The doc says its facts hold for every carrier, a table one included. That depends on `spun_onto`'s measured mint keeping the frame. At `Sym<f64>` a radial off unit past its rounding is squared, making 'carrier start ≡ place(c + r·radial)' false by the squaring; whether a sweep runs at `Sym<f64>` was not traced.",
+      "evidence": "A probe at `Interval` with a table radial off by 1e-15 built a wall whose stored `u_ref.x` is the point [1.000000000000001], an enclosure holding no unit; stretches of 0.1·ε and 0.4·ε refused typed. The `Sym<f64>` half is by reading.",
+      "consequence": "The doc states as fact what is a premise; the case is reachable today only through the test-only `new_directed`."
+    },
+    {
+      "row": "A4",
+      "title": "f64 read-back overflow escalation offers a refinement that cannot help",
+      "where": "read-back overflow path; row `a_read_that_overflows_is_never_a_defect`",
+      "what": "When the read-back overflows at `f64`, the head escalates, which offers a refinement; at `f64` no refinement can help. The old answer named the scene as the limit.",
+      "evidence": "How this was established is not stated, and the claim is not confirmed.",
+      "consequence": "At `f64` an overflowing read-back returns an escalation instead of a scene-resolution answer, which points a caller to a remedy that does not exist."
+    },
+    {
+      "row": "A5",
+      "title": "f64 frame bits move far more widely than the body's corpus count",
+      "where": "PR body `f64` frame-class statement (corpus count: `boss_union` only)",
+      "what": "The body describes `f64` frame-bit changes through its corpus count, which covers `boss_union`. Across verb documents, extruded bodies' bits move in about half of cases, which the body does not report.",
+      "evidence": "A 960-case differential (12 verbs × 80 members, validate then extrude at `f64`, head vs base) found validated forms identical and no decision moved, but bodies' bits moved in 487: bulge 127, via 132, tangent 80, onto 64, split circle 80, fillet 2. A separate 5040-document differential found 22 frame-bit-only differences.",
+      "consequence": "The body understates the scope of `f64` output changes in extruded bodies."
+    },
+    {
+      "row": "A6",
+      "title": "Restated needs-no-door row was green under magnitude radius on base",
+      "where": "restated row for the 'needs no door' property (claim 12 rows)",
+      "what": "The row restated to show the property 'needs no door' passes on base, where the radius was stored as `|r|`, so it never distinguished a signed from an unsigned radius.",
+      "evidence": "How this was established is not stated; all three restated rows pass at 1e-6, 1e-9 and 1e-12 on head.",
+      "consequence": "Test coverage: the row does not pin the sign of the stored radius."
+    },
+    {
+      "row": "A7",
+      "title": "carrier_line_circle_margin hand-spells the gap instead of calling radius_gap",
+      "where": "`crates/profile/src/seg.rs` `carrier_line_circle_margin`",
+      "what": "The function writes the rationalized gap inline as `(r² − h²)/(r + |h|)` rather than going through `radius_gap`, which the unit introduced as the single home of that shape.",
+      "evidence": "By reading.",
+      "consequence": "Code form: the gap has a second home that a later change to `radius_gap` would not reach."
+    },
+    {
+      "row": "A8",
+      "title": "Line and arc walls use different frame normalization policies",
+      "where": "`frame_toward` (line wall), `frame_onto` (arc wall), same module",
+      "what": "A line wall is turned onto its normalized chord, while an arc wall is turned onto its un-normalized radial. The two policies sit one module apart.",
+      "evidence": "By reading.",
+      "consequence": "Code form: two frame policies for walls in one place."
+    },
+    {
+      "row": "A9",
+      "title": "ValidatedSegment::lift keeps a normalization only one test door uses",
+      "where": "`ValidatedSegment::lift`",
+      "what": "The normalization in `lift` remains after its production reason was removed; it now serves one test door. The alternatives named are dropping it or moving it into the fixture.",
+      "evidence": "By reading.",
+      "consequence": "Code form: production code carries a step that exists for a test fixture."
+    },
+    {
+      "row": "A10",
+      "title": "lift's point-scalar branch has no row that can fail",
+      "where": "`ValidatedSegment::lift` point-scalar branch",
+      "what": "No test exercises the branch of `lift` taken at a point scalar in a way that could fail.",
+      "evidence": "By reading the tests.",
+      "consequence": "Test coverage: a behaviour change in this branch would not be detected."
+    },
+    {
+      "row": "A11",
+      "title": "Further stale doc text: test header, radius_gap sibling, lift_onto, E12",
+      "where": "`sweep/tests/copied_carriers_at_interval.rs` header; `geom_core::radius_gap` sibling doc; `lift_onto` doc; E12",
+      "what": "The test header names `register_rigidity` and `register_placed_carrier_end`, both removed. The `radius_gap` sibling's 'a caller that holds a signed radius passes its magnitude' instructs the `abs` this unit removed. `lift_onto`'s 'every stored scalar … through from_f64 … everything else carried' sits beside radials it now re-derives. E12's 'folds as a fact about atan2 on a syntactic class' now describes `atan2(0, 1)`, a constant; this last reading is not confirmed.",
+      "evidence": "By reading the four texts against the change.",
+      "consequence": "Four comments or doc passages describe behaviour this change removed; one directs callers to the removed pattern."
+    },
+    {
+      "row": "C1",
+      "title": "Two kept registrations have no work row; unit row says they retire",
+      "where": "`Arc2::register_radials`, `register_placed_carrier_ends`; the unit's `work/` row",
+      "what": "The design retires four registrations; two are kept and disclosed only in the PR body. The unit's own `work/` row still says they retire, and no row records why they are kept or what would retire them. Their soundness holds by algebra: the identities are root-free and hold for any σ with σ² = 1.",
+      "evidence": "By reading the design, the row and the body.",
+      "consequence": "The tracker contradicts the code on this departure from the weighed design, and nothing schedules its resolution."
+    },
+    {
+      "row": "C2",
+      "title": "Body's revalue plate floor change is false; boss_union floor move omitted",
+      "where": "PR body receipts; `editor-core/tests/revalue_corpus.rs:576`",
+      "what": "The body says the `revalue` plate floor at ε 1e-12 moved 1802 → 1783, but the value is 1802 on both base and head. The value that moved is `boss_union` `at_1e9`, 1462 → 1406, which this receipt does not list; another passage of the body refers to a corpus count covering `boss_union`, and whether it covers this move is unresolved.",
+      "evidence": "By reading the pin file on base and head against the body.",
+      "consequence": "One receipt in the PR body is wrong and a moved pin value is not reported in it."
+    },
+    {
+      "row": "C3",
+      "title": "Three of six removed abs sites have no row their mutant reddens",
+      "where": "`each_arc_verbs_stored_arc_is_exact_over_a_box`; `ARC_VERBS`",
+      "what": "The row keys its radial assertions on recorded radials, and fillet, sweep and sweep-cw record none. `ARC_VERBS` lacks an `ArcLen` leg, a `Radius` arrival, a family bulge leg and a carrier-form fillet. As a result three of the six removed `abs` sites have no row that a mutant restoring them would turn red.",
+      "evidence": "By reading the row and the verb list; no mutants were run for these sites.",
+      "consequence": "Test coverage: reintroducing `abs` at three of six sites would pass the suite."
+    },
+    {
+      "row": "C4",
+      "title": "u_ref unit property asserted only at a box width that does not distinguish",
+      "where": "`a_sweep_keeps_the_frame_it_is_handed.rs:1208`",
+      "what": "The property that `u_ref` is 'a unit through the tier' is asserted only at the ε/64 box, and only when the stage is `finished`. At that width an in-band enclosure that is not a unit passes too. The unit row's closing test (exact `u_ref` over a box, per verb) is not pinned at a width that distinguishes.",
+      "evidence": "By reading the test.",
+      "consequence": "Test coverage: a non-unit `u_ref` within the band would not be detected."
+    },
+    {
+      "row": "C5",
+      "title": "m10_9 rim-registrant row misnamed, weak assertion, dead LoadBearing door",
+      "where": "`m10_9_the_rim_registrant_discharges_the_plates_endpoint_identity`; `Door::LoadBearing`",
+      "what": "No rim is registered any more, so the row's name no longer describes it; it pins only `open.symbolic > shut.symbolic`, and the body's '32 decisions' is not asserted. `Door::LoadBearing` carries `#[expect(dead_code)]`, and no document on head exercises a load-bearing door.",
+      "evidence": "By reading the row and the enum.",
+      "consequence": "Test coverage: the body's stated count is unpinned, a row's name misdescribes it, and one door variant is untested."
+    },
+    {
+      "row": "C6",
+      "title": "Further stale doc text in path, pins, nextest config and E12",
+      "where": "`path/verbs.rs:396, 407, 415`; `path/family.rs:219`; `path.rs:4604`; `m10_9_pins_interval.rs:128`; `demos/tour/.config/nextest.toml:22`; E12",
+      "what": "Path docs still describe the radius 'as `|r|`' and say 'the rim at each end is the radius'; six such doc comments survive in `profile`. `nextest.toml` lists a deleted row. E12's same-OBJECT paragraph says the swept arc's identities discharge because 'the registrant builds the very nodes'; whether that is history or out of date was not settled. `geom-core/src/sym/{trig,root}.rs` and `docs/K-REPORT.md` were named as places to check, not checked.",
+      "evidence": "By reading.",
+      "consequence": "Several comments, a config entry and a design passage describe the removed magnitude behaviour or a deleted row."
+    },
+    {
+      "row": "C7",
+      "title": "carrier_end doc does not except the 0/0 at radius zero",
+      "where": "`crates/geom-core/src/arc.rs` `Arc2::carrier_end` doc",
+      "what": "The doc says it is 'one function … at every value, the radius's sign included', but at radius 0 it evaluates 0/0. The doc does not except that case. Another reading describes the 0/0 as removable and as it was before the change.",
+      "evidence": "By reading.",
+      "consequence": "The doc's 'every value' overstates the domain by one point."
+    },
+    {
+      "row": "C8",
+      "title": "sym11 ceiling raised without comment; m10_9 link bracket leaves gap",
+      "where": "`sym11` pad pin; `m10_9` link bracket (`certifies_at`, `refuses_at`)",
+      "what": "The `sym11` pad's frozen ceiling rose 1963 → 2863 with no comment at the pin, on a table whose doc says a new freeze turns it red. The `m10_9` link bracket certifies at 3.029e2 and refuses at 4.395e2, leaving [303, 439]·ε unwatched.",
+      "evidence": "By reading the pins.",
+      "consequence": "The ceiling rise is unexplained at its site, and behaviour between 303·ε and 439·ε is not pinned."
+    },
+    {
+      "row": "C9",
+      "title": "Body's grep names a nonexistent revolve.rs; revolve/ not swept",
+      "where": "PR body grep; `crates/sweep/src/revolve/`",
+      "what": "The body's sweep for affected sites names `sweep/src/revolve.rs`, which does not exist; the `revolve/` directory was therefore not covered. `revolve/axis.rs:369` reads a `copysign` into a bound and is sound in value.",
+      "evidence": "By reading the tree against the body.",
+      "consequence": "The body's coverage statement is wrong for one directory; the one site found there gives the right value."
+    },
+    {
+      "row": "C10",
+      "title": "Disc row side guard switches off above 1e-3; loft row has no bound",
+      "where": "`an_aimed_ray_over_boxed_door_bodies.rs` disc row; `a_sweep_keeps_the_frame_it_is_handed.rs` loft row",
+      "what": "The disc row's only check that some aim reads a side switches off above 1e-3. The loft row has no tightness bound.",
+      "evidence": "By reading the rows.",
+      "consequence": "Test coverage: above 1e-3 the disc row cannot fail on a lost side, and the loft row cannot fail on a loosened enclosure."
+    },
+    {
+      "row": "C11",
+      "title": "m10_sym_profile_interval blocked column is now false in every entry",
+      "where": "`m10_sym_profile_interval.rs:438`",
+      "what": "Every `blocked` flag in the table is now `false`, so the column no longer carries information.",
+      "evidence": "By reading the table.",
+      "consequence": "Test form: a column that no entry uses remains in the table."
+    },
+    {
+      "row": "C12",
+      "title": "PLATE_MAX_TERMS raised 76 to 222 on an underived measurement",
+      "where": "`PLATE_MAX_TERMS`",
+      "what": "The bound rose from 76 to 222, resting on a measured 111 that nothing derives. This is a threefold growth of the plate's largest form with no record of it as a cost.",
+      "evidence": "By reading the constant and its comment.",
+      "consequence": "Code form: a cost limit grew threefold without derivation or a tracking entry."
+    },
+    {
+      "row": "C13",
+      "title": "Tour row hand-copies default budget values instead of DriveConfig::default()",
+      "where": "tour row, `tolerance.rs` (~:180)",
+      "what": "The row writes `4096` / `128` under the comment 'the drive's default budget', where the row it replaced read `DriveConfig::default().symbolic`.",
+      "evidence": "By reading.",
+      "consequence": "Test form: if the default changes, the row keeps the old numbers while its comment says it uses the default."
+    },
+    {
+      "row": "C14",
+      "title": "Tour headline row asserts nothing about the body and runs nightly only",
+      "where": "tour headline row (`demos/tour`)",
+      "what": "The row that backs the headline claim passes on head but asserts nothing about the resulting body, and it sits in the tour's slow set, which runs nightly only.",
+      "evidence": "By reading. A separate probe found five members' web margins inside the whole-box margin [-5.99995e-5, 2.599995e-4], and the door-arm mutant turns the row red at `carrier_endpoint_start`.",
+      "consequence": "Test coverage: the headline's body properties are checked only by out-of-tree probes, and the row does not run per PR."
+    },
+    {
+      "row": "C15",
+      "title": "Body counts four pre-existing sweep reds; five exist, two rows closed",
+      "where": "PR body; sweep suite; `work/green` rows",
+      "what": "The body says four sweep rows are red; five are: `bisector_nodes::the_near_node_poses…`, `germ_tilted_rod::other_spins…`, `section_end_poses::a_section_end_at_the_band_edge…`, `self_intersection_proves_injectivity::a_notched_rod…`, `verbs_germarms_interval::the_ring_lane…`. Two of the `work/green` rows naming them read `closed`.",
+      "evidence": "Sweep whole suite at default ε: head 3901/3906, base 3897/3902, same five reds at the same lines; a slow-set run gave head 3820/3825 with base red on the same five. One reading lists six open rows holding them; another finds which open row holds each unverified.",
+      "consequence": "The body's red count is out of date, and tracking of the five pre-existing reds is uncertain for two."
+    }
+  ]
+}

@@ -1,0 +1,254 @@
+[
+  {
+    "row": "BI-1",
+    "raised_by": "both",
+    "label_A": "MAJOR",
+    "label_B": "MINOR",
+    "coding": "Drive-memo fixture: false causal story (\"check's freezes pub"
+  },
+  {
+    "row": "BI-2",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "coding": "Deferred discharge (`sym/deferred.rs` `discharged` / `discha"
+  },
+  {
+    "row": "BI-3",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "NOTE",
+    "coding": "`Sym<Dual<Interval>>`: exact witness but `enclosure_probe` n"
+  },
+  {
+    "row": "BI-4",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "MINOR",
+    "coding": "`OPAQUE_SEQ` restarts at session start: an opaque minted out"
+  },
+  {
+    "row": "BI-5",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "MINOR",
+    "coding": "`Sym::value` field doc (\"the number is its expression's eval"
+  },
+  {
+    "row": "BI-6",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "coding": "The cuts are unscheduled: five documents only, no `Sym<f64>`"
+  },
+  {
+    "row": "BI-7",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "MINOR",
+    "coding": "The 20k retry cap withholds attempts silently; `Report` carr"
+  },
+  {
+    "row": "BI-8",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "NOTE",
+    "coding": "`contradiction::check` restores the receipt/counts but not t"
+  },
+  {
+    "row": "BI-9",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "NOTE",
+    "coding": "PR body's baseline table cites merge base `7012fc40`, not `0"
+  },
+  {
+    "row": "BI-10",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "NOTE",
+    "coding": "The free exception is as wide as \"the DAG reaches a `Free`\","
+  },
+  {
+    "row": "BI-11",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "MINOR",
+    "coding": "The gate's one red, `geom-brep` `recourse_roster` (three `ss"
+  },
+  {
+    "row": "BI-12",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "MINOR",
+    "coding": "The instrument's `absent` under-reports (weak match: same si"
+  },
+  {
+    "row": "BI-13",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "STYLE",
+    "coding": "`decide_6`: `order > 0` is a weaker non-vacuity floor than `"
+  },
+  {
+    "row": "BI-14",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "coding": "`sym.rs` `# Cost` keeps figures it then disclaims as oversta"
+  },
+  {
+    "row": "BI-15",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "coding": "`Path::Algebra` under `expect(dead_code)`: product type surf"
+  },
+  {
+    "row": "UA-1",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "coding": "No row pins the check at the registry `Door` rung, nor the i"
+  },
+  {
+    "row": "UA-2",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "coding": "`sweep` `mass_props_are_thread_count_invariant`: `dispute_co"
+  },
+  {
+    "row": "UA-3",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "coding": "`sym11_far_placement_rows` asserts neither `checked > 0` nor"
+  },
+  {
+    "row": "UA-4",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "coding": "`contradiction_corpus`: `checked > 0` asserted on the sum ov"
+  },
+  {
+    "row": "UA-5",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "coding": "`sym11_witness_kind_rows` frozen-check, opaque/hull, poisone"
+  },
+  {
+    "row": "UA-6",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "coding": "The §5 sweep missed three debug-only deciding sites (`topo/s"
+  },
+  {
+    "row": "UA-7",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "coding": "`predicate::tests::a_proven_zero_is_offered_no_tolerance` ca"
+  },
+  {
+    "row": "UA-8",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "coding": "Seven doc passages describe the removed check as live (`ladd"
+  },
+  {
+    "row": "UA-9",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "coding": "The two `should_panic` rows are red in a build without debug"
+  },
+  {
+    "row": "UA-10",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "coding": "`sym instrument` CI job keys on `crates/geom-core/src/sym*` "
+  },
+  {
+    "row": "UA-11",
+    "raised_by": "A",
+    "label_A": "UNLABELLED",
+    "label_B": null,
+    "coding": "Decisions an `aside` discarded are not in the instrument's r"
+  },
+  {
+    "row": "UA-12",
+    "raised_by": "A",
+    "label_A": "UNLABELLED",
+    "label_B": null,
+    "coding": "`a-retrys-zero…` row closure is partial: only bit-width retr"
+  },
+  {
+    "row": "UA-13",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "coding": "History in comments on the re-cut pins (\"Moved when…\", \"stop"
+  },
+  {
+    "row": "UA-14",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "coding": "`contradiction.rs` `RETRY_FORMS = 20_000` shadows `sym.rs` `"
+  },
+  {
+    "row": "UA-15",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "coding": "`contradiction_corpus.rs` keeps a `lane` label, `Build` fn t"
+  },
+  {
+    "row": "UA-16",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "coding": "`Session::forms_door`'s doc justifies the third memo by a di"
+  },
+  {
+    "row": "UA-17",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "coding": "`mass_props…` `expected` still lists two lines under \"Pinned"
+  },
+  {
+    "row": "UB-1",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "coding": "The inherited gate red is held by no `work/` row; `gate ok` "
+  },
+  {
+    "row": "UB-2",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "coding": "Nightly coverage of the cut lanes rests on a full-suite buil"
+  },
+  {
+    "row": "UB-3",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "coding": "Converse of the free exception: an identity closure that nev"
+  },
+  {
+    "row": "UB-4",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "coding": "`sym.rs` `reaches_free` duplicates `reaches_opaque`'s closur"
+  }
+]

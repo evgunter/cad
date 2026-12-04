@@ -1,0 +1,191 @@
+[
+  {
+    "row": "X1",
+    "raised_by": "both",
+    "label_A": "MAJOR",
+    "label_B": "MINOR",
+    "coding": "BILATERAL, **severity divergence MAJOR vs MINOR**"
+  },
+  {
+    "row": "X2",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "coding": "BILATERAL, same severity"
+  },
+  {
+    "row": "X3",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "coding": "BILATERAL, same severity"
+  },
+  {
+    "row": "X4",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "coding": "BILATERAL, same severity"
+  },
+  {
+    "row": "X5",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "coding": "BILATERAL, same severity"
+  },
+  {
+    "row": "X6",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "MINOR",
+    "coding": "BILATERAL, **severity divergence NOTE vs MINOR**; B adds \"no"
+  },
+  {
+    "row": "X7",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "NOTE",
+    "coding": "BILATERAL on the behaviour; A raises it as no defect. **Cont"
+  },
+  {
+    "row": "X8",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "coding": "BILATERAL"
+  },
+  {
+    "row": "X9",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "coding": "BILATERAL"
+  },
+  {
+    "row": "X10",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "coding": "BILATERAL"
+  },
+  {
+    "row": "X11",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "coding": "BILATERAL"
+  },
+  {
+    "row": "X12",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "coding": "BILATERAL (apparent contradiction on \"can it go red\", see 6."
+  },
+  {
+    "row": "X13",
+    "raised_by": "A",
+    "label_A": "MAJOR",
+    "label_B": null,
+    "coding": "A-ONLY"
+  },
+  {
+    "row": "X14",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "coding": "A-ONLY"
+  },
+  {
+    "row": "X15",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "coding": "A-ONLY"
+  },
+  {
+    "row": "X16",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "coding": "A-ONLY"
+  },
+  {
+    "row": "X17",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "coding": "A-ONLY"
+  },
+  {
+    "row": "X18",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "coding": "A-ONLY"
+  },
+  {
+    "row": "X19",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "coding": "A-ONLY"
+  },
+  {
+    "row": "X20",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "coding": "A-ONLY"
+  },
+  {
+    "row": "X21",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "coding": "A-ONLY"
+  },
+  {
+    "row": "X22",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "coding": "A-ONLY"
+  },
+  {
+    "row": "X23",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "coding": "B-ONLY"
+  },
+  {
+    "row": "X24",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "coding": "B-ONLY"
+  },
+  {
+    "row": "X25",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "coding": "B-ONLY"
+  },
+  {
+    "row": "X26",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "coding": "B-ONLY"
+  },
+  {
+    "row": "X27",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "coding": "B-ONLY"
+  }
+]

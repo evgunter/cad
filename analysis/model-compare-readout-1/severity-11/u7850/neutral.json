@@ -1,0 +1,221 @@
+{
+  "context": "PR 7850 (branch boxfinish/node-store, frozen head 9fb4bbae9b) adds a node store to the Rust CAD kernel's drive: within one drive, a node result computed by one leaf (parameter box) is held under a key and served to other leaves instead of being recomputed. The key (`ReadSets::key` in `eval/store.rs`) combines a content key with brackets on the free variables the node reads, plus a whole-box arm for clearance nodes. The PR claims that the store dial (Off, Table, Nodes) changes nothing a reader sees, that a served scope leaves what a run leaves, that the drive total counts each distinct node result once (E6), that no leaf waits on another, that census values are excluded from serving, and that the store needs no memory bound. The PR body reports a 12x speed-up on a two-feature plate with identical outputs, and lists deviations: no leaf waits, the census exclusion, duplicates deferred to a row, a key stronger than ratified, and parts and the gather counted per replay. Differentials run over the editor-core drive suites at every dial state and several thread counts found zero differences in what a reader sees.",
+  "items": [
+    {
+      "row": "X1",
+      "title": "The PR's own new test row fails at epsilon 1e-12 on the hosted gate",
+      "where": "crates/editor-core/tests/a_drive_serves_a_node_result_once.rs, fixture a_door_and_its_reader, row a_doors_census_is_run_by_a_reader_in_every_leaf (test file :519)",
+      "what": "The fixture hard-codes a tolerance of ±1e-11 on h, where neighbouring fixtures scale by tol.eps(). At ε 1e-12 that literal lies in the unclassifiable band (1e-12, 1e-11), so the extrude refuses ('end-endpoint residual at sample 8 escalated') and the row panics at 'the cut builds' before reaching its subject. The author did not run the ε rows.",
+      "evidence": "Hosted run 46209937327 on head 9fb4bbae, job test (app), ε step, shows the row red.",
+      "consequence": "The PR's hosted gate fails on the app ε step. The row is the only test of the census exclusion, so at ε 1e-12 the exclusion is untested; literals in the other new fixtures were not examined."
+    },
+    {
+      "row": "X2",
+      "title": "Node store has no memory bound; the no-bound claim rests on one study",
+      "where": "eval/store.rs node store; PR body claim 'it needs no bound'",
+      "what": "The PR states the store needs no bound, based on the tour study alone. There is no bound, eviction or guard; unserved entries are kept to the drive's end, and a range search keeps its store for the search's life.",
+      "evidence": "Peak RSS, store on vs off: planted notch (605 entries, nothing gained in wall time) 75 to 128 MB (+71%, about 88 kB per entry, linear in replays); docm9 directed search 902 vs 670 MB (+35%), wall 49.9 s vs 62.5 s; two-band plate 213 to 225 MB with wall 139.6 s to 11.7 s; one parallel-path row 237 vs 364 MB.",
+      "consequence": "Where keys rarely repeat, peak memory rose 35-71% in the measured cases with no or partial time gain."
+    },
+    {
+      "row": "X3",
+      "title": "No behavioural test depends on the bracket half of the store key",
+      "where": "eval/store.rs ReadSets::key; row a_node_result_is_held_under_the_brackets_of_what_the_node_reads",
+      "what": "With the brackets removed from ReadSets::key, only one row fails, and it compares the key's text with Doc::free_reads(), the function the key is built from, so it cannot fail for a read free_reads misses. The flagship dial row a_drive_is_the_same_with_its_node_store_on_or_off_on_one_thread_or_many and additional differential rows stay green.",
+      "evidence": "Two mutant runs: 323 corpus drives and range searches compared identical at every dial; separately 524 of 527 drive rows green (the 3 reds inherited).",
+      "consequence": "A key without brackets passes the test suite; the bracket half's correctness rests on the header's written argument. The brackets' cost is recorded in the body (node 91: 1,023 entries for 366 content keys)."
+    },
+    {
+      "row": "X4",
+      "title": "Clearance whole-box key arm is exercised by no test",
+      "where": "eval/store.rs ReadSets::of, the whole arm selected for Claim::Clearance",
+      "what": "The whole arm keys a clearance node by its whole box, since its verdict cites the whole-box midpoint. No fixture drives a clearance over leaves that agree on its free reads but differ elsewhere, which is the case the arm exists for.",
+      "evidence": "Mutant with whole emptied: every store row and all 61 clearance rows green, with and without a dial differential. The brackets-removed mutant, which also removes this arm, left all rows but the key-text row green.",
+      "consequence": "A fault in clearance whole-box keying would not fail any test. Scope: clearance nodes in drives that split their box."
+    },
+    {
+      "row": "X5",
+      "title": "Python binding census fails on Evaluation::parts_sym, with no tracker row",
+      "where": "test_binding_census.py, test_every_member_of_a_matched_type_is_spelled_or_listed; Evaluation::parts_sym; pncad",
+      "what": "The hosted Python suite step fails because Evaluation::parts_sym is neither spelled nor listed. The field comes from the merge base (commit 1122b04024, the session-state unit), not from this diff; the census runs here because the PR touches pncad and edits test_binding_census.py. No work/ row names the failure.",
+      "evidence": "Hosted run 46209937327 shows the step red; a grep of origin/main work/ found no row naming it. Its origin in the merge base was established by reading, not by re-running the merge base.",
+      "consequence": "The PR's gate is red on a failure its diff did not introduce, with no tracker entry; the dispositions named are a MEMBERS_NOT_BOUND entry or a filed row."
+    },
+    {
+      "row": "X6",
+      "title": "Drive total counts a part's run per replay, outside E6's wording",
+      "where": "drive::Total; design clause E6; PR body",
+      "what": "The total is 'distinct results once plus a per-replay remainder': a part's run and the root scope are counted once per replay rather than once per distinct node result. The PR body discloses this. It narrows E6's 'each distinct node result once', and no follow-up row schedules it.",
+      "evidence": "Reading of the code and PR body; no probe.",
+      "consequence": "For drives with part instances the reported total departs from E6's definition, and the departure is not tracked."
+    },
+    {
+      "row": "X7",
+      "title": "Evaluator prior outside a drive now adds a served node's counts",
+      "where": "sym::serve, sym::carry, Evaluation prior door, session root receipt",
+      "what": "sym::serve now runs inside the served node's own scope. A top-level node reused from an Evaluation prior inside a session now adds the held record's counts and roots to the root receipt, so the receipt counts the node as run. Before, carry returned early at the top level and the root received only pre-key work. One reading takes the PR body to intend this; another finds the body does not mention it.",
+      "evidence": "Reading of the code; existing rows green.",
+      "consequence": "Session receipts for served top-level nodes change their counts; production priors run outside sessions. The new behaviour is described as arguably more correct ('counts what it rests on')."
+    },
+    {
+      "row": "X8",
+      "title": "New saturating subtraction in drive.rs beyond, guarded by debug_assert",
+      "where": "drive.rs beyond()",
+      "what": "beyond computes with saturating_sub, checked only by a debug_assert. The same unit retires this pattern from sym::carry on the grounds that it hides an imbalance.",
+      "evidence": "Reading of the diff.",
+      "consequence": "In release builds an imbalance at this site is clamped without a signal; the code reintroduces a form the PR removes elsewhere."
+    },
+    {
+      "row": "X9",
+      "title": "Claim doc comment says dropping wakes waiters; nothing waits",
+      "where": "eval/store.rs:223, Claim doc",
+      "what": "The doc reads 'Dropped unpublished, it empties the slot and wakes the waiters'. Since the no-wait ruling no leaf waits on a claim, so the second half describes behaviour that no longer exists.",
+      "evidence": "Reading of the code.",
+      "consequence": "The comment misdescribes the store's concurrency model to a reader of store.rs."
+    },
+    {
+      "row": "X10",
+      "title": "Duplicate check compares refusals by their Debug text",
+      "where": "eval/store.rs Duplicate::check",
+      "what": "The duplicate check compares two refusals by their format!(\"{:?}\") output. A Debug implementation that elides fields would hide a difference between them. Whether this is sufficient for the types involved was not established.",
+      "evidence": "Reading of the code; no case was found where it misses a difference.",
+      "consequence": "Equality in the debug-build duplicate check is held by printing rather than by a typed comparison."
+    },
+    {
+      "row": "X11",
+      "title": "Store seat options and per-leaf options come from separate constructors",
+      "where": "DriveMemos::new (lane_opts(&Stop::default())); classify",
+      "what": "The store's seat is built from lane_opts(&Stop::default()), while classify builds each leaf's EvalOptions separately. That the two agree is held by convention, not by one constructor.",
+      "evidence": "Reading of the code.",
+      "consequence": "If they ever disagree on a compared option, every leaf is refused the store and the drive reports no prior_refused, so the loss of serving would not be visible."
+    },
+    {
+      "row": "X12",
+      "title": "Growth-guard row cannot fail for the property it names",
+      "where": "test the_growth_guard_reads_the_same_with_the_node_store_on_and_off",
+      "what": "The row's doc claims a property its drive cannot exercise: no drive here serves a node whose asks spend another node's guard. The author says so in the PR body, not at the row. The row does go red when serve is made a no-op; under a per-leaf-guard mutant it stays green because its premise excludes that mode.",
+      "evidence": "Reading; a serve no-op mutant reds this row among six (one count) or seven (another count) rows.",
+      "consequence": "The interaction between served nodes and the growth guard has no test able to detect a fault in it."
+    },
+    {
+      "row": "X13",
+      "title": "Debug duplicate check panics when a duplicating leaf is then served",
+      "where": "eval/store.rs Duplicate::check; sym::reads, EachOnce, NodeRecord::eq; PR body",
+      "what": "A leaf that computes its own duplicate of node A holds A's record at its own address. A node then served to it was built over the holder's A, so a node reading both gets A twice (EachOnce is by address); its record's over differs from the holder's and the debug assertion 'two leaves computed two results under one key' panics. The body's 'one address' and 'schedule is unobservable' statements do not hold for the record.",
+      "evidence": "Forced-schedule dial: panic on m10_4_stackup_interval::a_band_contributor_refuses_the_rss_whole_naming_every_band (held over 4/74, own 5/90). Not hit in 150 natural parallel rounds or 425 + 163 debug rows; a code reading found nothing depending on publish order.",
+      "consequence": "A debug or test build of a parallel drive can abort on a permitted interleaving, and NodeRecord over and read() depend on the schedule. No verdict, receipt or total moved."
+    },
+    {
+      "row": "X14",
+      "title": "Reader-visible total counts distinct results by the bracketed store key",
+      "where": "drive::Total; StoreKey; design clause E6",
+      "what": "Total counts distinct results by StoreKey, brackets included, which is finer than E6's 'each distinct node result' under the ratified (id, content, naming) key. Where content keys agree across boxes, the total counts the same result once per box. The PR body discloses the stronger key but not that the total follows it.",
+      "evidence": "Reading of the code; the cited instance is node 91 (1,023 entries for 366 content keys).",
+      "consequence": "The total shown to readers can count one result several times where content keys repeat across boxes, and this is not stated in the PR body."
+    },
+    {
+      "row": "X15",
+      "title": "Shape-report flag is read once when the store is constructed",
+      "where": "DriveMemos::new; sym::reports_decisions(); RangeSearch new and step",
+      "what": "DriveMemos::new reads sym::reports_decisions() once, on the constructing thread. RangeSearch constructs its memos at new and serves at each step, so a shape report started between construction and a step is not seen by the store, where the design gives a shape report no store.",
+      "evidence": "Reading of the code only; whether such a sequence occurs in practice was not established.",
+      "consequence": "In a range search, a shape report begun after construction can run with the store serving. Scope: range searches with a shape report started mid-search."
+    },
+    {
+      "row": "X16",
+      "title": "Store header states all node reads depend on document and brackets",
+      "where": "eval/store.rs header (proof paragraph)",
+      "what": "The header says 'every value a node can read ... is a function of the document and those brackets'. This holds only for values reached through upstream_of; that an op reads nothing beyond them is the open row a-nodes-op-and-its-keys-walk-its-reads-separately, and no type holds it. The paragraph is longer than ReadSets::key itself.",
+      "evidence": "Reading: no read outside upstream_of was found (lane.witness has one reader, wire.rs:452; Sym::param_over only at analysis.rs:538,545). run_op's reads of results were not instrumented.",
+      "consequence": "The documentation presents as established a property that depends on an open tracker row; no misbehaviour was observed."
+    },
+    {
+      "row": "X17",
+      "title": "Store size docs say each result is computed once",
+      "where": "NodeStoreSize::entries and ParamBoxVerdict::node_store docs",
+      "what": "Both docs say entries are 'each computed once'. Under the no-wait schedule two leaves can compute the same key, so a result can be computed twice.",
+      "evidence": "Reading of the code.",
+      "consequence": "The verdict's store-size documentation misstates how often a stored result is computed."
+    },
+    {
+      "row": "X18",
+      "title": "Retired plain_memo name kept beside DriveConfig::memo",
+      "where": "drive.rs:858 ParamBoxVerdict::plain_memo(); m10_sym_drive_memo_interval.rs table_dial(plain_memo: bool)",
+      "what": "ParamBoxVerdict::plain_memo() keeps the retired name next to DriveConfig::memo, and a test file carries a table_dial(plain_memo: bool) adapter between them.",
+      "evidence": "Reading of the code.",
+      "consequence": "The API and tests carry two spellings for one dial."
+    },
+    {
+      "row": "X19",
+      "title": "Whole-box keying chosen by claim kind; its reason lives in wire.rs",
+      "where": "eval/store.rs ReadSets::of, Claim::Clearance; wire.rs:452 (reader of lane.witness); Witnessing readers",
+      "what": "ReadSets::of selects whole-box nodes by Claim::Clearance, while the reason for it, which node reads lane.witness, is in wire.rs. Nothing ties the two together.",
+      "evidence": "Reading of the code.",
+      "consequence": "If a second node kind starts reading lane.witness, it would be keyed without its whole box and no test would fail."
+    },
+    {
+      "row": "X20",
+      "title": "Store take and publish deep-clone results under one shared mutex",
+      "where": "eval/store.rs NodeStore::take, Claim::publish",
+      "what": "NodeStore::take and Claim::publish deep-clone a NodeResult while holding the single mutex that every leaf shares.",
+      "evidence": "Reading of the code; the clone cost and lock hold time were not measured.",
+      "consequence": "Each clone's cost is paid while all other leaves are excluded from the store on a parallel drive; the size of the effect is unknown."
+    },
+    {
+      "row": "X21",
+      "title": "Twin Prior and NodePrior enums with duplicated match blocks",
+      "where": "Prior, NodePrior; LaneStore in classify",
+      "what": "Prior and NodePrior are two enums with the same three arms, and LaneStore adds two near-identical match blocks in classify.",
+      "evidence": "Reading of the code.",
+      "consequence": "Code form: parallel types and duplicated branching kept in step by hand."
+    },
+    {
+      "row": "X22",
+      "title": "Out-parameter type admits a Taken::Held value never produced",
+      "where": "eval_node_in, parameter claim: &mut Option<Taken>",
+      "what": "eval_node_in takes a claim: &mut Option<Taken> out-parameter whose type can hold Taken::Held, a value the function never stores there. Whether this is so on every path was not established.",
+      "evidence": "Reading of the code.",
+      "consequence": "Code form: the type permits a state the code does not use, so readers cannot rely on the type to rule it out."
+    },
+    {
+      "row": "X23",
+      "title": "Header premise that the content key hashes no bracket fails on plate",
+      "where": "eval/store.rs header; probe review_probe_content_keys_across_a_split; two-band plate",
+      "what": "The header argues the brackets are needed because 'the content key hashes no bracket'. On the plate, 18 of 18 nodes that read a split variable change their content key across the split, so the content key already separates them and the brackets are redundant there. The keying code is sound; the stated premise is not. The opposite case cited in the body is tour node 91 (1,023 entries for 366 content keys).",
+      "evidence": "A probe test measured content keys across a split on the plate.",
+      "consequence": "The header misstates why the brackets matter, and this accounts for the bracket-removal mutant changing no result on the plate."
+    },
+    {
+      "row": "X24",
+      "title": "Census exclusion rule implemented in two places pointing at each other",
+      "where": "eval_node_in (stands check); eval_node (publish skip)",
+      "what": "The census exclusion is enforced in two places: a stands check in eval_node_in and a publish skip in eval_node. Each comment points at the other.",
+      "evidence": "Reading of the code.",
+      "consequence": "Code form: one rule has two homes that change together."
+    },
+    {
+      "row": "X25",
+      "title": "evaluate_served reports PriorRefusal::Options when no box is given",
+      "where": "evaluate_served; PriorRefusal::Options",
+      "what": "When evaluate_served is called with no box, it reports PriorRefusal::Options, the variant meaning that options differ. The same variant thus covers two distinct causes.",
+      "evidence": "Reading of the code.",
+      "consequence": "A caller reading the refusal cannot tell 'no box' from 'options differ'."
+    },
+    {
+      "row": "X26",
+      "title": "Nodes dial falls back to Table under a shape report without notice",
+      "where": "MemoDial::Nodes; shape report; ParamBoxVerdict",
+      "what": "When a shape report is recording, MemoDial::Nodes degrades to Table behaviour. Nothing on the verdict states this other than the store's entries being 0.",
+      "evidence": "Reading of the code.",
+      "consequence": "A user who selects the Nodes dial with a shape report running gets Table behaviour, visible only through entries == 0."
+    },
+    {
+      "row": "X27",
+      "title": "PR body names a merge base that is no longer current",
+      "where": "PR body",
+      "what": "The PR body gives the merge base as ceb63c3965. After main was merged at ac206de3df, the merge base is 9b1c0bb04f.",
+      "evidence": "Comparison of the PR body with the branch history.",
+      "consequence": "The PR description points to an outdated base commit; no code is affected."
+    }
+  ]
+}

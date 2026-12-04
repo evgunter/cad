@@ -158,9 +158,9 @@
   "reconciliation_rounds": 0,
   "who_moved": "None by rounds; orchestrator settled both splits by fact check: (ii) for B,C (heal needed), (i) for A,B",
   "to_Ev": "Not sent (no DESIGN clause changes; ruling A holds); applied by orchestrator",
-  "ev_decision": "— (not asked)",
+  "ev_decision": "\u2014 (not asked)",
   "ev_decided": false,
-  "match_text": "—",
+  "match_text": "\u2014",
   "match_labels": null,
   "match_full_or_partial": "n/a",
   "tokens": "A 148021 / 148021; B 148536 / 148536; C 146912 / 146912 (subagent tokens as the harness reported them, first report / last)",
@@ -258,7 +258,7 @@
     "challenged_ratified": true
    },
    "C": {
-    "answer": "Same final state: unite tool's pieces where ⊔ recorded meetings, then cut; one DESIGN sentence",
+    "answer": "Same final state: unite tool's pieces where \u2294 recorded meetings, then cut; one DESIGN sentence",
     "confidence": "likely",
     "rejected_framing": true,
     "challenged_ratified": true
@@ -727,7 +727,7 @@
    }
   },
   "agree_first": "no",
-  "agree_text": "y on the premise (the threshold is ε, not K·ε) and that refusing at the sliver is wrong; n on keeping it (A and C: keep, typed) against retiring it (B)",
+  "agree_text": "y on the premise (the threshold is \u03b5, not K\u00b7\u03b5) and that refusing at the sliver is wrong; n on keeping it (A and C: keep, typed) against retiring it (B)",
   "reconciliation_rounds": 2,
   "who_moved": "R1: A and C moved to B's answer (retire and re-meter); B held. R2 (with measurement): all hold; agreed",
   "to_Ev": "Agreed: retire the sliver, no refusal; departure reading metered at faces' reach; choices: band vs exact sign (all lean band); retire last reader's sliver once drum holds vs now; B's named concession fallback",
@@ -785,7 +785,7 @@
    }
   },
   "agree_first": "partial",
-  "agree_text": "yes on the evidence/description/build shape, the build at ε and no file-curve fallback; apart on whether surfaces move (snaps, B only), on D7's wording (A: stands) and on units and packaging",
+  "agree_text": "yes on the evidence/description/build shape, the build at \u03b5 and no file-curve fallback; apart on whether surfaces move (snaps, B only), on D7's wording (A: stands) and on units and packaging",
   "reconciliation_rounds": 1,
   "who_moved": "R1 (shown orchestrator's summary of others' For Ev + five divergences): A moved to snaps, rewording D7, build_axes; B moved to A's vertex rule, build_axes, D7 edit; C moved to snaps, joint solving. Converged",
   "to_Ev": "Converged: evidence->description->build; Zero relations snapped by closed catalogue; no file value as cache; D7 steps 1-3 reworded to eps_in; questions: which surface moves, closed catalogue, no fallback",
@@ -860,58 +860,6 @@
   ],
   "designer_arm": "three",
   "log_line_at_e44e340032": 81
- },
- {
-  "table": "three",
-  "num": 291,
-  "date": "2026-11-19",
-  "protocol": "ddd201f411",
-  "fork": "work/scalar/patherror-display-renders-float-noise.md (P1), [ev] PR (this); decision cites PR 7154",
-  "pr": 7154,
-  "fable_label": "B",
-  "opus_labels": [
-   "A",
-   "C"
-  ],
-  "fable_version": "Fable 5.2",
-  "opus_version": "Opus 5.5",
-  "era": "5.2",
-  "first_reports": {
-   "A": {
-    "answer": "Rule by provenance carried by payload type: Written exact, Computed grid (finer of eps/10 and 4 figures), Offer rounded; derived non-margin values not quoted; units later",
-    "confidence": "Likely",
-    "rejected_framing": true,
-    "challenged_ratified": true
-   },
-   "B": {
-    "answer": "One opaque said-quantity type in geom-core held by payloads; derived lengths finer of eps/10 and relative 1e-9; Real gains one projection, #990 amended; units second question",
-    "confidence": "Likely",
-    "rejected_framing": true,
-    "challenged_ratified": true
-   },
-   "C": {
-    "answer": "A Said vocabulary built at render time from raw payloads behind a say! form; 4 figures (unsure); Readable kept; refusals in working notation decided now",
-    "confidence": "Likely",
-    "rejected_framing": true,
-    "challenged_ratified": true
-   }
-  },
-  "agree_first": "partial",
-  "agree_text": "yes that the missing thing is a type keyed by the number's role and that the row's 'home for a helper' is the wrong question; no on figures (4 against 1e-9), on what a payload field holds (told type, MarginDiag or nothing, raw scalar), on enforcement (field gate against say!) and on whether units are decided now",
-  "reconciliation_rounds": 2,
-  "who_moved": "R1: A to B's opaque type and #990 amendment; B from 1e-9 to 4 figures; C to type in field and declaration gate. R2: A and C adopted B's spacing floor. Same final state",
-  "to_Ev": "Converged: one opaque told-quantity type in geom-core held by refusal payload field, 4 figures, eps/10 cap for lengths, #990 restated; second Q (all lean yes): refusal said in reader's notation",
-  "ev_decision": "Took the rules but not in DESIGN.md: moved to crates/geom-core/README.md (PR 7154, 2026-11-20)",
-  "ev_decided": true,
-  "match_text": "none of the first reports as delivered (each held part of it: A the roles and four figures, B the opaque type in the field and the #990 amendment, C the compared and offered roles); all three after reconciliation",
-  "match_labels": [],
-  "match_full_or_partial": "none",
-  "tokens": "A 131661 / 160397; B 118788 / 151115; C 108497 / 137881",
-  "blinding_or_deviation_notes": "No Notes entry; bytes 26 (three), 88 (mod 3 = 1); A = Opus 5.5, B = Fable 5.2, C = Opus 5.5, each as the dispatch's model alias named it",
-  "notes": "Versions given 'as the dispatch's model alias named it' (not harness-reported). Each first report held part; 'none' as delivered.",
-  "match_labels_column_literal": [],
-  "designer_arm": "three",
-  "log_line_at_e44e340032": 82
  },
  {
   "table": "three",
@@ -1154,7 +1102,7 @@
   "agree_first": "partial",
   "agree_text": "yes on the first change; no on whether a second (what a carrier stores, what check 1 asks) is recommended now",
   "reconciliation_rounds": 1,
-  "who_moved": "B withdrew δ²/2 claim, dropped tight unit map, second change as own question; A took profile recording, demoted second change to its own row. Both moved and met",
+  "who_moved": "B withdrew \u03b4\u00b2/2 claim, dropped tight unit map, second change as own question; A took profile recording, demoted second change to its own row. Both moved and met",
   "to_Ev": "Agreed: (1) stored direction/frame built from construction inputs, never fitted to placed points, in [edges] + sweep README; (2) profile format records unit directions; check-1 question separate",
   "ev_decision": "Approved with rule's text cut down (2026-11-14, PR 6936): one sentence in [intent.stored] (cache never flows back toward description)",
   "ev_decided": true,
@@ -1268,7 +1216,7 @@
    }
   },
   "agree_first": "partial",
-  "agree_text": "y on the premise (one question; spin error moves the shape; width from the admission rule, no site charge; refusal stays Backwards); n on which ε, replace or add, and the home",
+  "agree_text": "y on the premise (one question; spin error moves the shape; width from the admission rule, no site charge; refusal stays Backwards); n on which \u03b5, replace or add, and the home",
   "reconciliation_rounds": 1,
   "who_moved": "R1: B moved to run's eps, to add, to one mint; A moved to add and adopted C's door; C moved to one mint. Agreed",
   "to_Ev": "Agreed: one geom-core least-turn mint taking its arm, refusing typed where Keps pole verdict fails or lever passes run's rounding reach (stated once in Tolerance); [placement.values] gives band width",
@@ -1308,7 +1256,7 @@
   "era": "5.2",
   "first_reports": {
    "A": {
-    "answer": "Radius carries its decided sign as a literal (r, σ·ρ), never a magnitude; nothing told to tier; registrations retire (Ev's route B applied)",
+    "answer": "Radius carries its decided sign as a literal (r, \u03c3\u00b7\u03c1), never a magnitude; nothing told to tier; registrations retire (Ev's route B applied)",
     "confidence": "likely",
     "rejected_framing": true,
     "challenged_ratified": "wording only (E12)"
@@ -1321,7 +1269,7 @@
    }
   },
   "agree_first": "partial",
-  "agree_text": "yes on storing the authored r, retiring register_radials and rejecting a registration of |r| ≡ r; no on where the sign lives (the spelling, or the tier)",
+  "agree_text": "yes on storing the authored r, retiring register_radials and rejecting a registration of |r| \u2261 r; no on where the sign lives (the spelling, or the tier)",
   "reconciliation_rounds": 3,
   "who_moved": "R1: B moved to A's answer (record kept in reserve); A withdrew 'second source of sign'. Closing round after measurements: both held, B dropped reserve. E12 wording (each alone): split on registration sentence, after one round B moved to strict",
   "to_Ev": "E12's Decision paragraph: symbolic Zero holds at every parameter value where build takes same decisions; registration sentence strict. Build (signed radius) not put to Ev",
@@ -1659,7 +1607,7 @@
   "era": "5.2",
   "first_reports": {
    "A": {
-    "answer": "Each solid against itself, never two solids' faces (between solids is census's at ⊔); AtRestBody holds its records; in-solid record is a meeting place",
+    "answer": "Each solid against itself, never two solids' faces (between solids is census's at \u2294); AtRestBody holds its records; in-solid record is a meeting place",
     "confidence": "likely (the pinch reading: unsure)",
     "rejected_framing": true,
     "challenged_ratified": true
@@ -1910,14 +1858,14 @@
     "challenged_ratified": true
    },
    "B": {
-    "answer": "One stored form, anchored, for every conic; anchor's parameter θ0 stored, parameter stays principal-axis; centre derived on demand",
+    "answer": "One stored form, anchored, for every conic; anchor's parameter \u03b80 stored, parameter stays principal-axis; centre derived on demand",
     "confidence": "likely",
     "rejected_framing": true,
     "challenged_ratified": true
    }
   },
   "agree_first": "partial",
-  "agree_text": "yes on one anchored form for every conic, the centre derived, no stored birth and no cache; no on the parameter (zero at the anchor against the principal-axis parameter with a stored θ₀)",
+  "agree_text": "yes on one anchored form for every conic, the centre derived, no stored birth and no cache; no on the parameter (zero at the anchor against the principal-axis parameter with a stored \u03b8\u2080)",
   "reconciliation_rounds": 1,
   "who_moved": "R1: B conceded to A's parameter (zero at anchor), took README naming; A held, withdrew README edit. Agreed",
   "to_Ev": "Every conic stored anchored, parameter zero at anchor, centre derived; retires PR 4812's 'born form' text; consequences stated",
@@ -2416,7 +2364,7 @@
    }
   },
   "agree_first": "yes",
-  "agree_text": "yes (refuse, SelfTouch removed, in-band → InBand); the follow-ons differ only in scope and are compatible",
+  "agree_text": "yes (refuse, SelfTouch removed, in-band \u2192 InBand); the follow-ons differ only in scope and are compatible",
   "reconciliation_rounds": 0,
   "who_moved": "none",
   "to_Ev": "Refuse every undecided self-touch point with its cause; remove skip and SelfTouch; InBand; decided overlap a Crossing; lune filed",
@@ -2561,7 +2509,7 @@
     "challenged_ratified": true
    },
    "B": {
-    "answer": "No depth from engine; close row; clearance metric between faces; overlap census's at each ⊔; one clarifying E3 sentence; whole-body nesting leaned against",
+    "answer": "No depth from engine; close row; clearance metric between faces; overlap census's at each \u2294; one clarifying E3 sentence; whole-body nesting leaned against",
     "confidence": "likely",
     "rejected_framing": true,
     "challenged_ratified": false
@@ -2760,7 +2708,7 @@
   "to_Ev": "Agreed: rounded once over exact factor (true pi), shortest-decimal float doors; teller, no Display; equality on held reading; field shows exact positional spelling",
   "ev_decision": "Ratified all four, 2026-11-21 (PR 7261)",
   "ev_decided": true,
-  "match_text": "The agreed recommendation. Of the first reports: A's on equality (held) and the sentence (the teller); B's on the degree factor (true π); both on the core",
+  "match_text": "The agreed recommendation. Of the first reports: A's on equality (held) and the sentence (the teller); B's on the degree factor (true \u03c0); both on the core",
   "match_labels": [
    "A",
    "B"
@@ -2973,5 +2921,1902 @@
   "match_labels_column_literal": [],
   "designer_arm": "two",
   "log_line_at_e44e340032": 417
+ },
+ {
+  "table": "three",
+  "num": 291,
+  "date": "2026-11-19",
+  "protocol": "ddd201f411",
+  "fork": "work/told/patherror-display-renders-float-noise.md (P1), [ev] PR (this)",
+  "pr": null,
+  "fable_label": "B",
+  "opus_labels": [
+   "A",
+   "C"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "Decide the rule by provenance, payload type carries it: Written exact, Computed (finer of eps/10 and 4 figures), Offer; derived values as MarginDiag, non-margin derived values not quoted",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "One opaque said-quantity type in geom-core held by payloads; derived lengths on finer of eps/10 and relative 1e-9; Real gains one projection into it, #990 amended",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "C": {
+    "answer": "A Said vocabulary built at render time from raw payloads behind a say! form; 4 figures (unsure); Readable kept for exact text; refusals in working notation decided now",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "partial",
+  "agree_text": "yes that the missing thing is a type keyed by the number's role and that the row's 'home for a helper' is the wrong question; no on figures (4 against 1e-9), on what a payload field holds (told type, `MarginDiag` or nothing, raw scalar), on enforcement (field gate against `say!`) and on whether units are decided now",
+  "reconciliation_rounds": 2,
+  "who_moved": "R1: A to B's opaque type in payload field and #990 amendment; B to 4 figures with compared-pair rule and spacing floor; C to type in field and gate. R2: A and C adopted B's spacing floor; converged",
+  "to_Ev": "Converged: one opaque told-quantity type in geom-core held by refusal payload fields, given/computed/compared/offered spellings, 4 figures, #990 restated, Readable kept; second question (all lean yes): refusal in reader's notation",
+  "ev_decision": "Took the rules but moved them to crates/geom-core/README.md, not DESIGN.md (PR 7154, 2026-11-20)",
+  "ev_decided": true,
+  "match_text": "none of the first reports as delivered (each held part of it: A the roles and four figures, B the opaque type in the field and the #990 amendment, C the compared and offered roles); all three after reconciliation",
+  "match_labels": [
+   "A",
+   "B",
+   "C"
+  ],
+  "match_full_or_partial": "partial",
+  "tokens": "A 131661 / 160397; B 118788 / 151115; C 108497 / 137881",
+  "blinding_or_deviation_notes": "No Notes-section entry. Mapping: 'each as the dispatch's model alias named it'",
+  "designer_arm": "bytes 26 (three designers), 88 (mod 3 = 1 -> Fable B)",
+  "notes": "Match column says 'none of the first reports as delivered' but attributes a part of the decided state to each of A, B, C; coded partial for all three. Decision recorded on PR 7154; the fork's own PR number not stated ('this').",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "three",
+  "num": 296,
+  "date": "2026-11-21",
+  "protocol": "ddd201f41",
+  "fork": "work/oneround/the-section-table-admits-a-curve-on-its-resolution.md (P1, H; unit oneround/anchored-conic), raised by building and measuring fork 294's answer; [ev] PR (this)",
+  "pr": 7258,
+  "fable_label": "C",
+  "opus_labels": [
+   "A",
+   "B"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "Change the sentence; one numeric form and evaluator with a stored point + placement pair, point chosen by conic SIZE (centre where no semi-axis exceeds session box, else a point of the served arc)",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "Change the sentence; store only in-box coordinates: centre where the CENTRE lies in the box, else anchored on arc with parameter zero there; every reader states arc from stored point",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "C": {
+    "answer": "Change the sentence; store one in-box point and where it sits: centre when mint is handed an in-box centre, an arc point when centre is far; 1e7 cover is main's own; evidence points at readers",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "partial",
+  "agree_text": "yes on changing the sentence, one evaluator with a stored point and its pair, the centre storable, readers reading from the stored point; no on what limits storing a centre (A: the conic's size; B and C: where the centre lies) and on whose defect the 1e7 cover is (B: the derived centre; C: main's)",
+  "reconciliation_rounds": 6,
+  "who_moved": "R1 positions crossed (A to position, B and C to size); R2 A back to size, B to size+mint point, C held: agree on size limit (PR opened). After Ev's comments R3-R6: all dropped size limit, took placement enum; chord reading withdrawn after probe correction; all three signed final text in R6",
+  "to_Ev": "Initially: size limit at session box picking centre vs arc point. After Ev's comments and rounds 3-6: a family of two placements inside Circle/Ellipse fixed by construction, no size or length rule, centre-held conic read from its centre as on main",
+  "ev_decision": "Approved as asked (2026-11-22, PR 7258) 'ok sounds good!'; earlier ruled out a size cutoff, allowed wrong form choice as kernel-bug panic",
+  "ev_decided": true,
+  "match_text": "all three as finally signed (round 6); none as first sent: the PR opened with a size limit at the session box that all three then held, which Ev rejected, and rounds 3 to 6 withdrew a chord reading on a measurement judged against the wrong circle",
+  "match_labels": [],
+  "match_full_or_partial": "none",
+  "tokens": "first report / total: A 156066 / 279788; B 156613 / 283417; C 207033 / 406317",
+  "blinding_or_deviation_notes": "No Notes-section entry. Ev commented mid-reconciliation; Ev's comments fed into rounds 3+; orchestrator recommended size alone on its own and withdrew it. Mapping on analysis/design-fork/conic-centre-readers, blinding.md",
+  "designer_arm": "bytes 65 (three designers), 128 (mod 3 = 2 -> Fable C)",
+  "notes": "Recommendation changed after Ev's interim comments; Ev rejected the originally-sent recommendation (size cutoff) before approving the revised one. pr taken from Ev column (PR 7258).",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "three",
+  "num": 299,
+  "date": "2026-11-21",
+  "protocol": "ddd201f411",
+  "fork": "work/profile/check-9-arm-5-is-a-second-copy-of-seg-planar-edge-pair-intersector.md (P1) with point-in-carrier-loop-is-a-second-copy-of-seg-ray-crossings (P2), [ev] PR (this)",
+  "pr": null,
+  "fable_label": "A",
+  "opus_labels": [
+   "B",
+   "C"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "No new intersector; C5's reader is the home; give C5's co-surface arm its plane instance (coplanarity a type), seg stays as test oracle; lifting to meet contradicts PR 6567",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "No new intersector; both sides read the existing curve_pair::meet, each segment lifted to a 3-D carrier span; within ratified text",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": false
+   },
+   "C": {
+    "answer": "A planar arm of C5's co-surface reading in the plane's 2-D chart over geom-core's planar carriers, clause added to C5",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "partial",
+  "agree_text": "y on the premise (the home is ruled; arm 5 is a second reading inside the B-rep side); n on the route (a plane instance, twice, against a 3-D lift to `meet`)",
+  "reconciliation_rounds": 2,
+  "who_moved": "R1: B dropped 3-D lift for in-plane arms; A added span-clearance stage and kind, offered 6567 exemption as fork; C moved from 2-D chart reader to in-plane arms. R2: B and C confirmed A's final state. Agreed",
+  "to_Ev": "Agreed (likely): one planar meeting reader in geom-brep as plane instance of C5's co-surface arm, span-clearance stage, kind on each meeting; A's offered exemption from PR 6567 stated (A leans against; B and C hold it ruled out)",
+  "ev_decision": "2026-11-21 'sounds good!' - the plane clause as recommended; exemption not taken",
+  "ev_decided": true,
+  "match_text": "all three, on the agreed final state (A's and C's first reports named the plane instance; B's the 3-D lift)",
+  "match_labels": [
+   "A",
+   "C"
+  ],
+  "match_full_or_partial": "full",
+  "tokens": "A first 204,744, total 300,654; B first 181,406, total 241,708; C first 160,907, total 250,809",
+  "blinding_or_deviation_notes": "No Notes-section entry; none stated in row",
+  "designer_arm": "arm byte 42 (three designers), label byte 195 (-> Fable A)",
+  "notes": "match_labels derived from parenthetical: A's and C's first reports named the plane instance; B's did not. Agreed final state added span-clearance and kind beyond first reports (could be read partial).",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "three",
+  "num": 304,
+  "date": "2026-11-22",
+  "protocol": "d327ffb520",
+  "fork": "work/embed/the-sliver-concession-reads-inside-the-band-against-the-finished-body-clause.md (P0), [ev] PR (this)",
+  "pr": 7456,
+  "fable_label": "B",
+  "opus_labels": [
+   "A",
+   "C"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "Tier 3 decides each edge's class once, verdict keeps it with the lever it was decided at; question reads one length per cell at that lever; tier 3 gains new facts",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "Tier 3 decides class once, verdict keeps it; beside a crease a cell proves a sign only, band applied once to the wedge in tier 3; elsewhere the question's own reading",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "C": {
+    "answer": "Tier 3 decides class once, verdict keeps it; question never classes an edge and in each cell keeps its own banded reading at the faces' reach as PR 7329 has it",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "partial",
+  "agree_text": "partial (all three: class decided once in tier 3, kept on the verdict, read and never decided by the question; they differ on what a cell decides, on new tier-3 facts, and on check 4's fold)",
+  "reconciliation_rounds": 4,
+  "who_moved": "Rounds 2-5: all moved each round; A to faces' reach then back to tier 3 lever then to reach; B withdrew sign-only, adopted summed rate; C to tier 3 lever then to reach; R4 B and C to shorter face's run; R5 all agree",
+  "to_Ev": "Agreed: question reads edge class from verdict, decides none; per cell reads the summed rate at which faces part levered at narrower face's run across the edge; no new tier-3 facts; check 4 questions separate",
+  "ev_decision": "Approved 2026-11-22 (PR 7456): '1 sounds good. 2 is also probably good... we can proceed with it'",
+  "ev_decided": true,
+  "match_text": "none of the first recommendations as stated; the reconciled state. Nearest C's first report (the question keeps its own banded reading at an extent of the faces); A's first lever (tier 3's) and B's first end state (a sign only beside a crease) were both given up by their authors",
+  "match_labels": [
+   "C"
+  ],
+  "match_full_or_partial": "partial",
+  "tokens": "A 185,573 / 252,500; B 312,852 / 441,897; C 185,142 / 247,136",
+  "blinding_or_deviation_notes": "No Notes-section entry. B's (Fable) round 2 was cut by the Fable usage limit at about 06:05Z 22 Nov and resumed in the same agent at 21:28Z",
+  "designer_arm": "arm byte 23 (three designers), label byte 232 (mod 3 = 1 -> Fable B)",
+  "notes": "Match column says 'none of the first recommendations as stated', nearest C's; coded partial [C]. Rounds numbered 2-5 (first report counted as round 1): 4 reconciliation rounds. Nearest first report: C. Fable designer interrupted by usage limit mid-reconciliation. Models as harness reports: claude-opus-5-5, claude-fable-5-2.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "three",
+  "num": 305,
+  "date": "2026-11-23",
+  "protocol": "ddd201f411",
+  "fork": "work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md (P1) with the four rows cut from it and an-arc-held-ellipses-readers-decide-apart-from-its-derived-centre (P0), [ev] PR (this)",
+  "pr": 7523,
+  "fable_label": "C",
+  "opus_labels": [
+   "A",
+   "B"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "One public view of the stored form (stated()); readers pose own polynomials; frame/center leave; circle centre only via axis_line() which panics on arc-held circle; no ellipse centre door",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "Opaque position() and one named trigonometric polynomial (Trig) along a conic in geom; frame deleted; centre() returns a Centre type, derived on arc-held conic",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "C": {
+    "answer": "Three readings only: point; point as one opaque harmonic about the stored point answering value/range/roots/enclosure; point read against conic; frame deleted; center() stays as datum; panic rejected (measured)",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "partial",
+  "agree_text": "On the diagnosis and the stored-point form: yes, all three. On how much the named value does (a view, a polynomial, a harmonic that solves) and on the centre (no door and a panic; a wrapped datum; a datum with the panic rejected): no.",
+  "reconciliation_rounds": 7,
+  "who_moved": "R1 all move to opaque polynomial with first-degree posing on C's measurement; A withdraws panic; later rounds settle Centre, README sentence (crossed in R3, signed in R4); no split by R7",
+  "to_Ev": "Agreed, no split: one opaque position about stored point; one polynomial in geom; first-degree roots per placement; frame/along etc. leave; centre a wrapped datum never panicking; three compare doors; verdicts from centre-built conics move",
+  "ev_decision": "Approved as recommended, 2026-11-23 (PR 7523): 'sounds good'",
+  "ev_decided": true,
+  "match_text": "none of the first recommendations as stated; the reconciled state. Nearest B's first report (an opaque position, one polynomial along a conic in `geom`, a `Centre` type), with C's first-degree posing inside it and C's rejection of the panic; A's public view of the stored form and its panic were give",
+  "match_labels": [
+   "B",
+   "C"
+  ],
+  "match_full_or_partial": "partial",
+  "tokens": "A 161,943 / 273,038; B 159,530 / 274,070; C 249,004 / 417,865",
+  "blinding_or_deviation_notes": "No Notes-section entry. Round 5 used a classification by an agent told nothing of positions",
+  "designer_arm": "arm byte 24 (three designers), label byte 215 (mod 3 = 2 -> Fable C)",
+  "notes": "Match column says 'none of the first recommendations as stated'; nearest B's, with C's posing and panic rejection inside it; coded partial [B, C]. Nearest first report: B (Opus) with C's (Fable) posing and panic rejection. Models as harness reports: claude-opus-5-5 x2, claude-fable-5-2.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "three",
+  "num": 7485,
+  "date": "2026-11-23",
+  "protocol": "ddd201f411",
+  "fork": "work/tesslane/the-mesh-cures-a-side-two-faces-can-both-make-three-ways.md (P1, design: true, filed at PR 7096's closing); [ev] PR (this)",
+  "pr": 7485,
+  "fable_label": "C",
+  "opus_labels": [
+   "A",
+   "B"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "Split at the join: each face meshes alone; a second pass has EVERY patch with the overused side split it at a certified point of its own surface over the side's midpoint; three present answers retire",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": false
+   },
+   "B": {
+    "answer": "Avoid a side only where actually made, decided at join: faces with an overused side re-meshed by own lane with avoid list, in rounds",
+    "confidence": "likely; unsure whether both faces or one give way",
+    "rejected_framing": true,
+    "challenged_ratified": false
+   },
+   "C": {
+    "answer": "Join divides the side at its straight 3-D midpoint in all but one patch, no certificate, no lane re-entered (measured 302/307 mesh rows pass); plus chord floor and fold's own point",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": false
+   }
+  },
+  "agree_first": "no",
+  "agree_text": "no: all three reject the framing the same way and name the same final state in kind (nothing reads a neighbour; the fact is acted on at the join; the three rules and the memo key's face-across entry retire), but the cure differed three ways: A a certified split at a point of the face's own surface in every patch, B a re-mesh with an avoid list in rounds, C a straight-midpoint split in all but one patch",
+  "reconciliation_rounds": 3,
+  "who_moved": "R2: B to straight midpoint all-but-one; A to straight midpoint every patch; C to A's first cure. R3: C back to straight midpoint; A back to own-surface point every patch; B held. R4: after measurements, B and C moved to A's own-surface point; agreed",
+  "to_Ev": "Agreed: at the join, split a multiply-inside side once in EVERY patch at a point of that face's own surface, certified; chord floor and fold cure beside; question to Ev on whether zero-volume mesh is acceptable for thin bodies",
+  "ev_decision": "Took the recommendation (2026-11-23, PR 7485): 'allowing zero volume sounds annoying; this plan sounds good'; positive volume not written as promise",
+  "ev_decided": true,
+  "match_text": "A's first recommendation (a certified split at a point of the face's own surface in every patch, where the patches join), with the two companions only C's first report found (the chord floor; the fold's own cure). B's first (a re-mesh with an avoid list) and C's first (the straight midpoint in all b",
+  "match_labels": [
+   "A"
+  ],
+  "match_full_or_partial": "full",
+  "tokens": "A 150820 / 236815; B 141548 / 221700; C 269861 / 396047 (subagent tokens as the harness reported them, first report / last of four rounds)",
+  "blinding_or_deviation_notes": "No Notes-section entry; none stated in row",
+  "designer_arm": "bytes 82 (three designers), 152 (mod 3 = 2 -> Fable C)",
+  "notes": "'Four rounds' counts the first report as round 1 (rounds 2-4 reconciliation). Companions taken from C's first report; could be read as A full plus C partial. Models: claude-fable-5-2, claude-opus-5-5 in transcripts.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "three",
+  "num": 7641,
+  "date": "2026-11-23",
+  "protocol": "ddd201f411",
+  "fork": "work/scalar/the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t.md (P1), [ev] PR (this)",
+  "pr": 7641,
+  "fable_label": "C",
+  "opus_labels": [
+   "A",
+   "B"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "The fitted image is a proposal (DL5.2's solved-value case, curve-valued); becomes T only inside the door of the check admitting it; one generic proposal door with per-site sugar",
+    "confidence": "likely (the proposal reading sure)",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "The same: a proposal entering via the solved-value door widened to an f64 proposal and its check; from_computed leaves Real's public surface",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "C": {
+    "answer": "The same: a proposal, f64 by type until its check; one door in geom-core beside the solved-value door; storing at f64 defensible but leaned against",
+    "confidence": "likely (the proposal reading sure)",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "yes",
+  "agree_text": "y (first reports)",
+  "reconciliation_rounds": 1,
+  "who_moved": "No reconciliation needed; one round (called round 2) after Ev's question on the PR: all three, resumed blind, answered yes with the same second sentence; differ only on which crossing sites exposed (a measurement)",
+  "to_Ev": "The agreed recommendation (proposal reading) with three For Ev sections; after round 2 a paragraph added to DL5.2 and the PR 7696 measurement",
+  "ev_decision": "2026-11-25: 'ok, this can go ahead but we need to keep the fix to not be dependent on the proposal at P0' - text as carried incl. DL5.2 paragraph; crossing-parameter fix raised to P0",
+  "ev_decided": true,
+  "match_text": "A, B and C (all three first reports: one final state), and the second sentence all three gave in round 2",
+  "match_labels": [
+   "A",
+   "B",
+   "C"
+  ],
+  "match_full_or_partial": "full",
+  "tokens": "A 124,248 / B 110,211 / C 117,801 (first reports); round 2: A 153,708 / B 157,082 / C 152,712 at each one's end",
+  "blinding_or_deviation_notes": "No Notes-section entry; none stated in row. Round 2 designers resumed blind to each other",
+  "designer_arm": "bytes 19 / 143: three designers, Fable's label C",
+  "notes": "Framing rejected marked 'partly' for all three (recorded as true). Reconciliation column says 'none run'; the 1 round counted is a post-Ev-question round.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "three",
+  "num": 7882,
+  "date": "2026-11-30",
+  "protocol": "599d631e5e",
+  "fork": "work/tang/dev1-cylinder-sphere-circle-locus-arm.md (P1), [ev] PR (this)",
+  "pr": 7882,
+  "fable_label": "C",
+  "opus_labels": [
+   "A",
+   "B"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "No new semantics; tier 3 material-sector rule decides a circle as a line; section reading the one place tangency and curve decided; C7's per-op list replaced by the rule",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "One construction and one rule; locus derived from carriers' shared symmetry (Line | Circle) read from classifiers; retire tangency_certifies_side; ball on torus spine deferred",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "C": {
+    "answer": "C7's table carries to circles unchanged; pose reading owns tangency class, witness curve, margin, nesting; glue door reads it; ball on spine refuses typed",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "yes",
+  "agree_text": "yes: one final state (the line rule for a circle; one locus reading from the pair's section/pose; side not stored)",
+  "reconciliation_rounds": 2,
+  "who_moved": "No pre-Ev reconciliation. After Ev's comments: R2 all generalized text to any tangent locus; A and C vs B on neutral point; R3 B moved to A and C; all agree",
+  "to_Ev": "Agreed: C7 and tier 3 read 'tangent locus (a line, or a circle about an axis the two carriers share)'; closed locus record whole, cusp pair cuts face; overlapping-tangency list becomes sector rule",
+  "ev_decision": "Approved with revision: generalize text to any similar case, build only the circle; then approved generalized text ('looks good!', 2026-11-30)",
+  "ev_decided": true,
+  "match_text": "All three (on the recommendation; Ev added the generalization, which all three then drafted)",
+  "match_labels": [
+   "A",
+   "B",
+   "C"
+  ],
+  "match_full_or_partial": "full",
+  "tokens": "A 220953 / 220953; B 210594 / 210594; C 256353 / 256353",
+  "blinding_or_deviation_notes": "No Notes-section entry; none stated in row",
+  "designer_arm": "bytes 31 (three designers), 104 (mod 3 = 2 -> Fable C)",
+  "notes": "Row has an escaped pipe in B's cell ('Line \\| Circle'), making a naive split show 16 cells; columns realigned. Rounds counted are post-Ev rounds 2-3. Ev added a generalization (could be read as partial). Tokens first=total.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "three",
+  "num": 7887,
+  "date": "2026-11-30",
+  "protocol": "599d631e5e",
+  "fork": "work/splice/a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band.md (P0, M), whose lane (PR 7876) stopped on it after a confirming review; [ev] PR (this)",
+  "pr": 7887,
+  "fable_label": "B",
+  "opus_labels": [
+   "A",
+   "C"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "A topo 'hold' = chord cell (gated: end decided Zero) union a transversal exit run; no reader places points inside it; prove on a gap goes",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "Build no exit; read a stretch in band against the trim through the boundary pass (cut at meet meetings) and placement door; end's boundary meeting takes its whole stretch - C5's stretch rule extended to curve x face",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "C": {
+    "answer": "Delete the exit; an end on a boundary cell is a meeting owning its window; else the end's chord ball; composite lane must run the boundary rung",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "no",
+  "agree_text": "Round 1: no (mechanism: topo hold vs the boundary pass; the chord gap: gated / refused / chord ball; text: `[verdicts]` vs the README)",
+  "reconciliation_rounds": 2,
+  "who_moved": "R1: A withdrew hold for B's pass, kept gated end rule; C withdrew chord-ball for B's final state; B took C's end-stretch point and A's gated rule. R2: all agree on consolidated state",
+  "to_Ev": "the agreed final state and its C5 text",
+  "ev_decision": "2026-11-30 'sounds good!' - agreed final state and text approved as written",
+  "ev_decided": true,
+  "match_text": "yes (the three designers' agreed recommendation)",
+  "match_labels": [],
+  "match_full_or_partial": "full",
+  "tokens": "A 63 / 44,168 out; B 101 / 55,554 out; C 71 / 60,046 out (input/output session totals; first-report counts missing: the harness reports session totals only)",
+  "blinding_or_deviation_notes": "No Notes-section entry; tokens: first-report counts missing (harness reports session totals only)",
+  "designer_arm": "bytes 73, 58 (three designers; 58 mod 3 = 1 -> Fable B)",
+  "notes": "AMBIGUOUS match: column says 'yes' to the agreed recommendation, names no first report; first reports disagreed. Per reconciliation, A and C moved to B's pass mechanism (B nearest), but B also took parts of A and C. match_labels [] (no first-report attribution) with 'full' meaning Ev took the agreed recommendation whole.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "three",
+  "num": 7883,
+  "date": "2026-11-30",
+  "protocol": "599d631e5e",
+  "fork": "work/tang/the-strut-cover-on-cylinder-pairs.md (P1), [ev] PR (this)",
+  "pr": 7883,
+  "fable_label": "C",
+  "opus_labels": [
+   "A",
+   "B"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "Retire the strut source; no replacement or runtime guard; add C4 sentence that the glue door decides every box-meeting cross pair; test-only oracle reasonable",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "Retire it; no runtime guard; README states why the door covers every line touch; capsule circle a gap in door's locus lane",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "C": {
+    "answer": "Retire it; cover reads only the door's records; structural proof if wanted is a rung inside the door; guard by pinning door exits and edge-box in face-box",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "yes",
+  "agree_text": "yes: one final state (retire; the cover reads the door's records; pin the door's exits and box containment; no re-deriving oracle)",
+  "reconciliation_rounds": 0,
+  "who_moved": "none needed",
+  "to_Ev": "Agreed: retire structural source; cover clause gains 'the crossing layer decides no tangency itself'; Reading the side reads 'only through a glue'",
+  "ev_decision": "Approved (2026-11-30, PR 7883): 'sounds good!'",
+  "ev_decided": true,
+  "match_text": "All three (the agreed recommendation)",
+  "match_labels": [
+   "A",
+   "B",
+   "C"
+  ],
+  "match_full_or_partial": "full",
+  "tokens": "A 166531 / 166531; B 140715 / 140715; C 182730 / 182730",
+  "blinding_or_deviation_notes": "No Notes-section entry; none stated in row",
+  "designer_arm": "bytes 3 (three designers), 161 (mod 3 = 2 -> Fable C)",
+  "notes": "",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "three",
+  "num": 7903,
+  "date": "2026-11-30",
+  "protocol": "ddd201f411",
+  "fork": "work/strut/contact-edge-arm-is-picked-from-the-carrier-kind-not-the-dihedral.md (P1), [ev] PR (this)",
+  "pr": 7903,
+  "fable_label": "C",
+  "opus_labels": [
+   "A",
+   "B"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "No measurement and no kind: carrier geometry only, form by surface key, structural selector for every blend contact curve with per-wall closed-form chart image form; certificate reads crossing vs touching; no residue",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": false
+   },
+   "B": {
+    "answer": "One rule in topo: wrap by key, structural row if it certifies, otherwise whole-edge wedge fold over candidate carrier; carrier geometry only",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": false
+   },
+   "C": {
+    "answer": "Carrier geometry only; form by key; structural selector with certificate; residue takes a witness from the must-carry rule; never fall back from a failed row; three-way analytic_shared_row",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": false
+   }
+  },
+  "agree_first": "no",
+  "agree_text": "n (all share the core; B's wedge fallback and C's witness residue differ from A's no-residue)",
+  "reconciliation_rounds": 1,
+  "who_moved": "R1: B and C moved to A's no-residue form; A unchanged; all agree",
+  "to_Ev": "Converged: carrier geometry only, form by key, structural selector incl. per-wall closed-form image, certificate reads class, three-way admission, typed refusal with no witness fallback; sub-choices: closed-form image on a plane, sphere corner-arc lane",
+  "ev_decision": "Adopted (2026-11-30); closed-form image on a plane admitted; on oblique corner arcs took orchestrator's third option (sequence behind sphere lane in SELECT unit 2)",
+  "ev_decided": true,
+  "match_text": "all three (converged; A's no-residue form, which B and C joined in round 1)",
+  "match_labels": [
+   "A"
+  ],
+  "match_full_or_partial": "full",
+  "tokens": "A 169314 / 182013; B 159956 / 166087; C 166387 / 171457",
+  "blinding_or_deviation_notes": "No Notes-section entry; none stated in row. B framing rejected 'partly'",
+  "designer_arm": "bytes 56, 152 (three designers implied by table; 152 mod 3 = 2 -> Fable C)",
+  "notes": "Match column says 'all three (converged)' but the converged form is A's first report, which B and C joined; match_labels set to A only (could be read as all three). Corner-arc sub-choice decided from orchestrator's options, not designers'.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "three",
+  "num": 8166,
+  "date": "2026-12-03",
+  "protocol": "ddd201f411",
+  "fork": "work/versions/the-store-keeps-every-version-and-history-undoes-without-destroying.md (P0, X), with the parked document-seam-no-in-session-change-detection; [ev] PR (this)",
+  "pr": 8166,
+  "fable_label": "A",
+  "opus_labels": [
+   "B",
+   "C"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "One content-addressed store per folder: object shelf plus separable per-document history shelf; files are heads; kernel memo keeps a holds check; history at Save; prune banked; Save refuses a moved head",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "One append-only store per folder, objects by pin plus per-document history entries; files are heads; nothing pruned; no kernel change; entries at Save; store in git",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "C": {
+    "answer": "One per-folder version store, objects by pin plus per-action edges carrying edits; files are heads; no kernel change; explicit prune; written per action; store git-tracked",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "partial",
+  "agree_text": "yes on the core (one per-folder content-addressed store, files as heads, per-document history, no folder commits, offer from pin vs head, two backends); split on the kernel check, prune, the node's identity, stored edits, when history is written, a moved head at Save, git, the door, and build order",
+  "reconciliation_rounds": 5,
+  "who_moved": "R1 crossed on kernel check and Save refusal; all took nodes distinct from versions, no stored edits, history at Save; R2 all to no kernel change, one door; R3-R5 areas question crossed repeatedly; R5 A moved to two areas; converged",
+  "to_Ev": "Agreed: one growing store per folder, versions area and history area both git-tracked; no kernel change; NotHeld; replaces required; Reevaluate re-reads store; two sub-choices with common lean: history written at Save; every action kept",
+  "ev_decision": "Approved (2026-12-04, PR 8166) 'this sounds great!'; choice 1: history after every action (against the lean); choice 2: agreed with lean",
+  "ev_decided": true,
+  "match_text": "all three on the design and on choice 2; none on choice 1 (all three finally leaned at Save; C's first report had written per action)",
+  "match_labels": [
+   "A",
+   "B",
+   "C"
+  ],
+  "match_full_or_partial": "partial",
+  "tokens": "A 115402 / 181975; B 99744 / 153309; C 113202 / 158717",
+  "blinding_or_deviation_notes": "No Notes-section entry. Models as served (transcript model fields claude-fable-5-2, claude-opus-5-5); mapping on analysis/design-fork/the-store-keeps-every-version-and-history-undoes-without-destroying",
+  "designer_arm": "bytes 71 (three designers), 12 (mod 3 = 0 -> Fable A)",
+  "notes": "Ev overrode the designers' common lean on choice 1; C's first report (per action) matched Ev on choice 1. 'All three on the design' refers to the converged design; first reports agreed only on the core.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 295,
+  "date": "2026-11-20",
+  "protocol": "ddd201f411",
+  "fork": "work/profile/tangent-arc-to-needs-an-explicit-tangent-where-line-takes-the-directed-point.md (P1, Ev in chat 2026-11-02), [ev] PR (this)",
+  "pr": null,
+  "fable_label": "A",
+  "opus_labels": [
+   "B"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "Delete .tangent(): a leg end already has a heading; heading-taking verbs take a written director or the leg end's arrival tangent; continue_to stays leg-end only",
+    "confidence": "likely",
+    "rejected_framing": false,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "Tangency is written at the joint: .tangent() is the only way to leave a leg end along incoming tangent; continue_to folds into .tangent().line_to(p)",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "no",
+  "agree_text": "n (same premise and provenance; opposite final states)",
+  "reconciliation_rounds": 2,
+  "who_moved": "R1: both moved toward each other and fell from likely to unsure, each still leaning to own state; R2: no change. Ended split",
+  "to_Ev": "Split: State 1 (A leans, unsure) no word, .tangent() deleted; State 2 (B leans, unsure) .tangent() required, continue_to folds into .tangent().line_to(p); shared agreed points",
+  "ev_decision": "2026-11-21: state 2, with tangent_arc_to folded into arc_to(End { p }) as well; drafted text approved",
+  "ev_decided": true,
+  "match_text": "B's first report (the written word), with the removal of `tangent_arc_to` added by Ev; A's (no word) not taken",
+  "match_labels": [
+   "B"
+  ],
+  "match_full_or_partial": "full",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry; none stated in row",
+  "designer_arm": "arm byte 229 (two designers), label byte 243 (odd -> Fable A)",
+  "notes": "A's framing rejected n ('widened'). Ev added removal of tangent_arc_to.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 296,
+  "date": "2026-11-20",
+  "protocol": "ddd201f411",
+  "fork": "work/profile/a-loop-cannot-repeat-inside-a-profile.md (P1, Ev in chat 2026-11-20), [ev] PR (this)",
+  "pr": null,
+  "fable_label": "A",
+  "opus_labels": [
+   "B"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "One repeat block binding its own index, each k in index(N) {...}, in loop list or inside a chain, lowered at resolve; a target word for closing a ring (unsure)",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "A profile takes a document index whole at a written extent (each k), one profile holding every copy; ring form from P[k] ... to Next; 2-D spin move wanted",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "partial",
+  "agree_text": "y on the kind of final state; n on whose index, how a ring closes, and the spin",
+  "reconciliation_rounds": 1,
+  "who_moved": "R1: A moved to B's document index taken whole and ring form; B moved to A on the spin; agreed",
+  "to_Ev": "Agreed (likely): each k {...} over a document index the profile takes whole, ring form, lowered at resolve; [repetition] sentence and PATHS \u00a72 rewording; runner-up: build nothing",
+  "ev_decision": "2026-11-21: '(a) is good! this plan sounds good, just DESIGN.md is too detailed'; build it, [repetition] sentence cut to one",
+  "ev_decided": true,
+  "match_text": "B's first report on the particulars (a document index taken whole; the ring form), which A joined in R1; both first reports on the kind of answer",
+  "match_labels": [
+   "B"
+  ],
+  "match_full_or_partial": "full",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry; none stated in row",
+  "designer_arm": "arm byte 164 (two designers), label byte 189 (odd -> Fable A)",
+  "notes": "Same row number 296 also appears in the three-designer table (2026-11-21, different fork). A's first report matched on the kind of answer (could be counted partial for A).",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 298,
+  "date": "2026-11-21",
+  "protocol": "ddd201f411",
+  "fork": "work/profile/an-ovoid-cannot-be-authored.md (P1, banded by Ev in chat 2026-10-25), [ev] PR (this)",
+  "pr": null,
+  "fable_label": "B",
+  "opus_labels": [
+   "A"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "An ellipse-arc segment and a new Spheroid surface kind for the axis-centred case; others wait on spline leg; no body stretch",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "Profile segments become planar curve kinds (ellipse arc, rational spline); every such wall the exact Nurbs surface; no spheroid kind; no body stretch",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "no",
+  "agree_text": "n (a spheroid kind against NURBS walls only; scope)",
+  "reconciliation_rounds": 1,
+  "who_moved": "R1: B moved to A's Spheroid kind and Stretched mode; A moved to B's scope (spline leg with exact NURBS wall); agreed",
+  "to_Ev": "Agreed (likely): ellipse-arc segment; Spheroid kind for axis-centred arcs; spline leg with exact NURBS wall; no body scale; separable choice (both lean kind): extruded ellipse as elliptic-cylinder kind or ruled NURBS",
+  "ev_decision": "2026-11-21: 'this sounds good! no real opinion about the lean in 3' - decisions 1 and 2 as recommended; extruded ellipse left to the build",
+  "ev_decided": true,
+  "match_text": "neither first report whole: the agreed state took the `Spheroid` kind from A and the spline leg with its exact NURBS wall from B",
+  "match_labels": [
+   "A",
+   "B"
+  ],
+  "match_full_or_partial": "partial",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry; none stated in row. Neither designer ran anything",
+  "designer_arm": "arm byte 184 (two designers), label byte 170 (even -> Opus A)",
+  "notes": "",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 297,
+  "date": "2026-11-21",
+  "protocol": "ddd201f411",
+  "fork": "work/profile/a-faces-loop-or-closed-trace-cannot-become-a-profile-loop.md (P1, Ev in chat 2026-11-20), [ev] PR (this)",
+  "pr": null,
+  "fable_label": "B",
+  "opus_labels": [
+   "A"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "A loop form LoopProgram::Boundary { face, through }: boundary cycle of a planar face through a picked edge, re-walked each evaluation; closed-trace loop rejected",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "Trace-following forms: a loop that is a whole closed trace and a piece running along a trace; edge click stores face across edge; pieces written are a frozen commitment like a fillet's selection",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "no",
+  "agree_text": "n (a topology read against carrier reads; follows the face against frozen picks)",
+  "reconciliation_rounds": 3,
+  "who_moved": "R1 crossed (A to frozen picks, B to boundary loop); R2 crossed again (A back to boundary loop with B's refinements, B back to frozen edges); R3 met on the face's loop, second read left open",
+  "to_Ev": "Agreed (likely): a profile on a face may hold that face's boundary loops Boundary { Outer | Through(edge) }, storing names only, following the face; left open for a further row: second read (wall's trace / frozen picked edges)",
+  "ev_decision": "2026-11-21: 'this sounds good!' - the face's own boundary loop, following the face",
+  "ev_decided": true,
+  "match_text": "A's first report (the boundary loop of the face); B's first report (trace-following forms, frozen picks) not taken",
+  "match_labels": [
+   "A"
+  ],
+  "match_full_or_partial": "full",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry; none stated in row",
+  "designer_arm": "arm byte 180 (two designers), label byte 54 (even -> Opus A)",
+  "notes": "Row misaligned: an unescaped '|' inside code `Boundary { Outer | Through(edge) }` splits the 'to Ev' cell, so 14 cells; the Ev text sits under the header's 'match', the match text under 'A/B', and the mapping in an extra column. Realigned here.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 302,
+  "date": "2026-11-22",
+  "protocol": "ddd201f411",
+  "fork": "work/boxfinish/a-drive-finishes-a-body-again-in-every-leaf-whose-box-does-not-move-it.md (P1, H), split from BOXFINISH's cost row on a measurement; [ev] PR (this)",
+  "pr": 7368,
+  "fable_label": "B",
+  "opus_labels": [
+   "A"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "No store of bodies; evaluator's node memo becomes one store per drive keyed by content key; bisect only along variables the refusing node reads; three symbolic-scalar defects fixed first",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "No new cache; each leaf takes its parent box's replay as the evaluator's prior (no shared state); same symbolic-scalar fixes; refusal served like a value; split only along axes the undecided node reads",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "partial",
+  "agree_text": "yes on the final state's shape (no new cache; the node and its content key; the evaluator's memo; the symbolic-scalar fixes; the support-aware split and its refusal; E6 only); no on where the memo lives across leaves (one store per drive against the parent's replay as the only prior)",
+  "reconciliation_rounds": 4,
+  "who_moved": "R1 crossed on the store; R2 A to the store on B's argument; R3 crossed on drive total; R4 A to distinct count, B accepts either and picks distinct. Agreed",
+  "to_Ev": "Agreed: evaluator's memo as one store per drive under (node id, content key with expression, naming key); split along deciding node's widest variable; refusal naming a node that reads none; E6 split rule changed; no DESIGN text",
+  "ev_decision": "Approved in a comment on PR 7368 (2026-11-22): 'this sounds great!'",
+  "ev_decided": true,
+  "match_text": "both, on the agreed recommendation. Of the first reports A's is nearest (one store per drive); B's had each leaf take only its parent box's replay, which the agreed state keeps as an alternative a measurement inside the unit may still choose",
+  "match_labels": [
+   "A"
+  ],
+  "match_full_or_partial": "partial",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry. Models 'each configured and served'; mapping on analysis/design-fork/a-drive-finishes-a-body-again-in-every-leaf-whose-box-does-not-move-it",
+  "designer_arm": "bytes 217 (two designers), 140 (even -> Opus A)",
+  "notes": "Match is 'nearest' A among first reports (agreed shape shared by both); labels judged from that phrase.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 303,
+  "date": "2026-11-22",
+  "protocol": "ddd201f411",
+  "fork": "work/oneround/unsourced-levers-the-stand-ins-and-the-carrier-terms.md (H; unit oneround/unsourced-stand-ins, PR 7268, whose lane stopped on it); [ev] PR (this)",
+  "pr": 7410,
+  "fable_label": "B",
+  "opus_labels": [
+   "A"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "None is a lever and none needs a new margin kind; per-site: offered_band door for dihedral sites, a new count door for tip_wraps, arithmetic, Margin::of; README clause of two sentences; pin on Band::new",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "None is a lever; cut by what the length is: offered_band for tolerance sites, Period::decide for the count, plain arithmetic into Margin::of, join slack via decide_across; README clause of four sentences",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "partial",
+  "agree_text": "yes on: none is a lever; the families are the wrong cut; no dimensionless margin type and no general number-against-K door; `offered_band` for the two `dihedral` sites; `pair_bound`'s three as arithmetic; the apex reaches through `Margin::of`; `resolved_as` interim in the band one K-step finer until its re-posing row. no on: the count (a new count door against the existing `Period::decide`); the join (...); the README clause's text; whether `Band::new` is pinned",
+  "reconciliation_rounds": 3,
+  "who_moved": "R1: A took B's Period::decide and decide_across; clause and pin crossed. R2: crossed again on clause. R3 (A only): A signed B's four-sentence clause. Agreed, no split",
+  "to_Ev": "One clause (four sentences) added to the lever bullet of geom-core README plus Margin::of rustdoc line; per-site final states (offered_band, Period::decide, decide_across, Margin::of, finer band)",
+  "ev_decision": "2026-11-22, PR 7410: code as recommended; text decided otherwise - four sentences withdrawn, replaced by one positive sentence on what a lever is",
+  "ev_decided": true,
+  "match_text": "partly: both on the code (every per-site final state), neither on the text (both signed four rules, each naming a past misuse; Ev wanted the purpose of a lever stated once, positively)",
+  "match_labels": [
+   "A",
+   "B"
+  ],
+  "match_full_or_partial": "partial",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry. Models: claude-opus-5-5 and claude-fable-5-2, the only model in each transcript; mapping on analysis/design-fork/readings-that-are-not-levers",
+  "designer_arm": "bytes 147 (two designers), 186 (even -> Opus A)",
+  "notes": "'Both on the code' refers to the per-site final states as agreed; first reports differed on the count and join sites (B's first matched final per-site states more closely). Round 3 was A only.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 306,
+  "date": "2026-11-23",
+  "protocol": "d9031eeb290",
+  "fork": "work/germ/curve-surface-crossing-has-no-kind-pair-table.md (P1, X), unit U4d of docs/GERM-CROSSING-U4-SPEC.md; [ev] PR 7565 (this)",
+  "pr": 7565,
+  "fable_label": "A",
+  "opus_labels": [
+   "B"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "Keep one cross over every scalar; move lane choice into geom-brep as a per-scalar trait (NoLane at the dual); at a dual a spline arm answers a whole-span window; policy doors go",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "Same final state: cross takes no lane; lane read off scalar via sealed per-scalar trait (AtRestPolicy supertrait); dual spline door answers a typed window naming the scalar",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": false
+   }
+  },
+  "agree_first": "partial",
+  "agree_text": "yes on the final state; no on whether `[unrepresentable]` needs a sentence (A: yes; B: no)",
+  "reconciliation_rounds": 1,
+  "who_moved": "Round 2 (after Ev's first comment and three tests): both moved to the same new state - spline arms run on value channel at a dual with implicit-function tangent lift",
+  "to_Ev": "Round 1's agreed state with the [unrepresentable] question; then, after Ev's three tests, round 2's agreed lift",
+  "ev_decision": "2026-11-23, PR 7565: a typed not-implemented error at runtime is fine; lane read off the scalar; at a dual a typed not-implemented refusal; the lift filed as its own row",
+  "ev_decided": true,
+  "match_text": "Partly: A and B's round-1 shape plus Ev's typed not-implemented error; round 2's lift as the later target",
+  "match_labels": [
+   "A",
+   "B"
+  ],
+  "match_full_or_partial": "partial",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry; none stated in row",
+  "designer_arm": "bytes 252 (two designers), 75 (odd -> Fable A)",
+  "notes": "Round numbering: first report = round 1; one reconciliation round (round 2) after Ev's comment. Same fork work item reappears as row 451 (2026-12-02, PR 8020).",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 307,
+  "date": "2026-11-23",
+  "protocol": "d9031eeb290",
+  "fork": "work/germ/conic-constructions-from-computed-sizes-unaudited.md (P1, H), raised by its lane; [ev] PR (this)",
+  "pr": 7645,
+  "fable_label": "B",
+  "opus_labels": [
+   "A"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "One Length type with fallible mint (finite, not definitely negative); conic and surface radii stored as it; builders fallible; leaned to band-decided witness per convention",
+    "confidence": "likely/sure",
+    "rejected_framing": true,
+    "challenged_ratified": false
+   },
+   "B": {
+    "answer": "One band-decided positive Size for conics and surfaces; torus stores RingTorus; builders fallible; headroom before the arm",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": false
+   }
+  },
+  "agree_first": "no",
+  "agree_text": "Round 1: no (the conic's size: an exact `Length` that allows zero, or a band-decided positive `Size`)",
+  "reconciliation_rounds": 3,
+  "who_moved": "Rounds 2 and 3: both moved to the other's position each round (crossing) on three points; a further designer (Opus 5.5) weighed them against the tree; Round 4: A and B both accepted all three. Agreed",
+  "to_Ev": "The agreed recommendation (the [sizes] clause)",
+  "ev_decision": "Approved (2026-11-24, PR 7645); type named Size since quantity::Length exists",
+  "ev_decided": true,
+  "match_text": "All three (the agreed recommendation)",
+  "match_labels": [],
+  "match_full_or_partial": "full",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry. A further designer (Opus 5.5) was dispatched during reconciliation",
+  "designer_arm": "bytes 191 (two designers), 12 (even -> Opus A)",
+  "notes": "AMBIGUOUS match: 'All three' = A, B and the further designer on the agreed recommendation; first reports disagreed and column names no first report. 'Ratified text challenged' stated as 'code docs only (agent-written)' for both -> recorded false.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 7673,
+  "date": "2026-11-24",
+  "protocol": "d327ffb520",
+  "fork": "work/embed/the-embedding-question-reads-tier-3s-class-and-the-pairs-extent-from-the-verdict.md (P0, H; unit embed/verdict-read, PR 7666, whose two reviewers split on it); [ev] PR (this)",
+  "pr": 7673,
+  "fable_label": "B",
+  "opus_labels": [
+   "A"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "Keep the run as built (far run, lesser of the two); rate = sine of angle between faces capped at right angle; promise neither face lies wholly within band of the other",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "Lever at the near run (to first non-touching boundary part); rate the wedge's sine, never more than one; promise boundary within band of itself only beside a shared cell",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "partial",
+  "agree_text": "Round 1: no on the lever and the promise (far run against near run); yes on the rate, the sector sliver and the wide strip",
+  "reconciliation_rounds": 3,
+  "who_moved": "R2: A moved to near run; B moved to two readings. R3: B back to one reading at near run; A unchanged (near run capped at far run). R4: B signed A's sentence; A took B's cap words. Agreed. Post-Ev-question two short rounds (30 Nov) corrected the text",
+  "to_Ev": "Agreed recommendation stated from its rules: near-run lever, angle between faces, neither face wholly within band of the other; one uncovered shape recorded (shallow pinch)",
+  "ev_decision": "Approved (2026-11-30, PR 7673) 'looks good!' on the rule-first restated text, after asking 25 Nov for rules and considerations",
+  "ev_decided": true,
+  "match_text": "B's for the lever (the near run), A's and B's alike for the rate; the approved text is the agreed recommendation as corrected in the post-question checks",
+  "match_labels": [
+   "B"
+  ],
+  "match_full_or_partial": "partial",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry. A measurement lane (Opus 5.5) built finished bodies after round 4; no designer saw them",
+  "designer_arm": "bytes 181 (two designers), 64 (even -> Opus A)",
+  "notes": "Rounds counted 2-4 (3); two further post-Ev-question check rounds not counted. A's first report matched only on the rate, which both shared; could be read as labels [A,B] partial.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 7898,
+  "date": "2026-11-30",
+  "protocol": "599d631e5e",
+  "fork": "work/splice/the-curve-face-poses-lies-and-c2-limb-2-certify-one-claim-twice.md (P1, M), whose implementer stopped on it; [ev] PR (this)",
+  "pr": 7898,
+  "fable_label": "A",
+  "opus_labels": [
+   "B"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "One reader lifted from limb 2 (samples -> closed forms -> composite) on the value channel; dual reaches it via a method on the row-306 per-scalar trait; three-way rungs stay in the pose; not_lies is reader's first stage",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "One reader within_band (closed forms -> measured miss -> enclosure); dual reaches it via Real::Value: CertifiedBounds in geom-core; every Lies rung into the reader; new PoseRefusal arm",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "no",
+  "agree_text": "no (the dual's mechanism: per-scalar trait vs a geom-core bound on `Real::Value`)",
+  "reconciliation_rounds": 2,
+  "who_moved": "R1 crossed: B took A's per-scalar trait (conditioned); A took B's three smaller points. R2: consolidated statement, both agree",
+  "to_Ev": "the agreed final state, its DL5.3 sentence and C5/C2 text",
+  "ev_decision": "2026-11-30 'sounds good!' - agreed final state and text approved as written",
+  "ev_decided": true,
+  "match_text": "yes (both designers' agreed recommendation)",
+  "match_labels": [],
+  "match_full_or_partial": "full",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry; none stated in row",
+  "designer_arm": "bytes 90, 79 (two designers; 79 odd -> Fable A)",
+  "notes": "AMBIGUOUS match: column says 'yes' to the agreed recommendation; first reports disagreed on the dual mechanism, and the agreed state took A's mechanism plus B's three smaller points.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 8077,
+  "date": "2026-12-03",
+  "protocol": "166da3d26d",
+  "fork": "work/embedchart/a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order.md (P1, H), from PR 8052's dual review; [ev] PR (this)",
+  "pr": 8077,
+  "fable_label": null,
+  "opus_labels": [
+   "A",
+   "B"
+  ],
+  "fable_version": "not stated",
+  "opus_version": "Opus 5.5",
+  "era": "opus-only",
+  "first_reports": {
+   "A": {
+    "answer": "Read the lens with a second-order sign rule (Zero::Lens); remainder refuses SecondOrder; one carrier signing the other face suffices",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": false
+   },
+   "B": {
+    "answer": "Read it with the pencil product (residual decided within the band); concede a ball of about sqrt(band/kappa); typed SecondOrder remainder",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "partial",
+  "agree_text": "partly: same direction (read the lens, typed `SecondOrder` remainder, the \u221a(band/\u03ba) ball); split on mechanism and on the clause",
+  "reconciliation_rounds": 2,
+  "who_moved": "R1 crossed (A to pencil and amending clause; B to second-derivative rule and clause already reading so); R2 B moved back on both. Converged on pencil product plus clause sentence",
+  "to_Ev": "Agreed: a [topology.tiers] finished-body clause sentence certifying a tangency by its sagitta with sqrt(band/kappa_rel) ball conceded; pencil product now, second-derivative rule later; SecondOrder at a vertex for the rest",
+  "ev_decision": "2026-12-03: 'the proposal sounds good! ... no strong opinion about decision 2' - DESIGN.md edit withdrawn, lens rests on PR 8059's clause, pencil product builds, SecondOrder at vertex interim",
+  "ev_decided": true,
+  "match_text": "both on the mechanism (the pencil, both final reports); the clause question was settled by PR 8059's decision, not by either first report",
+  "match_labels": [
+   "B"
+  ],
+  "match_full_or_partial": "partial",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry. Fable usage out (in chat, 2026-12-02): both designers Opus 5.5",
+  "designer_arm": "bytes 107 / 63 (two designers drawn); both arms Opus 5.5",
+  "notes": "OPUS-ONLY sitting: no Fable designer (Fable usage out); A = Opus 5.5 (embedchart-design-lens-A), B = Opus 5.5 (embedchart-design-lens-B). Not a Fable-vs-Opus comparison. Match column credits 'both final reports'; the pencil was B's first report, so match_labels [B] judged from that.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 8059,
+  "date": "2026-12-03",
+  "protocol": "0697f55f2f",
+  "fork": "work/embedcorner/a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth.md (P0, H) with work/embedcorner/a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local.md (P0, M), [ev] PR (this)",
+  "pr": 8059,
+  "fable_label": null,
+  "opus_labels": [
+   "A",
+   "B"
+  ],
+  "fable_version": "not stated",
+  "opus_version": "Opus 5.5",
+  "era": "opus-only",
+  "first_reports": {
+   "A": {
+    "answer": "Read at second order, one arm for edges and vertices; refuse typed only where curvatures not decided apart; concede ~sqrt(tol/kappa_rel); no new tier-3 fact at a vertex",
+    "confidence": "Likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "Read at second order, one arm; tier 3 decides a tied vertex and keeps it as a fact (vertex analogue of EdgeClass::End); concede s0 = 2*delta/|delta kappa|",
+    "confidence": "Likely",
+    "rejected_framing": null,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "partial",
+  "agree_text": "yes on reading at second order, one decision, the interim; split on who decides a tied vertex and the radius",
+  "reconciliation_rounds": 2,
+  "who_moved": "R1: each moved to the other's position on both points. R2: both agree on sqrt radius; on tied vertex A to no tier-3 fact, B back to tier 3. Stopped: positions oscillate",
+  "to_Ev": "Read at second order (the diff); the split on (b) - who decides a tied vertex - stated for Ev",
+  "ev_decision": "2026-12-03 'sounds good!' on the orchestrator's recommendation that tier 3 decides a tied vertex and keeps it as a fact",
+  "ev_decided": true,
+  "match_text": "B's on who decides a tied vertex (tier 3, the vertex analogue of a cusp's end); A's and B's alike on reading at second order, one arm and the \u221a radius",
+  "match_labels": [
+   "A",
+   "B"
+  ],
+  "match_full_or_partial": "partial",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry. No draw: Fable unavailable for this fork",
+  "designer_arm": "no draw: both designers Opus 5.5 (A = designer 1, B = designer 2)",
+  "notes": "OPUS-ONLY sitting (Fable unavailable), no bytes drawn. Ended in a split; Ev took the orchestrator's recommendation, which was B's first position on the split question. A framing 'widened' (recorded true); B framing 'row 1 mostly presentation' (recorded null).",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 301,
+  "date": "2026-11-22",
+  "protocol": "ddd201f411f",
+  "fork": "work/vseam/document-seam-no-in-session-change-detection.md (P1), [ev] PR (this)",
+  "pr": 7462,
+  "fable_label": null,
+  "opus_labels": [
+   "A",
+   "B"
+  ],
+  "fable_version": "not stated",
+  "opus_version": "Opus 5.5",
+  "era": "opus-only",
+  "first_reports": {
+   "A": {
+    "answer": "Session evaluates against one read of the store held as a value; standing folded into memo key; explicit re-read door; an update fails its instance until Accept",
+    "confidence": "Likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "Keep ratified meaning (instance is pinned content); per-reference store standing read at each landing; Accept offer off it; retire same_resolver; update never breaks a picture",
+    "confidence": "Likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "no",
+  "agree_text": "no: they agree on the premise, same_resolver retiring and \u00a73 splitting off, and split on whether an updated part fails (A) or stays drawn with a standing (B)",
+  "reconciliation_rounds": 4,
+  "who_moved": "R1 crossover; R2 both to retention now, interim crossed again; R3 both adopted B's save rule, crossed on kernel check; R4 A moved to B's kernel check. Converged",
+  "to_Ev": "Agreed: AQ1 folder retention of every pin until explicit prune; memo reuses a part only while store holds its pins (PartResolver::holds); session holds one read with per-reference standing, Re-read parts door; sub-point: git tracking",
+  "ev_decision": "2026-11-23, PR 7462: no ruling on the design; re-scoped to a new version-control program (work/versions/), not built now",
+  "ev_decided": false,
+  "match_text": "neither (Ev re-scoped the question to the version-control design, of which the recommendation is a part)",
+  "match_labels": null,
+  "match_full_or_partial": "n/a",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry. Ev's in-chat instruction (2026-11-22): both designers Opus 5.5, no byte drawn; labels by dispatch order. Orchestrator wrongly stated a fact in round 4 (corrected by B)",
+  "designer_arm": "no byte drawn (Ev's in-chat instruction: both Opus 5.5)",
+  "notes": "OPUS-ONLY sitting; row states 'Excluded from the model comparison'. Undecided: Ev re-scoped (successor is three-designer row 8166). pr from Ev column (PR 7462).",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 7424,
+  "date": "2026-11-22",
+  "protocol": "90436612fc",
+  "fork": "work/walks/euler-characteristic-has-three-carriers.md (P1) with work/walks/shell-glue-relation-has-three-implementations.md (P1), [ev] PR (this)",
+  "pr": 7424,
+  "fable_label": null,
+  "opus_labels": [
+   "A",
+   "B"
+  ],
+  "fable_version": "not stated",
+  "opus_version": "Opus 5.5",
+  "era": "opus-only",
+  "first_reports": {
+   "A": {
+    "answer": "One non-panicking routine for movefac, pass 11 and seqgen; oracle is the independent check; EulerCounts gains c, genus() = c - chi/2; ComponentEulerViolation carries EulerCounts",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "Pass 11's Euler arm is a theorem: delete it and the public variant, restate [topology.tiers]; one routine for movefac, seqgen and shell.rs count_components; validator keeps own walk; no c",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "no",
+  "agree_text": "no",
+  "reconciliation_rounds": 2,
+  "who_moved": "R1 crossed (A took B's validator walk and no-c; B took A's shared validator and c; both delete the arm). R2: B back to validator's own walk, proposed renaming genus() to h(); A proposed naming both. Split on door name/c",
+  "to_Ev": "Agreed part (delete the arm, restate [topology.tiers], validator keeps its walk) and the split on the door's name/c",
+  "ev_decision": "2026-11-22: 'sounds good! just renaming to h() and adding no code' - the agreed part and B's rename",
+  "ev_decided": true,
+  "match_text": "B (first report: delete the arm, validator's own walk, no `c`; its final added the rename)",
+  "match_labels": [
+   "B"
+  ],
+  "match_full_or_partial": "full",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry. Bytes drawn late, at the PR; three designers drawn, run as two, both Opus 5.5 (Fable usage out; Ev in chat)",
+  "designer_arm": "bytes 5 / 92 (drawn late, at the PR): three designers drawn, run as two",
+  "notes": "OPUS-ONLY sitting (Fable usage out); arm draw said three designers but run as two. Ratified-text field gives text names (A: 'census ruling (A), PR 2010'; B: '[topology.tiers]'), recorded as true.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 7423,
+  "date": "2026-11-22",
+  "protocol": "90436612fc",
+  "fork": "work/walks/placeholder-question-has-two-spellings-across-topo.md (P1) with work/nurbs/nurbs-curve-has-no-net-state-door.md, [ev] PR (this)",
+  "pr": 7423,
+  "fable_label": null,
+  "opus_labels": [
+   "A",
+   "B"
+  ],
+  "fable_version": "not stated",
+  "opus_version": "Opus 5.5",
+  "era": "opus-only",
+  "first_reports": {
+   "A": {
+    "answer": "Retire in-band all-NaN marker; tag the surface slot in topo (pending/described); one finiteness predicate; delete curve placeholder",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": false
+   },
+   "B": {
+    "answer": "Same final state: tag in topo, curve placeholder deleted, one finiteness door at NaN and +-inf; rejects a geom Surface::Undescribed variant",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": false
+   }
+  },
+  "agree_first": "yes",
+  "agree_text": "yes",
+  "reconciliation_rounds": 0,
+  "who_moved": "none",
+  "to_Ev": "the agreed recommendation; the curve half lands now as its own unit",
+  "ev_decision": "2026-11-22: 'yes it seems good to have some kind of in progress surface enum'; enum on topo's surface slot, not a Surface variant",
+  "ev_decided": true,
+  "match_text": "A and B (both first reports)",
+  "match_labels": [
+   "A",
+   "B"
+  ],
+  "match_full_or_partial": "full",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry. Bytes drawn late, at the PR; three designers drawn, run as two, both Opus 5.5 (Fable usage out; Ev in chat)",
+  "designer_arm": "bytes 41 / 138 (drawn late, at the PR): three designers drawn, run as two",
+  "notes": "OPUS-ONLY sitting (Fable usage out); arm draw said three designers but run as two. Ratified text 'none' for both.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 7420,
+  "date": "2026-11-22",
+  "protocol": "90436612fc",
+  "fork": "work/walks/producer-closing-mint-is-a-convention-with-thirteen-copies.md (P1) with work/topo/a-joined-finisher-mints-the-whole-body-twice.md, [ev] PR (this)",
+  "pr": 7420,
+  "fable_label": null,
+  "opus_labels": [
+   "A",
+   "B"
+  ],
+  "fable_version": "not stated",
+  "opus_version": "Opus 5.5",
+  "era": "opus-only",
+  "first_reports": {
+   "A": {
+    "answer": "Move the obligation into the rest doors, which COMPLETE rows (drop dead, keep stored, derive missing); clear-first is what launders; implements PR 7182 carry row",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": false
+   },
+   "B": {
+    "answer": "The gate derives the cache (whole re-mint A1, or keep support-unchanged rows A2); construction rows make no claim; needs a new [one-way.places] clause",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "partial",
+  "agree_text": "partly: both move the obligation to the rest doors and drop the producers' mints/arms; split on a stale stored construction-state row",
+  "reconciliation_rounds": 1,
+  "who_moved": "R1: B moved to A's completion; A adopted B's RowSupport test; remaining: A says new clause needed, B 'either way'",
+  "to_Ev": "the agreed recommendation (completion), with the proposed [one-way.places] row as the diff",
+  "ev_decision": "2026-11-22: 'sounds great!' - completion approved; sentence folded into the at-rest validity row",
+  "ev_decided": true,
+  "match_text": "A (first report: completion; B's first was re-derivation at the gate)",
+  "match_labels": [
+   "A"
+  ],
+  "match_full_or_partial": "full",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry. Bytes drawn late, at the PR; three designers drawn, run as two, both Opus 5.5 (Fable usage out; Ev in chat)",
+  "designer_arm": "bytes 52 / 100 (drawn late, at the PR): three designers drawn, run as two",
+  "notes": "OPUS-ONLY sitting (Fable usage out). A's ratified text 'no change needed' (false); B's 'new clause' (recorded true as proposing a ratified-text change).",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 7587,
+  "date": "2026-11-23",
+  "protocol": "35578f5a9a",
+  "fork": "work/orbit/a-torus-touch-along-a-whole-parallel-refuses-r-tan.md (P1) with work/orbit/a-torus-touch-at-a-definite-non-elliptic-point-refuses-r-tan.md (P1), carried by work/orbit/a-torus-touch-is-read-by-its-near-band.md, [ev] PR (this)",
+  "pr": 7587,
+  "fable_label": null,
+  "opus_labels": [
+   "A",
+   "B"
+  ],
+  "fable_version": "not stated",
+  "opus_version": "Opus 5.5",
+  "era": "opus-only",
+  "first_reports": {
+   "A": {
+    "answer": "One question; read the touch by its connected near band: every Zero tangency on closed-form torus arms with only forced critical points, saddles included; elliptic, extreme and gap margins go",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": false
+   },
+   "B": {
+    "answer": "One question; a touch is a strict extreme of the level function clear of the next critical value by a decided margin; elliptic margin goes; saddles stay R-tan",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": false
+   }
+  },
+  "agree_first": "partial",
+  "agree_text": "partly: agreed on one question, the elliptic test going, the stronger sweep premise, on-face contacts out of scope; split on saddles and the gap margin",
+  "reconciliation_rounds": 1,
+  "who_moved": "R1: B moved to A (band lemma decides); A did not move, took B's measurement",
+  "to_Ev": "Agreed (near band, saddles included), extremes-only as smaller alternative; later narrowed on the PR (saddles and parallels wait on the door)",
+  "ev_decision": "2026-11-24: 'if it's sound i'm happy with it' - near-band reading approved wherever sound; point extremes build now; saddles and parallels parked",
+  "ev_decided": true,
+  "match_text": "A (first report: the near band, saddles included); B moved to it in round 1",
+  "match_labels": [
+   "A"
+  ],
+  "match_full_or_partial": "full",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry. Bytes drawn late; three designers drawn, run as two, both Opus 5.5 (Fable usage out; Ev in chat 2026-11-23)",
+  "designer_arm": "bytes 31 / 28 (drawn late): three designers drawn, run as two",
+  "notes": "OPUS-ONLY sitting (Fable usage out): A = Opus 5.5 (orbit-dsgn-touch-1), B = Opus 5.5 (orbit-dsgn-touch-2).",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 7639,
+  "date": "2026-11-23",
+  "protocol": "35578f5a9a",
+  "fork": "work/orbit/a-sphere-cut-in-survives-unglued-in-the-union-of-a-lens-and-a-tilted-brick.md (P0, the die), [ev] PR (this)",
+  "pr": 7639,
+  "fable_label": null,
+  "opus_labels": [
+   "A",
+   "B"
+  ],
+  "fable_version": "not stated",
+  "opus_version": "Opus 5.5",
+  "era": "opus-only",
+  "first_reports": {
+   "A": {
+    "answer": "The cut is scaffolding owned by the op that mints it; one step before coplanar merge deletes each surviving piece by record; restate C12(5)",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "The cut is transient; the minting door removes it by record before returning; chart_cuts retires; add a transience sentence to [edges]",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "yes",
+  "agree_text": "yes",
+  "reconciliation_rounds": 0,
+  "who_moved": "none",
+  "to_Ev": "the agreed recommendation; mechanism builds under existing seam clause; PR asks the [edges] sentence and C12(5) restatement",
+  "ev_decision": "2026-11-24: no DESIGN.md edit needed; mechanism builds under existing clause; both text edits withdrawn",
+  "ev_decided": true,
+  "match_text": "A and B (both first reports: the mechanism); neither's proposed text edit",
+  "match_labels": [
+   "A",
+   "B"
+  ],
+  "match_full_or_partial": "partial",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry. Both Opus 5.5 (Fable usage out; Ev in chat 2026-11-23)",
+  "designer_arm": "bytes 224 / 212: two designers",
+  "notes": "OPUS-ONLY sitting (Fable usage out): A = Opus 5.5 (orbit-dsgn-cut-1), B = Opus 5.5 (orbit-dsgn-cut-2). Match partial: mechanism taken, text edits not.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 7698,
+  "date": "2026-11-24",
+  "protocol": "ddd201f411f",
+  "fork": "work/boxfinish/an-undecided-at-rest-decision-climbs-the-ladder-on-a-margin-that-is-not-zero.md (P1), [ev] PR (this)",
+  "pr": 7698,
+  "fable_label": "A",
+  "opus_labels": [
+   "B"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "Give 'no' a proof from the value side: read the margin's expression once more at one named off-centre point in outward-rounded intervals; definite sign proves no identity, tier asked nothing",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "Before any form is built, enclose the margin's graph at one fixed off-centre point of the box (values with no expression at a point of their own); enclosure excluding 0 proves no rung can answer",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "yes",
+  "agree_text": "yes",
+  "reconciliation_rounds": 0,
+  "who_moved": "none",
+  "to_Ev": "the agreed recommendation with the E12 sentence as the diff; differ on what a value with no expression contributes (a measurement settles it before the build)",
+  "ev_decision": "2026-11-25: 'great idea!' plus a question on a second check; taken as approval; one fixed point stands",
+  "ev_decided": true,
+  "match_text": "yes: the agreed recommendation as given",
+  "match_labels": [
+   "A",
+   "B"
+  ],
+  "match_full_or_partial": "full",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry; none stated in row",
+  "designer_arm": "bytes 170 / 57: two designers (57 odd -> Fable A)",
+  "notes": "Framing rejected 'in part' for both (recorded true); ratified text: one sentence added to E12 for both (true). First reports agreed, so the match on the agreed recommendation is coded as both first reports.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 7719,
+  "date": "2026-11-24",
+  "protocol": "ddd201f411",
+  "fork": "work/scalar/spline-incidence-is-reached-from-incidence-readers-open-to-a-dual.md (P1) with work/certread/the-certification-files-hold-body-data-beside-certification.md, [ev] PR (this)",
+  "pr": 7719,
+  "fable_label": "B",
+  "opus_labels": [
+   "A"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "Certification whole; a dual never runs it, not even on its value; split the pcurve door into derive and certify; a certificate never selects; nothing writes Value: Certifies",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "The read is a decision whose interior is Certifies, reached through the value view on every chart; split the pcurve door; run-time lane refusal and not_owed go; Real::Value: Certifies as stated bound",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "no",
+  "agree_text": "no: agree on the split and on retiring the run-time route; differ on whether a dual runs the read on its value view",
+  "reconciliation_rounds": 4,
+  "who_moved": "R1: B moved to A's answer on the read; A narrowed its value-view ban; one final state. Then Ev's objections on PR; R2 both conceded, differ on proposal image; R3 crossed; R4 both swept producers and hold one final state",
+  "to_Ev": "Agreed: a dual never reaches a finding or certificate read; selections via value view; certificate never selects; pcurve door two functions; DL5.3/DL3 reworded; after Ev's objections revised final state (value view returns a selection only; proposal variants have no values at a dual)",
+  "ev_decision": "2026-11-25 in chat: 'i think pr 7719 is good now' - the final state as PR carries it after Ev's two objections",
+  "ev_decided": true,
+  "match_text": "neither first report as given: the split and the retired run-time route are both A's and B's; \"a dual never runs the read\" is A's first answer; \"through the value view a selection only\" and \"proposal variants have no values at a dual\" came after Ev's objections",
+  "match_labels": [
+   "A",
+   "B"
+  ],
+  "match_full_or_partial": "partial",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry; Ev objected on the PR mid-process, prompting rounds 2-4",
+  "designer_arm": "bytes 175 / 90: two designers (90 even -> Opus A)",
+  "notes": "Column says 'neither first report as given'; coded partial [A,B] per its attributions (A has an extra element: 'a dual never runs the read'). Recommendation revised after Ev's objections.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 7758,
+  "date": "2026-11-25",
+  "protocol": "ddd201f411",
+  "fork": "work/sectarms/a-node-arcs-chord-misses-its-at-rest-chart-image.md (P1, the PR 7032 decision's projection clause), [ev] PR (this)",
+  "pr": 7758,
+  "fable_label": "A",
+  "opus_labels": [
+   "B"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "Nothing stored or passed; branch derived via a new sound point-to-wall inversion door in geom; entered at fixed interior point and followed both ways; ambiguous refuses typed; mid-span seam crossing refused",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "Nothing stored or passed; sound subdivision search at span start, followed in chart's cover with every foot within band; miss read against path's continued foot; standoff share deleted",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "partial",
+  "agree_text": "partly (same final state in substance; split on entry, the share, the miss reading, a mid-span seam)",
+  "reconciliation_rounds": 2,
+  "who_moved": "R1: B to A on interior entry, geom door, seam copies; A to B on deleting share, path-foot miss, cover continuation; crossed on mid-span seam. R2: B back to cover with seam break; A held cover. Converged",
+  "to_Ev": "the agreed recommendation (derived, geom inversion door, interior entry, cover, band invariant, path-foot miss, share deleted), cover build order left to orchestrator",
+  "ev_decision": "PR 7758, 2026-11-29: 'this sounds good!' - agreed recommendation as carried",
+  "ev_decided": true,
+  "match_text": "neither first report whole: interior entry and the `geom` inversion door are A's first, the deleted share, the path-foot miss and the band invariant B's first; the cover with a seam break is the agreed final",
+  "match_labels": [
+   "A",
+   "B"
+  ],
+  "match_full_or_partial": "partial",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry; none stated in row",
+  "designer_arm": "bytes 129 (two designers), 141 (odd -> Fable A)",
+  "notes": "",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 7902,
+  "date": "2026-11-30",
+  "protocol": "ddd201f411",
+  "fork": "work/strut/interpolate-columns-averaged-knots-could-be-mirror-symmetric.md (P1), with work/nurbs/two-reversal-policies-for-a-spline-net.md, [ev] PR (this)",
+  "pr": 7902,
+  "fable_label": "A",
+  "opus_labels": [
+   "B"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "Don't mint symmetric knots; reflect through 0 (KnotVector::negated) so doors are total and exact; delete mirror_symmetric/KnotMirrorError",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": false
+   },
+   "B": {
+    "answer": "The same final state; the door's domain-keeping is the cause; one production caller needs a column; producer fix moves the cut without removing it",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "yes",
+  "agree_text": "y",
+  "reconciliation_rounds": 0,
+  "who_moved": "none",
+  "to_Ev": "A: reflect through 0, total; sub-choice keep vs delete the surface doors (A leans keep)",
+  "ev_decision": "2026-11-30: reflect through 0 adopted ('sounds good!'); no opinion on sub-choice, leaning delete; orchestrator keeps surface doors",
+  "ev_decided": true,
+  "match_text": "both (A and B agreed)",
+  "match_labels": [
+   "A",
+   "B"
+  ],
+  "match_full_or_partial": "full",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry; none stated in row",
+  "designer_arm": "bytes 101, 223 (223 odd -> Fable A)",
+  "notes": "A: ratified text challenged n (VREV rejection orchestrator-ratified, not Ev's); B: y (rewrite reversed_v doc paragraph, orchestrator-ratified). Sub-choice decided by orchestrator.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 8020,
+  "date": "2026-12-02",
+  "protocol": "d9031eeb290",
+  "fork": "work/germ/curve-surface-crossing-has-no-kind-pair-table.md (P1, X), unit U4d of docs/GERM-CROSSING-U4-SPEC.md, with work/germ/a-spline-crossing-at-a-dual-is-not-built.md; [ev] PR 8020 (this)",
+  "pr": 8020,
+  "fable_label": "A",
+  "opus_labels": [
+   "B"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "Don't build PR 7565's mechanism; at a dual a spline meeting is a proposal typed apart from a solved place (storing unadmitted does not compile); 'not built' is a typed not-implemented variant at the storing door; no lane on cross; Bernstein row",
+    "confidence": "sure on the principle, likely on the type shape",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "No spline arm refuses because the scalar is a dual, no lane on cross; every searched crossing built as T through one solve door inside cross with implicit-function tangent; Bernstein row; typed refusal at store until door lands",
+    "confidence": "likely (the bisection sure)",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "partial",
+  "agree_text": "partly: same direction (no lane on `cross`, \"not built\" at the store, the Bernstein row); split on whether a searched root holds a `T` before it is stored, and on which roots are searched",
+  "reconciliation_rounds": 1,
+  "who_moved": "R1: A moved to B on the searched set, solve door, lift timing and Enclosed -> Unbuilt; B moved to A on the type split and lifting at the door. Converged",
+  "to_Ev": "Agreed: a searched root is a proposal until one door stores it; door admits/lifts/refuses typed; lift before or with U4d; no lane; Bernstein row; Enclosed -> Unbuilt(route); one-field state as alternative",
+  "ev_decision": "PR 8020, 2026-12-02: 'C' - the agreed recommendation; 'having these cases distinguished by type rather than convention is good'",
+  "ev_decided": true,
+  "match_text": "y: took the designers' agreed recommendation",
+  "match_labels": [],
+  "match_full_or_partial": "full",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry. Mapping on analysis/design-fork/germ-spline-dual",
+  "designer_arm": "bytes 122, 187 (187 odd -> Fable A)",
+  "notes": "AMBIGUOUS match: column says the agreed recommendation, names no first report; first reports split; agreed state took A's type split and lift-at-door plus B's searched set and solve door. Ev's 'C' refers to an option label in the PR, not designer C. Same work item as row 306 (revisits the PR 7565 ruling).",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 8100,
+  "date": "2026-12-03",
+  "protocol": "ddd201f411",
+  "fork": "work/scalar/the-pcurve-door-is-two-functions-and-a-dual-holds-no-proposal.md (P1, stopped: measurement on PR 8089), [ev] PR (this)",
+  "pr": 8100,
+  "fable_label": "B",
+  "opus_labels": [
+   "A"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "A bridge on Real (T::certified(door), where T: Certifies) with two rules: certify refusal only propagates, certificate contents never feed construction",
+    "confidence": "likely",
+    "rejected_framing": false,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "The same bridge with clause Certifies + CertifiedBounds, record opaque to generic code, ?-only gate; proposal rows held as T::Carries<ProposalRow<T>>, unconstructible at a dual",
+    "confidence": "likely",
+    "rejected_framing": false,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "partial",
+  "agree_text": "yes on the mechanism and the two rules; no on how a proposal row is held, on the clause, on whether the stored-crossing door is an instance",
+  "reconciliation_rounds": 1,
+  "who_moved": "R1: B withdrew Carries for an associated type with no values at a dual (A reached same); A conceded the compound clause. Agreed",
+  "to_Ev": "Agreed: Real::certified beside Carries, one dual impl for every door; refusals only propagate; certificate measurements read only by certification; proposals held in Real::Admits; DL5.3 gains two paragraphs and a sentence",
+  "ev_decision": "Adopted as recommended (2026-12-04); Ev disliked the flag inside the struct but saw no real disadvantage vs separate bundling types",
+  "ev_decided": true,
+  "match_text": "both (A and B agreed); Ev would have expected a third shape, separate types that do or do not bundle the certificate, which neither proposed as its answer",
+  "match_labels": [
+   "A",
+   "B"
+  ],
+  "match_full_or_partial": "full",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry; none stated in row",
+  "designer_arm": "bytes 88, 132 (132 even -> Opus A)",
+  "notes": "Row misaligned: an empty cell after 'to Ev' shifts columns (14 cells): Ev's decision sits under 'match', match text under 'A/B', mapping in an extra column. Realigned here. Framing rejected 'n' for both (corrected/narrowed). First reports differed on proposal-row holding; column credits both.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 8131,
+  "date": "2026-12-03",
+  "protocol": "ddd201f411",
+  "fork": "work/scalar/the-from-f64-split-leaves-five-questions-dl5-2-does-not-settle.md (P1), [ev] PR (this)",
+  "pr": 8131,
+  "fable_label": "A",
+  "opus_labels": [
+   "B"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "One question five times; row leads with the property; a closed type for a number computed from constants alone with count_ratio sugar; stations are shares of a T extent; fixtures via test-authored door; twist's own settings door",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "Same property; no new type, count_ratio the one schedule-fraction spelling; rename Count to Integer; concrete off the gate; fixtures as test code; twist via widened parameter door",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "partial",
+  "agree_text": "yes on the property, the stations, questions 2 and 3's code, `concrete`; no on the closed type, the `skin.rs` joint point, the twist's door, the fixture door, the rename",
+  "reconciliation_rounds": 2,
+  "who_moved": "R1 crossed on closed type (A withdrew, B adopted) and fixture door (A dropped, B adopted); B moved to twist's own door; A accepted rename. R2: both no closed type, two-integer Share lean, one test door in geom-core. Agreed but for ray spelling",
+  "to_Ev": "Agreed: the row states the property and lists doors as evidence; a number another formula must agree with exactly computed at T; paragraph on stations and generic T; ray spelling left to the unit",
+  "ev_decision": "Adopted with two changes (2026-12-04): general quotient door count_ratio goes (stations from span's own method, shares as integer pairs); second computing frame becomes a test setting behind the test door",
+  "ev_decided": true,
+  "match_text": "partly: the designers' agreed recommendation, tightened by Ev on items 1 and 5 beyond what either proposed",
+  "match_labels": [],
+  "match_full_or_partial": "partial",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry; none stated in row",
+  "designer_arm": "bytes 163, 117 (117 odd -> Fable A)",
+  "notes": "Row misaligned: empty cell after 'to Ev' (14 cells); Ev text under 'match', match under 'A/B', mapping in an extra column. Realigned. Match credits the agreed recommendation (partly), no first-report attribution -> labels []. Ev went beyond both designers on two items.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 8145,
+  "date": "2026-12-03",
+  "protocol": "ddd201f411",
+  "fork": "work/scalar/a-crossing-parameters-check-bounds-across-the-face-and-its-readers-decide-along-the-edge.md (P0), raised by the dual review of PR 7746; [ev] PR 8145 (this)",
+  "pr": 8145,
+  "fable_label": "A",
+  "opus_labels": [
+   "B"
+  ],
+  "fable_version": "Fable 5.2",
+  "opus_version": "Opus 5.5",
+  "era": "5.2",
+  "first_reports": {
+   "A": {
+    "answer": "The crossing is the root and the check is an enclosure of the root plus the on-reading; reach is the enclosure's length, no lever term; searched and closed-form crossings read alike",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "A searched parameter is admitted for lying inside the interval its search proved holds the true crossing, and reading on; reach is that interval, lever goes; one shape for four doors",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   }
+  },
+  "agree_first": "yes",
+  "agree_text": "y: the same final state on first reports",
+  "reconciliation_rounds": 0,
+  "who_moved": "none: no round run",
+  "to_Ev": "The agreed recommendation as the DL5.2 edit; PR 7746 merges as built meanwhile",
+  "ev_decision": "Adopted ('otherwise looks good') with one inline correction restoring 'proposed only where nothing else will do' (2026-12-04)",
+  "ev_decided": true,
+  "match_text": "both (A and B agreed)",
+  "match_labels": [
+   "A",
+   "B"
+  ],
+  "match_full_or_partial": "full",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry; none stated in row",
+  "designer_arm": "bytes 206, 19 (19 odd -> Fable A)",
+  "notes": "Row misaligned (empty cell after 'to Ev', 14 cells); realigned. Ev made one inline wording correction.",
+  "log_line_at": "9f28880804"
+ },
+ {
+  "table": "two",
+  "num": 8200,
+  "date": "2026-12-04",
+  "protocol": "ddd201f411",
+  "fork": "work/vnews/a-failed-boolean-says-so-only-in-its-tree-row.md (P1), with defects 1 and 3 of work/vnews/a-subtraction-of-two-picked-parts-refuses-its-face-as-not-in-the-document.md; [ev] PR (this)",
+  "pr": null,
+  "fable_label": null,
+  "opus_labels": [
+   "A",
+   "B"
+  ],
+  "fable_version": "not stated",
+  "opus_version": "Opus 5.5",
+  "era": "opus-only",
+  "first_reports": {
+   "A": {
+    "answer": "Words stay on the row; loud toolbar badge links each self-failed node to its row; selection waiting on a failed node a quiet pointer, deleted/no-longer-resolves stay loud; 'not in document' never shown",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": true
+   },
+   "B": {
+    "answer": "The same badge; every selection state quiet (E1); offers stay links",
+    "confidence": "likely",
+    "rejected_framing": true,
+    "challenged_ratified": false
+   }
+  },
+  "agree_first": "partial",
+  "agree_text": "partly: same badge and pointer shape; split on the tone of deleted / no-longer-resolves picks and on the G4 sentence",
+  "reconciliation_rounds": 2,
+  "who_moved": "R1: A moved to E1 and README only; B moved to G4 sentence. R2 crossed again: A back to G4 sentence, B to README plus a test. Agreed but for the G4 sentence",
+  "to_Ev": "Agreed: badge, E1, no pick dropped, 'not in document' never shown; split: G4 sentence (in the diff) or README plus a test",
+  "ev_decision": "Plan adopted; G4 unchanged - agreed with the designer who said the GUI-DESIGN change isn't necessary (2026-12-04)",
+  "ev_decided": true,
+  "match_text": "the agreed plan; on the split, B's last-round position (README plus a test), which was also B's first report on ratified text",
+  "match_labels": [
+   "B"
+  ],
+  "match_full_or_partial": "partial",
+  "tokens": null,
+  "blinding_or_deviation_notes": "No Notes-section entry. Fable usage out; Ev in chat 2026-12-04: run everything on Opus; no bytes drawn, outside the protocol's arms",
+  "designer_arm": "no bytes drawn (outside the protocol's arms; both Opus 5.5)",
+  "notes": "OPUS-ONLY sitting, outside the protocol's arms. Row misaligned: 'A/B' cell empty, mapping in an extra 14th column. Match: agreed plan plus B's first position on the split question.",
+  "log_line_at": "9f28880804"
  }
 ]

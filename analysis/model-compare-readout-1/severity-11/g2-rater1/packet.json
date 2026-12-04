@@ -1,0 +1,1651 @@
+{
+ "PR-E": {
+  "context": "PR 7723 (head 3a2910cb29, base f21ca495ca, 23 files, +933/-99) changes how the disjoint graft (`\u2294` gather) of finished member bodies is certified. Instead of grafting the members and running a finish on the whole aggregate, a new `topo::boolean::gather_finished` grafts the members and carries each member's kept tier-3 verdicts (its sign certificate) into the aggregate, re-keyed to its faces, through a new trait method `FinishedBody::gathered` and `KeptSign::gathered`; editor-core's three callers (wire, distribute, product) use it via `Framed::gathered`. The PR claims that the carried certificate equals what a finish would derive, that an unfinished member cannot be passed to the gather, that the between-members census still runs on the aggregate, and that at the box scalars (`Interval`, `Sym<Interval>`) the gather is no longer the point where the tour's chain stops certifying. It reports the corpus finish count falling from 398 to 375 with no verdict moved, and states that the planned debug re-derivation was replaced by a test row. It states that the acceptance command does not run to its end and attributes the stop at `chaintol.rs:401` to an open P0 addressed by PR 7716. Hosted CI run 45483760346 on the head is red on two kernel-job steps; the app job is green.",
+  "findings": [
+   {
+    "id": "F2664",
+    "title": "PR conflicts with main (`mergeable_state: dirty`)",
+    "where": "PR 7723 merge state",
+    "what": "GitHub reports the PR's `mergeable_state` as `dirty`, meaning it conflicts with main. The conflicting files are not identified.",
+    "evidence": "Read from the PR's merge state; no merge attempt is described.",
+    "consequence": "The PR cannot be merged until the conflict is resolved."
+   },
+   {
+    "id": "F2708",
+    "title": "`..first.clone()` clones the first part's runs only to discard them",
+    "where": "crates/topo/src/props.rs `KeptSign::gathered`",
+    "what": "The struct update `..first.clone()` clones the whole first part, including its runs, and the runs are then replaced.",
+    "evidence": "Read from the code.",
+    "consequence": "Code form: one unneeded clone of a run list per gather."
+   },
+   {
+    "id": "F5689",
+    "title": "A gather of no members is reported as `Graft` at member index 0",
+    "where": "crates/topo/src/boolean/combine.rs `gather_finished` (doc at :405); `GatherError::Graft`",
+    "what": "An empty member list is reported in-band as `GatherError::Graft { member: 0, JoinDesync(\"a gather of no body\") }`, so `member: 0` means either the first member or none, and the condition borrows a `BooleanError` variant. One reading finds the only caller sends empty lists to the graft arm, so the path is not taken; a probe row `the_gathers_typed_refusals_are_reachable` reaches it.",
+    "evidence": "Read from the code and doc comment; one probe row exercises the empty case.",
+    "consequence": "Callers cannot tell an empty gather from a graft failure of member 0 by type. The effect on user-visible errors depends on whether the editor caller can pass an empty list, which is not settled."
+   },
+   {
+    "id": "F8523",
+    "title": "Topo lane-consistency row compares f64 only against a zero-width `Interval`",
+    "where": "crates/topo tests `a_gather_logs_the_same_verdicts_at_every_lane`",
+    "what": "The row checks that a gather logs the same verdicts at every lane by comparing f64 against `Interval` with a zero-width turn. It does not exercise a boxed (non-zero-width) turn.",
+    "evidence": "Read from the test.",
+    "consequence": "Lane agreement is not tested under a boxed motion, where interval widths differ from f64."
+   },
+   {
+    "id": "F7440",
+    "title": "`Framed::gathered` reports a tier-2 aggregate refusal as member 0 past the box",
+    "where": "crates/editor-core/src/eval/framed.rs `Framed::gathered`; `GatherError::Aggregate`, `GraftIn::Moved`",
+    "what": "At a dual scalar, `GatherError::Aggregate` (a tier-2 refusal of the aggregate) is translated to `(0, GraftIn::Moved)`, which the error's doc reads as \"the copy's image reaches past the session box\", attributed to member 0. `Aggregate` is held unreachable by argument: it is tier 2 over a disjoint graft of tier-2 bodies.",
+    "evidence": "Read from the code; the unreachability of `Aggregate` is argued, not demonstrated.",
+    "consequence": "If `Aggregate` were reached, the reported cause and member would be wrong. No input reaching it is known."
+   },
+   {
+    "id": "F6108",
+    "title": "`eval/wire.rs` comment says each body is grafted through `graft_into`",
+    "where": "crates/editor-core/src/eval/wire.rs:5300-5302",
+    "what": "The comment states that each body is grafted through `graft_into`. After the change, a gather of finished bodies goes through `Framed::gathered` and carries verdicts.",
+    "evidence": "Read from the comment and the diff.",
+    "consequence": "One inline comment describes former behaviour. Code behaviour is unaffected."
+   },
+   {
+    "id": "F9093",
+    "title": "Three callers each match the `Gathered` enum and finish its `Grafted` arm",
+    "where": "crates/editor-core/src/eval/framed.rs:562 `Deref for Gathered`; wire.rs:5356, distribute.rs:303, product.rs:1380",
+    "what": "`Framed::gathered` returns `Gathered`, an enum implementing `Deref`. Each of the three callers matches it and finishes the construction-state `Grafted` arm itself (`T::leaf`, `T::finish`, `T::finish`). `Deref` lets `name_assemble` read the body before the carry/derive fork is resolved. Each caller otherwise reduces to one call.",
+    "evidence": "Read from the three call sites.",
+    "consequence": "Code form: the graft-then-finish path stays as an arm at three call sites rather than being resolved inside the gather; this is by design until the box-scalar switch is removed."
+   },
+   {
+    "id": "F2668",
+    "title": "Symbolic-turn volume row asserts containment with no width bound",
+    "where": "test `a_gather_under_a_symbolic_turn_finishes_and_measures_its_members_volume`",
+    "what": "The row asserts that the volume enclosure contains 2e-6 and sets no bound on its width.",
+    "evidence": "Read from the test.",
+    "consequence": "A wider, less precise enclosure still passes, so the row does not detect a loss of precision in the carried volume."
+   },
+   {
+    "id": "F3684",
+    "title": "`wire_assemble` may report a different first refusal when two refusals occur",
+    "where": "crates/editor-core/src/eval/wire.rs `wire_assemble`",
+    "what": "`wire_assemble` now runs every graft before any per-operand carry. For a document with two refusals, the refusal reported first may be the gather's where it was previously a carry's.",
+    "evidence": "Read from the code; not run.",
+    "consequence": "Documents with two refusals may show a different reported error than before; documents with one or none are unaffected."
+   },
+   {
+    "id": "F5516",
+    "title": "PR body's inherited-red list omits one of the two failing CI rows",
+    "where": "PR description; hosted CI run 45483760346, kernel \u03b5 step; `sweep a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta`",
+    "what": "The kernel \u03b5 step fails at 1e-12 on the sweep row (`VolumeUncomputable`, `props_chart_junction_closed`, margin 2.81e-12). The slow-set red (`topo square_search::the_square_wall_arm_agrees_with_the_traced_section`) is listed in the PR body as inherited; the sweep red is not, and the PR cites no tracker row for it.",
+    "evidence": "Read from the job logs. The sweep row was re-run on base f21ca495ca at `CAD_TOLERANCE_EPS=1e-12` and is red there too; a tracker file for it exists under `work/tesslie/`. A separate reading notes the unit's topo diff is additive and sweep is untouched; that reading did not reproduce it locally.",
+    "consequence": "The PR description misstates which failures the gate shows. The failure itself is present on the base."
+   },
+   {
+    "id": "F8723",
+    "title": "PR 7492 and this PR edit the same `product.rs` lines",
+    "where": "crates/editor-core/src/product.rs; PR 7492",
+    "what": "PR 7492 wraps `gather_sources` into `gather_into` under `sym::apart`. One reading of its diff finds that this conflicts textually with this PR's rewrite of the same lines; a local merge in another check reported `product.rs` merging with this head with no conflict there. Inside 7492's scope, after this unit the gather logs only the session-box asks of moved images and the census, with no tier 3 of the aggregate.",
+    "evidence": "One reading of PR 7492's `product.rs` diff; a separate local merge.",
+    "consequence": "Whether the two PRs need a manual merge in `product.rs` is not settled between the two checks."
+   },
+   {
+    "id": "F2746",
+    "title": "The 'leaf is finished' question is spelled in several places, kept aligned by hand",
+    "where": "crates/topo/src/finish.rs `LEAVES_ARE_FINISHED`; editor-core sweeps row; `MOVE_LOGS_ITS_ASK`; `HeldKind::move_logs_its_ask`",
+    "what": "The sweeps row reads `<Interval>::TAKE_FINISHES` directly; `MOVE_LOGS_ITS_ASK = !T::TAKE_FINISHES` and `HeldKind::move_logs_its_ask` ask the same question. `TAKE_FINISHES` means \"the taker runs tier 3\", which matches \"the leaf is unfinished\" only by the switch's construction; the const and `type Leaf` are kept together by hand per scalar, as before this unit. One reading says `LEAVES_ARE_FINISHED` is read off the switch's own types; another says it reads a sibling const, not the type.",
+    "evidence": "Read from the code.",
+    "consequence": "If the const and the leaf type ever disagree for a scalar, these spellings could answer differently. Current behaviour is consistent."
+   },
+   {
+    "id": "F8094",
+    "title": "Three near-parallel refusal enums with translation between them",
+    "where": "`PlacedGraftError{Move,Graft}`, `GatherError{Moved,Graft,Aggregate}`, `GraftIn{Motion,Moved,Graft}`",
+    "what": "Three refusal enums with overlapping variants describe the same gather and graft failures at different layers. The translation from one to another is where the `Aggregate`-to-`Moved` relabelling (row X7) occurs.",
+    "evidence": "Read from the code.",
+    "consequence": "Code form: each layer maps refusals by hand, which leaves room for a refusal to be reported under the wrong variant."
+   },
+   {
+    "id": "F6523",
+    "title": "Between-members test row passes without showing that an overlap was found",
+    "where": "crates/editor-core/tests/a_gather_carries_its_finished_members.rs `carrying_the_members_verdicts_does_not_certify_them_apart`",
+    "what": "The row asserts only that the census at plain `Interval` is not `Ok(empty)`; any `Err` passes. At `Interval` the census returns undecided or escalated readings for copies in one place, partly overlapping, and apart. The row's doc says the census \"still finds them overlapping\". At f64 the census distinguishes the cases; no row asks it there.",
+    "evidence": "Census readings were measured at both lanes (f64: `SameSideInterference` when overlapping, `[]` apart). A mutant emptying the f64 census leaves the row green while an added f64 row goes red; emptying the census at the row's lane turns it red.",
+    "consequence": "The row passes for apart copies as for overlapping ones, so it does not show that an overlap between carried members is still detected."
+   },
+   {
+    "id": "F2903",
+    "title": "DESIGN `[one-way.places]` still lists the `\u2294` graft among leaf-producing doors",
+    "where": "docs/DESIGN.md `[one-way.places]`, at-rest row, line 328 (the PR 6371 exception)",
+    "what": "The clause says \"Those doors are the sweep doors ... and the `\u2294` graft\", naming the doors that end in a leaf. After the change a `\u2294` of finished members returns a finished body at the box scalars, and is a leaf only where some member is a leaf. The sentence was not re-worded. One reading holds that re-wording leaves what the clause decides unchanged; another notes it narrows which doors a ratified exception names.",
+    "evidence": "Read from DESIGN.md and the diff.",
+    "consequence": "A ratified design clause describes a door list that no longer matches the code; because the clause is ratified, its re-wording may go through the design sign-off process."
+   },
+   {
+    "id": "F2884",
+    "title": "`AtRestPolicy::leaf` doc and validate.rs F34 paragraph still list the `\u2294` graft",
+    "where": "crates/topo/src/props.rs `AtRestPolicy::leaf` doc; crates/topo/src/validate.rs F34 paragraph",
+    "what": "Both docs list \"the `\u2294` graft\" among the doors that end in a leaf. After the change a `\u2294` of finished members returns a finished body at the box scalars.",
+    "evidence": "Read from the docs and the diff.",
+    "consequence": "Two in-code docs describe the former behaviour; the same statement in DESIGN is row X5. Code behaviour is unaffected."
+   },
+   {
+    "id": "F8176",
+    "title": "Dispatch doc says the gather derives tiers 1 and 2; at `AtRestBody` it derives none",
+    "where": "crates/topo/src/finish.rs `FinishedBody::gathered` dispatch doc; `Replay::gathered`",
+    "what": "The dispatch documentation says the gather \"derives only tiers 1 and 2\". At the `AtRestBody` implementation it derives nothing; only `Replay::gathered` runs tier 2.",
+    "evidence": "Read from the code and doc.",
+    "consequence": "The doc overstates the checks performed at the certifying scalar, which bears on how far a reader trusts the method's output."
+   },
+   {
+    "id": "F8121",
+    "title": "`product_finishes_once.rs:107` pins source text rather than behaviour",
+    "where": "test `product_finishes_once.rs:107`",
+    "what": "The row checks for the literal source text `T::finish(*aggregate`, which moved because of a clippy boxing change.",
+    "evidence": "Read from the test.",
+    "consequence": "The row fails on respelling of the source and does not follow behaviour."
+   },
+   {
+    "id": "F6476",
+    "title": "`FinishedBody::gathered` truncates silently when part and key counts differ",
+    "where": "crates/topo/src/finish.rs / validate.rs `FinishedBody::gathered`",
+    "what": "The method zips `parts` with `keys`. If `parts.len() != keys.len()`, the longer list is truncated without a refusal or assertion.",
+    "evidence": "Read from the code.",
+    "consequence": "A caller passing mismatched lists gets a result built from a subset of its inputs with no signal. The in-tree caller builds both lists together."
+   },
+   {
+    "id": "F2924",
+    "title": "`gather_finished`'s `# Errors` section omits the `Aggregate` variant",
+    "where": "crates/topo/src/boolean/combine.rs `gather_finished` doc, `# Errors`",
+    "what": "The function can return `GatherError::Aggregate`, but its `# Errors` section does not list it.",
+    "evidence": "Read from the doc and the signature.",
+    "consequence": "The function's documented error set is incomplete by one variant, which is held unreachable by argument."
+   },
+   {
+    "id": "F2802",
+    "title": "Census undecided readings over a turned box at `Interval` have no tracker row",
+    "where": "census at plain `Interval` over a turned box; work/ tracker",
+    "what": "The PR discloses that the census returns undecided readings over a turned box at plain `Interval` and leaves it \"measured and left as it is\". No tracker row is filed for it. Another reading treats the escalation as the census's own limit, outside this unit.",
+    "evidence": "Read from the PR body and the tracker.",
+    "consequence": "The limitation is disclosed but not scheduled for follow-up."
+   },
+   {
+    "id": "F2862",
+    "title": "`editor-core/src/product.rs` module doc describes the aggregate finish the change removed",
+    "where": "crates/editor-core/src/product.rs module doc, lines 37-47",
+    "what": "The module doc says \"the aggregate is finished at its end ... every other fact of it left to the aggregate's finish\" and describes a refusal class that no longer occurs when every source is finished. After the change the product's gather carries its finished members' verdicts instead.",
+    "evidence": "Read from the module doc and the diff.",
+    "consequence": "The module documentation describes former behaviour. Code behaviour is unaffected."
+   },
+   {
+    "id": "F6976",
+    "title": "Carried and derived f64 volumes differ by a few ulp",
+    "where": "`gather_finished` carry versus derived finish; volume comparison probes",
+    "what": "At f64 the volume from the carried certificate and from a derived finish agree to a few ulp but not bit for bit. The stated cause is that the carried run keeps the member's flux while the derived finish reads the moved face again. At `Interval` with a zero-width turn the carried enclosure lies strictly inside the derived one; unmoved, the enclosures are identical.",
+    "evidence": "Probes measured 2.0000000000000008e-6 carried against 2e-6 derived, and 1.5999999999999999 against 1.6000000000000003 on a two-solid member under some placements (1 to 3 ulp).",
+    "consequence": "Results from a carried and a derived certificate are not bit-identical; the differences are below \u03b5. Exact-equality comparisons between the two would fail."
+   },
+   {
+    "id": "F1647",
+    "title": "`eval/framed.rs` module header describes the gather path the change replaced",
+    "where": "crates/editor-core/src/eval/framed.rs module header, lines 41-44 and 69-71",
+    "what": "The header says every gather goes \"through `Framed::graft_into`\" and that \"its finish asks of the whole\". After the change, a gather of finished members carries the members' verdicts through `Framed::gathered`, and the aggregate is not finished as a whole.",
+    "evidence": "Read from the module header and the diff.",
+    "consequence": "The module documentation describes the former behaviour at two sites. Code behaviour is unaffected."
+   },
+   {
+    "id": "F7580",
+    "title": "Row replacing the debug re-derivation checks one f64 fixture by volume",
+    "where": "editor-core / topo row `at_f64_a_carried_gather_is_what_a_finish_derives`; dropped debug re-derivation",
+    "what": "The planned debug re-derivation would have compared carried and derived results on every f64 gather in every suite. It was dropped, as disclosed, since no generic way to tell the point scalars apart exists. The row standing in for it is one planar fixture at f64 comparing a volume, with tolerance 1e-15 absolute on 2e-6 (about 5e-10 relative).",
+    "evidence": "Wider comparison probes (turned bricks, a hollow block with a curved drum, a two-solid member, 16 member combinations) held. The row's coverage was assessed by reading; no mutant targeted it.",
+    "consequence": "Carried-versus-derived agreement is checked on one shape, not on every gather; a divergence on other shapes, or a relative volume error up to about 5e-10, would not turn the row red."
+   },
+   {
+    "id": "F3658",
+    "title": "No editor-core row reads a carried certificate",
+    "where": "crates/editor-core tests for the gather (four rows)",
+    "what": "None of the editor-core rows reads the content of a carried certificate. A gather that drops all but the first part's runs is not detected at the editor level.",
+    "evidence": "Under the mutant \"a gather drops all but the first part's runs\", all four editor rows stay green while two topo rows go red.",
+    "consequence": "A defect in the carried certificate is caught only by topo rows; the editor paths that use the carry have no row checking what is carried."
+   },
+   {
+    "id": "F2852",
+    "title": "`git merge-base origin/main HEAD` does not give this unit's base",
+    "where": "Review procedure; branch history; base f21ca495ca",
+    "what": "`git merge-base origin/main HEAD` gives 38832098 (2026-11-24), a base about 200 files back. The unit is `f21ca495ca..3a2910cb29`, 23 files, +933/-99, matching the PR's own `base.sha`. The explanations differ: one finds f21ca495ca and merges #7722, #7713, #7651, #7711 and #7720 no longer ancestors of origin/main, so those merges appear to have left main; another attributes it to a stale local `origin/main`.",
+    "evidence": "Shown by git commands; the f21ca495ca diff matches the 23 listed files.",
+    "consequence": "This concerns the review procedure, not the PR's code: a diff taken from the merge-base would cover about 200 files. If main lost those merges, that affects main itself; that is not established."
+   },
+   {
+    "id": "F7240",
+    "title": "Author's differential was taken two commits before the head",
+    "where": "PR body differential; commit 78985a46e2",
+    "what": "The whole-suite differential the PR reports was run at `78985a46e2`, two commits before the head `3a2910cb29`; the PR discloses this.",
+    "evidence": "Read from the PR body. A separate run of editor-core's whole suite with the slow set at the head and base gave 3753 run / 17 failed and 3758 run / 17 failed, the same 17.",
+    "consequence": "The reported differential does not cover the last two commits; the separate run at the head found the same failures."
+   },
+   {
+    "id": "F9770",
+    "title": "Filed n-ary tracker row does not quote the call exactly",
+    "where": "filed n-ary follow-up row (claim 13)",
+    "what": "The tracker row filed for the n-ary case quotes the relevant call inexactly. The reports give no further detail on the difference.",
+    "evidence": "Read from the tracker row.",
+    "consequence": "A reader following the row may look for a call spelled differently from the code."
+   },
+   {
+    "id": "F5567",
+    "title": "No row drives `distribute::assembled` through the carry at a box scalar",
+    "where": "crates/editor-core `distribute::assembled` (third caller of the gather)",
+    "what": "No test row exercises `distribute::assembled` through the carry at a box scalar. The corpus count covers it at f64 only.",
+    "evidence": "Read from the tests; no run.",
+    "consequence": "The carry path of one of the three callers is not tested at `Interval` or `Sym<Interval>`."
+   },
+   {
+    "id": "F3291",
+    "title": "Carry soundness premise exists only in a doc comment, with no guard",
+    "where": "crates/topo/src/boolean/combine.rs:416-441, `gather_finished` doc comment; validate.rs tier-3 checks",
+    "what": "The carry is sound only if every tier-3 check is local to one face, edge, vertex, loop or solid. That argument is made in prose in `gather_finished`'s doc comment, which is longer than the function. No assertion or structural mechanism enforces it, and one planar row covers it.",
+    "evidence": "Read from the code; a reading of validate.rs finds current checks 1-6, 8, 9 and 11 per entity and 7 and 10 per solid, consistent with the premise.",
+    "consequence": "A future tier-3 check that reads two solids would be skipped by every gather without any row going red."
+   },
+   {
+    "id": "F6272",
+    "title": "A point inversion typed as `RigidMotion` reaches the gather and is carried as finished",
+    "where": "crates/topo/src/boolean/combine.rs `gather_finished`; `FinishedBody::moved`; `geom_core::RigidMotion::map_scalar`",
+    "what": "`RigidMotion::map_scalar` is public and maps each entry through any closure; `RigidMotion::<f64>::identity().map_scalar(|x| -x)` is a point inversion typed as a rigid motion. A move checks only the session box, which a NaN reach passes; before this unit the aggregate's finish refused such an image at a gather. A reading of the types (private fields, cross-product third axis) holds that no mirror reaches the gather; the probe contradicts it. The door lies in geom_core, outside the unit.",
+    "evidence": "Probe `a_point_inversion_typed_as_a_rigid_motion_reaches_the_gather`: the gather returns a finished body of volume 2.0; the derived finish of the same aggregate refuses with `PoisonedSurfaceDatum` on every moved face. Whether a legitimate document reaches this is not established.",
+    "consequence": "A gather can now return a finished body whose moved faces a finish refuses as poisoned."
+   },
+   {
+    "id": "F7227",
+    "title": "`Held::gathers_finished` reads a crate-global const inside a method generic over `T`",
+    "where": "editor-core `Held::gathers_finished`",
+    "what": "The method is generic over the scalar `T` but reads a crate-global const rather than a per-`T` associated item. The reports do not establish a case where this gives a wrong answer.",
+    "evidence": "Read from the code.",
+    "consequence": "Code form: the method's answer does not depend on its type parameter."
+   },
+   {
+    "id": "F2663",
+    "title": "A leaf's `topo::take` refusal surfaces as `NotFinished`, not the documented `UnfinishedLeaf`",
+    "where": "crates/editor-core/src/eval/framed.rs `Framed::gathered`; `Held::finished` doc; `NodeErrorKind`",
+    "what": "A leaf's `topo::take` refusal is mapped to `GraftIn::Moved`, which becomes `NodeErrorKind::NotFinished`. `Held::finished`'s doc says an evaluator node reads that case as `UnfinishedLeaf`. The path is reachable once the box-scalar const is set true.",
+    "evidence": "Read from the code; not run.",
+    "consequence": "Once the const is true, a document with an unfinished leaf would report a different error kind than documented."
+   },
+   {
+    "id": "F6650",
+    "title": "`framed.rs:616-621` restates `Held::finished` sixty lines above",
+    "where": "crates/editor-core/src/eval/framed.rs:616-621; `Held::finished`",
+    "what": "The match `Held::Finished / Held::Leaf => topo::take` repeats the logic of `Held::finished`, documented as \"the evaluator's one taker door\", which is about sixty lines above.",
+    "evidence": "Read from the code.",
+    "consequence": "Code form: two copies of the taker logic in one file, contrary to the documented single door."
+   },
+   {
+    "id": "F9181",
+    "title": "`LEAVES_ARE_FINISHED` doc and name do not match what it reads",
+    "where": "crates/topo/src/finish.rs:116-125 `LEAVES_ARE_FINISHED`",
+    "what": "The doc says the const is \"read off the switch's own types\"; it reads two consts. The name says leaves are finished, which is always so at f64. The sentence \"a door that hands a leaf to a gather (...) (through `take`) does so\" is grammatically tangled.",
+    "evidence": "Read from the code.",
+    "consequence": "The doc and name can mislead a reader about how the const is derived and what it answers."
+   },
+   {
+    "id": "F5207",
+    "title": "Public trait method `FinishedBody::gathered` returns a finished body for any input",
+    "where": "crates/topo/src/finish.rs `FinishedBody::gathered` (AtRestBody impl); validate.rs `AtRestBody::gathered`; props.rs `KeptSign::gathered`, `KeptSign::rekeyed`",
+    "what": "The public method takes any aggregate, finished parts and `GraftKeys` and returns `Ok(AtRestBody)` with no tier 1/2 check, no session-box check and no test that the aggregate is the graft of the parts. Two `unreachable!` (no parts; another graft's keys) are reached on caller-written input. `AtRestBody`'s doc (\"its one constructor is ... finish\") and the PR body's premise that only `finish` constructs one are false here.",
+    "evidence": "External-crate probes: a 2 m brick with a 1 cm brick's certificate returned Ok, measuring 1e-6 m\u00b3; a brick 2 km out that `topo::finish` refuses came back finished and `topo::union` accepted it. Both panics were reproduced by probe. The signature took this form at commit 78985a46e2.",
+    "consequence": "Outside code can obtain a finished body whose certificate was not derived on it, use it as a Boolean operand, or trigger panics, contrary to `[unrepresentable]` and `[failure.taxonomy]`. The one in-tree caller, `gather_finished`, builds the aggregate itself."
+   },
+   {
+    "id": "F9269",
+    "title": "Test helper generic over `T` is called once, at f64",
+    "where": "`a_gather_carries_its_finished_members_verdicts.rs:114-143`",
+    "what": "A generic helper `at<T>` with a `what` label is defined and called once, at f64.",
+    "evidence": "Read from the test file.",
+    "consequence": "Code form: the generic parameter and label are unused generality in the test."
+   },
+   {
+    "id": "F3383",
+    "title": "`KeptSign::gathered` copies `assembled` without its consistency and partition checks",
+    "where": "crates/topo/src/props.rs `KeptSign::gathered` (~2359) against `KeptSign::assembled` / `SignCertificate::assembled` (~2078)",
+    "what": "`assembled` asserts in release builds that all parts share band, tol and lane and that the runs partition the face arena, then reorders runs into arena order. `gathered` has one `debug_assert` on the band, takes tol and lane from the first part unchecked, has no partition check, and concatenates runs in part order, which its doc states is the aggregate's face order; nothing enforces it.",
+    "evidence": "Read from the code. Under a mutant dropping all but the first part's runs, the gather still returns an `AtRestBody` with no runs for some faces; only volume-measuring rows go red.",
+    "consequence": "Parts that disagree on tol or lane, or runs that do not cover the faces, yield a certificate without a refusal. The current single caller builds consistent inputs."
+   },
+   {
+    "id": "F5961",
+    "title": "Many near-identical `gather` names across the touched code",
+    "where": "finish.rs:109, validate.rs:10745, props.rs:2359, framed.rs:600, framed.rs:554; product.rs",
+    "what": "Four functions are named `gathered`, there is an enum `Gathered`, plus `gather_finished`, `gathers_finished`, `Gathered::Grafted` beside product.rs' `Grafted` alias, and `gather_sources`.",
+    "evidence": "Read from the code.",
+    "consequence": "Code form: text that names one of these is hard to resolve to a specific item."
+   },
+   {
+    "id": "F8641",
+    "title": "After the P0 fix, `demo-tour certified` panics at `chaintol.rs:453` with no tracked row",
+    "where": "`demo-tour certified`; `chaintol.rs:453` `certified_pin_boxes`; `LeafBody::moved_by`; `delete-the-box-scalar-sweep-leaf-switch.md` line 32",
+    "what": "On a probe tree with PR 7716 merged in, the drive certifies the whole box (1,1,0,0), then `demo-tour certified` panics at `chaintol.rs:453`: `pncad::export::body_in_space` of a pin at `Sym<Interval>` refuses with `SliverDihedral ... dihedral_sign` (lo -5.25e-5). The pin is a sweep leaf whose move re-finishes the image (`LeafBody::moved_by` calls `T::leaf`). The tracker row covering the switch mentions only the f64 re-finish. The cause lies outside the unit.",
+    "evidence": "Run on a local probe tree (switch-off branch merged with this head and PR 7716).",
+    "consequence": "The acceptance command still does not run to its end once the attributed P0 is fixed, and no tracker row schedules this next stop."
+   },
+   {
+    "id": "F7296",
+    "title": "`Framed::gathered` error is a `(usize, GraftIn)` tuple; two callers drop the index",
+    "where": "crates/editor-core/src/eval/framed.rs:600 `Framed::gathered`",
+    "what": "The method's error type is an unnamed tuple `(usize, GraftIn)`. Two of its three callers discard the member index.",
+    "evidence": "Read from the code.",
+    "consequence": "At two call sites, the member responsible for a refusal is not carried into the reported error."
+   }
+  ]
+ },
+ "PR-D": {
+  "context": "PR 7712 adds a point reading to the symbolic tier's sign decisions (`sym/point.rs`, called from `Sym<Interval>::decide_sign`): before an undecided margin climbs, its expression graph is evaluated in interval arithmetic at a per-symbol point inside the parameter brackets, and if that reading excludes zero the ask is refuted and does not climb. Readings are memoised in the session, and the body states that a bracket recorded or moved clears the memo. The body claims the reading is sound (claim 1), that no verdict moves, that a refuted ask records the same as a failed climb, and that leaf time drops by 71% with the box arm off (the clearance's climbs go from 683 s to about 4 s) with verdicts unchanged. It discloses deviations: `Dual` scalars read nothing, `deferred::discharge` is left unchanged, and the tour's overhead with the switch on was not separated from noise. It proposes an E12 sentence (in PR 7698) describing the reading, files a tracker row about margins through a hull, and waits on PR 7698; PR 7492, a shared drive-table store, is a related open design.",
+  "findings": [
+   {
+    "id": "F8904",
+    "title": "`PointReading for f64` and `Probe` docs give a reason that does not apply",
+    "where": "docs on `PointReading for f64` and `PointReading for Probe`; claim 10",
+    "what": "The doc on `PointReading for f64` says \"a rounded reading proves nothing about the real\", which describes `f64`'s value and not the point reading, which is an `Interval` proof at any lane. The `Probe` doc has the same issue.",
+    "evidence": "Reading the doc comments.",
+    "consequence": "Two doc comments give a rationale that does not match why the scalars read nothing."
+   },
+   {
+    "id": "F2501",
+    "title": "No row pins that a refuted decision does not render its blocking form",
+    "where": "refuted path in `decide_sign`; `report::record(.., None, ..)`; shape report",
+    "what": "The implementer's brief asked that rendering of the blocking form stay behind the refutation, so a refuted decision renders nothing. No row checks this.",
+    "evidence": "A mutant in which a refuted decision renders the blocking form while the shape report is installed (MR) passes every row of the `geom-core` `sym::` suite (106 rows).",
+    "consequence": "A regression that renders forms for refuted decisions would pass the current test suite."
+   },
+   {
+    "id": "F6986",
+    "title": "`PointReading` supertrait exposes a hidden `refutes` method on every decision scalar",
+    "where": "`PointReading` as supertrait of `Decide`; `refutes(SymId)`; claim 10",
+    "what": "Making `PointReading` a supertrait of `Decide` puts a `#[doc(hidden)] pub fn refutes(SymId) -> bool` on every decision scalar. Sealing prevents new impls but not calls, so any `T: Decide` body can call it. The method reaches a thread-local and is constant `false` for four of five implementors. `Decide` was already sealed through `SpanLocate`.",
+    "evidence": "Reading the trait definitions and impls.",
+    "consequence": "Every decision scalar carries a callable hidden public method that only one implementor uses."
+   },
+   {
+    "id": "F3501",
+    "title": "No test row pins that the structural question bypasses the reading",
+    "where": "structural question path in `sym.rs` (asks `ladder` directly); claim 13",
+    "what": "Claim 2 states that the structural question asks `ladder` directly and never takes the point reading. No row checks this property.",
+    "evidence": "A mutant in which the structural question takes the reading (MQ) survives every row. While the refuter is sound the mutant is behaviourally equivalent to the head, so no row can distinguish it. A separate reading of the code reports the same gap without running a mutant.",
+    "consequence": "The property is held by the code's form only; a test would distinguish a violation only if the reading also became unsound."
+   },
+   {
+    "id": "F4975",
+    "title": "Sessions with a zero symbolic budget still run the point pass",
+    "where": "`point::refutes`; `discharge_in`",
+    "what": "`point::refutes` has no `max_terms == 0` check, while `discharge_in` has one. A session with a zero symbolic budget therefore still runs the point pass on each undecided ask.",
+    "evidence": "Reading the code.",
+    "consequence": "Cost only: zero-budget sessions pay the point pass; results are not affected."
+   },
+   {
+    "id": "F3917",
+    "title": "Point pass adds 8-10% to the certified tour on main with unchanged output",
+    "where": "`sym.rs` `Sym::decide_sign`; `demo-tour certified`; `editor-core` slow symbolic rows; PR body cost statement",
+    "what": "With the switch on, as main ships, nearly every undecided ask is an identity: it pays the point pass and then still climbs, so the change adds cost without changing results. The PR body says the overhead was not separated from noise, and the number (21 s on the tour) is not at the code site.",
+    "evidence": "Tour, three alternating runs per tree on two machines: base mean 90.2 s vs head 97.9 s (+8.5%), and 110.2 s vs 120.9 s (about +10%, 4 cores); ranges disjoint, output identical line for line. `the_plain_memo_moves_no_decision` 28.5 vs 30.2 s (runs overlap at one of three) and 37.5 to 42.3 s (single run); two other single runs +10-14%; two rows flat.",
+    "consequence": "Every certified tour run on main takes about 8-10% longer for the same output."
+   },
+   {
+    "id": "F6365",
+    "title": "Op table of the reading is unpinned; an unsound `Powi` mutant survives",
+    "where": "`sym/point.rs` `read` op table (27 arms); `geom-core` fast set",
+    "what": "The rows pin the reading only for ops they happen to use. Reading `Powi` with `|exponent|` (so `u\u207b\u00b2` reads as `u\u00b2`) is unsound, and reading `Floor` as the identity is wrong; both pass. `Atan2` and `Copysign` swaps are caught only by unrelated rows (`m10_10_atan2_interval`, `sym_rule_f_interval_rows`).",
+    "evidence": "Mutants over `geom-core`'s fast set (1,259 rows): the `Powi` and `Floor` mutants stay green. Under the `Powi` mutant a base-vs-head differential loses 624 `Zero`s the base proves (`u^-2 \u2212 1/(u\u00b7u)`).",
+    "consequence": "An unsound reading for at least one op would pass the full in-tree suite and change proven results (624 lost `Zero`s in the differential)."
+   },
+   {
+    "id": "F6188",
+    "title": "Disclosed deviation leaving `deferred::discharge` climbing has no tracker row",
+    "where": "`deferred::discharge`; `work/` tracker; claim 16",
+    "what": "The PR leaves `deferred::discharge` climbing without the reading and discloses this as \"not measured, outside the fence\". No `work/` row records the follow-up, and the stated reason is an expectation rather than a measurement. As a side effect, a registration false at the point is proven in a deferring session and refuted in an eager one.",
+    "evidence": "Reading the PR body, the code and the tracker.",
+    "consequence": "The deviation has no scheduled follow-up, and deferring and eager sessions give different results for the same registration false at the point."
+   },
+   {
+    "id": "F6869",
+    "title": "Unexplained `Zero` decisions in curve-carrier predicates against an M11 statement",
+    "where": "acceptance; `curve_carrier_clear`, `curve_carrier_gap` at `Sym<Interval>`; M11",
+    "what": "At `Sym<Interval>`, 8 `curve_carrier_clear` and 28 `curve_carrier_gap` decisions return `Zero`, while M11 states none of the four predicates ever decides `Zero`. The symbolic totals equal M11's, so these may be in-band numeric zeros or zeros already present on main; the cause was not traced.",
+    "evidence": "Counted during an acceptance run with M11 tracing on.",
+    "consequence": "There is an unresolved discrepancy between the run and a stated property of four predicates; whether it is new with this PR is not established."
+   },
+   {
+    "id": "F2406",
+    "title": "The tie rule `hi \u2264 0` is written in two places",
+    "where": "`select_arms` in `sym/point.rs`; `Interval::select_le_zero`",
+    "what": "`select_arms` is one rule for both the walk and the value, but `Interval::select_le_zero` re-decides the same comparison internally, so the tie rule (`hi \u2264 0`) exists in two places.",
+    "evidence": "Reading the code.",
+    "consequence": "Code form: a change to the tie rule at one site would need the same change at the other to stay consistent."
+   },
+   {
+    "id": "F1692",
+    "title": "Three doc sentences describe the old read path and are now false",
+    "where": "`sym.rs` `Session::params`; `Sym::param_over`; `sym/signed.rs` header",
+    "what": "Three sentences the change made false: `Session::params` (\"read by the decision read alone\"), `Sym::param_over` (\"the ONLY value the symbolic tier ever reads\"), and the `sym/signed.rs` header (\"the whole of how a value is read\"). The point reading now also reads these values.",
+    "evidence": "Reading the doc comments against the code.",
+    "consequence": "Three doc comments state exclusivity claims that no longer hold."
+   },
+   {
+    "id": "F3454",
+    "title": "Reading precedes the registered-identity door without design text saying so",
+    "where": "`decide_sign` order (reading before the registered-identity door); E12 registration paragraph; proposed E12 sentence; `sym_root_rows::the_doors_zero_beside_the_read_is_proven`",
+    "what": "The reading runs before the registered-identity door, so a registered identity that is false at the point is refuted rather than believed. This lies within ratified E12 (\"a fact that holds only past a decision is not registered\"), but neither the proposed sentence nor E12 says the reading precedes the door, and E12's registration paragraph still reads as if `x\u00b2 \u2261 x` over `[0.9, 1.1]` discharges.",
+    "evidence": "Reading the code; the re-cut pin `sym_root_rows::the_doors_zero_beside_the_read_is_proven` shows the changed behaviour.",
+    "consequence": "What the door is trusted for changes, and the design text does not describe the new order."
+   },
+   {
+    "id": "F8193",
+    "title": "Third case of the select-arm test passes regardless of walking",
+    "where": "test `a_select_takes_the_arm\u2026`, third case",
+    "what": "The third case of `a_select_takes_the_arm\u2026` passes whether or not the unread arm is walked, so it does not check that the reading skips the unread arm.",
+    "evidence": "Reading the test.",
+    "consequence": "One test case does not detect the behaviour it is set up to cover; \"not read\" is observable only as cost."
+   },
+   {
+    "id": "F2420",
+    "title": "`Decide for Sym` documentation does not mention the point-reading refuter",
+    "where": "`sym.rs` `Decide for Sym<T>` docs (around line 5425)",
+    "what": "The documentation on `Decide for Sym<T>` describes \"the whole of the tier's effect on decision-making\" and does not mention the point reading, which now refutes asks before they climb.",
+    "evidence": "Reading the doc comment against the code.",
+    "consequence": "One doc comment is stale by omission; a reader of it would not learn that decisions can now be refuted by the point reading."
+   },
+   {
+    "id": "F1286",
+    "title": "Proposed E12 \"stays undecided\" misdescribes refuted in-band numeric zeros",
+    "where": "proposed E12 sentence (PR 7698); `Sym<Interval>::decide_sign` refuted path",
+    "what": "The proposed E12 sentence says that after a refutation the decision stays undecided. An in-band numeric `Ok(Zero)` margin is also refuted, and is returned as an unproven `Ok(Zero)`, the same as a failed climb, rather than as undecided or `Indeterminate`. The PR's list of deviations does not mention that the reading refutes in-band numeric zeros.",
+    "evidence": "Reading the code against the sentence.",
+    "consequence": "The design sentence and the deviation list misdescribe the result for in-band numeric zero margins."
+   },
+   {
+    "id": "F7457",
+    "title": "`point::read` node lookup will miss other leaves' nodes after PR 7492",
+    "where": "`sym/point.rs` `read` (`sess.nodes.get`); `Session::node_of`; `points`; `point::check`; claim 6",
+    "what": "`point::read` looks nodes up through `sess.nodes.get`. Under PR 7492, `nodes` becomes the leaf's cache of the drive table and `Session::node_of` resolves nodes recorded by another leaf; as written, every such node would decline and the reading would refute less on shared-table drives with no signal. Other points for that merge: keep `points` per leaf, have any second writer of brackets clear `points`; `point::check` saves and restores `sess.counts`, which become a node's.",
+    "evidence": "Reading this diff and PR 7492's diff and body; the code holds today with one writer of `params`.",
+    "consequence": "No effect on this head. Once PR 7492 lands, the reading declines on every node another leaf recorded unless `read` is changed."
+   },
+   {
+    "id": "F9309",
+    "title": "Module doc \"nothing outlives the leaf\" depends on per-leaf sessions",
+    "where": "`sym/point.rs` module doc; session memo",
+    "what": "The module doc says nothing outlives the leaf. The memo of readings lives in the session, so the statement holds only while a session is per leaf; that is stated and not enforced, and PR 7492 bears on it.",
+    "evidence": "Reading the module doc against where the memo is stored.",
+    "consequence": "The doc statement can become false without any code in this module changing."
+   },
+   {
+    "id": "F7761",
+    "title": "Refuted asks leave less session state, so later decisions can change",
+    "where": "`sym.rs` `ladder`, `SymRetry::max_forms` (growth guard); `Session::atoms`, `reduce_per_node`; claim 7",
+    "what": "The body argues outcomes depend only on the reading's soundness. A failed climb on main leaves session state that a refuted ask does not: retry forms the growth guard counts and atoms minted into `Session::atoms`; memo and budget freezes are similar order channels. A later decision of the same leaf can therefore be answered differently, in the direction of more proven `Zero`s.",
+    "evidence": "Probe row `a_refutation_moves_a_later_identity_through_the_growth_guard` (Sym<Interval>, cap 1, 512-bit retry): on head the identity is `Zero` proven (symbolic 1, retried 1); with the refuted margin climbed first, an in-band numeric `Zero` (symbolic 0, retried 0). Reachability at shipped dials is not established; tour and corpus differentials show no change.",
+    "consequence": "The proof status, symbolic column and K retag of a later decision can depend on order; the sign does not change. The body's argument for \"no verdict moves\" omits this channel."
+   },
+   {
+    "id": "F8120",
+    "title": "Proposed E12 sentence does not say the reading can decline",
+    "where": "proposed E12 sentence (PR 7698); declines in `sym/point.rs`",
+    "what": "The reading declines for opaque nodes, hulls, free symbols, unrecorded nodes, unbracketed parameters and a lost domain. The proposed E12 sentence does not mention that the reading can decline.",
+    "evidence": "Reading the code against the sentence.",
+    "consequence": "A reader of the design sentence would not learn that the reading declines in six named situations, in which the ask climbs as on main."
+   },
+   {
+    "id": "F5683",
+    "title": "Filed row states its causal sentence without a measurement",
+    "where": "`work/boxfinish/a-margin-through-a-hull-declines-the-point-reading-and-climbs.md`",
+    "what": "The filed row's facts and remedy (designer B's) are not disputed. Its causal sentence, \"because the forms they share were built by asks the reading now refutes\", is stated as fact, and no measurement in the PR body checks it. Another reading of the row finds it accurate on the cause.",
+    "evidence": "Reading the row and the PR body; no measurement of the cause was made.",
+    "consequence": "The tracker row records an unmeasured cause as established."
+   },
+   {
+    "id": "F4235",
+    "title": "Claim 2's premise is weaker than the body frames it",
+    "where": "claim 2; normal-form zeros; registrant families",
+    "what": "The body frames claim 2 as relying on certified decisions. For normal-form zeros the argument needs no decision to have been certified; only two registrant families (the fillet's turn as a literal \u00b11, a radial's literal sign) depend on that premise.",
+    "evidence": "Reading the argument against the code.",
+    "consequence": "The body's argument overstates what it depends on; the claim's conclusion is not affected."
+   },
+   {
+    "id": "F3880",
+    "title": "The PR body's \"refuted\" column cannot be reproduced without the instrument",
+    "where": "PR body acceptance table; author's instrument; claim 14",
+    "what": "The PR body reports a \"refuted\" column, but the instrument that produced it was never pushed, so the column cannot be reproduced. Other columns were reproduced with differing counts: body 3,048 / 3.0 s and 3,208 / 43.9 s; reproductions 3,344 / 4.0 s and 3,504 / 55.7 s (climbs), or 3,481 / 4.9 s and 2,489 / 55.1 s (undecided decisions \u22651 ms).",
+    "evidence": "Attempted reproduction on the probe tree with this head merged.",
+    "consequence": "One reported figure in the PR body has no available means of verification."
+   },
+   {
+    "id": "F1221",
+    "title": "Filed hull tracker row lacks priority and cost fields",
+    "where": "`work/boxfinish/a-margin-through-a-hull-declines-the-point-reading-and-climbs.md`",
+    "what": "The tracker row filed for margins through a hull has no `priority` or `cost` field; the neighbouring row has both.",
+    "evidence": "Reading the tracker files.",
+    "consequence": "The row's scheduling metadata is incomplete relative to its neighbour."
+   },
+   {
+    "id": "F4468",
+    "title": "Test `values_with_no_expression_decline` cannot tell a decline from a zero reading",
+    "where": "test `values_with_no_expression_decline`",
+    "what": "The row asserts `forms > 0`. That holds both when the reading declines and the ask climbs, and when the reading takes a value holding 0 and the ask climbs. The row goes red under its mutants only because the mutants' `+ 0.5` moves the reading off zero.",
+    "evidence": "Reading the test and its mutants.",
+    "consequence": "The row does not check the property its name states; a reading that stops declining but still holds 0 would pass it."
+   },
+   {
+    "id": "F7826",
+    "title": "No row pins the point tie rule against a straddle reading",
+    "where": "tie handling in `sym/point.rs`; `geom-core` `sym::` rows",
+    "what": "No row checks how a tie at the point is read. Reading a point tie as a straddle would decline to refute in cases the head refutes.",
+    "evidence": "A mutant in which a point tie reads as a straddle (MEQ) passes every row of the `geom-core` `sym::` suite (106 rows). It errs in the conservative direction (fewer refutations).",
+    "consequence": "A change of the tie rule in the conservative direction would pass the current test suite."
+   },
+   {
+    "id": "F3075",
+    "title": "Frozen receipt column changes from 1,490 to 634 though framed as unchanged",
+    "where": "`SymCounts::frozen`; `RefusedLeaf.decisions`; drive `Receipt`; `editor-core/src/drive.rs` serialized receipt and refusal text (`drive.rs:1065`); claim 9",
+    "what": "The body says a refuted ask records the same as a failed climb. `SymCounts::frozen`, documented as a claim about the subject, moves from 1,490 to 634 on the box-arm-off tour. It is part of `RefusedLeaf.decisions` and the `Receipt` (both `PartialEq`), the serialized receipt the tier-off differential compares by bytes, and refusal text (\"N form(s) frozen\"). One reading says PR 7492's store keys or compares receipts; another finds no node or memo key reads it.",
+    "evidence": "The 634 figure was reproduced in two separate runs; the rest is from reading the code.",
+    "consequence": "Refused leaves print a lower frozen count, and byte comparisons of receipts differ from main. One statement elsewhere holds that nothing a user sees differs, for three listed cases."
+   },
+   {
+    "id": "F8147",
+    "title": "No count of refutations appears in receipts or the shape report",
+    "where": "drive `Receipt`; shape report; claim 17",
+    "what": "Refutations are not counted anywhere a user or later analysis can see: neither the receipt nor the shape report has a refutation column. The PR body lists the missing receipt column as a deviation.",
+    "evidence": "Reading the receipt and report code.",
+    "consequence": "How often the reading refutes in a given drive cannot be observed from its outputs."
+   },
+   {
+    "id": "F7393",
+    "title": "Rigidity registration may read slightly off zero for rounded frames",
+    "where": "`sweep::swept::register_rigidity`; point reading of registered identities; claim 3",
+    "what": "Rigidity registration is true over the reals only for an exactly orthonormal placement. A frame of `f64` literals that are unit only to rounding puts the graph's value at the point a few 1e-17 off zero. The reading's width is several ulps, so it is expected to hold 0, but nothing guarantees it.",
+    "evidence": "Reading the code; not demonstrated by any run.",
+    "consequence": "If the reading excluded zero for such a frame, a valid rigidity registration would be refuted; whether this occurs is not established."
+   },
+   {
+    "id": "F9734",
+    "title": "Required gate check fails on the head from duplicated slow-set entries in nextest config",
+    "where": "CI `gate ok`; `test (kernel)` and `test (app)` step \"the slow set names only tests that exist\"; `.config/nextest.toml`; PR body's inherited-reds list",
+    "what": "The `gate ok` check is red on head dcaa04d4. Both test shards fail at one step because two `sweep::all join_pierce_runs_sweep` entries appear twice in `.config/nextest.toml`; the diff does not touch that file. The PR body's list of inherited reds does not include this one. The tour and interval jobs were skipped, so the hosted run did not exercise the tour.",
+    "evidence": "CI run 45394882010, read at step level; other steps green. One account places the duplication on the merge base; another traces it to the merge ref (head has 3 occurrences of the name, origin/main 2) and states main carries a fix at f3eef46091.",
+    "consequence": "The PR has no green gate on this head until the config is fixed, for example by merging main, and the body's account of inherited reds is incomplete."
+   },
+   {
+    "id": "F1621",
+    "title": "No test row moves a bracket to check the memo is cleared",
+    "where": "`sym.rs` `Sym::param_over`; `geom-core` `sym::` rows (M10's row)",
+    "what": "The body states that a bracket recorded or moved clears the memo of point readings. The existing row pins only the case of a parameter that goes from unbracketed to bracketed; no row moves an already recorded bracket.",
+    "evidence": "A mutant that clears the memo only when a bracket is first recorded (`insert(..).is_none()`) passes every in-tree row, in two separate mutant runs (106 `sym::` rows; `geom-core` fast set). A probe-branch row, `review_a_moved_bracket_clears_the_readings`, goes red under that mutant.",
+    "consequence": "A regression that keeps readings from an earlier bracket after the bracket moves would pass the current test suite."
+   },
+   {
+    "id": "F8870",
+    "title": "Point-reading op table duplicates `revalue.rs` with no cross-reference",
+    "where": "`sym/point.rs:147-185`; `sym/revalue.rs:168-199`; `signed::enclose_deep`",
+    "what": "`sym/point.rs:147-185` repeats `sym/revalue.rs:168-199` arm for arm, at `Interval` instead of `f64`, and no sentence at either site notes the copy. `signed::enclose_deep` is a third enclosure over the same brackets.",
+    "evidence": "Reading the code.",
+    "consequence": "Code form: three parallel evaluators over the same brackets, with no pointer between the two copied tables."
+   },
+   {
+    "id": "F6552",
+    "title": "`DecisionShape::form` contract is false for refuted undecided decisions",
+    "where": "`sym/report.rs` `DecisionShape::form`; `editor-core/tests/m10_10_evidence_interval.rs`",
+    "what": "The contract says `form` is set for a decision that stayed numeric without a definite sign, \"`None` otherwise\". A refuted undecided decision now records `None`. `report.rs` was fenced to the call site, so the sentence was left unchanged. `m10_10_evidence_interval.rs` lists predicates by `form.is_some()`. The PR's deviation list does not mention this.",
+    "evidence": "Reading the code and the test.",
+    "consequence": "A documented contract that a test relies on is false for refuted decisions, which that test's listing would omit."
+   },
+   {
+    "id": "F6890",
+    "title": "No row pins that a shared sub-graph is read once",
+    "where": "memo in `sym/point.rs`; `geom-core` `sym::` rows",
+    "what": "The body says a sub-graph several margins share is read once, through the memo. No row checks that the memo is kept.",
+    "evidence": "A mutant in which the memo is never kept (MNOMEMO) passes every row of the `geom-core` `sym::` suite (106 rows).",
+    "consequence": "A regression that stops keeping the memo would pass the current test suite."
+   },
+   {
+    "id": "F7704",
+    "title": "No test row exercises the Dual scalar reading nothing",
+    "where": "`PointReading for Dual`; `geom-core` tests",
+    "what": "The PR excludes `Dual` scalars from the reading, as a disclosed deviation, so a `Dual` session reads nothing. No row in `geom-core` exercises a `Dual` decision, so this exclusion is not tested.",
+    "evidence": "A mutant that makes `Dual` read passes all rows in two runs (the 106 `sym::` rows; `geom-core`'s fast set, 1,259 rows). The mutant was not run against `editor-core`.",
+    "consequence": "A change that turns the reading on for `Dual` would not be detected by `geom-core`'s suite; whether `editor-core` would detect it is not established."
+   },
+   {
+    "id": "F5023",
+    "title": "`PointReading for Dual` doc gives a scope reason that reads as a claim",
+    "where": "doc on `PointReading for Dual`",
+    "what": "The doc on `PointReading for Dual` gives a scope reason (what was \"measured on\") rather than a soundness reason for reading nothing, and the wording reads as a claim.",
+    "evidence": "Reading the doc comment.",
+    "consequence": "The doc comment may be read as a statement about soundness that it does not support."
+   },
+   {
+    "id": "F6006",
+    "title": "Registration evidence covers only the tour plate and two corpus rows",
+    "where": "shipped registrants (`Arc2::register_endpoints` / `register_radials` / `register_tangent_at`, `sweep::swept::register_rigidity` / `register_placed_carrier_end`); claim 3; instrument sample",
+    "what": "Claim 3, that registered identities read 0 at the point, is supported by an instrument sample of the tour's plate (extrudes, axis-aligned, unit bulge) and two corpus rows. The sample covers no other documents, no other drives' leaves, no revolve, no fillet tangency and no tilted placement.",
+    "evidence": "Reading the registrants and the instrument's coverage; the registrants were checked by inspection.",
+    "consequence": "The reading's behaviour on registrations from revolves, fillet tangency, tilted placements and other documents is not exercised by any run."
+   },
+   {
+    "id": "F7764",
+    "title": "Proposed E12 \"at an exact witness\" covers cases the code skips",
+    "where": "proposed E12 sentence (PR 7698); `PointReading` impls; `discharge_checked`; `deferred::discharge`",
+    "what": "The proposed E12 sentence says the reading applies at an exact witness. The code admits `Interval` only: `Sym<Dual<Interval>>`, which is an exact witness according to `discharge_checked`, reads nothing. A deferring session's discharge also reads nothing.",
+    "evidence": "Reading the code against the sentence.",
+    "consequence": "The design sentence describes two cases (Dual witnesses, deferring sessions) where the code does not apply the reading."
+   },
+   {
+    "id": "F3091",
+    "title": "`point_of` lands on a face for huge or one-ulp brackets",
+    "where": "`sym/point.rs` `point_of`; claim 11",
+    "what": "`point_of` is documented to place a per-symbol point off the bracket faces. For a bracket wider than `f64::MAX` (for example \u00b11e308), `hi \u2212 lo` overflows and the point clamps to the `hi` face, the same for every symbol. A one-ulp bracket also lands on a face. The results remain sound; the documented \"off the faces, per symbol\" (\"never a face\", \"never meet\") holds only for ordinary brackets.",
+    "evidence": "Probe row `review_probes::the_point_rule_at_the_edges`, and reading of the code.",
+    "consequence": "The documentation is inaccurate for brackets near `f64` range limits and one-ulp brackets; no unsound result follows."
+   },
+   {
+    "id": "F2572",
+    "title": "`T::refutes` and `T::WITNESS` express the same property twice",
+    "where": "`Decide` / `PointReading` trait items `refutes` and `WITNESS`",
+    "what": "`T::refutes` and `T::WITNESS` are two spellings of \"this session decides at an exact witness\", on the same scalar types.",
+    "evidence": "Reading the trait definitions.",
+    "consequence": "Code form: two items encode one property and could drift apart."
+   },
+   {
+    "id": "F8258",
+    "title": "`sym.rs` module docs omit the refuter on the decision path",
+    "where": "`sym.rs:747-751` module docs",
+    "what": "The module docs at `sym.rs:747-751` say \"its DECISION path asks a form only where the numeric channel cannot answer\". They do not mention that the decision path now takes the point reading first.",
+    "evidence": "Reading the doc against the code.",
+    "consequence": "One doc passage is stale by omission at this site."
+   }
+  ]
+ },
+ "PR-J": {
+  "context": "PR 7686 (`boxfinish/signed-radius`, head ddbd1deced, base f2815a232a, 35 commits) makes profile arcs store a signed radius instead of its magnitude, with the sign carried as a literal \u00b11 at each arc verb. Readers that compared a measured rim with the stored radius (`rim \u2212 radius`) are re-posed onto a rationalized gap (`radius_gap`, `Arc2::off_carrier`), and `abs` sites in the verbs and fillet code are removed. The weighed design retires four symbolic registrations; the PR retires two and keeps `Arc2::register_radials` and `register_placed_carrier_ends`, disclosed in its body. The headline claim is that the cut plate now evaluates whole over its study box at enclosure scalars, and that this unit is what makes it do so. The body also claims that `f64` behaviour is unchanged except for an overflow case near 1e160, that no profile row changes colour, and gives receipts tables for re-cut pins, D-tab theorem counts and a verb-by-verb stage table on base and head. It lists flagged-and-kept sites, a tie arm that stores a measured radius, and sweep reds it says pre-exist.",
+  "findings": [
+   {
+    "id": "F2358",
+    "title": "The \u00b11 arc sign is an unconstrained scalar type, three spellings",
+    "where": "`from_chord`, `from_chord_radials`, `lower_arc`, `tangent_arc` (bare `T`); `bulge_leg`, `BuiltArc::lowered` (`Option<T>`); `via_arc` (`ArcSweep`); `arc.rs:63`, `lib.rs:327`, `path.rs:4057`",
+    "what": "The sign is passed as a bare `T` in four functions, an `Option<T>` in two, and an `ArcSweep` in `via_arc`. `from_chord`'s doc says the \u00b11 is 'the caller's to have right'. The registration proofs rest on `\u03c3\u00b2 = 1`, which holds only for a literal.",
+    "evidence": "By reading the signatures and proof comments.",
+    "consequence": "Contract form: the type system does not guarantee the \u00b11 the soundness argument requires, and the concept has three spellings."
+   },
+   {
+    "id": "F5985",
+    "title": "Arc2::radius positivity is stated in a doc but checked nowhere",
+    "where": "`crates/geom-core/src/arc.rs` `Arc2::radius` doc; `RawLoop`, `map_scalar`",
+    "what": "The doc says the stored radius is 'positive in value', but no door or type checks it; `RawLoop` and `map_scalar` carry any sign. DESIGN has a `Size` type for positive quantities. The positivity that the PR's first claim relies on is therefore a convention.",
+    "evidence": "By reading. Separately, 5040 `f64` documents and 170 boxed loops at `Interval` and `Sym<Interval>` produced no non-positive radius from the verbs.",
+    "consequence": "Contract form: a sign invariant downstream code relies on is unenforced for inputs that do not come through the verbs."
+   },
+   {
+    "id": "F8848",
+    "title": "carrier_end doc does not except the 0/0 at radius zero",
+    "where": "`crates/geom-core/src/arc.rs` `Arc2::carrier_end` doc",
+    "what": "The doc says it is 'one function \u2026 at every value, the radius's sign included', but at radius 0 it evaluates 0/0. The doc does not except that case. Another reading describes the 0/0 as removable and as it was before the change.",
+    "evidence": "By reading.",
+    "consequence": "The doc's 'every value' overstates the domain by one point."
+   },
+   {
+    "id": "F8538",
+    "title": "Rationalized radius gap changes far-radius f64 validation decisions not listed in body",
+    "where": "`crates/profile/src/seg.rs` `check_carrier` (now `off_carrier`); row `a_far_arcs_lens_reads_its_own_width::a_far_arcs_lens_past_ten_eps_wide_validates`; other re-posed gap readers",
+    "what": "`check_carrier` moved from `rim(a) \u2212 radius` to the gap `(\u2016w\u2016\u00b2 \u2212 r\u00b2)/(\u2016w\u2016 + r)`. At radius 1e6 one ulp of \u2016w\u2016\u00b2 (1.2e-4 at 1e12) over 2e6 gives 6.1e-11, where the root form rounded to exactly 0. The same form sits in the read-back, `circle_side`, `end_clear_of_circle` and `carrier_line_circle_margin`. The body says `f64` is unchanged except an overflow case.",
+    "evidence": "On head the named row is red at \u03b5 1e-12 only (green on base), payload `ArcBelowSceneResolution { OnCarrier, margin 6.10e-11, headroom \u2248 \u22129.9e5 }`; reverting the one line greens it. A 5040-document `f64` differential found 71 stage changes, all at radius \u2273 4e6 m; a 960-case differential found no decision moved.",
+    "consequence": "About 44 profile-only documents that validated on base refuse at the path door at default \u03b5; no document builds on one tree only. No row pins this at default \u03b5. Which answer is right at radius 1e6 was not established."
+   },
+   {
+    "id": "F1684",
+    "title": "Flagged-and-kept fillet sign sites and whether a row holds them",
+    "where": "`crates/profile/src/sugar.rs` `tangent_point` `copysign(rho)` (:1320); `line_line_fillet_trims` setback `radius\u00b7half_tan.abs()` (:284)",
+    "what": "The PR flags and keeps two pre-existing sign sites. The setback feeds stored trim points of a `Registered` arc and is the design's `\u03c3\u00b7\u2026` case left as an `abs` atom. The sites are disclosed in the body without a schedule.",
+    "evidence": "By reading. One reading finds the fillet row `fillet-side-and-centre-arcs-\u2026` names neither site; another cites `work/profile/the-fillets-registered-tangency-says-it-holds-where-the-doors-decisions-hold.md` as holding the setback site.",
+    "consequence": "Two disclosed sign sites remain in fillet code; whether either has a tracking row depends on which of the two cited rows applies."
+   },
+   {
+    "id": "F7324",
+    "title": "Head has no hosted CI run and conflicts with main",
+    "where": "PR 7686 checks; merge with `origin/main`",
+    "what": "The only check on head `ddbd1deced` is `merge ref`, which failed because the PR conflicts with main (`mergeable_state: dirty`), so CI created no run. `git merge-tree origin/main HEAD` conflicts in seven files: `profile/src/seg.rs`, `geom-core/src/lib.rs`, `m10_9_pins_interval.rs`, `seat7_sweep_lowering.rs`, `sym11_exact_channel_rows.rs`, `sym_9_retry_interval.rs`, `a_sweep_keeps_the_frame_it_is_handed.rs`. Four are pin files this unit re-cut.",
+    "evidence": "The check list was read at two times, unchanged; the run id is recorded as 138266480756 in one place and 45341655092 in another, possibly two id kinds for one run. The lint job's steps (fmt, run-gates, work.py lint, clippy, doc-gate) run locally on head pass.",
+    "consequence": "No hosted gate has checked this head; the per-PR gate runs the 1e-12 profile row that is red here. Resolving the conflicts re-cuts four pin files again."
+   },
+   {
+    "id": "F4726",
+    "title": "Reader sweep misses a measured-norm minus radius site in topo",
+    "where": "`crates/topo/src/boolean/reduce.rs` `junction_end_held`",
+    "what": "`junction_end_held` computes `(w \u2212 axis\u00b7h).norm() \u2212 rim.radius`, a measured norm less a stored radius of the kind the sweep re-posed. It is not in the body's hit list or in the sites of the `a-measured-norm-less-a-stored-radius-\u2026` row. It lies outside this unit's crates; the suggested home is a row on topo's owner.",
+    "evidence": "Found by reading. Its effect on results was not traced.",
+    "consequence": "The reader sweep is incomplete by one site in `topo`; whether any decision changes is not established."
+   },
+   {
+    "id": "F9256",
+    "title": "ValidatedSegment::lift keeps a normalization only one test door uses",
+    "where": "`ValidatedSegment::lift`",
+    "what": "The normalization in `lift` remains after its production reason was removed; it now serves one test door. The alternatives named are dropping it or moving it into the fixture.",
+    "evidence": "By reading.",
+    "consequence": "Code form: production code carries a step that exists for a test fixture."
+   },
+   {
+    "id": "F5144",
+    "title": "Restated needs-no-door row was green under magnitude radius on base",
+    "where": "restated row for the 'needs no door' property (claim 12 rows)",
+    "what": "The row restated to show the property 'needs no door' passes on base, where the radius was stored as `|r|`, so it never distinguished a signed from an unsigned radius.",
+    "evidence": "How this was established is not stated; all three restated rows pass at 1e-6, 1e-9 and 1e-12 on head.",
+    "consequence": "Test coverage: the row does not pin the sign of the stored radius."
+   },
+   {
+    "id": "F3624",
+    "title": "Registration justification prose is long and repeated in four places",
+    "where": "`arc.rs`, `swept.rs` (`register_placed_carrier_ends`, :795), `sym.rs` module doc, allowlist header",
+    "what": "The proof that the kept registrations are sound is restated in four places. `register_placed_carrier_ends`' justification is about four times the length of its body and argues that a registration the design retired is harmless.",
+    "evidence": "By reading the four sites.",
+    "consequence": "Doc form: the same argument has four homes to keep in step."
+   },
+   {
+    "id": "F5792",
+    "title": "Doc comments still describe radius as magnitude and a link replaying whole",
+    "where": "`validate.rs` `loop_orientation` (:2659); `sym11_exact_channel_rows.rs` `PAST_THE_CEILING` doc (:38)",
+    "what": "`validate.rs` still says '`Seg::radius` is `signed_radius.abs()`'. The `sym11` doc says 'the link replays whole too \u2026 rule H proves \u2026 `carrier_matches_mapped_source`' while its own pin now expects `Some(\"mapped-source residual\")`. The link's replay box moved with its ceiling (3.03e2\u21924.395e2\u00b7\u03b5), so 'refuses there' is not a like-for-like regression.",
+    "evidence": "By reading the comments against the changed code and pins.",
+    "consequence": "Two comments state facts this change made false; a reader of either is told the opposite of what the code or pin does."
+   },
+   {
+    "id": "F2467",
+    "title": "Three of six removed abs sites have no row their mutant reddens",
+    "where": "`each_arc_verbs_stored_arc_is_exact_over_a_box`; `ARC_VERBS`",
+    "what": "The row keys its radial assertions on recorded radials, and fillet, sweep and sweep-cw record none. `ARC_VERBS` lacks an `ArcLen` leg, a `Radius` arrival, a family bulge leg and a carrier-form fillet. As a result three of the six removed `abs` sites have no row that a mutant restoring them would turn red.",
+    "evidence": "By reading the row and the verb list; no mutants were run for these sites.",
+    "consequence": "Test coverage: reintroducing `abs` at three of six sites would pass the suite."
+   },
+   {
+    "id": "F6398",
+    "title": "Arc2::carrier_end duplicates landing and on_turned_radial; registrations restate facts",
+    "where": "`crates/geom-core/src/arc.rs` `Arc2::carrier_end`, `landing`, `on_turned_radial`, `register_endpoints` (~:258, ~:345)",
+    "what": "`carrier_end` is now `landing` in a second spelling, a one-line wrapper apart, and `on_turned_radial` is a third spelling of the end from a start. Its test was rewritten to assert the two agree off the carrier. Four of `register_endpoints`' eight facts restate the other four. `carrier_end` is read only by `register_endpoints` on constructed arcs.",
+    "evidence": "By reading `arc.rs`.",
+    "consequence": "Code form: three spellings of one computation, and redundant registered facts."
+   },
+   {
+    "id": "F6992",
+    "title": "sketch_vector Arc arm kept though its doc says no door reads it",
+    "where": "`crates/sweep/src/swept.rs` `sketch_vector` (:718)",
+    "what": "The Arc arm of `sketch_vector` is kept with a doc comment stating it is one 'which no door reads'.",
+    "evidence": "By reading the function and its doc.",
+    "consequence": "Code form: an unreachable arm, by its own documentation, remains in the module."
+   },
+   {
+    "id": "F3498",
+    "title": "carrier_line_circle_margin hand-spells the gap instead of calling radius_gap",
+    "where": "`crates/profile/src/seg.rs` `carrier_line_circle_margin`",
+    "what": "The function writes the rationalized gap inline as `(r\u00b2 \u2212 h\u00b2)/(r + |h|)` rather than going through `radius_gap`, which the unit introduced as the single home of that shape.",
+    "evidence": "By reading.",
+    "consequence": "Code form: the gap has a second home that a later change to `radius_gap` would not reach."
+   },
+   {
+    "id": "F1634",
+    "title": "ValidatedSegment::lift doc has no sentence for point scalars",
+    "where": "`ValidatedSegment::lift` doc",
+    "what": "The lift now normalizes the radial at the target scalar. Its doc covers enclosure scalars only; at a point scalar (`f64`, `Dual64`) the normalize re-rounds, so the lift is no longer bit-for-bit, and the doc does not say so.",
+    "evidence": "By reading the function and doc.",
+    "consequence": "Contract text is missing for one class of scalar. The lift is used only by test support."
+   },
+   {
+    "id": "F1676",
+    "title": "Tour row hand-copies default budget values instead of DriveConfig::default()",
+    "where": "tour row, `tolerance.rs` (~:180)",
+    "what": "The row writes `4096` / `128` under the comment 'the drive's default budget', where the row it replaced read `DriveConfig::default().symbolic`.",
+    "evidence": "By reading.",
+    "consequence": "Test form: if the default changes, the row keeps the old numbers while its comment says it uses the default."
+   },
+   {
+    "id": "F8307",
+    "title": "Body counts four pre-existing sweep reds; five exist, two rows closed",
+    "where": "PR body; sweep suite; `work/green` rows",
+    "what": "The body says four sweep rows are red; five are: `bisector_nodes::the_near_node_poses\u2026`, `germ_tilted_rod::other_spins\u2026`, `section_end_poses::a_section_end_at_the_band_edge\u2026`, `self_intersection_proves_injectivity::a_notched_rod\u2026`, `verbs_germarms_interval::the_ring_lane\u2026`. Two of the `work/green` rows naming them read `closed`.",
+    "evidence": "Sweep whole suite at default \u03b5: head 3901/3906, base 3897/3902, same five reds at the same lines; a slow-set run gave head 3820/3825 with base red on the same five. One reading lists six open rows holding them; another finds which open row holds each unverified.",
+    "consequence": "The body's red count is out of date, and tracking of the five pre-existing reds is uncertain for two."
+   },
+   {
+    "id": "F2383",
+    "title": "Unlisted raw radius-minus-rim reader in seg.rs circle-pair depth",
+    "where": "`crates/profile/src/seg.rs:2497` carrier-circles chord depth",
+    "what": "The depth `(r\u2081 \u2212 rim(foot) + r\u2082 \u2212 rim(foot))/2` subtracts the measured rim from the stored radius with the radius first, so a grep for `rim(..) \u2212 radius` misses it. It is not in the body's hit list or in the sites of the `a-measured-norm-less-a-stored-radius-\u2026` row.",
+    "evidence": "Found by reading. One reading holds it right in value because it reads a measured foot; its effect on decisions was not traced.",
+    "consequence": "The body's reader sweep is incomplete by one site in `profile`; whether any result changes is not established."
+   },
+   {
+    "id": "F9416",
+    "title": "Further stale doc text: test header, radius_gap sibling, lift_onto, E12",
+    "where": "`sweep/tests/copied_carriers_at_interval.rs` header; `geom_core::radius_gap` sibling doc; `lift_onto` doc; E12",
+    "what": "The test header names `register_rigidity` and `register_placed_carrier_end`, both removed. The `radius_gap` sibling's 'a caller that holds a signed radius passes its magnitude' instructs the `abs` this unit removed. `lift_onto`'s 'every stored scalar \u2026 through from_f64 \u2026 everything else carried' sits beside radials it now re-derives. E12's 'folds as a fact about atan2 on a syntactic class' now describes `atan2(0, 1)`, a constant; this last reading is not confirmed.",
+    "evidence": "By reading the four texts against the change.",
+    "consequence": "Four comments or doc passages describe behaviour this change removed; one directs callers to the removed pattern."
+   },
+   {
+    "id": "F7400",
+    "title": "Body's grep names a nonexistent revolve.rs; revolve/ not swept",
+    "where": "PR body grep; `crates/sweep/src/revolve/`",
+    "what": "The body's sweep for affected sites names `sweep/src/revolve.rs`, which does not exist; the `revolve/` directory was therefore not covered. `revolve/axis.rs:369` reads a `copysign` into a bound and is sound in value.",
+    "evidence": "By reading the tree against the body.",
+    "consequence": "The body's coverage statement is wrong for one directory; the one site found there gives the right value."
+   },
+   {
+    "id": "F3883",
+    "title": "m10_9 rim-registrant row misnamed, weak assertion, dead LoadBearing door",
+    "where": "`m10_9_the_rim_registrant_discharges_the_plates_endpoint_identity`; `Door::LoadBearing`",
+    "what": "No rim is registered any more, so the row's name no longer describes it; it pins only `open.symbolic > shut.symbolic`, and the body's '32 decisions' is not asserted. `Door::LoadBearing` carries `#[expect(dead_code)]`, and no document on head exercises a load-bearing door.",
+    "evidence": "By reading the row and the enum.",
+    "consequence": "Test coverage: the body's stated count is unpinned, a row's name misdescribes it, and one door variant is untested."
+   },
+   {
+    "id": "F7555",
+    "title": "register_placed_carrier_ends doc claims facts hold for every carrier",
+    "where": "`crates/sweep/src/swept.rs` `register_placed_carrier_ends`; `spun_onto`; test-only `new_directed`",
+    "what": "The doc says its facts hold for every carrier, a table one included. That depends on `spun_onto`'s measured mint keeping the frame. At `Sym<f64>` a radial off unit past its rounding is squared, making 'carrier start \u2261 place(c + r\u00b7radial)' false by the squaring; whether a sweep runs at `Sym<f64>` was not traced.",
+    "evidence": "A probe at `Interval` with a table radial off by 1e-15 built a wall whose stored `u_ref.x` is the point [1.000000000000001], an enclosure holding no unit; stretches of 0.1\u00b7\u03b5 and 0.4\u00b7\u03b5 refused typed. The `Sym<f64>` half is by reading.",
+    "consequence": "The doc states as fact what is a premise; the case is reachable today only through the test-only `new_directed`."
+   },
+   {
+    "id": "F6871",
+    "title": "Negative table radius now escalates instead of returning a typed defect",
+    "where": "`crates/profile/src/seg.rs` table door, `check_carrier`",
+    "what": "A table arc with negative stored radius and a vertex exactly on the mirror circle returned `InconsistentArc { OnCarrier }` on base and returns `Escalated { ArcStartOnCarrier, Invalid }` on head, the 0/0 mirror case. Nothing reads the vertex as 'on'. The change is not listed in the body.",
+    "evidence": "A probe run on base and head produced the two outcomes.",
+    "consequence": "For this input a typed defect became an escalation. The input is reachable only through the test-only table door."
+   },
+   {
+    "id": "F3103",
+    "title": "f64 frame bits move far more widely than the body's corpus count",
+    "where": "PR body `f64` frame-class statement (corpus count: `boss_union` only)",
+    "what": "The body describes `f64` frame-bit changes through its corpus count, which covers `boss_union`. Across verb documents, extruded bodies' bits move in about half of cases, which the body does not report.",
+    "evidence": "A 960-case differential (12 verbs \u00d7 80 members, validate then extrude at `f64`, head vs base) found validated forms identical and no decision moved, but bodies' bits moved in 487: bulge 127, via 132, tangent 80, onto 64, split circle 80, fillet 2. A separate 5040-document differential found 22 frame-bit-only differences.",
+    "consequence": "The body understates the scope of `f64` output changes in extruded bodies."
+   },
+   {
+    "id": "F6222",
+    "title": "PR body undercounts D-tab theorem changes and cites no row for one",
+    "where": "`crates/editor-core/tests/m10_bulge_interval.rs` `D_TAB_AT_THE_NOMINAL` (:291, :304); PR body receipts",
+    "what": "The body says the D-tab loses two theorems. Besides `circle_side` [2,2]\u2192[0,4], `arc_span` moved [6,4]\u2192[4,6] (commit 85b899d64), so four are lost. The bulge split's `pcurve_*_chart_incident` rows move [8,4]\u2192[12,0] and [10,4]\u2192[14,0], a gain of eight not in the body. The `circle_side` comment ('outruns the coefficient ring') cites no row; the cited bulge-beside-a-line row covers `arc_span`/`line_span` only.",
+    "evidence": "Read from the pin file and its history against the body text.",
+    "consequence": "The PR's receipts misstate what the D-tab lost and gained, and the `circle_side` loss has no tracking row."
+   },
+   {
+    "id": "F3765",
+    "title": "u_ref unit property asserted only at a box width that does not distinguish",
+    "where": "`a_sweep_keeps_the_frame_it_is_handed.rs:1208`",
+    "what": "The property that `u_ref` is 'a unit through the tier' is asserted only at the \u03b5/64 box, and only when the stage is `finished`. At that width an in-band enclosure that is not a unit passes too. The unit row's closing test (exact `u_ref` over a box, per verb) is not pinned at a width that distinguishes.",
+    "evidence": "By reading the test.",
+    "consequence": "Test coverage: a non-unit `u_ref` within the band would not be detected."
+   },
+   {
+    "id": "F3895",
+    "title": "Line and arc walls use different frame normalization policies",
+    "where": "`frame_toward` (line wall), `frame_onto` (arc wall), same module",
+    "what": "A line wall is turned onto its normalized chord, while an arc wall is turned onto its un-normalized radial. The two policies sit one module apart.",
+    "evidence": "By reading.",
+    "consequence": "Code form: two frame policies for walls in one place."
+   },
+   {
+    "id": "F1944",
+    "title": "m10_sym_profile_interval blocked column is now false in every entry",
+    "where": "`m10_sym_profile_interval.rs:438`",
+    "what": "Every `blocked` flag in the table is now `false`, so the column no longer carries information.",
+    "evidence": "By reading the table.",
+    "consequence": "Test form: a column that no entry uses remains in the table."
+   },
+   {
+    "id": "F4460",
+    "title": "Radial mint spelled two ways: test divides by radius, profile by rim",
+    "where": "`crates/sweep/src/swept.rs` test helper `arc_from` (:1607); `seg::mint_radial`; `check_directions`; reconciling comment `seg.rs:923`",
+    "what": "`arc_from` is documented as a second spelling of profile's private mint but now divides by the stored radius, while `seg::mint_radial` divides by the rim; `check_directions` also divides by the radius, and a comment reconciles the two. `mint_radial` keeping the rim ('the mint is not this unit's') names no row.",
+    "evidence": "By reading the three functions and their docs.",
+    "consequence": "A test copy disagrees with the function it says it copies, and one shape has two spellings; the kept rim form has no tracking row."
+   },
+   {
+    "id": "F1452",
+    "title": "Bulge tie arm storing a measured radius is reached by no row",
+    "where": "`arc_to(Bulge)` tie arm, `BuiltArc::lowered` with `turn: None`; DECIDE exact-zero row",
+    "what": "The design said a tied bulge refuses; the arm instead stores `rim(start)` under `Facts::Registered`, its doc leaving the sign 'for validation to decide'. No row exercises the arm; the evidence was added to DECIDE's exact-zero row, which does not reach it, and the deviation has no scheduled row. Its carrier-end facts are identities.",
+    "evidence": "Probes at `Interval` (bulge [\u22120.05, 0.05], [\u22121e-12, 1e-12], [\u22120.05, 0.4]), mid-path and as first leg, escalate `PathJunctionTurn` on an invalid margin before validation sees the arc. Through the fixture door the arm stores radius [2, inf] and validation escalates.",
+    "consequence": "What the arm stores is not pinned by any test, and the path its doc describes was not reached from the path door."
+   },
+   {
+    "id": "F1292",
+    "title": "Body's revalue plate floor change is false; boss_union floor move omitted",
+    "where": "PR body receipts; `editor-core/tests/revalue_corpus.rs:576`",
+    "what": "The body says the `revalue` plate floor at \u03b5 1e-12 moved 1802 \u2192 1783, but the value is 1802 on both base and head. The value that moved is `boss_union` `at_1e9`, 1462 \u2192 1406, which this receipt does not list; another passage of the body refers to a corpus count covering `boss_union`, and whether it covers this move is unresolved.",
+    "evidence": "By reading the pin file on base and head against the body.",
+    "consequence": "One receipt in the PR body is wrong and a moved pin value is not reported in it."
+   },
+   {
+    "id": "F3918",
+    "title": "Stretched-radial row runs at f64 only, untested at enclosure scalars",
+    "where": "the PR's stretched table-radial row (sweep tests)",
+    "what": "The row added for the claim that a stretched table radial is handled runs at `f64` only, so the claim in its title is not tested at `Interval` or `Sym<Interval>`.",
+    "evidence": "By reading the row. Probes at stretches of 0.1\u00b7\u03b5 and 0.4\u00b7\u03b5 built squared at `f64` and refused typed at `EndpointStart` (poisoned frame) at `Interval` and `Sym<Interval>`, with no panic or false registration.",
+    "consequence": "Test coverage: the enclosure-scalar behaviour of this case is not pinned by any row."
+   },
+   {
+    "id": "F2214",
+    "title": "lift's point-scalar branch has no row that can fail",
+    "where": "`ValidatedSegment::lift` point-scalar branch",
+    "what": "No test exercises the branch of `lift` taken at a point scalar in a way that could fail.",
+    "evidence": "By reading the tests.",
+    "consequence": "Test coverage: a behaviour change in this branch would not be detected."
+   },
+   {
+    "id": "F5939",
+    "title": "Fillet offset comment claims a non-negative decision the gate does not make",
+    "where": "`crates/profile/src/sugar.rs` `offset_line_circle` (:1398), `offset_circles` (:1568); gate `FilletEnclosingCarrier` (:671)",
+    "what": "The comments say the enclosing-class gate decided \u03c1 non-negative, but the gate refuses only a definite Negative; a Zero (\u03c1 in band, possibly negative) passes, and the same function says both \u03c1 straddle zero in general. With `abs` removed, `rho \u2212 |h|` and the circle-pair margins move by up to 2|\u03c1| for an in-band negative \u03c1.",
+    "evidence": "Established by reading the gate and the offsets. An 80-case fillet sweep on base and head moved no decision.",
+    "consequence": "An `f64` Zero/Negative fillet decision can move in this band; the change is not in the body's list and no row covers it. \u03c1 does not reach a stored `Arc2::radius`. The comment states a false invariant."
+   },
+   {
+    "id": "F3001",
+    "title": "Further stale doc text in path, pins, nextest config and E12",
+    "where": "`path/verbs.rs:396, 407, 415`; `path/family.rs:219`; `path.rs:4604`; `m10_9_pins_interval.rs:128`; `demos/tour/.config/nextest.toml:22`; E12",
+    "what": "Path docs still describe the radius 'as `|r|`' and say 'the rim at each end is the radius'; six such doc comments survive in `profile`. `nextest.toml` lists a deleted row. E12's same-OBJECT paragraph says the swept arc's identities discharge because 'the registrant builds the very nodes'; whether that is history or out of date was not settled. `geom-core/src/sym/{trig,root}.rs` and `docs/K-REPORT.md` were named as places to check, not checked.",
+    "evidence": "By reading.",
+    "consequence": "Several comments, a config entry and a design passage describe the removed magnitude behaviour or a deleted row."
+   },
+   {
+    "id": "F4179",
+    "title": "Two kept registrations have no work row; unit row says they retire",
+    "where": "`Arc2::register_radials`, `register_placed_carrier_ends`; the unit's `work/` row",
+    "what": "The design retires four registrations; two are kept and disclosed only in the PR body. The unit's own `work/` row still says they retire, and no row records why they are kept or what would retire them. Their soundness holds by algebra: the identities are root-free and hold for any \u03c3 with \u03c3\u00b2 = 1.",
+    "evidence": "By reading the design, the row and the body.",
+    "consequence": "The tracker contradicts the code on this departure from the weighed design, and nothing schedules its resolution."
+   },
+   {
+    "id": "F5827",
+    "title": "PLATE_MAX_TERMS raised 76 to 222 on an underived measurement",
+    "where": "`PLATE_MAX_TERMS`",
+    "what": "The bound rose from 76 to 222, resting on a measured 111 that nothing derives. This is a threefold growth of the plate's largest form with no record of it as a cost.",
+    "evidence": "By reading the constant and its comment.",
+    "consequence": "Code form: a cost limit grew threefold without derivation or a tracking entry."
+   },
+   {
+    "id": "F8381",
+    "title": "sym11 ceiling raised without comment; m10_9 link bracket leaves gap",
+    "where": "`sym11` pad pin; `m10_9` link bracket (`certifies_at`, `refuses_at`)",
+    "what": "The `sym11` pad's frozen ceiling rose 1963 \u2192 2863 with no comment at the pin, on a table whose doc says a new freeze turns it red. The `m10_9` link bracket certifies at 3.029e2 and refuses at 4.395e2, leaving [303, 439]\u00b7\u03b5 unwatched.",
+    "evidence": "By reading the pins.",
+    "consequence": "The ceiling rise is unexplained at its site, and behaviour between 303\u00b7\u03b5 and 439\u00b7\u03b5 is not pinned."
+   },
+   {
+    "id": "F2392",
+    "title": "Base column of the body's verb stage table, three cells",
+    "where": "PR body verb stage table, base `f2815a232a`",
+    "what": "The body's table gives, per verb, where validation stops on base and head. One measurement at \u00b11e-6 with the door shut finds base stops at `ArcStartOnCarrier` for bulge, tangent and via, not at `SegmentDirection` as tabled; circle, onto and fillet match, and head matches all twelve cells taken.",
+    "evidence": "That measurement ran on base and head. Another run of 80 cells (12 verbs \u00d7 6 widths plus 8 wide) at `Sym<Interval>` reproduced the body's table on base, including bulge 0.5 \u00b1 0.02.",
+    "consequence": "If the first measurement applies, the body misstates the base stage for three verbs, and the before/after comparison for those verbs is off; the head column is not affected."
+   },
+   {
+    "id": "F8062",
+    "title": "Tour headline row asserts nothing about the body and runs nightly only",
+    "where": "tour headline row (`demos/tour`)",
+    "what": "The row that backs the headline claim passes on head but asserts nothing about the resulting body, and it sits in the tour's slow set, which runs nightly only.",
+    "evidence": "By reading. A separate probe found five members' web margins inside the whole-box margin [-5.99995e-5, 2.599995e-4], and the door-arm mutant turns the row red at `carrier_endpoint_start`.",
+    "consequence": "Test coverage: the headline's body properties are checked only by out-of-tree probes, and the row does not run per PR."
+   },
+   {
+    "id": "F9051",
+    "title": "f64 read-back overflow escalation offers a refinement that cannot help",
+    "where": "read-back overflow path; row `a_read_that_overflows_is_never_a_defect`",
+    "what": "When the read-back overflows at `f64`, the head escalates, which offers a refinement; at `f64` no refinement can help. The old answer named the scene as the limit.",
+    "evidence": "How this was established is not stated, and the claim is not confirmed.",
+    "consequence": "At `f64` an overflowing read-back returns an escalation instead of a scene-resolution answer, which points a caller to a remedy that does not exist."
+   },
+   {
+    "id": "F6491",
+    "title": "Disc row side guard switches off above 1e-3; loft row has no bound",
+    "where": "`an_aimed_ray_over_boxed_door_bodies.rs` disc row; `a_sweep_keeps_the_frame_it_is_handed.rs` loft row",
+    "what": "The disc row's only check that some aim reads a side switches off above 1e-3. The loft row has no tightness bound.",
+    "evidence": "By reading the rows.",
+    "consequence": "Test coverage: above 1e-3 the disc row cannot fail on a lost side, and the loft row cannot fail on a loosened enclosure."
+   }
+  ]
+ },
+ "PR-C": {
+  "context": "PR 7615 (head 1cfa09180c, base a497926d13) adds a certificate correction to the curved mesher: when a triangle's certificate reads over \u03b4, the lane adds a point (the middle of the free side that sags most, with a centroid fallback) and retriangulates, for up to MAX_CORRECTION_ROUNDS (6) rounds. It is wired into the chart lane (`TrimmedFace::attempt` in trimmed.rs) and the rectangle lane (`curved` in curved.rs). It removes `UNPROVED_HEADROOM`, `face_target` and `edge_target`, so the step functions size from \u03b4 directly and faces mesh with fewer triangles. The `[mesh.sizing]` README section is made byte-identical to the ratified `tesslane/ev-sizing` text, plus one `MAX_CORRECTION_ROUNDS` bullet. The PR claims no body is lost except five faces that fold (one ringed sphere face in `mesh`, four tilted-pair sphere faces in `sweep`), that about 2.4% of faces take a correction round and at most 3 rounds, and that moved test pins are attributed to the changes they name. It opens with two rows red, stated to wait on a separate fold fix (PR 7573), and closes several work rows.",
+  "findings": [
+   {
+    "id": "F8847",
+    "title": "Two-holes test name no longer matches what the test asserts",
+    "where": "`rowless_cylinders::two_holes_across_a_column_and_a_half_mesh_by_the_correction`",
+    "what": "The test is named for 1.5-column cells meshing by the correction. It now asserts that the 1.5-column cells mesh at the first attempt, and the correction fires on the 2.5-column cells.",
+    "evidence": "Reading of the test body against its name.",
+    "consequence": "A reader of the test list is told the opposite of what the row holds for the 1.5-column cells."
+   },
+   {
+    "id": "F1941",
+    "title": "`trimmed.rs` module header is about 330 lines and grows per unit",
+    "where": "`trimmed.rs` module doc header",
+    "what": "The module header is about 330 lines and gains a titled section per unit; \"The correction\" is the newest.",
+    "evidence": "Reading of the header.",
+    "consequence": "Code form: the module doc grows with each unit's history."
+   },
+   {
+    "id": "F6834",
+    "title": "Two fold rows are red on the head, disclosed by the PR",
+    "where": "`mesh` `reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause`; `sweep` `tilted_sphere_pair::a_circle_near_the_pole_meshes_at_a_coarse_delta`; CI",
+    "what": "On the head the ringed sphere face (\u03b4 5e-3) refuses `Folded(Sphere)` and the tilted pair's four sphere faces (\u03b4 4e-2) refuse `FoldedTriangle`; all five meshed on the base. The PR discloses this and says the rows stay red until PR 7573's fold fix lands. The governing ruling said the unit opens when all five mesh.",
+    "evidence": "Local runs: `mesh` 562/563 at three \u03b5 (base 562/562); `sweep` 707/709 (base 708/709, one red from main). Hosted CI run 45248370651: mesh budget meter 316/317, `test (app)` 68/69, `gate ok` red; lint, kernel 4,839/4,839 and wasm green.",
+    "consequence": "As it stands the head fails the CI gate, and five faces that meshed on the base refuse."
+   },
+   {
+    "id": "F9673",
+    "title": "Parameter `attempt` now carries the fold and shared-side count",
+    "where": "trimmed.rs:1096",
+    "what": "The parameter is still named `attempt` and documented as the attempt number, but it now carries the fold and shared-side rebuild count.",
+    "evidence": "Reading of the function and its callers.",
+    "consequence": "Name and doc describe a different quantity from the one passed."
+   },
+   {
+    "id": "F9629",
+    "title": "Comments in `trimmed.rs` still describe the correction point as an interior centroid",
+    "where": "trimmed.rs lines 113, 274\u2013280, 719\u2013721, 855, 930, 959, 1093, 1318\u20131320, 1367\u20131370, 2485\u20132487 (`uv_centroid` doc)",
+    "what": "The correction point is now the middle of a side, on a triangle's boundary, but about ten comments still call it a centroid, a \"refinement\", or a point strictly inside a kept triangle. Some argue from that premise, such as the module docs at 274\u2013280 on why a later point is not held to the clearance. The row `a_point_placed_inside_a_kept_triangle_is_strictly_inside_it` holds `inside_point` only; nothing states or tests how far a side's middle stays off a constraint in f64.",
+    "evidence": "Reading of `trimmed.rs` at the cited lines.",
+    "consequence": "Doc comments describe the replaced rule, and reasoning that depends on an interior point now rests on a premise the code no longer meets."
+   },
+   {
+    "id": "F8163",
+    "title": "`spheres_crossing\u2026` faces fold on the first pass, not after six rounds",
+    "where": "`spheres_crossing\u2026` row; PR claim 12",
+    "what": "The PR states these six faces fold after six fold rounds. On both the base and the head they fold on the first pass, with no rebuild, worst certificate 0.8935 \u03b4.",
+    "evidence": "Per-face log hook on both trees recording rebuilds, rounds and worst certificate.",
+    "consequence": "The PR's account of how these faces fail is inaccurate, and it is one of the items listed for the integrated tree to re-read."
+   },
+   {
+    "id": "F6708",
+    "title": "The PR's `sweep` test-set size of 131 modules and 934 tests is not reproduced",
+    "where": "PR numbers for the `sweep` meshing set",
+    "what": "The PR states its `sweep` runs covered 131 modules and 934 tests. One selection of modules naming the mesher gives 92 modules and 811 tests; another gives 77 modules and 709 tests.",
+    "evidence": "Two independent selections of `sweep`'s meshing modules. The 92/811 set's face counts equal the PR's denominators exactly (22,923 / 3,130 / 2,339).",
+    "consequence": "The test-set size cannot be reproduced as written; the face denominators can."
+   },
+   {
+    "id": "F9887",
+    "title": "Measured correction rate differs from the PR's stated 2.4%",
+    "where": "PR rate claim; `mesh` and `sweep` suites",
+    "what": "The PR states 80 / 3,238 = 2.4% of faces take a round. One count on the head, `mesh` plus `sweep` at \u03b5 1e-9, finds 95 / 3,418 = 2.8% (cone 20/490, cylinder 51/1,933, sphere 18/886, torus 6/109, spline 0/2,759), with `mesh` alone at 4.2%. Another finds `mesh` about 4% and `sweep` about 2.1%.",
+    "evidence": "Rounds instrumentation in both lanes over both suites, by two separate counts.",
+    "consequence": "The stated rate matches `sweep` but not `mesh` or the two suites together; it feeds the work table and the README's description of corrections."
+   },
+   {
+    "id": "F9733",
+    "title": "Rectangle lane lacks the chart lane's typed refusal for a misplaced added point",
+    "where": "curved.rs:494\u2013502; `tessellate::joined` `unpaired_chord_segment` debug_assert; chart-lane checks at trimmed.rs:1321, 1378",
+    "what": "The chart lane refuses with a typed `Triangulation` error when an added point lands on an existing vertex or a constraint. The rectangle lane has no such check: a point on a vertex is skipped and re-queued every round, and a point on a constraint splits a rim edge with a face-local vertex. One reading states neither is reachable in exact arithmetic.",
+    "evidence": "Reading of curved.rs:494\u2013502. Under a mutant preferring constraint sides the rectangle lane panics in `unpaired_chord_segment` (\"chord segment \u2026 is an edge of 1 face triangles\"); the chart lane refuses `Triangulation`. Debug asserts are on in release.",
+    "consequence": "If reached, the rectangle lane panics instead of refusing typed, or spends rounds re-queuing a point. No unmutated run reached either case."
+   },
+   {
+    "id": "F1016",
+    "title": "Spur cap face panics instead of refusing at cells off its pinned row",
+    "where": "`curved::tessellate_curved` correction; `tessellate::joined` debug_assert; row `loops_the_meridian_guard_admits::a_spur_on_a_rim_only_cap\u2026`",
+    "what": "A spur cap short of the pole refuses `CertificateExceeded` on the base. On the head, at 12 of 96 (tip, \u03b4) cells, 1 to 6 correction rounds certify its sphere face and meshing then panics in `tessellate::joined`'s debug_assert (\"chord segment \u2026 not two per chord\"); 2 more cells turn `UnresolvedWinding`. The base already panics at 20 cells, the head at 32. The PR's \"keeps refusing\" holds at the row's two pinned cells.",
+    "evidence": "A scan of 96 cells (tips \u03c0/2 \u2212 {0.02 \u2026 1.0}, \u03b4 {0.3 \u2026 1e-3}) on both trees; its source and raw output are referenced but not included. At the pinned cells another run records 6 rounds then a typed refusal.",
+    "consequence": "On 12 more inputs a typed refusal becomes a panic. The row pins two cells, so no test goes red."
+   },
+   {
+    "id": "F3334",
+    "title": "Fold handling drops an added correction point, which is re-queued under a new index",
+    "where": "trimmed.rs:1156\u20131164",
+    "what": "When a triangle folds, the chart lane drops the folded triangle's grid corners, and a correction point added in an earlier round counts as one. The next pass re-queues that point under a new index. The loop ends at a budget with a typed refusal.",
+    "evidence": "Reading of the code. The case was not seen in any run.",
+    "consequence": "A face in this state spends rounds re-adding the same point and ends in a typed refusal at the budget. No occurrence was observed."
+   },
+   {
+    "id": "F7582",
+    "title": "Fold and shared-side rebuild budget is one count across all correction rounds",
+    "where": "`TrimmedFace::attempt` loop; fold and shared-side budget of 6",
+    "what": "The budget of 6 fold and shared-side rebuilds is a single count over all of a face's correction rounds, not a count per round. A face whose added points each need a shared-side split spends it faster than before the change.",
+    "evidence": "Reading of the code. Not seen in any run.",
+    "consequence": "Faces needing both corrections and shared-side splits can reach the rebuild budget and refuse sooner than on the base. No such face was observed."
+   },
+   {
+    "id": "F1102",
+    "title": "Two test thread-locals named `STEP_SCALE` serve one role",
+    "where": "trimmed.rs:4133 (`trimmed::tests`), curved.rs:1410 (`curved::tests`)",
+    "what": "Each lane defines its own `STEP_SCALE` thread-local for scaling steps in tests, with the same name and role.",
+    "evidence": "Reading of both modules.",
+    "consequence": "Code form: the same test hook exists twice and is set separately per lane."
+   },
+   {
+    "id": "F9526",
+    "title": "Shared correction budget and hooks live in `trimmed`, read by `curved`",
+    "where": "`trimmed` (`correction_rounds`, `note_corrections`, `set_correction_rounds`); `trimmed::tests` made `pub(crate)`; curved.rs:549",
+    "what": "The correction budget, its counter and the test hooks live in `trimmed`, and `curved` reads them, including calling into `trimmed::tests`, which was made `pub(crate)` for that.",
+    "evidence": "Reading of both modules and the visibility change.",
+    "consequence": "Code form: a core used by two lanes is hosted inside one of them, and a test module's visibility is widened to the crate."
+   },
+   {
+    "id": "F5988",
+    "title": "Unit's own lattice-sizing row passes when the sphere arm sizes at \u03b4/2",
+    "where": "trimmed.rs:5212 `10 * triangles(&sized) < 6 * triangles(&finer)`; its doc at trimmed.rs:5143",
+    "what": "The row compares two meshes from the head, one at \u03b4 and one at \u03b4/2, so their triangle ratio is about one half whatever share of \u03b4 the sphere arm lays its lattice at. Its doc says it holds the lattice \"laid at \u03b4\", which the assertion does not distinguish from a lattice laid at \u03b4/2.",
+    "evidence": "A mutant setting the sphere arm at \u03b4/2 leaves this row green; the same mutant turns `chords::tests::each_arm_of_the_rule_answers_its_lanes_lattice`, the clearance row and two `route_rows` digests red.",
+    "consequence": "The row does not test what its doc states; the \u03b4 sizing of the sphere arm is held by four other rows."
+   },
+   {
+    "id": "F2459",
+    "title": "Doc sentences saying the verdict reads no \u03b5 are broader than the code",
+    "where": "trimmed.rs:313 module doc; curved.rs:399; `FaceVerdict::read`, `cert::verdict`",
+    "what": "The docs say the verdict \"reads no \u03b5\". `FaceVerdict::read` takes \u03b5, and `cert::verdict` reads it in the rounding band to decide `Certified` against `Unresolved`; at curved.rs:399 \"No \u03b5 is read\" stands two lines above a call passing `tol.eps`. The `Exceeded` arm, which triggers the correction, is \u03b5-free.",
+    "evidence": "Reading of the code. Corrected faces matched across \u03b5 1e-9, 1e-6 and 1e-12 had identical digests and rounds (67 and 70 faces), and probe triangle counts were identical at the three \u03b5.",
+    "consequence": "The sentence is imprecise about the verdict as a whole; the behaviour it supports, a correction independent of \u03b5, holds in the runs."
+   },
+   {
+    "id": "F8688",
+    "title": "Four test seams sit on the production path; `grid_counts` has a cfg pair",
+    "where": "`STEP_SCALE` \u00d72, `CORRECTION_ROUNDS`, `CORRECTIONS_USED` beside `LAST_ATTEMPT`; curved.rs:1236\u20131244",
+    "what": "The PR adds four test seams read on the production path, beside the existing `LAST_ATTEMPT`. `grid_counts` carries a `cfg(test)` / `cfg(not(test))` pair of `steps`, where `arm_steps` instead scales one value.",
+    "evidence": "Reading of the code.",
+    "consequence": "Code form: production functions carry test-only branches, and the tested `grid_counts` compiles a different `steps` from the shipped one."
+   },
+   {
+    "id": "F1008",
+    "title": "Point-count tables pin the rule's present arithmetic rather than a property",
+    "where": "`rowless_cylinders` `CORRECTED` table (2, 10, 10, 8, 1, 1) and two-holes counts (4, 6, 5, 4, 4)",
+    "what": "These tables pin exact inserted-point counts. They are the only `mesh` rows that hold the point rule, and they hold its present arithmetic rather than a property of it; the property rows are two in `sweep`. The counts did catch the centroid mutant.",
+    "evidence": "Reading of the rows; centroid mutant result.",
+    "consequence": "Any change to the rule, valid or not, turns them red, and they do not state what the rule guarantees."
+   },
+   {
+    "id": "F1881",
+    "title": "Correction triggers on `Exceeded` only, while README says any reading over \u03b4",
+    "where": "trimmed.rs:1753, curved.rs:529; README `[mesh.sizing]`",
+    "what": "The correction round fires only on `Verdict::Exceeded`. A triangle in the rounding band reads `Unresolved` while over \u03b4; it gets no added point and the face refuses `RoundingUnresolved`. The `[mesh.sizing]` text says \"where one reads over \u03b4 the lane adds a point\". The PR does not mention the difference.",
+    "evidence": "Reading of the two call sites against the README. No `RoundingUnresolved` refusal occurred in any run reported.",
+    "consequence": "Code and the ratified README text differ on which triangles get a correction; a face with a rounding-band triangle over \u03b4 refuses instead of correcting. Zero such faces were observed."
+   },
+   {
+    "id": "F9258",
+    "title": "`curved`'s forced row claims no triangle over \u03b4 but samples no distance",
+    "where": "`curved` forced row",
+    "what": "The row's doc says \"no triangle over \u03b4 is returned on either path\", but it asserts only `check_mesh`; nothing samples a triangle's distance from the surface.",
+    "evidence": "Reading of the row.",
+    "consequence": "The \u03b4 property the row names is not checked by the row."
+   },
+   {
+    "id": "F5699",
+    "title": "The measured maximum of 3 rounds is stated with no guarding test",
+    "where": "README \"the most measured is 3\"; `MAX_CORRECTION_ROUNDS` doc, trimmed.rs:369\u2013374",
+    "what": "A measured number appears at its claim site in the README and the constant's doc with no test that goes red when it changes, no register entry, and no stated reason it cannot be guarded.",
+    "evidence": "Reading of the README, the doc and the test rows.",
+    "consequence": "If rounds rise, the sentence becomes false with nothing failing; one measurement already finds 4 on the unit's forced row."
+   },
+   {
+    "id": "F5030",
+    "title": "`mesh` point-count rows also catch the centroid mutant, contrary to the PR",
+    "where": "PR mutant account; `rowless_cylinders` count rows; `sweep` `snowman::two_cut_ins\u2026`",
+    "what": "The PR says only `sweep`'s snowman row catches the mutant that reverts the point to the centroid. The two `rowless_cylinders` point-count rows in `mesh` also go red under it.",
+    "evidence": "The centroid mutant run against `mesh` reds the two count rows, and against `sweep` reds `snowman::two_cut_ins\u2026` (1.048 \u03b4).",
+    "consequence": "The PR's mutant table understates `mesh` coverage of the point rule; the catching `mesh` rows pin counts rather than a distance."
+   },
+   {
+    "id": "F2604",
+    "title": "Correction point's three-constraint centroid fallback is reached by no body or test",
+    "where": "centroid fallback in `TrimmedFace::correction_point` and `curved::correction_point`",
+    "what": "When no side of a triangle needing correction is free, the correction point falls back to the triangle's centroid. No body in the suites and no row exercises this branch.",
+    "evidence": "323 box-corner cells were built to reach it; their one-triangle sphere faces read 0.12 to 0.47 \u03b4, so none needed a correction. The evidence is negative: no cell reached the branch.",
+    "consequence": "The fallback branch has never been executed by any test or probe; its behaviour is known by reading only."
+   },
+   {
+    "id": "F9053",
+    "title": "Work log gains a duplicate copy of an existing entry",
+    "where": "`work/tesslane/log.md`",
+    "what": "The PR adds a second copy of the 2026-11-22 \"From PROFILE\" entry to the work log, which now contains that entry twice.",
+    "evidence": "Reading of the file on the head.",
+    "consequence": "The tracker's log carries a repeated entry."
+   },
+   {
+    "id": "F1900",
+    "title": "Fold exit precedes the correction; the PR gives a different cause for lost faces",
+    "where": "`TrimmedFace::attempt`; PR text on the five lost faces",
+    "what": "In `attempt` the fold branch returns before the correction is reached, so a face that folds through its last attempt never tries a correction, whatever its certificate reads. The PR explains the five lost faces as \"no triangle reads over \u03b4, so the correction does not reach them\", a different cause. The order shared side, then fold, then correction is not argued anywhere.",
+    "evidence": "Reading of `attempt`.",
+    "consequence": "The PR's account of why five faces are lost does not match the control flow, and any folding face bypasses the correction regardless of its certificate."
+   },
+   {
+    "id": "F3984",
+    "title": "Rectangle lane's correction is exercised only by its forced row",
+    "where": "`curved` rectangle-lane correction; its forced row; spur row",
+    "what": "In the suites the rectangle lane's correction is reached only by its forced row (2 and 3 rounds) and the spur (6 rounds, then refuses). No natural body exercises it. The PR reports this.",
+    "evidence": "A mutant turning the correction off on the rectangle lane only turns its forced row red and nothing else, in two separate runs; rounds logs over both suites.",
+    "consequence": "The rectangle lane's correction on real geometry has no test that would detect a regression other than the synthetic forced row."
+   },
+   {
+    "id": "F5412",
+    "title": "Correction loop's dedupe set and continue condition are written twice",
+    "where": "trimmed.rs ~1169, curved.rs ~540",
+    "what": "Both lanes write the dedupe set and the condition `!refine.is_empty() && !worst().is_nan() && corrections < budget` separately.",
+    "evidence": "Reading of both loops.",
+    "consequence": "Code form: a change to the loop's stop condition has to be made in two places."
+   },
+   {
+    "id": "F3330",
+    "title": "Closing paragraph repeated in three work files with an outdated number",
+    "where": "three work files; work row `the-boundary-clearance\u2026`",
+    "what": "The closing paragraph is one text copied into three work files, carrying \"no face takes more than 3 rounds\" from an earlier tree. The work row `the-boundary-clearance\u2026` opens as a measurement with no owner or date.",
+    "evidence": "Reading of the work files.",
+    "consequence": "Tracker text carries an outdated figure in three places, and one row has no owner or date."
+   },
+   {
+    "id": "F9574",
+    "title": "Correction-point rule is written in two lanes, with a third centroid spelling",
+    "where": "curved.rs:613\u2013650 against trimmed.rs:1004\u20131085; `uv_centroid` at trimmed.rs:2485\u20132488",
+    "what": "`curved::correction_point` restates the `CdtPlane::Lattice` arm of `TrimmedFace::correction_point`: the `middle` and `sag` closures are the same text and the selection is the same. Its centroid fallback writes out `uv_centroid`'s arithmetic a third time. Its doc says \"The rule is the chart lane's\".",
+    "evidence": "Reading of both functions; mutants of the rule had to be applied in both places.",
+    "consequence": "A change to one copy, such as a tie or NaN rule, does not reach the other."
+   },
+   {
+    "id": "F5434",
+    "title": "The 0.5% volume allowance in `bisector_nodes` is an empirical fit, not a derived bound",
+    "where": "`sweep` `bisector_nodes` `assert_volume` and `mesh_agrees`; `validate::check_volume`",
+    "what": "The rows justify a 0.5% volume allowance as \"the chordal deficit at 2e-3 is a fraction of that\", with no derivation. A prism inscribed with every chord at \u03b4 loses (4/3)(\u03b4/r) = 0.53% at r 0.5, \u03b4 2e-3, past the allowance. The certified form of the bound is \u03b4\u00b7A in `validate::check_volume`. The PR raises the oracle only for a later integrated tree.",
+    "evidence": "A hook in `assert_volume` over 120 cells read worst \u22120.292% on the head (60\u00b0, r 0.5) and \u22120.150% on the base, head deficits 2.02 times the base's on average; 150 oracle readings on the head peaked at 0.292%.",
+    "consequence": "Passing or failing these rows does not establish whether a mesh meets \u03b4. The head's worst reading uses 58% of the allowance, with deficits about twice the base's."
+   },
+   {
+    "id": "F2922",
+    "title": "A face can now be triangulated 13 times before refusing; ceiling undocumented",
+    "where": "chart-lane attempt loop; correction and rebuild budgets",
+    "what": "With the correction rounds added to the existing budgets, a face can be triangulated 13 times before it refuses, against 7 before. A refusing body computes every face first. A cheaper round is filed as a work row (P3); the ceiling itself is stated nowhere.",
+    "evidence": "Reading of the budgets; no timing was taken.",
+    "consequence": "Worst-case triangulation work per refusing face nearly doubles, and no doc records the bound."
+   },
+   {
+    "id": "F8019",
+    "title": "PR's list of removed \u03b4 splits omits two splits inside step functions",
+    "where": "sizing.rs:590 `sphere_grid_steps` (`half = target * 0.5`); `torus_grid_steps` (`share`)",
+    "what": "The PR's section 5 enumerates splits of \u03b4 in the step functions. It omits `sphere_grid_steps`' `half = target * 0.5`, which its own `* 0.5` search pattern matches, and `torus_grid_steps`' `share`. Both are the cell bound's own split, pinned with equality, not a headroom of the kind removed.",
+    "evidence": "Reading and search of sizing.rs against the PR's list.",
+    "consequence": "The PR's enumeration is incomplete; the omitted items do not change the sizing outcome described."
+   },
+   {
+    "id": "F1572",
+    "title": "No test detects removal of the correction point's free-side filter",
+    "where": "`TrimmedFace::correction_point` (trimmed.rs:1017), `curved::correction_point` (curved.rs:619); `mesh` suite",
+    "what": "Both correction-point functions choose among free sides with `.filter(|&k| free[k])`, which keeps the point off a constraint. With the filter removed or made always true in both, so a constraint side's middle may be chosen, every row still passes. In every corrected triangle of the suite a free side sags most, so the filter never changes the choice.",
+    "evidence": "The mutant was run against the lib plus 17 `mesh` modules and against the whole `mesh` suite; it survived both. A converse mutant that prefers constraint sides turns 7 rows red.",
+    "consequence": "The property that a correction point never lands on a constraint has no test; a change that drops the filter passes CI. The PR supports the property by argument from the code."
+   },
+   {
+    "id": "F6925",
+    "title": "Free-side data built for every kept triangle in a hot loop",
+    "where": "trimmed.rs:1568\u20131580",
+    "what": "The chart lane builds `free` (three `exists_constraint` lookups) and three arrays for every kept triangle, in a loop whose own comment says it runs a quarter of a million times on one leaf, for a point that 2.8% of faces ask for. `curved` computes the same only on `Exceeded`.",
+    "evidence": "Reading of the loop; no timing was taken.",
+    "consequence": "Added per-triangle work on every face in the chart lane; its cost was not measured."
+   },
+   {
+    "id": "F4642",
+    "title": "Closing the containment-lemma work row also closes an unsettled `LATTICE_SHARE` bullet",
+    "where": "work row `one-containment-lemma\u2026`; `nurbs_cert::LATTICE_SHARE` doc (nurbs_cert.rs:664)",
+    "what": "The PR closes the work row `one-containment-lemma\u2026`. That row carries a bullet stating that `LATTICE_SHARE`'s doc (\"adjacent chord points of a slanted trim edge\") and the debt rows contradict each other, which is not resolved. Closing the row closes the bullet, and no open row carries it. The PR does not mention this.",
+    "evidence": "Reading of the work row, the doc at nurbs_cert.rs:664 and the open rows.",
+    "consequence": "A recorded, unresolved contradiction between a constant's doc and the debt rows leaves the tracker."
+   },
+   {
+    "id": "F9726",
+    "title": "Unit's forced row takes 4 correction rounds against the stated maximum of 3",
+    "where": "PR claim on maximum rounds; chart-lane forced row; trimmed.rs:369\u2013374",
+    "what": "The PR states the most rounds any face took is 3. The unit's own forced row runs 4 rounds in `mesh`, and at \u03b4 1e-3 a 4\u00d7 forced first guess takes exactly 6. Among natural suite faces one count finds at most 3 in `mesh` (`a_wide_tilted_cylinder\u2026`) and 2 in `sweep`.",
+    "evidence": "Rounds instrumentation in both lanes, and a forced-coarseness scan on the tilted pair: 2\u00d7 takes 3 rounds, 4\u00d7 takes 6, 6\u00d7/8\u00d7/16\u00d7 refuse and mesh at 8/7/9 rounds with the budget lifted.",
+    "consequence": "The stated maximum holds for natural faces and not for the unit's forced row; it bears on the margin of the 6-round budget."
+   },
+   {
+    "id": "F8217",
+    "title": "Doc says \"one evaluation a side\" but the code evaluates more",
+    "where": "trimmed.rs:1013",
+    "what": "The doc says the selection makes one evaluation a side. `max_by` re-evaluates the running best, up to four evaluations, and a fifth `middle` is computed for the winner.",
+    "evidence": "Reading of the code.",
+    "consequence": "The doc misstates the function's evaluation count."
+   },
+   {
+    "id": "F3250",
+    "title": "Thirteen `mesh` faces hold more triangles on the head than on the base",
+    "where": "PR claims on coarser meshing; `mesh` suite (`rowless_cylinders`, cone and planar faces)",
+    "what": "The PR states the affected faces are meshed coarser. In `mesh`, 13 faces hold more triangles on the head: 7 chart-lane cylinder faces of `rowless_cylinders` at \u03b4 0.1, 4 cone faces with one more, and 2 planar faces going from 1 to 2 (a line edge split by the short-loop floor at \u03b4 5e-2 and not at 2.5e-2).",
+    "evidence": "A per-face differential of `mesh` on both trees. A separate probe of 208 meshings compared per-meshing totals and found head/base ratios 0.44 to 1.00, never above 1; per-lane sums run 0.72 to 0.99.",
+    "consequence": "The claim holds in aggregate and per meshing but not for every face; 13 faces in `mesh` grow."
+   },
+   {
+    "id": "F8418",
+    "title": "Walk and planar lanes run no correction; `CertificateExceeded` doc reworded past them",
+    "where": "verdict readers `curved`, `TrimmedFace::attempt`, walk at trimmed.rs:4051; planar lane; types.rs:218\u2013222",
+    "what": "Of three verdict readers, `curved` and `attempt` correct; the walk and the planar lane do not. `CertificateExceeded`'s doc now reads \"a face whose correction's round budget ended \u2026 or degenerate geometry\", but the walk refuses with it without running any correction, and the earlier \"kernel defect\" reading is removed.",
+    "evidence": "Reading of the three readers and of the variant's doc.",
+    "consequence": "The PR's lane statement is broader than the code, and the error variant's doc misdescribes refusals from the walk."
+   },
+   {
+    "id": "F2286",
+    "title": "\"One round each\" on the two-hole cells is not pinned by its row",
+    "where": "`rowless_cylinders` two-hole row; PR claims on its cells",
+    "what": "The PR states the two-hole cells take one correction round each. The row pins the inserted point counts p, not the number of rounds. The PR does not mention this.",
+    "evidence": "Reading of the row's assertions.",
+    "consequence": "A change in the number of rounds on these cells would pass the row; the statement is prose only."
+   }
+  ]
+ },
+ "PR-K": {
+  "context": "PR 7492 (the session-state unit) reorganises the per-leaf state of the symbolic kernel in crates/geom-core/src/sym.rs. The hash-consing form table becomes the drive's shared table (DriveMemo), while the registry and the retry memos move into a per-node state (NodeState), and each node's evaluation is wrapped in a node scope (MintScope / NodeGuard) that yields a NodeRecord of counts and registrations. The taint and foreign-value branches are removed in favour of a debug_assert! in form_in, and seven rows that pinned them are closed. The PR claims, among other things, that a node's record closes over its upstream, that a leaf's receipt equals the sum of its nodes' records, that every decision is taken in a node's scope (including a part's nodes inside the instance node), that an ownership table accounts for every session field and thread-local, that drives are deterministic across threads and with or without the table, and that the table's size is about 25 MB and does not grow with leaf count. New rows each name a mutant they are meant to fail under. Formatting, clippy, run-gates, payload-rung-sweep and work.py lint pass locally on the head; hosted CI had not run any job on the frozen head. Base-against-head differentials over editor-core at three tolerances, geom-core, and the tour (107 of 107 on both trees) show the same results on both trees.",
+  "findings": [
+   {
+    "id": "F5442",
+    "title": "Drive table's node naming has no production reader and no pinning test",
+    "where": "sym.rs: Session::node_of fallback, DriveMemo::node, record_node, the table's `nodes` map",
+    "what": "The fallback in node_of is reachable only by carrying a value across sessions, which the memo header says no kernel path does. DriveMemo::node, record_node and the `nodes` map (74,486 entries on the plate) serve no reader in the current code. One reading calls the fallback dead code in production, guarding only the debug_assert!'s premise; another reads the map as built for the next unit and populated ahead of it.",
+    "evidence": "A mutant in which the table names no node leaves every row green. The absence of a reader is read from the code.",
+    "consequence": "The code is maintained and populated on every drive (74,486 entries on the plate) with no current consumer, and no row would detect it breaking."
+   },
+   {
+    "id": "F8566",
+    "title": "Nested-scope arm of NodeGuard::close is reached by no shipped path or row",
+    "where": "sym.rs: MintScope::node (one caller, eval_node), NodeGuard::close",
+    "what": "MintScope::node has a single caller, eval_node, and nothing nests it. NodeGuard::close's arm for \"a scope inside a node's scope is part of that node\", which the PR body relies on for parts, is reached by no shipped path and no row. Parts open their nodes under the root instead (item X3).",
+    "evidence": "Read from the code.",
+    "consequence": "The mechanism the PR body describes for nested scopes is untested and unused."
+   },
+   {
+    "id": "F9762",
+    "title": "Part nodes open under the root scope, not inside the instance node",
+    "where": "crates/editor-core/src/eval/mod.rs:4624-4633 (evaluate_at_descent, PartStore::enter / finish); sym.rs NodeGuard::close; PR body",
+    "what": "Every part is entered at the root scope before the top document's node loop, so each part node opens its scope directly under the root and closing it passes nothing upward. The top's records hold none of the parts' counts or registrations. The PR body states the opposite.",
+    "evidence": "Probes on the head, decisions and registrations against the top's records: plate as part, 979 / 1047 vs 0 / 0, 74 vs 0 (instance refused EmptyProduct); cylinder, 629 / 3,020 vs 0, 37 vs 0; filleted bracket, 2,285 / 3,817 vs 0, 94 vs 0.",
+    "consequence": "The receipt identity fails on every assembly, and top-level nodes no longer read their parts' registrations, as they did on the base. With the root absorbing all registrations the probes decide identically; effect on real assemblies' answers was not measured."
+   },
+   {
+    "id": "F2954",
+    "title": "Further doc comments still describe per-session tables and freezing",
+    "where": "editor-core/src/eval/mod.rs LeafPrior; sym::session_installed; geom/src/memo.rs session_memo; drive.rs ParamBoxVerdict::plain_memo",
+    "what": "LeafPrior's doc says its hash-consing table is per session and the forms would freeze, soundly. session_installed's and session_memo's docs say a value from outside the session \"freezes\". ParamBoxVerdict::plain_memo's doc refers to \"the forms and atoms it held\". These facts changed in this PR; the code behaves as intended. None is in the PR body's list.",
+    "evidence": "Read from the code.",
+    "consequence": "Four doc sites describe pre-PR behaviour."
+   },
+   {
+    "id": "F4967",
+    "title": "sym.rs module header still describes per-leaf table, registry and retry forms",
+    "where": "crates/geom-core/src/sym.rs:664-668 and :673-676 (module header, \"Node ids are CONTENT HASHES\")",
+    "what": "The header says the hash-consing table is per-leaf-replay, holds nothing across leaves, and that the registry is likewise per leaf; it says retry forms live in the session's own retry tables and are dropped with the leaf. After this PR the table belongs to the drive, the registry to a node, and retry forms are dropped with the node's scope. The PR body's list of edited prose does not include these sentences.",
+    "evidence": "Read from the code against the new ownership.",
+    "consequence": "The module's own documentation describes the pre-PR ownership of the table, registry and retry forms."
+   },
+   {
+    "id": "F6595",
+    "title": "Brackets are on neither the node record nor the content key",
+    "where": "NodeRecord and its doc; the node content key; PR claims 1, 18",
+    "what": "The brackets a node uses are not stored in its NodeRecord and are not hashed into its content key. NodeRecord's doc says two replays under one content key hold equal records, which is not true when they differ only in brackets. The PR body names the brackets as left off the record.",
+    "evidence": "Read from the code and the PR body.",
+    "consequence": "A cross-leaf store keyed on content could serve a record that differs in brackets; NodeRecord's doc states an equality the key does not guarantee. The gap is already on the store's tracker row."
+   },
+   {
+    "id": "F1391",
+    "title": "Product gather decisions are taken at the root scope, outside every node",
+    "where": "crates/editor-core/src/product.rs: gather_sources -> record_at_rest (under product_recorded); mate solve; claims 5, 18",
+    "what": "Decisions made while a part is entered, including the product gather and the mate solve, run at the root scope and belong to no node's scope. One retry guard at the root spans every decision of the gather, and the root reads nothing a node registered. The product's mints and retry guard behave as in a whole replay.",
+    "evidence": "A root-scope trace on the instanced cylinder counted 3,122 decisions taken at the root scope. The rest is read from the code.",
+    "consequence": "The claim that every decision is in a node's scope does not hold for the product. A cross-leaf store built on node records would not see these decisions."
+   },
+   {
+    "id": "F5245",
+    "title": "upstream_records re-walks the transitive upstream for every node and member",
+    "where": "editor-core eval: upstream_records",
+    "what": "upstream_records walks the full transitive upstream again for every node and for every family member, rather than reusing earlier walks.",
+    "evidence": "Read from the code. Not measured.",
+    "consequence": "Record assembly cost grows with graph depth times node count; the actual cost is unknown."
+   },
+   {
+    "id": "F1948",
+    "title": "Warm atom cache may hold atoms the table does not, contrary to docs",
+    "where": "crates/geom-core/src/sym/memo.rs header; Warm's doc; PR claim 7",
+    "what": "The memo.rs header and Warm's doc say a cache holds nothing the table does not. One reading finds the warm atom cache holds every early and retry atom, which the table does not; the cos twin is recorded early, not published, and travels in the warm atoms. Another reading holds that warm caches are a subset of the table.",
+    "evidence": "Read from the code.",
+    "consequence": "If the warm atom cache holds unpublished atoms, the doc statement is false and the subset property claim 7 relies on does not hold for atoms."
+   },
+   {
+    "id": "F1794",
+    "title": "A node whose result is Poisoned keeps no record",
+    "where": "editor-core eval: Poisoned node results",
+    "what": "When a node's result is Poisoned, no record is kept for it.",
+    "evidence": "Read from the code. Whether anything decides before the poison is read was not established.",
+    "consequence": "If decisions do occur before the poison is read, they are absent from every node record."
+   },
+   {
+    "id": "F9912",
+    "title": "Doc gate fails on an unresolved link to Session::retries in sym.rs",
+    "where": "crates/geom-core/src/sym.rs:4188 (MemoSlot's doc); scripts/doc-gate.sh",
+    "what": "MemoSlot's doc comment links [`Session::retries`], a field this PR moved into NodeState. The link no longer resolves, so rustdoc reports `unresolved link` and `could not document geom-core`.",
+    "evidence": "`scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit` exits 1 on the frozen head; with that one link repaired in a scratch copy it exits 0, so it is the only failure. A later branch commit (97aecb2f, not reviewed) names this link.",
+    "consequence": "The doc gate is a step of the hosted lint job, which would fail on this head; no hosted job had run on it. The PR body does not mention the failure."
+   },
+   {
+    "id": "F7013",
+    "title": "Retries row stays green when every node shares the retry memos",
+    "where": "crates/editor-core/tests/a_nodes_result_..._is_its_keys.rs: one_key_one_result_in_a_drive_that_retries",
+    "what": "The row's named mutant makes every node share the retry memos; the row stays green under it, and the default guard never binds. Like the registers row, it compares leaves that run nodes in one order, so an order dependence inside a leaf is invisible to it.",
+    "evidence": "Mutant run on the head: row green. The geom-core tier row for the same property goes red under shared memos.",
+    "consequence": "The editor-level row does not pin per-node retry memos; only the geom-core tier row does."
+   },
+   {
+    "id": "F3178",
+    "title": "NodeGuard close returning None on depth mismatch yields a silent empty record",
+    "where": "crates/geom-core/src/sym.rs: NodeGuard, NodeGuard::close, node_scope",
+    "what": "NodeGuard::close answers None when the scope depth does not match, and node_scope turns that None into an empty record. The code calls close explicitly and then mem::forget on the guard, beside a Drop impl that also closes.",
+    "evidence": "Read from the code.",
+    "consequence": "A scope-depth bug in the kernel would appear as \"the node decided nothing\" rather than as an error; the close / forget / Drop arrangement is hard to follow."
+   },
+   {
+    "id": "F4903",
+    "title": "Test-only Session::stated is a whole-replay registry beside per-node ones",
+    "where": "sym.rs: Session::stated (behind sym-revalue-testing); PR claim 13",
+    "what": "Session::stated reintroduces a whole-replay registry, test-only, beside the per-node registries this PR creates. The instrument asks under the union of registrations, as the base's single registry did. A superset registry can freeze where a subset did not, so \"no contradiction\" under the union does not imply it per node.",
+    "evidence": "Read from the code; the gating behind sym-revalue-testing was read but not verified on every field.",
+    "consequence": "The test instrument checks a different registry shape from the one production uses."
+   },
+   {
+    "id": "F8725",
+    "title": "A family's value carries an empty record instead of its members' records",
+    "where": "crates/editor-core/src/eval/members.rs: family_value (:317) and eval_family's fail arm (:511); claims 3, 10, 11",
+    "what": "family_value gathers its members' verdicts, escalations and marks but sets `sym: Arc::default()`, as does the fail arm. Each member's record lives only on the member value, so a node reading the family whole receives an empty record and none of the members' registrations.",
+    "evidence": "Probes on the head: a family-of-booleans cut row gives session counts 32482 / 42270 (symbolic / numeric) against node records summing to 26988 / 33959; a plate with three copies gives a receipt of 1050 numeric against 1047 summed over nodes, the family's record 0. The registration loss is read from the code.",
+    "consequence": "The receipt identity fails on documents with a family. On the base, whole-family readers saw member registrations through the single registry; on the head they do not. No changed answer was produced; whether a shipped document loses a proof was not measured."
+   },
+   {
+    "id": "F2806",
+    "title": "Ownership table omits Session::mints and mint::OPEN; two entries described differently",
+    "where": "PR body ownership table; Session::mints, mint::OPEN, form::DIV_STEPS, form::REFUSED; claims 2, 17",
+    "what": "Session::mints and mint::OPEN appear in no row of the ownership table. form::DIV_STEPS is a cfg(test) counter, and form::REFUSED is taken or cleared before each read. One reading says the table describes these two as \"scoped to one walk and restored\" and \"restored\", which does not match; another, from the same facts, finds their dispositions right.",
+    "evidence": "Read from the code and the PR body; thread-locals spot-checked.",
+    "consequence": "The table the PR offers as a complete account of session state leaves out two items, and its wording for two others is open to dispute."
+   },
+   {
+    "id": "F9354",
+    "title": "Warm caches are uncounted in MemoSize and uncapped; 25 MB figure excludes them",
+    "where": "MemoSize::bytes_estimate; the drive table's warm caches; PR claim 15",
+    "what": "Warm caches are not counted in MemoSize::bytes_estimate and have no cap. The table keeps one warm cache per concurrently finished leaf, and each tends toward the whole table. The \"about 25 MB, does not grow with leaf count\" figure therefore covers the shared table, not resident memory, which by this reading is larger by roughly workers times the table. Nothing guards the figure.",
+    "evidence": "Measured on the plate (74,486 nodes, 2 to 32 leaves): estimate 19.4 -> 25.3 MB (bracket 44.5 -> 53.9 MB); 32 leaves take 8.5 s on one worker, 2.8 s on four, on both trees. Resident memory and documents whose leaves build different expressions were not measured.",
+    "consequence": "The stated memory bound rests on one document and omits a cache that grows with workers."
+   },
+   {
+    "id": "F6727",
+    "title": "sym.rs:815 says the early walk consults the leaf's registry",
+    "where": "crates/geom-core/src/sym.rs:815",
+    "what": "A comment says the early walk \"consults the leaf's registry and stays per leaf\". After this PR the registry belongs to a node, not the leaf. The sentence is not in the PR body's list of edited prose.",
+    "evidence": "Read from the code.",
+    "consequence": "One comment describes the pre-PR registry ownership."
+   },
+   {
+    "id": "F3072",
+    "title": "record_node takes the table's write lock for each node new to a cold leaf",
+    "where": "sym.rs / DriveMemo: record_node; PR claim 15",
+    "what": "record_node takes a write lock on the drive table for every node that is new to a cold leaf.",
+    "evidence": "Read from the code. Not measured.",
+    "consequence": "Possible lock contention between concurrent leaves; its size is unknown."
+   },
+   {
+    "id": "F1537",
+    "title": "eval_node comment on reused-value records is checked by no committed row",
+    "where": "crates/editor-core/src/eval: eval_node comment \"A reused value keeps the record of the run that built it\"",
+    "what": "The comment asserts that a reused value keeps the record of the run that built it. No committed row serves a prior at Sym, so nothing in the test suite checks this invariant.",
+    "evidence": "Read from the code and rows. A separate probe that served the plate's half boxes from the root leaf through the evaluator's memo found receipt plus reused records equal to a fresh receipt, with only `frozen` differing (30 against 36); that probe is not part of the PR.",
+    "consequence": "The invariant is held on one probe but unprotected against regression."
+   },
+   {
+    "id": "F1959",
+    "title": "Determinism row and 22 others stay green when leaves share early forms",
+    "where": "a_drive_is_the_same_on_one_thread_or_many_and_with_the_table_or_without; sym_drive_memo; the_plain_memo_moves_no_decision; PR claim 12",
+    "what": "Under a mutant that hands a leaf an earlier leaf's EARLY forms, the determinism row stays green, as do the 22 other rows run with it (sym_drive_memo, the_plain_memo_moves_no_decision, the unit's own). The mutant is unsound.",
+    "evidence": "Mutant run on the head. A probe row proves `(max(x,0) - x)\u00b7t` zero over `x < 0` under the mutant. A different mutant (leaf `frozen` counted as work) does turn the determinism row red. A row that detects the early-form mutant exists on a separate branch.",
+    "consequence": "An unsound sharing of early forms between leaves passes every row of the unit that was run."
+   },
+   {
+    "id": "F7146",
+    "title": "trig_closed memo keyed by argument digest alone, built under varying rules",
+    "where": "crates/geom-core/src/sym/trig.rs: closed_forms (rule D); Session::reductions; PR claim 2",
+    "what": "closed_forms is keyed by the argument's digest alone, but is built through sqrt_atom -> root::mint and common_factor under whichever attempt's rules are swapped in, and a refusal is memoised. The shipped ladder's first retry shuts canonical_root. Session::reductions keys on rules and ring bound for this reason, and its doc says trig_closed does not. The behaviour predates this PR.",
+    "evidence": "Read from the code. No changed answer was constructed.",
+    "consequence": "trig_closed can carry an earlier node's retry result into a first attempt, so the ownership claim that its contents are a function of key and dials does not hold."
+   },
+   {
+    "id": "F4422",
+    "title": "ERROR-DESIGN.md E12 still says \"session-level record\"; disclosed, not scheduled",
+    "where": "docs/ERROR-DESIGN.md:705 (E12)",
+    "what": "E12 refers to a \"session-level record\", which this PR replaces with per-node records. The PR body discloses the sentence as \"not edited here\" and schedules the edit nowhere. The repository's CLAUDE.md says a re-wording forced by a code change lands with that change.",
+    "evidence": "Read from the document and the PR body.",
+    "consequence": "The design document describes a record that no longer exists after merge, with no tracked follow-up to correct it."
+   },
+   {
+    "id": "F5698",
+    "title": "docm9 table and the switch's box arm disclosed but scheduled nowhere",
+    "where": "PR body; docm9's table; the switch's box arm",
+    "what": "The PR body discloses that docm9's table and the switch's box arm are not updated, and no tracker row schedules either.",
+    "evidence": "Read from the PR body and tracker.",
+    "consequence": "Two known documentation gaps have no follow-up."
+   },
+   {
+    "id": "F7103",
+    "title": "Cross-leaf value row stays green under its named node_of mutant",
+    "where": "crates/geom-core/tests/sym_drive_memo.rs: a_value_built_in_one_leaf_means_the_same_in_another; Session::node_of (sym.rs:2805)",
+    "what": "The row stays green when node_of resolves in the leaf's own cache alone, or when the table names no node. Two causes are given. One reading: leaf 2 starts from leaf 1's warm cache, which already holds `c`, so the drive-table fallback is never reached. Another run: the row is also green with cold caches, because leaf 2's root has the same id as leaf 1's, so the form table serves the root and `c` is never looked up.",
+    "evidence": "Mutant runs on the head left the row green; a further run with cold caches was also green, which does not fit the warm-cache explanation.",
+    "consequence": "The drive-table resolution path of node_of is not exercised by the row meant to pin it."
+   },
+   {
+    "id": "F5135",
+    "title": "A panicking leaf leaves its symbolic session installed on the thread",
+    "where": "geom-core: with_session_in",
+    "what": "with_session_in removes the session only after `f` returns, so a panic inside `f` leaves the session installed. Every later session on that thread then fails with \"symbolic sessions do not nest\", and the stale session keeps the drive's table alive. NodeGuard and the table's lock recovery are written for unwinding; this door is not. The behaviour predates this PR.",
+    "evidence": "Reproduced after the form_in panic of item X9.",
+    "consequence": "After one panic, the thread can no longer run symbolic sessions and the drive table is not freed."
+   },
+   {
+    "id": "F2394",
+    "title": "Registry is cloned per node, linear in registry size",
+    "where": "sym.rs: `sess.node.registry.clone()`",
+    "what": "Each node's scope clones the registry, which costs time proportional to the registry's size for every node.",
+    "evidence": "Read from the code. The cost was not measured; whether it matters on documents that register many identities is not established.",
+    "consequence": "Evaluation cost on registering documents grows with registry size times node count; the actual effect is unknown."
+   },
+   {
+    "id": "F2235",
+    "title": "Inherited red rows on base and head have no open tracker row",
+    "where": "three geom-core source censuses; union_fold_face_face_touch::a_carrier_whose_origin_stands_far_off...",
+    "what": "Three geom-core source censuses are red on base and head and are covered only by class rows; certified_endpoint_census differs between trees only at topo/src/props.rs, outside this diff. union_fold_face_face_touch::a_carrier_whose_origin_stands_far_off... is red at 1e-12 on both trees and covered only by closed rows. Nine other editor-core reds and split_pinch_keeps do have open or dispatched rows.",
+    "evidence": "Runs on base and head.",
+    "consequence": "These failures are not introduced by the PR but are not tracked by an open row."
+   },
+   {
+    "id": "F4268",
+    "title": "form_in debug_assert! is reachable through public doors; assertions-off behaviour unstated",
+    "where": "crates/geom-core/src/sym.rs: form_in; with_session_memo, with_session_memo_retry; editor_core::evaluate; claims 6, 8, 9",
+    "what": "The removed taint branch is replaced by a debug_assert!. A value or prior minted outside the session reaches it. [profile.release] keeps debug assertions, so release builds panic. With assertions off, the id freezes, the frozen form returns to the drive in a warm cache, another leaf is served it and its parents are published, so the answer depends on leaf order. No editor drive path reaches it; the planned store would. The PR states neither reading.",
+    "evidence": "editor_core::evaluate with a prior from another session, inside with_session_memo_retry, panics at form_in on the plate's second axis; the base froze there. Assertions-off behaviour is read from the code, not built.",
+    "consequence": "Callers of public doors get a panic instead of a refusal; with assertions off, results can depend on leaf order."
+   },
+   {
+    "id": "F6895",
+    "title": "publish_form takes the write lock for every form with the table off",
+    "where": "sym.rs: DriveMemo::publish_form",
+    "what": "On the frozen head, DriveMemo::publish_form takes the table's write lock for every form even when the table is switched off. A later branch commit (f210de0c, not reviewed) addresses it.",
+    "evidence": "Read from the code; cost measured on the plate with no visible difference.",
+    "consequence": "Unneeded locking with the table off; no measured cost on the plate."
+   },
+   {
+    "id": "F5205",
+    "title": "Determinism row's documents contain no family or part instance",
+    "where": "a_drive_is_the_same_on_one_thread_or_many_and_with_the_table_or_without; PR claim 12",
+    "what": "The determinism row compares drives on one thread or many and with or without the table, but its documents contain no family and no part instance.",
+    "evidence": "Read from the row. Under a mutant counting a leaf's `frozen` as work, the row and m10_sym_drive_memo_interval::every_leaf_reports_one_column... go red.",
+    "consequence": "Determinism is not checked on the composite shapes where records are handled differently (items X2, X3)."
+   },
+   {
+    "id": "F3796",
+    "title": "NodeRecord's public fields omit the frozen roots a store needs",
+    "where": "NodeRecord public API (counts, registrations); PR claim 18",
+    "what": "The record exposes `counts` and `registrations`. The planned cross-leaf store also needs the frozen roots, which the public face does not provide.",
+    "evidence": "Read from the code against the store's requirements; `frozen` is already on the store's tracker row.",
+    "consequence": "The next unit will have to extend the record's public interface."
+   },
+   {
+    "id": "F5739",
+    "title": "memo.rs header denies cross-session values that the unit's own row creates",
+    "where": "crates/geom-core/src/sym/memo.rs header; sym_drive_memo::a_value_built_in_one_leaf_means_the_same_in_another",
+    "what": "The memo.rs header says \"No kernel path carries a symbolic value across a session's boundary\". The unit's own row a_value_built_in_one_leaf_means_the_same_in_another carries `c` across two sessions through a public door.",
+    "evidence": "Read from the header and the row.",
+    "consequence": "The header's statement is contradicted by a public-door path the PR itself exercises."
+   },
+   {
+    "id": "F8407",
+    "title": "record_identity and register_equal duplicate one rule; comment contradicts code",
+    "where": "crates/geom-core/src/sym.rs: Session::record_identity, Sym::register_equal",
+    "what": "Session::record_identity and the tail of Sym::register_equal implement the same rule (alias, cycle test, insert, clear the door memos). The comment in register_equal says record_identity clears the door memos, and register_equal then clears them inline as well.",
+    "evidence": "Read from the code.",
+    "consequence": "Two copies of one registration rule, with a comment that does not match the code."
+   },
+   {
+    "id": "F3112",
+    "title": "frozen added by hand in two places beside SymCounts::absorb",
+    "where": "crates/geom-core/src/sym.rs: NodeState::absorb, Session::counts_so_far (both new)",
+    "what": "Both new functions call SymCounts::absorb and then add `frozen` by hand. SymCounts::absorb deliberately excludes `frozen`, so the rule \"absorb, then add frozen\" is written twice.",
+    "evidence": "Read from the code.",
+    "consequence": "Two copies of one counting rule; a change to one that is not made to the other would make node and session counts diverge."
+   },
+   {
+    "id": "F1669",
+    "title": "Receipt-sum row exercises no family, part or product and names no mutant",
+    "where": "a_leafs_receipt_is_the_sum_of_its_nodes_records (unit's new row)",
+    "what": "The row checks that a leaf's receipt equals the sum of its nodes' records, but runs only the bracket and the plate. It has no family, no part instance and no product, and it names no mutant it is meant to fail under.",
+    "evidence": "Read from the row's documents. The family and part probes (items X2, X3) fail the same identity on the head.",
+    "consequence": "The row cannot see the cases where the identity fails on the head (families, parts, the product), so it passes while the claim it pins is false on those shapes."
+   },
+   {
+    "id": "F7088",
+    "title": "Registers row stays green under its own named registry mutant",
+    "where": "crates/editor-core/tests/a_nodes_result_..._is_its_keys.rs: one_key_one_result_in_a_drive_that_registers; claim 14",
+    "what": "The row stays green when a node's scope is opened over every earlier node's registrations (a whole-replay, root-absorbing registry), which is the mutant it names. Across leaves, a node with one key runs after the same predecessors in the same order, which register the same things, so an order dependence inside a leaf is invisible to the row by construction.",
+    "evidence": "Mutant planted at sym.rs:2617 (`if true`, the root takes every node's identities): all four editor rows stayed green while geom-core's a_registration_is_not_read_by_a_node_it_does_not_feed went red in the same build, confirming the mutant was live. A separate whole-replay registry mutant also left the row green.",
+    "consequence": "The row cannot detect registration leakage between nodes, the property it was written to pin."
+   },
+   {
+    "id": "F4525",
+    "title": "Upstream identities replay in node-id order, which fixes cycle drop and alias choice",
+    "where": "sym.rs: node_scope -> Session::record_identity (upstream record merge)",
+    "what": "Upstream records are merged in node-id order rather than topological order. Which of two identities a cycle drops, and which representative an alias takes, follow that order, so two upstream sets in another order could pick a different representative. The order is the document's, so it is the same in every leaf.",
+    "evidence": "Read from the code. Whether it moves any decision was not established.",
+    "consequence": "No determinism break within a document; a store that merges upstream records in a different order could reach a different representative."
+   }
+  ]
+ }
+}

@@ -1,0 +1,309 @@
+{
+  "context": "PR 7492 (the session-state unit) reorganises the per-leaf state of the symbolic kernel in crates/geom-core/src/sym.rs. The hash-consing form table becomes the drive's shared table (DriveMemo), while the registry and the retry memos move into a per-node state (NodeState), and each node's evaluation is wrapped in a node scope (MintScope / NodeGuard) that yields a NodeRecord of counts and registrations. The taint and foreign-value branches are removed in favour of a debug_assert! in form_in, and seven rows that pinned them are closed. The PR claims, among other things, that a node's record closes over its upstream, that a leaf's receipt equals the sum of its nodes' records, that every decision is taken in a node's scope (including a part's nodes inside the instance node), that an ownership table accounts for every session field and thread-local, that drives are deterministic across threads and with or without the table, and that the table's size is about 25 MB and does not grow with leaf count. New rows each name a mutant they are meant to fail under. Formatting, clippy, run-gates, payload-rung-sweep and work.py lint pass locally on the head; hosted CI had not run any job on the frozen head. Base-against-head differentials over editor-core at three tolerances, geom-core, and the tour (107 of 107 on both trees) show the same results on both trees.",
+  "items": [
+    {
+      "row": "X1",
+      "title": "Doc gate fails on an unresolved link to Session::retries in sym.rs",
+      "where": "crates/geom-core/src/sym.rs:4188 (MemoSlot's doc); scripts/doc-gate.sh",
+      "what": "MemoSlot's doc comment links [`Session::retries`], a field this PR moved into NodeState. The link no longer resolves, so rustdoc reports `unresolved link` and `could not document geom-core`.",
+      "evidence": "`scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit` exits 1 on the frozen head; with that one link repaired in a scratch copy it exits 0, so it is the only failure. A later branch commit (97aecb2f, not reviewed) names this link.",
+      "consequence": "The doc gate is a step of the hosted lint job, which would fail on this head; no hosted job had run on it. The PR body does not mention the failure."
+    },
+    {
+      "row": "X2",
+      "title": "A family's value carries an empty record instead of its members' records",
+      "where": "crates/editor-core/src/eval/members.rs: family_value (:317) and eval_family's fail arm (:511); claims 3, 10, 11",
+      "what": "family_value gathers its members' verdicts, escalations and marks but sets `sym: Arc::default()`, as does the fail arm. Each member's record lives only on the member value, so a node reading the family whole receives an empty record and none of the members' registrations.",
+      "evidence": "Probes on the head: a family-of-booleans cut row gives session counts 32482 / 42270 (symbolic / numeric) against node records summing to 26988 / 33959; a plate with three copies gives a receipt of 1050 numeric against 1047 summed over nodes, the family's record 0. The registration loss is read from the code.",
+      "consequence": "The receipt identity fails on documents with a family. On the base, whole-family readers saw member registrations through the single registry; on the head they do not. No changed answer was produced; whether a shipped document loses a proof was not measured."
+    },
+    {
+      "row": "X3",
+      "title": "Part nodes open under the root scope, not inside the instance node",
+      "where": "crates/editor-core/src/eval/mod.rs:4624-4633 (evaluate_at_descent, PartStore::enter / finish); sym.rs NodeGuard::close; PR body",
+      "what": "Every part is entered at the root scope before the top document's node loop, so each part node opens its scope directly under the root and closing it passes nothing upward. The top's records hold none of the parts' counts or registrations. The PR body states the opposite.",
+      "evidence": "Probes on the head, decisions and registrations against the top's records: plate as part, 979 / 1047 vs 0 / 0, 74 vs 0 (instance refused EmptyProduct); cylinder, 629 / 3,020 vs 0, 37 vs 0; filleted bracket, 2,285 / 3,817 vs 0, 94 vs 0.",
+      "consequence": "The receipt identity fails on every assembly, and top-level nodes no longer read their parts' registrations, as they did on the base. With the root absorbing all registrations the probes decide identically; effect on real assemblies' answers was not measured."
+    },
+    {
+      "row": "X4",
+      "title": "Product gather decisions are taken at the root scope, outside every node",
+      "where": "crates/editor-core/src/product.rs: gather_sources -> record_at_rest (under product_recorded); mate solve; claims 5, 18",
+      "what": "Decisions made while a part is entered, including the product gather and the mate solve, run at the root scope and belong to no node's scope. One retry guard at the root spans every decision of the gather, and the root reads nothing a node registered. The product's mints and retry guard behave as in a whole replay.",
+      "evidence": "A root-scope trace on the instanced cylinder counted 3,122 decisions taken at the root scope. The rest is read from the code.",
+      "consequence": "The claim that every decision is in a node's scope does not hold for the product. A cross-leaf store built on node records would not see these decisions."
+    },
+    {
+      "row": "X5",
+      "title": "Registers row stays green under its own named registry mutant",
+      "where": "crates/editor-core/tests/a_nodes_result_..._is_its_keys.rs: one_key_one_result_in_a_drive_that_registers; claim 14",
+      "what": "The row stays green when a node's scope is opened over every earlier node's registrations (a whole-replay, root-absorbing registry), which is the mutant it names. Across leaves, a node with one key runs after the same predecessors in the same order, which register the same things, so an order dependence inside a leaf is invisible to the row by construction.",
+      "evidence": "Mutant planted at sym.rs:2617 (`if true`, the root takes every node's identities): all four editor rows stayed green while geom-core's a_registration_is_not_read_by_a_node_it_does_not_feed went red in the same build, confirming the mutant was live. A separate whole-replay registry mutant also left the row green.",
+      "consequence": "The row cannot detect registration leakage between nodes, the property it was written to pin."
+    },
+    {
+      "row": "X6",
+      "title": "Cross-leaf value row stays green under its named node_of mutant",
+      "where": "crates/geom-core/tests/sym_drive_memo.rs: a_value_built_in_one_leaf_means_the_same_in_another; Session::node_of (sym.rs:2805)",
+      "what": "The row stays green when node_of resolves in the leaf's own cache alone, or when the table names no node. Two causes are given. One reading: leaf 2 starts from leaf 1's warm cache, which already holds `c`, so the drive-table fallback is never reached. Another run: the row is also green with cold caches, because leaf 2's root has the same id as leaf 1's, so the form table serves the root and `c` is never looked up.",
+      "evidence": "Mutant runs on the head left the row green; a further run with cold caches was also green, which does not fit the warm-cache explanation.",
+      "consequence": "The drive-table resolution path of node_of is not exercised by the row meant to pin it."
+    },
+    {
+      "row": "X7",
+      "title": "Drive table's node naming has no production reader and no pinning test",
+      "where": "sym.rs: Session::node_of fallback, DriveMemo::node, record_node, the table's `nodes` map",
+      "what": "The fallback in node_of is reachable only by carrying a value across sessions, which the memo header says no kernel path does. DriveMemo::node, record_node and the `nodes` map (74,486 entries on the plate) serve no reader in the current code. One reading calls the fallback dead code in production, guarding only the debug_assert!'s premise; another reads the map as built for the next unit and populated ahead of it.",
+      "evidence": "A mutant in which the table names no node leaves every row green. The absence of a reader is read from the code.",
+      "consequence": "The code is maintained and populated on every drive (74,486 entries on the plate) with no current consumer, and no row would detect it breaking."
+    },
+    {
+      "row": "X8",
+      "title": "Receipt-sum row exercises no family, part or product and names no mutant",
+      "where": "a_leafs_receipt_is_the_sum_of_its_nodes_records (unit's new row)",
+      "what": "The row checks that a leaf's receipt equals the sum of its nodes' records, but runs only the bracket and the plate. It has no family, no part instance and no product, and it names no mutant it is meant to fail under.",
+      "evidence": "Read from the row's documents. The family and part probes (items X2, X3) fail the same identity on the head.",
+      "consequence": "The row cannot see the cases where the identity fails on the head (families, parts, the product), so it passes while the claim it pins is false on those shapes."
+    },
+    {
+      "row": "X9",
+      "title": "form_in debug_assert! is reachable through public doors; assertions-off behaviour unstated",
+      "where": "crates/geom-core/src/sym.rs: form_in; with_session_memo, with_session_memo_retry; editor_core::evaluate; claims 6, 8, 9",
+      "what": "The removed taint branch is replaced by a debug_assert!. A value or prior minted outside the session reaches it. [profile.release] keeps debug assertions, so release builds panic. With assertions off, the id freezes, the frozen form returns to the drive in a warm cache, another leaf is served it and its parents are published, so the answer depends on leaf order. No editor drive path reaches it; the planned store would. The PR states neither reading.",
+      "evidence": "editor_core::evaluate with a prior from another session, inside with_session_memo_retry, panics at form_in on the plate's second axis; the base froze there. Assertions-off behaviour is read from the code, not built.",
+      "consequence": "Callers of public doors get a panic instead of a refusal; with assertions off, results can depend on leaf order."
+    },
+    {
+      "row": "X10",
+      "title": "sym.rs module header still describes per-leaf table, registry and retry forms",
+      "where": "crates/geom-core/src/sym.rs:664-668 and :673-676 (module header, \"Node ids are CONTENT HASHES\")",
+      "what": "The header says the hash-consing table is per-leaf-replay, holds nothing across leaves, and that the registry is likewise per leaf; it says retry forms live in the session's own retry tables and are dropped with the leaf. After this PR the table belongs to the drive, the registry to a node, and retry forms are dropped with the node's scope. The PR body's list of edited prose does not include these sentences.",
+      "evidence": "Read from the code against the new ownership.",
+      "consequence": "The module's own documentation describes the pre-PR ownership of the table, registry and retry forms."
+    },
+    {
+      "row": "X11",
+      "title": "ERROR-DESIGN.md E12 still says \"session-level record\"; disclosed, not scheduled",
+      "where": "docs/ERROR-DESIGN.md:705 (E12)",
+      "what": "E12 refers to a \"session-level record\", which this PR replaces with per-node records. The PR body discloses the sentence as \"not edited here\" and schedules the edit nowhere. The repository's CLAUDE.md says a re-wording forced by a code change lands with that change.",
+      "evidence": "Read from the document and the PR body.",
+      "consequence": "The design document describes a record that no longer exists after merge, with no tracked follow-up to correct it."
+    },
+    {
+      "row": "X12",
+      "title": "Warm caches are uncounted in MemoSize and uncapped; 25 MB figure excludes them",
+      "where": "MemoSize::bytes_estimate; the drive table's warm caches; PR claim 15",
+      "what": "Warm caches are not counted in MemoSize::bytes_estimate and have no cap. The table keeps one warm cache per concurrently finished leaf, and each tends toward the whole table. The \"about 25 MB, does not grow with leaf count\" figure therefore covers the shared table, not resident memory, which by this reading is larger by roughly workers times the table. Nothing guards the figure.",
+      "evidence": "Measured on the plate (74,486 nodes, 2 to 32 leaves): estimate 19.4 -> 25.3 MB (bracket 44.5 -> 53.9 MB); 32 leaves take 8.5 s on one worker, 2.8 s on four, on both trees. Resident memory and documents whose leaves build different expressions were not measured.",
+      "consequence": "The stated memory bound rests on one document and omits a cache that grows with workers."
+    },
+    {
+      "row": "X13",
+      "title": "Upstream identities replay in node-id order, which fixes cycle drop and alias choice",
+      "where": "sym.rs: node_scope -> Session::record_identity (upstream record merge)",
+      "what": "Upstream records are merged in node-id order rather than topological order. Which of two identities a cycle drops, and which representative an alias takes, follow that order, so two upstream sets in another order could pick a different representative. The order is the document's, so it is the same in every leaf.",
+      "evidence": "Read from the code. Whether it moves any decision was not established.",
+      "consequence": "No determinism break within a document; a store that merges upstream records in a different order could reach a different representative."
+    },
+    {
+      "row": "X14",
+      "title": "frozen added by hand in two places beside SymCounts::absorb",
+      "where": "crates/geom-core/src/sym.rs: NodeState::absorb, Session::counts_so_far (both new)",
+      "what": "Both new functions call SymCounts::absorb and then add `frozen` by hand. SymCounts::absorb deliberately excludes `frozen`, so the rule \"absorb, then add frozen\" is written twice.",
+      "evidence": "Read from the code.",
+      "consequence": "Two copies of one counting rule; a change to one that is not made to the other would make node and session counts diverge."
+    },
+    {
+      "row": "X15",
+      "title": "NodeGuard close returning None on depth mismatch yields a silent empty record",
+      "where": "crates/geom-core/src/sym.rs: NodeGuard, NodeGuard::close, node_scope",
+      "what": "NodeGuard::close answers None when the scope depth does not match, and node_scope turns that None into an empty record. The code calls close explicitly and then mem::forget on the guard, beside a Drop impl that also closes.",
+      "evidence": "Read from the code.",
+      "consequence": "A scope-depth bug in the kernel would appear as \"the node decided nothing\" rather than as an error; the close / forget / Drop arrangement is hard to follow."
+    },
+    {
+      "row": "X16",
+      "title": "Brackets are on neither the node record nor the content key",
+      "where": "NodeRecord and its doc; the node content key; PR claims 1, 18",
+      "what": "The brackets a node uses are not stored in its NodeRecord and are not hashed into its content key. NodeRecord's doc says two replays under one content key hold equal records, which is not true when they differ only in brackets. The PR body names the brackets as left off the record.",
+      "evidence": "Read from the code and the PR body.",
+      "consequence": "A cross-leaf store keyed on content could serve a record that differs in brackets; NodeRecord's doc states an equality the key does not guarantee. The gap is already on the store's tracker row."
+    },
+    {
+      "row": "A1",
+      "title": "sym.rs:815 says the early walk consults the leaf's registry",
+      "where": "crates/geom-core/src/sym.rs:815",
+      "what": "A comment says the early walk \"consults the leaf's registry and stays per leaf\". After this PR the registry belongs to a node, not the leaf. The sentence is not in the PR body's list of edited prose.",
+      "evidence": "Read from the code.",
+      "consequence": "One comment describes the pre-PR registry ownership."
+    },
+    {
+      "row": "A2",
+      "title": "Registry is cloned per node, linear in registry size",
+      "where": "sym.rs: `sess.node.registry.clone()`",
+      "what": "Each node's scope clones the registry, which costs time proportional to the registry's size for every node.",
+      "evidence": "Read from the code. The cost was not measured; whether it matters on documents that register many identities is not established.",
+      "consequence": "Evaluation cost on registering documents grows with registry size times node count; the actual effect is unknown."
+    },
+    {
+      "row": "A3",
+      "title": "record_node takes the table's write lock for each node new to a cold leaf",
+      "where": "sym.rs / DriveMemo: record_node; PR claim 15",
+      "what": "record_node takes a write lock on the drive table for every node that is new to a cold leaf.",
+      "evidence": "Read from the code. Not measured.",
+      "consequence": "Possible lock contention between concurrent leaves; its size is unknown."
+    },
+    {
+      "row": "A4",
+      "title": "memo.rs header denies cross-session values that the unit's own row creates",
+      "where": "crates/geom-core/src/sym/memo.rs header; sym_drive_memo::a_value_built_in_one_leaf_means_the_same_in_another",
+      "what": "The memo.rs header says \"No kernel path carries a symbolic value across a session's boundary\". The unit's own row a_value_built_in_one_leaf_means_the_same_in_another carries `c` across two sessions through a public door.",
+      "evidence": "Read from the header and the row.",
+      "consequence": "The header's statement is contradicted by a public-door path the PR itself exercises."
+    },
+    {
+      "row": "A5",
+      "title": "eval_node comment on reused-value records is checked by no committed row",
+      "where": "crates/editor-core/src/eval: eval_node comment \"A reused value keeps the record of the run that built it\"",
+      "what": "The comment asserts that a reused value keeps the record of the run that built it. No committed row serves a prior at Sym, so nothing in the test suite checks this invariant.",
+      "evidence": "Read from the code and rows. A separate probe that served the plate's half boxes from the root leaf through the evaluator's memo found receipt plus reused records equal to a fresh receipt, with only `frozen` differing (30 against 36); that probe is not part of the PR.",
+      "consequence": "The invariant is held on one probe but unprotected against regression."
+    },
+    {
+      "row": "A6",
+      "title": "Determinism row's documents contain no family or part instance",
+      "where": "a_drive_is_the_same_on_one_thread_or_many_and_with_the_table_or_without; PR claim 12",
+      "what": "The determinism row compares drives on one thread or many and with or without the table, but its documents contain no family and no part instance.",
+      "evidence": "Read from the row. Under a mutant counting a leaf's `frozen` as work, the row and m10_sym_drive_memo_interval::every_leaf_reports_one_column... go red.",
+      "consequence": "Determinism is not checked on the composite shapes where records are handled differently (items X2, X3)."
+    },
+    {
+      "row": "B1",
+      "title": "Retries row stays green when every node shares the retry memos",
+      "where": "crates/editor-core/tests/a_nodes_result_..._is_its_keys.rs: one_key_one_result_in_a_drive_that_retries",
+      "what": "The row's named mutant makes every node share the retry memos; the row stays green under it, and the default guard never binds. Like the registers row, it compares leaves that run nodes in one order, so an order dependence inside a leaf is invisible to it.",
+      "evidence": "Mutant run on the head: row green. The geom-core tier row for the same property goes red under shared memos.",
+      "consequence": "The editor-level row does not pin per-node retry memos; only the geom-core tier row does."
+    },
+    {
+      "row": "B2",
+      "title": "Determinism row and 22 others stay green when leaves share early forms",
+      "where": "a_drive_is_the_same_on_one_thread_or_many_and_with_the_table_or_without; sym_drive_memo; the_plain_memo_moves_no_decision; PR claim 12",
+      "what": "Under a mutant that hands a leaf an earlier leaf's EARLY forms, the determinism row stays green, as do the 22 other rows run with it (sym_drive_memo, the_plain_memo_moves_no_decision, the unit's own). The mutant is unsound.",
+      "evidence": "Mutant run on the head. A probe row proves `(max(x,0) - x)·t` zero over `x < 0` under the mutant. A different mutant (leaf `frozen` counted as work) does turn the determinism row red. A row that detects the early-form mutant exists on a separate branch.",
+      "consequence": "An unsound sharing of early forms between leaves passes every row of the unit that was run."
+    },
+    {
+      "row": "B3",
+      "title": "Nested-scope arm of NodeGuard::close is reached by no shipped path or row",
+      "where": "sym.rs: MintScope::node (one caller, eval_node), NodeGuard::close",
+      "what": "MintScope::node has a single caller, eval_node, and nothing nests it. NodeGuard::close's arm for \"a scope inside a node's scope is part of that node\", which the PR body relies on for parts, is reached by no shipped path and no row. Parts open their nodes under the root instead (item X3).",
+      "evidence": "Read from the code.",
+      "consequence": "The mechanism the PR body describes for nested scopes is untested and unused."
+    },
+    {
+      "row": "B4",
+      "title": "trig_closed memo keyed by argument digest alone, built under varying rules",
+      "where": "crates/geom-core/src/sym/trig.rs: closed_forms (rule D); Session::reductions; PR claim 2",
+      "what": "closed_forms is keyed by the argument's digest alone, but is built through sqrt_atom -> root::mint and common_factor under whichever attempt's rules are swapped in, and a refusal is memoised. The shipped ladder's first retry shuts canonical_root. Session::reductions keys on rules and ring bound for this reason, and its doc says trig_closed does not. The behaviour predates this PR.",
+      "evidence": "Read from the code. No changed answer was constructed.",
+      "consequence": "trig_closed can carry an earlier node's retry result into a first attempt, so the ownership claim that its contents are a function of key and dials does not hold."
+    },
+    {
+      "row": "B5",
+      "title": "Ownership table omits Session::mints and mint::OPEN; two entries described differently",
+      "where": "PR body ownership table; Session::mints, mint::OPEN, form::DIV_STEPS, form::REFUSED; claims 2, 17",
+      "what": "Session::mints and mint::OPEN appear in no row of the ownership table. form::DIV_STEPS is a cfg(test) counter, and form::REFUSED is taken or cleared before each read. One reading says the table describes these two as \"scoped to one walk and restored\" and \"restored\", which does not match; another, from the same facts, finds their dispositions right.",
+      "evidence": "Read from the code and the PR body; thread-locals spot-checked.",
+      "consequence": "The table the PR offers as a complete account of session state leaves out two items, and its wording for two others is open to dispute."
+    },
+    {
+      "row": "B6",
+      "title": "Further doc comments still describe per-session tables and freezing",
+      "where": "editor-core/src/eval/mod.rs LeafPrior; sym::session_installed; geom/src/memo.rs session_memo; drive.rs ParamBoxVerdict::plain_memo",
+      "what": "LeafPrior's doc says its hash-consing table is per session and the forms would freeze, soundly. session_installed's and session_memo's docs say a value from outside the session \"freezes\". ParamBoxVerdict::plain_memo's doc refers to \"the forms and atoms it held\". These facts changed in this PR; the code behaves as intended. None is in the PR body's list.",
+      "evidence": "Read from the code.",
+      "consequence": "Four doc sites describe pre-PR behaviour."
+    },
+    {
+      "row": "B7",
+      "title": "Inherited red rows on base and head have no open tracker row",
+      "where": "three geom-core source censuses; union_fold_face_face_touch::a_carrier_whose_origin_stands_far_off...",
+      "what": "Three geom-core source censuses are red on base and head and are covered only by class rows; certified_endpoint_census differs between trees only at topo/src/props.rs, outside this diff. union_fold_face_face_touch::a_carrier_whose_origin_stands_far_off... is red at 1e-12 on both trees and covered only by closed rows. Nine other editor-core reds and split_pinch_keeps do have open or dispatched rows.",
+      "evidence": "Runs on base and head.",
+      "consequence": "These failures are not introduced by the PR but are not tracked by an open row."
+    },
+    {
+      "row": "B8",
+      "title": "A panicking leaf leaves its symbolic session installed on the thread",
+      "where": "geom-core: with_session_in",
+      "what": "with_session_in removes the session only after `f` returns, so a panic inside `f` leaves the session installed. Every later session on that thread then fails with \"symbolic sessions do not nest\", and the stale session keeps the drive's table alive. NodeGuard and the table's lock recovery are written for unwinding; this door is not. The behaviour predates this PR.",
+      "evidence": "Reproduced after the form_in panic of item X9.",
+      "consequence": "After one panic, the thread can no longer run symbolic sessions and the drive table is not freed."
+    },
+    {
+      "row": "B9",
+      "title": "A node whose result is Poisoned keeps no record",
+      "where": "editor-core eval: Poisoned node results",
+      "what": "When a node's result is Poisoned, no record is kept for it.",
+      "evidence": "Read from the code. Whether anything decides before the poison is read was not established.",
+      "consequence": "If decisions do occur before the poison is read, they are absent from every node record."
+    },
+    {
+      "row": "B10",
+      "title": "publish_form takes the write lock for every form with the table off",
+      "where": "sym.rs: DriveMemo::publish_form",
+      "what": "On the frozen head, DriveMemo::publish_form takes the table's write lock for every form even when the table is switched off. A later branch commit (f210de0c, not reviewed) addresses it.",
+      "evidence": "Read from the code; cost measured on the plate with no visible difference.",
+      "consequence": "Unneeded locking with the table off; no measured cost on the plate."
+    },
+    {
+      "row": "B11",
+      "title": "Test-only Session::stated is a whole-replay registry beside per-node ones",
+      "where": "sym.rs: Session::stated (behind sym-revalue-testing); PR claim 13",
+      "what": "Session::stated reintroduces a whole-replay registry, test-only, beside the per-node registries this PR creates. The instrument asks under the union of registrations, as the base's single registry did. A superset registry can freeze where a subset did not, so \"no contradiction\" under the union does not imply it per node.",
+      "evidence": "Read from the code; the gating behind sym-revalue-testing was read but not verified on every field.",
+      "consequence": "The test instrument checks a different registry shape from the one production uses."
+    },
+    {
+      "row": "B12",
+      "title": "record_identity and register_equal duplicate one rule; comment contradicts code",
+      "where": "crates/geom-core/src/sym.rs: Session::record_identity, Sym::register_equal",
+      "what": "Session::record_identity and the tail of Sym::register_equal implement the same rule (alias, cycle test, insert, clear the door memos). The comment in register_equal says record_identity clears the door memos, and register_equal then clears them inline as well.",
+      "evidence": "Read from the code.",
+      "consequence": "Two copies of one registration rule, with a comment that does not match the code."
+    },
+    {
+      "row": "B13",
+      "title": "Warm atom cache may hold atoms the table does not, contrary to docs",
+      "where": "crates/geom-core/src/sym/memo.rs header; Warm's doc; PR claim 7",
+      "what": "The memo.rs header and Warm's doc say a cache holds nothing the table does not. One reading finds the warm atom cache holds every early and retry atom, which the table does not; the cos twin is recorded early, not published, and travels in the warm atoms. Another reading holds that warm caches are a subset of the table.",
+      "evidence": "Read from the code.",
+      "consequence": "If the warm atom cache holds unpublished atoms, the doc statement is false and the subset property claim 7 relies on does not hold for atoms."
+    },
+    {
+      "row": "B14",
+      "title": "docm9 table and the switch's box arm disclosed but scheduled nowhere",
+      "where": "PR body; docm9's table; the switch's box arm",
+      "what": "The PR body discloses that docm9's table and the switch's box arm are not updated, and no tracker row schedules either.",
+      "evidence": "Read from the PR body and tracker.",
+      "consequence": "Two known documentation gaps have no follow-up."
+    },
+    {
+      "row": "B15",
+      "title": "NodeRecord's public fields omit the frozen roots a store needs",
+      "where": "NodeRecord public API (counts, registrations); PR claim 18",
+      "what": "The record exposes `counts` and `registrations`. The planned cross-leaf store also needs the frozen roots, which the public face does not provide.",
+      "evidence": "Read from the code against the store's requirements; `frozen` is already on the store's tracker row.",
+      "consequence": "The next unit will have to extend the record's public interface."
+    },
+    {
+      "row": "B16",
+      "title": "upstream_records re-walks the transitive upstream for every node and member",
+      "where": "editor-core eval: upstream_records",
+      "what": "upstream_records walks the full transitive upstream again for every node and for every family member, rather than reusing earlier walks.",
+      "evidence": "Read from the code. Not measured.",
+      "consequence": "Record assembly cost grows with graph depth times node count; the actual cost is unknown."
+    }
+  ]
+}

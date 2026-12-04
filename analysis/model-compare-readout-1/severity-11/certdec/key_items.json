@@ -1,0 +1,282 @@
+[
+ {
+  "row": "1",
+  "raised_by": "A",
+  "label_A": "MAJOR",
+  "label_B": null,
+  "coding": "UNILATERAL-A"
+ },
+ {
+  "row": "2",
+  "raised_by": "both",
+  "label_A": "MINOR",
+  "label_B": "MINOR",
+  "coding": "BILATERAL"
+ },
+ {
+  "row": "3",
+  "raised_by": "A",
+  "label_A": "MINOR",
+  "label_B": null,
+  "coding": "UNILATERAL-A"
+ },
+ {
+  "row": "4",
+  "raised_by": "both",
+  "label_A": "MINOR",
+  "label_B": "MINOR",
+  "coding": "BILATERAL"
+ },
+ {
+  "row": "5",
+  "raised_by": "A",
+  "label_A": "MINOR",
+  "label_B": null,
+  "coding": "UNILATERAL-A"
+ },
+ {
+  "row": "6",
+  "raised_by": "A",
+  "label_A": "MINOR",
+  "label_B": null,
+  "coding": "UNILATERAL-A"
+ },
+ {
+  "row": "7",
+  "raised_by": "A",
+  "label_A": "NOTE",
+  "label_B": null,
+  "coding": "UNILATERAL-A"
+ },
+ {
+  "row": "8",
+  "raised_by": "A",
+  "label_A": "NOTE",
+  "label_B": null,
+  "coding": "UNILATERAL-A"
+ },
+ {
+  "row": "9",
+  "raised_by": "A",
+  "label_A": "NOTE",
+  "label_B": null,
+  "coding": "UNILATERAL-A"
+ },
+ {
+  "row": "10",
+  "raised_by": "both",
+  "label_A": "NOTE",
+  "label_B": "NOTE",
+  "coding": "BILATERAL"
+ },
+ {
+  "row": "11",
+  "raised_by": "A",
+  "label_A": "NOTE",
+  "label_B": null,
+  "coding": "UNILATERAL-A"
+ },
+ {
+  "row": "12",
+  "raised_by": "both",
+  "label_A": "STYLE",
+  "label_B": "MINOR",
+  "coding": "BILATERAL"
+ },
+ {
+  "row": "13",
+  "raised_by": "B",
+  "label_A": null,
+  "label_B": "MINOR",
+  "coding": "UNILATERAL-B"
+ },
+ {
+  "row": "14",
+  "raised_by": "both",
+  "label_A": "STYLE",
+  "label_B": "NOTE",
+  "coding": "BILATERAL"
+ },
+ {
+  "row": "15",
+  "raised_by": "B",
+  "label_A": null,
+  "label_B": "NOTE",
+  "coding": "UNILATERAL-B"
+ },
+ {
+  "row": "16",
+  "raised_by": "A",
+  "label_A": "UNLABELLED",
+  "label_B": null,
+  "coding": "UNILATERAL-A"
+ },
+ {
+  "row": "17",
+  "raised_by": "A",
+  "label_A": "STYLE",
+  "label_B": null,
+  "coding": "UNILATERAL-A"
+ },
+ {
+  "row": "18",
+  "raised_by": "both",
+  "label_A": "STYLE",
+  "label_B": "STYLE",
+  "coding": "BILATERAL"
+ },
+ {
+  "row": "19",
+  "raised_by": "both",
+  "label_A": "UNLABELLED",
+  "label_B": "UNLABELLED",
+  "coding": "BILATERAL"
+ },
+ {
+  "row": "20",
+  "raised_by": "both",
+  "label_A": "UNLABELLED",
+  "label_B": "UNLABELLED",
+  "coding": "BILATERAL"
+ },
+ {
+  "row": "21",
+  "raised_by": "A",
+  "label_A": "UNLABELLED",
+  "label_B": null,
+  "coding": "UNILATERAL-A"
+ },
+ {
+  "row": "22",
+  "raised_by": "A",
+  "label_A": "UNLABELLED",
+  "label_B": null,
+  "coding": "UNILATERAL-A"
+ },
+ {
+  "row": "23",
+  "raised_by": "A",
+  "label_A": "UNLABELLED",
+  "label_B": null,
+  "coding": "UNILATERAL-A"
+ },
+ {
+  "row": "24",
+  "raised_by": "A",
+  "label_A": "UNLABELLED",
+  "label_B": null,
+  "coding": "UNILATERAL-A"
+ },
+ {
+  "row": "25",
+  "raised_by": "A",
+  "label_A": "STYLE",
+  "label_B": null,
+  "coding": "UNILATERAL-A"
+ },
+ {
+  "row": "26",
+  "raised_by": "B",
+  "label_A": null,
+  "label_B": "UNLABELLED",
+  "coding": "UNILATERAL-B"
+ },
+ {
+  "row": "27",
+  "raised_by": "both",
+  "label_A": "STYLE",
+  "label_B": "STYLE",
+  "coding": "BILATERAL"
+ },
+ {
+  "row": "28",
+  "raised_by": "both",
+  "label_A": "STYLE",
+  "label_B": "STYLE",
+  "coding": "BILATERAL"
+ },
+ {
+  "row": "29",
+  "raised_by": "both",
+  "label_A": "STYLE",
+  "label_B": "STYLE",
+  "coding": "BILATERAL"
+ },
+ {
+  "row": "30",
+  "raised_by": "A",
+  "label_A": "STYLE",
+  "label_B": null,
+  "coding": "UNILATERAL-A"
+ },
+ {
+  "row": "31",
+  "raised_by": "B",
+  "label_A": null,
+  "label_B": "STYLE",
+  "coding": "UNILATERAL-B"
+ },
+ {
+  "row": "32",
+  "raised_by": "both",
+  "label_A": "STYLE",
+  "label_B": "STYLE",
+  "coding": "BILATERAL"
+ },
+ {
+  "row": "33",
+  "raised_by": "B",
+  "label_A": null,
+  "label_B": "STYLE",
+  "coding": "UNILATERAL-B"
+ },
+ {
+  "row": "34",
+  "raised_by": "A",
+  "label_A": "STYLE",
+  "label_B": null,
+  "coding": "UNILATERAL-A"
+ },
+ {
+  "row": "35",
+  "raised_by": "A",
+  "label_A": "STYLE",
+  "label_B": null,
+  "coding": "UNILATERAL-A"
+ },
+ {
+  "row": "36",
+  "raised_by": "A",
+  "label_A": "STYLE",
+  "label_B": null,
+  "coding": "UNILATERAL-A"
+ },
+ {
+  "row": "37",
+  "raised_by": "A",
+  "label_A": "STYLE",
+  "label_B": null,
+  "coding": "UNILATERAL-A"
+ },
+ {
+  "row": "38",
+  "raised_by": "A",
+  "label_A": "STYLE",
+  "label_B": null,
+  "coding": "UNILATERAL-A"
+ },
+ {
+  "row": "39",
+  "raised_by": "B",
+  "label_A": null,
+  "label_B": "STYLE",
+  "coding": "UNILATERAL-B"
+ },
+ {
+  "row": "40",
+  "raised_by": "both",
+  "label_A": "UNLABELLED",
+  "label_B": "UNLABELLED",
+  "coding": "BILATERAL"
+ }
+]

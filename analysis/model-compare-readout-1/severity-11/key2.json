@@ -1,0 +1,3555 @@
+{
+ "map": {
+  "u6972": {
+   "A": "Opus",
+   "B": "Fable"
+  },
+  "box-region": {
+   "A": "Fable",
+   "B": "Opus"
+  },
+  "anchored-conic": {
+   "A": "Fable",
+   "B": "Opus"
+  },
+  "u7394": {
+   "A": "Fable",
+   "B": "Opus"
+  },
+  "u7488": {
+   "A": "Opus",
+   "B": "Fable"
+  },
+  "u7492": {
+   "A": "Opus",
+   "B": "Fable"
+  },
+  "u7686": {
+   "A": "Opus",
+   "B": "Fable"
+  },
+  "u7712": {
+   "A": "Opus",
+   "B": "Fable"
+  },
+  "u7723": {
+   "A": "Opus",
+   "B": "Fable"
+  },
+  "u7850": {
+   "A": "Fable",
+   "B": "Opus"
+  },
+  "certdec": {
+   "A": "Fable",
+   "B": "Opus"
+  }
+ },
+ "units": {
+  "u6972": [
+   {
+    "row": "1a",
+    "raised_by": "A",
+    "label_A": "MAJOR",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "MAJOR"
+   },
+   {
+    "row": "1b",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MAJOR",
+    "src": "Fable only",
+    "label_fable": "MAJOR",
+    "label_opus": null
+   },
+   {
+    "row": "2",
+    "raised_by": "both",
+    "label_A": "MAJOR",
+    "label_B": "MAJOR",
+    "src": "both",
+    "label_fable": "MAJOR",
+    "label_opus": "MAJOR"
+   },
+   {
+    "row": "2a",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "UNLABELLED",
+    "src": "both",
+    "label_fable": "UNLABELLED",
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "2b",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "UNLABELLED",
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": null
+   },
+   {
+    "row": "3",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MAJOR",
+    "src": "both",
+    "label_fable": "MAJOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "4",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "5",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "6",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "7",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "8",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "9",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "10",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "11",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "12",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "13",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "14",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "15",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "16",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "17",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "18",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "19",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "20",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "21",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "22",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "23",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "24",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "25",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "UNLABELLED",
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": null
+   },
+   {
+    "row": "26",
+    "raised_by": "B",
+    "label_A": "UNLABELLED",
+    "label_B": "UNLABELLED",
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "27",
+    "raised_by": "B",
+    "label_A": "UNLABELLED",
+    "label_B": "UNLABELLED",
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "28",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "29",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "30",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   }
+  ],
+  "box-region": [
+   {
+    "row": "1",
+    "raised_by": "A",
+    "label_A": "MAJOR",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "MAJOR",
+    "label_opus": null
+   },
+   {
+    "row": "2",
+    "raised_by": "both",
+    "label_A": "MAJOR",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "MAJOR",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "3",
+    "raised_by": "both",
+    "label_A": "MAJOR",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "MAJOR",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "4",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "5",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "6",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "7",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "8",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "9",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "10",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "11",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "12",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "13",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "14",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "15",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "16",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "17",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "18",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "19",
+    "raised_by": "A",
+    "label_A": "UNLABELLED",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": null
+   },
+   {
+    "row": "20",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "21",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "22",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "23",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "24",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "NOTE"
+   }
+  ],
+  "anchored-conic": [
+   {
+    "row": "1",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "2",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "3",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "4",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "5",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "UNLABELLED",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "6",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "7",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "8",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "9",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "10",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "11",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "12",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "13",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "UNLABELLED",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "14",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "15",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "16",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "UNLABELLED",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "17",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "18",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "19",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "20",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "21",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "22",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "23",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": "UNLABELLED",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "24",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "25",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "26",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "27",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "28",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "29",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "UNLABELLED",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "30",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "31",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "32",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "33",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "34",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "UNLABELLED",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "35",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   }
+  ],
+  "u7394": [
+   {
+    "row": "BI-1",
+    "raised_by": "both",
+    "label_A": "MAJOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MAJOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "BI-2",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "BI-3",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "BI-4",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "BI-5",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "UNLABELLED",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "BI-6",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "BI-7",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "BI-8",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "BI-9",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "BI-10",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "UNLABELLED",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "BI-11",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "UNLABELLED",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "BI-12",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "UNLABELLED",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "BI-13",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "UNLABELLED",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "BI-14",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "BI-15",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "UA-1",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "UA-2",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "UA-3",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "UA-4",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "UA-5",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "UA-6",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "UA-7",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "UA-8",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "UA-9",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "UA-10",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "UA-11",
+    "raised_by": "A",
+    "label_A": "UNLABELLED",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": null
+   },
+   {
+    "row": "UA-12",
+    "raised_by": "A",
+    "label_A": "UNLABELLED",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": null
+   },
+   {
+    "row": "UA-13",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "UA-14",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "UA-15",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "UA-16",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "UA-17",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "UB-1",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "UB-2",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "UB-3",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "UB-4",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   }
+  ],
+  "u7488": [
+   {
+    "row": "X1",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X2",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "UNLABELLED",
+    "src": "both",
+    "label_fable": "UNLABELLED",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X3",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X4",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "X5",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "X6",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "X7",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "X8",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "X9",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "X10",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "X11",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "X12",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "X13",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "A1",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "A2",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "A3",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "A4",
+    "raised_by": "A",
+    "label_A": "UNLABELLED",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "B1",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "B2",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "B3",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "B4",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "B5",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "B6",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "B7",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "B8",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "UNLABELLED",
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": null
+   },
+   {
+    "row": "B9",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "B10",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "B11",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "B12",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "UNLABELLED",
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": null
+   }
+  ],
+  "u7492": [
+   {
+    "row": "X1",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "MAJOR",
+    "src": "both",
+    "label_fable": "MAJOR",
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "X2",
+    "raised_by": "both",
+    "label_A": "MAJOR",
+    "label_B": "MAJOR",
+    "src": "both",
+    "label_fable": "MAJOR",
+    "label_opus": "MAJOR"
+   },
+   {
+    "row": "X3",
+    "raised_by": "both",
+    "label_A": "MAJOR",
+    "label_B": "MAJOR",
+    "src": "both",
+    "label_fable": "MAJOR",
+    "label_opus": "MAJOR"
+   },
+   {
+    "row": "X4",
+    "raised_by": "both",
+    "label_A": "MAJOR",
+    "label_B": "MAJOR",
+    "src": "both",
+    "label_fable": "MAJOR",
+    "label_opus": "MAJOR"
+   },
+   {
+    "row": "X5",
+    "raised_by": "both",
+    "label_A": "MAJOR",
+    "label_B": "MAJOR",
+    "src": "both",
+    "label_fable": "MAJOR",
+    "label_opus": "MAJOR"
+   },
+   {
+    "row": "X6",
+    "raised_by": "both",
+    "label_A": "MAJOR",
+    "label_B": "MAJOR",
+    "src": "both",
+    "label_fable": "MAJOR",
+    "label_opus": "MAJOR"
+   },
+   {
+    "row": "X7",
+    "raised_by": "both",
+    "label_A": "MAJOR",
+    "label_B": "MAJOR",
+    "src": "both",
+    "label_fable": "MAJOR",
+    "label_opus": "MAJOR"
+   },
+   {
+    "row": "X8",
+    "raised_by": "both",
+    "label_A": "MAJOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MAJOR"
+   },
+   {
+    "row": "X9",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X10",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X11",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X12",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X13",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "X14",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "X15",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "X16",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "A1",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "A2",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "A3",
+    "raised_by": "A",
+    "label_A": "UNLABELLED",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "A4",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "A5",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "A6",
+    "raised_by": "A",
+    "label_A": "UNLABELLED",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "B1",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MAJOR",
+    "src": "Fable only",
+    "label_fable": "MAJOR",
+    "label_opus": null
+   },
+   {
+    "row": "B2",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MAJOR",
+    "src": "Fable only",
+    "label_fable": "MAJOR",
+    "label_opus": null
+   },
+   {
+    "row": "B3",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MAJOR",
+    "src": "Fable only",
+    "label_fable": "MAJOR",
+    "label_opus": null
+   },
+   {
+    "row": "B4",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "B5",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "B6",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "B7",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "B8",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "B9",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "B10",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "B11",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "B12",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "B13",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "B14",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "B15",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "UNLABELLED",
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": null
+   },
+   {
+    "row": "B16",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "UNLABELLED",
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": null
+   }
+  ],
+  "u7686": [
+   {
+    "row": "B1",
+    "raised_by": "both",
+    "label_A": "MAJOR",
+    "label_B": "MAJOR",
+    "src": "both",
+    "label_fable": "MAJOR",
+    "label_opus": "MAJOR"
+   },
+   {
+    "row": "B2",
+    "raised_by": "both",
+    "label_A": "MAJOR",
+    "label_B": "MAJOR",
+    "src": "both",
+    "label_fable": "MAJOR",
+    "label_opus": "MAJOR"
+   },
+   {
+    "row": "B3",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "B4",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "B5",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "B6",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "UNLABELLED",
+    "src": "both",
+    "label_fable": "UNLABELLED",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "B7",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "UNLABELLED",
+    "src": "both",
+    "label_fable": "UNLABELLED",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "B8",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "B9",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "B10",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "B11",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "B12",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "B13",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "B14",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "UNLABELLED",
+    "src": "both",
+    "label_fable": "UNLABELLED",
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "B15",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "B16",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "UNLABELLED",
+    "src": "both",
+    "label_fable": "UNLABELLED",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "B17",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "A1",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "A2",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "A3",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "A4",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "A5",
+    "raised_by": "A",
+    "label_A": "UNLABELLED",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "A6",
+    "raised_by": "A",
+    "label_A": "UNLABELLED",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "A7",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "A8",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "A9",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "A10",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "A11",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "C1",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "C2",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "C3",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "C4",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "C5",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "C6",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "C7",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "C8",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "C9",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "C10",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "C11",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "C12",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "C13",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "C14",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "UNLABELLED",
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": null
+   },
+   {
+    "row": "C15",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "UNLABELLED",
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": null
+   }
+  ],
+  "u7712": [
+   {
+    "row": "X1",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "X2",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X3",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X4",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X5",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X6",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "UNLABELLED",
+    "src": "both",
+    "label_fable": "UNLABELLED",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X7",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X8",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X9",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X10",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X11",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X12",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "UNLABELLED",
+    "src": "both",
+    "label_fable": "UNLABELLED",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X13",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "X14",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "X15",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "X16",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "X17",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "X18",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "A1",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "A2",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "A3",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "A4",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "A5",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "A6",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "A7",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "A8",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "A9",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "B1",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "B2",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "B3",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "B4",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "B5",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "B6",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "B7",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "UNLABELLED",
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": null
+   },
+   {
+    "row": "B8",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "UNLABELLED",
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": null
+   },
+   {
+    "row": "B9",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "B10",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "B11",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "B12",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "B13",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   }
+  ],
+  "u7723": [
+   {
+    "row": "X1",
+    "raised_by": "both",
+    "label_A": "MAJOR",
+    "label_B": "MAJOR",
+    "src": "both",
+    "label_fable": "MAJOR",
+    "label_opus": "MAJOR"
+   },
+   {
+    "row": "X2",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MAJOR",
+    "src": "both",
+    "label_fable": "MAJOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X3",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X4",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X5",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X6",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X7",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "X8",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "X9",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "X10",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "X11",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "X12",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "X13",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "X14",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "A1",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "A2",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "A3",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "A4",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "A5",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "A6",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "A7",
+    "raised_by": "A",
+    "label_A": "UNLABELLED",
+    "label_B": null,
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "B1",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "UNLABELLED",
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": null
+   },
+   {
+    "row": "B2",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "B3",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MAJOR",
+    "src": "Fable only",
+    "label_fable": "MAJOR",
+    "label_opus": null
+   },
+   {
+    "row": "B4",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MAJOR",
+    "src": "Fable only",
+    "label_fable": "MAJOR",
+    "label_opus": null
+   },
+   {
+    "row": "B5",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "B6",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "B7",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "B8",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "B9",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "B10",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "B11",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "B12",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "B13",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "B14",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "B15",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "B16",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "B17",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "B18",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "B19",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "B20",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "UNLABELLED",
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": null
+   },
+   {
+    "row": "B21",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "UNLABELLED",
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": null
+   }
+  ],
+  "u7850": [
+   {
+    "row": "X1",
+    "raised_by": "both",
+    "label_A": "MAJOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MAJOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X2",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X3",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X4",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X5",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X6",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X7",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "UNLABELLED",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "X8",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "X9",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "X10",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "X11",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "X12",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "X13",
+    "raised_by": "A",
+    "label_A": "MAJOR",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "MAJOR",
+    "label_opus": null
+   },
+   {
+    "row": "X14",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "X15",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "X16",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "X17",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "X18",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "X19",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "X20",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "X21",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "X22",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "X23",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "X24",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "X25",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "X26",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "X27",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "NOTE"
+   }
+  ],
+  "certdec": [
+   {
+    "row": "1",
+    "raised_by": "A",
+    "label_A": "MAJOR",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "MAJOR",
+    "label_opus": null
+   },
+   {
+    "row": "2",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "3",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "4",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "MINOR",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "5",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "6",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "MINOR",
+    "label_opus": null
+   },
+   {
+    "row": "7",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "8",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "9",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "10",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "NOTE",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "11",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "NOTE",
+    "label_opus": null
+   },
+   {
+    "row": "12",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "MINOR",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "13",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "MINOR"
+   },
+   {
+    "row": "14",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "NOTE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "15",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "NOTE"
+   },
+   {
+    "row": "16",
+    "raised_by": "A",
+    "label_A": "UNLABELLED",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": null
+   },
+   {
+    "row": "17",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "18",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "19",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "UNLABELLED",
+    "src": "both",
+    "label_fable": "UNLABELLED",
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "20",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "UNLABELLED",
+    "src": "both",
+    "label_fable": "UNLABELLED",
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "21",
+    "raised_by": "A",
+    "label_A": "UNLABELLED",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": null
+   },
+   {
+    "row": "22",
+    "raised_by": "A",
+    "label_A": "UNLABELLED",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": null
+   },
+   {
+    "row": "23",
+    "raised_by": "A",
+    "label_A": "UNLABELLED",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": null
+   },
+   {
+    "row": "24",
+    "raised_by": "A",
+    "label_A": "UNLABELLED",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "UNLABELLED",
+    "label_opus": null
+   },
+   {
+    "row": "25",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "26",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "UNLABELLED",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "UNLABELLED"
+   },
+   {
+    "row": "27",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "28",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "29",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "30",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "31",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "32",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "src": "both",
+    "label_fable": "STYLE",
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "33",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "34",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "35",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "36",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "37",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "38",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "src": "Fable only",
+    "label_fable": "STYLE",
+    "label_opus": null
+   },
+   {
+    "row": "39",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "src": "Opus only",
+    "label_fable": null,
+    "label_opus": "STYLE"
+   },
+   {
+    "row": "40",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "UNLABELLED",
+    "src": "both",
+    "label_fable": "UNLABELLED",
+    "label_opus": "UNLABELLED"
+   }
+  ]
+ }
+}

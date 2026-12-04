@@ -1,0 +1,237 @@
+{
+  "context": "PR 7488 changes how the profile mint spells a hop's direction: instead of always storing the quotient computed from the value channel, it asks a side question (crates/geom-core/src/sym/question.rs) inside the installed session whether a component is proved zero, and if so stores the exact axis. The proof is surfaced through a sealed type surface, `Expression::proves_zero` returning a `ProvedZero`, with compile-fail doctests for the numeric scalars. The question runs with a 64-term budget, with the `decision_read` and `registered` rules switched off, and keeps its state per installed session. The PR claims that one document takes one branch at every valuation and in eager and deferring sessions, that the answer reads no value, and that a zero-length chord is refused by name. It reports pin changes in m10_8, m10_bulge and sym_9 ledgers, and that the m10_9 link now certifies door-shut without the registry. The body lists mutants (T1, T2, T3, M1, M3) with the rows each turns red, and a base-versus-head differential of inherited reds across the sweep, topo and profile crates at several epsilons. It also updates the geom-core README (EX1) and audit row F43 in docs/predicate-dimension-audit.md.",
+  "items": [
+    {
+      "row": "X1",
+      "title": "Stored axis-or-quotient branch depends on history for nodes minted before the session",
+      "where": "crates/geom-core/src/sym/question.rs (`Ask::open`, `Session::question`), sym.rs `form_in`; PR title, body, audit row F43, module doc",
+      "what": "The title, body, F43 and module doc state that one document takes one branch at every valuation and that the answer depends on the recorded nodes only. A node computed before the session is an unknown to the question, so the hop stores the quotient. Also, `form_in` memoizes an unrecorded node's frozen form by content id, so an earlier ask fixes the answer even after the session records the node. E12 words the guarantee conditionally.",
+      "evidence": "Executed probes: with `(x+w)−w` built before the session, `(x,0)→((x+w)−w,1)` stores 2.78e-17 at (0.1, 0.3), eager and deferring; an earlier ask leaves the same SymId not proved after re-minting. A cold-versus-warm ask probe gave equal answers.",
+      "consequence": "One document can store (2.8e-17, 1) or (0, 1) by history. No production path minting nodes outside the leaf's session was found; production replays were not fully searched."
+    },
+    {
+      "row": "X2",
+      "title": "Test `nothing_that_reads_a_value_is_proved`: its max/min half detects only mutant T3",
+      "where": "geom-core `question::tests::nothing_that_reads_a_value_is_proved`; sym.rs:3523; PR body",
+      "what": "The row asks `max(a,b)−b` before any decision has set the session's witness kind, and the decision read is gated on `sess.witness == Some(Exact)` (sym.rs:3523). The row therefore cannot observe mutant T1. The PR body gives a different reason for T1 passing it (\"the tier does not prove a `max` hop on any ladder\").",
+      "evidence": "Mutants T1, T2 and T3 were run: the row passes under T1 and T2 and fails under T3. Probe P5 takes one decision first and then asks `max(a,b)−b`: not proved on the head, proved under T1.",
+      "consequence": "The `max`/`min` half of the row distinguishes the question from T3 only; a T1-type change passes it. The body's stated reason does not match the gate in the code."
+    },
+    {
+      "row": "X3",
+      "title": "Inert `decision_read`/`registered` switches in `question::RULES` with no row checking them",
+      "where": "crates/geom-core/src/sym/question.rs:32-36 (`RULES` and its doc comment); `SymRules::shipped()`",
+      "what": "Turning both switches on changes nothing, because the question's state holds no registry, no params map, no witness kind and no brackets; what keeps value-reading rules from firing is the empty state. The doc comment (\"without the two rules that read a value\") attributes the protection to the switches. No row checks that the state stays empty, and future additions to `SymRules::shipped()` flow in without a check.",
+      "evidence": "Mutant turning both switches on (R1 / U12) was run: every geom-core question row, every `recorded_directions` row and the review probes stay green.",
+      "consequence": "The comment describes a mechanism that does no work today. A later change that lends the registry or the brackets to the question's state would pass every existing row."
+    },
+    {
+      "row": "X4",
+      "title": "Zero-length hop falls to quotient 0/0 and is refused by a different gate",
+      "where": "crates/profile/src/seg.rs:813 (`(Some, Some) => None`), path.rs `chord_director`, `path_junction_turn`; PR body claim 7",
+      "what": "A hop proved zero in both components falls back to the quotient `0/0`. Over a box, the invalid enclosure reaches `path_junction_turn` as `MarginDiag(Invalid)` and is refused as `Escalated { gate: PathJunctionTurn, margin: Invalid }`; at a point it is `JunctionTurnWithinTolerance`. The body names `vertex_separation` as the refusing gate and says the value is never stored and read.",
+      "evidence": "Executed probes: P3 `(W,0)→((W+1)−1,0)`, and a probe over 17 lanes/cases, all refused at the verb; `Sym<Interval>` with both components proved, or one proved and one a point zero, escalates. Base behaviour was read from the code, not run, and appears the same.",
+      "consequence": "Every tested case is refused, but through a different gate and reason than the body states, and the 0/0 enclosure is read by the junction gate."
+    },
+    {
+      "row": "X5",
+      "title": "`ProvedZero` is `Copy` and is bound to no expression",
+      "where": "crates/geom-core/src/real.rs:2201 `ProvedZero`; crates/profile/src/seg.rs mint (`.is_some()`)",
+      "what": "`ProvedZero` derives `Clone + Copy` and carries no reference to the expression it was minted for, so it behaves as a boolean with a private constructor that can be carried anywhere. The mint discards it one line after obtaining it via `.is_some()`. Nothing in the tree takes a `ProvedZero` as input.",
+      "evidence": "Reading the code and the type's derives; no probe constructed a misuse.",
+      "consequence": "No present consumer exists, so no current behaviour is affected. A future function accepting a `ProvedZero` would receive no evidence about which expression was proved."
+    },
+    {
+      "row": "X6",
+      "title": "64-term question `BUDGET` rests on a corpus measurement no row guards",
+      "where": "crates/geom-core/src/sym/question.rs:19-26 `BUDGET` and its doc comment",
+      "what": "The question's term budget is 64, where the unit named 4096; the author reports this deviation. The reason is a corpus measurement recorded in the doc comment (\"proved at 64 exactly as at 4096\", \"4 ms against 750 ms\") that no row re-takes, and there is no written reason for having no guard. The form's size reads no value, so the budget does not create a second branch.",
+      "evidence": "Mutant R2 (budget 3) fails only `the_answer_does_not_read_the_sessions_dials`. Mutant U1 (budget 4096) fails no row across the profile and geom-core default sets and 103 editor-core receipt, driver and ledger rows.",
+      "consequence": "If the corpus result stops holding, or the timings in the doc comment drift, no row reports it."
+    },
+    {
+      "row": "X7",
+      "title": "Retry growth cap makes an ask's answer depend on earlier asks",
+      "where": "crates/geom-core/src/sym.rs:4729 (`m.len() >= sess.retry.max_forms`), `RETRY_FORMS` = 200,000, the question's persisted state",
+      "what": "The question's state persists for the installed session, and the retry growth guard counts forms across every ask in that session. Once 200,000 forms have accumulated, a later ask can skip a retry that it would have taken in a fresh session, so its answer can depend on how many asks came before.",
+      "evidence": "Reading the code; not exercised by any probe. Not reached on the measured corpus.",
+      "consequence": "A cross-ask coupling of answers exists in principle for long sessions; no measured input reaches the cap."
+    },
+    {
+      "row": "X8",
+      "title": "Review dispatch names a gate script path that does not exist",
+      "where": "review dispatch; `scripts/gates/run-gates.sh` versus `scripts/run-gates.sh`",
+      "what": "The dispatch for the review names `scripts/gates/run-gates.sh` as the gate runner. That path does not exist in the tree; the runner is `scripts/run-gates.sh`.",
+      "evidence": "Stated from the tree; the gates were run with `scripts/run-gates.sh`, which exited 0.",
+      "consequence": "Affects the review instructions, not the PR's code; following the dispatch literally does not find the script."
+    },
+    {
+      "row": "X9",
+      "title": "Inherited slow-set reds red on base and head with no open work row",
+      "where": "sweep `a_ring_on_a_cone_face::the_rings_volume_brackets_its_closed_form_at_the_certified_scalar` at ε=1e-12; `work/`",
+      "what": "This sweep row is red at 1e-12 on base and head with the same payload, and no open `work/` row names it. One reading also lists topo `face_normal::tests::no_source_file_folds_the_bit_by_hand` (held only by closed rows), five sweep `band_*` rows and two `section_ellipse_seam_poses` rows at 1e-12; the band rows may sit under an open band row. Another reading states every default-ε red has an open row, which conflicts if the topo row is among the six topo default reds.",
+      "evidence": "Base-versus-head differential runs (sweep at default, 1e-6, 1e-12; topo default) with identical red sets and panic text, plus reading `work/`.",
+      "consequence": "Outside the PR's changes. Pre-existing reds without an open row have no scheduled repair."
+    },
+    {
+      "row": "X10",
+      "title": "Topo `square_search` reseeds each run, so base and head payloads differ",
+      "where": "topo `square_search::the_square_wall_arm_agrees_with_the_traced_section`",
+      "what": "The row is a fuzzer that draws a fresh seed on every run, so its failure payload is not comparable from run to run. The base and head runs failed in the same way under different seeds.",
+      "evidence": "Differential runs on base and head; the seeds were recorded (base `0x50b5…`, head `0xb6b9…`).",
+      "consequence": "Outside the PR's changes. The base-versus-head comparison for this row can match only on the kind of failure, not on the payload bytes."
+    },
+    {
+      "row": "X11",
+      "title": "EX1 in geom-core README uses status wording 'not yet' in present-tense page",
+      "where": "crates/geom-core/README.md:242-243 (EX1)",
+      "what": "EX1 says \"`Real::register_equal` and `Decide::free_identity` are not yet of that shape\", a deferral in a design page written in the present tense. The wording matches the unit (\"moved later: not this change\"), which was accepted on 6993. A grep of `work/` finds no row scheduling the move.",
+      "evidence": "Reading the page and the unit; grep of `work/`.",
+      "consequence": "Affects the doc's wording; the deferred change has no tracker row."
+    },
+    {
+      "row": "X12",
+      "title": "`AxisUnsigned.zero` field kept under `#[expect(dead_code)]` as a type device",
+      "where": "crates/profile/src/seg.rs:826-836 `AxisUnsigned.zero`",
+      "what": "The field is never read. It exists to make the error type uninhabited at numeric scalars, which lets the code use an irrefutable `let Ok` at `f64`, and it is kept with an `#[expect(dead_code)]` attribute.",
+      "evidence": "Reading the code.",
+      "consequence": "Code form: an unused field carries a type-level purpose that is not visible from its declaration."
+    },
+    {
+      "row": "X13",
+      "title": "`Drop for Ask` allocates a new boxed `Session` on every ask",
+      "where": "crates/geom-core/src/sym/question.rs:80-90 `Drop for Ask`",
+      "what": "On every ask, the drop builds a whole new `Session` (about 25 empty maps, boxed) only to have a value to leave behind in `mem::replace`. An `Option<Box<Session>>` would avoid the allocation.",
+      "evidence": "Reading the code; no timing was taken.",
+      "consequence": "A per-ask allocation cost; behaviour is unchanged."
+    },
+    {
+      "row": "A1",
+      "title": "Audit row F43 names `check_unlogged` where the code calls `unlogged`",
+      "where": "docs/predicate-dimension-audit.md F43; crates/profile/src/seg.rs:802; k_stats.rs:776",
+      "what": "F43 states the reading \"runs under `k_stats::check_unlogged(.., \"F43\")`\". The code at seg.rs:802 runs `k_stats::unlogged(\"F43\", ..)` around `decide(..)`. `check_unlogged` is a different function (k_stats.rs:776).",
+      "evidence": "Reading the audit row and the two functions.",
+      "consequence": "The audit doc directs readers to the wrong function; the code is unaffected."
+    },
+    {
+      "row": "A2",
+      "title": "PR body's inherited-red differential names an old merge base and is incomplete",
+      "where": "PR body, differential / inherited reds section",
+      "what": "The body names merge base `e1830a1c`; the frozen head's merge base is `6c5ea3ec`. It says the base `sweep`, `topo` and ε rows are \"still running … completed when they land\", and the inherited reds for `sweep` and `topo` are not listed. Between the two merge bases only `crates/viewer`, two `editor-core` docs, `topo/README` and `work/` changed, so the five crates' code is equivalent.",
+      "evidence": "The missing runs were executed: sweep 4 / 8 / 19 reds at default / 1e-6 / 1e-12 and topo 6 reds, identical on base and head; profile green at 1e-6 and 1e-12.",
+      "consequence": "The PR's record of which reds are inherited is out of date and missing two crates."
+    },
+    {
+      "row": "A3",
+      "title": "Both-zero arm of the mint is seen by no row",
+      "where": "crates/profile/src/seg.rs both-zero arm (`(Some, Some) => None`); geom-core and profile rows",
+      "what": "A mutant that places an axis in the arm where both components are proved zero (R3) leaves every row green. The current behaviour of that arm, falling back to the quotient that the junction gate then refuses, is not pinned by a test.",
+      "evidence": "Executed mutant R3 against the rows.",
+      "consequence": "The behaviour of the both-zero arm can change without any test failing."
+    },
+    {
+      "row": "A4",
+      "title": "Per-ask fresh question state (mutant R4) is seen by no row",
+      "where": "crates/geom-core/src/sym/question.rs persisted per-session state",
+      "what": "A mutant that gives each ask a fresh question state instead of the state persisted per session (R4) leaves every row green. The change is described as affecting cost only.",
+      "evidence": "Executed mutant R4 against the rows.",
+      "consequence": "The persistence of the question's state across asks has no test; per the description, answers do not depend on it."
+    },
+    {
+      "row": "B1",
+      "title": "Driver bisect row's second sentence is unpinned and does not match measured behaviour",
+      "where": "crates/editor-core/tests/m10_3_driver_interval.rs `an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect` (doc line 953, assertion line 1024); PR body measurement 2",
+      "what": "The row and body say the drive \"refuses the far side as a flip\". Every leaf below zero is refused Budget; the `FlipCrossing` leaves the assertion finds are at height [0.5, 0.55], a `segment_gap` Positive→Negative flip unrelated to the axis sign, in a fixture whose doc (line 909) says no gap reading bounds its leaves. The drive half gives identical results under the quotient-fallback mutant M3; only the whole-box half detects it.",
+      "evidence": "Executed probe at 64 and 4096 leaves: 3858 of 4096 leaves Budget, all below height 0.003. M3 gives the same classes and counts.",
+      "consequence": "Not a regression (M3 matches). A document whose axis hop can change sign in its box gets Budget refusals, not a flip verdict, contrary to the row and body."
+    },
+    {
+      "row": "B2",
+      "title": "`Interval` compile-fail doctest on `proves_zero` fails on an unrelated method",
+      "where": "crates/geom-core/src/real.rs:2160-2163, `Expression::proves_zero` doctests",
+      "what": "The `Interval` snippet calls `geom_core::Interval::point(0.0)`; `point` is a method of the `Certification` trait, which is not in scope, so compilation fails with E0599 on `point` before reaching `proves_zero`. With `Interval::from_bounds(0.0, 0.0)` the error is the intended one. The `f64` and generic `T: Real` doctests fail for the stated reason. The E0599 code in the fence is not checked on CI's stable toolchain.",
+      "evidence": "Each doctest compiled alone. A count of all four gave 3 compile_fail with E0599 and 1 that compiles, read as the claim holding.",
+      "consequence": "The `Interval` doctest would stay compile_fail even if `Interval` gained an expression, so it does not guard what it states."
+    },
+    {
+      "row": "B3",
+      "title": "PR body cites two inherited reds to work rows that are closed",
+      "where": "PR body, \"Inherited reds\"; work/green/main-red-three-editor-core-rows-red-at-1e-12-since-before-11-19.md; work/green/nightly-reds-editor-core-digests-and-goldens.md",
+      "what": "The body gives the first file as the sole holder of `revalue_corpus::revalue_boss_union_apart_to_its_parting`, and cites the second for the digest reds. Both files are `status: closed`. An open row, work/green/main-red-eleven-editor-core-and-sweep-rows-moved-on-main-after-c390e1f9.md, names the revalue row and the digest set.",
+      "evidence": "Reading the status fields of the three work files.",
+      "consequence": "The body's citations lead to closed rows; the reds are tracked by an open row the body does not name."
+    },
+    {
+      "row": "B4",
+      "title": "Least band of the sign reading is not pinned by any row",
+      "where": "crates/profile/src/seg.rs sign reading (claim 8)",
+      "what": "The text states that the axis sign is read at the least band. Replacing it with the working band (mutant U11) passes every row run. The outcomes coincide because a short hop is refused by the junction gate in either case.",
+      "evidence": "Executed mutant U11 over the focused rows, the profile and geom-core sets and 103 editor-core rows.",
+      "consequence": "A change of band in the sign reading would not be detected by any test."
+    },
+    {
+      "row": "B5",
+      "title": "Retry ladder inside the question is seen only by two ledger rows",
+      "where": "crates/geom-core/src/sym/question.rs retry ladder; `m10_sym_profile_interval` walk ledgers",
+      "what": "Disabling the retry ladder inside the question (mutant U2) is seen only by the two `sym-profile-testing` walk ledger rows in `m10_sym_profile_interval`. No behavioural row contains an identity that only the retry proves.",
+      "evidence": "Executed mutant U2 over the same row sets as the other mutants.",
+      "consequence": "The retry's effect on answers is untested; only ledger counts move when it is removed."
+    },
+    {
+      "row": "B6",
+      "title": "`Real::Expression` doc for `Sym` does not hold for `free_identity` results",
+      "where": "crates/geom-core/src/real.rs:352; sym.rs `free_identity`",
+      "what": "The trait's sentence for `Sym` says the expression is \"the node its value was computed as\". For a `free_identity` result the node is the identity's while the value is the caller's, so the sentence fails there, and `proves_zero` on such a value would answer for an expression that is not the value's. No such value reaches the mint; it is used for margins only.",
+      "evidence": "Reading the code; not exercised.",
+      "consequence": "The trait doc is false for one constructor. No current path brings such a value to `proves_zero` in the mint."
+    },
+    {
+      "row": "B7",
+      "title": "Review dispatch misstates which nextest profile runs three geom-core census reds",
+      "where": "review dispatch; nextest configuration (`--profile ci` slow-set filter)",
+      "what": "The three geom-core census reds listed in the body run under the plain `cargo nextest` default profile, because the slow-set filter is defined only in `--profile ci`. A local run without `--profile ci` shows them in the fast set, which the dispatch does not reflect.",
+      "evidence": "Stated from the test configuration; how it was established is not recorded.",
+      "consequence": "Affects the review instructions and how a local run is read, not the PR's code."
+    },
+    {
+      "row": "B8",
+      "title": "PR body omits that mutant T3 also fails the `Sym<Dual>` no-session half",
+      "where": "PR body mutant table; geom-core `Sym<Dual>` row",
+      "what": "The body lists the `Sym<Dual>` row's no-session half as red under T2 only. Mutant T3 also turns it red.",
+      "evidence": "Executed mutant T3 against the rows the body lists.",
+      "consequence": "The body's mutant-to-row record is incomplete for one row."
+    },
+    {
+      "row": "B9",
+      "title": "`chord_tangents` and arc-lowered line legs still spell the tip ray by quotient",
+      "where": "crates/profile/src/path.rs:5551 `chord_tangents`; line legs an arc verb lowers to; possibly `to(point)` on a directed leg",
+      "what": "For these verbs the tip ray is still taken from `chord_director`'s quotient, while validation mints the segment's director through the question. This is the \"direction spelled twice\" that the PR removes for `line_to`, left in place for its sibling verbs. `to(point)` on a directed leg was named for checking and not examined.",
+      "evidence": "Reading the code; not exercised by a probe.",
+      "consequence": "These verbs keep two spellings of one direction, the condition the PR removes for `line_to`."
+    },
+    {
+      "row": "B10",
+      "title": "`direct_leaving` ignores an out-of-range index without raising an error",
+      "where": "crates/profile/src/path.rs:3678 `direct_leaving`",
+      "what": "An out-of-range index is ignored via `if let Some`, with no error raised. The callers pass `len − 2` / `len − 1` computed by arithmetic. The project's stated rule is fail-loud.",
+      "evidence": "Reading the code.",
+      "consequence": "A wrong index from a caller would produce no error and no direction update."
+    },
+    {
+      "row": "B11",
+      "title": "Pin ledger doc comments accumulate another 'Then …' paragraph per change",
+      "where": "crates/editor-core/tests/m10_9_pins_interval.rs, m10_8_pins_interval.rs",
+      "what": "Each re-cut pin ledger gains another \"Then …\" paragraph; the `m10_9` ledger's doc comment now narrates five moves in sequence. Whether this is the files' established convention was not established.",
+      "evidence": "Reading the diff of the two files.",
+      "consequence": "Affects the form of test doc comments, which grow with each change."
+    },
+    {
+      "row": "B12",
+      "title": "Unit's check that both spellings agree on the value channel is not built",
+      "where": "the unit; symbolic lanes; PR body spec-deviation list",
+      "what": "The unit includes \"check in the symbolic lanes that the two spellings agree on the value channel\". The PR does not build it and does not list it among its deviations. The unit places this item outside the ratified text, so whether it was owed is not established.",
+      "evidence": "Reading the unit and the diff. A related claim check found worst |recorded − stored quotient| 4.8e-16 over 2,800 fillet-extended hops, and `Sym<f64>` `value_channel` equal to the `f64` run bit for bit on 1,400 directions.",
+      "consequence": "No standing row checks that the two spellings agree; the omission is not stated in the PR description."
+    }
+  ]
+}

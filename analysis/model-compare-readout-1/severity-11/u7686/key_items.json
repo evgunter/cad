@@ -1,0 +1,303 @@
+[
+ {
+  "row": "B1",
+  "raised_by": "both",
+  "label_A": "MAJOR",
+  "label_B": "MAJOR",
+  "coding": "Rationalized gap at far radius moves an `f64` decision the b"
+ },
+ {
+  "row": "B2",
+  "raised_by": "both",
+  "label_A": "MAJOR",
+  "label_B": "MAJOR",
+  "coding": "No hosted CI run on the head; `merge ref` failed, PR conflic"
+ },
+ {
+  "row": "B3",
+  "raised_by": "both",
+  "label_A": "MINOR",
+  "label_B": "MINOR",
+  "coding": "`sugar.rs` gate comment false; in-band ρ < 0 moves by up to "
+ },
+ {
+  "row": "B4",
+  "raised_by": "both",
+  "label_A": "MINOR",
+  "label_B": "MINOR",
+  "coding": "Body's receipts: D-tab loses four theorems, not two (`arc_sp"
+ },
+ {
+  "row": "B5",
+  "raised_by": "both",
+  "label_A": "MINOR",
+  "label_B": "NOTE",
+  "coding": "Negative table radius: `InconsistentArc { OnCarrier }` → `Es"
+ },
+ {
+  "row": "B6",
+  "raised_by": "both",
+  "label_A": "MINOR",
+  "label_B": "UNLABELLED",
+  "coding": "Tie arm (`BuiltArc::lowered`, `turn: None`) is reached by no"
+ },
+ {
+  "row": "B7",
+  "raised_by": "both",
+  "label_A": "MINOR",
+  "label_B": "UNLABELLED",
+  "coding": "Reader sweep incomplete: a raw `radius − rim` circle-pair de"
+ },
+ {
+  "row": "B8",
+  "raised_by": "both",
+  "label_A": "MINOR",
+  "label_B": "NOTE",
+  "coding": "Flagged-and-kept fillet sites: `copysign(rho)` and setback `"
+ },
+ {
+  "row": "B9",
+  "raised_by": "both",
+  "label_A": "NOTE",
+  "label_B": "MINOR",
+  "coding": "Stale doc text in facts this change moved; shared sites: `va"
+ },
+ {
+  "row": "B10",
+  "raised_by": "both",
+  "label_A": "STYLE",
+  "label_B": "MINOR",
+  "coding": "Radial mint in two spellings: sweep test `arc_from` divides "
+ },
+ {
+  "row": "B11",
+  "raised_by": "both",
+  "label_A": "STYLE",
+  "label_B": "STYLE",
+  "coding": "`Arc2::carrier_end` duplicates `landing` / `on_turned_radial"
+ },
+ {
+  "row": "B12",
+  "raised_by": "both",
+  "label_A": "STYLE",
+  "label_B": "STYLE",
+  "coding": "`sketch_vector`'s Arc arm is dead by its own doc"
+ },
+ {
+  "row": "B13",
+  "raised_by": "both",
+  "label_A": "STYLE",
+  "label_B": "STYLE",
+  "coding": "`Arc2::radius` \"positive in value\" is a promise by doc alone"
+ },
+ {
+  "row": "B14",
+  "raised_by": "both",
+  "label_A": "UNLABELLED",
+  "label_B": "UNLABELLED",
+  "coding": "`ValidatedSegment::lift` doc has no sentence for a point sca"
+ },
+ {
+  "row": "B15",
+  "raised_by": "both",
+  "label_A": "UNLABELLED",
+  "label_B": "STYLE",
+  "coding": "The ±1 sign is a bare `T`, a literal by convention only"
+ },
+ {
+  "row": "B16",
+  "raised_by": "both",
+  "label_A": "STYLE",
+  "label_B": "UNLABELLED",
+  "coding": "The author's stretched-radial row is `f64`-only; its claim i"
+ },
+ {
+  "row": "B17",
+  "raised_by": "both",
+  "label_A": "STYLE",
+  "label_B": "STYLE",
+  "coding": "Registration justification prose is oversized / restated"
+ },
+ {
+  "row": "A1",
+  "raised_by": "A",
+  "label_A": "MINOR",
+  "label_B": null,
+  "coding": "Body's verb table, base column, wrong in three cells (bulge,"
+ },
+ {
+  "row": "A2",
+  "raised_by": "A",
+  "label_A": "MINOR",
+  "label_B": null,
+  "coding": "Reader sweep missed `topo/src/boolean/reduce.rs` `junction_e"
+ },
+ {
+  "row": "A3",
+  "raised_by": "A",
+  "label_A": "MINOR",
+  "label_B": null,
+  "coding": "`register_placed_carrier_ends` doc \"hold for every carrier\" "
+ },
+ {
+  "row": "A4",
+  "raised_by": "A",
+  "label_A": "NOTE",
+  "label_B": null,
+  "coding": "Read-back overflow escalation at `f64` offers a refinement t"
+ },
+ {
+  "row": "A5",
+  "raised_by": "A",
+  "label_A": "UNLABELLED",
+  "label_B": null,
+  "coding": "Bodies' bits moved in 487 of 960 cases: the frame class is w"
+ },
+ {
+  "row": "A6",
+  "raised_by": "A",
+  "label_A": "UNLABELLED",
+  "label_B": null,
+  "coding": "Restated \"needs no door\" row was green under `"
+ },
+ {
+  "row": "A7",
+  "raised_by": "A",
+  "label_A": "STYLE",
+  "label_B": null,
+  "coding": "`carrier_line_circle_margin` hand-spells the rationalized ga"
+ },
+ {
+  "row": "A8",
+  "raised_by": "A",
+  "label_A": "STYLE",
+  "label_B": null,
+  "coding": "Two frame policies: line wall on a normalized chord, arc on "
+ },
+ {
+  "row": "A9",
+  "raised_by": "A",
+  "label_A": "STYLE",
+  "label_B": null,
+  "coding": "`ValidatedSegment::lift`'s normalization survives for one te"
+ },
+ {
+  "row": "A10",
+  "raised_by": "A",
+  "label_A": "STYLE",
+  "label_B": null,
+  "coding": "`lift`'s point-scalar branch has no row that can fail"
+ },
+ {
+  "row": "A11",
+  "raised_by": "A",
+  "label_A": "STYLE",
+  "label_B": null,
+  "coding": "Stale sites only A names: `copied_carriers_at_interval.rs` h"
+ },
+ {
+  "row": "C1",
+  "raised_by": "B",
+  "label_A": null,
+  "label_B": "MINOR",
+  "coding": "Two kept registrations have no `work/` row; the unit's own r"
+ },
+ {
+  "row": "C2",
+  "raised_by": "B",
+  "label_A": null,
+  "label_B": "MINOR",
+  "coding": "Body's \"`revalue` plate floor 1802 → 1783\" is false; `boss_u"
+ },
+ {
+  "row": "C3",
+  "raised_by": "B",
+  "label_A": null,
+  "label_B": "MINOR",
+  "coding": "Three of six removed `abs` sites have no row their mutant re"
+ },
+ {
+  "row": "C4",
+  "raised_by": "B",
+  "label_A": null,
+  "label_B": "MINOR",
+  "coding": "`u_ref` \"a unit through the tier\" asserted only at the ε/64 "
+ },
+ {
+  "row": "C5",
+  "raised_by": "B",
+  "label_A": null,
+  "label_B": "MINOR",
+  "coding": "`m10_9_the_rim_registrant…` misnamed, pins only `open > shut"
+ },
+ {
+  "row": "C6",
+  "raised_by": "B",
+  "label_A": null,
+  "label_B": "MINOR",
+  "coding": "Stale sites only B names: `path/verbs.rs` ×3, `path/family.r"
+ },
+ {
+  "row": "C7",
+  "raised_by": "B",
+  "label_A": null,
+  "label_B": "NOTE",
+  "coding": "`Arc2::carrier_end` doc does not except `0/0` at radius 0"
+ },
+ {
+  "row": "C8",
+  "raised_by": "B",
+  "label_A": null,
+  "label_B": "NOTE",
+  "coding": "`sym11` pad ceiling 1963 → 2863 with no comment; `m10_9` lin"
+ },
+ {
+  "row": "C9",
+  "raised_by": "B",
+  "label_A": null,
+  "label_B": "NOTE",
+  "coding": "Body's grep names a nonexistent `sweep/src/revolve.rs`; `rev"
+ },
+ {
+  "row": "C10",
+  "raised_by": "B",
+  "label_A": null,
+  "label_B": "STYLE",
+  "coding": "Disc row's only side guard switches off above 1e-3; loft row"
+ },
+ {
+  "row": "C11",
+  "raised_by": "B",
+  "label_A": null,
+  "label_B": "STYLE",
+  "coding": "`m10_sym_profile_interval.rs` `blocked` column is dead"
+ },
+ {
+  "row": "C12",
+  "raised_by": "B",
+  "label_A": null,
+  "label_B": "STYLE",
+  "coding": "`PLATE_MAX_TERMS` 76 → 222 rests on a measured 111 nothing d"
+ },
+ {
+  "row": "C13",
+  "raised_by": "B",
+  "label_A": null,
+  "label_B": "STYLE",
+  "coding": "Tour row hand-copies `4096` / `128` instead of `DriveConfig:"
+ },
+ {
+  "row": "C14",
+  "raised_by": "B",
+  "label_A": null,
+  "label_B": "UNLABELLED",
+  "coding": "The tour headline row asserts nothing about the body, and is"
+ },
+ {
+  "row": "C15",
+  "raised_by": "B",
+  "label_A": null,
+  "label_B": "UNLABELLED",
+  "coding": "Body says four sweep reds, five exist; two `work/green` rows"
+ }
+]

@@ -1,0 +1,325 @@
+{
+  "context": "PR 7615 (head 1cfa09180c, base a497926d13) adds a certificate correction to the curved mesher: when a triangle's certificate reads over δ, the lane adds a point (the middle of the free side that sags most, with a centroid fallback) and retriangulates, for up to MAX_CORRECTION_ROUNDS (6) rounds. It is wired into the chart lane (`TrimmedFace::attempt` in trimmed.rs) and the rectangle lane (`curved` in curved.rs). It removes `UNPROVED_HEADROOM`, `face_target` and `edge_target`, so the step functions size from δ directly and faces mesh with fewer triangles. The `[mesh.sizing]` README section is made byte-identical to the ratified `tesslane/ev-sizing` text, plus one `MAX_CORRECTION_ROUNDS` bullet. The PR claims no body is lost except five faces that fold (one ringed sphere face in `mesh`, four tilted-pair sphere faces in `sweep`), that about 2.4% of faces take a correction round and at most 3 rounds, and that moved test pins are attributed to the changes they name. It opens with two rows red, stated to wait on a separate fold fix (PR 7573), and closes several work rows.",
+  "items": [
+    {
+      "row": "1",
+      "title": "Spur cap face panics instead of refusing at cells off its pinned row",
+      "where": "`curved::tessellate_curved` correction; `tessellate::joined` debug_assert; row `loops_the_meridian_guard_admits::a_spur_on_a_rim_only_cap…`",
+      "what": "A spur cap short of the pole refuses `CertificateExceeded` on the base. On the head, at 12 of 96 (tip, δ) cells, 1 to 6 correction rounds certify its sphere face and meshing then panics in `tessellate::joined`'s debug_assert (\"chord segment … not two per chord\"); 2 more cells turn `UnresolvedWinding`. The base already panics at 20 cells, the head at 32. The PR's \"keeps refusing\" holds at the row's two pinned cells.",
+      "evidence": "A scan of 96 cells (tips π/2 − {0.02 … 1.0}, δ {0.3 … 1e-3}) on both trees; its source and raw output are referenced but not included. At the pinned cells another run records 6 rounds then a typed refusal.",
+      "consequence": "On 12 more inputs a typed refusal becomes a panic. The row pins two cells, so no test goes red."
+    },
+    {
+      "row": "2",
+      "title": "No test detects removal of the correction point's free-side filter",
+      "where": "`TrimmedFace::correction_point` (trimmed.rs:1017), `curved::correction_point` (curved.rs:619); `mesh` suite",
+      "what": "Both correction-point functions choose among free sides with `.filter(|&k| free[k])`, which keeps the point off a constraint. With the filter removed or made always true in both, so a constraint side's middle may be chosen, every row still passes. In every corrected triangle of the suite a free side sags most, so the filter never changes the choice.",
+      "evidence": "The mutant was run against the lib plus 17 `mesh` modules and against the whole `mesh` suite; it survived both. A converse mutant that prefers constraint sides turns 7 rows red.",
+      "consequence": "The property that a correction point never lands on a constraint has no test; a change that drops the filter passes CI. The PR supports the property by argument from the code."
+    },
+    {
+      "row": "3",
+      "title": "Correction point's three-constraint centroid fallback is reached by no body or test",
+      "where": "centroid fallback in `TrimmedFace::correction_point` and `curved::correction_point`",
+      "what": "When no side of a triangle needing correction is free, the correction point falls back to the triangle's centroid. No body in the suites and no row exercises this branch.",
+      "evidence": "323 box-corner cells were built to reach it; their one-triangle sphere faces read 0.12 to 0.47 δ, so none needed a correction. The evidence is negative: no cell reached the branch.",
+      "consequence": "The fallback branch has never been executed by any test or probe; its behaviour is known by reading only."
+    },
+    {
+      "row": "4",
+      "title": "Rectangle lane lacks the chart lane's typed refusal for a misplaced added point",
+      "where": "curved.rs:494–502; `tessellate::joined` `unpaired_chord_segment` debug_assert; chart-lane checks at trimmed.rs:1321, 1378",
+      "what": "The chart lane refuses with a typed `Triangulation` error when an added point lands on an existing vertex or a constraint. The rectangle lane has no such check: a point on a vertex is skipped and re-queued every round, and a point on a constraint splits a rim edge with a face-local vertex. One reading states neither is reachable in exact arithmetic.",
+      "evidence": "Reading of curved.rs:494–502. Under a mutant preferring constraint sides the rectangle lane panics in `unpaired_chord_segment` (\"chord segment … is an edge of 1 face triangles\"); the chart lane refuses `Triangulation`. Debug asserts are on in release.",
+      "consequence": "If reached, the rectangle lane panics instead of refusing typed, or spends rounds re-queuing a point. No unmutated run reached either case."
+    },
+    {
+      "row": "5",
+      "title": "Unit's own lattice-sizing row passes when the sphere arm sizes at δ/2",
+      "where": "trimmed.rs:5212 `10 * triangles(&sized) < 6 * triangles(&finer)`; its doc at trimmed.rs:5143",
+      "what": "The row compares two meshes from the head, one at δ and one at δ/2, so their triangle ratio is about one half whatever share of δ the sphere arm lays its lattice at. Its doc says it holds the lattice \"laid at δ\", which the assertion does not distinguish from a lattice laid at δ/2.",
+      "evidence": "A mutant setting the sphere arm at δ/2 leaves this row green; the same mutant turns `chords::tests::each_arm_of_the_rule_answers_its_lanes_lattice`, the clearance row and two `route_rows` digests red.",
+      "consequence": "The row does not test what its doc states; the δ sizing of the sphere arm is held by four other rows."
+    },
+    {
+      "row": "6",
+      "title": "Correction triggers on `Exceeded` only, while README says any reading over δ",
+      "where": "trimmed.rs:1753, curved.rs:529; README `[mesh.sizing]`",
+      "what": "The correction round fires only on `Verdict::Exceeded`. A triangle in the rounding band reads `Unresolved` while over δ; it gets no added point and the face refuses `RoundingUnresolved`. The `[mesh.sizing]` text says \"where one reads over δ the lane adds a point\". The PR does not mention the difference.",
+      "evidence": "Reading of the two call sites against the README. No `RoundingUnresolved` refusal occurred in any run reported.",
+      "consequence": "Code and the ratified README text differ on which triangles get a correction; a face with a rounding-band triangle over δ refuses instead of correcting. Zero such faces were observed."
+    },
+    {
+      "row": "7",
+      "title": "Fold handling drops an added correction point, which is re-queued under a new index",
+      "where": "trimmed.rs:1156–1164",
+      "what": "When a triangle folds, the chart lane drops the folded triangle's grid corners, and a correction point added in an earlier round counts as one. The next pass re-queues that point under a new index. The loop ends at a budget with a typed refusal.",
+      "evidence": "Reading of the code. The case was not seen in any run.",
+      "consequence": "A face in this state spends rounds re-adding the same point and ends in a typed refusal at the budget. No occurrence was observed."
+    },
+    {
+      "row": "8",
+      "title": "Fold and shared-side rebuild budget is one count across all correction rounds",
+      "where": "`TrimmedFace::attempt` loop; fold and shared-side budget of 6",
+      "what": "The budget of 6 fold and shared-side rebuilds is a single count over all of a face's correction rounds, not a count per round. A face whose added points each need a shared-side split spends it faster than before the change.",
+      "evidence": "Reading of the code. Not seen in any run.",
+      "consequence": "Faces needing both corrections and shared-side splits can reach the rebuild budget and refuse sooner than on the base. No such face was observed."
+    },
+    {
+      "row": "9",
+      "title": "Closing the containment-lemma work row also closes an unsettled `LATTICE_SHARE` bullet",
+      "where": "work row `one-containment-lemma…`; `nurbs_cert::LATTICE_SHARE` doc (nurbs_cert.rs:664)",
+      "what": "The PR closes the work row `one-containment-lemma…`. That row carries a bullet stating that `LATTICE_SHARE`'s doc (\"adjacent chord points of a slanted trim edge\") and the debt rows contradict each other, which is not resolved. Closing the row closes the bullet, and no open row carries it. The PR does not mention this.",
+      "evidence": "Reading of the work row, the doc at nurbs_cert.rs:664 and the open rows.",
+      "consequence": "A recorded, unresolved contradiction between a constant's doc and the debt rows leaves the tracker."
+    },
+    {
+      "row": "10",
+      "title": "The 0.5% volume allowance in `bisector_nodes` is an empirical fit, not a derived bound",
+      "where": "`sweep` `bisector_nodes` `assert_volume` and `mesh_agrees`; `validate::check_volume`",
+      "what": "The rows justify a 0.5% volume allowance as \"the chordal deficit at 2e-3 is a fraction of that\", with no derivation. A prism inscribed with every chord at δ loses (4/3)(δ/r) = 0.53% at r 0.5, δ 2e-3, past the allowance. The certified form of the bound is δ·A in `validate::check_volume`. The PR raises the oracle only for a later integrated tree.",
+      "evidence": "A hook in `assert_volume` over 120 cells read worst −0.292% on the head (60°, r 0.5) and −0.150% on the base, head deficits 2.02 times the base's on average; 150 oracle readings on the head peaked at 0.292%.",
+      "consequence": "Passing or failing these rows does not establish whether a mesh meets δ. The head's worst reading uses 58% of the allowance, with deficits about twice the base's."
+    },
+    {
+      "row": "11",
+      "title": "Work log gains a duplicate copy of an existing entry",
+      "where": "`work/tesslane/log.md`",
+      "what": "The PR adds a second copy of the 2026-11-22 \"From PROFILE\" entry to the work log, which now contains that entry twice.",
+      "evidence": "Reading of the file on the head.",
+      "consequence": "The tracker's log carries a repeated entry."
+    },
+    {
+      "row": "12",
+      "title": "Comments in `trimmed.rs` still describe the correction point as an interior centroid",
+      "where": "trimmed.rs lines 113, 274–280, 719–721, 855, 930, 959, 1093, 1318–1320, 1367–1370, 2485–2487 (`uv_centroid` doc)",
+      "what": "The correction point is now the middle of a side, on a triangle's boundary, but about ten comments still call it a centroid, a \"refinement\", or a point strictly inside a kept triangle. Some argue from that premise, such as the module docs at 274–280 on why a later point is not held to the clearance. The row `a_point_placed_inside_a_kept_triangle_is_strictly_inside_it` holds `inside_point` only; nothing states or tests how far a side's middle stays off a constraint in f64.",
+      "evidence": "Reading of `trimmed.rs` at the cited lines.",
+      "consequence": "Doc comments describe the replaced rule, and reasoning that depends on an interior point now rests on a premise the code no longer meets."
+    },
+    {
+      "row": "13",
+      "title": "Two-holes test name no longer matches what the test asserts",
+      "where": "`rowless_cylinders::two_holes_across_a_column_and_a_half_mesh_by_the_correction`",
+      "what": "The test is named for 1.5-column cells meshing by the correction. It now asserts that the 1.5-column cells mesh at the first attempt, and the correction fires on the 2.5-column cells.",
+      "evidence": "Reading of the test body against its name.",
+      "consequence": "A reader of the test list is told the opposite of what the row holds for the 1.5-column cells."
+    },
+    {
+      "row": "14",
+      "title": "Doc sentences saying the verdict reads no ε are broader than the code",
+      "where": "trimmed.rs:313 module doc; curved.rs:399; `FaceVerdict::read`, `cert::verdict`",
+      "what": "The docs say the verdict \"reads no ε\". `FaceVerdict::read` takes ε, and `cert::verdict` reads it in the rounding band to decide `Certified` against `Unresolved`; at curved.rs:399 \"No ε is read\" stands two lines above a call passing `tol.eps`. The `Exceeded` arm, which triggers the correction, is ε-free.",
+      "evidence": "Reading of the code. Corrected faces matched across ε 1e-9, 1e-6 and 1e-12 had identical digests and rounds (67 and 70 faces), and probe triangle counts were identical at the three ε.",
+      "consequence": "The sentence is imprecise about the verdict as a whole; the behaviour it supports, a correction independent of ε, holds in the runs."
+    },
+    {
+      "row": "15",
+      "title": "Fold exit precedes the correction; the PR gives a different cause for lost faces",
+      "where": "`TrimmedFace::attempt`; PR text on the five lost faces",
+      "what": "In `attempt` the fold branch returns before the correction is reached, so a face that folds through its last attempt never tries a correction, whatever its certificate reads. The PR explains the five lost faces as \"no triangle reads over δ, so the correction does not reach them\", a different cause. The order shared side, then fold, then correction is not argued anywhere.",
+      "evidence": "Reading of `attempt`.",
+      "consequence": "The PR's account of why five faces are lost does not match the control flow, and any folding face bypasses the correction regardless of its certificate."
+    },
+    {
+      "row": "16",
+      "title": "Thirteen `mesh` faces hold more triangles on the head than on the base",
+      "where": "PR claims on coarser meshing; `mesh` suite (`rowless_cylinders`, cone and planar faces)",
+      "what": "The PR states the affected faces are meshed coarser. In `mesh`, 13 faces hold more triangles on the head: 7 chart-lane cylinder faces of `rowless_cylinders` at δ 0.1, 4 cone faces with one more, and 2 planar faces going from 1 to 2 (a line edge split by the short-loop floor at δ 5e-2 and not at 2.5e-2).",
+      "evidence": "A per-face differential of `mesh` on both trees. A separate probe of 208 meshings compared per-meshing totals and found head/base ratios 0.44 to 1.00, never above 1; per-lane sums run 0.72 to 0.99.",
+      "consequence": "The claim holds in aggregate and per meshing but not for every face; 13 faces in `mesh` grow."
+    },
+    {
+      "row": "17",
+      "title": "Unit's forced row takes 4 correction rounds against the stated maximum of 3",
+      "where": "PR claim on maximum rounds; chart-lane forced row; trimmed.rs:369–374",
+      "what": "The PR states the most rounds any face took is 3. The unit's own forced row runs 4 rounds in `mesh`, and at δ 1e-3 a 4× forced first guess takes exactly 6. Among natural suite faces one count finds at most 3 in `mesh` (`a_wide_tilted_cylinder…`) and 2 in `sweep`.",
+      "evidence": "Rounds instrumentation in both lanes, and a forced-coarseness scan on the tilted pair: 2× takes 3 rounds, 4× takes 6, 6×/8×/16× refuse and mesh at 8/7/9 rounds with the budget lifted.",
+      "consequence": "The stated maximum holds for natural faces and not for the unit's forced row; it bears on the margin of the 6-round budget."
+    },
+    {
+      "row": "18",
+      "title": "The measured maximum of 3 rounds is stated with no guarding test",
+      "where": "README \"the most measured is 3\"; `MAX_CORRECTION_ROUNDS` doc, trimmed.rs:369–374",
+      "what": "A measured number appears at its claim site in the README and the constant's doc with no test that goes red when it changes, no register entry, and no stated reason it cannot be guarded.",
+      "evidence": "Reading of the README, the doc and the test rows.",
+      "consequence": "If rounds rise, the sentence becomes false with nothing failing; one measurement already finds 4 on the unit's forced row."
+    },
+    {
+      "row": "19",
+      "title": "Measured correction rate differs from the PR's stated 2.4%",
+      "where": "PR rate claim; `mesh` and `sweep` suites",
+      "what": "The PR states 80 / 3,238 = 2.4% of faces take a round. One count on the head, `mesh` plus `sweep` at ε 1e-9, finds 95 / 3,418 = 2.8% (cone 20/490, cylinder 51/1,933, sphere 18/886, torus 6/109, spline 0/2,759), with `mesh` alone at 4.2%. Another finds `mesh` about 4% and `sweep` about 2.1%.",
+      "evidence": "Rounds instrumentation in both lanes over both suites, by two separate counts.",
+      "consequence": "The stated rate matches `sweep` but not `mesh` or the two suites together; it feeds the work table and the README's description of corrections."
+    },
+    {
+      "row": "20",
+      "title": "Rectangle lane's correction is exercised only by its forced row",
+      "where": "`curved` rectangle-lane correction; its forced row; spur row",
+      "what": "In the suites the rectangle lane's correction is reached only by its forced row (2 and 3 rounds) and the spur (6 rounds, then refuses). No natural body exercises it. The PR reports this.",
+      "evidence": "A mutant turning the correction off on the rectangle lane only turns its forced row red and nothing else, in two separate runs; rounds logs over both suites.",
+      "consequence": "The rectangle lane's correction on real geometry has no test that would detect a regression other than the synthetic forced row."
+    },
+    {
+      "row": "21",
+      "title": "PR's list of removed δ splits omits two splits inside step functions",
+      "where": "sizing.rs:590 `sphere_grid_steps` (`half = target * 0.5`); `torus_grid_steps` (`share`)",
+      "what": "The PR's section 5 enumerates splits of δ in the step functions. It omits `sphere_grid_steps`' `half = target * 0.5`, which its own `* 0.5` search pattern matches, and `torus_grid_steps`' `share`. Both are the cell bound's own split, pinned with equality, not a headroom of the kind removed.",
+      "evidence": "Reading and search of sizing.rs against the PR's list.",
+      "consequence": "The PR's enumeration is incomplete; the omitted items do not change the sizing outcome described."
+    },
+    {
+      "row": "22",
+      "title": "\"One round each\" on the two-hole cells is not pinned by its row",
+      "where": "`rowless_cylinders` two-hole row; PR claims on its cells",
+      "what": "The PR states the two-hole cells take one correction round each. The row pins the inserted point counts p, not the number of rounds. The PR does not mention this.",
+      "evidence": "Reading of the row's assertions.",
+      "consequence": "A change in the number of rounds on these cells would pass the row; the statement is prose only."
+    },
+    {
+      "row": "23",
+      "title": "`spheres_crossing…` faces fold on the first pass, not after six rounds",
+      "where": "`spheres_crossing…` row; PR claim 12",
+      "what": "The PR states these six faces fold after six fold rounds. On both the base and the head they fold on the first pass, with no rebuild, worst certificate 0.8935 δ.",
+      "evidence": "Per-face log hook on both trees recording rebuilds, rounds and worst certificate.",
+      "consequence": "The PR's account of how these faces fail is inaccurate, and it is one of the items listed for the integrated tree to re-read."
+    },
+    {
+      "row": "24",
+      "title": "The PR's `sweep` test-set size of 131 modules and 934 tests is not reproduced",
+      "where": "PR numbers for the `sweep` meshing set",
+      "what": "The PR states its `sweep` runs covered 131 modules and 934 tests. One selection of modules naming the mesher gives 92 modules and 811 tests; another gives 77 modules and 709 tests.",
+      "evidence": "Two independent selections of `sweep`'s meshing modules. The 92/811 set's face counts equal the PR's denominators exactly (22,923 / 3,130 / 2,339).",
+      "consequence": "The test-set size cannot be reproduced as written; the face denominators can."
+    },
+    {
+      "row": "25",
+      "title": "Walk and planar lanes run no correction; `CertificateExceeded` doc reworded past them",
+      "where": "verdict readers `curved`, `TrimmedFace::attempt`, walk at trimmed.rs:4051; planar lane; types.rs:218–222",
+      "what": "Of three verdict readers, `curved` and `attempt` correct; the walk and the planar lane do not. `CertificateExceeded`'s doc now reads \"a face whose correction's round budget ended … or degenerate geometry\", but the walk refuses with it without running any correction, and the earlier \"kernel defect\" reading is removed.",
+      "evidence": "Reading of the three readers and of the variant's doc.",
+      "consequence": "The PR's lane statement is broader than the code, and the error variant's doc misdescribes refusals from the walk."
+    },
+    {
+      "row": "26",
+      "title": "`mesh` point-count rows also catch the centroid mutant, contrary to the PR",
+      "where": "PR mutant account; `rowless_cylinders` count rows; `sweep` `snowman::two_cut_ins…`",
+      "what": "The PR says only `sweep`'s snowman row catches the mutant that reverts the point to the centroid. The two `rowless_cylinders` point-count rows in `mesh` also go red under it.",
+      "evidence": "The centroid mutant run against `mesh` reds the two count rows, and against `sweep` reds `snowman::two_cut_ins…` (1.048 δ).",
+      "consequence": "The PR's mutant table understates `mesh` coverage of the point rule; the catching `mesh` rows pin counts rather than a distance."
+    },
+    {
+      "row": "27",
+      "title": "Correction-point rule is written in two lanes, with a third centroid spelling",
+      "where": "curved.rs:613–650 against trimmed.rs:1004–1085; `uv_centroid` at trimmed.rs:2485–2488",
+      "what": "`curved::correction_point` restates the `CdtPlane::Lattice` arm of `TrimmedFace::correction_point`: the `middle` and `sag` closures are the same text and the selection is the same. Its centroid fallback writes out `uv_centroid`'s arithmetic a third time. Its doc says \"The rule is the chart lane's\".",
+      "evidence": "Reading of both functions; mutants of the rule had to be applied in both places.",
+      "consequence": "A change to one copy, such as a tie or NaN rule, does not reach the other."
+    },
+    {
+      "row": "28",
+      "title": "Two test thread-locals named `STEP_SCALE` serve one role",
+      "where": "trimmed.rs:4133 (`trimmed::tests`), curved.rs:1410 (`curved::tests`)",
+      "what": "Each lane defines its own `STEP_SCALE` thread-local for scaling steps in tests, with the same name and role.",
+      "evidence": "Reading of both modules.",
+      "consequence": "Code form: the same test hook exists twice and is set separately per lane."
+    },
+    {
+      "row": "29",
+      "title": "Shared correction budget and hooks live in `trimmed`, read by `curved`",
+      "where": "`trimmed` (`correction_rounds`, `note_corrections`, `set_correction_rounds`); `trimmed::tests` made `pub(crate)`; curved.rs:549",
+      "what": "The correction budget, its counter and the test hooks live in `trimmed`, and `curved` reads them, including calling into `trimmed::tests`, which was made `pub(crate)` for that.",
+      "evidence": "Reading of both modules and the visibility change.",
+      "consequence": "Code form: a core used by two lanes is hosted inside one of them, and a test module's visibility is widened to the crate."
+    },
+    {
+      "row": "30",
+      "title": "Four test seams sit on the production path; `grid_counts` has a cfg pair",
+      "where": "`STEP_SCALE` ×2, `CORRECTION_ROUNDS`, `CORRECTIONS_USED` beside `LAST_ATTEMPT`; curved.rs:1236–1244",
+      "what": "The PR adds four test seams read on the production path, beside the existing `LAST_ATTEMPT`. `grid_counts` carries a `cfg(test)` / `cfg(not(test))` pair of `steps`, where `arm_steps` instead scales one value.",
+      "evidence": "Reading of the code.",
+      "consequence": "Code form: production functions carry test-only branches, and the tested `grid_counts` compiles a different `steps` from the shipped one."
+    },
+    {
+      "row": "31",
+      "title": "Correction loop's dedupe set and continue condition are written twice",
+      "where": "trimmed.rs ~1169, curved.rs ~540",
+      "what": "Both lanes write the dedupe set and the condition `!refine.is_empty() && !worst().is_nan() && corrections < budget` separately.",
+      "evidence": "Reading of both loops.",
+      "consequence": "Code form: a change to the loop's stop condition has to be made in two places."
+    },
+    {
+      "row": "32",
+      "title": "Point-count tables pin the rule's present arithmetic rather than a property",
+      "where": "`rowless_cylinders` `CORRECTED` table (2, 10, 10, 8, 1, 1) and two-holes counts (4, 6, 5, 4, 4)",
+      "what": "These tables pin exact inserted-point counts. They are the only `mesh` rows that hold the point rule, and they hold its present arithmetic rather than a property of it; the property rows are two in `sweep`. The counts did catch the centroid mutant.",
+      "evidence": "Reading of the rows; centroid mutant result.",
+      "consequence": "Any change to the rule, valid or not, turns them red, and they do not state what the rule guarantees."
+    },
+    {
+      "row": "33",
+      "title": "`curved`'s forced row claims no triangle over δ but samples no distance",
+      "where": "`curved` forced row",
+      "what": "The row's doc says \"no triangle over δ is returned on either path\", but it asserts only `check_mesh`; nothing samples a triangle's distance from the surface.",
+      "evidence": "Reading of the row.",
+      "consequence": "The δ property the row names is not checked by the row."
+    },
+    {
+      "row": "34",
+      "title": "Doc says \"one evaluation a side\" but the code evaluates more",
+      "where": "trimmed.rs:1013",
+      "what": "The doc says the selection makes one evaluation a side. `max_by` re-evaluates the running best, up to four evaluations, and a fifth `middle` is computed for the winner.",
+      "evidence": "Reading of the code.",
+      "consequence": "The doc misstates the function's evaluation count."
+    },
+    {
+      "row": "35",
+      "title": "Free-side data built for every kept triangle in a hot loop",
+      "where": "trimmed.rs:1568–1580",
+      "what": "The chart lane builds `free` (three `exists_constraint` lookups) and three arrays for every kept triangle, in a loop whose own comment says it runs a quarter of a million times on one leaf, for a point that 2.8% of faces ask for. `curved` computes the same only on `Exceeded`.",
+      "evidence": "Reading of the loop; no timing was taken.",
+      "consequence": "Added per-triangle work on every face in the chart lane; its cost was not measured."
+    },
+    {
+      "row": "36",
+      "title": "Parameter `attempt` now carries the fold and shared-side count",
+      "where": "trimmed.rs:1096",
+      "what": "The parameter is still named `attempt` and documented as the attempt number, but it now carries the fold and shared-side rebuild count.",
+      "evidence": "Reading of the function and its callers.",
+      "consequence": "Name and doc describe a different quantity from the one passed."
+    },
+    {
+      "row": "37",
+      "title": "Closing paragraph repeated in three work files with an outdated number",
+      "where": "three work files; work row `the-boundary-clearance…`",
+      "what": "The closing paragraph is one text copied into three work files, carrying \"no face takes more than 3 rounds\" from an earlier tree. The work row `the-boundary-clearance…` opens as a measurement with no owner or date.",
+      "evidence": "Reading of the work files.",
+      "consequence": "Tracker text carries an outdated figure in three places, and one row has no owner or date."
+    },
+    {
+      "row": "38",
+      "title": "A face can now be triangulated 13 times before refusing; ceiling undocumented",
+      "where": "chart-lane attempt loop; correction and rebuild budgets",
+      "what": "With the correction rounds added to the existing budgets, a face can be triangulated 13 times before it refuses, against 7 before. A refusing body computes every face first. A cheaper round is filed as a work row (P3); the ceiling itself is stated nowhere.",
+      "evidence": "Reading of the budgets; no timing was taken.",
+      "consequence": "Worst-case triangulation work per refusing face nearly doubles, and no doc records the bound."
+    },
+    {
+      "row": "39",
+      "title": "`trimmed.rs` module header is about 330 lines and grows per unit",
+      "where": "`trimmed.rs` module doc header",
+      "what": "The module header is about 330 lines and gains a titled section per unit; \"The correction\" is the newest.",
+      "evidence": "Reading of the header.",
+      "consequence": "Code form: the module doc grows with each unit's history."
+    },
+    {
+      "row": "40",
+      "title": "Two fold rows are red on the head, disclosed by the PR",
+      "where": "`mesh` `reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause`; `sweep` `tilted_sphere_pair::a_circle_near_the_pole_meshes_at_a_coarse_delta`; CI",
+      "what": "On the head the ringed sphere face (δ 5e-3) refuses `Folded(Sphere)` and the tilted pair's four sphere faces (δ 4e-2) refuse `FoldedTriangle`; all five meshed on the base. The PR discloses this and says the rows stay red until PR 7573's fold fix lands. The governing ruling said the unit opens when all five mesh.",
+      "evidence": "Local runs: `mesh` 562/563 at three ε (base 562/562); `sweep` 707/709 (base 708/709, one red from main). Hosted CI run 45248370651: mesh budget meter 316/317, `test (app)` 68/69, `gate ok` red; lint, kernel 4,839/4,839 and wasm green.",
+      "consequence": "As it stands the head fails the CI gate, and five faces that meshed on the base refuse."
+    }
+  ]
+}

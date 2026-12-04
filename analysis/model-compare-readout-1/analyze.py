@@ -123,16 +123,19 @@ R["population"] = dict(
 )
 
 # ---------------------------------------------------------------- draw integrity
-bytes_ = []
+bytes_, mismatch = [], []
 for r in rows:
-    if r["implementer"]["byte"] is not None:
-        bytes_.append(r["implementer"]["byte"])
-    for v in r["reviews"]:
-        if v["byte"] is not None and v["slot"] in ("single", "first"):
-            bytes_.append(v["byte"])
+    pairs = [(r["implementer"]["byte"], r["implementer"]["model"], "implementer")]
+    pairs += [(v["byte"], v["model"], v["slot"]) for v in r["reviews"] if v["slot"] in ("single", "first")]
+    for b, m, what in pairs:
+        if b is None:
+            continue
+        bytes_.append(b)
+        if (b % 2 == 0) != is_model(m, O):
+            mismatch.append((r["pr"], what, b, m))
 even = sum(b % 2 == 0 for b in bytes_)
-R["draws"] = dict(n=len(bytes_), even=even,
-                  note="every recorded byte matches its model (even -> Opus)")
+R["draws"] = dict(n=len(bytes_), even=even, parity_mismatches=mismatch,
+                  note="even -> Opus; mismatches listed (implementer and single/first-review bytes)")
 
 # ---------------------------------------------------------------- implementer question
 def rev_records(need_fair_impl=True):

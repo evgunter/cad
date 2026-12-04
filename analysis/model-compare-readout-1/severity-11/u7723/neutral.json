@@ -1,0 +1,341 @@
+{
+  "context": "PR 7723 (head 3a2910cb29, base f21ca495ca, 23 files, +933/-99) changes how the disjoint graft (`⊔` gather) of finished member bodies is certified. Instead of grafting the members and running a finish on the whole aggregate, a new `topo::boolean::gather_finished` grafts the members and carries each member's kept tier-3 verdicts (its sign certificate) into the aggregate, re-keyed to its faces, through a new trait method `FinishedBody::gathered` and `KeptSign::gathered`; editor-core's three callers (wire, distribute, product) use it via `Framed::gathered`. The PR claims that the carried certificate equals what a finish would derive, that an unfinished member cannot be passed to the gather, that the between-members census still runs on the aggregate, and that at the box scalars (`Interval`, `Sym<Interval>`) the gather is no longer the point where the tour's chain stops certifying. It reports the corpus finish count falling from 398 to 375 with no verdict moved, and states that the planned debug re-derivation was replaced by a test row. It states that the acceptance command does not run to its end and attributes the stop at `chaintol.rs:401` to an open P0 addressed by PR 7716. Hosted CI run 45483760346 on the head is red on two kernel-job steps; the app job is green.",
+  "items": [
+    {
+      "row": "X1",
+      "title": "Public trait method `FinishedBody::gathered` returns a finished body for any input",
+      "where": "crates/topo/src/finish.rs `FinishedBody::gathered` (AtRestBody impl); validate.rs `AtRestBody::gathered`; props.rs `KeptSign::gathered`, `KeptSign::rekeyed`",
+      "what": "The public method takes any aggregate, finished parts and `GraftKeys` and returns `Ok(AtRestBody)` with no tier 1/2 check, no session-box check and no test that the aggregate is the graft of the parts. Two `unreachable!` (no parts; another graft's keys) are reached on caller-written input. `AtRestBody`'s doc (\"its one constructor is ... finish\") and the PR body's premise that only `finish` constructs one are false here.",
+      "evidence": "External-crate probes: a 2 m brick with a 1 cm brick's certificate returned Ok, measuring 1e-6 m³; a brick 2 km out that `topo::finish` refuses came back finished and `topo::union` accepted it. Both panics were reproduced by probe. The signature took this form at commit 78985a46e2.",
+      "consequence": "Outside code can obtain a finished body whose certificate was not derived on it, use it as a Boolean operand, or trigger panics, contrary to `[unrepresentable]` and `[failure.taxonomy]`. The one in-tree caller, `gather_finished`, builds the aggregate itself."
+    },
+    {
+      "row": "X2",
+      "title": "`KeptSign::gathered` copies `assembled` without its consistency and partition checks",
+      "where": "crates/topo/src/props.rs `KeptSign::gathered` (~2359) against `KeptSign::assembled` / `SignCertificate::assembled` (~2078)",
+      "what": "`assembled` asserts in release builds that all parts share band, tol and lane and that the runs partition the face arena, then reorders runs into arena order. `gathered` has one `debug_assert` on the band, takes tol and lane from the first part unchecked, has no partition check, and concatenates runs in part order, which its doc states is the aggregate's face order; nothing enforces it.",
+      "evidence": "Read from the code. Under a mutant dropping all but the first part's runs, the gather still returns an `AtRestBody` with no runs for some faces; only volume-measuring rows go red.",
+      "consequence": "Parts that disagree on tol or lane, or runs that do not cover the faces, yield a certificate without a refusal. The current single caller builds consistent inputs."
+    },
+    {
+      "row": "X3",
+      "title": "Between-members test row passes without showing that an overlap was found",
+      "where": "crates/editor-core/tests/a_gather_carries_its_finished_members.rs `carrying_the_members_verdicts_does_not_certify_them_apart`",
+      "what": "The row asserts only that the census at plain `Interval` is not `Ok(empty)`; any `Err` passes. At `Interval` the census returns undecided or escalated readings for copies in one place, partly overlapping, and apart. The row's doc says the census \"still finds them overlapping\". At f64 the census distinguishes the cases; no row asks it there.",
+      "evidence": "Census readings were measured at both lanes (f64: `SameSideInterference` when overlapping, `[]` apart). A mutant emptying the f64 census leaves the row green while an added f64 row goes red; emptying the census at the row's lane turns it red.",
+      "consequence": "The row passes for apart copies as for overlapping ones, so it does not show that an overlap between carried members is still detected."
+    },
+    {
+      "row": "X4",
+      "title": "`eval/framed.rs` module header describes the gather path the change replaced",
+      "where": "crates/editor-core/src/eval/framed.rs module header, lines 41-44 and 69-71",
+      "what": "The header says every gather goes \"through `Framed::graft_into`\" and that \"its finish asks of the whole\". After the change, a gather of finished members carries the members' verdicts through `Framed::gathered`, and the aggregate is not finished as a whole.",
+      "evidence": "Read from the module header and the diff.",
+      "consequence": "The module documentation describes the former behaviour at two sites. Code behaviour is unaffected."
+    },
+    {
+      "row": "X5",
+      "title": "DESIGN `[one-way.places]` still lists the `⊔` graft among leaf-producing doors",
+      "where": "docs/DESIGN.md `[one-way.places]`, at-rest row, line 328 (the PR 6371 exception)",
+      "what": "The clause says \"Those doors are the sweep doors ... and the `⊔` graft\", naming the doors that end in a leaf. After the change a `⊔` of finished members returns a finished body at the box scalars, and is a leaf only where some member is a leaf. The sentence was not re-worded. One reading holds that re-wording leaves what the clause decides unchanged; another notes it narrows which doors a ratified exception names.",
+      "evidence": "Read from DESIGN.md and the diff.",
+      "consequence": "A ratified design clause describes a door list that no longer matches the code; because the clause is ratified, its re-wording may go through the design sign-off process."
+    },
+    {
+      "row": "X6",
+      "title": "PR body's inherited-red list omits one of the two failing CI rows",
+      "where": "PR description; hosted CI run 45483760346, kernel ε step; `sweep a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta`",
+      "what": "The kernel ε step fails at 1e-12 on the sweep row (`VolumeUncomputable`, `props_chart_junction_closed`, margin 2.81e-12). The slow-set red (`topo square_search::the_square_wall_arm_agrees_with_the_traced_section`) is listed in the PR body as inherited; the sweep red is not, and the PR cites no tracker row for it.",
+      "evidence": "Read from the job logs. The sweep row was re-run on base f21ca495ca at `CAD_TOLERANCE_EPS=1e-12` and is red there too; a tracker file for it exists under `work/tesslie/`. A separate reading notes the unit's topo diff is additive and sweep is untouched; that reading did not reproduce it locally.",
+      "consequence": "The PR description misstates which failures the gate shows. The failure itself is present on the base."
+    },
+    {
+      "row": "X7",
+      "title": "`Framed::gathered` reports a tier-2 aggregate refusal as member 0 past the box",
+      "where": "crates/editor-core/src/eval/framed.rs `Framed::gathered`; `GatherError::Aggregate`, `GraftIn::Moved`",
+      "what": "At a dual scalar, `GatherError::Aggregate` (a tier-2 refusal of the aggregate) is translated to `(0, GraftIn::Moved)`, which the error's doc reads as \"the copy's image reaches past the session box\", attributed to member 0. `Aggregate` is held unreachable by argument: it is tier 2 over a disjoint graft of tier-2 bodies.",
+      "evidence": "Read from the code; the unreachability of `Aggregate` is argued, not demonstrated.",
+      "consequence": "If `Aggregate` were reached, the reported cause and member would be wrong. No input reaching it is known."
+    },
+    {
+      "row": "X8",
+      "title": "A gather of no members is reported as `Graft` at member index 0",
+      "where": "crates/topo/src/boolean/combine.rs `gather_finished` (doc at :405); `GatherError::Graft`",
+      "what": "An empty member list is reported in-band as `GatherError::Graft { member: 0, JoinDesync(\"a gather of no body\") }`, so `member: 0` means either the first member or none, and the condition borrows a `BooleanError` variant. One reading finds the only caller sends empty lists to the graft arm, so the path is not taken; a probe row `the_gathers_typed_refusals_are_reachable` reaches it.",
+      "evidence": "Read from the code and doc comment; one probe row exercises the empty case.",
+      "consequence": "Callers cannot tell an empty gather from a graft failure of member 0 by type. The effect on user-visible errors depends on whether the editor caller can pass an empty list, which is not settled."
+    },
+    {
+      "row": "X9",
+      "title": "Row replacing the debug re-derivation checks one f64 fixture by volume",
+      "where": "editor-core / topo row `at_f64_a_carried_gather_is_what_a_finish_derives`; dropped debug re-derivation",
+      "what": "The planned debug re-derivation would have compared carried and derived results on every f64 gather in every suite. It was dropped, as disclosed, since no generic way to tell the point scalars apart exists. The row standing in for it is one planar fixture at f64 comparing a volume, with tolerance 1e-15 absolute on 2e-6 (about 5e-10 relative).",
+      "evidence": "Wider comparison probes (turned bricks, a hollow block with a curved drum, a two-solid member, 16 member combinations) held. The row's coverage was assessed by reading; no mutant targeted it.",
+      "consequence": "Carried-versus-derived agreement is checked on one shape, not on every gather; a divergence on other shapes, or a relative volume error up to about 5e-10, would not turn the row red."
+    },
+    {
+      "row": "X10",
+      "title": "Carried and derived f64 volumes differ by a few ulp",
+      "where": "`gather_finished` carry versus derived finish; volume comparison probes",
+      "what": "At f64 the volume from the carried certificate and from a derived finish agree to a few ulp but not bit for bit. The stated cause is that the carried run keeps the member's flux while the derived finish reads the moved face again. At `Interval` with a zero-width turn the carried enclosure lies strictly inside the derived one; unmoved, the enclosures are identical.",
+      "evidence": "Probes measured 2.0000000000000008e-6 carried against 2e-6 derived, and 1.5999999999999999 against 1.6000000000000003 on a two-solid member under some placements (1 to 3 ulp).",
+      "consequence": "Results from a carried and a derived certificate are not bit-identical; the differences are below ε. Exact-equality comparisons between the two would fail."
+    },
+    {
+      "row": "X11",
+      "title": "Carry soundness premise exists only in a doc comment, with no guard",
+      "where": "crates/topo/src/boolean/combine.rs:416-441, `gather_finished` doc comment; validate.rs tier-3 checks",
+      "what": "The carry is sound only if every tier-3 check is local to one face, edge, vertex, loop or solid. That argument is made in prose in `gather_finished`'s doc comment, which is longer than the function. No assertion or structural mechanism enforces it, and one planar row covers it.",
+      "evidence": "Read from the code; a reading of validate.rs finds current checks 1-6, 8, 9 and 11 per entity and 7 and 10 per solid, consistent with the premise.",
+      "consequence": "A future tier-3 check that reads two solids would be skipped by every gather without any row going red."
+    },
+    {
+      "row": "X12",
+      "title": "Three callers each match the `Gathered` enum and finish its `Grafted` arm",
+      "where": "crates/editor-core/src/eval/framed.rs:562 `Deref for Gathered`; wire.rs:5356, distribute.rs:303, product.rs:1380",
+      "what": "`Framed::gathered` returns `Gathered`, an enum implementing `Deref`. Each of the three callers matches it and finishes the construction-state `Grafted` arm itself (`T::leaf`, `T::finish`, `T::finish`). `Deref` lets `name_assemble` read the body before the carry/derive fork is resolved. Each caller otherwise reduces to one call.",
+      "evidence": "Read from the three call sites.",
+      "consequence": "Code form: the graft-then-finish path stays as an arm at three call sites rather than being resolved inside the gather; this is by design until the box-scalar switch is removed."
+    },
+    {
+      "row": "X13",
+      "title": "The 'leaf is finished' question is spelled in several places, kept aligned by hand",
+      "where": "crates/topo/src/finish.rs `LEAVES_ARE_FINISHED`; editor-core sweeps row; `MOVE_LOGS_ITS_ASK`; `HeldKind::move_logs_its_ask`",
+      "what": "The sweeps row reads `<Interval>::TAKE_FINISHES` directly; `MOVE_LOGS_ITS_ASK = !T::TAKE_FINISHES` and `HeldKind::move_logs_its_ask` ask the same question. `TAKE_FINISHES` means \"the taker runs tier 3\", which matches \"the leaf is unfinished\" only by the switch's construction; the const and `type Leaf` are kept together by hand per scalar, as before this unit. One reading says `LEAVES_ARE_FINISHED` is read off the switch's own types; another says it reads a sibling const, not the type.",
+      "evidence": "Read from the code.",
+      "consequence": "If the const and the leaf type ever disagree for a scalar, these spellings could answer differently. Current behaviour is consistent."
+    },
+    {
+      "row": "X14",
+      "title": "`git merge-base origin/main HEAD` does not give this unit's base",
+      "where": "Review procedure; branch history; base f21ca495ca",
+      "what": "`git merge-base origin/main HEAD` gives 38832098 (2026-11-24), a base about 200 files back. The unit is `f21ca495ca..3a2910cb29`, 23 files, +933/-99, matching the PR's own `base.sha`. The explanations differ: one finds f21ca495ca and merges #7722, #7713, #7651, #7711 and #7720 no longer ancestors of origin/main, so those merges appear to have left main; another attributes it to a stale local `origin/main`.",
+      "evidence": "Shown by git commands; the f21ca495ca diff matches the 23 listed files.",
+      "consequence": "This concerns the review procedure, not the PR's code: a diff taken from the merge-base would cover about 200 files. If main lost those merges, that affects main itself; that is not established."
+    },
+    {
+      "row": "A1",
+      "title": "`editor-core/src/product.rs` module doc describes the aggregate finish the change removed",
+      "where": "crates/editor-core/src/product.rs module doc, lines 37-47",
+      "what": "The module doc says \"the aggregate is finished at its end ... every other fact of it left to the aggregate's finish\" and describes a refusal class that no longer occurs when every source is finished. After the change the product's gather carries its finished members' verdicts instead.",
+      "evidence": "Read from the module doc and the diff.",
+      "consequence": "The module documentation describes former behaviour. Code behaviour is unaffected."
+    },
+    {
+      "row": "A2",
+      "title": "`eval/wire.rs` comment says each body is grafted through `graft_into`",
+      "where": "crates/editor-core/src/eval/wire.rs:5300-5302",
+      "what": "The comment states that each body is grafted through `graft_into`. After the change, a gather of finished bodies goes through `Framed::gathered` and carries verdicts.",
+      "evidence": "Read from the comment and the diff.",
+      "consequence": "One inline comment describes former behaviour. Code behaviour is unaffected."
+    },
+    {
+      "row": "A3",
+      "title": "After the P0 fix, `demo-tour certified` panics at `chaintol.rs:453` with no tracked row",
+      "where": "`demo-tour certified`; `chaintol.rs:453` `certified_pin_boxes`; `LeafBody::moved_by`; `delete-the-box-scalar-sweep-leaf-switch.md` line 32",
+      "what": "On a probe tree with PR 7716 merged in, the drive certifies the whole box (1,1,0,0), then `demo-tour certified` panics at `chaintol.rs:453`: `pncad::export::body_in_space` of a pin at `Sym<Interval>` refuses with `SliverDihedral ... dihedral_sign` (lo -5.25e-5). The pin is a sweep leaf whose move re-finishes the image (`LeafBody::moved_by` calls `T::leaf`). The tracker row covering the switch mentions only the f64 re-finish. The cause lies outside the unit.",
+      "evidence": "Run on a local probe tree (switch-off branch merged with this head and PR 7716).",
+      "consequence": "The acceptance command still does not run to its end once the attributed P0 is fixed, and no tracker row schedules this next stop."
+    },
+    {
+      "row": "A4",
+      "title": "Three near-parallel refusal enums with translation between them",
+      "where": "`PlacedGraftError{Move,Graft}`, `GatherError{Moved,Graft,Aggregate}`, `GraftIn{Motion,Moved,Graft}`",
+      "what": "Three refusal enums with overlapping variants describe the same gather and graft failures at different layers. The translation from one to another is where the `Aggregate`-to-`Moved` relabelling (row X7) occurs.",
+      "evidence": "Read from the code.",
+      "consequence": "Code form: each layer maps refusals by hand, which leaves room for a refusal to be reported under the wrong variant."
+    },
+    {
+      "row": "A5",
+      "title": "Topo lane-consistency row compares f64 only against a zero-width `Interval`",
+      "where": "crates/topo tests `a_gather_logs_the_same_verdicts_at_every_lane`",
+      "what": "The row checks that a gather logs the same verdicts at every lane by comparing f64 against `Interval` with a zero-width turn. It does not exercise a boxed (non-zero-width) turn.",
+      "evidence": "Read from the test.",
+      "consequence": "Lane agreement is not tested under a boxed motion, where interval widths differ from f64."
+    },
+    {
+      "row": "A6",
+      "title": "`Held::gathers_finished` reads a crate-global const inside a method generic over `T`",
+      "where": "editor-core `Held::gathers_finished`",
+      "what": "The method is generic over the scalar `T` but reads a crate-global const rather than a per-`T` associated item. The reports do not establish a case where this gives a wrong answer.",
+      "evidence": "Read from the code.",
+      "consequence": "Code form: the method's answer does not depend on its type parameter."
+    },
+    {
+      "row": "A7",
+      "title": "PR 7492 and this PR edit the same `product.rs` lines",
+      "where": "crates/editor-core/src/product.rs; PR 7492",
+      "what": "PR 7492 wraps `gather_sources` into `gather_into` under `sym::apart`. One reading of its diff finds that this conflicts textually with this PR's rewrite of the same lines; a local merge in another check reported `product.rs` merging with this head with no conflict there. Inside 7492's scope, after this unit the gather logs only the session-box asks of moved images and the census, with no tier 3 of the aggregate.",
+      "evidence": "One reading of PR 7492's `product.rs` diff; a separate local merge.",
+      "consequence": "Whether the two PRs need a manual merge in `product.rs` is not settled between the two checks."
+    },
+    {
+      "row": "B1",
+      "title": "PR conflicts with main (`mergeable_state: dirty`)",
+      "where": "PR 7723 merge state",
+      "what": "GitHub reports the PR's `mergeable_state` as `dirty`, meaning it conflicts with main. The conflicting files are not identified.",
+      "evidence": "Read from the PR's merge state; no merge attempt is described.",
+      "consequence": "The PR cannot be merged until the conflict is resolved."
+    },
+    {
+      "row": "B2",
+      "title": "A point inversion typed as `RigidMotion` reaches the gather and is carried as finished",
+      "where": "crates/topo/src/boolean/combine.rs `gather_finished`; `FinishedBody::moved`; `geom_core::RigidMotion::map_scalar`",
+      "what": "`RigidMotion::map_scalar` is public and maps each entry through any closure; `RigidMotion::<f64>::identity().map_scalar(|x| -x)` is a point inversion typed as a rigid motion. A move checks only the session box, which a NaN reach passes; before this unit the aggregate's finish refused such an image at a gather. A reading of the types (private fields, cross-product third axis) holds that no mirror reaches the gather; the probe contradicts it. The door lies in geom_core, outside the unit.",
+      "evidence": "Probe `a_point_inversion_typed_as_a_rigid_motion_reaches_the_gather`: the gather returns a finished body of volume 2.0; the derived finish of the same aggregate refuses with `PoisonedSurfaceDatum` on every moved face. Whether a legitimate document reaches this is not established.",
+      "consequence": "A gather can now return a finished body whose moved faces a finish refuses as poisoned."
+    },
+    {
+      "row": "B3",
+      "title": "`FinishedBody::gathered` truncates silently when part and key counts differ",
+      "where": "crates/topo/src/finish.rs / validate.rs `FinishedBody::gathered`",
+      "what": "The method zips `parts` with `keys`. If `parts.len() != keys.len()`, the longer list is truncated without a refusal or assertion.",
+      "evidence": "Read from the code.",
+      "consequence": "A caller passing mismatched lists gets a result built from a subset of its inputs with no signal. The in-tree caller builds both lists together."
+    },
+    {
+      "row": "B4",
+      "title": "Dispatch doc says the gather derives tiers 1 and 2; at `AtRestBody` it derives none",
+      "where": "crates/topo/src/finish.rs `FinishedBody::gathered` dispatch doc; `Replay::gathered`",
+      "what": "The dispatch documentation says the gather \"derives only tiers 1 and 2\". At the `AtRestBody` implementation it derives nothing; only `Replay::gathered` runs tier 2.",
+      "evidence": "Read from the code and doc.",
+      "consequence": "The doc overstates the checks performed at the certifying scalar, which bears on how far a reader trusts the method's output."
+    },
+    {
+      "row": "B5",
+      "title": "A leaf's `topo::take` refusal surfaces as `NotFinished`, not the documented `UnfinishedLeaf`",
+      "where": "crates/editor-core/src/eval/framed.rs `Framed::gathered`; `Held::finished` doc; `NodeErrorKind`",
+      "what": "A leaf's `topo::take` refusal is mapped to `GraftIn::Moved`, which becomes `NodeErrorKind::NotFinished`. `Held::finished`'s doc says an evaluator node reads that case as `UnfinishedLeaf`. The path is reachable once the box-scalar const is set true.",
+      "evidence": "Read from the code; not run.",
+      "consequence": "Once the const is true, a document with an unfinished leaf would report a different error kind than documented."
+    },
+    {
+      "row": "B6",
+      "title": "`AtRestPolicy::leaf` doc and validate.rs F34 paragraph still list the `⊔` graft",
+      "where": "crates/topo/src/props.rs `AtRestPolicy::leaf` doc; crates/topo/src/validate.rs F34 paragraph",
+      "what": "Both docs list \"the `⊔` graft\" among the doors that end in a leaf. After the change a `⊔` of finished members returns a finished body at the box scalars.",
+      "evidence": "Read from the docs and the diff.",
+      "consequence": "Two in-code docs describe the former behaviour; the same statement in DESIGN is row X5. Code behaviour is unaffected."
+    },
+    {
+      "row": "B7",
+      "title": "`gather_finished`'s `# Errors` section omits the `Aggregate` variant",
+      "where": "crates/topo/src/boolean/combine.rs `gather_finished` doc, `# Errors`",
+      "what": "The function can return `GatherError::Aggregate`, but its `# Errors` section does not list it.",
+      "evidence": "Read from the doc and the signature.",
+      "consequence": "The function's documented error set is incomplete by one variant, which is held unreachable by argument."
+    },
+    {
+      "row": "B8",
+      "title": "No editor-core row reads a carried certificate",
+      "where": "crates/editor-core tests for the gather (four rows)",
+      "what": "None of the editor-core rows reads the content of a carried certificate. A gather that drops all but the first part's runs is not detected at the editor level.",
+      "evidence": "Under the mutant \"a gather drops all but the first part's runs\", all four editor rows stay green while two topo rows go red.",
+      "consequence": "A defect in the carried certificate is caught only by topo rows; the editor paths that use the carry have no row checking what is carried."
+    },
+    {
+      "row": "B9",
+      "title": "No row drives `distribute::assembled` through the carry at a box scalar",
+      "where": "crates/editor-core `distribute::assembled` (third caller of the gather)",
+      "what": "No test row exercises `distribute::assembled` through the carry at a box scalar. The corpus count covers it at f64 only.",
+      "evidence": "Read from the tests; no run.",
+      "consequence": "The carry path of one of the three callers is not tested at `Interval` or `Sym<Interval>`."
+    },
+    {
+      "row": "B10",
+      "title": "Symbolic-turn volume row asserts containment with no width bound",
+      "where": "test `a_gather_under_a_symbolic_turn_finishes_and_measures_its_members_volume`",
+      "what": "The row asserts that the volume enclosure contains 2e-6 and sets no bound on its width.",
+      "evidence": "Read from the test.",
+      "consequence": "A wider, less precise enclosure still passes, so the row does not detect a loss of precision in the carried volume."
+    },
+    {
+      "row": "B11",
+      "title": "`wire_assemble` may report a different first refusal when two refusals occur",
+      "where": "crates/editor-core/src/eval/wire.rs `wire_assemble`",
+      "what": "`wire_assemble` now runs every graft before any per-operand carry. For a document with two refusals, the refusal reported first may be the gather's where it was previously a carry's.",
+      "evidence": "Read from the code; not run.",
+      "consequence": "Documents with two refusals may show a different reported error than before; documents with one or none are unaffected."
+    },
+    {
+      "row": "B12",
+      "title": "Many near-identical `gather` names across the touched code",
+      "where": "finish.rs:109, validate.rs:10745, props.rs:2359, framed.rs:600, framed.rs:554; product.rs",
+      "what": "Four functions are named `gathered`, there is an enum `Gathered`, plus `gather_finished`, `gathers_finished`, `Gathered::Grafted` beside product.rs' `Grafted` alias, and `gather_sources`.",
+      "evidence": "Read from the code.",
+      "consequence": "Code form: text that names one of these is hard to resolve to a specific item."
+    },
+    {
+      "row": "B13",
+      "title": "`framed.rs:616-621` restates `Held::finished` sixty lines above",
+      "where": "crates/editor-core/src/eval/framed.rs:616-621; `Held::finished`",
+      "what": "The match `Held::Finished / Held::Leaf => topo::take` repeats the logic of `Held::finished`, documented as \"the evaluator's one taker door\", which is about sixty lines above.",
+      "evidence": "Read from the code.",
+      "consequence": "Code form: two copies of the taker logic in one file, contrary to the documented single door."
+    },
+    {
+      "row": "B14",
+      "title": "`LEAVES_ARE_FINISHED` doc and name do not match what it reads",
+      "where": "crates/topo/src/finish.rs:116-125 `LEAVES_ARE_FINISHED`",
+      "what": "The doc says the const is \"read off the switch's own types\"; it reads two consts. The name says leaves are finished, which is always so at f64. The sentence \"a door that hands a leaf to a gather (...) (through `take`) does so\" is grammatically tangled.",
+      "evidence": "Read from the code.",
+      "consequence": "The doc and name can mislead a reader about how the const is derived and what it answers."
+    },
+    {
+      "row": "B15",
+      "title": "`product_finishes_once.rs:107` pins source text rather than behaviour",
+      "where": "test `product_finishes_once.rs:107`",
+      "what": "The row checks for the literal source text `T::finish(*aggregate`, which moved because of a clippy boxing change.",
+      "evidence": "Read from the test.",
+      "consequence": "The row fails on respelling of the source and does not follow behaviour."
+    },
+    {
+      "row": "B16",
+      "title": "Test helper generic over `T` is called once, at f64",
+      "where": "`a_gather_carries_its_finished_members_verdicts.rs:114-143`",
+      "what": "A generic helper `at<T>` with a `what` label is defined and called once, at f64.",
+      "evidence": "Read from the test file.",
+      "consequence": "Code form: the generic parameter and label are unused generality in the test."
+    },
+    {
+      "row": "B17",
+      "title": "`Framed::gathered` error is a `(usize, GraftIn)` tuple; two callers drop the index",
+      "where": "crates/editor-core/src/eval/framed.rs:600 `Framed::gathered`",
+      "what": "The method's error type is an unnamed tuple `(usize, GraftIn)`. Two of its three callers discard the member index.",
+      "evidence": "Read from the code.",
+      "consequence": "At two call sites, the member responsible for a refusal is not carried into the reported error."
+    },
+    {
+      "row": "B18",
+      "title": "Census undecided readings over a turned box at `Interval` have no tracker row",
+      "where": "census at plain `Interval` over a turned box; work/ tracker",
+      "what": "The PR discloses that the census returns undecided readings over a turned box at plain `Interval` and leaves it \"measured and left as it is\". No tracker row is filed for it. Another reading treats the escalation as the census's own limit, outside this unit.",
+      "evidence": "Read from the PR body and the tracker.",
+      "consequence": "The limitation is disclosed but not scheduled for follow-up."
+    },
+    {
+      "row": "B19",
+      "title": "Author's differential was taken two commits before the head",
+      "where": "PR body differential; commit 78985a46e2",
+      "what": "The whole-suite differential the PR reports was run at `78985a46e2`, two commits before the head `3a2910cb29`; the PR discloses this.",
+      "evidence": "Read from the PR body. A separate run of editor-core's whole suite with the slow set at the head and base gave 3753 run / 17 failed and 3758 run / 17 failed, the same 17.",
+      "consequence": "The reported differential does not cover the last two commits; the separate run at the head found the same failures."
+    },
+    {
+      "row": "B20",
+      "title": "`..first.clone()` clones the first part's runs only to discard them",
+      "where": "crates/topo/src/props.rs `KeptSign::gathered`",
+      "what": "The struct update `..first.clone()` clones the whole first part, including its runs, and the runs are then replaced.",
+      "evidence": "Read from the code.",
+      "consequence": "Code form: one unneeded clone of a run list per gather."
+    },
+    {
+      "row": "B21",
+      "title": "Filed n-ary tracker row does not quote the call exactly",
+      "where": "filed n-ary follow-up row (claim 13)",
+      "what": "The tracker row filed for the n-ary case quotes the relevant call inexactly. The reports give no further detail on the difference.",
+      "evidence": "Read from the tracker row.",
+      "consequence": "A reader following the row may look for a call spelled differently from the code."
+    }
+  ]
+}

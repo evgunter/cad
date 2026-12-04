@@ -1,0 +1,325 @@
+{
+  "context": "PR 7712 adds a point reading to the symbolic tier's sign decisions (`sym/point.rs`, called from `Sym<Interval>::decide_sign`): before an undecided margin climbs, its expression graph is evaluated in interval arithmetic at a per-symbol point inside the parameter brackets, and if that reading excludes zero the ask is refuted and does not climb. Readings are memoised in the session, and the body states that a bracket recorded or moved clears the memo. The body claims the reading is sound (claim 1), that no verdict moves, that a refuted ask records the same as a failed climb, and that leaf time drops by 71% with the box arm off (the clearance's climbs go from 683 s to about 4 s) with verdicts unchanged. It discloses deviations: `Dual` scalars read nothing, `deferred::discharge` is left unchanged, and the tour's overhead with the switch on was not separated from noise. It proposes an E12 sentence (in PR 7698) describing the reading, files a tracker row about margins through a hull, and waits on PR 7698; PR 7492, a shared drive-table store, is a related open design.",
+  "items": [
+    {
+      "row": "X1",
+      "title": "Required gate check fails on the head from duplicated slow-set entries in nextest config",
+      "where": "CI `gate ok`; `test (kernel)` and `test (app)` step \"the slow set names only tests that exist\"; `.config/nextest.toml`; PR body's inherited-reds list",
+      "what": "The `gate ok` check is red on head dcaa04d4. Both test shards fail at one step because two `sweep::all join_pierce_runs_sweep` entries appear twice in `.config/nextest.toml`; the diff does not touch that file. The PR body's list of inherited reds does not include this one. The tour and interval jobs were skipped, so the hosted run did not exercise the tour.",
+      "evidence": "CI run 45394882010, read at step level; other steps green. One account places the duplication on the merge base; another traces it to the merge ref (head has 3 occurrences of the name, origin/main 2) and states main carries a fix at f3eef46091.",
+      "consequence": "The PR has no green gate on this head until the config is fixed, for example by merging main, and the body's account of inherited reds is incomplete."
+    },
+    {
+      "row": "X2",
+      "title": "Point pass adds 8-10% to the certified tour on main with unchanged output",
+      "where": "`sym.rs` `Sym::decide_sign`; `demo-tour certified`; `editor-core` slow symbolic rows; PR body cost statement",
+      "what": "With the switch on, as main ships, nearly every undecided ask is an identity: it pays the point pass and then still climbs, so the change adds cost without changing results. The PR body says the overhead was not separated from noise, and the number (21 s on the tour) is not at the code site.",
+      "evidence": "Tour, three alternating runs per tree on two machines: base mean 90.2 s vs head 97.9 s (+8.5%), and 110.2 s vs 120.9 s (about +10%, 4 cores); ranges disjoint, output identical line for line. `the_plain_memo_moves_no_decision` 28.5 vs 30.2 s (runs overlap at one of three) and 37.5 to 42.3 s (single run); two other single runs +10-14%; two rows flat.",
+      "consequence": "Every certified tour run on main takes about 8-10% longer for the same output."
+    },
+    {
+      "row": "X3",
+      "title": "Refuted asks leave less session state, so later decisions can change",
+      "where": "`sym.rs` `ladder`, `SymRetry::max_forms` (growth guard); `Session::atoms`, `reduce_per_node`; claim 7",
+      "what": "The body argues outcomes depend only on the reading's soundness. A failed climb on main leaves session state that a refuted ask does not: retry forms the growth guard counts and atoms minted into `Session::atoms`; memo and budget freezes are similar order channels. A later decision of the same leaf can therefore be answered differently, in the direction of more proven `Zero`s.",
+      "evidence": "Probe row `a_refutation_moves_a_later_identity_through_the_growth_guard` (Sym<Interval>, cap 1, 512-bit retry): on head the identity is `Zero` proven (symbolic 1, retried 1); with the refuted margin climbed first, an in-band numeric `Zero` (symbolic 0, retried 0). Reachability at shipped dials is not established; tour and corpus differentials show no change.",
+      "consequence": "The proof status, symbolic column and K retag of a later decision can depend on order; the sign does not change. The body's argument for \"no verdict moves\" omits this channel."
+    },
+    {
+      "row": "X4",
+      "title": "No test row moves a bracket to check the memo is cleared",
+      "where": "`sym.rs` `Sym::param_over`; `geom-core` `sym::` rows (M10's row)",
+      "what": "The body states that a bracket recorded or moved clears the memo of point readings. The existing row pins only the case of a parameter that goes from unbracketed to bracketed; no row moves an already recorded bracket.",
+      "evidence": "A mutant that clears the memo only when a bracket is first recorded (`insert(..).is_none()`) passes every in-tree row, in two separate mutant runs (106 `sym::` rows; `geom-core` fast set). A probe-branch row, `review_a_moved_bracket_clears_the_readings`, goes red under that mutant.",
+      "consequence": "A regression that keeps readings from an earlier bracket after the bracket moves would pass the current test suite."
+    },
+    {
+      "row": "X5",
+      "title": "No test row exercises the Dual scalar reading nothing",
+      "where": "`PointReading for Dual`; `geom-core` tests",
+      "what": "The PR excludes `Dual` scalars from the reading, as a disclosed deviation, so a `Dual` session reads nothing. No row in `geom-core` exercises a `Dual` decision, so this exclusion is not tested.",
+      "evidence": "A mutant that makes `Dual` read passes all rows in two runs (the 106 `sym::` rows; `geom-core`'s fast set, 1,259 rows). The mutant was not run against `editor-core`.",
+      "consequence": "A change that turns the reading on for `Dual` would not be detected by `geom-core`'s suite; whether `editor-core` would detect it is not established."
+    },
+    {
+      "row": "X6",
+      "title": "No test row pins that the structural question bypasses the reading",
+      "where": "structural question path in `sym.rs` (asks `ladder` directly); claim 13",
+      "what": "Claim 2 states that the structural question asks `ladder` directly and never takes the point reading. No row checks this property.",
+      "evidence": "A mutant in which the structural question takes the reading (MQ) survives every row. While the refuter is sound the mutant is behaviourally equivalent to the head, so no row can distinguish it. A separate reading of the code reports the same gap without running a mutant.",
+      "consequence": "The property is held by the code's form only; a test would distinguish a violation only if the reading also became unsound."
+    },
+    {
+      "row": "X7",
+      "title": "Proposed E12 \"at an exact witness\" covers cases the code skips",
+      "where": "proposed E12 sentence (PR 7698); `PointReading` impls; `discharge_checked`; `deferred::discharge`",
+      "what": "The proposed E12 sentence says the reading applies at an exact witness. The code admits `Interval` only: `Sym<Dual<Interval>>`, which is an exact witness according to `discharge_checked`, reads nothing. A deferring session's discharge also reads nothing.",
+      "evidence": "Reading the code against the sentence.",
+      "consequence": "The design sentence describes two cases (Dual witnesses, deferring sessions) where the code does not apply the reading."
+    },
+    {
+      "row": "X8",
+      "title": "Proposed E12 \"stays undecided\" misdescribes refuted in-band numeric zeros",
+      "where": "proposed E12 sentence (PR 7698); `Sym<Interval>::decide_sign` refuted path",
+      "what": "The proposed E12 sentence says that after a refutation the decision stays undecided. An in-band numeric `Ok(Zero)` margin is also refuted, and is returned as an unproven `Ok(Zero)`, the same as a failed climb, rather than as undecided or `Indeterminate`. The PR's list of deviations does not mention that the reading refutes in-band numeric zeros.",
+      "evidence": "Reading the code against the sentence.",
+      "consequence": "The design sentence and the deviation list misdescribe the result for in-band numeric zero margins."
+    },
+    {
+      "row": "X9",
+      "title": "Reading precedes the registered-identity door without design text saying so",
+      "where": "`decide_sign` order (reading before the registered-identity door); E12 registration paragraph; proposed E12 sentence; `sym_root_rows::the_doors_zero_beside_the_read_is_proven`",
+      "what": "The reading runs before the registered-identity door, so a registered identity that is false at the point is refuted rather than believed. This lies within ratified E12 (\"a fact that holds only past a decision is not registered\"), but neither the proposed sentence nor E12 says the reading precedes the door, and E12's registration paragraph still reads as if `x² ≡ x` over `[0.9, 1.1]` discharges.",
+      "evidence": "Reading the code; the re-cut pin `sym_root_rows::the_doors_zero_beside_the_read_is_proven` shows the changed behaviour.",
+      "consequence": "What the door is trusted for changes, and the design text does not describe the new order."
+    },
+    {
+      "row": "X10",
+      "title": "Frozen receipt column changes from 1,490 to 634 though framed as unchanged",
+      "where": "`SymCounts::frozen`; `RefusedLeaf.decisions`; drive `Receipt`; `editor-core/src/drive.rs` serialized receipt and refusal text (`drive.rs:1065`); claim 9",
+      "what": "The body says a refuted ask records the same as a failed climb. `SymCounts::frozen`, documented as a claim about the subject, moves from 1,490 to 634 on the box-arm-off tour. It is part of `RefusedLeaf.decisions` and the `Receipt` (both `PartialEq`), the serialized receipt the tier-off differential compares by bytes, and refusal text (\"N form(s) frozen\"). One reading says PR 7492's store keys or compares receipts; another finds no node or memo key reads it.",
+      "evidence": "The 634 figure was reproduced in two separate runs; the rest is from reading the code.",
+      "consequence": "Refused leaves print a lower frozen count, and byte comparisons of receipts differ from main. One statement elsewhere holds that nothing a user sees differs, for three listed cases."
+    },
+    {
+      "row": "X11",
+      "title": "Disclosed deviation leaving `deferred::discharge` climbing has no tracker row",
+      "where": "`deferred::discharge`; `work/` tracker; claim 16",
+      "what": "The PR leaves `deferred::discharge` climbing without the reading and discloses this as \"not measured, outside the fence\". No `work/` row records the follow-up, and the stated reason is an expectation rather than a measurement. As a side effect, a registration false at the point is proven in a deferring session and refuted in an eager one.",
+      "evidence": "Reading the PR body, the code and the tracker.",
+      "consequence": "The deviation has no scheduled follow-up, and deferring and eager sessions give different results for the same registration false at the point."
+    },
+    {
+      "row": "X12",
+      "title": "`point::read` node lookup will miss other leaves' nodes after PR 7492",
+      "where": "`sym/point.rs` `read` (`sess.nodes.get`); `Session::node_of`; `points`; `point::check`; claim 6",
+      "what": "`point::read` looks nodes up through `sess.nodes.get`. Under PR 7492, `nodes` becomes the leaf's cache of the drive table and `Session::node_of` resolves nodes recorded by another leaf; as written, every such node would decline and the reading would refute less on shared-table drives with no signal. Other points for that merge: keep `points` per leaf, have any second writer of brackets clear `points`; `point::check` saves and restores `sess.counts`, which become a node's.",
+      "evidence": "Reading this diff and PR 7492's diff and body; the code holds today with one writer of `params`.",
+      "consequence": "No effect on this head. Once PR 7492 lands, the reading declines on every node another leaf recorded unless `read` is changed."
+    },
+    {
+      "row": "X13",
+      "title": "`point_of` lands on a face for huge or one-ulp brackets",
+      "where": "`sym/point.rs` `point_of`; claim 11",
+      "what": "`point_of` is documented to place a per-symbol point off the bracket faces. For a bracket wider than `f64::MAX` (for example ±1e308), `hi − lo` overflows and the point clamps to the `hi` face, the same for every symbol. A one-ulp bracket also lands on a face. The results remain sound; the documented \"off the faces, per symbol\" (\"never a face\", \"never meet\") holds only for ordinary brackets.",
+      "evidence": "Probe row `review_probes::the_point_rule_at_the_edges`, and reading of the code.",
+      "consequence": "The documentation is inaccurate for brackets near `f64` range limits and one-ulp brackets; no unsound result follows."
+    },
+    {
+      "row": "X14",
+      "title": "`Decide for Sym` documentation does not mention the point-reading refuter",
+      "where": "`sym.rs` `Decide for Sym<T>` docs (around line 5425)",
+      "what": "The documentation on `Decide for Sym<T>` describes \"the whole of the tier's effect on decision-making\" and does not mention the point reading, which now refutes asks before they climb.",
+      "evidence": "Reading the doc comment against the code.",
+      "consequence": "One doc comment is stale by omission; a reader of it would not learn that decisions can now be refuted by the point reading."
+    },
+    {
+      "row": "X15",
+      "title": "Registration evidence covers only the tour plate and two corpus rows",
+      "where": "shipped registrants (`Arc2::register_endpoints` / `register_radials` / `register_tangent_at`, `sweep::swept::register_rigidity` / `register_placed_carrier_end`); claim 3; instrument sample",
+      "what": "Claim 3, that registered identities read 0 at the point, is supported by an instrument sample of the tour's plate (extrudes, axis-aligned, unit bulge) and two corpus rows. The sample covers no other documents, no other drives' leaves, no revolve, no fillet tangency and no tilted placement.",
+      "evidence": "Reading the registrants and the instrument's coverage; the registrants were checked by inspection.",
+      "consequence": "The reading's behaviour on registrations from revolves, fillet tangency, tilted placements and other documents is not exercised by any run."
+    },
+    {
+      "row": "X16",
+      "title": "`PointReading` supertrait exposes a hidden `refutes` method on every decision scalar",
+      "where": "`PointReading` as supertrait of `Decide`; `refutes(SymId)`; claim 10",
+      "what": "Making `PointReading` a supertrait of `Decide` puts a `#[doc(hidden)] pub fn refutes(SymId) -> bool` on every decision scalar. Sealing prevents new impls but not calls, so any `T: Decide` body can call it. The method reaches a thread-local and is constant `false` for four of five implementors. `Decide` was already sealed through `SpanLocate`.",
+      "evidence": "Reading the trait definitions and impls.",
+      "consequence": "Every decision scalar carries a callable hidden public method that only one implementor uses."
+    },
+    {
+      "row": "X17",
+      "title": "Test `values_with_no_expression_decline` cannot tell a decline from a zero reading",
+      "where": "test `values_with_no_expression_decline`",
+      "what": "The row asserts `forms > 0`. That holds both when the reading declines and the ask climbs, and when the reading takes a value holding 0 and the ask climbs. The row goes red under its mutants only because the mutants' `+ 0.5` moves the reading off zero.",
+      "evidence": "Reading the test and its mutants.",
+      "consequence": "The row does not check the property its name states; a reading that stops declining but still holds 0 would pass it."
+    },
+    {
+      "row": "X18",
+      "title": "Module doc \"nothing outlives the leaf\" depends on per-leaf sessions",
+      "where": "`sym/point.rs` module doc; session memo",
+      "what": "The module doc says nothing outlives the leaf. The memo of readings lives in the session, so the statement holds only while a session is per leaf; that is stated and not enforced, and PR 7492 bears on it.",
+      "evidence": "Reading the module doc against where the memo is stored.",
+      "consequence": "The doc statement can become false without any code in this module changing."
+    },
+    {
+      "row": "A1",
+      "title": "No row pins that a refuted decision does not render its blocking form",
+      "where": "refuted path in `decide_sign`; `report::record(.., None, ..)`; shape report",
+      "what": "The implementer's brief asked that rendering of the blocking form stay behind the refutation, so a refuted decision renders nothing. No row checks this.",
+      "evidence": "A mutant in which a refuted decision renders the blocking form while the shape report is installed (MR) passes every row of the `geom-core` `sym::` suite (106 rows).",
+      "consequence": "A regression that renders forms for refuted decisions would pass the current test suite."
+    },
+    {
+      "row": "A2",
+      "title": "No row pins that a shared sub-graph is read once",
+      "where": "memo in `sym/point.rs`; `geom-core` `sym::` rows",
+      "what": "The body says a sub-graph several margins share is read once, through the memo. No row checks that the memo is kept.",
+      "evidence": "A mutant in which the memo is never kept (MNOMEMO) passes every row of the `geom-core` `sym::` suite (106 rows).",
+      "consequence": "A regression that stops keeping the memo would pass the current test suite."
+    },
+    {
+      "row": "A3",
+      "title": "No row pins the point tie rule against a straddle reading",
+      "where": "tie handling in `sym/point.rs`; `geom-core` `sym::` rows",
+      "what": "No row checks how a tie at the point is read. Reading a point tie as a straddle would decline to refute in cases the head refutes.",
+      "evidence": "A mutant in which a point tie reads as a straddle (MEQ) passes every row of the `geom-core` `sym::` suite (106 rows). It errs in the conservative direction (fewer refutations).",
+      "consequence": "A change of the tie rule in the conservative direction would pass the current test suite."
+    },
+    {
+      "row": "A4",
+      "title": "Proposed E12 sentence does not say the reading can decline",
+      "where": "proposed E12 sentence (PR 7698); declines in `sym/point.rs`",
+      "what": "The reading declines for opaque nodes, hulls, free symbols, unrecorded nodes, unbracketed parameters and a lost domain. The proposed E12 sentence does not mention that the reading can decline.",
+      "evidence": "Reading the code against the sentence.",
+      "consequence": "A reader of the design sentence would not learn that the reading declines in six named situations, in which the ask climbs as on main."
+    },
+    {
+      "row": "A5",
+      "title": "Filed row states its causal sentence without a measurement",
+      "where": "`work/boxfinish/a-margin-through-a-hull-declines-the-point-reading-and-climbs.md`",
+      "what": "The filed row's facts and remedy (designer B's) are not disputed. Its causal sentence, \"because the forms they share were built by asks the reading now refutes\", is stated as fact, and no measurement in the PR body checks it. Another reading of the row finds it accurate on the cause.",
+      "evidence": "Reading the row and the PR body; no measurement of the cause was made.",
+      "consequence": "The tracker row records an unmeasured cause as established."
+    },
+    {
+      "row": "A6",
+      "title": "`sym.rs` module docs omit the refuter on the decision path",
+      "where": "`sym.rs:747-751` module docs",
+      "what": "The module docs at `sym.rs:747-751` say \"its DECISION path asks a form only where the numeric channel cannot answer\". They do not mention that the decision path now takes the point reading first.",
+      "evidence": "Reading the doc against the code.",
+      "consequence": "One doc passage is stale by omission at this site."
+    },
+    {
+      "row": "A7",
+      "title": "Unexplained `Zero` decisions in curve-carrier predicates against an M11 statement",
+      "where": "acceptance; `curve_carrier_clear`, `curve_carrier_gap` at `Sym<Interval>`; M11",
+      "what": "At `Sym<Interval>`, 8 `curve_carrier_clear` and 28 `curve_carrier_gap` decisions return `Zero`, while M11 states none of the four predicates ever decides `Zero`. The symbolic totals equal M11's, so these may be in-band numeric zeros or zeros already present on main; the cause was not traced.",
+      "evidence": "Counted during an acceptance run with M11 tracing on.",
+      "consequence": "There is an unresolved discrepancy between the run and a stated property of four predicates; whether it is new with this PR is not established."
+    },
+    {
+      "row": "A8",
+      "title": "The tie rule `hi ≤ 0` is written in two places",
+      "where": "`select_arms` in `sym/point.rs`; `Interval::select_le_zero`",
+      "what": "`select_arms` is one rule for both the walk and the value, but `Interval::select_le_zero` re-decides the same comparison internally, so the tie rule (`hi ≤ 0`) exists in two places.",
+      "evidence": "Reading the code.",
+      "consequence": "Code form: a change to the tie rule at one site would need the same change at the other to stay consistent."
+    },
+    {
+      "row": "A9",
+      "title": "`PointReading for Dual` doc gives a scope reason that reads as a claim",
+      "where": "doc on `PointReading for Dual`",
+      "what": "The doc on `PointReading for Dual` gives a scope reason (what was \"measured on\") rather than a soundness reason for reading nothing, and the wording reads as a claim.",
+      "evidence": "Reading the doc comment.",
+      "consequence": "The doc comment may be read as a statement about soundness that it does not support."
+    },
+    {
+      "row": "B1",
+      "title": "Op table of the reading is unpinned; an unsound `Powi` mutant survives",
+      "where": "`sym/point.rs` `read` op table (27 arms); `geom-core` fast set",
+      "what": "The rows pin the reading only for ops they happen to use. Reading `Powi` with `|exponent|` (so `u⁻²` reads as `u²`) is unsound, and reading `Floor` as the identity is wrong; both pass. `Atan2` and `Copysign` swaps are caught only by unrelated rows (`m10_10_atan2_interval`, `sym_rule_f_interval_rows`).",
+      "evidence": "Mutants over `geom-core`'s fast set (1,259 rows): the `Powi` and `Floor` mutants stay green. Under the `Powi` mutant a base-vs-head differential loses 624 `Zero`s the base proves (`u^-2 − 1/(u·u)`).",
+      "consequence": "An unsound reading for at least one op would pass the full in-tree suite and change proven results (624 lost `Zero`s in the differential)."
+    },
+    {
+      "row": "B2",
+      "title": "Three doc sentences describe the old read path and are now false",
+      "where": "`sym.rs` `Session::params`; `Sym::param_over`; `sym/signed.rs` header",
+      "what": "Three sentences the change made false: `Session::params` (\"read by the decision read alone\"), `Sym::param_over` (\"the ONLY value the symbolic tier ever reads\"), and the `sym/signed.rs` header (\"the whole of how a value is read\"). The point reading now also reads these values.",
+      "evidence": "Reading the doc comments against the code.",
+      "consequence": "Three doc comments state exclusivity claims that no longer hold."
+    },
+    {
+      "row": "B3",
+      "title": "`DecisionShape::form` contract is false for refuted undecided decisions",
+      "where": "`sym/report.rs` `DecisionShape::form`; `editor-core/tests/m10_10_evidence_interval.rs`",
+      "what": "The contract says `form` is set for a decision that stayed numeric without a definite sign, \"`None` otherwise\". A refuted undecided decision now records `None`. `report.rs` was fenced to the call site, so the sentence was left unchanged. `m10_10_evidence_interval.rs` lists predicates by `form.is_some()`. The PR's deviation list does not mention this.",
+      "evidence": "Reading the code and the test.",
+      "consequence": "A documented contract that a test relies on is false for refuted decisions, which that test's listing would omit."
+    },
+    {
+      "row": "B4",
+      "title": "Sessions with a zero symbolic budget still run the point pass",
+      "where": "`point::refutes`; `discharge_in`",
+      "what": "`point::refutes` has no `max_terms == 0` check, while `discharge_in` has one. A session with a zero symbolic budget therefore still runs the point pass on each undecided ask.",
+      "evidence": "Reading the code.",
+      "consequence": "Cost only: zero-budget sessions pay the point pass; results are not affected."
+    },
+    {
+      "row": "B5",
+      "title": "Rigidity registration may read slightly off zero for rounded frames",
+      "where": "`sweep::swept::register_rigidity`; point reading of registered identities; claim 3",
+      "what": "Rigidity registration is true over the reals only for an exactly orthonormal placement. A frame of `f64` literals that are unit only to rounding puts the graph's value at the point a few 1e-17 off zero. The reading's width is several ulps, so it is expected to hold 0, but nothing guarantees it.",
+      "evidence": "Reading the code; not demonstrated by any run.",
+      "consequence": "If the reading excluded zero for such a frame, a valid rigidity registration would be refuted; whether this occurs is not established."
+    },
+    {
+      "row": "B6",
+      "title": "Claim 2's premise is weaker than the body frames it",
+      "where": "claim 2; normal-form zeros; registrant families",
+      "what": "The body frames claim 2 as relying on certified decisions. For normal-form zeros the argument needs no decision to have been certified; only two registrant families (the fillet's turn as a literal ±1, a radial's literal sign) depend on that premise.",
+      "evidence": "Reading the argument against the code.",
+      "consequence": "The body's argument overstates what it depends on; the claim's conclusion is not affected."
+    },
+    {
+      "row": "B7",
+      "title": "The PR body's \"refuted\" column cannot be reproduced without the instrument",
+      "where": "PR body acceptance table; author's instrument; claim 14",
+      "what": "The PR body reports a \"refuted\" column, but the instrument that produced it was never pushed, so the column cannot be reproduced. Other columns were reproduced with differing counts: body 3,048 / 3.0 s and 3,208 / 43.9 s; reproductions 3,344 / 4.0 s and 3,504 / 55.7 s (climbs), or 3,481 / 4.9 s and 2,489 / 55.1 s (undecided decisions ≥1 ms).",
+      "evidence": "Attempted reproduction on the probe tree with this head merged.",
+      "consequence": "One reported figure in the PR body has no available means of verification."
+    },
+    {
+      "row": "B8",
+      "title": "No count of refutations appears in receipts or the shape report",
+      "where": "drive `Receipt`; shape report; claim 17",
+      "what": "Refutations are not counted anywhere a user or later analysis can see: neither the receipt nor the shape report has a refutation column. The PR body lists the missing receipt column as a deviation.",
+      "evidence": "Reading the receipt and report code.",
+      "consequence": "How often the reading refutes in a given drive cannot be observed from its outputs."
+    },
+    {
+      "row": "B9",
+      "title": "Point-reading op table duplicates `revalue.rs` with no cross-reference",
+      "where": "`sym/point.rs:147-185`; `sym/revalue.rs:168-199`; `signed::enclose_deep`",
+      "what": "`sym/point.rs:147-185` repeats `sym/revalue.rs:168-199` arm for arm, at `Interval` instead of `f64`, and no sentence at either site notes the copy. `signed::enclose_deep` is a third enclosure over the same brackets.",
+      "evidence": "Reading the code.",
+      "consequence": "Code form: three parallel evaluators over the same brackets, with no pointer between the two copied tables."
+    },
+    {
+      "row": "B10",
+      "title": "`PointReading for f64` and `Probe` docs give a reason that does not apply",
+      "where": "docs on `PointReading for f64` and `PointReading for Probe`; claim 10",
+      "what": "The doc on `PointReading for f64` says \"a rounded reading proves nothing about the real\", which describes `f64`'s value and not the point reading, which is an `Interval` proof at any lane. The `Probe` doc has the same issue.",
+      "evidence": "Reading the doc comments.",
+      "consequence": "Two doc comments give a rationale that does not match why the scalars read nothing."
+    },
+    {
+      "row": "B11",
+      "title": "Third case of the select-arm test passes regardless of walking",
+      "where": "test `a_select_takes_the_arm…`, third case",
+      "what": "The third case of `a_select_takes_the_arm…` passes whether or not the unread arm is walked, so it does not check that the reading skips the unread arm.",
+      "evidence": "Reading the test.",
+      "consequence": "One test case does not detect the behaviour it is set up to cover; \"not read\" is observable only as cost."
+    },
+    {
+      "row": "B12",
+      "title": "`T::refutes` and `T::WITNESS` express the same property twice",
+      "where": "`Decide` / `PointReading` trait items `refutes` and `WITNESS`",
+      "what": "`T::refutes` and `T::WITNESS` are two spellings of \"this session decides at an exact witness\", on the same scalar types.",
+      "evidence": "Reading the trait definitions.",
+      "consequence": "Code form: two items encode one property and could drift apart."
+    },
+    {
+      "row": "B13",
+      "title": "Filed hull tracker row lacks priority and cost fields",
+      "where": "`work/boxfinish/a-margin-through-a-hull-declines-the-point-reading-and-climbs.md`",
+      "what": "The tracker row filed for margins through a hull has no `priority` or `cost` field; the neighbouring row has both.",
+      "evidence": "Reading the tracker files.",
+      "consequence": "The row's scheduling metadata is incomplete relative to its neighbour."
+    }
+  ]
+}

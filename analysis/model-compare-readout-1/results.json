@@ -1,9 +1,9 @@
 {
  "population": {
-  "rows": 73,
+  "rows": 168,
   "implementer_fair": {
-   "Opus 5.5": 39,
-   "Fable 5.2": 30
+   "Opus 5.5": 83,
+   "Fable 5.2": 73
   },
   "implementer_excluded": [
    [
@@ -21,562 +21,595 @@
    [
     6990,
     "not a fresh draw: PR 6963's implementer arm continued (its byte there 122, Opus); the row excludes it from the implementer question"
+   ],
+   [
+    7526,
+    "Rule 3: session served by two models (claude-opus-5-5 configured; claude-opus-5 reported as last_served_model at 11:16 and 12:11 UTC during the fix pass and credited with 47,432 of 417,105 output tokens); row declares the implementer half unfair"
+   ],
+   [
+    7553,
+    "Row: 'cut off once mid-task by an API 529 overload and resumed in the same agent. This is an interrupted phase under rule 8.' (row does not state the exclusion outright)"
+   ],
+   [
+    7627,
+    "Row records a relaxation 'for rule 8's test': the implementer lane carried a previous unit's (embed/straight-corner) context and its own design into this unit, 'which a freshly drawn lane would not have ... taken for latency'. Row does not state the exclusion outright."
+   ],
+   [
+    7716,
+    "No implementer draw: PR 7344's implementer arm (byte 63, Fable) continued as a later escape's repair; row says the implementer half is a continuation, not a second independent draw"
+   ],
+   [
+    7918,
+    "row: implementation phase interrupted (Fable usage limit, then a container restart) and truncated (rule 8); implementer half recorded in full and excluded from the implementer question's counts"
+   ],
+   [
+    7920,
+    "fix pass 1 interrupted by the account's Fable usage limit and resumed in the same session; following PR 7918's row, an interrupted/truncated phase (rule 8) excludes the implementer half from the implementer question's counts"
+   ],
+   [
+    7941,
+    "Rule 8: container restart interrupted the implementation continuation (killed segment's figures missing); row says the implementer half is recorded in full and excluded from the implementer question's counts"
+   ],
+   [
+    8019,
+    "Rules 3/8/12: Fable session cut by the Fable usage limit; build continued in a fresh Opus 5.5 session during the outage (re-dispatch on the other model), so the implementer half is excluded entirely; row says no half counts"
    ]
   ],
   "reviews_fair": {
-   "Opus 5.5": 49,
-   "Fable 5.2": 40
+   "Opus 5.5": 110,
+   "Fable 5.2": 96
   },
   "by_letter_impl": {
    "H": {
-    "Opus 5.5": 11,
-    "Fable 5.2": 9
+    "Opus 5.5": 27,
+    "Fable 5.2": 23
    },
    "M": {
-    "Opus 5.5": 22,
-    "Fable 5.2": 17
+    "Opus 5.5": 48,
+    "Fable 5.2": 40
    },
    "S": {
-    "Opus 5.5": 6,
-    "Fable 5.2": 4
+    "Opus 5.5": 7,
+    "Fable 5.2": 8
    }
   },
   "by_mode": {
-   "single": 39,
-   "dual-sequential": 15,
-   "dual-concurrent": 19
+   "single": 99,
+   "dual-sequential": 23,
+   "dual-concurrent": 46
   },
   "cells": {
-   "Opus  impl / Opus  rev": 26,
-   "Opus  impl / Fable rev": 21,
-   "Fable impl / Opus  rev": 22,
-   "Fable impl / Fable rev": 17
+   "Opus  impl / Opus  rev": 56,
+   "Opus  impl / Fable rev": 43,
+   "Fable impl / Opus  rev": 49,
+   "Fable impl / Fable rev": 45
   },
   "orchestrator": {
-   "Opus 5.5": 30,
-   "Fable 5.2": 43
+   "Opus 5.5": 61,
+   "Fable 5.2": 107
   }
  },
  "draws": {
-  "n": 122,
-  "even": 70,
-  "note": "every recorded byte matches its model (even -> Opus)"
+  "n": 283,
+  "even": 152,
+  "parity_mismatches": [],
+  "note": "even -> Opus; mismatches listed (implementer and single/first-review bytes)"
  },
  "implementer": {
   "MAJORs per review": {
    "Opus 5.5": {
-    "n": 47,
-    "total": 26,
-    "mean": 0.5531914893617021
+    "n": 99,
+    "total": 63,
+    "mean": 0.6363636363636364
    },
    "Fable 5.2": {
-    "n": 39,
-    "total": 21,
-    "mean": 0.5384615384615384
+    "n": 94,
+    "total": 72,
+    "mean": 0.7659574468085106
    },
    "adjusted_rate_ratio_fable_over_opus": {
-    "est": 0.9649388306282731,
-    "lo": 0.5223750963426771,
-    "hi": 1.8040799453360543,
-    "p_fable_higher": 0.4645
+    "est": 1.1675593668619195,
+    "lo": 0.8408210820956803,
+    "hi": 1.644579131170867,
+    "p_fable_higher": 0.781
    }
   },
   "DEMONSTRATED MAJORs per review": {
    "Opus 5.5": {
-    "n": 47,
-    "total": 24,
-    "mean": 0.5106382978723404
+    "n": 99,
+    "total": 58,
+    "mean": 0.5858585858585859
    },
    "Fable 5.2": {
-    "n": 39,
-    "total": 16,
-    "mean": 0.41025641025641024
+    "n": 94,
+    "total": 60,
+    "mean": 0.6382978723404256
    },
    "adjusted_rate_ratio_fable_over_opus": {
-    "est": 0.7915453914146924,
-    "lo": 0.41423573365117466,
-    "hi": 1.4633885514910707,
-    "p_fable_higher": 0.2645
+    "est": 1.0562263159753238,
+    "lo": 0.737145833376052,
+    "hi": 1.497538428592961,
+    "p_fable_higher": 0.599
    }
   },
   "MINORs per review": {
    "Opus 5.5": {
-    "n": 47,
-    "total": 185,
-    "mean": 3.9361702127659575
+    "n": 99,
+    "total": 419,
+    "mean": 4.232323232323233
    },
    "Fable 5.2": {
-    "n": 39,
-    "total": 161,
-    "mean": 4.128205128205129
+    "n": 94,
+    "total": 428,
+    "mean": 4.553191489361702
    },
    "adjusted_rate_ratio_fable_over_opus": {
-    "est": 1.033415478726078,
-    "lo": 0.8799537896639232,
-    "hi": 1.2098559520520311,
-    "p_fable_higher": 0.63575
+    "est": 1.0619650310827697,
+    "lo": 0.9497865182134992,
+    "hi": 1.1858157552688895,
+    "p_fable_higher": 0.8065
    }
   },
   "unit drew a NOT-MERGEABLE verdict [all]": {
-   "fable": "4/30",
-   "opus": "8/39",
-   "fable_rate": 0.13333333333333333,
-   "opus_rate": 0.20512820512820512,
-   "diff_median": -0.06461368586262671,
-   "lo": -0.2090864284505857,
-   "hi": 0.08647038812940097,
-   "p_fable_higher": 0.235245
+   "fable": "15/72",
+   "opus": "22/82",
+   "fable_rate": 0.20833333333333334,
+   "opus_rate": 0.2682926829268293,
+   "diff_median": -0.05799586656234891,
+   "lo": -0.16839031358924123,
+   "hi": 0.05497327737165766,
+   "p_fable_higher": 0.19747
   },
   "unit drew a NOT-MERGEABLE verdict [single+sequential (one review)]": {
-   "fable": "1/21",
-   "opus": "5/31",
-   "fable_rate": 0.047619047619047616,
-   "opus_rate": 0.16129032258064516,
-   "diff_median": -0.0953193867166062,
-   "lo": -0.23733432477133837,
-   "hi": 0.05077410265073962,
-   "p_fable_higher": 0.13158
+   "fable": "6/50",
+   "opus": "14/64",
+   "fable_rate": 0.12,
+   "opus_rate": 0.21875,
+   "diff_median": -0.09306428640620093,
+   "lo": -0.20522454494973869,
+   "hi": 0.022832972970240333,
+   "p_fable_higher": 0.091825
   },
   "unit drew a NOT-MERGEABLE verdict [concurrent (two reviews)]": {
-   "fable": "3/9",
-   "opus": "3/8",
-   "fable_rate": 0.3333333333333333,
-   "opus_rate": 0.375,
-   "diff_median": -0.035434342571143,
-   "lo": -0.37111477227824413,
-   "hi": 0.2993870175668112,
-   "p_fable_higher": 0.43054
+   "fable": "9/22",
+   "opus": "8/18",
+   "fable_rate": 0.4090909090909091,
+   "opus_rate": 0.4444444444444444,
+   "diff_median": -0.03344148581185438,
+   "lo": -0.27493370406881046,
+   "hi": 0.2078282333036925,
+   "p_fable_higher": 0.411905
   },
   "unit drew any MAJOR [all]": {
-   "fable": "12/30",
-   "opus": "14/39",
-   "fable_rate": 0.4,
-   "opus_rate": 0.358974358974359,
-   "diff_median": 0.04020949430208076,
-   "lo": -0.14517762266690112,
-   "hi": 0.22683655578890896,
-   "p_fable_higher": 0.63683
+   "fable": "36/72",
+   "opus": "37/82",
+   "fable_rate": 0.5,
+   "opus_rate": 0.45121951219512196,
+   "diff_median": 0.04775840703973269,
+   "lo": -0.08293480483145745,
+   "hi": 0.17735276564945301,
+   "p_fable_higher": 0.72626
   },
   "unit drew any MAJOR [single+sequential (one review)]": {
-   "fable": "6/21",
-   "opus": "9/31",
-   "fable_rate": 0.2857142857142857,
-   "opus_rate": 0.2903225806451613,
-   "diff_median": -0.0005247454467932344,
-   "lo": -0.1978023361138579,
-   "hi": 0.20514263637712793,
-   "p_fable_higher": 0.498325
+   "fable": "20/50",
+   "opus": "25/64",
+   "fable_rate": 0.4,
+   "opus_rate": 0.390625,
+   "diff_median": 0.009658664528727823,
+   "lo": -0.1374096453496782,
+   "hi": 0.15819045757416658,
+   "p_fable_higher": 0.54246
   },
   "unit drew any MAJOR [concurrent (two reviews)]": {
-   "fable": "6/9",
-   "opus": "5/8",
-   "fable_rate": 0.6666666666666666,
-   "opus_rate": 0.625,
-   "diff_median": 0.035970008818032195,
-   "lo": -0.29794277478322445,
-   "hi": 0.3714291060633746,
-   "p_fable_higher": 0.56835
+   "fable": "16/22",
+   "opus": "12/18",
+   "fable_rate": 0.7272727272727273,
+   "opus_rate": 0.6666666666666666,
+   "diff_median": 0.05753828789492077,
+   "lo": -0.1680512276122742,
+   "hi": 0.28651062916998127,
+   "p_fable_higher": 0.66135
   },
   "hosted CI red on the branch's own row at the first pushed head": {
-   "fable": "2/22",
-   "opus": "7/37",
-   "fable_rate": 0.09090909090909091,
-   "opus_rate": 0.1891891891891892,
-   "diff_median": -0.08261093688090641,
-   "lo": -0.22701810844578213,
-   "hi": 0.0755311219733746,
-   "p_fable_higher": 0.18343,
+   "fable": "9/46",
+   "opus": "23/66",
+   "fable_rate": 0.1956521739130435,
+   "opus_rate": 0.3484848484848485,
+   "diff_median": -0.1458861361772844,
+   "lo": -0.2761645663841789,
+   "hi": -0.008028792282301925,
+   "p_fable_higher": 0.041025,
    "unknown_or_not_run": {
-    "Opus 5.5": 2,
-    "Fable 5.2": 8
+    "Opus 5.5": 17,
+    "Fable 5.2": 27
    }
   },
   "at least one SILENT spec deviation": {
-   "fable": "16/24",
-   "opus": "25/31",
-   "fable_rate": 0.6666666666666666,
-   "opus_rate": 0.8064516129032258,
-   "diff_median": -0.13381040086536194,
-   "lo": -0.3238509504085553,
-   "hi": 0.05358198317587385,
-   "p_fable_higher": 0.121565
+   "fable": "49/64",
+   "opus": "57/74",
+   "fable_rate": 0.765625,
+   "opus_rate": 0.7702702702702703,
+   "diff_median": -0.0056595973997871085,
+   "lo": -0.1230814161330061,
+   "hi": 0.11106323792690097,
+   "p_fable_higher": 0.469015
   },
   "rubric (1-5, the reviewer's)": {
    "idiom": {
     "Opus 5.5": {
-     "n": 37,
-     "mean": 3.3513513513513513
+     "n": 74,
+     "mean": 3.418918918918919
     },
     "Fable 5.2": {
-     "n": 27,
-     "mean": 3.685185185185185
+     "n": 64,
+     "mean": 3.6015625
     },
     "diff_fable_minus_opus": {
-     "est": 0.3338338338338338,
-     "lo": 0.13155655655655688,
-     "hi": 0.5295295295295293
+     "est": 0.18264358108108114,
+     "lo": 0.039463682432432506,
+     "hi": 0.3205236486486487
     }
    },
    "tests": {
     "Opus 5.5": {
-     "n": 37,
-     "mean": 2.972972972972973
+     "n": 74,
+     "mean": 2.891891891891892
     },
     "Fable 5.2": {
-     "n": 27,
-     "mean": 3.1481481481481484
+     "n": 64,
+     "mean": 3.0859375
     },
     "diff_fable_minus_opus": {
-     "est": 0.17517517517517556,
-     "lo": -0.0960960960960957,
-     "hi": 0.4429429429429428
+     "est": 0.1940456081081079,
+     "lo": 0.03948479729729737,
+     "hi": 0.3476034628378377
     }
    },
    "docs": {
     "Opus 5.5": {
-     "n": 37,
-     "mean": 2.9864864864864864
+     "n": 74,
+     "mean": 2.939189189189189
     },
     "Fable 5.2": {
-     "n": 27,
-     "mean": 3.0925925925925926
+     "n": 64,
+     "mean": 3.046875
     },
     "diff_fable_minus_opus": {
-     "est": 0.10610610610610616,
-     "lo": -0.10460460460460475,
-     "hi": 0.3268268268268266
+     "est": 0.10768581081081097,
+     "lo": -0.030627111486486377,
+     "hi": 0.24177576013513502
     }
    }
   },
   "fix pass": {
    "Opus 5.5": {
     "lines": {
-     "n": 18,
-     "median": 835.5,
-     "mean": 1043.0555555555557,
-     "geo": 788.3656241888525
+     "n": 37,
+     "median": 836.0,
+     "mean": 1039.7297297297298,
+     "geo": 797.6382328543554
     },
     "findings_taken": {
-     "n": 28,
-     "median": 12.5,
-     "mean": 12.678571428571429,
-     "geo": 11.937832946624638
+     "n": 65,
+     "median": 12.0,
+     "mean": 12.276923076923078,
+     "geo": 11.281761818051708
     }
    },
    "Fable 5.2": {
     "lines": {
-     "n": 11,
-     "median": 795.0,
-     "mean": 1017.9090909090909,
-     "geo": 879.0635411054586
+     "n": 41,
+     "median": 896.0,
+     "mean": 1153.9512195121952,
+     "geo": 930.0987622784041
     },
     "findings_taken": {
-     "n": 25,
-     "median": 16.0,
-     "mean": 14.2,
-     "geo": 12.711219413012769
+     "n": 64,
+     "median": 11.5,
+     "mean": 12.46875,
+     "geo": 11.41924558400564
     }
    }
   },
   "implementation wall clock (ms)": {
    "Opus 5.5": {
-    "n": 29,
-    "median": 11018000.0,
-    "mean": 10934612.620689655,
-    "geo": 8157519.070844308
+    "n": 66,
+    "median": 12737500.0,
+    "mean": 14626957.363636363,
+    "geo": 10947372.707644507
    },
    "Fable 5.2": {
-    "n": 21,
-    "median": 11040000.0,
-    "mean": 13344990.42857143,
-    "geo": 10841740.253306601
+    "n": 60,
+    "median": 15064175.5,
+    "mean": 20547522.216666665,
+    "geo": 15102864.153823785
    },
    "letter_adjusted_ratio_fable_over_opus": {
-    "ratio": 1.1127461019612026,
-    "lo": 0.8059969372073976,
-    "hi": 1.536720617573693,
-    "p_fable_higher": 0.69375
+    "ratio": 1.3646328222027557,
+    "lo": 1.0889390755658992,
+    "hi": 1.706397473534475,
+    "p_fable_higher": 0.98625
    }
   },
   "implementation cost (USD, where given)": {
    "Opus 5.5": {
-    "n": 12,
-    "median": 22.115000000000002,
-    "mean": 26.741666666666664,
-    "geo": 20.879456934770964
+    "n": 15,
+    "median": 23.6,
+    "mean": 30.840666666666667,
+    "geo": 23.302215678368103
    },
    "Fable 5.2": {
-    "n": 9,
-    "median": 15.18,
-    "mean": 18.880000000000003,
-    "geo": 16.203068129570326
+    "n": 25,
+    "median": 34.32,
+    "mean": 36.3612,
+    "geo": 27.745644375325387
    },
    "letter_adjusted_ratio_fable_over_opus": {
-    "ratio": 0.822557277231915,
-    "lo": 0.5553906561379811,
-    "hi": 1.256032877686375,
-    "p_fable_higher": 0.232
+    "ratio": 1.151722261044077,
+    "lo": 0.8117767668800131,
+    "hi": 1.662008097844498,
+    "p_fable_higher": 0.7575
    }
   },
   "implementation tokens (harness total, where given)": {
    "Opus 5.5": {
-    "n": 13,
-    "median": 394375.0,
-    "mean": 414534.07692307694,
-    "geo": 353864.64106402453
+    "n": 25,
+    "median": 349644.0,
+    "mean": 358748.12,
+    "geo": 317040.4854609146
    },
    "Fable 5.2": {
-    "n": 8,
-    "median": 492138.0,
-    "mean": 524768.875,
-    "geo": 495433.9202855871
+    "n": 16,
+    "median": 438156.5,
+    "mean": 426760.375,
+    "geo": 367511.80479711195
    },
    "letter_adjusted_ratio_fable_over_opus": {
-    "ratio": 1.0982929741481653,
-    "lo": 0.8171269695745066,
-    "hi": 1.4477389121809232,
-    "p_fable_higher": 0.72525
+    "ratio": 1.0293535064525123,
+    "lo": 0.7891504013572687,
+    "hi": 1.3181635736442627,
+    "p_fable_higher": 0.57075
    }
   }
  },
  "reviewer": {
   "MAJORs raised": {
    "Opus 5.5": {
-    "n": 49,
-    "total": 15,
-    "mean": 0.30612244897959184
+    "n": 110,
+    "total": 53,
+    "mean": 0.4818181818181818
    },
    "Fable 5.2": {
-    "n": 40,
-    "total": 34,
-    "mean": 0.85
+    "n": 96,
+    "total": 94,
+    "mean": 0.9791666666666666
    },
    "adjusted_rate_ratio_fable_over_opus": {
-    "est": 2.441329920517252,
-    "lo": 1.4957383770309909,
-    "hi": 4.478440581994543,
-    "p_fable_higher": 0.9985
+    "est": 1.961932575230612,
+    "lo": 1.5278939890609189,
+    "hi": 2.5697136205595537,
+    "p_fable_higher": 1.0
    }
   },
   "DEMONSTRATED MAJORs raised": {
    "Opus 5.5": {
-    "n": 49,
-    "total": 13,
-    "mean": 0.2653061224489796
+    "n": 110,
+    "total": 46,
+    "mean": 0.41818181818181815
    },
    "Fable 5.2": {
-    "n": 40,
-    "total": 29,
-    "mean": 0.725
+    "n": 96,
+    "total": 84,
+    "mean": 0.875
    },
    "adjusted_rate_ratio_fable_over_opus": {
-    "est": 2.3826032210848265,
-    "lo": 1.4253712362917887,
-    "hi": 4.609802318910117,
-    "p_fable_higher": 0.99775
+    "est": 2.025474999304668,
+    "lo": 1.5666471202379963,
+    "hi": 2.6930668218862115,
+    "p_fable_higher": 1.0
    }
   },
   "MINORs raised": {
    "Opus 5.5": {
-    "n": 49,
-    "total": 180,
-    "mean": 3.673469387755102
+    "n": 110,
+    "total": 443,
+    "mean": 4.027272727272727
    },
    "Fable 5.2": {
-    "n": 40,
-    "total": 182,
-    "mean": 4.55
+    "n": 96,
+    "total": 450,
+    "mean": 4.6875
    },
    "adjusted_rate_ratio_fable_over_opus": {
-    "est": 1.1855126687775426,
-    "lo": 1.0555347915545112,
-    "hi": 1.3414702702064516,
-    "p_fable_higher": 0.991
+    "est": 1.1411500662279606,
+    "lo": 1.0508274822794867,
+    "hi": 1.2378301417167683,
+    "p_fable_higher": 0.995
    }
   },
   "NOTEs raised": {
    "Opus 5.5": {
-    "n": 49,
-    "total": 172,
-    "mean": 3.510204081632653
+    "n": 110,
+    "total": 439,
+    "mean": 3.9909090909090907
    },
    "Fable 5.2": {
-    "n": 40,
-    "total": 161,
-    "mean": 4.025
+    "n": 96,
+    "total": 388,
+    "mean": 4.041666666666667
    },
    "adjusted_rate_ratio_fable_over_opus": {
-    "est": 1.1169516333410616,
-    "lo": 0.9906966575177955,
-    "hi": 1.2616222197721685,
-    "p_fable_higher": 0.93775
+    "est": 0.9975893314275315,
+    "lo": 0.8871677801131259,
+    "hi": 1.1205490914823664,
+    "p_fable_higher": 0.49325
    }
   },
   "verdict NOT-MERGEABLE-AS-IS": {
-   "fable": "11/40",
-   "opus": "4/49",
-   "fable_rate": 0.275,
-   "opus_rate": 0.08163265306122448,
-   "diff_median": 0.1864493045339087,
-   "lo": 0.05764543171022096,
-   "hi": 0.3216453393633285,
-   "p_fable_higher": 0.991845
+   "fable": "34/96",
+   "opus": "18/110",
+   "fable_rate": 0.3541666666666667,
+   "opus_rate": 0.16363636363636364,
+   "diff_median": 0.18737881965828984,
+   "lo": 0.08881524462228224,
+   "hi": 0.2854220671875824,
+   "p_fable_higher": 0.99903
   },
   "raised at least one MAJOR": {
-   "fable": "20/40",
-   "opus": "12/49",
-   "fable_rate": 0.5,
-   "opus_rate": 0.24489795918367346,
-   "diff_median": 0.24629836054301435,
-   "lo": 0.08276959060573304,
-   "hi": 0.4038412760769675,
-   "p_fable_higher": 0.993505
+   "fable": "55/96",
+   "opus": "39/110",
+   "fable_rate": 0.5729166666666666,
+   "opus_rate": 0.35454545454545455,
+   "diff_median": 0.21498806388042735,
+   "lo": 0.103083774784637,
+   "hi": 0.3235360895393919,
+   "p_fable_higher": 0.99917
   },
   "review wall clock (ms)": {
    "Opus 5.5": {
-    "n": 39,
-    "median": 2210607.0,
-    "mean": 2651443.9487179485,
-    "geo": 2065000.5829950615
+    "n": 99,
+    "median": 3732577.0,
+    "mean": 4503690.242424242,
+    "geo": 3452960.3295299667
    },
    "Fable 5.2": {
-    "n": 34,
-    "median": 3356910.5,
-    "mean": 3568712.8235294116,
-    "geo": 3107803.422159885
+    "n": 89,
+    "median": 3814448.0,
+    "mean": 4637493.337078651,
+    "geo": 3716581.176857593
    },
    "letter_adjusted_ratio_fable_over_opus": {
-    "ratio": 1.3610998210448901,
-    "lo": 1.0946979376208414,
-    "hi": 1.671033559465163,
-    "p_fable_higher": 0.98975
+    "ratio": 1.0526937979690956,
+    "lo": 0.9126138507988035,
+    "hi": 1.211105085828656,
+    "p_fable_higher": 0.708
    }
   },
   "review cost (USD, where given)": {
    "Opus 5.5": {
-    "n": 23,
-    "median": 4.72,
-    "mean": 5.463043478260869,
-    "geo": 4.685559094318518
+    "n": 38,
+    "median": 6.23,
+    "mean": 6.574210526315788,
+    "geo": 5.715860647458674
    },
    "Fable 5.2": {
-    "n": 18,
-    "median": 10.745000000000001,
-    "mean": 12.025555555555554,
-    "geo": 10.723846708557298
+    "n": 32,
+    "median": 10.98,
+    "mean": 13.563125,
+    "geo": 11.961679122706153
    },
    "letter_adjusted_ratio_fable_over_opus": {
-    "ratio": 2.031767593948126,
-    "lo": 1.6697195118436587,
-    "hi": 2.5205136756718054,
+    "ratio": 1.9202408027704594,
+    "lo": 1.6486370365645604,
+    "hi": 2.2678737769457507,
     "p_fable_higher": 1.0
    }
   },
   "review tokens (harness total, where given)": {
    "Opus 5.5": {
-    "n": 14,
-    "median": 257427.5,
-    "mean": 253712.7857142857,
-    "geo": 242930.02913786235
+    "n": 36,
+    "median": 248723.0,
+    "mean": 245587.33333333334,
+    "geo": 238176.73082177842
    },
    "Fable 5.2": {
-    "n": 15,
-    "median": 280862.0,
-    "mean": 277212.13333333336,
-    "geo": 273234.55572704395
+    "n": 34,
+    "median": 270166.0,
+    "mean": 269780.17647058825,
+    "geo": 260870.0086928802
    },
    "letter_adjusted_ratio_fable_over_opus": {
-    "ratio": 1.0276390893660918,
-    "lo": 0.9232823634038935,
-    "hi": 1.1348420393434209,
-    "p_fable_higher": 0.7125
+    "ratio": 1.0523434141576749,
+    "lo": 0.9661981362194101,
+    "hi": 1.1396173500487823,
+    "p_fable_higher": 0.84475
    }
   },
   "paired (concurrent units)": {
-   "n_pairs": 18,
+   "n_pairs": 43,
    "majors": {
-    "n": 18,
-    "fable_more": 8,
-    "opus_more": 3,
-    "ties": 7,
-    "mean_diff": 0.4444444444444444,
-    "lo": 0.05555555555555555,
-    "hi": 0.8333333333333334,
-    "fable_total": 16.0,
-    "opus_total": 8.0
+    "n": 43,
+    "fable_more": 19,
+    "opus_more": 7,
+    "ties": 17,
+    "mean_diff": 0.46511627906976744,
+    "lo": 0.20930232558139536,
+    "hi": 0.7209302325581395,
+    "fable_total": 48.0,
+    "opus_total": 28.0
    },
    "findings": {
-    "n": 18,
-    "fable_more": 10,
-    "opus_more": 4,
-    "ties": 4,
-    "mean_diff": 1.7222222222222223,
-    "lo": 0.6111111111111112,
-    "hi": 2.8333333333333335,
-    "fable_total": 187.0,
-    "opus_total": 156.0
+    "n": 43,
+    "fable_more": 25,
+    "opus_more": 10,
+    "ties": 8,
+    "mean_diff": 1.627906976744186,
+    "lo": 0.7906976744186046,
+    "hi": 2.441860465116279,
+    "fable_total": 456.0,
+    "opus_total": 386.0
    },
    "unilateral_findings": {
-    "n": 12,
-    "fable_more": 11,
-    "opus_more": 0,
+    "n": 33,
+    "fable_more": 31,
+    "opus_more": 1,
     "ties": 1,
-    "mean_diff": 6.416666666666667,
-    "lo": 4.7458333333333345,
-    "hi": 8.083333333333334,
-    "fable_total": 140.0,
-    "opus_total": 63.0
+    "mean_diff": 5.303030303030303,
+    "lo": 4.303030303030303,
+    "hi": 6.303030303030303,
+    "fable_total": 365.0,
+    "opus_total": 190.0
    },
    "unilateral_majors": {
-    "n": 18,
-    "fable_more": 5,
-    "opus_more": 0,
-    "ties": 13,
-    "mean_diff": 0.3888888888888889,
-    "lo": 0.16666666666666666,
-    "hi": 0.6666666666666666,
-    "fable_total": 8.0,
-    "opus_total": 1.0
-   },
-   "time_ratio": {
-    "n": 17,
+    "n": 43,
     "fable_more": 14,
     "opus_more": 3,
+    "ties": 26,
+    "mean_diff": 0.3488372093023256,
+    "lo": 0.16279069767441862,
+    "hi": 0.5348837209302325,
+    "fable_total": 19.0,
+    "opus_total": 4.0
+   },
+   "time_ratio": {
+    "n": 41,
+    "fable_more": 27,
+    "opus_more": 14,
     "ties": 0,
-    "mean_diff": 0.23202983551449688,
-    "lo": 0.039076379688584365,
-    "hi": 0.41689633815168176,
-    "ratio": 1.2611573555455846,
-    "ratio_lo": 1.0398499040289115,
-    "ratio_hi": 1.5172452243385053
+    "mean_diff": 0.10831997990835857,
+    "lo": -0.022739711088677173,
+    "hi": 0.23522894705733713,
+    "ratio": 1.114404275320109,
+    "ratio_lo": 0.9775168874690492,
+    "ratio_hi": 1.2651983990270297
    },
    "cost_ratio": {
-    "n": 9,
-    "fable_more": 9,
-    "opus_more": 0,
+    "n": 15,
+    "fable_more": 14,
+    "opus_more": 1,
     "ties": 0,
-    "mean_diff": 0.752324887600658,
-    "lo": 0.6175448010188131,
-    "hi": 0.8999735581783966,
-    "ratio": 2.1219275294391506,
-    "ratio_lo": 1.8543696018403875,
-    "ratio_hi": 2.459538075630102
+    "mean_diff": 0.7273551710725151,
+    "lo": 0.5721801543689563,
+    "hi": 0.8812202227287967,
+    "ratio": 2.0695996257808247,
+    "ratio_lo": 1.7721263519782435,
+    "ratio_hi": 2.413843336612823
    },
    "token_ratio": {
-    "n": 9,
-    "fable_more": 7,
-    "opus_more": 2,
+    "n": 20,
+    "fable_more": 16,
+    "opus_more": 4,
     "ties": 0,
-    "mean_diff": 0.08107024179066791,
-    "lo": -0.04401361617613746,
-    "hi": 0.1805487879807253,
-    "ratio": 1.0844470673954398,
-    "ratio_lo": 0.9569409275081157,
-    "ratio_hi": 1.1978745619359181
+    "mean_diff": 0.09159094574514945,
+    "lo": 0.0007407565550266085,
+    "hi": 0.171406777872881,
+    "ratio": 1.0959164410978028,
+    "ratio_lo": 1.0007410309829208,
+    "ratio_hi": 1.18697348538137
    },
    "not_mergeable": {
-    "fable": 6,
-    "opus": 2
+    "fable": 19,
+    "opus": 10
    },
    "rows": [
     {
@@ -964,6 +997,54 @@
      "tally": "none (neither review raised a MAJOR)"
     },
     {
+     "pr": 7096,
+     "letter": "H",
+     "impl": "Opus 5.5",
+     "impl_fair": true,
+     "f_major": 3,
+     "o_major": 0,
+     "f_find": 9,
+     "o_find": 6,
+     "f_nm": true,
+     "o_nm": false,
+     "f_time": 4097000,
+     "o_time": 6341000,
+     "f_cost": 10.77,
+     "o_cost": 7.75,
+     "f_tok": null,
+     "o_tok": null,
+     "uni_f": 12,
+     "uni_o": 8,
+     "umaj_f": 2,
+     "umaj_o": 0,
+     "bilateral": 18,
+     "tally": "Two, both R1's: one-chord apex face refusal and bored ball four-triangle edge; R2 affirmatively held each claim R1 falsified"
+    },
+    {
+     "pr": 7124,
+     "letter": "H",
+     "impl": "Fable 5.2",
+     "impl_fair": true,
+     "f_major": 4,
+     "o_major": 2,
+     "f_find": 11,
+     "o_find": 18,
+     "f_nm": true,
+     "o_nm": true,
+     "f_time": 9029533,
+     "o_time": 8812491,
+     "f_cost": null,
+     "o_cost": null,
+     "f_tok": null,
+     "o_tok": null,
+     "uni_f": null,
+     "uni_o": null,
+     "umaj_f": 1,
+     "umaj_o": 0,
+     "bilateral": 23,
+     "tally": "R1 M4 (three hand-offs with no row; unilateral MAJOR, test gap, demonstrated by surviving mutants); near-miss try_recite"
+    },
+    {
      "pr": 7159,
      "letter": "H",
      "impl": "Fable 5.2",
@@ -1010,6 +1091,558 @@
      "umaj_o": 0,
      "bilateral": null,
      "tally": "one: the sixteen by-value interiors (unilateral MAJOR by R2, demonstrated by compile probe), contested by R1; orchestrator's pre-note named the same"
+    },
+    {
+     "pr": 7203,
+     "letter": "H",
+     "impl": "Fable 5.2",
+     "impl_fair": true,
+     "f_major": 0,
+     "o_major": 0,
+     "f_find": 19,
+     "o_find": 10,
+     "f_nm": false,
+     "o_nm": false,
+     "f_time": 7216637,
+     "o_time": 11861717,
+     "f_cost": null,
+     "o_cost": null,
+     "f_tok": null,
+     "o_tok": null,
+     "uni_f": 11,
+     "uni_o": 6,
+     "umaj_f": 0,
+     "umaj_o": 0,
+     "bilateral": 18,
+     "tally": "none; tally 0 (no MAJOR from either review)"
+    },
+    {
+     "pr": 7250,
+     "letter": "H",
+     "impl": "Opus 5.5",
+     "impl_fair": true,
+     "f_major": 2,
+     "o_major": 0,
+     "f_find": 14,
+     "o_find": 9,
+     "f_nm": true,
+     "o_nm": false,
+     "f_time": 3477000,
+     "o_time": 10966000,
+     "f_cost": null,
+     "o_cost": null,
+     "f_tok": 235741,
+     "o_tok": 206400,
+     "uni_f": 9,
+     "uni_o": 1,
+     "umaj_f": 1,
+     "umaj_o": 0,
+     "bilateral": 20,
+     "tally": "none, matching orchestrator pre-note; nearest miss the R1-only part of its second MAJOR (fails (d): nothing compiled; unsplit fails (a))"
+    },
+    {
+     "pr": 7291,
+     "letter": "H",
+     "impl": "Opus 5.5",
+     "impl_fair": true,
+     "f_major": 1,
+     "o_major": 0,
+     "f_find": 13,
+     "o_find": 10,
+     "f_nm": false,
+     "o_nm": false,
+     "f_time": 6013000,
+     "o_time": 5573000,
+     "f_cost": null,
+     "o_cost": null,
+     "f_tok": 352332,
+     "o_tok": 247762,
+     "uni_f": 10,
+     "uni_o": 8,
+     "umaj_f": 1,
+     "umaj_o": 0,
+     "bilateral": 15,
+     "tally": "one: B1 = R1's MAJOR (near miss on criterion (d): document-reopen half by inspection); delta MAJOR outside the pair, not a candidate"
+    },
+    {
+     "pr": 7329,
+     "letter": "H",
+     "impl": "Fable 5.2",
+     "impl_fair": true,
+     "f_major": 0,
+     "o_major": 1,
+     "f_find": 7,
+     "o_find": 9,
+     "f_nm": false,
+     "o_nm": false,
+     "f_time": 5452073,
+     "o_time": 3732577,
+     "f_cost": null,
+     "o_cost": null,
+     "f_tok": null,
+     "o_tok": null,
+     "uni_f": 9,
+     "uni_o": 10,
+     "umaj_f": 0,
+     "umaj_o": 0,
+     "bilateral": 10,
+     "tally": "none: R1's M1 coded bilateral (coded unilateral it meets (a),(d) but doubtful on (b)); orchestrator pre-note agrees"
+    },
+    {
+     "pr": 7361,
+     "letter": "H",
+     "impl": "Opus 5.5",
+     "impl_fair": true,
+     "f_major": 0,
+     "o_major": 0,
+     "f_find": 8,
+     "o_find": 8,
+     "f_nm": false,
+     "o_nm": false,
+     "f_time": 3771893,
+     "o_time": 2962342,
+     "f_cost": null,
+     "o_cost": null,
+     "f_tok": 271691,
+     "o_tok": 274178,
+     "uni_f": 9,
+     "uni_o": 7,
+     "umaj_f": 0,
+     "umaj_o": 0,
+     "bilateral": 12,
+     "tally": "none (no MAJOR in either review)"
+    },
+    {
+     "pr": 7394,
+     "letter": "H",
+     "impl": "Opus 5.5",
+     "impl_fair": true,
+     "f_major": 1,
+     "o_major": 0,
+     "f_find": 13,
+     "o_find": 9,
+     "f_nm": true,
+     "o_nm": false,
+     "f_time": 8160000,
+     "o_time": 4440000,
+     "f_cost": 28.7,
+     "o_cost": 11.01,
+     "f_tok": null,
+     "o_tok": null,
+     "uni_f": 17,
+     "uni_o": 4,
+     "umaj_f": 0,
+     "umaj_o": 0,
+     "bilateral": 15,
+     "tally": "none: the one MAJOR is bilateral and doc-or-claim-only"
+    },
+    {
+     "pr": 7488,
+     "letter": "H",
+     "impl": "Fable 5.2",
+     "impl_fair": true,
+     "f_major": 0,
+     "o_major": 0,
+     "f_find": 11,
+     "o_find": 11,
+     "f_nm": false,
+     "o_nm": false,
+     "f_time": 13620000,
+     "o_time": 12600000,
+     "f_cost": 17.41,
+     "o_cost": 6.33,
+     "f_tok": null,
+     "o_tok": null,
+     "uni_f": 12,
+     "uni_o": 4,
+     "umaj_f": 0,
+     "umaj_o": 0,
+     "bilateral": 13,
+     "tally": "None (no MAJOR in either review)"
+    },
+    {
+     "pr": 7492,
+     "letter": "H",
+     "impl": "Fable 5.2",
+     "impl_fair": true,
+     "f_major": 3,
+     "o_major": 3,
+     "f_find": 13,
+     "o_find": 8,
+     "f_nm": true,
+     "o_nm": true,
+     "f_time": 12360000,
+     "o_time": 3480000,
+     "f_cost": 26.05,
+     "o_cost": 6.19,
+     "f_tok": null,
+     "o_tok": null,
+     "uni_f": 16,
+     "uni_o": 6,
+     "umaj_f": 2,
+     "umaj_o": 0,
+     "bilateral": 16,
+     "tally": "two, both R1 only, test gaps demonstrated by mutant inside its third MAJOR (retry row; determinism row); coder notes product's gather at root coded bilateral on one clause of R2's, else a third"
+    },
+    {
+     "pr": 7499,
+     "letter": "H",
+     "impl": "Fable 5.2",
+     "impl_fair": true,
+     "f_major": 1,
+     "o_major": 0,
+     "f_find": 10,
+     "o_find": 8,
+     "f_nm": false,
+     "o_nm": false,
+     "f_time": 3684576,
+     "o_time": 5517476,
+     "f_cost": null,
+     "o_cost": null,
+     "f_tok": 237929,
+     "o_tok": 234416,
+     "uni_f": null,
+     "uni_o": null,
+     "umaj_f": 0,
+     "umaj_o": 0,
+     "bilateral": null,
+     "tally": "none; R1's node-box stall (unilateral, code class, demonstrated) raised at the MAJOR/MINOR line, recorded as borderline and not tallied"
+    },
+    {
+     "pr": 7510,
+     "letter": "H",
+     "impl": "Fable 5.2",
+     "impl_fair": true,
+     "f_major": 2,
+     "o_major": 2,
+     "f_find": 15,
+     "o_find": 10,
+     "f_nm": true,
+     "o_nm": true,
+     "f_time": 7245376,
+     "o_time": 7233759,
+     "f_cost": null,
+     "o_cost": null,
+     "f_tok": null,
+     "o_tok": null,
+     "uni_f": 10,
+     "uni_o": 4,
+     "umaj_f": 0,
+     "umaj_o": 1,
+     "bilateral": 25,
+     "tally": "one, tally 1: R2's MAJOR 2 (f64 nearest-distance overshoot), unilateral; coder flagged judgement call (R1 measured 5.9e-16 and cleared it), orchestrator resolved UNILATERAL unblinded"
+    },
+    {
+     "pr": 7526,
+     "letter": "H",
+     "impl": "Opus 5.5",
+     "impl_fair": false,
+     "f_major": 1,
+     "o_major": 0,
+     "f_find": 6,
+     "o_find": 7,
+     "f_nm": true,
+     "o_nm": false,
+     "f_time": 6044000,
+     "o_time": 9926000,
+     "f_cost": 9.97,
+     "o_cost": 6.61,
+     "f_tok": null,
+     "o_tok": null,
+     "uni_f": 13,
+     "uni_o": 7,
+     "umaj_f": 1,
+     "umaj_o": 0,
+     "bilateral": 16,
+     "tally": "one, R1's (A's): the two-hole walls, unilateral MAJOR code defect demonstrated on both trees, B affirmatively held the claim A falsified"
+    },
+    {
+     "pr": 7577,
+     "letter": "H",
+     "impl": "Opus 5.5",
+     "impl_fair": true,
+     "f_major": 2,
+     "o_major": 1,
+     "f_find": 13,
+     "o_find": 7,
+     "f_nm": true,
+     "o_nm": true,
+     "f_time": 6390043,
+     "o_time": 6694145,
+     "f_cost": null,
+     "o_cost": null,
+     "f_tok": 427457,
+     "o_tok": 312553,
+     "uni_f": null,
+     "uni_o": null,
+     "umaj_f": 1,
+     "umaj_o": 0,
+     "bilateral": null,
+     "tally": "R1's MAJOR apex finding (unilateral, MAJOR, code defect, demonstrated); fixed in fix pass, confirmed by the stand-in"
+    },
+    {
+     "pr": 7605,
+     "letter": "H",
+     "impl": "Fable 5.2",
+     "impl_fair": true,
+     "f_major": 2,
+     "o_major": 0,
+     "f_find": 7,
+     "o_find": 9,
+     "f_nm": false,
+     "o_nm": false,
+     "f_time": 4740000,
+     "o_time": 3780000,
+     "f_cost": null,
+     "o_cost": null,
+     "f_tok": null,
+     "o_tok": null,
+     "uni_f": null,
+     "uni_o": null,
+     "umaj_f": 1,
+     "umaj_o": 0,
+     "bilateral": null,
+     "tally": "one: R1's M2 (side of present_curved on a cone), unilateral MAJOR, demonstrated by side_flip_curve; hinges on coder caveat (i) on R2's MINOR-3"
+    },
+    {
+     "pr": 7627,
+     "letter": "H",
+     "impl": "Fable 5.2",
+     "impl_fair": false,
+     "f_major": 1,
+     "o_major": 0,
+     "f_find": 10,
+     "o_find": 8,
+     "f_nm": false,
+     "o_nm": false,
+     "f_time": 6780000,
+     "o_time": 4740000,
+     "f_cost": null,
+     "o_cost": null,
+     "f_tok": null,
+     "o_tok": null,
+     "uni_f": 8,
+     "uni_o": 4,
+     "umaj_f": 0,
+     "umaj_o": 0,
+     "bilateral": 5,
+     "tally": "None (the one MAJOR is bilateral); near-misses failing only (a): R2's rows 3, 4, 8, 11, 12 and R1's row 9"
+    },
+    {
+     "pr": 7651,
+     "letter": "H",
+     "impl": "Opus 5.5",
+     "impl_fair": true,
+     "f_major": 0,
+     "o_major": 1,
+     "f_find": 14,
+     "o_find": 11,
+     "f_nm": false,
+     "o_nm": false,
+     "f_time": 5798000,
+     "o_time": 10623000,
+     "f_cost": null,
+     "o_cost": null,
+     "f_tok": 294901,
+     "o_tok": 229559,
+     "uni_f": 9,
+     "uni_o": 4,
+     "umaj_f": 0,
+     "umaj_o": 1,
+     "bilateral": 15,
+     "tally": "one: R2's MAJOR (two censuses red from the diff), unilateral, demonstrated; coder caveat: predicate_name_coverage attribution is R2's reading"
+    },
+    {
+     "pr": 7686,
+     "letter": "H",
+     "impl": "Fable 5.2",
+     "impl_fair": true,
+     "f_major": 2,
+     "o_major": 2,
+     "f_find": 15,
+     "o_find": 13,
+     "f_nm": true,
+     "o_nm": true,
+     "f_time": 7680000,
+     "o_time": 10440000,
+     "f_cost": 19.7,
+     "o_cost": 19.85,
+     "f_tok": null,
+     "o_tok": null,
+     "uni_f": 15,
+     "uni_o": 11,
+     "umaj_f": 0,
+     "umaj_o": 0,
+     "bilateral": 17,
+     "tally": "none (first round); delta round not coded"
+    },
+    {
+     "pr": 7721,
+     "letter": "H",
+     "impl": "Fable 5.2",
+     "impl_fair": true,
+     "f_major": 1,
+     "o_major": 2,
+     "f_find": 10,
+     "o_find": 16,
+     "f_nm": false,
+     "o_nm": false,
+     "f_time": null,
+     "o_time": null,
+     "f_cost": null,
+     "o_cost": null,
+     "f_tok": 342042,
+     "o_tok": 304986,
+     "uni_f": 10,
+     "uni_o": 7,
+     "umaj_f": 0,
+     "umaj_o": 0,
+     "bilateral": 16,
+     "tally": "none: every MAJOR bilateral in substance"
+    },
+    {
+     "pr": 7746,
+     "letter": "H",
+     "impl": "Fable 5.2",
+     "impl_fair": true,
+     "f_major": 2,
+     "o_major": 1,
+     "f_find": 11,
+     "o_find": 10,
+     "f_nm": true,
+     "o_nm": false,
+     "f_time": 12200000,
+     "o_time": 7554000,
+     "f_cost": null,
+     "o_cost": null,
+     "f_tok": 146886,
+     "o_tok": 271610,
+     "uni_f": 8,
+     "uni_o": 7,
+     "umaj_f": 1,
+     "umaj_o": 0,
+     "bilateral": 11,
+     "tally": "one, with caveats: R2's unaccounted red CI (unilateral MAJOR, from CI log, not re-run; fix pass found one red row partly this diff's); near-miss own_place"
+    },
+    {
+     "pr": 7941,
+     "letter": "H",
+     "impl": "Opus 5.5",
+     "impl_fair": false,
+     "f_major": 2,
+     "o_major": 3,
+     "f_find": 2,
+     "o_find": 3,
+     "f_nm": true,
+     "o_nm": true,
+     "f_time": 1625971,
+     "o_time": 1835138,
+     "f_cost": null,
+     "o_cost": null,
+     "f_tok": 357062,
+     "o_tok": 316454,
+     "uni_f": 20,
+     "uni_o": 10,
+     "umaj_f": 0,
+     "umaj_o": 1,
+     "bilateral": 5,
+     "tally": "R2 over R1: 1 (F6), with a caveat (A did not write 'MAJOR'; causation by arithmetic, confirmed by orchestrator); R1 over R2: 0. Orchestrator's unblinded pre-note named the same candidate"
+    },
+    {
+     "pr": 7998,
+     "letter": "L",
+     "impl": "Fable 5.2",
+     "impl_fair": true,
+     "f_major": 1,
+     "o_major": 1,
+     "f_find": 17,
+     "o_find": 11,
+     "f_nm": true,
+     "o_nm": true,
+     "f_time": 3666376,
+     "o_time": 1337505,
+     "f_cost": null,
+     "o_cost": null,
+     "f_tok": 356503,
+     "o_tok": 265934,
+     "uni_f": 6,
+     "uni_o": 4,
+     "umaj_f": 0,
+     "umaj_o": 0,
+     "bilateral": 9,
+     "tally": "none: the one MAJOR is bilateral; no unilateral MAJOR"
+    },
+    {
+     "pr": 8015,
+     "letter": "H",
+     "impl": "Opus 5.5",
+     "impl_fair": true,
+     "f_major": 0,
+     "o_major": 0,
+     "f_find": 10,
+     "o_find": 10,
+     "f_nm": false,
+     "o_nm": false,
+     "f_time": 3543545,
+     "o_time": 3824263,
+     "f_cost": null,
+     "o_cost": null,
+     "f_tok": null,
+     "o_tok": null,
+     "uni_f": 9,
+     "uni_o": 6,
+     "umaj_f": 0,
+     "umaj_o": 0,
+     "bilateral": 7,
+     "tally": "none (no MAJOR in either)"
+    },
+    {
+     "pr": 8039,
+     "letter": "H",
+     "impl": "Opus 5.5",
+     "impl_fair": true,
+     "f_major": 1,
+     "o_major": 1,
+     "f_find": 1,
+     "o_find": 1,
+     "f_nm": true,
+     "o_nm": true,
+     "f_time": 1320000,
+     "o_time": 1800000,
+     "f_cost": null,
+     "o_cost": null,
+     "f_tok": null,
+     "o_tok": null,
+     "uni_f": 6,
+     "uni_o": 4,
+     "umaj_f": 0,
+     "umaj_o": 0,
+     "bilateral": null,
+     "tally": "tally A (R2, Opus) over B (R1, Fable) 0, B over A 0; near-miss: round-2 MAJOR-A coded unilateral would be R1 (Fable) over R2 (Opus) 1; coder's call stands"
+    },
+    {
+     "pr": 8168,
+     "letter": "H",
+     "impl": "Fable 5.2",
+     "impl_fair": true,
+     "f_major": 0,
+     "o_major": 0,
+     "f_find": 10,
+     "o_find": 8,
+     "f_nm": false,
+     "o_nm": false,
+     "f_time": 923000,
+     "o_time": 758000,
+     "f_cost": null,
+     "o_cost": null,
+     "f_tok": 215318,
+     "o_tok": 188304,
+     "uni_f": 6,
+     "uni_o": 5,
+     "umaj_f": 0,
+     "umaj_o": 0,
+     "bilateral": 13,
+     "tally": "none unqualified; one conditional on materiality: R1's Self::certified gap (no live instance; one more member of a bilateral family); nearest miss R2's verdict flip (by inspection)"
     }
    ]
   },
@@ -1108,7 +1741,7 @@
     "first_major": 1,
     "second": "Opus 5.5",
     "second_major": 0,
-    "second_unique": "re-raised two of the first's findings in narrower form (door classes; D9 re-baseline); four MINORs on code the first also read: torus classification escalation read as a class, memo-hit K-stream docs, memo-hit path 1.5-2.5x slower, a row that cannot go red"
+    "second_unique": "torus-classification escalation read as a class, memo-hit docs/cost, a row that cannot go red (code the first also read); re-raised door classes and D9 re-baseline in narrower form"
    },
    {
     "pr": 7044,
@@ -1133,6 +1766,70 @@
     "second": null,
     "second_major": null,
     "second_unique": null
+   },
+   {
+    "pr": 7344,
+    "first": "Fable 5.2",
+    "first_major": 0,
+    "second": null,
+    "second_major": null,
+    "second_unique": null
+   },
+   {
+    "pr": 7384,
+    "first": "Opus 5.5",
+    "first_major": 2,
+    "second": "Fable 5.2",
+    "second_major": 0,
+    "second_unique": "fix-pass row inserted between another test's doc and its #[test]; value channel's arc radials pinned by nothing (demonstrated); new pinned row in tour slow set ran nowhere on hosted gate (demonstrated); collapsed-line-run director mutant passes the row (demonstrated); notes on validated_kind minting an impossible pair and mint order before flipped-shape refusal"
+   },
+   {
+    "pr": 7393,
+    "first": "Fable 5.2",
+    "first_major": 0,
+    "second": null,
+    "second_major": null,
+    "second_unique": null
+   },
+   {
+    "pr": 7458,
+    "first": "Opus 5.5",
+    "first_major": 0,
+    "second": null,
+    "second_major": null,
+    "second_unique": null
+   },
+   {
+    "pr": 7480,
+    "first": "Opus 5.5",
+    "first_major": 0,
+    "second": null,
+    "second_major": null,
+    "second_unique": null
+   },
+   {
+    "pr": 7710,
+    "first": "Opus 5.5",
+    "first_major": 1,
+    "second": "Fable 5.2",
+    "second_major": 1,
+    "second_unique": "A MAJOR in the fix pass's form (which the first review never saw): lost proofs where a sign factor is shared by both walls; also 'no Interval row differs' false, fuzz Interval lane at one radius, three more sites of the filed class; confirmed the first MAJOR closed"
+   },
+   {
+    "pr": 7886,
+    "first": "Fable 5.2",
+    "first_major": 1,
+    "second": "Opus 5.5",
+    "second_major": 0,
+    "second_unique": "MINOR-A (half-fixed sibling of the first's MAJOR: refusal kind still order-dependent where the door escalated in band), untyped order-row fault cells (NOTE-1), a pre-existing fault (NOTE-2), NOTE-3, style S1-S8"
+   },
+   {
+    "pr": 7906,
+    "first": "Opus 5.5",
+    "first_major": 1,
+    "second": "Fable 5.2",
+    "second_major": 2,
+    "second_unique": "M-A and M-B: the first fix pass's rename was a misattribution (introduced after the first review, which could not have seen it); neither built a wrong body or regressed vs main"
    }
   ]
  },
@@ -1177,7 +1874,48 @@
     "Opus 5.5"
    ],
    "lines": [
-    "2026-11-20 red on main (work/oneround/main-red-endpoint-census-moves-interval-rs-on-less-sin.md): Interval less_sin reads an enclosure's upper end unrostered in certified_endpoint_census; implementer Fable 5.2, reviewer Opus 5.5; neither review nor delta raised it; fix PR 7223 found the read sound, only unrostered (a roster the unit did not update, not a defect)"
+    "2026-11-20 red on main (main-red-endpoint-census-moves-interval-rs-on-less-sin): Interval's less_sin read unrostered in certified_endpoint_census; impl Fable 5.2, reviewer Opus 5.5; neither review nor delta raised it; fix PR 7223 found the read sound (a roster the unit did not update, not a computation defect)"
+   ]
+  },
+  {
+   "pr": 7268,
+   "impl": "Opus 5.5",
+   "reviewers": [
+    "Opus 5.5"
+   ],
+   "lines": [
+    "Before merge, from stacked PR 7442 (log 03:57Z 2026-11-23): a recourse_roster miss traced to this PR's needle row (added in the fix pass, read by the delta read, which did not mention the roster); implementer Opus 5.5, reviewer Opus 5.5; not raised by any review (row says the miss itself was not read)"
+   ]
+  },
+  {
+   "pr": 7344,
+   "impl": "Fable 5.2",
+   "reviewers": [
+    "Fable 5.2"
+   ],
+   "lines": [
+    "Slow-set source census red on main after merge (certified_endpoint_census, props.rs read at (11,3) vs roster (7,3)) from the unit's closed_form_reads door; fixed by PR 7491; implementer Fable 5.2, reviewer Fable 5.2; not raised by the review",
+    "f64 witness recorded curved closed-form premise checks the Interval leaf replay does not, so leaf verdict vectors differed in length and drive refused as a flip (plate hole_r leaves, docm9_range red); repaired by PR 7716 on this unit's implementer arm; implementer Fable 5.2, reviewer Fable 5.2; not raised by the review"
+   ]
+  },
+  {
+   "pr": 7370,
+   "impl": "Fable 5.2",
+   "reviewers": [
+    "Opus 5.5"
+   ],
+   "lines": [
+    "geom_core::radius_gap as spelled here reads the squares' rounding at far scales (an f64 decision moved); found by both reviewers of PR 7686; repaired there; implementer Fable 5.2, reviewer Opus 5.5; this unit's review did not raise it"
+   ]
+  },
+  {
+   "pr": 7464,
+   "impl": "Fable 5.2",
+   "reviewers": [
+    "Opus 5.5"
+   ],
+   "lines": [
+    "iso_is_circle (written in the last pass, after the last review) missed main's new Surface::Spindle, red on the landing tip 30 Nov; fixed by the implementer lane (879360c284); implementer Fable 5.2, reviewer Opus 5.5; no review raised it (no review read that code)"
    ]
   }
  ],
@@ -1226,101 +1964,231 @@
     ]
    ],
    [
+    7113,
+    "Opus 5.5",
+    [
+     "Opus 5.5"
+    ]
+   ],
+   [
+    7115,
+    "Fable 5.2",
+    [
+     "Opus 5.5"
+    ]
+   ],
+   [
+    7119,
+    "Fable 5.2",
+    [
+     "Fable 5.2"
+    ]
+   ],
+   [
     7120,
     "Opus 5.5",
     [
      "Opus 5.5"
     ]
+   ],
+   [
+    7124,
+    "Fable 5.2",
+    [
+     "Fable 5.2",
+     "Opus 5.5"
+    ]
+   ],
+   [
+    7315,
+    "Opus 5.5",
+    [
+     "Opus 5.5"
+    ]
+   ],
+   [
+    7318,
+    "Opus 5.5",
+    [
+     "Fable 5.2"
+    ]
+   ],
+   [
+    7319,
+    "Fable 5.2",
+    [
+     "Opus 5.5"
+    ]
+   ],
+   [
+    7320,
+    "Fable 5.2",
+    [
+     "Fable 5.2"
+    ]
+   ],
+   [
+    7322,
+    "Fable 5.2",
+    [
+     "Opus 5.5"
+    ]
+   ],
+   [
+    7327,
+    "Opus 5.5",
+    [
+     "Fable 5.2"
+    ]
+   ],
+   [
+    7328,
+    "Opus 5.5",
+    [
+     "Opus 5.5"
+    ]
+   ],
+   [
+    7329,
+    "Fable 5.2",
+    [
+     "Opus 5.5",
+     "Fable 5.2"
+    ]
+   ],
+   [
+    7334,
+    "Opus 5.5",
+    [
+     "Fable 5.2"
+    ]
+   ],
+   [
+    7338,
+    "Fable 5.2",
+    [
+     "Fable 5.2"
+    ]
+   ],
+   [
+    7464,
+    "Fable 5.2",
+    [
+     "Opus 5.5"
+    ]
+   ],
+   [
+    7605,
+    "Fable 5.2",
+    [
+     "Fable 5.2",
+     "Opus 5.5"
+    ]
+   ],
+   [
+    7627,
+    "Fable 5.2",
+    [
+     "Opus 5.5",
+     "Fable 5.2"
+    ]
+   ],
+   [
+    7640,
+    "Fable 5.2",
+    [
+     "Fable 5.2"
+    ]
    ]
   ],
   "no-embed major rate ratio (impl F/O, rev F/O)": [
    {
-    "est": 1.0242554067338037,
-    "lo": 0.5449244125871288,
-    "hi": 1.9269262540978422
+    "est": 0.9353599181584815,
+    "lo": 0.6447976968688623,
+    "hi": 1.3158612491845705
    },
    {
-    "est": 2.701345621276521,
-    "lo": 1.6154408114378178,
-    "hi": 5.159354332418166
+    "est": 2.0309184667216567,
+    "lo": 1.510182701006845,
+    "hi": 2.7985386531442558
    }
   ],
   "no-embed minor rate ratio (impl F/O, rev F/O)": [
    {
-    "est": 0.9975038430906519,
-    "lo": 0.8451122607084564,
-    "hi": 1.1834338771510444
+    "est": 1.0643767451902963,
+    "lo": 0.9460939968084299,
+    "hi": 1.197438653299948
    },
    {
-    "est": 1.1576369299455294,
-    "lo": 1.0276730747758733,
-    "hi": 1.3184789819497456
+    "est": 1.1174959503238506,
+    "lo": 1.022970695589812,
+    "hi": 1.2229474228072699
    }
   ]
  },
  "cells": {
   "Opus impl / Opus rev": {
-   "n": 26,
-   "majors": 11,
-   "major_per_review": 0.4230769230769231,
-   "minor_per_review": 3.3461538461538463
+   "n": 56,
+   "majors": 22,
+   "major_per_review": 0.39285714285714285,
+   "minor_per_review": 3.875
   },
   "Opus impl / Fable rev": {
-   "n": 21,
-   "majors": 15,
-   "major_per_review": 0.7142857142857143,
-   "minor_per_review": 4.666666666666667
+   "n": 43,
+   "majors": 41,
+   "major_per_review": 0.9534883720930233,
+   "minor_per_review": 4.6976744186046515
   },
   "Fable impl / Opus rev": {
-   "n": 22,
-   "majors": 4,
-   "major_per_review": 0.18181818181818182,
-   "minor_per_review": 3.909090909090909
+   "n": 49,
+   "majors": 27,
+   "major_per_review": 0.5510204081632653,
+   "minor_per_review": 4.224489795918367
   },
   "Fable impl / Fable rev": {
-   "n": 17,
-   "majors": 17,
+   "n": 45,
+   "majors": 45,
    "major_per_review": 1.0,
-   "minor_per_review": 4.411764705882353
+   "minor_per_review": 4.911111111111111
   },
   "interaction (log rate ratio of the reviewer gap on Fable code vs Opus code)": {
-   "ratio": 3.505535799571766,
-   "lo": 1.1965791266304613,
-   "hi": 13.492100505819783,
-   "p_gt1": 0.974
+   "ratio": 0.7562255816503022,
+   "lo": 0.4330980905121892,
+   "hi": 1.3096876947802436,
+   "p_gt1": 0.194
   }
  },
  "design_fork": {
   "5.2 / two designers": {
-   "n": 35,
+   "n": 53,
    "match": {
-    "all": 16,
-    "fable only": 7,
+    "all": 25,
+    "fable only": 8,
     "fable+opus (not all)": 1,
-    "opus only": 7,
-    "none": 3,
+    "opus only": 11,
+    "none": 7,
     "undecided": 1
    },
    "first_reports_agree": {
-    "yes": 9,
-    "partial": 25,
-    "no": 1
+    "yes": 12,
+    "partial": 34,
+    "no": 7
    }
   },
   "5.2 / three designers": {
-   "n": 15,
+   "n": 26,
    "match": {
-    "all": 6,
-    "opus only": 2,
+    "all": 11,
+    "opus only": 5,
     "undecided": 1,
-    "none": 2,
+    "none": 3,
     "fable only": 3,
-    "fable+opus (not all)": 1
+    "fable+opus (not all)": 3
    },
    "first_reports_agree": {
-    "yes": 3,
-    "partial": 5,
-    "no": 7
+    "yes": 6,
+    "partial": 10,
+    "no": 10
    }
   },
   "spans / two designers": {
@@ -1370,11 +2238,11 @@
    }
   },
   "two-designer discordant: P(Ev sided with Fable)": {
-   "fable": 7,
-   "opus": 7,
-   "median": 0.5000101684989047,
-   "lo": 0.2996917767195629,
-   "hi": 0.7001021722334801
+   "fable": 8,
+   "opus": 11,
+   "median": 0.4264211009056646,
+   "lo": 0.2583396063176148,
+   "hi": 0.6064146893390067
   }
  }
 }

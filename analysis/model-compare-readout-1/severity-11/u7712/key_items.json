@@ -1,0 +1,282 @@
+[
+  {
+    "row": "X1",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "STYLE",
+    "coding": "doc-or-claim-only (gate-breaking, inherited config)"
+  },
+  {
+    "row": "X2",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "coding": "code (cost; claim half)"
+  },
+  {
+    "row": "X3",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "NOTE",
+    "coding": "code (order dependence; claim half)"
+  },
+  {
+    "row": "X4",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "coding": "test-gap"
+  },
+  {
+    "row": "X5",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "NOTE",
+    "coding": "test-gap"
+  },
+  {
+    "row": "X6",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "UNLABELLED",
+    "coding": "test-gap"
+  },
+  {
+    "row": "X7",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "NOTE",
+    "coding": "doc-or-claim-only"
+  },
+  {
+    "row": "X8",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "NOTE",
+    "coding": "doc-or-claim-only"
+  },
+  {
+    "row": "X9",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "NOTE",
+    "coding": "contract-API"
+  },
+  {
+    "row": "X10",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "NOTE",
+    "coding": "contract-API"
+  },
+  {
+    "row": "X11",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "MINOR",
+    "coding": "doc-or-claim-only (tracker; code side effect in B)"
+  },
+  {
+    "row": "X12",
+    "raised_by": "both",
+    "label_A": "MINOR",
+    "label_B": "UNLABELLED",
+    "coding": "code (forward compatibility)"
+  },
+  {
+    "row": "X13",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "NOTE",
+    "coding": "code (claim half)"
+  },
+  {
+    "row": "X14",
+    "raised_by": "both",
+    "label_A": "NOTE",
+    "label_B": "MINOR",
+    "coding": "doc-or-claim-only"
+  },
+  {
+    "row": "X15",
+    "raised_by": "both",
+    "label_A": "UNLABELLED",
+    "label_B": "NOTE",
+    "coding": "test-gap (evidence coverage)"
+  },
+  {
+    "row": "X16",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "coding": "contract-API"
+  },
+  {
+    "row": "X17",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "coding": "test-gap"
+  },
+  {
+    "row": "X18",
+    "raised_by": "both",
+    "label_A": "STYLE",
+    "label_B": "STYLE",
+    "coding": "doc-or-claim-only"
+  },
+  {
+    "row": "A1",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "coding": "test-gap"
+  },
+  {
+    "row": "A2",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "coding": "test-gap"
+  },
+  {
+    "row": "A3",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "coding": "test-gap"
+  },
+  {
+    "row": "A4",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "coding": "doc-or-claim-only"
+  },
+  {
+    "row": "A5",
+    "raised_by": "A",
+    "label_A": "MINOR",
+    "label_B": null,
+    "coding": "doc-or-claim-only"
+  },
+  {
+    "row": "A6",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "coding": "doc-or-claim-only"
+  },
+  {
+    "row": "A7",
+    "raised_by": "A",
+    "label_A": "NOTE",
+    "label_B": null,
+    "coding": "doc-or-claim-only (unresolved claim discrepancy)"
+  },
+  {
+    "row": "A8",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "coding": "code"
+  },
+  {
+    "row": "A9",
+    "raised_by": "A",
+    "label_A": "STYLE",
+    "label_B": null,
+    "coding": "doc-or-claim-only"
+  },
+  {
+    "row": "B1",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "coding": "test-gap"
+  },
+  {
+    "row": "B2",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "coding": "doc-or-claim-only"
+  },
+  {
+    "row": "B3",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "MINOR",
+    "coding": "contract-API"
+  },
+  {
+    "row": "B4",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "coding": "code (cost)"
+  },
+  {
+    "row": "B5",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "coding": "code"
+  },
+  {
+    "row": "B6",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "NOTE",
+    "coding": "doc-or-claim-only"
+  },
+  {
+    "row": "B7",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "UNLABELLED",
+    "coding": "doc-or-claim-only"
+  },
+  {
+    "row": "B8",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "UNLABELLED",
+    "coding": "contract-API"
+  },
+  {
+    "row": "B9",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "coding": "code"
+  },
+  {
+    "row": "B10",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "coding": "doc-or-claim-only"
+  },
+  {
+    "row": "B11",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "coding": "test-gap"
+  },
+  {
+    "row": "B12",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "coding": "code"
+  },
+  {
+    "row": "B13",
+    "raised_by": "B",
+    "label_A": null,
+    "label_B": "STYLE",
+    "coding": "doc-or-claim-only (tracker)"
+  }
+]
