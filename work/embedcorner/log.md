@@ -1114,3 +1114,15 @@ The 8191 lane is measuring P1–P3 on the measure branch. The `[ev]` PR follows 
 8142's census-door set (90 tests) takes about 70 minutes per run in a cloud lane, on two-shared-arcs' after-census. Each unit runs it twice, before and after, so it dominates every corner lane's wall-clock time. That is far over the 15-minute bar for a local step.
 
 Not dispatched yet. A lane that shards the set, or caches the "before" side per main commit, is a candidate once the P0/P1 rows drain. It is filed as a finding here so it is not lost.
+
+## 2026-12-04 13:18Z — 8189 (arc-overlap-tie) delta frozen; delta review dispatched
+
+**The delta.** Frozen head `6f5c8c2424`.
+- Pass 5′ now reads a curved overlap's sides through the one wedge test (`wedge` on an `EdgeAt` frame, `wedges_overlap_at`, `sides_finding`). CENSUSREAD's row is closed on the branch.
+- **Witness:** the curved keel. The wrong side (the reverted graft, and `subtract`) refuses `CoincidentWedgesOverlap`; the right side (the slit halves) passes. Run hosted at 1e-6 and 1e-12.
+- **Mutants:** M1–M5 and S1–S4, with pairs.
+- **New move:** the unrecorded two-arcs row now reads `CoincidentWedgesOverlapUndecided{PendingFace}`. It is typed and fail-closed.
+- **Sweep:** 782 slow rows. 5 fail, all on file elsewhere; 5 hit the 240 s cap.
+- **CI kernel:** red only on the cone-legs row.
+
+**The review.** A full delta review goes to the same reviewer (`session_013QoYWUSuk7X2izBpt7r6nP`). The dispatch carries the relaxed-refusal class question explicitly: what 8097's refusal stopped beyond its row.
