@@ -7452,17 +7452,20 @@ mod properties_pane_tests {
         driven.select(Selection::None);
         assert!(driven.app.scene_focus.is_empty(), "nothing is lit");
         let painted = driven.quiet();
-        let at = row_runs(&painted, |run| run.trim_end() == "t =")[1].1.center();
+        let at = row_runs(&painted, |run| run.trim_end() == "t =")[1]
+            .1
+            .center();
         driven.click_at(at);
         driven.quiet();
         let (t, _) = t_held(&driven);
         assert_eq!(driven.app.session.selection(), &Selection::Variable(t));
-        let index = driven.app.picks.index().expect("the settled app has an index");
-        let the_extrude = crate::marks::focus(
-            index,
-            driven.app.session.doc(),
-            &Selection::Node(extrude()),
-        );
+        let index = driven
+            .app
+            .picks
+            .index()
+            .expect("the settled app has an index");
+        let the_extrude =
+            crate::marks::focus(index, driven.app.session.doc(), &Selection::Node(extrude()));
         assert!(!the_extrude.is_empty(), "the extrude is drawn");
         assert_eq!(
             driven.app.scene_focus, the_extrude,
