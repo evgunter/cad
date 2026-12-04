@@ -1387,7 +1387,12 @@ impl Declared {
     /// `q` answers for everything the lane finds, so a lane reads one
     /// touch: a point, or a run of two straight edges on one line, whose
     /// open run lies in the closure wholly or not at all (the two cones
-    /// are the same along it), so its middle answers for it.
+    /// are the same along it), so its middle answers for it. A run of two
+    /// curved edges along one curve is asked at the meeting pass 5′'s
+    /// reading found, one point of it: the faces' cones turn along a
+    /// curve, so that point answers for the run's record only, and its
+    /// sides are read at the run's ends too
+    /// ([`curved_overlap_sides`]).
     #[allow(clippy::too_many_arguments)] // the touch, its two sides, the lane and the run's state
     fn confine<T: geom_brep::ScalarLanes>(
         &self,
@@ -6666,33 +6671,54 @@ fn sides_finding(
 }
 
 /// **Tier 3′'s side reading of a certified curved overlap**: the two
-/// edges' material wedges, read by [`wedge`] at `met`, a point of the
-/// run on both interiors, each about its carrier's tangent there. The
-/// material sectors about one curve are disjoint as about one line (D1),
-/// so the pair refuses as [`ee_overlap_sides`]' does.
+/// edges' material wedges, read by [`wedge`] at each point
+/// [`side_points`] names on the run, each about its carrier's tangent
+/// there. The material sectors about one curve are disjoint as about one
+/// line (D1), so the pair refuses as [`ee_overlap_sides`]' does, an
+/// overlap at any one point answering.
+///
+/// A line's sheets are one all along its run, so it is read at one
+/// point. A curve's turn with its faces, so this one is read at the run's
+/// ends as well as at the meeting the reading found. Between those points
+/// two wedges read disjoint at all three could overlap only where a sheet
+/// of one passes a sheet of the other and back, two of their faces
+/// crossing near the curve; that is not read here.
 fn curved_overlap_sides<T: Decide>(
     body: &Body<T>,
     (a, b): (EdgeKey, EdgeKey),
     met: &curved::Interior<T>,
     band: Band,
 ) -> Option<ValidationError> {
-    let read = wedges_overlap_at(
-        body,
-        &[[(a, met.params.0), (b, met.params.1)]],
-        band,
-        |pair, side| {
-            let (edge, t) = pair[side];
-            Ok((curved_edge_at(body, edge, t)?, met.point))
-        },
-    );
+    let points = side_points(body, (a, b), met, band);
+    let read = wedges_overlap_at(body, &points, band, |point, side| {
+        let &(q, (ta, tb)) = point.as_ref().map_err(|refused| *refused)?;
+        let (edge, t) = if side == 0 { (a, ta) } else { (b, tb) };
+        Ok((curved_edge_at(body, edge, t)?, q))
+    });
     sides_finding(ordered(a, b), met.point, read)
+}
+
+/// The points of `a` and `b`'s run [`curved_overlap_sides`] reads their
+/// wedges at, each with its parameter on both carriers: the meeting the
+/// one-curve reading found, then each end of the run
+/// ([`curved::run_ends`]), a refused end standing as a side not read.
+fn side_points<T: Decide>(
+    body: &Body<T>,
+    (a, b): (EdgeKey, EdgeKey),
+    met: &curved::Interior<T>,
+    band: Band,
+) -> Vec<Result<(Point3<T>, (T, T)), WedgeRefusal>> {
+    std::iter::once(Ok((met.point, met.params)))
+        .chain(curved::run_ends(body, a, b, band))
+        .collect()
 }
 
 /// **Curved edge `edge` as [`wedge`] reads it at its parameter `t`**:
 /// its faces, its carrier's unit tangent there, which its plus half runs
 /// along (the carrier's parameters run `he_plus` forward), and its
 /// extent from below as the arm. An edge with no certified curve, or a
-/// tangent that does not read, has no wedge here.
+/// tangent with no direction (a zero or out-of-format speed), has no
+/// wedge here.
 fn curved_edge_at<T: Decide>(
     body: &Body<T>,
     edge: EdgeKey,
@@ -6709,12 +6735,9 @@ fn curved_edge_at<T: Decide>(
         return Err(unread);
     };
     let (f_plus, f_minus) = sides.faces();
-    let (dir, speed) = curve.carrier().deriv(t).direction_and_length();
-    // A certified carrier's speed is bounded below; a zero one would
-    // leave a non-finite direction, which the sector rungs refuse.
-    if !speed.is_bounded() {
+    let Ok((dir, _)) = curve.carrier().deriv(t).checked_direction() else {
         return Err(unread);
-    }
+    };
     let (t0, t1) = curve.params();
     Ok(EdgeAt {
         key: edge,
@@ -22001,6 +22024,86 @@ mod curved_edge_edge {
                     .any(|e| matches!(e, ValidationError::StaleContactDeclaration { .. })),
             "the record backs the touch and is confirmed: {errors:?}"
         );
+    }
+
+    /// **A curved edge is read for its wedge about its plus half's own
+    /// tangent, levered at its extent.** The half-disc cap's arc, the
+    /// unit circle over `[0, π]` from `(1, 0, 0)`, read at `π/2`: its
+    /// plus half runs along `−x` there, on the face its `he_plus` bounds,
+    /// and its arm is its extent from below, the half-circle's
+    /// diameter `2` to within the extent's own bound. Red if the tangent
+    /// is reversed (each wedge then reads the other's side, so a right
+    /// side overlaps and a wrong one passes), or the arm is not the
+    /// edge's.
+    #[test]
+    fn a_curved_edge_is_read_about_its_plus_tangent_at_its_extent() {
+        let (body, arc) = half_disc_cap();
+        let at = super::curved_edge_at(&body, arc, std::f64::consts::FRAC_PI_2)
+            .unwrap_or_else(|_| panic!("the arc reads"));
+        assert!(
+            (at.dir - Vec3::new(-1.0, 0.0, 0.0)).norm() < 1e-12,
+            "the plus half's tangent: {:?}",
+            at.dir
+        );
+        let plus = body.get_edge(arc).unwrap().he_plus;
+        assert_eq!(
+            Some(at.f_plus),
+            body.face_of_half_edge(plus),
+            "the plus half's face"
+        );
+        assert!(
+            at.arm > 1.5 && at.arm <= 2.0,
+            "the arm is the arc's extent: {}",
+            at.arm
+        );
+    }
+
+    /// **A curved run's sides are read at its ends as well as at its
+    /// meeting.** The cylinder wall sheet over `[0.2, 1.6]` on the
+    /// half-disc cap's rim: the run along the unit circle runs from
+    /// azimuth `0.2` to `1.6`, the sheet's own ends on the cap's arc. The
+    /// side reading's points are the meeting the one-curve reading found,
+    /// then both of those ends, each read. Red if a curved run is read at
+    /// one point only.
+    #[test]
+    fn a_curved_runs_sides_are_read_at_its_ends() {
+        let (mut body, arc) = half_disc_cap();
+        unit_cyl_sheet(
+            &mut body,
+            None,
+            (0.2, 1.6),
+            (0.0, 1.0),
+            true,
+            Tol::witness(),
+        );
+        let rim = body
+            .edges()
+            .map(|(k, _)| k)
+            .find(|&k| {
+                k != arc && !edge_is_line(&body, k) && {
+                    let (v0, v1) = body.edge_vertices(k).unwrap();
+                    [v0, v1].iter().all(|&v| {
+                        body.get_point(body.get_vertex(v).unwrap().point).unwrap().z == 0.0
+                    })
+                }
+            })
+            .expect("the sheet's bottom rim");
+        let met = super::curved_overlap(&body, arc, rim, band()).expect("one curve");
+        let points = super::side_points(&body, (arc, rim), &met, band());
+        let at = |azimuth: f64| Point3::new(azimuth.cos(), azimuth.sin(), 0.0);
+        for end in [0.2, 1.6] {
+            assert!(
+                points
+                    .iter()
+                    .any(|p| p.as_ref().is_ok_and(|(q, _)| (*q - at(end)).norm() < 1e-9)),
+                "the run's end at {end}: {:?}",
+                points
+                    .iter()
+                    .map(|p| p.as_ref().map(|(q, _)| *q).ok())
+                    .collect::<Vec<_>>()
+            );
+        }
+        assert!(points.iter().all(Result::is_ok), "every point read");
     }
 
     /// **Two arcs of one circle overlapping, unrecorded, are an
