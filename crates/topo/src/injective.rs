@@ -71,7 +71,9 @@
 //! - **the touch** ([`vacuous`], [`present_chart`]): a line within
 //!   [`few_ulps`] of the cell's side touches it, and a cell reaching no
 //!   more than [`few_ulps`] past a line onto its face side lies outside
-//!   it. The touch is read in a pose ([`present_posed`]) too, where a
+//!   it. A clip's line within [`few_ulps`] of the cell's own side cuts
+//!   nothing, so its edges need not cover it ([`Clip::open`]). The touch
+//!   is read in a pose ([`present_posed`]) too, where a
 //!   line is an enclosure of its edge's lift: it touches only where
 //!   every point of the enclosure does (its far bound), so the pose's
 //!   touch is the stored one's, no wider; a posed extent's overlap is
@@ -2854,6 +2856,11 @@ struct Clip {
     /// each an index into the boundary's edges and which end; empty for
     /// any other side.
     ends_here: Vec<(usize, usize)>,
+    /// The line is the cell's own side, within the touch ([`on_cell_side`]),
+    /// and its edges do not cover it: the face goes on past the side
+    /// there, across the line, outside the cell ([`sides_are_the_faces`]).
+    /// Such a side carries no zero read by membership ([`zero_of`]).
+    open: bool,
 }
 
 /// **Present `piece`'s face in its cell**, the shared cell being the
@@ -3685,11 +3692,21 @@ fn edge_ranges(b: &Boundary, edges: &[usize], held: Axis) -> Option<Vec<Interval
 }
 
 /// **The rectangle's sides are the face's own**, for a face that is not
-/// a whole patch: each clip's side is covered by its edges, and each
-/// corner two clips on different axes make is convex ([`convex`]). An
-/// edge that ends inside the cell leaves the face free to wrap round
-/// its end, and the clipped quadrant is the face only where the corner
-/// is convex.
+/// a whole patch: each clip that cuts the cell has its side covered by
+/// its edges, and each corner two clips on different axes make is convex
+/// ([`convex`]). An edge that ends inside the cell leaves the face free
+/// to wrap round its end, and the clipped quadrant is the face only
+/// where the corner is convex.
+///
+/// **A clip on the cell's own side cuts nothing** ([`on_cell_side`]), so
+/// its edges need not cover it: where they do not, the face goes on
+/// across the line, outside the cell, and the cell up to the side is
+/// still the face's. That clip is [`Clip::open`]. It is the cell at a
+/// reflex corner whose vertex lies on the cell's side: the face fills
+/// the cell, and the corner's other edge leaves the vertex away from it.
+/// A cell the vertex lies strictly inside is the face less a quadrant,
+/// which no rectangle is; a line through it cuts the cell, and its
+/// edges, ending at the vertex, do not cover its side.
 ///
 /// **A side's edges run on past a corner** ([`run_on`]): an edge that
 /// ends at a vertex it shares with a clip on the other axis covers the
@@ -3700,27 +3717,36 @@ fn edge_ranges(b: &Boundary, edges: &[usize], held: Axis) -> Option<Vec<Interval
 /// nowhere else: that the other line bounds the face there is that
 /// line's own coverage, and that the corner is the face's is
 /// [`convex`].
-fn sides_are_the_faces(
-    b: &Boundary,
-    lines: Lines,
-    merged: &[Clip],
-    rect: ((f64, f64), (f64, f64)),
-) -> bool {
-    let covers = |c: &Clip| {
-        let axis = c.side.axis().other();
-        run_on(b, lines, c, merged)
-            .is_some_and(|ranges| covered(axis.of(rect), &ranges, lines.periodic[axis.index()]))
-    };
+fn sides_are_the_faces(b: &Boundary, lines: Lines, merged: &[Clip], rect: ChartRect) -> bool {
     let other_axis = |c: &Clip, d: &Clip| {
         c.side.axis() != d.side.axis() && c.collapsed.is_none() && d.collapsed.is_none()
     };
-    merged.iter().all(|c| c.collapsed.is_some() || covers(c))
+    merged
+        .iter()
+        .all(|c| c.collapsed.is_some() || c.open || covers(b, lines, c, merged, rect))
         && merged.iter().enumerate().all(|(i, c)| {
             merged
                 .iter()
                 .skip(i + 1)
                 .all(|d| !other_axis(c, d) || convex(b, c, d))
         })
+}
+
+/// Whether `c`'s edges, run on past its corners ([`run_on`]), cover its
+/// side of `rect`.
+fn covers(b: &Boundary, lines: Lines, c: &Clip, merged: &[Clip], rect: ChartRect) -> bool {
+    let axis = c.side.axis().other();
+    run_on(b, lines, c, merged)
+        .is_some_and(|ranges| covered(axis.of(rect), &ranges, lines.periodic[axis.index()]))
+}
+
+/// **Whether a clip's line is the cell's own side**: its enclosure lies
+/// within [`few_ulps`] of the cell's side on the clip's side, the
+/// touch's concession, so it cuts nothing from the cell.
+fn on_cell_side(c: &Clip, cell: ChartRect) -> bool {
+    let (lo, hi) = c.side.axis().of(cell);
+    let at = if c.side.into() > 0.0 { lo } else { hi };
+    c.at.lo() >= at - few_ulps(at) && c.at.hi() <= at + few_ulps(at)
 }
 
 /// **The vertices two clips' edges share**: the corners they make, one
@@ -4005,6 +4031,7 @@ fn present_chart_in<'a>(
                             edges: vec![ei],
                             collapsed: None,
                             ends_here: Vec::new(),
+                            open: false,
                         });
                     }
                 }
@@ -4063,6 +4090,7 @@ fn present_chart_in<'a>(
                 edges: vec![ei],
                 collapsed: None,
                 ends_here: Vec::new(),
+                open: false,
             });
         }
     }
@@ -4106,6 +4134,7 @@ fn present_chart_in<'a>(
             edges: on.iter().flat_map(|c| c.edges.iter().copied()).collect(),
             collapsed: None,
             ends_here: Vec::new(),
+            open: false,
         });
     }
     // The rectangle: the cell, its sides moved to the lines, outward.
@@ -4188,6 +4217,7 @@ fn present_chart_in<'a>(
                     edges: Vec::new(),
                     collapsed: Some(v),
                     ends_here: ends_on_collapse(piece.surface, b, v, point, band),
+                    open: false,
                 }),
             }
         }
@@ -4207,12 +4237,14 @@ fn present_chart_in<'a>(
     // Every clip's side must be the edges' own, run on past its corners,
     // and every corner convex.
     //
-    // **A cell at a reflex corner is refused here at every depth.** The
-    // face's part of it is the cell less a quadrant, or the whole cell with
-    // the corner on a side, and no one presentation of that part is signed
-    // by a first-order separator holding the shared edge's carrier: it
-    // vanishes on that edge's chart line past the corner, the face's
-    // interior, and the part lies on both sides of the line. Nor by one
+    // **A cell a reflex corner's vertex lies strictly inside is refused
+    // here at every depth.** (One whose side the vertex lies on is the
+    // face's whole cell, its side open: [`sides_are_the_faces`].) The
+    // face's part of it is the cell less a quadrant, and no one
+    // presentation of that part is signed by a first-order separator
+    // holding the shared edge's carrier: it vanishes on that edge's chart
+    // line past the corner, the face's interior, and the part lies on
+    // both sides of the line. Nor by one
     // through the vertex alone, which cuts the face along a curve one of
     // whose rays enters the face's 270°. The carrier arm reads the corner
     // instead, with the face's own carrier against the partner's
@@ -4231,6 +4263,19 @@ fn present_chart_in<'a>(
     // separator: `embed/corner-pieces` for a plane,
     // `work/embed/a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading.md`
     // for a face with no implicit.
+    if !piece.whole {
+        let open: Vec<bool> = merged
+            .iter()
+            .map(|c| {
+                c.collapsed.is_none()
+                    && on_cell_side(c, cell)
+                    && !covers(b, lines, c, &merged, (x, y))
+            })
+            .collect();
+        for (c, open) in merged.iter_mut().zip(open) {
+            c.open = open;
+        }
+    }
     if !piece.whole && !sides_are_the_faces(b, lines, &merged, (x, y)) {
         return Err(Unpresented::Local);
     }
@@ -5284,6 +5329,16 @@ fn convex(b: &Boundary, c: &Clip, d: &Clip) -> bool {
 ///      line or circle ([`Along::of`]);
 ///    - anything else: none.
 ///
+/// **An open side ([`Clip::open`]) is named by none of these but the
+/// last two**: the side through a vertex, or [`partial_zero`]'s side past
+/// the shared cell, where rule 1 would name it, both read only by the
+/// face's injectivity against a partner whose zero is on the shared cell
+/// ([`past_read`], [`through_read`]). The side runs on into the face's
+/// interior, past its edges, so a zero read by membership or in the
+/// carrier arm (a side, a corner, a corner point) would certify a
+/// meeting there that nothing examined. An open side that would name a
+/// corner point names none.
+///
 /// **A loose vertex adds a zero and never forbids one.** Every zero is
 /// read by a derivative over the whole rectangle, or by the separator's
 /// value over all of it ([`Zero::None`]), so a reading decides only where
@@ -5312,7 +5367,7 @@ fn zero_of(
         if let Some(v) = c.collapsed {
             shared_vertex(&v)
         } else {
-            !c.edges.is_empty() && c.edges.iter().all(|e| near_edges.contains(e))
+            !c.open && !c.edges.is_empty() && c.edges.iter().all(|e| near_edges.contains(e))
         }
     };
     let zeros: Vec<&Clip> = clips.iter().filter(|c| on_shared(c)).collect();
@@ -5346,6 +5401,8 @@ fn zero_of(
         for (i, c) in clips.iter().enumerate() {
             for d in clips.iter().skip(i + 1) {
                 if c.side.axis() != d.side.axis()
+                    && !c.open
+                    && !d.open
                     && ends_of(c).contains(v)
                     && ends_of(d).contains(v)
                 {
@@ -5405,7 +5462,9 @@ fn zero_of(
 /// holding a shared edge, which also holds an edge the other face does
 /// not share — a line of the face's chart through a vertex where the
 /// shared edge gives way to the next, as a rim circle split into arcs
-/// is. Every shared vertex is an end of its edges.
+/// is — or whose side is open past the shared edge's end, the face going
+/// on across the line there ([`Clip::open`]). Every shared vertex is an
+/// end of its edges.
 ///
 /// The separator must vanish along the whole side (it is read, so the
 /// graph separator, which is not, answers nothing on it), and only the
@@ -16114,6 +16173,7 @@ mod presentation_rows {
             edges: vec![i],
             collapsed: None,
             ends_here: Vec::new(),
+            open: false,
         };
         assert!(convex(&b, &clip(Side::XHi, 0), &clip(Side::YLo, 3)));
         assert!(!convex(&b, &clip(Side::XLo, 0), &clip(Side::YLo, 3)));
@@ -16132,6 +16192,7 @@ mod presentation_rows {
             edges: vec![i],
             collapsed: None,
             ends_here: Vec::new(),
+            open: false,
         };
         let right = clip(Side::XHi, 0);
         let bottom = clip(Side::YLo, 3);
@@ -16197,6 +16258,7 @@ mod presentation_rows {
             edges: edges.to_vec(),
             collapsed: None,
             ends_here: Vec::new(),
+            open: false,
         }
     }
 
@@ -28693,6 +28755,7 @@ mod presentation_rows {
             edges,
             collapsed: None,
             ends_here: Vec::new(),
+            open: false,
         };
         let s = cylinder();
         let side = |clips: &[Clip], near: &[usize], vertices: &[VertexKey]| {
