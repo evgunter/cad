@@ -1460,6 +1460,7 @@ pub fn extrude_error_tag(err: &ExtrudeError) -> &'static str {
         ExtrudeError::CosurfaceEscalated { .. } => "cosurface_escalated",
         ExtrudeError::SliverJoin { .. } => "sliver_join",
         ExtrudeError::SliverRim { .. } => "sliver_rim",
+        ExtrudeError::WallInvariant { .. } => "wall_invariant",
         ExtrudeError::SmoothJoinRefuted { .. } => "smooth_join_refuted",
         ExtrudeError::Op { .. } => "op",
         ExtrudeError::NotFinished { .. } => "not_finished",
@@ -1483,6 +1484,9 @@ pub fn revolve_error_tag(err: &RevolveError) -> &'static str {
         RevolveError::AngleEscalated { .. } => "angle_escalated",
         RevolveError::VertexCrossesAxis { .. } => "vertex_crosses_axis",
         RevolveError::SliverRadius { .. } => "sliver_radius",
+        RevolveError::WallRadius { .. } => "wall_radius",
+        RevolveError::WallHalfAngle { .. } => "wall_half_angle",
+        RevolveError::WallInvariant { .. } => "wall_invariant",
         RevolveError::ArcCrossesAxis { .. } => "arc_crosses_axis",
         RevolveError::SliverAxisClearance { .. } => "sliver_axis_clearance",
         RevolveError::ApexEndOffSheet { .. } => "apex_end_off_sheet",
@@ -1497,6 +1501,7 @@ pub fn revolve_error_tag(err: &RevolveError) -> &'static str {
         RevolveError::PinnedRunStation { .. } => "pinned_run_station",
         RevolveError::Op { .. } => "op",
         RevolveError::NotFinished { .. } => "not_finished",
+        RevolveError::MergeUndecided { .. } => "merge_undecided",
     }
 }
 
@@ -1582,7 +1587,6 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::NonpositiveSize { .. } => "nonpositive_size",
         BlendError::SizeBeyondRange { .. } => "size_beyond_range",
         BlendError::ComputedSize { .. } => "computed_size",
-        BlendError::CornerRing { .. } => "corner_ring",
         BlendError::UnsupportedChain { .. } => "unsupported_chain",
         BlendError::UnsupportedGeometry { .. } => "unsupported_geometry",
         BlendError::BodyNotIntact { .. } => "body_not_intact",
@@ -1630,12 +1634,12 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
     match kind {
         BooleanErrorKind::Band => "band",
         BooleanErrorKind::CurvedBooleanUnsupported => "curved_boolean_unsupported",
-        BooleanErrorKind::DegenerateTorus => "degenerate_torus",
         BooleanErrorKind::CurvedSectorSideUnsupported => "curved_sector_side_unsupported",
         BooleanErrorKind::CurvedPierceUnsupported => "curved_pierce_unsupported",
         BooleanErrorKind::JunctionEndUnread => "junction_end_unread",
         BooleanErrorKind::CurvedPierceEscalated => "curved_pierce_escalated",
         BooleanErrorKind::CrossingAtConeApex => "crossing_at_cone_apex",
+        BooleanErrorKind::CrossingNotStored => "crossing_not_stored",
         BooleanErrorKind::NormalAtConeApex => "normal_at_cone_apex",
         BooleanErrorKind::VertexPairAtConeApex => "vertex_pair_at_cone_apex",
         BooleanErrorKind::VertexNearConeAxis => "vertex_near_cone_axis",
@@ -2044,7 +2048,6 @@ pub fn trace_step_fault_tag(fault: &pncad::document::TraceStepFault) -> &'static
         F::Carrier(C::OnCarrier) => "on_carrier",
         F::Carrier(C::Escalated(_)) => "escalated",
         F::Carrier(C::Unsettled(_)) => "unsettled",
-        F::Carrier(C::Torus(_)) => "torus",
         F::Carrier(C::Frame(_)) => "circle_frame",
         F::Uncovered(_) => "uncovered",
     }
@@ -2331,6 +2334,7 @@ pub fn step_import_error_tag(err: &StepImportError) -> &'static str {
         StepImportError::WallColumnStructure { .. } => "wall_column_structure",
         StepImportError::RecognitionAmbiguous { .. } => "recognition_ambiguous",
         StepImportError::Join { .. } => "join",
+        StepImportError::Merge { .. } => "merge",
         StepImportError::SingularityUndecided { .. } => "singularity_undecided",
         StepImportError::SingularitySideUndecided { .. } => "singularity_side_undecided",
         StepImportError::SingularityMeetUnread { .. } => "singularity_meet_unread",
@@ -2403,6 +2407,7 @@ pub fn normalization_kind_tag(kind: &NormalizationKind) -> &'static str {
         NormalizationKind::SurfacePromotion { .. } => "surface_promotion",
         NormalizationKind::CollapsedSideMadeOne { .. } => "collapsed_side_made_one",
         NormalizationKind::JoinedEdges => "joined_edges",
+        NormalizationKind::MergedFaces => "merged_faces",
         NormalizationKind::EdgeSplitAtC0Knot => "edge_split_at_c0_knot",
         NormalizationKind::FaceSplitAtC0Knot => "face_split_at_c0_knot",
         NormalizationKind::PlacementReMinted { .. } => "placement_re_minted",
@@ -2903,9 +2908,9 @@ pub fn eval_reason_tag(reason: EvalReason) -> &'static str {
 /// four projected fields do not carry and the message states, the
 /// `product` door's convention.
 ///
-/// `ambiguous` is the certified tie BETWEEN FACES: the survivors of
-/// the interval order name more than one face and nothing orders
-/// them, so the door names them all and chooses none. The word is the
+/// `ambiguous` is the tie BETWEEN FACES: the front the run's band
+/// leaves unordered names more than one face, so the door names them
+/// all and chooses none. The word is the
 /// one [`interrogate_error_tag`] already answers with for "this
 /// denotes more than one thing" — one fact, one tag, whichever door a
 /// caller meets it at — and its payload, the tied hits, crosses as
@@ -3274,14 +3279,11 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::ApproxLaneUnsupported { .. } => "approx_lane_unsupported",
         ValidationError::DegenerateTorus { .. } => "degenerate_torus",
         ValidationError::DegenerateTorusEscalated { .. } => "degenerate_torus_escalated",
-        ValidationError::DegenerateSpindle { .. } => "degenerate_spindle",
         ValidationError::SheetApexReached { .. } => "sheet_apex_reached",
         ValidationError::PoisonedSurfaceDatum { .. } => "poisoned_surface_datum",
         ValidationError::UnrepresentableSurfaceDatum { .. } => "unrepresentable_surface_datum",
         ValidationError::PoisonedCurveDatum { .. } => "poisoned_curve_datum",
-        ValidationError::UnrepresentableCurveDatum { .. } => "unrepresentable_curve_datum",
         ValidationError::SurfaceDatumUndecided { .. } => "surface_datum_undecided",
-        ValidationError::CurveDatumUndecided { .. } => "curve_datum_undecided",
         ValidationError::EdgeCertification { .. } => "edge_certification",
         ValidationError::DescriptionNotAdjacent { .. } => "description_not_adjacent",
         ValidationError::PlanarFaceResidual { .. } => "planar_face_residual",
@@ -3295,6 +3297,8 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::ScaffoldAtRest { .. } => "scaffold_at_rest",
         ValidationError::JoinableVertexAtRest { .. } => "joinable_vertex_at_rest",
         ValidationError::JoinUndecidedAtRest { .. } => "join_undecided_at_rest",
+        ValidationError::MergeableFacesAtRest { .. } => "mergeable_faces_at_rest",
+        ValidationError::MergeUndecidedAtRest { .. } => "merge_undecided_at_rest",
         ValidationError::TangentNotIntrinsic { .. } => "tangent_not_intrinsic",
         ValidationError::LaminaWedge { .. } => "lamina_wedge",
         ValidationError::LoopRoleInverted { .. } => "loop_role_inverted",
@@ -3319,6 +3323,7 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::RingPairContactEscalated { .. } => "ring_pair_contact_escalated",
         ValidationError::PinchCornerCrossed { .. } => "pinch_corner_crossed",
         ValidationError::PinchCornerEscalated { .. } => "pinch_corner_escalated",
+        ValidationError::TiedVertexUnread { .. } => "tied_vertex_unread",
         ValidationError::RingNestingUndecided { .. } => "ring_nesting_undecided",
         ValidationError::CycleOffFaceSide { .. } => "cycle_off_face_side",
         ValidationError::CycleSideUndecided { .. } => "cycle_side_undecided",

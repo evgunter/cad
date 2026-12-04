@@ -6,7 +6,7 @@ status: open
 opened: 2026-11-02
 priority: P0
 cost: H
-blocked_on: [point-containments-ray-test-has-no-spline-arm]
+refs: [point-containments-ray-test-has-no-spline-arm]
 ---
 
 

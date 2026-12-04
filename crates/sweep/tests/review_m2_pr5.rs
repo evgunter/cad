@@ -302,7 +302,7 @@ fn survives_wire_four_segment_dome_one_band_structure() {
     };
     let apex = frame.origin();
     assert!(apex.distance(Point3::new(0.0, 2.0, 0.0)) < 1e-12);
-    assert!((half_angle - FRAC_PI_2 / 2.0).abs() < 1e-12);
+    assert!((half_angle.get() - FRAC_PI_2 / 2.0).abs() < 1e-12);
     assert!(matches!(
         kind_of(t.walls()[0][3].unwrap()),
         Surface::Plane { .. }
@@ -863,7 +863,11 @@ fn survives_wedge_volume_magnitude_both_signs() {
         };
         let v = meridian_pappus_volume(
             &t.body,
-            &start_meridians[0],
+            &start_meridians[0]
+                .iter()
+                .flatten()
+                .copied()
+                .collect::<Vec<_>>(),
             theta,
             Point3::origin(),
             Vec3::new(0.0, 1.0, 0.0),
@@ -1064,7 +1068,7 @@ fn survives_near_full_period_rim_span_escalates() {
         carrier: Curve3::circle(
             center,
             Vec3::new(0.0, 1.0, 0.0),
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::new(1.0, 0.0, 0.0),
         ),
         param_start: 0.0,
@@ -1276,7 +1280,7 @@ fn survives_theta_near_pi_axis_edge_dihedral() {
         panic!("partial")
     };
     assert!(matches!(
-        description(&t.body, start_meridians[0][3]),
+        description(&t.body, start_meridians[0][3].expect("a meridian")),
         EdgeDescription::Intersection { .. }
     ));
 }

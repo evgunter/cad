@@ -4,7 +4,7 @@
 //! reaches along an axis and against a cone's axis are the cover's too
 //! ([`crate::cover::face_axial_range`], [`crate::cover::cone_face_reach`]).
 
-use geom_core::{Band, Decide, Lever};
+use geom_core::{Band, Lever};
 
 use crate::body::Body;
 use crate::entity::{FaceKey, VertexKey};
@@ -26,7 +26,7 @@ use crate::live::Proven;
 /// with no cover (null scaffolding among them).
 ///
 /// [`Margin::levered`]: geom_core::Margin::levered
-pub(crate) fn face_extent<T: Decide>(
+pub(crate) fn face_extent<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     vertex: VertexKey,
     face: FaceKey,
@@ -120,21 +120,26 @@ mod tests {
     #[test]
     fn a_faces_reach_reads_an_arc_over_its_span_only_on_a_ruled_face() {
         use geom_core::Vec3;
-        let carrier = geom::Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+        let carrier = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
         let t1 = 0.01 * core::f64::consts::TAU;
         let chord = (carrier.eval(t1) - carrier.eval(0.0)).norm();
         for (surface, want) in [
             (
                 geom::Surface::Cylinder {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 chord,
             ),
             (
                 geom::Surface::Sphere {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 2.0,
             ),

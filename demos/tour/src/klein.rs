@@ -108,12 +108,13 @@
 //!    the partial revolve the open rim's ends meet the cut faces, where
 //!    an open chain's curved link has no built end (`UnsupportedChain`
 //!    on the rim arc, wall 2).
-//! 4. **Neither join can start** (walls 3, 4). `union` and `subtract`
-//!    stop at one place (`wall3_pinned`): a seam of the loop, between
-//!    two of its spline walls, meets the bulb's neck cylinder within the
-//!    band of the cylinder's own edge (`CurvedPierceEscalated`,
-//!    `Crossing(OnEdge)`). Every op reads the pair through the same
-//!    doors, so the subtract stops where the union does. So the
+//! 4. **Neither join can finish** (walls 3, 4). `union` and `subtract`
+//!    stop at one place (`wall3_pinned`): the germ frame of a cone face
+//!    of the bulb against a spline wall of the loop has no arm
+//!    (`GermFrameUnsupported { Cone, Nurbs }`). Past the loop's seams
+//!    ending on the neck cylinder's edge, read through the boundary pass
+//!    (an end's stretch is the end's), every op reads the pair through
+//!    the same doors, so the subtract stops where the union does. So the
 //!    bottle cannot be one
 //!    body, and the self-intersection — the neck piercing the bulb,
 //!    the one place a Klein bottle MUST cross itself in 3-space —
@@ -591,46 +592,37 @@ pub fn bottle<S: Scalar>(tol: Tol) -> Bottle<S> {
     }
 }
 
-/// Wall 3's pinned refusal: a seam of the loop, between two of its
-/// spline walls, meets the bulb's neck cylinder within the band of the
-/// cylinder face's own edge, and the curve-pair reading of the meeting
-/// against that edge stays in band (`Crossing(OnEdge)`). The seam is the
-/// loop's at a profile vertex, in the seam plane `y = 0` where the
-/// neck's own edge lies, so the meeting is exact in ℝ and it is the
-/// reading's enclosure that stays a few ε wide
-/// (`work/splice/a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band.md`);
-/// cutting the loop's walls at their sub-arc joints changed which pair
-/// the boolean meets first, so this stop is now reached. Its edge and
-/// face are pinned by key, and by kind as the two operands hold them: a
-/// spline edge of the loop between two of its spline walls, and the
-/// bulb's cylinder. Shared with `verbs_gate_r1_probes`, so the two
-/// cannot drift.
+/// Wall 3's pinned refusal: the germ frame of a cone face of the bulb
+/// against a spline wall of the loop has no arm
+/// (`GermFrameUnsupported { Cone, Nurbs }`), the bulb's face `6v1` and
+/// the loop's `3v3`. The stop before it, a seam of the loop ending on the
+/// neck cylinder's edge read in band (`CurvedPierceEscalated`,
+/// `Crossing(OnEdge)`), reads through the boundary pass: the seam's
+/// meeting with the edge takes its stretch, and the run past it, placed
+/// once, lies off the cylinder's face. Its faces are pinned by key, and
+/// by kind as the two operands hold them. Shared with
+/// `verbs_gate_r1_probes`, so the two cannot drift.
 pub fn wall3_pinned<S: Scalar>(
     e: &BooleanError,
     bulb: &AtRestBody<S>,
     top: &AtRestBody<S>,
 ) -> bool {
-    let BooleanError::CurvedPierceEscalated {
-        operand,
-        face,
-        edge,
-        decision,
-        ..
+    let BooleanError::GermFrameUnsupported {
+        a_face,
+        a_kind,
+        b_face,
+        b_kind,
     } = e
     else {
         return false;
     };
     let kind_of = |body: &AtRestBody<S>, f| body.face_surface(f).map(|s| s.kind());
-    let between_walls = pncad::topo::readback::edge_sides(top, *edge).is_ok_and(|sides| {
-        let (a, b) = sides.faces();
-        kind_of(top, a) == Ok(SurfaceKind::Nurbs) && kind_of(top, b) == Ok(SurfaceKind::Nurbs)
-    });
-    format!("{operand:?}") == "B"
-        && format!("{decision:?}") == "Crossing(OnEdge)"
-        && format!("{face:?}") == "FaceKey(4v1)"
-        && format!("{edge:?}") == "EdgeKey(10v1)"
-        && kind_of(bulb, *face) == Ok(SurfaceKind::Cylinder)
-        && between_walls
+    format!("{a_face:?}") == "FaceKey(6v1)"
+        && format!("{b_face:?}") == "FaceKey(3v3)"
+        && *a_kind == SurfaceKind::Cone
+        && *b_kind == SurfaceKind::Nurbs
+        && kind_of(bulb, *a_face) == Ok(SurfaceKind::Cone)
+        && kind_of(top, *b_face) == Ok(SurfaceKind::Nurbs)
 }
 
 /// Wall 4's pinned refusal: wall 3's (`wall3_pinned`), and the same
@@ -825,7 +817,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         .filter_map(|(_, s)| match s {
             pncad::topo::Surface::Cylinder { frame, radius, .. } => {
                 let origin = frame.origin();
-                Some((origin, *radius))
+                Some((origin, radius.get()))
             }
             _ => None,
         })
@@ -1079,8 +1071,8 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
 
     // Wall 3: the bottle is ONE surface. Its two bodies meet on
     // annular faces — the REST mate — and the union refuses past them,
-    // at the join: a seam of the loop meets the bulb's neck cylinder in
-    // the band of the cylinder's own edge.
+    // at the join: a cone face of the bulb meets a spline wall of the
+    // loop, a germ frame with no arm.
     crate::walls::join_wall(
         "bottle",
         3,

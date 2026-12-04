@@ -141,9 +141,9 @@ use crate::geometry::SurfaceKey;
 use crate::live::Proven;
 use crate::loop_side;
 use crate::null::CurveGeom;
-use crate::ring_path::{
-    Carrier, LoopArc, LoopSplit, Path, PathRefusal, Quadric, SplineArc, path_parity,
-};
+#[cfg(test)]
+use crate::ring_path::path_parity;
+use crate::ring_path::{Carrier, CarrierPath, LoopArc, LoopSplit, PathRefusal, Quadric, SplineArc};
 use crate::splitting::containment::{LoopContainment, PointInLoopError, point_in_loop};
 use crate::unresolved::Unresolved;
 use crate::validate::decide;
@@ -1207,7 +1207,7 @@ pub(crate) fn corrupt_face(face: FaceKey) -> JoinError {
 /// distance. A sphere's lane reads none. `within` is a second face's
 /// cover the consumed region also lies in: the partner wall face's,
 /// where `face` is the plane the boolean cuts it with.
-fn section_reach<T: Decide>(
+fn section_reach<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     at: VertexKey,
     face: FaceKey,
@@ -1902,12 +1902,7 @@ fn plane_wall_case<T: Decide>(
     // the section value reads it, over the torus's ball
     // ([`geom_brep::plane_torus_closed_form`]), so a chord takes the
     // closed form exactly where the value and the join's frame do.
-    if let geom::Surface::Torus {
-        frame,
-        major_radius,
-        ..
-    } = *wall
-    {
+    if let geom::Surface::Torus { frame, ring, .. } = *wall {
         let (center, axis) = (frame.origin(), frame.axis());
         let Some((_, normal)) = plane_s.site() else {
             return Err(invariant("the pair normalization put no plane first"));
@@ -1922,8 +1917,12 @@ fn plane_wall_case<T: Decide>(
         let loops = |l1, l2| {
             Ok(SectionCase::Loops {
                 loops: [l1, l2],
-                split: LoopSplit::plane_torus(&section, (center, axis, major_radius), normal)
-                    .ok_or_else(carried)?,
+                split: LoopSplit::plane_torus(
+                    &section,
+                    (center, axis, ring.major_radius()),
+                    normal,
+                )
+                .ok_or_else(carried)?,
             })
         };
         // The concentric circles are stood in for a plane the table read
@@ -1942,12 +1941,9 @@ fn plane_wall_case<T: Decide>(
             }
             geom_brep::PlaneTorusSection::SpiricOvals { s1, s2 } => {
                 let oval = |s: &geom::Curve3<T>| match *s {
-                    geom::Curve3::Spiric {
-                        major_radius,
-                        minor_radius,
-                        offset,
-                        ..
-                    } => {
+                    geom::Curve3::Spiric { ring, offset, .. } => {
+                        let major_radius = ring.major_radius();
+                        let minor_radius = ring.minor_radius();
                         let (f_min, f_max) =
                             geom::spiric_f_range(major_radius, minor_radius, offset);
                         Ok(SectionCurve::Oval(SectionOval {
@@ -2496,7 +2492,7 @@ fn section_pin_refusal<T: Decide>(
 ///    contract) — certification then pins endpoints, residuals, and
 ///    transversality through the ordinary gate.
 #[allow(clippy::too_many_arguments)] // one internal lane, each argument a named duty
-fn chord_spec<T: Decide>(
+fn chord_spec<T: geom_brep::ScalarLanes>(
     body: &mut Body<T>,
     band: Band,
     lane: JoinLane<'_, T>,
@@ -2736,7 +2732,7 @@ fn chord_spec<T: Decide>(
 /// [`JoinError::SectionInvariant`] for a face that is not a cone;
 /// the face's reach's refusals; the lane's ([`JoinError::Escalated`]
 /// on an escalation).
-pub(crate) fn cone_apex_plane_section<T: Decide>(
+pub(crate) fn cone_apex_plane_section<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
     (origin, normal): (Point3<T>, UnitVec3<T>),
@@ -2783,7 +2779,7 @@ pub(crate) fn cone_apex_plane_section<T: Decide>(
 ///
 /// [`JoinError::SectionUnarmed`] for a kind no section arm
 /// reads; the table's refusals ([`section_case`]).
-pub(crate) fn wall_section<T: Decide>(
+pub(crate) fn wall_section<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
     origin: Point3<T>,
@@ -2841,7 +2837,7 @@ pub(crate) fn wall_section<T: Decide>(
 ///
 /// [`ApexRulingFault`].
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn apex_section_ruling<T: Decide>(
+pub(crate) fn apex_section_ruling<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
     (origin, normal): (Point3<T>, UnitVec3<T>),
@@ -3050,7 +3046,7 @@ pub(crate) struct WallSection<T: Real> {
 /// both operands' chords of one polygon side are one geometric arc —
 /// which is what keeps the zip's seams antiparallel-congruent.
 #[allow(clippy::too_many_arguments)]
-fn bool_planar_chord_spec<T: Decide>(
+fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
     body: &mut Body<T>,
     band: Band,
     face: FaceKey,
@@ -3844,7 +3840,7 @@ fn wall_chart<T: Real>(surface: &geom::Surface<T>) -> Option<WallChart<T>> {
             Some(WallChart {
                 origin,
                 axis,
-                radius,
+                radius: radius.get(),
                 u_ref,
             })
         }
@@ -4235,14 +4231,13 @@ fn loop_points<T: Decide>(body: &Body<T>, l: LoopKey) -> Result<Vec<Point3<T>>, 
 /// A path ([`Carrier::paths`]) runs from an outer-loop point `w` (a
 /// vertex, or an edge midpoint: [`outer_references`]) to the closing
 /// chord's midpoint `q`, where it arrives across the chord. Its
-/// crossings of the curve before `q` ([`crate::ring_path::path_parity`])
+/// crossings of the curve before `q` ([`CarrierPath::parity`])
 /// say whether `w` lies on the side it arrives from, and the arrival
 /// says which side that is: the left one exactly when the path arrives
 /// against the chord's left normal `N × t` (`N` the outward normal at
 /// `q`, `t` the chord's direction of travel), the lean
-/// **`split_ring_path_lean`** (the cosine between the arrival and the
-/// left normal, levered at [`Carrier::lean_lever`]). CCW is `w` off the
-/// left.
+/// **`split_ring_path_lean`** ([`CarrierPath::lean`]). CCW is `w` off
+/// the left.
 ///
 /// Positive for CCW, as the cylinder arm's chart sign. A path whose lean
 /// or crossings land in the zero band or the escalation band says
@@ -4255,7 +4250,7 @@ fn loop_points<T: Decide>(body: &Body<T>, l: LoopKey) -> Result<Vec<Point3<T>>, 
 /// the lane does not read
 /// ([`JoinError::RingIslandUnread`]); an outer loop no point of
 /// which a path decides refuses typed.
-pub(crate) fn path_island_winding<T: Decide>(
+pub(crate) fn path_island_winding<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     run: (HalfEdgeKey, HalfEdgeKey),
@@ -4268,7 +4263,7 @@ pub(crate) fn path_island_winding<T: Decide>(
 /// [`path_island_winding`] closed by `closing`, whose arc, where it is a
 /// spline, is `arc`: the carried chord's, with its evidence of lying on
 /// the face ([`SplineArc::of_section`]).
-pub(crate) fn path_island_winding_closed_by<T: Decide>(
+pub(crate) fn path_island_winding_closed_by<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     run: (HalfEdgeKey, HalfEdgeKey),
@@ -4293,14 +4288,16 @@ pub(crate) fn path_island_winding_closed_by<T: Decide>(
 
 /// [`path_island_winding`]'s question, asked of one path at a time: the
 /// run's loop arcs closed by the chord, the chord's midpoint `q` the
-/// paths arrive at, and its left normal there.
+/// paths arrive at, and the face's sense and the chord's direction of
+/// travel there, which state its left normal.
 pub(crate) struct IslandReading<T: Real> {
     /// The face's surface, which `carrier` is of.
     surface: geom::Surface<T>,
     carrier: Carrier<T>,
     arcs: Vec<LoopArc<T>>,
     q: Point3<T>,
-    left: Vec3<T>,
+    sense: bool,
+    travel: Vec3<T>,
 }
 
 impl<T: Decide> IslandReading<T> {
@@ -4395,8 +4392,9 @@ impl<T: Decide> IslandReading<T> {
 
     /// The reading of the closed curve `arcs`, the paths arriving at its
     /// point `q`, where it travels along `travel`: the left normal there
-    /// is `face`'s outward normal crossed with `travel`. An escalation
-    /// where `q` is not decided off a cone's apex or a torus's axis.
+    /// is `face`'s outward normal crossed with `travel`
+    /// ([`CarrierPath::lean`]). An escalation where `q` is not decided
+    /// off a cone's apex or a torus's axis.
     fn arriving(
         body: &Body<T>,
         face: FaceKey,
@@ -4406,23 +4404,25 @@ impl<T: Decide> IslandReading<T> {
     ) -> Result<Result<Self, Indeterminate>, JoinError> {
         let view = body.face(face).ok_or_else(|| corrupt_face(face))?;
         let unread = || ring_island_unread(face, view.expect_described());
-        let outward = match &carrier {
-            Carrier::Quadric(quadric) => {
-                match quadric.off_apex(q, band) {
-                    Ok(true) => {}
-                    Ok(false) => return Err(unread()),
-                    Err(diag) => return Ok(Err(diag)),
+        match &carrier {
+            Carrier::Quadric(quadric) => match quadric.off_apex(q, band) {
+                Ok(true) => {}
+                Ok(false) => return Err(unread()),
+                Err(diag) => return Ok(Err(diag)),
+            },
+            Carrier::Wall(wall) => {
+                if !wall.has_foot(q.map(Real::without_tangent)) {
+                    return Err(unread());
                 }
-                quadric.outward(q, view.sense())
             }
-            Carrier::Wall(wall) => wall.outward(q, view.sense()).ok_or_else(unread)?,
-        };
+        }
         Ok(Ok(Self {
             surface: view.expect_described().clone(),
             carrier,
             arcs,
             q,
-            left: outward.cross(travel),
+            sense: view.sense(),
+            travel,
         }))
     }
 
@@ -4482,7 +4482,10 @@ impl<T: Decide> IslandReading<T> {
         body: &Body<T>,
         face: FaceKey,
         band: Band,
-    ) -> Result<Result<Option<Sign>, Indeterminate>, JoinError> {
+    ) -> Result<Result<Option<Sign>, Indeterminate>, JoinError>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let mut offered = false;
         let wound = self.read_paths(body, face, band, |path| {
             offered = true;
@@ -4519,7 +4522,7 @@ impl<T: Decide> IslandReading<T> {
         body: &Body<T>,
         face: FaceKey,
         band: Band,
-        read: impl FnMut(Path<T>) -> Result<Option<R>, PathRefusal>,
+        read: impl FnMut(CarrierPath<T>) -> Result<Option<R>, PathRefusal>,
     ) -> Result<Result<Option<R>, Indeterminate>, JoinError> {
         let references = outer_references(body, face, &[])?;
         self.read_paths_from(references, face, band, read)
@@ -4531,7 +4534,7 @@ impl<T: Decide> IslandReading<T> {
         references: Vec<Point3<T>>,
         face: FaceKey,
         band: Band,
-        mut read: impl FnMut(Path<T>) -> Result<Option<R>, PathRefusal>,
+        mut read: impl FnMut(CarrierPath<T>) -> Result<Option<R>, PathRefusal>,
     ) -> Result<Result<Option<R>, Indeterminate>, JoinError> {
         let mut passed = false;
         let reading = climb_agreeing(
@@ -4558,29 +4561,23 @@ impl<T: Decide> IslandReading<T> {
     /// The winding `path` reads: its lean against the left normal
     /// (**`split_ring_path_lean`**) and its parity across the closed
     /// curve; `None` where either is in the zero band.
-    pub(crate) fn read(&self, path: Path<T>, band: Band) -> Result<Option<Sign>, PathRefusal> {
-        let Some(lever) = self.carrier.lean_lever(&self.surface, self.q, &path) else {
-            return Ok(None);
-        };
-        let lean = decide(
-            "split_ring_path_lean",
-            Margin::levered(-path.arrival.dot(self.left) / self.left.norm(), lever),
-            band,
-        )?;
+    pub(crate) fn read(&self, path: CarrierPath<T>, band: Band) -> Result<Option<Sign>, PathRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
+        let lean = path.lean(&self.surface, (self.sense, self.travel), band)?;
         if lean == Sign::Zero {
             return Ok(None);
         }
         let arrives_on = self.arcs.len() - 1;
-        Ok(
-            path_parity(&path, &self.arcs, Some(arrives_on), band)?.map(|odd| {
-                let w_left = (lean == Sign::Positive) != odd;
-                if w_left {
-                    Sign::Negative
-                } else {
-                    Sign::Positive
-                }
-            }),
-        )
+        Ok(path.parity(&self.arcs, Some(arrives_on), band)?.map(|odd| {
+            let w_left = (lean == Sign::Positive) != odd;
+            if w_left {
+                Sign::Negative
+            } else {
+                Sign::Positive
+            }
+        }))
     }
 }
 
@@ -4621,8 +4618,8 @@ impl<T: Decide> IslandReading<T> {
 ///
 /// Under it, which decided reading is taken changes nothing.
 fn paths_rung<T: Decide, R>(
-    paths: Result<Vec<Path<T>>, PathRefusal>,
-    mut read: impl FnMut(Path<T>) -> Result<Option<R>, PathRefusal>,
+    paths: Result<Vec<CarrierPath<T>>, PathRefusal>,
+    mut read: impl FnMut(CarrierPath<T>) -> Result<Option<R>, PathRefusal>,
 ) -> Rung<R, PathRefusal> {
     let rung = |reading| Rung::of_option(reading, PathRefusal::rung);
     match paths {
@@ -4694,7 +4691,7 @@ impl PathRefusal {
 /// vertex to a point outside the new face: a vertex of `oldf`'s outer
 /// loop, or the midpoint of one of its edges the run does not share,
 /// which lies off the run even where every vertex of that loop is a
-/// copy of a run vertex ([`crate::ring_path::path_parity`]). A path with
+/// copy of a run vertex ([`CarrierPath::parity`]). A path with
 /// a reading in the zero band says nothing and the next path or pair is
 /// asked: one ending on the run does, so a ring vertex on the run never
 /// decides. A path with a reading in the escalation band says nothing
@@ -4712,7 +4709,7 @@ impl PathRefusal {
 /// annulus, two closed curves cross an even number of times), so a run
 /// edge of any carrier the lane reads, a spline chord's included, is read
 /// as a loop arc and never through a chart image.
-fn path_ring_side<T: Decide>(
+fn path_ring_side<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (surface, carrier): (&geom::Surface<T>, &Carrier<T>),
     (oldf, newf): (FaceKey, FaceKey),
@@ -4743,7 +4740,7 @@ fn path_ring_side<T: Decide>(
     });
     let offered = pairs().map(|ends| carrier.paths(ends, band)).chain(detours);
     match climb_paths(offered, |paths| {
-        paths_rung(paths, |path| path_parity(&path, &arcs, None, band))
+        paths_rung(paths, |path| path.parity(&arcs, None, band))
     }) {
         Ok(Some(odd)) => Ok(if odd { RingSide::In } else { RingSide::Out }),
         Ok(None) => Ok(RingSide::Undecided),
@@ -5519,7 +5516,7 @@ impl ChordJoiner {
     /// for a chord that is minted, so an aux surface it mints is always
     /// referenced; `None` is a join whose two chords are both skipped,
     /// which mints nothing.
-    pub(crate) fn segment_curve<T: Decide>(
+    pub(crate) fn segment_curve<T: geom_brep::ScalarLanes>(
         &self,
         body: &mut Body<T>,
         plan: &JoinPlan,
@@ -5902,7 +5899,7 @@ impl ChordJoiner {
     /// the point-in-face door ([`strut_in_run`]), the reading
     /// `boolean::fate::rehome` re-homes its rings by. Any other ring no
     /// reading places refuses.
-    fn rehome_rings<T: Decide>(
+    fn rehome_rings<T: geom_brep::ScalarLanes>(
         &mut self,
         body: &mut Body<T>,
         oldf: FaceKey,
@@ -6068,7 +6065,7 @@ impl ChordJoiner {
 ///   carrier, is [`JoinError::SectionInvariant`]. A face the door finds
 ///   stale panics ([`crate::contain::driver_face_stale`]): the joiner read
 ///   `newf` out of the body.
-fn strut_in_run<T: Decide>(
+fn strut_in_run<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     ring: LoopKey,
     newf: FaceKey,
@@ -6142,7 +6139,7 @@ fn is_pierce_ring<T: Decide>(body: &Body<T>, ring: LoopKey) -> Result<bool, Join
 /// verdict is decided, so the ring is on the run. A kept refusal refuses
 /// only where no vertex decides; the premise's residual is
 /// [`paths_rung`]'s.
-fn ring_side<T: Decide>(
+fn ring_side<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     ring: LoopKey,
     run: LoopKey,
@@ -6292,7 +6289,7 @@ mod side_ladder_rows {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let quadric = Quadric::of(&cylinder).unwrap();
         let ends = (Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.5));
@@ -6338,7 +6335,7 @@ mod side_ladder_rows {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let carrier = super::Carrier::Quadric(Quadric::of(&cylinder).unwrap());
         let face = FaceKey::default();
@@ -6483,7 +6480,7 @@ mod tests {
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Cylinder {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -6514,13 +6511,18 @@ mod tests {
     /// interval must be forward and shorter than a period (the ordinary
     /// certification gates).
     fn rim_run(body: &mut crate::Body<f64>, t0: f64, t1: f64) -> crate::entity::HalfEdgeKey {
-        let carrier = geom::Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+        let carrier = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
         // The seed solid first: `mvfs` asserts tier-1 validity, and a
         // surface nothing references yet is an orphan.
         let seed = body.mvfs(carrier.eval(t0), true).unwrap();
         let cyl = body.add_surface(geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         });
         let plane = body.add_surface(geom::Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -6574,7 +6576,7 @@ mod tests {
                             axis,
                             Vec3::unit_x(),
                         ),
-                        radius: 1.0,
+                        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
                     sense: true,
                 },
@@ -6630,7 +6632,7 @@ mod tests {
                 crate::construction::FaceSurface::New {
                     surface: geom::Surface::Cylinder {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                        radius: 1.0,
+                        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
                     sense: true,
                 },
@@ -6696,7 +6698,7 @@ mod tests {
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Cylinder {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -6807,7 +6809,7 @@ mod tests {
                 crate::construction::FaceSurface::New {
                     surface: geom::Surface::Cylinder {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                        radius: r,
+                        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                     },
                     sense: true,
                 },
@@ -6948,7 +6950,8 @@ mod tests {
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(base, normal, Vec3::unit_x()),
         };
-        let wall = crate::test_support_fixtures::CylFrame::canonical(r).surface::<f64>();
+        let wall = crate::test_support_fixtures::CylFrame::canonical(r)
+            .surface::<f64>(geom_core::Tol::witness());
         let (below, above) =
             crate::cover::face_axial_range(&body, face, base, Vec3::unit_z(), band).unwrap();
         let across = crate::cover::face_reach_from(&body, face, base, band).unwrap();
@@ -6999,7 +7002,12 @@ mod tests {
     #[test]
     fn a_face_at_one_station_is_cut_by_a_plane_across_the_axis_in_a_conic() {
         let band = geom_core::Band::linear(Tol::witness()).expect("a linear band");
-        let carrier = geom::Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+        let carrier = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
         let base = carrier.eval(0.0);
         let mut body = crate::Body::<f64>::new();
         let seed = body.mvfs(base, true).unwrap();
@@ -7008,7 +7016,7 @@ mod tests {
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Cylinder {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -7084,7 +7092,7 @@ mod tests {
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Cylinder {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    radius: r,
+                    radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -7456,7 +7464,7 @@ mod section_case_pair_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -7467,7 +7475,7 @@ mod section_case_pair_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 2.0,
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         }
     }
 
@@ -8287,7 +8295,7 @@ mod cone_window_rows {
         let band = Band::linear(Tol::witness()).unwrap();
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: 0.5,
+            half_angle: geom::HalfAngle::fixture(0.5),
         };
         for (u1, (z0, z1)) in [
             (1.0, (0.5, 1.0)),
@@ -8520,7 +8528,7 @@ mod apex_section_standing_rows {
         let diag = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: geom_core::Band::new(1e-9, 1e-8).unwrap_or_else(|_| unreachable!("a band")),
-            predicate: Some("ellipse_minor_positive"),
+            predicate: Some("ellipse_frame"),
             terminal_sliver: false,
         };
         let table = |source| {
@@ -8532,7 +8540,10 @@ mod apex_section_standing_rows {
         };
         assert_eq!(
             table(geom_brep::SectionError::Carrier(
-                geom::EllipseInvalid::Escalated(diag)
+                geom::EllipseInvalid::Frame(geom_core::OrthonormalizeError {
+                    axis: geom_core::OrthoAxis::V,
+                    error: geom_core::UnitVec3Error::Escalated(diag),
+                })
             )),
             Ok(Refusal::Margin(diag)),
             "a carrier in band, by its margin"

@@ -9,7 +9,7 @@ rust-version.workspace = true
 workspace = true
 
 [features]
-# Test-only. Three things ride it: the `test_support` module (the
+# Test-only. Four things ride it: the `test_support` module (the
 # suites' one reading of a reporting margin's upper end, and `rigid`,
 # their one admission of a fixture map at the decided rigidity door),
 # `PatchSpans::cell_coeffs` (one Bernstein coefficient, read by
@@ -18,7 +18,9 @@ workspace = true
 # (`topo::test_support_samples`): with this on, the enums a
 # `topo::ValidationError` renders through derive a companion
 # discriminant enum (`strum::EnumDiscriminants`), so a variant added
-# here is a gap in that row by construction, not by a hand-kept list.
+# here is a gap in that row by construction, not by a hand-kept list;
+# and `k_stats::margin_watch`, the funnel's reading of a margin a row
+# names, bit for bit, with no branch in the funnel when this is off.
 # Enabled by `topo`'s `test-support` and by geom-brep's dev-dependencies.
 test-support = ["dep:strum"]
 # K-telemetry recording scalar (`k_stats::Probe`), opt-in. Probe is a

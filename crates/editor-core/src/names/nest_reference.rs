@@ -111,7 +111,6 @@ impl<'de> serde::Deserialize<'de> for NameRef {
 #[derive(
     Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
-#[serde(deny_unknown_fields)]
 pub(super) enum Qualifier {
     Borders(Vec<StableName>),
     Keeps(Vec<StableName>),
