@@ -785,3 +785,22 @@ The lane reported. The frozen head is `a7b17f0c4`, with main merged in.
 - **Kernel CI:** red only on inherited rows (the two slow-set rows and the cone-legs row).
 
 Dispatched the dual Opus review per the brief (`fad543500f`), with probes `-a` and `-b`.
+
+## 2026-12-04 04:48Z — second-order-arm (PR 8142) to its FULL delta review
+
+The fix pass is done. Frozen head `143cc0d38`; measure data at `fa0abf4d3`.
+
+**The composed rule.** The exit refuses at once only at a near vertex whose `ties` entry is empty, i.e. a tie that tier 3 kept with no run. "Tied" now has one spelling, derived from `ties`.
+
+**Census, one binary:**
+- Arm alone and arm + exit are identical: 2841 E, 97 C, 233 R.
+- 8153's placement gives 2711 E and 347 R.
+- No time saving of 8153's remains on this set.
+
+**Boss walks.** Refusals fall from 80 to 56.
+- Recovered: 4v1×11v1@8v1, 7v1×8v1@11v1, 8v3×10v1@12v1.
+- Still refusing: 4v1×12v1@8v1, and 3v1×8v3/9v3, which are `Zero::Through` (filed P1).
+
+**CI.** Kernel is red only on main's known reds, plus the timing bar on `a_cylinder_resting_on_a_box_top…` (1.026 s against 0.896 s). The lane says no arm fires in that row; the reviewer is to check it on main.
+
+**Dispatched** the single FULL Opus delta review, per brief `f9aa431df0`. I asked it to find a body where the exit fires at all. If none can, the exit is one more guard no row can red, and must be disclosed beside it.
