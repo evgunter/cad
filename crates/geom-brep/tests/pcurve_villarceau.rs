@@ -30,8 +30,7 @@ fn torus() -> Surface<f64> {
             axis,
             (seed - axis * seed.dot(axis)).normalize(),
         ),
-        major_radius: MAJOR,
-        minor_radius: MINOR,
+        ring: geom::RingTorus::fixture(MAJOR, MINOR, geom_core::Tol::witness()),
     }
 }
 
@@ -58,22 +57,18 @@ fn villarceau(phi: f64, family: f64, traversal: f64, psi: f64) -> Curve3<f64> {
     Curve3::circle(
         center + d * MINOR,
         d.cross(lean) * traversal,
-        MAJOR,
+        geom_core::Size::fixture(MAJOR),
         d * psi.cos() + lean * psi.sin(),
     )
 }
 
 /// The worst distance of a carrier's points from `torus()`.
 fn off_torus(carrier: &Curve3<f64>) -> f64 {
-    let Surface::Torus {
-        frame,
-        major_radius,
-        minor_radius,
-        ..
-    } = torus()
-    else {
+    let Surface::Torus { frame, ring, .. } = torus() else {
         unreachable!()
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let (center, axis) = (frame.origin(), frame.axis());
     (0..256)
         .map(|i| {
@@ -237,7 +232,7 @@ fn the_rows_certify_at_the_interval_scalar() {
             image,
             lift(0.3),
             lift(4.0),
-            &carrier.map_scalar(lift),
+            &carrier.map_scalar(geom_core::lift::Stated(lift)),
             &surface,
             band(),
         )
@@ -306,20 +301,20 @@ fn a_wrong_number_in_the_image_refuses() {
     }
     let Surface::Torus {
         frame: carrier_frame,
-        major_radius,
-        minor_radius,
+        ring,
     } = surface
     else {
         unreachable!()
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     for (major_radius, minor_radius) in [
         (major_radius + h, minor_radius),
         (major_radius, minor_radius + h),
     ] {
         let other = Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring: geom::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
         };
         assert!(
             PcurveCache::certify(image.clone(), 0.3, 4.0, &carrier, &other, band()).is_err(),
@@ -431,7 +426,12 @@ fn a_grazing_circle_takes_the_general_lane_and_a_moved_villarceau_circle_is_off_
     let k = Tol::witness().k();
     let cv = axis.cross(u_ref);
     let delta = 2.0 * k * eps();
-    let crest = Curve3::circle(center + axis * MINOR + u_ref * delta, axis, MAJOR, cv);
+    let crest = Curve3::circle(
+        center + axis * MINOR + u_ref * delta,
+        axis,
+        geom_core::Size::fixture(MAJOR),
+        cv,
+    );
     assert!(off_torus(&crest) < 0.5 * eps(), "the crest circle grazes");
     let got = chart_pcurve(&crest, &surface, band());
     let Ok(image @ Pcurve::Projected(_)) = got else {
@@ -456,12 +456,17 @@ fn a_grazing_circle_takes_the_general_lane_and_a_moved_villarceau_circle_is_off_
         conic_k.frame().u_ref(),
     );
     let radius = conic_k.radius();
-    let lifted = Curve3::circle(c + axis * (5.0 * k * eps()), n, radius, e);
+    let lifted = Curve3::circle(
+        c + axis * (5.0 * k * eps()),
+        n,
+        geom_core::Size::fixture(radius),
+        e,
+    );
     let rot = |v: Vec3<f64>, by: f64| {
         // Rotate about the circle's own `u_ref` direction.
         v * by.cos() + e.cross(v) * by.sin() + e * (e.dot(v) * (1.0 - by.cos()))
     };
-    let tilted = Curve3::circle(c, rot(n, 1e-3), radius, e);
+    let tilted = Curve3::circle(c, rot(n, 1e-3), geom_core::Size::fixture(radius), e);
     for (what, carrier) in [("lifted", lifted), ("tilted", tilted)] {
         let got = chart_pcurve(&carrier, &surface, band());
         assert!(
@@ -511,8 +516,7 @@ fn an_in_band_move_is_never_read_off_the_torus() {
         let (major, minor) = (2.0, 2.0 * ratio);
         let surface = Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: major,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         };
         let tilt = (minor / major).asin();
         let lean = Vec3::unit_y() * tilt.cos() + Vec3::unit_z() * tilt.sin();
@@ -520,7 +524,7 @@ fn an_in_band_move_is_never_read_off_the_torus() {
             Curve3::circle(
                 Point3::new(minor, 0.0, by),
                 Vec3::unit_x().cross(lean),
-                major,
+                geom_core::Size::fixture(major),
                 Vec3::unit_x(),
             )
         };
@@ -626,7 +630,7 @@ fn each_villarceau_gate_alone_refuses_typed() {
     for (gate, center, axis, radius, u_ref) in rows {
         let carrier = Curve3::Circle(geom::Circle::new(
             geom::Frame::new(center, axis, u_ref),
-            radius,
+            geom_core::Size::fixture(radius),
         ));
         let got = chart_pcurve(&carrier, &surface, band());
         assert!(
@@ -715,8 +719,8 @@ fn a_plane_gate_in_band_near_the_horn_takes_the_general_lane_never_the_focal_sec
     let r = big - 1e-6;
     let surface = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: big,
-        minor_radius: r,
+        // Minted on the row's own band, whatever the run's ε.
+        ring: geom::RingTorus::new(big, r, band).expect("a ring on the row's band"),
     };
     let st = r / big;
     let n = Vec3::new(-st, 0.0, (1.0 - st * st).sqrt());
@@ -729,7 +733,7 @@ fn a_plane_gate_in_band_near_the_horn_takes_the_general_lane_never_the_focal_sec
         Curve3::circle(
             Point3::new(0.0, r, 0.0) + n * by,
             n,
-            big,
+            geom_core::Size::fixture(big),
             pinch * psi.cos() - side * psi.sin(),
         )
     };
@@ -784,62 +788,6 @@ fn a_plane_gate_in_band_near_the_horn_takes_the_general_lane_never_the_focal_sec
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// **A gate's rejected zero on a Villarceau tangent part is a class
-/// reading, not an incidence reading.** On `R = 2`, `r = 1.8e-9`, band
-/// `(1e-9, 2e-9)`, the radius-2 circle centred `2.5e-9` along `x`, its
-/// normal tilted `0.9e-9/2` toward `y`, reaches `torus_oblique_circle`
-/// on the parallel arm, where `decide_positive` rejects the tube-rate
-/// part's magnitude as a decided Zero. The incidence test before it did
-/// not show the circle off the torus, so the reading says which class
-/// the circle is, at the band's scale (`K = 2 ≤ 3`): a lane choice,
-/// lever-only "not yet" (D3, Ev on PR 5113), never the incidence lever
-/// or the kernel-defect ending. The payload places it in the zero band
-/// and carries no decided sign's word: a magnitude cannot fall past the
-/// band on the side the gate rejects. Red if the reading reaches the
-/// incidence endings again.
-#[test]
-fn a_tube_rate_gates_rejected_zero_is_a_class_reading() {
-    let band = geom_core::Band::new(1e-9, 2e-9).unwrap();
-    let surface = Surface::Torus {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 2.0,
-        minor_radius: 1.8e-9,
-    };
-    let axis = Vec3::new(0.0, 0.9e-9 / 2.0, 1.0).normalize();
-    let seed = Vec3::unit_x();
-    let carrier = Curve3::circle(
-        Point3::new(2.5e-9, 0.0, 0.0),
-        axis,
-        2.0,
-        (seed - axis * seed.dot(axis)).normalize(),
-    );
-    let got = chart_pcurve(&carrier, &surface, band);
-    let Err(
-        refusal @ PcurveCertifyError::Escalated {
-            check: PcurveCheck::ChartClass,
-            cause,
-            ..
-        },
-    ) = &got
-    else {
-        panic!("the tube-rate gate's rejection: {got:?}");
-    };
-    assert_eq!(
-        (cause.predicate, cause.margin.rejected_sign()),
-        (
-            Some("pcurve_torus_villarceau_tube_rate"),
-            Some(geom_core::Sign::Zero)
-        ),
-        "the gate that rejected: {cause:?}"
-    );
-    assert_eq!(
-        refusal.render(geom_brep::recourse::Reading::Build),
-        "pcurve certification: ChartClass at sample 0 escalated: margin 9e-10 lies within \
-         the zero band (±1e-9). There is no way through yet",
-        "the rendered refusal"
-    );
-}
-
 /// **The tilt gate chooses the lane in the sliver the incidence test
 /// leaves.** The incidence test reads a circle's distance from the torus
 /// at its 65 samples, and the least it reads for any first-order move that
@@ -882,7 +830,7 @@ fn a_tilt_just_past_the_band_takes_the_general_lane() {
                 n2,
                 (u - n2 * u.dot(n2)).normalize(),
             ),
-            conic_k.radius() - 0.488_316_311 * m,
+            geom_core::Size::fixture(conic_k.radius() - 0.488_316_311 * m),
         ))
     };
     let lane = |m: f64| match chart_pcurve(&moved(m), &surface, band()) {

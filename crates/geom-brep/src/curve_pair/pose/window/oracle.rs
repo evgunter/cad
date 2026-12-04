@@ -122,8 +122,8 @@ fn pair(rng: &mut fuzz::Rng, z: f64, touch: bool) -> (Curve3<f64>, Curve3<f64>, 
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        big_a,
-        big_b,
+        geom_core::Size::fixture(big_a),
+        geom_core::Size::fixture(big_b),
     ));
     let phi = rng.range(0.0, core::f64::consts::TAU);
     let j = Point3::new(big_a * phi.cos(), big_b * phi.sin(), 0.0);
@@ -153,14 +153,14 @@ fn pair(rng: &mut fuzz::Rng, z: f64, touch: bool) -> (Curve3<f64>, Curve3<f64>, 
     let u = rot((j - centre).normalize(), k, alpha);
     let ax = rot(zhat * side, k, alpha);
     let a = if rng.unit() < 0.5 {
-        Curve3::circle(a_centre, ax, r, u)
+        Curve3::circle(a_centre, ax, geom_core::Size::fixture(r), u)
     } else {
         // Through `J` with the circle's tangent there: semi-axis `r`
         // along `u`, the other `r·q`.
         Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(a_centre, ax, u),
-            r,
-            r * rng.log_uniform(0.1, 10.0),
+            geom_core::Size::fixture(r),
+            geom_core::Size::fixture(r * rng.log_uniform(0.1, 10.0)),
         ))
     };
     (a, b, (big_a, big_b), scale)
@@ -198,7 +198,10 @@ fn check(
     let z = band.zero();
     let (ka, kb) = (a.conic().unwrap(), b.conic().unwrap());
     let iv = |x: f64| geom_core::Interval::from_bounds(x, x);
-    let (ia, ib) = (a.map_scalar(iv), b.map_scalar(iv));
+    let (ia, ib) = (
+        a.map_scalar(geom_core::lift::Stated(iv)),
+        b.map_scalar(geom_core::lift::Stated(iv)),
+    );
     let (ika, ikb) = (ia.conic().unwrap(), ib.conic().unwrap());
     let sb = Span::new(b, (-PI, PI));
     let isb = Span::new(&ib, (iv(-PI), iv(PI)));
@@ -523,7 +526,7 @@ fn a_level_receding_by_its_bound_holds_on_the_dense_distance() {
             0.001_279_168_856_718_636_6,
             0.999_999_177_094_636_9,
         ),
-        4.499_928_186_621_72,
+        geom_core::Size::fixture(4.499_928_186_621_72),
         Vec3::new(
             0.742_584_695_326_387_2,
             -0.669_751_711_671_309_4,
@@ -537,8 +540,8 @@ fn a_level_receding_by_its_bound_holds_on_the_dense_distance() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        r,
-        r,
+        geom_core::Size::fixture(r),
+        geom_core::Size::fixture(r),
     ));
     let band = Band::new(1e-9, 1e-8).unwrap();
     let piece = (-7.095_993_946_033_714e-9, -6.208_204_980_977_168e-9);
@@ -568,8 +571,8 @@ fn a_level_growing_while_its_distance_falls_is_not_receding() {
                 -1.097_073_424_210_538_4e-11,
             ),
         ),
-        8.765_881_987_149_3,
-        18.580_532_134_014_49,
+        geom_core::Size::fixture(8.765_881_987_149_3),
+        geom_core::Size::fixture(18.580_532_134_014_49),
     ));
     let axes = (3.090_776_032_011_832, 0.100_096_878_420_258_31);
     let b = Curve3::Ellipse(geom::Ellipse::new(
@@ -578,8 +581,8 @@ fn a_level_growing_while_its_distance_falls_is_not_receding() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        axes.0,
-        axes.1,
+        geom_core::Size::fixture(axes.0),
+        geom_core::Size::fixture(axes.1),
     ));
     let band = Band::new(1e-9, 1e-8).unwrap();
     let piece = (-0.003_251_514_695_164_516, -0.000_699_372_809_647_522);
@@ -605,7 +608,7 @@ fn seam_pose(
     let a = Curve3::circle(
         Point3::origin(),
         Vec3::new(0.0, -s, c),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let j = Point3::new(1.0, 0.0, 0.0);
@@ -620,7 +623,7 @@ fn seam_pose(
     let b = Curve3::circle(
         centre,
         Vec3::new(0.0, 0.0, 1.0),
-        rb,
+        geom_core::Size::fixture(rb),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let in_span = |th: f64| {
@@ -754,7 +757,7 @@ fn a_far_thin_touch_reads_its_level_locally() {
             -3.064_147_273_603_985e-6,
             0.999_999_980_316_345_4,
         ),
-        7.789_240_998_753_546,
+        geom_core::Size::fixture(7.789_240_998_753_546),
         Vec3::new(
             0.999_880_724_536_364_6,
             -0.015_443_358_874_471_637,
@@ -768,8 +771,8 @@ fn a_far_thin_touch_reads_its_level_locally() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        axes.0,
-        axes.1,
+        geom_core::Size::fixture(axes.0),
+        geom_core::Size::fixture(axes.1),
     ));
     let band = Band::new(1e-12, 1e-11).unwrap();
     for piece in [

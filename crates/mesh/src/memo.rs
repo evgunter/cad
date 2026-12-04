@@ -1191,7 +1191,7 @@ impl KeyWriter {
         match value {
             DatumValue::Point(p) => self.p3(p),
             DatumValue::Direction(v) => self.v3(v),
-            DatumValue::Scalar(x) => self.f64(x),
+            DatumValue::Scalar(x) | DatumValue::Held(x) => self.f64(x),
         }
     }
 
@@ -1458,21 +1458,23 @@ mod tests {
                 "line",
                 Curve3::line(frame.0, geom_core::UnitVec3::squared(frame.1)),
             ),
-            ("circle", Curve3::circle(frame.0, frame.1, 1.0, frame.2)),
+            (
+                "circle",
+                Curve3::circle(frame.0, frame.1, geom_core::Size::fixture(1.0), frame.2),
+            ),
             (
                 "ellipse",
                 Curve3::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(frame.0, frame.1, frame.2),
-                    2.0,
-                    1.0,
+                    geom_core::Size::fixture(2.0),
+                    geom_core::Size::fixture(1.0),
                 )),
             ),
             (
                 "spiric",
                 Curve3::Spiric {
                     frame: geom::Frame::new(frame.0, frame.1, frame.2),
-                    major_radius: 1.2,
-                    minor_radius: 0.225,
+                    ring: geom::RingTorus::fixture(1.2, 0.225, geom_core::Tol::witness()),
                     offset: 0.05,
                 },
             ),
@@ -1823,7 +1825,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::new(s * c, 0.0, c * c),
             Vec3::new(s, 0.0, c),
-            s,
+            geom_core::Size::fixture(s),
             Vec3::new(c, 0.0, -s),
         );
         let sphere = Surface::Sphere {
@@ -1868,8 +1870,8 @@ mod tests {
             w.surface(s);
             w.0
         };
-        let base = geom::test_support::scalar_base();
-        for kind in geom::test_support::analytic_surfaces() {
+        for (which, kind) in geom::test_support::analytic_surfaces() {
+            let base = geom::test_support::scalar_base_of(which);
             let at_rest = (kind.build)(&base, geom_core::Tol::witness());
             let SurfaceData::Analytic(data) = at_rest.data() else {
                 panic!("{at_rest:?}: an analytic kind reads as analytic data")
@@ -1929,8 +1931,18 @@ mod tests {
             w.0
         };
         let (at, axis, u) = (Point3::new(0.3, -1.2, 2.5), Vec3::unit_z(), Vec3::unit_x());
-        let centred = Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(at, axis, u), 2.0, 0.75));
-        let anchored = Curve3::Ellipse(geom::Ellipse::anchored(at, axis, u, 2.0, 0.75));
+        let centred = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(at, axis, u),
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(0.75),
+        ));
+        let anchored = Curve3::Ellipse(geom::Ellipse::anchored(
+            at,
+            axis,
+            u,
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(0.75),
+        ));
         assert!(
             centred.eval(1.0).distance(anchored.eval(1.0)) > 0.5,
             "two ellipses"

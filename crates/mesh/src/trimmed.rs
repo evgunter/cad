@@ -4719,7 +4719,7 @@ pub(super) mod tests {
                 {
                     continue;
                 }
-                let window = crate::sizing::cone_face_rho_max(&body, fk, half_angle).unwrap();
+                let window = crate::sizing::cone_face_rho_max(&body, fk, half_angle.get()).unwrap();
                 let (mut widest, mut rim) = (0.0f64, 0.0f64);
                 for (_, ek, _) in crate::walk::loop_half_edges(&body, face.outer, fk).unwrap() {
                     let curve = body
@@ -4846,19 +4846,18 @@ pub(super) mod tests {
                             surface.kind()
                         );
                         let own = match *carrier {
-                            geom::Curve3::Spiric {
-                                major_radius,
-                                minor_radius,
-                                offset,
-                                ..
-                            } => (span
-                                / crate::sizing::spiric_step(
-                                    target,
-                                    major_radius,
-                                    minor_radius,
-                                    offset,
-                                ))
-                            .ceil(),
+                            geom::Curve3::Spiric { ring, offset, .. } => {
+                                let major_radius = ring.major_radius();
+                                let minor_radius = ring.minor_radius();
+                                (span
+                                    / crate::sizing::spiric_step(
+                                        target,
+                                        major_radius,
+                                        minor_radius,
+                                        offset,
+                                    ))
+                                .ceil()
+                            }
                             geom::Curve3::Ellipse(ref e) => {
                                 (span / crate::sizing::ellipse_step(target, e)).ceil()
                             }
@@ -5020,7 +5019,7 @@ pub(super) mod tests {
                 (
                     Surface::Cone {
                         frame: geom::Frame::new(far, axis, u_ref),
-                        half_angle: 0.5,
+                        half_angle: geom::HalfAngle::fixture(0.5),
                     },
                     Analytic::Cone {
                         half_angle: 0.5,
@@ -5040,8 +5039,11 @@ pub(super) mod tests {
                 (
                     Surface::Spindle {
                         frame: geom::Frame::new(far, axis, u_ref),
-                        major_radius: -0.5 * scale,
-                        minor_radius: scale,
+                        sheet: geom::SpindleSheet::fixture(
+                            -0.5 * scale,
+                            scale,
+                            geom_core::Tol::witness(),
+                        ),
                     },
                     Analytic::Spindle {
                         major: -0.5 * scale,
@@ -5092,8 +5094,11 @@ pub(super) mod tests {
                 (
                     Surface::Torus {
                         frame: geom::Frame::new(far, axis, u_ref),
-                        major_radius: 2.0 * scale,
-                        minor_radius: 0.5 * scale,
+                        ring: geom::RingTorus::fixture(
+                            2.0 * scale,
+                            0.5 * scale,
+                            geom_core::Tol::witness(),
+                        ),
                     },
                     Analytic::Torus {
                         major: 2.0 * scale,
@@ -6303,7 +6308,7 @@ pub(super) mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle,
+                half_angle: geom::HalfAngle::fixture(half_angle),
             }
         }
 

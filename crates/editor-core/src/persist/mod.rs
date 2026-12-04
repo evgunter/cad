@@ -645,6 +645,29 @@ pub fn load(text: &str, _tol: Tol) -> Result<ProfileDoc, PersistError> {
     Ok(doc)
 }
 
+/// Loads a version from its canonical bytes ([`canonical_bytes`]) as
+/// document `id`: the bytes leave the id out, so whoever holds them
+/// says whose version they are. The same door sequence as [`load`],
+/// over the save text those bytes and that id spell.
+///
+/// The bytes are not checked against any pin here: a store that names
+/// a version by its pin checks that itself.
+///
+/// # Errors
+///
+/// [`load`]'s; bytes that are not a JSON object refuse as the body
+/// they spell does.
+pub fn load_canonical(bytes: &[u8], id: DocumentId, tol: Tol) -> Result<ProfileDoc, PersistError> {
+    let text = String::from_utf8_lossy(bytes);
+    // Canonical bytes are a compact object with its keys sorted and the
+    // `id` key removed; key order is no part of what a reader takes.
+    let fields = text.strip_prefix('{').unwrap_or(&text);
+    load(
+        &format!("id: {id}\n{{\"snapshot\":{{\"id\":\"{id}\",{fields}}}\n"),
+        tol,
+    )
+}
+
 /// The snapshot `text` spells, parsed and NOT validated — the test
 /// fixture [`crate::test_support::past_the_load_door`]'s, and nothing
 /// else's.

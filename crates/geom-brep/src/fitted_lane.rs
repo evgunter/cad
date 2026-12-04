@@ -38,9 +38,13 @@
 //! (`docs/DUAL-DESIGN.md`) — and every consumer reads that seam: the
 //! pcurve mint (`topo::mint_pcurves`, its general-image derivation,
 //! its chart-foot rim arms and its `certify_general` and
-//! `certify_projected` calls) and the
-//! tier-3 pcurve pass (`topo::pcurves::validate_pcurves`, through
-//! [`crate::PcurveCache::recertify`]). A certifying scalar answers
+//! `certify_projected` calls), the row carry
+//! ([`crate::PcurveCache::restated`]) and the tier-3 pcurve pass
+//! (`topo::pcurves::validate_pcurves`) for the rows it derives on a
+//! face missing some. The pass's re-certification of a stored row does
+//! not read the seam: it is a certify half ([`crate::RowAtRest`]) that
+//! names `FittedLane::certified()`, the one value the seam answers
+//! with where the scalar certifies. A certifying scalar answers
 //! `Some(FittedLane::certified())` and a dual answers `None`, and a
 //! consumer holding `None` refuses typed with
 //! [`crate::PcurveCertifyError::FittedLaneUnsupported`], naming the
@@ -52,8 +56,10 @@
 //! [`crate::PcurveCache::certify_general`] and
 //! [`crate::PcurveCache::recertify`], the two doors that take the
 //! `Option` because a caller reaches them at every scalar (the mint
-//! with a construction's stated `General` image, the tier-3 pass with
-//! every row). Checks 1–3 read no door, so an image they refuse draws
+//! with a construction's stated `General` image, the row carry with a
+//! row it restates; the tier-3 pass's stored rows reach `recertify`
+//! through [`crate::RowAtRest`], with the door, where the scalar
+//! certifies). Checks 1–3 read no door, so an image they refuse draws
 //! the same verdict at every scalar, and no `Fitted` or `General`
 //! cache is built without the door; a spline carrier's projected image
 //! on an analytic chart refuses at the same check 4

@@ -246,11 +246,85 @@ pub(crate) fn tessellate_planar(
         .map(|ids| ids.iter().map(project).collect())
         .collect();
 
+    let mut triangles = triangulate_chart(fk, &loops, &polygons)?;
+    flip_boundary_slivers(&mut triangles, shared);
     Ok(Patch {
         interior: Vec::new(),
-        triangles: triangulate_chart(fk, &loops, &polygons)?,
+        triangles,
         splits: crate::join::Splits::default(),
     })
+}
+
+/// **A sliver of three boundary points on one line, flipped out**
+/// (`crates/mesh/README.md` `[mesh.winding]`). Points a split leaves on
+/// one straight side, a hair apart, project to the chart within its
+/// rounding of one line, so the CDT may keep the triangle of three
+/// consecutive ones inside the region: a triangle whose winding no f64
+/// position resolves, which the join refuses. Which ones it keeps turns
+/// on the chart's frame, not on the face, so a face meshed whole and the
+/// same face in two pieces part on it. The sliver's longest side is the
+/// one the CDT drew between the outer two points; across it lies the
+/// kept triangle the region continues into. The two make a quadrilateral
+/// whose fourth corner sees the middle point, so the other diagonal
+/// splits it into two triangles of the points' spacing in height. Each
+/// sliver is flipped where both of those resolve; one that does not, or
+/// whose longest side has no kept neighbour, is left for the join to
+/// refuse, as before. A patch with no sliver is returned untouched, so
+/// nothing a resolved patch meshed moves (D9).
+fn flip_boundary_slivers(triangles: &mut [[PatchVertex; 3]], shared: &[Point3<f64>]) {
+    let at = |v: PatchVertex| match v {
+        PatchVertex::Shared(id) => Some(shared[id as usize]),
+        PatchVertex::Local(_) => None,
+    };
+    let corners = |t: [PatchVertex; 3]| -> Option<[Point3<f64>; 3]> {
+        Some([at(t[0])?, at(t[1])?, at(t[2])?])
+    };
+    let resolved = |t: [PatchVertex; 3]| {
+        corners(t).is_some_and(|c| crate::validate::resolved_normal(c).is_ok())
+    };
+    // Each pass flips the slivers it can, in patch order; a flip can
+    // leave the next sliver of a run beside a new neighbour, so passes
+    // repeat while one flips, at most once per triangle.
+    for _ in 0..triangles.len() {
+        let mut flipped = false;
+        for i in 0..triangles.len() {
+            if resolved(triangles[i]) {
+                continue;
+            }
+            let Some(c) = corners(triangles[i]) else {
+                continue;
+            };
+            // Rotate the sliver to [p, q, r], its longest side r → p.
+            let side = |k: usize| (c[(k + 1) % 3] - c[k]).norm();
+            let longest = (0..3)
+                .max_by(|&a, &b| side(a).total_cmp(&side(b)))
+                .unwrap_or(0);
+            let t = triangles[i];
+            let (r, p) = (t[longest], t[(longest + 1) % 3]);
+            let q = t[(longest + 2) % 3];
+            // The kept neighbour across it runs p → r.
+            let Some((j, x)) = triangles.iter().enumerate().find_map(|(j, u)| {
+                (j != i)
+                    .then(|| {
+                        (0..3).find_map(|k| {
+                            (u[k] == p && u[(k + 1) % 3] == r).then_some((j, u[(k + 2) % 3]))
+                        })
+                    })
+                    .flatten()
+            }) else {
+                continue;
+            };
+            let (a, b) = ([p, q, x], [q, r, x]);
+            if resolved(a) && resolved(b) {
+                triangles[i] = a;
+                triangles[j] = b;
+                flipped = true;
+            }
+        }
+        if !flipped {
+            break;
+        }
+    }
 }
 
 /// The boundary-derived chart of a planar face: anchor, in-plane axes,

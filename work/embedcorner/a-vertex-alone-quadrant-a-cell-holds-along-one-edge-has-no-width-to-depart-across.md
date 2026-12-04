@@ -2,10 +2,11 @@
 id: a-vertex-alone-quadrant-a-cell-holds-along-one-edge-has-no-width-to-depart-across
 kind: issue
 title: A plane face presented as its quadrant at a vertex alone, in a cell that holds it only along one of its edges, has a rectangle of no width across that edge at every depth, so its pair splits to the floor though a plane parts the wedges
-status: open
+status: closed
 opened: 2026-11-21
 priority: P0
 cost: M
+closed: 2026-12-02
 ---
 
 
@@ -94,3 +95,7 @@ Three readings would close it, and the ruling picks among them:
 - **read the vacuity at the band**: a rectangle whose extent across an
   axis is within the band as `Vacuous`. That is a sliver concession, and
   the sliver is with Ev to retire (PR 7095), so not this one.
+
+## Closed (2026-12-02): holds on main
+
+Re-measured on main `cff2be1fe6` through the census door (`TMP_GATE`, lane `embedcorner/remeasure-main`, `measure/remeasure-main.md`): all four tests hold, every solid the door asks `Embedded` (260, 70, 220 and 9 asks). EMBED's metering at the faces' reach (`embed/remeter`, PR 7329) and the corner pieces landed between the finding and now; the measurement does not say which of them turned it.

@@ -2,10 +2,12 @@
 id: main-red-a-ball-touching-a-donut-at-x250-refuses-its-union-at-1e-12
 kind: issue
 title: Main red at eps 1e-12: torus_touch_off_faces' ball at x250 refuses its union (FallbackExtentUnsupported), ahead of the rod's pin
-status: open
+status: closed
 opened: 2026-12-01
 priority: P1
 cost: E
+closed: 2026-12-03
+pr: 8085
 ---
 
 
@@ -41,3 +43,7 @@ Decide whether the ball's touch at ×250 should build at ε 1e-12 (the row
 says it does, `:518`) or refuse at the extent scan as the rod does
 from `ROD_SCAN_STOPS` on. Then fix it, or pin the ball's refusal the way
 the rod's is pinned, so that the rod's pin is read again.
+
+## Closed
+
+Held and filed (PR 8085, GREEN U27). The row is `test_utils::pinned_red::row` at 1e-12 and runs as written at the default ε and 1e-6. The stop has moved since this row was filed. On main `d21a7a0eb7` (probe run 47049820759) a touch at ×250 escalates `Coincidence(TangentLocus, Moot)` at `st_critical_gap`, not FallbackExtentUnsupported, and the pin holds that. The fix is ORBIT's `work/orbit/the-off-face-touches-at-x250-escalate-a-tangent-locus-ahead-of-the-rods-pins-at-1e-12.md` (P2, beside its rod row). It names TANG's PR 7987 as the likely mover and keeps the rod pins' re-read as owed.

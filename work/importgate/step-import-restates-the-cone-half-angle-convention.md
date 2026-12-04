@@ -2,11 +2,14 @@
 id: step-import-restates-the-cone-half-angle-convention
 kind: issue
 title: step-import's CONICAL_SURFACE arm restates the cone half-angle convention that geom now writes once
-status: open
+status: closed
 opened: 2026-09-24
 priority: P4
 cost: E
 refs: [3183]
+closed: 2026-12-02
+pr: 8014
+branch: germ/sizes-s4
 ---
 
 ## What
@@ -40,3 +43,13 @@ EXCH (`crates/step-import`); the `geom` door is `props` ground and read,
 not edited.
 
 - 2026-11-02 — moved from INTERP to IMPORTGATE by `git mv` when INTERP merged into IMPORTGATE, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and INTERP had fallen far under it).
+
+## Closed (2026-12-02, PR 8014)
+
+The cone's half-angle is `geom::HalfAngle`, an exact type with one mint
+(GERM `[sizes]` stage S4). The `CONICAL_SURFACE` arm
+(`Resolver::surface`, `crates/step-import/src/entities.rs`) mints the
+file's number through `HalfAngle::given` before it divides by the
+tangent, and the `f64` literal is gone; `representability_margins` no
+longer states the cone's bound either, so the range is written once, at
+the mint. Row: `review_probes::a_cone_whose_semi_angle_is_outside_its_range_refuses_at_its_record`.

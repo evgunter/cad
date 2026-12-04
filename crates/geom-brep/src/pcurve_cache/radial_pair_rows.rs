@@ -32,8 +32,8 @@ fn ellipse(
 ) -> Curve3<f64> {
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(center, axis, u_ref),
-        major,
-        minor,
+        geom_core::Size::fixture(major),
+        geom_core::Size::fixture(minor),
     ))
 }
 
@@ -66,8 +66,7 @@ fn unit_sphere() -> Surface<f64> {
 fn ring_torus() -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     }
 }
 
@@ -81,7 +80,7 @@ fn cylinder(radius: f64) -> Surface<f64> {
 fn cone() -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
     }
 }
 
@@ -323,7 +322,7 @@ fn a_still_parallel_reads_its_pair_whole() {
     .unwrap()
     .total();
     let f = Interval::from_f64;
-    let carrier_i = carrier.map_scalar(f);
+    let carrier_i = carrier.map_scalar(geom_core::lift::Stated(f));
     let at_interval = periodic_envelope(
         channels_of(&lift_pcurve(&image)),
         &carrier_i,
@@ -414,7 +413,7 @@ fn the_cones_fidelity_channels_add() {
     .unwrap()
     .total();
     let f = Interval::from_f64;
-    let carrier_i = carrier.map_scalar(f);
+    let carrier_i = carrier.map_scalar(geom_core::lift::Stated(f));
     let at_interval = periodic_envelope(
         channels_of(&lift_pcurve(&stored)),
         &carrier_i,
@@ -511,7 +510,7 @@ fn a_projected_cone_reads_its_half_angle_drift_at_its_norm() {
     );
     let f = Interval::from_f64;
     let (carrier_i, surface_i) = (
-        carrier.map_scalar(f),
+        carrier.map_scalar(geom_core::lift::Stated(f)),
         surface.map_scalar(geom_core::lift::Stated(&f)),
     );
     let mut image_i =

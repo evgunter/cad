@@ -135,7 +135,7 @@ pub(crate) struct ConeApex<T: geom_core::Real> {
     /// its axis the cone's ([`Self::apex`], [`Self::axis`]).
     pub frame: geom::Frame<T>,
     /// The half-angle between a ruling and the axis.
-    pub half_angle: T,
+    pub half_angle: geom::HalfAngle<T>,
     /// The face's `sense` bit.
     pub sense: bool,
 }
@@ -165,7 +165,7 @@ impl<T: geom_core::Real> ConeApex<T> {
     ) -> Self {
         Self {
             frame: geom::Frame::new(apex, axis.get(), u_ref),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
             sense,
         }
     }
@@ -249,7 +249,7 @@ impl<T: Decide> ConeApex<T> {
     /// `from`'s nappe.
     pub(crate) fn ruling_from(&self, from: Vec3<T>, azimuth: T) -> Vec3<T> {
         let (e1, e2) = self.sweep_frame(from);
-        // A cone's half-angle lies inside `(0, π/2)`, decided at rest, so
+        // A cone's half-angle lies inside `(0, π/2)`, held by its type, so
         // `cos α > 0` and scaling the nappe axis by it keeps the nappe.
         let along = self.nappe_axis(from).get() * self.half_angle.cos();
         along + (e1 * azimuth.cos() + e2 * azimuth.sin()) * self.half_angle.sin()
@@ -701,7 +701,7 @@ pub(crate) mod tests {
                             Vec3::new(0.0, 0.0, 1.0),
                             Vec3::new(1.0, 0.0, 0.0),
                         ),
-                        half_angle: alpha,
+                        half_angle: geom::HalfAngle::fixture(alpha),
                     },
                     sense: true,
                 },
@@ -753,8 +753,7 @@ pub(crate) mod tests {
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Torus {
                     frame: geom::Frame::new(center, z, x),
-                    major_radius: big_r,
-                    minor_radius: r,
+                    ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
                 },
                 sense: true,
             },

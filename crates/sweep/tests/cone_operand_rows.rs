@@ -465,7 +465,7 @@ fn the_bite_rides_the_carried_cone_cylinder_section() {
     let band = geom_core::Band::linear(tol).unwrap();
     let wall = geom::Surface::Cone {
         frame: geom::Frame::new(p(0.0, 1.0, 0.0), -Vec3::unit_y(), Vec3::unit_x()),
-        half_angle: PI / 4.0,
+        half_angle: geom::HalfAngle::fixture(PI / 4.0),
     };
     let rod = geom::Surface::Cylinder {
         frame: geom::Frame::new(p(0.0, 0.45, 0.8), Vec3::unit_x(), Vec3::unit_y()),

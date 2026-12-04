@@ -288,7 +288,8 @@ fn sphere_sphere<T: Decide>(
 /// arm with no closed pose, are kinds the reading does not cover:
 /// nothing was read ([`crate::contact::ContactReach::NoLane`]). A meter
 /// that refused, a torus outside its convention, a method that did not
-/// run to an answer and a kernel fault are a reading that ran, or was
+/// run to an answer, the within-band reader's kernel limit and a kernel
+/// fault are a reading that ran, or was
 /// handed what it could not read, and did not decide
 /// ([`crate::contact::ContactReach::Unread`]); so is a refusal with no
 /// window to say why.
@@ -298,7 +299,7 @@ fn unread_point_touch(
     use crate::contact::ContactReach;
     use geom_brep::curve_face::{CrossWhy, PoseRefusal};
     match why {
-        Some(CrossWhy::Pose(PoseRefusal::Unbuilt(_) | PoseRefusal::Enclosed)) => (
+        Some(CrossWhy::Pose(PoseRefusal::Unbuilt(_))) => (
             "an edge–face point touch of a pair the curve × face reading has no arm for (an \
              unbuilt pair, or a spline arm with no closed pose)",
             ContactReach::NoLane,
@@ -306,16 +307,16 @@ fn unread_point_touch(
         Some(
             CrossWhy::Pose(
                 PoseRefusal::Meter { .. }
-                | PoseRefusal::Torus(_)
                 | PoseRefusal::Fault(_)
-                | PoseRefusal::InBand { .. },
+                | PoseRefusal::InBand { .. }
+                | PoseRefusal::KernelLimit(_),
             )
             | CrossWhy::Method { .. },
         )
         | None => (
             "an edge–face point touch the curve × face reading ran on and did not read: a \
-             meter that refused, a torus outside its convention, or a method that reached no \
-             answer",
+             meter that refused, a torus outside its convention, a kernel limit, or a method \
+             that reached no answer",
             ContactReach::Unread,
         ),
     }
@@ -340,7 +341,7 @@ fn refused(
 /// on it, [`on_sphere`], [`sphere_sphere`]), on each to within the band,
 /// so it is held in band ([`crate::held::Held::in_band`]) and placed with
 /// no on-carrier decision ([`super::placed`]).
-fn in_face<T: Decide>(
+fn in_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     p: Point3<T>,
@@ -382,7 +383,7 @@ fn read<T: Real>(
 /// candidate, checked inside both cells; apart, crossings only, or a
 /// touch at an end of the span is stale; a span lying on the carrier or
 /// through a cone's apex, and a window, refuse typed.
-pub(super) fn edge_face<T: Decide>(
+pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     edge: EdgeKey,
     face: FaceKey,
@@ -405,8 +406,35 @@ pub(super) fn edge_face<T: Decide>(
     };
     let touch = match cross(&span.span(), &surface, band) {
         Ok(found) => match found.pose {
-            Pose::Tangent(_) => match found.meetings.first() {
-                Some(m) if matches!(m.on_span, OnSpan::Inside { .. }) => Touch::At(m.point),
+            Pose::Tangent(touch) => match found.meetings.first() {
+                // The pose's touch is a closed form: solved. A proposal
+                // here is a kernel fault, never a miss.
+                Some(m) if matches!(m.on_span, OnSpan::Inside) => {
+                    let Some((_, point)) = m.place.solved() else {
+                        unreachable!(
+                            "the census was handed a Tangent pose's touch as a searched \
+                             crossing: the pose places its touch in closed form"
+                        );
+                    };
+                    Touch::At(point)
+                }
+                // A touch the end rule gives an end by its run: its
+                // in-band arc reaches the end, and the meeting is the
+                // end's with the surface. The record is of the edge's
+                // interior, which holds the touch's own point wherever
+                // that point is decided inside the span, clear of both
+                // ends by its chord; at an end or past it the touch is
+                // the vertex's, and a chord in the band's gap escalates.
+                Some(m) if matches!(m.on_span, OnSpan::Joined { .. }) => {
+                    match span.span().place_param(touch.at, band) {
+                        Ok(geom_brep::curve_pair::Place::Inside) => Touch::At(touch.point),
+                        Ok(_) => Touch::Apart,
+                        Err(cause) => {
+                            errors.push(ValidationError::CensusEscalated { cause });
+                            return Read::Pushed;
+                        }
+                    }
+                }
                 _ => Touch::Apart,
             },
             Pose::Apart | Pose::Isolated(_) => Touch::Apart,
@@ -466,9 +494,23 @@ pub(super) fn edge_face<T: Decide>(
     )
 }
 
+/// [`edge_face`] for a row outside the census: whether the record read
+/// stale, and how many findings the reading pushed.
+#[cfg(test)]
+pub(crate) fn edge_face_reads_stale<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    face: FaceKey,
+    band: Band,
+) -> (bool, Vec<ValidationError>) {
+    let mut errors = Vec::new();
+    let read = edge_face(body, edge, face, band, &mut errors);
+    (read == Read::Stale, errors)
+}
+
 /// One face–face record read as a point touch, where its two carriers
 /// are a sphere and a plane or two spheres; `None` for other carriers.
-pub(super) fn face_face<T: Decide>(
+pub(super) fn face_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     a: FaceKey,
     b: FaceKey,
@@ -550,7 +592,8 @@ mod tests {
         let sin = 2.999_999_839_876_325_4e-11;
         let c = Point3::origin();
         let band = Band::new(1e-12, 1e-11).unwrap();
-        let circle = geom::Curve3::circle(c, a, 1.0, a.orthonormal_basis().0);
+        let circle =
+            geom::Curve3::circle(c, a, geom_core::Size::fixture(1.0), a.orthonormal_basis().0);
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(c - n * sin, n, n.orthonormal_basis().0),
         };
@@ -601,7 +644,9 @@ mod reach_tests {
     fn a_point_touch_with_no_arm_is_no_lane_and_a_meter_that_refused_is_unread() {
         let reach = |why| unread_point_touch(why).1;
         assert_eq!(
-            reach(Some(CrossWhy::Pose(PoseRefusal::Enclosed))),
+            reach(Some(CrossWhy::Pose(PoseRefusal::Unbuilt(
+                geom_brep::curve_face::pose::CONIC_OR_SPLINE_ON_A_SPLINE_FACE
+            )))),
             ContactReach::NoLane
         );
         assert_eq!(

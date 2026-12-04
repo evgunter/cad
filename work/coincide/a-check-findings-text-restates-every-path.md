@@ -50,3 +50,9 @@ recourse), with the provenance available on demand rather than inline
 — the full text stays the `Display` a log or a test reads. The faces
 should be links the person can click, which the GUI half of
 `work/chrome/a-findings-face-reference-reads-as-stale.md` needs anyway.
+
+## Evidence: the "through read … at Assemble" paths were a misnamed cell (CHROME, 2026-12-04)
+
+The two `through read <tag> at Assemble <tag>` clauses in Ev's quote are how `names::words` says a `From { read, of }` name. An at-rest row's cells carried the product's spelling of each copy's face (`checks::at_rest::copy_cell`, fed the product's table), not the copy's own name, which `NamedCell::Entity` documents. That same misnaming made the face links stale (`work/chrome/a-findings-face-reference-reads-as-stale.md`). PR 8180 keys the cell by the copy's read (`checks::at_rest::keyed_by`), so `evidence_story`'s `by.name(name)` now says each face as its copy names it, e.g. "the side wall over loop 0 step 1 of Extrude a59299af4a92", with no product path. `intent_s5_c_at_rest_check::a_contacts_cells_are_named_in_each_copys_own_table` pins that the report says no "through read".
+
+The rest of this row stands: the census's internal reading, the margin, the budget mechanics said twice, the sentence's length, and the overlap finding's six faces.

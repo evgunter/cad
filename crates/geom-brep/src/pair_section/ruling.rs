@@ -2976,7 +2976,7 @@ pub(crate) fn coverage(
             };
             let (axis, n) = (square.axis, square.u_ref);
             let (apex, axis, n, m) = (p3(frame.origin()), v3(axis), v3(n), v3(axis.cross(n)));
-            let (s, c) = lift(half_angle).sin_cos();
+            let (s, c) = lift(half_angle.get()).sin_cos();
             Box::new(move |cell| {
                 let a = along(axis * c)
                     .plus(V3::along(n, cell.cos.scale(s)))
@@ -3014,7 +3014,7 @@ pub(crate) fn coverage(
         // `q = (d·w)² − cos²α|w|²`.
         geom::Surface::Cone { frame, half_angle } => {
             let (k, d) = (p3(frame.origin()), v3(frame.axis()));
-            let c2 = lift(half_angle).cos().powi(2);
+            let c2 = lift(half_angle.get()).cos().powi(2);
             Box::new(move |p, a| {
                 let w = p.less(k);
                 let (dw, da) = (w.toward(d), a.toward(d));
@@ -3325,7 +3325,7 @@ mod tests {
         use crate::ssi::enclose::Box3;
         let cone = |apex: f64, half_angle: f64| Surface::Cone {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, apex), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
         };
         let alpha = core::f64::consts::FRAC_PI_6;
         let ruled = cone(0.0, alpha);

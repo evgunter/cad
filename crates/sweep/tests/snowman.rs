@@ -871,12 +871,9 @@ fn the_snowman_waist_fillets() {
     assert!(!out.band_faces.is_empty(), "the fillet mints a band");
     for &f in &out.band_faces {
         match *out.body.face_surface(f).unwrap() {
-            geom::Surface::Torus {
-                frame,
-                major_radius,
-                minor_radius,
-                ..
-            } => {
+            geom::Surface::Torus { frame, ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let center = frame.origin();
                 assert!(
                     (center.y - y).abs() < 1e-12,

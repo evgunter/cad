@@ -29,3 +29,15 @@ So it is red on main and not inferred. The same payload, the margin to the bit, 
 ## Reproduced on main (2026-11-22)
 
 Reproduced on origin/main's own tree at `de6686941a` by a FORMWORDS lane: `CAD_TOLERANCE_EPS=1e-12 cargo nextest run -p sweep --test all a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta` fails with the same `VolumeUncomputable` (`props_chart_junction_closed` indeterminate, margin 2.8e-12, band 1e-12/1e-11). The last change to the test and the mesh code it exercises is `96c76afa67` (PR 7200); it has not been bisected. It also reds FORMWORDS PR 7379's kernel row, which does not touch sweep or mesh. (FORMWORDS orchestrator)
+
+## Held at 1e-12 (GREEN U27, 2026-12-03)
+
+Still red at 1e-12 on main (GREEN's twin row
+`main-red-a-cylinder-wall-through-a-prism-corner-reads-a-face-volume-in-band-at-1e-12`,
+from SPLICE's PR 8039, read margin 2.813857e-12 against this row's
+2.8154559647670245e-12; the same face and predicate). Red in every
+nightly 1e-12 leg that reported it from 11-23 on; green on 11-21 and
+11-22. PR 8085 holds the test with `test_utils::pinned_red::row` at 1e-12
+on "the union builds at eps 0.000000000001", `VolumeUncomputable` and
+`props_chart_junction_closed`, citing this row, and closes GREEN's twin
+onto it. The default and 1e-6 rows run as written.
