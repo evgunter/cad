@@ -2038,7 +2038,10 @@ impl SessionOp {
             | Self::AddHollowTube { .. }
             | Self::AddLoft { .. }
             | Self::AddSplit { .. }
-            | Self::AddMirror { .. } => true,
+            | Self::AddMirror { .. }
+            // The shell tool is under the create rule (no label field),
+            // and its wall is edited on its slot row next.
+            | Self::AddShell { .. } => true,
             // Not a creation, or a creation whose gesture keeps the
             // selection where it was.
             Self::AddBoolean { .. }
@@ -2048,7 +2051,6 @@ impl SessionOp {
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
-            | Self::AddShell { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }

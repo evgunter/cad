@@ -739,9 +739,9 @@ const LOFT_PICKS: &str = "pick two or more profiles, in the tree or by their out
      Only the first may be drawn on a face; the later ones are free profiles";
 
 /// What the shell panel says of its picks.
-const SHELL_PICKS: &str = "pick the faces to open, in the order they open, on one body — pick a \
-     picked face again to close it; or pick the body alone in the tree for a sealed hollow. Its \
-     wall is a millimetre, its row once made";
+const SHELL_PICKS: &str = "pick the faces to open, in the order they open, on one body: a picked \
+     face picked again closes, and picked once more opens last. Or pick the body alone in the tree \
+     for a sealed hollow. Its wall is a millimetre, its row once made";
 
 /// What the split panel says of its picks.
 const SPLIT_PICKS: &str = "pick a face: its body is split along its plane — pick another face to \
@@ -768,8 +768,9 @@ pub(crate) const ADD_FEATURE: &str = "Add feature";
 /// make another one.
 pub(crate) const COMBINE_BODIES: &str = "Combine bodies";
 
-/// The heading of the section whose tools reshape a body's edges.
-pub(crate) const BLEND_EDGES: &str = "Blend edges";
+/// The heading of the section whose tools reshape a body that exists:
+/// the blend tool, on its edges, and the shell tool, on its faces.
+pub(crate) const RESHAPE_BODY: &str = "Reshape a body";
 
 /// The heading of the section whose tools place a body: an instance of
 /// another document, the Transform tool, and the placement editor.
@@ -1029,15 +1030,16 @@ impl ViewerBehavior<'_> {
             // Beside the pattern it reads: a projection takes ONE body
             // out of a split's or a pattern's several.
             self.projection_tool_ui(ui);
+        });
+        // The reshaping tools sit in their own section: they take a
+        // body that exists and reshape it where its picks say — the
+        // blend at its EDGES, the shell at the faces it opens — which
+        // is a third kind of move again, and the only one whose picks
+        // are a set or a list on one body rather than a seat.
+        ui.collapsing(RESHAPE_BODY, |ui| {
+            self.blend_tool_ui(ui);
             ui.separator();
             self.shell_tool_ui(ui);
-        });
-        // The blend tools sit in their own section: they
-        // take a body that exists and reshape its EDGES, which is a
-        // third kind of move again — and the only one whose picks are
-        // a set rather than a seat.
-        ui.collapsing(BLEND_EDGES, |ui| {
-            self.blend_tool_ui(ui);
         });
         // The tools that place a body: an instance of a part, the
         // Transform tool's door, and the placement editor it opens.
@@ -2023,18 +2025,18 @@ impl ViewerBehavior<'_> {
     }
 
     /// **The shell tool's panel**: the body held and the faces it opens
-    /// in their order ([`crate::shelltool::ShellTool`]), the freeze
+    /// in their order ([`crate::shelltool::ShellTool::line`]), the freeze
     /// sentence, and the one committed edit, withheld while no body is
-    /// held. The shell is inserted at a millimetre's wall, the blend's
-    /// default size ([`crate::blend::default_size`]: a round number in
-    /// the working unit, and a wall the body may not take is the node's
-    /// refusal), and its thickness is then its Properties slot row.
+    /// held. The shell is inserted at
+    /// [`crate::shelltool::default_thickness`], and its thickness is then
+    /// its Properties slot row.
     pub(crate) fn shell_tool_ui(&mut self, ui: &mut egui::Ui) {
         let Some(tool) = self.tools.shell() else {
             return self.tool_door(ui, ToolKind::Shell);
         };
-        let (target, faces) = (tool.target(), tool.faces().len());
-        let work = crate::blend::default_size(self.notation.length)
+        let line = tool.line(frame::landed_speaker(self.session.landed_pair()));
+        let count = tool.count();
+        let work = crate::shelltool::default_thickness(self.notation.length)
             .map_err(CommitFault::from)
             .and_then(|thickness| formed(tool.op(thickness)));
         crate::widgets::message(ui, ToolKind::Shell.says(&SHELL_PICKS));
@@ -2044,18 +2046,8 @@ impl ViewerBehavior<'_> {
             &self.theme,
             Tone::Advisory,
         );
-        ui.weak(match (target, self.session.landed_pair()) {
-            (Some(target), Some((landed, _))) => format!(
-                "{faces} faces to open on {}",
-                Said(&target, Speaker::of(landed)).sentence()
-            ),
-            (Some(target), None) => format!("{faces} faces to open on {target}"),
-            (None, _) => open_pick(Seat::ShelledBody.name()),
-        });
-        // The body counts as a pick: a body held alone is something to
-        // clear.
-        let held = usize::from(target.is_some()) + faces;
-        if self.tool_commit_row(ui, ToolKind::Shell, Some((held, Picked::Faces)), work)
+        crate::widgets::message_toned(ui, line, &self.theme, Tone::Advisory);
+        if self.tool_commit_row(ui, ToolKind::Shell, Some((count, Picked::Faces)), work)
             && let Some(tool) = self.tools.shell_mut()
         {
             tool.clear();

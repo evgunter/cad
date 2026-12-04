@@ -2362,7 +2362,10 @@ pub fn tool_notice(
             crate::shelltool::ShellEvent::TargetLost { .. }
             | crate::shelltool::ShellEvent::FacesLost { .. },
         ) => Retold::Never,
-        ToolNotice::Shell(crate::shelltool::ShellEvent::OtherTarget { .. }) => Retold::Again,
+        ToolNotice::Shell(
+            crate::shelltool::ShellEvent::OtherTarget { .. }
+            | crate::shelltool::ShellEvent::FacesHeld { .. },
+        ) => Retold::Again,
         // A declined click, like the blend tool's other-target pick:
         // the same miss says it again.
         ToolNotice::Missed { .. } => Retold::Again,

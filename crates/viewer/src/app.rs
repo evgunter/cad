@@ -4673,7 +4673,7 @@ mod properties_pane_tests {
     /// tool reads.
     fn section_of(kind: crate::tools::ToolKind) -> &'static str {
         use crate::pane::create::{
-            ADD_FEATURE, ASSEMBLE_PARTS, BLEND_EDGES, COMBINE_BODIES, REQUIREMENTS,
+            ADD_FEATURE, ASSEMBLE_PARTS, COMBINE_BODIES, REQUIREMENTS, RESHAPE_BODY,
         };
         use crate::tools::ToolKind;
         match kind {
@@ -4683,9 +4683,8 @@ mod properties_pane_tests {
             | ToolKind::Split
             | ToolKind::Pattern
             | ToolKind::Part
-            | ToolKind::Mirror
-            | ToolKind::Shell => COMBINE_BODIES,
-            ToolKind::Blend => BLEND_EDGES,
+            | ToolKind::Mirror => COMBINE_BODIES,
+            ToolKind::Blend | ToolKind::Shell => RESHAPE_BODY,
             ToolKind::Assertion => REQUIREMENTS,
         }
     }
@@ -10636,7 +10635,7 @@ mod properties_pane_tests {
         driven.app.tree.set_visible(viewport, true);
         assert!(driven.quiet().iter().any(|(run, _)| run == badge.label()));
 
-        driven.click(crate::pane::create::BLEND_EDGES);
+        driven.click(crate::pane::create::RESHAPE_BODY);
         driven.click("Select all edges");
         let said = driven.quiet();
         let line = said
@@ -10800,7 +10799,7 @@ mod properties_pane_tests {
             .expect("the settled app holds an index")
             .unname_edge(unnamed);
         driven.quiet();
-        driven.click(crate::pane::create::BLEND_EDGES);
+        driven.click(crate::pane::create::RESHAPE_BODY);
         driven.quiet();
 
         let (drawn, landed) = renamed_behind(&mut driven, &open, placement());
@@ -15501,7 +15500,7 @@ mod properties_pane_tests {
         /// in words of its own.
         #[test]
         fn every_tool_commit_waiting_on_a_pick_is_withheld_and_names_the_pick() {
-            use crate::pane::create::{BLEND_EDGES, COMBINE_BODIES, REQUIREMENTS};
+            use crate::pane::create::{COMBINE_BODIES, REQUIREMENTS, RESHAPE_BODY};
             use crate::tools::ToolKind;
             for (kind, section, waiting) in [
                 (ToolKind::Boolean, COMBINE_BODIES, "no member picked yet"),
@@ -15525,7 +15524,11 @@ mod properties_pane_tests {
                     COMBINE_BODIES,
                     "no pattern to project picked yet",
                 ),
-                (ToolKind::Blend, BLEND_EDGES, "no edges to blend picked yet"),
+                (
+                    ToolKind::Blend,
+                    RESHAPE_BODY,
+                    "no edges to blend picked yet",
+                ),
                 (
                     ToolKind::Assertion,
                     REQUIREMENTS,

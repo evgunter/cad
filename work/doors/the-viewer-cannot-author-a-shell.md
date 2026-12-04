@@ -45,13 +45,15 @@ seen).
 ## Closed
 
 2026-12-04, PR 8234 (after 8225). The shell tool
-(`ToolKind::Shell`, `shelltool::ShellTool`) holds one body and its
-faces in pick order, which is the order `Node::Shell` opens them in. A
-face picked again closes, and a face on another body is refused. A
-tree pick holds the body alone, for the sealed hollow. Its commit,
-`SessionOp::AddShell`, inserts through `Node::shell` at a millimetre's
-wall (`blend::default_size`) and takes over what read the body, as a
-fillet does. The wall is a slot row from there.
+(`ToolKind::Shell`, `shelltool::ShellTool`, under **Reshape a body**)
+holds one body and its faces in pick order, which is the order
+`Node::Shell` opens them in, and lists them in that order. A face
+picked again closes, and picked once more opens last. A face on
+another body is refused. A tree pick holds the node whole, for the
+sealed hollow. Its commit, `SessionOp::AddShell`, inserts through
+`Node::shell` at a millimetre's wall (`shelltool::default_thickness`),
+takes over what read the body as a fillet does, and selects the shell,
+whose wall is a slot row from there.
 - **Residue:** `the-shell-tools-held-faces-are-not-marked-in-the-viewport`
   (the held faces have no viewport mark; the held-face lane is three
   slots).

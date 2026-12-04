@@ -26,3 +26,11 @@ So a person opening several faces cannot see which they have picked,
 and a face picked again (which closes it) looks the same as a face
 picked for the first time. What is wanted is a held-faces mark as
 open-ended as the held-edges one, fed from the shell tool's list.
+
+**The mark should show the order too.** The shell opens its faces in
+designation order (a chart's rim is its first designated face), and
+the pick order is that order, so a mark that lit the held faces alike
+would still hide what the commit depends on. The panel lists the faces
+numbered (`ShellTool::line`). The viewport's mark should carry the
+same numbering, or some other way to tell the first face from the
+rest.

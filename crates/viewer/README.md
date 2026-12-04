@@ -110,7 +110,7 @@ refusal offers to create it — the form opened and prefilled, with the
 dimension left as your pick.
 
 The Properties panel at rest is its doors: the creation sections
-(**Add feature**, **Combine bodies**, **Blend edges**, **Assemble
+(**Add feature**, **Combine bodies**, **Reshape a body**, **Assemble
 parts**) fold, and inside each every tool and form is a button that
 opens it. A creation whose operation takes the selection is drawn
 beside the selection instead, while its operation would accept it:
@@ -2225,16 +2225,20 @@ add-variable form and the selection's own buttons (re-point,
   `SlotId::Radius` or `SlotId::ChamferDistance` row.
 - **Shell.** The tool (`shelltool::ShellTool`) holds one body and the
   faces of it the shell opens, in the order they are picked, which is
-  the order `Node::Shell` opens them in. A picked face picked again
-  closes. A face on another body is refused (`ShellEvent::OtherTarget`)
+  the order `Node::Shell` opens them in. The panel lists them in that
+  order. A picked face picked again closes, and picked once more opens
+  last. A face on another body is refused (`ShellEvent::OtherTarget`)
   and the held faces stand, as the blend tool refuses an edge on
-  another body. A tree pick holds the body with no face, for the sealed
-  hollow, so the commit waits only for the body (`Seat::ShelledBody`).
-  The insert (`SessionOp::AddShell`) writes the wall at
-  `blend::default_size` and takes over what read the body, as a blend
-  does. The wall is then the shell's `SlotId::ShellThickness` row, and
-  the faces freeze at the commit, which the panel says
-  (`shelltool::FREEZE_NOTE`).
+  another body. A tree pick holds the node whole (`Shelled::Whole`),
+  with no face, for the sealed hollow, so the commit waits only for the
+  body (`Seat::ShelledBody`). With faces held, a tree pick is refused
+  (`ShellEvent::FacesHeld`). The insert (`SessionOp::AddShell`) writes
+  the wall at `shelltool::default_thickness`, a millimetre in the
+  working unit, takes over what read the body, as a blend does, and
+  selects the shell. The wall is then its `SlotId::ShellThickness` row,
+  and the faces freeze at the commit, which the panel says
+  (`shelltool::FREEZE_NOTE`). The tool sits beside the blend tool under
+  **Reshape a body**.
 - **Mirror.** The form holds no label field (`ToolKind::offers_label`).
   The gesture's noun is the mirror: the insert writes the image and
   `body ∪ image` for every body, placed or not, and answers the image

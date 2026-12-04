@@ -1575,14 +1575,17 @@ fn cap(body: RecipeNodeId, end: CapEnd) -> FaceSelection {
 }
 
 /// **A shell is authored by picking the faces it opens, in order, on
-/// one body**: the shell tool holds each face pick after the last,
-/// un-picks a held face picked again, and refuses a face on another
-/// body without touching what it holds. Its commit inserts one
-/// `Node::Shell` whose stored faces are the picks IN PICK ORDER (the end
-/// cap before the start cap, the reverse of how the extrude makes
-/// them), at the default millimetre wall, which is a slot row. Breaks
-/// if the tool sorts or deduplicates its faces as a set, takes a face of
-/// a second body, or the commit drops the order.
+/// one body**: the shell tool holds each face pick after the last; a
+/// held face picked again closes, and picked once more opens LAST; a
+/// face on another body is refused without touching what it holds.
+/// The picks are the start cap then the end cap — NOT sorted order
+/// (`CapEnd` orders the end before the start), so a tool or a door that
+/// sorted the faces as a set would commit them the other way round.
+/// The commit inserts one `Node::Shell` whose stored faces are the picks
+/// in pick order, at the default millimetre wall, selects it, and its
+/// wall is the selection's slot row. Breaks if the tool or the door
+/// sorts the faces, the toggle restores a face to its old place, the
+/// tool takes a face of a second body, or the shell is not selected.
 #[test]
 fn a_shell_opens_its_picked_faces_in_pick_order() {
     use viewer::shelltool::ShellEvent;
@@ -1601,16 +1604,27 @@ fn a_shell_opens_its_picked_faces_in_pick_order() {
             &[SessionOp::Select(Selection::Face(face))],
         )
     };
+    let shell = |tools: &Tools| tools.shell().expect("the shell tool is open").faces();
     let (end, start) = (cap(block, CapEnd::End), cap(block, CapEnd::Start));
-    for face in [end.clone(), start.clone(), start.clone(), start.clone()] {
+    assert!(
+        end.name < start.name,
+        "the end cap sorts first, so start-then-end is not sorted order"
+    );
+    // [A, B, A] with A the start cap: A closes, leaving B.
+    for face in [start.clone(), end.clone(), start.clone()] {
         let notices = pick(&mut tools, face);
         assert!(notices.is_empty(), "a face pick says nothing: {notices:?}");
     }
-    let shell = |tools: &Tools| tools.shell().expect("the shell tool is open").faces();
+    assert_eq!(shell(&tools), [end.name.clone()], "[A, B, A] holds B");
+    // B closed and opened again goes last too: [start, end].
+    for face in [end.clone(), start.clone(), end.clone()] {
+        let notices = pick(&mut tools, face);
+        assert!(notices.is_empty(), "{notices:?}");
+    }
     assert_eq!(
         shell(&tools),
-        [end.name.clone(), start.name.clone()],
-        "the end cap, then the start cap: picked twice more, it closed and opened again"
+        [start.name.clone(), end.name.clone()],
+        "a face picked once more opens last, so the held order is the pick order"
     );
     let notices = pick(&mut tools, cap(other, CapEnd::End));
     assert!(
@@ -1622,7 +1636,7 @@ fn a_shell_opens_its_picked_faces_in_pick_order() {
     );
     assert_eq!(
         shell(&tools),
-        [end.name.clone(), start.name.clone()],
+        [start.name.clone(), end.name.clone()],
         "and the held faces stand"
     );
 
@@ -1635,6 +1649,10 @@ fn a_shell_opens_its_picked_faces_in_pick_order() {
         tools.commits_open_tool(&op),
         "the shell is the shell tool's edit"
     );
+    assert!(
+        op.selects_what_it_makes(),
+        "the shell is selected once made"
+    );
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     let made = outcome.made.expect("the shell");
@@ -1645,7 +1663,7 @@ fn a_shell_opens_its_picked_faces_in_pick_order() {
     let stored = doc.selection(*open).expect("the shell reads a selection");
     assert_eq!(
         stored.names,
-        [end.name, start.name],
+        [start.name, end.name],
         "the faces as picked, in pick order"
     );
     assert_eq!(
@@ -1653,13 +1671,78 @@ fn a_shell_opens_its_picked_faces_in_pick_order() {
         Some(len(0.001)),
         "the wall as given"
     );
-    session.perform(SessionOp::Select(Selection::Node(made)));
+}
+
+/// **A held face the landed body no longer has leaves the list,
+/// loudly, and the rest keep their order**: with three faces held, one
+/// a name the body's landed table does not carry (what an upstream
+/// edit that removes a face leaves behind), the survival step drops it
+/// with a `FacesLost` naming it and counting the two kept, which stay
+/// in pick order. Nothing is asked before a run lands. Breaks if a
+/// stranded face is carried to the commit, dropped silently, or the
+/// survivors are reordered.
+#[test]
+fn a_held_face_the_body_no_longer_has_leaves_the_shell_tool_loudly() {
+    use viewer::shelltool::ShellEvent;
+    use viewer::tools::{ToolKind, ToolNotice, Tools};
+
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let block = common::xy_box_in(&mut session, [0.02, 0.02, 0.01]);
+    let (start, end) = (cap(block, CapEnd::Start), cap(block, CapEnd::End));
+    let stranded = FaceSelection {
+        name: StableName {
+            kind: EntityKind::Face,
+            node: block,
+            path: vec![RoleSeg::Cap(CapEnd::Start), RoleSeg::Cap(CapEnd::End)],
+        },
+        ..start.clone()
+    };
+    let mut tools = Tools::new();
+    tools.open(ToolKind::Shell);
+    let picks: Vec<SessionOp> = [start.clone(), stranded.clone(), end.clone()]
+        .map(|face| SessionOp::Select(Selection::Face(face)))
+        .into();
+    let _ = tools.feed(
+        session.committed_doc(),
+        Err(viewer::pickcache::NotIndexed::Absent),
+        &picks,
+    );
     assert!(
-        session
-            .slot_rows()
-            .iter()
-            .any(|row| row.slot == SlotId::ShellThickness),
-        "the wall is a slot row"
+        tools.reconcile(session.committed_doc(), None).is_empty(),
+        "nothing landed: not asked"
+    );
+    session.pump();
+    let notices = tools.reconcile(session.committed_doc(), session.landed_pair());
+    match &notices[..] {
+        [ToolNotice::Shell(ShellEvent::FacesLost { names, kept, .. })] => {
+            assert_eq!(names, &[stranded.name], "the stranded face, named");
+            assert_eq!(*kept, 2, "two faces kept");
+        }
+        other => panic!("one FacesLost: {other:?}"),
+    }
+    assert_eq!(
+        tools.shell().expect("the shell tool is open").faces(),
+        [start.name.clone(), end.name.clone()],
+        "the survivors in pick order"
+    );
+    // A tree pick while faces are held takes nothing, and says why.
+    let notices = tools.feed(
+        session.committed_doc(),
+        Err(viewer::pickcache::NotIndexed::Absent),
+        &[SessionOp::Select(Selection::Node(block))],
+    );
+    assert!(
+        matches!(
+            &notices[..],
+            [ToolNotice::Shell(ShellEvent::FacesHeld { picked, .. })] if *picked == block
+        ),
+        "a tree pick with faces held is refused, typed: {notices:?}"
+    );
+    assert_eq!(
+        tools.shell().expect("the shell tool is open").faces(),
+        [start.name, end.name],
+        "and the faces stand"
     );
 }
 
@@ -1706,6 +1789,11 @@ fn a_tree_pick_shells_the_body_sealed() {
         .expect("the shell tool is open")
         .op(len(0.001))
         .expect("the body is held");
+    assert_eq!(
+        tools.shell().expect("the shell tool is open").target(),
+        Some(viewer::shelltool::Shelled::Whole(block)),
+        "a tree pick holds the node whole, not a body of it"
+    );
     let SessionOp::AddShell { target, open, .. } = &op else {
         panic!("the shell op: {op:?}")
     };

@@ -1156,7 +1156,9 @@ impl Tools {
                     Selection::Face(face) => {
                         notices.extend(tool.pick(doc, face).map(ToolNotice::Shell));
                     }
-                    Selection::Node(node) => tool.pick_body(doc, *node),
+                    Selection::Node(node) => {
+                        notices.extend(tool.pick_body(doc, *node).map(ToolNotice::Shell));
+                    }
                     Selection::Edge(_)
                     | Selection::Vertex(_)
                     | Selection::None

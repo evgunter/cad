@@ -6,23 +6,37 @@
 //!
 //! A shell reads one body and one `Faces` selection of it, as a fillet
 //! reads one body and one `Edges` selection (`crate::blend`). So the
-//! tool holds one [`DrawnBody`] and its faces under it: the first face
-//! pick fixes the body, and a face picked on another body is refused
-//! as a typed event ([`ShellEvent::OtherTarget`]) rather than ignored
-//! or allowed to clear the faces already held. Picking a held face
-//! again REMOVES it.
+//! tool holds one body and its faces under it: the first face pick
+//! fixes the body, and a face picked on another body is refused as a
+//! typed event ([`ShellEvent::OtherTarget`]) rather than ignored or
+//! allowed to clear the faces already held. Picking a held face again
+//! REMOVES it.
 //!
 //! Two things differ from the blend tool, and both are the node's:
 //!
 //! - **The faces are a LIST, not a set.** `Node::Shell` opens its faces
 //!   in designation order (a chart's rim is its first designated face),
 //!   so the pick order is that order, as the loft tool's pick order is
-//!   its skin order. A face cannot be held twice.
+//!   its skin order. A face cannot be held twice: picked again it
+//!   closes, and picked once more it opens LAST, since the pick order
+//!   is the only order the tool knows.
 //! - **No face is a shell too**: the sealed hollow. So the body can be
 //!   held with no face, picked in the tree ([`ShellTool::pick_body`]),
 //!   and un-picking the last face keeps it. What the commit waits for
 //!   is the body alone ([`SeatError::Empty`] naming
 //!   [`Seat::ShelledBody`]).
+//!
+//! # A tree pick is the node, not one of its bodies
+//!
+//! A tree row names a feature, not a `(node, body)` pair, so a tree
+//! pick holds the node WHOLE ([`Shelled::Whole`]) rather than guessing
+//! its first body: the commit reads it as the session reads any node
+//! picked in the tree, and a node with several bodies (a split) is the
+//! commit door's question, in its words. A face picked on that node
+//! afterwards narrows the hold to the face's drawn body. A tree pick
+//! while faces are held takes nothing and says why
+//! ([`ShellEvent::FacesHeld`]): the faces are of the body they were
+//! picked on.
 //!
 //! # The selection freezes (#217)
 //!
@@ -41,10 +55,11 @@ use pncad::document::say;
 use std::collections::BTreeSet;
 
 use pncad::document::{
-    Doc, Evaluation, Formula, HeldNodes, ProfileProgram, RecipeNodeId, Said, Say, Speaker,
-    SpokenNode,
+    DimensionError, Doc, Evaluation, Formula, HeldNodes, ProfileProgram, RecipeNodeId, Said, Say,
+    Speaker, SpokenNode,
 };
 use pncad::prelude::StableName;
+use pncad::quantity::LengthUnit;
 
 use crate::seats::{Seat, SeatError};
 use crate::session::{FaceSelection, SessionOp};
@@ -56,6 +71,54 @@ pub const FREEZE_NOTE: &str = "the picked faces freeze at commit: an upstream ed
      and one that removes a picked face refuses on the node rather than closing it \
      (only a deliberate rebind rewrites a stored selection)";
 
+/// **The wall a shell is inserted at**: a millimetre, written in `unit`
+/// at one significant figure, so the thickness row reads a round number
+/// in the unit the person works in.
+///
+/// A constant and not a measure of the body: the wall a body takes is
+/// bounded by its thinnest part and its tightest curvature, which no
+/// cheap measure of the picks says, and a millimetre is a wall the
+/// ordinary part takes. A wall it cannot take is the node's refusal, on
+/// its badge, and the row is where it is changed.
+///
+/// # Errors
+///
+/// A unit whose millimetre is not finite.
+pub fn default_thickness(unit: LengthUnit) -> Result<Formula, DimensionError> {
+    const MILLIMETRE: f64 = 0.001;
+    crate::props::one_figure_length(MILLIMETRE, unit, crate::props::Rounding::Nearest)
+}
+
+/// **The body the tool holds**: a node picked whole in the tree, or the
+/// drawn body a face was picked on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shelled {
+    /// A node picked in the tree: no face is held, and no body of it is
+    /// named (module docs).
+    Whole(RecipeNodeId),
+    /// The drawn body the held faces are on.
+    Drawn(DrawnBody),
+}
+
+impl Shelled {
+    /// The node the commit shells.
+    pub fn node(self) -> RecipeNodeId {
+        match self {
+            Self::Whole(node) => node,
+            Self::Drawn(body) => body.node(),
+        }
+    }
+}
+
+impl Say for Shelled {
+    fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
+        match self {
+            Self::Whole(node) => say!(f, by.node(*node)),
+            Self::Drawn(body) => say!(f, Said(body, by)),
+        }
+    }
+}
+
 /// A typed tool event the chrome renders: a refused pick, or a drop the
 /// survival step made.
 #[derive(Debug, PartialEq, Eq)]
@@ -64,15 +127,24 @@ pub enum ShellEvent {
     /// is refused and the held faces are untouched.
     OtherTarget {
         /// The body the tool holds.
-        held: DrawnBody,
+        held: Shelled,
         /// The refused pick.
         picked: FaceSelection,
+    },
+    /// A tree pick arrived while faces are held: it would hold a body
+    /// with no face, and the faces are of the body they were picked on,
+    /// so it is refused and the held faces are untouched.
+    FacesHeld {
+        /// The body the held faces are on.
+        held: Shelled,
+        /// The node picked in the tree.
+        picked: RecipeNodeId,
     },
     /// The held body's node is no longer in the document: the body and
     /// every held face are dropped at once.
     TargetLost {
         /// The body that was held.
-        target: DrawnBody,
+        target: Shelled,
         /// Its node by the last label the document gave it.
         node: SpokenNode,
         /// How many faces went with it.
@@ -82,7 +154,7 @@ pub enum ShellEvent {
     /// those are dropped, the rest kept in their order.
     FacesLost {
         /// The body the faces are on.
-        target: DrawnBody,
+        target: Shelled,
         /// The names that stopped being faces of it, in held order.
         names: Vec<StableName>,
         /// How many faces are still held.
@@ -101,6 +173,15 @@ impl Say for ShellEvent {
                 Said(&PickedName::face(picked), by),
                 " was not taken; cancel to start on another body"
             ),
+            Self::FacesHeld { held, picked } => say!(
+                f,
+                "the picked faces are on ",
+                Said(held, by),
+                ", so ",
+                by.node(*picked),
+                " was not taken: a tree pick holds a body with no face open; clear the \
+                 picks to start on it"
+            ),
             Self::TargetLost {
                 target,
                 node,
@@ -112,8 +193,8 @@ impl Say for ShellEvent {
                     f,
                     Said(target, Speaker::held(&kept)),
                     format_args!(
-                        " is no longer in the document; the tool dropped it and its {faces} \
-                         picked faces"
+                        " is no longer in the document; the tool dropped it and its {}",
+                        faces_said(*faces)
                     )
                 )
             }
@@ -123,12 +204,18 @@ impl Say for ShellEvent {
                 kept,
             } => say!(
                 f,
-                format_args!("an edit removed {} of the picked faces from ", names.len()),
+                format_args!("an edit removed {} from ", faces_said(names.len())),
                 Said(target, by),
                 format_args!("; the tool dropped them and still holds {kept}")
             ),
         }
     }
+}
+
+/// `count` picked faces in words: "1 picked face", "2 picked faces".
+fn faces_said(count: usize) -> String {
+    let noun = if count == 1 { "face" } else { "faces" };
+    format!("{count} picked {noun}")
 }
 
 /// The sentence where no document is at hand: each node by its tag.
@@ -142,7 +229,8 @@ impl core::fmt::Display for ShellEvent {
 /// order, and one committed shell edit (module docs).
 ///
 /// Every held face is on the held body: the faces are cleared whenever
-/// the body is, and a face pick on another body is refused.
+/// the body is, a face pick on another body is refused, and a body held
+/// [`Shelled::Whole`] holds no face.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ShellTool {
     target: Option<HeldTarget>,
@@ -153,13 +241,13 @@ pub struct ShellTool {
 /// ([`ShellTool::respeak`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct HeldTarget {
-    at: DrawnBody,
+    at: Shelled,
     node: SpokenNode,
 }
 
 impl ShellTool {
     /// The held body, once a pick has fixed it.
-    pub fn target(&self) -> Option<DrawnBody> {
+    pub fn target(&self) -> Option<Shelled> {
         self.target.as_ref().map(|held| held.at)
     }
 
@@ -169,21 +257,62 @@ impl ShellTool {
         self.faces.iter().map(|face| face.name.clone()).collect()
     }
 
+    /// How many picks `Clear picks` drops: the body, and each face.
+    pub fn count(&self) -> usize {
+        usize::from(self.target.is_some()) + self.faces.len()
+    }
+
+    /// **The panel's held-picks line**: the body, then the faces it
+    /// opens in their order, each said by `by` as the chrome says a
+    /// pick; with no face, that the shell is the sealed hollow.
+    pub fn line(&self, by: Speaker<'_>) -> String {
+        let Some(target) = self.target() else {
+            return crate::seats::open_pick(Seat::ShelledBody.name());
+        };
+        let body = Said(&target, by).sentence().to_string();
+        if self.faces.is_empty() {
+            return format!("a sealed hollow of {body}: no face picked to open");
+        }
+        let faces: Vec<String> = self
+            .faces
+            .iter()
+            .enumerate()
+            .map(|(i, face)| {
+                format!(
+                    "{}. {}",
+                    i + 1,
+                    Said(&PickedName::face(face), by).sentence()
+                )
+            })
+            .collect();
+        format!(
+            "{} to open on {body}, in this order: {}",
+            faces_said(self.faces.len()),
+            faces.join("; ")
+        )
+    }
+
     /// **Feed one face pick**: open it after the held ones, or REMOVE it
-    /// when it is already held. The first pick fixes the body; a pick on
-    /// another body is refused ([`ShellEvent::OtherTarget`]) and changes
-    /// nothing.
+    /// when it is already held. The first pick fixes the body (a node
+    /// held whole narrows to the face's body); a pick on another body is
+    /// refused ([`ShellEvent::OtherTarget`]) and changes nothing.
     pub fn pick(&mut self, doc: &Doc<ProfileProgram>, face: &FaceSelection) -> Option<ShellEvent> {
         let picked = DrawnBody::new(face.node, face.body);
         match self.target() {
-            Some(held) if held != picked => {
+            Some(held @ Shelled::Drawn(body)) if body != picked => {
                 return Some(ShellEvent::OtherTarget {
                     held,
                     picked: face.clone(),
                 });
             }
-            Some(_) => {}
-            None => self.fix(doc, picked),
+            Some(held @ Shelled::Whole(node)) if node != picked.node() => {
+                return Some(ShellEvent::OtherTarget {
+                    held,
+                    picked: face.clone(),
+                });
+            }
+            Some(Shelled::Drawn(_)) => {}
+            Some(Shelled::Whole(_)) | None => self.fix(doc, Shelled::Drawn(picked)),
         }
         match self.faces.iter().position(|held| held.name == face.name) {
             Some(at) => {
@@ -194,19 +323,27 @@ impl ShellTool {
         None
     }
 
-    /// **Feed one tree pick**: the body to shell, with no face open yet,
-    /// for the sealed hollow. A tree pick names a feature and not one of
-    /// its bodies, so it is read as the node's first body. It replaces a
-    /// held body only while no face is held: the faces are of the body
-    /// they were picked on.
-    pub fn pick_body(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId) {
-        if self.faces.is_empty() {
-            self.fix(doc, DrawnBody::new(node, 0));
+    /// **Feed one tree pick**: the node to shell WHOLE, with no face
+    /// open yet, for the sealed hollow (module docs). With faces held it
+    /// takes nothing and says why ([`ShellEvent::FacesHeld`]).
+    pub fn pick_body(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        node: RecipeNodeId,
+    ) -> Option<ShellEvent> {
+        match self.target() {
+            Some(held) if !self.faces.is_empty() => {
+                Some(ShellEvent::FacesHeld { held, picked: node })
+            }
+            _ => {
+                self.fix(doc, Shelled::Whole(node));
+                None
+            }
         }
     }
 
     /// Fix the target, with its node as `doc` says it.
-    fn fix(&mut self, doc: &Doc<ProfileProgram>, target: DrawnBody) {
+    fn fix(&mut self, doc: &Doc<ProfileProgram>, target: Shelled) {
         self.target = Some(HeldTarget {
             at: target,
             node: doc.spoken(target.node()),
@@ -260,6 +397,9 @@ impl ShellTool {
                 node,
                 faces,
             }];
+        }
+        if self.faces.is_empty() {
+            return Vec::new();
         }
         let Some((_, eval)) = landed else {
             return Vec::new();
