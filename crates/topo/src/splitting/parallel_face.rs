@@ -24,7 +24,7 @@
 //! field is private to it, and the reach is built only from a face
 //! ([`FaceReach::from_vertex`]).
 
-use geom_brep::{NormalAlignment, OutwardNormal, ParallelSense};
+use geom_brep::{NormalAlignment, ParallelSense};
 use geom_core::{Band, Decide, Decided, Indeterminate, Lever, MarginDiag, Real, Sign, UnitVec3};
 
 use super::PlaneSide;
@@ -32,6 +32,7 @@ use crate::body::Body;
 use crate::entity::{FaceKey, VertexKey};
 use crate::face_reach::{UncoveredFace, face_extent};
 use crate::live::Proven;
+use crate::star::{Star, StarFace};
 
 /// The row a parallelism to the split plane is decided on: the sine
 /// between the two normals. [`face_alignment`] levers it at a face's
@@ -47,9 +48,12 @@ pub(super) const COPLANAR_STRADDLE: &str = "split_sector_coplanar_straddle";
 /// from above, its cover's far distance ([`face_extent`]); from below,
 /// its boundary's reach
 /// ([`boundary_reach_below_past_scaffolding`](crate::cover::boundary_reach_below_past_scaffolding)).
-/// Built only from the face.
+/// Built only from the face, which it holds with the vertex it is read
+/// from.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct FaceReach<T: Real> {
+    face: FaceKey,
+    vertex: VertexKey,
     below: Lever<T>,
     above: Lever<T>,
 }
@@ -74,7 +78,12 @@ impl<T: geom_brep::ScalarLanes> FaceReach<T> {
         let pivot = body.resolve_vertex_point(vertex, Proven);
         let below = crate::cover::boundary_reach_below_past_scaffolding(body, face, pivot)
             .map_err(|why| FaceUnreached::Boundary { face, why })?;
-        Ok(Self { below, above })
+        Ok(Self {
+            face,
+            vertex,
+            below,
+            above,
+        })
     }
 
     /// The reach from above: the lever of a Zero acted on over the face.
@@ -169,22 +178,41 @@ impl<T: Decide> ParallelFace<T> {
 }
 
 /// **Whether a face's outward normal is parallel to the split plane's
-/// over the face**: the sine between `outward` and `plane_normal`
-/// ([`COPLANAR`]), levered at `reach`, the face's from the vertex the
-/// normal is read at. Parallel where it decides zero at the reach from
-/// above; oblique where it decides past the band at the reach from below
-/// (module docs, on what the oblique reading does not show).
+/// over the face**: the sine between the face's outward normal at the
+/// vertex and `plane_normal` ([`COPLANAR`]), levered at `reach`, the
+/// face's from that vertex. The normal is the one the star read at the
+/// reach's vertex on the reach's face, its sector `k`. Parallel where it
+/// decides zero at the reach from above; oblique where it decides past
+/// the band at the reach from below (module docs, on what the oblique
+/// reading does not show).
 ///
 /// # Errors
 ///
 /// The funnel's [`Indeterminate`] for a sine in the band at either
 /// reach, and the two reaches' straddle of it ([`COPLANAR_STRADDLE`]).
+///
+/// # Panics
+///
+/// Where the star is not read at the reach's vertex, its sector `k` is
+/// not on the reach's face, or that sector stands at a cone's apex,
+/// which has no tangent plane: every caller reads the reach of the
+/// sector it reads, and an apex before it.
 pub(super) fn face_alignment<T: Decide>(
     reach: &FaceReach<T>,
     plane_normal: UnitVec3<T>,
-    outward: OutwardNormal<T>,
+    (star, k): (&Star<T>, usize),
     band: Band,
 ) -> Result<FaceAlignment<T>, Indeterminate> {
+    let sector = &star.sectors[k];
+    if star.vertex != reach.vertex || sector.face != reach.face {
+        unreachable!(
+            "a face's reach from {:?} on {:?} levers the normal of {:?} on {:?}",
+            reach.vertex, reach.face, star.vertex, sector.face
+        );
+    }
+    let StarFace::Tangent(outward) = sector.at else {
+        unreachable!("an apex's sector is read along its rulings, never over its face")
+    };
     let at = |arm| geom_brep::normal_alignment(COPLANAR, plane_normal.get(), outward, arm, band);
     let upper = match at(reach.above)? {
         NormalAlignment::Parallel(normal) => {

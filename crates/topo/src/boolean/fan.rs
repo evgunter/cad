@@ -778,7 +778,9 @@ mod rows {
         let tilted = |rise: f64| Vec3::new(rise / arm, 0.0, 1.0).normalize();
         let plane = crate::bound_side::FaceBend::Plane;
         let fitted = crate::bound_side::FaceBend::Fitted;
-        let stated = super::super::CarrierUse::fixture(CarrierRelation::SameOpposite);
+        let faces = [1, 2].map(|n| super::super::sectors::flat_corner(up, arm, n, plane).face);
+        let stated =
+            super::super::CarrierUse::fixture_between(CarrierRelation::SameOpposite, faces);
         let rest = Some(stated);
         let meet = |rise: f64, bend, glued| {
             meeting(

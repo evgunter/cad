@@ -81,8 +81,16 @@ pub(crate) enum Reading {
     /// ([`SmoothAcross`]), on the margin it decided the join smooth on.
     Across {
         /// The edge read across.
+        #[expect(
+            dead_code,
+            reason = "the one-record-per-set rule reads a token's readings"
+        )]
         edge: crate::entity::EdgeKey,
         /// The margin.
+        #[expect(
+            dead_code,
+            reason = "the one-record-per-set rule reads a token's readings"
+        )]
         margin: geom_core::MarginDiag,
     },
 }
@@ -494,6 +502,21 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
         run: &[FaceKey],
         tol: Tol,
     ) -> Result<(), EulerOpError> {
+        if let Some(token) = self.run_token(run)? {
+            self.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)?;
+        }
+        Ok(())
+    }
+
+    /// The token [`Self::one_record_of_run`] acts on: each record the run
+    /// wears besides the kept one, retired with the faces it moves and a
+    /// use restated with no reading. None where the run wears one record.
+    ///
+    /// # Errors
+    ///
+    /// [`BadArgument::Stale`](crate::euler::BadArgument::Stale) where a
+    /// face of the run does not resolve.
+    pub(crate) fn run_token(&self, run: &[FaceKey]) -> Result<Option<OneRecord>, EulerOpError> {
         let record = |body: &Self, f: FaceKey| {
             let face = body.proven_face(f).record();
             (face.surface, face.sense)
@@ -507,10 +530,10 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
             }
         }
         let [(first, _), ..] = records[..] else {
-            return Ok(());
+            return Ok(None);
         };
         if records.len() == 1 {
-            return Ok(());
+            return Ok(None);
         }
         let decided: BTreeSet<FaceKey> = run.iter().copied().collect();
         let worn: Vec<((SurfaceKey, bool), bool)> = records
@@ -539,7 +562,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
                 .filter(|&g| self.get_face(g).is_some_and(|face| face.surface == k))
                 .collect();
             let unread =
-                crate::boolean::CarrierUse::restated_unread(true, (&*self, kept_face), (&*self, f))
+                crate::boolean::CarrierUse::restated_unread(true, (self, kept_face), (self, f))
                     .ok_or_else(|| {
                         EulerOpError::Argument(crate::euler::BadArgument::Stale {
                             role: "run",
@@ -553,8 +576,10 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
                 Reading::Used(vec![unread]),
             ));
         }
-        let token = OneRecord::retiring(kept.0, retired);
-        self.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)?;
-        Ok(())
+        Ok(Some(OneRecord::retiring(kept.0, retired)))
     }
 }
+
+#[cfg(test)]
+#[path = "one_record_rows.rs"]
+mod rows;

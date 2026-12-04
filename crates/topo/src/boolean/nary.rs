@@ -238,6 +238,84 @@ impl MemberLineage {
     }
 }
 
+/// **A member record**: the member's place in the list and a surface
+/// record in that member's keys.
+pub(crate) type MemberRecord = (usize, crate::SurfaceKey);
+
+/// **Which member records each surface record of an accumulation is**,
+/// beside the faces' lineage ([`MemberLineage`]): a record is the record
+/// each member face that a face wearing it descends from wears in its
+/// member. Read by key, never by value: two members' copies of one
+/// record are two keys whatever their values, and two identical
+/// descriptions read an exact Zero at `f64` but an enclosure at the box
+/// scalars, so no comparison of values could say which member's record
+/// one is at every scalar. A superset where the faces' lineage is one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "read by the one-record-per-set rule, which keeps one record of a set's copies"
+    )
+)]
+pub(crate) struct RecordLineage {
+    records: BTreeMap<crate::SurfaceKey, BTreeSet<MemberRecord>>,
+}
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "read by the one-record-per-set rule, which keeps one record of a set's copies"
+    )
+)]
+impl RecordLineage {
+    /// The member records `record` is; none for a record no face of the
+    /// accumulation wears.
+    pub(crate) fn of(&self, record: crate::SurfaceKey) -> Option<&BTreeSet<MemberRecord>> {
+        self.records.get(&record)
+    }
+}
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "read by the one-record-per-set rule, which keeps one record of a set's copies"
+    )
+)]
+impl MemberLineage {
+    /// **The record lineage of `acc`**, the accumulation this lineage
+    /// names, its members' bodies `members` in list order: each record a
+    /// face of `acc` wears, as the records the member faces it descends
+    /// from wear in their members ([`RecordLineage`]).
+    ///
+    /// # Panics
+    ///
+    /// Where a face of `acc` has no lineage, or a member face its
+    /// lineage names is no face of that member: the lineage is read off
+    /// each step's naming from the members' own faces.
+    pub(crate) fn records<T: Real>(&self, acc: &Body<T>, members: &[&Body<T>]) -> RecordLineage {
+        let mut records: BTreeMap<crate::SurfaceKey, BTreeSet<MemberRecord>> = BTreeMap::new();
+        for (f, face) in acc.faces() {
+            let into = records.entry(face.surface).or_default();
+            for &(member, g) in self.of(f) {
+                let worn = members
+                    .get(member)
+                    .and_then(|body| body.get_face(g))
+                    .unwrap_or_else(|| {
+                        unreachable!(
+                            "accumulation face {f:?} descends from member {member}'s face {g:?}, \
+                             which that member does not hold"
+                        )
+                    });
+                into.insert((member, worn.surface));
+            }
+        }
+        RecordLineage { records }
+    }
+}
+
 /// **Where a face of a boolean result comes from**: its operand and the
 /// operand face it is a piece of.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1629,6 +1707,74 @@ mod tests {
                 .reversed()
                 .is_none(),
             "a junction read through a turned face is no junction"
+        );
+    }
+
+    /// **Each record of an accumulation is the member records its faces
+    /// descend from, by key.** A unit cube, a copy of it, and a unit cube
+    /// beside them on `x ∈ [1, 2]`, united. The copy's faces lie on the
+    /// first's and the lump keeps the first-written copy, so no face of
+    /// the result descends from the copy: the result's top record is the
+    /// first member's top record and the third's, and not the copy's,
+    /// whose key and plane are the first's; its `x = 0` wall's is the
+    /// first's alone. Red where the lineage names the wrong member, or
+    /// takes a member's record for another's by its key or its plane.
+    #[test]
+    fn a_records_lineage_is_its_members_records_by_key() {
+        use super::{MemberLineage, MemberRecord, NaryMember, nary_boolean};
+        use crate::test_support::finished;
+        use crate::test_support_fixtures::{brick, face_facing};
+        use std::collections::BTreeSet;
+        let tol = Tol::witness();
+        let cube = |x: (f64, f64)| brick::<f64>(x, (0.0, 1.0), (0.0, 1.0), tol);
+        let bodies = [cube((0.0, 1.0)), cube((0.0, 1.0)), cube((1.0, 2.0))]
+            .map(|b| finished("a unit cube", b, tol));
+        let inputs = super::MemberInputs::default();
+        let members: Vec<NaryMember<'_, f64>> = bodies
+            .iter()
+            .map(|body| NaryMember {
+                body,
+                inputs: &inputs,
+            })
+            .collect();
+        let run = nary_boolean(NaryOp::Union, &members, SweepStrategy::Realized, tol);
+        assert!(
+            matches!(run.end, NaryEnd::Built),
+            "the union builds: {:?}",
+            run.end
+        );
+        let mut lineage = MemberLineage::of_member(0, &bodies[0]);
+        for step in &run.steps {
+            lineage = lineage.step(step.member, &step.body.naming, &step.body.body);
+        }
+        let acc = &run.steps.last().unwrap().body.body;
+        let plain: Vec<&crate::body::Body<f64>> = bodies.iter().map(|b| &**b).collect();
+        let records = lineage.records(acc, &plain);
+        let worn = |body: &crate::body::Body<f64>, f| body.get_face(f).unwrap().surface;
+        let facing_x0 = |body: &crate::body::Body<f64>| {
+            body.faces()
+                .map(|(f, _)| f)
+                .find(|&f| {
+                    crate::face_normal::face_outward_normal(body, f)
+                        .is_some_and(|n| n.vec().x < -0.5)
+                })
+                .unwrap()
+        };
+        let top: BTreeSet<MemberRecord> = [0, 2]
+            .into_iter()
+            .map(|m| (m, worn(plain[m], face_facing(plain[m], 1.0))))
+            .collect();
+        assert_eq!(
+            records.of(worn(acc, face_facing(acc, 1.0))),
+            Some(&top),
+            "the top is the first's top and the third's"
+        );
+        let wall: BTreeSet<MemberRecord> =
+            BTreeSet::from([(0, worn(plain[0], facing_x0(plain[0])))]);
+        assert_eq!(
+            records.of(worn(acc, facing_x0(acc))),
+            Some(&wall),
+            "the x = 0 wall is the first's alone"
         );
     }
 

@@ -267,7 +267,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
         // coplanar with the split plane, so a parallel local normal is
         // a **tangent contact** — C7 territory, refused typed (never
         // marched into); the arm for that pair moves at M5 PR 9.
-        let alignment = face_alignment(&reach, plane.normal, n_face, band).map_err(sliver)?;
+        let alignment = face_alignment(&reach, plane.normal, (star, k), band).map_err(sliver)?;
         let parallel = match alignment {
             FaceAlignment::Parallel(parallel) => {
                 if !is_plane {
@@ -885,12 +885,9 @@ mod tests {
         let k = (0..star.bounds.len())
             .find(|&k| !star.bounds[k].real && star.sectors[k].face == wall)
             .expect("the wall's straight corner holds a divider");
-        let StarFace::Tangent(n_wall) = star.sectors[k].at else {
-            panic!("the wall has a tangent plane at the rim")
-        };
         let plane = corner_plane((1.0, 2.0, 3.0));
         let readings: Vec<_> = (0..star.bounds.len())
-            .map(|_| reading((&body, vertex, wall), &plane, n_wall, band))
+            .map(|_| reading((&body, vertex, wall), &plane, band))
             .collect();
         assert!(
             matches!(readings[k], WallReading::Clear(_)),
@@ -989,17 +986,17 @@ mod tests {
         (body, star)
     }
 
-    /// The orbit half-edge whose sector's face has outward normal `n`,
-    /// with that normal.
+    /// The orbit half-edge whose sector's face has outward normal `n`.
     fn face_he(
         body: &Body<f64>,
         vertex: VertexKey,
         orbit: &[HalfEdgeKey],
         n: geom_core::Vec3<f64>,
-    ) -> (HalfEdgeKey, geom_brep::OutwardNormal<f64>) {
+    ) -> HalfEdgeKey {
         orbit
             .iter()
-            .find_map(|&he| {
+            .copied()
+            .find(|&he| {
                 let n_face = crate::sector_face::resolve(
                     body,
                     vertex,
@@ -1011,22 +1008,33 @@ mod tests {
                 let crate::sector_face::VertexFace::Tangent(n_face) = n_face else {
                     panic!("a cube corner has a tangent plane on every face")
                 };
-                (n_face.vec().equals_exactly(n)).then_some((he, n_face))
+                n_face.vec().equals_exactly(n)
             })
             .expect("a face at the corner has that normal")
     }
 
-    /// What rule (a) reads of `face` at its `vertex`, with outward normal
-    /// `n` there, against `plane` at `band`, through its door: grazed
-    /// where parallel over the face, clear otherwise.
+    /// What rule (a) reads of `face` at its `vertex`, with the outward
+    /// normal the star reads there, against `plane` at `band`, through its
+    /// door: grazed where parallel over the face, clear otherwise.
     fn reading(
         (body, vertex, face): (&Body<f64>, VertexKey, FaceKey),
         plane: &SplitPlane<f64>,
-        n: geom_brep::OutwardNormal<f64>,
         band: Band,
     ) -> WallReading<f64> {
+        let star = Star::walk(
+            body,
+            vertex,
+            &crate::sector_shape::SlitTips::default(),
+            Band::linear(Tol::witness()).unwrap(),
+        )
+        .unwrap();
+        let k = star
+            .sectors
+            .iter()
+            .position(|s| s.face == face)
+            .expect("the face stands at the vertex");
         let reach = FaceReach::from_vertex(body, vertex, face, band).unwrap();
-        match face_alignment(&reach, plane.normal, n, band).unwrap() {
+        match face_alignment(&reach, plane.normal, (&star, k), band).unwrap() {
             FaceAlignment::Parallel(p) => WallReading::Grazed(Graze::Wall(p)),
             FaceAlignment::Oblique(sine) => WallReading::Clear(sine),
         }
@@ -1160,8 +1168,8 @@ mod tests {
     fn a_grazed_walls_reading_refuses_by_how_it_stands() {
         use geom_core::Vec3;
         let (body, vertex, orbit) = cube_corner();
-        let (hx, nx) = face_he(&body, vertex, &orbit, Vec3::new(-1.0, 0.0, 0.0));
-        let (hy, ny) = face_he(&body, vertex, &orbit, Vec3::new(0.0, -1.0, 0.0));
+        let hx = face_he(&body, vertex, &orbit, Vec3::new(-1.0, 0.0, 0.0));
+        let hy = face_he(&body, vertex, &orbit, Vec3::new(0.0, -1.0, 0.0));
         let [fx, fy] = [hx, hy].map(|he| crate::sector_face::face_of(&body, vertex, he));
         let root2 = 2.0f64.sqrt();
         let short = Band::new(1.1, 1.3).unwrap();
@@ -1172,7 +1180,7 @@ mod tests {
                 let got = wall_graze(
                     &body,
                     vertex,
-                    &[(hx, reading((&body, vertex, fx), &plane, nx, short))],
+                    &[(hx, reading((&body, vertex, fx), &plane, short))],
                     side,
                 );
                 match got {
@@ -1193,8 +1201,8 @@ mod tests {
                 };
                 let label = format!("zero {zero:e}, normal {s}·x");
                 let (gx, cy) = (
-                    reading((&body, vertex, fx), &plane, nx, band),
-                    reading((&body, vertex, fy), &plane, ny, band),
+                    reading((&body, vertex, fx), &plane, band),
+                    reading((&body, vertex, fy), &plane, band),
                 );
                 assert!(matches!(gx, WallReading::Grazed(_)), "{label}");
                 assert!(matches!(cy, WallReading::Clear(_)), "{label}");
@@ -1242,14 +1250,14 @@ mod tests {
                 // by its own plane and read over its own reach (√13 and
                 // √10).
                 let (brick, corner, around) = brick_corner();
-                let (bx, mx) = face_he(&brick, corner, &around, Vec3::new(-1.0, 0.0, 0.0));
-                let (by, my) = face_he(&brick, corner, &around, Vec3::new(0.0, -1.0, 0.0));
+                let bx = face_he(&brick, corner, &around, Vec3::new(-1.0, 0.0, 0.0));
+                let by = face_he(&brick, corner, &around, Vec3::new(0.0, -1.0, 0.0));
                 let [wx, wy] = [bx, by].map(|he| crate::sector_face::face_of(&brick, corner, he));
                 let grazed = [
-                    (bx, reading((&brick, corner, wx), &plane, mx, band)),
+                    (bx, reading((&brick, corner, wx), &plane, band)),
                     (
                         by,
-                        reading((&brick, corner, wy), &corner_plane((0.0, s, 0.0)), my, band),
+                        reading((&brick, corner, wy), &corner_plane((0.0, s, 0.0)), band),
                     ),
                 ];
                 assert!(
@@ -1263,7 +1271,7 @@ mod tests {
                     Some(material),
                     "{label}: both grazed, over two reaches"
                 );
-                let cx = reading((&body, vertex, fx), &corner_plane((0.0, s, 0.0)), nx, band);
+                let cx = reading((&body, vertex, fx), &corner_plane((0.0, s, 0.0)), band);
                 assert_eq!(
                     wall_graze(&body, vertex, &[(hx, cx), (hy, cy)], material).ok(),
                     Some(material.opposite()),
