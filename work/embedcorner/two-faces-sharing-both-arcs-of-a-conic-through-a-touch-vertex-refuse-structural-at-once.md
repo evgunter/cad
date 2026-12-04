@@ -2,10 +2,11 @@
 id: two-faces-sharing-both-arcs-of-a-conic-through-a-touch-vertex-refuse-structural-at-once
 kind: issue
 title: Two faces sharing both arcs of a conic between a touch vertex and a seam vertex (a plane touching a bore's rim, the far half) refuse Structural at once: no corner reads two shared walls
-status: open
+status: dispatched
 opened: 2026-12-04
 priority: P1
 cost: M
+branch: embedcorner/two-shared-arcs
 ---
 
 
