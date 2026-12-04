@@ -39447,6 +39447,99 @@ mod lens_reading_rows {
         assert!(!lens_parts(&circle(1.0), up(), &[flipped], band()));
     }
 
+    /// A plane face's lens at the origin, on `z = 0`, the face above the
+    /// `x` axis: `E` the line in from `(−1, 0)` to `V`, `O` the circle of
+    /// radius ½ from `V` round to `F`, both at the origin, and `W` the
+    /// line out of `F` to `far`. Read at `V`, `E` the read edge.
+    fn chord(far: (f64, f64)) -> Option<(VertexKey, usize)> {
+        let surface = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+                v3(0.0, 0.0, 1.0),
+                v3(1.0, 0.0, 0.0),
+            ),
+        };
+        let p = |(x, y): (f64, f64)| Point3::new(iv0(x), iv0(y), iv0(0.0));
+        let rim = |k: u64, ends: [u64; 2], arc| Rim {
+            key: super::margin_rows::key(k),
+            arc: Some(arc),
+            stated: None,
+            ends: ends.map(super::margin_rows::key),
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: None,
+            }],
+        };
+        let segment = |a: (f64, f64), b: (f64, f64)| {
+            let (dir, len) = geom_core::UnitVec3::chord(p(b) - p(a));
+            (Curve3::line(p(a), dir), (iv0(0.0), len))
+        };
+        let edges = vec![
+            rim(1, [10, 11], segment((-1.0, 0.0), (0.0, 0.0))),
+            rim(
+                2,
+                [11, 12],
+                (circle(0.5), (iv0(-FRAC_PI_2), iv0(1.5 * TURN / 2.0))),
+            ),
+            rim(3, [12, 13], segment((0.0, 0.0), far)),
+        ];
+        let boundary = Boundary {
+            sense: true,
+            edges,
+            vertices: [
+                (10, (-1.0, 0.0)),
+                (11, (0.0, 0.0)),
+                (12, (0.0, 0.0)),
+                (13, far),
+            ]
+            .into_iter()
+            .map(|(k, x)| (super::margin_rows::key(k), p(x)))
+            .collect(),
+            extent: None,
+            outer: None,
+            facts: None,
+        };
+        let local = Local::default();
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &surface,
+            whole: false,
+            boundary: &boundary,
+            u: (-0.1, 0.1),
+            v: (0.0, 0.1),
+            local: &local,
+            ball: Ball::holding(p((0.0, 0.0)), p((0.0, 0.0))),
+        };
+        let corner = Corner {
+            vertex: super::margin_rows::key(11),
+            read: 0,
+            other: 1,
+            alone: false,
+            run: false,
+            lens: false,
+        };
+        let (e, o) = (&boundary.edges[0], &boundary.edges[1]);
+        let frame = [
+            [iv0(-1.0), iv0(0.0)],
+            [iv0(1.0), iv0(0.0)],
+            [iv0(0.0), iv0(1.0)],
+        ];
+        chord_on(&piece, corner, (e, o), frame, band())
+    }
+
+    /// **A plane's lens runs its chord on along `E`'s line**: `W` on the
+    /// line, past `V` away from `E`, is read (the control); tilted off it
+    /// at a tenth, or running back over `E`, it is not. Red if `W`'s ends
+    /// are not decided on the line, or its run past `V` is not read.
+    #[test]
+    fn a_plane_lens_reads_its_chord_on_the_line_alone() {
+        assert_eq!(chord((1.0, 0.0)).map(|(_, w)| w), Some(2), "on the line");
+        assert!(chord((1.0, 0.1)).is_none(), "off the line");
+        assert!(chord((-0.5, 0.0)).is_none(), "back over E");
+    }
+
     /// The chart curve `u = sin t`, `v = −h·(1 − cos t)` over a turn: a
     /// loop leaving the origin along `+u` and back to it, its middle at
     /// `(0, −2h)`.
