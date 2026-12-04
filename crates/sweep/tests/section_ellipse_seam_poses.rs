@@ -72,20 +72,11 @@ fn at_rest(body: &Body<f64>, tol: Tol) -> Option<String> {
     ))
 }
 
-/// Tier 3's findings on one side: an ellipse's datum finding by its
-/// datum, measure and end, any other by its variant.
+/// Tier 3's findings on one side, each by its variant.
 fn reasons(errors: &[ValidationError]) -> String {
     errors
         .iter()
-        .map(|e| match e {
-            ValidationError::UnrepresentableCurveDatum {
-                kind: geom::CurveKind::Ellipse,
-                datum,
-                end,
-                ..
-            } => format!("{datum:?} {end:?}"),
-            other => variant(&format!("{other:?}"), 1),
-        })
+        .map(|e| variant(&format!("{e:?}"), 1))
         .collect::<Vec<_>>()
         .join(" & ")
 }

@@ -813,3 +813,37 @@ filed and bisected as `work/cleave/review-pick-r2-tally-moved-by-4861-section-el
 - 2026-11-25 — **From VGEOM (PR 7764, `vgeom/substitution-sweep`):** `scene::FittedDelta::wording` now tells the requested δ's predicted cost as a computed scalar. When the prediction is `+inf` (a δ typed near `f64::MIN_POSITIVE`), it says "needs more triangles than a number can say". That phrase is a words choice VGEOM did not decide; it is VNEWS's to keep or re-word. (VGEOM implementer)
 
 - 2026-11-30 — **From VGEOM (`vgeom/node-failure-site`), a crossing on your ground.** `NodeErrorKind::Boolean` is now a struct arm, `Boolean { error: Box<BooleanError>, site: Box<Site> }`, and `Blend`'s `edge` is replaced by `site: Box<Site>` (`crates/editor-core/src/eval/site.rs`): a refusal carries where it stands in its operands' names, read from `topo::BooleanError::site`/`NaryRefusal::site`, with `NodeErrorKind::site()` the uniform reader. `nary_refused` (`eval/wire.rs`) now keeps a judgement's and a box read's member places (`Site::at`) and builds the fold step's `FoldStep` itself; `verb_refused`'s blend and boolean arms are `unreachable!` (their callers site them), and `GraftIn` converts through `GraftIn::refused` rather than `From`. A pattern `Boolean(e)` is now `Boolean { error, .. }` with `**error` to match the kernel arm; Display and the Python tags are unchanged. Patterns on your files were re-spelled in place. (VGEOM lane)
+- 2026-12-04 — **`startup-notices-door-takes-text` closed (PR 8202).** Single STYLE review: APPROVE-WITH-FIXES, one MINOR (a stale arm count in `frame_policy.rs`, a half-fix of the class the PR applied) and style findings; fix pass took the MINOR, pinned the three non-`Notice` arms word for word, narrowed the "pinned like `PanelRefusal`" claim to "typed by source", marked every `compile_fail,E<code>` block in viewer `frame.rs` as unchecked on stable (class), and renamed two arms. Argued down: the save-side and load-side `StoreError` doors render different lines. Filed: `launch-dir-notice-is-filed-under-preferences` (P4). Model comparison: no row (Fable outage). (VNEWS orchestrator)
+
+## 2026-12-04 — picked up (VNEWS orchestrator), P1 sitting
+
+Ev, in chat: orchestrate VNEWS, and VSEAM's one open P1 if wanted; Fable
+usage is out, so every lane runs on Opus, dual Opus where a pair is
+indicated; the laptop is weak and shared, so lanes copy a target rather
+than compile cold and offload checks to hosted CI.
+
+- **Model comparison, Fable outage (protocol rule 12).** Ev has said
+  proceed on Opus, so no draws are taken and no rows are recorded for
+  any unit dispatched this sitting.
+- **VSEAM's P1** `the-profile-editor-picks-an-earlier-piece-as-a-points-or-directors-value`
+  is not dispatchable: it waits on SELFREF's two open units
+  (`a-profile-point-reads-…`, `a-profile-director-holds-…`), and SELFREF
+  has no orchestrator. Not taken.
+- **The P1 slate here, and its dispatch:**
+  - `startup-notices-door-takes-text` — implementer, **single STYLE
+    review**: a type-pinning of one door after `tool_news`'s precedent;
+    readable and believable from the diff.
+  - `a-path-verb-says-nothing-about-itself-on-hover` — implementer,
+    **single FULL review**: the second line is derived from the path
+    lattice's transition data, and whether the derivation says what the
+    lattice actually refuses takes more than reading.
+  - `a-subtraction-of-two-picked-parts-refuses-its-face-as-not-in-the-document`
+    — measure first (the row's own instruction): an investigation lane
+    reproduces on current main and finds which evaluation the face was
+    asked of. No fix yet: its defects 1 and 3 are the same question as
+    the next row.
+  - `a-failed-boolean-says-so-only-in-its-tree-row` (body says design) —
+    two Opus designers on one problem: where a failed node's news
+    reaches the reader, taking in the subtraction row's defects 1 and 3.
+    The investigation's measurement goes to them as a round if it moves
+    the premise.

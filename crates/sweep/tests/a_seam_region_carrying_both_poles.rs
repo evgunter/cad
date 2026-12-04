@@ -22,21 +22,35 @@ fn close(got: f64, want: f64) -> bool {
     (got - want).abs() <= 1e-9 * want
 }
 
+/// The volume of `body`, a region of one sphere split in faces of one
+/// record: tier 3 refuses it for those faces alone, which the merge
+/// would make one (check 12), so it is measured with them merged, the
+/// same point set.
 fn measure(label: &str, body: &Body<f64>, tol: Tol) -> f64 {
-    topo::validate_geometric(body, tol)
-        .unwrap_or_else(|e| panic!("{label}: tier 3 refuses: {e:?}"));
+    let rest = topo::test_support::but_mergeable_at(
+        topo::validate_geometric(body, tol),
+        &topo::test_support::glued_edges(body, geom_core::Tol::witness()),
+    );
+    assert!(rest.is_empty(), "{label}: tier 3 refuses: {rest:?}");
+    let mut merged = body.clone();
+    merged
+        .merge_coplanar_faces(tol)
+        .unwrap_or_else(|e| panic!("{label}: the split faces merge: {e:?}"));
     topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol),
+        &topo::test_support::finished("the measured body", merged, tol),
         tol,
     )
     .volume
 }
 
-/// Tier 3 refuses `body` as a region claimed twice over, and nothing
-/// else; so does the door, without tier 3.
+/// Tier 3 refuses `body` as a region claimed twice over, beside check
+/// 12's split, and nothing else; so does the door, without tier 3.
 fn overcovered(label: &str, body: &Body<f64>, tol: Tol) {
-    let errs = topo::validate_geometric(body, tol).unwrap_err();
+    let errs = topo::test_support::but_mergeable_at(
+        topo::validate_geometric(body, tol),
+        &topo::test_support::glued_edges(body, geom_core::Tol::witness()),
+    );
     assert!(
         matches!(
             errs.as_slice(),

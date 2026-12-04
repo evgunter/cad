@@ -29,7 +29,12 @@ fn line(origin: [f64; 3], dir: [f64; 3]) -> Curve3<f64> {
 
 /// The unit circle about the origin in `z = 0`, wound about `axis`.
 fn unit_circle(axis: Vec3<f64>) -> Curve3<f64> {
-    Curve3::circle(Point3::origin(), axis, 1.0, Vec3::unit_x())
+    Curve3::circle(
+        Point3::origin(),
+        axis,
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    )
 }
 
 /// The quarter disc's boundary carriers, in walk order: the `x` axis
@@ -270,8 +275,8 @@ fn a_vertex_in_the_band_of_a_thin_ellipse_is_on_it() {
     for ratio in [100.0, 1e3] {
         let thin = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::new(0.2, -0.1, 0.4), Vec3::unit_z(), Vec3::unit_x()),
-            ratio,
-            1.0,
+            geom_core::Size::fixture(ratio),
+            geom_core::Size::fixture(1.0),
         ));
         let swept = Span::new(&thin, (0.5, 2.5));
         for t in [0.9, 1.3, 2.1] {
@@ -304,8 +309,8 @@ mod review_r2 {
     fn ellipse(axis: Vec3<f64>) -> Curve3<f64> {
         Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), axis, Vec3::unit_x()),
-            3.0,
-            1.0,
+            geom_core::Size::fixture(3.0),
+            geom_core::Size::fixture(1.0),
         ))
     }
 
@@ -422,8 +427,8 @@ mod review_r2 {
     fn a_round_ellipse_on_the_rim_arc() {
         let round = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            1.0,
-            1.0,
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture(1.0),
         ));
         let along = read(&round, (0.2, 1.2));
         let rest = read(&round, (FRAC_PI_2, 2.0 * PI));
@@ -502,8 +507,13 @@ fn every_door_name_carries_a_listed_prefix() {
         NameCarrier::Call("spread_readings"),
         NameCarrier::Call("harmonic_roots_as"),
         NameCarrier::Call("constant_residual_as"),
+        NameCarrier::Call("plane_conic_offset_as"),
+        NameCarrier::Call("lane_first_as"),
+        NameCarrier::Call("harmonic_constant_as"),
+        NameCarrier::Call("circle_torus_shape_as"),
         NameCarrier::Call("gap_as"),
         NameCarrier::Call("apart_as"),
+        NameCarrier::Const("END_REACH"),
     ];
     let (table, doors) = (
         predicate_census(&src.join("curve_face.rs"), &carriers),
@@ -534,7 +544,8 @@ fn every_door_name_carries_a_listed_prefix() {
     );
     // The sites whose name is not a literal there: the first harmonic's
     // root slack, which its door names, and the carriers' own bodies
-    // (`row`). A new one is a name this row cannot see, so it reds until
+    // (`row`; the closed forms the pose and the within-band reader each
+    // decide under their own names). A new one is a name this row cannot see, so it reds until
     // it is read or listed.
     let indirect: Vec<&str> = census.indirect.iter().map(String::as_str).collect();
     assert_eq!(
@@ -542,7 +553,18 @@ fn every_door_name_carries_a_listed_prefix() {
         [
             "circle_roots.rs: harmonic_roots_as: root_slack",
             "conic_quadric/in_band_sweep.rs: a_circle_of_radius_1500_reading_its_noise_in_the_gap_is_answered_truly: LADDER_ROWS.noise()",
+            "cross.rs: decide_every: row",
             "line_patch.rs: past_band: name",
+            "pose.rs: circle_torus_shape_as: constant",
+            "pose.rs: circle_torus_shape_as: meridian",
+            "pose.rs: circle_torus_shape_as: offset",
+            "pose.rs: circle_torus_shape_as: tilt",
+            "pose.rs: harmonic_constant_as: coaxial",
+            "pose.rs: harmonic_constant_as: constant",
+            "pose.rs: harmonic_constant_as: noise_row",
+            "pose.rs: harmonic_constant_as: reach_row",
+            "pose.rs: lane_first_as: second_harmonic",
+            "pose.rs: plane_conic_offset_as: parallel",
             "spline_face.rs: settle: row",
         ],
         "the census's indirect sites"
@@ -561,6 +583,7 @@ fn every_door_name_carries_a_listed_prefix() {
             "conic_quadric.rs: CONE_DEFLATED_DEPTH",
             "conic_quadric.rs: CONE_DEFLATED_SIDE",
             "conic_quadric.rs: CONE_ROOT_SLACK",
+            "cross.rs: END_REACH",
             "end_root.rs: END_ROOT_ORDER",
             "end_root.rs: END_ROOT_RIM_CARRIER",
             "end_root.rs: END_ROOT_WINDOW_CLEAR",

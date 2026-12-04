@@ -107,7 +107,7 @@ pub fn walls_at(body: &Body<f64>, r: f64) -> Vec<FaceKey> {
         .filter(|(fk, _)| {
             matches!(
                 body.face_surface(*fk),
-                Ok(geom::Surface::Cylinder { radius, .. }) if (radius - r).abs() < 1e-9
+                Ok(geom::Surface::Cylinder { radius, .. }) if (radius.get() - r).abs() < 1e-9
             )
         })
         .map(|(k, _)| k)
@@ -120,7 +120,7 @@ pub fn spheres_at(body: &Body<f64>, r: f64) -> Vec<FaceKey> {
         .filter(|(fk, _)| {
             matches!(
                 body.face_surface(*fk),
-                Ok(geom::Surface::Sphere { radius, .. }) if (radius - r).abs() < 1e-9
+                Ok(geom::Surface::Sphere { radius, .. }) if (radius.get() - r).abs() < 1e-9
             )
         })
         .map(|(k, _)| k)

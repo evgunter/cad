@@ -9,7 +9,7 @@ cost: M
 ---
 
 
-Found by the second review of PR 7931 (ONEROUND's `a-whole-face-verdict-is-minted-only-from-the-face`), its MAJOR-1; beside that diff, not introduced by it (base and head read alike). Filed here because SPLITDOOR's charter is boolean shapes that refuse where a uniform reading would build, and this is a valid operand refused at the door. Pinned by `crates/sweep/tests/two_walls_hinged_on_a_short_edge_refuse_as_an_operand_by_the_edges_length.rs`, whose 1-high rows a repair turns red.
+Found by the second review of PR 7931 (ONEROUND's `a-whole-face-verdict-is-minted-only-from-the-face`), its MAJOR-1; beside that diff, not introduced by it (base and head read alike). Filed here because SPLITDOOR's charter is boolean shapes that refuse where a uniform reading would build, and this is a valid operand refused at the door. It was pinned by a sweep row whose 1-high poses a repair turns red.
 
 **The reading.** `crates/topo/src/boolean/reduce.rs:755-848` (`gate_maximal_faces`). For each edge with two plane faces it builds the ball about the edge's start that holds the edge (`reduce.rs:798-819`) and hands that extent to `geom_brep::oriented_plane_eq` (`reduce.rs:821`). A Zero is `BooleanError::NonMaximalFaces` ("a pair the producing op should have merged"); in band it is `CoplanarNeighbours` or the plane rung's escalation.
 
@@ -30,3 +30,5 @@ The verdict is used over the two faces: it says they are one face left unmerged.
 On every finished row the face-pair door reads every pair of the body's faces apart. So the finish keeps the two walls as two faces, the merge would not merge them, and the operand gate refuses the body as un-merged. No door can repair that body: there is nothing to merge. Whether a valid body is a legal operand turns on how tall it was extruded.
 
 **Wanted.** The gate's one-plane reading levered over what it is used over, the two faces (the face-pair door's ball, or the door itself), so that it agrees with the merge it polices. The 2ε and 5ε rows' in-band refusals at the edge's lever go with it. Whether a definite sign at the pair's ball is sound is `work/oneround/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`'s question, not this row's.
+
+**On main at `eb01dbd02` the body answers (2026-12-04).** Merging main into PR 7931's branch turned the pin red: k = 0.5, extruded 1 high, the union with the far brick returns `Ok`. Main's `a07670a5d` ("gate fixtures read the pair's reach") made the gate tier 3's check 12, the merge's own reading over the pair's ball (`merge_faces::unmerged_pairs`, `planes_continue` over `carrier_pair::pair_extent`), and no public boolean door asks it of a finished operand. The row is now the answer: `crates/sweep/tests/two_walls_hinged_on_a_short_edge_are_an_operand_whatever_the_edges_length.rs` asserts the union answers at both heights for k = 0.5, -0.5, 0.9, red where the reading is levered at the edge. Not re-run: the table's k = 2 and k = 5 lines.

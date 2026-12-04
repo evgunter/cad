@@ -111,3 +111,26 @@ three more, `R` from `21.5` to `96.6`, `top` between `6.8·10⁻¹⁰` and
 **Another seed (2026-11-25, INSIDE's `inside-quartic-disc` lane).** `CAD_FUZZ_SEED=0x0ce22f7fb46f30e4 CAD_FUZZ_EFFORT=1` gives 2 mismatches on a clean `origin/main` at `133ca95e0` (the lane's diff stashed), both a strip crossing at a tube circle's top read `Tangent("section_torus_square_wall_fold_half")`: `R 0.1754, r 0.05796, (e, z0, rc) (-0.1788, -0.05236, 0.006557)`, tilt 2.1e-12, `Degeneracy { tangent: 1.07e-3, top: 3.19e-9 }`; and `R 0.05041, r 0.03782, (e, z0, rc) (0.02939, -0.05816, 0.02925)`, tilt 0, `Degeneracy { tangent: 5.23e-3, top: 4.19e-9 }`.
 
 **Another seed (2026-11-26, HELDRECORDS' `minted-door` lane).** `CAD_FUZZ_SEED=0xf7b9a2eb1057630d CAD_FUZZ_EFFORT=1` gives 1 mismatch on that lane's merge base `ffc8c37d4` (release profile), the same row: `R 0.02047, r 0.01755, (e, z0, rc) (-0.01942, -0.01756, 0.001044)`, tilt 0, `Degeneracy { tangent: 1.007e-3, top: 1.11e-9 }`.
+
+## 2026-12-02: another seed (EMBEDCHART, `embedchart/chart-image`)
+
+Seen running `topo --lib` on that lane's branch, and replayed on
+`origin/main` `43b282b24` alone, where it fails the same way, so it is
+main's: `CAD_FUZZ_SEED=0x380ea74e33bcf3c9 CAD_FUZZ_EFFORT=1`, "a strip
+crossing at a tube circle's top: R 0.02484510430759683, r
+0.0051583665650112185, (e, z0, rc) (-0.009050665753276503,
+-0.02134759507447295, 0.022617584108546494), tilt 2.2193597277501774e-9:
+R-tan at Degeneracy { tangent: 0.0012206479575702367, top:
+6.549585790383006e-9 }: Tangent("section_torus_square_wall_fold_half")".
+
+## Another seed (2026-11-24)
+
+The slow-set step of `test (kernel)` on PR 7721's head 4b6cfc0f (the `from_f64` split; it does not touch `section_cert`), run 45460205943, at the default ε:
+
+```text
+2 mismatches (reproduce with CAD_FUZZ_SEED=0xd027c20af504f7e6 CAD_FUZZ_EFFORT=1):
+a strip crossing at a tube circle's top: R 9.41951976376279, r 4.38808298174347, (e, z0, rc) (-16.64717054535688, 4.921991505656265, 11.786281126728884), tilt 0: R-tan at Degeneracy { tangent: 1.3462250036522407, top: 7.074500985027043e-10 }: Tangent("section_torus_square_wall_fold_half")
+a strip crossing at a tube circle's top: R 62.79382200103899, r 44.55596502513693, (e, z0, rc) (165.1146266545549, -40.492230777656104, 102.40146972380528), tilt 0: R-tan at Degeneracy { tangent: 36.9157707380144, top: 3.018982397406944e-9 }: Tangent("section_torus_square_wall_fold_half")
+```
+
+The next two runs of PR 7721 drew `CAD_FUZZ_SEED=0x7524c41ade058619` (run 45485049297) and `CAD_FUZZ_SEED=0x03acbac5e63306b2` (run 45491038880, three mismatches): three consecutive draws failing on a PR whose diff does not touch `section_cert`.

@@ -233,7 +233,10 @@ fn curved_revert_reverts_the_ball_instead_of_refusing() {
         let Ok(geom::Surface::Sphere { radius, .. }) = rev.get_surface(k) else {
             panic!("still a sphere");
         };
-        assert!(*radius > 0.0, "the radius > 0 convention survives revert");
+        assert!(
+            radius.get() > 0.0,
+            "the radius > 0 convention survives revert"
+        );
     }
     // Complement currency: tier-2 valid, tier 3 exactly NegativeVolume,
     // volume bit-negated, and a bitwise involution.

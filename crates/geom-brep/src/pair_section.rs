@@ -106,7 +106,7 @@ use geom_core::{
 };
 
 use crate::ExtentBall;
-use crate::intersect::{PairRoute, SectionError, SectionRadius, route};
+use crate::intersect::{PairRoute, SectionError, route};
 use crate::ssi::{BranchEnd, SsiCertificate, SsiDomain, SsiError};
 
 pub mod cone_torus;
@@ -196,8 +196,8 @@ impl CsDecision {
     }
 }
 
-/// **Why a cylinder × sphere pose is not decided**: an operand's radius
-/// not definitely positive, or a pose question in the band.
+/// **Why a cylinder × sphere pose is not decided**: a pose question in
+/// the band.
 ///
 /// Two doors read it, each in its own refusal vocabulary: the section
 /// value as a [`SectionError`] (`From`), and the march as an
@@ -205,14 +205,6 @@ impl CsDecision {
 /// SSI door's endings (D4 ¶1) that a `SectionError` does not.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PoseRefusal {
-    /// The radius guard: `Ok` is a decided `Zero` or `Negative` radius,
-    /// `Err` an undecided one.
-    Radius {
-        /// Whose radius.
-        radius: SectionRadius,
-        /// The guard's reading.
-        verdict: Result<Sign, Indeterminate>,
-    },
     /// A pose question in the band or poisoned.
     Undecided {
         /// Which question.
@@ -225,16 +217,6 @@ pub enum PoseRefusal {
 impl From<PoseRefusal> for SectionError {
     fn from(refusal: PoseRefusal) -> Self {
         match refusal {
-            PoseRefusal::Radius {
-                radius,
-                verdict: Err(diag),
-            } => Self::RadiusEscalated { radius, diag },
-            PoseRefusal::Radius { radius, .. } => Self::DegenerateOperand {
-                what: match radius {
-                    SectionRadius::Cylinder => "the cylinder's radius is not definitely positive",
-                    SectionRadius::Sphere => "the sphere's radius is not definitely positive",
-                },
-            },
             PoseRefusal::Undecided { diag, .. } => Self::Escalated(diag),
         }
     }
@@ -298,16 +280,11 @@ impl<T: Decide> CylinderSpherePose<T> {
     /// either order (the order is kept for the readers that march in
     /// it). In order, one margin per question:
     ///
-    /// 1. `cs_cylinder_radius` and `cs_sphere_radius`, `r` and `R`: each
-    ///    definitely positive. The full convention, not a relation
-    ///    between the two: a stored radius that is not definitely
-    ///    positive is refused on every reading of the pair, as the
-    ///    section table refuses it.
-    /// 2. `cs_coaxial`, `d`: `Zero` is the coaxial pose, a coincidence
+    /// 1. `cs_coaxial`, `d`: `Zero` is the coaxial pose, a coincidence
     ///    (D10); definite is off the axis; in band escalates.
-    /// 3. Coaxial: `cs_wall_reach`, `R − r`. The exactly degenerate
+    /// 2. Coaxial: `cs_wall_reach`, `R − r`. The exactly degenerate
     ///    formula is the one read under a `Zero` offset.
-    /// 4. Off the axis: `cs_near_reach`, `R − |d − r|`, then where it is
+    /// 3. Off the axis: `cs_near_reach`, `R − |d − r|`, then where it is
     ///    positive `cs_far_reach`, `R − (d + r)`.
     ///
     /// # Errors
@@ -337,20 +314,25 @@ impl<T: Decide> CylinderSpherePose<T> {
         let (origin, axis) = (cylinder_frame.origin(), cylinder_frame.axis_unit());
         let center = sphere_frame.origin();
         Some(
-            Self::decide_stance(geom::Line { origin, dir: axis }, center, r, big_r, band).map(
-                |(foot, offset, stance)| Self {
-                    cylinder: cylinder.clone(),
-                    sphere: sphere.clone(),
-                    cylinder_first,
-                    axis: axis.get(),
-                    foot,
-                    center,
-                    r,
-                    big_r,
-                    offset,
-                    stance,
-                },
-            ),
+            Self::decide_stance(
+                geom::Line { origin, dir: axis },
+                center,
+                r.get(),
+                big_r.get(),
+                band,
+            )
+            .map(|(foot, offset, stance)| Self {
+                cylinder: cylinder.clone(),
+                sphere: sphere.clone(),
+                cylinder_first,
+                axis: axis.get(),
+                foot,
+                center,
+                r: r.get(),
+                big_r: big_r.get(),
+                offset,
+                stance,
+            }),
         )
     }
 
@@ -366,25 +348,6 @@ impl<T: Decide> CylinderSpherePose<T> {
         let read_as = |name: &'static str, value: T| {
             geom_core::k_stats::decide_reported(name, Margin::of(value), band)
         };
-        const CYLINDER_RADIUS: &str = "cs_cylinder_radius";
-        const SPHERE_RADIUS: &str = "cs_sphere_radius";
-        for (name, value, radius) in [
-            (CYLINDER_RADIUS, r, SectionRadius::Cylinder),
-            (SPHERE_RADIUS, big_r, SectionRadius::Sphere),
-        ] {
-            match read_as(name, value) {
-                Ok(Decided {
-                    sign: Sign::Positive,
-                    ..
-                }) => {}
-                verdict => {
-                    return Err(PoseRefusal::Radius {
-                        radius,
-                        verdict: verdict.map(|d| d.sign),
-                    });
-                }
-            }
-        }
         let pose = |decision: CsDecision, value: T| {
             read_as(decision.name(), value)
                 .map_err(|diag| PoseRefusal::Undecided { decision, diag })
@@ -978,6 +941,23 @@ pub enum ClassCarrier<T: Real> {
     /// None mints: the component is classification data, for the reason
     /// given.
     Unminted(NoCarrier),
+    /// The surfaces are tangent along this whole curve, which the pose
+    /// reading that decided the tangency certifies ([`coaxial_tangent`]):
+    /// classification data as [`NoCarrier::Tangent`] is, with its locus.
+    Tangent(Curve3<T>),
+}
+
+impl<T: Real> ClassCarrier<T> {
+    /// Why the component mints no carrier, where it mints none: a
+    /// [`Self::Tangent`] component is a tangency, which no section mints.
+    #[must_use]
+    pub fn unminted(&self) -> Option<NoCarrier> {
+        match self {
+            Self::Unminted(why) => Some(*why),
+            Self::Tangent(_) => Some(NoCarrier::Tangent),
+            Self::Closed(_) | Self::Span { .. } | Self::General | Self::Fitted(_) => None,
+        }
+    }
 }
 
 /// **Why a classified component has no carrier** ([`ClassCarrier::Unminted`],
@@ -987,8 +967,8 @@ pub enum ClassCarrier<T: Real> {
 pub enum NoCarrier {
     /// The surfaces are tangent along the component or at it, a C7
     /// construction the section does not mint: its locus is
-    /// [`crate::tangent_locus`]'s or, for a coaxial pair,
-    /// [`coaxial_tangent_circle`]'s.
+    /// [`crate::tangent_locus`]'s, or the curve a coaxial pair's
+    /// component carries ([`ClassCarrier::Tangent`]).
     Tangent,
     /// The thinner cylinder touches the fatter one from inside, at a node
     /// the two lobes end at; no march that starts at a node is built.
@@ -1284,12 +1264,17 @@ impl<T: Decide> PairPose<T> {
     /// coaxial tube or wall row reads `Zero`. The same circle
     /// [`coaxial_tangent_circle`] builds from the surfaces, read off the
     /// pose a held section already decided. `None` for every other pose.
-    pub fn tangent_parallel(&self) -> Option<Curve3<T>> {
+    ///
+    /// # Errors
+    ///
+    /// A sphere × torus contact whose distance from the axis is no size
+    /// ([`SectionError::Size`]).
+    pub fn tangent_parallel(&self) -> Result<Option<Curve3<T>>, SectionError> {
         match self {
-            Self::CylinderSphere(p) => p.tangent_circle(),
+            Self::CylinderSphere(p) => Ok(p.tangent_circle()),
             Self::SphereTorus(p) => p.tangent_parallel(),
-            Self::CylinderTorus(p) => p.tangent_parallel(),
-            _ => None,
+            Self::CylinderTorus(p) => Ok(p.tangent_parallel()),
+            _ => Ok(None),
         }
     }
 
@@ -1404,7 +1389,7 @@ pub(crate) fn sphere_sweep_ball<T: Decide>(
     radius: T,
     band: Band,
 ) -> ExtentBall<T> {
-    let pad = radius.max(T::from_f64(64.0 * band.escalate()));
+    let pad = radius.max(band.escalate_width().times(geom_core::lit!(64.0)).at::<T>());
     sphere.cover().map_or_else(
         |_| ExtentBall::of_covered(None),
         |cover| ExtentBall::of_cover_within(&cover, pad),
@@ -1497,11 +1482,8 @@ impl<T: Decide> HeldRead<T> {
 ///
 /// # Errors
 ///
-/// The arm's [`SectionError`]: an operand's radius not definitely
-/// positive ([`SectionError::DegenerateOperand`], or
-/// [`SectionError::RadiusEscalated`] in band), and a pose question in
-/// the band ([`SectionError::Escalated`]); a torus outside its ring
-/// convention ([`SectionError::DegenerateTorus`]), two tori decided one
+/// The arm's [`SectionError`]: a pose question in
+/// the band ([`SectionError::Escalated`]); two tori decided one
 /// ([`SectionError::CoincidentSurfaces`]), a closed-form count refused
 /// ([`SectionError::Pinched`], [`SectionError::Unordered`]); a pair with
 /// no bounded side asked with no `region` ([`SectionError::NoRegion`]);
@@ -1765,61 +1747,178 @@ pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {
 
 /// **The tangent circle of a coaxial pair**, where the pair's own pose
 /// reading decides the two surfaces coaxial and tangent along one
-/// parallel: a cylinder and a sphere of one radius (the sphere's equator,
-/// `circle(0)`), a sphere and a torus or a cylinder and a torus whose
-/// coaxial tube or wall row reads `Zero` (the contact parallel in the
-/// meridian half-plane), and a plane normal to a torus's axis touching
-/// its tube ([`crate::plane_torus_section`]'s tangent circle, read at
-/// `extent`, its axis rows structural here: an in-band tilt escalates). The section value lists the same tangency as classification
-/// data ([`NoCarrier::Tangent`]) for its crossing readers; this is the
-/// construction of its locus, for a `TangentIntersection` edge, whose own
-/// certification decides the contact.
+/// parallel: a cylinder and a sphere of one radius (the sphere's equator),
+/// a sphere and a torus or a cylinder and a torus whose coaxial tube or
+/// wall row reads `Zero` (the contact parallel in the meridian
+/// half-plane), and a plane normal to a torus's axis touching its tube
+/// ([`crate::plane_torus_section`]'s tangent circle, read at `extent`,
+/// its axis rows structural here: an in-band tilt escalates). It is the
+/// curve the section lists the tangency's component with
+/// ([`ClassCarrier::Tangent`]), with the margins that decided it, and the
+/// locus of the pair's tangency: the two surfaces meet there and nowhere
+/// else, each in one closed side of the other (coaxial surfaces of
+/// revolution meet where their meridian profiles do, and two circles, or
+/// a circle and a line, tangent in the meridian half-plane meet once).
 ///
 /// `Ok(None)` for any other pose or kind pair.
 ///
 /// # Errors
 ///
 /// The pose readings' refusals ([`SectionError`]).
+pub fn coaxial_tangent<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    extent: geom_core::Lever<T>,
+    band: Band,
+) -> Result<Option<CoaxialTangent<T>>, SectionError> {
+    let of = |circle: Option<Curve3<T>>, margin: Option<MarginDiag>| {
+        circle.zip(margin).map(|(circle, margin)| CoaxialTangent {
+            parting: parting(a, b),
+            circle,
+            margin,
+        })
+    };
+    match coaxial_arm(a.kind(), b.kind()) {
+        Some(CoaxialArm::CylinderSphere) => match CylinderSpherePose::decide(a, b, band) {
+            Some(pose) => {
+                let p = pose?;
+                Ok(of(p.tangent_circle(), p.tangent_margin()))
+            }
+            None => Ok(None),
+        },
+        Some(CoaxialArm::SphereTorus) => match SphereTorusPose::decide(a, b, band) {
+            Some(pose) => {
+                let p = pose?;
+                Ok(of(p.tangent_parallel()?, p.tangent_margin()))
+            }
+            None => Ok(None),
+        },
+        Some(CoaxialArm::CylinderTorus) => match CylinderTorusPose::decide(a, b, band) {
+            Some(pose) => {
+                let p = pose?;
+                Ok(of(p.tangent_parallel(), p.tangent_margin()))
+            }
+            None => Ok(None),
+        },
+        Some(CoaxialArm::PlaneTorus) => {
+            let (plane, torus) = if a.kind() == SurfaceKind::Plane {
+                (a, b)
+            } else {
+                (b, a)
+            };
+            crate::intersect::plane_torus_tangent_circle(plane, torus, extent, band).map(|t| {
+                t.map(|(circle, margin)| CoaxialTangent {
+                    parting: parting(a, b),
+                    circle,
+                    margin,
+                })
+            })
+        }
+        None => Ok(None),
+    }
+}
+
+/// **The radius two coaxial carriers part at across their tangent
+/// circle**, read from above: the relative curvature radius in the
+/// meridian half-plane, where each carrier's profile is a circle (a
+/// sphere's, a torus's tube) or a line (a plane, a cylinder's ruling). With one
+/// curved profile it is that profile's radius; with two (a sphere and a
+/// torus) it is `r₁r₂ / |r₁ − r₂|`, the internal kiss's, which is never
+/// less than the external kiss's `r₁r₂ / (r₁ + r₂)`, so the bound holds
+/// without reading which. Two carriers part from the circle by
+/// `s² / (2ρ)` at a distance `s` across it, so an edge within the strip
+/// `√(2ρ·m)` of the circle stands within `m` of the other carrier.
+/// `None` where neither profile is curved, so they do not part.
+fn parting<T: Decide>(a: &Surface<T>, b: &Surface<T>) -> Option<T> {
+    let meridian = |s: &Surface<T>| match s {
+        Surface::Sphere { radius, .. } => Some(radius.get()),
+        Surface::Torus { ring, .. } => Some(ring.minor_radius()),
+        _ => None,
+    };
+    match (meridian(a), meridian(b)) {
+        (Some(r), None) | (None, Some(r)) => Some(r.abs()),
+        (Some(r1), Some(r2)) => Some((r1 * r2).abs() / (r1.abs() - r2.abs()).abs()),
+        (None, None) => None,
+    }
+}
+
+/// The pose arm [`coaxial_tangent`] reads a pair of kinds by.
+enum CoaxialArm {
+    CylinderSphere,
+    SphereTorus,
+    CylinderTorus,
+    PlaneTorus,
+}
+
+/// The arm [`coaxial_tangent`] reads carriers of kinds `a` and `b` by,
+/// either order; `None` for a pair it gives no circle.
+fn coaxial_arm(a: SurfaceKind, b: SurfaceKind) -> Option<CoaxialArm> {
+    use SurfaceKind::{Cylinder, Plane, Sphere, Torus};
+    match (a, b) {
+        (Cylinder, Sphere) | (Sphere, Cylinder) => Some(CoaxialArm::CylinderSphere),
+        (Sphere, Torus) | (Torus, Sphere) => Some(CoaxialArm::SphereTorus),
+        (Cylinder, Torus) | (Torus, Cylinder) => Some(CoaxialArm::CylinderTorus),
+        (Plane, Torus) | (Torus, Plane) => Some(CoaxialArm::PlaneTorus),
+        _ => None,
+    }
+}
+
+/// Whether carriers of kinds `a` and `b` are a pair [`coaxial_tangent`]
+/// can read a tangent circle of: every other pair is `Ok(None)` before
+/// any pose is read, so a caller can leave it unasked.
+#[must_use]
+pub fn coaxial_tangent_kinds(a: SurfaceKind, b: SurfaceKind) -> bool {
+    coaxial_arm(a, b).is_some()
+}
+
+/// **A coaxial pair's tangency** ([`coaxial_tangent`]).
+#[derive(Clone, Debug)]
+pub struct CoaxialTangent<T: Real> {
+    /// The tangent circle, centred on the shared axis.
+    pub circle: Curve3<T>,
+    /// The margins that decided the pair coaxial and tangent, jointly.
+    pub margin: MarginDiag,
+    /// The radius the two carriers part at across the circle, read from
+    /// above ([`parting`]): an edge within `√(2ρ·m)` of the circle stands
+    /// within `m` of the other carrier; `None` where the profiles do
+    /// not part, which bounds nothing.
+    pub parting: Option<T>,
+}
+
+/// [`coaxial_tangent`]'s circle alone.
+///
+/// # Errors
+///
+/// As [`coaxial_tangent`].
 pub fn coaxial_tangent_circle<T: Decide>(
     a: &Surface<T>,
     b: &Surface<T>,
     extent: geom_core::Lever<T>,
     band: Band,
 ) -> Result<Option<Curve3<T>>, SectionError> {
-    use SurfaceKind::{Cylinder, Plane, Sphere, Torus};
-    match (a.kind(), b.kind()) {
-        (Cylinder, Sphere) | (Sphere, Cylinder) => match CylinderSpherePose::decide(a, b, band) {
-            Some(pose) => Ok(pose?.tangent_circle()),
-            None => Ok(None),
-        },
-        (Sphere, Torus) | (Torus, Sphere) => match SphereTorusPose::decide(a, b, band) {
-            Some(pose) => Ok(pose?.tangent_parallel()),
-            None => Ok(None),
-        },
-        (Cylinder, Torus) | (Torus, Cylinder) => match CylinderTorusPose::decide(a, b, band) {
-            Some(pose) => Ok(pose?.tangent_parallel()),
-            None => Ok(None),
-        },
-        (Plane, Torus) | (Torus, Plane) => {
-            let (plane, torus) = if a.kind() == Plane { (a, b) } else { (b, a) };
-            match crate::intersect::plane_torus_tangency(plane, torus, extent, band)? {
-                crate::PlaneTorusSection::TangentCircle(c) => Ok(Some(c)),
-                _ => Ok(None),
-            }
-        }
-        _ => Ok(None),
-    }
+    coaxial_tangent(a, b, extent, band).map(|t| t.map(|t| t.circle))
 }
 
 impl<T: Decide> CylinderSpherePose<T> {
-    /// The cylinder's seam squared ([`geom::Frame::square`]): read off the
-    /// cylinder's own frame, whose axis and seam the pose holds, not off
-    /// the pair re-squared.
-    fn seam(&self) -> Vec3<T> {
-        let Surface::Cylinder { frame, .. } = self.cylinder else {
+    /// **A circle about the shared axis at `center`**: on the cylinder's
+    /// own frame, whose axis and seam the pose holds, moved there, so
+    /// nothing is decided or re-squared, of the cylinder's radius.
+    fn circle_at(&self, center: Point3<T>) -> Curve3<T> {
+        let Surface::Cylinder { frame, radius } = self.cylinder else {
             unreachable!("a cylinder × sphere pose holds its cylinder")
         };
-        frame.square().u_ref
+        Curve3::Circle(geom::Circle::new(frame.with_origin(center), radius.size()))
+    }
+
+    /// The margins that decided [`Self::tangent_circle`]: the
+    /// coaxiality's and the wall reach's Zero, jointly.
+    fn tangent_margin(&self) -> Option<MarginDiag> {
+        match self.stance {
+            CsStance::Coaxial { coaxial, wall } if wall.sign == Sign::Zero => {
+                Some(coaxial.jointly(wall.margin))
+            }
+            _ => None,
+        }
     }
 
     /// The coaxial pose's tangent circle, the sphere's equator, where the
@@ -1827,7 +1926,7 @@ impl<T: Decide> CylinderSpherePose<T> {
     fn tangent_circle(&self) -> Option<Curve3<T>> {
         match self.stance {
             CsStance::Coaxial { wall, .. } if wall.sign == Sign::Zero => {
-                Some(Curve3::circle(self.center, self.axis, self.r, self.seam()))
+                Some(self.circle_at(self.center))
             }
             _ => None,
         }
@@ -1848,14 +1947,7 @@ fn cylinder_sphere<T: Decide>(
         }
     };
     let mut decided = Vec::new();
-    let circle = |station: T| {
-        Curve3::circle(
-            pose.center + pose.axis * station,
-            pose.axis,
-            pose.r,
-            pose.seam(),
-        )
-    };
+    let circle = |station: T| pose.circle_at(pose.center + pose.axis * station);
     let ring = |carrier| {
         SectionComponent::closed_form(ComponentShape::Loop, order(true, false), None, carrier)
     };
@@ -1876,7 +1968,7 @@ fn cylinder_sphere<T: Decide>(
                         ring(ClassCarrier::Closed(circle(T::zero() - station))),
                     ]
                 }
-                Sign::Zero => vec![ring(ClassCarrier::Unminted(NoCarrier::Tangent))],
+                Sign::Zero => vec![ring(ClassCarrier::Tangent(circle(T::zero())))],
                 Sign::Negative => Vec::new(),
             }
         }
@@ -2157,7 +2249,7 @@ impl<T: Decide> PairSection<T> {
             }
             Components::Counted(listed) => {
                 for c in listed {
-                    if let ClassCarrier::Unminted(why) = c.carrier {
+                    if let Some(why) = c.carrier.unminted() {
                         return Err(CarryError::Refused(CarryRefusal::Unminted(why)));
                     }
                 }
@@ -2345,6 +2437,9 @@ impl<T: Decide> PairSection<T> {
                 (ClassCarrier::Unminted(why), _) => {
                     Err(CarryError::Refused(CarryRefusal::Unminted(*why)))
                 }
+                (ClassCarrier::Tangent(_), _) => Err(CarryError::Refused(CarryRefusal::Unminted(
+                    NoCarrier::Tangent,
+                ))),
             })
             .collect()
     }
@@ -3658,7 +3753,7 @@ impl<T: Decide> CarriedComponent<T> {
         let (at, d1) = self.carrier.ders1(t);
         let off = p - at;
         let along = d1.dot(off) / d1.norm();
-        let arc = T::from_f64(band.escalate());
+        let arc = band.escalate_width().at::<T>();
         // The parameter run the arc spans at most: over the speed's inf,
         // which over-states it, the side a curvature bound over it needs.
         let w = arc / speed_range(&self.carrier).0.get();
@@ -4468,7 +4563,12 @@ mod wiring {
             witness: Point3::new(1.0, 0.0, 0.0),
             boxes: Vec::new(),
             runs: Vec::new(),
-            carrier: geom::Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x()),
+            carrier: geom::Curve3::circle(
+                Point3::origin(),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(1.0),
+                Vec3::unit_x(),
+            ),
             span: (0.0, 1.0),
             shape: super::ComponentShape::Open {
                 ends: super::ComponentEnds::cut(),
@@ -4971,7 +5071,7 @@ mod wiring {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                radius: 0.5,
+                radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
             },
             geom::Surface::Sphere {
                 frame: geom::Frame::new(
@@ -4979,7 +5079,7 @@ mod wiring {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                radius,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             },
         )
     }
@@ -4999,12 +5099,11 @@ mod wiring {
         (
             geom::Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 0.5,
+                radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
             },
             geom::Surface::Torus {
                 frame: geom::Frame::new(Point3::new(0.05, 0.1, 0.02), axis, u_ref),
-                major_radius: 0.6,
-                minor_radius: 0.2,
+                ring: geom::RingTorus::fixture(0.6, 0.2, geom_core::Tol::witness()),
             },
         )
     }
@@ -5139,7 +5238,7 @@ mod wiring {
         use geom_core::{Point3, Vec3};
         let wall = |origin: Point3<f64>, axis: Vec3<f64>| geom::Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
-            radius: 0.5,
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         };
         let a = wall(Point3::origin(), Vec3::unit_z());
         let b = wall(
@@ -5293,11 +5392,11 @@ mod wiring {
                 turned,
                 turned.orthonormal_basis().0,
             ),
-            radius: 0.4,
+            radius: geom::Radius::fixture(0.4, geom_core::Tol::witness()),
         };
         let ball = |c: (f64, f64, f64), radius: f64| geom::Surface::Sphere {
             frame: geom::Frame::new(Point3::new(c.0, c.1, c.2), Vec3::unit_z(), Vec3::unit_x()),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let (wall, _) = wall_and_ball((0.0, 0.0, 0.0), 1.0);
         let (mut deepest, mut most) = (0, 0);

@@ -101,13 +101,8 @@ fn rel_close(got: f64, want: f64, rel: f64, what: &str) {
 fn tori(body: &Body<f64>) -> Vec<(f64, f64)> {
     let mut out = Vec::new();
     for (fk, _) in body.faces() {
-        if let Ok(Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        }) = body.face_surface(fk)
-        {
-            out.push((*major_radius, *minor_radius));
+        if let Ok(Surface::Torus { ring, .. }) = body.face_surface(fk) {
+            out.push((ring.major_radius(), ring.minor_radius()));
         }
     }
     out
@@ -324,7 +319,8 @@ fn the_cavity_is_a_two_wall_torus_at_the_inner_bits() {
         let inner = outer - wall;
         for f in &cavity.faces {
             match t.body.face_surface(*f) {
-                Ok(Surface::Torus { minor_radius, .. }) => {
+                Ok(Surface::Torus { ring, .. }) => {
+                    let minor_radius = ring.minor_radius();
                     assert_eq!(
                         minor_radius.to_bits(),
                         inner.to_bits(),

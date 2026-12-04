@@ -105,15 +105,15 @@ mod tests {
             Surface::Cylinder { frame, radius, .. } => {
                 let (origin, axis) = (frame.origin(), frame.axis());
                 let (dd, hh) = split(p, origin, axis);
-                let r = Q::of(radius);
+                let r = Q::of(radius.get());
                 let perp = (p - origin).cross(axis).norm() / axis.norm();
-                (dd.sub(&hh).sub(&r.mul(&r)), perp + radius)
+                (dd.sub(&hh).sub(&r.mul(&r)), perp + radius.get())
             }
             Surface::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
                 let (dd, _) = split(p, center, Vec3::unit_z());
-                let r = Q::of(radius);
-                (dd.sub(&r.mul(&r)), (p - center).norm() + radius)
+                let r = Q::of(radius.get());
+                (dd.sub(&r.mul(&r)), (p - center).norm() + radius.get())
             }
             Surface::Cone {
                 frame, half_angle, ..
@@ -131,12 +131,9 @@ mod tests {
                     perp * c + h.abs() * s,
                 )
             }
-            Surface::Torus {
-                frame,
-                major_radius,
-                minor_radius,
-                ..
-            } => {
+            Surface::Torus { frame, ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (center, axis) = (frame.origin(), frame.axis());
                 // (|d|² + R² − r²)² − 4R²ρ⊥² = (D² − r²)(D′² − r²), D and
                 // D′ the distances to the tube's near and far centre points.
@@ -252,7 +249,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::unit_x(),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let reach = |at| Reach::fixture(at, 1.0);
         let mut w = 0.0_f64;
@@ -292,7 +289,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::unit_x(),
             ),
-            half_angle: 0.5_f64.atan(),
+            half_angle: geom::HalfAngle::fixture(0.5_f64.atan()),
         };
         let mut w = 0.0_f64;
         let parabolic = core::f64::consts::FRAC_PI_2 - 0.5_f64.atan();
@@ -326,7 +323,7 @@ mod tests {
 
         let ball = Surface::Sphere {
             frame: geom::Frame::new(Point3::new(0.2, -0.1, 0.3), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.3,
+            radius: geom::Radius::fixture(1.3, geom_core::Tol::witness()),
         };
         let mut w = 0.0_f64;
         for (d, n) in [
@@ -345,8 +342,7 @@ mod tests {
 
         let torus = Surface::Torus {
             frame: geom::Frame::new(Point3::new(0.1, 0.2, -0.3), Vec3::unit_y(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
         let mut w = 0.0_f64;
         for cut in [
@@ -461,7 +457,7 @@ mod tests {
         let origin = Point3::new(0.3, -0.2, 0.1);
         let cyl = Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, Vec3::new(2.0, -1.0, 0.0)),
-            radius: 1.7,
+            radius: geom::Radius::fixture(1.7, geom_core::Tol::witness()),
         };
         for tilt in [1e-3, 1e-4, 1e-5, 1e-6] {
             for _ in 0..12 {
@@ -481,7 +477,7 @@ mod tests {
         let apex = Point3::new(0.2, 0.1, 2.0);
         let cone = Surface::Cone {
             frame: geom::Frame::new(apex, axis, Vec3::new(1.0, 0.0, 0.1)),
-            half_angle: half,
+            half_angle: geom::HalfAngle::fixture(half),
         };
         let parabolic = core::f64::consts::FRAC_PI_2 - half;
         for off in [1e-3, 1e-4, 1e-5, 1e-6, 1e-7] {
@@ -524,7 +520,7 @@ mod tests {
             Curve3::circle(
                 Point3::new(x0, 0.0, 0.0),
                 Vec3::unit_z(),
-                1.0,
+                geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
             )
         };
@@ -538,15 +534,14 @@ mod tests {
         }
         let far = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::new(-1e5, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            1e5,
-            1.0,
+            geom_core::Size::fixture(1e5),
+            geom_core::Size::fixture(1.0),
         ));
         let rho = resolution(&far, -1e-3, 1e-3).unwrap();
         assert!(rho > 2e-10 && rho < 1e-9, "{rho:e}");
         let spiric = Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
             offset: 0.5,
         };
         assert_eq!(resolution(&spiric, 0.0, 1.0), None);
