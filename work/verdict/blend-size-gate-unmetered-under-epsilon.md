@@ -50,10 +50,10 @@ differ in what they promise rather than only in code:
 
 1. **Meter the size against the band**, as shell and tube do — the size
    becomes a two-tolerance question (a `Zero` classification refuses as
-   invalid input, an escalation escalates), and `NonpositiveSize` grows
+   invalid input, an escalation escalates), and the door's refusal
    (`BlendError::Size` or a sibling) carries the eps it judged by, the
-   way `TubeError::NonpositiveWall` has one,
-   so the refusal says what it judged by.
+   way `TubeError::NonpositiveWall` has one, so the refusal says what it
+   judged by.
 2. **Keep `> 0` and narrow the promise** — the gate's doc and the
    variant's doc stop claiming to prevent the levered false fact in
    general, and say plainly that they screen a size that is not
