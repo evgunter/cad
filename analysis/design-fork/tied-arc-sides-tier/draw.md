@@ -33,3 +33,8 @@
 - Both say lines and arcs are treated alike, and the keel finishes once `split` records its slit arcs (the dispatched heldrecords row).
 - Both treat ∖'s `CoincidentArcs` and the unit's wedge test as worth keeping.
 - They differ in wording only. A keeps the README sentence and changes the "where the code stands" paragraph with the code. B adds one sentence after it plus a clause in DESIGN item 3. The final state is the same.
+
+## Round 1 (dispatched about 17:17Z)
+
+- **Shown:** each designer got the other's first report.
+- **Asked:** the README's finished-body sentence says the census "infers no record from shared bounds". It is ratified (PR 5967, merged by evgunter 2026-10-28). Both reports back unrecorded line pairs by shared keys. Does C contradict that sentence? If so, what becomes of today's straight slits, at what cost, and in what order? Where do the two designers now differ?
