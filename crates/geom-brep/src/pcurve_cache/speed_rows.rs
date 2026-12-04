@@ -21,32 +21,18 @@ use super::*;
 use crate::offset::Nappe;
 
 /// The image's largest difference quotient per axis over `[t0, t1]` on
-/// `n` steps, an angle channel's differences read in `(−π, π]` (a
-/// projected image's azimuth is named on one branch per piece, so one
-/// step can cross its cut while the angle moves a little).
+/// `n` steps ([`test_utils::rates::sampled`]).
 pub(super) fn sampled(
     image: &Pcurve<f64>,
-    (t0, t1): (f64, f64),
+    span: (f64, f64),
     n: u32,
     angles: (bool, bool),
 ) -> (f64, f64) {
-    let wrap = |d: f64, angle: bool| {
-        if angle {
-            (d + PI).rem_euclid(TAU) - PI
-        } else {
-            d
-        }
+    let at = |t: f64| {
+        let p = image.eval(t);
+        (p.x, p.y)
     };
-    let h = (t1 - t0) / f64::from(n);
-    let mut prev = image.eval(t0);
-    let (mut su, mut sv) = (0.0f64, 0.0f64);
-    for i in 1..=n {
-        let p = image.eval(t0 + (t1 - t0) * f64::from(i) / f64::from(n));
-        su = su.max(wrap(p.x - prev.x, angles.0).abs() / h);
-        sv = sv.max(wrap(p.y - prev.y, angles.1).abs() / h);
-        prev = p;
-    }
-    (su, sv)
+    test_utils::rates::sampled(at, span, n, angles)
 }
 
 /// `sampled ≤ bound` on both axes, at a relative rounding allowance far

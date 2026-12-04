@@ -940,11 +940,13 @@ pub(crate) mod tests {
         assert_eq!(settle(4, &[]), 4, "no side asks: the carrier's own count");
     }
 
-    /// **An analytic arm's projected row is a conic's or a spline's.** A
-    /// projected image of a spline carrier is admitted; a line's refuses, naming its class, and so does a spline
-    /// chart's form (`chart_image`).
+    /// **An analytic arm admits a spline's projected row.** The one-span
+    /// rational quarter of a unit sphere's equator, imaged by the chart's
+    /// own door: `chart_image` takes it.
+    ///
+    /// *Breaks if* a projected image of a spline carrier is refused.
     #[test]
-    fn a_sphere_arm_row_of_a_spline_carrier_is_admitted_and_a_lines_refuses() {
+    fn an_analytic_arm_admits_a_spline_carriers_projected_row() {
         let sphere = geom::Surface::Sphere {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
@@ -969,13 +971,23 @@ pub(crate) mod tests {
                 .expect("a spline arc of the equator has a projected image");
         assert!(matches!(image, Pcurve::Projected(_)), "{image:?}");
         chart_image(&image, EdgeKey::default()).expect("a spline carrier's projected row");
-        // A line a hair off a ruling of a cylinder: its image is projected.
-        // Over `|t| ≤ 0.2` a tilt `τ` moves it `0.2·τ` along the wall and
-        // lifts it `(0.2·τ)²/2` off the radius. The tilt is the run's own:
-        // a lift of a tenth of ε, on the chart at every ε, with the move
-        // along the wall, `√(0.2·ε)`, hundreds of ε or more: no ruling.
-        let eps = geom_core::Tol::witness().get().eps;
-        let tilt = (0.2 * eps).sqrt() / 0.2;
+    }
+
+    /// **An analytic arm refuses a line's projected row, and an iso
+    /// line.** A line a hair off a ruling of a cylinder has a projected
+    /// image, which `chart_image` refuses by its class; an `IsoLine`, a
+    /// spline chart's form, refuses as no analytic mint's.
+    ///
+    /// The line's tilt is the run's own. Over `|t| ≤ 0.2` a tilt `τ`
+    /// moves it `0.2·τ` along the wall and lifts it `(0.2·τ)²/2` off the
+    /// radius: a lift of a tenth of ε is on the chart at every ε, and its
+    /// move along the wall, `√(0.2·ε)`, is hundreds of ε or more, so no
+    /// ruling. No fixed tilt is both at ε `10⁻¹²` and at `10⁻⁶`.
+    ///
+    /// *Breaks if* a line's projected row or an iso line is admitted.
+    #[test]
+    fn an_analytic_arm_refuses_a_lines_projected_row_and_an_iso_line() {
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
@@ -984,6 +996,8 @@ pub(crate) mod tests {
             ),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
+        let eps = geom_core::Tol::witness().get().eps;
+        let tilt = (0.2 * eps).sqrt() / 0.2;
         let skew = Curve3::line(
             Point3::new(1.0, 0.0, 0.0),
             geom_core::UnitVec3::squared(geom_core::Vec3::new(0.0, tilt, 1.0)),

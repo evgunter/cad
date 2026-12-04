@@ -81,6 +81,7 @@ pub mod offer;
 pub mod own_thread;
 pub mod panic_capture;
 pub mod pinned_red;
+pub mod rates;
 pub mod refusal;
 pub mod roster;
 pub mod seam_census;

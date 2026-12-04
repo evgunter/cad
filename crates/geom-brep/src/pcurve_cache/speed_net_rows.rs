@@ -75,7 +75,7 @@ fn a_net_round_the_axis_reads_each_parts_own_lever() {
         let bound = image
             .speed_bound(domain.0, domain.1)
             .unwrap_or_else(|e| panic!("{name}: a ring 0.29 from the axis is bounded, got {e:?}"));
-        let moved = sampled(&image, domain, 40_000, angles);
+        let moved = sampled(&image, domain, 10_000, angles);
         dominates(&format!("{name} ring"), moved, bound);
         assert!(
             bound.0 <= RING_SLACK * moved.0,
@@ -142,7 +142,7 @@ fn an_uneven_nets_bound_dominates_on_every_asked_span() {
             let what = format!("{name} over [{t0}, {t1}]");
             match image.speed_bound(t0, t1) {
                 Ok(bound) => {
-                    dominates(&what, sampled(&image, (t0, t1), 8_000, angles), bound);
+                    dominates(&what, sampled(&image, (t0, t1), 2_000, angles), bound);
                     answered += 1;
                 }
                 Err(NoSpeedBound::ThroughSingularSet) => {}

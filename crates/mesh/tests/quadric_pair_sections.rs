@@ -15,11 +15,12 @@ use geom::CurveKind;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane};
-use sweep::test_support::{finished, lens, revolved_about_y};
+use sweep::test_support::{finished, lens};
 use sweep::{ExtrudeSide, Extrusion, Revolution, extrude, revolve};
 use topo::{AtRestBody, Body, BooleanError, BooleanResult};
 
 use crate::common::{axis_y, validated};
+use crate::reach_probes::{SECTION_DELTAS, ball};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -37,15 +38,6 @@ fn rod(r: f64, z0: f64, depth: f64) -> Body<f64> {
         .unwrap()
         .body
         .into_body()
-}
-
-/// The ball of radius `r` about the origin, poled along `y`.
-fn ball(r: f64) -> Body<f64> {
-    revolved_about_y(
-        vec![(Point2::new(0.0, -r), 1.0), (Point2::new(0.0, r), 0.0)],
-        Revolution::Full,
-        tol(),
-    )
 }
 
 /// The donut of major radius `big` and tube radius `r` about `y`.
@@ -179,9 +171,6 @@ fn got(body: &Body<f64>, delta: f64) -> Got {
         Err(e) => Got::Other(format!("{e:?}")),
     }
 }
-
-/// The δ of a row whose bodies a spline section's projected image bounds.
-const SECTION_DELTAS: [f64; 4] = [2e-2, 5e-3, 1e-3, 2e-4];
 
 const DELTAS: [f64; 3] = [2e-2, 5e-3, 1e-3];
 

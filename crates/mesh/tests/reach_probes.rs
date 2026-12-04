@@ -419,6 +419,18 @@ pub(super) fn posed(what: &str, raw: Body<f64>, pose: Affine3<f64>) -> AtRestBod
     )
 }
 
+/// The ball of radius `r` about the origin, poled along `y`.
+pub(super) fn ball(r: f64) -> Body<f64> {
+    revolved_about_y(
+        vec![(Point2::new(0.0, -r), 1.0), (Point2::new(0.0, r), 0.0)],
+        Revolution::Full,
+        tol(),
+    )
+}
+
+/// The δ of a row whose bodies a spline section's projected image bounds.
+pub(super) const SECTION_DELTAS: [f64; 4] = [2e-2, 5e-3, 1e-3, 2e-4];
+
 /// A disc of radius `r` about `(0, 0, z0)` extruded `depth` along `z`.
 pub(super) fn rod(r: f64, z0: f64, depth: f64) -> Body<f64> {
     let lp = profile::circle(Point2::new(0.0, 0.0), r, tol()).unwrap();
@@ -944,14 +956,9 @@ fn the_unit_funnel_cut_near_its_apex_meshes_at_every_delta() {
 #[test]
 fn a_sphere_face_bounded_by_a_spline_section_meshes() {
     let cylinder = finished("the cylinder", rod(0.5, -1.0, 2.0), tol());
-    let r = 0.3;
     let ball = posed(
         "the ball",
-        revolved_about_y(
-            vec![(Point2::new(0.0, -r), 1.0), (Point2::new(0.0, r), 0.0)],
-            Revolution::Full,
-            tol(),
-        ),
+        ball(0.3),
         Affine3::translation(Vec3::new(0.5, 0.0, 0.0)),
     );
     for (op, run) in [
@@ -995,7 +1002,7 @@ fn a_sphere_face_bounded_by_a_spline_section_meshes() {
         }
         let bounded = section_images_are_bounded_near_their_speed(op, body);
         assert!(bounded > 0, "{op}: a sphere face's section image was read");
-        assert_at_every(op, body, &[2e-2, 5e-3, 1e-3, 2e-4], &Got::Meshed);
+        assert_at_every(op, body, &SECTION_DELTAS, &Got::Meshed);
     }
 }
 
@@ -1037,18 +1044,12 @@ fn section_images_are_bounded_near_their_speed(what: &str, body: &Body<f64>) -> 
                 let bound = image
                     .speed_bound(t0, t1)
                     .unwrap_or_else(|e| panic!("{what}: a section image's bound, got {e:?}"));
-                let n = 20_000;
-                let step = (t1 - t0) / f64::from(n);
-                let mut moved = (0.0f64, 0.0f64);
-                let mut prev = image.eval(t0);
-                for i in 1..=n {
-                    let p = image.eval(t0 + (t1 - t0) * f64::from(i) / f64::from(n));
-                    moved = (
-                        moved.0.max((p.x - prev.x).abs() / step),
-                        moved.1.max((p.y - prev.y).abs() / step),
-                    );
-                    prev = p;
-                }
+                let at = |t: f64| {
+                    let p = image.eval(t);
+                    (p.x, p.y)
+                };
+                // A sphere's azimuth is an angle; its latitude is not.
+                let moved = test_utils::rates::sampled(at, (t0, t1), 20_000, (true, false));
                 for (axis, m, b) in [("u", moved.0, bound.0), ("v", moved.1, bound.1)] {
                     assert!(
                         m <= b * (1.0 + 1e-9) && b <= SECTION_SPEED_SLACK * m,
