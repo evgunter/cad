@@ -1185,3 +1185,19 @@ PR 8191 is retitled `[ev]`, with the question at the top of its body and both de
 **Merged** as `7c2043ea48`. This merge call went through; the identical call for 8188 at 11:21Z was refused, and 8188 still waits on Ev.
 
 The lane and reviewer A are archived. The 8188 lane was asked to merge main: the expected conflict is the module doc's concession prose.
+
+## 2026-12-04 15:28Z — 8195 (two-shared-arcs) reported; dual review now, merge held
+
+**The report.** Frozen head `6d359244`, based on 8188.
+- `corner_of` makes a `Corner::both` of two shared walls, and `both_arcs` reads them as one conic. The guards: G1 at both joins, and a side from the loop.
+- **Census:** 2887/97/187 on both sides. Nothing moves to Embedded or from Crosses.
+- **26 asks** move from refusal to refusal: fast `Uncertified{Edge, Departure}` becomes `Budget{Depth}` walks at a kept tie.
+- **Cost:** about 1.6–2× on three slow rows.
+- **Filed:**
+  - P1 `a-curve-read-through-a-vertex-shared-alone-is-not-read-at-its-tie`;
+  - P2: the quarter-turn ellipse arcs, a design question with options (a) store on one statement and (b) a new ε concession. Left P2.
+
+**Ruled (sequencing).** Dual review now (A `session_013QoYWWH1F4CEeBeL1agbGb`, B `session_013QoYWWeBDrCu1TkSGUZaKL`). Hold the merge until the reading that ends the walk at P lands.
+- **Alternative:** land now. Rejected because main would carry slower, less specific refusals with no certificate gained.
+- **The P1 is PR 8191's pair:** the cap's `Pair(Point, Point)` against the bore wall at P. Its sketch (extend `tied_side`) contradicts the designers' recommendation to retire `tied_parted`. The lane re-points it to 8191's question after the review.
+- **Review tier: dual (two Opus).** A new corner reading. The dispatch adds the "build the input that reds the covered guard" check from the 14:35Z class.
