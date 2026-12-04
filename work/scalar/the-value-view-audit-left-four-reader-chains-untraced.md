@@ -51,8 +51,13 @@ is public and has no caller in the repository.
 
 Not measured by a run: whether a dual document reaches a spline wall's
 island reading (`Carrier::paths`' wall arm) in `editor-core`'s
-`m10_di_dual_corpus` or `r2_m10_di_probes`. PR 8148 queued the build
-twice; RUN3.
+`m10_di_dual_corpus` or `r2_m10_di_probes`. The measurement is a print
+in that arm naming the scalar, over
+`cargo nextest run --ignore-default-filter -p editor-core --test all -E 'test(m10_di_dual_corpus) | test(r2_m10_di_probes)'`.
+PR 8148 did not take it: `editor-core::all` builds for over 85 minutes
+on the shared machine, and the build slot ended one build at its
+budget, was lost once to a stale instrumentation patch, and was then
+held by another lane past the PR's wait.
 
 ## Done when
 
