@@ -548,7 +548,10 @@ fn sources(arg: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<ws::Workspace>> {
 
 /// `sources` as the Rust doors' `from`.
 fn as_from(sources: &[ws::Workspace]) -> Vec<&dyn ws::VersionSource> {
-    sources.iter().map(|s| s as &dyn ws::VersionSource).collect()
+    sources
+        .iter()
+        .map(|s| s as &dyn ws::VersionSource)
+        .collect()
 }
 
 /// A folder's heads, scanned into an id → path map, and the store
@@ -858,7 +861,14 @@ impl Workspace {
         let missing = self::missing(missing)?;
         slf.borrow_mut()
             .inner
-            .save_at(&doc.inner, target, replaces, &as_from(&sources), missing, tol)
+            .save_at(
+                &doc.inner,
+                target,
+                replaces,
+                &as_from(&sources),
+                missing,
+                tol,
+            )
             .map(|p| p.display().to_string())
             .map_err(|err| workspace_err(py, &err))
     }
