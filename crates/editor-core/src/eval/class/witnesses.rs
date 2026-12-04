@@ -87,7 +87,7 @@ all_classes! {
     ShellLaneUnsupported,
     WitnessBifurcation,
     PartNoResolver,
-    PartPinMismatch,
+    PartNotHeld,
     PartEpsilonSeam,
     PartUnresolved,
     PartProductFailed,
@@ -396,10 +396,10 @@ fn witness(class: C, tol: Tol) -> K {
             },
         }),
         C::PartNoResolver => part(crate::PartFault::NoResolver),
-        C::PartPinMismatch | C::PartEpsilonSeam | C::PartUnresolved => {
+        C::PartNotHeld | C::PartEpsilonSeam | C::PartUnresolved => {
             part(crate::PartFault::Unresolved {
                 fault: match class {
-                    C::PartPinMismatch => crate::ResolveFault::PinMismatch,
+                    C::PartNotHeld => crate::ResolveFault::NotHeld,
                     C::PartEpsilonSeam => crate::ResolveFault::EpsilonSeam,
                     _ => crate::ResolveFault::Unresolved,
                 },

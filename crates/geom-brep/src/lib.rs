@@ -185,7 +185,8 @@ pub use dihedral::{
 };
 pub use dihedral_side::{
     ChartPointRefusal, CreaseReading, EdgeHalf, EdgeWalk, FaceSide, SideEscalation, SideFace,
-    SideRole, chart_normal_at, chart_normal_beside, chart_point_normal, dihedral_side, regular_jet,
+    SideRole, chart_normal_at, chart_normal_beside, chart_point_normal, chart_point_normal_at,
+    dihedral_side, regular_jet,
 };
 pub use edge_nurbs::{
     AnalyticRung3Refusal, ArcRimRefusal, CARRIER_DOMAIN_RECOURSE, CarrierDomainFault,
@@ -288,10 +289,10 @@ pub use pcurve_cache::{
     EnvelopeTerm, FocalImage, FramedCarrier, HeldLine, ISO_FAMILY_CLAUSE, IncidenceRead,
     IncidenceRefusal, IsoFamily, IsoFamilyRefusal, IsoReading, LaneGap, NoChartSup, NoSpeedBound,
     OffMargin, Pcurve, PcurveCache, PcurveCertificate, PcurveCertifyError, PcurveCheck, PcurveKind,
-    Period, PoleEnd, ProjectedChart, ProjectedImage, Ruling, SectorChannel, SingularEnds,
-    SpiricImage, WalkStop, WallTorus, angle_rate, azimuth_lever_inf, chart_iso_family,
-    chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_inf, chart_stretch_sup,
-    chart_stretch_sup_v, chart_sup_arms_at, harmonic_form_of, harmonic_range,
+    Period, PoleEnd, ProjectedChart, ProjectedImage, RowAtRest, Ruling, SectorChannel,
+    SingularEnds, SpiricImage, WalkStop, WallTorus, angle_rate, azimuth_lever_inf,
+    chart_iso_family, chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_inf,
+    chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, harmonic_form_of, harmonic_range,
     incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal, read_edge_incidence,
     read_incidence, read_point_incidence, reads_singular_ends, ruling_miss, spline_net_closes,
 };

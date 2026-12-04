@@ -160,7 +160,7 @@ pub(crate) fn read_tie<T: Decide>(
     {
         return Err(TieRefused::Unread);
     }
-    let (across, size) = square.direction_and_length();
+    let (direction, size) = square.direction_and_length();
     let (arm, reach) = (x.extent.min(y.extent), x.reach.min(y.reach));
     match crate::validate::decide_agreed(
         ("tied_vertex_parting", "tied_vertex_parting_straddle"),
@@ -178,10 +178,11 @@ pub(crate) fn read_tie<T: Decide>(
     let Some((face, normal)) = horn else {
         return Ok(TiedVertex {
             sides: [x.he, y.he],
+            edges: [x.edge, y.edge],
             ray: x.dir,
-            across,
             kappa_rel: size,
             parting: square,
+            parting_dir: direction,
             arm,
             horn: None,
         });
@@ -194,12 +195,13 @@ pub(crate) fn read_tie<T: Decide>(
     };
     Ok(TiedVertex {
         sides: [x.he, y.he],
+        edges: [x.edge, y.edge],
         ray: x.dir,
-        across,
         kappa_rel: square.dot(across),
         parting: square,
+        parting_dir: direction,
         arm,
-        horn: Some((face, end)),
+        horn: Some(crate::rest_facts::Horn { face, end, across }),
     })
 }
 
@@ -372,7 +374,7 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                     None => read
                         .iter()
                         .find(|r| {
-                            matches!(r, Ok(t) if matches!(t.horn, Some((_, geom_brep::WedgeEnd::Cusp))))
+                            matches!(r, Ok(t) if matches!(t.horn(), Some((_, geom_brep::WedgeEnd::Cusp))))
                         })
                         .map_or(read[0], |r| *r),
                 };
@@ -538,11 +540,11 @@ mod rows {
             let line = side::<T>(1, [1.0, 0.0, 0.0], [0.0; 3], 1.0);
             let arc = side::<T>(2, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0);
             let horn = read_tie(&line, &arc, Some((face(), n)), band()).unwrap();
-            assert_eq!(horn.horn, Some((face(), WedgeEnd::Cusp)), "{what}");
+            assert_eq!(horn.horn(), Some((face(), WedgeEnd::Cusp)), "{what}");
             let whole = read_tie(&arc, &line, Some((face(), n)), band()).unwrap();
-            assert_eq!(whole.horn, Some((face(), WedgeEnd::Slit)), "{what}");
+            assert_eq!(whole.horn(), Some((face(), WedgeEnd::Slit)), "{what}");
             let alone = read_tie(&line, &arc, None, band()).unwrap();
-            assert_eq!(alone.horn, None, "{what}");
+            assert_eq!(alone.horn(), None, "{what}");
             [horn, whole, alone]
         }
         at::<Interval>("interval");
@@ -552,15 +554,15 @@ mod rows {
                 "κ_rel {}",
                 tie.kappa_rel
             );
-            assert!(tie.across.dot(tie.ray).abs() < 1e-12, "across ⊥ ray");
+            assert!(tie.across().dot(tie.ray).abs() < 1e-12, "across ⊥ ray");
         }
         let [horn, whole, _] = at::<f64>("f64");
         assert!(
-            (horn.across - Vec3::new(0.0, 1.0, 0.0)).norm() < 1e-12,
+            (horn.across() - Vec3::new(0.0, 1.0, 0.0)).norm() < 1e-12,
             "the horn parts toward +y"
         );
         assert!(
-            (whole.across - Vec3::new(0.0, -1.0, 0.0)).norm() < 1e-12,
+            (whole.across() - Vec3::new(0.0, -1.0, 0.0)).norm() < 1e-12,
             "read back, toward −y"
         );
     }
@@ -764,6 +766,34 @@ mod rows {
         ));
     }
 
+    /// **An ellipse and its osculating circle tie at higher order**: the
+    /// ellipse `a = 2`, `b = 1` and its osculating circle at `θ = π/4`, off
+    /// its vertices, leaving that point together. Their curvature vectors
+    /// there are one, so the tie reads `HigherOrder`, and `settle` refuses
+    /// it, as every curved pair alike to second order. The census reads
+    /// them as no overlap along one curve
+    /// (`census::curved::tests::a_meeting_of_two_curves_that_are_not_one_is_no_overlap`).
+    /// Red if the parting is read past second order here, or passed.
+    #[test]
+    fn an_ellipse_and_its_osculating_circle_tie_at_higher_order() {
+        let e = geom::Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(geom_core::Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(1.0),
+        ));
+        let theta = core::f64::consts::FRAC_PI_4;
+        let (d1, d2) = (e.deriv(theta), e.deriv2(theta));
+        let bend = geom_brep::curvature_vector(d1, d2);
+        let ellipse = side_between::<f64>(1, d1, bend, 1.0, 1.0);
+        let circle = side_between::<f64>(2, d1, bend, 1.0, 1.0);
+        let read = read_tie(&ellipse, &circle, None, band());
+        assert_eq!(read.err(), Some(TieRefused::HigherOrder));
+        assert!(matches!(
+            settle(&ellipse, &circle, read_tie(&ellipse, &circle, None, band())),
+            Settled::Refused(TieRefused::HigherOrder)
+        ));
+    }
+
     /// **A corner normal whose reading escalated refuses the tie in
     /// band**, never read as two faces' sides; one the door does not give
     /// is. Red if the escalation is dropped to `None`.
@@ -778,6 +808,6 @@ mod rows {
             Err(TieRefused::InBand(_))
         ));
         let alone = read_at_corner(Ok(None), face(), &line, &arc, band()).unwrap();
-        assert_eq!(alone.horn, None);
+        assert_eq!(alone.horn(), None);
     }
 }

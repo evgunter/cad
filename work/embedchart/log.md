@@ -326,6 +326,7 @@ That makes it Ev's question. Next step is an `[ev]` PR.
 
 - Torus-wall-corner (PR 8053) merged at e56629d451: CI red only on main's `ruled_region_rows` row; `corrupt input` green this run (its earlier red was a varying fuzz seed that reproduces on main, filed on CHARTTAIL). The body rows' 73 s / 84 s comes from 8050 reading the spiric on the plane; filed by the lane. Row closed; lane told to stop.
 - Fold-back reviewers both running. Sphere-corner base census building (head: 5 fails, 22 timeouts, to compare). Node-corner fix pass on its mutant sweep. Sphere-split-cost comparing census verdicts.
+- 2026-12-03 — (GREEN, lane `green-p1-batch-a`, PR 8086) Filed here: `the-endpoint-census-reads-injectives-count-moved-to-259-and-103` (P1). The census line for topo `injective.rs` is pinned at 259/103; each further move of that file reds the census again.
 
 ## 2026-12-03 08:45Z
 
@@ -439,3 +440,24 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   `embedchart/nodes-union-repin`; EMBEDCONE's beside-the-wrap row gets the
   evidence appended, its status left to EMBEDCONE.
 - vertex-curves (8138): reviewer A done, B running.
+
+## 2026-12-03 21:31Z
+
+- vertex-curves (8138): both Opus reviews APPROVE-WITH-FIXES, no false
+  certificate. Fix pass briefed: rows for `alone_run`'s `under_a_turn` and
+  conic-carrier guards (both mutants green), restore the thin-cylinder
+  metric row's teeth under the lean ladder, a verified-lean row, a row or a
+  restriction for non-cylinder charts, one home for the half-disc rule and
+  "within a turn", doc and body corrections, census re-measured at head.
+- 8129 × 8138 conflict in `present_curved`'s `past` and `stuck`'s `near`:
+  the second to land must keep `!th.corner.both`; both lanes told.
+- nodes-union re-pin: PR 8152 (no src). Single Opus review dispatched at
+  `015f224e5`. The PR closed EMBEDCONE's beside-the-wrap row; lane told to
+  revert to evidence-only and leave the status to EMBEDCONE.
+
+## 2026-12-04 17:41Z
+
+- Usage ran out ~21:33Z on 2026-12-03; every working lane stopped
+  mid-turn (8129 fix pass, 8138 fix pass, 8152 lane and its reviewer,
+  lens-pencil) with nothing pushed. Usage restored; all five resumed on
+  main `eb01dbd02`.

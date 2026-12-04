@@ -321,6 +321,7 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
 - **Witness correction:** `parallel_cylinders_that_pierce` holds no tie on main.
 - **Tracker:** the spike row is closed. The arm's row now waits on the tied-vertex unit alone.
 - **For TANG:** `a_nested_aligned_touch` reads `Crosses` at 8.9e-16. That is evidence for TANG's open row; I add it there next sync.
+- 2026-12-03 — **The second-order arm** (lane `embedcorner/second-order-arm`, stacked on tied-vertex): one arm at a wedge-0/2π edge and at a vertex two faces share alone, each levered at tier 3's run. Closes `a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth` and the parked `a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local`; files the lens (P0). A horn reading was built and dropped: load-bearing on no witness. (EMBEDCORNER lane second-order-arm)
 
 ## 2026-12-03 10:10Z: past-corner reviewed; its fix pass out (EMBEDCORNER orchestrator)
 
@@ -625,3 +626,771 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
 - **CI run 47185850862:** red only on the cone-legs row.
 - The unit row closed in the PR. Lane archived.
 - **Next:** short-shared-edge merges main, moves onto `wall_past`, and freezes for its dual review.
+
+## 2026-12-03 21:30Z: short-shared-edge review out; tied-interim ruled (EMBEDCORNER orchestrator)
+
+- **PR 8126 dual review dispatched** on frozen head `a76bfb7b57`. Tier: dual. `far_corner` admits three more vertices into reach, and one admitted wrongly certifies a crossing.
+  - Reviewers: two Opus (Fable is out this sitting, per Ev).
+  - Brief: `briefs/review-short-shared-edge.md` at `6a690dfa39`.
+  - Probe branches: `embedcorner/review-short-shared-edge-a` and `-b`.
+  - The lane's two window-cut census runs were still going on that head; they are measurements, not code. Dispatching now, rather than after them, saves about an hour. The lane pushes no code until the reviews are in.
+- **Friction:** a window-cut census run on this head takes more than an hour (387 of 690 asks at 21:16Z, started about 20:20Z).
+- **Ruling on PR 8153's blocking question** (tied-interim). The decided interim fired before every separator. That moved 4 `Embedded` walks (`a_boss_over_a_hole_by_pose`, a `Cusp` horn that first order certifies) to `Uncertified{Vertex,SecondOrder}`.
+  - **Ruled:** the interim exit goes after the first-order separators. It refuses at once only where the pair would otherwise split.
+  - **Why:** the interim exists to stop a doomed depth-40 split and name the reason, not to overrule a first-order certificate. PR 8142's second-order arm then becomes one more separator ahead of the exit, whichever PR lands second.
+  - **Alternative not taken:** keep it before the separators and accept the 4 walks as the interim's cost until the arm lands. Rejected, because the arm's own undecided path ends at the same exit anyway.
+- **Class noted:** a typed depth-0 refusal pre-empts a `Crosses` elsewhere in the body. The interim pre-empts 231 sub-band `Crosses` (≤ 6e-10), 189 of them far from any tie; an `End` edge's refusal already does the same. The tied-interim lane checks for a covering row and files one if none exists.
+- 21:58Z: the tied-interim lane's question offered (a) keep the decided rule and accept the cost, (b) designers find a narrowing, (c) rename only main's depth-40 refusals. Answered with the 21:26Z ruling, which differs from (c): it refuses at the first cell where first order fails, not at depth 40.
+  - If main certifies the boss's tied pairs only after splitting, the lane reports the certifying depth, and the choice between that rule and (c) is made on the evidence.
+  - (b) is not wanted for an interim the arm replaces.
+  - The lane's measured narrowing ("a Cusp horn with crease sides of opposite turn is parted") kept the boss but dropped the plane-tangent-to-a-hole witness and still moved 161 `Crosses`. A horn's turns alone do not say which tie needs second order.
+  - The pre-empted `Crosses` are accepted as the interim's cost: each is a typed refusal, so fail-closed. The class is filed as a row.
+
+## 2026-12-03 22:10Z: short-shared-edge reviews adjudicated (EMBEDCORNER orchestrator)
+
+- **Reports**, both on frozen head `a76bfb7b57`:
+  - A: APPROVE-WITH-FIXES, `review/short-shared-edge.md` at `734174b841` on `embedcorner/review-short-shared-edge-a`.
+  - B: NOT-MERGEABLE-AS-IS, at `74539dbc2d` on `-b`.
+  - Both sessions are archived. B is unarchived for the delta.
+- **MAJOR-1 (B, demonstrated), taken.** The line corner's `R` stops at the line, and `O`/`O′` are walked over `R` only, while walls are asked over hull(R, cell).
+  - So an edge looping outside `R` into the cell's part across the line goes unseen. `Presented`'s contract breaks: face points lie in the cell outside `R`.
+  - It predates this PR for `O` (main's one-ended reading), and the PR copied it for `O′`.
+  - Fix: one domain, hull(R, cell), for the edge walk and the wall test. B's probes become rows.
+- **Class:** a reading whose edge walk and wall test run over different domains. The plane corner and vertex corner hold the cell in `R`; the line corner drifted. The lane sweeps `leaves_curve` and `present_vertex_corner`, fixing or filing.
+- **Class, third sighting:** a guard that no row can red, because a later guard subsumes it. Seen on 8062's reviews and on M6 here; now the V′ refusal, subsumed by the strict wall test. Ruled: the subsumption is disclosed in the code's doc beside the guard, not only in the PR body.
+- **MINORs taken:**
+  - close the row;
+  - file a row for the `present_walls` instance;
+  - correct one row's mutant claim;
+  - make the 15/16 ask count agree;
+  - name `wall_past` in the Resolution.
+- **Style taken:**
+  - fold the far fallback spelled twice into one helper (a fresh copy one day after PR 8024 closed the reach-preamble row);
+  - pass the frame to `FarCorner::leaves`, and drop its never-varied `copies_read`;
+  - make the unreachable `None`s visible;
+  - fix `corner_of`'s rotted lens sentence;
+  - make the ruling rows' cells producible by `Local::of`, or document them as presentation fixtures;
+  - pin the oblique cut's `cornered` as a lower bound.
+- **Not taken:** `Structural` → `Local` at V′ (sound, cost unmeasured); the seam counted at V′ (a lost certificate, no witness); `far_corner`'s filter restating `corner_of`.
+- 22:20Z, tied-interim, second question. The after-separators placement still moves the boss's 4 walks (`a_boss_over_a_hole_by_pose`, 8v1/11v1). Main certifies them by first order only at depth 6–8 (cells about 0.39 × 0.06), so "first order fails at depth 0, therefore doomed" is false there.
+  - **Ruled (e):** keep the placement. The 4 walks are the interim's stated cost, under their own heading in the PR body for Ev's retroactive read.
+  - **Not taken:** (c), renaming only main's stuck-together refusal, which is sound but gives back the 865 s → 22 s saving the interim exists for; (d), opposite-turn horns read as parted, which drops the plane-tangent-to-a-hole witness.
+  - The second-order arm (8142) is asked to measure whether its "vertex shared alone" shape recovers the boss at depth 0. The arm's row names the boss as a witness it must recover.
+  - The `Crosses` pre-emption cause is walk order: the first finding ends the ask (`clearance.rs` near :2236, ruled on PR 7309), not the ranking (near :1909). Filed as `a-depth-0-typed-refusal-ends-the-walk-before-a-crossing-elsewhere-is-reached`.
+
+## 2026-12-03 22:26Z: second-order-arm review out (EMBEDCORNER orchestrator)
+
+- **PR 8142 dual review dispatched** on frozen head `04fefe7f4`. Tier: dual. It is E7's third local certificate; a wrong one certifies a self-intersection.
+  - Two Opus reviewers (Fable is out this sitting).
+  - Brief: `briefs/review-second-order-arm.md` at `7f10b22e5a`, with three changes given in the dispatch.
+  - Probe branches: `embedcorner/review-second-order-arm-a` and `-b`.
+- **Lane's results:**
+  - 34 tests move from refused to all-`Embedded`, with the arm firing (527 edge reads, 28 vertex reads).
+  - Nothing moves from `Crosses`; `a_nested_aligned_touch` is still 8.9e-16.
+  - Tour 82/85 on both sides. Every mutant reds a row.
+- **The horn reading (shape 2) was built and dropped.** No verdict moved when it was made never to decide; the corner readings already on main read the cap horns once the strut is read. Another "guard no row can red", here removed rather than kept.
+- **Judgment call accepted:** the lane fixed 8097's moved-facts defect in this PR (`Tier3Facts::moved` now moves ray, across and parting), since this PR is the fact's first reader. Reviewers check it under mirrors.
+- **Inherited reds:** the lane reproduces both slow-set reds on main `14edcbed9`, with no arm firing. They were already routed to EMBEDCONE and EMBEDCHART.
+- **Pending (measurement only):** whether `tied_apart` recovers the boss's 4 walks at depth 0, the tied-interim's stated cost.
+- 22:53Z: **PR 8153 tied-interim review dispatched**, single FULL (one Opus), on frozen head `1ebad3427d`. Brief: `briefs/review-tied-interim.md` at `0225c93fcb`, with claim 1 narrowed to the ruled cost. Probe branch: `embedcorner/review-tied-interim`.
+  - The lane's census: no walk reaches depth 40 now. The 4 boss walks are the only certified ones that move. Five guards, each red under its mutant.
+  - The walk-order row is filled (P2).
+
+## 2026-12-03 23:00Z: the interim and the arm, composed (EMBEDCORNER orchestrator)
+
+- **Review A of PR 8142** (`review/second-order-arm.md` at `e21d2ae504` on `embedcorner/review-second-order-arm-a`): APPROVE-WITH-FIXES.
+- **MAJOR-1, demonstrated.** A ported 8153's wrapper (refuse where `departure` would split near a kept tie) onto the arm's head. All three arm witnesses go red: the kiss, the box over the cusp line, the tangent hole. They certify only after splitting.
+  - So the 21:26Z placement composes with first order but not with the arm.
+  - The 8142 PR body's claim ("the refusal stays only where `tied_apart` does not certify") is false as built.
+- **Ruled (the composed rule).** Once the arm is in, the interim refuses at once only at a tied vertex that no reading can decide at any depth. That is the arm's own refuse-at-once path: no shape applies, no analytic carrier, or no run (A's S-3, `extent: None`, which today splits to depth 40).
+  - Where an arm shape applies, the pair splits as the arm says.
+  - The boss's 4 walks are recovered if `tied_apart` reads them; otherwise they stay the ruled cost.
+  - This is a faithful reading of Ev's interim ("until the second-order arm lands"), not a new fork.
+- **Sequencing:** 8153 lands on its own review (it is first to land). 8142's fix pass merges main and narrows the exit to the composed rule. It re-measures the census (the arm's 34 gains kept, the interim's time saving kept where no shape applies), and pins it with a mutant that puts the 8153 placement back.
+- **Class, fourth sighting:** a guard no row can red. A's MINOR-1 finds five of the arm's soundness guards surviving their mutants (`noonside`, `noalong`, `noopp`, `noslope`, `vbigrun`), because tier 3 refuses every near miss before the arm sees it. Fix: unit rows over hand-built `Presented` pieces. A's S-9 asks the same of other E7 arms that lean on tier 3 refusing first; that goes in a row.
+- 23:15Z, the boss under the arm (8142's Results, head `04fefe7f4` unchanged):
+  - With the arm on, 16 asks at the boss's tied vertices move from refused to `Embedded`; none move from `Crosses`.
+  - `tied_apart` reads only faces presented with their corner at the vertex (`Zero::Point`). Pairs whose face has a side running through v (`Zero::Through`) stay undecided and split as on main, e.g. 4v1 against 12v1 at 8v1 and 3v1 against 8v3/9v3.
+  - The lane proposes accepting `Zero::Through` by the same Taylor argument, reading the side on both sides of v.
+  - Consequence for the composed rule: an exit keyed on "no arm shape applies" would refuse those `Through` pairs, which first order certifies at depth 6–8. So the exit is keyed on the arm's own refuse-at-once conditions (no analytic carrier, no run), not on "no shape matched". The fix pass measures what time saving that leaves.
+
+## 2026-12-03 23:20Z: second-order-arm adjudicated (EMBEDCORNER orchestrator)
+
+- **Review B** (`review/second-order-arm.md` at `cf65b6135` on `embedcorner/review-second-order-arm-b`): APPROVE-WITH-FIXES. Both reviewers are archived.
+- **Both MAJORs agree.**
+  1. No row pins the arm's soundness guards: 9 mutants across the two reports leave every row green.
+  2. 8153 does not compose: demonstrated by both, B on an actual merge.
+- **Fix pass sent:**
+  - **The guards:** unit rows over hand-built `Presented` pieces, one negative per guard, each pinned by its mutant.
+  - **The composed rule:** the exit fires only where the arm itself refuses at once (no analytic carrier, no run; `extent: None` joins the `Err` path), and is pinned by a mutant restoring 8153's placement. It is re-scoped after 8153 lands.
+  - **Mirrored `sides`:** moved under a reflection, with B's probe as a row.
+  - **`parts`:** `tied_apart` puts a band on the opening, as every other separator does (B M3).
+  - **Rows:** restore the deleted curved-chart horn row (B M5). Note on the wedge-end stations row that this PR is the first to certify from that verdict. File a P1 follow-up for `Zero::Through`.
+  - **Style:** `Tie::across` renamed; one "side on ψ at the band" helper (three copies today); a typed tri-state; stale prose fixed.
+- **Class rows to file:**
+  - the guard-no-row-reds class across other E7 arms that lean on tier 3 refusing first (A S-9);
+  - `link/second_order` charging the first-order residue where `tied_apart` concedes it, with the sagitta decided at four K sites (B Q1), P2.
+- **Delta review:** single FULL, on the fix pass's frozen head.
+- 00:31Z: **PR 8126 fix pass frozen at `acaf013eaf`.**
+  - **MAJOR-1:** the line corner walks O, O′ and its walls over one domain, hull_of(R, cell). Main's one-ended hole for O is closed too.
+  - **Class sweep:** no other site has an edge walk and a wall test over different domains.
+  - **MINORs and taken style done;** `present_walls` filed P3.
+  - **Census and tour unchanged.** CI is red only on the known three.
+  - **Delta review:** a single FULL, by reviewer B (unarchived, session `013QoYWVuLWUDZ42jL4J6kEj`).
+
+## 2026-12-04 00:46Z: short-shared-edge landed (EMBEDCORNER orchestrator)
+
+- **PR 8126 merged at `842cb9990b`**, from head `57c2fce541`. That head is acaf013eaf plus one text-only row commit, so it merged on acaf013eaf's CI: red only on cone-legs and the two inherited slow-set rows.
+- **Delta review B:** APPROVE, `review/short-shared-edge-delta.md` at `d75678cd19`, with no MAJOR or MINOR.
+- **B's one NOTE is filed** P2, cost E: `the-line-corners-chart-defences-are-asked-of-r-but-its-edges-are-walked-over-the-hull-of-r-and-the-cell`.
+  - `rect`'s `wraps`/`chart_regular` (`injective.rs:8532`) are asked of R only.
+  - Wrap is argued harmless.
+  - Regularity is not shown: a cone or sphere whose line is a parallel may have the cell's part across the line reach an apex or pole that R does not reach.
+- **Lane and reviewers archived.**
+- **Rows:**
+  - unit row closed;
+  - new: the `present_walls` instance (P3), the chart-defence row (P2), and the coordinate-line-corner P0 filed in the PR.
+- 00:47Z: **Dispatched `coordinate-line-corner`** (P0, the row 8126 filed). Lane session `013QoYWVZepshpTygmhWm4zh`; brief `briefs/coordinate-line-corner.md` at `0826827d6e`.
+  - Tier: dual. It is a new corner reading, and every corner-reading dual review this sitting found a MAJOR.
+  - The brief binds the edge walk, wall test and chart defences to one domain, hull_of(R, cell). It asks the lane to settle the P2 chart-defence row if the fix is the same line.
+- **Closed** `a-line-corners-other-edge-in-the-cells-part-past-the-line-is-read-by-nothing` (P2, filed by the short-other-edge lane) as fixed by 8126. It was the hole 8126's review found at MAJOR: a known hole filed below its weight is one a reviewer has to find again.
+- **Remaining P0s:**
+  - the two parked rows: the converging shared walls (blocked on another program's row), and the thin-face arc+line, which 8142 closes on its branch;
+  - the arm (8142) and the interim (8153), both in flight.
+- 01:15Z: **PR 8153 review** (single FULL, `review/tied-interim.md` at `e20b9e8ef4` on `embedcorner/review-tied-interim`): APPROVE-WITH-FIXES.
+  - **MAJOR-1:** the stated cost is 8 boss walks (8v1, 11v1, 12v1), not 4. The 4 came from the pre-ruling placement. Text fix, with a committed re-measure: Ev's retroactive read rests on that section.
+  - **MAJOR-2:** the 8142 composition, already ruled at 23:00Z and assigned to 8142's fix pass.
+  - **Fix pass sent:** counts (231 `Crosses`), close the row, correct `departure`'s false "every smaller pair fails alike" doc, and pin the refusal depth in the sweep row.
+  - **To the 8142 lane:** keep one spelling of "this vertex is tied" (8153's `tied` set vs 8142's `ties` map), and one constructor for the `SecondOrder` refusal if touched.
+  - Reviewer archived.
+
+## 2026-12-04 02:08Z: tied-interim landed (EMBEDCORNER orchestrator)
+
+- **PR 8153 merged at `dca0912256`**, from head `ffba541f99`. CI run 47246484277 on that head is red only on cone-legs and the two inherited slow-set rows.
+- **The fix pass was text, a doc comment and one test:**
+  - The stated cost is now 8 boss walks, at 8v1, 11v1 and 12v1, re-measured at the head in one binary (`measure/tied-interim/head/` at `595dc2cb0`).
+  - 231 `Crosses` are pre-empted.
+  - Walk time on the tied tests: 810 s on main's walk, 21 s at the head.
+  - `refuses_at_its_ties` pins the depth; option (c)'s mutant reds it.
+- **Unit row closed.** Lane and reviewer archived.
+- **Next:** the 8142 lane merges main and re-scopes the exit to the composed rule, then a single FULL delta review.
+
+## 2026-12-04 04:31Z — coordinate-line-corner (PR 8159) to dual review
+
+The lane reported. The frozen head is `a7b17f0c4`, with main merged in.
+- **Window cut:** 626 E 64 R → 638 E 52 R. All 16 witness asks move: 12 to `Embedded`, and 4 on to the existing `split:unparted` exit.
+- **Tour:** no verdict moved, and the three benches still read `Crosses`.
+- **P2 hull-defence row:** settled in the same PR. `wraps` and `chart_regular` are now asked of hull(R, cell), and a new cone-apex row pins this.
+- **Not built:** the brief's "read the curve leaving F by `leaves_line`". The lane argues `wall_past` is the weaker demand and reads every witness. The reviewers judge that argument.
+- **Filed:** a P2 row (`leaves_line` reads a short straight O in 64 pieces at ε = 1e-6) and a P3 sibling (the plane arm and the vertex-alone case). Evidence also went onto EMBEDCHART's sliver P0.
+- **Kernel CI:** red only on inherited rows (the two slow-set rows and the cone-legs row).
+
+Dispatched the dual Opus review per the brief (`fad543500f`), with probes `-a` and `-b`.
+
+## 2026-12-04 04:48Z — second-order-arm (PR 8142) to its FULL delta review
+
+The fix pass is done. Frozen head `143cc0d38`; measure data at `fa0abf4d3`.
+
+**The composed rule.** The exit refuses at once only at a near vertex whose `ties` entry is empty, i.e. a tie that tier 3 kept with no run. "Tied" now has one spelling, derived from `ties`.
+
+**Census, one binary:**
+- Arm alone and arm + exit are identical: 2841 E, 97 C, 233 R.
+- 8153's placement gives 2711 E and 347 R.
+- No time saving of 8153's remains on this set.
+
+**Boss walks.** Refusals fall from 80 to 56.
+- Recovered: 4v1×11v1@8v1, 7v1×8v1@11v1, 8v3×10v1@12v1.
+- Still refusing: 4v1×12v1@8v1, and 3v1×8v3/9v3, which are `Zero::Through` (filed P1).
+
+**CI.** Kernel is red only on main's known reds, plus the timing bar on `a_cylinder_resting_on_a_box_top…` (1.026 s against 0.896 s). The lane says no arm fires in that row; the reviewer is to check it on main.
+
+**Dispatched** the single FULL Opus delta review, per brief `f9aa431df0`. I asked it to find a body where the exit fires at all. If none can, the exit is one more guard no row can red, and must be disclosed beside it.
+
+## 2026-12-04 05:25Z — 8159 adjudicated: APPROVE-WITH-FIXES, with B checking the delta
+
+**Verdicts.** Both reviewers (A `768c79839`, B `09a6df8b1`) returned APPROVE-WITH-FIXES with no MAJOR. They found the same MINOR independently, and both demonstrated it.
+
+**The MINOR.** The doc claims a straight O's walk-domain guard is subsumed by `sheets`. That is false.
+- A long O whose copy a turn on meets the cell is refused by the pair of the hull walk and the wall test over the hull.
+- Each of those two guards covers for the other. ML and MR together let the cell be read.
+- Fix taken:
+  - correct the doc, and the same argument in `walk_from_vertex`'s doc;
+  - add a long-O row red under the double mutant;
+  - add the cone two-lines-apex row, red under MD (A's N-1).
+
+**Style taken:** one path-over-span spelling, starting with the curved O through `wall_paths`; the stale comments; the hard-coded sweep literal; the restated `regular` list.
+
+**Not taken:**
+- the three spellings of "is a coordinate line" (A S7), logged as a follow-up;
+- B's sphere pole, which the cone row covers.
+
+**Class, logged here:** a subsumption disclosed beside a guard can name the wrong cover. When two guards each mask the other, a single-mutant table shows both as subsumed, and only a pair mutant reds the row. A reviewer checking a "subsumed" note should run the mutant pairs, not only read the stated reason. This is the fifth sighting of the guard-no-row-reds class, and the first where the disclosure itself was wrong.
+
+Archived reviewer A. B is held for the delta check.
+
+## 2026-12-04 05:33Z — 8142's delta review adjudicated: APPROVE-WITH-FIXES, all findings taken
+
+The single FULL delta review (`c46405dbd`) found no false certificate. Every guard mutant reds its row, and the moved tie matches a fresh tier 3 read under five motions.
+
+**The composed exit fires on no body (MINOR-1).**
+- Tier 3 keeps a tie only where the funnel decided the sagitta at that same arm. The funnel refuses exactly the arms `lever()` drops, so `ties[v]` is never empty.
+- Taken: keep the exit as a fail-closed defence and disclose that it cannot be reached, beside it (22:10Z ruling).
+- This is a sixth sighting of the guard-no-row-reds class. It is the second exit this sitting that the measured census showed to be vacuous: 8153's time saving is gone too (345 s against 214 s).
+
+**Cost of the composed rule.** The bore-rim lens, which 8153 refused at once, now splits 1536–1815 times per pose before refusing `{Edge(6v1), Departure}`. That is accepted under the composed rule. The lens P0 that 8142 filed is the reading that ends it, and it is next after 8142 lands.
+
+**Also taken:**
+- MINOR-2: a `norun` row for `second_order_edge`'s `extent: None` path;
+- the moved-tie row's gap under `nodirneg`, closed by the reviewer's probe row;
+- the presentation-fixture disclosure in `mod tied_rows`;
+- the deleted depth pin, accounted for;
+- style: S-1 (false text), S-2 (the silent `unwrap_or(he)` made to fail loud), S-5, and S-6 (or logged).
+
+**Routed to the lane:**
+- NOTE-1: three ruling tests lost Embedded asks across the main merge. They need attributing; a row is filed if 8126 or 8153 caused it.
+- NOTE-2: the slow row `a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent` is red on main at `dca0912256` (`TiedVertexUnread HigherOrder`), with no row filed. It needs bisecting and a row, weighed P1 if it is ours.
+
+**CI.** The timing-bar red is main's: 1.036 s on green/p1-batch-a with no 8142.
+
+The delta reviewer is held to check the fix delta.
+
+## 2026-12-04 06:21Z — lens-second-order dispatched, stacked on 8142
+
+The lens P0 (`a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner`, filed on 8142's branch) is dispatched.
+- **Branch:** `embedcorner/lens-second-order`, stacked on `embedcorner/second-order-arm`.
+- **Brief:** `briefs/lens-second-order.md` at `046e768e15`.
+- **Review tier: dual Opus.** It is a new second-order reading at a corner none reaches, and a wrong reading certifies a self-intersection.
+- **Why stack:** 8142 is approved with fixes, and its fix pass is text and rows plus one fail-loud change, nothing that reshapes the arm. Stacking saves the land-then-dispatch latency.
+
+**The ask.**
+- Read the lens at each end, with H″ toward the face, levered at the tie's arm and taking each end's leaving piece separately.
+- Argue, or read, the middle between the two ends.
+- Run the guard mutants in pairs as well as singly. This is the lesson from 8159.
+
+8159's delta check went to reviewer B at 06:14Z, on head `ea8401c8c`.
+
+## 2026-12-04 06:29Z — 8159 landed
+
+Reviewer B's delta check on `a7b17f0c4..ea8401c8c` came back LAND, with no fix owed.
+- **Subsumption docs:** true. The long-O row reds under MLR only.
+- **Cone row:** red under MD. A cell clear of the apex at v = 1e-9 rightly reads.
+- **Mutant table:** matches on 372 rows.
+- **Refactors:** change no reading.
+
+Merged PR 8159 at `ea8401c8c`; the merge commit is `7d1d6d7adb`.
+
+The coordinate-line-corner row and the P2 hull-defence row close with it.
+
+**Filed by the lane:**
+- P2 `leaves-line-reads-a-short-straight-other-edge-in-sixty-four-pieces-…`;
+- P3 `a-planes-corner-of-two-line-edges-beside-a-curve-…`;
+- the follow-up on the three spellings of "is a coordinate line" (in the PR body);
+- evidence added to EMBEDCHART's sliver P0.
+
+Archived the lane and reviewer B.
+
+## 2026-12-04 07:28Z — 8142 fix pass done; delta check sent to the delta reviewer
+
+The frozen head is `9a930c5c0`. Every item from 05:33Z was taken.
+
+**NOTE-1 is not ours.** The 26 asks lost in three ruling tests (all now `Uncertified{Edge, Departure}`) were lost at **8114** (EMBEDSMOOTH cylinder-window, `2e60acaa5`). The measurement:
+- 60/73/84 Embedded at every main commit before 8114;
+- 48/65/78 at 8114 and after;
+- 8126 and 8153 move nothing.
+
+This needs routing to EMBEDSMOOTH as a note on its log, once 8142 lands, citing measure `b6832634d`.
+
+**NOTE-2 is ours, from 8097.** The slow row `a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent` passes at `bf5682378` and fails from the 8097 merge (`28c09a070`) on.
+- **Cause:** `tied_vertex::settle` refuses two coincident curved sides, because there is no arc-overlap census lane.
+- **Why it went unseen:** the row is in the slow set, and 8097's diff neither edited its file nor named it, so only the nightly runs it.
+- **Filed:** P1 `a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses`, with a fork: build an arc-overlap lane, or re-pin the row to the ruled refusal.
+
+**Class.** A slow-set row that a PR's diff does not name is run only by the nightly. 8097's own CI was green while it reddened this row.
+
+## 2026-12-04 08:03Z — 8142 landed; zero-through and arc-overlap-tie dispatched
+
+**8142 landed.** The delta check said LAND with no fixes owed (`78082ca77`).
+- The lane merged main after 8159. The only conflict was the slow-set line in `.config/nextest.toml`, resolved mechanically.
+- On the merge, `injective::`, `tied_vertex::` and `tier3_tests::` ran 469 tests, all green, and the sweep witnesses pass.
+- PR 8142 merged at `e2c120fcd`; the merge commit is `b4101776a9`.
+- This closes:
+  - the vertex half, `a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth`;
+  - the edge half, EMBEDSMOOTH's `the-second-order-arm-certifies-a-declared-wedge-0-edge`.
+- Archived the lane and the delta reviewer.
+
+**Dispatched from main `b4101776a9`.**
+- **zero-through** (P1 `a-vertex-shared-alone-presented-through-the-vertex-is-not-read-at-second-order`). Dual Opus review, because it is a new presentation for the E7 second-order certificate. Brief `zero-through.md` at `8b335ce2a9`.
+- **arc-overlap-tie** (P1 `a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses`, main's red slow row from 8097). Single FULL review. Brief `arc-overlap-tie.md` at `8b335ce2a9`.
+  - **Ruled option 1:** a census arc–arc overlap lane, and `settle` passes a coincident curved pair exactly where that lane reads it, through one shared predicate.
+  - **Not a fork for Ev:** both options refuse the union, so neither changes what is certified. Option 1 keeps the row's and the test's claim.
+  - **Fallback:** re-pinning the row (option 2) only if the lane hits a design call.
+
+**Lens lane.** Told to merge main and retarget its PR to main.
+
+**Routed to EMBEDSMOOTH:** the note on 8114's cost, on its log.
+
+## 2026-12-04 09:53Z — lens-second-order (PR 8188) to dual review
+
+The lane reported, frozen head `774bcff4b`. I retargeted 8188's base to main, which already holds 8142.
+
+**The row's refusals are three shapes.**
+- **Shape 1, the lens, is read.** The touch point is two vertex keys at one point. The lens is read as a presentation: `Corner::lens`, read only by `lens_reading`.
+- **Shapes 2 and 3 are filed P1s:**
+  - `two-faces-sharing-both-arcs-of-a-conic-through-a-touch-vertex-refuse-structural-at-once`;
+  - `a-closed-curve-touching-a-face-at-a-vertex-shared-alone-is-read-by-no-corner`.
+
+**Census.** 2841/97/233 → 2887 E / 97 C / 187 R. All 46 moves are refused→Embedded, and the tour is identical.
+- The ~1500-split lens walk is gone: lens solids now certify in 99–196 discharges.
+- Walls fall from 468 s to 80 s.
+
+**Kernel CI** is red only on the cone-legs row.
+
+**For the reviewers:**
+- The two judgments the lane flags: the presentation placement, and the plane chord's band-wide concession.
+- The lane's claim that no guard covers for another. The pair mutants test it.
+
+**Found on the way.** CHARTTAIL's torn-body own-loop fuzz panic reproduces on base `e2c120fcd`; the lane added evidence to CHARTTAIL's row.
+
+**Friction.** The lens census plus the walk took about 75 min after the PR opened. The 90-test census on dev is the long pole, as it was for 8142.
+
+Dispatched the dual Opus review (A and B) on brief `ae413d44f4`.
+
+## 2026-12-04 10:03Z — arc-overlap-tie (PR 8189) to its single FULL review
+
+Frozen head `c421de8cca`.
+
+**What the lane found.** The census already had an arc–arc overlap lane, pass 5′. `tied_vertex`'s doc was wrong to say it had none.
+
+**What it built.**
+- **One predicate,** `census::curved_overlap`, which is the reading pass 5′ acts on. `settle` passes a curved tie as `OneCurve` only where that predicate holds.
+- **Mutants,** run singly and in pairs. One guard no row can red is argued in the code: the overlap flag against any interior meeting.
+
+**Results.**
+- **Witness:** all 18 unions build and fail tier 3′ with `UnrecordedContact{EdgeEdgeOverlap}` alone, at all three ε.
+- **Tour:** identical. No census-door verdict moves.
+- **Kernel CI:** red only on the cone-legs row, which is profile-dependent and red on main's hosted probe.
+
+**Open question, sent to the reviewer.** Pass 5′ reads no side between coincident curved edges; CENSUSREAD's P3 `tier-3-prime-reads-no-side-between-coincident-curved-edges` covers that gap. Can a wrong-side coincident arc pair with complete records now certify? The P3's weight turns on that.
+
+**New P1 filed by the lane:** `a-rim-fifteen-zeros-off-a-node-ties-two-rims-at-higher-order-and-the-union-ends-result-invalid`.
+- `bisector_nodes::a_rim_near_a_node_answers_alike_in_either_operand_order` is red on main, likely another 8097 sibling, not yet bisected.
+- That is the second main red traced to 8097's tie refusal, both in rows only the nightly runs.
+
+**Friction, a class.** The per-PR slow-set gate doesn't run a slow row whose name a PR spells only under `work/`, because `slow_set.py` doesn't read `work/`. The lane ran the witness on hosted `probe.yml` instead.
+
+## 2026-12-04 10:20Z — 8188 (lens) adjudicated: APPROVE-WITH-FIXES, B checks the delta
+
+Both reviewers approve with fixes and find no MAJOR: A at `310274cc`, B at `a3bc1a93`.
+- Both judgments the lane flagged hold: the presentation placement, and the chord concession.
+- The lane's claim that no guard covers another holds by pair mutants (A ran 91 unit pairs).
+- The census is re-tallied by both reviewers. Every Crosses line is identical.
+
+**Fixes taken:**
+- A MINOR-1: pin `lcellarm` (the cell's lever, pitfall 1) and `lvertex` (`on_vertex`) through `lens_leaves`' selections. Both survive every row today.
+- A MINOR-2: correct the mutant table. It credits `llever` with pinning the arm, but that row passes the arm in.
+- B MINOR-1: adopt B's later-piece row, which `lfirst` would part.
+- B MINOR-2: disclose or pin the disjoint-runs guard.
+- Add the mirror "both ends" row.
+- State the W-above-the-line sliver beside the concession.
+- Re-run the witnesses on the final head.
+- File a P3 for the t=0.02 pose dependence.
+- Check whether an erring cylinder lens corner short-circuits `curved_walls`' fallbacks.
+- Style: stale docs, the duplicated `PIECES`, gating `chord_on`, packing `lens_leaves`' arguments.
+
+**Class: a wrongly credited guard, second sighting this sitting** (8159 was the first). A mutant table can name a row that holds the guarded value as a parameter, so the row pins the threshold and not the selection. Only a mutant applied at the call site (`lcellarm`) shows it.
+- Reviewers should mutate the guard where it is used, not only in the pure core.
+- 8142's P2 class (soundness rows that bypass the selections) is the same root.
+
+**Friction: message latency.** My 09:52Z "hold" reached the lens lane at 10:09Z, 17 minutes late. My 08:02Z "retarget" crossed with its report. Messages to a busy lane wait for its turn to end, so they arrive late. Instructions sent to a lane must still be right if they land late.
+
+Archived reviewer A. B is held for the delta check.
+
+## 2026-12-04 10:28Z — Lens siblings dispatched, both stacked on 8188
+
+Both P1s that 8188 filed are dispatched. Their briefs are at `efdd7b1163`.
+- **two-shared-arcs.** The two faces share both arcs of one conic, between the touch vertex and the seam vertex. It is to read the conic through both vertices as one curve.
+- **closed-curve-vertex-alone.** A closed edge's vertex is touched alone by another face. It is to read the closed form through the join, against the seam line.
+
+**Review:** dual Opus for each, since each is a new corner reading.
+
+**Why stack now:** 8188 is approved with fixes, and its fix pass adds rows and docs plus one possible fallback fix. Nothing in it reshapes the readings these two build beside.
+
+**Coordination:** the two lanes share bodies and `corner_of`. Each is told to keep its changes separable, and whichever lands second merges the other.
+
+**In flight:**
+- 8188 fix pass, with B to check the delta;
+- 8189 single FULL review;
+- the zero-through lane.
+
+## 2026-12-04 10:59Z — 8189 (arc-overlap-tie): NOT-MERGEABLE-AS-IS, MAJOR demonstrated; ruled to build the curved side reading here
+
+The FULL review (`33521099`) answered the question it was asked.
+
+**What it showed.** A wrong-side body certifies on the branch, and main refuses it.
+- The body is the curved-keel slit half, grafted reversed into a brick. The two arcs' wedges overlap.
+- On the branch, tier 3 is Ok, and tier 3′ refuses only the missing record. With that record added, the body certifies.
+- A public door builds it: `subtract`. `Body::revert` refuses coincident lines only.
+
+**Why main refused it.** 8097's `HigherOrder` refusal was, unknowingly, the only thing covering CENSUSREAD's P3 `tier-3-prime-reads-no-side-between-coincident-curved-edges`: pass 5′ reads no side.
+
+**Ruled.** 8189 builds the curved wedge reading itself. The CENSUSREAD row is raised to P1 and taken by EMBEDCORNER, with a note on their log.
+- D1 (topo README, tier 3) already rules the sectors about one curve disjoint, so no question goes to Ev.
+- Accepting pre-8097 parity with the hole open is a known false certificate, and is not an option.
+
+**Also taken:**
+- MINOR-1: an unlisted move. The keel split row has been red since 8097 and passes on the branch.
+- MINOR-2: the ellipse–osculating-circle row, which can red the "no row" guard.
+- NOTE-2: the rim P1's description, completed.
+- NOTE-3: a P2 for `revert` on coincident arcs.
+- NOTE-1: the witness, run by the gate.
+
+**Class (new, important).** Relaxing a refusal to green a red row can reopen a hole that the refusal was covering by accident. 8097's refusal was right for a reason its doc did not name.
+- Before relaxing a fail-closed refusal, ask what it currently stops, beyond the row it reds.
+- The reviewer found the answer only because the dispatch asked a pointed question about the adjacent hole. Future dispatches that relax a refusal should carry that question.
+
+The reviewer is held for the delta.
+
+## 2026-12-04 11:06Z — design fork: closed-curve crease at a tied vertex (8191)
+
+**The stall.** 8191 (`closed-curve-vertex-alone`, frozen at `ace68e7f`, text-only) traced the wall/cap pair at the bore-rim touch vertex P.
+- Both faces lie on the SAME side of the cut plane: a 90° crease hinged on the tie's ray.
+- 8142's `tied_parted` requires opposite sides, so that step fails.
+- No plane through P parts them with the faces on opposite sides.
+- A join presentation of the wall was built, measured and reverted. It is kept on `embedcorner/closed-curve-vertex-alone-measure` (`4242a6e9`).
+
+**Why it is a fork.** The lane has two defensible readings, and they certify different sets of bodies. That makes it a design fork, per CLAUDE.md.
+
+**Dispatched.**
+- The design-fork experiment row is drawn under protocol `0697f55f2f`: bytes 173, 124; two designers; Opus is A. Recorded on `analysis/design-fork/closed-curve-crease` at `b95d245c16`.
+- Deviation per Ev (2026-12-04): Fable usage is out, so both designers are Opus.
+- The problem statement is `briefs/design-closed-curve-crease.md` (`4bfa5971b0`). It gives the problem only, without the lane's options.
+- Designer A: `session_013QoYWVPCXj7aSEDFn6whWN`. Designer B: `session_013QoYWVRzhbmVxgkEjcbcrm`.
+- The lane holds.
+- After reconciliation, an `[ev]` PR follows.
+
+## 2026-12-04 11:21Z — 8188 (lens) LAND verdict; merge awaits permission
+
+**Reviewer B's delta check on frozen head `92e9a84a5`** (appendix on `embedcorner/review-lens-second-order-b` at `73ed7625`). **Verdict: LAND, nothing owed.**
+- All 17 unit mutants red their table rows, and all 136 pairs red.
+- The fallthrough (`lens_or_on`, `chord_on`) only reaches readings that main already ran, so no new certificate path opens.
+- The chord concession's two sides hold: the presentation is a superset, which can cost a certificate but never give a wrong one.
+- The composed exit is still unreachable from tier 3.
+- CI run 47319139963: kernel is red only on the cone-legs row.
+- Open and not owed (style): `chord_on`'s placement; one function re-derives the affine frame and the vertex decision.
+- B never received the 10:20Z fix list (message loss, not latency), so it checked the delta against both reviews' findings instead.
+
+**The merge.** The merge call (`merge_method=merge`, sha-pinned) was refused by the session's permission classifier, though the same call merged 8159 and 8142 earlier this sitting. Not worked around: 8188 is left mergeable for Ev or a later permission grant.
+
+## 2026-12-04 12:01Z — crease fork converged (conditional); check-in 93
+
+**The crease fork (8191).** Both designers reported by 11:14Z. Round 1 crossed: each moved to the other's mechanism. Round 2 converged on one vertex reading, chosen by a census, with the same rule on each branch:
+- if a tie with no analytic face is certified only by `tied_parted`: the general tie reading (the cone criterion, a same-side disjunct with guards, the closed-edge join presentation);
+- otherwise: the carrier outcome at a point corner's tied side, and `tied_parted` is retired.
+
+The 8191 lane is measuring P1–P3 on the measure branch. The `[ev]` PR follows with the measured branch. The record is on `analysis/design-fork/closed-curve-crease` (`9ad2024dc6`).
+
+**Error in my brief, named by both designers.** I wrote that no plane through P has the faces opposite. That is false: only the tie's own plane fails. The `[ev]` PR states the correction.
+
+**Class (log).** A sufficient condition coded as a reading's definition refuses valid cases with no new geometry. `tied_parted`'s "opposite sides" was one case of a cone criterion. When a reading refuses a valid body, ask whether it encodes a stated criterion, or only a sufficient case of one.
+
+## 2026-12-04 12:57Z — 8190 (zero-through) reported; dual review dispatched
+
+**The report.** Frozen head `54ad57000`; measure branch `e1dc4c4f1`.
+- **The reading:** a Through side is read as two arms, either side of v's place (bisected, then image-checked), with each arm's bend read alone. `tied_parted` reads every arm pair.
+- **Census:** 2841/97/233 → 2897/97/177. All 56 moves are the witness's: Refused → Embedded. None move from Crosses, and none to a refusal.
+- **Tour:** byte-identical.
+- **Mutants:** 19 rows, run singly and in all 66 pairs.
+  - `throughon` covers a pair (it reds only with `place`); that is disclosed.
+  - `anylo` reds nothing, as argued.
+  - The hull is a completeness control, not a soundness guard.
+- **CI kernel:** red only on the cone-legs row and the timing bar, both main's.
+
+**Review tier: dual (two Opus).** Reason: a second-order reading at a new presentation. A wrong one certifies a self-intersection.
+- A: `session_013QoYWYWFHAibj9hcAE2yfZ`. B: `session_013QoYWVXNA7frV9jjBLogRQ`.
+- Brief: `briefs/review-zero-through.md`, plus three pointed checks: `throughon`'s cover, `anylo`'s argument, and the "one arm alone" claim.
+
+## 2026-12-04 13:01Z — friction: the census door's 90-test set takes about 70 min per run
+
+8142's census-door set (90 tests) takes about 70 minutes per run in a cloud lane, on two-shared-arcs' after-census. Each unit runs it twice, before and after, so it dominates every corner lane's wall-clock time. That is far over the 15-minute bar for a local step.
+
+Not dispatched yet. A lane that shards the set, or caches the "before" side per main commit, is a candidate once the P0/P1 rows drain. It is filed as a finding here so it is not lost.
+
+## 2026-12-04 13:18Z — 8189 (arc-overlap-tie) delta frozen; delta review dispatched
+
+**The delta.** Frozen head `6f5c8c2424`.
+- Pass 5′ now reads a curved overlap's sides through the one wedge test (`wedge` on an `EdgeAt` frame, `wedges_overlap_at`, `sides_finding`). CENSUSREAD's row is closed on the branch.
+- **Witness:** the curved keel. The wrong side (the reverted graft, and `subtract`) refuses `CoincidentWedgesOverlap`; the right side (the slit halves) passes. Run hosted at 1e-6 and 1e-12.
+- **Mutants:** M1–M5 and S1–S4, with pairs.
+- **New move:** the unrecorded two-arcs row now reads `CoincidentWedgesOverlapUndecided{PendingFace}`. It is typed and fail-closed.
+- **Sweep:** 782 slow rows. 5 fail, all on file elsewhere; 5 hit the 240 s cap.
+- **CI kernel:** red only on the cone-legs row.
+
+**The review.** A full delta review goes to the same reviewer (`session_013QoYWUSuk7X2izBpt7r6nP`). The dispatch carries the relaxed-refusal class question explicitly: what 8097's refusal stopped beyond its row.
+
+## 2026-12-04 13:40Z — crease fork to Ev on PR 8191
+
+PR 8191 is retitled `[ev]`, with the question at the top of its body and both designers' final `For Ev` sections verbatim, labelled A and B.
+- **Recommendation (agreed):** the carrier outcome at a point corner's tied side, chosen by P2.
+- **`tied_parted`:** retired after a census shows the carrier outcome certifies its 42 pairs.
+- **Open before retirement:** the 4 same-side ties, and the near misses.
+- **The unit row** on the branch states the question.
+- **Fork row:** `docs/DESIGN-FORK-LOG.md` row 8191 (labels only).
+- **Subscribed** to PR activity for Ev's answer.
+- **Held:** the 8191 lane, and the designers, idle for any follow-up.
+
+## 2026-12-04 14:07Z — 8189 delta review: MAJOR-2 (`∖` ships a wrong-side keel), fixed in-PR
+
+**The review** (`caf24600`). The side reading holds: the witness both ways at 12 new poses, one wedge test, the gating, CI.
+
+**MAJOR-2 (DEMONSTRATED).** `subtract(brick, slit half)` returns `Ok(Body)`, a wrong-side body that tier 3 passes and only tier 3′ refuses.
+- On main the half was refused as an operand, so `∖` never ran.
+- **Ruled:** `revert`'s coincident-edge refusal is extended to arcs in this PR, via `curved_overlap`, and the P2 row closes there.
+- Shipping a body main refuses is a regression, not a deferral. It is the line twin's rule, so it is no design fork.
+
+**Also owed:**
+- MINOR-3: a row for the `answered` branch;
+- NOTE-4: topo rows for the tangent-orientation mutant and the arm mutant;
+- the one-point side reading, argued or read at both ends;
+- two style items.
+
+**Class (the second instance today).** The relaxed-refusal class held again, one layer out: the refusal being relaxed was guarding a downstream door (`∖`), not only the census. When a refusal is relaxed, ask what its callers' callers now receive, not only what the refusing function now certifies.
+
+## 2026-12-04 14:35Z — 8190 dual review: APPROVE-WITH-FIXES ×2
+
+**The reviews.** A (`review-zero-through-a`) and B (`-b`) both found no false certificate at `54ad57000c`; the witness re-ran 56 → Embedded. Both reports landed about 13:14Z and 13:25Z. Neither reviewer's message reached this session: the second message loss today, after 8188 B's fix list. Read from the probe branches.
+
+**Fixes owed** (rows and text):
+- A MAJOR-1: `throughon` is a single soundness guard. A side through `q` tilted out of ψ shows it.
+- B M1 and A MINOR-1: "both arms read" is a soundness guard, not completeness. A NURBS corner partners a Through side and crosses on one arm alone. Pin both directions.
+- The doc claims restated within the concession.
+- `place`'s liveness gap recorded.
+- Mutant names removed from the row docs.
+- Style.
+
+**Class (the third instance this sitting).** A disclosed subsumption or "completeness only" label was false, and found only by a mutant built for it: 8159 cover, then 8188 credit, now 8190.
+- Reviewers' dispatches already ask for pair mutants.
+- What caught these was a fixture built to make the disclosed-covered guard red alone.
+- Future dispatches should ask for that explicitly: for each "X covers Y" or "completeness only", build the input that reds Y with X intact.
+
+**Friction.** Two reviewer reports were lost in transit this sitting. At each check-in, read child sessions that are idle and `completed`, and do not wait for their message.
+
+## 2026-12-04 15:20Z — 8190 (zero-through) landed
+
+**Verdict.** Reviewer A's delta check on `aee66911a` says LAND.
+- All of both reviews' findings are closed.
+- The refactor is verdict-neutral: `side_box` is asserted equal to each old spelling, and 35 probe and near-miss rows pass.
+- The witness door lines are identical to the old head.
+- CI kernel is red only on the cone-legs row.
+
+**Merged** as `7c2043ea48`. This merge call went through; the identical call for 8188 at 11:21Z was refused, and 8188 still waits on Ev.
+
+The lane and reviewer A are archived. The 8188 lane was asked to merge main: the expected conflict is the module doc's concession prose.
+
+## 2026-12-04 15:28Z — 8195 (two-shared-arcs) reported; dual review now, merge held
+
+**The report.** Frozen head `6d359244`, based on 8188.
+- `corner_of` makes a `Corner::both` of two shared walls, and `both_arcs` reads them as one conic. The guards: G1 at both joins, and a side from the loop.
+- **Census:** 2887/97/187 on both sides. Nothing moves to Embedded or from Crosses.
+- **26 asks** move from refusal to refusal: fast `Uncertified{Edge, Departure}` becomes `Budget{Depth}` walks at a kept tie.
+- **Cost:** about 1.6–2× on three slow rows.
+- **Filed:**
+  - P1 `a-curve-read-through-a-vertex-shared-alone-is-not-read-at-its-tie`;
+  - P2: the quarter-turn ellipse arcs, a design question with options (a) store on one statement and (b) a new ε concession. Left P2.
+
+**Ruled (sequencing).** Dual review now (A `session_013QoYWWH1F4CEeBeL1agbGb`, B `session_013QoYWWeBDrCu1TkSGUZaKL`). Hold the merge until the reading that ends the walk at P lands.
+- **Alternative:** land now. Rejected because main would carry slower, less specific refusals with no certificate gained.
+- **The P1 is PR 8191's pair:** the cap's `Pair(Point, Point)` against the bore wall at P. Its sketch (extend `tied_side`) contradicts the designers' recommendation to retire `tied_parted`. The lane re-points it to 8191's question after the review.
+- **Review tier: dual (two Opus).** A new corner reading. The dispatch adds the "build the input that reds the covered guard" check from the 14:35Z class.
+
+## 2026-12-04 15:30Z — notes
+
+- **8188** merged main (8190) at `f5b658517`. The one conflict was the concession's "At a vertex" bullet, prose only; both clauses are kept. Still approved; the merge waits on Ev.
+- **Census friction, sized.** Three tests dominate the 90-test set's ~70 min. Each takes about 14–15 min in dev, before and after:
+  - `blend_recourse_followability::the_reorder_leg_builds_where_the_boolean_serves_the_band`;
+  - `parallel_cylinder_join::a_rod_tipped_off_parallel_over_a_long_wall_is_read_as_skew`;
+  - `parallel_cylinder_join::a_tipped_rod_reads_alike_in_both_operand_orders`.
+
+  Dropping them from the door's set, or caching their "before" per main commit, would cut a corner lane's census to roughly a third. Not yet dispatched.
+
+## 2026-12-04 15:40Z — crease fork ruled; carrier-outcome lane dispatched
+
+**Ruled.** Ev (PR 8191, 15:36Z) adopted the recommendation: tied vertices are read through one face's carrier, and `tied_parted` is retired.
+- The fork row's second half is committed on 8191 (`2cb4564038`). The analysis record is updated.
+- `[ev]` is off the title, and the answer is at the top of the body.
+
+**Dispatched.** The 8191 lane (`session_013QoYWVivhFsrWNT4TybbF1`) builds it on its own branch. Brief: `briefs/carrier-outcome.md` (`c892514f93`).
+- **Phase 1, this PR:** the outcome in `sign_on`'s point arm, the witnesses, the near misses, the guards, the census, and 8195's P1 checked on the measure branch.
+- **Phase 2, stacked:** the retirement, once the census shows the outcome certifies all of `tied_parted`'s pairs. 8190's Through moves landed after the 42-pair census, so they are named too.
+- **Review tier: dual (two Opus).**
+
+Designers A and B are archived.
+
+## 2026-12-04 16:35Z — 8195 adjudicated; 8191's base still unmerged
+
+**8195 (two-shared-arcs).** Both reviews are in.
+
+- A approves (`embedcorner/review-two-shared-arcs-a`, 0a332a6996).
+- B approves with fixes (`-b`, b715b9f0b5).
+- No MAJOR. The census is unchanged at 2887 / 97 / 187. The `Budget{Depth}` refusal is honest: it stops at the cap × wall pair, which is the crease P1.
+- The reviewers disagreed on the `g1w` cover:
+  - A judged it TRUE, on geometry whose arc ends sit at their keyed vertices.
+  - B demonstrated it false (`probe_b_g1w_alone`): one conic, under a turn, G1 at v, with the far end off key w.
+  - **Ruled for B.** The cover's real premise is tier 3's end certification, not `g1v`.
+- **Class: false cover, fourth this sitting** (8159, 8188, 8190, 8195). The dispatch rule logged at 14:35Z ("build the input that reds the covered guard with the cover intact") caught this one in review, not in the lane. Next lane briefs ask the lane to run that build itself before writing a cover paragraph.
+- **Fixes relayed (12 items):**
+  - the true premise at the claim site, with B's probe as a row;
+  - the `g1v` disclosure reworded;
+  - the census prose for the 4 Edge→Vertex moves;
+  - the fallthrough layers stated once;
+  - the stale `Along::params` / `Along::stops` docs, with the two-edge invariant at the claim site;
+  - the two negative rows pinning their exact outcome;
+  - `Corner`'s four bools made an enum if they are exclusive, or else a P2 row;
+  - the lower-key helper;
+  - `one_way` added to the private-spelling class row;
+  - the unit-only guards checked against 8142's P2 class row;
+  - the slow-set comment given its measured range;
+  - S8 left to the lane.
+- Reviewer A is archived. B is kept for a delta check of the enum refactor and MINOR-1.
+- **Known red, new to the list:** `band_closed_mixed_chain::every_edge_of_a_rounded_pocket_filleted_is_embedded_in_every_pose`. It is a slow-set row, red on main 9c83233b, already filed as `work/green/the-rounded-pocket-embedding-row-pins-an-edge-and-reads-a-vertex-on-main.md`.
+
+**8191.** The lane pushed phase-1 commits through 900b8c3394 but has still not merged its base `embedcorner/lens-second-order` (f5b658517). Hence the repeated "merge ref" reds. The 15:47Z instruction was probably lost in transit, so it was re-sent at 16:29Z.
+
+## 2026-12-04 17:00Z — 8189's (b) is a design fork; designers dispatched
+
+**The verdict.** The delta check of 8189 at d33045a414 (Appendix 2, `embedcorner/review-arc-overlap-tie` @ fea1f3a6) says LAND, with no correctness fix owed.
+- (a) holds: ∖ refuses `CoincidentArcs` at 18 keel halves, the rim union and a curved pinch.
+- (b) is sound: tier 3's `settle` reads a one-curve tie's wedges through `census::curved_tie`, and refuses a subset of what main refused.
+
+**Why (b) is Ev's call.** It moves a side reading into tier 3, and that reading is not local to the vertex. The boundary it moves is ratified.
+- The sentence is `crates/topo/README.md:829`: "Tier 3′ reads every touch for sides…".
+- I traced it after unshallowing main with `--filter=blob:none` and bisecting 426 README commits. It first appears at 7c3bac57e7, the merge applying Ev's PR 4795 rulings. 4795 was merged by evgunter on 2026-10-19. Its DESIGN.md wording then said "on one line"; it now says "on one piece".
+- It is therefore a change to a ratified decision, not a re-wording, and is treated as a fork.
+- Alternatives exist: the line split, where tier 3 passes the pair, tier 3′ reads it, and tier-3-only doors ship it unread, as they do for lines today. A middle path is also open.
+
+**The fork.**
+- Draw: bytes 212 and 235, so two designers. Both are Opus 5.5 (deviation: Fable is out per Ev).
+- Record on `analysis/design-fork/tied-arc-sides-tier` @ 253471a840.
+- Brief: `briefs/design-tied-arc-sides-tier.md` @ 0d9783c7c5.
+- Designer A is session_013QoYWXPe8ZDVf9t2GDBkjc; designer B is session_013QoYWYhTi2QAQuRGhGCiPN.
+- The protocol hash is now ddd201f411, since the unshallowed history resolves `git log -1 -- docs/DESIGN-FORK-PROTOCOL.md` past the merge. The 8191 row recorded 0697f55f2f, the merge that brought it in. The protocol's content is the same.
+
+**What the lane does meanwhile.** It was told to leave (b) and the README paragraph alone until the ruling. It does the fork-independent items now:
+- MINOR-3: the `answered` branch is kept, disclosed and filed as the curved pinwheel twin. The lane's claim that the line branch was unpinned was falsified.
+- An open, dated row for the `insert_voids` curved-pinch residue.
+- NOTE-5 and NOTE-6 in the body.
+- Style S6–S8.
+
+**Friction.** A shallow checkout cannot answer the ratification check in `CLAUDE.md` ("in a shallow checkout every file reads as added at a graft"). `git fetch --filter=blob:none --unshallow` followed by a bisect over the file's commit list answered it in about 2 minutes. That is worth a line in the git-workflow memory; it is Ev's call, so it is not written there.
+
+## 2026-12-04 17:20Z — tier fork: both designers recommend C; round 1 on a ratified sentence; 8189 drops (b)
+
+**First reports** (record on `analysis/design-fork/tied-arc-sides-tier` @ 60bc2cf6f9). Both designers recommend C:
+- tier 3 finds a tied coincidence, lines and one-curve arcs alike, and reads no sides;
+- the at-rest gate's record confirmation reads the sides, and refuses a coincidence that nothing backs.
+
+Their premise correction, shared by both:
+- No door stops at tier 3 by design. Every finishing door pays `finish`, and `finish`'s `confirm_only` → `confirm_edge_edge` reads no sides.
+- A probed `finish` returning `Ok(Tier3Prime)` on a recorded wrong-side line pair, at 5 poses (`embedcorner/design-tied-arc-sides-tier-a` @ cccfd7b008).
+- That is already filed, at P2: `work/censusread/the-edge-edge-and-point-record-confirms-read-no-material-sides.md`. A's probe is a new witness, and the bar overstating it argues for P1. Both go to that row's PR once Ev rules.
+
+**Round 1, on one point both missed.** Both back an unrecorded tied line pair by shared point keys. `crates/topo/README.md`'s finished-body paragraph says the census "infers no record from shared bounds".
+- That sentence is ratified: it first appears at a969fd87c0, the `[ev]` PR 5967 ("a finished body carries its contact records…"), which evgunter merged on 2026-10-28.
+- Both designers were asked whether C contradicts it, and if so what happens to today's straight slits and in what order.
+
+**8189 drops (b) now (a sequencing ruling).**
+- Neither designer keeps tier 3's side reading. Dropping it returns tier 3 to main's ratified refusal of every curved `HigherOrder` tie, so nothing becomes less safe.
+- 8189 lands its census curved lane, pass 5′, the wedge test and ∖'s `CoincidentArcs`.
+- The keel witness is re-pinned to its main refusal, and the unit row stays open, blocked on the `[ev]` PR.
+- The alternative was holding all of 8189 for Ev. It was rejected because the sound parts would have waited for nothing.
+- The question goes to Ev as its own `[ev]` PR, editing the README and DESIGN `[topology.tiers]` item 3, once round 1 is in.
+
+## 2026-12-04 17:32Z — tier fork to Ev: `[ev]` PR 8208
+
+- **Round 1 converged.** Both designers found PR 5967's "infers no record from shared bounds" ratified, and withdrew their shared-keys backing.
+- **Agreed C:**
+  - tier 3 finds a coincidence (two edges along one carrier, lines and arcs alike) and keeps no fact of it;
+  - the at-rest gate reads its sides, backed by a record and nothing else;
+  - the 4795 sentence stays.
+- **The diff** states it as a clause in DESIGN `[topology.tiers]` item 3. That clause also resolves the `StraightPair` exception, which item 3's jet-determinacy rule (PR 8059) never allowed.
+- **The record.** The fork-log row's first half is on the PR branch (cca4721b36). The analysis record is @ `analysis/design-fork/tied-arc-sides-tier`. Both designers are archived. The session is subscribed to PR 8208.
+- **The one remaining difference** is the order of the first two steps, which is a sequencing call and mine once Ev rules:
+  - B: confirmation reads sides first; it stands alone and fixes the false `Tier3Prime`.
+  - A: PR 7481 (the split records) first.
+  - My lean is to dispatch both at once, since they are independent.
+
+## 2026-12-04 17:46Z — 8208 adopted and merged; its first step dispatched
+
+**Ev adopted C on PR 8208** ("ok sure i think this is good"), after asking for an example of the coincidence.
+- I answered on the PR with the split's straight one-end slit and the curved keel in the plane, each with its wrong-side twin, and with why a coincidence is not a tie.
+- The fork-log row's second half is filled in (5e312c7921). `[ev]` is off the title, and the PR is merged (080fefddfe). The session is unsubscribed from it.
+
+**The follow-ups.** CENSUSREAD has no orchestrator (its track reads `ready`), so EMBEDCORNER takes them. They are the ruling's own sequence, and this sitting has the context.
+1. **Confirmation reads sides** (`work/censusread/the-edge-edge-and-point-record-confirms-read-no-material-sides.md`).
+   - Raised P2 → P1, with A's `Tier3Prime` probe as its witness. Scope: the edge–edge confirm, lines and curves.
+   - Dispatched: lane session_013QoYWUU4huJgxNZXmQmbJm, `embedcorner/confirm-reads-sides`, stacked on 8189. Brief `briefs/confirm-reads-sides.md` @ eed727d61f.
+   - **Review tier: single, FULL.** It tightens the gate, and a wrong reading either refuses valid bodies or keeps passing wrong-side ones.
+2. **The tier-3 hand-off**, filed P1 and parked: `work/embedcorner/tier-3-hands-a-coincident-tie-to-the-gate.md`, blocked on PR 7481 and on (1).
+
+**Friction / blocker.** PR 7481 (`heldrecords/split-on`: the split records the coincident edges it mints) has been open and untouched since 2026-11-25. The keel and the hand-off both wait on it. HELDRECORDS is not this program, so this goes to Ev rather than to a dispatch.
+
+## 2026-12-04 18:08Z — confirm-reads-sides: 12 Boolean refusals move; ruled (a)
+
+**The interim finding** (`embedcorner/confirm-reads-sides` @ f9479f0c). The gate's confirm now reads a recorded overlap's wedges. A's two probes refuse, and a curved row passes right side and refuses reversed.
+- 12 topo rows move, all of one class, refusal to refusal, none from finished.
+- A Boolean result whose recorded pinch overlap `coincident_wedges_disjoint` refused (`LineWedges { Overlap }`) now refuses one step earlier, at the same door's `T::finish`, as `ResultInvalid { CoincidentWedgesOverlap }`.
+
+**Ruled (a): re-pin.**
+- The gate is the reader per 8208, and its step 5 folds the Boolean's sweep into the gate.
+- Rejected (b), running `coincident_wedges_disjoint` before `finish`. It would read lines on a body tier 3 has not passed, moving other refusals, and works against the ruled direction.
+- **Conditions on the re-pin:**
+  - `LineWedges` stays live on an unrecorded overlap, with a row pinning it;
+  - the gate's finding names the pair;
+  - the editor-core refusal rows and pncad-py tags are checked, and their moves listed under "public error moves";
+  - each re-pinned row carries a one-line note.
+- **Not counted a design question.** The public error variant moves as a consequence of the ruled reader, not a new decision, and the variant stays.
+
+## 2026-12-04 18:22Z — 8191: the carrier lemma fails at a plane tangent to a hole; crease designers recalled (round 3)
+
+**8191's base merge is done** (0692840fa6, after a third prompt). CI on it is clean.
+
+**The retirement measurement** (1d32611911, `census-notied.txt` on the measure branch). With `tied_parted` disabled, all five census tests where it certifies lose their asks. The carrier outcome refuses each of the 1750 corners it is asked on.
+- `a_boss_over_a_hole_by_pose`: 72 asks.
+- The plane-tangent-to-a-hole rows: 4 of 7, 1 of 6 and 1 of 4.
+- The tied-vertex second-order row: 4.
+
+The lane's reason is that a plane tangent to a hole and the hole's cylinder meet along a whole ruling through the vertex. Neither carrier signs the other face off its zero.
+
+**What it breaks.** This falsifies the lemma both crease designers relied on and Ev adopted on: "some face's carrier always separates when the parting lies outside the cone". The earlier "42 ties, all analytic" census classified ties by analytic faces, which does not test the lemma.
+
+**What follows.** By the designers' own stated rule (one vertex reading chosen by the census; if any tie needs `tied_parted`, pick the general tie reading), the census now points to (ii), not (i).
+
+**Done:**
+- Unarchived crease designers A (session_013QoYWVPCXj7aSEDFn6whWN) and B (session_013QoYWVRzhbmVxgkEjcbcrm), and sent round 3: verify the finding, apply their rule, say which answer gives Ev one vertex reading, and say what (ii) owes.
+- The 8191 lane finishes its phase-1 report. The dual review (`briefs/review-carrier-outcome.md`) is **held**, and phase 2 is not started.
+
+**Class: the false-cover pattern at design level.** A designers' lemma was "verified" by a census that classified by a property other than the lemma's premise. It is the same shape as the sitting's four false cover disclosures. Next time, a dispatch that rests on a lemma asks for the census that falsifies the lemma's *conclusion*, not a proxy for it.
+
+## 2026-12-04 18:25Z — 8191 goes back to Ev
+
+**Round 3 is in.** Both crease designers confirm the lane's finding. The lemma fails at h_A = −h_B (a plane tangent to a hole), and the earlier census tested a proxy. Each applies its own rule and now recommends **(ii)**: the general tie reading, with `tied_parted` gaining the same-side case, the join presentation, and (i) dropped. Recorded at `analysis/design-fork/closed-curve-crease` (a1066e13df, fb410f05d6).
+
+**Done:**
+- PR 8191 is retitled `[ev] …`. Its body opens with the reversal question, says plainly that the adoption rested on a falsified lemma, and lists what (ii) owes. Both round-3 sections follow verbatim, labelled A and B. The session is subscribed to the PR.
+- Crease designers A and B are archived.
+- The 8191 lane keeps holding phase 2. The dual review stays held: its brief reviews (i), and gets rewritten for (ii) if Ev agrees.
+
+**Slip:** fb410f05d6, a time correction on the analysis branch, was committed without `-c user.name/-c user.email`. Its committer is the harness default, `Claude <noreply@anthropic.com>`, which is not a personal identifier. It is on an analysis branch, and under merge-only it stays. All commits pass both `-c` flags explicitly.
+
+## 2026-12-04 18:28Z — 8189 drops (b)
+
+- The lane pushed 4388426bb6, the tie arms reverted to main. What stays: pass 5′ side reading, the curved overlap lane, and ∖ `CoincidentArcs`. These are pinned on a new untied pinch row. The keel row is re-pinned to main's refusal. CI's kernel reds are main's own.
+- The lane reopened the rim-witness row as "blocked on Ev's tier ruling". That ruling is made (8208, C), so I asked the lane to park the row on `tier-3-hands-a-coincident-tie-to-the-gate` and reword it.
+- The 8189 reviewer (session_013QoYWUSuk7X2izBpt7r6nP) is dispatched on a delta check with six claims: a clean revert, the survivors self-standing, the pinch row's doors and their mutants, the keel, CI reds being main's, and the corrected notes. **Tier: delta of the existing single FULL review**, since it is a revert plus a new row.
+
+## 2026-12-04 18:42Z — 8189 merged; main's new model rules
+
+- **PR 8189 merged** at f4101cb3b6, head 6b83cef4d9. The reviewer's delta check passed claims 1–5 and failed 6 on two stale notes (CENSUSREAD, TOPO). The lane corrected those in place, since both were the PR's own additions and absent from main. The merge went in over a running CI: the last delta was text-only, and the prior head's kernel reds are main's (cone-legs, offer_rows, keel split, rim witness). Style S9/S10 are recorded, not owed. The lane and reviewer are archived. The confirm-reads-sides lane is told to merge main and base on it.
+- **Main changed the model rules today.** The model comparison concluded. Implementers run on Opus 5.5 and reviews on Fable 5.2. The new second-reviewer experiment (`docs/SECOND-REVIEWER-PROTOCOL.md`) puts a Fable first reviewer on every dual-tier unit. Ev's instruction to this sitting is "fable usage is out, so run everything on opus, including using dual opus reviewers or designers if indicated". So:
+  - single reviews run on Opus 5.5;
+  - dual reviews are two Opus 5.5. Such a unit cannot be a second-reviewer row, since the protocol's first reviewer is Fable, so it enters no row and its log entry says why;
+  - the new rule "any other single review waits for Ev" when Fable is exhausted is already answered by Ev's instruction.

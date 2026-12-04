@@ -30,6 +30,17 @@ use crate::session::range::RangeTarget;
 use crate::session::refuse::Refusal;
 use crate::session::select::{FaceSelection, Hovered, Selection};
 
+/// **Which save door a [`SessionOp::SaveAnyway`] repeats.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaveAct {
+    /// [`SessionOp::Save`].
+    Save,
+    /// [`SessionOp::Overwrite`].
+    Overwrite,
+    /// [`SessionOp::SaveAsNewDocument`].
+    NewDocument,
+}
+
 /// One typed operation on the session.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SessionOp {
@@ -372,7 +383,8 @@ pub enum SessionOp {
     /// Stop the `range?` run in flight, keeping what it has proven.
     /// Nothing in flight is nothing to stop.
     StopRange,
-    /// Ask for the current document to be evaluated again.
+    /// Re-read the document's folder, and ask for the current document
+    /// to be evaluated again.
     ///
     /// The pair to [`SessionOp::CancelEvaluation`], and the only way
     /// back from a cancel: a canceled run leaves the picture older than
@@ -380,7 +392,19 @@ pub enum SessionOp {
     /// re-submit goes through an edit or an undo, i.e. through changing
     /// the document to get it re-drawn. The memo makes the re-run of an
     /// unchanged document nearly free.
+    ///
+    /// The re-read is the session's read of its folder
+    /// ([`crate::parts::StoreRead`]), which the Add part listing and each
+    /// reference's standing are read off: a part saved since the last
+    /// read is offered its accept here, while the memo keeps drawing the
+    /// version the reference pins.
     Reevaluate,
+    /// **Read the document's folder again** ([`crate::parts::StoreRead`]),
+    /// evaluating nothing: the Add part listing and each reference's
+    /// standing are read off the new read, so a part saved since the
+    /// last one is offered its accept. Opening the Add part chooser and
+    /// its Rescan push it.
+    ReadFolder,
     /// Replace the session's document with a file's, and restore the
     /// display frames its saved layout holds ([`crate::layout`]); what
     /// of the layout does not restore is the outcome's
@@ -401,12 +425,25 @@ pub enum SessionOp {
     /// refusal; both arrive as [`Refusal::Workspace`].
     ///
     /// **A save-as MOVES the document seam**: the directory rule
-    /// follows the file, so an assembly saved into a directory that
-    /// does not hold its parts silently rebinds to that directory and
-    /// its instances refuse at the next evaluation — typed on the tree
-    /// badges, and recoverable by saving back, but nothing warns
-    /// first (`work/versions/document-seam-no-in-session-change-detection.md`).
+    /// follows the file, so the session rebinds to the folder it saved
+    /// into. The save carries every version the document pins into
+    /// that folder's store, copied from the session's own folder, so
+    /// its instances resolve there as they did; a version neither
+    /// store holds refuses the save `NotHeld` before anything is
+    /// written, offering to save anyway ([`SessionOp::SaveAnyway`]),
+    /// and a session folder that does not scan refuses it with the
+    /// scan's refusal.
+    ///
+    /// **A save names the head it replaces**: at the session's own file
+    /// it replaces the version the session last read there (at open, or
+    /// its own last save), and refuses `HeadMoved` when another writer
+    /// saved the file since; [`crate::recourse::offers`] reads the three
+    /// ways on out of that refusal. At any other path the file is the
+    /// one the person chose, and whatever it holds is replaced.
     Save(PathBuf),
+    /// **Save over whatever the file holds**: [`SessionOp::Save`] naming
+    /// no head, the act a `HeadMoved` refusal offers as its overwrite.
+    Overwrite(PathBuf),
     /// **Save as a new document** (DI4): the committed document under
     /// a fresh random id, written at the path through that folder's
     /// store, and the session's whole history re-identified under the
@@ -416,6 +453,13 @@ pub enum SessionOp {
     /// is then backed by the path and its resolver follows the folder,
     /// and its layout is written beside the path under the new id.
     SaveAsNewDocument(PathBuf),
+    /// **Save anyway**: the save door `act` names, at the path, with
+    /// every pinned version no store holds left not held, as it already
+    /// was in the document (`pncad::workspace::Missing::Keep`); every
+    /// version something holds is carried as a save carries it. The act
+    /// a save refused `NotHeld` offers ([`crate::session::AnywayChoice`]),
+    /// never a save's default.
+    SaveAnyway(SaveAct, PathBuf),
     /// Turn the toggle of the body `node` builds, or of the outline it
     /// draws, on or off (G3): a DISPLAY operation over what the toggle
     /// reads now — off drops what draws it, on draws a body the picture
@@ -727,6 +771,27 @@ pub enum SessionOp {
         /// turn.
         angle: Formula,
     },
+    /// **Insert one solid tube** — what a New tube button commits: a
+    /// `Node::Tube`, a ring torus or an elbow of one, reading no other
+    /// node. It lands unplaced, drawn in its own space about its own
+    /// `z` axis, as an extrude does, and is selected, so its Properties
+    /// slot rows are where its numbers are written (create, then edit).
+    ///
+    /// The window's KIND is chosen here and nowhere after: no edit
+    /// re-writes a `TubeWindow`, so a ring stays a ring and an elbow an
+    /// elbow, its two angles slots like the radii. Nothing is checked
+    /// at the door: a window that is reversed or reaches a full turn,
+    /// and radii outside `R > r > 0`, are the tube's own refusals where
+    /// it evaluates, on its badge.
+    AddTube {
+        /// The spine circle's radius (`Length`).
+        major_radius: Formula,
+        /// The traversed window: the full ring, or an arc between two
+        /// angles (`Angle`).
+        window: pncad::document::TubeWindow<Formula>,
+        /// The cross-sectional radius (`Length`).
+        minor_radius: Formula,
+    },
     /// Insert one boolean of existing bodies — the boolean tool's one
     /// committed action (GAUTH-4).
     ///
@@ -997,7 +1062,7 @@ pub enum SessionOp {
     /// **The pin is minted HERE, not carried in.** The op names only
     /// which part (`id`); the version it pins is the store's content
     /// at the moment of the commit
-    /// (`Workspace::current_pin`), so an authored reference always
+    /// (`Workspace::head`), so an authored reference always
     /// starts life resolving. From then on A4's Cargo.lock semantics
     /// hold: the pin moves by its own recorded edit and by nothing
     /// else.
@@ -1339,6 +1404,7 @@ impl SessionOp {
             | Self::DrawOnFace { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
+            | Self::AddTube { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -1383,9 +1449,12 @@ impl SessionOp {
             | Self::CancelEvaluation
             | Self::StopRange
             | Self::Reevaluate
+            | Self::ReadFolder
             | Self::Open(_)
             | Self::Save(_)
+            | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
+            | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginFreeMove { .. }
@@ -1456,9 +1525,12 @@ impl SessionOp {
             | Self::CancelEvaluation
             | Self::StopRange
             | Self::Reevaluate
+            | Self::ReadFolder
             | Self::Open(_)
             | Self::Save(_)
+            | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
+            | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
             | Self::SetSpaceHidden { .. }
             | Self::AddMate { .. }
@@ -1470,6 +1542,7 @@ impl SessionOp {
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
+            | Self::AddTube { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -1665,7 +1738,10 @@ impl SessionOp {
             | Self::CancelEvaluation
             | Self::StopRange
             | Self::Reevaluate
+            | Self::ReadFolder
             | Self::Save(_)
+            | Self::Overwrite(_)
+            | Self::SaveAnyway(SaveAct::Save | SaveAct::Overwrite, _)
             | Self::SetBodyOn { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginGesture { .. }
@@ -1693,6 +1769,7 @@ impl SessionOp {
             | Self::Redo
             | Self::Open(_)
             | Self::SaveAsNewDocument(_)
+            | Self::SaveAnyway(SaveAct::NewDocument, _)
             | Self::NewDocument { .. }
             | Self::AddMate { .. }
             | Self::SetBundle { .. }
@@ -1702,6 +1779,7 @@ impl SessionOp {
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
+            | Self::AddTube { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -1803,8 +1881,11 @@ impl SessionOp {
             | Self::CancelEvaluation
             | Self::StopRange
             | Self::Reevaluate
+            | Self::ReadFolder
             | Self::Save(_)
+            | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
+            | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginFreeMove { .. }
@@ -1838,6 +1919,7 @@ impl SessionOp {
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
+            | Self::AddTube { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -1863,22 +1945,82 @@ impl SessionOp {
     /// creation selects the node its noun names**
     /// (`crates/viewer/README.md`, "A create gesture commits the
     /// node"): the chrome selects [`OpOutcome::made`] once the op
-    /// lands, so the node's edit surface opens on it. A gesture brought
-    /// under the rule joins the list here.
+    /// lands, so the node's edit surface opens on it. Every operation is
+    /// listed, so a new one is sorted by whoever adds it.
     #[must_use]
     pub fn selects_what_it_makes(&self) -> bool {
         match self {
             Self::CreateLabelled { creation, .. } => creation.op().selects_what_it_makes(),
-            op => matches!(
-                op,
-                Self::AddProfile { .. }
-                    | Self::AddDatum { .. }
-                    | Self::DrawOnFace { .. }
-                    | Self::AddExtrude { .. }
-                    | Self::AddRevolve { .. }
-                    | Self::AddSplit { .. }
-                    | Self::AddMirror { .. }
-            ),
+            Self::AddProfile { .. }
+            | Self::AddDatum { .. }
+            | Self::DrawOnFace { .. }
+            | Self::AddExtrude { .. }
+            | Self::AddRevolve { .. }
+            | Self::AddTube { .. }
+            | Self::AddSplit { .. }
+            | Self::AddMirror { .. } => true,
+            // Not a creation, or a creation whose gesture keeps the
+            // selection where it was.
+            Self::AddBoolean { .. }
+            | Self::AddAssertion { .. }
+            | Self::AssertQuieting { .. }
+            | Self::Place { .. }
+            | Self::AddPattern { .. }
+            | Self::AddFusedPattern { .. }
+            | Self::AddFillet { .. }
+            | Self::AddChamfer { .. }
+            | Self::AddPart { .. }
+            | Self::AddInstance { .. }
+            | Self::AddMate { .. }
+            | Self::SetBundle { .. }
+            | Self::Select(_)
+            | Self::Hover(_)
+            | Self::DeleteNode { .. }
+            | Self::RemoveConstraint { .. }
+            | Self::IntoOwnSpace { .. }
+            | Self::SetSlot { .. }
+            | Self::SetSlotVariable { .. }
+            | Self::DeclineOffer { .. }
+            | Self::ProveRange { .. }
+            | Self::SetSlotUnit { .. }
+            | Self::SetSlotExpression { .. }
+            | Self::SetVariable { .. }
+            | Self::SetVariableUnit { .. }
+            | Self::SetVariableText { .. }
+            | Self::DeclareVar { .. }
+            | Self::RenameVar { .. }
+            | Self::DeleteVar { .. }
+            | Self::BeginGesture { .. }
+            | Self::BeginVariableGesture { .. }
+            | Self::PreviewGesture { .. }
+            | Self::CommitGesture { .. }
+            | Self::PreviewVariableGesture { .. }
+            | Self::CommitVariableGesture { .. }
+            | Self::CancelGesture
+            | Self::Undo
+            | Self::Redo
+            | Self::CancelEvaluation
+            | Self::StopRange
+            | Self::Reevaluate
+            | Self::ReadFolder
+            | Self::Open(_)
+            | Self::Save(_)
+            | Self::Overwrite(_)
+            | Self::SaveAsNewDocument(_)
+            | Self::SaveAnyway(..)
+            | Self::SetBodyOn { .. }
+            | Self::SetSpaceHidden { .. }
+            | Self::BeginFreeMove { .. }
+            | Self::PreviewFreeMove { .. }
+            | Self::CommitFreeMove { .. }
+            | Self::CancelFreeMove
+            | Self::NewDocument { .. }
+            | Self::EditProfile { .. }
+            | Self::AcceptPartVersion { .. }
+            | Self::SetLabel { .. }
+            | Self::SetProduct { .. }
+            | Self::AddToProduct { .. }
+            | Self::RepointPlacements { .. } => false,
         }
     }
 
@@ -1905,8 +2047,11 @@ impl SessionOp {
             | Self::CancelEvaluation
             | Self::StopRange
             | Self::Reevaluate
+            | Self::ReadFolder
             | Self::Save(_)
+            | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
+            | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginFreeMove { .. }
@@ -1940,6 +2085,7 @@ impl SessionOp {
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
+            | Self::AddTube { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -2136,7 +2282,8 @@ pub struct OpOutcome {
     /// this says what of its layout was not.
     ///
     /// Empty on every operation but [`SessionOp::Open`],
-    /// [`SessionOp::Save`] and [`SessionOp::SaveAsNewDocument`].
+    /// [`SessionOp::Save`], [`SessionOp::Overwrite`],
+    /// [`SessionOp::SaveAsNewDocument`] and [`SessionOp::SaveAnyway`].
     pub layout: LayoutReport,
 }
 

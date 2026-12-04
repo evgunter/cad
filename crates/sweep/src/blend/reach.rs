@@ -102,7 +102,7 @@ use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, Ver
 use super::arms::{chamfer_corner_patch, corner_ball, line_meet};
 use super::band_end::{MixedVertex, Turn, TurnRunOut};
 use super::battery::{
-    Convexity, carrier_of, classified, face_clearance_margin, outward, same_supports,
+    Convexity, SupportPairs, carrier_of, classified, face_clearance_margin, junction_pairs, outward,
 };
 use super::build::corner_missed;
 use super::chain::{Chain, Link};
@@ -2951,6 +2951,30 @@ impl<T: Bounds> Unclear<T> {
     }
 }
 
+/// **The junctions where a band runs on into the next link's through
+/// their shared section**: those on two support pairs, by the junction
+/// verdict ([`SupportPairs`]). A junction on one pair is no section, the
+/// two links' bands being one surface through it.
+///
+/// # Errors
+///
+/// [`junction_pairs`]'s.
+fn section_vertices<T: Real, B>(
+    body: &Body<T>,
+    chains: &[Chain<T, B>],
+) -> Result<Vec<VertexKey>, BlendError> {
+    let mut sections = Vec::new();
+    for c in chains {
+        let links: Vec<&Link<T, B>> = c.links().collect();
+        for j in &c.junctions {
+            if junction_pairs(body, links[j.arriving], links[j.leaving])? == SupportPairs::Two {
+                sections.push(j.vertex);
+            }
+        }
+    }
+    Ok(sections)
+}
+
 /// **Meter every chain's reach against every face of the body it does
 /// not exclude** (module docs), before any mutation, completing the
 /// request's three-way verdict `unclear` (the end-face meter's readings
@@ -3014,17 +3038,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
         .iter()
         .map(|c| c.links().flat_map(|l| [l.face_a, l.face_b]).collect())
         .collect();
-    // The junctions onto a link on other supports, where a band runs
-    // on into the next link's through their shared section.
-    let mut sections: Vec<VertexKey> = Vec::new();
-    for c in chains {
-        let links: Vec<&Link<T>> = c.links().collect();
-        for j in &c.junctions {
-            if !same_supports(body, links[j.arriving], links[j.leaving])? {
-                sections.push(j.vertex);
-            }
-        }
-    }
+    let sections = section_vertices(body, chains)?;
     for (ci, link) in &all {
         let st = station(body, link)?;
         let pieces = if link.arm.is_coaxial() {
@@ -4467,6 +4481,66 @@ mod tests {
         assert!(
             (0.4..=0.5).contains(&deep),
             "the reading {deep} is a lower bound within a fifth of the true 0.5"
+        );
+    }
+
+    /// **The reach's sections are the junctions on two support pairs.**
+    /// The slot-on-a-post's top rim meets the post's arcs tangentially at
+    /// `(0, ±1)`, two support pairs, and crosses the post's period cut at
+    /// `(1, 0, 1)`, two faces of one cylinder record: every junction but
+    /// that one is a section. A reach reading faces, or every junction, or
+    /// none, reads a different set.
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn the_sections_are_the_junctions_on_two_support_pairs() {
+        use super::super::BlendKind;
+        use super::super::battery::{BlendRequest, run_battery_for};
+        use geom_core::{Band, Tol};
+        let t = Tol::witness();
+        let body = crate::test_support::slot_on_a_post(t);
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        let at = |v| topo::readback::vertex_point(&body, v).expect("a live vertex");
+        let rim: Vec<topo::EdgeKey> = body
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                let (u, v) = body.edge_vertices(e).expect("live");
+                near(at(u).z, 1.0) && near(at(v).z, 1.0)
+            })
+            .collect();
+        let req = BlendRequest {
+            body: &body,
+            edges: rim,
+            size: 0.1,
+        };
+        let band = Band::linear(t).expect("the witness band");
+        let verdict = run_battery_for(&req, band, BlendKind::Fillet).expect("the battery passes");
+        let mut junctions: Vec<topo::VertexKey> = verdict
+            .chains
+            .iter()
+            .flat_map(|c| c.junctions.iter().map(|j| j.vertex))
+            .collect();
+        let cut = |v| {
+            let p = at(v);
+            near(p.x, 1.0) && near(p.y, 0.0)
+        };
+        assert_eq!(
+            junctions.iter().filter(|&&v| cut(v)).count(),
+            1,
+            "the rim crosses the period cut at one junction"
+        );
+        junctions.retain(|&v| !cut(v));
+        assert!(
+            !junctions.is_empty(),
+            "the rim has junctions on two support pairs"
+        );
+        let mut sections =
+            super::section_vertices(&body, &verdict.chains).expect("the junctions read");
+        sections.sort_unstable();
+        junctions.sort_unstable();
+        assert_eq!(
+            sections, junctions,
+            "the sections are the two-pair junctions"
         );
     }
 }

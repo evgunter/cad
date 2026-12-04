@@ -752,7 +752,7 @@ fn fillet_turn_recourse_at_a_box_corner() {
 fn the_corner_independence_recourse_is_followed_by_each_of_its_levers() {
     let vertex = topo::VertexKey::default();
     let band = Band::linear(tol()).unwrap();
-    let k = band.escalate() / band.zero();
+    let k = band.k();
     // `det(x, y, n) = n.z`, so the third face's tilt off the first is the
     // margin at size 1, inside the band.
     let t = (band.zero() + band.escalate()) / 2.0;
@@ -885,9 +885,9 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         0.1,
         "single plane–plane links at fully-requested corners",
     );
-    // The joined clause: a cube whose bottom side was authored as a
-    // declared straight continuation, its walls merged — two of its
-    // rims are two links each on one support pair.
+    // A cube whose bottom side was authored as a declared straight
+    // continuation, its walls merged: the continuation's vertex is
+    // joined at rest, so each rim reaches the blend as one link.
     let t = tol();
     let joined: profile::ProfileLoop<f64> = profile::Open
         .at(Point2::new(0.0, 0.0))
@@ -922,7 +922,7 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         &merged,
         &query::all_edges(&merged),
         0.1,
-        "plane–plane links joined where consecutive links share both supports",
+        "plane–plane links of a merged continuation, each rim one link",
     );
     builds(&d, &[equator], 0.1, "a closed circular plane–sphere rim");
     let waisted = keyed::waisted(tol());
@@ -1080,8 +1080,8 @@ fn the_chamfer_arm_recourse_names_a_plane_plane_pair_that_chamfers() {
 }
 
 // ------------------------------------------------------------------
-// Advice that is NOT a named constant. `Recourse::None` routes these
-// two away from every constant above and they advise anyway.
+// No named constant. `Recourse::None` routes these two away from
+// every constant above, and both advise anyway.
 // ------------------------------------------------------------------
 
 /// The refusal appends no named recourse constant — what the table

@@ -251,7 +251,7 @@ impl FileBand {
         Refusal::Touching {
             reading,
             gap: gap.abs(),
-            k: self.band.escalate() / self.band.zero(),
+            k: self.band.k(),
             run_eps: self.run_eps,
         }
     }
@@ -264,7 +264,7 @@ impl FileBand {
         Refusal::ApartInBand {
             reading,
             gap: gap.abs(),
-            k: self.band.escalate() / self.band.zero(),
+            k: self.band.k(),
             run_eps: self.run_eps,
         }
     }
@@ -275,7 +275,7 @@ impl FileBand {
         Refusal::Ambiguous {
             reading,
             gap: gap.abs(),
-            k: self.band.escalate() / self.band.zero(),
+            k: self.band.k(),
             run_eps: self.run_eps,
         }
     }
@@ -431,7 +431,7 @@ impl FileBand {
         Refusal::LengthUnread {
             what,
             length,
-            k: self.band.escalate() / self.band.zero(),
+            k: self.band.k(),
             run_eps: self.run_eps,
         }
     }
@@ -624,7 +624,7 @@ impl Refusal {
         Some(Self::Ambiguous {
             reading,
             gap: gap.abs(),
-            k: cause.band.escalate() / cause.band.zero(),
+            k: cause.band.k(),
             run_eps,
         })
     }

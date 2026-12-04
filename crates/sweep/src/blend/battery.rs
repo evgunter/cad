@@ -22,13 +22,13 @@
 //!   [`BatteryVerdict`] it returns;
 //! - the predicates, with the arm dispatch each link resolves through
 //!   ([`resolve_link`]), the turn readings predicate 6 decides on
-//!   ([`TurnReading`], [`turn_verdict`]) and whether an open chain's
-//!   junction is a joint, which the open-chain door shares with
-//!   predicate 2 ([`JointVerdict`]);
+//!   ([`TurnReading`], [`turn_verdict`]) and the junction verdict, one
+//!   support pair or two, which every junction reader shares
+//!   ([`SupportPairs`]);
 //! - the refusal-payload helpers every predicate writes its margin
 //!   through ([`measured`], [`classified`]);
 //! - the geometry readers the predicates share with the reach and the
-//!   planar plan ([`outward`], [`carrier_of`], [`same_supports`]), and
+//!   planar plan ([`outward`], [`carrier_of`]), and
 //!   the face-corner reading at a band's end vertex the surgery shares
 //!   ([`cap_incidence`]);
 //! - the [`Convexity`] re-export and the readers that turn a stored
@@ -86,9 +86,8 @@ use super::chain::{Chain, ChainClosure, Link, break_at_turns, walk_chains};
 use super::junction::JUNCTION_NO_HOST;
 use super::open::end_face::CycleReading;
 use super::surgery::{
-    CORNER_SUPPORT_NOT_PLANAR, certified_curve, disagrees, invariant_broken, scaffolding,
-    strip_frame, strip_reading, strip_ring, unbuilt_chain, unbuilt_end, unbuilt_geometry,
-    unresolved, unwalked,
+    certified_curve, disagrees, invariant_broken, scaffolding, strip_frame, strip_reading,
+    strip_ring, unbuilt_chain, unbuilt_end, unbuilt_geometry, unresolved, unwalked,
 };
 use super::trihedron::{Misread, Trihedron, VALENCE, shared_face};
 use super::{
@@ -1768,7 +1767,7 @@ fn chain_turns<T: Decide + Bounds>(
         let (tau_a, tau_b) = (pick(&ca, ta0, ta1), pick(&cb, tb0, tb1));
         let arm = junction_arm(&[(&ca, (ta0, ta1)), (&cb, (tb0, tb1))], tv);
         let g1 = chain_g1(tau_a, tau_b, arm, *v, band);
-        if g1.is_ok() && !same_supports(body, a, b)? {
+        if g1.is_ok() && junction_pairs(body, a, b)? == SupportPairs::Two {
             band_g1(body, a, b, *v, band)?;
         }
         match g1 {
@@ -1826,18 +1825,52 @@ fn chain_turns<T: Decide + Bounds>(
     Ok((turns, tangent))
 }
 
-/// Whether two links lie between the same two support SURFACES, in
-/// either slot order: then one arm of one pair blends both, and their
-/// bands are one surface through the junction. Surfaces and not faces,
-/// because the band is a function of the surfaces: two faces of one
-/// surface (a seam-split wall's half-bands) give one band. Which FACE a
-/// mixed rim's links share is the carve's question, and
-/// `surgery::resolve_mixed_rim` asks it of faces.
-pub(crate) fn same_supports<T: Real, B>(
+/// **The junction verdict**: whether the two links meeting at a
+/// chain's junction lie on ONE support pair or TWO, and on one, how. A
+/// blend support is its stored surface record (DESIGN
+/// `[coincidence.door]`: two distinct records at rest are two surfaces),
+/// so the verdict reads the links' four supports as records, in either
+/// slot order. On one pair one arm blends both links and their bands are
+/// one surface through the junction; on two, the band passes from one
+/// link's surface to the next one's along a section
+/// ([`super::junction`]).
+///
+/// Every reader of a junction takes this verdict and no other reading:
+/// predicate 4's band reading, the open-chain door and the closed rim's
+/// routing and mixed door ([`super::junction::admit`]), the half-band
+/// walls' seam routing, and the reach meter's sections. Which FACE the
+/// links share on two pairs is the carve's question, read as the
+/// vertex's edge fan ([`super::trihedron::Trihedron`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SupportPairs {
+    /// The links lie on different support pairs.
+    Two,
+    /// One pair, across the cut between two faces of one surface record:
+    /// at rest, a curved record's period cut, since tier 3 leaves no two
+    /// faces of one plane record meeting.
+    AcrossCut,
+    /// One pair, on the same two faces: a pinch.
+    SameFaces,
+}
+
+impl SupportPairs {
+    /// Whether the two links lie on one support pair.
+    pub(crate) fn one(self) -> bool {
+        !matches!(self, Self::Two)
+    }
+}
+
+/// Judge the junction between `a` and `b` ([`SupportPairs`]).
+///
+/// # Errors
+///
+/// [`BlendError::BodyNotIntact`] when a link's support face does not
+/// resolve.
+pub(crate) fn junction_pairs<T: Real, B>(
     body: &Body<T>,
     a: &Link<T, B>,
     b: &Link<T, B>,
-) -> Result<bool, BlendError> {
+) -> Result<SupportPairs, BlendError> {
     let surface = |f: FaceKey| -> Result<SurfaceKey, BlendError> {
         body.get_face(f)
             .map(|fd| fd.surface)
@@ -1845,7 +1878,19 @@ pub(crate) fn same_supports<T: Real, B>(
     };
     let (a0, a1) = (surface(a.face_a)?, surface(a.face_b)?);
     let (b0, b1) = (surface(b.face_a)?, surface(b.face_b)?);
-    Ok((a0, a1) == (b0, b1) || (a0, a1) == (b1, b0))
+    if !((a0, a1) == (b0, b1) || (a0, a1) == (b1, b0)) {
+        return Ok(SupportPairs::Two);
+    }
+    let faces = |l: &Link<T, B>| {
+        let mut f = [l.face_a, l.face_b];
+        f.sort_unstable();
+        f
+    };
+    Ok(if faces(a) == faces(b) {
+        SupportPairs::SameFaces
+    } else {
+        SupportPairs::AcrossCut
+    })
 }
 
 /// **`fillet3_chain_g1` over the BANDS at a junction between links on
@@ -3131,66 +3176,8 @@ fn cut_off_section<T: Decide + Bounds>(
     }
 }
 
-/// **Whether an open chain's junction is a joint**, and if not why not,
-/// read once for every reader: the open-chain door
-/// (`admit::Joint::admit`) refuses each non-joint arm by name, and
-/// predicate 2 groups exactly the [`JointVerdict::Joint`] junctions into
-/// one feature — so the two cannot disagree on which junctions are
-/// joints.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum JointVerdict {
-    /// Both links plane–plane, on the same two support faces, at a
-    /// valence-2 vertex: one band the vertex only splits.
-    Joint,
-    /// A link's supports are not two planes.
-    NotPlanar,
-    /// The links lie on different support faces.
-    OtherFaces,
-    /// The vertex carries edges other than the two links.
-    Valence,
-    /// The vertex's edge orbit does not walk.
-    OrbitBroken,
-}
-
-/// Judge the junction at `vertex` between `arriving` and `leaving`.
-pub(super) fn joint_verdict<T: Decide, B>(
-    body: &Body<T>,
-    vertex: VertexKey,
-    arriving: &Link<T, B>,
-    leaving: &Link<T, B>,
-) -> JointVerdict {
-    if !(arriving.arm.is_plane_plane() && leaving.arm.is_plane_plane()) {
-        return JointVerdict::NotPlanar;
-    }
-    let mut pa = [arriving.face_a, arriving.face_b];
-    let mut pb = [leaving.face_a, leaving.face_b];
-    pa.sort_unstable();
-    pb.sort_unstable();
-    if pa != pb {
-        return JointVerdict::OtherFaces;
-    }
-    // Two edges between the same two faces close a manifold vertex's
-    // fan, so the valence is two; checked, not inherited.
-    match fan_at(body.edges_of_vertex(vertex)) {
-        None => JointVerdict::OrbitBroken,
-        Some(es) if es.len() != 2 => JointVerdict::Valence,
-        Some(_) => JointVerdict::Joint,
-    }
-}
-
 /// Predicate 2's sweep: for each support face, every pair of its
 /// boundary edges, with the blended ones carrying their setbacks.
-///
-/// **A joined run is one feature.** Consecutive links of one chain on
-/// the same two support faces (a joint, `admit::Joint`) are one band
-/// whose setback on each support is ONE trimline, so two links of one
-/// run are never a pair, and the run's adjacency is the run's: an edge
-/// touching either end of the run is its neighbour, as a plain edge's
-/// neighbours are. What a joint itself needs is metered instead: its
-/// foot on each support must lie beyond the trimline of the edge that
-/// meets the run at each end — the corner's own foot is on that
-/// trimline, so a joint short of it would put the band's foot inside
-/// the corner patch.
 fn consumption_sweep<T: Decide + Bounds>(
     body: &Body<T>,
     chains: &[Chain<T, ArmRecord<T>>],
@@ -3224,35 +3211,6 @@ fn consumption_sweep<T: Decide + Bounds>(
     let chain_ix = |e: EdgeKey| -> Option<usize> {
         chain_of.iter().find(|(ee, _)| *ee == e).map(|(_, ci)| *ci)
     };
-    // The joined runs: each requested edge's run id, a junction of an
-    // open chain whose two links share both support faces joining the
-    // leaving link's run to the arriving one's.
-    let mut run_of: Vec<(EdgeKey, usize)> = Vec::new();
-    // Per joint: (vertex, the arriving link) — what its feet are read
-    // off.
-    let mut joints: Vec<(VertexKey, &Link<T, ArmRecord<T>>)> = Vec::new();
-    for chain in chains {
-        let ring: Vec<&Link<T, ArmRecord<T>>> = chain.links().collect();
-        let mut ids: Vec<usize> = (0..ring.len()).map(|i| run_of.len() + i).collect();
-        // Joints are an OPEN chain's: a closed rim is carved by the rim
-        // phases, whose arcs this screen meters edge by edge.
-        let open = matches!(chain.closure, ChainClosure::Open { .. });
-        for j in chain.junctions.iter().filter(|_| open) {
-            let (a, b) = (ring[j.arriving], ring[j.leaving]);
-            if joint_verdict(body, j.vertex, a, b) == JointVerdict::Joint {
-                let (from, to) = (ids[j.leaving], ids[j.arriving]);
-                for id in &mut ids {
-                    if *id == from {
-                        *id = to;
-                    }
-                }
-                joints.push((j.vertex, a));
-            }
-        }
-        for (i, l) in ring.iter().enumerate() {
-            run_of.push((l.edge, ids[i]));
-        }
-    }
     // Links of one chain whose bands cannot meet: those joined along the
     // chain (either way round on a closed one) by links turning less
     // than a half turn in all. Each link's band lies within its own window (the
@@ -3262,21 +3220,6 @@ fn consumption_sweep<T: Decide + Bounds>(
     // both setbacks would refuse two arcs flanking a short flat whatever
     // the flat's own length. A turning read near the half turn screens.
     let apart = chain_apart(body, chains)?;
-    let run =
-        |e: EdgeKey| -> Option<usize> { run_of.iter().find(|(ee, _)| *ee == e).map(|(_, r)| *r) };
-    let members = |e: EdgeKey| -> Vec<EdgeKey> {
-        match run(e) {
-            Some(r) => run_of
-                .iter()
-                .filter(|(_, rr)| *rr == r)
-                .map(|(ee, _)| *ee)
-                .collect(),
-            None => vec![e],
-        }
-    };
-    let touches = |a: EdgeKey, b: EdgeKey| -> Result<bool, BlendError> {
-        touches_any(body, &members(a), &members(b))
-    };
     for face in faces {
         let fa = body.face(face).ok_or_else(|| {
             unresolved(
@@ -3301,12 +3244,8 @@ fn consumption_sweep<T: Decide + Bounds>(
                 // Adjacent boundary features TOUCH (gap 0 at the shared
                 // vertex) — their setbacks are judged by the corner
                 // and G1 predicates, not by this one, so the pair is
-                // skipped exactly when the features share a vertex. Two
-                // links of one joined run are one feature, and skipped.
-                if run(*ei).is_some() && run(*ei) == run(*ej) {
-                    continue;
-                }
-                if touches(*ei, *ej)? {
+                // skipped exactly when the features share a vertex.
+                if touches(body, *ei, *ej)? {
                     continue;
                 }
                 if decided.contains(&(*ei, *ej)) || decided.contains(&(*ej, *ei)) {
@@ -3337,44 +3276,6 @@ fn consumption_sweep<T: Decide + Bounds>(
                     cross_chain,
                     band,
                 )?;
-            }
-        }
-        // Each joint on this face: its foot against the trimline of
-        // every boundary edge that meets its run at an end.
-        for (v, link) in &joints {
-            let Some(trim) = link.trim_record(face) else {
-                continue;
-            };
-            // A joint is plane–plane by its verdict, and
-            // `arms::plane_plane_blend` records its trimlines as lines.
-            let Some(line) = trim.curve.as_line() else {
-                return Err(BlendError::SurgeryInvariant {
-                    at: EntityId::Edge(link.edge),
-                    detail: "a plane–plane joint's trimline is not a line",
-                });
-            };
-            let p = body
-                .get_vertex(*v)
-                .and_then(|x| body.get_point(x.point))
-                .ok_or_else(|| unresolved(EntityId::Vertex(*v), "a joint's stored point"))?;
-            let foot = line.foot(*p);
-            let run_edges = members(link.edge);
-            for (e, carrier, _) in &boundary {
-                if run_edges.contains(e) || !touches_any(body, &run_edges, &[*e])? {
-                    continue;
-                }
-                // The run ends at a corner on this PLANE support, so the
-                // end edge is straight unless the corner's third support
-                // is curved — which no corner carves, and which refuses
-                // here as that rather than being sampled.
-                let Some(geom::Line { origin: o, dir: d }) = carrier.as_line() else {
-                    return Err(unbuilt_geometry(
-                        EntityId::Edge(*e),
-                        CORNER_SUPPORT_NOT_PLANAR,
-                    ));
-                };
-                let gap = geom::Line { origin: o, dir: d }.distance(foot);
-                face_clearance(face, gap, T::zero(), look(*e, face), false, band)?;
             }
         }
     }
@@ -3582,29 +3483,17 @@ fn screened_loop<T: Decide>(
         .collect()
 }
 
-/// Whether any edge of `xs` shares an end vertex with any edge of
-/// `ys`. An edge whose ends do not resolve refuses rather than reading
-/// as "apart": apart is what puts a pair INTO the screen, but it is
-/// also what keeps a joint's neighbour OUT of the joint's meter.
-fn touches_any<T: Decide>(
-    body: &Body<T>,
-    xs: &[EdgeKey],
-    ys: &[EdgeKey],
-) -> Result<bool, BlendError> {
+/// Whether edges `x` and `y` share an end vertex. An edge whose ends do
+/// not resolve refuses rather than reading as "apart", which is what
+/// puts a pair INTO the screen.
+fn touches<T: Decide>(body: &Body<T>, x: EdgeKey, y: EdgeKey) -> Result<bool, BlendError> {
     let ends = |e: EdgeKey| -> Result<[VertexKey; 2], BlendError> {
         body.edge_vertices(e)
             .map(|(s, t)| [s, t])
             .ok_or_else(|| unresolved(EntityId::Edge(e), "a boundary edge's ends"))
     };
-    for x in xs {
-        let ex = ends(*x)?;
-        for y in ys {
-            if ends(*y)?.iter().any(|v| ex.contains(v)) {
-                return Ok(true);
-            }
-        }
-    }
-    Ok(false)
+    let ex = ends(x)?;
+    Ok(ends(y)?.iter().any(|v| ex.contains(v)))
 }
 
 #[cfg(test)]

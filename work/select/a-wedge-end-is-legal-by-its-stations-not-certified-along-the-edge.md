@@ -2,7 +2,7 @@
 id: a-wedge-end-is-legal-by-its-stations-not-certified-along-the-edge
 kind: issue
 title: A wedge end is legal by its stations, not certified jet-determinate along the edge: MATE-7's condition read pointwise until the drift bound can certify real cusps
-status: open
+status: parked
 opened: 2026-11-24
 priority: P2
 blocked_on: [a-band-seam-the-certificate-certifies-reads-under-determined-on-a-loose-drift-bound]
@@ -45,3 +45,13 @@ Once the drift bound certifies real cusps
 (`a-band-seam-the-certificate-certifies-reads-under-determined-on-a-loose-drift-bound`),
 an end's legality reads the certified walk: tier 3 refuses
 `End { bend: UnderDetermined }` typed, and the pinned row flips.
+
+- 2026-12-04 — **The first reader to certify `Embedded` from this verdict**
+  (EMBEDCORNER, PR 8142). The second-order arm at a wedge-0/2π edge
+  (`injective.rs`, `curving`) takes the faces' first-order rate across the
+  edge as zero to the band from check 4's `End` class. That class is read
+  at stations only, so a rate of a few ε/L between stations, opposite to
+  the curvature, would cross the separator while the arm certifies. Reaching
+  that needs two analytic faces, and an edge beside a NURBS face gets no
+  class, so it is judged implausible, not shown (PR 8142's review A NOTE-1,
+  B N1). This row's certified walk would close it.

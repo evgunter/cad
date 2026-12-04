@@ -90,9 +90,8 @@ pub struct Blended<T: topo::AtRestPolicy> {
     /// entity for entity.
     pub shells: Vec<ShellKey>,
     /// The blend faces — the fillet's quarter-cylinder patches or
-    /// the chamfer's flat strips, one per open chain (one per original
-    /// edge, save where a chain joins several links on one support
-    /// pair into one band), in lowest-original-edge order.
+    /// the chamfer's flat strips, one per original edge of an open
+    /// chain, in lowest-original-edge order.
     pub blend_faces: Vec<FaceKey>,
     /// The corner faces — the fillet's sphere patches or the
     /// chamfer's planar patches, one per original vertex, in
