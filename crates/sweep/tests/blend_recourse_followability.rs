@@ -752,7 +752,7 @@ fn fillet_turn_recourse_at_a_box_corner() {
 fn the_corner_independence_recourse_is_followed_by_each_of_its_levers() {
     let vertex = topo::VertexKey::default();
     let band = Band::linear(tol()).unwrap();
-    let k = band.escalate() / band.zero();
+    let k = band.k();
     // `det(x, y, n) = n.z`, so the third face's tilt off the first is the
     // margin at size 1, inside the band.
     let t = (band.zero() + band.escalate()) / 2.0;
