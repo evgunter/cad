@@ -749,3 +749,10 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
 - **Rows:**
   - unit row closed;
   - new: the `present_walls` instance (P3), the chart-defence row (P2), and the coordinate-line-corner P0 filed in the PR.
+- 00:47Z: **Dispatched `coordinate-line-corner`** (P0, the row 8126 filed). Lane session `013QoYWVZepshpTygmhWm4zh`; brief `briefs/coordinate-line-corner.md` at `0826827d6e`.
+  - Tier: dual. It is a new corner reading, and every corner-reading dual review this sitting found a MAJOR.
+  - The brief binds the edge walk, wall test and chart defences to one domain, hull_of(R, cell). It asks the lane to settle the P2 chart-defence row if the fix is the same line.
+- **Closed** `a-line-corners-other-edge-in-the-cells-part-past-the-line-is-read-by-nothing` (P2, filed by the short-other-edge lane) as fixed by 8126. It was the hole 8126's review found at MAJOR: a known hole filed below its weight is one a reviewer has to find again.
+- **Remaining P0s:**
+  - the two parked rows: the converging shared walls (blocked on another program's row), and the thin-face arc+line, which 8142 closes on its branch;
+  - the arm (8142) and the interim (8153), both in flight.
