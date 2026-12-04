@@ -61,3 +61,20 @@ Each designer was shown the other's first report.
   - **Also accepted:** B's correction that the carrier route is exact wherever a face is analytic.
 
 **What moved:** both converged on "one reading, chosen by P2", with the same rule on each branch. The recommendation is agreed, conditional on the lane's P2.
+
+## Measurement and finals (13:32Z–13:34Z)
+
+**The lane's P1–P3** (measure branch `5c49f8e1`):
+- **P1:** the carrier readings decide every witness corner.
+- **P2:** all 42 ties `tied_parted` certifies have two analytic faces. No tie with no analytic face is read only by `tied_parted`. 4 same-side ties sit in `wedge_end_doors`.
+- **P3:** the tie variant turns both witness rows Embedded.
+
+**Finals:**
+- **A** (`9ccada3b`) and **B** (`13212650`) both confirm that P2 selects the carrier outcome, with `tied_parted` retired.
+- **Held open by both:**
+  - the carrier outcome certifies all 42 pairs;
+  - the 4 same-side ties keep their verdicts;
+  - the near misses.
+- **A's caveat:** the carrier arm's end-to-end verdict on the witness rows is not measured.
+
+**To Ev:** PR 8191, retitled `[ev]` at 13:40Z. Its body carries both `For Ev (final)` sections verbatim, labelled A and B. Row 8191 is in `docs/DESIGN-FORK-LOG.md` on the branch (`807a87e9b8`), labels only.
