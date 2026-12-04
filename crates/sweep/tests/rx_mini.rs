@@ -18,3 +18,7 @@ mod mate7a_r1_probes;
 mod parallel_cylinder_join;
 #[path = "conic_edge_curved_face.rs"]
 mod conic_edge_curved_face;
+#[path = "germ_plane_torus_spiric.rs"]
+mod germ_plane_torus_spiric;
+#[path = "germ_interior_oval.rs"]
+mod germ_interior_oval;
