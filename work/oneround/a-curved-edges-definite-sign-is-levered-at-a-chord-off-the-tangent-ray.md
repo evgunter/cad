@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-30
 priority: P1
 cost: H
-blocked_on: [7948]
+blocked_on: [7942, a-definite-sign-over-a-face-is-levered-past-its-displacement-arm]
 ---
 
 

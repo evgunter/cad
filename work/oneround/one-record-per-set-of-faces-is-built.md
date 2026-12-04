@@ -6,13 +6,14 @@ status: parked
 opened: 2026-12-04
 priority: P1
 cost: H
-blocked_on: [a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys, the-one-record-rule-leaves-its-mechanics-at-seven-sites-unsaid]
+blocked_on: [a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys]
+refs: [8220, the-one-record-rule-leaves-its-mechanics-at-seven-sites-unsaid]
 ---
 
 
 The unit that builds PR 7926's rule, approved by Ev on 2026-12-02 ("this seems good! it seems plausible that the rule will change again, since it's already gone through a few iterations, but this change makes sense"). Its PR goes against the PR's own branch, `oneround/ev-one-record-per-set`, which stays open until this code joins it.
 
-**Waits on** `a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys` (its types are this unit's inputs: the use checked by keys, the record lineage, a token that retires several records; the two units rewrite the same eight files and are not built concurrently) and on `the-one-record-rule-leaves-its-mechanics-at-seven-sites-unsaid` (weighed first).
+**Waits on** `a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys` (its types are this unit's inputs: the use checked by keys, the record lineage, a token that retires several records; the two units rewrite the same eight files and are not built concurrently) and it is built with the act at the Boolean's door (Ev, PR 8220, 2026-12-04; the mechanics settled without a ruling are listed on `the-one-record-rule-leaves-its-mechanics-at-seven-sites-unsaid`, whose one case still with Ev is import's and does not gate this unit).
 
 **What it builds** (scoped 2026-12-04, read not run, on `oneround/ev-sector-bound`):
 
@@ -27,3 +28,7 @@ It may be cut into two stacked stages at dispatch: the rule, the reading and the
 **It closes, of `defects-found-weighing-what-a-fold-may-carry`:** the fold acting on unread record pairs, the merge's run, the half revolve's closure (subject to the mechanics row), `GlueVerdict::of_rows` dropping apart rows, the pair boolean reading a ball round both. Not: `bool_vertex_face_side` past its face, one solid's surface on two records within ε, curved carriers and a given tangency.
 
 **Tier** (set 2026-12-04, before any draw): H; DUAL review, a concurrent pair: it changes which description every glue keeps, across the pair door, the n-ary door, the merge and a sweep. **Owed before it lands:** every class of valid body that newly refuses is reported to Ev first (PR 7140). Candidates seen by reading: a member face whose discarded part stands past the band off the kept record; a face within a hair of ε; holdings and names on a body the rule newly builds; a fold step whose output merge meets a distinct-record pair outside every set; a subtract through the tool-material fold, an n-ary intersect, curved sets and the half revolve, none of which the designers ran. The designers' probe bodies (three slabs with flush tops at L = 1 and 100 in all six orders, the plate with blocks, the three-box chain, the peg in a two-segment bore, the two-footed block) are its rows. It mints no public name for the some-point claim before the naming row is settled.
+
+## The names, answered (PR 8214, 2026-12-04)
+
+The rule's text says a candidate record is "ruled out by a definite reading"; under the names Ev took it is "ruled out by a `SomeNonzero`" (a known point of the face past the band off the candidate), and a face it keeps reads `AllZero` against the kept record over that face. The sentence changes with this unit's text, where PR 7926's branch and PR 7948's (now carrying PR 8214's text) both rewrite the sentence after "the least over all points is not owed" in `crates/geom-core/README.md`, "Float rounding": one merged sentence is owed when the second of the two branches lands on the base.
