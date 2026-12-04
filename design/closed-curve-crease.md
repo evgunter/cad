@@ -350,3 +350,78 @@ keys never reach `tied_apart`, so the general form gains nothing measured.
 - The join presentation (reverted at 84b7973b) and the same-side disjunct stay on the measure
   branch. File the join as a P2 row with the cap-edge-bending-into-the-bore body as its witness.
   Do not file the disjunct unless a non-analytic tie ever appears.
+
+## Round 3
+
+**1. The lane is right, and my lemma was wrong at its boundary (sure).**
+- **Where the proof broke.** My round-1 proof read the strict inequalities without their boundary
+  case. A carrier separates only when the other face's direction lies strictly off it: carrier A
+  separates only if h_B is off the line of h_A. Exactly one configuration fails both carriers while
+  the parting is outside the cone: **h_A = −h_B**.
+  - In that configuration the faces' tangent planes coincide at the vertex, and they continue each
+    other across the ray.
+  - Each face then meets the other's carrier tangentially, along its own leaving direction.
+  - A carrier can still sign it at second order, but only if that face curves off the carrier
+    along h. A sphere against a plane does. A cylinder's ruling against a plane has κ = 0, so it
+    does not.
+- **How wide the failure is.**
+  - Exactly that flat case, wherever the relative curvature along h is zero.
+  - Within the band of it, the carrier's first-order sine is too small to decide.
+
+  It is not wider: off h_A = ±h_B, the round-1 argument holds. It is also not rare. Constructions
+  make tangency exact, and "a plane tangent to a hole" is this shape. tied_parted reads it because
+  the faces straddle the plane of the ray and the parting at first order, sine about 1 each.
+- **What I checked.**
+  - The ties in `a_plane_tangent_to_a_hole_keeps_its_tied_vertices` are horn cusps with κ_rel 1.
+  - tied_parted certifies them, so the faces are on opposite sides of the tie plane.
+  - Together with the lane's sine-0 and κ-0 readings along the ruling, that is the flat case.
+- **What I could not check.** `census-notied.txt` is on neither `embedcorner/closed-curve-vertex-
+  alone-measure` nor `…/closed-curve-vertex-alone`, nor at 1d32611911. I checked the reading
+  against the geometry and the row, not against the data.
+- **My error.** My round-1 "sure" on the lemma was wrong. The round-0 criterion itself stands: at
+  h_A = −h_B the cone is the ray h_A, which the parting, lying in the tie plane, is off.
+
+**2. Under my rule this census picks (ii), and (i) is dropped (likely).**
+- **The rule.** If any tie needs `tied_parted`, the general tie reading.
+  - 82 asks across five tests need it: 72 + 4 + 4 + 1 + 1.
+- **(ii) also reads the witness.** P3 measured the join plus the same-side case taking both rows to
+  Embedded.
+- **(i) certifies nothing (ii) does not.** The after-census moved only those same two rows.
+- **Keeping (i) as a third outcome would be a mechanism nothing needs.** It would also be a second
+  home for the same second-order contact. Drop it, and keep its measurement as the record.
+
+**3. Only (ii) gives Ev one vertex reading (sure).**
+- Under (i), `tied_parted` stays for the flat pairs, so there are two vertex readings.
+- Under (ii), `tied_parted` becomes the reading: its criterion is stated as "the parting lies
+  outside cone(h_A, −h_B)", and it covers both cases.
+- What (ii) gives up is (i)'s other unification, with the edge half's `second_order_edge`. That
+  was a bonus; Ev's comment asked for one vertex reading.
+- The `[ev]` PR should say plainly that the earlier adoption rested on a lemma the census
+  falsified.
+
+**4. What (ii) owes before landing that (i) did not.**
+- **The bend-sign guard.**
+  - Read from the sides' jets over the piece leaving the vertex (pitfall 2).
+  - Split where unbounded (pitfall 3). The witness trace shows (−∞, ∞) at wide cells.
+  - Refuse when it disagrees with tier 3's `toward`.
+  - Each with a mutant and a red row.
+  - tied_parted's doc ("either strict sign of the bend parts the sides") is restated as holding
+    for opposite sides only.
+- **The lean guard.** The same-side disjunct needs (y.lean − x.lean) · sign(bend) decided > 0,
+  strict, with each one-ulp side pinned.
+- **The first-order gap.** One dihedral helper covers both cases: summed sines for opposite sides,
+  the lean difference for the same side, levered at the tie's arm. The folded case (h_A ≈ h_B)
+  refuses in band.
+- **Near misses.**
+  - The lookalike: the same germs with the wall's edge bent toward the cap. It must refuse,
+    decided.
+  - The lean one band each way, and the bend one band each way.
+  - None has been run.
+- **The join presentation, with the "relaxing a refusal" question asked.**
+  - Take the end from the lift.
+  - Relax `sharing` only for a curve through the shared vertex. Pin a row showing that a curve
+    beside, not through, still refuses.
+  - List every pair the two relaxations move. Nothing may move from Crosses.
+- **The 4 same-side ties in `a_nested_aligned_touch_answers_every_op`.** List which body each
+  sits on. A new certificate on the Crosses body is a soundness red.
+- **Review tier: dual.**
