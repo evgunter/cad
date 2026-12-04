@@ -531,7 +531,10 @@ fn on_the_line(
 /// decided on, but the sheets' angle `δ` read at the edge's length `h`
 /// is `4 ε`, in band. The two findings are exactly the wedges' own
 /// `CoincidentWedgesOverlapUndecided { why: InBand }` and arm 2's
-/// reading of it for the two solids, an undecided touch.
+/// reading of it for the two solids, an undecided touch. The finish
+/// gate, handed the same records, refuses the wedges' undecided finding
+/// alone: red if its confirm passes a recorded overlap whose sides it
+/// could not read.
 #[test]
 fn two_wedges_a_hair_apart_on_one_line_refuse_undecided() {
     use topo::test_support::{FaceGeometry, describe_as_intersections, finished, prism_ops};
@@ -590,6 +593,22 @@ fn two_wedges_a_hair_apart_on_one_line_refuse_undecided() {
     assert!(
         what.starts_with("they touch, and whether they overlap there is undecided"),
         "arm 2 reads the wedges' in-band reading as an undecided touch: {what}"
+    );
+    let edges = [*ea, *eb];
+    let refusal = topo::finish(topo::Built::of(body).recording(records), tol)
+        .map(|done| done.bar())
+        .expect_err("the gate refuses the wedges a hair apart");
+    assert!(
+        matches!(
+            refusal.as_slice(),
+            [ValidationError::CoincidentWedgesOverlapUndecided {
+                edges: at,
+                unread: None,
+                why: topo::TouchUnread::InBand,
+                ..
+            }] if *at == edges
+        ),
+        "the gate's confirm reads the recorded pair's wedges in band, unread: {refusal:?}"
     );
 }
 
