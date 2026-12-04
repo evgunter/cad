@@ -9145,9 +9145,9 @@ fn present_line_corner<'a>(
     if c.lens {
         // A lens is read on a cylinder's parallel alone ([`lens_reading`]):
         // its held coordinate is the height along the axis.
-        let (Surface::Cylinder { .. }, Axis::V) = (surface, held) else {
+        if held != Axis::V {
             return Err(Unpresented::Local);
-        };
+        }
         let (_, n, _) = rect_jet(surface, walked.x, walked.y);
         lens_leaves(
             piece,
@@ -9287,7 +9287,7 @@ fn present_plane_corner<'a>(
     // `y > 0` from both ends at second order ([`lens_leaves`]), and `W`
     // lies on `y = 0` to the band, so `R`'s part below the line holds no
     // boundary and the zero side is `E` and `W`.
-    if let Some((f, w)) = chord_on(piece, c, (e, o), [p, a, bv], band) {
+    if let Some((f, w)) = chord_on(piece, c, (e, o), (origin, u_ref, v_ref), [p, a, bv], band) {
         let reach = rect(&[vx]);
         corner_beside(piece, &reach, &[c.read, c.other, w], &[c.vertex, f], band)
             .filter(Vec::is_empty)
@@ -9381,15 +9381,16 @@ fn present_plane_corner<'a>(
 /// `V`'s point (decided one at the band, as [`on_vertex`] reads a
 /// corner's two ends), and the face's one other edge `W` at `F` is a
 /// line on the read line `E`'s line, both its ends decided on it at the
-/// band, running on from `F` past `V` away from `E`. `frame` is
-/// `[p, a, b]`: `E`'s first point and its affine frame, `a` along it and
-/// `b` toward the face. Then `E` and `W` are one line through the lens's
+/// band, running on from `F` past `V` away from `E`. The plane's frame
+/// is its origin and chart axes; `[p, a, b]` is `E`'s first chart point
+/// and its affine frame, `a` along it and `b` toward the face. Then `E` and `W` are one line through the lens's
 /// one point, and `O` leaves it there and comes back to it. `None`
 /// otherwise.
 fn chord_on(
     piece: &Piece<'_>,
     c: Corner,
     (e, o): (&Rim, &Rim),
+    (origin, u_ref, v_ref): (Point3<Interval>, Vec3<Interval>, Vec3<Interval>),
     [p, a, bv]: [[Interval; 2]; 3],
     band: Band,
 ) -> Option<(VertexKey, usize)> {
@@ -9416,11 +9417,7 @@ fn chord_on(
     if w == c.read {
         return None;
     }
-    let &Surface::Plane { frame } = piece.surface else {
-        return None;
-    };
     let (line, (t0, t1)) = rim.arc.as_ref().filter(|(k, _)| !k.is_curved())?;
-    let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
     let len = (a[0].powi(2) + a[1].powi(2)).sqrt();
     // A point's frame coordinates in metres: along `E` from `p`, and off
     // its line toward the face.
@@ -10450,9 +10447,8 @@ fn lens_graph(
     r: ((f64, f64), (f64, f64)),
     band: Band,
 ) -> Option<()> {
-    let Surface::Cylinder { .. } = piece.surface else {
-        return None;
-    };
+    // A lens is read on a cylinder alone ([`lens_reading`]), its parallel
+    // the corner's other edge, over the columns it moves along.
     if column != Axis::U {
         return None;
     }
@@ -40061,7 +40057,12 @@ mod lens_reading_rows {
             [iv0(1.0), iv0(0.0)],
             [iv0(0.0), iv0(1.0)],
         ];
-        chord_on(&piece, corner, (e, o), frame, band())
+        let plane = (
+            Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+            v3(1.0, 0.0, 0.0),
+            v3(0.0, 1.0, 0.0),
+        );
+        chord_on(&piece, corner, (e, o), plane, frame, band())
     }
 
     /// **A plane's lens runs its chord on along `E`'s line**: `W` on the
