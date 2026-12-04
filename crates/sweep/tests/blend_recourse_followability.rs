@@ -1091,9 +1091,9 @@ fn the_chamfer_arm_recourse_names_a_plane_plane_pair_that_chamfers() {
 /// `work/strut/a-blend-band-crosses-a-curved-supports-seam-inside-a-mixed-or-open-chain.md`:
 /// its top rim is one closed mixed chain that crosses the post's period
 /// cut at `(1, 0, 1)`. Both verbs refuse there with exactly
-/// [`SEAM_CROSSING_TEXT`] and append no recourse at all, named or
-/// otherwise: no request the caller can make crosses the cut today (Ev,
-/// PR 7924). The slot's open run on the same post says the same.
+/// [`SEAM_CROSSING_TEXT`], ending in `NOT_YET_ENDING`, and append no
+/// recourse at all, named or otherwise: no request the caller can make
+/// crosses the cut today (Ev, PR 7924). The slot's open run on the same post says the same.
 #[test]
 fn the_seam_crossing_refusal_names_its_blocker_and_no_recourse() {
     let t = tol();
@@ -1130,6 +1130,10 @@ fn the_seam_crossing_refusal_names_its_blocker_and_no_recourse() {
                 "{what}: the whole text"
             );
             assert!(!err.to_string().contains("Recourse"), "{what}: no recourse");
+            assert!(
+                err.to_string().ends_with(geom_core::NOT_YET_ENDING),
+                "{what}: the not-yet ending"
+            );
             carries_no_named_recourse(&err, what);
         }
     }

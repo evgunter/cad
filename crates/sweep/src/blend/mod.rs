@@ -1319,10 +1319,14 @@ pub const FILLET3_CARRIER_FRAME_RECOURSE: &str = "move the faces the blend round
 pub const FILLET3_CORNER_INDEPENDENCE_RECOURSE: &str = "tilt the faces meeting at the corner so the three are \
      clearly not all parallel to one line, or blend at a larger size, which the margin grows with";
 /// The whole text of [`BlendError::SeamCrossing`]: the blocker, and no
-/// recourse, since no request the caller can make today crosses the cut.
-pub const SEAM_CROSSING_TEXT: &str = "a blend band cannot yet cross a curved support's seam \
-     inside a mixed or open chain: the band would cross the cut between two faces of one support \
-     surface here";
+/// recourse, since no request the caller can make today crosses the
+/// cut. It ends in `geom_core::NOT_YET_ENDING`, the one ending of a
+/// refusal at a shape the kernel does not build yet.
+pub const SEAM_CROSSING_TEXT: &str = concat!(
+    "a blend band cannot yet cross a curved support's seam inside a mixed or open chain: \
+     the band would cross the cut between two faces of one support surface here. ",
+    geom_core::not_yet_ending!()
+);
 /// The recourse for a chain that stops at a CHART SEAM on an otherwise
 /// smooth rim.
 ///
