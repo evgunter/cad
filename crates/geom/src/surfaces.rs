@@ -2321,7 +2321,7 @@ mod tests {
             Vec3::unit_z(),
             Vec3::unit_x(),
             RingTorus::fixture(2.0, 0.5, tol),
-            2.2,
+            0.3,
             band,
         )
         .expect("two ovals");
