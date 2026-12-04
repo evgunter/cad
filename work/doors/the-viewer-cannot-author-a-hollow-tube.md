@@ -35,6 +35,7 @@ the tube's create gesture.
 
 2026-12-04, PR 8218 (stacked on 8207). `SessionOp::AddHollowTube`,
 `AddTube`'s twin, inserts one `Node::HollowTube`, unplaced and
-selected. The create pane's `New hollow tube` row sits beside
-`New tube`, with the same `ring` and `elbow` buttons and a default
-wall. The wall's verdicts are the kernel's, at evaluation.
+selected. The create pane's `New hollow ring tube` and
+`New hollow elbow tube` buttons sit on the line under the solid pair,
+all four one vocabulary, and insert a default wall. The wall's
+verdicts are the kernel's, at evaluation.

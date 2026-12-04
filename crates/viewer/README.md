@@ -2172,8 +2172,10 @@ is its preview.
   evaluation.
   **New hollow ring tube** and **New hollow elbow tube** are their
   twins (`SessionOp::AddHollowTube`, `Node::HollowTube`): a hollow
-  tube is a different node kind, not a solid one with a wall, so it is
-  a button of its own, and its wall is a slot row beside the radii.
+  tube is a different node kind, not a solid one with a wall, so it has
+  buttons of its own, and its wall is a slot row after the radii. The
+  four buttons are one vocabulary (`pane::create::NewTube`), each
+  entry its label, its hover and the node and window kind it inserts.
 - **Loft** opens the loft tool, which holds two or more profiles in
   the order they are picked, the skin's order (`combine::LoftTool`, as
   the boolean tool holds a union's members). Its commit inserts the
