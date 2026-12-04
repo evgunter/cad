@@ -8132,6 +8132,7 @@ fn join_of(
         alone: true,
         run: false,
         lens: false,
+        both: false,
     })
 }
 
