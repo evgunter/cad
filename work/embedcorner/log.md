@@ -1531,3 +1531,16 @@ The lane measured on `embedcorner/closed-curve-vertex-alone-measure` at `b0db1d3
 - (e′) equals (i) ask for ask on 8195's four tests. (i) over the whole census is not measured.
 
 So (e′) meets every pass criterion except the near-miss rows, which are part of the build, and no ask is left for (i). PR 8191's question block is updated with this. Phase 2 stays on hold for Ev.
+
+## 2026-12-04 23:30Z — rim-near-a-node: first reports, round 1 dispatched
+
+Both reports were in by 23:10Z, recorded on `analysis/design-fork/rim-near-a-node` at `fcf6a74c7f`.
+
+- **The premise was wrong, and both designers corrected it the same way.** Each tie is B's rim circle against a line (where B's cap plane cuts A's wall), not two circles. κ_rel = 1, so `HigherOrder`'s "curve alike" is false here. The 15-zero and 30000-zero refusals are one lune width, `d²/2`, read on either side of ε. 3000 zeros is red too. Neither 8191 nor 8208 bears on it.
+- **Where the refusal sits, split:**
+  - A: at the gate, typed, per result. `ResultInvalid` takes its standing from its findings, and the row is re-pinned per operation (∪ and B ∖ A refuse; ∩ and A ∖ B build).
+  - B: at the construction's crossing reading, per pose, so all six cells refuse alike. `ResultInvalid` stays a fault, and B proposes changing `[tolerance]`'s gate clause.
+- **Round 1 (23:27Z):** each designer was shown the other's report. Asked: whether a refusal is owed per pose or per result, and what settles that; whether the other's objections are met; and whether there is a final state both accept.
+- **Filed, P2:** `tier-3s-tie-reads-a-lunes-width-four-times-too-wide-so-a-union-keeps-an-in-band-lune`. Both designers found it: at `d` = 1e-4 a union keeps a 5e-9 lune and passes the gate. It is P2 rather than P0 because the body built is the true union. What is wrong is that the contract says to refuse it.
+
+**Class, logged:** a brief that restates a row's description inherits its errors. "Two circles" came from the row's own text, and neither I nor the lane that filed it checked which edges tie. Both designers caught it, because `designer.md` §1 tells them to check the framing first.
