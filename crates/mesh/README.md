@@ -11,9 +11,10 @@ triangle cannot be certified, the face refuses typed.
 δ does not bound volume. Once δ times a body's area reaches its
 volume, a mesh within δ of every face may enclose nothing: two faces
 closer together than δ can be met by one sheet. `tessellate` returns
-that mesh, as it returns any closed mesh that keeps the promise. A
-reader that needs a solid's boundary reads the sign of each shell
-(`[mesh.winding]`).
+that mesh, as it returns any closed mesh that keeps the promise: closed
+is every edge used as often one way as the other. A
+reader that needs a solid's boundary asks whether each solid's mesh
+bounds a region (`[mesh.boundary]`).
 
 ## Every triangle has a winding
 
@@ -44,14 +45,43 @@ the mesh as a whole encloses the body.
 - **Checked from outside** by a public function beside `check_volume`
   that re-derives it over every triangle. `check_mesh` stays
   combinatorial.
-- **The sign of a shell is read where a solid is needed.** A public
-  check beside `check_volume` takes the body and reads, for each of
-  its shells, that the mesh's signed volume has that shell's sign and
-  is resolved above the rounding of its own sum. It reads no ε. The
-  export path calls it and refuses typed, naming δ as the lever.
-  `tessellate` does not call it: the viewer asks for every body at a
-  δ far above its size, and two faces closer than δ that share no
-  point give the join nothing to keep apart.
+
+## A solid's mesh bounds a region
+
+`[mesh.boundary]`
+
+**A solid's mesh bounds a region when every edge is used as often one
+way as the other, every point off the mesh winds 0 or 1 about it, and
+along each triangle the mesh winds 1 just behind and 0 just in
+front.** A point's winding is how many times the oriented mesh wraps
+it: material is 1 and outside is 0. This is what `topo` says of a
+solid, read on its mesh.
+
+- **A crossing fails, and so does a sheet counted twice.** Where two
+  sheets cross, some point winds 2 or −1. A sheet counted twice winds
+  the same on both sides of its triangles.
+- **Triangles may touch, and an edge may carry more than two.**
+  Narrowing to a file's coordinates can bring two triangles to touch
+  along a line or at a point, or two corners of one triangle to one
+  coordinate, and neither is a failure. The read is no stricter than
+  the winding, so it does not change if a solid may one day touch
+  itself (`[open.self-contact]`).
+- **The mesh carries what the read needs.** Each patch names its
+  solid, and the mesh its δ.
+- **The read is exact, on the coordinates a file holds.** It reads no
+  ε, no body and no shell's role. Corners are matched by coordinate,
+  as a reader of the file matches them.
+- **It is asked of each solid apart**, as the kernel asks embedding
+  (`[topology.tiers]`). Solids of one body may touch or overlap, and
+  the read says nothing between them.
+- **No volume's sign is read.** Two sheets can cross while every sum
+  stays positive.
+- **`tessellate` does not read it.** A mesh within δ of a body thinner
+  than δ may cross itself, and the viewer draws it.
+- **The STL writers take only a mesh that passed**, by type, and
+  refuse typed, naming δ and what failed: a point, its winding and the
+  faces around it, or an edge used more often one way than the other.
+  A refusal says that a finer δ may separate the faces, and no more.
 
 ## The sizing rule
 
