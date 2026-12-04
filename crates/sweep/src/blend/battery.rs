@@ -754,6 +754,29 @@ pub fn spine_regularity<T: Decide + Bounds>(
                     })?;
                     (margin, sign)
                 }
+                // The margin cleared the band and the ring half `s − r`
+                // did not: the torus would be no ring on the band its
+                // mint reads, so the link escalates here, at its spine,
+                // under the ring's own row. A ring half decided at or
+                // below zero after a positive margin is the margin's
+                // rounding past the band's width, and refuses as a spine
+                // the tube swallows.
+                Err(geom::SpineMiss::Ring { margin, verdict }) => {
+                    let sign = verdict.map_err(|source| BlendError::Escalated {
+                        site: BlendSite::Chain,
+                        decision,
+                        source,
+                    })?;
+                    return Err(BlendError::SpineIrregular {
+                        margin: ClassifiedMargin {
+                            predicate: geom::RING_ROW,
+                            reading: measured(margin),
+                            band,
+                            sign,
+                        },
+                        radius: r.lo(),
+                    });
+                }
             }
         }
     };

@@ -530,10 +530,15 @@ impl SurfaceKind {
 /// **A circular spine decided regular for its tube**: the blend's
 /// spine-regularity margin `r − r²·(1/s)`, for a spine circle of radius
 /// `s` swept by a tube of radius `r`, decided `Positive` on a band by
-/// [`SpineRegular::regular_as`], its one mint. A positive margin with
-/// `0 < r` puts `s > r` on the band, so both halves of the ring
-/// convention hold and [`RingTorus::of_regular_spine`] takes the token
-/// as its ring without a second decision.
+/// [`SpineRegular::regular_as`], its one mint, and then the ring half
+/// `s − r` decided `Positive` on that band under the ring convention's
+/// row ([`crate::rows::RING_ROW`]), as [`RingTorus`]'s own mint decides
+/// it. P3's margin `(s − r)·r/s` and `s − r` share a zero but not a
+/// value: at `f64` the margin can clear the band where the rounded
+/// difference does not, so the token carries the ring's own decision.
+/// The tube needs none: the margin is under `r`, so a margin past the
+/// band puts `r` past it too. [`RingTorus::of_regular_spine`] takes the
+/// token as its ring without a further decision.
 ///
 /// **What a holder may assume**: the token was decided for exactly the
 /// radii and the band it carries, and certifies no others
@@ -576,6 +581,16 @@ pub enum SpineMiss<T> {
     /// The margin read `Positive` and the spine is no size: past the
     /// float range, where `1/s` vanishes and the margin is the tube's.
     Spine(geom_core::SizeRefusal),
+    /// The margin read `Positive` and the ring half `s − r`, decided on
+    /// the same band under the ring convention's row, did not: the two
+    /// share a zero, and the margin's rounding cleared the band where the
+    /// difference's did not.
+    Ring {
+        /// `s − r`, meters.
+        margin: T,
+        /// Its verdict.
+        verdict: Result<geom_core::Sign, geom_core::Indeterminate>,
+    },
 }
 
 impl<T: geom_core::Decide> SpineRegular<T> {
@@ -587,15 +602,17 @@ impl<T: geom_core::Decide> SpineRegular<T> {
     }
 
     /// **The one mint**: the margin decided on `band` under the
-    /// caller's row `site`, and the token on `Positive` only, for a spine
-    /// that is a size. A caller may assume a token it holds certifies
+    /// caller's row `site`, then the ring half `s − r` under the ring
+    /// convention's row on the same band, and the token where both read
+    /// `Positive`, for a spine that is a size. A caller may assume a token it holds certifies
     /// exactly `(spine, tube, band)` and nothing else.
     ///
     /// # Errors
     ///
     /// [`SpineMiss::Folds`] with the margin and its verdict on any other
-    /// sign, or where it is undecided; [`SpineMiss::Spine`] where it reads
-    /// `Positive` on a spine the mint refuses.
+    /// sign, or where it is undecided; [`SpineMiss::Ring`] where it reads
+    /// `Positive` and the ring half does not; [`SpineMiss::Spine`] where
+    /// both read `Positive` on a spine the mint refuses.
     pub fn regular_as(
         site: &'static str,
         spine: T,
@@ -604,13 +621,31 @@ impl<T: geom_core::Decide> SpineRegular<T> {
     ) -> Result<Self, SpineMiss<T>> {
         let margin = Self::margin(spine, tube.get());
         match geom_core::k_stats::decide(site, geom_core::Margin::of(margin), band) {
-            Ok(geom_core::Sign::Positive) => Ok(Self {
-                spine: geom_core::Size::new(spine).map_err(SpineMiss::Spine)?,
-                tube,
-                band,
-            }),
-            verdict => Err(SpineMiss::Folds { margin, verdict }),
+            Ok(geom_core::Sign::Positive) => {}
+            verdict => return Err(SpineMiss::Folds { margin, verdict }),
         }
+        let ring = spine - tube.get();
+        match geom_core::k_stats::decide_reported(
+            crate::rows::RING_ROW,
+            geom_core::Margin::of(ring),
+            band,
+        ) {
+            Ok(geom_core::Decided {
+                sign: geom_core::Sign::Positive,
+                ..
+            }) => {}
+            verdict => {
+                return Err(SpineMiss::Ring {
+                    margin: ring,
+                    verdict: verdict.map(|d| d.sign),
+                });
+            }
+        }
+        Ok(Self {
+            spine: geom_core::Size::new(spine).map_err(SpineMiss::Spine)?,
+            tube,
+            band,
+        })
     }
 }
 
@@ -2339,6 +2374,63 @@ mod tests {
             );
             assert_eq!(held, ring, "the spiric's {datum:?}");
         }
+    }
+
+    /// **The spine token decides the ring half on its band**: P3's margin
+    /// `r − r²/s` can clear the band at `f64` where `s − r` does not (they
+    /// share a zero, not a value). At `r = 1.8387531069110892`,
+    /// `s = 1.8387531169110891` the margin reads `Positive` on the
+    /// default band and `s − r ≈ 9.99999994e-9` lands in its escalation,
+    /// so no token is minted: the ring half escalates under the ring's row,
+    /// as [`RingTorus::new`] refuses the same pair. At `Interval` the
+    /// margin's own enclosure straddles the band's edge, so P3 escalates
+    /// first and no token is minted there either. A spine clear of the
+    /// band mints its token.
+    ///
+    /// Mutant: the mint without its ring decision hands out the token.
+    #[test]
+    fn the_spine_token_decides_its_ring_half() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let (r, s) = (1.8387531069110892_f64, 1.8387531169110891_f64);
+        let p3 = |m: f64| m - m.powi(2) * (1.0 / s);
+        assert!(
+            p3(r) >= band.escalate(),
+            "the premise: P3's margin clears the band"
+        );
+        assert!(
+            s - r < band.escalate(),
+            "the premise: the ring half does not"
+        );
+        let ring_refuses = |got: Result<SpineRegular<f64>, SpineMiss<f64>>| match got {
+            Err(SpineMiss::Ring {
+                verdict: Err(cause),
+                ..
+            }) => cause.predicate == Some(crate::rows::RING_ROW),
+            _ => false,
+        };
+        let got = SpineRegular::regular_as("p3", s, geom_core::Size::fixture(r), band);
+        assert!(ring_refuses(got), "f64: the ring half escalates");
+        assert!(
+            RingTorus::new(s, r, band).is_err(),
+            "the ring's own mint refuses the same pair"
+        );
+        let iv = geom_core::Interval::from_f64;
+        let at_interval =
+            SpineRegular::regular_as("p3", iv(s), geom_core::Size::fixture(iv(r)), band);
+        assert!(
+            matches!(
+                at_interval,
+                Err(SpineMiss::Folds {
+                    verdict: Err(_),
+                    ..
+                })
+            ),
+            "Interval: P3 itself escalates: {at_interval:?}"
+        );
+        assert!(
+            SpineRegular::regular_as("p3", 1.9, geom_core::Size::fixture(r), band).is_ok(),
+            "a spine clear of the band mints its token"
+        );
     }
 
     /// **A spindle a hair past the ring refuses without a false

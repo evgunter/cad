@@ -334,8 +334,10 @@ fn p3_spine_regularity_refuses_before_the_torus_is_minted() {
 /// battery passes and the torus holds exactly that spine over the tube;
 /// above it predicate 3 refuses and no torus is minted. Either way the
 /// decision trail holds predicate 3's row and neither of the ring
-/// convention's own rows: the ring is minted from predicate 3's token,
-/// not decided a second time.
+/// convention's tube row: the ring is minted from predicate 3's token,
+/// whose mint decides the ring half `s − r` under
+/// `ring_torus_convention` once predicate 3 passes, and never before
+/// (`geom::SpineRegular::regular_as`).
 ///
 /// Mutant: the post-battery mint taking its ring from `RingTorus::of` on
 /// the run's band records `torus_tube_positive` and reds the trail.
@@ -376,13 +378,16 @@ fn the_pip_rims_ring_is_minted_from_predicate_3s_decision() {
             decided("fillet3_spine_regularity") >= 1,
             "r = {r}: predicate 3 decided the spine"
         );
-        for row in ["torus_tube_positive", "ring_torus_convention"] {
-            assert_eq!(
-                decided(row),
-                0,
-                "r = {r}: the ring is not decided again under {row}"
-            );
-        }
+        assert_eq!(
+            decided("torus_tube_positive"),
+            0,
+            "r = {r}: the tube is not decided again"
+        );
+        assert_eq!(
+            decided("ring_torus_convention") > 0,
+            regular,
+            "r = {r}: the ring half is decided at the token, after predicate 3 passes"
+        );
         match (regular, got) {
             (true, Ok(verdict)) => {
                 let mut tori = 0;
@@ -409,6 +414,77 @@ fn the_pip_rims_ring_is_minted_from_predicate_3s_decision() {
             (_, other) => panic!("r = {r}: expected regular = {regular}, got {other:?}"),
         }
     }
+}
+
+/// **A spine whose margin clears the band and whose ring half does not
+/// escalates at the link, under the ring's row.** Predicate 3's margin
+/// is `(s − r)·r/s`, a hair under `s − r`, so it can never decide a
+/// spine the ring half refuses; but at `f64` its rounding can read the
+/// margin `Positive` where the rounded `s − r` lands in the band. A rod
+/// of radius `ρ = 3.6775062238221783` filleted at `r =
+/// 1.8387531069110892` on its top rim has the spine `s = ρ − r`, with
+/// `s − r ≈ 9.99999994e-9`, inside the default band's escalation
+/// (`1e-8`), while P3's margin reads past it. The token's mint decides
+/// the ring half too, so the fillet escalates at its chain, naming
+/// `ring_torus_convention`, and no torus off its ring is built (before,
+/// the body was built and tier 3 refused it at rest). A rim clear of the
+/// band builds.
+///
+/// Mutant: the token's mint without its ring decision builds the body.
+#[test]
+fn a_spine_whose_ring_half_is_in_band_escalates_at_its_link() {
+    use sweep::blend::BlendDecision;
+    let t = Tol::witness();
+    let rod = |rho: f64| -> <f64 as topo::AtRestPolicy>::Finished {
+        let lp = bulge_loop(vec![
+            (Point2::new(rho, 0.0), 1.0),
+            (Point2::new(-rho, 0.0), 1.0),
+        ]);
+        let profile = Profile::new(SketchPlane::xy(), vec![lp])
+            .validate(t)
+            .expect("a disc");
+        let body = extrude(
+            &profile,
+            Extrusion::Distance {
+                depth: 4.0,
+                side: ExtrudeSide::Along,
+            },
+            t,
+        )
+        .expect("the rod extrudes")
+        .body
+        .into_body();
+        sweep::test_support::finished("the rod", body, t)
+    };
+    let top = |body: &Body<f64>| -> Vec<EdgeKey> {
+        let at = |v| topo::readback::vertex_point(body, v).expect("a live vertex");
+        body.edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                let (u, v) = body.edge_vertices(e).expect("live");
+                (at(u).z - 4.0).abs() < 1e-9 && (at(v).z - 4.0).abs() < 1e-9
+            })
+            .collect()
+    };
+    let r = 1.8387531069110892;
+    let tight = rod(3.6775062238221783);
+    let refusal = sweep::blend::build::fillet_edges(&tight, &top(&tight), r, t)
+        .expect_err("no torus off its ring is built");
+    assert!(
+        matches!(
+            &refusal.error,
+            BlendError::Escalated {
+                decision: BlendDecision::SpineRegularity,
+                source,
+                ..
+            } if source.predicate == Some("ring_torus_convention")
+        ),
+        "the link escalates on the ring half: {:?}",
+        refusal.error
+    );
+    let clear = rod(3.7);
+    sweep::blend::build::fillet_edges(&clear, &top(&clear), r, t)
+        .expect("a rim whose ring half clears the band builds");
 }
 
 // ---------------------------------------------------------------------
