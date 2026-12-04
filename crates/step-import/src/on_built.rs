@@ -298,7 +298,7 @@ fn arc_on_circle(
     let big_a = geom_core::interval::norm_sq(&off) + r.sqr();
     let (big_b, big_c) = (iv(2.0) * r * dot(&off, &u), iv(2.0) * r * dot(&off, &v));
     let at = |theta: f64| {
-        let (sn, cs) = theta.sin_cos();
+        let (sn, cs) = geom_core::Real::sin_cos(theta);
         (iv(cs), iv(sn))
     };
     let period = geom::conic_period::<f64>().length();

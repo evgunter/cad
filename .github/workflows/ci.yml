@@ -343,7 +343,10 @@ jobs:
           # diagnostics from cargo's cache, as JSON, and
           # scripts/conic_centre_census.py holds the production reads of
           # the crates this run checked at their pins
-          # (scripts/gates/conic-centre-reads.sh holds this wiring).
+          # (scripts/gates/conic-centre-reads.sh holds this wiring), and
+          # scripts/system_libm_census.py holds their production calls
+          # into the system libm at zero
+          # (scripts/gates/system-libm-calls.sh holds that wiring).
           if [ "$TIER" = all ]; then
             SCOPE="--workspace --exclude viewer"
           else
@@ -351,9 +354,13 @@ jobs:
           fi
           # shellcheck disable=SC2086 # SCOPE is a list of -p flags
           cargo clippy $SCOPE --all-targets --all-features -- -D warnings --force-warn clippy::disallowed_methods
+          DIAGNOSTICS="$RUNNER_TEMP/clippy-diagnostics.json"
           # shellcheck disable=SC2086
-          cargo clippy $SCOPE --all-targets --all-features --message-format=json -- -D warnings --force-warn clippy::disallowed_methods \
-            | python3 scripts/conic_centre_census.py --check
+          cargo clippy $SCOPE --all-targets --all-features --message-format=json -- -D warnings --force-warn clippy::disallowed_methods > "$DIAGNOSTICS"
+          status=0
+          python3 scripts/conic_centre_census.py --check < "$DIAGNOSTICS" || status=1
+          python3 scripts/system_libm_census.py --check < "$DIAGNOSTICS" || status=1
+          exit "$status"
       - name: rustdoc (the doc gate's workspace pass)
         if: needs.filter.outputs.run_build == 'true'
         # clippy is blind to rustdoc's lints, so without this a PR that

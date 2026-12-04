@@ -388,9 +388,9 @@ fn swept_along(
     // proves the sine's identity: the reach's own form outgrows the door's
     // budget, an opaque unknown keeps the product from discharging, and the
     // reach's own `f64` swells every coefficient it multiplies.
-    let arm = geom_core::Lever::unsourced(<Lane as geom_core::Real>::from_f64(
-        geom_core::Bounds::hi(arm.length()).log2().ceil().exp2(),
-    ));
+    let arm = geom_core::Lever::unsourced(<Lane as geom_core::Real>::from_f64(libm::exp2(
+        libm::log2(geom_core::Bounds::hi(arm.length())).ceil(),
+    )));
     let zero = |component: Lane| {
         geom_core::k_stats::decide_reported(
             SWEPT_ALONG,

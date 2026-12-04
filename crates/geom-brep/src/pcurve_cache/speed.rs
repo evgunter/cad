@@ -89,7 +89,10 @@ pub enum NoSpeedBound {
 /// axis' `√(pa² + pb²) + |pl|`.
 pub(super) fn harmonic_speeds(u: Channel<f64>, v: Channel<f64>) -> (f64, f64) {
     let (_, pa, pb, pl) = harmonic_form_of(u, v);
-    (pa.x.hypot(pb.x) + pl.x.abs(), pa.y.hypot(pb.y) + pl.y.abs())
+    (
+        libm::hypot(pa.x, pb.x) + pl.x.abs(),
+        libm::hypot(pa.y, pb.y) + pl.y.abs(),
+    )
 }
 
 /// An arc rim's per-axis bounds: `|pd|` per axis times [`iso_arc_rate`].
@@ -124,7 +127,7 @@ pub(super) fn iso_arc_rate(angle: f64, spans: usize, ends: &[f64]) -> f64 {
             lambda.max(1.0 / lambda)
         })
         .fold(1.0_f64, f64::max);
-    skew / (2.0 * m * (angle / (2.0 * m)).sin())
+    skew / (2.0 * m * geom_core::Real::sin(angle / (2.0 * m)))
 }
 
 /// The per-axis speed sups `(s_u, s_v)` of a **general curve-in-UV**
@@ -603,10 +606,10 @@ fn root_up(x: f64) -> f64 {
 /// extremum ([`harmonic_extremes`]).
 #[must_use]
 pub fn harmonic_range(c: f64, a: f64, b: f64, (t0, t1): (f64, f64)) -> (f64, f64) {
-    let at = |t: f64| c + a * t.cos() + b * t.sin();
+    let at = |t: f64| c + a * geom_core::Real::cos(t) + b * geom_core::Real::sin(t);
     let (e0, e1) = (at(t0), at(t1));
     let (mut lo, mut hi) = (e0.min(e1), e0.max(e1));
-    let m = a.hypot(b);
+    let m = libm::hypot(a, b);
     let (max, min) = harmonic_extremes(a, b, (t0, t1));
     if max {
         hi = c + m;
@@ -645,7 +648,7 @@ fn harmonic_enclosure(c: f64, a: f64, b: f64, (t0, t1): (f64, f64)) -> (f64, f64
 /// and of its minimum ([`geom::periodic_window_may_hold`]).
 fn harmonic_extremes(a: f64, b: f64, (t0, t1): (f64, f64)) -> (bool, bool) {
     use core::f64::consts::{PI, TAU};
-    let tau = b.atan2(a);
+    let tau = geom_core::Real::atan2(b, a);
     (
         geom::periodic_window_may_hold((tau, tau), (t0, t1), TAU),
         geom::periodic_window_may_hold((tau + PI, tau + PI), (t0, t1), TAU),

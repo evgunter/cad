@@ -943,7 +943,7 @@ fn revolve_axis_x(lo: f64, hi: f64) -> Result<f64, NoAxis> {
     }
     let clear = lo - width;
     #[allow(clippy::cast_possible_truncation)]
-    let exponent = width.log10().floor() as i32;
+    let exponent = libm::log10(width).floor() as i32;
     // A power of ten divided by, not multiplied by its reciprocal, so a
     // decimal multiple reads back as its shortest spelling.
     let x = if exponent >= 0 {

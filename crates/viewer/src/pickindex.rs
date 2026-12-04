@@ -2393,7 +2393,7 @@ impl PickIndex {
             else {
                 continue;
             };
-            let distance = (pixel[0] - cursor[0]).hypot(pixel[1] - cursor[1]);
+            let distance = libm::hypot(pixel[0] - cursor[0], pixel[1] - cursor[1]);
             if distance <= VERTEX_PICK_RADIUS_PX && nearest.is_none_or(|(best, _)| distance < best)
             {
                 nearest = Some((distance, end));

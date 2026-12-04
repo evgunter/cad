@@ -13,6 +13,8 @@ workspace = true
 # reads the unit table, and the pncad façade re-exports the types, so
 # the one home that serves both is a leaf crate with no dependencies.
 [dependencies]
+# D9: the kernel's transcendentals are the pure-Rust libm (clippy.toml's system-libm entries).
+libm = { workspace = true }
 
 # The leaf property above is about what a DEPENDENT of this crate
 # carries, and `[dev-dependencies]` is not that: nothing here is

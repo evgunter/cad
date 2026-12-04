@@ -905,7 +905,7 @@ fn turning(
         // cone is the same test with `δ` of clearance, and it is still
         // a convex set containing no direction and its opposite, so
         // every step below reads the same.
-        let clearance = (TURN_MARGIN / 2.0).sin();
+        let clearance = geom_core::Real::sin(TURN_MARGIN / 2.0);
         let (mut sx, mut sy) = (0.0f64, 0.0f64);
         for p in &control[j - degree..=j] {
             let (x, y) = plane(*p);
@@ -916,7 +916,7 @@ fn turning(
         let (dx, dy) = (d.x, d.y);
         for p in &control[j - degree..=j] {
             let (x, y) = plane(*p);
-            let radial = x.hypot(y);
+            let radial = libm::hypot(x, y);
             // A control point AT the centre has no azimuth and would
             // put the centre in the hull; `!(… > 0.0)` also refuses a
             // NaN, here and below.
