@@ -2,7 +2,8 @@
 id: the-store-keeps-versions-in-two-areas-and-resolves-any-held-pin
 kind: unit
 title: The folder's store keeps versions and history in two areas, resolves any held pin, and every head-moving door writes its closure and names the head it replaces
-status: review
+status: closed
+closed: 2026-12-04
 opened: 2026-12-03
 priority: P0
 cost: H
@@ -30,3 +31,7 @@ Merges only after `the-accept-offer-and-the-part-chooser-read-one-read-of-the-he
 ## Done when
 
 Tests show: a re-saved part leaves older pins resolving; mixed pins of one id serve; Save As into an empty folder carries the closure; a second handle's save makes the session's Save refuse with the three recourses; `replaces` is required at every caller; the in-memory backend passes the same store tests and builds for wasm32. Python's author suite and the tour's assembly demo re-pinned for `NotHeld`. Hosted CI green.
+
+## Closed
+
+2026-12-04, PR 8184. The folder's store (`.pncad-store/`: `format`, `versions/<pin>`, `ids/<id>/<pin>`, `lock`, `tmp/`) keeps every version a head or a pin names, held for the documents marked as holding it. `resolve` serves any held pin, and every write door carries its closure, states the head it replaces, and saves anyway only when told to (Ev, on this PR: per-id marks, and option (b)). Dual review (concurrent pair) plus a fix pass off their union; the orchestrator confirmed the fix pass with two mutants on hosted CI.

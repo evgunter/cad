@@ -2,7 +2,8 @@
 id: a-pin-mismatchs-recourse-is-inside-the-resolvers-diagnosis-string
 kind: issue
 title: a pin mismatch's recourse is inside the resolver's diagnosis string, so a viewer drawing the accept control prints it again
-status: review
+status: closed
+closed: 2026-12-04
 opened: 2026-11-23
 priority: P3
 cost: M
@@ -19,3 +20,7 @@ The viewer draws a pin-mismatched instance row's accept as a control (`viewer::r
 The viewer cannot leave that clause out without trimming the kernel's sentence, which the item rules out. The ε seam's arm shows the shape that would allow it: there the resolver's message is the diagnosis alone, and `PartFault::say_by` appends `Recourse(EPSILON_SEAM_RECOURSE)` itself. With the pin's recourse appended the same way, a door could say the fault beside its accept without it (as `CheckFinding::said_beside_its_assertion` does for a check's assertion).
 
 Hazard: `PIN_MISMATCH_RECOURSE` is "stated once at every door" (`workspace.rs`, the `PinMismatch` arm of the resolve recourse), and the Python author suite and the demo's update walk pin that count at one.
+
+## Closed
+
+2026-12-04, rode PR 8184: `NOT_HELD_RECOURSE` lives in `editor_core::part`, and the part's own sentence appends it, stated once at every door.
