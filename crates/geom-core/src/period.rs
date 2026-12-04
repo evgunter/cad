@@ -492,17 +492,35 @@ impl<T: Decide> Period<T> {
     /// rounds that centre, so it does not hold the window's end exactly.
     #[must_use]
     pub fn near(self, t: T, reference: T) -> T {
-        let k = crate::k_stats::unlogged("F31", || {
-            match self.decide("period_near_mark", reference - t, Margin::of, Band::least()) {
-                Ok(k) => Some(k),
-                Err(WalkStop { astride, .. }) => astride.map(|[_, upper]| upper),
-            }
-        });
-        match k {
+        match self.near_turns(t, reference) {
             Some(0) => t,
             Some(k) => t + self.times(k),
             None => T::from_f64(f64::NAN),
         }
+    }
+
+    /// **What [`Period::near`] adds to `t`**: the whole periods of the
+    /// copy it names, zero itself where that copy is `t`'s own, so a
+    /// reader that names several parameters by one copy (a bracket's two
+    /// ends and each scalar a search read between them) adds one length
+    /// to each. NaN where `near` reads NaN.
+    #[must_use]
+    pub fn near_by(self, t: T, reference: T) -> T {
+        match self.near_turns(t, reference) {
+            Some(0) => T::zero(),
+            Some(k) => self.times(k),
+            None => T::from_f64(f64::NAN),
+        }
+    }
+
+    /// The count of periods [`Period::near`] moves `t` by.
+    fn near_turns(self, t: T, reference: T) -> Option<i32> {
+        crate::k_stats::unlogged("F31", || {
+            match self.decide("period_near_mark", reference - t, Margin::of, Band::least()) {
+                Ok(k) => Some(k),
+                Err(WalkStop { astride, .. }) => astride.map(|[_, upper]| upper),
+            }
+        })
     }
 
     /// **`t` renamed by whole periods into `(a, a + length]`**, the
