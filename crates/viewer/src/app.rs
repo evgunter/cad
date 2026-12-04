@@ -7430,17 +7430,17 @@ mod properties_pane_tests {
         let doc = driven.app.session.committed_doc().clone();
         let refused = crate::session::Refusal::kind_fixed(&doc, t, Dimension::Angle)
             .expect("an angle is not t's dimension");
-        let door = doc
-            .apply(
-                &DocEdit::DefineVar {
-                    var: t.into(),
-                    def: VarDecl::Free(pncad::document::FreeVar::continuous(Dimension::Angle, 0.0)),
-                    fresh: Vec::new(),
-                },
-                pncad::tolerance::witness(),
-            )
-            .err()
-            .expect("the definition door refuses another dimension");
+        let door = match doc.apply(
+            &DocEdit::DefineVar {
+                var: t.into(),
+                def: VarDecl::Free(pncad::document::FreeVar::continuous(Dimension::Angle, 0.0)),
+                fresh: Vec::new(),
+            },
+            pncad::tolerance::witness(),
+        ) {
+            Err(refusal) => refusal,
+            Ok(_) => panic!("the definition door refuses another dimension"),
+        };
         let said = crate::shown(&refused);
         assert_eq!(
             said,
