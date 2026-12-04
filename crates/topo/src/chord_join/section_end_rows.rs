@@ -153,7 +153,7 @@ fn a_resolved_carriers_pin_is_the_inputs_by_provenance() {
 /// `x = 1e4` resolves (`ρ ≈ 7e-11`), `x = 3e4` does not (`ρ ≈ 2e-10`).
 #[test]
 fn an_unresolved_carriers_pin_is_a_kernel_limitation() {
-    let k = band().escalate() / band().zero();
+    let k = band().k();
     for x in [1e4, 3e4, 1e5, 1e6] {
         let spec = far_centre(x);
         let rho = geom_brep::carrier_resolution::resolution(

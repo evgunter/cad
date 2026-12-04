@@ -1503,10 +1503,8 @@ pub enum RoleSeg {
         /// The source vertex the two bands turn at.
         vertex: NameRef,
     },
-    /// The one blend face a chain of several source edges is carved
-    /// into — a CLOSED chain's torus band, or an open fillet's cylinder
-    /// or chamfer's flat strip carved across joints where consecutive
-    /// links lie on the same two faces
+    /// The one blend face a CLOSED chain of several source edges is
+    /// carved into, its torus or frustum band
     /// (argument: the chain's source edges as a sorted set — a rim is a
     /// cycle with no distinguished first edge, and an open chain's walk
     /// order depends on which link seeded it, so the SET is the
