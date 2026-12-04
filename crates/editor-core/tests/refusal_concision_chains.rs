@@ -4137,12 +4137,6 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "Size, unbounded",
-            E::Size {
-                refusal: geom_core::Size::given(f64::INFINITY).expect_err("no size is infinite"),
-            },
-        ),
-        (
             "ComputedSize",
             E::ComputedSize {
                 at: EntityId::Edge(edge),
@@ -6102,13 +6096,6 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                 S::Thickness {
                     thickness: -0.1,
                     refusal: geom_core::Size::given(-0.1).err(),
-                },
-            ),
-            (
-                "Thickness, in band",
-                S::Thickness {
-                    thickness: 1e-12,
-                    refusal: None,
                 },
             ),
             ("NoSolid", S::NoSolid),

@@ -532,8 +532,8 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
     }
     assert_eq!(
         e.to_string(),
-        "the shell op refused: the wall thickness (-0.125 m) is not certifiably \
-         positive. Recourse: supply a positive thickness"
+        "the shell op refused: the wall thickness is no size: size -0.125 m is negative. \
+         Recourse: supply a positive thickness"
     );
 
     // (d) half a chart: an extruded circle drawn as two arcs wears one
