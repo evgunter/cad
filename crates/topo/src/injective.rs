@@ -34734,7 +34734,8 @@ mod posed_rows {
     /// corner is read in that circle's pose, the other circle by its
     /// projected row there: the shared circle's side is the zero.
     /// Across both, as where the pair shares both edges, no chart reads
-    /// the corner ([`corner_of`] takes one shared edge), and `T` ends the
+    /// the corner (two circles that are not one conic, [`both_arcs`]; red
+    /// if [`continues`] at `T` is not asked of them), and `T` ends the
     /// shared edges: every smaller cell holding `T` holds that corner, so
     /// the cell is `Structural`. A cell holding the whole triangle, across the
     /// equator, is read on the stored chart by the equator from both its
