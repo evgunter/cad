@@ -38,6 +38,26 @@ fn span(body: &topo::Body<f64>) -> (f64, f64) {
     )
 }
 
+/// `id`'s extent along x in the frame of `at`'s body: a member read
+/// alone keeps the frame its place computed in.
+fn span_in(ev: &Evaluation<f64>, id: RecipeNodeId, at: RecipeNodeId) -> (f64, f64) {
+    let framed = |id| match ev.value(id).map(|v| v.payload.one_body()) {
+        Some(Some(Some(b))) => b,
+        _ => panic!("{id:?} is no body: {:?}", ev.result(id)),
+    };
+    let (held, reference) = (framed(id), framed(at));
+    let motion = reference.relative(held).expect("one space");
+    let xs: Vec<f64> = held
+        .body()
+        .vertex_points()
+        .map(|(_, p)| motion.map_or(p, |m| m.transform_point(p)).x)
+        .collect();
+    (
+        xs.iter().copied().fold(f64::INFINITY, f64::min),
+        xs.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+    )
+}
+
 /// Whether `id` evaluated to the empty value.
 fn is_empty(ev: &Evaluation<f64>, id: RecipeNodeId) -> bool {
     matches!(
@@ -256,7 +276,7 @@ fn a_family_with_an_empty_member_reads_by_its_algebra_whole_and_by_index() {
         ev.result(empty)
     );
     assert_eq!(
-        span(body(&ev, less_empty)),
+        span_in(&ev, less_empty, union),
         (1.75, 2.5),
         "member 2 less the empty member is member 2"
     );
