@@ -215,7 +215,7 @@ fn an_equatorial_rim_is_not_a_meridian_and_is_admitted() {
 fn cone<T: Real>() -> Surface<T> {
     Surface::Cone {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        half_angle: T::from_f64(core::f64::consts::FRAC_PI_4),
+        half_angle: geom::HalfAngle::fixture(T::from_f64(core::f64::consts::FRAC_PI_4)),
     }
 }
 
@@ -226,7 +226,7 @@ fn cone_rim<T: Real>(v: f64, u0: f64, u1: f64, a: u32, b: u32) -> LoopEdge<T> {
         Curve3::circle(
             p3(0.0, 0.0, v * s),
             v3(0.0, 0.0, 1.0),
-            T::from_f64((v * s).abs()),
+            geom_core::Size::fixture(T::from_f64((v * s).abs())),
             v3(1.0, 0.0, 0.0),
         ),
         u0,
@@ -371,7 +371,12 @@ fn a_cylinder_has_no_chart_singularity_for_an_arc_to_cross() {
     };
     let rim_at = |z: f64, t0: f64, t1: f64, a, b| {
         edge(
-            Curve3::circle(p3(0.0, 0.0, z), v3(0.0, 0.0, 1.0), 1.0, v3(1.0, 0.0, 0.0)),
+            Curve3::circle(
+                p3(0.0, 0.0, z),
+                v3(0.0, 0.0, 1.0),
+                geom_core::Size::fixture(1.0),
+                v3(1.0, 0.0, 0.0),
+            ),
             t0,
             t1,
             a,
@@ -407,15 +412,14 @@ fn a_cylinder_has_no_chart_singularity_for_an_arc_to_cross() {
 fn a_torus_minor_circle_arc_stays_on_one_meridian_at_any_span() {
     let tor = Surface::Torus {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        major_radius: 1.0,
-        minor_radius: 0.25,
+        ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
     };
     let minor = |u: f64, t0: f64, t1: f64, a, b| {
         edge(
             Curve3::circle(
                 p3(u.cos(), u.sin(), 0.0),
                 v3(-u.sin(), u.cos(), 0.0),
-                0.25,
+                geom_core::Size::fixture(0.25),
                 v3(u.cos(), u.sin(), 0.0),
             ),
             t0,

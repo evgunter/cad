@@ -2,10 +2,12 @@
 id: main-red-the-registry-buys-68-decisions-on-the-link-against-a-pin-of-60
 kind: issue
 title: main red: editor-core m10_9_pins_interval::m10_9_what_the_registry_buys reads 68 decisions bought on r2_link against a pin of 60 (slow set)
-status: open
+status: closed
 opened: 2026-11-24
 priority: P1
 cost: E
+closed: 2026-12-03
+pr: 8086
 ---
 
 
@@ -41,3 +43,16 @@ moved it named, or the move shown to be a defect and held by its own
 row.
 
 Signed: (BOXFINISH one-plane lane)
+
+## Closed (GREEN, lane `green-p1-batch-a`, PR 8086)
+
+Held. The link's 68 against 60 is gone at the default ε. What the row
+reads now is the filleted bracket, one decision past its pin of 50: 51 at
+the default ε (GREEN's probe run 47051226843) and at 1e-6 (probe run
+47089951975). The nightly of 2026-12-02 read 49 at 1e-6. No merge is named for any of these moves, so
+nothing is re-pinned. `m10_9_what_the_registry_buys` runs its body
+(`what_the_registry_buys`) under `test_utils::pinned_red::row`, pinned at
+every ε row to that text: 1e-12 reads the same 51 (probe run 47094980035).
+
+Filed on SYM, P1:
+`work/sym/the-filleted-brackets-registry-count-drifts-one-decision-either-side-of-its-pin`.

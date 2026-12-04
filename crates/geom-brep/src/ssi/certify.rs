@@ -2130,14 +2130,11 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
                 .try_lifted(&geom_core::lift::CertifiedPoint)
                 .ok_or_else(inexact)?,
         },
-        Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } => Surface::Torus {
+        Surface::Torus { ring, .. } => Surface::Torus {
             frame: mid,
-            major_radius: exact(major_radius)?,
-            minor_radius: exact(minor_radius)?,
+            ring: ring
+                .try_lifted(&geom_core::lift::CertifiedPoint)
+                .ok_or_else(inexact)?,
         },
         _ => return Err(no_form()),
     };
@@ -4369,7 +4366,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         let carrier = NurbsCurve3::new(
             KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
@@ -4521,6 +4518,11 @@ mod tests {
         for _ in 0..cases {
             let small = rng.log_uniform(1e-3, 1.0);
             let big = small * rng.range(0.5, 30.0);
+            // A torus holds a ring (`geom::RingTorus`): spindle and horn
+            // draws are passed over.
+            if big <= 1.05 * small {
+                continue;
+            }
             let c = [
                 rng.range(-1.0, 1.0),
                 rng.range(-1.0, 1.0),
@@ -4829,7 +4831,7 @@ mod one_reader_rows {
         let half_angle: f64 = 0.5;
         let cone = Surface::Cone {
             frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
         };
         let on = |z: f64| Point3::new(z * half_angle.tan(), 0.0, z);
         let ruling = segment(on(-1.0), on(1.0));
@@ -4859,7 +4861,7 @@ mod one_reader_rows {
         let half_angle: f64 = 0.5;
         let cone = Surface::Cone {
             frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
         };
         let delta = 1e-7;
         let off = |z: f64| Point3::new(z * half_angle.tan() - delta, 0.0, z);
@@ -4897,8 +4899,9 @@ mod one_reader_rows {
             ),
         };
         let at = |z: f64| {
-            segment(Point3::new(0.0, 0.0, z), Point3::new(2.0, 0.0, z))
-                .map_scalar(<Interval as geom_core::Real>::from_f64)
+            segment(Point3::new(0.0, 0.0, z), Point3::new(2.0, 0.0, z)).map_scalar(
+                geom_core::lift::Stated(<Interval as geom_core::Real>::from_f64),
+            )
         };
         let mut refused = super::Refused::default();
         let (_, sup) =

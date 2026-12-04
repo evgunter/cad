@@ -910,7 +910,7 @@ fn a_carried_circle_chord_runs_back_where_it_leaves_back() {
     let circle = geom::Curve3::circle(
         Point3::new(0.0, 0.0, 0.5),
         Vec3::unit_z(),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::unit_x(),
     );
     let partner = geom::Surface::Sphere {
@@ -979,10 +979,9 @@ fn a_carried_ellipse_chord_starts_at_its_nodes_span_end() {
     let ellipse = geom::Curve3::ellipse(
         center,
         normal,
-        1.0,
-        1.0 / tilt.cos(),
+        geom_core::Size::fixture(1.0),
+        geom_core::Size::fixture(1.0 / tilt.cos()),
         Vec3::unit_x(),
-        band(),
     )
     .unwrap();
     let partner = geom::Surface::Plane {

@@ -372,14 +372,14 @@ fn chart_samples(
 }
 
 fn curve_samples(curve: &Curve3<f64>, ts: impl IntoIterator<Item = f64>) -> Vec<Point3<Interval>> {
-    let at = curve.map_scalar(iv);
+    let at = curve.map_scalar(geom_core::lift::Stated(iv));
     ts.into_iter().map(|t| at.eval(iv(t))).collect()
 }
 
 /// **A sphere's and a torus's whole cover hold the carrier.** Tilted
 /// frames, odd cases skewed (axis and `u_ref` neither unit nor
-/// orthogonal), both signs of each radius, tori out to spindle data:
-/// every method holds for any frame and sign.
+/// orthogonal), a ring torus's tube out to near its ring: every method
+/// holds for any frame.
 #[test]
 fn the_whole_carrier_covers_hold_the_sphere_and_the_torus() {
     let mut rng = fuzz::start("cover::the_whole_carrier_covers_hold_the_sphere_and_the_torus");
@@ -425,11 +425,14 @@ fn the_whole_carrier_covers_hold_the_sphere_and_the_torus() {
             dirs: dirs.clone(),
             sites: sites.clone(),
         });
-        let (big, small) = (scale, scale * rng.range(0.05, 1.2));
+        // A torus holds a ring (`RingTorus`): both radii positive, the
+        // tube inside the ring. The signs once drawn for its radii are
+        // kept, unread, so the stream is unmoved.
+        let _ = (sign, minor_sign);
+        let (big, small) = (scale, scale * rng.range(0.05, 0.95));
         let torus = Surface::Torus {
             frame: crate::Frame::new(center, axis, u_ref),
-            major_radius: sign * big,
-            minor_radius: minor_sign * small,
+            ring: crate::RingTorus::fixture(big, small, geom_core::Tol::witness()),
         };
         check(&Case {
             name: format!("torus #{case}"),
@@ -440,7 +443,7 @@ fn the_whole_carrier_covers_hold_the_sphere_and_the_torus() {
                 .unwrap(),
             samples: chart_samples(
                 &torus,
-                (center, axis, u_ref, sign * big),
+                (center, axis, u_ref, big),
                 (0.0, TAU),
                 (0.0, TAU),
                 &dirs,
@@ -501,8 +504,11 @@ fn a_bracketed_tube_encloses_every_torus_it_admits() {
             let c = Point3::new(jitter(center.x), jitter(center.y), jitter(center.z));
             let torus = Surface::Torus {
                 frame: crate::Frame::new(c, axis, u_ref),
-                major_radius: jitter(big),
-                minor_radius: jitter(small),
+                ring: crate::RingTorus::fixture(
+                    jitter(big),
+                    jitter(small),
+                    geom_core::Tol::witness(),
+                ),
             };
             let samples = chart_samples(
                 &torus,
@@ -552,7 +558,10 @@ fn a_curves_cover_over_a_span_holds_it() {
             check(&Case {
                 name: format!("{name} #{case}"),
                 at_f64: curve.cover_over(window).unwrap(),
-                at_iv: curve.map_scalar(iv).cover_over(iwin).unwrap(),
+                at_iv: curve
+                    .map_scalar(geom_core::lift::Stated(iv))
+                    .cover_over(iwin)
+                    .unwrap(),
                 samples: curve_samples(&curve, ts),
                 dirs: dirs.clone(),
                 sites: sites.clone(),
@@ -593,20 +602,28 @@ fn a_curves_cover_over_a_span_holds_it() {
         };
         let circle = Curve3::Circle(crate::Circle::new(
             crate::Frame::new(center, axis, seam),
-            radius,
+            geom_core::Size::fixture(radius),
         ));
         run("circle", circle, conic_extremes(r, r));
         let (a, b) = (scale, scale * rng.range(0.1, 1.0));
         let ellipse = Curve3::Ellipse(crate::Ellipse::new(
             crate::Frame::new(center, axis, u_ref),
-            a,
-            b,
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
         ));
         run("ellipse", ellipse, conic_extremes(a, b));
         let (big, small) = (scale, scale * rng.range(0.1, 0.5));
         let side = if rng.unit() < 0.5 { -1.0 } else { 1.0 };
         let offset = (big - small) * rng.range(0.05, 0.95) * side;
-        let spiric = Curve3::spiric(center, axis, u_ref, big, small, offset, band()).unwrap();
+        let spiric = Curve3::spiric(
+            center,
+            axis,
+            u_ref,
+            crate::RingTorus::fixture(big, small, geom_core::Tol::witness()),
+            offset,
+            band(),
+        )
+        .unwrap();
         // The spiric's rectangle over the window turns at the crests of
         // `cos v` and `sin v` in it.
         let turns = [crests(1.0, 0.0), crests(0.0, 1.0)]
@@ -625,7 +642,7 @@ fn a_curves_cover_over_a_span_holds_it() {
             name: format!("spline #{case}"),
             at_f64: spline.cover_over(ParamWindow::new(0.0, 3.0)).unwrap(),
             at_iv: spline
-                .map_scalar(iv)
+                .map_scalar(geom_core::lift::Stated(iv))
                 .cover_over(ParamWindow::new(iv(0.0), iv(3.0)))
                 .unwrap(),
             samples: curve_samples(&spline, dense(0.0, 3.0, 120)),
@@ -638,7 +655,7 @@ fn a_curves_cover_over_a_span_holds_it() {
             name: format!("spline over [{a}, {b}] #{case}"),
             at_f64: spline.cover_over(ParamWindow::new(b, a)).unwrap(),
             at_iv: spline
-                .map_scalar(iv)
+                .map_scalar(geom_core::lift::Stated(iv))
                 .cover_over(ParamWindow::new(iv(b), iv(a)))
                 .unwrap(),
             samples: curve_samples(&spline, dense(a, b, 120)),
@@ -756,13 +773,13 @@ fn trim_rows(part: Trim, label: &str) {
         let v0 = rng.range(-7.0, 7.0);
         let v1 = v0 + rng.range(0.1, 6.0);
         let (big, small) = (scale, scale * rng.range(0.05, 0.95));
-        // The torus patch takes either sign of `r`; the sphere's chart
-        // premise is `r ≥ 0`.
-        let signed = if rng.unit() < 0.5 { -small } else { small };
+        // A torus holds a ring (`RingTorus`), so its tube is positive;
+        // the draw that once signed it is kept so the stream is unmoved.
+        let _ = rng.unit();
+        let signed = small;
         let torus = Surface::Torus {
             frame: crate::Frame::new(center, axis, u_ref),
-            major_radius: big,
-            minor_radius: signed,
+            ring: crate::RingTorus::fixture(big, small, geom_core::Tol::witness()),
         };
         for (zone, us) in [(false, (u0, u1)), (true, (0.0, TAU))] {
             if part != Trim::Chart {
@@ -882,8 +899,7 @@ fn a_meet_holds_what_lies_in_both_and_a_hull_what_lies_in_either() {
         let (big, small) = (rng.range(1.0, 3.0), rng.range(0.1, 0.9));
         let torus = Surface::Torus {
             frame: crate::Frame::new(center, axis, u_ref),
-            major_radius: big,
-            minor_radius: small,
+            ring: crate::RingTorus::fixture(big, small, geom_core::Tol::witness()),
         };
         let dirs = directions(&mut rng, 3);
         let sites = sites(&mut rng, center, 3.0);
@@ -1021,7 +1037,7 @@ fn the_lattice_keeps_what_was_proved_and_what_was_not_known() {
         (
             Surface::Cone {
                 frame: crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: 0.3,
+                half_angle: crate::HalfAngle::fixture(0.3),
             },
             SurfaceKind::Cone,
         ),
@@ -1066,15 +1082,13 @@ fn a_dual_and_a_symbolic_cover_read_the_f64_bounds() {
             Vec3::new(0.48, 0.6, 0.64),
             Vec3::new(0.8, -0.6, 0.0),
         ),
-        major_radius: 2.0,
-        minor_radius: 0.4,
+        ring: crate::RingTorus::fixture(2.0, 0.4, geom_core::Tol::witness()),
     };
     let spiric = Curve3::spiric(
         Point3::new(1.0, 0.0, 0.0),
         Vec3::unit_z(),
         Vec3::unit_x(),
-        2.0,
-        0.5,
+        crate::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         0.7,
         band(),
     )
@@ -1085,12 +1099,12 @@ fn a_dual_and_a_symbolic_cover_read_the_f64_bounds() {
         spiric.cover_over(window).unwrap(),
         Curve3::Circle(crate::Circle::new(
             crate::Frame::new(Point3::new(0.0, 1.0, 0.0), Vec3::unit_y(), Vec3::unit_z()),
-            1.5,
+            geom_core::Size::fixture(1.5),
         ))
         .cover_over(window)
         .unwrap(),
     ];
-    let lift = |c: &Curve3<f64>| c.map_scalar(Dual::constant);
+    let lift = |c: &Curve3<f64>| c.map_scalar(geom_core::lift::Embed);
     let d = [
         torus
             .map_scalar(geom_core::lift::Stated(geom_core::Dual::constant))
@@ -1101,7 +1115,7 @@ fn a_dual_and_a_symbolic_cover_read_the_f64_bounds() {
             .unwrap(),
         lift(&Curve3::Circle(crate::Circle::new(
             crate::Frame::new(Point3::new(0.0, 1.0, 0.0), Vec3::unit_y(), Vec3::unit_z()),
-            1.5,
+            geom_core::Size::fixture(1.5),
         )))
         .cover_over(ParamWindow::new(Dual::constant(0.3), Dual::constant(2.9)))
         .unwrap(),
@@ -1113,14 +1127,14 @@ fn a_dual_and_a_symbolic_cover_read_the_f64_bounds() {
             .cover()
             .unwrap(),
         spiric
-            .map_scalar(sym)
+            .map_scalar(geom_core::lift::Stated(sym))
             .cover_over(ParamWindow::new(sym(0.3), sym(2.9)))
             .unwrap(),
         Curve3::Circle(crate::Circle::new(
             crate::Frame::new(Point3::new(0.0, 1.0, 0.0), Vec3::unit_y(), Vec3::unit_z()),
-            1.5,
+            geom_core::Size::fixture(1.5),
         ))
-        .map_scalar(sym)
+        .map_scalar(geom_core::lift::Stated(sym))
         .cover_over(ParamWindow::new(sym(0.3), sym(2.9)))
         .unwrap(),
     ];
@@ -1277,15 +1291,15 @@ fn a_non_finite_datum_builds_no_cover() {
         (
             Curve3::Circle(crate::Circle::new(
                 crate::Frame::new(Point3::new(nan, 0.0, 0.0), z, x),
-                1.0,
+                geom_core::Size::fixture(1.0),
             )),
             crate::CurveKind::Circle,
         ),
         (
             Curve3::Ellipse(crate::Ellipse::new(
                 crate::Frame::new(Point3::new(inf, 0.0, 0.0), z, x),
-                2.0,
-                1.0,
+                geom_core::Size::fixture(2.0),
+                geom_core::Size::fixture(1.0),
             )),
             crate::CurveKind::Ellipse,
         ),
@@ -1357,7 +1371,7 @@ fn a_cancelling_segment_end_is_enclosed_at_interval() {
         // `0.6` and `0.8` are not `f64`s, so the end's products round.
         dir: crate::stated_direction(Vec3::new(0.6, 0.8, 0.0)),
     });
-    let at = line.map_scalar(iv);
+    let at = line.map_scalar(geom_core::lift::Stated(iv));
     let cover = at.cover_over(ParamWindow::new(iv(-1e5), iv(0.0))).unwrap();
     let end = at.eval(iv(-1e5)).x;
     let x = ivec(Vec3::unit_x());
@@ -1393,8 +1407,7 @@ fn the_nearest_distance_just_off_the_surface_is_the_offset() {
     for (big, small) in [(1e3, 1e-3), (1e4, 1e-3), (3.0, 1.0)] {
         let torus = Surface::Torus {
             frame: crate::Frame::new(Point3::new(5.0, -2.0, 1.0), z, x),
-            major_radius: big,
-            minor_radius: small,
+            ring: crate::RingTorus::fixture(big, small, geom_core::Tol::witness()),
         };
         let (u, v) = (0.7_f64, 0.3_f64);
         let normal = (x * u.cos() + y * u.sin()) * v.cos() + z * v.sin();
@@ -1419,14 +1432,17 @@ fn the_nearest_distance_just_off_the_surface_is_the_offset() {
         c + y * (r + delta),
         r,
     ));
-    let circle = Curve3::Circle(crate::Circle::new(crate::Frame::new(c, z, x), r));
+    let circle = Curve3::Circle(crate::Circle::new(
+        crate::Frame::new(c, z, x),
+        geom_core::Size::fixture(r),
+    ));
     let t = 0.4_f64;
     let q = circle.eval(t) + (x * t.cos() + y * t.sin()) * delta;
     cases.push((
         "circle arc".to_string(),
         circle.cover_over(ParamWindow::new(0.0, 1.0)).unwrap(),
         circle
-            .map_scalar(iv)
+            .map_scalar(geom_core::lift::Stated(iv))
             .cover_over(ParamWindow::new(iv(0.0), iv(1.0)))
             .unwrap(),
         q,
@@ -1458,11 +1474,15 @@ fn the_nearest_distance_just_off_the_surface_is_the_offset() {
 #[test]
 fn an_ellipses_nearest_distance_reads_its_annulus() {
     let frame = Frame::new(Point3::new(1.0, -2.0, 0.5), Vec3::unit_z(), Vec3::unit_x());
-    let ellipse = Curve3::Ellipse(crate::Ellipse::new(frame, 2.0, 1.0));
+    let ellipse = Curve3::Ellipse(crate::Ellipse::new(
+        frame,
+        geom_core::Size::fixture(2.0),
+        geom_core::Size::fixture(1.0),
+    ));
     let whole = ParamWindow::new(0.0, TAU);
     let f = ellipse.cover_over(whole).unwrap();
     let i = ellipse
-        .map_scalar(iv)
+        .map_scalar(geom_core::lift::Stated(iv))
         .cover_over(ParamWindow::new(iv(0.0), iv(TAU)))
         .unwrap();
     for (what, q) in [
@@ -1507,10 +1527,12 @@ fn the_nearest_distance_from_a_line_just_off_the_locus_is_the_offset() {
     let (big, small) = (1e3, 1e-3);
     let torus = Surface::Torus {
         frame: crate::Frame::new(c, z, x),
-        major_radius: big,
-        minor_radius: small,
+        ring: crate::RingTorus::fixture(big, small, geom_core::Tol::witness()),
     };
-    let circle = Curve3::Circle(crate::Circle::new(crate::Frame::new(c, z, x), big));
+    let circle = Curve3::Circle(crate::Circle::new(
+        crate::Frame::new(c, z, x),
+        geom_core::Size::fixture(big),
+    ));
     let rows: Vec<Row> = vec![
         (
             "torus",
@@ -1526,7 +1548,7 @@ fn the_nearest_distance_from_a_line_just_off_the_locus_is_the_offset() {
             "circle arc",
             circle.cover_over(ParamWindow::new(0.0, 1.5)).unwrap(),
             circle
-                .map_scalar(iv)
+                .map_scalar(geom_core::lift::Stated(iv))
                 .cover_over(ParamWindow::new(iv(0.0), iv(1.5)))
                 .unwrap(),
             c + radial * big,
@@ -1577,7 +1599,7 @@ fn a_circle_about_the_line_reads_its_radius_in_either_sense() {
     for axis in [Vec3::unit_z(), -Vec3::unit_z()] {
         let circle = Curve3::Circle(crate::Circle::new(
             crate::Frame::new(Point3::new(0.0, 0.0, 3.0), axis, Vec3::unit_x()),
-            2.0,
+            geom_core::Size::fixture(2.0),
         ));
         for (lo, hi) in [(0.0, TAU), (0.3, 1.1)] {
             let (near, far) = circle
@@ -1609,11 +1631,14 @@ fn the_farthest_distance_from_a_point_by_a_short_arc_is_the_chord() {
     let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
     let c = Point3::new(700.0, -400.0, 500.0);
     let (t0, t1) = (0.3_f64, 0.3 + 1e-6);
-    let circle = Curve3::Circle(crate::Circle::new(crate::Frame::new(c, z, x), 1e3));
+    let circle = Curve3::Circle(crate::Circle::new(
+        crate::Frame::new(c, z, x),
+        geom_core::Size::fixture(1e3),
+    ));
     let ellipse = Curve3::Ellipse(crate::Ellipse::new(
         crate::Frame::new(c, z, x),
-        1.3e3,
-        0.9e3,
+        geom_core::Size::fixture(1.3e3),
+        geom_core::Size::fixture(0.9e3),
     ));
     for (what, carrier) in [("circle", circle), ("ellipse", ellipse)] {
         let (a, b) = (carrier.eval(t0), carrier.eval(t1));
@@ -1625,7 +1650,7 @@ fn the_farthest_distance_from_a_point_by_a_short_arc_is_the_chord() {
             "{what}: the f64 farthest {far:e} against the chord {chord:e}"
         );
         let i = carrier
-            .map_scalar(iv)
+            .map_scalar(geom_core::lift::Stated(iv))
             .cover_over(ParamWindow::new(iv(t0), iv(t1)))
             .unwrap();
         let (_, far) = i.distance_range(&Site::Point(ipt(a)));
@@ -1647,7 +1672,10 @@ fn the_farthest_distance_from_a_point_by_a_short_arc_is_the_chord() {
 fn a_closed_arcs_range_at_interval_is_decided() {
     let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
     let c = Point3::new(0.1, 0.2, 0.3);
-    let circle = Curve3::Circle(crate::Circle::new(crate::Frame::new(c, z, x), 1.5));
+    let circle = Curve3::Circle(crate::Circle::new(
+        crate::Frame::new(c, z, x),
+        geom_core::Size::fixture(1.5),
+    ));
     let q = Point3::new(2.0, -1.0, 0.5);
     let w = q - c;
     let rho = (w.x * w.x + w.y * w.y).sqrt();
@@ -1657,7 +1685,7 @@ fn a_closed_arcs_range_at_interval_is_decided() {
     ];
     for t0 in [0.0, 1.0] {
         let cover = circle
-            .map_scalar(iv)
+            .map_scalar(geom_core::lift::Stated(iv))
             .cover_over(ParamWindow::new(iv(t0), iv(t0 + TAU)))
             .unwrap();
         let (near, far) = cover.distance_range(&Site::Point(ipt(q)));
@@ -1687,14 +1715,17 @@ fn a_tilted_circle_arcs_range_at_interval_is_decided() {
     let axis = Vec3::new(1.0, 2.0, 3.0).normalize();
     let u_ref = Vec3::new(3.0, 0.0, -1.0).normalize();
     let c = Point3::new(0.3, -1.2, 2.5);
-    let circle = Curve3::Circle(crate::Circle::new(crate::Frame::new(c, axis, u_ref), 0.7));
+    let circle = Curve3::Circle(crate::Circle::new(
+        crate::Frame::new(c, axis, u_ref),
+        geom_core::Size::fixture(0.7),
+    ));
     // The radius as an enclosure a few ulps wide, as a computed datum
     // enters: the two semi-axes are that one enclosure, so their
     // difference straddles zero.
     let radius = Interval::from_bounds(0.7, 0.7 * (1.0 + 8.0 * f64::EPSILON));
     let wide = Curve3::Circle(crate::Circle::new(
         crate::Frame::new(ipt(c), ivec(axis), ivec(u_ref)),
-        radius,
+        geom_core::Size::fixture(radius),
     ));
     let q = Point3::new(4.0, 1.0, -2.0);
     for (t0, t1) in [(0.2, 1.9), (-1.0, 4.0), (0.5, 0.5 + TAU)] {
@@ -2152,8 +2183,8 @@ fn an_arcs_cover_reads_no_farther_than_its_whole_conics_piece() {
         let centre = Point3::new(x, y, z);
         let Curve3::Ellipse(ellipse) = Curve3::Ellipse(crate::Ellipse::new(
             Frame::new(centre, v(axis), v(u_ref)),
-            a,
-            b,
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
         )) else {
             unreachable!()
         };
@@ -2355,7 +2386,13 @@ fn a_far_sections_cover_holds_its_stored_arc() {
         (2.2e7, 3.0 / 2.2e7),
     ] {
         let b = 0.8 * a;
-        let e = crate::Ellipse::anchored(anchor, n, toward, a, b);
+        let e = crate::Ellipse::anchored(
+            anchor,
+            n,
+            toward,
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
+        );
         let stored = (anchor, e.axis(), e.u_ref());
         let cover = Curve3::Ellipse(e)
             .cover_over(ParamWindow::new(-half, half))
@@ -2386,7 +2423,13 @@ fn a_far_sections_cover_holds_its_stored_arc() {
         }
         // The same arc at `Interval`, every datum a point enclosure: each
         // reading is bounded and encloses the stored points.
-        let ie = crate::Ellipse::anchored(ipt(anchor), ivec(n), ivec(toward), iv(a), iv(b));
+        let ie = crate::Ellipse::anchored(
+            ipt(anchor),
+            ivec(n),
+            ivec(toward),
+            geom_core::Size::fixture(iv(a)),
+            geom_core::Size::fixture(iv(b)),
+        );
         let icover = Curve3::Ellipse(ie)
             .cover_over(ParamWindow::new(iv(-half), iv(half)))
             .unwrap();
@@ -2452,7 +2495,13 @@ fn a_crest_beside_a_far_anchor_reads_at_the_arcs_scale() {
     let own = 8.0 * (f64::EPSILON * 0.5) * (anchor - Point3::origin()).norm();
     for a in [2.2e5, 2.2e6, 2.2e7] {
         let b = 0.8 * a;
-        let e = crate::Ellipse::anchored(anchor, n, toward, a, b);
+        let e = crate::Ellipse::anchored(
+            anchor,
+            n,
+            toward,
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
+        );
         let stored = (anchor, e.axis(), e.u_ref());
         for tilt in [1e-8, -3e-8, 6e-8] {
             let d = (e.u_ref() + e.v_ref() * tilt).normalize();
@@ -2509,8 +2558,14 @@ fn a_borrowed_conic_and_each_direction_door_read_the_conic() {
     let n = Vec3::new(1.0, 2.0, 2.0) / 3.0;
     let toward = Vec3::new(2.0, 1.0, -2.0) / 3.0;
     let anchor = Point3::new(40.25, -7.5, 3.125);
-    let e = crate::Ellipse::anchored(anchor, n, toward, 2.2e6, 1.7e6);
-    let c = crate::Circle::new(Frame::new(anchor, n, toward), 0.7);
+    let e = crate::Ellipse::anchored(
+        anchor,
+        n,
+        toward,
+        geom_core::Size::fixture(2.2e6),
+        geom_core::Size::fixture(1.7e6),
+    );
+    let c = crate::Circle::new(Frame::new(anchor, n, toward), geom_core::Size::fixture(0.7));
     let window = crate::curves::boxes::ArcWindow::new(-0.2, 0.9);
     let d = Vec3::new(0.3, -0.5, 0.8);
     let o = Point3::new(1.0, 2.0, 3.0);
@@ -2592,7 +2647,11 @@ fn a_borrowed_conic_and_each_direction_door_read_the_conic() {
 fn a_centre_held_arcs_farthest_distance_holds_a_pieces_crest() {
     let (a, b) = (1.0, 0.4);
     let frame = Frame::new(Point3::new(0.5, -1.0, 2.0), Vec3::unit_z(), Vec3::unit_x());
-    let e = crate::Ellipse::new(frame, a, b);
+    let e = crate::Ellipse::new(
+        frame,
+        geom_core::Size::fixture(a),
+        geom_core::Size::fixture(b),
+    );
     for (lo, hi) in [(0.2, 1.8), (2.0, 3.2), (-1.0, -0.2)] {
         let quarter = (hi - lo) / 4.0;
         let t = lo + 0.5 * quarter;
@@ -2611,5 +2670,152 @@ fn a_centre_held_arcs_farthest_distance_holds_a_pieces_crest() {
             "window [{lo}, {hi}]: the farthest distance {far} against the crest's 50, \
              a bulge of {bulge}"
         );
+    }
+}
+
+/// One piece's readings as bits: its range along each direction and
+/// its nearest from each site, `None` for a piece with no cover.
+type PieceBits = Option<Vec<(u64, u64, u8)>>;
+
+/// **A curve's pieces read each piece as its own cover does, bit for
+/// bit** ([`super::Pieced`]): the range along a direction and the
+/// nearest from a point and from a line, over a line, a circle, an
+/// ellipse held at its centre and one held on its arc, a spiric oval
+/// and a rational spline, at `f64` and at `Interval`, with a reversed
+/// window, a whole turn and a window with an end that is no number
+/// among them. A
+/// shared term taken from the wrong piece, or a far side read for a
+/// near one, moves a value.
+#[test]
+fn a_curves_pieces_read_as_each_pieces_cover_does() {
+    fn readings<T: geom_core::spline::SpanLocate>(
+        curve: &Curve3<T>,
+        windows: &[ParamWindow<T>],
+        dirs: &[Vec3<T>],
+        sites: &[Site<T>],
+        bits: fn(T) -> (u64, u64, u8),
+    ) -> (Vec<PieceBits>, Vec<PieceBits>) {
+        let pieces = curve.pieces_over(windows);
+        let along: Vec<_> = dirs.iter().map(|&d| pieces.range_along(d)).collect();
+        let near: Vec<_> = sites.iter().map(|s| pieces.nearest_from(s)).collect();
+        let pieced = (0..windows.len())
+            .map(|k| {
+                let mut row = Vec::new();
+                for a in &along {
+                    let (lo, hi) = a[k]?;
+                    row.extend([bits(lo), bits(hi)]);
+                }
+                for n in &near {
+                    row.push(bits(n[k]?));
+                }
+                Some(row)
+            })
+            .collect();
+        let covered = windows
+            .iter()
+            .map(|&w| {
+                let cover = curve.cover_over(w).ok()?;
+                let mut row = Vec::new();
+                for &d in dirs {
+                    let (lo, hi) = cover.range_along(d);
+                    row.extend([bits(lo), bits(hi)]);
+                }
+                for s in sites {
+                    row.push(bits(cover.distance_range(s).0));
+                }
+                Some(row)
+            })
+            .collect();
+        (pieced, covered)
+    }
+    let center = Point3::new(0.3, -0.2, 0.1);
+    let axis = Vec3::new(0.1, 0.2, 1.0);
+    let u_ref = Vec3::new(1.0, 0.3, 0.0);
+    let knots =
+        KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 3.0, 3.0, 3.0], 3).unwrap();
+    let control = vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(2.0, 1.0, 0.5),
+        Point3::new(1.0, -2.0, 1.0),
+        Point3::new(0.5, 0.5, 2.0),
+        Point3::new(-1.0, 1.5, 2.5),
+        Point3::new(-2.0, 0.0, 1.0),
+    ];
+    let weights = vec![1.0, 2.0, 0.5, 1.0, 3.0, 1.0];
+    let curves = [
+        Curve3::line(center, UnitVec3::squared(Vec3::new(1.0, 2.0, -0.5))),
+        Curve3::circle(center, axis, geom_core::Size::fixture(2.0), u_ref),
+        Curve3::ellipse(
+            center,
+            axis,
+            geom_core::Size::fixture(3.0),
+            geom_core::Size::fixture(1.0),
+            u_ref,
+        )
+        .unwrap(),
+        Curve3::ellipse_anchored(
+            center,
+            axis,
+            u_ref,
+            (geom_core::Size::fixture(3.0), geom_core::Size::fixture(1.0)),
+        )
+        .unwrap(),
+        Curve3::spiric(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            crate::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
+            0.3,
+            band(),
+        )
+        .unwrap(),
+        Curve3::Nurbs(Arc::new(NurbsCurve3::new(knots, control, weights).unwrap())),
+    ];
+    let windows = [
+        (0.0, TAU),
+        (0.2, 1.9),
+        (2.5, 0.75),
+        (1.0, 1.25),
+        (0.5, f64::NAN),
+    ];
+    let dirs = [Vec3::new(0.3, -0.5, 0.8), Vec3::new(-2.0, 0.1, 0.0)];
+    let sites = [
+        Site::Point(Point3::new(3.2, 0.1, -0.4)),
+        Site::Point(center),
+        Site::Line(Line {
+            origin: Point3::new(0.2, 0.1, 0.0),
+            dir: UnitVec3::squared(Vec3::new(0.1, -0.3, 1.0)),
+        }),
+    ];
+    for (index, curve) in curves.iter().enumerate() {
+        let at_f64 = readings(
+            curve,
+            &windows.map(|(lo, hi)| ParamWindow::new(lo, hi)),
+            &dirs,
+            &sites,
+            |x| (x.to_bits(), 0, 0),
+        );
+        assert_eq!(at_f64.0, at_f64.1, "f64, curve {index}");
+        // A window with an end that is no number has no cover, but for
+        // the spline's, which its whole net still holds.
+        assert!(
+            at_f64.0[..4].iter().all(Option::is_some) && at_f64.0[4].is_some() == (index == 5),
+            "curve {index}: {:?}",
+            at_f64.0.iter().map(Option::is_some).collect::<Vec<_>>()
+        );
+        let at_iv = readings(
+            &curve.map_scalar(geom_core::lift::Stated(iv)),
+            &windows.map(|(lo, hi)| ParamWindow::new(iv(lo), iv(hi))),
+            &dirs.map(ivec),
+            &sites.map(|s| lift_site(&s)),
+            |x| {
+                (
+                    x.lo().to_bits(),
+                    x.hi().to_bits(),
+                    u8::from(x.is_certified()),
+                )
+            },
+        );
+        assert_eq!(at_iv.0, at_iv.1, "Interval, curve {index}");
     }
 }

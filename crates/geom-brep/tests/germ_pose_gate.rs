@@ -60,7 +60,7 @@ fn at_apex(lever: f64) -> Reach<f64> {
 fn cone_z(half_angle: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     }
 }
 
@@ -81,8 +81,7 @@ fn cyl(origin: Point3<f64>, axis: Vec3<f64>, radius: f64) -> Surface<f64> {
 fn torus_y() -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_y(), Vec3::unit_x()),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     }
 }
 
@@ -277,13 +276,14 @@ fn an_in_band_pose_escalates() {
     assert!(matches!(err, SectionError::Escalated(_)), "{err:?}");
 }
 
-/// **The axis-normal lane's `cos α` clause, decided on the band.** At
-/// the stored right angle `cos α` is `6e-17`, inside the band, and the
-/// arm used to mint a "circle" of radius `h·tan α ≈ 3e16` from it. Red
-/// before the guard: `Ok(AxisNormalCircle)`.
+/// **The axis-normal lane's `cos α` clause, decided on the band.** One
+/// ulp under a right angle `cos α` is `2.8e-16`, inside the band, and
+/// the arm used to mint a "circle" of radius `h·tan α ≈ 1e16` from it.
+/// Red before the guard: `Ok(AxisNormalCircle)`.
 #[test]
 fn a_right_angled_cone_refuses_the_axis_normal_division() {
-    let cone = cone_z(core::f64::consts::FRAC_PI_2);
+    let right = core::f64::consts::FRAC_PI_2;
+    let cone = cone_z(f64::from_bits(right.to_bits() - 1));
     let cut = plane(Point3::new(0.0, 0.0, 3.0), Vec3::unit_z());
     let got = plane_cone_section(&cut, &cone, &at_apex(1.0), band());
     assert!(
@@ -297,15 +297,6 @@ fn a_right_angled_cone_refuses_the_axis_normal_division() {
         panic!("the in-band aperture must escalate");
     };
     assert_eq!(diag.predicate, Some("pn_aperture_cos"));
-    // Past a right angle, `cos α` is decided negative: the cone is outside
-    // its convention, a degenerate operand, never at the band's edge. Red
-    // if the guard's two decided arms collapse into one.
-    let past = cone_z(2.0);
-    let got = plane_cone_section(&cut, &past, &at_apex(1.0), band());
-    assert!(
-        matches!(got, Err(SectionError::DegenerateOperand { what }) if what.contains("past a right angle")),
-        "a half-angle past a right angle is outside the convention, got {got:?}"
-    );
 }
 
 /// **The apex lane's `sin α` clause, decided on the band.** A cone

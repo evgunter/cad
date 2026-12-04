@@ -390,7 +390,12 @@ fn the_maximal_faces_gate_panics_on_a_torn_shared_surface() {
     }
     assert!(
         matches!(
-            super::reduce::gate_maximal_faces(&body, super::Operand::A, band()),
+            super::reduce::gate_maximal_faces(
+                &body,
+                super::Operand::A,
+                band(),
+                geom_core::Tol::witness()
+            ),
             Err(super::BooleanError::NonMaximalFaces { .. })
         ),
         "planar faces on one key are not maximal"
@@ -404,7 +409,14 @@ fn the_maximal_faces_gate_panics_on_a_torn_shared_surface() {
             ROW_FOUR,
             OPERATORS_KEEP_LINKS,
         ],
-        |b| super::reduce::gate_maximal_faces(b, super::Operand::A, band()),
+        |b| {
+            super::reduce::gate_maximal_faces(
+                b,
+                super::Operand::A,
+                band(),
+                geom_core::Tol::witness(),
+            )
+        },
     );
 }
 

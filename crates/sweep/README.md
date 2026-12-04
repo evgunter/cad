@@ -40,7 +40,7 @@ other curved supports) is registered in `docs/KERNEL-VERBS.md`; the canal blend 
 | Predicate 2's reach: every band against every face of the body that is not a support of its chain, in any shell, before any mutation | `crates/sweep/src/blend/reach.rs` |
 | The carve that takes a feature wholly inside a straight band's material, removed or filled: the grouping into features, and the walk that removes one | `crates/sweep/src/blend/consume.rs` |
 | The open bands: the plane–plane band with its trihedral corners, the ruled band with its transverse cut-off | `crates/sweep/src/blend/open/planar.rs`, `crates/sweep/src/blend/open/ruled.rs` |
-| A junction between links on different supports: its feet and section, the mate split, the retiring `kev` and its records, for the closed mixed rim and the open band alike | `crates/sweep/src/blend/junction.rs` |
+| A junction between links on different supports: its feet and section, or its crossing of a cut (`carry_through`, the annulus's crossing too), the mate split, the retiring `kev` and its records, for the closed mixed rim and the open band alike | `crates/sweep/src/blend/junction.rs` |
 | Birth records (`BlendNaming`) the document layer turns into names | `crates/sweep/src/blend/naming.rs` |
 
 ## The band's reach (predicate 2)
@@ -273,7 +273,11 @@ sub-arc joints, below.
 A station inside a run has no entity in the body: a cap carries the run as
 one rim edge, as the wall is one face (`docs/DESIGN.md`, maximal edges),
 and a partial revolve's run of on-axis segments is one axis edge. It
-stays in the profile, where `ProfileVertexRef` names it.
+stays in the profile, where `ProfileVertexRef` names it. A half turn's
+caps are one plane facing one way across each axis edge, so the revolve
+ends with the merge that makes them one cap (`docs/DESIGN.md`, maximal
+faces), reported on its key bundle: the axis edges lie inside that cap,
+and a meridian that meets its twin at a pole is joined to it.
 Loft builds one wall per corresponding segment pair: across sections
 nothing declares two walls one surface, and the station pins the ruling.
 The skin writes an arc wider than the sub-arc ceiling (about 95.6°) as
@@ -573,7 +577,7 @@ recourse must be true at every site its tag can fire**.
 rim whole, every arc the seam split it into), and the closed-rim
 surgery serves it on either material side: it takes that multi-link
 closed chain as one annulus (`AnnulusRim::crossings`, one
-`SeamCrossing` per arc, each side's support several faces of one
+`AnnulusSeam` per arc, each side's support several faces of one
 surface), removing material on a convex rim and adding it on a concave
 one, so the sentence conditions on nothing. A pole-touching body with
 merged caps (`merge_coplanar_faces` — the repair every boolean consumer
@@ -775,12 +779,12 @@ Naming is the turn's: `Mitre { vertex }`, `TurnFoot { vertex }`, the
 overrun's `EndArc` and its `FootVertex` on `E`.
 
 Chain G1 (predicate 4) is a classifier at a junction of two plane–plane
-links: Zero, one band through a joint; definite, two chain ends at a
+links: Zero, one band through the junction; definite, two chain ends at a
 turn; sliver, escalated. Tangency is what lets one band run through a
 junction, not a condition on the request. It keeps its name and its
 place in the order, and still refuses at a junction involving a curved
 link where it reads a definite turn. Where a tangent junction joins
-links on different supports (a line into an arc of a rounded outline)
+links on two support pairs (a line into an arc of a rounded outline)
 it reads the BANDS as well: the two links' bands at the junction share
 one section. Two balls' margin is the distance between their section
 centres; two chamfers' the larger distance between their feet on one
@@ -799,8 +803,8 @@ the two mates splits at the mate foot, a strut reaches the host foot,
 each link's trims are cut and its arc excised, and the strut's `kev`
 re-bases the split piece into the SECTION between the two feet: the
 ball's circle, or the chamfer's generator. Each link keeps its own band
-face, and the section is described as the shared row of the two bands'
-charts (a cylinder's transverse circle, a torus's meridian; a strip's
+face, except that links joined across a cut share one (below). The
+section is described as the shared row of the two bands' charts (a cylinder's transverse circle, a torus's meridian; a strip's
 line, a cone's generator, along which the strip is the cone's tangent
 plane; `geom_brep::analytic_shared_row`); a section whose row does not
 certify at the scalar refuses `UnsupportedGeometry` at its link. At
@@ -845,20 +849,38 @@ included. An annulus rim sharing a support
 with a mixed rim refuses `UnsupportedChain` with the sequential
 recourse
 (`work/band/an-annulus-rim-around-a-mixed-rim-refuses-in-one-call.md`).
-A run of two links on one support pair
-inside such a chain and a chain sharing no one face refuse
-`UnsupportedChain`. The section is named `BandSection { vertex }`,
-after the junction vertex it replaces.
+A support is its stored surface record, and one junction verdict
+(`battery::SupportPairs`) says whether two consecutive links lie on one
+support pair or two; predicate 4's band reading, the closed and open
+doors (`junction::admit_chain`, over `junction::admit`) and the reach's
+sections all read it, and the
+shape (`junction::shape`) is read for both: two faces with a host
+between them. Two consecutive links on one support pair inside such a
+chain, on two faces of one record, put the band across the cut between
+them, at rest a curved record's period cut, and the band carries on
+through it as the annulus's crosses its seams: the strut's `kev`
+re-bases the split mate piece into the cut and a `kef` of that piece
+merges the two links' band sectors (`junction::carry_through`, the
+annulus's move too), so a run of links across cuts is ONE band face,
+its surface charted once and seamed opposite the run's middle
+(`junction::band_chart`) and named among the `bands` by the run's
+edges (`junction::name_run`, `band_mixed_chain_across_a_cut`); a
+crossing is a junction with no section. Both carves pass a junction by
+its passage through one dispatch (`junction::pass`). On the same two faces (a
+pinch) the links refuse `UnsupportedChain`, as does a chain sharing no
+one face. The section is named `BandSection { vertex }`, after the
+junction vertex it replaces.
 
 **An open chain of mixed links** — a run of an outline's lines and arcs
 ending at cut-offs, turns or corners — is carved by the planar band
 below, a junction being one more station of each support beside the
-corner, the joint, the cut-off and the turn: on the face its two links
+corner, the cut-off and the turn: on the face its two links
 share, a plane, a strut out to the host foot; on each link's other
 support, the foot on the edge between the two, split there. Each link
 keeps its own band face, a torus or frustum link's trims are its
 circles, and the junction's moves are the closed rim's, one home for
-both carves (`blend/junction.rs`). A torus or frustum link is carved
+both carves (`blend/junction.rs`); a run across cuts keeps one band
+face, as on the closed rim. A torus or frustum link is carved
 only between two junctions; a torus at an end refuses
 `UnsupportedChain`, since its cut-off is a circle only in a plane
 through its axis
@@ -869,7 +891,10 @@ before it reads a corner at its end.
 A straight link's two ends put their feet on each trimline in order,
 metered before any mutation under `fillet3_cut_off_feet` where one is a
 junction. A torus or frustum link's strips are metered within its own window, as a
-mixed rim's link is, and a joint inside an open mixed chain refuses. A
+mixed rim's link is. Two consecutive links on one support pair meet
+as inside a closed mixed chain: across the cut between two faces of
+one surface the band carries on as one face (`junction::carry_through`),
+and on the same two faces (a pinch) they refuse `UnsupportedChain`. A
 request that stops where its edge runs on smoothly into one it does not
 name refuses `UnbuiltEnd::RunOut` at the battery, whatever the arm of the
 link that stops there, its recourse naming the whole smooth run

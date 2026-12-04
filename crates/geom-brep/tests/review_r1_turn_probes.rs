@@ -60,8 +60,8 @@ fn steep(ratio: f64) -> Steep {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            a,
-            1.0,
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(1.0),
         )),
         a,
     }
@@ -268,8 +268,7 @@ fn r1_spiric_whole_ovals_certify_whole() {
         let mut surfaces: SlotMap<SurfaceKey, Surface<f64>> = SlotMap::with_key();
         let torus = surfaces.insert(Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-            major_radius: big_r,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
         });
         let plane = surfaces.insert(Surface::Plane {
             frame: geom::Frame::new(
@@ -280,8 +279,7 @@ fn r1_spiric_whole_ovals_certify_whole() {
         });
         let carrier = Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-            major_radius: big_r,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
             offset: d,
         };
         for t0 in [0.0, 1.3] {

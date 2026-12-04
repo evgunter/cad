@@ -24,7 +24,7 @@ escalated typed refusal, never a raw comparison.
 | Decisions | Lives in |
 |---|---|
 | C1 locus ladder | `crates/geom/src/curves.rs` (`Curve3`: Line, Circle, Ellipse, Spiric, Nurbs); `crates/geom-brep/src/intersect.rs` (`Rung`); `crates/geom-brep/src/intersect/conic_arc.rs` (the plane×cone parabola and hyperbola arcs) |
-| C2, C3 SSI and its certificate | `crates/geom-brep/src/ssi.rs` + `ssi/{march,certify,exhaust,enclose,jet,system,boundary,section,ends,pair,four}.rs`; `crates/geom-brep/src/intersect/section_bounds.rs` (the bounds a classified pair's section states, which retire the tube); `crates/geom-brep/src/row_contact.rs` (a shared row's contact class on analytic charts) |
+| C2, C3 SSI and its certificate | `crates/geom-brep/src/ssi.rs` + `ssi/{march,certify,exhaust,enclose,jet,system,boundary,section,ends,pair,four}.rs`; `crates/geom-brep/src/intersect/section_bounds.rs` (the bounds a classified pair's section states, which retire the tube); `crates/geom-brep/src/row_contact.rs` (a shared row's contact class on analytic charts); `crates/geom-brep/src/within_band.rs` (the within-band reader limbs 1 and 2 read, and `ScalarLanes`, the per-scalar trait a scalar reaches it through) |
 | C4 pcurves | `crates/geom-brep/src/pcurve_cache.rs` (value, certificate), `pcurve.rs` (conic constructors), `crates/topo/src/pcurves.rs` and `pcurves/` (storage, minting, branch walk); description form in `description.rs` |
 | C5 dispatch table | `crates/geom-brep/src/intersect.rs` (`route`, the section functions); for curve pairs `crates/geom-brep/src/curve_pair.rs` (`method`, `meet`) and `curve_pair/{span,pose,polish,walk,on_surface}.rs`; for a curve against a face `crates/geom-brep/src/curve_face.rs` (`route`, `boundary`, `pose`, `cross`), `curve_face/{pose,cross}.rs`, and its doors `curve_face/{plane_crossing,line_quadric,conic_quadric,circle_torus,ellipse_torus,circle_roots,spiric_plane,composite,spline_face}.rs` |
 | C6 structure certified for every member, values in the scalar, generic certification | `crates/geom-core/src/spline/`, `crates/geom/src/curves/fit.rs` |
@@ -1360,12 +1360,46 @@ Bernstein coefficients computed at the scalar, reals at `f64` with no
 rounding charged and enclosures at `Interval` (DESIGN
 `[simple.conditioned]`), so it decides on the value channel and
 answers at every deciding scalar, a dual the meetings its base build
-finds; a crossing it finds is a proposal, read ON the surface and
-admitted only where the body stores it (`NurbsLane::admit_crossing`,
-DUAL-DESIGN DL5.2). The spline-face arm reads by enclosures. A
-searched meeting is a proposal and holds no `T`; a dual reads the arm's
-selection as its base does; storing a searched crossing at a dual is
-not yet built and refuses typed as such. A run of a spline span
+finds. The spline-face arm reads by enclosures. A meeting's place on
+the span is *solved* or *proposed* (`curve_face::Place`): a closed
+form's root is a `T`; a searched root (the ring composite's, a line's
+against a spline chart, a conic's bisected against a cylinder, a cone,
+a sphere or a torus) is a proposal and holds no `T`, only its candidate,
+the bracket the search closed on and its point, on the value channel
+(DUAL-DESIGN DL5.2, DL5.3). A reader decides on a proposal through
+one door (`Place::decide`: its answer is a sealed selection, and its
+closure is `Copy`, so neither its answer nor a capture it owns can carry a
+`T` out; a shared borrow with interior mutability, a sending end, a
+thread-local or a caught panic payload could, and convention alone holds
+those), or, where its decision joins
+many meetings (point containment's ray, a region's legs), places them
+all on the value channel; a dual reads the arm's selection as its base
+does. `Place::decide`, `Place::value` and `Place::point` hand a reader
+the candidate and its point alone, with nothing that bounds the
+proposal's other candidates. A proposal becomes a stored
+`T` through one door, each scalar's own side of it
+(`curve_face::StoresCrossing`, `Place::stored`): where the scalar
+certifies, the candidate is admitted by its check, its point read ON
+the surface within the band's zero, a line's candidate against a chart
+first moved toward the chart inside its bracket, a search step ahead of
+the check and never in place of it; at a dual the base
+build's bits are kept and the tangent is the one the equation the root
+solves determines, `−(∂F/∂p)/F′` for a residual `F` along the carrier;
+a line's crossing of a spline chart at a dual is not built and refuses
+typed as such (`StoreRefusal::NotBuilt`). The storing door hands the
+parameter back with what bounds its other candidates
+(`curve_face::Stored`, `curve_face::Bounded`). The ring composite
+states how far along the carrier another candidate its check would
+admit lies (`curve_face::Along`), and its crossing is admitted with
+that reach (`geom_core::solved::Reach`), a reach with no finite bound
+refusing at the door; at a dual the base build's reach is stated beside
+the lifted value. A conic's bisected root and a line's cell on a spline
+chart state no reach, and are stored as unbounded
+(`curve_face::Candidates::Unbounded`): their readers read the candidate
+alone. A searched crossing with a reach is placed on its span
+(`curve_face::cross`, `curve_face::own_place`) and in a face's trim (the
+face reading's containment) for every candidate within the reach, or
+the reading refuses (`Unsettled::Reach`). A run of a spline span
 within the band of the surface over part of the span is an undecided
 window, and no run meeting is read. The span's meetings with
 the surface are `curve_face::cross(span, surface, band)`: the pose
@@ -1440,10 +1474,52 @@ with no boundary of the face reaching it, holds no point of the face;
 any other window, less the stretches of the boundary meetings at the
 span's ends, refuses the face reading, naming the window and its
 why.
-Implemented: the table (`curve_face::route`), the boundary pass
+Implemented: the table (`curve_face::route`), the end rule
+(`curve_pair::Span::place_root`, which `cross` places every root by and
+the pose reads a graze's place by, its run read on a plane, a sphere, a
+cylinder and a ring torus by `curve_face::carrier_distance::run_on` and
+on no cone or spline surface; a root so joined is `OnSpan::Joined`, its
+run with it, so a root `50ε` inside the span from an end `0.5ε` off the
+surface is that end's meeting and no inside one. The meeting's place is
+the run's one root's (a proposal where a search found it), and the run
+is on the value channel, where every reader of it decides. The run is
+read on the carrier, so each reader says what it is to a face: the
+boolean's face reading, which a spline span's reading goes through,
+takes a joined end as its vertex's where the face's boundary is clear
+of the run, and where it is not read the run's part on the span through
+the trim by the stretch reading (below): a root past that part, in the
+end's stretch or in a piece off the face is the end's, one in a piece
+the face holds or in a boundary meeting's stretch a meeting there for
+the trim to place, and one in a piece no placement reads, or a run the
+reading cannot read, refuses (a member the pass cannot read with the
+pass's own why). The stretch reading walks a run at the body's scalar:
+a solved root's run directly, and a searched root's inside its place's
+door (`Place::decide`), on the search's own parameter, answering a
+selection (a verdict, a `CrossWhy`, or a fault's words); a run joining
+several roots, whose far end the meeting does not carry, refuses as
+unbuilt there
+(`work/germ/a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading.md`);
+the planar lane sets a joined touch aside by its own tangency
+reading; the covered posture and the bisector planes read the root at
+its own place; the split plane takes the end by that end's vertex's
+record; and a reader of an untrimmed plane or carrier takes it as the
+end's), the boundary pass
 (`curve_face::boundary`), which the boolean's sweep reads ahead of the
 carrier for a spline face and through which its on-carrier crossing
-reading reads every face's boundary, and the spline span × analytic
+reading reads every face's boundary, each meeting's stretch
+(`curve_face::stretch`, the span probed against the meeting's cell as
+the curve-pair reading reads a point between two meetings, at doublings
+of `escalate/4` and at the span's end, out to the first probe read off;
+the stretched pass carries it on every meeting,
+`curve_face::located_stretched`), the stretch reading
+(`topo::boolean::stretch_reading`, walked by the off-face reading's one
+walk, which the boolean's off-face reading, its face reading's windows
+and its joined ends read wherever the face's boundary reaches a
+cluster's ball: a run of pieces within the band's zero of the carrier
+and past every meeting's stretch is placed at a piece's foot, the next
+piece tried where one reads on the trim or in band, its soundness step
+written there),
+and the spline span × analytic
 face arm (`curve_face::composite`, which the boolean's planar lane reads
 against a plane and its curved lane against a cylinder, cone, sphere or
 torus). That arm composes the face's canonical residual along the span (the ring
@@ -1538,11 +1614,15 @@ span `Apart`, and one whose reach falls inside it is a window over that
 reach (`curve_face_pose_graze_reach`). On a cone, whose form `F` bounds
 the residual only through its floor, no class is decided on `F` in its
 zero band alone (`curve_face_pose_cone_on_surface`,
-`curve_face_pose_cone_graze`). `cross` answers the spline-face arm, and
-an unbuilt arm, with one window over the whole span, and the ring
-composite's refusal is one window over the whole span but at a span
-end: an end it reads in the band's gap is a window at that end, over
-the stretch on which its meeting may lie. Every other window is the arm's own
+`curve_face_pose_cone_graze`). `cross` answers an unbuilt arm, a conic
+or a spline span against a spline face among them
+(`PoseRefusal::Unbuilt`), with one window over the whole span. The ring
+composite's windows are its own: a piece it refused, widened by `Kε`,
+the walk reading on past it; the run before a knot where a pass within
+the band reaches the knot; the stretch about a crease a meeting lies
+within the band of; a touch's in-band run; and an end it reads in the
+band's gap, over the stretch on which its meeting may lie. A
+contradiction among its readings stops the walk. Every other window is the arm's own
 data, never a second reading: a graze rung in band (the belly, a line's
 discriminant on a wall or a sphere, a first harmonic's extreme, `Kappa`)
 is the graze's reach at `Kε` clipped to the span, a reach that
@@ -1874,8 +1954,10 @@ cosurface runs through the same never-numeric ladder; a curved run that
 closes its chart's full period refuses. (6) Curved tessellation
 (`mesh/src/curved.rs`) takes iso-rectangle chart domains from the
 boundary walk with certified chordal bounds from hull-bounded jets
-(`nurbs_cert.rs`); general trimmed faces with pcurve-driven trim loops
-are not implemented (`UnsupportedCurvedShape`). (7) Mass properties on
+(`nurbs_cert.rs`); a face that is no iso rectangle of its chart (a
+conic or B-spline trim, a notch, a ring) meshes on the trimmed lane from
+its loops' stored pcurves, on every chart row (`mesh/src/trimmed.rs`,
+its chart scope), a fitted image refusing typed. (7) Mass properties on
 curved-cut faces are certified quadrature (C9, `props/quad/`):
 harmonic pcurve boundaries, polynomial and rational patch flux; a cone
 face needs none, its flux `apex·VA` and area `|axis·VA|/sin α` closed in

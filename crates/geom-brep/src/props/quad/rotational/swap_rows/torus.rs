@@ -64,8 +64,7 @@ impl Donut {
     fn surface(self) -> Surface<f64> {
         Surface::Torus {
             frame: geom::Frame::new(self.c, self.axis, self.u_ref),
-            major_radius: self.big,
-            minor_radius: self.r,
+            ring: geom::RingTorus::fixture(self.big, self.r, geom_core::Tol::witness()),
         }
     }
 

@@ -143,7 +143,7 @@ fn mint<T: geom_core::Certifies>(
     wall: &NurbsSurface<f64>,
 ) -> Minted<T> {
     let lift = |x: f64| T::from_f64(x);
-    let carrier = carrier.map_scalar(lift);
+    let carrier = carrier.map_scalar(geom_core::lift::Stated(lift));
     let wall = wall.map_scalar(lift);
     let (t0, t1) = (lift(span.0), lift(span.1));
     let image = lane
@@ -282,7 +282,7 @@ fn straight_feet_keep_degree_one<T: geom_core::Certifies>(lane: FittedLane<T>) {
     );
     let image = lane
         .general_image(
-            &off.map_scalar(|x: f64| T::from_f64(x)),
+            &off.map_scalar(geom_core::lift::Stated(|x: f64| T::from_f64(x))),
             (T::from_f64(0.0), T::from_f64(1.0)),
             &flat_wall().map_scalar(|x: f64| T::from_f64(x)),
             band(),
@@ -366,7 +366,7 @@ fn the_threshold_is_the_rungs_share<T: geom_core::Certifies>(lane: FittedLane<T>
         let lift = |x: f64| T::from_f64(x);
         let image = lane
             .general_image(
-                &uneven_line().map_scalar(lift),
+                &uneven_line().map_scalar(geom_core::lift::Stated(lift)),
                 (lift(0.0), lift(l)),
                 &uneven_wall().map_scalar(lift),
                 band(),
@@ -408,7 +408,7 @@ fn a_chord_miss_beside_a_standoff_climbs<T: geom_core::Certifies>(lane: FittedLa
     let lift = |x: f64| T::from_f64(x);
     let image = lane
         .general_image(
-            &off.map_scalar(lift),
+            &off.map_scalar(geom_core::lift::Stated(lift)),
             (lift(0.0), lift(l)),
             &uneven_wall().map_scalar(lift),
             band(),

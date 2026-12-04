@@ -45,3 +45,10 @@ The design question is answered (the three designers' final texts, PR 7523's bod
 ## Moved to CONIC (2026-11-23)
 
 Moved from ONEROUND by `git mv` when that track was split on Ev's answer to PR 7523 (`work/conic/log.md`); the id and the body above are unchanged.
+
+## Note (2026-12-03, `embedchart/chart-image`, PR 8050)
+
+`injective.rs`'s `conic` is deleted by that PR (a plane's chart curve
+is `geom_brep::chart_pcurve_over`'s image, `injective::plane_curve`);
+its restatement of the conic's frame now happens in `geom_brep`'s plane
+image. The claim is unchanged.

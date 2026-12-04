@@ -145,7 +145,7 @@ fn r2_probe_sphere_seam_bit_move() {
     let carrier = Curve3::circle(
         Point3::origin(),
         Vec3::new(0.0, -1.0, 0.0),
-        r + d,
+        geom_core::Size::fixture(r + d),
         Vec3::unit_x(),
     );
     let (delta, legacy, now) = seam_delta(
@@ -171,7 +171,7 @@ fn r2_probe_cone_seam_bit_move() {
     let d = DRIFT;
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     let (s, c) = half_angle.sin_cos();
     // Ruling direction in the seam halfplane; drift along the outward

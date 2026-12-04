@@ -784,8 +784,8 @@ fn traceable(k: &Frame, partner: &Surface<f64>) -> bool {
             }
             let beta = axis.dot(k.a).clamp(-1.0, 1.0).acos();
             [beta, core::f64::consts::PI - beta].iter().all(|&b| {
-                (b - (k.alpha + half_angle)).abs() > 0.05
-                    && (b - (k.alpha - half_angle).abs()).abs() > 0.05
+                (b - (k.alpha + half_angle.get())).abs() > 0.05
+                    && (b - (k.alpha - half_angle.get()).abs()).abs() > 0.05
             })
         }
         _ => true,
@@ -879,30 +879,35 @@ fn clear_of(k: &Frame, partner: &Surface<f64>) -> f64 {
         } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             let a2 = axis.normalize();
-            let apexes =
-                off_cone(k.apex, k.a, k.alpha, apex).min(off_cone(apex, a2, half_angle, k.apex));
+            let apexes = off_cone(k.apex, k.a, k.alpha, apex).min(off_cone(
+                apex,
+                a2,
+                half_angle.get(),
+                k.apex,
+            ));
             let beta = a2.dot(k.a).clamp(-1.0, 1.0).acos();
             let directions = if a2.cross(k.a).norm() < 1e-12 {
-                if half_angle == k.alpha {
+                if half_angle.get() == k.alpha {
                     f64::INFINITY
                 } else {
-                    (half_angle - k.alpha).abs() * lever
+                    (half_angle.get() - k.alpha).abs() * lever
                 }
             } else {
                 [beta, core::f64::consts::PI - beta]
                     .iter()
                     .flat_map(|&b| {
                         [
-                            (b - (k.alpha + half_angle)).abs(),
-                            (b - (k.alpha - half_angle).abs()).abs(),
+                            (b - (k.alpha + half_angle.get())).abs(),
+                            (b - (k.alpha - half_angle.get()).abs()).abs(),
                         ]
                     })
                     .fold(f64::INFINITY, f64::min)
                     * lever
             };
-            let planes = off_asymptotic_planes((k.apex, k.a, k.alpha), (apex, a2, half_angle)).min(
-                off_asymptotic_planes((apex, a2, half_angle), (k.apex, k.a, k.alpha)),
-            );
+            let planes =
+                off_asymptotic_planes((k.apex, k.a, k.alpha), (apex, a2, half_angle.get())).min(
+                    off_asymptotic_planes((apex, a2, half_angle.get()), (k.apex, k.a, k.alpha)),
+                );
             apexes.min(directions).min(planes)
         }
         _ => f64::INFINITY,
@@ -973,7 +978,7 @@ fn partner_of(surface: &Surface<f64>, scale: f64) -> Partner {
             ..
         } => {
             let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
-            cone(frame(apex, axis.normalize(), half_angle, scale))
+            cone(frame(apex, axis.normalize(), half_angle.get(), scale))
         }
         _ => unreachable!("the search's partners are cylinders and cones"),
     }
@@ -998,7 +1003,7 @@ pub(super) fn traced_mismatches(
         unreachable!("the first carrier is a cone")
     };
     let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
-    let k = frame(apex, axis.normalize(), half_angle, scale);
+    let k = frame(apex, axis.normalize(), half_angle.get(), scale);
     against_the_trace(&k, &partner_of(partner, scale), parts, single).unwrap_or_else(|| {
         vec!["no grid within the budget resolves the section on both charts".to_owned()]
     })
@@ -1290,9 +1295,10 @@ fn json_surface(s: &Surface<f64>) -> String {
         } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             format!(
-                r#"{{"kind": "cone", "apex": {}, "axis": {}, "half_angle": {half_angle:e}}}"#,
+                r#"{{"kind": "cone", "apex": {}, "axis": {}, "half_angle": {:e}}}"#,
                 json_point(apex),
-                json_vec(axis)
+                json_vec(axis),
+                half_angle.get()
             )
         }
         Surface::Cylinder { frame, radius, .. } => {

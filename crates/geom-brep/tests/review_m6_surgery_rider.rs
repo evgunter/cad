@@ -116,8 +116,11 @@ fn enclosure_never_beaten_by_dense_sampling() {
                         ta,
                         tu,
                     ),
-                    major_radius: big_r,
-                    minor_radius: big_r * rng.range(0.05, 0.6),
+                    ring: geom::RingTorus::fixture(
+                        big_r,
+                        big_r * rng.range(0.05, 0.6),
+                        geom_core::Tol::witness(),
+                    ),
                 }
             }
             _ => {
@@ -141,7 +144,10 @@ fn enclosure_never_beaten_by_dense_sampling() {
         };
         let Some((lo, hi)) = circle_residual_extremes(
             &s,
-            &geom::Circle::new(geom::Frame::new(center, axis, u_ref), radius),
+            &geom::Circle::new(
+                geom::Frame::new(center, axis, u_ref),
+                geom_core::Size::fixture(radius),
+            ),
         ) else {
             panic!("an enclosure is expected for sphere/cylinder/torus");
         };
@@ -234,7 +240,10 @@ fn positive_margin_implies_one_sided() {
         };
         let (lo, hi) = circle_residual_extremes(
             &s,
-            &geom::Circle::new(geom::Frame::new(center, axis, u_ref), radius),
+            &geom::Circle::new(
+                geom::Frame::new(center, axis, u_ref),
+                geom_core::Size::fixture(radius),
+            ),
         )
         .unwrap();
         let margin = lo.max(-hi);
@@ -302,8 +311,11 @@ fn the_arc_enclosure_is_never_beaten_by_a_dense_oracle() {
         );
         let s = Surface::Torus {
             frame: geom::Frame::new(t_center, t_axis, t_u),
-            major_radius: big_r,
-            minor_radius: big_r * rng.range(0.05, 0.6),
+            ring: geom::RingTorus::fixture(
+                big_r,
+                big_r * rng.range(0.05, 0.6),
+                geom_core::Tol::witness(),
+            ),
         };
         // A quarter of the circles are drawn close to the torus, where
         // the residual is small and an escape is cheapest to make; one
@@ -336,7 +348,10 @@ fn the_arc_enclosure_is_never_beaten_by_a_dense_oracle() {
         };
         let (lo, hi) = circle_arc_residual_range(
             &s,
-            &geom::Circle::new(geom::Frame::new(center, axis, u_ref), radius),
+            &geom::Circle::new(
+                geom::Frame::new(center, axis, u_ref),
+                geom_core::Size::fixture(radius),
+            ),
             t0,
             t1,
         )

@@ -124,6 +124,12 @@ share their parent's group.
 - `parked` — **waits on a named trigger.** `blocked_on` must be
   non-empty, and every id in it must resolve. A trigger is an item or
   a PR: something that can fire, and that lint can see has fired.
+  A row that waits on a trigger is `parked` and nothing else, so lint
+  refuses an `open` or `spec` row whose `blocked_on` names a live
+  blocker: the board would count it as work to pick up. A number
+  counts as live, as on a parked row, since lint cannot see it fire.
+  A row in flight (`dispatched`, `review`) may name one: its lane has
+  already taken it up, and the board does not offer it.
 - `deferred` — **ratified as not-now**, with the ratification cited in
   the body. A deferred row is not waiting for anything; it has been
   decided against for now, so lint refuses a `blocked_on` on it (a row
@@ -394,6 +400,10 @@ lost. That is the whole test. (Ev, in chat, 2026-09-20.)
     row. Re-park it on what actually gates it, open it, or defer it.
   - **a closed blocker beside a live one — a lint WARNING.** The row
     is still blocked, so only the closed entry is stale; prune it.
+
+  An `open` or `spec` row whose `blocked_on` names only closed items
+  draws the same WARNING: its status is true, and the entries are
+  stale. Prune them, or move them to `refs` if they are worth keeping.
 
   The error can red `main` from a PR on another program: the program
   closing a trigger cannot un-park another program's rows in the same

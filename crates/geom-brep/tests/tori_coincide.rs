@@ -26,16 +26,14 @@ fn data(center: Point3<f64>, axis: Vec3<f64>, big: f64, small: f64) -> TorusData
     TorusData {
         center,
         axis: geom_core::UnitVec3::squared(axis),
-        major_radius: big,
-        minor_radius: small,
+        ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
     }
 }
 
 fn surface(t: TorusData<f64>) -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(t.center, t.axis.get(), t.axis.orthonormal_basis().0),
-        major_radius: t.major_radius,
-        minor_radius: t.minor_radius,
+        ring: t.ring,
     }
 }
 
@@ -124,7 +122,7 @@ fn distance(q: Point3<f64>, t: TorusData<f64>) -> f64 {
     let d = q - t.center;
     let h = d.dot(t.axis.get());
     let rho = (d - t.axis.get() * h).norm();
-    ((rho - t.major_radius).hypot(h) - t.minor_radius).abs()
+    ((rho - t.ring.major_radius()).hypot(h) - t.ring.minor_radius()).abs()
 }
 
 /// The farthest any of a grid of points on `a` stands from `b`: a lower
@@ -139,8 +137,8 @@ fn sampled_reach(a: TorusData<f64>, b: TorusData<f64>) -> f64 {
         for j in 0..nv {
             let v = TAU * f64::from(j) / f64::from(nv);
             let q = a.center
-                + out * (a.major_radius + a.minor_radius * v.cos())
-                + a.axis.get() * (a.minor_radius * v.sin());
+                + out * (a.ring.major_radius() + a.ring.minor_radius() * v.cos())
+                + a.axis.get() * (a.ring.minor_radius() * v.sin());
             far = far.max(distance(q, b));
         }
     }
@@ -200,13 +198,13 @@ fn a_pair_decided_one_or_apart_stands_where_the_decision_says() {
             let v = unit_vector(&mut g);
             (v - axis * v.dot(axis)).normalize()
         };
-        let turn = swing / a.major_radius;
+        let turn = swing / a.ring.major_radius();
         let tilted = axis * turn.cos() + axis.cross(diameter) * turn.sin();
         let other = data(
             a.center + unit_vector(&mut g) * size(&mut g),
             tilted,
-            a.major_radius + size(&mut g) * if g.unit() < 0.5 { -1.0 } else { 1.0 },
-            a.minor_radius + size(&mut g) * if g.unit() < 0.5 { -1.0 } else { 1.0 },
+            a.ring.major_radius() + size(&mut g) * if g.unit() < 0.5 { -1.0 } else { 1.0 },
+            a.ring.minor_radius() + size(&mut g) * if g.unit() < 0.5 { -1.0 } else { 1.0 },
         );
         let reach = sampled_reach(a, other).max(sampled_reach(other, a));
         let displacement = TorusDisplacement::of(a, other);
@@ -247,9 +245,6 @@ fn a_pair_decided_one_or_apart_stands_where_the_decision_says() {
                 );
             }
             TorusCoincidence::Undecided(_) => tally[2] += 1,
-            TorusCoincidence::OffRing { refusal, .. } => {
-                panic!("a ring torus refused {refusal:?}: {what}")
-            }
         }
         assert_eq!(
             matches!(pose(a, other), Err(TorusPoseRefusal::Coincident)),
@@ -347,8 +342,7 @@ fn a_tilt_decided_apart_leaves_the_bound_past_the_band() {
     let torus = |axis| TorusData {
         center: Point3::origin(),
         axis,
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     let (first, second) = (
         torus(geom::stated_direction(a)),
@@ -367,34 +361,16 @@ fn a_tilt_decided_apart_leaves_the_bound_past_the_band() {
     }
 }
 
-/// **A torus off its ring convention is refused before any datum**, and
-/// a datum that is not finite reads as unreadable: a spindle (`r > R`)
-/// refuses on `ring_torus_convention` at the decision and the pose
-/// alike; a NaN centre leaves the pair undecided on an invalid margin,
-/// beside a major radius decided apart too, since the bound reads the
-/// centre. (The axis datum reads no number there: it is levered at the
-/// spine's reach, whose cover a NaN centre poisons.)
+/// **A datum that is not finite reads as unreadable**: a NaN centre
+/// leaves the pair undecided on an invalid margin, beside a major radius
+/// decided apart too, since the bound reads the centre. (The axis datum
+/// reads no number there: it is levered at the spine's reach, whose
+/// cover a NaN centre poisons.) A torus off its ring convention is none
+/// to compare: its refusal is the ring's mint's.
 #[test]
-fn an_off_ring_or_poisoned_pair_is_refused_not_decided() {
+fn a_poisoned_pair_is_undecided_not_decided() {
     let b = band();
     let ring = data(Point3::origin(), Vec3::unit_z(), 2.0, 0.5);
-    let spindle = data(Point3::origin(), Vec3::unit_z(), 1.0, 1.5);
-    for (x, y, side) in [
-        (ring, spindle, geom_brep::PairSide::Second),
-        (spindle, ring, geom_brep::PairSide::First),
-    ] {
-        assert!(
-            matches!(
-                tori_coincide(x, y, b),
-                TorusCoincidence::OffRing { torus, .. } if torus == side
-            ),
-            "the refusal names the spindle: {side:?}"
-        );
-    }
-    assert!(matches!(
-        TorusTorusPose::decide(&surface(ring), &surface(spindle), b).expect("tori"),
-        Err(TorusPoseRefusal::Torus(_))
-    ));
     let poisoned = data(Point3::new(f64::NAN, 0.0, 0.0), Vec3::unit_z(), 2.0, 0.5);
     match tori_coincide(ring, poisoned, b) {
         TorusCoincidence::Undecided(diag) => assert!(diag.margin.is_invalid(), "{diag:?}"),
