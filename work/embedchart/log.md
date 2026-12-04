@@ -476,3 +476,13 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   oracles; 88k-arc fuzz of the piece walk clean); doc fixes and the move
   into `a_nodes_corners_hold` sent to the lane.
 - 8138 told how 8129's `OnShared` changes its merge.
+
+## 2026-12-04 19:40Z
+
+- nodes-union re-pin (8152) MERGED at `d83b4a089`: the ∪-mirrored-Interval
+  leg of `a_nodes_corners_hold` holds and the cone cut beside the wrap is
+  Embedded, both traced true (independent oracles; walk-off mutant red).
+  EMBEDCONE's beside-the-wrap row keeps the evidence, status left to
+  EMBEDCONE. New GREEN P0s: the 1e-12 cross-mirror rows, and `review_curved`'s
+  six germ-plane invariant failures on main. Main's only kernel red is now
+  `ruled_region` 30/29 (hosted).
