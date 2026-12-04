@@ -225,6 +225,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::CancelEvaluation,
         SessionOp::StopRange,
         SessionOp::Reevaluate,
+        SessionOp::ReadFolder,
         SessionOp::Open(save_to.with_file_name("no-such-document.pncad")),
         SessionOp::Save(save_to.to_path_buf()),
         SessionOp::Overwrite(save_to.to_path_buf()),
@@ -483,6 +484,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // nothing a drag previews against.
         SessionOp::StopRange => (62, true),
         SessionOp::Reevaluate => (19, true),
+        // Reads the folder: neither the document nor a preview moves.
+        SessionOp::ReadFolder => (65, true),
         SessionOp::Open(_) => (20, false),
         // Save writes the COMMITTED history, which a preview is not
         // in. Whether a save under an open drag should be permitted at
@@ -1066,6 +1069,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::CancelEvaluation
         | SessionOp::StopRange
         | SessionOp::Reevaluate
+        | SessionOp::ReadFolder
         | SessionOp::Open(_)
         | SessionOp::Save(_)
         | SessionOp::Overwrite(_)

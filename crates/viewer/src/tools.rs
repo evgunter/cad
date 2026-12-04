@@ -282,6 +282,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::CancelEvaluation
         | SessionOp::StopRange
         | SessionOp::Reevaluate
+        | SessionOp::ReadFolder
         | SessionOp::Open(_)
         | SessionOp::Save(_)
         | SessionOp::Overwrite(_)

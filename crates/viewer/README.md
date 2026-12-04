@@ -113,16 +113,18 @@ makes the revolve refuse shows on its badge. The toolbar's **Cancel
 drag** and **Cancel free-move** are there only while their gesture is
 in flight.
 
-In the Features pane, an instance whose part file has changed since it
-was placed says **newer version saved**, and its row offers **Accept
-updated version**: every instance of that part moves onto the version
-on disk, as one undoable edit. The session reads the document's folder
-when it opens or saves the document, and again at the Add part
-chooser's **Rescan**, so a part saved while the assembly is open is
-offered at the next of those. Results are kept
-per reference, not per file, so until the accept the open session goes
-on drawing the version the instance pins; reopened, an instance whose
-pinned version the folder no longer holds fails on its pin.
+In the Features pane, an instance whose part's file holds another
+version than the one it pins says **its file holds another version**,
+and its row offers **Accept updated version**: every instance of that
+part moves onto that version, as one undoable edit. The session reads
+the document's folder when it opens or saves the document, when the
+Add part chooser opens and at its **Rescan**, and at **Re-evaluate**;
+a new instance pins the version that read holds, and an accept moves
+onto it. A change made to a part while the assembly is open shows at
+the next of those, or as soon as an evaluation finds a part's file
+disagreeing with the read, which reads the folder again. Results are
+kept per reference, not per file, so until the accept the session
+goes on drawing the version an instance pins.
 
 ## Troubleshooting
 

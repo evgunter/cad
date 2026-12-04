@@ -33,9 +33,9 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use pncad::document::{
-    CarriedAssertion, CheckEvidence, CheckFinding, LeverRefusal, MateFault, NodeErrorKind,
-    OpposedPair, ParseError, PartFault, ProductError, ProductErrorKind, RecipeNodeId, ResolveFault,
-    Speaker, VarName,
+    CarriedAssertion, CheckEvidence, CheckFinding, DocumentId, LeverRefusal, MateFault,
+    NodeErrorKind, OpposedPair, ParseError, PartFault, ProductError, ProductErrorKind,
+    RecipeNodeId, ResolveFault, Speaker, VarName,
 };
 use pncad::workspace::WorkspaceError;
 
@@ -526,19 +526,20 @@ pub fn node_words(kind: &NodeErrorKind) -> Vec<Unoffered> {
     }
 }
 
-/// **What the instance `node`'s standing offers**: the accept of the
-/// version its part's file holds, where the session's read of the
-/// folder finds the reference behind it, whether the instance is drawn
-/// from what it pins or refuses it; nothing on any other node.
-pub fn standing_offers(current: Current<'_>, node: RecipeNodeId) -> Vec<Offer> {
-    match current.standing(node) {
-        Some((part, Standing::Behind)) => vec![accept(part, current.files())],
-        Some((_, Standing::Current)) | None => Vec::new(),
+/// **What an instance's standing offers**: the accept of the head the
+/// session's read of the folder holds for `part`, where the reference is
+/// behind it, whether the instance is drawn from what it pins or
+/// refuses it; nothing where it is current. Read off a [`Current`] run,
+/// since the accept edits the document that run answers.
+pub fn standing_offers(current: Current<'_>, part: DocumentId, standing: Standing) -> Vec<Offer> {
+    match standing {
+        Standing::Behind => vec![accept(part, current.files())],
+        Standing::Current => Vec::new(),
     }
 }
 
 /// The accept of `part`'s updated version, its file named by `files`.
-fn accept(part: pncad::document::DocumentId, files: &PartFiles) -> Offer {
+fn accept(part: DocumentId, files: &PartFiles) -> Offer {
     Offer::commit(
         format!(
             "{ACCEPT_UPDATED_VERSION} of {}, at every instance of it",

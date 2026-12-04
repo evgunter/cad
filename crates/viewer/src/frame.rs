@@ -815,6 +815,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::CancelEvaluation
         | SessionOp::StopRange
         | SessionOp::Reevaluate
+        | SessionOp::ReadFolder
         | SessionOp::Open(_)
         | SessionOp::Save(_)
         | SessionOp::Overwrite(_)

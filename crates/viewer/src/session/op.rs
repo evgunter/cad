@@ -388,6 +388,12 @@ pub enum SessionOp {
     /// read is offered its accept here, while the memo keeps drawing the
     /// version the reference pins.
     Reevaluate,
+    /// **Read the document's folder again** ([`crate::parts::StoreRead`]),
+    /// evaluating nothing: the Add part listing and each reference's
+    /// standing are read off the new read, so a part saved since the
+    /// last one is offered its accept. Opening the Add part chooser and
+    /// its Rescan push it.
+    ReadFolder,
     /// Replace the session's document with a file's, and restore the
     /// display frames its saved layout holds ([`crate::layout`]); what
     /// of the layout does not restore is the outcome's
@@ -1400,6 +1406,7 @@ impl SessionOp {
             | Self::CancelEvaluation
             | Self::StopRange
             | Self::Reevaluate
+            | Self::ReadFolder
             | Self::Open(_)
             | Self::Save(_)
             | Self::Overwrite(_)
@@ -1474,6 +1481,7 @@ impl SessionOp {
             | Self::CancelEvaluation
             | Self::StopRange
             | Self::Reevaluate
+            | Self::ReadFolder
             | Self::Open(_)
             | Self::Save(_)
             | Self::Overwrite(_)
@@ -1684,6 +1692,7 @@ impl SessionOp {
             | Self::CancelEvaluation
             | Self::StopRange
             | Self::Reevaluate
+            | Self::ReadFolder
             | Self::Save(_)
             | Self::Overwrite(_)
             | Self::SetBodyOn { .. }
@@ -1823,6 +1832,7 @@ impl SessionOp {
             | Self::CancelEvaluation
             | Self::StopRange
             | Self::Reevaluate
+            | Self::ReadFolder
             | Self::Save(_)
             | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
@@ -1926,6 +1936,7 @@ impl SessionOp {
             | Self::CancelEvaluation
             | Self::StopRange
             | Self::Reevaluate
+            | Self::ReadFolder
             | Self::Save(_)
             | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
