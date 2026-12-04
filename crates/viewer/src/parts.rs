@@ -314,8 +314,10 @@ impl StoreRead {
         match folder.heads.get(&id) {
             Some(Ok(pin)) => Ok(*pin),
             Some(Err(error)) => Err(Refusal::Workspace(Arc::clone(error))),
-            None => Err(Refusal::self_instance(folder.open, id)
-                .unwrap_or_else(|| panic!("the read was not taken for the part {id:?}"))),
+            None => match Refusal::self_instance(folder.open, id) {
+                Some(refusal) => Err(refusal),
+                None => unreachable!("a door takes its read for the part it asks of: {id:?}"),
+            },
         }
     }
 
