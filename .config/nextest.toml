@@ -707,14 +707,15 @@ failure-output = "immediate-final"
 # (gate run 47047379296, alone on an EPYC 9V74 runner, the median speed
 # class: 5.975, 6.024, 5.995 s; 5.77 s on PR 8019's gate):
 #    5.98 s  sweep::all a_ruling_lying_on_a_wall::a_ruling_in_band_of_the_wall_but_not_on_it_is_not_on
-# A blend band crossing a round post's period cut as one face: the
-# stadium's closed rim and the slot's open run, each verb, r 0.1 and 0.25,
-# in three poses, each to tier 3 and the band's closed form (this box,
-# debug, alone):
-#    2.39 s  sweep::all band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face
-#   10.38 s  sweep::all band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face_at_interval
-#    1.90 s  sweep::all band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face
-#    9.97 s  sweep::all band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face_at_interval
+# A blend band crossing a round post's period cuts as one face: five
+# witnesses (the stadium's closed rim and the slot's open run, two cuts in
+# one run, a cut on a section's tangent point, the vee tip's 270° run),
+# each verb, two radii, in three poses, each to tier 3 and the band's
+# closed form (this box, debug, alone):
+#    6.99 s  sweep::all band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face
+#   28.07 s  sweep::all band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face_at_interval
+#    4.39 s  sweep::all band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face
+#   26.32 s  sweep::all band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face_at_interval
 # The A/Z stencil intersection rows of issue 93, past the fast-set bar on
 # the gate with no diff touching them (PR 7617's kernel job, runs
 # 45279932512 and 45288991940):

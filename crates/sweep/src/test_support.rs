@@ -2300,20 +2300,36 @@ pub fn cylinder_of_arcs_at(
 /// boolean door's compound scalar bound, which this file is not ratified
 /// to spell ([`rod_with_flat`]'s doc).
 pub trait Unites: Decide + topo::AtRestPolicy {
+    /// `a ∪ b` through the realized boolean: the body, `None` where the
+    /// union is empty, or the door's refusal as its text.
+    ///
+    /// # Errors
+    ///
+    /// The boolean door's refusal, as its text.
+    fn union_of(a: Body<Self>, b: Body<Self>, tol: Tol) -> Result<Option<Body<Self>>, String>;
+
     /// `a ∪ b` through the realized boolean, as [`realized`] at `f64`.
     ///
     /// # Panics
     ///
     /// If the union refuses or is empty, a fixture bug.
-    fn united(a: Body<Self>, b: Body<Self>, tol: Tol) -> Body<Self>;
+    fn united(a: Body<Self>, b: Body<Self>, tol: Tol) -> Body<Self> {
+        Self::union_of(a, b, tol)
+            .unwrap_or_else(|e| panic!("the fixture's union builds, got {e}"))
+            .expect("the fixture's union is a body")
+    }
 }
 
 /// [`Unites`] at each scalar it names.
 macro_rules! unites {
     ($($t:ty),*) => {$(
         impl Unites for $t {
-            fn united(a: Body<$t>, b: Body<$t>, tol: Tol) -> Body<$t> {
-                let out = boolean_op_with(
+            fn union_of(
+                a: Body<$t>,
+                b: Body<$t>,
+                tol: Tol,
+            ) -> Result<Option<Body<$t>>, String> {
+                boolean_op_with(
                     BooleanOp::Union,
                     &finished("the fixture's operand A", a, tol),
                     &finished("the fixture's operand B", b, tol),
@@ -2321,10 +2337,8 @@ macro_rules! unites {
                     SweepStrategy::Realized,
                     tol,
                 )
-                .unwrap_or_else(|e| panic!("the fixture's union builds, got {e}"));
-                rims::RealizedBody::of(out)
-                    .expect("the fixture's union is a body")
-                    .body
+                .map(|out| rims::RealizedBody::of(out).map(|made| made.body))
+                .map_err(|e| e.to_string())
             }
         }
     )*};

@@ -137,6 +137,17 @@ pub(super) struct HostJunction {
 }
 
 impl HostJunction {
+    /// The token of a junction the one reading of a junction inside a
+    /// mixed or open chain admitted ([`junction::admit_chain`]): its
+    /// vertex, its shape and its passage.
+    fn admitted((vertex, shape, passage): (VertexKey, Trihedron, Passage)) -> Self {
+        Self {
+            vertex,
+            shape,
+            passage,
+        }
+    }
+
     /// How the band passes the junction.
     pub(super) fn passage(&self) -> Passage {
         self.passage
@@ -201,7 +212,7 @@ impl<'a, T: Decide> OpenBand<'a, T> {
     ///
     /// # Errors
     ///
-    /// [`HostJunction::admit`]'s refusals at a junction;
+    /// [`junction::admit_chain`]'s refusals at a junction;
     /// [`BlendError::UnsupportedChain`] when a link's arm is neither
     /// plane–plane nor ruled nor a band of revolution between two
     /// junctions.
@@ -225,14 +236,8 @@ impl<'a, T: Decide> OpenBand<'a, T> {
         // mixed or open chain ([`junction::admit_chain`]).
         let junction::ChainPassages { junctions, runs } =
             junction::admit_chain(body, chain, chain.first().edge)?;
-        let junctions: Vec<HostJunction> = junctions
-            .into_iter()
-            .map(|(vertex, shape, passage)| HostJunction {
-                vertex,
-                shape,
-                passage,
-            })
-            .collect();
+        let junctions: Vec<HostJunction> =
+            junctions.into_iter().map(HostJunction::admitted).collect();
         let at_junction = |v: VertexKey| junctions.iter().any(|j| j.vertex == v);
         for link in chain.links() {
             open_link(link, at_junction(link.start) && at_junction(link.end))?;
