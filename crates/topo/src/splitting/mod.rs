@@ -624,15 +624,6 @@ pub enum SplitReduceError {
         /// The ON vertex whose neighborhood violated the invariant.
         vertex: VertexKey,
     },
-    /// A face's corner at the vertex paired two reaches read from
-    /// different points ([`geom_brep::sector_shape::ArmPivot`]): a kernel
-    /// defect, since both are the vertex's own departures.
-    TornCorner {
-        /// The vertex being classified.
-        vertex: VertexKey,
-        /// The corner's face.
-        face: FaceKey,
-    },
     /// The vertex [`classify_neighborhood`] was asked about does not
     /// resolve in the body.
     StaleVertex {
@@ -977,10 +968,6 @@ impl SplitReduceError {
                 f,
                 "consecutive on-plane sectors survived at vertex {vertex:?}, which the \
                  coplanar gate rules out (kernel bug)"
-            ),
-            Self::TornCorner { vertex, face } => write!(
-                f,
-                "face {face:?}'s corner at vertex {vertex:?} paired two edges' reaches read                  from different points (kernel bug)"
             ),
             Self::StaleVertex { vertex } => {
                 write!(f, "vertex {vertex:?} does not resolve in this body")

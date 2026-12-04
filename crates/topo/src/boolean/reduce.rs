@@ -1958,12 +1958,7 @@ fn held_at_corners<T: Decide>(
         else {
             continue;
         };
-        let arm =
-            geom_brep::sector_shape::CornerArm::try_of(own_reach, next_reach).map_err(|_| {
-                BooleanError::ClassificationInvariant {
-                    what: "a face's corner pairs reaches read from two points",
-                }
-            })?;
+        let arm = geom_brep::sector_shape::CornerArm::of(own_reach, next_reach);
         let Ok(shape) = sector_shape((own, next), arm, normal, false, band) else {
             continue;
         };

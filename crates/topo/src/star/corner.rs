@@ -1,11 +1,14 @@
-//! **Whether a direction lies inside a corner**: the one reading of a
+//! **Whether a direction lies inside a corner, as the cut reads it**: a
 //! direction out of a vertex against a face's corner there, taken by the
-//! cut's fate (`boolean::fate`), its overlap's half-turns, the split's
-//! cone corners, tier 3's pinch corners and the census's corners alike
-//! ([`corner_holds`]).
+//! cut's fate (`boolean::fate`) and its overlap's half-turns
+//! ([`corner_holds`]). Tier 3's pinch corners, the split's cone corners
+//! and the census's corners read the wedge's reading instead
+//! ([`crate::validate::wedge_holds_named`]): first order only, each side
+//! at its own reach, as the merge base did.
 
 use geom_brep::EdgeReach;
-use geom_brep::sector_shape::{ArmPivot, CornerArm};
+use geom_brep::PlacedReach;
+use geom_brep::sector_shape::CornerArm;
 use geom_core::{Band, Decide, Indeterminate, Real, Sign, UnitVec3, Vec3};
 
 use crate::rows::WedgeNames;
@@ -57,6 +60,9 @@ pub(crate) type Aim<T> = Leaving<T, AimReach<T>>;
 pub(crate) enum AimReach<T: Real> {
     /// An edge's reach from the vertex.
     Edge(EdgeReach<T>),
+    /// An edge's reach from another point, read for its ray placed at the
+    /// corner's ([`Aim::placed_at`]).
+    Placed(PlacedReach<T>),
     /// A direction with neither: a divider of a sector that does not yet
     /// carry its corner's arm (the boolean's, until
     /// `work/oneround/the-bound-side-reading-takes-the-departure-record.md`),
@@ -158,13 +164,13 @@ impl<T: Real> Aim<T> {
 
 impl<T: Real> Aim<T> {
     /// This direction placed at `at`, a corner's point: an edge's reach
-    /// read for a ray placed there, its gap carried
-    /// ([`EdgeReach::placed_at`]).
+    /// read for its ray placed there, the gap between its ray and the
+    /// corner's carried into every sign ([`EdgeReach::placed_at`]).
     #[must_use]
     pub(crate) fn placed_at(self, at: geom_core::Point3<T>) -> Self {
         Leaving {
             reach: match self.reach {
-                AimReach::Edge(r) => AimReach::Edge(r.placed_at(at)),
+                AimReach::Edge(r) => AimReach::Placed(r.placed_at(at)),
                 other => other,
             },
             ..self
@@ -182,12 +188,13 @@ impl<T: Real> Aim<T> {
 }
 
 /// **The arm a direction's side of a bound is read at**: the corner the
-/// two make, the lesser of their reaches ([`CornerArm::try_of`]); the
+/// two make, the lesser of their reaches ([`CornerArm::of`]); the
 /// bound's own reach where the direction has none.
-fn pair_arm<T: Real>(bound: EdgeReach<T>, own: AimReach<T>) -> Result<CornerArm<T>, ArmPivot<T>> {
+fn pair_arm<T: Real>(bound: EdgeReach<T>, own: AimReach<T>) -> CornerArm<T> {
     match own {
-        AimReach::Edge(own) => CornerArm::try_of(bound, own),
-        AimReach::Bare => Ok(CornerArm::of_one(bound)),
+        AimReach::Edge(own) => CornerArm::of(bound, own),
+        AimReach::Placed(own) => CornerArm::of(bound, own),
+        AimReach::Bare => CornerArm::of_one(bound),
     }
 }
 
@@ -254,15 +261,14 @@ pub(crate) enum Holds {
 /// # Errors
 ///
 /// The escalation of a sign, or the straddle of its two readings, as
-/// `refuse` makes it; `wraps`' own; or, as `defect` makes it, a pair read
-/// from two points ([`ArmPivot`]), the caller's kernel defect.
+/// `refuse` makes it; or `wraps`' own.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn corner_holds<T: Decide, E>(
     names: &WedgeNames,
     d: Aim<T>,
     (out, back): (Leaving<T>, Leaving<T>),
     wraps: impl FnOnce() -> Result<bool, E>,
-    (refuse, defect): (impl Fn(Indeterminate) -> E, impl Fn(ArmPivot<T>) -> E),
+    refuse: impl Fn(Indeterminate) -> E,
     n: Vec3<T>,
     band: Band,
 ) -> Result<Holds, E> {
@@ -281,7 +287,7 @@ pub(crate) fn corner_holds<T: Decide, E>(
             .map_err(&refuse)
     };
     let (dd, od, bd) = (d.dir.get(), out.dir.get(), back.dir.get());
-    let at_out = pair_arm(out.reach, d.reach).map_err(&defect)?;
+    let at_out = pair_arm(out.reach, d.reach);
     let mut s1 = sign(names.after_leaving(), n.dot(od.cross(dd)), at_out)?;
     if s1 == Sign::Zero && sign(names.straight(), od.dot(dd), at_out)? == Sign::Positive {
         match past(out, at_out, n.cross(od))? {
@@ -290,7 +296,7 @@ pub(crate) fn corner_holds<T: Decide, E>(
             Some(s) => s1 = s,
         }
     }
-    let at_back = pair_arm(back.reach, d.reach).map_err(&defect)?;
+    let at_back = pair_arm(back.reach, d.reach);
     let mut s2 = sign(names.before_arriving(), n.dot(dd.cross(bd)), at_back)?;
     if s2 == Sign::Zero && sign(names.straight(), bd.dot(dd), at_back)? == Sign::Positive {
         match past(back, at_back, bd.cross(n))? {
@@ -301,7 +307,7 @@ pub(crate) fn corner_holds<T: Decide, E>(
     }
     let either = s1 == Sign::Positive || s2 == Sign::Positive;
     let both = s1 == Sign::Positive && s2 == Sign::Positive;
-    let arm = CornerArm::try_of(out.reach, back.reach).map_err(&defect)?;
+    let arm = CornerArm::of(out.reach, back.reach);
     let holds = match sign(names.turn(), n.dot(od.cross(bd)), arm)? {
         Sign::Positive => both,
         Sign::Negative => either,
@@ -355,7 +361,7 @@ mod tests {
                 d.ray().placed_at(Point3::origin()),
                 (out, back),
                 || Ok::<bool, Indeterminate>(false),
-                (|e| e, |p| panic!("{p:?}")),
+                |e| e,
                 Vec3::new(0.0, 0.0, 1.0),
                 band,
             )
@@ -402,7 +408,7 @@ mod tests {
             d.ray(),
             (out, back),
             || Ok::<bool, Indeterminate>(false),
-            (|e| e, |p| panic!("{p:?}")),
+            |e| e,
             Vec3::new(0.0, 0.0, 1.0),
             band,
         );

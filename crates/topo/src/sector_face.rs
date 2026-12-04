@@ -277,13 +277,6 @@ impl<T: Decide> ConeApex<T> {
 /// `Operand`, which is why the adaptation stays with the callers.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum SectorFaceError {
-    /// The face's two bounds at the vertex were read from different
-    /// points ([`geom_brep::sector_shape::ArmPivot`]): a kernel defect,
-    /// since both are the vertex's own departures.
-    Torn {
-        /// The face.
-        face: FaceKey,
-    },
     /// The face has no surface yet.
     Pending {
         /// The pending face.
@@ -554,8 +547,7 @@ fn spline_normal<T: Decide>(
         [&arriving, &leaving],
         (
             (own.dir(), next.dir()),
-            geom_brep::sector_shape::CornerArm::try_of(own.reach(), next.reach())
-                .map_err(|_| SectorFaceError::Torn { face })?,
+            geom_brep::sector_shape::CornerArm::of(own.reach(), next.reach()),
         ),
         reach,
         band,

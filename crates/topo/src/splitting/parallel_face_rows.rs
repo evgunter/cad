@@ -4,7 +4,7 @@
 use geom_core::{Band, Point3, Tol, Vec3};
 
 use super::parallel_face::{
-    COPLANAR, COPLANAR_STRADDLE, FaceAlignment, FaceReach, FaceUnreached, face_alignment,
+    COPLANAR_STRADDLE, FaceAlignment, FaceReach, FaceUnreached, face_alignment,
 };
 use super::rules::{Graze, WallReading, apply_rule_a};
 use super::{PlaneSide, SplitPlane};
@@ -54,10 +54,10 @@ fn hinged_plane(theta: f64, tol: Tol) -> SplitPlane<f64> {
 /// mid-side corner reads flat.** The slab's top face against a plane along
 /// its side through the middle vertex, tilted `0.5ε` per unit, either way:
 ///
-/// - at the corner's arm (the side's two edges, each 1 long) the tilt
-///   reads `0.5ε`, a Zero: nothing parts from the plane near the vertex;
-/// - through the door, at the face's reach, it reads oblique: the face
-///   stands `50ε` off the plane at depth 100.
+/// at the corner's arm (the side's two edges, each 1 long) the tilt is
+/// `0.5ε`, nothing parting from the plane near the vertex, but through the
+/// door, at the face's reach, it reads oblique: the face stands `50ε` off
+/// the plane at depth 100.
 ///
 /// Red where the door levers the verdict at the corner's arm: the face
 /// then reads parallel.
@@ -82,19 +82,6 @@ fn a_face_a_hundred_deep_is_not_read_parallel_where_its_mid_side_corner_reads_fl
         assert!(
             star.bounds.iter().any(|b| !b.real()),
             "{label}: the wide corner is cut at a divider"
-        );
-        // The corner's arm is read through its own door (the sector's
-        // `CornerArm` has no length out): the same sine at the same arm,
-        // exact here, every bound a line.
-        let near = sector.arm.decide_levered(
-            (COPLANAR, COPLANAR),
-            n_top.vec().cross(plane.normal.get()).norm(),
-            band,
-        );
-        assert_eq!(
-            near,
-            Ok(geom_core::Sign::Zero),
-            "{label}: at the corner's arm the tilt is a Zero"
         );
         let reach = FaceReach::from_vertex(&body, vertex, top, band).unwrap();
         let over = face_alignment(&reach, plane.normal, n_top, band);

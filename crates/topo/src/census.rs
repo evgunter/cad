@@ -1929,7 +1929,7 @@ enum Unread {
 /// then its `t0` ([`edge_halves`]).
 pub(crate) type EdgeHalves<T> = (
     UnitVec3<T>,
-    (geom_brep::EdgeReach<T>, geom_brep::EdgeReach<T>),
+    (geom_brep::PlacedReach<T>, geom_brep::PlacedReach<T>),
 );
 
 /// **Edge `e`'s two halves at `q`, a point on it at the carrier's
@@ -1942,7 +1942,7 @@ fn edge_halves<T: Decide>(
     e: EdgeKey,
     t: T,
     q: Point3<T>,
-) -> Option<(geom_brep::EdgeReach<T>, geom_brep::EdgeReach<T>)> {
+) -> Option<(geom_brep::PlacedReach<T>, geom_brep::PlacedReach<T>)> {
     let curve = body.edge(e)?.certified()?;
     let (v0, v1) = body.edge_vertices(e)?;
     let point = |v| {
@@ -2269,14 +2269,19 @@ fn in_overlap_closure<T: Decide>(
         let mut inside = |c: Cone<T>| match c {
             Cone::Full => Some(true),
             // The line is levered at the corner's first bound's reach.
-            Cone::Corner(w) => w.from.reach().and_then(|reach| {
-                w.holds(
-                    axis,
-                    crate::validate::WedgeSide::along(UnitVec3::squared(d), reach),
-                    band,
-                    errors,
-                )
-            }),
+            // A ray out of the contact point itself.
+            Cone::Corner(w) => w
+                .from
+                .reach()
+                .map(geom_brep::SideLength::unplaced)
+                .and_then(|reach| {
+                    w.holds(
+                        axis,
+                        crate::validate::WedgeSide::along_side(UnitVec3::squared(d), reach),
+                        band,
+                        errors,
+                    )
+                }),
         };
         match (inside(x), inside(y)) {
             (Some(true), Some(true)) => return Some(true),
@@ -2979,9 +2984,8 @@ fn wedge<T: Decide>(
 /// wedge's arm so each sign is a length.
 fn strictly_inside<T: Decide>(w: &Wedge<T>, v: Vec3<T>, band: Band) -> Result<bool, WedgeRefusal> {
     // Every direction is levered at the wedge's arm, the edge's length.
-    let sheet = |d: Vec3<T>| {
-        crate::validate::WedgeSide::along(UnitVec3::squared(d), w.length.outside_the_arm())
-    };
+    let sheet =
+        |d: Vec3<T>| crate::validate::WedgeSide::along_side(UnitVec3::squared(d), w.length.into());
     crate::validate::wedge_holds_named(
         &LINE_WEDGE,
         w.axis,
@@ -9974,7 +9978,6 @@ fn corner_cause(why: &crate::sector_face::SectorFaceError) -> TouchUnread {
         SectorFaceError::Pending { .. } => TouchUnread::PendingFace,
         SectorFaceError::Unsupported { .. } => TouchUnread::Curved(CurvedUnread::NoSectorArm),
         SectorFaceError::Unplaced { .. } => TouchUnread::Curved(CurvedUnread::Unplaced),
-        SectorFaceError::Torn { .. } => TouchUnread::Corrupt,
     }
 }
 
@@ -14901,9 +14904,10 @@ mod tests {
     /// planes at the band, the two edges cross past the band, and the
     /// dihedral is past it by orders. The pair is declared. Its carrier
     /// screens (the dihedral last) refuse it silently, so the crossing is
-    /// the plain hard finding, nothing escalates for it, and the confirm
-    /// pass reports the declaration contradicted. Three poses per row,
-    /// `sin α` scaled by `2/K` so every pose holds at any `K`.
+    /// the plain hard finding and the confirm pass reports the declaration
+    /// contradicted; the first pose's findings are pinned whole. Three
+    /// poses per row, `sin α` scaled by `2/K` so every pose holds at any
+    /// `K`.
     #[test]
     fn a_transverse_declared_pair_holds_no_crossing_its_edges_hug() {
         use crate::test_support_fixtures::{
@@ -14984,12 +14988,53 @@ mod tests {
                     } if [*a, *b] == pair || [*b, *a] == pair)),
                 "{what}: the crossing is the plain hard finding: {errors:?}"
             );
-            assert!(
-                !errors.iter().any(|e| matches!(e,
-                    ValidationError::CensusEscalated { cause }
-                        if cause.predicate == Some("material_wedge_side"))),
-                "{what}: nothing escalates for the crossing: {errors:?}"
-            );
+            if f == 0.25 {
+                // The first pose's findings, whole: what the census reads
+                // there, the hard findings and every escalation by name.
+                let mut found: Vec<String> = errors
+                    .iter()
+                    .map(|e| match e {
+                        ValidationError::CensusEscalated { cause } => {
+                            format!("escalated {}", cause.predicate.unwrap_or("?"))
+                        }
+                        ValidationError::UnrecordedContact { contact, .. } => match contact {
+                            CensusContact::EdgeEdgeCross { side: None, .. } => {
+                                "unrecorded edge-edge cross".to_string()
+                            }
+                            other => format!("unrecorded {other:?}"),
+                        },
+                        ValidationError::SameSideInterference { .. } => {
+                            "same-side interference".to_string()
+                        }
+                        ValidationError::ContactContradicted { .. } => {
+                            "contact contradicted".to_string()
+                        }
+                        other => format!("{other:?}"),
+                    })
+                    .collect();
+                found.sort();
+                let mut want: Vec<String> = [
+                    ["escalated bool_contact_edge"; 4].as_slice(),
+                    ["escalated pm_census_ee_span"; 4].as_slice(),
+                    // The merge base reads a vertex-on-edge contact here,
+                    // the vertex standing in band off the edge: the edge's
+                    // halves now carry that offset as their gap, and the
+                    // side reads in band.
+                    &["escalated pm_census_overlap_corner_after_leaving"],
+                    &["contact contradicted"],
+                    // The base's alike: the two faces share a strip
+                    // `2e-8` wide by at most `5e-10`, inside the band
+                    // (filed: `work/atrest/a-transverse-pairs-shared-strip-inside-the-band-reads-a-same-side-interference.md`).
+                    &["same-side interference"],
+                    &["unrecorded edge-edge cross"],
+                ]
+                .concat()
+                .into_iter()
+                .map(str::to_string)
+                .collect();
+                want.sort();
+                assert_eq!(found, want, "{what}: the first pose's findings");
+            }
             assert!(
                 errors.iter().any(|e| matches!(e,
                     ValidationError::ContactContradicted { record, .. }
@@ -24045,7 +24090,8 @@ mod edge_halves_rows {
     /// (the census's cone at an edge, `super::edge_halves`): a quarter
     /// along a box's edge, the half toward the edge's far end reaches
     /// three quarters of it and the other a quarter, where the whole edge
-    /// read from the point would give both the farther.
+    /// read from the point would give both the farther. The point is on
+    /// the edge, so neither half carries a gap.
     #[test]
     fn a_point_inside_a_line_edge_reads_each_half_at_its_own_reach() {
         let (body, _, _) = crate::test_support_fixtures::box_with_a_lone_ring(Tol::witness());
@@ -24072,13 +24118,26 @@ mod edge_halves_rows {
             .param_near(q, geom::mid_param(t0, t1))
             .unwrap();
         let (to_t1, to_t0) = super::edge_halves(&body, e, t, q).unwrap();
+        // A sine whose product with a quarter of the edge is inside the
+        // band's zero, and with three quarters past it: each half reads it
+        // at its own reach (a placed half gives no bounds out, so the row
+        // reads it as the wedge does).
         let len = (b - a).norm();
-        let reach = |r: geom_brep::EdgeReach<f64>| r.outside_the_arm().above().length() / len;
-        assert!(
-            (reach(to_t1) - 0.75).abs() < 1e-9 && (reach(to_t0) - 0.25).abs() < 1e-9,
-            "the halves reach {} and {} of the edge",
-            reach(to_t1),
-            reach(to_t0)
+        let band = geom_core::Band::new(1e-9, 2e-9).unwrap();
+        let names = (
+            crate::rows::OVERLAP_CORNER.turn(),
+            crate::rows::OVERLAP_CORNER.straddle(),
         );
+        let x = 0.6e-9 / (0.25 * len);
+        let read = |r: geom_brep::PlacedReach<f64>| {
+            geom_brep::SideLength::from(r).decide_levered(
+                geom_brep::SideLength::from(r),
+                names,
+                x,
+                band,
+            )
+        };
+        assert_eq!(read(to_t0), Ok(geom_core::Sign::Zero), "the quarter");
+        assert!(read(to_t1).is_err(), "three quarters: 1.8e-9, in band");
     }
 }

@@ -391,9 +391,6 @@ impl SectorFaceError {
     /// walk could not resolve.
     pub(crate) fn boolean_refusal(self, operand: Operand, band: Band) -> BooleanError {
         match self {
-            Self::Torn { .. } => BooleanError::ClassificationInvariant {
-                what: "a face's corner at a vertex pairs reaches read from two points",
-            },
             Self::Pending { face } => unreachable!(
                 "{face:?} is pending in a boolean operand: operands are finished bodies, and \
                  tier 3 refuses a pending face at rest"

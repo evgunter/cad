@@ -284,10 +284,7 @@ impl<T: Decide> Orbit<T> {
         let corner_bounds = tips.bounds(vertex, face, n == 1);
         let shape = |fault| StarFault::Shape(face, fault);
         let dirs = (own.dir(), next.dir());
-        // Both departures are this vertex's own: a pair read from two
-        // points is a kernel defect, refused as the sector face's.
-        let arm = CornerArm::try_of(own.reach(), next.reach())
-            .map_err(|_| StarFault::Face(crate::sector_face::SectorFaceError::Torn { face }))?;
+        let arm = CornerArm::of(own.reach(), next.reach());
         let seam = own.support().lever().min(next.support().lever());
         let sector = |at| Sector {
             face,

@@ -917,25 +917,20 @@ impl<T: Real> LeverBounds<T> {
 
 /// **How far an edge reaches from the point it is read from** (any
 /// point: a vertex of the edge, a foot on it, or a point off it),
-/// bounded from both sides, with that point: a line's chord and a circle arc's
-/// reach exact, an ellipse's, a spiric's or a spline's between its
+/// bounded from both sides, with that point: a line's chord and a circle
+/// arc's reach exact, an ellipse's, a spiric's or a spline's between its
 /// samples' reach and its region's far distance ([`edge_reach_bounds`]),
 /// the exactness decided once, at the mint, by the carrier's kind. Its
-/// one mint is [`Self::of_edge`]. A corner's arm is built only from two
-/// of these read from one point
-/// ([`crate::sector_shape::CornerArm::of`]); a reader that wants the
-/// bounds themselves reads [`Self::bounds`].
+/// one mint is [`Self::of_edge`]. A ray out of that point: read for a ray
+/// placed at another point it becomes a [`PlacedReach`], which gives no
+/// bounds out. A corner's arm is built from these
+/// ([`crate::sector_shape::CornerArm::of`]), a wedge's side from these
+/// ([`SideLength`]); the bounds leave it otherwise only through
+/// [`Self::outside_the_arm`].
 #[derive(Clone, Copy, Debug)]
 pub struct EdgeReach<T: Real> {
     bounds: LeverBounds<T>,
     from: Point3<T>,
-    /// How far `from` stands off the point the reach was minted at, its
-    /// edge's own vertex or foot: `None` at the mint, the distance once
-    /// placed at another point ([`Self::placed_at`]). A ray out of the
-    /// mint read at `from` stands off it by up to this much at every
-    /// length, so every reading through the reach carries it into the
-    /// decision ([`decide_at_lever_off`]).
-    gap: Option<T>,
     /// The edge's chord from the point it was minted at underflows the
     /// format: a nonzero vector whose plain norm reads zero, so its reach
     /// is no length a band can be set against
@@ -944,29 +939,17 @@ pub struct EdgeReach<T: Real> {
 }
 
 impl<T: Real> EdgeReach<T> {
-    /// The bounds on the reach, inside this crate: a corner's arm is
-    /// built of them ([`crate::sector_shape::CornerArm::try_of`]).
-    #[must_use]
-    pub(crate) fn bounds(self) -> LeverBounds<T> {
-        self.bounds
-    }
-
-    /// **The reach's bounds for a reading that builds no corner's arm**,
-    /// the one way out of the reach as a length. Its readers, each a
-    /// reading at one edge's own reach, not a turn between two bounds:
+    /// **The reach's bounds for a reading that builds no corner's arm and
+    /// no wedge side**, the one way out of an unplaced reach as a length
+    /// (a [`PlacedReach`] has none). Its readers, each a reading at one
+    /// edge's own reach:
     ///
-    /// - `topo::validate::WedgeSide`, tier 3's, the split's and the
-    ///   census's wedge, each side at its own reach, decided through the
-    ///   both-bounds door with the reach's gap ([`Self::gap`]);
     /// - `topo::splitting::neighborhood`'s section germs, at the
     ///   departure's reach;
     /// - `topo::boolean::fate::tip_wraps`, the least of a loop's half-turn
     ///   corners' levers from below, a corner's arm read at one bound
     ///   outside the door until part B
     ///   (`work/oneround/the-bound-side-reading-takes-the-departure-record.md`).
-    ///
-    /// The gap of a placed reach is not in these bounds: a reader of a
-    /// placed reach carries it itself.
     #[must_use]
     pub fn outside_the_arm(self) -> LeverBounds<T> {
         self.bounds
@@ -978,73 +961,34 @@ impl<T: Real> EdgeReach<T> {
         self.from
     }
 
-    /// Whether `other` was read from this reach's point, exactly: each
-    /// coordinate read as the same number or the same enclosure.
+    /// **This edge's reach read for its ray placed at another point
+    /// `at`**: its far distance from `at` lies within `g = |at − from|` of
+    /// its far distance from the point it was read from, either way (the
+    /// triangle inequality), so the bounds widen by `g`, from below and
+    /// from above. The ray itself stays one out of `from`, so a reading of
+    /// it against a ray out of `at` is off by up to `g` at every length:
+    /// the [`PlacedReach`] keeps both points, and every decision between
+    /// it and another side carries the gap between their rays' origins
+    /// ([`SideLength`]). For a direction leaving one point read against a
+    /// corner at another (two bodies' coincident vertices, a census point
+    /// beside an edge's foot).
     #[must_use]
-    pub fn read_from_one_point(self, other: Self) -> bool {
-        same_point(self.from, other.from)
-    }
-
-    /// **This edge's reach read for a ray placed at another point `at`**:
-    /// its far distance from `at` lies within `g = |at − from|` of its far
-    /// distance from the point it was read from, either way (the triangle
-    /// inequality), so the bounds widen by `g`, from below and from above,
-    /// and the reach is exact only where `at` is that point. The ray
-    /// itself stays one out of the mint, so a reading of it at `at` is off
-    /// by up to `g` at every length: the gap rides with the reach, summed
-    /// over placements, and every decision through it carries it
-    /// ([`decide_at_lever_off`]): a definite sign only past the band by more than
-    /// the gap, a Zero only within it by more, the rest in band. For a
-    /// direction leaving one point read against a corner at another (two
-    /// bodies' coincident vertices, a census point beside an edge's foot).
-    #[must_use]
-    pub fn placed_at(self, at: Point3<T>) -> Self {
-        if same_point(self.from, at) {
-            return self;
-        }
+    pub fn placed_at(self, at: Point3<T>) -> PlacedReach<T> {
         let moved = points_lever_from(at, [self.from]).length();
         let (below, above) = (self.bounds.below(), self.bounds.above());
-        Self {
-            bounds: LeverBounds::Between {
-                below: Lever::of_consumed_extent((below.length() - moved).max(T::zero())),
-                above: Lever::of_consumed_extent(above.length() + moved),
+        PlacedReach {
+            bounds: if same_point(self.from, at) {
+                self.bounds
+            } else {
+                LeverBounds::Between {
+                    below: Lever::of_consumed_extent((below.length() - moved).max(T::zero())),
+                    above: Lever::of_consumed_extent(above.length() + moved),
+                }
             },
-            from: at,
-            gap: Some(self.gap.map_or(moved, |g| g + moved)),
+            mint: self.from,
+            at,
             underflowed: self.underflowed,
         }
-    }
-
-    /// Whether the edge's chord from the mint's point underflows the
-    /// format ([`crate::sector_shape::SectorFault::UnderflowedChord`]).
-    pub(crate) fn underflowed(self) -> bool {
-        self.underflowed
-    }
-
-    /// The gap the reach carries ([`Self::placed_at`]): what a reading
-    /// through it is decided against with [`decide_at_lever_off`].
-    #[must_use]
-    pub fn gap(self) -> Option<T> {
-        self.gap
-    }
-
-    /// **A reading at this reach, through the both-bounds door, its gap
-    /// carried** ([`decide_at_lever_off`]): for a side read at a direction's own
-    /// reach where no corner's arm is built.
-    ///
-    /// # Errors
-    ///
-    /// As [`decide_at_lever`].
-    pub fn decide(
-        self,
-        names: (&'static str, &'static str),
-        margin: impl Fn(Lever<T>) -> geom_core::Margin<T>,
-        band: geom_core::Band,
-    ) -> Result<geom_core::Decided, geom_core::Indeterminate>
-    where
-        T: geom_core::Decide,
-    {
-        decide_at_lever_off(names, self.bounds, self.gap, margin, band)
     }
 
     /// A line's reach from `base`, the distance to `far`, for a row with
@@ -1055,7 +999,6 @@ impl<T: Real> EdgeReach<T> {
         Self {
             bounds: LeverBounds::Exact(Lever::of_consumed_extent(UnitVec3::chord(far - base).1)),
             from: base,
-            gap: None,
             underflowed: false,
         }
     }
@@ -1075,8 +1018,207 @@ impl<T: Real> EdgeReach<T> {
         Self {
             bounds,
             from,
-            gap: None,
             underflowed: false,
+        }
+    }
+}
+
+/// **An edge's reach read for its ray placed at another point**
+/// ([`EdgeReach::placed_at`]): the widened bounds, the point the ray
+/// leaves (`mint`) and the point it is read at (`at`). It gives no bounds
+/// out: it is read only as a side ([`SideLength`]) or in a corner's arm
+/// ([`crate::sector_shape::CornerArm::of`]), each of which carries the
+/// gap between its rays' origins into every decision.
+#[derive(Clone, Copy, Debug)]
+pub struct PlacedReach<T: Real> {
+    bounds: LeverBounds<T>,
+    mint: Point3<T>,
+    at: Point3<T>,
+    underflowed: bool,
+}
+
+impl<T: Real> PlacedReach<T> {
+    /// The point the reach is read at.
+    #[must_use]
+    pub fn at(self) -> Point3<T> {
+        self.at
+    }
+}
+
+/// Where a side's ray leaves, against the point it is read at.
+#[derive(Clone, Copy, Debug)]
+enum Origin<T: Real> {
+    /// Out of the point the side is read at, whatever it is: a side
+    /// stated by its length alone.
+    Here,
+    /// Out of the point, and read there: an unplaced reach.
+    At(Point3<T>),
+    /// Out of `mint`, read at `at`: a placed reach.
+    Placed { mint: Point3<T>, at: Point3<T> },
+}
+
+impl<T: Real> Origin<T> {
+    /// The point the side is read at, where it says.
+    fn read_at(self) -> Option<Point3<T>> {
+        match self {
+            Self::Here => None,
+            Self::At(p) | Self::Placed { at: p, .. } => Some(p),
+        }
+    }
+
+    /// The point the side's ray leaves, where it says.
+    fn ray(self) -> Option<Point3<T>> {
+        match self {
+            Self::Here => None,
+            Self::At(p) | Self::Placed { mint: p, .. } => Some(p),
+        }
+    }
+
+    /// **The gap between two sides' rays, read at one point**: how far
+    /// apart the two rays leave. A side stated by its length alone leaves
+    /// the point the pair is read at. Two sides whose rays leave one point
+    /// (two halves of one edge from one foot, placed together) have none,
+    /// whatever either was placed by: a common shift moves neither against
+    /// the other. `None` where the two leave one point.
+    fn gap_to(self, other: Self) -> Option<T> {
+        let read = self.read_at().or(other.read_at())?;
+        let (a, b) = (self.ray().unwrap_or(read), other.ray().unwrap_or(read));
+        (!same_point(a, b)).then(|| points_lever_from(a, [b]).length())
+    }
+}
+
+/// **One side of a corner or a wedge, as a length a sign is levered at**:
+/// the bounds on that length and where the side's ray leaves. Built from
+/// an unplaced reach (its ray out of the point it was read from), a
+/// placed reach (out of its mint, read at the corner's point), or a
+/// length alone (out of the point it is read at). A sign between two
+/// sides is decided with the gap between their rays' origins carried
+/// ([`decide_at_lever_off`]): a definite sign only past the band by more
+/// than the gap, a Zero only within it by more.
+#[derive(Clone, Copy, Debug)]
+pub struct SideLength<T: Real> {
+    bounds: LeverBounds<T>,
+    origin: Origin<T>,
+    underflowed: bool,
+}
+
+impl<T: Real> SideLength<T> {
+    /// A side stated by its length alone, its ray out of the point it is
+    /// read at (a wedge's sheet at the edge's length, a line through the
+    /// point).
+    #[must_use]
+    pub fn of_bounds(bounds: LeverBounds<T>) -> Self {
+        Self {
+            bounds,
+            origin: Origin::Here,
+            underflowed: false,
+        }
+    }
+
+    /// The same length for a ray out of the point it is read at.
+    #[must_use]
+    pub fn unplaced(self) -> Self {
+        Self {
+            origin: Origin::Here,
+            ..self
+        }
+    }
+
+    /// The point the side is read at, where it says.
+    pub(crate) fn read_at(self) -> Option<Point3<T>> {
+        self.origin.read_at()
+    }
+
+    /// The gap between this side's ray and `other`'s.
+    pub(crate) fn gap_to(self, other: Self) -> Option<T> {
+        self.origin.gap_to(other.origin)
+    }
+
+    pub(crate) fn bounds(self) -> LeverBounds<T> {
+        self.bounds
+    }
+
+    pub(crate) fn underflowed(self) -> bool {
+        self.underflowed
+    }
+}
+
+impl<T: geom_core::Decide> SideLength<T> {
+    /// **The dimensionless `x`, a reading between `other` and this side,
+    /// levered at this side's length** through the both-bounds door, the
+    /// gap between the two sides' rays carried.
+    ///
+    /// # Errors
+    ///
+    /// As [`decide_at_lever`].
+    pub fn decide_levered(
+        self,
+        other: Self,
+        names: (&'static str, &'static str),
+        x: T,
+        band: geom_core::Band,
+    ) -> Result<geom_core::Sign, geom_core::Indeterminate> {
+        decide_at_lever_off(
+            names,
+            self.bounds,
+            self.gap_to(other),
+            |arm| geom_core::Margin::levered(x, arm),
+            band,
+        )
+        .map(|d| d.sign)
+    }
+
+    /// **The dimensionless `x` levered at the middle of a corner between
+    /// sides `a` and `b`**, its bounds' unit difference `chord` long:
+    /// `chord·ab/(a + b)`, the chord between the two bounds' points scaled
+    /// to the harmonic mean of their reaches, both lengths read together
+    /// at each bound ([`decide_at_levers`]); the middle leaves where `a`
+    /// does, and the gap between it and `other` is carried.
+    ///
+    /// # Errors
+    ///
+    /// As [`decide_at_lever`].
+    pub fn decide_middle(
+        (a, b): (Self, Self),
+        chord: T,
+        other: Self,
+        names: (&'static str, &'static str),
+        x: T,
+        band: geom_core::Band,
+    ) -> Result<geom_core::Sign, geom_core::Indeterminate> {
+        decide_at_levers(
+            names,
+            (a.bounds, b.bounds),
+            a.gap_to(other),
+            |la, lb| {
+                let (a, b) = (la.length(), lb.length());
+                geom_core::Margin::levered(x * chord * b / (a + b), la)
+            },
+            band,
+        )
+        .map(|d| d.sign)
+    }
+}
+
+impl<T: Real> From<EdgeReach<T>> for SideLength<T> {
+    fn from(r: EdgeReach<T>) -> Self {
+        Self {
+            bounds: r.bounds,
+            origin: Origin::At(r.from),
+            underflowed: r.underflowed,
+        }
+    }
+}
+
+impl<T: Real> From<PlacedReach<T>> for SideLength<T> {
+    fn from(r: PlacedReach<T>) -> Self {
+        Self {
+            bounds: r.bounds,
+            origin: Origin::Placed {
+                mint: r.mint,
+                at: r.at,
+            },
+            underflowed: r.underflowed,
         }
     }
 }
@@ -1135,7 +1277,6 @@ impl<T: SpanLocate> EdgeReach<T> {
         Self {
             bounds: edge_reach_bounds(carrier, span, vertex, above),
             from: vertex,
-            gap: None,
             underflowed: ends.iter().any(|&(_, under)| under)
                 && ends.iter().all(|&(at, under)| at || under),
         }

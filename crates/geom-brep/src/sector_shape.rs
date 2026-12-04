@@ -118,11 +118,10 @@
 //! below). The ruling that pooled the per-reader names into these three,
 //! and its evidence, is `docs/K-REPORT.md`'s census note (2026-08-19).
 
-use crate::{EdgeReach, LeverBounds, OutwardNormal};
+use crate::{EdgeReach, LeverBounds, OutwardNormal, SideLength};
 use geom_core::k_stats::gate_rejection;
 use geom_core::{
-    Band, Decide, Decided, Indeterminate, Lever, Margin, Point3, Real, Sign, SizedPass, UnitVec3,
-    Vec3,
+    Band, Decide, Decided, Indeterminate, Lever, Margin, Real, Sign, SizedPass, UnitVec3, Vec3,
 };
 
 /// Rung 1's K name: the corner's arm is positive. Private, as its two
@@ -164,15 +163,16 @@ pub fn rung_words(predicate: &str) -> Option<&'static str> {
 /// of the two bounds' reaches, at each bound ([`LeverBounds::min`]),
 /// exact where both are.
 ///
-/// It is built from the corner's two bounds' reaches, read from one
-/// point ([`Self::try_of`]), or from one reach both bounds run
-/// ([`Self::of_one`]). A reading at the arm is the turn between two
-/// directions out of the vertex times a length: between two line bounds
-/// it is how far one bound's far point stands off the other's line, and a
-/// Zero says nothing parts over the part where both run. Between curved
-/// bounds it is neither: the edges leave their tangents, so a definite
-/// sign or a Zero there is the tangents' turn at a far distance, no
-/// point's stand-off
+/// It is built from the corner's two bounds' reaches read at one point
+/// ([`Self::of`]: an unplaced reach, or a reach placed there from another
+/// point, the gap between their rays carried into every reading), or
+/// from one reach both bounds run ([`Self::of_one`]). A reading at the
+/// arm is the turn between two directions out of the vertex times a
+/// length: between two line bounds it is how far one bound's far point
+/// stands off the other's line, and a Zero says nothing parts over the
+/// part where both run. Between curved bounds it is neither: the edges
+/// leave their tangents, so a definite sign or a Zero there is the
+/// tangents' turn at a far distance, no point's stand-off
 /// (`work/oneround/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
 /// A verdict used over more (a whole face, a whole edge) reads the
 /// extent it is used over, not this.
@@ -181,25 +181,30 @@ pub fn rung_words(predicate: &str) -> Option<&'static str> {
 /// ([`Self::decide_levered`], [`Self::decide_parting`]), never as one
 /// length:
 ///
-/// ```compile_fail
+/// ```compile_fail,E0616
 /// let arm: geom_brep::sector_shape::CornerArm<f64> = todo!();
 /// let _ = arm.bounds;
 /// ```
 ///
 /// nor through a closure handed one of its bounds:
 ///
-/// ```compile_fail
+/// ```compile_fail,E0624
 /// let arm: geom_brep::sector_shape::CornerArm<f64> = todo!();
 /// let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
 /// let _ = arm.decide(("a", "b"), |l| geom_core::Margin::levered(1.0, l), band);
 /// ```
 ///
-/// and a reach's bounds leave it only through its listed seam
-/// ([`EdgeReach::outside_the_arm`]):
+/// and an unplaced reach's bounds leave it only through its listed seam
+/// ([`EdgeReach::outside_the_arm`]), a placed one's not at all:
 ///
-/// ```compile_fail
+/// ```compile_fail,E0624
 /// let reach: geom_brep::EdgeReach<f64> = todo!();
 /// let _ = reach.bounds();
+/// ```
+///
+/// ```compile_fail,E0599
+/// let reach: geom_brep::PlacedReach<f64> = todo!();
+/// let _ = reach.outside_the_arm();
 /// ```
 #[derive(Clone, Copy, Debug)]
 pub struct CornerArm<T: Real> {
@@ -208,68 +213,56 @@ pub struct CornerArm<T: Real> {
     finite: bool,
     /// Either reach's chord underflowed the format.
     underflowed: bool,
-    /// The gap a reach placed at the corner carries in
-    /// ([`EdgeReach::placed_at`]), summed over the two.
+    /// The gap between the two reaches' rays
+    /// ([`EdgeReach::placed_at`]): none where both leave the vertex.
     gap: Option<T>,
 }
 
+/// A reach a corner's arm is built of: an unplaced one or a placed one
+/// ([`CornerArm::of`]).
+pub trait ArmSide<T: Real>: Into<SideLength<T>> + Copy {}
+impl<T: Real> ArmSide<T> for EdgeReach<T> {}
+impl<T: Real> ArmSide<T> for crate::PlacedReach<T> {}
+
 impl<T: Real> CornerArm<T> {
     /// **The arm of the corner between two bounds with reaches `own` and
-    /// `next`**: the lesser at each bound, where the two were read from
-    /// one point.
+    /// `next`**, each unplaced or placed at the corner: the lesser at each
+    /// bound, the gap between their rays carried.
     ///
-    /// # Errors
+    /// # Panics
     ///
-    /// [`ArmPivot`] where they were read from different points: two
-    /// directions out of one point make a corner, and a reach read from
-    /// another point is a defect of the caller, not a tolerance question,
-    /// which each caller refuses as its kernel defect.
-    pub fn try_of(own: EdgeReach<T>, next: EdgeReach<T>) -> Result<Self, ArmPivot<T>> {
-        if !own.read_from_one_point(next) {
-            return Err(ArmPivot {
-                own: own.from(),
-                next: next.from(),
-            });
-        }
+    /// Where the two are read at different points. Every caller pairs two
+    /// departures of one vertex, or places a reach at the corner's point
+    /// first, so only a kernel bug reaches it (`docs/DESIGN.md`,
+    /// `[failure]`: a state that can only be a kernel bug panics).
+    #[must_use]
+    pub fn of(own: impl ArmSide<T>, next: impl ArmSide<T>) -> Self {
+        let (own, next): (SideLength<T>, SideLength<T>) = (own.into(), next.into());
+        let (p, q) = (own.read_at(), next.read_at());
+        assert!(
+            matches!((p, q), (Some(p), Some(q)) if crate::extent::same_point(p, q)),
+            "a corner's arm from two reaches read at different points: {p:?} and {q:?}"
+        );
         let (a, b) = (own.bounds(), next.bounds());
-        Ok(Self {
+        Self {
             bounds: a.min(b),
             finite: a.is_finite() && b.is_finite(),
             underflowed: own.underflowed() || next.underflowed(),
-            gap: match (own.gap(), next.gap()) {
-                (Some(g), Some(h)) => Some(g + h),
-                (g, h) => g.or(h),
-            },
-        })
+            gap: own.gap_to(next),
+        }
     }
 
     /// The arm of a corner both of whose bounds run one reach (a wedge
     /// about a line edge, both its sheets the edge's whole length).
     #[must_use]
     pub fn of_one(reach: EdgeReach<T>) -> Self {
+        let side: SideLength<T> = reach.into();
         Self {
-            bounds: reach.bounds(),
-            finite: reach.bounds().is_finite(),
-            underflowed: reach.underflowed(),
-            gap: reach.gap(),
+            bounds: side.bounds(),
+            finite: side.bounds().is_finite(),
+            underflowed: side.underflowed(),
+            gap: None,
         }
-    }
-
-    /// [`Self::try_of`] for a row, failing loud on two points.
-    ///
-    /// # Panics
-    ///
-    /// Where the two were read from different points.
-    #[cfg(any(test, feature = "test-support"))]
-    #[must_use]
-    #[allow(clippy::panic)]
-    pub fn of(own: EdgeReach<T>, next: EdgeReach<T>) -> Self {
-        Self::try_of(own, next).unwrap_or_else(|p| {
-            panic!(
-                "a corner's arm from two reaches read from different points: {:?} and {:?}",
-                p.own, p.next
-            )
-        })
     }
 
     /// The arm stated outright, for a row with no corner to read.
@@ -350,17 +343,6 @@ impl<T: Decide> CornerArm<T> {
         self.decide(names, |l| crate::parting(bend, u, l), band)
             .map(|d| d.sign)
     }
-}
-
-/// **Two reaches a corner's arm was asked of, read from different
-/// points** ([`CornerArm::try_of`]): a defect of the caller that paired
-/// them.
-#[derive(Clone, Copy, Debug)]
-pub struct ArmPivot<T: Real> {
-    /// The point the first was read from.
-    pub own: Point3<T>,
-    /// The point the second was read from.
-    pub next: Point3<T>,
 }
 
 /// Which rung of [`sector_shape`] refused: the refusal's words and what
@@ -1030,27 +1012,10 @@ mod tests {
     }
 
     /// **A corner is two directions out of one point**: an arm from two
-    /// reaches read from different points is refused, the caller's
-    /// defect, however close the points ([`CornerArm::try_of`]), and a
-    /// row's arm fails loud on it.
-    #[test]
-    fn an_arm_from_two_points_is_refused() {
-        let o = geom_core::Point3::origin();
-        let p = geom_core::Point3::new(0.0, 0.0, 1e-15);
-        assert!(
-            CornerArm::try_of(
-                EdgeReach::of_chord(o, o + Vec3::new(1.0, 0.0, 0.0)),
-                EdgeReach::of_chord(p, p + Vec3::new(0.0, 1.0, 0.0)),
-            )
-            .is_err()
-        );
-    }
-
-    /// **A corner is two directions out of one point**: an arm from two
     /// reaches read from different points fails loud, the caller's
     /// defect, however close the points.
     #[test]
-    #[should_panic(expected = "read from different points")]
+    #[should_panic(expected = "read at different points")]
     fn an_arm_from_two_points_fails_loud() {
         let o = geom_core::Point3::origin();
         let p = geom_core::Point3::new(0.0, 0.0, 1e-15);
@@ -1068,17 +1033,65 @@ mod tests {
         let o = geom_core::Point3::origin();
         let at = geom_core::Point3::new(0.0, 0.5, 0.0);
         let r = EdgeReach::of_chord(o, o + Vec3::new(2.0, 0.0, 0.0)).placed_at(at);
-        let (b, a) = (r.bounds().below().length(), r.bounds().above().length());
+        let bounds = SideLength::from(r).bounds();
+        let (b, a) = (bounds.below().length(), bounds.above().length());
         assert!(
             (b - 1.5).abs() < 1e-12 && (a - 2.5).abs() < 1e-12,
             "{b}, {a}"
         );
         let same = EdgeReach::of_chord(o, o + Vec3::new(2.0, 0.0, 0.0)).placed_at(o);
         assert!(
-            matches!(same.bounds(), LeverBounds::Exact(_)),
+            matches!(SideLength::from(same).bounds(), LeverBounds::Exact(_)),
             "exact at its own point"
         );
         let _ = CornerArm::of(r, EdgeReach::of_chord(at, at + Vec3::new(0.0, 1.0, 0.0)));
+    }
+
+    /// **Two rays out of one point, placed together, carry no gap between
+    /// them; two out of two points carry the distance between those
+    /// points.** Two halves of one edge, both minted at its foot `f` and
+    /// placed at `q`, `2e-9` off: their mutual turn, exactly zero, reads
+    /// Zero at the arm, as unplaced. Two reaches minted `2e-9` either side
+    /// of `q` and placed there: the gap between their rays is `4e-9`, the
+    /// sum, so a reading `1.25e-8` past a band escalating at `1e-8` stands
+    /// in band (it would stand past it by the greater gap alone).
+    #[test]
+    fn a_pair_carries_the_gap_between_its_rays() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let names = ("sector_gap_row", "sector_gap_row_straddle");
+        let f = geom_core::Point3::origin();
+        let q = geom_core::Point3::new(0.0, 2e-9, 0.0);
+        let half = |d: Vec3<f64>| EdgeReach::of_chord(f, f + d).placed_at(q);
+        let halves = CornerArm::of(
+            half(Vec3::new(1.0, 0.0, 0.0)),
+            half(Vec3::new(-1.0, 0.0, 0.0)),
+        );
+        assert_eq!(halves.decide_levered(names, 0.0, band), Ok(Sign::Zero));
+        let g = 2e-9;
+        let at = |y: f64| {
+            let m = geom_core::Point3::new(0.0, y, 0.0);
+            EdgeReach::of_chord(m, m + Vec3::new(1.0, 0.0, 0.0)).placed_at(f)
+        };
+        let apart = CornerArm::of(at(g), at(-g));
+        assert!(
+            apart.decide_levered(names, 1.25e-8, band).is_err(),
+            "in band by the summed gap"
+        );
+        let (a, b) = (SideLength::from(at(g)), SideLength::from(at(-g)));
+        assert!(
+            a.decide_levered(b, names, 1.25e-8, band).is_err(),
+            "a side alike"
+        );
+        assert_eq!(
+            SideLength::from(half(Vec3::new(1.0, 0.0, 0.0))).decide_levered(
+                SideLength::from(half(Vec3::new(-1.0, 0.0, 0.0))),
+                names,
+                0.0,
+                band
+            ),
+            Ok(Sign::Zero),
+            "two halves of one foot, a side alike"
+        );
     }
 
     /// **A lens thinner than the band reads definitely convex, a row at
