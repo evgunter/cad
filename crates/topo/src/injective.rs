@@ -6395,9 +6395,13 @@ fn through_of(
     if stops && conic {
         return Err(Unpresented::Structural(Stuck::at(c.vertex)));
     }
+    // A lens's curve that runs a whole turn is its own continuation past
+    // the vertex: read over the whole conic as a conic corner is, every
+    // point of it the curve's own, so nothing is read past the vertex.
+    let turn = c.lens && whole_turn(t0, t1);
     let span = if stops {
         (t0, t1)
-    } else if conic {
+    } else if conic || turn {
         let half = TURN * (0.5 + 1.0 / 64.0);
         (t - half, t + half)
     } else {
@@ -8099,7 +8103,7 @@ fn reading_in(
 ) -> Option<Reading> {
     let (e, o) = (b.edges.get(c.read)?, b.edges.get(c.other)?);
     if c.lens {
-        return lens_reading(s, e, o, whole);
+        return lens_reading(s, e, o, whole, band);
     }
     let curved = |r: &Rim| is_curved(s, r);
     // A curve no presentation reads is read by no corner: `Structural`,
@@ -8199,27 +8203,42 @@ fn reading_in(
     }
 }
 
-/// **The one reading of a lens** ([`Corner::lens`]): a cylinder's
-/// parallel, its other edge a harmonic or projected chart curve, read by
-/// [`present_line_corner`] through [`lens_leaves`]. The parallel may run
-/// a whole turn: its two ends are then one point, both in the cell. On a
-/// parallel the chart's held coordinate is the height along the axis, a
-/// linear function of the point, which is what [`lens_leaves`] reads the
-/// other edge's height by. Any other lens has no reading.
-fn lens_reading(s: &Surface<Interval>, e: &Rim, o: &Rim, whole: bool) -> Option<Reading> {
+/// **The one reading of a lens** ([`Corner::lens`]): on a cylinder, a
+/// parallel and a harmonic or projected chart curve meeting at both ends.
+/// Read from the parallel where it is the shared edge
+/// ([`present_line_corner`]), from the curve where that is
+/// ([`present_curved`], through [`graph_read`]); either way the curve is
+/// decided onto the parallel's face side at both ends by [`lens_leaves`].
+/// The parallel may run a whole turn: its two ends are then one point,
+/// both in the cell. On a parallel the chart's held coordinate is the
+/// height along the axis, a linear function of the point, which is what
+/// [`lens_leaves`] reads the curve's height by. Any other lens has no
+/// reading.
+fn lens_reading(
+    s: &Surface<Interval>,
+    e: &Rim,
+    o: &Rim,
+    whole: bool,
+    band: Band,
+) -> Option<Reading> {
     let Surface::Cylinder { .. } = s else {
         return None;
     };
-    let parallel = matches!(e.uses.as_slice(), [u] if u.iso.is_some_and(|i| i.held == Axis::V));
-    if !parallel || whole || !is_curved(s, o) {
+    if whole {
         return None;
     }
-    let curve = match o.uses.as_slice() {
-        [u] => u.curve.clone()?,
-        _ => return None,
+    let parallel =
+        |r: &Rim| matches!(r.uses.as_slice(), [u] if u.iso.is_some_and(|i| i.held == Axis::V));
+    let curve = |r: &Rim| match r.uses.as_slice() {
+        [u] if is_curved(s, r) => u.curve.clone().filter(|c| {
+            c.harmonic().is_some() || matches!(c.row(), geom_brep::Pcurve::Projected(_))
+        }),
+        _ => None,
     };
-    (curve.harmonic().is_some() || matches!(curve.row(), geom_brep::Pcurve::Projected(_)))
-        .then_some(Reading::Line(curve, Reflex::Unread))
+    if parallel(e) {
+        return curve(o).map(|h| Reading::Line(h, Reflex::Unread));
+    }
+    (parallel(o) && curve(e).is_some() && reads_curve(s, e, band)).then_some(Reading::Curve)
 }
 
 /// **Whether two edges' carriers are one conic, as one value**: a
@@ -10216,12 +10235,67 @@ fn lens_leaves(
         if fact != Some(Sign::Positive) {
             return Err(Unpresented::Local);
         }
-        let leaving = carrier.deriv(at(end.pick(span)));
+        let leaving = carrier.deriv(at(end.pick(span))) * at(end.away());
         if !lens_bends(carrier, n, t, leaving, face, tie.arm, band) {
             return Err(Unpresented::Local);
         }
     }
     Ok(())
+}
+
+/// **A lens read from its curve** ([`graph_read`], through a
+/// [`Corner::lens`] whose read edge is the curve): the parallel, the
+/// corner's other edge, is on the curve's face side wherever both are in
+/// `R` where the curve, leaving each vertex, is decided onto the
+/// parallel's other side, toward the face ([`lens_leaves`]): the curve is
+/// a graph over every column of `R` ([`graph_read`]'s step 1), so at each
+/// column the parallel stands past it toward the face. The face is above
+/// the curve on the other axis (`above`), between it and the parallel,
+/// so the parallel's face side is toward the curve. `None` where it is
+/// not decided, or the columns are not the parallel's moving axis.
+fn lens_graph(
+    piece: &Piece<'_>,
+    th: &Through,
+    column: Axis,
+    above: bool,
+    vertex: [Interval; 2],
+    r: ((f64, f64), (f64, f64)),
+    band: Band,
+) -> Option<()> {
+    if column != Axis::U {
+        return None;
+    }
+    let b = piece.boundary;
+    let (e, o) = (b.edges.get(th.corner.read)?, b.edges.get(th.corner.other)?);
+    let [u] = e.uses.as_slice() else {
+        return None;
+    };
+    let h = u.curve.clone()?;
+    let (_, span) = e.arc.as_ref()?;
+    let far = far_end(e, th.corner.vertex)?;
+    let image = h.at(at(End::of(e, far)?.pick((span.0.lo(), span.1.hi()))));
+    let periodic = periodic_axes(piece.surface);
+    let point = shifted(image, turns_to(periodic, image, vertex));
+    let reach = Presented {
+        surface: piece.surface,
+        map: Map::Chart,
+        x: r.0,
+        y: r.1,
+        zero: Zero::None,
+        corner: true,
+        cache: Cache::default(),
+    };
+    let sigma = if above { -1.0 } else { 1.0 };
+    lens_leaves(
+        piece,
+        (o, e),
+        &reach,
+        &h,
+        (Axis::V, sigma),
+        [(th.corner.vertex, vertex), (far, point)],
+        band,
+    )
+    .ok()
 }
 
 /// **The pieces of a lens's other edge leaving each of its two vertices
@@ -10768,7 +10842,11 @@ fn graph_read(
         let tau = (p.chart.rate(column, ts), p.chart.rate(other, ts));
         // An arc of the curve's own conic is on the run read: nothing
         // leaves it ([`Reading::Conic`]).
-        if !th.conic {
+        if th.corner.lens {
+            // A lens: the parallel decided onto the curve's face side at
+            // both ends, at second order; the curve is then read alone.
+            lens_graph(piece, th, column, above, vertex, (x, y), band)?;
+        } else if !th.conic {
             let o = piece.boundary.edges.get(th.corner.other)?;
             // An edge that runs on from the vertex crosses the columns the
             // way the curve came to it.
