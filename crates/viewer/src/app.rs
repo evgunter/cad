@@ -7281,30 +7281,267 @@ mod properties_pane_tests {
         );
     }
 
-    /// **The variables list paints each variable's value**: a length
-    /// declared in millimetres is listed as `t = 20 mm`, the line
-    /// [`crate::pane::properties::variable_line`] spells.
-    #[test]
-    fn the_variables_list_paints_each_variables_value() {
-        let driven = &mut Driven::with(vec![SessionOp::DeclareVar {
+    /// A length variable `t`, declared at `canonical` metres and written
+    /// in millimetres.
+    fn declare_t(canonical: f64) -> SessionOp {
+        SessionOp::DeclareVar {
             name: pncad::document::VarName::from_static("t"),
             value: crate::props::doc_variable(
                 pncad::document::Dimension::Length,
-                crate::props::SlotValue::Continuous(0.02),
+                crate::props::SlotValue::Continuous(canonical),
                 Some(pncad::quantity::MM.def()),
             ),
-        }]);
-        let painted = driven.frame(Vec::new());
+        }
+    }
+
+    /// `t`'s id and its free value, as the committed document holds it.
+    fn t_held(driven: &Driven) -> (pncad::document::VarId, pncad::document::FreeVar) {
+        let doc = driven.app.session.committed_doc();
+        let t = doc.var_named("t").expect("t is declared");
+        (t, doc.free(t).cloned().expect("t is free"))
+    }
+
+    /// A continuous free variable's canonical value.
+    fn value_of(held: &pncad::document::FreeVar) -> f64 {
+        match held {
+            pncad::document::FreeVar::Continuous { value, .. } => *value,
+            other => panic!("a continuous variable: {other:?}"),
+        }
+    }
+
+    /// Whether `value` is `expected`, to the last few bits a unit's
+    /// conversion leaves.
+    fn near(value: f64, expected: f64) -> bool {
+        (value - expected).abs() <= 1e-12 * expected.abs().max(1.0)
+    }
+
+    /// The runs painted on the row whose first run reads `label`, left
+    /// to right from it.
+    fn row_runs(painted: &[(String, egui::Rect)], label: &str) -> Vec<(String, egui::Rect)> {
+        let at = painted
+            .iter()
+            .find(|(run, _)| run == label)
+            .map(|(_, rect)| *rect)
+            .unwrap_or_else(|| panic!("a run reads {label:?}: {painted:?}"));
+        let mut row: Vec<(String, egui::Rect)> = painted
+            .iter()
+            .filter(|(run, rect)| {
+                !run.is_empty()
+                    && (rect.center().y - at.center().y).abs() < 2.0
+                    && rect.min.x >= at.min.x
+            })
+            .cloned()
+            .collect();
+        row.sort_by(|a, b| a.1.min.x.total_cmp(&b.1.min.x));
+        row
+    }
+
+    /// Select all of the focused field's text, type `text` over it and
+    /// press Enter.
+    fn type_over_focused(driven: &mut Driven, text: &str) {
+        let key = |key, modifiers| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        driven.frame(vec![key(egui::Key::A, egui::Modifiers::COMMAND)]);
+        driven.frame(vec![egui::Event::Text(text.to_owned())]);
+        driven.frame(vec![key(egui::Key::Enter, egui::Modifiers::default())]);
+        driven.settle();
+    }
+
+    /// **A variable's row is where it is edited**: `t = [ 20 ] [ length
+    /// ] [ mm ]` is painted on one line of the variables list with
+    /// nothing selected, and a value typed into its field lands on `t`.
+    ///
+    /// Red if the list goes back to a line that links to a separate
+    /// editor (no field beside the name), or the field's edit does not
+    /// reach the document.
+    #[test]
+    fn a_variables_row_is_edited_in_place() {
+        let mut driven = Driven::with(vec![declare_t(0.02)]);
+        driven.select(Selection::None);
+        let painted = driven.quiet();
+        let row: Vec<String> = row_runs(&painted, "t =")
+            .into_iter()
+            .map(|(run, _)| run)
+            .collect();
+        assert_eq!(row, ["t =", "20", "length", "mm"], "{painted:?}");
+        let at = row_runs(&painted, "t =")[1].1.center();
+        driven.click_at(at);
+        type_over_focused(&mut driven, "35");
+        let (_, held) = t_held(&driven);
         assert!(
-            painted.iter().any(|(run, _)| run == "t = 20 mm"),
-            "the list says t's value: {painted:?}"
+            near(value_of(&held), 0.035),
+            "the typed value lands in t's unit: {held:?}"
+        );
+        assert_eq!(driven.app.session.selection(), &Selection::None);
+    }
+
+    /// **An `edit <var>` door focuses the variable's row**, and selects
+    /// nothing: with the extrude's depth driven by `t * 2`, its row's
+    /// `edit t` leaves the extrude selected and puts the keyboard in
+    /// `t`'s field, so a value typed next lands on `t`.
+    ///
+    /// Red if the door selects the variable (opening a separate editor
+    /// in place of the extrude's rows), or the field it should focus
+    /// never takes the keyboard.
+    #[test]
+    fn an_edit_door_focuses_its_variables_row() {
+        let mut driven = Driven::with(vec![
+            declare_t(0.02),
+            SessionOp::SetSlotExpression {
+                node: extrude(),
+                slot: SlotId::Distance,
+                text: "t * 2".to_owned(),
+            },
+        ]);
+        driven.select(Selection::Node(extrude()));
+        driven.click("edit t");
+        assert_eq!(
+            driven.app.session.selection(),
+            &Selection::Node(extrude()),
+            "the door selects nothing"
+        );
+        type_over_focused(&mut driven, "5 mm");
+        let (_, held) = t_held(&driven);
+        assert!(near(value_of(&held), 0.005), "typed into t's row: {held:?}");
+    }
+
+    /// **A variable's dimension says why it cannot change, and its unit
+    /// changes the document**: the row's dimension picker draws every
+    /// other dimension disabled, saying the definition door's own
+    /// refusal (VARIABLES VR3) — the same words `DocEdit::DefineVar`
+    /// answers a definition of that dimension with — and a click on one
+    /// changes nothing; the unit picker writes the unit `t` is written
+    /// in.
+    ///
+    /// Red if the dimension picker offers a pick that silently does
+    /// nothing, or says words of its own, or a unit pick does not reach
+    /// the document.
+    #[test]
+    fn a_variables_dimension_is_fixed_and_its_unit_is_an_edit() {
+        use pncad::document::{Dimension, DocEdit, VarDecl};
+        let mut driven = Driven::with(vec![declare_t(0.02)]);
+        driven.select(Selection::None);
+        let (t, held) = t_held(&driven);
+        let doc = driven.app.session.committed_doc().clone();
+        let refused = crate::session::Refusal::kind_fixed(&doc, t, Dimension::Angle)
+            .expect("an angle is not t's dimension");
+        let door = doc
+            .apply(
+                &DocEdit::DefineVar {
+                    var: t.into(),
+                    def: VarDecl::Free(pncad::document::FreeVar::continuous(Dimension::Angle, 0.0)),
+                    fresh: Vec::new(),
+                },
+                pncad::tolerance::witness(),
+            )
+            .err()
+            .expect("the definition door refuses another dimension");
+        let said = crate::shown(&refused);
+        assert_eq!(
+            said,
+            crate::shown(&crate::session::Refusal::Edit(Box::new(door))),
+            "the picker's reason is the door's refusal"
+        );
+        assert!(
+            crate::session::Refusal::kind_fixed(&doc, t, Dimension::Length).is_none(),
+            "t's own dimension is not refused"
+        );
+
+        driven.click("length");
+        let gained = driven.gained_hovering("angle");
+        assert!(
+            gained.iter().any(|run| run.contains(&said)),
+            "the disabled option says the refusal: {gained:?}"
+        );
+        driven.click("angle");
+        driven.quiet();
+        assert!(
+            driven.app.session.committed_doc().bit_eq(&doc),
+            "a refused dimension changes nothing"
+        );
+
+        driven.click("mm");
+        driven.click("cm");
+        driven.quiet();
+        let (_, now) = t_held(&driven);
+        match (&held, &now) {
+            (
+                pncad::document::FreeVar::Continuous { value: before, .. },
+                pncad::document::FreeVar::Continuous {
+                    value,
+                    display_unit,
+                    ..
+                },
+            ) => {
+                assert_eq!(display_unit.def().symbol(), "cm", "the unit pick lands");
+                assert_eq!(value, before, "and moves no value");
+            }
+            other => panic!("t is a length: {other:?}"),
+        }
+    }
+
+    /// **`New variable…` creates the variable's row and the row edits
+    /// it**: the form asks a name and a dimension, its commit declares
+    /// the variable at zero in the working notation's unit, and the
+    /// variable's row takes the keyboard, so the value typed next lands
+    /// on it.
+    ///
+    /// Red if the form declares anything but a zero, or leaves the value
+    /// to a field of its own rather than the row.
+    #[test]
+    fn a_new_variable_is_its_row_focused() {
+        use crate::pane::properties::{NEW_VARIABLE, NEW_VARIABLE_COMMIT};
+        use pncad::document::{Dimension, FreeVar};
+        let mut driven = Driven::with(Vec::new());
+        let notation = driven.app.session.notation();
+        driven.app.session.set_notation(pncad::quantity::Notation {
+            length: pncad::quantity::MM,
+            ..notation
+        });
+        driven.click(NEW_VARIABLE);
+        driven.app.drafts.new_variable_name = "gap".to_owned();
+        driven.app.drafts.new_variable_dimension = Some(Dimension::Length);
+        driven.click(NEW_VARIABLE_COMMIT);
+        let held = |driven: &Driven| {
+            let doc = driven.app.session.committed_doc();
+            let gap = doc.var_named("gap").expect("declared");
+            doc.free(gap).cloned().expect("a free variable")
+        };
+        match held(&driven) {
+            FreeVar::Continuous {
+                dim,
+                value,
+                display_unit,
+                ..
+            } => {
+                assert_eq!(
+                    (dim, value, display_unit.def().symbol()),
+                    (Dimension::Length, 0.0, "mm"),
+                    "declared at zero in the working notation's unit"
+                );
+            }
+            other => panic!("a length: {other:?}"),
+        }
+        assert!(!driven.app.drafts.new_variable_open, "the form closed");
+        driven.frame(Vec::new());
+        type_over_focused(&mut driven, "2");
+        let typed = held(&driven);
+        assert!(
+            near(value_of(&typed), 0.002),
+            "the row took the keyboard: {typed:?}"
         );
     }
 
-    /// **A definition that reads nothing says why under its list
-    /// line** (review of #6242): `w = t / scalar(n - 2)` at `n = 2`
-    /// reads `?` in the list, and the fault is painted, so a list that dropped the note
-    /// or showed a stale value goes red.
+    /// **A definition that reads nothing says why under its row**
+    /// (review of #6242): `w = t / scalar(n - 2)` at `n = 2` reads `?`
+    /// in its field, and the fault is painted once under the row,
+    /// selected or not, so a row that dropped the note, showed a stale
+    /// value or said the fault twice goes red.
     #[test]
     fn the_variables_list_says_why_a_definition_reads_nothing() {
         let length = |value| {
@@ -7360,85 +7597,28 @@ mod properties_pane_tests {
             .value
             .as_ref()
             .expect_err("the definition reads nothing");
-        let painted = driven.frame(Vec::new());
-        assert!(
-            painted
-                .iter()
-                .any(|(run, _)| run == &format!("w = {} = {}", row.formula, crate::props::NO_VALUE)),
-            "the list says w reads nothing: {painted:?}"
-        );
-        assert!(
-            painted.iter().any(|(run, _)| run == &format!("w: {fault}")),
-            "and why, under its line: {painted:?}"
-        );
-        // Selected, its own row says why, and the pane says it once.
-        driven.select(Selection::Variable(w));
-        let painted = driven.frame(Vec::new());
-        let said = painted
-            .iter()
-            .filter(|(run, _)| run == &format!("w: {fault}"))
-            .count();
-        assert_eq!(said, 1, "the reason is said once: {painted:?}");
-    }
-
-    /// **A non-finite draft in the add-variable form stays a field to
-    /// type over**, with no dimension picked and with a bare scalar:
-    /// the draft is the same non-number in every notation, so no
-    /// notation's no-reading marker stands where the field was.
-    #[test]
-    fn a_non_finite_add_variable_draft_stays_a_field() {
-        use crate::pane::properties::NEW_VARIABLE;
-        use pncad::document::Dimension;
-        use pncad::quantity::{M, ONE};
-        let mut driven = Driven::with(Vec::new());
-        driven.click(NEW_VARIABLE);
-        driven.app.drafts.new_variable_value = f64::INFINITY;
-        for (dimension, unit) in [(None, M.def()), (Some(Dimension::Scalar), ONE.def())] {
-            driven.app.drafts.new_variable_dimension = dimension;
+        for selection in [Selection::None, Selection::Variable(w)] {
+            driven.select(selection.clone());
             let painted = driven.quiet();
-            let marker = crate::props::no_reading(unit);
+            let field: Vec<String> = row_runs(&painted, "w")
+                .into_iter()
+                .map(|(run, _)| run)
+                .collect();
             assert!(
-                !painted.iter().any(|(run, _)| run.contains(&marker)),
-                "{dimension:?}: no {marker:?} where the field is: {painted:?}"
+                field
+                    .iter()
+                    .any(|run| run.ends_with(&format!("= {}", crate::props::NO_VALUE))),
+                "{selection:?}: w's field says it reads nothing: {field:?}"
             );
-            assert!(
-                painted.iter().any(|(run, _)| run.contains("inf")),
-                "{dimension:?}: the field shows the draft: {painted:?}"
+            let said = painted
+                .iter()
+                .filter(|(run, _)| run == &format!("w: {fault}"))
+                .count();
+            assert_eq!(
+                said, 1,
+                "{selection:?}: the reason is said once: {painted:?}"
             );
         }
-    }
-
-    /// **The add-variable form's commit is live exactly when a click
-    /// declares**: a `Count` over a field holding `NaN` is refused by
-    /// `SlotValue::of`, so the commit is disabled and the refusal is
-    /// painted under the row — a click pushes nothing and the form
-    /// stays open.
-    #[test]
-    fn the_add_variable_commit_waits_on_a_value_its_dimension_refuses() {
-        use crate::pane::properties::{NEW_VARIABLE, NEW_VARIABLE_COMMIT};
-        use pncad::document::Dimension;
-        let mut driven = Driven::with(Vec::new());
-        driven.click(NEW_VARIABLE);
-        driven.app.drafts.new_variable_name = "n".to_owned();
-        driven.app.drafts.new_variable_dimension = Some(Dimension::Count);
-        driven.app.drafts.new_variable_value = f64::NAN;
-        let refusal = crate::props::SlotValue::of(Dimension::Count, f64::NAN)
-            .expect_err("a NaN count is refused")
-            .to_string();
-        let painted = driven.frame(Vec::new());
-        assert!(
-            painted.iter().any(|(run, _)| *run == refusal),
-            "the refusal is painted under the row: {painted:?}"
-        );
-        let vars = driven.app.session.committed_doc().var_named("n");
-        driven.click(NEW_VARIABLE_COMMIT);
-        driven.quiet();
-        assert_eq!(
-            driven.app.session.committed_doc().var_named("n"),
-            vars,
-            "nothing was declared"
-        );
-        assert!(driven.app.drafts.new_variable_open, "the form stays open");
     }
 
     /// **The add-variable form closes when its declaration is accepted,
@@ -7454,7 +7634,6 @@ mod properties_pane_tests {
         driven.click(NEW_VARIABLE);
         driven.app.drafts.new_variable_name = "gap".to_owned();
         driven.app.drafts.new_variable_dimension = Some(Dimension::Length);
-        driven.app.drafts.new_variable_value = 0.002;
         driven.app.perform_batch(vec![SessionOp::BeginGesture {
             node: extrude(),
             slot: pncad::document::SlotId::Distance,
@@ -13388,6 +13567,18 @@ mod properties_pane_tests {
         /// the same way, in the witness's words.
         #[test]
         fn the_range_buttons_grey_from_the_admission_door() {
+            // The depth's `range?` is the first: `w`'s own row in the
+            // variables list, below the extrude's rows, has one too.
+            let hover_first = |driven: &mut Driven| {
+                let quiet = driven.quiet();
+                let at = driven.each("range?")[0];
+                let hovered = driven.hovered(at);
+                Driven::gained(&quiet, hovered)
+            };
+            let click_first = |driven: &mut Driven| {
+                let at = driven.each("range?")[0];
+                driven.click_at(at);
+            };
             let mut driven = with_w();
             type_depth(&mut driven, "w * 2");
             let target = crate::session::RangeTarget::Slot {
@@ -13401,19 +13592,19 @@ mod properties_pane_tests {
                     .range_refusal(&target)
                     .expect("the admission door refuses a defined slot"),
             );
-            let gained = driven.gained_hovering("range?");
+            let gained = hover_first(&mut driven);
             assert!(
                 gained.iter().any(|run| run.contains(&refused)),
                 "the greyed button says the refusal: {gained:?}"
             );
-            driven.click("range?");
+            click_first(&mut driven);
             driven.settle();
             assert!(
                 driven.app.session.range().is_none(),
                 "a greyed button starts nothing"
             );
             type_depth(&mut driven, "0.02");
-            driven.click("range?");
+            click_first(&mut driven);
             assert_eq!(
                 driven
                     .app
@@ -14249,8 +14440,9 @@ mod properties_pane_tests {
         }
 
         /// **The index's count is one row, reached from the index and from
-        /// the pattern's placement**: the same widget on the index
-        /// variable's own row and on the placement's rows, each writing
+        /// the pattern's placement**: the same widget on the index's own
+        /// row in the variables list, drawn with nothing selected, and on
+        /// the placement's rows, each writing
         /// the count through `props::index_count_edit`, and the pattern
         /// follows. A count is typed in both places and dragged on the
         /// index's own field.
@@ -14279,7 +14471,7 @@ mod properties_pane_tests {
                     .formula
             };
 
-            driven.select(Selection::Variable(index));
+            driven.select(Selection::None);
             type_count(&mut driven, "5");
             assert_eq!(count(&driven), "5", "typed on the index's own row");
             assert_eq!(members(&driven, row), 5, "the family follows");
@@ -14949,85 +15141,37 @@ mod properties_pane_tests {
         }
     }
 
-    /// **The add-variable form's count field steps by one and lands on
-    /// integers**, from a draft that a length entry left fractional.
+    /// **A count variable's row steps by one and lands on integers**:
+    /// an arrow key on `n`'s field in the variables list is one, and a
+    /// drag lands on an integer, each written to `n`.
     #[test]
-    fn the_add_variable_count_field_steps_by_one_and_lands_on_integers() {
-        use crate::pane::properties::NEW_VARIABLE;
-        use pncad::document::Dimension;
-        let mut driven = Driven::with(Vec::new());
-        driven.click(NEW_VARIABLE);
-        driven.app.drafts.new_variable_dimension = Some(Dimension::Count);
-        driven.app.drafts.new_variable_value = 3.0;
-        let at = count_drive::beside(&mut driven, "scalar");
+    fn a_count_variables_row_steps_by_one_and_lands_on_integers() {
+        use pncad::document::{Dimension, FreeVar, VarName};
+        let mut driven = Driven::with(vec![SessionOp::DeclareVar {
+            name: VarName::from_static("n"),
+            value: crate::props::doc_variable(
+                Dimension::Count,
+                crate::props::SlotValue::Count(3),
+                None,
+            ),
+        }]);
+        driven.select(Selection::None);
+        let count = |driven: &Driven| {
+            let doc = driven.app.session.committed_doc();
+            match doc.free(doc.var_named("n").expect("n")) {
+                Some(FreeVar::Count { value }) => *value,
+                other => panic!("a count: {other:?}"),
+            }
+        };
+        let at = count_drive::beside(&mut driven, "n =");
         count_drive::bump(&mut driven, at);
-        assert_eq!(driven.app.drafts.new_variable_value, 4.0, "one key is one");
+        assert_eq!(count(&driven), 4, "one key is one");
         count_drive::drag(&mut driven, at, 20);
-        let dragged = driven.app.drafts.new_variable_value;
-        assert_eq!(
-            dragged.fract(),
-            0.0,
-            "a drag lands on an integer: {dragged}"
-        );
+        let dragged = count(&driven);
         assert!(
-            (14.0..=34.0).contains(&dragged),
+            (14..=34).contains(&dragged),
             "twenty points is about twenty: {dragged}"
         );
-        // A length entry's leftover, then the dimension switched.
-        driven.app.drafts.new_variable_value = 0.25;
-        driven.quiet();
-        let at = count_drive::beside(&mut driven, "scalar");
-        count_drive::bump(&mut driven, at);
-        let bumped = driven.app.drafts.new_variable_value;
-        assert_eq!(bumped.fract(), 0.0, "a key lands on an integer: {bumped}");
-    }
-
-    /// **Switching the add-variable form's dimension keeps the draft's
-    /// canonical value**, and the commit declares it in the new
-    /// dimension in the working notation's unit for it.
-    #[test]
-    fn the_add_variable_draft_keeps_its_canonical_value_across_a_dimension_switch() {
-        use crate::pane::properties::{NEW_VARIABLE, NEW_VARIABLE_COMMIT};
-        use pncad::document::{Dimension, FreeVar};
-        let mut driven = Driven::with(Vec::new());
-        driven.click(NEW_VARIABLE);
-        let notation = driven.app.session.notation();
-        driven.app.session.set_notation(pncad::quantity::Notation {
-            length: pncad::quantity::MM,
-            ..notation
-        });
-        driven.app.drafts.new_variable_name = "g".to_owned();
-        driven.app.drafts.new_variable_dimension = Some(Dimension::Length);
-        driven.app.drafts.new_variable_value = 0.005;
-        let painted = driven.quiet();
-        assert!(
-            painted.iter().any(|(run, _)| run == "5"),
-            "5 mm: {painted:?}"
-        );
-        driven.app.drafts.new_variable_dimension = Some(Dimension::Scalar);
-        driven.quiet();
-        assert_eq!(driven.app.drafts.new_variable_value, 0.005);
-        driven.click(NEW_VARIABLE_COMMIT);
-        driven.quiet();
-        let doc = driven.app.session.committed_doc();
-        let var = doc.var_named("g").expect("declared");
-        let (_, held) = doc
-            .free_vars()
-            .find(|(free, _)| *free == var)
-            .expect("a free variable");
-        match held {
-            FreeVar::Continuous {
-                dim,
-                value,
-                display_unit,
-                ..
-            } => {
-                assert_eq!(*dim, Dimension::Scalar);
-                assert_eq!(*value, 0.005);
-                assert_eq!(display_unit.def().symbol(), "");
-            }
-            other => panic!("a scalar: {other:?}"),
-        }
     }
 }
 

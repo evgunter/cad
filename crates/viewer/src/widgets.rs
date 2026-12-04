@@ -1158,6 +1158,9 @@ struct OpenEdit {
 /// [`crate::props::no_reading`] and no field. A field showing FIXED
 /// TEXT is not showing its number and keeps its text door, which is
 /// how a driven slot and a slot mid-expression stay editable.
+///
+/// Answers the field drawn, for a row that brings it into view and
+/// focuses it; `None` where none was.
 pub(crate) fn value_field_ops<Op>(
     ui: &mut egui::Ui,
     showing: FieldShowing,
@@ -1165,7 +1168,7 @@ pub(crate) fn value_field_ops<Op>(
     doors: FieldVocabulary<impl Fn(props::SlotValue) -> Op, impl Fn(String) -> Op>,
     ops: &mut Vec<Op>,
     notices: &mut Vec<crate::frame::Message>,
-) {
+) -> Option<egui::Response> {
     let FieldShowing {
         lead,
         hover,
@@ -1190,7 +1193,7 @@ pub(crate) fn value_field_ops<Op>(
                 Some(lead) => format!("{lead} {marker}"),
                 None => marker,
             });
-            return;
+            return None;
         }
     };
     // The text this frame's field rendered, taken from the formatter
@@ -1361,6 +1364,7 @@ pub(crate) fn value_field_ops<Op>(
         // in this vocabulary.
         Some(props::FieldEdit::Empty) | None => {}
     }
+    Some(widget)
 }
 
 /// **Open a field's keyboard edit on `text`**, all of it selected —
@@ -2004,28 +2008,6 @@ pub(crate) fn angle_picker(ui: &mut egui::Ui, salt: &str, chosen: &mut AngleUnit
         && let Some(unit) = row.as_angle()
     {
         *chosen = unit;
-    }
-}
-
-/// The picker for a field of `dimension` over a whole working
-/// `notation` — for a form whose dimension is itself a choice, where
-/// [`length_picker`] and [`angle_picker`] are for one whose dimension
-/// is fixed. It draws nothing for a dimension with no units to offer
-/// ([`crate::props::unit_options`]), and a pick lands in the one
-/// component of `notation` its unit measures (`Notation::with`), so the
-/// typed pairing holds here too.
-pub(crate) fn notation_picker(
-    ui: &mut egui::Ui,
-    salt: &str,
-    dimension: Dimension,
-    notation: &mut props::Notation,
-) {
-    use props::WorkingNotation as _;
-    let Some(shown) = notation.unit(dimension) else {
-        return;
-    };
-    if let Some(row) = pick_unit(ui, "creation_unit", salt, dimension, shown) {
-        *notation = notation.with(row);
     }
 }
 
@@ -4017,7 +3999,7 @@ mod value_field_tests {
     /// (at a slot) whether the field shows a number or a SOURCE.
     #[derive(Clone)]
     enum Subject {
-        /// A document variable's row — `Selection::Variable`'s arm.
+        /// A document variable's row in the variables list.
         Variable(VarId),
         /// A feature's slot row — `slot_value_ui`.
         Slot { node: RecipeNodeId, slot: SlotId },

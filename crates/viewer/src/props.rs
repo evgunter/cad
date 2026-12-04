@@ -1232,8 +1232,8 @@ fn reading(
 /// ([`computed_text`], in the working `notation`), the least and the
 /// greatest of its values per member ([`MemberValues::span`]), or
 /// [`NO_VALUE`] where it reads nothing. The one answer a driven slot's
-/// field ([`field_text`]) and a defined variable's list line
-/// (`crate::pane::properties::defined_line`) both say.
+/// field ([`field_text`]) and a defined variable's field
+/// (`crate::pane::properties::defined_showing`) both say.
 pub fn reading_text(
     value: &Result<Reading, SlotFault>,
     dimension: Dimension,
@@ -1681,6 +1681,21 @@ pub fn index_count_row(doc: &Doc<ProfileProgram>, var: VarId) -> Option<DefinedR
         driver: SlotDriver::of(doc, count),
         value: reading(doc, count, Dimension::Count),
     })
+}
+
+/// **Every NAMED index**, declaration order: each has its count row in
+/// the variables list ([`index_count_row`]).
+pub fn index_vars(doc: &Doc<ProfileProgram>) -> Vec<VarId> {
+    doc.var_ids()
+        .iter()
+        .copied()
+        .filter(|&var| {
+            doc.var_name(var).is_some()
+                && doc
+                    .var(var)
+                    .is_some_and(|held| held.def().index().is_some())
+        })
+        .collect()
 }
 
 /// **The indices `node`'s own rows read**, outermost first: a pattern's
