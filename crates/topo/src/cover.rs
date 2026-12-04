@@ -788,6 +788,25 @@ fn sphere_window<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Option<Cover<T>> {
+    // With no window the face's cover is the sphere's whole cover, true
+    // and looser: what the read failed to decide narrowed nothing, and
+    // its escalations are not logged as a cause; its verdicts are.
+    let (window, log) = geom_core::k_stats::detached(|| sphere_window_read(body, f, surface, band));
+    if window.is_some() {
+        geom_core::k_stats::splice(log);
+    } else {
+        geom_core::k_stats::splice_superseded(log);
+    }
+    window
+}
+
+/// [`sphere_window`]'s read.
+fn sphere_window_read<T: Decide>(
+    body: &Body<T>,
+    f: FaceView<'_, T>,
+    surface: &Surface<T>,
+    band: Band,
+) -> Option<Cover<T>> {
     use crate::props::LoopEdgesError;
     use crate::solid_contain::PointInSolidError;
     use geom_core::{Margin, Sign};
@@ -1405,20 +1424,43 @@ pub const COVER_HOLDS_POINT: &str = "cover_holds_point";
 
 /// **Whether `cover` holds every one of `points`**, one-sided: a point
 /// the cover stands definitely off ([`COVER_HOLDS_POINT`]) is not held;
-/// a held point stands zero off, and one the band cannot tell is taken as
-/// held. For a cover read off a surface alone against a face's stored
+/// a held point stands zero off.
+///
+/// The nearest distance is computed in floating point from the point's
+/// own coordinates, a short chain over coordinates no larger than the
+/// point's distance from the origin plus the cover's far distance from
+/// it. It is charged that chain's rounding ([`geom_core::running`]) and
+/// decided moved toward zero by the charge, so a point the cover holds
+/// to rounding reads zero off it, wherever the body stands, and a
+/// definite miss is a miss of the exact distance.
+///
+/// A point the band cannot tell is taken as held. That errs toward
+/// serving a Zero, by less than the band: the cover kept may be short of
+/// the point by up to the band, and so the bound from above by as much.
+/// That reading decides nothing, so its escalation is not logged
+/// ([`geom_core::k_stats::splice_superseded`]); its verdicts are.
+///
+/// For a cover read off a surface alone against a face's stored
 /// vertices, where a vertex off its face's surface is input a body can
 /// carry; that fault is tier 3's check 2's, which re-certifies every
 /// edge, and so its ends, against both its faces' surfaces.
 pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], band: Band) -> bool {
     points.iter().all(|&p| {
-        let near = cover.distance_range(&geom::cover::Site::Point(p)).0;
-        !matches!(
+        let (near, far) = cover.distance_range(&geom::cover::Site::Point(p));
+        let scale = (p - Point3::origin()).norm() + far;
+        let near = geom_core::running::Rounded::exact(near)
+            .with_charge(geom_core::running::rounding_charge(scale))
+            .toward_zero();
+        let (read, log) = geom_core::k_stats::detached(|| {
             geom_core::k_stats::decide_reported(
                 COVER_HOLDS_POINT,
                 geom_core::Margin::of(near),
-                band
-            ),
+                band,
+            )
+        });
+        geom_core::k_stats::splice_superseded(log);
+        !matches!(
+            read,
             Ok(geom_core::Decided {
                 sign: geom_core::Sign::Positive,
                 ..

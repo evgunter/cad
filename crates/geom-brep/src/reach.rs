@@ -163,11 +163,17 @@ impl<T: Decide> ReachBounds<'_, T> {
         let Some(cap) = self.cap else {
             return cover(self.above);
         };
-        let binds = geom_core::k_stats::decide_reported(
-            REACH_FOLD_BINDS,
-            Margin::of(self.points.length() - cap.length()),
-            band,
-        );
+        // An undecided reading reads the cover, and the nearer of the two
+        // bounds from above stands: it decides nothing, so its escalation
+        // is not logged as a cause; its verdicts are.
+        let (binds, log) = geom_core::k_stats::detached(|| {
+            geom_core::k_stats::decide_reported(
+                REACH_FOLD_BINDS,
+                Margin::of(self.points.length() - cap.length()),
+                band,
+            )
+        });
+        geom_core::k_stats::splice_superseded(log);
         if matches!(
             binds,
             Ok(Decided {
