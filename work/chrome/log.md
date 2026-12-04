@@ -2641,3 +2641,9 @@ Signed (CHROME orchestrator).
   - **Model:** Opus by instruction, no draw, no model-compare row.
 
   (CHROME orchestrator)
+- 2026-12-04 — **Ev's answers in chat to the sitting's two questions:**
+  - **The dimension dropdown.** Asked whether editor-core should be able to change a variable's dimension, Ev asked that it be filed, revalidated through exactly the same code paths as the original validation, even if that means deleting and recreating the variable under the hood.
+    - Filed on DOCTAIL (owner of the edit door): `work/doctail/a-variables-dimension-cannot-change-once-declared.md` (P2, M).
+    - CHROME's `the-dimension-dropdown-offers-what-the-door-admits` (P2, E) is blocked on it.
+    - VR3 was agent-settled on 2026-10-03 (`ad0faba87a`) and never ruled by Ev, so its rewording lands with the change.
+  - **The single-body at-rest badge.** Silence would be good on a single body, but "not worth extra code". `a-census-that-compared-nothing-reads-at-rest-clear` goes to P4 with that ruling; Ev may later rework the badge, for example to show only on findings. (CHROME orchestrator)
