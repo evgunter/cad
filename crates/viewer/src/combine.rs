@@ -1865,12 +1865,16 @@ pub fn step_clear_of(
     // no output.
     let (node, port) = crate::world::read_output(doc, input)
         .unwrap_or_else(|| unreachable!("a body read the session admitted names an output"));
-    let value = eval.usable(node).map_err(|standing| {
+    eval.built(node).map_err(|standing| {
         let standing = crate::tree::standing_as_drawn(standing, eval);
         let held = held_by(&standing, doc);
         StepClearFault::NoValue { standing, held }
     })?;
     let spoken = || doc.spoken(node);
+    // A family built, and is no one body to step clear of.
+    let Ok(value) = eval.usable(node) else {
+        return Err(StepClearFault::NotOneBody { input: spoken() });
+    };
     let body = match port {
         Some(port) => match value.payload.output_body(u32::from(port)) {
             Ok(body) => Some(body),
