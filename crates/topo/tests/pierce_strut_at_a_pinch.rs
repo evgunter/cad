@@ -31,8 +31,8 @@ use crate::common;
 use common::{brick, finished};
 use geom_core::Tol;
 use topo::{
-    AtRestBody, Body, BooleanError, BooleanResult, LineWedgeFault, intersect, subtract, union,
-    validate_geometric, validate_pseudomanifold,
+    AtRestBody, Body, BooleanError, BooleanResult, intersect, subtract, union, validate_geometric,
+    validate_pseudomanifold,
 };
 
 /// An op on the pair.
