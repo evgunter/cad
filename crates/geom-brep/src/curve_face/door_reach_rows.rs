@@ -17,7 +17,10 @@ use geom::{Curve3, Surface};
 use geom_core::{Band, Bounds, Interval, Point3, Vec3};
 
 use super::cross::place;
-use super::{Candidates, OnSpan, Place, Proposal, StoreRefusal, StoresCrossing, cross};
+use super::line_patch::Advance;
+use super::{
+    Candidates, Door, Each, Held, OnSpan, Place, Proposal, StoreRefusal, StoresCrossing, cross,
+};
 use crate::curve_pair::{Span, SpanEnd};
 
 const ZERO: f64 = 1e-9;
@@ -31,16 +34,21 @@ fn band() -> Band {
 /// just past `θ = π` at a sine of about `0.03`, on the general lane (its
 /// residual carries a second harmonic, so its roots are bisected).
 fn shallow_circle() -> (Curve3<f64>, Surface<f64>, (f64, f64)) {
+    shallow_circle_of(1.0)
+}
+
+/// [`shallow_circle`], the circle and the wall both of radius `r`.
+fn shallow_circle_of(r: f64) -> (Curve3<f64>, Surface<f64>, (f64, f64)) {
     let (s, c) = 0.5f64.sin_cos();
     let circle = Curve3::circle(
-        Point3::new(2.0 - 2.5e-4, 0.0, 0.0),
+        Point3::new(r * (2.0 - 2.5e-4), 0.0, 0.0),
         Vec3::new(0.0, -s, c),
-        geom_core::Size::fixture(1.0),
+        geom_core::Size::fixture(r),
         Vec3::unit_x(),
     );
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let pi = core::f64::consts::PI;
     (circle, wall, (pi, pi + 0.1))
@@ -240,5 +248,149 @@ fn at_interval_a_bisected_roots_bracket_is_the_members_spread() {
         "the reach is the bracket's length: {} over {}",
         reach.along(),
         hi - lo
+    );
+}
+
+/// Every `f64` from `lo` to `hi`, both among them.
+fn scalars((lo, hi): (f64, f64)) -> Vec<f64> {
+    let mut all = vec![lo];
+    while all.last().is_some_and(|x| *x < hi) {
+        assert!(all.len() < 64, "a bracket of a few scalars: [{lo}, {hi}]");
+        all.push(all.last().unwrap().next_up());
+    }
+    all
+}
+
+/// **A bisected root's reach is the carrier's length over its bracket,
+/// not the bracket's own.** On a circle of radius `1.5` a parameter's
+/// step is one and a half times as long in metres.
+///
+/// Mutant: the bracket's length read without the carrier's speed, the
+/// reach is the bracket's own and the row reds.
+#[test]
+fn a_bisected_roots_reach_is_the_carriers_length_over_its_bracket() {
+    const R: f64 = 1.5;
+    let (circle, wall, wide) = shallow_circle_of(R);
+    let found = proposed(&circle, wide, &wall);
+    let (lo, hi) = found.bracket();
+    assert!(
+        hi.to_bits() == lo.next_up().to_bits(),
+        "adjacent: [{lo}, {hi}]"
+    );
+    let span = Span::new(&circle, wide);
+    let (_, _, bounded) = Place::Proposed(found)
+        .stored(&span, &wall, band())
+        .expect("the door")
+        .into_parts();
+    let Candidates::Within(reach) = bounded.candidates(band()) else {
+        panic!("stored with its reach: {bounded:?}");
+    };
+    let length = R * (hi - lo);
+    assert!(
+        length <= reach.along() && reach.along() <= length * (1.0 + 1e-9),
+        "the reach {} against the circle's length {length} over [{lo}, {hi}]",
+        reach.along()
+    );
+}
+
+/// **A root in the walk's tail is stored inside two adjacent scalars of
+/// the copy it is reported on, and a reader of every candidate reads
+/// both.** The span's middle stands a half-turn less `0.03` past the
+/// crossing, so the walk, which starts a share of a sixteenth of the
+/// turn past the middle's antipode, finds the crossing at the end of its
+/// turn, a turn on from where it is reported. A turn is `2π` only to
+/// rounding, so the two scalars the bisection closed on there are not
+/// two scalars of the reported copy: the root is bisected again on that
+/// copy, and its bracket is adjacent there.
+///
+/// The door admits a parameter inside the bracket and no other, so the
+/// bracket's two scalars are every parameter the root could be stored
+/// at, and [`Place::decide_each`] reads the two, each once.
+///
+/// Mutants: the found bracket moved by the turn (its ends are several
+/// scalars apart on the reported copy, and the scalars between them are
+/// admitted and unread); `decide_each` reading one end twice.
+#[test]
+fn a_root_in_the_walks_tail_is_stored_inside_two_adjacent_scalars() {
+    let (circle, wall, near) = shallow_circle();
+    let at = proposed(&circle, near, &wall).candidate();
+    let pi = core::f64::consts::PI;
+    let span = (at - 0.02, at - 0.02 + 2.0 * (pi - 0.01));
+    let found = proposed(&circle, span, &wall);
+    let (lo, hi) = found.bracket();
+    assert!(
+        (found.candidate() - at).abs() < 1e-12,
+        "the crossing, reported on the span: {} against {at}",
+        found.candidate()
+    );
+    assert!(
+        hi.to_bits() == lo.next_up().to_bits(),
+        "adjacent on the reported copy: [{lo}, {hi}], {} scalars",
+        scalars((lo, hi)).len()
+    );
+    let on = Span::new(&circle, span);
+    // Every scalar of the bracket is admitted, and no other.
+    for t in [lo, hi] {
+        let got = Place::Proposed(found.moved_to(&circle, t)).stored(&on, &wall, band());
+        assert!(
+            got.is_ok_and(|stored| stored.into_parts().0.to_bits() == t.to_bits()),
+            "{t}, an end of the bracket, is stored: {got:?}"
+        );
+    }
+    for t in [lo.next_down(), hi.next_up()] {
+        let got = Place::Proposed(found.moved_to(&circle, t)).stored(&on, &wall, band());
+        assert!(
+            matches!(got, Err(StoreRefusal::OutsideBracket { .. })),
+            "{t}, beside the bracket, is no candidate: {got:?}"
+        );
+    }
+    let read = Place::Proposed(found).decide_each(|t| t > lo);
+    assert!(
+        matches!(&read, Each::Every(each) if each[..] == [false, true]),
+        "each end read once, ascending: {read:?}"
+    );
+}
+
+/// **A line's crossing of a chart, closed on, is read at every scalar of
+/// its advance; a cell the search could not close on is a stretch.** The
+/// closed advance holds a few scalars, each admitted by the door, and
+/// [`Place::decide_each`] reads each once. A crossing whose advance is
+/// the cell the walk found it in, two micrometres of the line, is not
+/// read: its reader refuses.
+#[test]
+fn a_closed_advance_is_read_at_every_scalar_and_a_cell_is_a_stretch() {
+    let (line, chart, wide) = shallow_line();
+    let found = proposed(&line, wide, &chart);
+    let (lo, hi) = found.bracket();
+    let all = scalars((lo, hi));
+    assert!(
+        all.len() <= 4,
+        "a closed advance holds a few scalars: {all:?}"
+    );
+    let span = Span::new(&line, wide);
+    for &t in &all {
+        let got = Place::Proposed(found.moved_to(&line, t)).stored(&span, &chart, band());
+        assert!(
+            got.is_ok(),
+            "{t}, a scalar of the advance, is stored: {got:?}"
+        );
+    }
+    let read = Place::Proposed(found).decide_each(|t| t > lo);
+    let expected: Vec<bool> = all.iter().map(|t| *t > lo).collect();
+    assert!(
+        matches!(&read, Each::Every(each) if *each == expected),
+        "each scalar read once, ascending: {read:?} over {all:?}"
+    );
+    let at = found.candidate();
+    let cell = Proposal::stated(
+        &line,
+        at,
+        Door::SplineFace,
+        Held::Advance(Advance::stated(at - 1e-6, at + 1e-6)),
+    );
+    let read = Place::Proposed(cell).decide_each(|_| true);
+    assert!(
+        matches!(read, Each::Stretch),
+        "a cell is not read: {read:?}"
     );
 }

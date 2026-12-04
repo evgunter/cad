@@ -730,9 +730,7 @@ pub fn half_angle_roots_past<T: Decide>(
 /// monotone on (so the piece holds one root), with the residual's sign
 /// one way at the first and the other way, or zero, at the second
 /// ([`crate::piece::sign_change`]), read on the scalars the root is
-/// reported at. At `f64` they are adjacent (for a root reported a turn
-/// from where it was found, one step of the scalars it was found on
-/// apart); at an enclosure scalar each
+/// reported at. At `f64` they are adjacent; at an enclosure scalar each
 /// is the hull of the parameters the residual's sign was not decided at,
 /// so the two together hold every member's root. The root reported is
 /// one of them (at an enclosure scalar, their hull).
@@ -979,23 +977,25 @@ fn subdivision<T: Decide>(
             // from its harmonics: the two share their zero set, and near a
             // graze `|F′|` is small enough that the harmonics' rounding
             // moves `F`'s sign change along the arc by more than the band.
-            let close = |by: T| sign_change(&|t: T| residual(t + by), l, r);
-            let (lo, _) = close(T::zero());
+            let close = |l: T, r: T| sign_change(residual, l, r);
+            let (lo, hi) = close(l, r);
             // A root is reported on the copy of the turn nearest the arc's
             // midpoint, and a turn is `2π` only to rounding: the residual
             // at a scalar of that copy is not the one the bisection read a
-            // turn away. So the piece is bisected again with each scalar
-            // read where it is reported, by the one length that names the
-            // root's copy (zero itself for a root reported where it was
-            // found, and the bisection is then the first one again), and
-            // the bracket's ends are scalars the sign change was read at.
-            // The length is a piece end's: the left end's for a root short
-            // of the half-turn past the midpoint, where the copy changes,
-            // and the right end's past it.
-            let by = (lo - (mid + turn.half()))
-                .select_le_zero(turn.near_by(l, mid), turn.near_by(r, mid));
-            let (lo, hi) = close(by);
-            let (lo, hi) = (lo + by, hi + by);
+            // turn away. So a root reported a turn from where it was found
+            // is bisected again on its piece moved to that copy, and its
+            // bracket's ends are two scalars of the copy it is reported
+            // on, with the sign change read at them. The copy is the one
+            // `near` names the root by, by its one decision, and both ends
+            // are moved by that count.
+            let (lo, hi) = match turn.near_turns(lo, mid) {
+                Some(0) => (lo, hi),
+                Some(k) => {
+                    let by = turn.times(k);
+                    close(l + by, r + by)
+                }
+                None => (T::from_f64(f64::NAN), T::from_f64(f64::NAN)),
+            };
             let root = (residual(lo).abs() - residual(hi).abs()).select_le_zero(lo, hi);
             let bracket = Bisected { lo, hi, speed_hi };
             match decide(rows.side(), Margin::of(residual(root)), band) {

@@ -23,8 +23,9 @@
 //!     bisection closed on ([`crate::half_angle::Bisected`]), whose point
 //!     reads ON. The door reads the residual's sign at the bracket's two
 //!     ends again at its own scalar and refuses a bracket that does not
-//!     show the change ([`StoreRefusal::Unbracketed`]): at `f64` the two
-//!     adjacent scalars the walk closed on, at an enclosure scalar the
+//!     show the change ([`StoreRefusal::Unbracketed`]): at `f64` two
+//!     adjacent scalars of the copy of the turn the root is reported
+//!     on, which the bisection closed on there, at an enclosure scalar the
 //!     least and greatest parameter the members' roots lie between. That
 //!     the bracket holds one root is the walk's proof (the piece is
 //!     monotone), which the bracket's type carries. The reach is the
@@ -114,6 +115,14 @@ pub enum StoreRefusal {
 }
 
 impl StoreRefusal {
+    /// **The kernel fault's words where a search's own proposal is not
+    /// held by its own bracket** ([`Self::OutsideBracket`], or
+    /// [`Self::Unbracketed`] with both ends read one side): the search
+    /// and the door read one bracket, so every caller of the door spells
+    /// the fault with these.
+    pub const UNHELD: &'static str = "a crossing's proposal is not held by the bracket its search closed on: outside it, or \
+         the bracket does not show the sign change it was closed on";
+
     /// What the door could not do, completing "the crossing could not be
     /// kept:".
     #[must_use]

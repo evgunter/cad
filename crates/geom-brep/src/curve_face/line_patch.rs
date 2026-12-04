@@ -172,7 +172,7 @@ const NARROW_SPREAD: &str = "spline_face_line_narrow_spread";
 /// two halvings.
 pub const CELL_DEPTH: usize = 64;
 /// How many times a found crossing's cell is halved at most, on proved
-/// signs ([`Walk::closed`]): past an `f64`'s resolution of a cell each
+/// signs (the walk's `closed`): past an `f64`'s resolution of a cell each
 /// way, so the scalar's own resolution stops it first.
 const CLOSE_DEPTH: usize = 2 * CELL_DEPTH;
 /// The cells one reading may visit: a refusal's cost on a grazing line,
@@ -321,7 +321,7 @@ enum Read {
 
 impl Read {
     /// `x`'s side: under `name` past the band, under `proved` on its sign.
-    fn side<T: Decide>(
+    fn side_as<T: Decide>(
         self,
         name: &'static str,
         proved: &'static str,
@@ -334,17 +334,19 @@ impl Read {
     }
 }
 
-/// Every value read on one side ([`Read::side`], under `name` or
-/// `proved`): that side, or `None`, with the first decision in the gap.
-fn past_band<T: Decide>(
-    (name, proved): (&'static str, &'static str),
+/// Every value read on one side ([`Read::side_as`], under `name` past
+/// the band or under `proved` on the sign): that side, or `None`, with
+/// the first decision in the gap.
+fn one_side_as<T: Decide>(
+    name: &'static str,
+    proved: &'static str,
     values: impl Iterator<Item = T>,
     read: Read,
     pending: &mut Option<Indeterminate>,
 ) -> Option<Sign> {
     let mut side = None;
     for x in values {
-        match read.side(name, proved, x) {
+        match read.side_as(name, proved, x) {
             Ok(s @ (Sign::Positive | Sign::Negative)) if side.is_none_or(|k| k == s) => {
                 side = Some(s);
             }
@@ -566,8 +568,9 @@ impl<T: Decide> Walk<T> {
         }
         let Frame { d, n1, n2 } = self.frame;
         for n in [n1, n2] {
-            if past_band(
-                (PAST_THE_BAND, NARROW_CLEAR),
+            if one_side_as(
+                PAST_THE_BAND,
+                NARROW_CLEAR,
                 self.points(region).map(|x| x.dot(n)),
                 read,
                 pending,
@@ -582,14 +585,16 @@ impl<T: Decide> Walk<T> {
             let (lo, hi) = (t0.min(t1), t0.max(t1));
             // The span's ends are read past the band alone.
             let band = Read::Past(self.band);
-            let behind = past_band(
-                (PAST_THE_END, PAST_THE_END),
+            let behind = one_side_as(
+                PAST_THE_END,
+                PAST_THE_END,
                 self.points(region).map(|x| x.dot(d) - lo),
                 band,
                 pending,
             );
-            let past = past_band(
-                (PAST_THE_END, PAST_THE_END),
+            let past = one_side_as(
+                PAST_THE_END,
+                PAST_THE_END,
                 self.points(region).map(|x| x.dot(d) - hi),
                 band,
                 pending,
@@ -825,15 +830,19 @@ impl<T: Decide> Walk<T> {
     /// The region it is handed holds the crossing, and each part kept
     /// does, so what is returned does: a cut that reads otherwise (two
     /// parts holding, or none) is one the scalar does not resolve, and
-    /// is not taken.
-    fn closed(&self, mut region: Region<T>, incidence: Sign) -> Region<T> {
+    /// is not taken. Why the closing stopped is handed back beside the
+    /// region ([`Closing`]).
+    fn closed(&self, mut region: Region<T>, incidence: Sign) -> (Region<T>, Closing) {
         loop {
             let (lo, hi) = self.advance(&region);
-            if prove(NARROW_SPREAD, Margin::sign_of(hi - lo)) != Ok(Sign::Positive)
-                || region.depth() >= CLOSE_DEPTH
-            {
-                return region;
+            if prove(NARROW_SPREAD, Margin::sign_of(hi - lo)) != Ok(Sign::Positive) {
+                return (region, Closing::Spread);
             }
+            if region.depth() >= CLOSE_DEPTH {
+                return (region, Closing::Depth);
+            }
+            // The first decision in the gap among the cuts tried.
+            let mut pending = None;
             let next = self.ways(&region).into_iter().find_map(|parts| {
                 // A part with no area is one the chart's parameters do
                 // not resolve.
@@ -843,7 +852,7 @@ impl<T: Decide> Walk<T> {
                 {
                     return None;
                 }
-                let reads = self.held(Read::Proved, &parts, incidence, &mut None);
+                let reads = self.held(Read::Proved, &parts, incidence, &mut pending);
                 let holding = reads.iter().position(|r| *r == Some(true))?;
                 let others_clear = reads
                     .iter()
@@ -855,7 +864,7 @@ impl<T: Decide> Walk<T> {
             });
             match next {
                 Some(part) => region = part,
-                None => return region,
+                None => return (region, Closing::Unread(pending)),
             }
         }
     }
@@ -981,13 +990,13 @@ fn row_parity<T: Decide>(row: &[[T; 3]], read: Read, depth: usize) -> Option<boo
     // A decision in the gap is the cut's, not the line's: it reads
     // nothing, and is not reported.
     let side = |values: &mut dyn Iterator<Item = T>| {
-        past_band((WINDING, NARROW_WINDING), values, read, &mut None)
+        one_side_as(WINDING, NARROW_WINDING, values, read, &mut None)
     };
     if side(&mut y()).is_some() || side(&mut x()) == Some(Sign::Negative) {
         return Some(false);
     }
     if side(&mut x()) == Some(Sign::Positive) {
-        let end = |h: &[T; 3]| read.side(WINDING, NARROW_WINDING, h[1] / h[2]);
+        let end = |h: &[T; 3]| read.side_as(WINDING, NARROW_WINDING, h[1] / h[2]);
         if let (Some(first), Some(last)) = (row.first(), row.last()) {
             match (end(first), end(last)) {
                 (
@@ -1037,13 +1046,36 @@ pub fn read<T: Decide>(
     read_measured(line, span, chart, band, &mut Measure::default())
 }
 
+/// **Why a found crossing's closing stopped** (the walk's `closed`).
+#[derive(Clone, Copy, Debug)]
+pub enum Closing {
+    /// The scalar no longer tells the region's two ends apart along the
+    /// line: the bracket is as short as the scalar states one.
+    Spread,
+    /// The depth cap, with the ends still apart.
+    Depth,
+    /// No cut of the region read one part holding the crossing and
+    /// every other clear, with the first decision in the gap among them
+    /// where one fell there: the bracket keeps the region's length.
+    Unread(Option<Indeterminate>),
+}
+
 /// **What one reading cost** ([`read_measured`]).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Measure {
     /// Cells visited.
     pub visits: usize,
-    /// The deepest cell visited or narrowed to.
+    /// The deepest cell visited, narrowed to, or closed on: a found
+    /// crossing's closing (the walk's `closed`) goes on from the depth its
+    /// narrowing stopped at, so a reading that finds a crossing reads
+    /// the closing's depth here.
     pub depth: usize,
+    /// Why the last found crossing's closing stopped, and how many
+    /// closings stopped short of the scalar's spread
+    /// ([`Closing::Depth`], [`Closing::Unread`]).
+    pub closing: Option<Closing>,
+    /// Closings that stopped short of the scalar's spread.
+    pub unclosed: usize,
     /// Near cells grown.
     pub grown: usize,
     /// Overlaps with a claim read before a crossing was counted.
@@ -1160,11 +1192,15 @@ pub fn read_measured<T: Decide>(
         // the cell the walk read one crossing in; the closing narrows what
         // bounds the crossing along the line.
         let cell = narrow.rect;
-        let narrow = walk.closed(narrow, incidence);
+        let (narrow, closing) = walk.closed(narrow, incidence);
         measure.depth = measure.depth.max(narrow.depth());
+        measure.closing = Some(closing);
+        measure.unclosed += usize::from(!matches!(closing, Closing::Spread));
         let advance = walk.advance(&narrow);
         // Inside the span past the band, or wholly outside it; else in
-        // band of an end, a stretch.
+        // band of an end, a stretch. Read on the closed advance: what
+        // stands within the band of an end is the crossing, not the cell
+        // the walk found it in.
         let (t0, t1) = span;
         let (s0, s1) = (t0.min(t1), t0.max(t1));
         let reach = |x: T| decide(PAST_THE_END, Margin::of(x), band);

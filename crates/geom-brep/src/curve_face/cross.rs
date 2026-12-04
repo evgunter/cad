@@ -142,14 +142,14 @@ pub(super) enum Reads {
     Neither,
 }
 
-impl<T> Along<T> {
+impl<T: Real> Along<T> {
     /// A bracket stated whole: the carrier's length `arc` over the
-    /// parameters `over`, ascending, which hold every candidate.
-    const fn whole(arc: T, over: (T, T)) -> Self {
+    /// parameters `over`, which hold every candidate.
+    fn whole(arc: T, over: (T, T)) -> Self {
         Self {
             arc,
             lever: None,
-            over,
+            over: super::ascending(over),
         }
     }
 }
@@ -609,41 +609,100 @@ impl<T: Real> Place<T> {
 }
 
 /// **What [`Place::decide_each`] read.**
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub enum Each<R> {
     /// A root in closed form: its one parameter's reading.
     One(R),
-    /// A bisected root: the readings at its bracket's two ends, which
-    /// are every parameter the root could be stored at.
-    Two(R, R),
-    /// A searched root whose candidates lie along a stretch no two
-    /// parameters cover: not read.
+    /// A searched root whose bracket holds few scalars: the reading at
+    /// each scalar of the bracket, ascending, which are every parameter
+    /// the root could be stored at.
+    Every(Vec<R>),
+    /// A searched root whose candidates lie along a stretch its scalars
+    /// do not cover by a few readings (the ring composite's, on which a
+    /// point reads ON; a line's cell the search could not close on): not
+    /// read.
     Stretch,
 }
 
-impl<T: Real> Place<T> {
+/// The most scalars of a bracket [`Place::decide_each`] reads: a
+/// bisected bracket holds two and a line's closed advance a few, and a
+/// bracket of more is a stretch.
+const EACH_SCALARS: usize = 4;
+
+/// **Every scalar of the bracket `(lo, hi)`**, ascending, where a few
+/// readings cover it ([`EACH_SCALARS`]).
+///
+/// Where both ends are one number each (`f64`, and a dual's base), the
+/// scalars between them are found by halving in `T`, which makes no
+/// number the search did not: the middle of two scalars with one
+/// between them is that one. A gap the halving does not close to
+/// adjacent scalars is not covered. Where an end is an enclosure, the two ends
+/// cover the bracket when they overlap, each the hull of parameters the
+/// search could not decide, and a reading that answers at both answers
+/// for every member's parameter between them.
+fn every_scalar<T: Real + geom_core::Bounds>((lo, hi): (T, T)) -> Option<Vec<T>> {
+    let point = |x: T| (x.lo().to_bits() == x.hi().to_bits()).then(|| x.lo());
+    let (Some(a), Some(b)) = (point(lo), point(hi)) else {
+        return (lo.hi() >= hi.lo()).then(|| vec![lo, hi]);
+    };
+    if !(a <= b) {
+        return None;
+    }
+    let two = T::from_f64(2.0);
+    let mut scalars = vec![lo];
+    // The gaps still to halve, the rightmost first so the scalars come
+    // out ascending.
+    let mut gaps = vec![(lo, hi)];
+    while let Some((from, to)) = gaps.pop() {
+        let middle = (from + to) / two;
+        match point(middle) {
+            Some(m) if from.lo() < m && m < to.lo() => {
+                gaps.push((middle, to));
+                gaps.push((from, middle));
+            }
+            // No scalar of `T` between the two: they are adjacent, or the
+            // halving made none (a rounded middle), and then the bracket
+            // is not covered.
+            _ if from.lo() < to.lo() => {
+                if from.lo().next_up().to_bits() != to.lo().to_bits() {
+                    return None;
+                }
+                scalars.push(to);
+            }
+            _ => {}
+        }
+        if scalars.len() + gaps.len() > EACH_SCALARS {
+            return None;
+        }
+    }
+    Some(scalars)
+}
+
+impl<T: Real + geom_core::Bounds> Place<T> {
     /// **A decision on every parameter the place could be stored at,
-    /// where they are finitely many** (`geom-core` README, DL5.2): `read`
-    /// is handed each, and answers a [`Selection`], as
+    /// where a few scalars are all of them** (`geom-core` README, DL5.2):
+    /// `read` is handed each, and answers a [`Selection`], as
     /// [`Self::decide`]'s does.
     ///
     /// A bisected conic root is stored inside its bracket
-    /// ([`crate::half_angle::Bisected`]), and the bracket's two ends are
-    /// all it holds: at `f64` two adjacent scalars; at an enclosure
-    /// scalar each end is the hull of the parameters the bisection could
-    /// not decide, and the two overlap, so a reading that answers at
-    /// both answers for every member's parameter between them. A reader
-    /// whose two answers agree has every candidate's; one whose answers
-    /// differ has none, and refuses.
+    /// ([`crate::half_angle::Bisected`]): at `f64` two adjacent scalars,
+    /// on the copy of the turn the root is reported on. A line's
+    /// crossing of a spline chart is stored inside its closed advance
+    /// ([`super::line_patch::Advance`]): at `f64` a few scalars. Each is
+    /// read at every scalar it holds ([`every_scalar`]). At an enclosure
+    /// scalar a bracket whose two ends overlap is read at both, and one
+    /// whose ends stand apart is a stretch. A reader whose answers agree
+    /// has every candidate's; one whose answers differ has none, and
+    /// refuses.
     pub fn decide_each<R: Selection>(&self, read: impl Fn(T) -> R + Copy) -> Each<R> {
         match self {
             Self::Solved { t, .. } => Each::One(read(*t)),
             Self::Proposed(found) => match found.held {
-                Held::Bisected(bracket) => {
-                    let (lo, hi) = bracket.ends();
-                    Each::Two(read(lo), read(hi))
-                }
-                Held::Stretch(..) | Held::Advance(_) => Each::Stretch,
+                Held::Bisected(_) | Held::Advance(_) => every_scalar(found.held.ends())
+                    .map_or(Each::Stretch, |scalars| {
+                        Each::Every(scalars.into_iter().map(read).collect())
+                    }),
+                Held::Stretch(..) => Each::Stretch,
             },
         }
     }

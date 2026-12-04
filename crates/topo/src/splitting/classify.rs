@@ -478,8 +478,7 @@ fn stored_crossing<T: Decide + geom_brep::curve_face::StoresCrossing>(
                 StoreRefusal::OutsideBracket { .. } | StoreRefusal::Unbracketed(None) => fault(
                     door,
                     MeetFault::Contradiction {
-                        readings: "a crossing's proposal is not held by the bracket its search \
-                                   closed on",
+                        readings: StoreRefusal::UNHELD,
                     },
                 ),
             }

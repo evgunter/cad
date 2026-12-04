@@ -296,7 +296,7 @@ fn unstored<T: Real>(surface: &Surface<T>, why: geom_brep::curve_face::StoreRefu
             unreachable!("a crossing's proposal was stored against another span or surface")
         }
         StoreRefusal::OutsideBracket { .. } | StoreRefusal::Unbracketed(None) => {
-            unreachable!("a crossing's proposal is not held by the bracket its search closed on")
+            unreachable!("{}", StoreRefusal::UNHELD)
         }
     }
 }

@@ -1075,7 +1075,8 @@ fn a_spline_crossing_within_its_reach_of_the_trim_refuses() {
 /// names, so its crossing of the wall is bisected, and it passes through
 /// the wall at a point of the face's bottom rim. The crossing is stored
 /// inside the bracket the bisection closed on, two adjacent scalars (a
-/// reach under `10⁻¹⁴` along the circle at every band the rows run), so
+/// reach of the circle's radius times one step of its parameter, at
+/// every band the rows run), so
 /// its reach is far inside the band's zero and the boundary reading at
 /// its point is every candidate's: `OnEdge`, as a closed form's would
 /// read.
@@ -1110,9 +1111,17 @@ fn a_circles_bisected_crossing_on_the_trim_edge_reads_the_edge() {
     let [m] = found.meetings[..] else {
         panic!("one crossing in the span: {:?}", found.meetings);
     };
+    let Place::Proposed(found) = m.place else {
+        panic!("the crossing is bisected: {m:?}");
+    };
     assert!(
-        matches!(m.place, Place::Proposed(_)) && matches!(m.on_span, OnSpan::Inside),
-        "the crossing is bisected, inside the span: {m:?}"
+        matches!(m.on_span, OnSpan::Inside),
+        "inside the span: {m:?}"
+    );
+    let (lo, hi) = found.bracket();
+    assert!(
+        hi.to_bits() == lo.next_up().to_bits(),
+        "bisected to two adjacent scalars: [{lo}, {hi}]"
     );
     let stored = m.place.stored(&span, &surface, band()).expect("the door");
     let (t, p, bounded) = stored.into_parts();
@@ -1123,9 +1132,12 @@ fn a_circles_bisected_crossing_on_the_trim_edge_reads_the_edge() {
     assert!(
         matches!(
             bounded.candidates(band()),
-            Candidates::Within(reach) if reach.along() < 1e-14
+            Candidates::Within(reach)
+                if radius * (hi - lo) <= reach.along()
+                    && reach.along() <= radius * (hi - lo) * (1.0 + 1e-9)
         ),
-        "stored with its bracket's length for its reach: {bounded:?}"
+        "stored with the circle's length over its bracket, {}, for its reach: {bounded:?}",
+        radius * (hi - lo)
     );
     let got = face_crossings(
         (&y, Operand::B),
@@ -1166,5 +1178,59 @@ fn a_circles_bisected_crossing_on_the_trim_edge_reads_the_edge() {
             Ok(_) => "another reading".to_owned(),
             Err(why) => format!("{why:?}"),
         }
+    );
+}
+
+/// **A joined end's root is the end vertex's, or a meeting inside, only
+/// where every candidate reads so** ([`super::every_candidates_walk`]).
+/// The readings are a bracket's, one for each scalar it holds, in the
+/// order [`geom_brep::curve_face::Place::decide_each`] hands them.
+///
+/// Two that agree are the answer; two that differ are none, and the
+/// joined end refuses over the candidates
+/// ([`geom_brep::roots::Unsettled::Reach`]), whichever comes first; a
+/// refusal at any scalar is the reading's own; a stretch has none.
+///
+/// Mutant: the first scalar's reading taken for all, the two that
+/// differ answer.
+#[test]
+fn a_joined_ends_root_answers_only_where_every_candidate_reads_alike() {
+    use geom_brep::curve_face::Each;
+    let walk = super::every_candidates_walk;
+    let (vertex, inside): (super::Walked, super::Walked) = (Ok(Ok(true)), Ok(Ok(false)));
+    assert!(matches!(walk(Each::One(inside)), Some(Ok(Ok(false)))));
+    assert!(matches!(
+        walk(Each::Every(vec![vertex, vertex])),
+        Some(Ok(Ok(true)))
+    ));
+    assert!(matches!(
+        walk(Each::Every(vec![inside, inside, inside])),
+        Some(Ok(Ok(false)))
+    ));
+    assert!(
+        walk(Each::Every(vec![vertex, inside])).is_none(),
+        "two answers"
+    );
+    assert!(
+        walk(Each::Every(vec![inside, vertex])).is_none(),
+        "two answers"
+    );
+    assert!(
+        walk(Each::Every(vec![inside, inside, vertex])).is_none(),
+        "the last differs"
+    );
+    let refused: super::Walked = Ok(Err(in_band_why()));
+    assert!(
+        matches!(walk(Each::Every(vec![vertex, refused])), Some(Ok(Err(_)))),
+        "a refusal at a scalar is the reading's"
+    );
+    assert!(matches!(
+        walk(Each::Every(vec![vertex, Err("a fault")])),
+        Some(Err("a fault"))
+    ));
+    assert!(walk(Each::Stretch).is_none(), "a stretch is not read");
+    assert!(
+        walk(Each::Every(Vec::new())).is_none(),
+        "no scalar, no answer"
     );
 }
