@@ -1527,6 +1527,9 @@ fn tied_apart(
     qy: &Presented<'_>,
     band: Band,
 ) -> bool {
+    if tmp_mut("noarm") {
+        return false;
+    }
     let Some(v) = vertex_alone(&near.edges, &near.vertices) else {
         return false;
     };
@@ -1554,7 +1557,11 @@ fn tied_apart(
     let Some(&q) = x.boundary.vertices.get(&v) else {
         return false;
     };
-    tied_parted(qx, qy, v, q, tie, toward, band)
+    let read = tied_parted(qx, qy, v, q, tie, toward, band);
+    if read {
+        tmp_arm("vertex", x.face, y.face);
+    }
+    read
 }
 
 /// **Two faces' pieces at a tied vertex, read apart under the plane of
@@ -7839,7 +7846,8 @@ fn corner_of(
         [v, w] => match (at.contains(&v), at.contains(&w)) {
             (true, false) => (v, false),
             (false, true) => (w, false),
-            (true, true) => (v, true),
+            (true, true) if !tmp_mut("nolens") => (v, true),
+            (true, true) => return None,
             (false, false) => return None,
         },
         _ => return None,
@@ -9430,7 +9438,7 @@ fn chord_on(
         )
     };
     let ((x0, y0), (x1, y1)) = (place(line.eval(*t0)), place(line.eval(*t1)));
-    if !(one(y0) && one(y1)) {
+    if !(one(y0) && one(y1)) && !tmp_mut("lchord") {
         return None;
     }
     // `W` runs on past `V` away from `E`: its far end lies past `V` along
@@ -9451,7 +9459,7 @@ fn chord_on(
         Margin::sign_of(away(far_x) * away(xe)),
         Band::enclosure_sign(),
     );
-    (opposite == Some(Sign::Negative)).then_some((f, w))
+    (opposite == Some(Sign::Negative) || tmp_mut("lback")).then_some((f, w))
 }
 
 /// **Whether a cell's corner at a vertex the pair shares alone is read
@@ -10417,13 +10425,16 @@ fn lens_parts(
     band: Band,
 ) -> bool {
     let face = at(face.signum());
+    let flip = at(if tmp_mut("ltoward") { -1.0 } else { 1.0 });
+    let take = if tmp_mut("loneend") { 1 } else { usize::MAX };
     !ends.is_empty()
-        && ends.iter().all(|end| {
-            definite_as(
-                SELF_INTERSECTION_DEPARTURE_SIDE,
-                Margin::sign_of(end.past.dot(n) * face),
-                Band::enclosure_sign(),
-            ) == Some(Sign::Positive)
+        && ends.iter().take(take).all(|end| {
+            (tmp_mut("lnofact")
+                || definite_as(
+                    SELF_INTERSECTION_DEPARTURE_SIDE,
+                    Margin::sign_of(end.past.dot(n) * face * flip),
+                    Band::enclosure_sign(),
+                ) == Some(Sign::Positive))
                 && lens_bends(carrier, n, end.t, end.leaving, face, end.arm, band)
         })
 }
@@ -10533,10 +10544,14 @@ fn lens_runs(
     for k in lifts {
         for (i, &t) in pieces.iter().enumerate() {
             let runs = in_run(k, i);
-            if runs > 1 || (runs == 0 && meets(k, t)) {
+            if runs > 1 || (runs == 0 && meets(k, t) && !tmp_mut("lmiddle")) {
                 return None;
             }
         }
+    }
+    if tmp_mut("lhull") {
+        let whole = Interval::from_bounds(span.0, span.1);
+        return Some([whole, whole]);
     }
     let params = |(end, _): (End, [f64; 2]), run: &Vec<usize>| -> Option<Interval> {
         let far = pieces[*run.last()?];
@@ -10575,6 +10590,9 @@ fn lens_bends(
         Ok(Sign::Negative) | Err(_)
     );
     let bend = n.dot(carrier.deriv2(t)) / (size * carrier.deriv(t).norm_squared()) * face;
+    let bend = if tmp_mut("lsign") { bend.abs() } else { bend };
+    let bend = if tmp_mut("llever") { bend * at(1e12) } else { bend };
+    let off = off && !tmp_mut("lslope");
     !off && definite_as(
         SELF_INTERSECTION_SECOND_ORDER,
         Margin::sagitta(bend, arm),
@@ -12556,7 +12574,7 @@ fn departure(
                 .facts
                 .as_ref()
                 .and_then(|f| f.ties.get(v))
-                .is_some_and(Vec::is_empty)
+                .is_some_and(|ties| (ties.is_empty() || tmp_mut("interim")) && !tmp_mut("noexit"))
         })
     };
     match near.vertices.iter().find(|v| tied(v)) {
@@ -12624,6 +12642,7 @@ fn first_order(
             });
         }
     }
+    tmp_lens(x, y, near, &px, &py);
     if matches!(px, Ok(Presentation::Vacuous)) || matches!(py, Ok(Presentation::Vacuous)) {
         return Outcome::Certified { corner: false };
     }
@@ -12650,7 +12669,14 @@ fn first_order(
             shared: SharedCell::Edge(edge),
             arm: CertificateArm::SecondOrder,
         });
-        let read = second_order_edge(x, y, &px, &py, edge, extent, band);
+        let read = if tmp_mut("noarm") {
+            EndRead::Never
+        } else {
+            second_order_edge(x, y, &px, &py, edge, extent, band)
+        };
+        if read == EndRead::Parted {
+            tmp_arm("edge", x.face, y.face);
+        }
         let stuck = stuck(x, &px).is_some() || stuck(y, &py).is_some();
         return match end_exit(read, stuck) {
             EndExit::Certify => Outcome::Certified {
@@ -39853,6 +39879,18 @@ mod tied_rows {
     }
 }
 
+/// MEASUREMENT ONLY: which second-order arm read a pair.
+fn tmp_arm(arm: &str, a: FaceKey, b: FaceKey) {
+    if std::env::var_os("TMP_ARM").is_some() {
+        eprintln!("TMPARM {arm} {a:?}/{b:?} test={}", std::thread::current().name().unwrap_or("?"));
+    }
+}
+
+/// MEASUREMENT ONLY: whether the mutant `name` is on (`TMP_MUT`).
+fn tmp_mut(name: &str) -> bool {
+    std::env::var("TMP_MUT").is_ok_and(|m| m == name)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod lens_reading_rows {
@@ -40107,4 +40145,72 @@ mod lens_reading_rows {
         let r = ((-0.2, 0.2), (-0.25, 0.05));
         assert!(lens_runs(&hoop(0.1), (0.0, TURN), ENDS, [false; 2], r).is_none());
     }
+}
+
+/// MEASUREMENT ONLY: a pair's pieces and presentations (`TMP_LENS`).
+fn tmp_lens(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    px: &Result<Presentation<'_>, Unpresented>,
+    py: &Result<Presentation<'_>, Unpresented>,
+) {
+    if std::env::var_os("TMP_LENS").is_none() {
+        return;
+    }
+    let kind = |s: &Surface<Interval>| match s {
+        Surface::Plane { .. } => "plane",
+        Surface::Cylinder { .. } => "cyl",
+        Surface::Cone { .. } => "cone",
+        Surface::Sphere { .. } => "sph",
+        Surface::Torus { .. } => "tor",
+        _ => "other",
+    };
+    let zero = |z: &Zero| match z {
+        Zero::None => "None".to_string(),
+        Zero::Side(..) => "Side".to_string(),
+        Zero::Past(..) => "Past".to_string(),
+        Zero::Corner(..) => "Corner".to_string(),
+        Zero::Point(_, _, v) => format!("Point({v:?})"),
+        Zero::Through(_, _, v) => format!("Through({v:?})"),
+        Zero::Curve(_, c) => format!("Curve(past={:?},run={})", c.past, c.run.is_some()),
+    };
+    let pres = |p: &Result<Presentation<'_>, Unpresented>| match p {
+        Err(Unpresented::Structural(s)) => format!("Structural({s:?})"),
+        Err(Unpresented::Local) => "Local".to_string(),
+        Err(Unpresented::Collapsed(v)) => format!("Collapsed({v:?})"),
+        Ok(Presentation::Vacuous) => "Vacuous".to_string(),
+        Ok(Presentation::Of(q)) => format!("Of({},corner={})", zero(&q.zero), q.corner),
+        Ok(Presentation::Pair(a, b)) => format!("Pair({},{})", zero(&a.zero), zero(&b.zero)),
+    };
+    let local = |p: &Piece<'_>| {
+        p.local
+            .edges
+            .iter()
+            .filter_map(|&i| p.boundary.edges.get(i))
+            .map(|e| format!("{:?}[{:?}>{:?}]", e.key, e.ends[0], e.ends[1]))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let nearkeys: Vec<EdgeKey> = near
+        .edges
+        .iter()
+        .filter_map(|&(i, _)| x.boundary.edges.get(i).map(|e| e.key))
+        .collect();
+    eprintln!(
+        "TMPLENS {:?}:{} / {:?}:{} near={:?} nv={:?} | xl=[{}] xv={:?} | yl=[{}] yv={:?} | px={} py={} test={}",
+        x.face,
+        kind(x.surface),
+        y.face,
+        kind(y.surface),
+        nearkeys,
+        near.vertices,
+        local(x),
+        x.local.vertices,
+        local(y),
+        y.local.vertices,
+        pres(px),
+        pres(py),
+        std::thread::current().name().unwrap_or("?"),
+    );
 }

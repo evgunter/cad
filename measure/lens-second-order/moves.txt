@@ -1,0 +1,12 @@
+a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal 
+   B {'f64 Embedded': 3, 'f64 R:Uncertified/Edge/Departure': 4, 'f64 R:Uncertified/Vertex/Departure': 4} 
+   A {'f64 Embedded': 7, 'f64 R:Uncertified/Vertex/Departure': 4}
+a_plane_touching_a_bore_rim_keeps_the_lens_ties 
+   B {'f64 Embedded': 2, 'f64 R:Uncertified/Edge/Departure': 10} 
+   A {'f64 Embedded': 7, 'f64 R:Uncertified/Edge/Departure': 5}
+a_plane_touching_a_bore_rim_splits_alike_under_either_normal 
+   B {'f64 Embedded': 17, 'f64 R:Uncertified/Edge/Departure': 56, 'f64 R:Uncertified/Vertex/Departure': 8} 
+   A {'f64 Embedded': 49, 'f64 R:Uncertified/Edge/Departure': 24, 'f64 R:Uncertified/Vertex/Departure': 8}
+a_solid_holding_a_tied_vertex_is_read_at_second_order 
+   B {'f64 Embedded': 9, 'f64 R:Uncertified/Edge/Departure': 10} 
+   A {'f64 Embedded': 14, 'f64 R:Uncertified/Edge/Departure': 5}
