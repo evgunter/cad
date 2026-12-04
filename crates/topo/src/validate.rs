@@ -3297,6 +3297,20 @@ const TIE: SizedDecision = SizedDecision {
     no_size: None,
 };
 
+/// At a tied vertex, how far apart the two sides stand along the
+/// shorter, a lune's width where the two meet again: passes where clearly
+/// apart, refuses in band; its lever is the pose.
+const NARROW: SizedDecision = SizedDecision {
+    lever: geom_core::move_lever!(
+        "so the two edges stand clearly apart along the shorter of them, or clearly leave \
+            the vertex in different directions"
+    ),
+    size: "width",
+    passes: SizedPass::Positive,
+    side: RefusedSide::Lever,
+    no_size: None,
+};
+
 /// The ending of a tie [`TIE`] left in band, read at rest.
 fn tie_ending(source: &Indeterminate) -> Cow<'static, str> {
     TIE.recourse(RefusedArm::Undecided(source), Reading::AtRest)
@@ -5347,7 +5361,7 @@ impl ValidationError {
                     "two edges leave a vertex along one direction, and how they curve apart \
                      there could not be read. {DEFECT}"
                 ),
-                crate::TieRefused::HigherOrder => write!(
+                crate::TieRefused::CurveAlike => write!(
                     f,
                     "two edges leave a vertex along one direction and curve alike there, so \
                      whether they part is not decided by their curvature. {}",
@@ -5355,6 +5369,27 @@ impl ValidationError {
                         "so the two edges either leave the vertex in different directions or \
                          curve apart along the one they share"
                     )
+                ),
+                crate::TieRefused::Narrow(crate::TieGap::Zero) => write!(
+                    f,
+                    "two edges leave a vertex along one direction and stay within the \
+                     tolerance of each other along the shorter of them, though they curve \
+                     differently, so what lies between them is too thin to build. {}",
+                    geom_core::move_recourse!(
+                        "so the two edges stand clearly apart along the shorter of them, or \
+                         clearly leave the vertex in different directions"
+                    )
+                ),
+                crate::TieRefused::Narrow(crate::TieGap::InBand(source)) => write!(
+                    f,
+                    concat!(
+                        geom_core::undecided!(
+                            "whether two edges that leave a vertex along one direction stand \
+                             apart along the shorter of them"
+                        ),
+                        ". {}"
+                    ),
+                    NARROW.recourse(RefusedArm::Undecided(source), Reading::AtRest)
                 ),
             },
             Self::RingNestingUndecided { source, .. } => {
@@ -9824,7 +9859,12 @@ impl<T: Decide> TieReads<'_, T> {
         match crate::tied_vertex::turn_of(tie, nrm, band) {
             Ok(sign) => Ok(RayPair::Ordered(if flip { sign.flip() } else { sign })),
             Err(crate::TieRefused::InBand(diag)) => Err(diag),
-            Err(crate::TieRefused::Unread | crate::TieRefused::HigherOrder) => Ok(RayPair::Unread),
+            Err(crate::TieRefused::Narrow(crate::TieGap::InBand(diag))) => Err(diag),
+            Err(
+                crate::TieRefused::Unread
+                | crate::TieRefused::CurveAlike
+                | crate::TieRefused::Narrow(crate::TieGap::Zero),
+            ) => Ok(RayPair::Unread),
         }
     }
 }

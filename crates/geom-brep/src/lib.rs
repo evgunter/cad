@@ -141,6 +141,7 @@ pub mod row_contact;
 pub mod rows;
 pub mod sector_shape;
 pub(crate) mod shape_operator;
+pub mod span_height;
 pub mod ssi;
 pub mod tangent;
 pub mod torus_convention;
