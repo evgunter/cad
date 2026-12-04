@@ -1074,7 +1074,8 @@ fn a_spline_crossing_within_its_reach_of_the_trim_refuses() {
 /// reads the edge.** The circle leans out of every plane the wall's axis
 /// names, so its crossing of the wall is bisected, and it passes through
 /// the wall at a point of the face's bottom rim. The crossing is stored
-/// inside the bracket the bisection closed on, two adjacent scalars, so
+/// inside the bracket the bisection closed on, two adjacent scalars (a
+/// reach under `10⁻¹⁴` along the circle at every band the rows run), so
 /// its reach is far inside the band's zero and the boundary reading at
 /// its point is every candidate's: `OnEdge`, as a closed form's would
 /// read.
@@ -1122,7 +1123,7 @@ fn a_circles_bisected_crossing_on_the_trim_edge_reads_the_edge() {
     assert!(
         matches!(
             bounded.candidates(band()),
-            Candidates::Within(reach) if reach.along() < 1e-6 * band().zero()
+            Candidates::Within(reach) if reach.along() < 1e-14
         ),
         "stored with its bracket's length for its reach: {bounded:?}"
     );

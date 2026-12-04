@@ -198,8 +198,8 @@ pub struct PatchCrossing<T> {
     /// The line's parameters the crossing's region spans along it,
     /// decided past the band inside the span.
     pub advance: Advance<T>,
-    /// The chart rectangle `[u0, u1, v0, v1]` of the region that holds it,
-    /// and no other crossing.
+    /// The chart rectangle `[u0, u1, v0, v1]` of the region the walk read
+    /// it in, which holds it and no other crossing.
     pub rect: [f64; 4],
     /// The sign of `d·(S_u × S_v)` over the region: which way the line
     /// passes the chart's orientation.
@@ -1156,6 +1156,10 @@ pub fn read_measured<T: Decide>(
                 continue;
             }
         };
+        // The chart rectangle a reader places against the face's trim is
+        // the cell the walk read one crossing in; the closing narrows what
+        // bounds the crossing along the line.
+        let cell = narrow.rect;
         let narrow = walk.closed(narrow, incidence);
         measure.depth = measure.depth.max(narrow.depth());
         let advance = walk.advance(&narrow);
@@ -1170,7 +1174,7 @@ pub fn read_measured<T: Decide>(
                     lo: advance.0,
                     hi: advance.1,
                 },
-                rect: narrow.rect,
+                rect: cell,
                 incidence,
             }),
             _ if matches!(reach(advance.1 - s0), Ok(Sign::Negative))
