@@ -4475,6 +4475,9 @@ enum Row {
     /// Any other image, which may bulge past its ends: its chart box over
     /// its whole span, `[u, v]`, which holds it.
     Bulging([Interval; 2]),
+    /// PROBE_AXIS: a harmonic image monotone on the axes `mono`: its ends
+    /// there, its box on the others.
+    Mixed([[Interval; 2]; 2], [Interval; 2], [bool; 2]),
 }
 
 /// **One row of a loop's lift as [`extent_of`] reads it**: a monotone
@@ -4507,6 +4510,26 @@ fn row_of<T: CertifiedBounds>(
         return Some(Row::Ends(ends, held));
     }
     let w = pcurve.map_scalar(lift.sealed()).chart_box(t0, t1);
+    if std::env::var_os("PROBE_AXIS").is_some()
+        && let Pcurve::Harmonic { u, v } = pcurve
+    {
+        let zero = |x: T| injective::exactly(Interval::from_certified(x), 0.0);
+        let mono = |ch: &Channel<T>| match *ch {
+            Channel::Angle { .. } => true,
+            Channel::Free { a, b, .. } => zero(a) && zero(b),
+        };
+        let m = [mono(u), mono(v)];
+        if m[0] || m[1] {
+            return Some(Row::Mixed(
+                ends,
+                [
+                    injective::bounds(w.u_min, w.u_max)?,
+                    injective::bounds(w.v_min, w.v_max)?,
+                ],
+                m,
+            ));
+        }
+    }
     Some(Row::Bulging([
         injective::bounds(w.u_min, w.u_max)?,
         injective::bounds(w.v_min, w.v_max)?,
@@ -4531,48 +4554,65 @@ fn extent_of(
     let mut rows: Vec<Row> = rows.collect::<Option<Vec<Row>>>()?;
     if std::env::var_os("PROBE_JOINT").is_some() {
         let n = rows.len();
+        let held = |r: &Row| match r {
+            Row::Ends(_, h) => Some(usize::from(*h == Axis::V)),
+            _ => None,
+        };
+        let moving = |r: &Row, k: usize| match r {
+            Row::Ends(_, h) => usize::from(*h == Axis::V) != k,
+            Row::Mixed(_, _, m) => m[k],
+            Row::Bulging(_) => false,
+        };
+        fn set(r: &mut Row, end: usize, k: usize, t: Interval) {
+            if let Row::Ends(e, _) | Row::Mixed(e, _, _) = r {
+                e[end][k] = t;
+            }
+        }
+        let ends_of = |r: &Row| match r {
+            Row::Ends(e, _) | Row::Mixed(e, _, _) => Some(*e),
+            Row::Bulging(_) => None,
+        };
+        let meet = |a: Interval, b: Interval| {
+            let (lo, hi) = (a.lo().max(b.lo()), a.hi().min(b.hi()));
+            (lo <= hi).then(|| Interval::from_bounds(lo, hi))
+        };
         for i in 0..n {
             let j = (i + 1) % n;
             if i == j {
                 continue;
             }
-            let (Row::Ends(a, ha), Row::Ends(b, hb)) = (&rows[i], &rows[j]) else {
+            let (Some(a), Some(b)) = (ends_of(&rows[i]), ends_of(&rows[j])) else {
                 continue;
             };
-            let (a_exit, b_entry, ha, hb) = (a[1], b[0], *ha, *hb);
-            if ha == hb {
-                continue;
-            }
-            // Row i holds axis ha: its exit's ha coordinate is the line.
-            // Row j moves on ha: tighten its entry's ha to the meet.
-            let tighten = |line: Interval, end: Interval| -> Option<Interval> {
-                let lo = line.lo().max(end.lo());
-                let hi = line.hi().min(end.hi());
-                (lo <= hi).then(|| Interval::from_bounds(lo, hi))
-            };
-            let k = usize::from(ha == Axis::V);
-            if let Some(t) = tighten(a_exit[k], b_entry[k]) {
-                if let Row::Ends(b, _) = &mut rows[j] {
-                    if std::env::var_os("PROBE_PRINT").is_some() && b[0][k].hi() - b[0][k].lo() > 1e-15 {
-                        eprintln!("[J] entry {:?} -> {:?}", b[0][k], t);
-                    }
-                    b[0][k] = t;
+            // Row i holds k, row j moves monotone on k: narrow j's entry.
+            if let Some(k) = held(&rows[i])
+                && moving(&rows[j], k)
+                && let Some(t) = meet(a[1][k], b[0][k])
+            {
+                if std::env::var_os("PROBE_PRINT").is_some() {
+                    eprintln!("[J] entry {:?} -> {:?}", b[0][k], t);
                 }
+                set(&mut rows[j], 0, k, t);
             }
-            let k = usize::from(hb == Axis::V);
-            if let Some(t) = tighten(b_entry[k], a_exit[k]) {
-                if let Row::Ends(a, _) = &mut rows[i] {
-                    if std::env::var_os("PROBE_PRINT").is_some() && a[1][k].hi() - a[1][k].lo() > 1e-15 {
-                        eprintln!("[J] exit {:?} -> {:?}", a[1][k], t);
-                    }
-                    a[1][k] = t;
+            if let Some(k) = held(&rows[j])
+                && moving(&rows[i], k)
+                && let Some(t) = meet(b[0][k], a[1][k])
+            {
+                if std::env::var_os("PROBE_PRINT").is_some() {
+                    eprintln!("[J] exit {:?} -> {:?}", a[1][k], t);
                 }
+                set(&mut rows[i], 1, k, t);
             }
         }
     }
     for row in rows {
         let boxes: Vec<[Interval; 2]> = match row {
             Row::Ends(ends, _) => ends.to_vec(),
+            Row::Mixed(ends, bx, m) => {
+                bulged = true;
+                let pick = |k: usize, p: [Interval; 2]| if m[k] { p[k] } else { bx[k] };
+                ends.iter().map(|p| [pick(0, *p), pick(1, *p)]).collect()
+            }
             Row::Bulging(enclosure) => {
                 if std::env::var_os("PROBE_PRINT").is_some() {
                     eprintln!("[B] box {enclosure:?}");
