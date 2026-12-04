@@ -762,3 +762,14 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - **Fix pass sent:** counts (231 `Crosses`), close the row, correct `departure`'s false "every smaller pair fails alike" doc, and pin the refusal depth in the sweep row.
   - **To the 8142 lane:** keep one spelling of "this vertex is tied" (8153's `tied` set vs 8142's `ties` map), and one constructor for the `SecondOrder` refusal if touched.
   - Reviewer archived.
+
+## 2026-12-04 02:08Z: tied-interim landed (EMBEDCORNER orchestrator)
+
+- **PR 8153 merged at `dca0912256`**, from head `ffba541f99`. CI run 47246484277 on that head is red only on cone-legs and the two inherited slow-set rows.
+- **The fix pass was text, a doc comment and one test:**
+  - The stated cost is now 8 boss walks, at 8v1, 11v1 and 12v1, re-measured at the head in one binary (`measure/tied-interim/head/` at `595dc2cb0`).
+  - 231 `Crosses` are pre-empted.
+  - Walk time on the tied tests: 810 s on main's walk, 21 s at the head.
+  - `refuses_at_its_ties` pins the depth; option (c)'s mutant reds it.
+- **Unit row closed.** Lane and reviewer archived.
+- **Next:** the 8142 lane merges main and re-scopes the exit to the composed rule, then a single FULL delta review.
