@@ -979,15 +979,11 @@ fn a_pin_mismatched_instance_offers_the_accept_and_accepting_is_one_undo() {
     assert_eq!(again, offer, "and with them the mismatch and its offer");
 }
 
-/// **What the store answers is said as-is**, and an accept moves onto
-/// the head the read offered: accepting when every reference already
-/// holds the store's version refuses in the kernel's words; accepting
-/// after the part's file has gone from under an offer moves onto the
-/// head the read held, and the landing that cannot resolve it re-reads
-/// the folder and offers nothing. Red if the first commits or says
-/// anything but the kernel's refusal; if the second does not commit the
-/// read's head, or leaves an offer standing; and red if an instance
-/// whose file is gone offers the accept when opened.
+/// **What the store answers is said as-is**: accepting when every
+/// reference already holds the store's version, and after the part's
+/// file has gone from under an offer. Red if either commits, or if the
+/// status line says anything but the kernel's own refusal; and red if
+/// an instance whose file is gone offers the accept.
 #[test]
 fn accepting_with_no_newer_version_or_no_file_says_the_kernels_refusal() {
     let tol = Tol::witness();
@@ -1033,28 +1029,16 @@ fn accepting_with_no_newer_version_or_no_file_says_the_kernels_refusal() {
         "{kernel:?}"
     );
 
-    // An offer drawn, then its part's file removed.
+    // An offer drawn, then its part's file removed: the accept reads
+    // the folder, which holds no post now.
     let (bench, mut session) = bench_with_the_post_moved("auth15-gone", tol);
     assert!(!row_of(&session, bench.post_a).offers.is_empty());
-    let head = Workspace::open(&bench.dir)
-        .expect("the directory scans")
-        .current_pin(bench.post.id, tol)
-        .expect("the post loads");
     std::fs::remove_file(post_file(&bench)).expect("the post is removed");
-    let accepted = session.perform(SessionOp::AcceptPartVersion { id: bench.post.id });
-    assert!(accepted.refusal.is_none(), "{:?}", accepted.refusal);
-    assert_eq!(
-        instance_of(&session, bench.post_a).0.pin,
-        head,
-        "the accept moves onto the head the read offered"
+    let kernel = said(&mut session, &bench);
+    assert!(
+        matches!(kernel, pncad::workspace::WorkspaceError::UnknownId { .. }),
+        "{kernel:?}"
     );
-    session.pump();
-    for post in [bench.post_a, bench.post_b] {
-        let row = row_of(&session, post);
-        assert_eq!(row.status.badge(), "FAILED", "no file resolves it: {row:?}");
-        assert_eq!(row.standing, None, "the folder was read again: {row:?}");
-        assert!(row.offers.is_empty(), "nothing is offered: {row:?}");
-    }
     // Opened now, the instance does not resolve at all, and no version
     // of a part with no file is on offer.
     let reopened = asm::open_bench(&bench, tol);
@@ -1214,57 +1198,41 @@ fn a_part_re_saved_while_open_is_offered_at_the_re_read_and_stays_drawn() {
 // and then reach a resolution by every route that re-resolves, and hold
 // the session to one rule: what the rows say agrees with itself.
 
-/// **The rows of the post's instances agree with one read**: an instance
-/// failing on its pin reads behind; a reference reads behind exactly
-/// where its row offers the accept; and two instances pinning one version
-/// read one standing. Answers each instance's standing.
-fn agreed(
-    session: &DocSession,
-    bench: &asm::Bench,
-    posts: &[RecipeNodeId],
-) -> Vec<Option<Standing>> {
+/// **The standing each of `posts` reads**, held to the one rule no
+/// row may break: an instance that fails on its pin reads behind.
+fn standings(session: &DocSession, posts: &[RecipeNodeId]) -> Vec<Option<Standing>> {
     let evaluation = session.evaluation().expect("a run landed");
-    let mut by_pin: Vec<(pncad::document::ContentPin, Option<Standing>)> = Vec::new();
     posts
         .iter()
         .map(|&post| {
             let row = row_of(session, post);
-            let pin = instance_of(session, post).0.pin;
-            let pin_fails = matches!(
-                tree::own_error(post, evaluation).map(|error| &error.kind),
-                Some(pncad::document::NodeErrorKind::Part {
-                    fault: pncad::document::PartFault::Unresolved {
-                        fault: pncad::document::ResolveFault::PinMismatch,
-                        ..
-                    },
-                    ..
-                })
-            );
-            if pin_fails {
+            if tree::own_error(post, evaluation).is_some_and(|error| error.kind.fails_on_its_pin())
+            {
                 assert_eq!(
                     row.standing,
                     Some(Standing::Behind),
                     "a pin that does not hold reads behind: {row:?}"
                 );
             }
-            let offers = matches!(
-                &row.offers[..],
-                [Offer::Commit(offer)] if offer.op == SessionOp::AcceptPartVersion { id: bench.post.id }
-            );
-            assert_eq!(
-                offers,
-                row.standing == Some(Standing::Behind),
-                "behind exactly where the accept is offered: {row:?}"
-            );
-            match by_pin.iter().find(|(seen, _)| *seen == pin) {
-                Some(&(_, first)) => {
-                    assert_eq!(first, row.standing, "one version, one standing: {row:?}");
-                }
-                None => by_pin.push((pin, row.standing)),
-            }
             row.standing
         })
         .collect()
+}
+
+/// Whether `post`'s row offers the post's accept, and nothing else.
+fn offers_the_accept(session: &DocSession, bench: &asm::Bench, post: RecipeNodeId) -> bool {
+    matches!(
+        &row_of(session, post).offers[..],
+        [Offer::Commit(offer)] if offer.op == SessionOp::AcceptPartVersion { id: bench.post.id }
+    )
+}
+
+/// The head the post's file holds now.
+fn the_posts_head(bench: &asm::Bench, tol: Tol) -> pncad::document::ContentPin {
+    Workspace::open(&bench.dir)
+        .expect("the directory scans")
+        .current_pin(bench.post.id, tol)
+        .expect("the post loads")
 }
 
 /// **An outside save under deleted instances is offered when their undo
@@ -1296,57 +1264,80 @@ fn an_outside_save_under_deleted_instances_is_offered_when_their_undo_lands() {
             "FAILED",
             "the premise"
         );
+        assert!(
+            offers_the_accept(&session, &bench, post),
+            "the accept is offered"
+        );
     }
-    assert_eq!(
-        agreed(&session, &bench, &posts),
-        [Some(Standing::Behind); 2],
-        "both read behind"
-    );
+    assert_eq!(standings(&session, &posts), [Some(Standing::Behind); 2]);
     let accepted = session.perform(SessionOp::AcceptPartVersion { id: bench.post.id });
     assert!(accepted.refusal.is_none(), "{:?}", accepted.refusal);
     session.pump();
     assert!(!tree::has_faults(&session.tree_rows()), "the posts resolve");
-    assert_eq!(
-        agreed(&session, &bench, &posts),
-        [Some(Standing::Current); 2]
-    );
+    assert_eq!(standings(&session, &posts), [Some(Standing::Current); 2]);
 }
 
-/// **An instance added after an outside save pins the read's head, with
-/// the rest**: the post re-saved from outside, a third post placed, then
-/// the folder read again. Red if the three instances ever read different
-/// standings for one version, if after the re-read they do not all read
-/// behind with the accept, or if accepting does not move all three onto
-/// the file's version.
+/// **A part the read never looked at is read when its instances come
+/// back**: both posts deleted, the folder read again (for an assembly
+/// that places no post), both deletes undone. Red if the restored posts
+/// read no standing, which is what the read taken without them says.
 #[test]
-fn an_instance_added_after_an_outside_save_reads_one_head_with_the_rest() {
+fn instances_restored_after_a_read_without_them_are_read_again() {
+    let tol = Tol::witness();
+    let bench = asm::bench("versions-unlooked", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    let posts = [bench.post_a, bench.post_b];
+    for post in [bench.post_b, bench.post_a] {
+        let deleted = session.perform(SessionOp::DeleteNode { node: post });
+        assert!(deleted.refusal.is_none(), "{:?}", deleted.refusal);
+        session.pump();
+    }
+    let reread = session.perform(SessionOp::ReadFolder);
+    assert!(reread.refusal.is_none(), "{:?}", reread.refusal);
+    assert!(
+        !session.store_read().looked_at(bench.post.id),
+        "the premise: the read holds nothing of the post"
+    );
+    for _ in 0..2 {
+        let undone = session.perform(SessionOp::Undo);
+        assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
+        session.pump();
+    }
+    assert_eq!(standings(&session, &posts), [Some(Standing::Current); 2]);
+}
+
+/// **An instance added after an outside save pins the file's version**:
+/// adding reads the folder, so the new instance pins the head the file
+/// holds, and the two placed before read behind it. Red if the new
+/// instance pins anything else, if the three do not read behind, behind
+/// and current, or if accepting does not move all three onto it.
+#[test]
+fn an_instance_added_after_an_outside_save_pins_the_files_version() {
     let tol = Tol::witness();
     let bench = asm::bench("versions-add-after", tol);
     let mut session = asm::open_bench(&bench, tol);
     move_the_posts_pin(&bench, tol);
+    let head = the_posts_head(&bench, tol);
+    assert_ne!(head, bench.post.pin, "the premise");
     let third = common::instance_in(&mut session, bench.post.id);
     let posts = [bench.post_a, bench.post_b, third];
     assert_eq!(
         instance_of(&session, third).0.pin,
-        instance_of(&session, bench.post_a).0.pin,
-        "the new instance pins the head the read holds"
+        head,
+        "the file's version"
     );
-    agreed(&session, &bench, &posts);
-
-    let reread = session.perform(SessionOp::ReadFolder);
-    assert!(reread.refusal.is_none(), "{:?}", reread.refusal);
     assert_eq!(
-        agreed(&session, &bench, &posts),
-        [Some(Standing::Behind); 3]
+        standings(&session, &posts),
+        [
+            Some(Standing::Behind),
+            Some(Standing::Behind),
+            Some(Standing::Current)
+        ]
     );
 
     let accepted = session.perform(SessionOp::AcceptPartVersion { id: bench.post.id });
     assert!(accepted.refusal.is_none(), "{:?}", accepted.refusal);
     session.pump();
-    let head = Workspace::open(&bench.dir)
-        .expect("the directory scans")
-        .current_pin(bench.post.id, tol)
-        .expect("the post loads");
     for post in posts {
         assert_eq!(
             instance_of(&session, post).0.pin,
@@ -1355,49 +1346,40 @@ fn an_instance_added_after_an_outside_save_reads_one_head_with_the_rest() {
         );
     }
     assert!(!tree::has_faults(&session.tree_rows()));
-    assert_eq!(
-        agreed(&session, &bench, &posts),
-        [Some(Standing::Current); 3]
-    );
+    assert_eq!(standings(&session, &posts), [Some(Standing::Current); 3]);
 }
 
-/// **An accept made after a second outside save lands onto the read, and
-/// the next offer is the newer version**: the read offered the first
-/// re-save, the file has moved again. Red if the accept does not move
-/// onto the head the read offered; if its landing leaves the rows
-/// current or offers an accept that moves nothing; or if the second
-/// accept does not resolve the posts.
+/// **An accept made after a second outside save moves onto the file's
+/// version, in one step**: the read offered the first re-save, the file
+/// has moved again, and the accept reads the folder before it acts.
+/// Red if the accept moves anywhere but the file's version now, takes
+/// more than one history step, or leaves a post unresolved or behind.
 #[test]
-fn an_accept_after_a_second_outside_save_lands_onto_the_read_and_offers_the_newer() {
+fn an_accept_after_a_second_outside_save_moves_onto_the_files_version() {
     let tol = Tol::witness();
     let (bench, mut session) = bench_with_the_post_moved("versions-accept-twice", tol);
     let posts = [bench.post_a, bench.post_b];
-    let read_head = Workspace::open(&bench.dir)
-        .expect("the directory scans")
-        .current_pin(bench.post.id, tol)
-        .expect("the post loads");
     move_the_post_again(&bench, tol);
+    let head = the_posts_head(&bench, tol);
+    let steps = session.history().len();
     let accepted = session.perform(SessionOp::AcceptPartVersion { id: bench.post.id });
     assert!(accepted.refusal.is_none(), "{:?}", accepted.refusal);
-    assert_eq!(instance_of(&session, bench.post_a).0.pin, read_head);
     session.pump();
-    assert_eq!(
-        agreed(&session, &bench, &posts),
-        [Some(Standing::Behind); 2]
-    );
-    let again = session.perform(SessionOp::AcceptPartVersion { id: bench.post.id });
-    assert!(again.refusal.is_none(), "{:?}", again.refusal);
-    session.pump();
+    assert_eq!(session.history().len(), steps + 1, "one step");
+    for post in posts {
+        assert_eq!(
+            instance_of(&session, post).0.pin,
+            head,
+            "onto the file's version"
+        );
+    }
     assert!(!tree::has_faults(&session.tree_rows()), "the posts resolve");
-    assert_eq!(
-        agreed(&session, &bench, &posts),
-        [Some(Standing::Current); 2]
-    );
+    assert_eq!(standings(&session, &posts), [Some(Standing::Current); 2]);
 }
 
 /// **A redo that re-lands an accept after an outside save is offered the
 /// newer version**: accepted, undone, the post re-saved again, redone.
-/// Red if the rows then disagree with one read, or do not read behind.
+/// Red if the posts do not read behind.
 #[test]
 fn a_redone_accept_after_an_outside_save_reads_behind() {
     let tol = Tol::witness();
@@ -1415,17 +1397,23 @@ fn a_redone_accept_after_an_outside_save_reads_behind() {
     let redone = session.perform(SessionOp::Redo);
     assert!(redone.refusal.is_none(), "{:?}", redone.refusal);
     session.pump();
-    assert_eq!(
-        agreed(&session, &bench, &posts),
-        [Some(Standing::Behind); 2]
-    );
+    assert_eq!(standings(&session, &posts), [Some(Standing::Behind); 2]);
+    for post in posts {
+        assert!(
+            offers_the_accept(&session, &bench, post),
+            "the accept is offered"
+        );
+    }
 }
 
-/// **A redo that re-lands an added instance after an outside save agrees
-/// with one read**: a third post placed, undone, the post re-saved,
-/// redone. Red if the three instances' rows disagree.
+/// **A redo that re-lands an added instance after an outside save keeps
+/// its pin, and reads one standing with the rest**: a third post placed,
+/// undone, the post re-saved, redone, then the folder read. Red if the
+/// redone instance pins anything but the version it was added at; if
+/// the three read different standings; or if after the read they do not
+/// all read behind.
 #[test]
-fn a_redone_instance_after_an_outside_save_agrees_with_one_read() {
+fn a_redone_instance_after_an_outside_save_keeps_its_pin() {
     let tol = Tol::witness();
     let bench = asm::bench("versions-redo-add", tol);
     let mut session = asm::open_bench(&bench, tol);
@@ -1437,7 +1425,19 @@ fn a_redone_instance_after_an_outside_save_agrees_with_one_read() {
     let redone = session.perform(SessionOp::Redo);
     assert!(redone.refusal.is_none(), "{:?}", redone.refusal);
     session.pump();
-    agreed(&session, &bench, &[bench.post_a, bench.post_b, third]);
+    let posts = [bench.post_a, bench.post_b, third];
+    for post in posts {
+        assert_eq!(
+            instance_of(&session, post).0.pin,
+            bench.post.pin,
+            "the version it was added at"
+        );
+    }
+    let read = standings(&session, &posts);
+    assert!(read.iter().all(|standing| *standing == read[0]), "{read:?}");
+    let reread = session.perform(SessionOp::ReadFolder);
+    assert!(reread.refusal.is_none(), "{:?}", reread.refusal);
+    assert_eq!(standings(&session, &posts), [Some(Standing::Behind); 3]);
 }
 
 /// The post re-saved once more, at another size than
@@ -1478,10 +1478,7 @@ fn a_save_into_a_folder_holding_another_version_reads_that_folder() {
         }
         resave_the_post_in(&other, bench.post.id, 0.005, tol);
         let mut session = asm::open_bench(&bench, tol);
-        assert_eq!(
-            agreed(&session, &bench, &posts),
-            [Some(Standing::Current); 2]
-        );
+        assert_eq!(standings(&session, &posts), [Some(Standing::Current); 2]);
         let to = other.join(
             bench
                 .asm_path
@@ -1497,7 +1494,7 @@ fn a_save_into_a_folder_holding_another_version_reads_that_folder() {
         assert!(saved.refusal.is_none(), "{tag}: {:?}", saved.refusal);
         session.pump();
         assert_eq!(
-            agreed(&session, &bench, &posts),
+            standings(&session, &posts),
             [Some(Standing::Behind); 2],
             "{tag}: the posts read the second folder's post"
         );

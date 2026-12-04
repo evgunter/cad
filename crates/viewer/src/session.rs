@@ -789,6 +789,7 @@ impl core::fmt::Debug for Derived {
 #[derive(Clone, Copy)]
 pub struct Current<'a> {
     run: &'a LandedRun,
+    files: &'a PartFiles,
 }
 
 impl<'a> Current<'a> {
@@ -845,9 +846,10 @@ impl<'a> Current<'a> {
         Some(crate::recourse::Ran::node(self, &error.kind))
     }
 
-    /// The part files the run's resolver could name ([`PartFiles`]).
+    /// The part files the session's current read names
+    /// ([`DocSession::part_files`]).
     pub fn files(self) -> &'a PartFiles {
-        &self.run.files
+        self.files
     }
 }
 
@@ -898,12 +900,11 @@ struct LandedRun {
     /// because one refusal still has a report: the one
     /// `ProductErrorKind::means_no_body` reads as an absence.
     checks: Option<ChecksReport>,
-    /// **The part files the run's resolver could name** — one scan of
-    /// the session's directory, taken at landing ([`PartFiles`]'s doc
-    /// says why then): the file names the tree names this pair's
-    /// instances and their carried lines by. Unscanned for a document that
-    /// instantiates nothing, which never asks.
-    files: PartFiles,
+    /// **Whether this pair instantiates a part**, so names one: its
+    /// instances and their carried lines are named from the session's
+    /// current read ([`DocSession::part_files`]). A document that
+    /// instantiates nothing never asks.
+    names_parts: bool,
     /// **What the certifying scalar said of this pair's clearance
     /// requirements** ([`Clearances`]): owed by the landing, and settled
     /// into it when the certify seam answers ([`DocSession::settle`]).
@@ -974,7 +975,7 @@ impl core::fmt::Debug for LandedRun {
             generation,
             gather,
             checks,
-            files,
+            names_parts,
             clearances,
         } = self;
         let mut out = f.debug_struct("LandedRun");
@@ -985,7 +986,7 @@ impl core::fmt::Debug for LandedRun {
                 .field("body", &format_args!("<Body>")),
             Err(fault) => out.field("fault", fault),
         };
-        out.field("files", files);
+        out.field("names_parts", names_parts);
         out.field("clearances", clearances);
         match checks {
             Some(report) => out.field(
@@ -1624,15 +1625,17 @@ impl DocSession {
         space_evaluation(&self.derived, &self.history)
     }
 
-    /// The part files the landed run's resolver could name
-    /// ([`PartFiles`]): what the tree names an instance's part by.
-    /// Unscanned while nothing has landed.
+    /// **The part files the session's current read names**
+    /// ([`PartFiles`]): what the tree names an instance's part by, read
+    /// off the same read the instance's standing is, so one moment
+    /// feeds both. Unscanned while no run of a document that
+    /// instantiates a part has landed.
     pub fn part_files(&self) -> &PartFiles {
         static UNSCANNED: PartFiles = PartFiles::Unscanned;
-        self.derived
-            .landed
-            .as_ref()
-            .map_or(&UNSCANNED, |run| &run.files)
+        match &self.derived.landed {
+            Some(run) if run.names_parts => self.store.files(),
+            _ => &UNSCANNED,
+        }
     }
 
     /// Why the landed evaluation's product does not gather, if it does
@@ -1806,7 +1809,11 @@ impl DocSession {
         if self.busy() || self.derived.scratch.is_some() {
             return None;
         }
-        self.derived.landed.as_ref().map(|run| Current { run })
+        let files = self.part_files();
+        self.derived
+            .landed
+            .as_ref()
+            .map(|run| Current { run, files })
     }
 
     /// The generation the session is waiting for a result on.
@@ -1918,7 +1925,7 @@ impl DocSession {
         // document, which is what the viewport shows too.
         match &self.derived.landed {
             Some(run) => {
-                let mut rows = tree::rows(&run.doc, Some(&run.evaluation), &run.files);
+                let mut rows = tree::rows(&run.doc, Some(&run.evaluation), self.part_files());
                 // A clearance row reads what the certifying scalar said
                 // of this landing, or that it is still saying it.
                 for row in &mut rows {
@@ -2195,11 +2202,7 @@ impl DocSession {
             }
         };
         // Only a document that instantiates a part has a part to name.
-        let files = if instantiates_a_part(doc) {
-            PartFiles::read_off(&self.store)
-        } else {
-            PartFiles::Unscanned
-        };
+        let names_parts = instantiates_a_part(doc);
         // **The door runs at rest**: the report reads it pending until
         // the job lands ([`DocSession::settle`]).
         let (checks, door) = checks.map_or((None, None), |(report, door)| (Some(report), door));
@@ -2235,7 +2238,7 @@ impl DocSession {
             generation: done.generation,
             gather,
             checks,
-            files,
+            names_parts,
             clearances,
         });
         // **The second prune** (DI5): whether a free-move gesture's copy
@@ -2601,11 +2604,10 @@ impl DocSession {
             | SessionOp::AddInstance { .. }
             | SessionOp::RepointPlacements { .. }) => {
                 let inserts = matches!(op, SessionOp::AddInstance { .. });
-                // A part the read never looked at is read now, so the
-                // instance pins a head the read holds.
-                if let SessionOp::AddInstance { id } = op
-                    && !self.store.looked_at(id)
-                {
+                // Adding an instance acts on what the folder answers, so
+                // the folder is read now, for this part as well, and the
+                // instance pins the head that read holds.
+                if let SessionOp::AddInstance { id } = op {
                     self.reread_store(Some(id));
                 }
                 let door = self.creation_door(op);
@@ -2795,11 +2797,12 @@ impl DocSession {
     /// reference from the session's read of its folder: identity as
     /// asked for, version the head the read holds, so the new instance
     /// and every one already placed are read against one head. The
-    /// operation's arm reads a part the read never looked at first.
+    /// operation's arm takes that read first, for `id` as well.
     ///
     /// A part whose head the read cannot hold refuses HERE, in the
-    /// store's own words — before a node exists — rather than as an
-    /// unresolvable instance the user then has to delete.
+    /// store's own words as the read kept them ([`parts::StoreRead::pin_of`])
+    /// — before a node exists — rather than as an unresolvable instance
+    /// the user then has to delete.
     ///
     /// **Identity is checked before the directory**, deliberately: a
     /// document is its own document wherever its file lives, so the
@@ -2810,11 +2813,7 @@ impl DocSession {
         if let Some(refusal) = Refusal::self_instance(self.committed_doc().id(), id) {
             return Err(refusal);
         }
-        let pin = match self.store.head(id) {
-            Some(pin) => pin,
-            // The read holds no head: the store's own refusal says why.
-            None => self.read_store(|ws| ws.current_pin(id, self.tol))?,
-        };
+        let pin = self.store.pin_of(id)?;
         // A creation: a space of its own, and the instance into it by
         // the identity bundle.
         Ok(creating(move |run| {
@@ -2830,41 +2829,23 @@ impl DocSession {
         }))
     }
 
-    /// Move every reference to the part `id` onto the head the
-    /// session's read of its folder holds, the one its standing offered,
-    /// as one action ([`pncad::document::update_references`]), applied
-    /// whole. Where the read holds no head, the store's own elaboration
-    /// ([`pncad::workspace::update_to_store`]) says why.
+    /// Move every reference to the part `id` onto the head its file
+    /// holds now, as one action ([`pncad::document::update_references`]),
+    /// applied whole. An accept acts on what the folder answers, so the
+    /// folder is read first, for `id` as well, and the references move
+    /// onto the head that read holds; where it holds none, its refusal
+    /// is the answer ([`parts::StoreRead::pin_of`]).
     fn accept_part_version(&mut self, id: DocumentId) -> OpOutcome {
+        self.reread_store(Some(id));
         let doc = self.committed_doc();
-        let edits = match self.store.head(id) {
-            Some(head) => pncad::document::update_references(doc, id, head)
-                .map_err(|error| Refusal::from(pncad::workspace::WorkspaceError::Update { error })),
-            None => self.read_store(|ws| pncad::workspace::update_to_store(doc, id, ws, self.tol)),
-        };
+        let edits = self.store.pin_of(id).and_then(|head| {
+            pncad::document::update_references(doc, id, head)
+                .map_err(|error| Refusal::from(pncad::workspace::WorkspaceError::Update { error }))
+        });
         match edits {
             Ok(edits) => self.commit_action(edits),
             Err(refusal) => OpOutcome::refused(refusal),
         }
-    }
-
-    /// **A read of the session's store, refused typed**: `read` over
-    /// the directory every reference resolves against
-    /// ([`DirResolver::workspace`]) — [`Refusal::NoDocumentDirectory`]
-    /// for a session with no backing file, and the store's own
-    /// refusal, scan or read, as [`Refusal::Workspace`].
-    fn read_store<T>(
-        &self,
-        read: impl FnOnce(&pncad::workspace::Workspace) -> Result<T, pncad::workspace::WorkspaceError>,
-    ) -> Result<T, Refusal> {
-        let resolver = self
-            .resolver
-            .as_deref()
-            .ok_or(Refusal::NoDocumentDirectory)?;
-        resolver
-            .workspace()
-            .and_then(|ws| read(&ws))
-            .map_err(Refusal::from)
     }
 
     /// **A number written at a slot**: the slot reads a literal of it,
@@ -6848,8 +6829,9 @@ fn instantiates_a_part(doc: &Doc<ProfileProgram>) -> bool {
 
 /// **Whether `evaluation` of `doc` contradicts the folder's read**
 /// ([`crate::parts`] module docs): an instance of a part the read never
-/// looked at, or one whose failure to resolve the read contradicts
-/// ([`parts::StoreRead::contradicted_by`]).
+/// looked at, one whose failure to resolve the read contradicts
+/// ([`parts::StoreRead::contradicted_by`]), or one that drew while the
+/// read's scan refused.
 fn contradicts_the_read(
     store: &parts::StoreRead,
     doc: &Doc<ProfileProgram>,
@@ -6859,14 +6841,12 @@ fn contradicts_the_read(
         let Some(Node::InstantiatePart { doc_ref, .. }) = doc.node(node) else {
             return false;
         };
+        let error = tree::own_error(node, evaluation);
         !store.looked_at(doc_ref.id)
-            || matches!(
-                tree::own_error(node, evaluation).map(|error| &error.kind),
-                Some(pncad::document::NodeErrorKind::Part {
-                    fault: pncad::document::PartFault::Unresolved { fault, .. },
-                    ..
-                }) if store.contradicted_by(doc_ref, fault)
-            )
+            || (store.refused() && error.is_none())
+            || error
+                .and_then(|error| error.kind.unresolved_reference())
+                .is_some_and(|(_, fault)| store.contradicted_by(doc_ref, &fault))
     })
 }
 

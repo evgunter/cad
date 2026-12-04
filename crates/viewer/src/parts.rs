@@ -24,15 +24,26 @@
 //! reference's standing is read off it ([`StoreRead::standing`]), a new
 //! instance pins the head it holds, and an accept moves onto that head.
 //!
-//! The read is taken at open, after the session's own saves, when the
-//! Add part chooser opens, and at `SessionOp::ReadFolder` and
-//! `SessionOp::Reevaluate`. One more reader sits outside it: the
+//! The read is taken:
+//!
+//! - at New, as the read of no folder ([`StoreRead::unbacked`]);
+//! - at open, and after each of the session's own saves (Save, Save as
+//!   a new document);
+//! - when the Add part chooser opens and at its Rescan
+//!   (`SessionOp::ReadFolder`), and at `SessionOp::Reevaluate`;
+//! - by the two doors that act on what the folder answers, before they
+//!   act: adding an instance pins the head of the read it takes, and an
+//!   accept moves onto it ([`StoreRead::pin_of`]);
+//! - at a landing that contradicts it.
+//!
+//! The last is there because one more reader sits outside the read: the
 //! evaluation resolves a reference against the folder as it is when it
 //! runs, which for a reference the memo cannot serve is later than the
 //! read. So a landing whose instance fails in a way the read
-//! contradicts ([`StoreRead::contradicted_by`]), or that references a
-//! part the read never looked at, is evidence the read is stale, and the
-//! session takes it again then.
+//! contradicts ([`StoreRead::contradicted_by`]), that references a part
+//! the read never looked at, or that draws an instance while the read's
+//! scan refused, is evidence the read is stale, and the session takes
+//! it again then.
 //!
 //! Module kind: **vocabulary** (`crates/viewer/README.md`, Module
 //! boundaries). It names no driver type and no `app`-only crate: what
@@ -45,6 +56,7 @@ use std::sync::Arc;
 
 use pncad::document::{ContentPin, DocRef, DocumentId, Node, ProfileDoc, ResolveFault};
 use pncad::geom_core::Tol;
+use pncad::workspace::WorkspaceError;
 
 use crate::docio::DirResolver;
 use crate::frame::Tone;
@@ -158,22 +170,48 @@ impl Standing {
 ///
 /// A head is read only for a referenced id, since reading one loads
 /// the whole file. A referenced part whose file is missing or refuses
-/// to load has no head here: the evaluation that resolves it says why,
-/// on its instance's row.
+/// to load has no head here, and the read keeps the store's refusal in
+/// its place, for a door that asks ([`Self::pin_of`]); the evaluation
+/// that resolves it says why on its instance's row.
 #[derive(Debug)]
 pub struct StoreRead {
     dir: Option<PathBuf>,
-    read: Result<Folder, Refusal>,
+    read: Result<Folder, Unread>,
+    /// The file names the scan found ([`PartFiles`]), read off it once.
+    files: PartFiles,
+}
+
+/// Why a read holds no folder: there is none to read, or its scan
+/// refused. Kept so every question asked of the read answers that
+/// refusal again, in the store's own words ([`Unread::refusal`]).
+#[derive(Debug)]
+enum Unread {
+    /// A session with no backing file.
+    NoFolder,
+    /// The scan's own refusal.
+    Refused(Arc<WorkspaceError>),
+}
+
+impl Unread {
+    /// The refusal this stands for, as a door or the chooser says it.
+    fn refusal(&self) -> Refusal {
+        match self {
+            Self::NoFolder => Refusal::NoDocumentDirectory,
+            Self::Refused(error) => Refusal::Workspace(Arc::clone(error)),
+        }
+    }
 }
 
 /// What a clean scan of the folder answered.
 #[derive(Debug)]
 struct Folder {
+    /// The document the read was taken for, which is never its own part.
+    open: DocumentId,
     /// Every document in the folder, by id.
     documents: BTreeMap<DocumentId, PathBuf>,
     /// Each referenced document the read looked at: its head pin, or
-    /// `None` where its file is missing or did not load.
-    heads: BTreeMap<DocumentId, Option<ContentPin>>,
+    /// the store's refusal where its file is missing or did not load.
+    heads: BTreeMap<DocumentId, Result<ContentPin, Arc<WorkspaceError>>>,
 }
 
 impl StoreRead {
@@ -181,10 +219,13 @@ impl StoreRead {
     /// which every question to it refuses ([`Refusal::NoDocumentDirectory`]).
     #[must_use]
     pub fn unbacked() -> Self {
-        Self {
-            dir: None,
-            read: Err(Refusal::NoDocumentDirectory),
-        }
+        Self::of(None, Err(Unread::NoFolder))
+    }
+
+    /// The read of `dir` that answered `read`, with its file names.
+    fn of(dir: Option<PathBuf>, read: Result<Folder, Unread>) -> Self {
+        let files = PartFiles::of(&read);
+        Self { dir, read, files }
     }
 
     /// **Read `resolver`'s folder for `doc`**, and for the part `also`
@@ -204,7 +245,7 @@ impl StoreRead {
         };
         let read = resolver
             .workspace()
-            .map_err(Refusal::from)
+            .map_err(|error| Unread::Refused(Arc::new(error)))
             .map(|workspace| {
                 let mut heads = BTreeMap::new();
                 // The open document is never its own part, so it is never
@@ -216,21 +257,22 @@ impl StoreRead {
                     if !seen.insert(id) {
                         continue;
                     }
-                    let head = workspace.head(id, tol).ok().map(|(part, pin)| {
-                        owed.extend(referenced(&part));
-                        pin
-                    });
+                    let head = workspace
+                        .head(id, tol)
+                        .map_err(Arc::new)
+                        .map(|(part, pin)| {
+                            owed.extend(referenced(&part));
+                            pin
+                        });
                     heads.insert(id, head);
                 }
                 Folder {
+                    open: doc.id(),
                     documents: workspace.documents().clone(),
                     heads,
                 }
             });
-        Self {
-            dir: Some(resolver.dir().to_path_buf()),
-            read,
-        }
+        Self::of(Some(resolver.dir().to_path_buf()), read)
     }
 
     /// The folder that was read; `None` for a session with no file.
@@ -243,7 +285,51 @@ impl StoreRead {
     /// one the read never looked at.
     #[must_use]
     pub fn head(&self, id: DocumentId) -> Option<ContentPin> {
-        self.read.as_ref().ok()?.heads.get(&id).copied().flatten()
+        self.read
+            .as_ref()
+            .ok()?
+            .heads
+            .get(&id)?
+            .as_ref()
+            .ok()
+            .copied()
+    }
+
+    /// **The read's answer for the part `id`, as a door acts on it**:
+    /// its head, or the refusal that stands where the read holds none
+    /// (no folder, the scan's refusal, the part's own). A door asks this
+    /// of a read taken for `id`, which leaves unread only the open
+    /// document itself, refused as such.
+    ///
+    /// # Errors
+    ///
+    /// The refusal the read holds for `id`.
+    ///
+    /// # Panics
+    ///
+    /// If the read was not taken for `id`: a door that asks of a part
+    /// its read never looked at has skipped the read it acts on.
+    pub fn pin_of(&self, id: DocumentId) -> Result<ContentPin, Refusal> {
+        let folder = self.read.as_ref().map_err(Unread::refusal)?;
+        match folder.heads.get(&id) {
+            Some(Ok(pin)) => Ok(*pin),
+            Some(Err(error)) => Err(Refusal::Workspace(Arc::clone(error))),
+            None => Err(Refusal::self_instance(folder.open, id)
+                .unwrap_or_else(|| panic!("the read was not taken for the part {id:?}"))),
+        }
+    }
+
+    /// **The file names this read's scan found** ([`PartFiles`]).
+    #[must_use]
+    pub fn files(&self) -> &PartFiles {
+        &self.files
+    }
+
+    /// **Whether this read's scan of a folder refused**, which a
+    /// session with no folder's read did not.
+    #[must_use]
+    pub fn refused(&self) -> bool {
+        matches!(self.read, Err(Unread::Refused(_)))
     }
 
     /// **`doc_ref`'s standing**: `None` where the read holds no head
@@ -290,10 +376,11 @@ impl StoreRead {
     /// **The parts this read offers to `open`**, or why it offers none
     /// ([`catalogue`]): the scan's refusal is the read's whole answer,
     /// so a folder that is not a healthy store lists nothing at all.
-    pub fn catalogue(&self, open: DocumentId) -> Result<Vec<PartEntry>, &Refusal> {
+    pub fn catalogue(&self, open: DocumentId) -> Result<Vec<PartEntry>, Refusal> {
         self.read
             .as_ref()
             .map(|folder| catalogue(&folder.documents, open))
+            .map_err(Unread::refusal)
     }
 
     /// **A line's summary of this read**: the folder and how many
@@ -308,10 +395,10 @@ impl StoreRead {
             Ok(folder) => format!(
                 "{dir}: {} documents, {} of {} referenced heads read",
                 folder.documents.len(),
-                folder.heads.values().flatten().count(),
+                folder.heads.values().filter(|head| head.is_ok()).count(),
                 folder.heads.len()
             ),
-            Err(refusal) => format!("{dir}: refused: {refusal}"),
+            Err(unread) => format!("{dir}: refused: {}", unread.refusal()),
         }
     }
 }
@@ -324,13 +411,17 @@ impl StoreRead {
         dir: Option<PathBuf>,
         documents: Result<BTreeMap<DocumentId, PathBuf>, Refusal>,
     ) -> Self {
-        Self {
-            dir,
-            read: documents.map(|documents| Folder {
+        let read = match documents {
+            Ok(documents) => Ok(Folder {
+                open: DocumentId::derive("parts-scanned-open"),
                 documents,
                 heads: BTreeMap::new(),
             }),
-        }
+            Err(Refusal::NoDocumentDirectory) => Err(Unread::NoFolder),
+            Err(Refusal::Workspace(error)) => Err(Unread::Refused(error)),
+            Err(other) => panic!("a scan refuses only as the store: {other:?}"),
+        };
+        Self::of(dir, read)
     }
 }
 
@@ -413,7 +504,7 @@ impl PartChooser {
 
     /// The read's answer: the parts on offer, or the refusal to show
     /// instead of a list ([`StoreRead::catalogue`]).
-    pub fn offered(&self) -> Result<Vec<PartEntry>, &Refusal> {
+    pub fn offered(&self) -> Result<Vec<PartEntry>, Refusal> {
         self.census.read.catalogue(self.census.open)
     }
 
@@ -445,10 +536,11 @@ impl PartChooser {
 /// name: how the feature tree names a part, where the document layer
 /// can only name it by its id.
 ///
-/// Read off the session's [`StoreRead`] when a run lands
-/// ([`PartFiles::read_off`]), so the tree names a part from the same
-/// read its standing comes from: a file renamed or removed on disk is
-/// named as it was until the folder is read again.
+/// Read off the scan of each [`StoreRead`] once ([`StoreRead::files`]),
+/// and named from the session's current read wherever a part is named,
+/// so the tree names a part from the same read its standing comes from:
+/// a file renamed or removed on disk is named as it was until the folder
+/// is read again.
 ///
 /// It says which of three things it knows, and a surface names a part
 /// by that, never by its id ([`PartFiles::name`]): no scan yet, a scan
@@ -476,21 +568,20 @@ impl PartFiles {
     /// What a surface names a part the scan found no file for.
     pub const NO_FILE: &str = "no file for this part";
 
-    /// The file names `read`'s scan found: none for a session with no
+    /// The file names a read's scan found: none for a session with no
     /// folder, which has scanned nothing, and [`Self::Refused`] where
     /// the scan refused.
-    #[must_use]
-    pub fn read_off(read: &StoreRead) -> Self {
-        match (&read.dir, &read.read) {
-            (None, _) => Self::Scanned(BTreeMap::new()),
-            (Some(_), Ok(folder)) => Self::Scanned(
+    fn of(read: &Result<Folder, Unread>) -> Self {
+        match read {
+            Err(Unread::NoFolder) => Self::Scanned(BTreeMap::new()),
+            Ok(folder) => Self::Scanned(
                 folder
                     .documents
                     .iter()
                     .map(|(&id, path)| (id, file_name(path)))
                     .collect(),
             ),
-            (Some(_), Err(_)) => Self::Refused,
+            Err(Unread::Refused(_)) => Self::Refused,
         }
     }
 
@@ -524,13 +615,13 @@ mod tests {
         let tol = Tol::witness();
         let doc = Doc::empty_derived("parts-three-states-open", tol);
         let read = StoreRead::taken(Some(&DirResolver::new(missing)), &doc, None, tol);
-        let refused = PartFiles::read_off(&read);
+        let refused = read.files().clone();
         assert_eq!(
             refused,
             PartFiles::Refused,
             "a directory that cannot be read"
         );
-        let none = PartFiles::read_off(&StoreRead::unbacked());
+        let none = StoreRead::unbacked().files().clone();
         let named = [
             PartFiles::Unscanned.name(id),
             refused.name(id),

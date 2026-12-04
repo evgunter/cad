@@ -118,11 +118,13 @@ version than the one it pins says **its file holds another version**,
 and its row offers **Accept updated version**: every instance of that
 part moves onto that version, as one undoable edit. The session reads
 the document's folder when it opens or saves the document, when the
-Add part chooser opens and at its **Rescan**, and at **Re-evaluate**;
-a new instance pins the version that read holds, and an accept moves
-onto it. A change made to a part while the assembly is open shows at
-the next of those, or as soon as an evaluation finds a part's file
-disagreeing with the read, which reads the folder again. Results are
+Add part chooser opens and at its **Rescan**, at the **Re-evaluate**
+offered after a canceled run, and each time an instance is added or
+an accept is made: a new instance pins the version its file holds
+then, and an accept moves onto it. A change made to a part while the
+assembly is open shows at the next of those, or as soon as an
+evaluation finds a part's file disagreeing with the read, which reads
+the folder again. Results are
 kept per reference, not per file, so until the accept the session
 goes on drawing the version an instance pins.
 

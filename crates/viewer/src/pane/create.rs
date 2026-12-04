@@ -544,7 +544,7 @@ fn part_listing(ui: &mut egui::Ui, theme: &Theme, chooser: &PartChooser) -> Opti
         // The refusing layer's own sentence — the store's or the
         // directory rule's — never one composed here.
         Err(refusal) => {
-            crate::widgets::message_toned(ui, crate::shown(refusal), theme, chooser.tone());
+            crate::widgets::message_toned(ui, crate::shown(&refusal), theme, chooser.tone());
         }
     }
     chosen
