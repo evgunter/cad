@@ -121,3 +121,7 @@ rayon = { workspace = true }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+[[test]]
+name = "review_arc_overlap_tie"
+path = "tests/review_arc_overlap_tie.rs"

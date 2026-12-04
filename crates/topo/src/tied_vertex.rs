@@ -320,7 +320,16 @@ pub(crate) fn settle<T: geom_core::Real>(
     match decided {
         Ok(tie) => Settled::Kept(tie),
         Err(TieRefused::HigherOrder) if x.straight && y.straight => Settled::StraightPair,
-        Err(TieRefused::HigherOrder) if one_curve() => Settled::OneCurve,
+        // REVIEW PROBE toggles (not for merge): PRE8097 passes every curved
+        // HigherOrder; MAINSETTLE (or the flag file) refuses every one, as main.
+        Err(TieRefused::HigherOrder) if std::env::var_os("PRE8097").is_some() => Settled::OneCurve,
+        Err(TieRefused::HigherOrder)
+            if (std::env::var_os("MAINSETTLE").is_none()
+                && !std::path::Path::new("/tmp/claude-0/s/487587905612/scratchpad/mainsettle").exists())
+                && one_curve() =>
+        {
+            Settled::OneCurve
+        }
         Err(cause) => Settled::Refused(cause),
     }
 }
@@ -393,7 +402,16 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                 let one_curve = || crate::census::curved_overlap(body, x.edge, y.edge, band);
                 match settle(x, y, decided, one_curve) {
                     Settled::Kept(tie) => facts.keep_tie(vertex, tie),
-                    Settled::StraightPair | Settled::OneCurve => {}
+                    Settled::StraightPair => {}
+                    Settled::OneCurve => {
+                        // REVIEW PROBE (not for merge): log each OneCurve pass.
+                        if let Some(path) = std::env::var_os("REVIEWLOG") {
+                            use std::io::Write as _;
+                            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                                let _ = writeln!(f, "ONECURVE {vertex:?} {:?} {:?}", x.edge, y.edge);
+                            }
+                        }
+                    }
                     Settled::Refused(cause) => {
                         errors.push(crate::ValidationError::TiedVertexUnread {
                             vertex,
@@ -1011,5 +1029,47 @@ mod one_curve_rows {
             !overlap && refused_higher_order(&errors) && kept == 0,
             "δ = {hi:e}: refuses HigherOrder: {errors:?}"
         );
+    }
+
+    /// REVIEW PROBE (not for merge): coaxial unit circles `δ` apart in
+    /// height, quarter arcs from `(1, 0, 0)`; bisect `δ` where the census's
+    /// one-curve reading flips, and read tier 3 one ulp each side.
+    #[test]
+    fn review_coaxial_circles_apart_in_height_flip_with_the_census() {
+        let v = Point3::new(1.0, 0.0, 0.0);
+        let arm = FRAC_PI_2;
+        let pair = |delta: f64| {
+            let lifted = circle(
+                Point3::new(0.0, 0.0, delta),
+                Vec3::unit_z(),
+                1.0,
+                Vec3::unit_x(),
+            );
+            fan(v, [(&unit(), arm), (&lifted, 0.5 * arm)])
+        };
+        let overlap = |delta: f64| {
+            let (body, edges) = pair(delta);
+            read(&body, edges).2
+        };
+        let b = band();
+        println!("REVIEW band zero {:e} escalate {:e}", b.zero(), b.escalate());
+        for d in [0.0, 0.25 * b.zero(), 0.5 * b.zero(), b.zero()] {
+            let (body, edges) = pair(d);
+            let (errors, kept, ov) = read(&body, edges);
+            println!("REVIEW coax δ={d:e}: overlap {ov}, kept {kept}, errors {errors:?}");
+        }
+        let (mut lo, mut hi) = (0.0_f64, b.zero());
+        assert!(overlap(lo) && !overlap(hi), "brackets");
+        while lo.next_up() < hi {
+            let mid = 0.5 * (lo + hi);
+            let mid = if mid <= lo { lo.next_up() } else { mid };
+            if overlap(mid) { lo = mid } else { hi = mid }
+        }
+        for d in [lo, hi] {
+            let (body, edges) = pair(d);
+            let (errors, kept, ov) = read(&body, edges);
+            println!("REVIEW coax flip δ={d:e} (zero×{:.3}): overlap {ov}, kept {kept}, errors {errors:?}", d / b.zero());
+            assert!(ov || !errors.is_empty() || kept > 0, "δ={d:e}: a tie passed that the census does not read");
+        }
     }
 }

@@ -1,0 +1,154 @@
+//! Review probes for PR 8189 (EMBEDCORNER arc-overlap-tie). Not for merge.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use core::f64::consts::PI;
+use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
+use sweep::Revolution;
+use sweep::test_support::{finished, revolved_about_y};
+use topo::{
+    Body, BooleanResult, Cell, CensusContact, ContactRecords, SplitPart, ValidationError, subtract,
+    transform_rigid, validate_geometric, validate_pseudomanifold,
+};
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+fn keeled(s: f64, turn: f64) -> Body<f64> {
+    let loop_of = |pts: &[(f64, f64)]| pts.iter().map(|&(x, y)| (Point2::new(x, y), 0.0)).collect();
+    let ring = revolved_about_y(
+        loop_of(&[(0.5, 0.0), (3.0, 0.0), (3.0, 2.0), (0.5, 2.0)]),
+        Revolution::Partial(1.5 * PI),
+        tol(),
+    );
+    let tip = 1.0 + s * tol().eps();
+    let v = revolved_about_y(
+        loop_of(&[(1.7, 2.5), (2.0, tip), (2.3, 2.5)]),
+        Revolution::Partial(150f64.to_radians()),
+        tol(),
+    );
+    let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), turn.to_radians());
+    let v = transform_rigid(&v, &geom_core::test_support::rigid(&turn, tol())).unwrap();
+    match subtract(
+        &finished("the annulus", ring, tol()),
+        &finished("the V", v, tol()),
+        tol(),
+    ) {
+        Ok(BooleanResult::Body(b)) => b.body.into_body(),
+        other => panic!("the annulus less the V: {other:?}"),
+    }
+}
+
+fn short(r: &Result<(), Vec<ValidationError>>) -> String {
+    match r {
+        Ok(()) => "Ok".into(),
+        Err(es) => es
+            .iter()
+            .map(|e| {
+                let s = format!("{e:?}");
+                s.chars().take(160).collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n      "),
+    }
+}
+
+/// Records every UnrecordedContact the census names, as the test door does.
+fn records_from(body: &Body<f64>, errors: &[ValidationError]) -> Option<ContactRecords> {
+    let mut pairs = Vec::new();
+    for e in errors {
+        match e {
+            ValidationError::UnrecordedContact { contact, .. } => pairs.push(match *contact {
+                CensusContact::EdgeEdgeOverlap { a, b } => (Cell::Edge(a), Cell::Edge(b)),
+                CensusContact::EdgeEdgeCross { a, b, .. } => (Cell::Edge(a), Cell::Edge(b)),
+                CensusContact::VertexOnEdge { vertex, edge } => (Cell::Vertex(vertex), Cell::Edge(edge)),
+                CensusContact::VertexVertex { a, b } => (Cell::Vertex(a), Cell::Vertex(b)),
+                _ => return None,
+            }),
+            _ => return None,
+        }
+    }
+    Some(topo::test_support::records(body, pairs))
+}
+
+fn report(what: &str, body: &Body<f64>) -> (Result<(), Vec<ValidationError>>, Result<(), Vec<ValidationError>>) {
+    let t3 = validate_geometric(body, tol());
+    let t3p = validate_pseudomanifold(body, &ContactRecords::default(), tol());
+    println!("PROBE {what}\n   tier3: {}\n   tier3': {}", short(&t3), short(&t3p));
+    if let Err(es) = &t3p {
+        if let Some(rec) = records_from(body, es) {
+            let again = validate_pseudomanifold(body, &rec, tol());
+            println!("   tier3' with {} records: {}", rec.len(), short(&again));
+        }
+    }
+    if what.contains("REVERTED") {
+        // main's settle (before this PR): every curved HigherOrder refuses.
+        std::fs::write("/tmp/claude-0/s/487587905612/scratchpad/mainsettle", "").unwrap();
+        let t3m = validate_geometric(body, tol());
+        std::fs::remove_file("/tmp/claude-0/s/487587905612/scratchpad/mainsettle").unwrap();
+        println!("   tier3 under main's settle: {}", short(&t3m));
+    }
+    (t3, t3p)
+}
+
+#[test]
+fn probe_curved_keel_slit_and_its_reverted_graft() {
+    for turn in [-20.0, 160.0, -160.0] {
+        let body = finished("body", keeled(0.0, turn), tol());
+        for up in [1.0, -1.0] {
+            let what = format!("turn {turn} up {up}");
+            let plane = topo::test_support::split_plane(
+                Point3::new(0.0, 1.0, 0.0),
+                Vec3::new(0.0, up, 0.0),
+                tol(),
+            );
+            let r = match topo::split(&body, &plane, tol()) {
+                Ok(r) => r,
+                Err(e) => {
+                    println!("PROBE {what}: split refused {e:?}");
+                    continue;
+                }
+            };
+            for (side, part) in [("below", r.below), ("above", r.above)] {
+                let SplitPart::Body(half) = part else { continue };
+                let half = half.into_body();
+                report(&format!("{what} {side} half"), &half);
+                println!("   revert of the half: {:?}", half.revert().map(drop).err());
+                let big = sweep::test_support::brick::<f64>((-4.0, 4.0), (-1.0, 3.0), (-4.0, 4.0), tol());
+                match subtract(&finished("box", big, tol()), &finished("half", half.clone(), tol()), tol()) {
+                    Ok(BooleanResult::Body(b)) => {
+                        let rec = b.contacts().clone();
+                        let body = b.body.into_body();
+                        println!("   box ∖ half: built, {} solids, {} records", body.solids().count(), rec.len());
+                        println!("     tier3: {}", short(&validate_geometric(&body, tol())));
+                        let t3p = validate_pseudomanifold(&body, &rec, tol());
+                        println!("     tier3' (op records): {}", short(&t3p));
+                        if let Err(es) = &t3p {
+                            if let Some(more) = records_from(&body, es) {
+                                let mut all = rec.clone();
+                                all.extend(more.rows().iter().cloned());
+                                println!("     tier3' (+ {} named): {}", more.len(), short(&validate_pseudomanifold(&body, &all, tol())));
+                            }
+                        }
+                    }
+                    other => println!("   box ∖ half: {:?}", other.map(drop).err()),
+                }
+                std::fs::write("/tmp/claude-0/s/487587905612/scratchpad/mainsettle", "").unwrap();
+                let big = sweep::test_support::brick::<f64>((-4.0, 4.0), (-1.0, 3.0), (-4.0, 4.0), tol());
+                let h = half.clone();
+                let main: Result<(), String> = std::panic::catch_unwind(move || {
+                    subtract(&finished("box", big, tol()), &finished("half", h, tol()), tol())
+                        .map(drop)
+                        .map_err(|e| format!("{e:?}"))
+                })
+                .unwrap_or_else(|_| Err("the half is no finished operand (panicked in finished)".into()));
+                std::fs::remove_file("/tmp/claude-0/s/487587905612/scratchpad/mainsettle").unwrap();
+                println!("   box ∖ half under main's settle: {:?}", main.err().map(|e| e.chars().take(220).collect::<String>()));
+                let host = sweep::test_support::brick::<f64>((-4.0, 4.0), (-1.0, 3.0), (-4.0, 4.0), tol());
+                let (solid, _) = host.solids().next().unwrap();
+                let grafted = topo::test_support::grafted_reverted_unrefused(&host, solid, &half);
+                report(&format!("{what} {side} half REVERTED in box"), &grafted);
+            }
+        }
+    }
+}
