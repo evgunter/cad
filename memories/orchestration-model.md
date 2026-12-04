@@ -85,6 +85,14 @@ Ev's standing instructions for implementation work:
   wait for sign-off**: changes to ratified DESIGN.md decisions, and open
   questions with several viable answers where Ev's preference matters.
   When unsure which kind a decision is, treat it as a fork.
+  **A choice that is easy to reverse and whose effect the person
+  using the tool sees is not a fork** (Ev, PR 8205, 2026-12-04: such
+  choices "would've been really easy to change later, and the
+  consequences are clearly visible to the user rather than
+  architecture"): a tool's name, what a click opens, a panel's
+  wording. Pick one, build it, and say what was picked; Ev sees it
+  in use and can change it. A choice whose effect is architecture,
+  which Ev would never see, stays a fork.
   **A PR that adds to or changes `memories/` waits too** — that text is
   read at the start of every session, so what goes in it is Ev's call,
   not a faithful elaboration.
