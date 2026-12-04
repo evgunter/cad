@@ -768,7 +768,7 @@ impl SlotDriver {
     /// arithmetic, however constant — is driven, which is the
     /// conservative direction: a drag that leaves a computed slot alone
     /// is recoverable, one that silently flattens it to a number is not.
-    pub fn of(doc: &Doc<ProfileProgram>, expr: &Formula) -> Self {
+    pub fn of(doc: &Doc<ProfileProgram>, expr: &ExprTree<impl LeafSet>) -> Self {
         let mut refs = Vec::new();
         expr.var_reads(&mut refs);
         if refs.is_empty() && expr.child(0).is_none() {
