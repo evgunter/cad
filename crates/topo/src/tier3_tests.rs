@@ -395,9 +395,7 @@ fn the_finiteness_ladder_decides_check_1s_verdict() {
 /// The check-1 datum verdicts a body draws, in report order.
 fn datum_verdicts(errs: &[ValidationError]) -> Vec<ValidationError> {
     errs.iter()
-        .filter(|e| {
-            matches!(e, ValidationError::PoisonedSurfaceDatum { .. })
-        })
+        .filter(|e| matches!(e, ValidationError::PoisonedSurfaceDatum { .. }))
         .cloned()
         .collect()
 }
@@ -858,17 +856,9 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
             circle(Point3::new(0.0, inf, 0.0), z, 1.0, x),
             vec![D::Center],
         ),
-        (
-            "circle, zero u_ref",
-            circle(o, z, 1.0, zero),
-            vec![D::URef],
-        ),
+        ("circle, zero u_ref", circle(o, z, 1.0, zero), vec![D::URef]),
         ("honest spiric", spiric(0.5, 0.3), vec![]),
-        (
-            "spiric, NaN offset",
-            spiric(0.5, nan),
-            vec![D::Offset],
-        ),
+        ("spiric, NaN offset", spiric(0.5, nan), vec![D::Offset]),
         (
             "finite NURBS carrier",
             line_net(Point3::new(1.0, 0.0, 0.0)),

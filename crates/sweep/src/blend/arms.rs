@@ -1182,7 +1182,8 @@ pub enum SupportTrace<T: Real> {
     Round {
         /// The trace circle's centre, in the sheet.
         center: Point3<T>,
-        /// Its radius (positive by convention).
+        /// Its radius: the support's witness's ([`geom::Radius`]), decided
+        /// positive where the support was minted.
         radius: T,
         /// The ball's side of the support (type docs).
         side: SurfaceSide,

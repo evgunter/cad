@@ -2835,7 +2835,8 @@ mod recourse_tests {
                 refusal: geom_core::Size::given(0.0).expect_err("zero refuses"),
             },
             BlendError::Size {
-                refusal: geom_core::Size::given(f64::INFINITY).expect_err("an infinite size refuses"),
+                refusal: geom_core::Size::given(f64::INFINITY)
+                    .expect_err("an infinite size refuses"),
             },
             BlendError::ComputedSize {
                 at: EntityId::Edge(EdgeKey::default()),

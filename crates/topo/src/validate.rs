@@ -12345,7 +12345,6 @@ mod tests {
         use geom::SurfaceKind as K;
         use geom_core::{Interval, Vec3};
         let face = FaceKey::default();
-        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let plane = |normal: Vec3<f64>| Surface::Plane {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), normal, Vec3::unit_y()),
         };

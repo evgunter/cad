@@ -113,7 +113,7 @@ fn verdict(body: &Body<f64>, rim: EdgeKey) -> Result<(), BlendError> {
         &BlendRequest {
             body,
             edges: vec![rim],
-            size: 0.05,
+            size: geom_core::Size::fixture(0.05),
         },
         band(),
     )
@@ -272,7 +272,7 @@ fn r1_a_three_arc_rim_carves_where_a_two_arc_rim_does() {
             &BlendRequest {
                 body,
                 edges: arcs,
-                size: 0.05,
+                size: geom_core::Size::fixture(0.05),
             },
             band(),
         )
@@ -504,7 +504,7 @@ fn r1_two_arc_tilted_rim_builds_at_zero_escalates_in_band_and_refuses_definitely
             &BlendRequest {
                 body: &body,
                 edges: arcs,
-                size: 0.05,
+                size: geom_core::Size::fixture(0.05),
             },
             band(),
         )

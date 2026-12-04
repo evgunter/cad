@@ -104,7 +104,7 @@ fn the_battery_passes_on_a_box_at_a_fitting_radius() {
     let req = BlendRequest {
         body: &body,
         edges: query::all_edges(&body),
-        size: 0.2,
+        size: geom_core::Size::fixture(0.2),
     };
     let verdict = run_battery(&req, band()).expect("the box at r = 0.2 is a valid fillet request");
     assert_eq!(verdict.chains.len(), 12, "twelve one-link chains");
@@ -144,7 +144,7 @@ fn the_battery_passes_on_a_pip_rim_as_a_closed_chain() {
     let req = BlendRequest {
         body: &body,
         edges,
-        size: 0.05,
+        size: geom_core::Size::fixture(0.05),
     };
     let verdict = run_battery(&req, band()).expect("the pip rim at r = 0.05 is valid");
     assert_eq!(verdict.chains.len(), 1, "one rim, one chain");
@@ -183,7 +183,7 @@ fn p1_radius_headroom_refuses_on_a_ball_tighter_than_the_blend() {
     let req = BlendRequest {
         body: &body,
         edges: body.cap_rim(0, Cap::Bottom),
-        size: 0.9,
+        size: geom_core::Size::fixture(0.9),
     };
     match run_battery(&req, band()) {
         Err(BlendError::RadiusHeadroom {
@@ -222,7 +222,7 @@ fn p1_a_ball_outside_a_pips_sphere_has_no_headroom_limit() {
     let req = BlendRequest {
         body: &body,
         edges: rim_edges(&body),
-        size: 0.9,
+        size: geom_core::Size::fixture(0.9),
     };
     match run_battery(&req, band()) {
         Err(BlendError::SpineIrregular { radius, .. }) => assert!((radius - 0.9).abs() < 1e-12),
@@ -244,7 +244,7 @@ fn p2_face_clearance_refuses_when_two_blends_meet_across_a_face() {
     let req = BlendRequest {
         body: &body,
         edges: query::all_edges(&body),
-        size: 0.6,
+        size: geom_core::Size::fixture(0.6),
     };
     match run_battery(&req, band()) {
         Err(e @ BlendError::FaceClearanceUncertified { margin, gap, .. }) => {
@@ -282,7 +282,7 @@ fn p2_face_clearance_passes_just_under_the_half_side() {
     let req = BlendRequest {
         body: &body,
         edges: query::all_edges(&body),
-        size: 0.45,
+        size: geom_core::Size::fixture(0.45),
     };
     run_battery(&req, band()).expect("0.45 still leaves 0.1 m of face");
 }
@@ -303,7 +303,7 @@ fn p3_spine_regularity_refuses_before_the_torus_is_minted() {
     let req = BlendRequest {
         body: &body,
         edges,
-        size: 0.2,
+        size: geom_core::Size::fixture(0.2),
     };
     match run_battery(&req, band()) {
         Err(BlendError::SpineIrregular { margin, radius }) => {
@@ -355,7 +355,7 @@ fn the_pip_rims_ring_is_minted_from_predicate_3s_decision() {
         let req = BlendRequest {
             body: &body,
             edges: edges.clone(),
-            size: r,
+            size: geom_core::Size::fixture(r),
         };
         let bracket = geom_core::k_stats::Bracket::open();
         let got = run_battery(&req, band());
@@ -407,37 +407,6 @@ fn the_pip_rims_ring_is_minted_from_predicate_3s_decision() {
             }
             (false, Err(BlendError::SpineIrregular { radius, .. })) => assert_eq!(radius, r),
             (_, other) => panic!("r = {r}: expected regular = {regular}, got {other:?}"),
-        }
-    }
-}
-
-/// **An arm's size refusal names the link's edge and tells the request's
-/// radius as given.** Through the public battery, which no door gates,
-/// a negative radius on a box edge reaches the plane–plane arm, whose
-/// one mint is the ball's: `ComputedSize { Ball }` at that edge, the
-/// value the caller's own number.
-///
-/// Mutants: `arm_refused` naming another edge reds the edge; the ball
-/// minted at the computed role reds the told number.
-#[test]
-fn an_arms_size_refusal_names_its_edge_and_tells_the_ball_as_given() {
-    let body = block(1.0, 1.0, 1.0, Tol::witness());
-    for edge in query::all_edges(&body).into_iter().take(3) {
-        let req = BlendRequest {
-            body: &body,
-            edges: vec![edge],
-            size: -0.25,
-        };
-        match run_battery(&req, band()) {
-            Err(BlendError::ComputedSize {
-                at: topo::EntityId::Edge(at),
-                size: sweep::blend::arms::ArmSize::Ball,
-                refusal: geom_core::SizeRefusal::Negative { size },
-            }) => {
-                assert_eq!(at, edge, "the refusal names the requested edge");
-                assert_eq!(size.as_given(), Some(-0.25), "the ball is told as given");
-            }
-            other => panic!("a negative ball refuses at its arm, got {other:?}"),
         }
     }
 }
@@ -586,7 +555,7 @@ fn p4_chain_g1_refuses_at_a_cornered_junction() {
     let req = BlendRequest {
         body: &body,
         edges: two,
-        size: 0.1,
+        size: geom_core::Size::fixture(0.1),
     };
     match run_battery(&req, band()) {
         Ok(verdict) => {
@@ -620,7 +589,7 @@ fn p4_chain_g1_refuses_at_a_cornered_junction() {
     let req = BlendRequest {
         body: &round,
         edges: vec![front, arc],
-        size: 0.1,
+        size: geom_core::Size::fixture(0.1),
     };
     match run_battery(&req, band()) {
         Err(BlendError::ChainNotG1 { margin, arm, .. }) => {
@@ -679,7 +648,7 @@ fn p5_convexity_sign_flip_refuses_across_the_notch() {
         let req = BlendRequest {
             body: &body,
             edges: vec![*e],
-            size: 0.1,
+            size: geom_core::Size::fixture(0.1),
         };
         match run_battery(&req, band()) {
             Ok(v) => match v.chains[0].first().convexity {
@@ -733,7 +702,7 @@ fn p6_mixed_convexity_corner_refuses_the_odd_edge_with_another() {
     let req = BlendRequest {
         body: &body,
         edges: vec![reflex, rim],
-        size: 0.1,
+        size: geom_core::Size::fixture(0.1),
     };
     match run_battery(&req, band()) {
         Err(BlendError::UnbuiltEnd(UnbuiltEnd::RunOut {

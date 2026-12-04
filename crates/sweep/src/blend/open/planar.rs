@@ -2053,7 +2053,7 @@ mod tests {
                 &body,
                 corner_links,
                 None,
-                R,
+                geom_core::Size::fixture(R),
                 BlendKind::Fillet,
                 geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
             )
@@ -2122,7 +2122,11 @@ mod tests {
             edge(o, (1.0, 0.0, 0.0)),
             edge(o, (0.0, 1.0, 0.0)),
         ];
-        let req = crate::blend::battery::BlendRequest { body, edges, size };
+        let req = crate::blend::battery::BlendRequest {
+            body,
+            edges,
+            size: geom_core::Size::fixture(size),
+        };
         let band = geom_core::Band::linear(Tol::witness()).expect("the run's band");
         let verdict =
             crate::blend::battery::run_battery(&req, band).expect("the flush corner passes");
@@ -2187,7 +2191,14 @@ mod tests {
             for o in here {
                 links.also(*o).expect("at v");
             }
-            corner_plan(&body, links, Some(mixed), size, BlendKind::Fillet, band)
+            corner_plan(
+                &body,
+                links,
+                Some(mixed),
+                geom_core::Size::fixture(size),
+                BlendKind::Fillet,
+                band,
+            )
         };
         let built = plan(0.1).expect("the buildable size plans");
         let Surface::Torus { ring, .. } = built.surface else {

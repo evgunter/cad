@@ -325,15 +325,15 @@ pub fn read_as_tangent(
         return true;
     }
     let band = Band::linear(tol).expect("the run's band");
-    edges.iter().any(
-        |&edge| match resolve_link(body, edge, stated(size), band, BlendKind::Fillet) {
+    edges.iter().any(|&edge| {
+        match resolve_link(body, edge, stated(size), band, BlendKind::Fillet) {
             Ok(Resolved::Smooth(..)) => true,
             Ok(Resolved::Link(link)) => {
                 link.convexity_margin.predicate == BlendDecision::KnifeEnd.predicate()
             }
             Err(e) => tangent(&e),
-        },
-    )
+        }
+    })
 }
 
 /// What a blend result is, entity for entity: its face, edge and vertex

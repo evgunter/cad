@@ -75,10 +75,10 @@ use geom_core::{
 use topo::{Body, EdgeKey, EntityId, FaceKey, SurfaceKey, VertexKey};
 
 use super::arms::{
-    ArmRecord, BallSection, BandRecord, BlendArm, Branch, Meridian, Ruling,
-    Spine, SupportTrace, TrimRecord, TrimShape, Unminted, chamfer_feet, chamfer_frustum,
-    chamfer_setback_point, chamfer_strip, inward_unit, line_meet, offset_room, plane_plane_blend,
-    plane_sphere_blend, plane_sphere_room, refused_at,
+    ArmRecord, BallSection, BandRecord, BlendArm, Branch, Meridian, Ruling, Spine, SupportTrace,
+    TrimRecord, TrimShape, Unminted, chamfer_feet, chamfer_frustum, chamfer_setback_point,
+    chamfer_strip, inward_unit, line_meet, offset_room, plane_plane_blend, plane_sphere_blend,
+    plane_sphere_room, refused_at,
 };
 use super::band_end::{BandEnd, EndSection, MixedVertex, Overrun, Turn, TurnMeet, TurnRunOut};
 use super::build::fan_at;
@@ -1671,8 +1671,7 @@ fn curved_arm<T: Decide + Bounds>(
             let axis = (topo::Relation::Coaxial, margin);
             let room = room(ta, tb)?;
             let arm = arm.ok_or_else(|| unsupported(ARM_ROSTER))?;
-            let record = room
-                .meridian(&sheet, (ta, tb), size, branch);
+            let record = room.meridian(&sheet, (ta, tb), size, branch);
             Ok((arm, record, axis))
         }
         Curve3::Line(geom::Line { dir, .. }) => {
@@ -3718,9 +3717,14 @@ mod coaxial_spine_rows {
         assert!(!edges.is_empty(), "the base rim");
         for (r, swallowed) in [(0.3, true), (0.5, false)] {
             for &edge in &edges {
-                let Resolved::Link(link) = resolve_link(&body, edge, r, band, BlendKind::Fillet)
-                    .unwrap_or_else(|e| panic!("r = {r}: the link resolves, got {e:?}"))
-                else {
+                let Resolved::Link(link) = resolve_link(
+                    &body,
+                    edge,
+                    geom_core::Size::fixture(r),
+                    band,
+                    BlendKind::Fillet,
+                )
+                .unwrap_or_else(|e| panic!("r = {r}: the link resolves, got {e:?}")) else {
                     panic!("r = {r}: the rim is a wedge, not a smooth seam");
                 };
                 let BandRecord::Torus {

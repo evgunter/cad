@@ -890,8 +890,8 @@ mod kernel {
             Band, ChainNotConnected, RadiusHeadroom, FaceClearanceUncertified,
             FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
-            ChamferArmUnsupported, WedgeUnsettled, Escalated, RepeatedEdge, NonpositiveSize,
-        SizeBeyondRange, ComputedSize, UnsupportedChain,
+            ChamferArmUnsupported, WedgeUnsettled, Escalated, RepeatedEdge, Size,
+        ComputedSize, UnsupportedChain,
         UnsupportedGeometry,
         BodyNotIntact, NotFinished, Carry, SurgeryInvariant,
             RingClearance, WhollyInside, Op, Join,
@@ -4130,11 +4130,16 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         ("RepeatedEdge", E::RepeatedEdge { edge }),
-        ("NonpositiveSize", E::NonpositiveSize { size: 0.0 }),
         (
-            "SizeBeyondRange",
-            E::SizeBeyondRange {
-                size: f64::INFINITY,
+            "Size",
+            E::Size {
+                refusal: geom_core::Size::given(0.0).expect_err("zero is no size"),
+            },
+        ),
+        (
+            "Size, unbounded",
+            E::Size {
+                refusal: geom_core::Size::given(f64::INFINITY).expect_err("no size is infinite"),
             },
         ),
         (
@@ -6092,7 +6097,20 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                     error: band_error(),
                 },
             ),
-            ("Thickness", S::Thickness { thickness: -0.1 }),
+            (
+                "Thickness",
+                S::Thickness {
+                    thickness: -0.1,
+                    refusal: geom_core::Size::given(-0.1).err(),
+                },
+            ),
+            (
+                "Thickness, in band",
+                S::Thickness {
+                    thickness: 1e-12,
+                    refusal: None,
+                },
+            ),
             ("NoSolid", S::NoSolid),
             (
                 "Roles",
