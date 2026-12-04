@@ -9,8 +9,9 @@ and arcs are treated alike.**
   refuses nothing for it and reads no sides.
 - Tier 3 passes it on to the gate. Every door's at-rest gate (`finish`) reads each such pair for
   sides with the census's one wedge test, as it reads each of the body's contact records.
-- The gate also refuses a found coincidence that nothing backs. A line pair is backed by a record
-  or by shared point keys at both ends (today's reconstruction rule). An arc pair needs a record.
+- The gate also refuses a found coincidence no record backs, lines and arcs alike (your PR 5967:
+  the census "infers no record from shared bounds"). Until the ops that build straight slits record
+  them, the interim shared-bounds exemption lets those pass, sides read.
 - Two arcs on two curves that tie past second order still refuse `HigherOrder`.
 
 Terms: a **tie** is two edges leaving a vertex along one ray. The **gate** is `finish`: tier 3
@@ -43,7 +44,8 @@ plus confirmation of the body's records. The **census** is tier 3′'s global re
 - **README, the sentence near line 829** (PR 4795, approved by you). Keep it as it is and add one
   sentence after it: "Tier 3 finds the coincident edges that leave a vertex along one carrier and
   keeps no fact of them. Every at-rest gate reads each it finds for sides, as it reads each of its
-  records, and refuses one that neither a record nor, for lines, shared point keys back."
+  records, and refuses one no record backs." (Or leave the sentence alone and say this in the
+  "where the code stands" paragraph: the sentence already decides it; see Round 1.)
   It extends side reading to the gate and retires nothing the sentence decides.
 - **DESIGN item 3, after "and so is a tied vertex"**, add: "Two edges along one carrier there are a
   coincidence, not a tie: tier 3 finds them and the gate reads them as tier 3′ does."
@@ -60,7 +62,8 @@ plus confirmation of the body's records. The **census** is tier 3′'s global re
   records them, straight or curved alike";
   `work/heldrecords/a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs.md`, P1,
   dispatched). The record's confirmation then reads the right side as disjoint and passes.
-- Straight slits keep passing unrecorded, by shared point keys; their sides are now read.
+- Straight slits pass unrecorded on shared bounds only while PR 5967's interim exemption stands;
+  their sides are read meanwhile, and they need a record once it retires.
 - Left open: an untied coincidence nothing records (the untied pinch; an untied line overlap
   outside a Boolean), exactly plan step 5
   (`the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`), filed.
@@ -87,10 +90,8 @@ plus confirmation of the body's records. The **census** is tier 3′'s global re
 - Safe, but it refuses valid bodies (the keel), and lines still pass.
 
 ### The questions asked
-- **Should lines and arcs split the same way?** Yes (sure). The one difference is what backs them:
-  shared point keys suffice for a line, and a curve needs a record ("two arcs between two shared
-  points need not be one arc"). A shared curve entry is the alternative already put to you in the
-  curved-slit row.
+- **Should lines and arcs split the same way?** Yes (sure), down to what backs them: a record,
+  for both (PR 5967). Shared bounds back a line only in the interim.
 - **Does a door that stops at tier 3 owe anything about sides?** None stops there by design. A
   finishing door owes sides on every coincidence its gate knows of; a door returning construction
   state owes nothing at rest; the unrecorded untied coincidence is step 5's. (likely)
@@ -145,3 +146,53 @@ plus confirmation of the body's records. The **census** is tier 3′'s global re
 - I read neither PR 8189's body nor its review before forming this. The closed row
   `work/topo/revert-refuses-coincident-lines-but-reverts-coincident-arcs.md`, on the branch
   quotes the review's NOTE-3 and the orchestrator's ruling, and the brief pointed at it.
+
+## Round 1
+
+- **"Infers no record from shared bounds" is ratified, and C contradicted it** (sure). It came in
+  with `a969fd87c0` on PR 5967, fork-log row 210. Ev approved it on 2026-10-28 ("1 is great, and the
+  others also look good!"). The approval reads: "an op's coincident edges are recorded, straight
+  or curved; the census's shared-bounds exemption retires once producers record." So the
+  structural backing I gave lines is the interim exemption, not the final state, and I withdraw it.
+  The `For Ev` above is corrected in place: a record backs a found coincidence, lines and arcs
+  alike.
+- **Today's straight slits under C:**
+  - In the final state, each refuses `UnrecordedContact` unless its op records it.
+  - While the exemption stands, they pass on shared bounds and the gate reads their sides. That is
+    strictly more than today, which reads nothing, and refuses nothing new.
+  - Retiring the exemption is a separate step, gated on the producers. That order is the one Ev
+    already ruled.
+- **What the retirement costs.** The probe's 51 shared-key tests come from three groups:
+  - hand-built fixtures, about 20 tests (`tier3_tests` ×13, the slit-tip rows ×7), which add
+    `Built::recording`;
+  - the split's keel slits, rings and trees, and the apex split, about 9 tests;
+  - the Boolean's slits, pinches and flush union (`a_doubled_line_does_not_revert`,
+    `union_flush_onto_edge_contact`, `pierce_strut_at_a_pinch`, `boolean_pinch_copies`, review
+    probes), about 20 tests.
+  - So two producers, the split and the Boolean, each record the coincident edges it mints and cites
+    its decision. The split's curved lips need the same record, so one change serves the keel and
+    the straight slits alike.
+- **Order:**
+  1. Confirming an edge–edge record reads its sides, lines and curves. This closes A's
+     `Ok(Tier3Prime)` on a recorded wrong-side pair, and it stands alone.
+  2. Tier 3 hands coincident ties to the gate. The gate reads their sides, and refuses an
+     unrecorded tie unless the interim exemption covers it, which covers lines only.
+  3. The split and the Boolean record their coincident edges, and the keel finishes.
+  4. The exemption retires, and the fixtures record.
+  5. Step 5's search, which lets the Boolean's `coincident_wedges_disjoint` fold in.
+- **A's report:**
+  - We agree on the final state: C; record-backed, once the slip we shared is corrected; sides read
+    at every confirmed overlap; tier 3 reads carriers only.
+  - Two points move me:
+    - A's `Ok(Tier3Prime)` probe. A bar that claims tier 3′ while reading no sides is a live defect
+      apart from this question, and it should be filed (A names it).
+    - For the untied pinch, the void door should read the cells it grafted against the host, once,
+      and record the touch (DESIGN: "the cells a door made are read against the other pieces once,
+      at that door"). That is better than leaving it to step 5 alone. I adopt it.
+  - Where we differ is text only:
+    - A keeps the README's tier-3′ sentence untouched. I proposed adding one sentence. Since 5967
+      already decides "recorded, never inferred", A's choice is enough. The gate's reading belongs
+      in the "where the code stands" paragraph, so I drop my addition.
+    - A says tier 3 promises nothing about sides. The README's tier-3 item does state D1
+      ("material sectors on one line are disjoint"), but as what the material decides, with tier 3′
+      reading it. That is consistent with A, so it is no difference of substance.
