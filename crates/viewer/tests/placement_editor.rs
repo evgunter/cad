@@ -1833,6 +1833,7 @@ fn with_nothing_open_the_editor_says_no_body_or_copy_is_picked_yet() {
 /// row 1 and row 2 the loaded mate it wrote, not focused; a kind chosen
 /// for row 1 while the change landed is made at row 1.
 #[test]
+#[allow(clippy::result_large_err)]
 fn a_landing_focuses_no_row_it_wrote_and_keeps_every_rows_number() {
     let tol = Tol::witness();
     let bench = asm::bench("placelanded", tol);
@@ -1851,6 +1852,9 @@ fn a_landing_focuses_no_row_it_wrote_and_keeps_every_rows_number() {
     }
     assert!(tool.incomplete(0) && !tool.incomplete(1) && tool.active() == Some(1));
     let mut tool = tool.chosen(asm::seat_choice()).expect("a seat choice");
+    // post_b stands in a space of its own: into the shelf's, in the same
+    // change as the mate.
+    common::into_to_space(&session, &mut tool);
     let (doc, ev) = session.landed_pair().expect("landed");
     let op = tool
         .offer(doc, ev, tol, |op| session.bundle_door(op))
@@ -1885,6 +1889,7 @@ fn a_landing_focuses_no_row_it_wrote_and_keeps_every_rows_number() {
 /// **A cold mate in three picks, landed, then a fourth pick** starts a
 /// second row: mate 1 is untouched, never re-seated.
 #[test]
+#[allow(clippy::result_large_err)]
 fn a_fourth_pick_after_a_landed_mate_starts_a_second_row() {
     let tol = Tol::witness();
     let bench = asm::bench("placefourth", tol);
@@ -1898,6 +1903,9 @@ fn a_fourth_pick_after_a_landed_mate_starts_a_second_row() {
         assert!(tool.pick(doc, pick.clone()).is_none());
     }
     let mut tool = tool.chosen(asm::seat_choice()).expect("a seat choice");
+    // post_b stands in a space of its own: into the shelf's, in the same
+    // change as the mate.
+    common::into_to_space(&session, &mut tool);
     let (doc, ev) = session.landed_pair().expect("landed");
     let op = tool
         .offer(doc, ev, tol, |op| session.bundle_door(op))

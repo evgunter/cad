@@ -16423,11 +16423,12 @@ mod lead_tests {
         );
 
         let name = pncad::document::VarName::from_static("margin");
-        drafts.take_heard(
+        let news = drafts.take_heard(
             crate::recourse::Heard::CreateVariable { name: name.clone() },
             &mut tools,
             session.committed_doc(),
         );
+        assert!(news.is_none(), "a variable to create opens a form, no news");
         assert!(drafts.new_variable_open, "the add-variable form opens");
         assert_eq!(
             (

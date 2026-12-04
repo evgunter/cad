@@ -3109,7 +3109,11 @@ impl PlacementEditor {
                 self.choose_kind(active, choice.kind);
                 self.set_sense(active, choice.flip);
             }
-            None if choice.flip => return Err(PlacementError::NoRowToTurn),
+            // With nothing open there is no row to turn either: the
+            // proposal says `NoDoor`.
+            None if choice.flip && self.draft.is_some() => {
+                return Err(PlacementError::NoRowToTurn);
+            }
             None => self.kind = choice.kind,
         }
         for (coord, by) in choice.values {
