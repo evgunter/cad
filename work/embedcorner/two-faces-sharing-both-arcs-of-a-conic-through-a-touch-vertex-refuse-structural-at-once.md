@@ -50,3 +50,15 @@ lean apart, which these do not, so the refusal is typed `Departure` at an edge.
 Two shared walls meeting at both ends, each a crease, continuing one conic: read
 the conic through both vertices as one curve (the conic reading over the whole
 conic, `through_of`'s centred span), the shared cell being both arcs.
+
+## The touch vertex is two keys at one point
+
+On these bodies the touch point is two vertices (`5v3`, `6v3`) at one point, so
+every cell near it holds both. The readings that need exactly one shared vertex
+(`one_shared_vertex` and `vertex_alone`) skip a pair near both:
+- `first_order`'s plane through the one shared vertex;
+- `tied_apart`;
+- `graph_of` at a vertex shared alone;
+- `corner_of`'s vertex-alone corner.
+
+None was needed for the lens (PR 8188). A fix here should check those next.
