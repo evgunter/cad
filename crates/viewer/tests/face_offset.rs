@@ -704,7 +704,7 @@ fn foreign_rest(label: &str, d: f64) -> (DocSession, Tools, RecipeNodeId, Mate<F
     );
     let mut fresh = Tools::new();
     fresh.open(ToolKind::Place);
-    *fresh.mate_mut().expect("open") =
+    *fresh.placement_mut().expect("open") =
         PlacementEditor::edit(session.committed_doc(), copy).expect("a placement");
     (session, fresh, copy, foreign_mate)
 }

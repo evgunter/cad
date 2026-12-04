@@ -992,7 +992,7 @@ impl ViewerBehavior<'_> {
             .awaiting_half()
             .map(|split| (0, crate::tree::spelled(split)));
         if let Some((_, half)) = half_rows(ui, waiting, &self.theme) {
-            for notice in edited.choose_half(self.session.committed_doc(), half) {
+            if let Some(notice) = edited.choose_half(self.session.committed_doc(), half) {
                 self.notices.push(frame::tool_notice(
                     &ToolNotice::Place(notice),
                     self.session.landed_pair(),

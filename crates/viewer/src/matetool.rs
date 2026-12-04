@@ -1339,7 +1339,8 @@ pub struct PlacementEditor {
     picking_target: bool,
     /// A split picked whole with nothing open, waiting for the half
     /// that is the body ([`Self::choose_half`]).
-    awaiting_half: Option<SpokenNode>,
+    /// Boxed: the editor is the widest open tool.
+    awaiting_half: Option<Box<SpokenNode>>,
 }
 
 impl Default for PlacementEditor {
@@ -2351,7 +2352,7 @@ impl PlacementEditor {
             Opening::Place(body, space) => self.placing = Some((body, space)),
             Opening::Half(split) => {
                 self.draft = None;
-                self.awaiting_half = Some(split);
+                self.awaiting_half = Some(Box::new(split));
             }
         }
     }
@@ -2383,7 +2384,7 @@ impl PlacementEditor {
     /// **The split picked whole that waits for its half**, if one does.
     #[must_use]
     pub fn awaiting_half(&self) -> Option<&SpokenNode> {
-        self.awaiting_half.as_ref()
+        self.awaiting_half.as_deref()
     }
 
     /// **The half the waiting split is placed as**: the editor opens on
@@ -3364,7 +3365,10 @@ impl PlacementEditor {
     /// ([`SpokenNode::respoken`]'s rule), and the split waiting for its
     /// half.
     pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
-        self.awaiting_half = self.awaiting_half.take().map(|split| split.respoken(doc));
+        self.awaiting_half = self
+            .awaiting_half
+            .take()
+            .map(|split| Box::new(split.respoken(doc)));
         for row in self.draft.iter_mut().flat_map(|d| d.rows.iter_mut()) {
             for side in [&mut row.on, &mut row.to] {
                 for held in side.picks_mut() {

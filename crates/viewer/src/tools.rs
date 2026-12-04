@@ -901,8 +901,9 @@ impl Tools {
             .unwrap_or(pncad::document::VarKind::Plane);
         // The datum was just made a placement: an editor refusing it is
         // a broken invariant, not a person's mistake.
-        let mut tool = PlacementEditor::edit(doc, datum)
-            .unwrap_or_else(|error| panic!("a datum just made is a placement: {error}"));
+        let Ok(mut tool) = PlacementEditor::edit(doc, datum) else {
+            unreachable!("a datum just made is a placement")
+        };
         tool.add_mate(kind);
         self.open_placement(tool);
     }

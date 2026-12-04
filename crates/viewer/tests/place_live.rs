@@ -132,7 +132,7 @@ fn a_body_shown_again_and_picked_is_placed_a_second_time() {
     );
     assert!(landed(&mut session, &mut tools, place), "Place lands");
     let first = tools
-        .mate()
+        .placement()
         .and_then(|editor| editor.door())
         .map(|door| door.placement)
         .expect("the editor opened on the placement Place made");
@@ -189,7 +189,7 @@ fn a_body_shown_again_and_picked_is_placed_a_second_time() {
     );
     assert_eq!(session.history().len(), states + 1, "one undo step");
     let second = tools
-        .mate()
+        .placement()
         .and_then(|editor| editor.door())
         .map(|door| door.placement)
         .expect("the editor opened on the second placement");
@@ -231,7 +231,7 @@ fn a_body_shown_again_and_picked_is_placed_a_second_time() {
     assert!(fed(&session, &mut tools, on_copy).is_none(), "no Place");
     assert_eq!(
         tools
-            .mate()
+            .placement()
             .and_then(|editor| editor.door())
             .map(|door| door.placement),
         Some(first),

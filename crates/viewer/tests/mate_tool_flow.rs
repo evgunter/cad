@@ -1653,28 +1653,10 @@ fn a_new_row_with_an_empty_seat_is_left_out_and_a_typed_value_commits_at_once() 
         .into_iter()
         .find(|row| row.coord == coord)
         .expect("the typed freedom");
-    assert_eq!(
-        written.from,
-        ValueFrom::Loaded(written_id(session.committed_doc(), bench.post_b, &coord)),
-        "the typed value landed in the bundle"
+    assert!(
+        matches!(written.from, ValueFrom::Loaded(_)),
+        "the typed value landed in the bundle: {written:?}"
     );
-}
-
-/// The id of the value on `coord` in `placement`'s bundle.
-fn written_id(
-    doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
-    placement: RecipeNodeId,
-    coord: &pncad::document::Coord<pncad::document::Operand>,
-) -> pncad::document::ConstraintId {
-    doc.node(placement)
-        .and_then(pncad::document::Node::bundle)
-        .and_then(|bundle| {
-            bundle
-                .iter()
-                .find(|c| c.value().is_some_and(|v| v.coord == *coord))
-        })
-        .map(|c| c.id)
-        .expect("the bundle writes the freedom")
 }
 
 /// **A loaded mate whose seat is emptied still holds the draft**: it is

@@ -967,7 +967,7 @@ fn an_undo_between_into_and_the_held_mate_reloads_the_editor() {
     assert!(session.committed_doc().bit_eq(&before), "one undo");
     let committed = session.committed_doc().clone();
     let events = tools
-        .mate_mut()
+        .placement_mut()
         .expect("open")
         .reconcile(&committed, session.landed_pair().expect("landed"));
     assert!(

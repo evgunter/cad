@@ -8,7 +8,6 @@ use crate::common;
 use common::{len, session_insert};
 use pncad::document::{Doc, DocEdit, Node, Operand, RecipeNodeId};
 use pncad::geom_core::Tol;
-use viewer::matetool::PlacementEditor;
 use viewer::session::{DocSession, PatternRuleSpec, SessionOp};
 
 const A: [f64; 3] = [0.04, 0.02, 0.01];
