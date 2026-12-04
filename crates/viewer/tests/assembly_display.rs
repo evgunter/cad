@@ -277,7 +277,7 @@ fn fused_pair(tag: &str, tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId, R
     );
     let (doc, place) = common::placed_read(&doc, weld.into(), tol);
     let path = ws
-        .create(&doc, &[], tol)
+        .create(&doc, &[], pncad::workspace::Missing::Refuse, tol)
         .expect("the fused assembly stores");
     let mut session = DocSession::inline(
         pncad::document::Doc::empty_derived(&format!("gui4-{tag}-boot"), tol),

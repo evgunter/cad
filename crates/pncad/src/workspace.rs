@@ -45,7 +45,11 @@
 //! version and every version it pins, transitively, into the versions
 //! area before the head, copying each pinned version's bytes from this
 //! store or from the [`VersionSource`]s the caller names, and refuse
-//! [`WorkspaceError::NotHeld`] only when none has it. A head a door
+//! [`WorkspaceError::NotHeld`] only when none has it — unless the
+//! caller names [`Missing::Keep`], which leaves such a version not held,
+//! as it already was in the document being saved. So every pin a head
+//! carries is held, except one that was already not held in the
+//! document being saved. A head a door
 //! replaces is kept in the versions area first, so a reference pinning
 //! it still resolves, and a head that cannot be kept is not replaced
 //! ([`WorkspaceError::WouldDropHead`]). The doors that write over a
@@ -105,6 +109,13 @@ pub fn random_document_id() -> Result<DocumentId, WorkspaceError> {
     })?;
     Ok(DocumentId(u128::from_be_bytes(bytes)))
 }
+
+/// The recourse a SAVE refused [`WorkspaceError::NotHeld`] ends on, after
+/// its `Recourse:` label: the three ways out for a document that pins a
+/// version nothing holds. The last is [`Missing::Keep`].
+pub const SAVE_NOT_HELD_RECOURSE: &str = "delete the instance that pins it, accept another \
+     version of the part (\"accept updated version\"), or save anyway, which leaves that \
+     version not held, as it already is";
 
 /// The recourse a [`WorkspaceError::SaveWouldReplaceDocument`] ends on,
 /// after its `Recourse:` label.
@@ -514,6 +525,23 @@ pub enum Replaces {
     Overwrite,
 }
 
+/// **What a write door does with a pinned version nothing holds**:
+/// neither this store, nor the document's head, nor any source the
+/// caller names. Required at every write door, with no default: saving
+/// a document that pins such a version is an act the caller names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Missing {
+    /// Refuse the write [`WorkspaceError::NotHeld`], naming the first
+    /// such version; nothing is written.
+    Refuse,
+    /// Write anyway: every pinned version something holds is carried as
+    /// under [`Missing::Refuse`], and a version nothing holds is left
+    /// not held, as it already was, so the head pins it and a
+    /// resolution of it refuses `NotHeld`. A version is never lost by
+    /// this, since nothing held it.
+    Keep,
+}
+
 /// **Somewhere a write door can copy a pinned version from**, beside
 /// the target store itself: another folder's store, or the parts an
 /// evaluation holds.
@@ -600,10 +628,13 @@ struct Closure {
 /// Whether a missing version refuses the write, or is passed over.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Owed {
-    /// The version written: everything it pins must be held.
+    /// The version written, under [`Missing::Refuse`]: everything it
+    /// pins must be held.
     All,
-    /// A head being replaced: what it pins that the store or a head
-    /// holds is kept, and a version nothing holds stays not held.
+    /// A head being replaced, or the version written under
+    /// [`Missing::Keep`]: what it pins that the store, a head or a
+    /// source holds is kept, and a version nothing holds stays not
+    /// held.
     Held,
 }
 
@@ -866,11 +897,12 @@ impl Workspace {
     /// [`WorkspaceError::SaveWouldReplaceDocument`],
     /// [`WorkspaceError::Save`] for a document the shared validator
     /// refuses, [`WorkspaceError::NotHeld`] for a pinned version no
-    /// store has, [`WorkspaceError::Io`].
+    /// store has under [`Missing::Refuse`], [`WorkspaceError::Io`].
     pub fn create(
         &mut self,
         doc: &ProfileDoc,
         from: &[&dyn VersionSource],
+        missing: Missing,
         tol: Tol,
     ) -> Result<PathBuf, WorkspaceError> {
         self.locked(|ws| {
@@ -883,7 +915,7 @@ impl Workspace {
                     second: path,
                 });
             }
-            ws.land(doc, path, Replaces::Overwrite, from, tol)
+            ws.land(doc, path, Replaces::Overwrite, from, missing, tol)
         })
     }
 
@@ -904,6 +936,7 @@ impl Workspace {
         doc: &ProfileDoc,
         replaces: Replaces,
         from: &[&dyn VersionSource],
+        missing: Missing,
         tol: Tol,
     ) -> Result<PathBuf, WorkspaceError> {
         self.locked(|ws| {
@@ -911,7 +944,7 @@ impl Workspace {
             let Some(path) = ws.by_id.get(&id).cloned() else {
                 return Err(WorkspaceError::UnknownId { id });
             };
-            ws.land(doc, path, replaces, from, tol)
+            ws.land(doc, path, replaces, from, missing, tol)
         })
     }
 
@@ -956,10 +989,11 @@ impl Workspace {
         target: impl AsRef<Path>,
         replaces: Replaces,
         from: &[&dyn VersionSource],
+        missing: Missing,
         tol: Tol,
     ) -> Result<PathBuf, WorkspaceError> {
         let path = self.store_path(target.as_ref())?;
-        self.locked(|ws| ws.save_at_path(doc, path, replaces, from, tol))
+        self.locked(|ws| ws.save_at_path(doc, path, replaces, from, missing, tol))
     }
 
     /// [`Self::save_at`] at the store's own spelling of the target,
@@ -970,6 +1004,7 @@ impl Workspace {
         path: PathBuf,
         replaces: Replaces,
         from: &[&dyn VersionSource],
+        missing: Missing,
         tol: Tol,
     ) -> Result<PathBuf, WorkspaceError> {
         let id = doc.id();
@@ -993,7 +1028,7 @@ impl Workspace {
                 requested: path,
             });
         }
-        self.land(doc, path, replaces, from, tol)
+        self.land(doc, path, replaces, from, missing, tol)
     }
 
     /// Saves `doc` AS A NEW DOCUMENT: the same content under a fresh
@@ -1025,6 +1060,7 @@ impl Workspace {
         doc: &ProfileDoc,
         target: impl AsRef<Path>,
         from: &[&dyn VersionSource],
+        missing: Missing,
         tol: Tol,
     ) -> Result<(DocumentId, PathBuf), WorkspaceError> {
         let id = random_document_id()?;
@@ -1033,6 +1069,7 @@ impl Workspace {
             target,
             Replaces::Overwrite,
             from,
+            missing,
             tol,
         )?;
         Ok((id, path))
@@ -1049,6 +1086,7 @@ impl Workspace {
         path: PathBuf,
         replaces: Replaces,
         from: &[&dyn VersionSource],
+        missing: Missing,
         tol: Tol,
     ) -> Result<PathBuf, WorkspaceError> {
         let id = doc.id();
@@ -1059,7 +1097,11 @@ impl Workspace {
         };
         let text = save(doc, tol).map_err(|e| saved(id, e))?;
         let mut closure = Closure::default();
-        self.owe(doc, Owed::All, from, &mut closure, tol)?;
+        let owed = match missing {
+            Missing::Refuse => Owed::All,
+            Missing::Keep => Owed::Held,
+        };
+        self.owe(doc, owed, from, &mut closure, tol)?;
         let bytes = canonical_bytes(doc, tol).map_err(|e| saved(id, e))?;
         self.owe_version(id, bytes, &mut closure)?;
         if let Some(old) = &replaced {

@@ -3034,7 +3034,10 @@ fn answers_a_save_choice(op: &SessionOp) -> bool {
     op.replaces_the_document()
         || matches!(
             op,
-            SessionOp::Save(_) | SessionOp::Overwrite(_) | SessionOp::SaveAsNewDocument(_)
+            SessionOp::Save(_)
+                | SessionOp::Overwrite(_)
+                | SessionOp::SaveAsNewDocument(_)
+                | SessionOp::SaveAnyway(..)
         )
 }
 
@@ -5870,7 +5873,8 @@ mod properties_pane_tests {
             tol,
         );
         let (part, _) = placed(&part, body, tol);
-        ws.create(&part, &[], tol).expect("the part stores");
+        ws.create(&part, &[], pncad::workspace::Missing::Refuse, tol)
+            .expect("the part stores");
         let part = DocRef {
             id: part.id(),
             pin: ws
@@ -5899,7 +5903,9 @@ mod properties_pane_tests {
             ),
             tol,
         );
-        let path = ws.create(&doc, &[], tol).expect("the assembly stores");
+        let path = ws
+            .create(&doc, &[], pncad::workspace::Missing::Refuse, tol)
+            .expect("the assembly stores");
         let mut session = crate::session::DocSession::inline(
             pncad::document::Doc::empty_derived("shown-boot", tol),
             tol,
@@ -7519,7 +7525,7 @@ mod properties_pane_tests {
         let (part, _, _) = crate::test_support::boss_on_block(&format!("{name}-part"), tol);
         let file = pncad::workspace::Workspace::open(&dir)
             .expect("the empty workspace opens")
-            .create(&part, &[], tol)
+            .create(&part, &[], pncad::workspace::Missing::Refuse, tol)
             .expect("the part stores");
         (dir, part, file)
     }

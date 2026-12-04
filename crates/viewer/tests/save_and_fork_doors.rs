@@ -10,7 +10,7 @@ use pncad::geom_core::Tol;
 use pncad::workspace::{Workspace, WorkspaceError};
 use viewer::docio;
 use viewer::history::History;
-use viewer::session::{DocSession, Refusal, SessionOp, Step};
+use viewer::session::{DocSession, Refusal, SaveAct, SessionOp, Step};
 
 fn ids_in(history: &History) -> Vec<DocumentId> {
     let mut out = Vec::new();
@@ -350,6 +350,7 @@ fn a_save_over_a_file_holding_a_third_document_refuses_and_offers_no_fork() {
             &other,
             pncad::workspace::Replaces::Overwrite,
             &[],
+            pncad::workspace::Missing::Refuse,
             tol,
         )
         .expect("the third document stores");
@@ -612,13 +613,16 @@ fn the_head_moved_reopen_reads_the_file_as_it_stands() {
     std::fs::remove_dir_all(&moved.dir).expect("removable");
 }
 
-/// **A document pinning a version no store holds is not saved, by any
-/// of the three save doors**: Save, Overwrite and Save as a new
-/// document each refuse `NotHeld`, ending on its recourse, and nothing
-/// is written. The bench's post is rewritten by hand with its store
-/// gone, so the version the open assembly pins is held nowhere.
+/// **A document pinning a version no store holds is saved only when the
+/// person says so**: Save, Overwrite and Save as a new document each
+/// refuse `NotHeld`, naming the three ways out, write nothing, and
+/// offer to save anyway by the same door. Taken, save anyway lands:
+/// every pin something holds still resolves, and the one nothing held
+/// still refuses `NotHeld`, as it did before the save. The bench's post
+/// is rewritten by hand with its store gone, so the version the open
+/// assembly pins is held nowhere.
 #[test]
-fn a_document_pinning_a_version_nothing_holds_refuses_every_save_door() {
+fn a_document_pinning_a_version_nothing_holds_refuses_then_saves_anyway() {
     let tol = Tol::witness();
     let bench = asm::bench("save-unheld", tol);
     let mut session = asm::open_bench(&bench, tol);
@@ -634,28 +638,41 @@ fn a_document_pinning_a_version_nothing_holds_refuses_every_save_door() {
     .expect("the post rewrites");
     let before = std::fs::read_to_string(&bench.asm_path).expect("reads");
     let beside = bench.dir.join("assembly-new.pncad");
-    for op in [
-        SessionOp::Save(bench.asm_path.clone()),
-        SessionOp::Overwrite(bench.asm_path.clone()),
-        SessionOp::SaveAsNewDocument(beside.clone()),
+    let mut anyway = Vec::new();
+    for (op, act, path) in [
+        (
+            SessionOp::Save(bench.asm_path.clone()),
+            SaveAct::Save,
+            bench.asm_path.clone(),
+        ),
+        (
+            SessionOp::Overwrite(bench.asm_path.clone()),
+            SaveAct::Overwrite,
+            bench.asm_path.clone(),
+        ),
+        (
+            SessionOp::SaveAsNewDocument(beside.clone()),
+            SaveAct::NewDocument,
+            beside.clone(),
+        ),
     ] {
         let refusal = session
             .perform(op.clone())
             .refusal
             .unwrap_or_else(|| panic!("{op:?} refuses"));
         match &refusal {
-            Refusal::Workspace(error) => match &**error {
+            Refusal::SaveNotHeld { error, .. } => match &**error {
                 WorkspaceError::NotHeld { id, wanted, .. } => {
                     assert_eq!((*id, *wanted), (bench.post.id, bench.post.pin), "{op:?}");
                 }
                 other => panic!("{op:?}: refuses NotHeld, got {other:?}"),
             },
-            other => panic!("{op:?}: refuses NotHeld, got {other:?}"),
+            other => panic!("{op:?}: refuses NotHeld at the save, got {other:?}"),
         }
         assert!(
             refusal
                 .to_string()
-                .contains(pncad::workspace::NOT_HELD_RECOURSE),
+                .contains(pncad::workspace::SAVE_NOT_HELD_RECOURSE),
             "{op:?}: {refusal}"
         );
         assert_eq!(
@@ -664,7 +681,48 @@ fn a_document_pinning_a_version_nothing_holds_refuses_every_save_door() {
             "{op:?}: nothing was written"
         );
         assert!(!beside.exists(), "{op:?}: nothing was written");
+        let ops: Vec<SessionOp> = viewer::test_support::refusal_commits(&refusal)
+            .into_iter()
+            .map(|commit| commit.op)
+            .collect();
+        assert_eq!(
+            ops,
+            vec![SessionOp::SaveAnyway(act, path)],
+            "{op:?}: one offer, the same door saving anyway"
+        );
+        anyway.push(ops[0].clone());
     }
+
+    let out = session.perform(anyway[0].clone());
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    let store = Workspace::open(&bench.dir).expect("scans");
+    let asm_ref = pncad::document::DocRef {
+        id: session.committed_doc().id(),
+        pin: pncad::document::content_pin(session.committed_doc(), tol).expect("pins"),
+    };
+    for held in [asm_ref, bench.shelf] {
+        store
+            .resolve(&held, tol)
+            .unwrap_or_else(|e| panic!("every held pin still resolves: {e}"));
+    }
+    assert!(
+        matches!(
+            store.resolve(&bench.post, tol),
+            Err(WorkspaceError::NotHeld { .. })
+        ),
+        "the pin nothing held is still not held"
+    );
+    // Saving anyway is never the default: the next plain Save refuses
+    // again.
+    assert!(matches!(
+        session
+            .perform(SessionOp::Save(bench.asm_path.clone()))
+            .refusal,
+        Some(Refusal::SaveNotHeld { .. })
+    ));
+    let out = session.perform(anyway[2].clone());
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    assert!(beside.exists(), "the fork saved anyway");
     std::fs::remove_dir_all(&bench.dir).expect("removable");
 }
 

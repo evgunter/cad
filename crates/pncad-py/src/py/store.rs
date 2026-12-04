@@ -295,6 +295,19 @@ fn replaces(arg: &Bound<'_, PyAny>) -> PyResult<ws::Replaces> {
     )))
 }
 
+/// What a write door does with a pinned version no store holds, from
+/// Python's `missing=`: `"refuse"` or `"keep"`, and nothing else.
+fn missing(arg: &str) -> PyResult<ws::Missing> {
+    match arg {
+        "refuse" => Ok(ws::Missing::Refuse),
+        "keep" => Ok(ws::Missing::Keep),
+        other => Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "not what to do with a missing version: {other:?} — `missing` is \"refuse\" or \
+             \"keep\""
+        ))),
+    }
+}
+
 /// A folder's heads, scanned into an id → path map, and the store
 /// beside them that keeps every version it is given.
 #[pyclass(module = "pncad")]
@@ -409,11 +422,18 @@ impl Workspace {
     /// "not_held"`). So an assembly is created after its parts: created
     /// first, it refuses `not_held` for the first part it pins.
     ///
+    /// `missing="keep"` saves anyway: a pinned version nothing holds is
+    /// left not held, as it already was, and every version the store
+    /// holds is kept as before. Every write door takes `missing`, and
+    /// its default is `"refuse"`.
+    ///
     /// Raises `WorkspaceError`, typed.
-    fn create(&mut self, py: Python<'_>, doc: &super::doc::Doc) -> PyResult<String> {
+    #[pyo3(signature = (doc, *, missing = "refuse"))]
+    fn create(&mut self, py: Python<'_>, doc: &super::doc::Doc, missing: &str) -> PyResult<String> {
         let tol = Tol::witness();
+        let missing = self::missing(missing)?;
         self.inner
-            .create(&doc.inner, &[], tol)
+            .create(&doc.inner, &[], missing, tol)
             .map(|p| p.display().to_string())
             .map_err(|err| workspace_err(py, &err))
     }
@@ -433,17 +453,19 @@ impl Workspace {
     /// there) and nothing is written.
     ///
     /// Raises `WorkspaceError`, typed.
-    #[pyo3(signature = (doc, *, replaces))]
+    #[pyo3(signature = (doc, *, replaces, missing = "refuse"))]
     fn resave(
         &mut self,
         py: Python<'_>,
         doc: &super::doc::Doc,
         replaces: &Bound<'_, PyAny>,
+        missing: &str,
     ) -> PyResult<String> {
         let tol = Tol::witness();
         let replaces = self::replaces(replaces)?;
+        let missing = self::missing(missing)?;
         self.inner
-            .resave(&doc.inner, replaces, &[], tol)
+            .resave(&doc.inner, replaces, &[], missing, tol)
             .map(|p| p.display().to_string())
             .map_err(|err| workspace_err(py, &err))
     }
@@ -481,18 +503,20 @@ impl Workspace {
     /// store, and copying a document between stores is not this door.
     ///
     /// Raises `WorkspaceError`, typed.
-    #[pyo3(signature = (doc, target, *, replaces))]
+    #[pyo3(signature = (doc, target, *, replaces, missing = "refuse"))]
     fn save_at(
         &mut self,
         py: Python<'_>,
         doc: &super::doc::Doc,
         target: &str,
         replaces: &Bound<'_, PyAny>,
+        missing: &str,
     ) -> PyResult<String> {
         let tol = Tol::witness();
         let replaces = self::replaces(replaces)?;
+        let missing = self::missing(missing)?;
         self.inner
-            .save_at(&doc.inner, target, replaces, &[], tol)
+            .save_at(&doc.inner, target, replaces, &[], missing, tol)
             .map(|p| p.display().to_string())
             .map_err(|err| workspace_err(py, &err))
     }
@@ -517,15 +541,18 @@ impl Workspace {
     /// caller's value and the fresh one is answered here.
     ///
     /// Raises `WorkspaceError`, typed.
+    #[pyo3(signature = (doc, target, *, missing = "refuse"))]
     fn save_as_new_document(
         &mut self,
         py: Python<'_>,
         doc: &super::doc::Doc,
         target: &str,
+        missing: &str,
     ) -> PyResult<(String, String)> {
         let tol = Tol::witness();
+        let missing = self::missing(missing)?;
         self.inner
-            .save_as_new_document(&doc.inner, target, &[], tol)
+            .save_as_new_document(&doc.inner, target, &[], missing, tol)
             .map(|(id, path)| (id.hex(), path.display().to_string()))
             .map_err(|err| workspace_err(py, &err))
     }

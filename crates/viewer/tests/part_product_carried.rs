@@ -158,6 +158,7 @@ fn a_nested_part_failure_draws_one_line_per_document_within_the_budget() {
             "boss.pncad",
             pncad::workspace::Replaces::Overwrite,
             &[],
+            pncad::workspace::Missing::Refuse,
             tol,
         )
         .expect("the boss stores");
@@ -177,6 +178,7 @@ fn a_nested_part_failure_draws_one_line_per_document_within_the_budget() {
             "bracket.pncad",
             pncad::workspace::Replaces::Overwrite,
             &[],
+            pncad::workspace::Missing::Refuse,
             tol,
         )
         .expect("the bracket stores");
@@ -203,6 +205,7 @@ fn a_nested_part_failure_draws_one_line_per_document_within_the_budget() {
             "assembly.pncad",
             pncad::workspace::Replaces::Overwrite,
             &[],
+            pncad::workspace::Missing::Refuse,
             tol,
         )
         .expect("the assembly stores");
@@ -312,6 +315,7 @@ fn a_poisoned_part_product_draws_the_failure_that_poisoned_it() {
             "broken.pncad",
             pncad::workspace::Replaces::Overwrite,
             &[],
+            pncad::workspace::Missing::Refuse,
             tol,
         )
         .expect("the broken part stores");
@@ -331,6 +335,7 @@ fn a_poisoned_part_product_draws_the_failure_that_poisoned_it() {
             "bracket.pncad",
             pncad::workspace::Replaces::Overwrite,
             &[],
+            pncad::workspace::Missing::Refuse,
             tol,
         )
         .expect("the bracket stores");
@@ -347,6 +352,7 @@ fn a_poisoned_part_product_draws_the_failure_that_poisoned_it() {
             "assembly.pncad",
             pncad::workspace::Replaces::Overwrite,
             &[],
+            pncad::workspace::Missing::Refuse,
             tol,
         )
         .expect("the assembly stores");
@@ -480,6 +486,7 @@ fn a_mates_carried_level_inside_a_part_is_labelled_with_the_part() {
             "leg.pncad",
             pncad::workspace::Replaces::Overwrite,
             &[],
+            pncad::workspace::Missing::Refuse,
             tol,
         )
         .expect("stores");
@@ -489,6 +496,7 @@ fn a_mates_carried_level_inside_a_part_is_labelled_with_the_part() {
             "top.pncad",
             pncad::workspace::Replaces::Overwrite,
             &[],
+            pncad::workspace::Missing::Refuse,
             tol,
         )
         .expect("stores");
@@ -547,6 +555,7 @@ fn a_mates_carried_level_inside_a_part_is_labelled_with_the_part() {
             "sub.pncad",
             pncad::workspace::Replaces::Overwrite,
             &[],
+            pncad::workspace::Missing::Refuse,
             tol,
         )
         .expect("stores");
@@ -562,6 +571,7 @@ fn a_mates_carried_level_inside_a_part_is_labelled_with_the_part() {
             "assembly.pncad",
             pncad::workspace::Replaces::Overwrite,
             &[],
+            pncad::workspace::Missing::Refuse,
             tol,
         )
         .expect("stores");

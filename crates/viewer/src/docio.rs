@@ -38,7 +38,7 @@ use pncad::document::{
     load,
 };
 use pncad::geom_core::Tol;
-use pncad::workspace::{Replaces, Scan, VersionSource, Workspace, WorkspaceError};
+use pncad::workspace::{Missing, Replaces, Scan, VersionSource, Workspace, WorkspaceError};
 
 use crate::history::History;
 
@@ -189,15 +189,16 @@ pub fn open(path: &Path, tol: Tol) -> Result<History, DocIoError> {
 /// is not a `*.pncad` file, `SaveWouldReplaceDocument` for a target
 /// that holds another document, `HeadMoved` for a head `replaces`
 /// does not name, `NotHeld` for a pinned version neither the folder
-/// nor `from` holds, `Save` and `Io`.
+/// nor `from` holds under `Missing::Refuse`, `Save` and `Io`.
 pub fn save(
     path: &Path,
     doc: &ProfileDoc,
     replaces: Replaces,
     from: &[&dyn VersionSource],
+    missing: Missing,
     tol: Tol,
 ) -> Result<PathBuf, WorkspaceError> {
-    Workspace::open(file_dir(path))?.save_at(doc, path, replaces, from, tol)
+    Workspace::open(file_dir(path))?.save_at(doc, path, replaces, from, missing, tol)
 }
 
 /// Fork `doc` at `path` through that folder's store: the same content
@@ -212,10 +213,11 @@ pub fn save_as_new_document(
     path: &Path,
     doc: &ProfileDoc,
     from: &[&dyn VersionSource],
+    missing: Missing,
     tol: Tol,
 ) -> Result<DocumentId, WorkspaceError> {
     Workspace::open(file_dir(path))?
-        .save_as_new_document(doc, path, from, tol)
+        .save_as_new_document(doc, path, from, missing, tol)
         .map(|(id, _)| id)
 }
 

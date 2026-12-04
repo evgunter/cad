@@ -473,6 +473,19 @@ pub enum Refusal {
     /// keep the refusal it met and say it again to each door that asks
     /// (`parts::StoreRead::pin_of`).
     Workspace(std::sync::Arc<WorkspaceError>),
+    /// A save refused `NotHeld`: the document pins a version no store
+    /// holds. Said as the store's diagnosis, then the three ways out
+    /// (`pncad::workspace::SAVE_NOT_HELD_RECOURSE`), the last of which
+    /// is offered as a control ([`AnywayChoice`]): the same save door,
+    /// `act`, at `path`, saving anyway.
+    SaveNotHeld {
+        /// The store's refusal.
+        error: std::sync::Arc<WorkspaceError>,
+        /// The save door that refused.
+        act: crate::session::SaveAct,
+        /// Where it saved.
+        path: PathBuf,
+    },
     /// The open document was asked to instantiate ITSELF.
     ///
     /// Refused at the door rather than left to fail later. A
@@ -713,6 +726,7 @@ impl Refusal {
             | Self::NothingToDo { .. }
             | Self::NoDocumentDirectory
             | Self::Workspace(_)
+            | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
             // Spoken off the document the admission read, which is the
             // shown one; a refusal outlives no edit of it.
@@ -751,6 +765,7 @@ impl Refusal {
             | Self::Range(_)
             | Self::NoDocumentDirectory
             | Self::Workspace(_)
+            | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
             | Self::ProfileEditStale { .. }
             | Self::BundleStale { .. }
@@ -805,6 +820,7 @@ impl Refusal {
             | Self::Range(_)
             | Self::NoDocumentDirectory
             | Self::Workspace(_)
+            | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
             | Self::ProfileEditStale { .. }
             | Self::BundleStale { .. }
@@ -1225,6 +1241,12 @@ impl Refusal {
                 out,
                 pncad::document::Labelled(&**error, pncad::document::Labels::Kept)
             ),
+            Self::SaveNotHeld { error, .. } => say!(
+                out,
+                pncad::document::Labelled(&**error, pncad::document::Labels::Stripped),
+                ". ",
+                pncad::document::Recourse(pncad::workspace::SAVE_NOT_HELD_RECOURSE)
+            ),
             Self::SelfInstance { id } => say!(
                 out,
                 format_args!(
@@ -1491,6 +1513,36 @@ impl HeadChoice {
     /// Opening the file as it stands.
     pub fn reopen(&self) -> SessionOp {
         SessionOp::Open(self.path.clone())
+    }
+}
+
+/// **The save-anyway control a save refused `NotHeld` offers**: the
+/// same save door again, leaving the versions no store holds not held,
+/// as they already are in the document. An explicit act; dismissing it
+/// emits nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AnywayChoice {
+    act: crate::session::SaveAct,
+    path: PathBuf,
+}
+
+impl AnywayChoice {
+    /// The choice of saving anyway, by door `act`, at `path`.
+    pub(crate) fn new(act: crate::session::SaveAct, path: PathBuf) -> Self {
+        Self { act, path }
+    }
+
+    /// The label of the control.
+    pub fn label(&self) -> String {
+        format!(
+            "Save {} anyway, leaving the missing versions not held",
+            file_name(&self.path)
+        )
+    }
+
+    /// Saving anyway.
+    pub fn save_anyway(&self) -> SessionOp {
+        SessionOp::SaveAnyway(self.act, self.path.clone())
     }
 }
 

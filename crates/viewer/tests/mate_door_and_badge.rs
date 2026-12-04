@@ -317,6 +317,7 @@ fn the_at_rest_badge_counts_each_bin_of_its_census() {
             "part.pncad",
             pncad::workspace::Replaces::Overwrite,
             &[],
+            pncad::workspace::Missing::Refuse,
             tol,
         )
         .expect("the part stores");
@@ -338,6 +339,7 @@ fn the_at_rest_badge_counts_each_bin_of_its_census() {
             "own.pncad",
             pncad::workspace::Replaces::Overwrite,
             &[],
+            pncad::workspace::Missing::Refuse,
             tol,
         )
         .expect("the document stores");
