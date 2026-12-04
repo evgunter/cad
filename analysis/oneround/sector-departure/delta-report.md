@@ -87,13 +87,23 @@ Each: `topo` + `geom-brep`, `ci` profile, 1e-9, 7,108 tests, judged against the 
 |---|---|---|
 | the census's placed sides carry no gap (`gap_wedge`) | mine | **none: survives** |
 | each half given the other half's reach (`halves_swap`) | mine | 2: `fate::straight_corner_rows::a_straight_corners_bounds_each_reach_to_their_own_end`, `census::edge_halves_rows::a_point_inside_a_line_edge_reads_each_half_at_its_own_reach` (no body) |
-| MUTANT_ROWS |
+| the census's middle at one side's reach, `chord·a`, not `chord·ab/(a+b)` (`middle_lever`, X2 undone in part) | mine | **none: survives** |
+| `CornerArm::of_one` carries no gap | mine | none: survives (no production caller hands it a placed reach) |
+| the gap on one side only, `m` and `m + g` (`gap_half`) | mine | 1: `geom-brep sector_shape::tests::an_arm_placed_from_another_point_decides_past_its_gap` (no body) |
+| the wedge reads both sides before the turn (`wedge_eager`) | mine, re-planted | 1: `validate::tests::wedge_holds_escalates_in_band_only` |
+| no placement in `Aim::placed_at` (`no_placed_at`) | mine, re-planted | 1 in these crates: `star::corner::tests::a_placed_direction_is_read_with_its_gap` (it survived the first read; the body's `sweep` row not run) |
+| the sibling's face door with its two reaches swapped (`sib_swap`) | mine, on the sibling's rows | 1: `parallel_face_rows::a_tilt_within_the_band_at_one_reach_and_past_it_at_the_other_refuses` |
+| the sibling's apex reading levered at the session box (`sib_apex_lever`) | mine, on the sibling's rows | 1: `parallel_face_rows::a_graze_at_a_cones_apex_is_read_along_its_ruling`, a re-posed row: it still pins its lever |
+
+No mutant of mine reaches the other re-posed row (`a_face_a_hundred_deep_…`); I do not know the sibling's review's own mutants and planted none of them. Not re-planted: the author's fourteen. `wedge_no_bend` and `divider_bound_alone` of my first read have nothing left to act on.
+
+Read against E9: three of my nine survive. Two of them are the two things the fix pass put in the census's corners (the gap, D-m1; the middle's lever, X2).
 
 ## What I executed, and what I only read
 
 **Executed** (4 cores; one `CARGO_TARGET_DIR` per worktree, outside the checkout):
 
-- `topo` + `geom-brep`, `ci` profile, head: 1e-9, 7,111 of 7,111 (7,108 of the unit's and my three probes); 1e-12, one red, `geom-brep pcurve_cache::ruling_reading_rows::a_true_ruling_keeps_the_closed_form_on_both_nappes`, which the body names as red on the base alike. HEADBASE
+- `topo` + `geom-brep`, `ci` profile, head: 1e-9, 7,111 of 7,111 (7,108 of the unit's and my three probes); 1e-12, one red, `geom-brep pcurve_cache::ruling_reading_rows::a_true_ruling_keeps_the_closed_form_on_both_nappes`, which the body names as red on the base alike. Merged base, the same two crates with my E3 probe: at 1e-9, 7,090 tests exist on both sides and **none moves**; at 1e-12 the same 7,090, none moves, and the one red is that row on both.
 - The E3 probe on head, merged base and original base; the lens row's 27 readings on head and original base; the transverse row's findings on head, merged base, and head under `gap_wedge`.
 - The gap-instrumented `topo` run (4,397 tests, all passing).
 - The mutants above.
