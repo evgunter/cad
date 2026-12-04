@@ -1624,6 +1624,7 @@ pub(crate) fn edge_end_point<T: Real>(
 mod cover_reach_rows;
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod chart_window_slack_rows {
     use super::{
         ChartChannels, ChartWindow, PeriodicChartWindow, RowAllowance, WindowLoop,
@@ -1636,10 +1637,12 @@ mod chart_window_slack_rows {
     /// (a parallel run in `u`, a meridian run in `v`), and its channels:
     /// every number `at(value, tangent)`.
     fn wall<T: Real>(at: impl Fn(f64, f64) -> T) -> (WindowLoop<T>, ChartChannels<T>) {
+        // Each channel swings a little, so no amplitude is the zero whose
+        // root has no tangent.
         let free = |c: T, l: T| Channel::Free {
             c,
-            a: at(0.0, 0.0),
-            b: at(0.0, 0.0),
+            a: at(0.05, 0.3),
+            b: at(0.02, -0.1),
             l,
         };
         let parallel = Pcurve::Harmonic {
@@ -1704,8 +1707,9 @@ mod chart_window_slack_rows {
             );
         }
         assert!(
-            ends.iter().any(|(_, _, dual)| dual.deriv.abs() > 0.0),
-            "the row's tangents reached no window end, so it shows nothing about a dual"
+            ends.iter()
+                .all(|(_, _, dual)| dual.deriv.is_finite() && dual.deriv.abs() > 0.0),
+            "a window end carries no tangent, so the row shows nothing about a dual: {ends:?}"
         );
     }
 

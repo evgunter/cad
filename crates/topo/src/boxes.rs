@@ -2120,16 +2120,17 @@ pub(crate) mod tests {
                 "the {what} window end is {got}, the hull's moved out by the band's slack {want}"
             );
         }
-        // Through the cover's own door: a band a million times wider
-        // moves the wall's box where its `u = 1.9` end sets it.
-        let coarse = Band::new(1e6 * eps, 1e7 * eps).unwrap();
+        // Through the cover's own door: a band of a millimetre, inside
+        // the guard and far above every ε, moves the wall's box where its
+        // `u = 1.9` end sets it.
+        let coarse = Band::new(1e-3, 1e-2).unwrap();
         let fine = face_box(&body, face, 0.0, witness_band());
         let wide = face_box(&body, face, 0.0, coarse);
-        let moved = (major + minor) * 1.9_f64.sin().abs() * (PI * 1e6 * eps / (major - minor));
+        let moved = (major + minor) * 1.9_f64.sin() * (PI * (1e-3 - eps) / (major - minor));
         assert!(
-            fine.min_x - wide.min_x > 0.5 * moved,
+            ((fine.min_x - wide.min_x) - moved).abs() < 0.01 * moved,
             "the cover's box did not grow with the band it was handed: \
-             min_x {} at ε, {} at 10⁶·ε, where the window's slack moves it by about {moved}",
+             min_x {} at ε, {} at a millimetre, where the window's slack moves it by {moved}",
             fine.min_x,
             wide.min_x
         );
@@ -2449,7 +2450,7 @@ pub(crate) mod tests {
     /// against the face's own locus and the §Geometry oracle rather
     /// than against the read that produced it: the box holds the locus,
     /// and each side IS the oracle's extreme to within the window's
-    /// certified slack.
+    /// slack at the band.
     ///
     /// The ceiling rows restate the construction; this one does not
     /// look at it at all.
@@ -2484,8 +2485,12 @@ pub(crate) mod tests {
                         );
                     }
                 }
-                // The window's certified slack and the extent's rounding.
-                let tight = 1e-9;
+                // How far the band's slack moves a point of the tube,
+                // `(R + r)·π·ε/(R − r)` round the axis and `r·π·ε/r`
+                // round the tube, and the extent's rounding.
+                let eps = witness_band().zero();
+                let tight =
+                    core::f64::consts::PI * eps * ((major + minor) / (major - minor) + 1.0) + 1e-12;
                 for (e, lo, hi) in [
                     (Vec3::unit_x(), b.min_x, b.max_x),
                     (Vec3::unit_y(), b.min_y, b.max_y),
