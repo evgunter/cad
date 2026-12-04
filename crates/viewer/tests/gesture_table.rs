@@ -837,7 +837,8 @@ fn a_value_gesture_and_a_free_move_probe_do_not_disturb_each_other() {
         ),
     );
     let mut ws = pncad::workspace::Workspace::open(&bench.dir).expect("the workspace opens");
-    ws.resave(&doc, tol).expect("the assembly stores");
+    ws.resave(&doc, pncad::workspace::Replaces::Overwrite, &[], tol)
+        .expect("the assembly stores");
     let mut session = common::asm::open_bench(&bench, tol);
     session.pump();
     assert!(

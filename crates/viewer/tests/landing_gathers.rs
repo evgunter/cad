@@ -325,7 +325,7 @@ fn a_body_less_assembly_takes_no_at_rest_badge() {
     );
     let path = Workspace::open(&bench.dir)
         .expect("the bench's workspace opens")
-        .create(&asm, tol)
+        .create(&asm, &[], tol)
         .expect("the assembly stores");
     let mut session = DocSession::inline(Doc::empty_derived("body-less-boot", tol), tol);
     let outcome = session.perform(SessionOp::Open(path));
@@ -381,7 +381,7 @@ fn an_assembly_whose_gather_refuses_takes_no_at_rest_badge() {
     let asm = common::placed(&asm, extrude, tol).0;
     let path = Workspace::open(&bench.dir)
         .expect("the bench's workspace opens")
-        .create(&asm, tol)
+        .create(&asm, &[], tol)
         .expect("the assembly stores");
     let mut session = DocSession::inline(Doc::empty_derived("refused-gather-boot", tol), tol);
     let outcome = session.perform(SessionOp::Open(path));

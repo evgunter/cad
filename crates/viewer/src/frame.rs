@@ -817,6 +817,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::Reevaluate
         | SessionOp::Open(_)
         | SessionOp::Save(_)
+        | SessionOp::Overwrite(_)
         | SessionOp::SaveAsNewDocument(_)
         | SessionOp::SetBodyOn { .. }
         | SessionOp::SetSpaceHidden { .. }

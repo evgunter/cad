@@ -133,9 +133,7 @@ fn workspace_err(py: Python<'_>, err: &ws::WorkspaceError) -> PyErr {
             Some((at, f)) => (path(at), id(which), none(), none(), pin(w), pin(f)),
             None => (none(), id(which), none(), none(), pin(w), none()),
         },
-        E::VersionHash { path: at, found: f } => {
-            (path(at), none(), none(), none(), none(), pin(f))
-        }
+        E::VersionHash { path: at, found: f } => (path(at), none(), none(), none(), none(), pin(f)),
         // `wanted` is the head the save named, `found` the one there.
         E::HeadMoved {
             id: which,

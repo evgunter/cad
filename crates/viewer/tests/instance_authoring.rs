@@ -509,7 +509,8 @@ fn an_id_the_directory_does_not_hold_refuses_in_the_stores_own_words() {
         Some(Refusal::Workspace(error)) => {
             let expected = Workspace::open(&bench.dir)
                 .expect("the directory scans")
-                .current_pin(absent, tol)
+                .head(absent, tol)
+                .map(|(_, pin)| pin)
                 .expect_err("no such document");
             assert_eq!(
                 error.to_string(),
@@ -583,7 +584,7 @@ fn the_chooser_lists_the_sessions_read_and_a_re_read_lists_the_folder_again() {
     // A part arrives while the chooser is open.
     let extra = Doc::empty_derived("gauth3-latecomer", tol);
     let mut ws = Workspace::open(&bench.dir).expect("the directory scans");
-    ws.create(&extra, tol).expect("the latecomer stores");
+    ws.create(&extra, &[], tol).expect("the latecomer stores");
     let open = session.committed_doc().id();
     chooser.follow(session.store_read(), open, || session.part_census());
     assert_eq!(
@@ -628,14 +629,26 @@ fn post_file(bench: &asm::Bench) -> PathBuf {
         .clone()
 }
 
-/// The referenced part gains a feature — A4's Cargo.lock semantics
-/// mean the assembly is NOT retargeted, so its pin no longer holds.
+/// The referenced part gains a feature, written over its file past
+/// every store door, in a folder whose store is gone, as a hand copy of
+/// the documents alone would leave it: the version the assembly pins is
+/// held nowhere, and A4's Cargo.lock semantics mean the assembly is NOT
+/// retargeted.
 fn move_the_posts_pin(bench: &asm::Bench, tol: Tol) {
-    let text = std::fs::read_to_string(post_file(bench)).expect("the post reads");
+    drop_the_store(bench);
+    let file = post_file(bench);
+    let text = std::fs::read_to_string(&file).expect("the post reads");
     let loaded = pncad::document::load(&text, tol).expect("the post loads");
     let (edited, _) = common::square_profile(&loaded, 0.005, tol);
-    let mut ws = Workspace::open(&bench.dir).expect("the directory scans");
-    ws.resave(&edited, tol).expect("the post rewrites");
+    let saved = pncad::document::save(&edited, tol).expect("the post serializes");
+    std::fs::write(&file, saved).expect("the post rewrites");
+}
+
+/// The bench's folder without its store: its heads alone, as a copy of
+/// its `*.pncad` files would leave it.
+fn drop_the_store(bench: &asm::Bench) {
+    std::fs::remove_dir_all(bench.dir.join(pncad::workspace::STORE_DIR))
+        .expect("the bench's store is removed");
 }
 
 /// The post document as a process at a different ε wrote it: one
@@ -708,18 +721,18 @@ fn failed_badge(path: &Path, node: RecipeNodeId, tol: Tol) -> String {
 }
 
 #[test]
-fn an_authored_instance_whose_part_moved_badges_the_pin_mismatch() {
+fn an_authored_instance_whose_pinned_version_is_not_held_badges_it() {
     let tol = Tol::witness();
     let (bench, path, instance) = one_instance("gauth3-pin", "gauth3-pin-asm", tol);
     move_the_posts_pin(&bench, tol);
 
     let message = failed_badge(&path, instance, tol);
     assert!(
-        message.contains("the reference's pin does not hold"),
-        "the fault is classified as a pin mismatch: {message}"
+        message.contains("the referenced version is not held"),
+        "the fault is classified as a version not held: {message}"
     );
     assert!(
-        message.contains(pncad::workspace::PIN_MISMATCH_RECOURSE),
+        message.contains(pncad::workspace::NOT_HELD_RECOURSE),
         "and the badge carries the store's recourse: {message}"
     );
 }
@@ -797,10 +810,11 @@ fn every_unresolved_part_badge_meets_the_refusal_standard() {
     move_the_posts_pin(&bench, tol);
     let moved = Workspace::open(&bench.dir)
         .expect("the directory scans")
-        .current_pin(bench.post.id, tol)
+        .head(bench.post.id, tol)
+        .map(|(_, pin)| pin)
         .expect("the moved post pins");
     rows.push((
-        "Part/Unresolved(PinMismatch)",
+        "Part/Unresolved(NotHeld)",
         failed_badge(&path, instance, tol),
         vec![
             bench.post.id.to_string(),
@@ -883,14 +897,14 @@ fn row_of(session: &DocSession, node: RecipeNodeId) -> tree::TreeRow {
 }
 
 /// **Offer → accept → one undo**, on the real session over the bench's
-/// directory. Red if a pin-mismatched instance offers nothing, or an
+/// directory. Red if an instance whose version is not held offers nothing, or an
 /// offer names another part or file; if the resolving shelf offers
 /// anything; if accepting commits anything but `update_to_store`'s
 /// edits, or as more than one history step; if the posts do not then
 /// evaluate; or if one undo does not bring back the document, the
-/// mismatch and the offer.
+/// refusal and the offer.
 #[test]
-fn a_pin_mismatched_instance_offers_the_accept_and_accepting_is_one_undo() {
+fn an_unheld_instance_offers_the_accept_and_accepting_is_one_undo() {
     let tol = Tol::witness();
     let (bench, mut session) = bench_with_the_post_moved("auth15-accept", tol);
     let post_file_name = post_file(&bench)
@@ -904,7 +918,7 @@ fn a_pin_mismatched_instance_offers_the_accept_and_accepting_is_one_undo() {
             let row = row_of(session, post);
             assert_eq!(row.status.badge(), "FAILED", "the post refuses: {row:?}");
             let [viewer::recourse::Offer::Commit(offer)] = &row.offers[..] else {
-                panic!("a pin-mismatched instance offers the accept alone: {row:?}")
+                panic!("an instance whose version is not held offers the accept alone: {row:?}")
             };
             assert!(
                 matches!(offer.op, SessionOp::AcceptPartVersion { id } if id == bench.post.id),
@@ -970,7 +984,7 @@ fn a_pin_mismatched_instance_offers_the_accept_and_accepting_is_one_undo() {
     );
     session.pump();
     let [again, _] = offered(&session);
-    assert_eq!(again, offer, "and with them the mismatch and its offer");
+    assert_eq!(again, offer, "and with them the refusal and its offer");
 }
 
 /// **What the store answers is said as-is**: accepting when every
@@ -1129,7 +1143,8 @@ fn a_part_re_saved_while_open_is_offered_at_the_re_read_and_stays_drawn() {
     session.pump();
     let head = Workspace::open(&bench.dir)
         .expect("the directory scans")
-        .current_pin(bench.post.id, tol)
+        .head(bench.post.id, tol)
+        .map(|(_, pin)| pin)
         .expect("the post loads");
     assert_ne!(head, bench.post.pin, "the premise: the post's head moved");
     let mut offered = Vec::new();
@@ -1186,9 +1201,9 @@ fn a_part_re_saved_while_open_is_offered_at_the_re_read_and_stays_drawn() {
 /// **A free-move gesture whose space's root comes to refuse dies at the
 /// landing, through its own copy** (`a-gesture-under-a-refused-root-is-unchecked`).
 /// post_b is seated onto the shelf in a space of its own, which post_b joins.
-/// The shelf's file then moves on, so the saved reference mismatches
-/// and the shelf refuses; accepting the new version resolves it, a
-/// gesture opens on post_b, and undoing the accept puts the mismatch,
+/// The shelf's file is then rewritten past the store, so the version the
+/// saved reference pins is held nowhere and the shelf refuses; accepting the new version resolves it, a
+/// gesture opens on post_b, and undoing the accept puts the old pin,
 /// and the refusal, back under the gesture. The copy mated onto a
 /// refused root refuses too — its mate reads the root's pose — so the
 /// gesture's own-copy check answers, and the root needs no question of
@@ -1209,7 +1224,9 @@ fn a_gesture_under_a_root_that_comes_to_refuse_dies_at_the_landing() {
         let saved = session.perform(SessionOp::Save(bench.asm_path.clone()));
         assert!(saved.refusal.is_none(), "{:?}", saved.refusal);
     }
-    // The shelf's file moves on: the saved reference no longer matches.
+    // The shelf's file moves on past the store, in a folder whose store
+    // is gone: the version the saved reference pins is held nowhere.
+    drop_the_store(&bench);
     let shelf_file = Workspace::open(&bench.dir)
         .expect("the directory scans")
         .documents()
@@ -1219,10 +1236,8 @@ fn a_gesture_under_a_root_that_comes_to_refuse_dies_at_the_landing() {
     let text = std::fs::read_to_string(&shelf_file).expect("the shelf reads");
     let loaded = pncad::document::load(&text, tol).expect("the shelf loads");
     let (edited, _) = common::square_profile(&loaded, 0.005, tol);
-    Workspace::open(&bench.dir)
-        .expect("the directory scans")
-        .resave(&edited, tol)
-        .expect("the shelf rewrites");
+    let saved = pncad::document::save(&edited, tol).expect("the shelf serializes");
+    std::fs::write(&shelf_file, saved).expect("the shelf rewrites");
 
     let mut session = asm::open_bench(&bench, tol);
     assert!(
@@ -1230,7 +1245,7 @@ fn a_gesture_under_a_root_that_comes_to_refuse_dies_at_the_landing() {
             row_of(&session, bench.shelf_i).status,
             RowStatus::Failed { .. }
         ),
-        "the mismatched shelf refuses"
+        "the shelf whose version is not held refuses"
     );
     let accepted = session.perform(SessionOp::AcceptPartVersion { id: bench.shelf.id });
     assert!(accepted.refusal.is_none(), "{:?}", accepted.refusal);

@@ -57,17 +57,18 @@ use std::sync::Arc;
 
 use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{
-    CheckId, ChecksConfig, ChecksReport, Dimension, DimensionError, Doc, DocEdit, DocRef,
-    DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue, FreeVar, HeldNodes,
-    Label, LoopProgram, Maintenance, Node, Operand, OperandSlot, PartResolver, ProductError,
-    ProfileProgram, RecipeNodeId, Recorded, Recording, SlotId, StepId, Subject, VarId, VarName,
-    apply, parse_formula, product_recorded, run_checks_at_rest_on,
+    CheckId, ChecksConfig, ChecksReport, ContentPin, Dimension, DimensionError, Doc, DocEdit,
+    DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue, FreeVar,
+    HeldNodes, Label, LoopProgram, Maintenance, Node, Operand, OperandSlot, PartResolver,
+    ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording, SlotId, StepId, Subject,
+    VarId, VarName, apply, parse_formula, product_recorded, run_checks_at_rest_on,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
 use pncad::quantity::UnitDef;
 use pncad::select::Resolution;
 use pncad::topo::Body;
+use pncad::workspace::Replaces;
 
 use crate::blend::BlendKindChoice;
 use crate::combine::{self, PatternOutputChoice, StepClearFault};
@@ -104,8 +105,8 @@ pub use op::{
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
-    BundleRefusal, GestureFrameFault, NodeKindWanted, ParseRefusal, Refusal, SaveChoice, Step,
-    admits, admits_read,
+    BundleRefusal, GestureFrameFault, HeadChoice, NodeKindWanted, ParseRefusal, Refusal,
+    SaveChoice, Step, admits, admits_read,
 };
 pub use select::{
     EdgeSelection, FaceSelection, Holds, HoldsNothing, Hovered, Selection, Standing,
@@ -477,6 +478,15 @@ pub struct DocSession {
     /// [`SessionOp::Reevaluate`] ([`Self::reread_store`]); what the Add
     /// part listing and every reference's standing are read off.
     store: Arc<parts::StoreRead>,
+    /// **The head the session last read at its file**: the version of
+    /// the document opened there, or of the session's own last save,
+    /// by pin. A save at the session's file names it as the head it
+    /// replaces ([`SessionOp::Save`]); `None` for a document no file
+    /// has held, whose first save replaces whatever is there. Taken by
+    /// the doors that read or write the file, never by a re-read of
+    /// the folder ([`Self::store`]), which leaves the session's
+    /// document as it was.
+    read_head: Option<ContentPin>,
     /// The working notation ([`props::Notation`]): what a value nobody
     /// wrote reads in, here because the refusals this session answers
     /// read such values. Per person and never in
@@ -1207,6 +1217,7 @@ impl DocSession {
             inserts: std::collections::BTreeMap::new(),
             resolver: None,
             store: Arc::new(parts::StoreRead::unbacked()),
+            read_head: None,
             notation: Notation::DEFAULT,
             offers: crate::generation::GenerationMemo::default(),
             priced: std::sync::Mutex::new(None),
@@ -2508,7 +2519,11 @@ impl DocSession {
                 OpOutcome::default()
             }
             SessionOp::Open(path) => self.open(&path),
-            SessionOp::Save(path) => self.save(&path),
+            SessionOp::Save(path) => {
+                let replaces = self.replaces_at(&path);
+                self.save(&path, replaces)
+            }
+            SessionOp::Overwrite(path) => self.save(&path, Replaces::Overwrite),
             SessionOp::SaveAsNewDocument(path) => self.save_as_new_document(&path),
             SessionOp::SetBodyOn { node, on } => {
                 match self
@@ -2834,7 +2849,7 @@ impl DocSession {
         if let Some(refusal) = Refusal::self_instance(self.committed_doc().id(), id) {
             return Err(refusal);
         }
-        let pin = self.read_store(|ws| ws.current_pin(id, self.tol))?;
+        let pin = self.read_store(|ws| ws.head(id, self.tol).map(|(_, pin)| pin))?;
         // A creation: a space of its own, and the instance into it by
         // the identity bundle.
         Ok(creating(move |run| {
@@ -3561,6 +3576,7 @@ impl DocSession {
                 self.resolver = Some(Arc::new(DirResolver::new(docio::file_dir(path))));
                 self.history = history;
                 self.path = Some(path.to_path_buf());
+                self.read_head = Some(self.committed_pin());
                 self.clear_for_new_document();
                 self.reread_store();
                 let layout = self.restore_layout(path);
@@ -3625,11 +3641,45 @@ impl DocSession {
         }
     }
 
+    /// **The head a save at `path` replaces** ([`SessionOp::Save`]):
+    /// the one the session last read, at its own file; whatever is
+    /// there, at a file the person chose, or where the session read
+    /// none.
+    fn replaces_at(&self, path: &Path) -> Replaces {
+        match self.read_head {
+            Some(pin) if self.path.as_deref() == Some(path) => Replaces::Head(pin),
+            _ => Replaces::Overwrite,
+        }
+    }
+
+    /// The committed document's version, by pin, called only once the
+    /// document was just read from its file or written to it.
+    fn committed_pin(&self) -> ContentPin {
+        pncad::document::content_pin(self.history.doc(), self.tol).unwrap_or_else(|error| {
+            unreachable!("a document its file just held serializes: {error}")
+        })
+    }
+
+    /// The store the session's references resolve against, as the
+    /// source a save into another folder copies pinned versions from;
+    /// none where the session has no folder or its folder does not
+    /// scan.
+    fn version_source(&self) -> Option<pncad::workspace::Workspace> {
+        self.resolver.as_deref().and_then(|r| r.workspace().ok())
+    }
+
     /// Write the committed document at `path` through that folder's
-    /// store ([`docio::save`]), identity kept.
-    fn save(&mut self, path: &Path) -> OpOutcome {
-        match docio::save(path, self.history.doc(), self.tol) {
+    /// store ([`docio::save`]), identity kept, replacing the head
+    /// `replaces` names, with every version it pins copied in.
+    fn save(&mut self, path: &Path, replaces: Replaces) -> OpOutcome {
+        let source = self.version_source();
+        let from: Vec<&dyn pncad::workspace::VersionSource> = source
+            .iter()
+            .map(|s| s as &dyn pncad::workspace::VersionSource)
+            .collect();
+        match docio::save(path, self.history.doc(), replaces, &from, self.tol) {
             Ok(_) => {
+                self.read_head = Some(self.committed_pin());
                 self.bind_file(path);
                 self.reread_store();
                 OpOutcome {
@@ -3647,9 +3697,15 @@ impl DocSession {
     /// re-identified under the new id. The write comes first, so a
     /// refused one leaves the session as it was.
     fn save_as_new_document(&mut self, path: &Path) -> OpOutcome {
-        match docio::save_as_new_document(path, self.history.doc(), self.tol) {
+        let source = self.version_source();
+        let from: Vec<&dyn pncad::workspace::VersionSource> = source
+            .iter()
+            .map(|s| s as &dyn pncad::workspace::VersionSource)
+            .collect();
+        match docio::save_as_new_document(path, self.history.doc(), &from, self.tol) {
             Ok(id) => {
                 self.history.under_identity(id);
+                self.read_head = Some(self.committed_pin());
                 // Every state's document changed under its id.
                 self.forget_priced_delete();
                 // The landed run is of the old identity, so a run is
@@ -3705,6 +3761,7 @@ impl DocSession {
         self.path = None;
         self.resolver = None;
         self.store = Arc::new(parts::StoreRead::unbacked());
+        self.read_head = None;
         self.clear_for_new_document();
         self.request_eval();
         OpOutcome::default()
@@ -6935,6 +6992,7 @@ impl core::fmt::Debug for DocSession {
             inserts: _,
             resolver,
             store,
+            read_head,
             notation,
             offers: _,
             priced: _,
@@ -6958,6 +7016,7 @@ impl core::fmt::Debug for DocSession {
                 &resolver.as_ref().map(|_| format_args!("<DirResolver>")),
             )
             .field("store", store)
+            .field("read_head", read_head)
             .field("derived", derived)
             .field("notation", notation)
             .finish_non_exhaustive()

@@ -741,7 +741,12 @@ only, so a failed assertion quiets nothing.
     history, are explicit doors over the heads and their transitive
     pins, banked.
 
-  *Built: `pncad::Workspace`, one file per id. Open: everything above
+  *Built: `pncad::Workspace` over its store (`pncad::workspace::Backend`,
+  a directory and an in-memory backend): both areas, resolve by pin,
+  and the write doors with their closure and `replaces`, the session's
+  Save among them. Open: the history area's writer and the session's
+  history, copying from the parts the evaluation holds, an untitled
+  session's store copied in at its first save, and prune
   (`work/versions/`), and what an id anchors to beyond one directory.*
 - **AQ2, AQ3, AQ7** — discharged into A13, A11, A12.
 - **AQ4 — per-instance arguments.** Not implemented. Intended form:

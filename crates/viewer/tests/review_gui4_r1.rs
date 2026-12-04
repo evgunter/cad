@@ -94,7 +94,9 @@ fn r1_the_minted_mate_reads_the_parts_own_faces_under_a_rotated_placement() {
     let mut doc = ProfileDoc::empty(DocumentId::derive("r1-rotated-bench"), tol);
     let rot_post = asm::instance_posed(&mut doc, bench.post, &rotated, &bench.opts(), tol);
     let rot_shelf = asm::instance_at(&mut doc, bench.shelf, asm::SHELF_AT, &bench.opts(), tol);
-    let path = ws.create(&doc, tol).expect("the rotated assembly stores");
+    let path = ws
+        .create(&doc, &[], tol)
+        .expect("the rotated assembly stores");
 
     let mut session = DocSession::inline(pncad::document::Doc::empty_derived("r1-boot", tol), tol);
     let outcome = session.perform(SessionOp::Open(path));
@@ -793,7 +795,9 @@ fn r1_a_patterned_instance_is_drawn_through_its_copies_and_its_space_is_not_show
         doc = next;
         copies.push(copy);
     }
-    let path = ws.create(&doc, tol).expect("the pattern assembly stores");
+    let path = ws
+        .create(&doc, &[], tol)
+        .expect("the pattern assembly stores");
 
     let mut session = DocSession::inline(pncad::document::Doc::empty_derived("r1-boot", tol), tol);
     assert!(

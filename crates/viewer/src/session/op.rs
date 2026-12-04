@@ -413,7 +413,17 @@ pub enum SessionOp {
     /// its instances refuse at the next evaluation — typed on the tree
     /// badges, and recoverable by saving back, but nothing warns
     /// first (`work/versions/document-seam-no-in-session-change-detection.md`).
+    ///
+    /// **A save names the head it replaces**: at the session's own file
+    /// it replaces the version the session last read there (at open, or
+    /// its own last save), and refuses `HeadMoved` when another writer
+    /// saved the file since; [`crate::recourse::offers`] reads the three
+    /// ways on out of that refusal. At any other path the file is the
+    /// one the person chose, and whatever it holds is replaced.
     Save(PathBuf),
+    /// **Save over whatever the file holds**: [`SessionOp::Save`] naming
+    /// no head, the act a `HeadMoved` refusal offers as its overwrite.
+    Overwrite(PathBuf),
     /// **Save as a new document** (DI4): the committed document under
     /// a fresh random id, written at the path through that folder's
     /// store, and the session's whole history re-identified under the
@@ -1004,7 +1014,7 @@ pub enum SessionOp {
     /// **The pin is minted HERE, not carried in.** The op names only
     /// which part (`id`); the version it pins is the store's content
     /// at the moment of the commit
-    /// (`Workspace::current_pin`), so an authored reference always
+    /// (`Workspace::head`), so an authored reference always
     /// starts life resolving. From then on A4's Cargo.lock semantics
     /// hold: the pin moves by its own recorded edit and by nothing
     /// else.
@@ -1392,6 +1402,7 @@ impl SessionOp {
             | Self::Reevaluate
             | Self::Open(_)
             | Self::Save(_)
+            | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
             | Self::SetBodyOn { .. }
             | Self::SetSpaceHidden { .. }
@@ -1465,6 +1476,7 @@ impl SessionOp {
             | Self::Reevaluate
             | Self::Open(_)
             | Self::Save(_)
+            | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
             | Self::SetBodyOn { .. }
             | Self::SetSpaceHidden { .. }
@@ -1673,6 +1685,7 @@ impl SessionOp {
             | Self::StopRange
             | Self::Reevaluate
             | Self::Save(_)
+            | Self::Overwrite(_)
             | Self::SetBodyOn { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginGesture { .. }
@@ -1811,6 +1824,7 @@ impl SessionOp {
             | Self::StopRange
             | Self::Reevaluate
             | Self::Save(_)
+            | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
             | Self::SetBodyOn { .. }
             | Self::SetSpaceHidden { .. }
@@ -1913,6 +1927,7 @@ impl SessionOp {
             | Self::StopRange
             | Self::Reevaluate
             | Self::Save(_)
+            | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
             | Self::SetBodyOn { .. }
             | Self::SetSpaceHidden { .. }
@@ -2143,7 +2158,8 @@ pub struct OpOutcome {
     /// this says what of its layout was not.
     ///
     /// Empty on every operation but [`SessionOp::Open`],
-    /// [`SessionOp::Save`] and [`SessionOp::SaveAsNewDocument`].
+    /// [`SessionOp::Save`], [`SessionOp::Overwrite`] and
+    /// [`SessionOp::SaveAsNewDocument`].
     pub layout: LayoutReport,
 }
 

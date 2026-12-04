@@ -2215,7 +2215,10 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     ws.resave(&thicker, Replaces::Head(thick_head), &[], tol)
         .expect("the shelf is restored");
     let (_, restored) = ws.head(shelf.id, tol).expect("the shelf's head reads");
-    assert_eq!(restored, shelf.pin, "the shelf's head is the version the bench pins");
+    assert_eq!(
+        restored, shelf.pin,
+        "the shelf's head is the version the bench pins"
+    );
 }
 
 /// The document id an instance references.
@@ -2312,8 +2315,7 @@ pub fn stops(work: &Path, tol: Tol) -> Vec<TourStop> {
     );
 
     let (layout, pattern, shelf_i) = layout_doc(parts.post, parts.shelf, tol);
-    ws.create(&layout, &[], tol)
-        .expect("the layout is stored");
+    ws.create(&layout, &[], tol).expect("the layout is stored");
     let stand = stand_doc(&parts, tol);
     let bench = bench(&stand, &parts, tol);
     ws.create(&bench.doc, &[], tol)

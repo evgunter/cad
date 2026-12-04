@@ -3261,7 +3261,13 @@ fn workspace_not_held_refuses_with_the_pin_the_head_and_recourse() {
         },
         Tol::witness(),
     ) {
-        Err(ref refused @ pncad::workspace::WorkspaceError::NotHeld { id, wanted, ref head }) => {
+        Err(
+            ref refused @ pncad::workspace::WorkspaceError::NotHeld {
+                id,
+                wanted,
+                ref head,
+            },
+        ) => {
             assert_eq!(id, doc.id());
             assert_eq!(wanted, stale_pin);
             assert_eq!(head, &Some((dir.0.join("part.pncad"), found_pin)));
@@ -3562,7 +3568,13 @@ fn workspace_save_at_creates_an_unclaimed_id_under_the_chosen_name() {
     let (doc, _) = ws_doc("ws-save-create");
 
     let path = ws
-        .save_at(&doc, "chosen-name.pncad", Replaces::Overwrite, &[], Tol::witness())
+        .save_at(
+            &doc,
+            "chosen-name.pncad",
+            Replaces::Overwrite,
+            &[],
+            Tol::witness(),
+        )
         .expect("an unclaimed id creates at the caller's name");
     assert_eq!(path, dir.0.join("chosen-name.pncad"));
     assert_eq!(ws.documents().get(&doc.id()), Some(&path));
@@ -3579,7 +3591,7 @@ fn workspace_save_at_creates_an_unclaimed_id_under_the_chosen_name() {
             &[],
             Tol::witness()
         )
-            .expect("the same file, spelled with its directory"),
+        .expect("the same file, spelled with its directory"),
         path
     );
 
@@ -3721,7 +3733,9 @@ fn the_store_keeps_every_head_it_replaced_and_serves_mixed_pins() {
             .expect("the part re-saves over the head it read");
         for (r, doc) in [(r1, &one), (r2, &two)] {
             assert!(
-                ws.store().holds(Area::Versions, r.pin).expect("the area reads"),
+                ws.store()
+                    .holds(Area::Versions, r.pin)
+                    .expect("the area reads"),
                 "{backend}: the versions area holds {}",
                 r.pin
             );
@@ -3733,7 +3747,10 @@ fn the_store_keeps_every_head_it_replaced_and_serves_mixed_pins() {
                 r.pin
             );
         }
-        assert_eq!(ws.head(r1.id, Tol::witness()).expect("the head reads").1, r2.pin);
+        assert_eq!(
+            ws.head(r1.id, Tol::witness()).expect("the head reads").1,
+            r2.pin
+        );
 
         // Mixed pins of one id: one instance at each version.
         let (asm, a) = asm2a_instance_at(
@@ -3748,7 +3765,10 @@ fn the_store_keeps_every_head_it_replaced_and_serves_mixed_pins() {
         let asm = product_is(asm, &[a, b]);
         let ev = asm2a_eval(&asm, &ws);
         assert_eq!(
-            (ev.node_error(a).map(ToString::to_string), ev.node_error(b).map(ToString::to_string)),
+            (
+                ev.node_error(a).map(ToString::to_string),
+                ev.node_error(b).map(ToString::to_string)
+            ),
             (None, None),
             "{backend}: both versions of one part are served"
         );
@@ -3758,7 +3778,11 @@ fn the_store_keeps_every_head_it_replaced_and_serves_mixed_pins() {
         match ws.resolve(&never, Tol::witness()) {
             Err(WorkspaceError::NotHeld { id, wanted, head }) => {
                 assert_eq!((id, wanted), (never.id, never.pin), "{backend}");
-                assert_eq!(head, Some((path.clone(), r2.pin)), "{backend}: the head is named");
+                assert_eq!(
+                    head,
+                    Some((path.clone(), r2.pin)),
+                    "{backend}: the head is named"
+                );
             }
             other => panic!("{backend}: a version never written is not held, got {other:?}"),
         }
@@ -3789,8 +3813,14 @@ fn a_save_into_an_empty_folder_carries_the_closure() {
         } else {
             (mem, disk)
         };
-        src.save_at(&part, "part.pncad", Replaces::Overwrite, &[], Tol::witness())
-            .expect("the part saves");
+        src.save_at(
+            &part,
+            "part.pncad",
+            Replaces::Overwrite,
+            &[],
+            Tol::witness(),
+        )
+        .expect("the part saves");
         src.save_at(&sub, "sub.pncad", Replaces::Overwrite, &[], Tol::witness())
             .expect("the sub-assembly saves");
         let label = format!("{from_backend} to {to_backend}");
@@ -3807,9 +3837,19 @@ fn a_save_into_an_empty_folder_carries_the_closure() {
             "{label}: not even the version itself"
         );
 
-        dst.save_at(&top, "top.pncad", Replaces::Overwrite, &[&src], Tol::witness())
-            .expect("the closure comes from the source");
-        assert_eq!(dst.documents().len(), 1, "{label}: one head, the assembly's");
+        dst.save_at(
+            &top,
+            "top.pncad",
+            Replaces::Overwrite,
+            &[&src],
+            Tol::witness(),
+        )
+        .expect("the closure comes from the source");
+        assert_eq!(
+            dst.documents().len(),
+            1,
+            "{label}: one head, the assembly's"
+        );
         for r in [t, s, p] {
             assert!(
                 dst.store().holds(Area::Versions, r.pin).expect("reads"),
@@ -3835,7 +3875,13 @@ fn a_save_refuses_when_another_handle_moved_the_head() {
         let base = ws_part_at("ws-moved-part", 1.5);
         let r0 = ws_ref(&base);
         first
-            .save_at(&base, "part.pncad", Replaces::Overwrite, &[], Tol::witness())
+            .save_at(
+                &base,
+                "part.pncad",
+                Replaces::Overwrite,
+                &[],
+                Tol::witness(),
+            )
             .expect("the part saves");
         // A second handle: another open of the folder, or a clone of
         // the in-memory store, which shares it.
@@ -3859,7 +3905,11 @@ fn a_save_refuses_when_another_handle_moved_the_head() {
             }) => {
                 assert_eq!(*id, r0.id, "{backend}");
                 assert_eq!(*expected, r0.pin, "{backend}: the head this save read");
-                assert_eq!(*found, Some(ws_ref(&theirs).pin), "{backend}: the head there now");
+                assert_eq!(
+                    *found,
+                    Some(ws_ref(&theirs).pin),
+                    "{backend}: the head there now"
+                );
             }
             other => panic!("{backend}: a moved head refuses HeadMoved, got {other:?}"),
         }
@@ -3881,7 +3931,13 @@ fn a_save_refuses_when_another_handle_moved_the_head() {
         }
 
         let fresh = ws_doc("ws-moved-fresh").0;
-        match first.save_at(&fresh, "fresh.pncad", Replaces::Head(r0.pin), &[], Tol::witness()) {
+        match first.save_at(
+            &fresh,
+            "fresh.pncad",
+            Replaces::Head(r0.pin),
+            &[],
+            Tol::witness(),
+        ) {
             Err(WorkspaceError::HeadMoved { found: None, .. }) => {}
             other => panic!("{backend}: no head is not the head named, got {other:?}"),
         }
@@ -4246,7 +4302,9 @@ fn asm2a_row5b_stale_pin_refuses_through_the_real_store() {
                     "the message names the pin: {rendered}"
                 );
                 assert_eq!(
-                    rendered.matches(pncad::workspace::NOT_HELD_RECOURSE).count(),
+                    rendered
+                        .matches(pncad::workspace::NOT_HELD_RECOURSE)
+                        .count(),
                     1,
                     "the recourse is said once: {rendered}"
                 );
@@ -5030,7 +5088,9 @@ fn asm4_workspace_create_and_resave() {
     let mut ws = pncad::workspace::Workspace::open(&dir.0).expect("empty scan");
 
     let (doc, _) = ws_doc("asm4-ws-part");
-    let path = ws.create(&doc, &[], Tol::witness()).expect("the create writes");
+    let path = ws
+        .create(&doc, &[], Tol::witness())
+        .expect("the create writes");
     assert_eq!(
         path.file_name().and_then(|n| n.to_str()),
         Some(format!("{}.pncad", doc.id()).as_str()),

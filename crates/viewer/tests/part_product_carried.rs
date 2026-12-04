@@ -153,7 +153,13 @@ fn a_nested_part_failure_draws_one_line_per_document_within_the_budget() {
     let boss = labelled(&boss, boss_piece, "boss plate", tol);
     let (boss, _) = common::placed(&boss, boss_piece, tol);
     store
-        .save_at(&boss, "boss.pncad", tol)
+        .save_at(
+            &boss,
+            "boss.pncad",
+            pncad::workspace::Replaces::Overwrite,
+            &[],
+            tol,
+        )
         .expect("the boss stores");
 
     // The bracket: its one placed body instantiates the boss.
@@ -166,7 +172,13 @@ fn a_nested_part_failure_draws_one_line_per_document_within_the_budget() {
     let bracket = labelled(&bracket, bracket_piece, "bracket seat", tol);
     let (bracket, _) = common::placed(&bracket, bracket_piece, tol);
     store
-        .save_at(&bracket, "bracket.pncad", tol)
+        .save_at(
+            &bracket,
+            "bracket.pncad",
+            pncad::workspace::Replaces::Overwrite,
+            &[],
+            tol,
+        )
         .expect("the bracket stores");
 
     let mut assembly = Doc::empty_derived("partroot-assembly", tol);
@@ -186,7 +198,13 @@ fn a_nested_part_failure_draws_one_line_per_document_within_the_budget() {
         tol,
     );
     let path = store
-        .save_at(&assembly, "assembly.pncad", tol)
+        .save_at(
+            &assembly,
+            "assembly.pncad",
+            pncad::workspace::Replaces::Overwrite,
+            &[],
+            tol,
+        )
         .expect("the assembly stores");
 
     let (before, row) = opened(path, instance, tol);
@@ -289,7 +307,13 @@ fn a_poisoned_part_product_draws_the_failure_that_poisoned_it() {
 
     let (broken, extrude, broken_piece) = common::broken_document(tol);
     store
-        .save_at(&broken, "broken.pncad", tol)
+        .save_at(
+            &broken,
+            "broken.pncad",
+            pncad::workspace::Replaces::Overwrite,
+            &[],
+            tol,
+        )
         .expect("the broken part stores");
 
     let mut bracket = Doc::empty_derived("partroot-poisoned-bracket", tol);
@@ -302,7 +326,13 @@ fn a_poisoned_part_product_draws_the_failure_that_poisoned_it() {
     );
     let (bracket, _) = common::placed_at(&bracket, inner, [0.01, 0.0, 0.0], tol);
     store
-        .save_at(&bracket, "bracket.pncad", tol)
+        .save_at(
+            &bracket,
+            "bracket.pncad",
+            pncad::workspace::Replaces::Overwrite,
+            &[],
+            tol,
+        )
         .expect("the bracket stores");
 
     let mut assembly = Doc::empty_derived("partroot-poisoned-assembly", tol);
@@ -312,7 +342,13 @@ fn a_poisoned_part_product_draws_the_failure_that_poisoned_it() {
         tol,
     );
     let path = store
-        .save_at(&assembly, "assembly.pncad", tol)
+        .save_at(
+            &assembly,
+            "assembly.pncad",
+            pncad::workspace::Replaces::Overwrite,
+            &[],
+            tol,
+        )
         .expect("the assembly stores");
 
     let (_, row) = opened(path, instance, tol);
@@ -438,8 +474,24 @@ fn a_mates_carried_level_inside_a_part_is_labelled_with_the_part() {
     let mut store = Workspace::open(&dir).expect("the empty workspace opens");
     let (leg, leg_body, leg_copy) = block("partroot-carried-leg", tol);
     let (top, top_body, top_copy) = block("partroot-carried-top", tol);
-    store.save_at(&leg, "leg.pncad", tol).expect("stores");
-    store.save_at(&top, "top.pncad", tol).expect("stores");
+    store
+        .save_at(
+            &leg,
+            "leg.pncad",
+            pncad::workspace::Replaces::Overwrite,
+            &[],
+            tol,
+        )
+        .expect("stores");
+    store
+        .save_at(
+            &top,
+            "top.pncad",
+            pncad::workspace::Replaces::Overwrite,
+            &[],
+            tol,
+        )
+        .expect("stores");
 
     let sub = Doc::empty_derived("partroot-carried-sub", tol);
     let (sub, cap) = common::inserted(
@@ -489,7 +541,15 @@ fn a_mates_carried_level_inside_a_part_is_labelled_with_the_part() {
     // The world: the cap is the first placement the product door
     // reads, then the legs, then the family's members, which stand in
     // the legs' space.
-    store.save_at(&sub, "sub.pncad", tol).expect("stores");
+    store
+        .save_at(
+            &sub,
+            "sub.pncad",
+            pncad::workspace::Replaces::Overwrite,
+            &[],
+            tol,
+        )
+        .expect("stores");
     let mut assembly = Doc::empty_derived("partroot-carried-mate-asm", tol);
     let instance = common::insert_into(
         &mut assembly,
@@ -497,7 +557,13 @@ fn a_mates_carried_level_inside_a_part_is_labelled_with_the_part() {
         tol,
     );
     let path = store
-        .save_at(&assembly, "assembly.pncad", tol)
+        .save_at(
+            &assembly,
+            "assembly.pncad",
+            pncad::workspace::Replaces::Overwrite,
+            &[],
+            tol,
+        )
         .expect("stores");
 
     let (_, row) = opened(path, instance, tol);

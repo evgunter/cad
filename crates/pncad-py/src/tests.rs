@@ -3367,10 +3367,10 @@ fn two_python_authored_documents_are_two_parts_in_one_workspace() {
 
     let mut store = pncad::workspace::Workspace::open(&dir).expect("an empty workspace opens");
     let first = store
-        .create(&a, Tol::witness())
+        .create(&a, &[], Tol::witness())
         .expect("the first document writes");
     let second = store
-        .create(&b, Tol::witness())
+        .create(&b, &[], Tol::witness())
         .expect("the second document writes beside it");
     assert_ne!(first, second, "two parts, two files");
     assert_eq!(

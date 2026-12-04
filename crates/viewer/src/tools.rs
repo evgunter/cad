@@ -284,6 +284,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::Reevaluate
         | SessionOp::Open(_)
         | SessionOp::Save(_)
+        | SessionOp::Overwrite(_)
         | SessionOp::SaveAsNewDocument(_)
         | SessionOp::SetBodyOn { .. }
         | SessionOp::SetSpaceHidden { .. }

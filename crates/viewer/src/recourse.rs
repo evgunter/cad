@@ -40,7 +40,7 @@ use pncad::document::{
 use pncad::workspace::WorkspaceError;
 
 use crate::parts::{PartFiles, Standing};
-use crate::session::{Current, Refusal, SaveChoice, SessionOp};
+use crate::session::{Current, HeadChoice, Refusal, SaveChoice, SessionOp};
 
 /// **One act drawn beside a failure.**
 #[derive(Debug, Clone, PartialEq)]
@@ -231,7 +231,7 @@ impl<'a> Ran<'a> {
 pub const ADD_TO_THE_PRODUCT: &str = "Add to the product";
 
 /// **The name the pin's recourse gives the accept**
-/// (`pncad::workspace::PIN_MISMATCH_RECOURSE`, "record the \"accept
+/// (`pncad::workspace::NOT_HELD_RECOURSE`, "record the \"accept
 /// updated version\" edit"), which the control's label begins with, so
 /// the failure and the control name one act.
 pub const ACCEPT_UPDATED_VERSION: &str = "Accept updated version";
@@ -381,10 +381,11 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
     match kind {
         K::Part { fault, .. } => match fault {
             PartFault::Unresolved { fault, .. } => match fault {
-                // The accept is offered off the reference's standing
-                // ([`standing_offers`]), which a pin that no longer
-                // holds is behind in.
-                ResolveFault::PinMismatch => NodeAct::None,
+                // A version the store does not hold is got by a save
+                // from a folder that holds it, which no control here
+                // makes; the accept of the head is offered off the
+                // reference's standing ([`standing_offers`]).
+                ResolveFault::NotHeld => NodeAct::None,
                 // The part records another ε: its recourse is the
                 // tolerance's edit.
                 ResolveFault::EpsilonSeam => NodeAct::Unoffered(Unoffered::Tolerance),
@@ -392,7 +393,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
                 ResolveFault::Unresolved => NodeAct::None,
             },
             // The reference resolved, or was never tried: the pin is not
-            // what failed. A part whose product fails on a mismatch of
+            // what failed. A part whose product fails on a version of
             // its OWN references is repaired in that part, not here.
             PartFault::NoResolver
             | PartFault::PartProductFailed { .. }
@@ -636,10 +637,21 @@ fn parse_heard(error: &ParseError) -> Vec<Heard> {
 
 /// **A workspace refusal's offers**: a save that would give the
 /// document a second file in one folder offers to save over the file
-/// that holds it, or to save at the chosen name as a new document.
-/// Dismissing is the third answer and emits nothing.
+/// that holds it, or to save at the chosen name as a new document;
+/// a save whose file another writer saved since offers to overwrite
+/// it, to save as a new document beside it, or to reopen it
+/// ([`HeadChoice`]). Dismissing is the further answer and emits
+/// nothing.
 fn workspace_offers(error: &WorkspaceError) -> Vec<Offer> {
     match error {
+        WorkspaceError::HeadMoved { path, .. } => {
+            let choice = HeadChoice::new(path.clone());
+            vec![
+                Offer::commit(choice.overwrite_label(), choice.overwrite()),
+                Offer::commit(choice.fork_label(), choice.fork()),
+                Offer::commit(choice.reopen_label(), choice.reopen()),
+            ]
+        }
         WorkspaceError::SaveWouldDuplicateId {
             existing,
             requested,
@@ -657,7 +669,8 @@ fn workspace_offers(error: &WorkspaceError) -> Vec<Offer> {
         | WorkspaceError::UnknownId { .. }
         | WorkspaceError::Load { .. }
         | WorkspaceError::Pin { .. }
-        | WorkspaceError::PinMismatch { .. }
+        | WorkspaceError::NotHeld { .. }
+        | WorkspaceError::VersionHash { .. }
         | WorkspaceError::Save { .. }
         | WorkspaceError::SaveWouldReplaceDocument { .. }
         | WorkspaceError::SaveTargetNotInStore { .. }
@@ -672,7 +685,7 @@ mod tests {
     #![allow(clippy::panic)]
 
     use pncad::document::{PartFault, ProductError, RecipeNodeId, ResolveFault};
-    use pncad::workspace::PIN_MISMATCH_RECOURSE;
+    use pncad::workspace::NOT_HELD_RECOURSE;
 
     use super::*;
 
@@ -680,11 +693,11 @@ mod tests {
     /// label begins with the edit's name the recourse quotes. Red if
     /// either is re-worded without the other.
     #[test]
-    fn the_accept_control_is_the_edit_the_pin_mismatch_recourse_quotes() {
+    fn the_accept_control_is_the_edit_the_not_held_recourse_quotes() {
         let quoted = format!("\"{}\"", ACCEPT_UPDATED_VERSION.to_lowercase());
         assert!(
-            PIN_MISMATCH_RECOURSE.contains(&quoted),
-            "{quoted} in: {PIN_MISMATCH_RECOURSE}"
+            NOT_HELD_RECOURSE.contains(&quoted),
+            "{quoted} in: {NOT_HELD_RECOURSE}"
         );
     }
 
@@ -695,7 +708,7 @@ mod tests {
         match fault {
             PartFault::NoResolver => 0,
             PartFault::Unresolved { fault, .. } => match fault {
-                ResolveFault::PinMismatch => 1,
+                ResolveFault::NotHeld => 1,
                 ResolveFault::EpsilonSeam => 2,
                 ResolveFault::Unresolved => 3,
             },
@@ -712,9 +725,8 @@ mod tests {
     /// **A part's failure offers only the ε seam's words**, over one
     /// witness of every [`PartFault`] arm: the accept of a newer version
     /// is the reference's standing's to offer ([`standing_offers`]), so a
-    /// pin that no longer holds offers nothing of its own, and the
-    /// part-product arms carry a NESTED pin mismatch, repaired in the
-    /// part. Red if any arm but the ε seam offers.
+    /// version not held offers nothing of its own, and the part-product
+    /// arms carry a NESTED refusal, repaired in the part. Red if any arm but the ε seam offers.
     #[test]
     fn a_part_failure_offers_only_the_epsilon_seams_words() {
         use pncad::document::NodeRefusal;
@@ -724,14 +736,14 @@ mod tests {
             fault,
             message: "the store's own words".into(),
         };
-        let (mismatch, _) = part_refused(unresolved(ResolveFault::PinMismatch));
-        let NodeErrorKind::Part { doc_ref, .. } = &mismatch else {
+        let (not_held, _) = part_refused(unresolved(ResolveFault::NotHeld));
+        let NodeErrorKind::Part { doc_ref, .. } = &not_held else {
             unreachable!("the fixture is a part refusal")
         };
-        let nested = || NodeRefusal::from(part_refused(unresolved(ResolveFault::PinMismatch)).0);
+        let nested = || NodeRefusal::from(part_refused(unresolved(ResolveFault::NotHeld)).0);
         let witnesses = [
             PartFault::NoResolver,
-            unresolved(ResolveFault::PinMismatch),
+            unresolved(ResolveFault::NotHeld),
             unresolved(ResolveFault::EpsilonSeam),
             unresolved(ResolveFault::Unresolved),
             PartFault::PartProductFailed {

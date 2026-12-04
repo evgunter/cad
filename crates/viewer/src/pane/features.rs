@@ -1870,7 +1870,7 @@ mod tests {
         use crate::widgets::Taken;
 
         let (kind, _) = part_refused(PartFault::Unresolved {
-            fault: ResolveFault::PinMismatch,
+            fault: ResolveFault::NotHeld,
             message: "the store's own words".into(),
         });
         let NodeErrorKind::Part { doc_ref, .. } = &kind else {

@@ -591,7 +591,11 @@ impl Workspace {
     ///
     /// [`WorkspaceError::UnknownId`], [`WorkspaceError::Io`],
     /// [`WorkspaceError::Load`], [`WorkspaceError::Pin`].
-    pub fn head(&self, id: DocumentId, tol: Tol) -> Result<(ProfileDoc, ContentPin), WorkspaceError> {
+    pub fn head(
+        &self,
+        id: DocumentId,
+        tol: Tol,
+    ) -> Result<(ProfileDoc, ContentPin), WorkspaceError> {
         let path = self
             .by_id
             .get(&id)
@@ -836,7 +840,9 @@ impl Workspace {
             }
             // An overwrite keeps the head it replaces only where that
             // head reads as a version at all.
-            (None | Some(Replaces::Overwrite), true) => self.load_head(&path, tol).ok().map(|(old, _)| old),
+            (None | Some(Replaces::Overwrite), true) => {
+                self.load_head(&path, tol).ok().map(|(old, _)| old)
+            }
         };
         let saved = |error| WorkspaceError::Save {
             id,
@@ -902,9 +908,9 @@ impl Workspace {
                 if found.is_some() {
                     break;
                 }
-                found = source.version(doc_ref, tol)?.filter(|part| {
-                    content_pin(part, tol).is_ok_and(|pin| pin == doc_ref.pin)
-                });
+                found = source
+                    .version(doc_ref, tol)?
+                    .filter(|part| content_pin(part, tol).is_ok_and(|pin| pin == doc_ref.pin));
             }
             let Some(part) = found else {
                 if owed == Owed::Held {
@@ -921,10 +927,12 @@ impl Workspace {
             self.owe(&part, owed, from, closure, tol)?;
             closure
                 .owed
-                .push(canonical_bytes(&part, tol).map_err(|error| WorkspaceError::Save {
-                    id: doc_ref.id,
-                    error: Box::new(error),
-                })?);
+                .push(
+                    canonical_bytes(&part, tol).map_err(|error| WorkspaceError::Save {
+                        id: doc_ref.id,
+                        error: Box::new(error),
+                    })?,
+                );
         }
         Ok(())
     }

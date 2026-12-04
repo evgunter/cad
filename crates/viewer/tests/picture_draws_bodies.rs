@@ -179,7 +179,7 @@ pub(crate) fn family_in_an_instances_space(
     let (doc, space) = crate::fixture::into_new_space(doc, instance);
     let (doc, _, family) = crate::fixture::linear(doc, instance, [0.05, 0.0, 0.0], 1.0, 3);
     let mut ws = Workspace::open(&bench.dir).expect("the store opens");
-    let path = ws.create(&doc, tol).expect("the assembly stores");
+    let path = ws.create(&doc, &[], tol).expect("the assembly stores");
     (bench, path, instance, space, family)
 }
 
@@ -231,7 +231,8 @@ fn a_family_in_an_instances_space_draws_its_members_and_a_member_read_takes_one(
     // Member 1, read alone, placed into the same space.
     let (doc, read) = common::member_read(&doc, family, 1, tol);
     let mut ws = Workspace::open(&bench.dir).expect("the store opens");
-    ws.resave(&doc, tol).expect("the assembly stores");
+    ws.resave(&doc, pncad::workspace::Replaces::Overwrite, &[], tol)
+        .expect("the assembly stores");
     let session = opened(path, tol);
     let index = asm::index_of(&session);
     assert!(index.ids_in(family, 1).is_empty(), "member 1 is taken");
