@@ -2,148 +2,149 @@
 
 ## For Ev
 
-**Recommendation (likely).** Answer at the finished-body gate, which is where it is answered today, but
-make the answer a typed refusal, so it is no longer a kernel fault, and make it refuse only the results
-that hold the defect:
-- `A ∪ B`, `B ∪ A` and `B ∖ A` refuse typed. `A ∩ B` and `A ∖ B` build. They already do, at their closed
-  forms.
-- Three changes:
-  1. `ResultInvalid` takes its standing (fault or not) from its findings. A wholesale abort mislabels a
-     reading in band.
-  2. Tier 3's `HigherOrder` cause is renamed for what it reads, and gets its own standing.
-  3. The row is re-pinned to answer alike per operation, not across all six.
-- Do not move the refusal into the boolean's construction.
+**Recommendation after round 1 (likely).** The boolean's crossing reading decides more than where the
+rim crosses A's wall. It also decides the run of rim between two crossings: how far off the wall that
+run stands, read against the band. It refuses there, before anything is built, naming the operands and
+with the pose as the lever.
+- Definite keeps the run off the wall, as today.
+- In band refuses: row 1 of `[failure.taxonomy]`, the user's input is ambiguous at this tolerance.
+- Zero refuses: row 2, `Unbuilt`. The kernel has no way to build a rim lying along the wall over a run.
 
-**The premise, corrected (sure: probed on main with an instrumented `settle`).**
-- **The two tied edges are not two circles.** They are B's rim arc and a straight line, where B's cap
-  plane cuts A's wall. Their curvatures differ by 1.
-  - So neither Ev's ruling on PR 8208 (two edges along one carrier are a coincidence) nor its sibling
-    row (`a-rim-shared-along-an-arc-…`) applies.
-  - PR 8191 does not bear on this row either. It concerns the embedding reading at a tie tier 3 has
-    already kept, and here tier 3 refuses first.
-- **What the shape is.** B's cap stands `d` off A's axis. Its rim crosses A's wall twice, `2d` apart.
-  Between those two crossings the rim arc bulges out past A's wall by `d²/2`.
-  - So a union keeps a thin face of the cap, a **sliver**, with a rim arc on one side and a straight
-    line on the other. It is `d²/2` wide and `2d` long.
-  - At `d = 0` the rim is tangent to A's wall at the node. This pose is that tangency, slightly
-    perturbed.
-- **Every first-order decision is definite, but the sliver is not.** The crossings are `2d` apart, which
-  is past the band for `d` above about 5·10⁻⁹. The sliver's width `d²/2` stays under K·ε = 10⁻⁸ until
-  `d = √(2Kε) ≈ 1.4·10⁻⁴`.
-  - Across those four and a half decades the boolean certifies everything it decides, and builds.
-  - At rest, the cap's corner at each crossing has two edges that leave almost along one ray, and they
-    stay within the band of each other along all of the shorter edge.
-- **Measured at ε = 10⁻⁹:**
-  - At 7 zeros, every cell escalates `VertexOnCurvedFace`.
-  - From 15 to 60 000 zeros, `∪` in both orders and `B ∖ A` end `ResultInvalid`, while `A ∩ B` and
-    `A ∖ B` build.
-  - At 80 000 and 100 000 zeros, everything builds.
-- **The two refusals are one reading, not two questions.** Tier 3 decides a tie by its parting's
-  sagitta, ½·κ_rel·arm², where κ_rel is the difference in the two curvatures and arm is the shorter
-  edge's length.
-  - At 15 zeros that reads Zero (4.5·10⁻¹⁶), and tier 3 calls it `HigherOrder`.
-  - At 30 000 zeros it reads in band (1.8·10⁻⁹), and tier 3 calls it `InBand`.
-  - Same margin, same lever. What differs is only which side of ε it falls on.
-- **`HigherOrder`'s sentence is false here.** It says "the two curve alike there". They do not:
-  κ_rel = 1. At the only lever tier 3 has, the arm, a Zero sagitta cannot tell "curve alike" apart from
-  "the shorter edge is too short to show the parting". Both mean one thing: *the shorter edge lies
-  within the zero of the other along its whole length*.
-- **The test's verdict rests on a label.**
-  - `BooleanError::refusal` gives `ResultInvalid` the standing `Aborts`, whatever it holds. Its own doc
-    says why: "its findings mix readings in band and kernel faults. The first ladder that reads one
-    splits it by cause."
-  - So the row's "kernel fault" is that unsplit label. Nothing certified at construction is
-    contradicted: the construction never decided the sliver's width.
-- **The test also asks too much.** It wants all six cells alike. But only the three results that keep
-  the cap's outer sliver hold anything thinner than the band.
-  - `A ∩ B` and `A ∖ B` are certifiable bodies, and the in-band question is moot for them. The kernel
-    already has the idea of a moot decision (`Coincidence(…, Moot)`).
-  - What "in either operand order" should require is that `A ∪ B` and `B ∪ A` agree, and `A ∩ B` and
-    `B ∩ A` agree. They do.
+A finding the gate makes on a door's result stays a fault the gate caught.
 
-**Ratified text.** `[coincidence]` already allows this layer: "in band refuses with the decision's own
-lever …, at the reading or at the result's finished-body gate". Its provenance reads as agent-written
-(it arrived through a merge on 2026-11-22). I would keep it; nothing here argues against it. I change no
-ratified text.
+**One fork remains, and it is yours.** Is the refusal owed per pose, or per result?
+- **Per pose** (the other designer's lean): all six cells refuse.
+- **Per result** (my lean, likely): only the cells whose result keeps the piece of cap that the run
+  bounds refuse. Those are `∪` in both orders and `B ∖ A`. `A ∩ B` and `A ∖ B` build. Their answer is
+  the same whichever way the run is decided, so they hold nothing in band.
 
-**The answers, as final states.**
+The test row's "all six alike" holds under per pose. Under per result it is re-pinned to "alike per
+operation in either operand order".
 
-**(1) The gate refuses typed, per result. Recommended (likely).**
-- **The finding's standing.** Each `ValidationError` states its own standing, as `[failure.taxonomy]`
-  row 2 asks of every refusal type. `ResultInvalid` takes its standing from its findings:
-  - it is a fault only if some finding is a definite contradiction;
-  - otherwise it is the readings' class.
-  - That gives one source of truth, and it does what `ResultInvalid`'s own doc already says the first
-    ladder to read it must do.
-- **Tier 3's causes.** The cause today called `HigherOrder` is named for what it reads: the two edges
-  lie within the zero of each other along the shorter one.
-  - Read at a boolean's result, that reading is a Zero the construction did not act on. Merging two
-    edges on different carriers that sit within ε of each other is not built, so it is
-    `Refusal::Unbuilt` (row 2).
-  - `InBand` stays row 1, with the existing lever: the relative curvature's reciprocal, put to the user
-    as "move the cap".
-  - The 15-zero pose and the 30 000-zero pose then differ only in that row, which is honest: one is a
-    Zero, the other is in band.
-- **The row.**
-  - From the band's edge to `√(2Kε)`: `∪` in both orders and `B ∖ A` refuse typed; `∩` in both orders
-    and `A ∖ B` build at their closed forms.
-  - Its doc's "all six alike" becomes "alike per operation in either order".
-- **Leaves possible:** the sliver is built, then refused (time, not correctness). **Reversible:** yes.
+**The premise, corrected.** Both designers found the same; it is sure, measured on main with a probe in
+`settle`.
+- **The shape.** B's cap stands `d` off A's axis. Its rim crosses A's wall twice, `2d` apart. Between the
+  two crossings the rim bulges out past the wall by `d²/2`.
+  - So a union keeps a **lune**: a face of B's cap between the rim arc and a straight line (where the cap
+    plane cuts A's wall), `d²/2` wide.
+  - The two "tied" edges are that circle and that line. They are not two circles, and their relative
+    curvature is 1.
+  - So neither PR 8208's coincidence ruling nor PR 8191 bears on this row.
+- **The two refusals are one width read either side of ε.** At ε = 10⁻⁹ the crossings are past the band
+  from about 5 zeros, but the lune stays inside it until `d = √(2Kε) ≈ 1.4·10⁻⁴`.
+  - Tier 3 reads its parting at the arm: `HigherOrder` (Zero) from 15 to 3000 zeros, `InBand` from 30 000
+    to 60 000 zeros.
+  - Everything builds at 80 000 zeros and beyond.
+- **`HigherOrder` is mislabelled.** Its text says "the two curve alike there". They do not. Only the
+  short arm makes the sagitta read Zero.
+- **The tie reading over-reads the lune's width four times.** It reads `2d²` where the true width is
+  `d²/2`. So at `d = 10⁻⁴` the union finishes holding a lune 5·10⁻⁹ wide, which is inside the band.
+- **Why the row calls it a kernel fault.** `ResultInvalid` stands as `Aborts` whatever it holds.
 
-**(2) The construction refuses all six at the section. Not recommended.**
-- How it would work: the join would read the bulge of each section arc between two close crossings,
-  ½·κ·(L/2)², against the band, and refuse that one structural act for every operation.
-- Pros: it refuses earlier, and the row's "all six alike" stands as written.
-- Cons: it refuses `A ∩ B` and `A ∖ B`, valid results holding nothing in band, on a decision moot for
-  them; and it adds a second reading of the quantity the gate reads.
-- **Reversible.** Yes, but it widens what refuses.
+**Ratified text to change (likely).** The structural-act paragraph (`[tolerance]`) says in band
+"refuses with the decision's own lever, at the reading or at the result's finished-body gate".
+- An agent lane wrote it (674f746ed); I did not find it in Ev's words.
+- Proposed: *a door's structural act refuses at the reading that makes it, in every operation whose
+  result keeps a cell the act decides; the gate's findings on a door's result are faults.*
+- Under per pose, drop the "in every operation…" clause.
 
-**(3) The construction acts on the Zero (collapses the sliver into the line). Not buildable.**
-- At `d ≲ √(2ε)` the doctrine's "Zero acts" would collapse the sliver into the line. That leaves an
-  edge lying up to ε off B's wall, a tolerant edge, which `[tolerance]` rules out.
-- So the Zero refuses Unbuilt, as in (1).
+**Under any answer (sure):**
+- `TieRefused::HigherOrder` gets a cause of its own: "the two sides stay within the band of each other
+  over the shorter", with the pose as recourse.
+- The 4× over-read joins the open lens row
+  (`a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner`). That keeps the gate honest
+  for bodies that come from no door, such as an import.
 
-**Load-bearing claims.**
-- The tie is between a rim arc and a line, with κ_rel = 1. **Sure** (probed).
-- The 15-zero and 30 000-zero refusals are one margin read either side of ε. **Sure** (arithmetic and
-  probe).
-- `A ∩ B` and `A ∖ B` are certifiable in this range. **Likely**: they pass today's gate, and neither
-  holds the sliver.
-- Splitting `ResultInvalid` by finding is what its doc already anticipates. **Sure.**
+**Final states:**
+- **R, the run read at construction, refused per result (recommended, likely).**
+  - The refusal names operand cells: B's rim and A's wall.
+  - The door certifies every act it makes.
+  - Answers differ by operation exactly where what the operation keeps differs.
+  - Reversible: yes.
+- **R, refused per pose.** The same reading, but `∩` and `A ∖ B` also refuse. Their answer is defined at
+  this tolerance and gets refused anyway. That is simpler, and it is what the kernel does today for
+  in-band acts, such as every cell escalating at 7 zeros.
+- **G, the gate's refusal typed, per result (my round-0 answer, withdrawn).**
+  - It names keys of a body no caller holds.
+  - It leaves the construction's act unread.
+  - It depends on the tie reading measuring the lune correctly, which today it does not.
+
+## Round 1
+
+**1. The criterion: per pose or per result.**
+- **What settles it in DESIGN.** `[coincidence.booleans]` states the obligation per result: "Its result
+  holds no in-band pair, a pair of result cells whose one census number lies in band."
+- **What a refusal says.** It says "your answer is not determined at this tolerance". For `A ∩ B` and
+  `A ∖ B` the answer is determined: the lune is a cell of B's material outside A, and those results drop
+  it whichever way the run is read. So no refusal is owed there (likely).
+- **What does not settle it.**
+  - `[one-way.readings]` makes the reading one per pose, which says where the reading sits, not which
+    results it may refuse.
+  - The code has precedents both ways:
+    - the 7-zero `VertexOnCurvedFace` escalates in every cell;
+    - the row's `ByOrder` poses refuse `SectionArcTangent` in two cells of six, by what the finish keeps.
+  - Neither is a stated rule. So this is a real fork, and small.
+- **A correction to my round-0 report.** I cited `Coincidence(…, Moot)` as the kernel's notion of a
+  decision moot for an operation. It is not one: `DeclarationRead::Moot` means that no declaration
+  settles the question.
+
+**2. B's objections to my answer (G).**
+- **"Its result holds no in-band pair."** This does not tell the two answers apart: a door that refuses
+  meets it either way. But the 1·√escalate body meets it under neither answer today. G meets it only
+  once the tie's 4× over-read is fixed; R meets it for door results whether or not that is fixed.
+  Partly met, so the point goes to R.
+- **The finding names keys of a body no caller holds.** Met: not at all. A refusal's recourse has to be
+  on the operands. Conceded.
+- **At 1·√escalate an in-band lune passes the gate.** True. It counts against G as written. Conceded.
+- **The construction stays uncertified.** True: the door keeps the run off the wall, a structural act,
+  without ever reading it. `[coincidence]`'s "Zero acts …, in band refuses" governs that act. Conceded.
+- **What follows.** Once every act is read at construction, a gate finding on a door's result is a
+  construction that certified what it could not. So B's "a fault the gate caught" is right for doors,
+  and I withdraw my change 1 (a `ResultInvalid` standing derived from its findings) for door results.
+
+**3. Is my objection answered?** No. B's report lists "one pose, different answers by operation" as a
+con of G. That asserts the per-pose criterion; it does not argue it.
+- The objection can be met inside R: the reading knows which side of the run the cap's piece lies on.
+  It is OUT of A.
+- The door knows which cells its operation keeps: `∪` and `B ∖ A` keep B's OUT cells, `∩` and `A ∖ B`
+  its IN cells.
+- So the refusal can be per result and still sit at the reading, with no gate involved (likely, not
+  traced to the function).
+
+**4. Has my position moved?** Yes:
+- from the gate to the construction's reading;
+- from "ResultInvalid by finding" to "a fault at doors";
+- toward B's `[tolerance]` change.
+
+I still hold per result over per pose. A final state I expect both designers to accept is R, with the
+`[tolerance]` change, the `HigherOrder` split and the lens row, and per pose against per result left to
+Ev as the one fork.
 
 ## For the orchestrator
 
-- **Errors in the brief and the row.**
-  - "Two rim arcs" and "two circles, not one" are wrong. The edges are a rim arc (`straight false`,
-    curvature 1) and the line where the cap plane cuts A's wall (`straight true`, curvature 0). The
-    probe printed both, at vertices `9v1`/`11v1`/`15v1`/`17v1` and in both orders.
-  - The row's question ("part one order down") misreads `HigherOrder` the same way.
-- **Probe.** It instrumented `tied_vertex_errors` behind an environment variable and ran a test that
-  builds the one-cap pose at a list of `k`. Results:
+- **Probe (not committed).** An environment-gated print in `tied_vertex_errors`, plus a probe test of
+  the one-cap pose over `k`:
 
-  | `k` (zeros of the band) | What happens |
+  | `k` (zeros) | Result |
   |---|---|
-  | 7 | every cell escalates `VertexOnCurvedFace` (margin 9.9e-9) |
+  | 7 | every cell escalates `VertexOnCurvedFace` (9.9e-9) |
   | 15, 40, 3000 | `HigherOrder` |
-  | 30 000, 45 000, 60 000 | `InBand(tied_vertex_parting)`, margin ½·arm² = 1.8e-9 at 30 000 |
+  | 30 000, 45 000, 60 000 | `InBand` (1.8e-9 at 30 000) |
   | 80 000, 1e5 | everything builds |
 
-  `A ∩ B` and `A ∖ B` build throughout. I did not commit the probe.
-- **Suspected defect, off-question (unsure, not measured; worth a row).** For two edges that share both
-  ends, tier 3's tie reading over-reads the sliver's width 4×: ½·κ·(2d)² against the true ½·κ·d².
-  - So at `d = 10⁻⁴` (the row's `1.0·√escalate` offset, which builds today) the union keeps a cap
-    sliver 5·10⁻⁹ wide. That is inside the band, and the gate finishes it.
-  - Whether the embedding question ought to refuse it, because the rim arc lies within the band of A's
-    wall all along its interior, is not checked.
-  - `a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it` puts the honest edge at
-    `√(2·c·Kε)`, `c > 1`, which agrees with the true width.
-  - If it is confirmed, the re-pinned row's refusal range runs to `√(2Kε)` rather than to the tie's
-    `√(Kε/2)`, and the `1.0·root` cells move from "build" to "refuse".
-- **Not measured:**
-  - when the row went red (PR 8097 is still the suspect, not bisected);
-  - poses after the first failure, and other ε rows (the row stops at its first panic);
-  - whether a `ValidationError` standing method exists beyond `ValidationError::Display`'s recourse
-    text. I found none: `ResultInvalid` → `Err(Aborts)` in `BooleanError::refusal`
-    (`crates/topo/src/boolean/mod.rs`).
-- **Sequencing.** Change 1 (`ResultInvalid` standing by finding) is independent of this row and affects
-  every gate refusal. It likely needs its own lane and its own sweep of rows that match `ResultInvalid`.
+  - `A ∩ B` and `A ∖ B` build throughout.
+  - The probe printed the edges as circle and line.
+- **Errors in the brief.**
+  - "two circles" is wrong.
+  - "parts past second order" is wrong.
+  - 3000 zeros is red on main too.
+- **Not measured.**
+  - When the row went red; not bisected.
+  - Other poses, and other ε.
+  - Where R's reading sits: it is likely wherever the boolean splits the rim at the two crossings and
+    classifies the middle piece.
+- **Off-question defect for a row (P2).** The tie's 4× over-read lets a lune whose width is in band
+  finish. Witness: the one-cap pose at `d = 10⁻⁴`.
+- **Identity slip.** My first commit on this branch (`276489ab2`) has a co-author trailer naming a model.
+  The no-force-push rule kept me from rewriting it. The branch is never merged, but say whether it
+  should be scrubbed.
