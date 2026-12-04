@@ -832,9 +832,11 @@ fn a_circular_pattern_copy_is_a_target_whose_rotation_is_applied_once() {
 /// free-move answers so from both doors.** A copy rides its master, so
 /// the tool's first pick on copy 1 of a family over post_b opens the
 /// editor on post_b ([`pncad::document::member_of`]), and its mate onto
-/// the shelf places post_b into the world. Before it, post_b is in a
-/// space of its own and free-move opens on post_b and on the family;
-/// after it, both refuse [`AdmissionFault::InTheWorld`].
+/// the shelf places post_b into the world. The family draws every
+/// member, post_b's own place included, so post_b is no handle on the
+/// picture ([`AdmissionFault::NotDrawn`]) and the family is the node a
+/// person reaches: before the mate it moves post_b's own space, after
+/// it it refuses [`AdmissionFault::InTheWorld`].
 #[test]
 fn a_mate_on_a_pattern_copy_refuses_free_move_on_its_master_and_the_family() {
     let tol = Tol::witness();
@@ -850,15 +852,27 @@ fn a_mate_on_a_pattern_copy_refuses_free_move_on_its_master_and_the_family() {
     let shelf_bottom = asm::shelf_underside(&session);
 
     asm::unpin(&mut session, bench.post_b);
-    for node in [bench.post_b, pattern] {
-        let outcome = session.perform(SessionOp::BeginFreeMove { node });
+    let master_refuses = |session: &mut DocSession, when: &str| {
+        let outcome = session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
         assert!(
-            outcome.refusal.is_none(),
-            "unmated, {node:?} moves its own space: {:?}",
+            matches!(
+                outcome.refusal,
+                Some(Refusal::Display(DisplayFault::Admission(
+                    AdmissionFault::NotDrawn { .. }
+                )))
+            ),
+            "{when}, the family draws post_b, which is no handle: {:?}",
             outcome.refusal
         );
-        session.perform(SessionOp::CancelFreeMove);
-    }
+    };
+    master_refuses(&mut session, "unmated");
+    let outcome = session.perform(SessionOp::BeginFreeMove { node: pattern });
+    assert!(
+        outcome.refusal.is_none(),
+        "unmated, the family moves post_b's own space: {:?}",
+        outcome.refusal
+    );
+    session.perform(SessionOp::CancelFreeMove);
 
     let mut tool = MateTool::new();
     tool.pick(session.doc(), copy_one);
@@ -880,14 +894,13 @@ fn a_mate_on_a_pattern_copy_refuses_free_move_on_its_master_and_the_family() {
         "the mate placed post_b into the world"
     );
 
-    for node in [bench.post_b, pattern] {
-        let outcome = session.perform(SessionOp::BeginFreeMove { node });
-        match outcome.refusal {
-            Some(Refusal::Display(DisplayFault::Admission(AdmissionFault::InTheWorld {
-                node: refused,
-            }))) => assert_eq!(refused.id(), node, "the refusal names {node:?}"),
-            other => panic!("mated through its copy, {node:?} refuses typed, got {other:?}"),
-        }
+    master_refuses(&mut session, "mated");
+    let outcome = session.perform(SessionOp::BeginFreeMove { node: pattern });
+    match outcome.refusal {
+        Some(Refusal::Display(DisplayFault::Admission(AdmissionFault::InTheWorld {
+            node: refused,
+        }))) => assert_eq!(refused.id(), pattern, "the refusal names the family"),
+        other => panic!("mated through its copy, the family refuses typed, got {other:?}"),
     }
 }
 

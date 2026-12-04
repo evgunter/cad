@@ -1624,6 +1624,7 @@ impl Drafts {
             expr_target: _,
             expr_text: _,
             name_draft: _,
+            rename_draft: _,
             new_variable_offer: _,
             variable_focus: _,
             mate_value_edits: _,
