@@ -32,3 +32,18 @@ under the graph separator built over that conic at the vertex
 - **Charts whose image of the conic no presentation reads** (a sphere's,
   a torus's or a cone's image of an off-axis conic) keep the corner
   `Structural`, as the shared-edge reading does (the two-arc lune).
+
+## Measured instances, read elsewhere (EMBEDCHART, lane `embedchart/vertex-curves`, 2026-12-03)
+
+- The re-measure on main counted `a_rim_across_a_walls_ellipse…`'s
+  unparted `Cylinder:Of(Curve(past)) × Plane:Of(Point)` asks at a
+  vertex alone under the second bullet. Traced, they were not that
+  bullet's: the graph separator over the wall's ellipse parts the
+  plane's corner. The quadrant presenting that corner leaned too far
+  off the arc's tangent to be parted, and with the narrow lean
+  (`injective::LEANS`) every ask of that test holds.
+- The first bullet now also covers a run through the vertex
+  (`injective::alone_run`): two faces each read on through a vertex
+  they share alone, by a conic or by a run, are typed stuck there and
+  refused at once (`stuck`). Pinned by
+  `a_straight_angle_of_two_conics_at_a_vertex_alone_parts_a_corner_off_it`.

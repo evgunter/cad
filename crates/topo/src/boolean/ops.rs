@@ -9554,8 +9554,8 @@ mod tests {
     /// the S12 finding executed. That re-gate is pinned here at the
     /// mechanism, on a finite NURBS face. A body whose faces are still
     /// pending cannot reach the boolean at all: it is not a finished
-    /// body, and the at-rest gate refuses each of its faces as
-    /// uncertifiable. Both are pinned below; what neither may become is
+    /// body, and the at-rest gate refuses each of its faces, by the
+    /// session box, as having no surface described yet. Both are pinned below; what neither may become is
     /// a silent assembly.
     #[test]
     fn nurbs_faces_refuse_typed_at_both_doors() {
@@ -9583,21 +9583,29 @@ mod tests {
         let b = far_cube(10.0, FaceGeometry::Declined);
         // Door 1 — a body with pending faces is not a finished body: the
         // at-rest gate that would hand it to the boolean refuses each of
-        // its faces as uncertifiable, so no pending face reaches a pair.
+        // its faces, by the session box, which bounds no face with no
+        // surface described yet, so no pending face reaches a pair.
         for (what, body) in [("the declined cube", &a), ("the far declined cube", &b)] {
             let errors = crate::finish(crate::Built::of(body.clone()), Tol::witness())
                 .expect_err("a body with pending faces is not a finished body");
-            let mut uncertifiable: Vec<_> = errors
+            let mut named: Vec<_> = errors
                 .iter()
                 .filter_map(|e| match e {
-                    crate::ValidationError::UncertifiableSurface { face } => Some(*face),
+                    crate::ValidationError::SessionBoxUncovered {
+                        face,
+                        cause: crate::UncoveredCause::NotDescribed,
+                        ..
+                    } => Some(*face),
                     _ => None,
                 })
                 .collect();
-            uncertifiable.sort();
+            named.sort();
             let mut faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
             faces.sort();
-            assert_eq!(uncertifiable, faces, "{what}: every face named: {errors:?}");
+            assert!(
+                named == faces && errors.len() == faces.len(),
+                "{what}: every face named as not described, alone: {errors:?}"
+            );
         }
 
         // Door 2 — the fallback's own re-gate, at the mechanism: a

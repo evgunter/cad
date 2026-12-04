@@ -175,12 +175,7 @@ fn open(py: Python<'_>, doc: &mut Doc, domain: &Domain, name: Option<&str>) -> P
         };
         let edit = d::DocEdit::DeclareVar {
             name: name.clone(),
-            def: d::VarDecl::Index {
-                count: count.formula(py, d::Dimension::Count)?,
-                after: indices
-                    .last()
-                    .map(|&prev| d::Formula::var(prev, d::Dimension::Count)),
-            },
+            def: pncad::pattern::index_def(count.formula(py, d::Dimension::Count)?, indices.last()),
         };
         let applied =
             d::apply(&doc.inner, &edit, Tol::witness()).map_err(|err| edit_err(py, &err))?;
