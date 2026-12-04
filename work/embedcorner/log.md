@@ -977,3 +977,30 @@ Frozen head `c421de8cca`.
 - That is the second main red traced to 8097's tie refusal, both in rows only the nightly runs.
 
 **Friction, a class.** The per-PR slow-set gate doesn't run a slow row whose name a PR spells only under `work/`, because `slow_set.py` doesn't read `work/`. The lane ran the witness on hosted `probe.yml` instead.
+
+## 2026-12-04 10:20Z — 8188 (lens) adjudicated: APPROVE-WITH-FIXES, B checks the delta
+
+Both reviewers approve with fixes and find no MAJOR: A at `310274cc`, B at `a3bc1a93`.
+- Both judgments the lane flagged hold: the presentation placement, and the chord concession.
+- The lane's claim that no guard covers another holds by pair mutants (A ran 91 unit pairs).
+- The census is re-tallied by both reviewers. Every Crosses line is identical.
+
+**Fixes taken:**
+- A MINOR-1: pin `lcellarm` (the cell's lever, pitfall 1) and `lvertex` (`on_vertex`) through `lens_leaves`' selections. Both survive every row today.
+- A MINOR-2: correct the mutant table. It credits `llever` with pinning the arm, but that row passes the arm in.
+- B MINOR-1: adopt B's later-piece row, which `lfirst` would part.
+- B MINOR-2: disclose or pin the disjoint-runs guard.
+- Add the mirror "both ends" row.
+- State the W-above-the-line sliver beside the concession.
+- Re-run the witnesses on the final head.
+- File a P3 for the t=0.02 pose dependence.
+- Check whether an erring cylinder lens corner short-circuits `curved_walls`' fallbacks.
+- Style: stale docs, the duplicated `PIECES`, gating `chord_on`, packing `lens_leaves`' arguments.
+
+**Class: a wrongly credited guard, second sighting this sitting** (8159 was the first). A mutant table can name a row that holds the guarded value as a parameter, so the row pins the threshold and not the selection. Only a mutant applied at the call site (`lcellarm`) shows it.
+- Reviewers should mutate the guard where it is used, not only in the pure core.
+- 8142's P2 class (soundness rows that bypass the selections) is the same root.
+
+**Friction: message latency.** My 09:52Z "hold" reached the lens lane at 10:09Z, 17 minutes late. My 08:02Z "retarget" crossed with its report. Messages to a busy lane wait for its turn to end, so they arrive late. Instructions sent to a lane must still be right if they land late.
+
+Archived reviewer A. B is held for the delta check.
