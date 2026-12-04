@@ -1399,8 +1399,20 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
             return None;
         }
     };
-    let (fw, fww) = p.along_twice(axis);
-    let second = psi.second(p.whole(), fw, fww)?;
+    relative_curvature(psi, p.whole(), p.along_twice(axis))
+}
+
+/// **A curve's relative curvature off `ψ`**: `ψ`'s second derivative
+/// along it, `(ψ∘γ)″`, over `|∇ψ|·|γ′|²`, for `γ′`, `γ″` its velocity
+/// and acceleration over the image `image`. The one reading [`curving`]
+/// (across a whole rectangle) and [`tied_corner`] (along a corner's
+/// tied side) both lever at [`curves_off`].
+fn relative_curvature(
+    psi: &Psi,
+    image: Point3<Interval>,
+    (fw, fww): (Vec3<Interval>, Vec3<Interval>),
+) -> Option<Interval> {
+    let second = psi.second(image, fw, fww)?;
     Some(second / (psi.gradient_norm() * fw.norm_squared()))
 }
 
@@ -1535,9 +1547,22 @@ fn tied_apart(
     let Some(v) = vertex_alone(&near.edges, &near.vertices) else {
         return false;
     };
+    let Some((tie, toward)) = tie_between(x, y, v) else {
+        return false;
+    };
+    let Some(&q) = x.boundary.vertices.get(&v) else {
+        return false;
+    };
+    tied_parted(qx, qy, v, q, tie, toward, band)
+}
+
+/// **The tie tier 3 kept at `v` between an edge of `x` and an edge of
+/// `y`**, read off `x`'s facts, never off a cell: the first whose two
+/// edges are one of each face's, and `Positive` where its first edge is
+/// `x`'s.
+fn tie_between<'b>(x: &Piece<'b>, y: &Piece<'_>, v: VertexKey) -> Option<(&'b Tie, Sign)> {
     let has = |p: &Piece<'_>, e: EdgeKey| p.boundary.index(e).is_some();
-    let Some((tie, toward)) = x
-        .boundary
+    x.boundary
         .facts
         .as_ref()
         .and_then(|f| f.ties.get(&v))
@@ -1553,13 +1578,81 @@ fn tied_apart(
                 None
             }
         })
-    else {
-        return false;
-    };
-    let Some(&q) = x.boundary.vertices.get(&v) else {
-        return false;
-    };
-    tied_parted(qx, qy, v, q, tie, toward, band)
+}
+
+/// **The tie a face is read against a carrier at, at second order**
+/// ([`tied_corner`]): the vertex the pair shares alone, and the arm tier 3
+/// decided the tie's parting at.
+#[derive(Clone, Copy, Debug)]
+struct Tied {
+    vertex: VertexKey,
+    arm: Lever<Interval>,
+}
+
+/// **The carrier arm's tie for the other face**: where the pair shares
+/// the vertex `v` alone and tier 3 kept a tie there between an edge of
+/// the separating face `sep` and one of `other` ([`tie_between`]). The
+/// separating face lies on `ψ`, so the tie's edge on `sep` does, and the
+/// edge on `other` leaves `v` along it to the band: tangent to `ψ`.
+fn tied_for(sep: &Piece<'_>, other: &Piece<'_>, near: &Near) -> Option<Tied> {
+    let v = vertex_alone(&near.edges, &near.vertices)?;
+    let (tie, _) = tie_between(sep, other, v)?;
+    Some(Tied {
+        vertex: v,
+        arm: tie.arm,
+    })
+}
+
+/// **A corner whose one side is tangent to the separating face's carrier
+/// `ψ`, read at second order** ([`sign_on`]'s [`Zero::Point`] arm, in
+/// the carrier arm only): `side` the tied side, along which `ψ` has no
+/// first-order rate at the vertex, `other` the corner's other side, and
+/// the face leaving `ψ` across `side` at a sine decided `sign` over the
+/// rectangle (`rate`, [`departing`]).
+///
+/// **Why the face's rectangle lies on `sign`'s side of `ψ` but for the
+/// vertex.** Let `w` run along `side` from the vertex and `n` across it,
+/// into the rectangle, and `F = ψ∘Φ`, zero at the vertex at the band.
+/// Then `F(w, n) = F(w, 0) + n·F_n(w, η)`, the second term `sign`'s
+/// wherever `n > 0`, `F_n` being decided so over the whole rectangle. And
+/// along the side, `F(w, 0) = F_w(0)·w + ½F_ww(ξ)·w²` (Taylor):
+/// - `F_w(0)`, `ψ`'s rate along the side at the vertex, levered at the
+///   tie's arm, is decided zero at the band. The tie is tier 3's
+///   ([`tied_for`]): its edge on the other face leaves the vertex along
+///   its edge on the separating face, which lies on `ψ`;
+/// - `F_ww` is `ψ`'s second derivative along the side, enclosed over the
+///   side itself, the piece of it leaving the vertex, never the
+///   rectangle's hull ([`relative_curvature`]); its sign decided
+///   `sign`'s and its sagitta at the tie's arm past the band
+///   ([`curves_off`]).
+///
+/// So the side, and with it the rectangle, stands on `sign`'s side of
+/// `ψ` but for the vertex, within the conceded first-order term (the
+/// module's second-order concession). The lever is the tie's arm, never
+/// the cell's. An enclosure not decided (unbounded at a wide cell) reads
+/// nothing here, and the pair splits.
+#[allow(clippy::too_many_arguments)]
+fn tied_corner(
+    psi: &Psi,
+    p: &Presented<'_>,
+    (side, other): (Side, Side),
+    (sign, rate): (Sign, Interval),
+    v: VertexKey,
+    tied: Option<Tied>,
+    band: Band,
+) -> Option<Departs> {
+    let tied = tied.filter(|t| t.vertex == v)?;
+    let place = p.bound(other);
+    let (c1, _) = p.along_side(side, (place, place));
+    let slope = psi.rate(p.corner(side, other), c1) / (psi.gradient_norm() * c1.norm());
+    if !is_zero(slope * tied.arm.length(), band) {
+        return None;
+    }
+    let span = p.span(side);
+    let (x, y) = p.side_box(side, span);
+    let kappa = relative_curvature(psi, p.image(x, y), p.along_side(side, span))?;
+    let agrees = matches!(departing(kappa), Some(Departs::At(k, _)) if k == sign);
+    (agrees && curves_off(kappa, Some(tied.arm), band)).then_some(Departs::At(sign, rate))
 }
 
 /// **Two faces' pieces at a tied vertex, read apart under the plane of
@@ -12438,6 +12531,7 @@ fn sign_on(
     on: Option<&On>,
     p: &Presented<'_>,
     against: Option<&Presented<'_>>,
+    tied: Option<Tied>,
     band: Band,
 ) -> Option<Departs> {
     let read = |s: Side| side_on(psi, p, s, band);
@@ -12539,9 +12633,18 @@ fn sign_on(
                 return None;
             }
             // Both axes leave to one side; the lesser sine is the face's.
-            match (departs(*s)?, departs(*t)?) {
-                (Departs::At(a, ra), Departs::At(b, rb)) if a == b => {
+            // Where the rate along one side fails, that side may be tied
+            // to the carrier: read at second order ([`tied_corner`]). The
+            // rate across a side is the rate along the other.
+            match (departs(*s), departs(*t)) {
+                (Some(Departs::At(a, ra)), Some(Departs::At(b, rb))) if a == b => {
                     Some(Departs::At(a, ra.min(rb)))
+                }
+                (None, Some(Departs::At(sign, rate))) => {
+                    tied_corner(psi, p, (*t, *s), (sign, rate), *v, tied, band)
+                }
+                (Some(Departs::At(sign, rate)), None) => {
+                    tied_corner(psi, p, (*s, *t), (sign, rate), *v, tied, band)
                 }
                 _ => None,
             }
@@ -12878,17 +12981,18 @@ fn first_order(
         .all(|(_, class)| matches!(class, None | Some(crate::EdgeClass::Crease(_))));
     let corner = |ps: &[&Presented<'_>]| ps.iter().any(|p| p.corner);
     if two && creased {
-        for (sep, other) in [(x, &py), (y, &px)] {
+        for (sep, face, other) in [(x, y, &py), (y, x, &px)] {
             let (Some(imp), Ok(other)) = (implicit_of(sep, band), other) else {
                 continue;
             };
             let psi = Psi::Carrier(imp);
+            let tied = tied_for(sep, face, near);
             // Every piece of the other face, each signed and parted, read
             // once. The pieces need not agree in side: each is off the
             // carrier but on its own zero set, which is all the arm
             // proves.
             let signed = |p: &Presented<'_>| {
-                sign_on(&psi, None, p, None, band).filter(|read| match read {
+                sign_on(&psi, None, p, None, tied, band).filter(|read| match read {
                     Departs::Clear(_) => true,
                     Departs::At(_, rate) => parts([*rate], &psi, extent, band),
                 })
@@ -12976,8 +13080,8 @@ fn first_order(
     // A plane or the graph holds the faces of a wedge `θ` and of
     // `2π − θ` apart alike, so it carries no turn and none is checked.
     let apart = |qx: &Presented<'_>, qy: &Presented<'_>, (psi, on): (Psi, On)| match (
-        sign_on(&psi, Some(&on), qx, Some(qy), band),
-        sign_on(&psi, Some(&on), qy, Some(qx), band),
+        sign_on(&psi, Some(&on), qx, Some(qy), None, band),
+        sign_on(&psi, Some(&on), qy, Some(qx), None, band),
     ) {
         (Some(a), Some(b)) if a.side() == flip(b.side()) => match (a, b) {
             // One face is more than the band off the separator and the
@@ -14117,7 +14221,7 @@ fn signed(
     extent: Option<Lever<Interval>>,
     band: Band,
 ) -> Option<Sign> {
-    match sign_on(psi, on, p, against, band)? {
+    match sign_on(psi, on, p, against, None, band)? {
         Departs::Clear(s) => Some(s),
         Departs::At(s, rate) => parts([rate], psi, extent, band).then_some(s),
     }
@@ -17138,8 +17242,8 @@ mod presentation_rows {
         };
         let psi = Psi::Carrier(implicit_of(&y, band()).expect("a plane's carrier"));
         assert!(
-            sign_on(&psi, None, &first, None, band()).is_none()
-                && sign_on(&psi, None, &second, None, band()).is_some(),
+            sign_on(&psi, None, &first, None, None, band()).is_none()
+                && sign_on(&psi, None, &second, None, None, band()).is_some(),
             "the far piece crosses the carrier and the rim's piece does not"
         );
         for got in [
