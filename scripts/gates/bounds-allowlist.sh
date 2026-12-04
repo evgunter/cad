@@ -1160,8 +1160,10 @@ BOUNDS_ALLOWLIST=(
   # a certify half's `run` is declared `where T: Certifies +
   # CertifiedBounds`, once on the trait and once on the symbolic tier's
   # forwarding of a half to the scalar under it. Neither reads a bracket;
-  # the clause is what makes the half no function at a dual. Every impl
-  # of the trait restates it, in its own file at its own pin.
+  # the clause is what makes the half no function at a dual. An impl
+  # that calls a certifying routine restates it to make the call, in its
+  # own file at its own pin; the trait's clause, not the impl's, is what
+  # stops the call at a dual.
   'crates/geom-core/src/certify_half.rs 2 2026-12-03 (PR 8100), the certify half: the clause on CertifyHalf::run and the symbolic tiers forwarding of a half at the same clause'
   # 2026-10-25, the edge door split as a BOUND (PR 5689): the certifying
   # scalars' edge door bodies their policies run, at the certifying

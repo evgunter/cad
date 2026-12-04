@@ -419,8 +419,9 @@ pub trait Real:
     ///
     /// Declared, never defaulted, as [`Real::WITNESS`] is: a new scalar
     /// says which side of the partition it is on. A record is held only
-    /// through [`CertifiedEnclosure::carried`], so a scalar that holds
-    /// records and cannot certify is not constructible from this side.
+    /// through [`CertifiedEnclosure::carried`] or by the bridge
+    /// ([`Real::certified`]), so a scalar that holds records and cannot
+    /// certify is not constructible from this side.
     type Carries<C: Copy + Debug + Send + Sync + 'static>: Copy + Debug + Send + Sync + 'static;
 
     /// **A certify half, reached from construction that runs at every
@@ -444,11 +445,13 @@ pub trait Real:
     ) -> Result<Self::Carries<D::Record>, D::Finding>;
 
     /// **What a variant that holds a proposal holds it as** (DL5.2,
-    /// DL5.3): the value where the scalar certifies, and a type with no
-    /// values ([`Unadmitted`]) where it does not. A proposal is admitted
-    /// by its check, which a dual never runs, so a dual body has no
-    /// such variant to hold, by type and with nothing said at run time.
-    /// Made only by the admitting door ([`CertifiedEnclosure::admit`]).
+    /// DL5.3): the value in its wrapper ([`Admission`]) where the scalar
+    /// certifies, and a type with no values ([`Unadmitted`]) where it
+    /// does not. A proposal is admitted by its check, which a dual never
+    /// runs, so a dual body has no such variant to hold, by type and
+    /// with nothing said at run time. Made only by the admitting door
+    /// ([`CertifiedEnclosure::admit`]): the wrapper's field is this
+    /// crate's, so a bare `C` is not one.
     type Admits<C: Clone + Debug + Send + Sync + 'static>: Clone + Debug + Send + Sync + 'static;
 
     /// The value `held` holds. Written for every scalar: where the
@@ -2300,8 +2303,10 @@ pub mod bounds_allowlist {
     //! the pair (the lane constructors, the 2026-10-25 entry's doors), and
     //! because the symbolic tier certifies where the scalar under it has
     //! both bracket doors. The trait and the tier's forwarding of a half
-    //! (`geom_core::certify_half`) read no bracket. Every impl restates
-    //! the clause, and is counted in its own file:
+    //! (`geom_core::certify_half`) read no bracket. An impl that calls a
+    //! certifying routine restates the clause to call it (one that
+    //! omitted it would still compile, and still be uncallable at a
+    //! dual by the trait's own clause), and is counted in its own file:
     //! `geom_brep::pcurve_cache`'s `RowAtRest`, a stored row's
     //! certification at rest, which hands its arguments to
     //! `PcurveCache::recertify`.
@@ -2381,8 +2386,9 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     fn certified_bracket(self) -> Option<(f64, f64)>;
 
     /// `record`, held as this scalar holds a certifying door's record
-    /// ([`Real::Carries`]): the one constructor of a held record, on the
-    /// trait a dual does not implement.
+    /// ([`Real::Carries`]): a constructor of a held record on the trait
+    /// a dual does not implement. The other is the bridge
+    /// ([`Real::certified`]), which holds the record of the half it ran.
     fn carried<C: Copy + Debug + Send + Sync + 'static>(record: C) -> <Self as Real>::Carries<C>
     where
         Self: Real;
@@ -2394,7 +2400,8 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
 
     /// `value`, admitted: the one constructor of what a proposal's
     /// variant holds ([`Real::Admits`]), on the trait a dual does not
-    /// implement, for the door that ran the proposal's check.
+    /// implement, for the door that ran the proposal's check. It takes
+    /// no evidence that a check ran: that is its caller's to have done.
     fn admit<C: Clone + Debug + Send + Sync + 'static>(value: C) -> <Self as Real>::Admits<C>
     where
         Self: Real;
@@ -2417,6 +2424,51 @@ mod enclosure_seal {
 /// (DUAL-DESIGN DL1), and a dual body carries no certificate (DL3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Uncertified;
+
+/// **An admitted proposal, as a certifying scalar holds it**
+/// ([`Real::Admits`]): the value, made only by the admitting door
+/// ([`CertifiedEnclosure::admit`]) and opened only by
+/// [`Real::admitted`]. A bare value is not one, at a scalar or at the
+/// symbolic tier over it:
+///
+/// ```compile_fail,E0308
+/// use geom_core::Real;
+/// let held: <f64 as Real>::Admits<Vec<u8>> = vec![1, 2];
+/// ```
+///
+/// ```compile_fail,E0308
+/// use geom_core::{Real, Sym};
+/// let held: <Sym<f64> as Real>::Admits<Vec<u8>> = vec![1, 2];
+/// ```
+///
+/// and its field is not another crate's to fill:
+///
+/// ```compile_fail,E0423
+/// let held = geom_core::Admission(vec![1_u8, 2]);
+/// ```
+///
+/// ```
+/// use geom_core::{CertifiedEnclosure, Real, Sym};
+/// let held: <f64 as Real>::Admits<Vec<u8>> = <f64 as CertifiedEnclosure>::admit(vec![1, 2]);
+/// assert_eq!(<f64 as Real>::admitted(&held), &vec![1, 2]);
+/// let held: <Sym<f64> as Real>::Admits<Vec<u8>> =
+///     <Sym<f64> as CertifiedEnclosure>::admit(vec![3]);
+/// assert_eq!(<Sym<f64> as Real>::admitted(&held), &vec![3]);
+/// ```
+#[derive(Clone, Debug)]
+pub struct Admission<C>(C);
+
+impl<C> Admission<C> {
+    /// The admitting door's body ([`CertifiedEnclosure::admit`]).
+    pub(crate) fn of(value: C) -> Self {
+        Self(value)
+    }
+
+    /// The reader's body ([`Real::admitted`]).
+    pub(crate) fn value(&self) -> &C {
+        &self.0
+    }
+}
 
 /// **What a scalar that does not certify holds where a certifying one
 /// holds an admitted proposal** ([`Real::Admits`]): a type with no
@@ -2576,8 +2628,8 @@ impl CertifiedEnclosure for f64 {
         held
     }
 
-    fn admit<C: Clone + Debug + Send + Sync + 'static>(value: C) -> C {
-        value
+    fn admit<C: Clone + Debug + Send + Sync + 'static>(value: C) -> crate::real::Admission<C> {
+        crate::real::Admission::of(value)
     }
 }
 
@@ -2761,10 +2813,10 @@ impl Real for f64 {
         half.run()
     }
 
-    type Admits<C: Clone + Debug + Send + Sync + 'static> = C;
+    type Admits<C: Clone + Debug + Send + Sync + 'static> = crate::real::Admission<C>;
 
-    fn admitted<C: Clone + Debug + Send + Sync + 'static>(held: &C) -> &C {
-        held
+    fn admitted<C: Clone + Debug + Send + Sync + 'static>(held: &crate::real::Admission<C>) -> &C {
+        held.value()
     }
 
     type Expression = NoExpression;

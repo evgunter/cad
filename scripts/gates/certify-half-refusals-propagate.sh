@@ -14,33 +14,55 @@
 # (`--skip-cfg-test`; comments and string literals are blanked), a file
 # at a time so a call rustfmt wrapped is one text
 # (`certify_half_refusals.py`): `certified` named on a scalar, which is
-#   - a one-letter type parameter (`T::certified`),
+#   - a one-letter type parameter (`T::certified`), or `Self` (a
+#     trait's default method),
 #   - a qualified path that ends in `>` (`<T as Real>::certified`,
 #     `Sym<T>::certified`),
 #   - `Real::certified`, or a scalar by name (`f64`, `Interval`,
 #     `Probe`, `Dual64`, `DualInterval`),
-# with at least one argument. A call with none is a lane's constructor
-# (`FittedLane::<T>::certified()`), which shares the name.
+# with at least one argument, a turbofish between the name and the
+# arguments read through (`T::certified::<H>(h)`). A call with none is a
+# lane's constructor (`FittedLane::<T>::certified()`), which shares the
+# name.
 #
 # WHAT PASSES: the call's closing parenthesis followed by `?`, with any
 # number of `.map_err(…)` between them (the refusal re-worded on its way
 # out). Anything else is red: a `match`, an `if let`, `.is_ok()`,
 # `.ok()`, a `let` that keeps the `Result`, a bare tail expression, and
-# the method named without being called (`.map(T::certified)`).
+# the method named without being called (`.map(T::certified)`). Red too,
+# though the call ends in `?`:
+#   - a `?` INSIDE A CLOSURE'S BODY (`(|| { T::certified(h)?; Ok(()) })()`):
+#     the refusal is then the closure's result, and the code round the
+#     closure branches on it out of this reader's sight;
+#   - a `map_err` whose closure is a BLOCK (`.map_err(|e| { …; e })?`): a
+#     block runs statements only on a refusal. A closure that is one
+#     expression (a constructor, a path) passes.
 #
 # THE HOME: `geom-core/src/sym.rs`, where the symbolic tier's impl hands
 # the half to the scalar under it and returns that scalar's answer. It
 # is the bridge, not a caller of it.
 #
 # KNOWN GAPS, stated rather than hidden:
-#   1. A CALLER'S CALLER IS NOT READ. A function that propagates with
+#   1. A HELPER'S CALLER IS NOT READ. A function that propagates with
 #      `?` returns the refusal to a caller that may branch on it; the
-#      rule binds that caller too and this gate does not see it. (The
-#      tier-3 pass collects a row's refusal into its findings one level
-#      up from its `?`.)
+#      rule binds that caller too and this gate does not see it. What
+#      the rule allows such a caller: A REPORTING PASS MAY COLLECT A
+#      HALF'S REFUSAL INTO ITS FINDINGS; NOTHING MAY BE BUILT, CHOSEN OR
+#      SKIPPED ON IT. The tier-3 pass does the first (`pcurve_pass`
+#      pushes `row_at_rest`'s refusal onto its findings and goes on to
+#      the next row as it would have); a door that builds is not a
+#      reporting pass, and a wrapper like `row_at_rest` is no way round
+#      this gate for it.
 #   2. A TYPE PARAMETER OF MORE THAN ONE LETTER (`Scalar::certified`),
-#      a `use`-renamed path and a call through a macro's expansion are
-#      not read as calls.
+#      a `use`-renamed path, a call through a macro's expansion, and a
+#      method spelling through an extension trait (`h.certified_at::<T>()`
+#      wrapping the bridge) are not read as calls.
+#   6. A SINGLE-EXPRESSION `map_err` CLOSURE THAT CALLS A FUNCTION
+#      (`.map_err(|e| note(e))?`) passes, and what the function does on
+#      a refusal is not read.
+#   7. A closure is told by its header where an expression starts; one
+#      built by a macro, or a `?` inside an `async` block or a nested
+#      `fn`, is not read as inside one.
 #   3. TEST CODE IS NOT READ: a test may hold the `Result` to assert on.
 #   4. A one-argument function of another type named `certified` and
 #      spelled on a path ending in `>` would be read as a call. None
@@ -124,6 +146,12 @@ plant_wrapped() {
     printf '}\n'
   } > "$1/crates/planted/src/lib.rs"
 }
+plant_self() { planted "$1" 'pub trait X: Real { fn f(h: H) -> bool { Self::certified(h).is_err() } }'; }
+plant_closure_round_the_question_mark() { planted "$1" 'pub fn f<T: Real>(h: H) -> bool { (|| { T::certified(h)?; Ok::<(), E>(()) })().is_err() }'; }
+plant_matched_move_closure() { planted "$1" 'pub fn f<T: Real>(h: H) -> u8 { match (move || -> Result<(), E> { T::certified(h)?; Ok(()) })() { Ok(()) => 1, Err(_) => 2 } }'; }
+plant_expression_closure() { planted "$1" 'pub fn f<T: Real>(h: H) -> bool { let run = || Ok::<_, E>(T::certified(h)?); run().is_ok() }'; }
+plant_block_map_err() { planted "$1" 'pub fn f<T: Real>(h: H, n: &mut u8) -> Result<(), E> { T::certified(h).map_err(|e| { *n += 1; e })?; Ok(()) }'; }
+plant_turbofish_branch() { planted "$1" 'pub fn f<T: Real>(h: H) -> bool { T::certified::<H>(h).is_err() }'; }
 plant_after_block_comment() { planted "$1" 'pub fn f<T: Real>(h: H) -> bool { T::certified(h) /* ? */ .is_ok() }'; }
 
 plant_near_misses() {
@@ -141,6 +169,9 @@ plant_near_misses() {
     printf '}\n'
     printf 'pub fn c<T: Real>(h: H) -> Result<T::Carries<u8>, E> { Ok(<T as Real>::certified(h)?) }\n'
     printf 'pub fn lane<T: Certifies>() -> Lane<T> { Lane::<T>::certified() }\n'
+    printf 'pub fn d<T: Real>(h: H) -> Result<(), E> { T::certified::<H>(h)?; Ok(()) }\n'
+    printf 'pub trait X: Real { fn e(h: H) -> Result<(), E> { Self::certified(h).map_err(E::Certify)?; Ok(()) } }\n'
+    printf 'pub fn g<T: Real>(h: H, a: bool, b: bool) -> Result<bool, E> { let both = a || b; match both { true | false => { T::certified(h)?; } } Ok(both) }\n'
     printf 'pub fn other(x: Interval) -> Option<Range> { Range::certified(x) }\n'
     printf 'pub fn method(g: &Geom) -> bool { g.certified(1).is_some() }\n'
     printf '#[cfg(test)]\n'
@@ -168,10 +199,16 @@ gate_selftest() {
   gate_selftest_case "$want" plant_reworded_then_matched
   gate_selftest_case "$want" plant_wrapped
   gate_selftest_case "$want" plant_after_block_comment
-  gate_selftest_passes "prose and a string literal, a call ending in ?, a wrapped call re-worded by map_err then ?, a qualified call ending in ?, a lane's constructor, another type's certified on its own name, a method, and a call held in a #[cfg(test)] module" plant_near_misses
+  gate_selftest_case "$want" plant_self
+  gate_selftest_case --also "inside a closure" "$want" plant_closure_round_the_question_mark
+  gate_selftest_case --also "inside a closure" "$want" plant_matched_move_closure
+  gate_selftest_case --also "inside a closure" "$want" plant_expression_closure
+  gate_selftest_case --also "closure is a block" "$want" plant_block_map_err
+  gate_selftest_case --also "does not end in" "$want" plant_turbofish_branch
+  gate_selftest_passes "prose and a string literal, a call ending in ?, a wrapped call re-worded by map_err then ?, a qualified call ending in ?, a lane's constructor, a turbofish call ending in ?, Self ending in ?, a logical or and an or-pattern before a call, another type's certified on its own name, a method, and a call held in a #[cfg(test)] module" plant_near_misses
   gate_selftest_homes --narrowed --subject "$BRIDGE_SUBJECT" "${BRIDGE_HOMES[@]}"
   gate_selftest_test_module_homes "$want" plant_breach_line
-  printf '%s selftest OK: passes a clean fixture carrying its home and the near misses (comments, a string, calls ending in ?, map_err then ?, a lane constructor, another type, a method, a test module); fires on a match, .is_ok(), a kept Result, a bare tail, .ok(), a qualified call, the trait path, a concrete scalar, the tier, the method as a value, map_err then a branch, a rustfmt-wrapped call and a ? in a block comment; and stays RED, with a diagnosis, when python3 or grep cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture carrying its home and the near misses (comments, a string, calls ending in ?, map_err then ?, a lane constructor, another type, a method, a test module); fires on a match, .is_ok(), a kept Result, a bare tail, .ok(), a qualified call, the trait path, a concrete scalar, the tier, the method as a value, map_err then a branch, a rustfmt-wrapped call, a ? in a block comment, Self in a default method, a ? inside a closure (called, matched, expression-bodied), a block-bodied map_err closure and a turbofish call that branches; and stays RED, with a diagnosis, when python3 or grep cannot run\n' "$(gate_name)"
 }
 
 # The resolver's own cases (`lib.sh`) append the breach to a file.

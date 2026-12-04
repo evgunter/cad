@@ -5487,6 +5487,10 @@ impl<T: Real> Real for Sym<T> {
     type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = T::Carries<C>;
 
     /// The lane scalar's door, handed the half as it runs at `Sym<T>`.
+    /// The half is a `CertifyHalf<Sym<T>>` and runs at the tier, not at
+    /// `T`: `UnderTheTier` is a `CertifyHalf<T>` whose `run` (where `T`
+    /// certifies, so the tier does) calls the half's own, so `T`'s
+    /// answer to "run or not" decides and the tier's arithmetic runs.
     fn certified<D: crate::CertifyHalf<Self>>(
         half: D,
     ) -> Result<Self::Carries<D::Record>, D::Finding> {

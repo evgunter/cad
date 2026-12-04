@@ -2337,10 +2337,12 @@ impl Real for Probe {
         half.run()
     }
 
-    type Admits<C: Clone + core::fmt::Debug + Send + Sync + 'static> = C;
+    type Admits<C: Clone + core::fmt::Debug + Send + Sync + 'static> = crate::real::Admission<C>;
 
-    fn admitted<C: Clone + core::fmt::Debug + Send + Sync + 'static>(held: &C) -> &C {
-        held
+    fn admitted<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
+        held: &crate::real::Admission<C>,
+    ) -> &C {
+        held.value()
     }
 
     type Expression = crate::real::NoExpression;
@@ -2525,8 +2527,10 @@ impl crate::real::CertifiedEnclosure for Probe {
         held
     }
 
-    fn admit<C: Clone + core::fmt::Debug + Send + Sync + 'static>(value: C) -> C {
-        value
+    fn admit<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
+        value: C,
+    ) -> crate::real::Admission<C> {
+        crate::real::Admission::of(value)
     }
 }
 

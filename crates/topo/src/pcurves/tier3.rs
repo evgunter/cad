@@ -248,9 +248,11 @@ pub fn loop_windings<T: AtRestPolicy>(
 ///    half-minted one alike. A row's own certificate is read only
 ///    where its support (carrier, surface, band, fitted door) compares
 ///    the same, and derived again everywhere else, as
-///    [`geom_brep::EdgeCurve::recertify`] reads an edge's locus. The
-///    re-certification is a certify half ([`geom_brep::RowAtRest`]): a
-///    scalar that does not certify runs none. A row is its placed image
+///    [`geom_brep::EdgeCurve::recertify`] reads an edge's locus. A
+///    stored row's re-certification is a certify half
+///    ([`geom_brep::RowAtRest`]): a scalar that does not certify runs
+///    none for a stored row. (A face missing rows is still derived and
+///    certified at every scalar, `derive_face`.) A row is its placed image
 ///    (C4), or on a sphere its involution twin; where a loop's walk reads
 ///    it a whole period over, that is the row with its joint's deck
 ///    element, never a stored row of its own.
@@ -316,6 +318,11 @@ pub(crate) enum TipReading {
 /// **A stored row certified at rest**, where the scalar certifies
 /// ([`geom_core::Real::certified`]): the finding is the row's, named by
 /// its half-edge. The record is not kept: the row holds its own.
+///
+/// This helper exists to name the half-edge on the finding. Its one
+/// caller reports the refusal and builds nothing on it; it is not a
+/// way to hold a half's refusal where
+/// `scripts/gates/certify-half-refusals-propagate.sh` does not read.
 fn row_at_rest<T: geom_core::Real>(
     half_edge: HalfEdgeKey,
     at_rest: geom_brep::RowAtRest<'_, T>,
@@ -409,13 +416,13 @@ pub(crate) fn pcurve_pass<T: AtRestPolicy>(body: &Body<T>, band: Band) -> Pcurve
                 if let Err(e) = row_interval(body, he, cache, &carrier, band) {
                     findings.push(e);
                 }
-                let at_rest = geom_brep::RowAtRest {
-                    row: cache,
-                    carrier: &carrier,
-                    span: (t0, t1),
-                    surface,
-                    band,
-                };
+                let at_rest = geom_brep::RowAtRest::new(cache, &carrier, (t0, t1), surface, band);
+                // A report, and nothing more: the half's refusal joins
+                // this pass's findings and the pass goes on to the next
+                // row as it would have. Nothing is built, chosen or
+                // skipped on it (DL5.3), which is what lets a reporting
+                // pass hold it one level above `row_at_rest`'s `?`; a
+                // door that builds may not copy this shape.
                 if let Err(e) = row_at_rest(he, at_rest) {
                     findings.push(e);
                 }
