@@ -250,7 +250,7 @@ pub fn tangent_span_bounds<T: Real>(
     t0: T,
     t1: T,
 ) -> Option<TangentSpanBounds<T>> {
-    let step = (t1 - t0) / T::from_f64(f64::from(crate::certify::CERT_SAMPLES - 1));
+    let step = (t1 - t0) / T::count(crate::certify::CERT_SAMPLES - 1);
     tangent_step_bounds(s1, s2, carrier, step)
 }
 
@@ -414,12 +414,9 @@ fn circle_span_bounds<T: Real>(
                 let drift = eight * dev_rot(frame.axis(), frame.origin(), true) / r.get().powi(2);
                 Some((drift, None))
             }
-            Surface::Torus {
-                frame,
-                major_radius,
-                minor_radius,
-                ..
-            } => {
+            Surface::Torus { frame, ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 // The torus Hessian is not bounded by 1/r_minor alone:
                 // the major-direction term adds `|d|/|w| ≤ r/(R − r)`,
                 // so the effective radius is `r·(R − r)/R`.

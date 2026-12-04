@@ -71,7 +71,7 @@ impl Chart {
             },
             Self::Cone => Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: ALPHA,
+                half_angle: geom::HalfAngle::fixture(ALPHA),
             },
         }
     }
@@ -515,7 +515,7 @@ fn stated_images_on_their_carriers(g: &mut fuzz::Rng) {
             },
             Chart::Cone => Surface::Cone {
                 frame: geom::Frame::new(origin, axis, u_ref),
-                half_angle: g.range(0.1, 1.2),
+                half_angle: geom::HalfAngle::fixture(g.range(0.1, 1.2)),
             },
         };
         let degree = 1 + g.below(3);
@@ -612,7 +612,7 @@ fn a_cone_image_at_a_steep_sample_certifies() {
                 -0.11361528996160745,
             ),
         ),
-        half_angle: 0.8623104825780505,
+        half_angle: geom::HalfAngle::fixture(0.8623104825780505),
     };
     let knots = vec![
         0.0,
@@ -821,7 +821,7 @@ fn certify_both(
             let c = <$t as Real>::from_f64;
             let mut table: slotmap::SlotMap<SurfaceKey, Surface<$t>> = slotmap::SlotMap::with_key();
             let key = table.insert(surface.map_scalar(geom_core::lift::Embed));
-            let carrier = carrier.map_scalar(c);
+            let carrier = carrier.map_scalar(geom_core::lift::Stated(c));
             let (start, end) = (carrier.eval(c(0.0)), carrier.eval(c(1.0)));
             EdgeCurve::certify(
                 EdgeCurveSpec {
@@ -860,7 +860,7 @@ fn a_wrong_image_through_its_pcurve_door_ends_as_its_miss() {
         let (_, carrier) = polyline_under(&cylinder, ruling, [0.0, h]);
         let image = super::projected::project(&on, Some((0.0, 1.0)), &cylinder, band()).unwrap();
         let interval = super::projected::project(
-            &on.map_scalar(fi),
+            &on.map_scalar(geom_core::lift::Stated(fi)),
             Some((fi(0.0), fi(1.0))),
             &cylinder.map_scalar(geom_core::lift::Stated(&fi)),
             band(),

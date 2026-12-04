@@ -56,7 +56,7 @@ fn rim_circle() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, RIM_Z),
         Vec3::new(0.0, 0.0, 1.0),
-        rim_r(),
+        geom_core::Size::fixture(rim_r()),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -69,7 +69,7 @@ fn rim_circle_negated_value() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, RIM_Z),
         -Vec3::new(0.0, 0.0, 1.0),
-        rim_r(),
+        geom_core::Size::fixture(rim_r()),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -81,7 +81,7 @@ fn rim_circle_negated_fresh() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, RIM_Z),
         Vec3::new(0.0, 0.0, -1.0),
-        rim_r(),
+        geom_core::Size::fixture(rim_r()),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }

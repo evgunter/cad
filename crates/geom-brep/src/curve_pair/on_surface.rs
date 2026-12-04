@@ -49,6 +49,7 @@ use geom_core::{
 
 use crate::curve_face::{CrossRefusal, Meeting, OnSpan, Pose};
 use crate::curve_pair::Place;
+use crate::curve_pair::SpanEnd;
 
 use crate::keys::SurfaceKey;
 
@@ -329,13 +330,11 @@ impl<T: Real> Charted<T> {
             },
             geom::Surface::Torus {
                 frame: carrier_frame,
-                major_radius,
-                minor_radius,
+                ring,
                 ..
             } => geom::Surface::Torus {
                 frame: turned_to(&carrier_frame, u_ref),
-                major_radius,
-                minor_radius,
+                ring,
             },
             other => unreachable!("only a surface of revolution is turned: {:?}", other.kind()),
         };
@@ -396,19 +395,22 @@ pub struct NoSuchFamily {
 /// **Why a circle family has no member through a point**: the surface
 /// has no such family, or the family's circle there has no frame, decided
 /// or not.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub enum FamilyRefusal {
     /// The surface kind has no such family ([`NoSuchFamily`]).
     NoSuchFamily(NoSuchFamily),
     /// The circle through the point is decided a point: the point stands
     /// on the circle's axis (a cone's apex, a sphere's pole on its own
-    /// axis), so it has no seam (`on_surface_circle_frame`, decided zero).
+    /// axis), so it has no seam (`on_surface_circle_frame`, decided zero),
+    /// or a spindle sheet's parallel radius `R + r·cos v` is decided zero,
+    /// at the sheet's apex (`on_surface_parallel_radius`).
     PointCircle {
         /// The family asked for.
         family: &'static str,
     },
     /// Whether the point stands off the circle's axis the band left
-    /// undecided (`on_surface_circle_frame`, in band).
+    /// undecided (`on_surface_circle_frame` or
+    /// `on_surface_parallel_radius`, in band).
     Escalated {
         /// The family asked for.
         family: &'static str,
@@ -423,6 +425,17 @@ pub enum FamilyRefusal {
         family: &'static str,
         /// The frame mint's refusal.
         error: geom_core::OrthonormalizeError,
+    },
+    /// The circle's radius, as the surface states it at the point, is no
+    /// size ([`geom_core::Size`]'s mint, read before the frame): past what
+    /// the representation carries, not a number, or a spindle sheet's
+    /// parallel radius `R + r·cos v` decided negative, the point past the
+    /// sheet's apex, off the sheet.
+    Size {
+        /// The family asked for.
+        family: &'static str,
+        /// The mint's refusal.
+        refusal: geom_core::SizeRefusal,
     },
 }
 
@@ -464,6 +477,18 @@ impl<T: Decide> SurfaceCurve<T> {
     /// the normal open it escalates ([`FamilyRefusal::Escalated`]); and a
     /// normal with no direction, or a seam not finite, refuses as no frame
     /// ([`FamilyRefusal::NoFrame`]). Never a poisoned frame.
+    ///
+    /// `radius` is minted first ([`geom_core::Size::new`]), its pose
+    /// already settled by the door: every door's radius is a magnitude
+    /// (a held size, an absolute value, a norm, a ring torus's `R + r·cos v`
+    /// positive by its ring) but a spindle sheet's parallel, whose sign the
+    /// parallel door decides before it calls here. A
+    /// radius that is exactly zero is the circle's point
+    /// ([`FamilyRefusal::PointCircle`], a cone's apex), and one past the
+    /// range, not a number, or decided negative is
+    /// [`FamilyRefusal::Size`]: minted before the frame, so a circle
+    /// whose radius the format cannot hold refuses at its size rather than
+    /// at its seam's length.
     #[allow(clippy::too_many_arguments)] // the chart, the family, the circle and its section
     fn circle(
         name: &'static str,
@@ -474,6 +499,13 @@ impl<T: Decide> SurfaceCurve<T> {
         start: Point3<T>,
         section: Section<T>,
     ) -> Result<Self, FamilyRefusal> {
+        let radius = geom_core::Size::new(radius).map_err(|refusal| match refusal {
+            geom_core::SizeRefusal::Zero { .. } => FamilyRefusal::PointCircle { family: name },
+            refusal => FamilyRefusal::Size {
+                family: name,
+                refusal,
+            },
+        })?;
         let frame = RigidMotion::from_axis_and_reference(
             center,
             normal,
@@ -541,10 +573,41 @@ impl<T: Decide> SurfaceCurve<T> {
                 // The tube side `uv` lies on, as a unit: a root's `ρ − R`
                 // is read along it in metres.
                 let side = cos.select_le_zero(-T::one(), T::one());
+                // The parallel's radius `R + r·cos v`. On a ring torus it is
+                // positive by the ring's own decision (`R > r`, held by its
+                // witness), so nothing is decided again. On a spindle sheet
+                // it is a difference where `cos v < 0`: at the sheet's apex
+                // it reads rounding of either sign, not zero. Its pose is
+                // decided there before the mint, over the larger of the two
+                // terms that formed it, which is `r` (a sheet holds
+                // `|R| ≤ r`) and which no sum overflows
+                // (`on_surface_parallel_radius`, at the rounding a sum
+                // carries): in the band it is the apex's point circle,
+                // unsettled it escalates, and only a radius decided past it
+                // reaches the mint.
+                let rho = major + minor * cos;
+                if matches!(chart.arm(), ChartArm::Spindle { .. }) {
+                    match geom_core::k_stats::decide(
+                        "on_surface_parallel_radius",
+                        Margin::over_lever(rho, minor),
+                        Band::rounding(),
+                    ) {
+                        Ok(Sign::Positive | Sign::Negative) => {}
+                        Ok(Sign::Zero) => {
+                            return Err(FamilyRefusal::PointCircle { family: "parallel" });
+                        }
+                        Err(diag) => {
+                            return Err(FamilyRefusal::Escalated {
+                                family: "parallel",
+                                diag,
+                            });
+                        }
+                    }
+                }
                 (
                     Family::TorusParallel,
                     f.origin() + f.axis() * (minor * sin),
-                    major + minor * cos,
+                    rho,
                     Section::TubeSide {
                         toward: Azimuth::of(T::zero(), side),
                     },
@@ -719,7 +782,10 @@ impl<T: Decide> SurfaceCurve<T> {
         // the radius, square to the axis: the circle's own frame turned
         // about its axis onto it, nothing decided.
         Self {
-            shape: Shape::Circle(Circle::new(turned_to(&held, w.normalize()), c.radius())),
+            shape: Shape::Circle(Circle::new(
+                turned_to(&held, w.normalize()),
+                c.radius_size(),
+            )),
             ..self
         }
     }
@@ -1031,16 +1097,36 @@ pub enum AcrossRefusal<T: Real> {
     AgainstTheTable,
 }
 
+/// **Where a meeting sits on the edge's span** ([`CoMeeting::on_edge`]):
+/// strictly inside it, at the edge's parameter, or at one of its ends.
+/// On a spline edge the parameter is the crossing reading's candidate
+/// ([`crate::curve_face::Proposal`]): a region reads it to decide, and it
+/// is no value a body stores.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum OnEdge<T> {
+    /// Strictly inside the span.
+    Inside {
+        /// The edge's parameter, within half a turn of the span's middle.
+        t: T,
+    },
+    /// Within the band of an end's point.
+    End(SpanEnd),
+}
+
 /// **A meeting of an edge and a curve on one surface**
 /// ([`OnSurface::meet`]): on both curves' own sections of their planes,
 /// placed on the edge's span.
+///
+/// Its point and its parameter are on the value channel ([`Real::Value`]):
+/// a reader of it decides, and stores nothing, and a spline edge's
+/// meeting is a proposal, with no `T` (DUAL-DESIGN DL5.3).
 #[derive(Clone, Copy, Debug)]
 pub struct CoMeeting<T: Real> {
     /// The meeting's point.
-    pub point: Point3<T>,
+    pub point: Point3<T::Value>,
     /// Its place on the edge's span: inside at the edge's parameter, or
     /// at an end.
-    pub on_edge: OnSpan<T>,
+    pub on_edge: OnEdge<T::Value>,
     /// `false` where the section reading could not tell the curve from
     /// another of its plane's at the point (a point both share: the axis,
     /// where a chart's angle has no direction). Such a meeting may be
@@ -1081,6 +1167,10 @@ pub enum MeetRefusal<T: Real> {
     Section(Indeterminate),
     /// A meeting's place on the edge's span read in band.
     Place(Indeterminate),
+    /// A leg's crossing of an edge's plane came back searched, not
+    /// solved (a line's or a circle's crossing of a plane is closed form),
+    /// or a meeting held an end of a span with none: a kernel fault.
+    Unsolved,
     /// The pair is on two records ([`AcrossRefusal::OffRecord`]).
     OffRecord {
         /// The edge's face's record.
@@ -1144,7 +1234,10 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         &self,
         curve: &SurfaceCurve<T>,
         band: Band,
-    ) -> Result<CoSurface<T>, AcrossRefusal<T>> {
+    ) -> Result<CoSurface<T>, AcrossRefusal<T>>
+    where
+        T: crate::ScalarLanes,
+    {
         self.same_record(curve)?;
         if direction(curve.family(), self.carrier.kind()) != Read::EdgeOverLeg {
             return Err(AcrossRefusal::AgainstTheTable);
@@ -1213,7 +1306,10 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         span: (T, T),
         endless: bool,
         band: Band,
-    ) -> Result<CoSurface<T>, AcrossRefusal<T>> {
+    ) -> Result<CoSurface<T>, AcrossRefusal<T>>
+    where
+        T: crate::ScalarLanes,
+    {
         let frame = self.plane().ok_or(AcrossRefusal::NoPlane)?;
         let plane = geom::Surface::Plane { frame };
         let carrier = curve.carrier();
@@ -1269,26 +1365,66 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         span: impl FnOnce() -> ((T, T), bool),
         row: &'static str,
         band: Band,
-    ) -> Result<Met<T>, MeetRefusal<T>> {
+    ) -> Result<Met<T>, MeetRefusal<T>>
+    where
+        T: crate::ScalarLanes,
+    {
         self.same_record(curve)
             .map_err(|_| MeetRefusal::OffRecord {
                 edge: self.on,
                 curve: curve.record(),
             })?;
         let read = direction(curve.family(), self.carrier.kind());
-        let reading = match read {
-            Read::EdgeOverLeg => self.across(curve, band),
+        // The read span's ends: a meeting an end holds by its run is at
+        // that end's point.
+        let (reading, ends) = match read {
+            Read::EdgeOverLeg => (
+                self.across(curve, band),
+                super::Span::new(self.carrier, self.span)
+                    .ends()
+                    .collect::<Vec<_>>(),
+            ),
             Read::LegOverEdge => {
                 let (span, endless) = span();
-                self.under(curve, span, endless, band)
+                let carrier = curve.carrier();
+                let ends = if endless {
+                    Vec::new()
+                } else {
+                    super::Span::new(&carrier, span).ends().collect()
+                };
+                (self.under(curve, span, endless, band), ends)
             }
         };
+        // A region's reading decides on its meetings (which side a point
+        // stands, how many crossings a leg holds) and stores none: a
+        // meeting's section is decided through the place's one door
+        // ([`crate::curve_face::Place::decide`]), and what it hands on is
+        // on the value channel. A spline edge's proposed crossing holds no
+        // `T`.
         let keep = |meetings: Vec<Meeting<T>>| -> Result<Vec<CoMeeting<T>>, MeetRefusal<T>> {
+            let section = self.section();
             let mut out = Vec::new();
             for m in meetings {
-                let own = match read {
-                    Read::EdgeOverLeg => curve.section_of(m.point, row, band),
-                    Read::LegOverEdge => self.section().of_its_own(m.point, row, band),
+                let section_at = |point| match read {
+                    Read::EdgeOverLeg => curve.section_of(point, row, band),
+                    Read::LegOverEdge => section.of_its_own(point, row, band),
+                };
+                // A joined end's meeting is at the end's own point, which is
+                // the span's; any other is at its place, decided through the
+                // door. A searched meeting's side is read at the candidate's
+                // point alone, with no reach: not shown every candidate's
+                // (`work/scalar/a-legs-section-side-of-a-searched-crossing-is-read-at-the-candidate-alone.md`).
+                let joined_at = match m.on_span {
+                    OnSpan::Joined { end, .. } => Some(
+                        ends.get(usize::from(end == SpanEnd::Stop))
+                            .map(|&(_, point)| point)
+                            .ok_or(MeetRefusal::Unsolved)?,
+                    ),
+                    OnSpan::Inside | OnSpan::End(_) => None,
+                };
+                let own = match joined_at {
+                    Some(point) => section_at(point),
+                    None => m.place.decide(|_, point| section_at(point)),
                 };
                 let sided = match own.map_err(MeetRefusal::Section)? {
                     Sign::Positive => true,
@@ -1296,14 +1432,28 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                     Sign::Zero => false,
                 };
                 let on_edge = match read {
-                    Read::EdgeOverLeg => m.on_span,
-                    Read::LegOverEdge => match self.place(m.point, band)? {
-                        Some(on_edge) => on_edge,
-                        None => continue,
+                    Read::EdgeOverLeg => match m.on_span {
+                        OnSpan::Inside => OnEdge::Inside { t: m.place.value() },
+                        // An end's meeting, by its chord or by its run.
+                        OnSpan::End(end) | OnSpan::Joined { end, .. } => OnEdge::End(end),
                     },
+                    // The leg is read across the edge's plane: a line's or
+                    // a circle's crossing of a plane, solved.
+                    Read::LegOverEdge => {
+                        let Some(point) = joined_at.or(m.place.solved().map(|(_, p)| p)) else {
+                            return Err(MeetRefusal::Unsolved);
+                        };
+                        match self.place(point, band)? {
+                            Some(OnEdge::Inside { t }) => OnEdge::Inside {
+                                t: t.without_tangent(),
+                            },
+                            Some(OnEdge::End(end)) => OnEdge::End(end),
+                            None => continue,
+                        }
+                    }
                 };
                 out.push(CoMeeting {
-                    point: m.point,
+                    point: joined_at.map_or_else(|| m.place.point(), |p| p.map(T::without_tangent)),
                     on_edge,
                     sided,
                 });
@@ -1334,7 +1484,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
     /// own reading ([`Curve3::param_near`]), read against the span by its
     /// own reading
     /// ([`super::Span::place_param`]); `None` past it.
-    fn place(&self, y: Point3<T>, band: Band) -> Result<Option<OnSpan<T>>, MeetRefusal<T>> {
+    fn place(&self, y: Point3<T>, band: Band) -> Result<Option<OnEdge<T>>, MeetRefusal<T>> {
         let (t0, t1) = self.span;
         let mid = geom::mid_param(t0, t1);
         let Some(t) = self.carrier.param_near(y, mid) else {
@@ -1347,8 +1497,8 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 .place_param(t, band)
                 .map_err(MeetRefusal::Place)?
             {
-                Place::Inside => Some(OnSpan::Inside { t }),
-                Place::End(end) => Some(OnSpan::End(end)),
+                Place::Inside => Some(OnEdge::Inside { t }),
+                Place::End(end) => Some(OnEdge::End(end)),
                 Place::Past => None,
             },
         )
@@ -1369,7 +1519,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
 
 /// The crossing reading of `span` against `plane`, as the pair's reading
 /// ([`CoSurface`]).
-fn co_surface<T: Decide>(
+fn co_surface<T: crate::ScalarLanes>(
     span: &super::Span<'_, T>,
     plane: &geom::Surface<T>,
     band: Band,
@@ -1427,8 +1577,11 @@ mod tests {
     /// a frame of poison; at `Interval`, a height straddling the apex
     /// (`v ∈ [−1e-12, 1e-12]`) escalates under the circle's own predicate
     /// ([`FamilyRefusal::Escalated`]), kept apart from both a point and a
-    /// surface with no such family. At `f64` a height whose seam squares
-    /// under the format (`v = 1e-300`) is the apex's point too. A
+    /// surface with no such family. The apex itself states the radius
+    /// `0`, which the mint, ahead of the frame, refuses as zero and the
+    /// door tells as the point (red with the zero arm told as a size). At
+    /// `f64` a height whose seam squares under the format (`v = 1e-300`)
+    /// mints its radius and is the apex's point at the frame. A
     /// parallel off the apex mints its
     /// frame: the cone's axis, and its seam the unit radial toward its
     /// start, square to it. Red with the undecided square in the circle's
@@ -1481,10 +1634,178 @@ mod tests {
         }
     }
 
+    /// The family's refusal, or the carrier it built, for a row's panic.
+    fn told(got: &Result<SurfaceCurve<f64>, FamilyRefusal>) -> String {
+        format!("{:?}", got.as_ref().map(SurfaceCurve::carrier))
+    }
+
+    fn unbounded(got: &Result<SurfaceCurve<f64>, FamilyRefusal>, door: &'static str) -> bool {
+        matches!(
+            got,
+            Err(FamilyRefusal::Size {
+                family,
+                refusal: geom_core::SizeRefusal::Unbounded { .. },
+            }) if *family == door
+        )
+    }
+
+    /// **Each door's circle past the range refuses at its size**: the
+    /// radius mints before the frame, so a circle the format cannot hold
+    /// refuses at its size (`FamilyRefusal::Size`, `Unbounded`) and not at
+    /// its seam. The parallel of a torus whose outer equator `R + r`
+    /// passes `MAX`, and the circle about a pole of a sphere at `1e308`,
+    /// whose radius's square overflows, reach the mint; a meridian and a
+    /// great circle hold the surface's own radius, a size already, which
+    /// the mint passes, so on that sphere they refuse at their seam
+    /// (`NoFrame`, its length past the range). A finite torus's outer
+    /// equator is the control.
+    #[test]
+    fn each_doors_circle_past_the_range_refuses_at_its_size() {
+        let torus = geom::Surface::Torus {
+            frame: geom::Frame::new(Point3::origin(), z(), x()),
+            ring: geom::RingTorus::fixture(1.7e308, 1e308, geom_core::Tol::witness()),
+        };
+        let parallel = SurfaceCurve::parallel(&on(&torus), Point2::new(0.0, 0.0), true);
+        assert!(
+            unbounded(&parallel, "parallel"),
+            "the outer equator past the range refuses at its size: {}",
+            told(&parallel)
+        );
+        let far = geom::Surface::Sphere {
+            frame: geom::Frame::new(Point3::origin(), z(), x()),
+            radius: geom::Radius::fixture(1e308, geom_core::Tol::witness()),
+        };
+        let about = SurfaceCurve::about(
+            &on(&far),
+            Point2::new(0.0, FRAC_PI_2),
+            Point2::new(0.0, 0.0),
+            true,
+        );
+        assert!(
+            unbounded(&about, "circle about a pole"),
+            "a circle about a pole whose radius's square overflows refuses at its size: {}",
+            told(&about)
+        );
+        // A meridian and a great circle hold the sphere's radius, a size
+        // already: at `1e308` their seam's length overflows in the frame's
+        // mint, the one refusal left them.
+        let seam = |got: &Result<SurfaceCurve<f64>, FamilyRefusal>, door: &'static str| {
+            matches!(
+                got,
+                Err(FamilyRefusal::NoFrame {
+                    family,
+                    error: geom_core::OrthonormalizeError {
+                        error: geom_core::UnitVec3Error::NonFiniteLength,
+                        ..
+                    },
+                }) if *family == door
+            )
+        };
+        let meridian = SurfaceCurve::meridian(&on(&far), Point2::new(0.0, 0.0), true);
+        assert!(
+            seam(&meridian, "meridian"),
+            "a meridian at the top of the range refuses at its seam: {}",
+            told(&meridian)
+        );
+        let great = SurfaceCurve::great_circle(&on(&far), Point2::new(0.0, 0.0), z());
+        assert!(
+            seam(&great, "great circle"),
+            "a great circle at the top of the range refuses at its seam: {}",
+            told(&great)
+        );
+        // A sheet's parallel is posed over `r`, its larger term, which
+        // holds at the top of the range where `|R| + r` does not: at `v = π/2` on
+        // the sheet `(1e308, 1.5e308)` its radius `R` reads positive, and
+        // refuses at its seam, never as the apex's point.
+        let wide = sheet(1e308, 1.5e308);
+        let side = SurfaceCurve::parallel(&on(&wide), Point2::new(0.0, FRAC_PI_2), true);
+        assert!(
+            seam(&side, "parallel"),
+            "a sheet's parallel at the top of the range refuses at its seam: {}",
+            told(&side)
+        );
+        let unit = geom::Surface::Torus {
+            frame: geom::Frame::new(Point3::origin(), z(), x()),
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
+        };
+        let outer =
+            SurfaceCurve::parallel(&on(&unit), Point2::new(0.0, 0.0), true).map(|c| c.carrier());
+        assert!(
+            matches!(&outer, Ok(Curve3::Circle(c)) if c.radius() == 3.0),
+            "a finite torus's outer equator is the control: {outer:?}"
+        );
+    }
+
+    fn sheet(major: f64, minor: f64) -> geom::Surface<f64> {
+        geom::Surface::Spindle {
+            frame: geom::Frame::new(Point3::origin(), z(), x()),
+            sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
+        }
+    }
+
+    /// **A sheet's parallel at its apex is decided before its mint**
+    /// (`on_surface_parallel_radius`): `R + r·cos v` reads rounding of
+    /// either sign there, `−2.2e-16` on the spindle `(0.5, 1)` at
+    /// `v = acos(−1/2)`, where the mint alone refused it as a negative
+    /// size. In the band it is the apex's point circle, on a spindle and
+    /// on a lemon a hair past its apex; between the band's two ends it
+    /// escalates; decided past the apex it is no size (`Negative`), the
+    /// point off the sheet.
+    #[test]
+    fn a_sheets_parallel_at_its_apex_is_its_point() {
+        let spindle = sheet(0.5, 1.0);
+        let at = SurfaceCurve::parallel(&on(&spindle), Point2::new(0.4, (-0.5_f64).acos()), true);
+        assert!(
+            matches!(&at, Err(FamilyRefusal::PointCircle { family: "parallel" })),
+            "the spindle's apex parallel is a point: {}",
+            told(&at)
+        );
+        let lemon = sheet(-0.5, 1.0);
+        let apex = 0.5_f64.acos();
+        let past = SurfaceCurve::parallel(&on(&lemon), Point2::new(0.4, apex + 4e-16), true);
+        assert!(
+            matches!(
+                &past,
+                Err(FamilyRefusal::PointCircle { family: "parallel" })
+            ),
+            "a lemon's parallel a hair past its apex is the apex's point: {}",
+            told(&past)
+        );
+        let open = SurfaceCurve::parallel(&on(&lemon), Point2::new(0.4, apex + 3e-15), true);
+        match &open {
+            Err(FamilyRefusal::Escalated {
+                family: "parallel",
+                diag,
+            }) => assert_eq!(diag.predicate, Some("on_surface_parallel_radius")),
+            _ => panic!(
+                "a lemon's parallel between the band's ends escalates: {}",
+                told(&open)
+            ),
+        }
+        let off = SurfaceCurve::parallel(&on(&lemon), Point2::new(0.4, apex + 0.1), true);
+        assert!(
+            matches!(
+                &off,
+                Err(FamilyRefusal::Size {
+                    family: "parallel",
+                    refusal: geom_core::SizeRefusal::Negative { .. },
+                })
+            ),
+            "a lemon's parallel decided past its apex is no size: {}",
+            told(&off)
+        );
+        let inside = SurfaceCurve::parallel(&on(&lemon), Point2::new(0.4, 0.0), true);
+        assert!(
+            matches!(&inside, Ok(c) if matches!(c.carrier(), Curve3::Circle(k) if (k.radius() - 0.5).abs() < 1e-15)),
+            "the lemon's widest parallel is the control: {}",
+            told(&inside)
+        );
+    }
+
     fn cone() -> geom::Surface<f64> {
         geom::Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), z(), x()),
-            half_angle: FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
         }
     }
 
@@ -1504,8 +1825,7 @@ mod tests {
     fn torus() -> geom::Surface<f64> {
         geom::Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), z(), x()),
-            major_radius: 5.0,
-            minor_radius: 1.5,
+            ring: geom::RingTorus::fixture(5.0, 1.5, geom_core::Tol::witness()),
         }
     }
 
@@ -1684,7 +2004,10 @@ mod tests {
         assert_eq!(roots.len(), 2);
         let mut sides: Vec<(f64, Sign)> = roots
             .iter()
-            .map(|m| (m.point.x, meridian.section_of(m.point, ROW, b()).unwrap()))
+            .map(|m| {
+                let p = m.place.point();
+                (p.x, meridian.section_of(p, ROW, b()).unwrap())
+            })
             .collect();
         sides.sort_by(|a, b| a.0.total_cmp(&b.0));
         assert!((sides[0].0 + 6.5).abs() < 1e-12 && (sides[1].0 - 6.5).abs() < 1e-12);
@@ -1760,7 +2083,7 @@ mod tests {
         assert_eq!(meets.len(), 1, "{label}: {meets:?}");
         let m = meets[0];
         assert!(
-            matches!(m.on_edge, crate::curve_face::OnSpan::Inside { .. }),
+            matches!(m.on_edge, super::OnEdge::Inside { .. }),
             "{label}: {m:?}"
         );
         assert!(
@@ -1807,8 +2130,15 @@ mod tests {
         let torus = torus();
         let on = on(&torus);
         let oval_offset = 2.0;
-        let oval =
-            Curve3::spiric(Point3::origin(), z(), x(), big, minor, oval_offset, b()).unwrap();
+        let oval = Curve3::spiric(
+            Point3::origin(),
+            z(),
+            x(),
+            geom::RingTorus::fixture(big, minor, geom_core::Tol::witness()),
+            oval_offset,
+            b(),
+        )
+        .unwrap();
         // The meridian edge at azimuth 0, its parameter counted from the
         // outer equator.
         let meridian = SurfaceCurve::meridian(&on, Point2::new(0.0, 0.0), true).unwrap();
@@ -1880,7 +2210,14 @@ mod tests {
             frame: geom::Frame::new(Point3::origin(), z(), x()),
         };
         let line = SurfaceCurve::u_line(&on(&plane), Point2::new(0.0, 0.0)).unwrap();
-        let circle = |cy: f64| geom::Curve3::circle(Point3::new(0.0, cy, 0.0), z(), 1.0, x());
+        let circle = |cy: f64| {
+            geom::Curve3::circle(
+                Point3::new(0.0, cy, 0.0),
+                z(),
+                geom_core::Size::fixture(1.0),
+                x(),
+            )
+        };
         let near = circle(0.5);
         let CoSurface::Roots(roots) = OnSurface::edge(key(), &near, (-PI, PI))
             .across(&line, b())
@@ -1888,12 +2225,15 @@ mod tests {
         else {
             unreachable!("a circle through the line crosses its plane")
         };
-        let mut xs: Vec<f64> = roots.iter().map(|m| m.point.x).collect();
+        let mut xs: Vec<f64> = roots.iter().map(|m| m.place.point().x).collect();
         xs.sort_by(f64::total_cmp);
         assert_eq!(xs.len(), 2);
         assert!((xs[0] + 0.75f64.sqrt()).abs() < 1e-12 && (xs[1] - 0.75f64.sqrt()).abs() < 1e-12);
         for m in &roots {
-            assert_eq!(line.section_of(m.point, ROW, b()).unwrap(), Sign::Positive);
+            assert_eq!(
+                line.section_of(m.place.point(), ROW, b()).unwrap(),
+                Sign::Positive
+            );
         }
         let clear = circle(2.0);
         let apart = OnSurface::edge(key(), &clear, (-PI, PI))
@@ -1927,7 +2267,7 @@ mod tests {
                 axis,
                 Vec3::new(-axis.y, axis.x, 0.0),
             );
-            let carrier = Curve3::Circle(Circle::new(frame, 2.0));
+            let carrier = Curve3::Circle(Circle::new(frame, geom_core::Size::fixture(2.0)));
             let plane = OnSurface::edge(key(), &carrier, (0.0, 1.0))
                 .plane()
                 .unwrap();

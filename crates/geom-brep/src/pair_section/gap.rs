@@ -147,8 +147,9 @@ pub(crate) struct Core<T: Real> {
 
 impl<T: Real> Core<T> {
     /// The core of radius `R` of the torus placed at `frame`, on that
-    /// frame: its axes are unit and square already.
-    pub(crate) fn of(frame: &geom::Frame<T>, radius: T) -> Self {
+    /// frame: its axes are unit and square already. `R` is a size (a
+    /// ring's, [`geom::RingTorus::major`]).
+    pub(crate) fn of(frame: &geom::Frame<T>, radius: geom_core::Size<T>) -> Self {
         Self {
             circle: geom::Circle::new(*frame, radius),
         }
@@ -700,7 +701,7 @@ pub(crate) fn critical_gap<T: Decide>(
     let two = T::from_f64(2.0);
     let piece = T::tau() / T::from_f64(GAP_START as f64);
     let cells = (0..GAP_START).map(|k| {
-        let lo = piece * T::from_f64(k as f64);
+        let lo = piece * T::count(k);
         (lo, lo + piece)
     });
     let mut spent = 0;
@@ -802,7 +803,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            2.0,
+            geom_core::Size::new(2.0).unwrap(),
         );
         let sweep = Sweep {
             core,

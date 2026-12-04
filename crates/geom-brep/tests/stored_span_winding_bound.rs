@@ -84,7 +84,7 @@ fn surface<T: Real>(kind: Kind) -> Surface<T> {
         },
         Kind::Cone => Surface::Cone {
             frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            half_angle: f(HALF),
+            half_angle: geom::HalfAngle::fixture(f(HALF)),
         },
         Kind::Sphere => Surface::Sphere {
             frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
@@ -92,8 +92,7 @@ fn surface<T: Real>(kind: Kind) -> Surface<T> {
         },
         Kind::Torus => Surface::Torus {
             frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            major_radius: (geom::Radius::fixture_at(R, geom_core::Tol::witness())).get(),
-            minor_radius: f(MINOR),
+            ring: geom::RingTorus::fixture_at(R, MINOR, geom_core::Tol::witness()),
         },
     }
 }
@@ -107,7 +106,12 @@ fn rim_carrier<T: Real>(kind: Kind, lv: f64) -> Curve3<T> {
         Kind::Sphere => (R * lv.sin(), R * lv.cos()),
         Kind::Torus => (MINOR * lv.sin(), R + MINOR * lv.cos()),
     };
-    Curve3::circle(p(0.0, 0.0, z), v(0.0, 0.0, 1.0), f(r), v(1.0, 0.0, 0.0))
+    Curve3::circle(
+        p(0.0, 0.0, z),
+        v(0.0, 0.0, 1.0),
+        geom_core::Size::fixture(f(r)),
+        v(1.0, 0.0, 0.0),
+    )
 }
 
 /// The meridian at azimuth `u`, whose parameter is the level.
@@ -122,8 +126,18 @@ fn meridian_carrier<T: Real>(kind: Kind, u: f64) -> Curve3<T> {
         ),
         // `axis × u_ref = ẑ`, so the parameter is the latitude (sphere)
         // or the minor angle (torus).
-        Kind::Sphere => Curve3::circle(p(0.0, 0.0, 0.0), v(s, -c, 0.0), f(R), v(c, s, 0.0)),
-        Kind::Torus => Curve3::circle(p(R * c, R * s, 0.0), v(s, -c, 0.0), f(MINOR), v(c, s, 0.0)),
+        Kind::Sphere => Curve3::circle(
+            p(0.0, 0.0, 0.0),
+            v(s, -c, 0.0),
+            geom_core::Size::fixture(f(R)),
+            v(c, s, 0.0),
+        ),
+        Kind::Torus => Curve3::circle(
+            p(R * c, R * s, 0.0),
+            v(s, -c, 0.0),
+            geom_core::Size::fixture(f(MINOR)),
+            v(c, s, 0.0),
+        ),
     }
 }
 
@@ -404,8 +418,8 @@ fn section_arc<T: Real>() -> LoopEdge<T> {
             v(n[0], n[1], n[2]),
             v(half[0] / major, 0.0, half[2] / major),
         ),
-        f(major),
-        f(((across - center[0]) * (across + center[0])).sqrt()),
+        geom_core::Size::fixture(f(major)),
+        geom_core::Size::fixture(f(((across - center[0]) * (across + center[0])).sqrt())),
     ));
     LoopEdge::hand_built(carrier, f(0.0), f(0.2), true, 0, 0)
 }

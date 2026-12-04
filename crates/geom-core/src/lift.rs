@@ -1,7 +1,9 @@
 //! **A scalar lift that keeps what a witness holds** (DESIGN `[sizes]`):
-//! the same real number at another scalar, so a [`Size`](crate::Size)
-//! lifted is a size, and a sign decided on a band is decided the same
-//! on the lifted value.
+//! a [`Size`](crate::Size) lifted is a size, and a sign decided on a band
+//! is decided the same on the lifted value. A [`Lift`] carries the value
+//! itself to another scalar; a [`TryLift`] answers with an image of its
+//! own, where it has one, and each implementation says what that image
+//! is.
 //!
 //! [`Lift`] is sealed: its implementations are the lifts below and no
 //! closure, so a holder of a size or of a decided witness can cross
@@ -15,7 +17,7 @@
 //! takes(|x: f64| -x);
 //! ```
 
-use crate::real::{CertifiedBounds, CertifiedEnclosure};
+use crate::real::{Bounds, CertifiedBounds, CertifiedEnclosure};
 use crate::{Interval, Real};
 
 mod sealed {
@@ -66,6 +68,22 @@ impl<T: CertifiedBounds> Lift<T, Interval> for Certified {
     }
 }
 
+/// **A value's bracket read as an enclosure** ([`Interval::from_bounds`]
+/// over [`Bounds::lo`] and [`Bounds::hi`]): the driver's spelling, which
+/// reads the bracket without certifying it. The same ends as
+/// [`Certified`], so it keeps a size and a decided sign as that lift
+/// does; only the decoration differs.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Bracket;
+
+impl sealed::Sealed for Bracket {}
+
+impl<T: Bounds> Lift<T, Interval> for Bracket {
+    fn of(&self, x: T) -> Interval {
+        Interval::from_bounds(x.lo(), x.hi())
+    }
+}
+
 /// **[`Certified`], noting where a crossing does not certify**: the same
 /// enclosure, and `refused` set where the value carried a domain
 /// violation, for a reader that takes nothing an uncertified crossing
@@ -96,8 +114,8 @@ impl<T: CertifiedBounds> Lift<T, Interval> for CertifiedNoting<'_> {
 }
 
 /// **A lift that has an image only for some values**, sealed as
-/// [`Lift`] is: where it answers, the image is the same real number, so
-/// a size and a decided sign cross with it.
+/// [`Lift`] is: where it answers, a size and a decided sign cross with
+/// it. Each implementation says what its image is.
 pub trait TryLift<T, U>: sealed::Sealed {
     /// `x` at `U`, where it has an image there.
     fn try_of(&self, x: T) -> Option<U>;
@@ -110,6 +128,29 @@ pub trait TryLift<T, U>: sealed::Sealed {
 pub struct CertifiedPoint;
 
 impl sealed::Sealed for CertifiedPoint {}
+
+/// **A bracket's lower end, where it holds the bracket's side of
+/// zero**: the stored `f64` of a point, and the lower end of a bracket
+/// that does not straddle zero. A bracket across zero has none, and nor
+/// does one that reaches zero from above, `[0, h]` with `h > 0`, so a
+/// size, positive at its upper end, crosses only as a size: its image
+/// is positive. A bracket at or below zero, `[l, 0]` or `[l, h]` with
+/// `h ≤ 0`, answers its lower end `l`, on the bracket's own side: zero
+/// for `[0, 0]`, negative for `[−3, 0]`, so a sign decided not positive
+/// on the bracket is the image's too, and the bracket `[−3, 0]`, which
+/// the mint refuses as zero, crosses as a negative number, which it
+/// refuses as negative.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LowerEnd;
+
+impl sealed::Sealed for LowerEnd {}
+
+impl<T: Bounds> TryLift<T, f64> for LowerEnd {
+    fn try_of(&self, x: T) -> Option<f64> {
+        let (lo, hi) = (x.lo(), x.hi());
+        (!lo.is_nan() && !(lo <= 0.0 && hi > 0.0)).then_some(lo)
+    }
+}
 
 impl<T: CertifiedEnclosure> TryLift<T, f64> for CertifiedPoint {
     fn try_of(&self, x: T) -> Option<f64> {
@@ -145,5 +186,74 @@ impl<F> sealed::Sealed for Stated<F> {}
 impl<T, U, F: Fn(T) -> U> Lift<T, U> for Stated<F> {
     fn of(&self, x: T) -> U {
         (self.0)(x)
+    }
+}
+
+/// **A test's own fallible map as a lift**: [`Stated`]'s twin for
+/// [`TryLift`]: the one way a row hands a `try_lifted` an image the
+/// row chooses, such as one off its type's range, to reach the mint
+/// that re-reads it.
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Clone, Copy, Debug)]
+pub struct StatedTry<F>(pub F);
+
+#[cfg(any(test, feature = "test-support"))]
+impl<F> sealed::Sealed for StatedTry<F> {}
+
+#[cfg(any(test, feature = "test-support"))]
+impl<T, U, F: Fn(T) -> Option<U>> TryLift<T, U> for StatedTry<F> {
+    fn try_of(&self, x: T) -> Option<U> {
+        (self.0)(x)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod tests {
+    use super::{Bracket, Lift, LowerEnd, TryLift};
+    use crate::{Bounds, Interval, Real, Size};
+
+    /// **`LowerEnd` answers only where the bracket holds one side of
+    /// zero**: a point is its own `f64`, a positive bracket its lower end,
+    /// a negative one its lower end, and a bracket across zero has none,
+    /// so a size crosses only as a size. Red with the straddle answered
+    /// (`Size::try_lifted` then panics on `[−1, 2]`'s `−1`).
+    #[test]
+    fn the_lower_end_answers_on_one_side_of_zero_only() {
+        let lo = |x: Interval| LowerEnd.try_of(x);
+        assert_eq!(lo(Interval::from_f64(0.5)), Some(0.5), "a point");
+        assert_eq!(lo(Interval::from_bounds(0.25, 2.0)), Some(0.25), "positive");
+        assert_eq!(
+            lo(Interval::from_bounds(-3.0, -1.0)),
+            Some(-3.0),
+            "negative"
+        );
+        assert_eq!(lo(Interval::from_bounds(-1.0, 2.0)), None, "across zero");
+        // A bracket touching zero: from above it has no image, a point
+        // at zero is zero, and from below it answers its negative end.
+        assert_eq!(lo(Interval::from_bounds(0.0, 2.0)), None, "from zero up");
+        assert_eq!(lo(Interval::from_f64(0.0)), Some(0.0), "zero");
+        assert_eq!(
+            lo(Interval::from_bounds(-3.0, 0.0)),
+            Some(-3.0),
+            "up to zero"
+        );
+        let straddle = Size::new(Interval::from_bounds(-1.0, 2.0)).unwrap();
+        assert!(
+            straddle.try_lifted(&LowerEnd).is_none(),
+            "a straddling size"
+        );
+        let size = Size::new(Interval::from_bounds(0.25, 2.0)).unwrap();
+        assert_eq!(size.try_lifted(&LowerEnd).unwrap().get(), 0.25);
+    }
+
+    /// **`Bracket` keeps a value's ends**: the enclosure of a bracket is
+    /// that bracket, so a size lifts to a size.
+    #[test]
+    fn the_bracket_keeps_the_ends() {
+        let x = Interval::from_bounds(0.25, 2.0);
+        let y = Bracket.of(x);
+        assert_eq!((y.lo(), y.hi()), (0.25, 2.0));
+        assert_eq!(Size::new(0.5_f64).unwrap().lifted(&Bracket).get().hi(), 0.5);
     }
 }

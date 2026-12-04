@@ -291,7 +291,7 @@ impl<T: Real> Radius<T> {
     }
 
     /// **This radius at another scalar, where the lift has an image for
-    /// it** ([`TryLift`]), which is the same number: `None` where it has
+    /// it** ([`TryLift`]), re-read by its mint: `None` where it has
     /// none.
     #[must_use]
     pub fn try_lifted<U: Real>(self, lift: &impl TryLift<T, U>) -> Option<Radius<U>> {
@@ -466,7 +466,7 @@ mod tests {
                 && test_utils::refusal::stage_prefixes(&text, &[]).is_empty(),
             "{text}"
         );
-        let k = b.escalate() / b.zero();
+        let k = b.k();
         assert!(
             text.starts_with("whether a cylinder has a positive radius is undecided: ")
                 && text.contains(

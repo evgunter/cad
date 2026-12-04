@@ -188,11 +188,16 @@ fn r2_the_mutant_cut_off_arc_is_refused_at_the_attachment_gate() {
     for (label, carrier) in [
         (
             "wrong radius",
-            Curve3::circle(center, axis, radius * 1.05, u_ref),
+            Curve3::circle(center, axis, geom_core::Size::fixture(radius * 1.05), u_ref),
         ),
         (
             "wrong centre",
-            Curve3::circle(center + Vec3::new(0.01, 0.0, 0.0), axis, radius, u_ref),
+            Curve3::circle(
+                center + Vec3::new(0.01, 0.0, 0.0),
+                axis,
+                geom_core::Size::fixture(radius),
+                u_ref,
+            ),
         ),
     ] {
         let mut body = out.body.clone().into_body();

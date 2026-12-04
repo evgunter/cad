@@ -452,7 +452,9 @@ fn a_glued_tangency_records_the_margin_the_door_certified() {
         matches!(&touches[..], [t] if t.margin == tangency.margin && t.row == at),
         "the face–face row cites the tangency's row {at} on the door's margin: {touches:?}"
     );
-    let (Some(kept), Some(line)) = (verified.lines.get(&(pair.a, pair.b)), tangency.line) else {
+    let (Some(crate::rim_wedge::Locus::Line(kept)), Some(crate::rim_wedge::Locus::Line(line))) =
+        (verified.loci.get(&(pair.a, pair.b)), tangency.curve)
+    else {
         panic!("the line the door decided is handed on: {tangency:?}");
     };
     assert!(
@@ -463,7 +465,7 @@ fn a_glued_tangency_records_the_margin_the_door_certified() {
         verified.tangent.get(&(pair.a, pair.b)).copied(),
         Some(super::TangentCert {
             kinds: (geom::SurfaceKind::Cylinder, geom::SurfaceKind::Plane),
-            line: true,
+            curve: true,
         }),
         "the cover reads the pair's kinds and a line locus"
     );
@@ -671,7 +673,7 @@ fn a_tangency_along_a_line_glues_with_both_cover_directions() {
                 verified
                     .tangent
                     .get(&(*wall, *partner))
-                    .is_some_and(|c| c.line),
+                    .is_some_and(|c| c.curve),
                 "{what}: the tangency with {partner:?} is glued along a line: {:?}",
                 verified.tangent
             );

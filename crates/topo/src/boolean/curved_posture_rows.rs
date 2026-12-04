@@ -29,7 +29,12 @@ fn sphere(at: [f64; 3], radius: f64) -> geom::Surface<f64> {
 
 /// The unit circle about the origin in the `xy` plane.
 fn ring() -> Curve3<f64> {
-    Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x())
+    Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    )
 }
 
 /// The covered posture of `carrier`'s span `(t0, t1)` against `surface`.
@@ -38,9 +43,12 @@ fn posture_over(
     span: (f64, f64),
     surface: &geom::Surface<f64>,
 ) -> CoveredPosture {
+    let span = Span::new(carrier, span);
     covered_posture(
-        cross(&Span::new(carrier, span), surface, band()),
+        &span,
+        cross(&span, surface, band()),
         !carrier.is_curved(),
+        band(),
     )
 }
 
@@ -129,7 +137,12 @@ fn an_in_band_pose_refuses_with_its_diagnostics() {
 #[test]
 fn a_meter_refusal_is_the_frontier() {
     let far = 2e5;
-    let big = Curve3::circle(Point3::origin(), Vec3::unit_z(), far, Vec3::unit_x());
+    let big = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(far),
+        Vec3::unit_x(),
+    );
     assert!(matches!(
         posture_over(&big, (-1.0, 1.0), &sphere([far - 3.0, 0.0, 0.0], 1.0)),
         CoveredPosture::Frontier
@@ -148,13 +161,13 @@ fn a_meter_refusal_is_the_frontier() {
 fn a_covered_cone_reads_its_pose() {
     let cone = geom::Surface::Cone {
         frame: frame(Point3::origin()),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
     let circle = |radius: f64| {
         Curve3::circle(
             Point3::new(0.3, 0.0, 1.0),
             Vec3::unit_z(),
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::unit_x(),
         )
     };
@@ -181,13 +194,13 @@ fn a_covered_cone_reads_its_pose() {
 fn a_method_sign_in_band_is_the_zero_posture() {
     let cone = geom::Surface::Cone {
         frame: frame(Point3::origin()),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
     let out = Vec3::new(1.0, 0.0, -1.0).normalize();
     let touching = Curve3::circle(
         Point3::new(1.0, 0.0, 1.0) + out * 0.3,
         Vec3::unit_y(),
-        0.3,
+        geom_core::Size::fixture(0.3),
         Vec3::unit_x(),
     );
     let got = posture(&touching, &cone);
@@ -196,7 +209,9 @@ fn a_method_sign_in_band_is_the_zero_posture() {
 
 /// The covered posture of a refusal with the one window `why`.
 fn refused(why: geom_brep::curve_face::CrossWhy) -> CoveredPosture {
+    let carrier = ring();
     covered_posture::<f64>(
+        &Span::new(&carrier, (0.0, 1.0)),
         Err(geom_brep::curve_face::CrossRefusal {
             found: Vec::new(),
             windows: vec![geom_brep::curve_face::Undecided {
@@ -205,6 +220,7 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> CoveredPosture {
             }],
         }),
         false,
+        band(),
     )
 }
 
@@ -327,12 +343,12 @@ fn a_straddle_with_no_interior_crossing_fails_loud() {
 fn a_covered_span_through_a_cones_apex_is_the_frontier() {
     let cone = geom::Surface::Cone {
         frame: frame(Point3::origin()),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
     let through = Curve3::circle(
         Point3::new(0.5, 0.0, 0.0),
         Vec3::unit_y(),
-        0.5,
+        geom_core::Size::fixture(0.5),
         Vec3::new(-1.0, 0.0, 0.0),
     );
     let got = posture(&through, &cone);
@@ -356,8 +372,10 @@ fn a_refusal_is_read_by_every_window_and_its_found_crossing() {
     use geom_brep::roots::Unsettled;
     let graze = method(MeetFault::Unsettled(Unsettled::Tangency));
     let limit = method(MeetFault::Unsettled(Unsettled::Exhausted));
+    let carrier = ring();
     let read = |whys: &[geom_brep::curve_face::CrossWhy], found: Vec<Meeting<f64>>| {
         covered_posture::<f64>(
+            &Span::new(&carrier, (0.0, 1.0)),
             Err(CrossRefusal {
                 found,
                 windows: whys
@@ -370,11 +388,15 @@ fn a_refusal_is_read_by_every_window_and_its_found_crossing() {
                     .collect(),
             }),
             false,
+            band(),
         )
     };
     let crossing = Meeting {
-        point: Point3::origin(),
-        on_span: OnSpan::Inside { t: 0.5 },
+        place: geom_brep::curve_face::Place::Solved {
+            t: 0.5,
+            point: Point3::origin(),
+        },
+        on_span: OnSpan::Inside,
         kind: MeetingKind::Cross,
         chart: None,
     };
@@ -528,7 +550,7 @@ fn a_covered_near_miss_in_the_gap_records_nothing_a_miss_would_not() {
 /// fault, red.
 #[test]
 fn a_refused_window_is_read_alike_by_both_maps() {
-    use crate::boolean::{Operand, reduce::SpanVerdict as Verdict};
+    use crate::boolean::reduce::SpanVerdict as Verdict;
     use geom_brep::curve_face::{CrossWhy, PoseRefusal, PoseRung};
     use geom_brep::curve_pair::MeetFault;
     let b = band();
@@ -541,7 +563,7 @@ fn a_refused_window_is_read_alike_by_both_maps() {
     .unwrap_or_else(|| panic!("a zero reading is rejected"));
     let cone = geom::Surface::Cone {
         frame: frame(Point3::origin()),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
     let apex_in_zero_band = CrossWhy::Pose(PoseRefusal::InBand {
         rung: PoseRung::Apex,
@@ -550,15 +572,7 @@ fn a_refused_window_is_read_alike_by_both_maps() {
     let unsupported = method(MeetFault::Unsupported {
         pose: "a row's pose",
     });
-    let edge = |why| {
-        super::crossing_refused(
-            why,
-            &ring(),
-            &cone,
-            (Operand::B, crate::entity::FaceKey::default()),
-            &|_, _| Err(frontier()),
-        )
-    };
+    let edge = |why| super::crossing_refused(why, &ring(), &cone, &|_, _| Err(frontier()));
     assert!(
         matches!(edge(apex_in_zero_band), Ok(Verdict::AtApex)),
         "{:?}",

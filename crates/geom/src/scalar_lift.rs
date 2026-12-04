@@ -159,32 +159,34 @@ use geom_core::KnotVector;
 impl<T: Real> Curve3<T> {
     /// **The same curve at another scalar** (module docs): a frame or a
     /// direction re-minted there ([`crate::Frame::map_scalar`],
-    /// [`UnitVec3::map_scalar`]), every other analytic field through `f`, the
-    /// NURBS payload through [`NurbsCurve3::map_scalar`]. Poison travels.
-    /// A conic's sizes are rebuilt through its
-    /// constructor ([`crate::Ellipse::new`]), so a lift that makes one
-    /// non-finite or definitely negative panics there.
+    /// [`UnitVec3::map_scalar`]), every other analytic field through the
+    /// lift, the NURBS payload through [`NurbsCurve3::map_scalar`].
+    /// Poison travels.
+    ///
+    /// The lift is sealed ([`Lift`]): a conic's sizes cross as sizes
+    /// ([`geom_core::Size::lifted`]) and a spiric's ring with its
+    /// decision ([`crate::RingTorus::lifted`]), which an arbitrary map
+    /// would not keep.
     #[must_use]
-    pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> Curve3<U> {
+    pub fn map_scalar<U: Real>(&self, lift: impl Lift<T, U>) -> Curve3<U> {
+        let f = |x| lift.of(x);
         match self {
             Curve3::Line(crate::Line { origin, dir }) => {
-                Curve3::line(origin.map(&f), dir.map_scalar(&f))
+                Curve3::line(origin.map(f), dir.map_scalar(f))
             }
-            Curve3::Circle(c) => Curve3::Circle(c.map_scalar(|at| at.map_scalar(&f), &f)),
-            Curve3::Ellipse(e) => Curve3::Ellipse(e.map_scalar(|at| at.map_scalar(&f), &f)),
+            Curve3::Circle(c) => Curve3::Circle(c.map_scalar(|at| at.map_scalar(f), &lift)),
+            Curve3::Ellipse(e) => Curve3::Ellipse(e.map_scalar(|at| at.map_scalar(f), &lift)),
             Curve3::Spiric {
                 frame,
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
             } => Curve3::Spiric {
-                frame: frame.map_scalar(&f),
-                major_radius: f(*major_radius),
-                minor_radius: f(*minor_radius),
+                frame: frame.map_scalar(f),
+                ring: ring.lifted(&lift),
                 offset: f(*offset),
             },
-            Curve3::Nurbs(n) => Curve3::Nurbs(std::sync::Arc::new(n.map_scalar(&f))),
-            Curve3::Periodic(n) => Curve3::Periodic(std::sync::Arc::new(n.map_scalar(&f))),
+            Curve3::Nurbs(n) => Curve3::Nurbs(std::sync::Arc::new(n.map_scalar(f))),
+            Curve3::Periodic(n) => Curve3::Periodic(std::sync::Arc::new(n.map_scalar(f))),
         }
     }
 }
@@ -197,7 +199,8 @@ impl<T: Real> Surface<T> {
     /// [`ApproxSurface::map_scalar`]. Poison travels.
     ///
     /// The lift is sealed ([`Lift`]): a cylinder's and a sphere's radius
-    /// cross with their decision ([`crate::Radius::lifted`]), which an
+    /// and a torus's ring cross with their decision
+    /// ([`crate::Radius::lifted`], [`crate::RingTorus::lifted`]), which an
     /// arbitrary map would not keep.
     #[must_use]
     pub fn map_scalar<U: Real>(&self, lift: impl Lift<T, U>) -> Surface<U> {
@@ -236,29 +239,19 @@ impl<T: Real> Surface<T> {
             },
             Surface::Cone { frame, half_angle } => Surface::Cone {
                 frame: frame_of(frame),
-                half_angle: f(*half_angle),
+                half_angle: half_angle.lifted(lift),
             },
             Surface::Sphere { frame, radius } => Surface::Sphere {
                 frame: frame_of(frame),
                 radius: radius.lifted(lift),
             },
-            Surface::Torus {
-                frame,
-                major_radius,
-                minor_radius,
-            } => Surface::Torus {
+            Surface::Torus { frame, ring } => Surface::Torus {
                 frame: frame_of(frame),
-                major_radius: f(*major_radius),
-                minor_radius: f(*minor_radius),
+                ring: ring.lifted(lift),
             },
-            Surface::Spindle {
-                frame,
-                major_radius,
-                minor_radius,
-            } => Surface::Spindle {
+            Surface::Spindle { frame, sheet } => Surface::Spindle {
                 frame: frame_of(frame),
-                major_radius: f(*major_radius),
-                minor_radius: f(*minor_radius),
+                sheet: sheet.lifted(lift),
             },
             Surface::Nurbs(n) => Surface::Nurbs(std::sync::Arc::new(n.map_scalar(f))),
             Surface::Approx(a) => Surface::Approx(std::sync::Arc::new(a.map_scalar(f))),

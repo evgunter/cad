@@ -375,7 +375,12 @@ fn a_zone_merged_with_half_a_cap_is_not_a_full_turn() {
         let h = Vec3::new(p.x, 0.0, p.z);
         h / h.norm()
     };
-    let meridian = geom::Curve3::circle(Point3::origin(), up.cross(dir), 1.0, up);
+    let meridian = geom::Curve3::circle(
+        Point3::origin(),
+        up.cross(dir),
+        geom_core::Size::fixture(1.0),
+        up,
+    );
     body.mef(
         topo::construction::MefSite::Chords {
             he1: pole,

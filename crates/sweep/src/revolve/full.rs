@@ -805,13 +805,20 @@ fn build_wire<T: Decide + topo::AtRestPolicy>(
     let axis_c = Sign::Positive;
     let mut struts: Vec<Option<topo::construction::MevCreated>> = vec![None];
     for i in 1..k {
+        // A wire's interior vertex lies off the axis: only its tips are
+        // pinned.
+        let radius = verts[i].latitude().ok_or(RevolveError::WallInvariant {
+            loop_index: 0,
+            segment_index: i,
+            detail: super::axis::LATITUDE_OFF_THE_AXIS,
+        })?;
         let m = body.mev(
             MevSite::Fan {
                 he1: hes[i],
                 he2: hes[i],
             },
             qw[i],
-            revolved_strut_spec(wire.points[i], verts[i].r, frame, theta, axis_c),
+            revolved_strut_spec(wire.points[i], radius, frame, theta, axis_c),
             tol,
         )?;
         struts.push(Some(m));

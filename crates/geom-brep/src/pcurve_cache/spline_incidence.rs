@@ -188,7 +188,7 @@ fn span_incidence_as<T: Decide<Value = T>>(
     fractions.sort_by(|a, b| a.0.total_cmp(&b.0));
     fractions.dedup_by(|a, b| a.0 == b.0);
     let samples = fractions.into_iter().map(|(_, at)| match at {
-        Ok(i) => carrier.eval(t0 + (t1 - t0) * T::from_f64(f64::from(i) / n)),
+        Ok(i) => carrier.eval(t0 + (t1 - t0) * T::count_ratio(i, INCIDENCE_SAMPLES)),
         Err(t) => carrier.eval_at(t),
     });
     read_samples_as(name, chart, samples, band)
@@ -720,7 +720,7 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
 /// ([`decide`] at `band`) refused, and the band would refuse it again.
 fn past_zero<T: Decide>(gap: T, band: Band) -> bool {
     matches!(
-        geom_core::k_stats::prove(HULL, Margin::of(gap - T::from_f64(band.zero()))),
+        geom_core::k_stats::prove(HULL, Margin::of(gap - band.zero_width().at::<T>())),
         Ok(Sign::Positive)
     )
 }
@@ -1042,6 +1042,111 @@ fn box_key<T: SpanLocate>(cell: &Cell<T>, q: [f64; 3], pu: usize, pv: usize) -> 
 /// and this cut runs at every scalar, carrying the `f64` bound beside each
 /// point. `None` where a knot has no value or a plan refuses.
 pub(crate) fn refined<T: Decide, C: Carry<T>>(
+    knots: &Knots<T>,
+    row: Vec<Control<C>>,
+) -> Option<Vec<Control<C>>> {
+    let p = knots.degree();
+    let runs: Vec<(T, usize)> = knots.runs().collect();
+    let mut add = Vec::new();
+    for &(value, m) in runs.iter().skip(1).take(runs.len().saturating_sub(2)) {
+        let x = value.value_channel();
+        if m > p || x.is_nan() {
+            return None;
+        }
+        add.extend(core::iter::repeat_n(x, p - m));
+    }
+    if add.is_empty() {
+        return Some(row);
+    }
+    // Every knot an insertion meets is one of the held breakpoints.
+    let held = Held::of(&runs);
+    let fresh = |v: f64| held.at(v);
+    let unit = geom_core::spline::Weights::new(vec![T::one(); row.len()]).ok()?;
+    let plans = geom_core::spline::plan_inputs::refine_plan(knots, &unit, &add).ok()?;
+    let mut values: Vec<T> = knots.values().to_vec();
+    // The `f64` knots `values` was read from through `held`, once it has been.
+    let mut read: &[f64] = &[];
+    let poison: Control<C> = [C::exact(T::from_f64(f64::NAN)); 4];
+    let mut row = row;
+    for plan in &plans {
+        let pairs: Vec<(Control<C>, T)> = row.iter().map(|c| (*c, c[3].value())).collect();
+        row = plan
+            .apply_homogeneous(
+                &values,
+                &pairs,
+                ((poison, poison[3].value()), &fresh),
+                |x, y, t| blend(x, y, C::ratio(t)),
+            )
+            .into_iter()
+            .map(|(c, _)| c)
+            .collect();
+        let next = plan.knots().knots();
+        values = held.carried(read, &values, next);
+        read = next;
+    }
+    (row.iter().all(|h| !h[3].value().is_poison())).then_some(row)
+}
+
+/// **The held breakpoint for a knot's `f64` value**: the first run, in
+/// the order given, whose value channel equals it (`==`, so the two
+/// zeros are one value and NaN is none), or NaN where there is none.
+struct Held<T> {
+    /// The runs that have a value channel, ordered by it; equal channels
+    /// keep the order they were given in.
+    by_channel: Vec<(f64, T)>,
+}
+
+impl<T: SpanLocate> Held<T> {
+    fn of(runs: &[(T, usize)]) -> Self {
+        // `+ 0.0` reads both zeros as the positive one, so the total
+        // order agrees with `==` on what is kept.
+        let mut by_channel: Vec<(f64, T)> = runs
+            .iter()
+            .map(|&(value, _)| (value.value_channel() + 0.0, value))
+            .filter(|(channel, _)| !channel.is_nan())
+            .collect();
+        by_channel.sort_by(|x, y| x.0.total_cmp(&y.0));
+        Self { by_channel }
+    }
+
+    fn at(&self, v: f64) -> T {
+        let v = v + 0.0;
+        let first = self
+            .by_channel
+            .partition_point(|(channel, _)| channel.total_cmp(&v).is_lt());
+        #[cfg(test)]
+        if super::mutants::spline_refine_neighbour_run() {
+            return self.by_channel.get(first + 1).map_or(T::zero(), |x| x.1);
+        }
+        match self.by_channel.get(first) {
+            Some(&(channel, value)) if channel == v => value,
+            _ => T::from_f64(f64::NAN),
+        }
+    }
+
+    /// [`Self::at`] of every knot of `next`, where `values` is
+    /// [`Self::at`] of every knot of `read`: a knot the two vectors share
+    /// in order, bit for bit, keeps the value it has, and any other is
+    /// looked up.
+    fn carried(&self, read: &[f64], values: &[T], next: &[f64]) -> Vec<T> {
+        let mut kept = read.iter().zip(values).peekable();
+        next.iter()
+            .map(|&v| match kept.peek() {
+                Some(&(&was, &value)) if was.to_bits() == v.to_bits() => {
+                    kept.next();
+                    value
+                }
+                _ => self.at(v),
+            })
+            .collect()
+    }
+}
+
+/// [`refined`] with each knot's held value found by a scan of the runs
+/// and every knot re-read after every plan: the spelling [`refined`]'s
+/// answers are held to.
+#[cfg(test)]
+pub(crate) fn refined_by_scan<T: Decide, C: Carry<T>>(
     knots: &Knots<T>,
     row: Vec<Control<C>>,
 ) -> Option<Vec<Control<C>>> {

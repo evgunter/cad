@@ -2,10 +2,13 @@
 id: main-red-two-union-fold-slab-rows-read-a-volume-off-their-pin-since-the-widest-first-merge
 kind: issue
 title: Main red: two union_fold_face_face_touch slab rows read a volume 1.25e-7 off their pin since PR 7884's merge
-status: open
+status: closed
 opened: 2026-12-01
 priority: P0
 cost: E
+closed: 2026-12-02
+pr: 8079
+refs: [a-plate-rod-slab-unions-volume-reads-1-3e-7-off-its-closed-form-since-widest-first]
 ---
 
 
@@ -60,3 +63,7 @@ Decide which volume is right (the closed form is not simple, says the
 row at `:281`). Then either re-pin the first row and widen nothing, or
 fix the order dependence that the second row reads. The rows are
 EMBED's (PR 7124), and the change that moved them is QUAD's (PR 7884).
+
+## Closed
+
+2026-12-02, PR 8079 (`green/slab-pins`). The move is a regression, so the rows are not re-pinned. The fixture's closed forms are 17.319065545842 and 18.889065545842 (derivation on QUAD's row). Before PR 7884 every order measured 7.5e-9 low. After it, order "plate, rod, slab" measures 1.32e-7 low and "rod, slab, plate" still 7.5e-9 low. Filed on 7884's owner as `work/quad/a-plate-rod-slab-unions-volume-reads-1-3e-7-off-its-closed-form-since-widest-first.md`. Both rows are held by `test_utils::pinned_red::row` at ε 1e-9 on that row, so main is green; at 1e-12 they pass. Same red as the two P1 duplicates, which close into this row: the hosted `test (app)` job 142410693360 prints the numbers all three quote.

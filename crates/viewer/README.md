@@ -85,12 +85,28 @@ slot whose variable has no name has a **name…** button that opens an
 empty field; nothing is stored until you type a name and press
 **Name** or Enter.
 
-In the Properties panel, the document-variables list ends with
-**New variable…**, which opens the add-variable row (name + dimension
-+ value, written in the working notation's unit, one undoable edit),
-saying under it what **Create variable** still waits for; an
+In the Properties panel, every named variable, and every index named
+or not, is a row of the document-variables list, and the row is where
+it is edited:
+`[ t = 20 ] [ length ] [ mm ]` — its value field, its dimension and the
+unit its value is written in — with its `range?` door under it. A
+defined variable's field says its formula and what it reads,
+`[ w = 2 * t = 40 mm ]`, and takes a new formula or a value; an index's
+row is its count, `[ count of k = 3 ]`. A variable's dimension is fixed
+when it is declared, so the dimension picker shows every other
+dimension disabled, saying why. A click into a row's field selects its
+variable, which lights what it moves in the viewport. An **edit t**
+door under a slot driven by `t` scrolls to `t`'s row and puts the
+cursor in its field; it does not change the selection. A slot reading
+a variable the document no longer declares says so in place of the
+door.
+
+The list ends with **New variable…**, which opens the add-variable
+form (name + dimension), saying under it what **Create variable**
+still waits for. The variable is created at zero, in the working
+notation's unit, and its row takes the cursor for the value. An
 expression that names an undeclared variable refuses typed, and the
-refusal offers to create it — the row opened and prefilled, with the
+refusal offers to create it — the form opened and prefilled, with the
 dimension left as your pick.
 
 The Properties panel at rest is its doors: the creation sections
@@ -113,13 +129,20 @@ makes the revolve refuse shows on its badge. The toolbar's **Cancel
 drag** and **Cancel free-move** are there only while their gesture is
 in flight.
 
-In the Features pane, an instance whose part file has changed since it
-was placed fails on its pin, and its row offers **Accept updated
-version**: every instance of that part moves onto the version on disk,
-as one undoable edit. **Reopen the assembly to see a change made while
-it is open**: results are kept per reference, not per file, so an open
-session does not notice that a part's file changed, and neither the
-failure nor the offer appears until the assembly is opened again.
+In the Features pane, an instance whose part's file holds another
+version than the one it pins says **its file holds another version**,
+and its row offers **Accept updated version**: every instance of that
+part moves onto that version, as one undoable edit. The session reads
+the document's folder when it opens or saves the document, when the
+Add part chooser opens and at its **Rescan**, at the **Re-evaluate**
+offered after a canceled run, and each time an instance is added or
+an accept is made: a new instance pins the version its file holds
+then, and an accept moves onto it. A change made to a part while the
+assembly is open shows at the next of those, or as soon as an
+evaluation finds a part's file disagreeing with the read, which reads
+the folder again. Results are
+kept per reference, not per file, so until the accept the session
+goes on drawing the version an instance pins.
 
 ## Troubleshooting
 
@@ -492,7 +515,7 @@ vocabulary is not a forbidden import path.
 | Module | Holds |
 |---|---|
 | `session::select` | `Selection`, `FaceSelection`, `EdgeSelection`, `Hovered`, `Standing` — what is selected and whether it still denotes anything |
-| `session::refuse` | **every refusal vocabulary a session door raises**, each with its `Display`, the payloads and predicates that decide it, and the recourse text it spends — the rule, so that the next one sorts itself. Today that is two: `Refusal`, with its `rank`/`preferred` ladder, the composers `affordance`/`exists_wording`/`offer_wording` and the constructors that decide a refusal before its door runs (`self_instance`, `nothing_to_step`, `new_document_name`), plus the `NodeKindWanted` payload and its predicates `admits`/`admits_read` and the `Step` payload `nothing_to_step` reads; and `GestureFrameFault`, why a gesture's frame — a split's plane, a pattern's picked direction or axis — could not be made from its numbers or its pick. Beside them is `SaveChoice`, the two saves a save beside the original offers, which `recourse` reads off the refusal |
+| `session::refuse` | **every refusal vocabulary a session door raises**, each with its `Display`, the payloads and predicates that decide it, and the recourse text it spends — the rule, so that the next one sorts itself. Today that is two: `Refusal`, with its `rank`/`preferred` ladder, the composers `affordance_said`/`exists_wording`/`offer_wording` and the constructors that decide a refusal before its door runs (`self_instance`, `nothing_to_step`, `new_document_name`, `kind_fixed`), plus the `NodeKindWanted` payload and its predicates `admits`/`admits_read` and the `Step` payload `nothing_to_step` reads; and `GestureFrameFault`, why a gesture's frame — a split's plane, a pattern's picked direction or axis — could not be made from its numbers or its pick. Beside them is `SaveChoice`, the two saves a save beside the original offers, which `recourse` reads off the refusal |
 | `session::op` | `SessionOp` and `OpOutcome`, with the gesture names `SessionOp` is keyed by — `ValueGestureName`, `FreeMoveName`, `GestureName` — and `CancelDoor`; already the crate's shared vocabulary, named across the crate — drivers, panes and tool modules alike (`rg -l -e SessionOp -e OpOutcome crates/viewer/src` lists them) |
 | `session::author` | `BooleanSpec`, `PatternRuleSpec` and its `PatternDirection` (a target axis or a picked edge or face, never typed components), `PartSelectSpec` — the authoring specs and their lowering to nodes, which hold no session state at all |
 | `session::delete` | `DeleteAffordance` and `kind_census` — the delete's wording |
@@ -1115,8 +1138,9 @@ them (`frame`'s module header says why a counting row would guard the
 wrong thing).
 
 **The one exception is the startup initializer**, `app::ViewerApp::new`'s
-`status: frame::startup_notices(…)`: the preferences file's complaints
-written into the field before the first frame, where the session's
+`status: frame::startup_notices(…)`: the preferences file's complaints,
+and the launch directory's when it cannot be read, written into the
+field before the first frame, where the session's
 first accepted act silently deletes them. Joining the notices is not
 the fix — a complaint about the file as it stands is a read of held
 state, so it wants a badge, and badging it means holding it and
@@ -1308,11 +1332,12 @@ were one notice's list. They are not: nothing counts them and no
 preamble introduces them, so there is no enclosing sentence for them to
 be the items of — an unknown key, an unresolved theme name and an
 unresolved preset name are separate pieces of news that happen to share
-a subject. Neither hold above was available to them either. Three of
-`prefs::Notice`'s four arms write a `LIST_SEPARATOR` inside one
-sentence, so no claim about the sentences holds; and two of the four
-echo a TOML key straight out of the user's file, which may contain any
-character, so no second mark could have been out of band. So
+a subject. Neither hold above was available to them either. A notice
+may write a `LIST_SEPARATOR` inside one sentence (`Notice::UnknownTheme`
+does), so no claim about the sentences holds; and a `prefs::Notice`
+echoes what the user's file said — a key, a theme or preset name, a
+unit symbol — where a TOML key or string may contain any character, so
+no second mark could have been out of band. So
 `frame::startup_notices` builds one `frame::Message` per notice and
 joins them with `frame::Message::joined`, which puts the startup line
 under the same hold as a frame's: the boundary is the bullet, the door
@@ -1320,12 +1345,16 @@ takes it out of every text that reaches it, and the line splits back
 into the notices it was made from. The claim is
 `a_startup_line_splits_back_into_the_preferences_notices_it_was_made_from`
 and `a_startup_notice_echoing_a_key_that_holds_the_boundary_mark_still_splits_back`
-(`crates/viewer/tests/frame_policy.rs`). The door still takes
-`&[String]` from three types — `prefs::Notice`, which is what both the
-file's own complaints and the theme and preset resolutions produce,
-`prefs::PrefsError` and `prefs::StoreError` — because what holds the
-line is the door each string passes through and not the type it arrived
-as.
+(`crates/viewer/tests/frame_policy.rs`). The door takes
+`frame::StartupNotice`, one arm per source — `prefs::Notice`, which is
+what both the file's own complaints and the theme, preset and unit
+resolutions produce, `prefs::PrefsError`, `prefs::StoreError` and the
+unreadable launch directory — each rendered by its own `Display`. That
+bounds where a startup sentence comes from, not who may build one: the
+arms are public over public types, and `Notice::UnknownKey` takes any
+text. The separator guarantee does not rest on that type either: what
+holds the line is the door each notice passes through, not the arm it
+arrived as.
 
 **What is NOT a consumer, and the test rather than the list.** Sharing
 the spelling is not membership: `LIST_SEPARATOR` is `"; "`, two
@@ -2198,11 +2227,12 @@ add-variable form and the selection's own buttons (re-point,
   the measured values bound, as it reads a value claim's payload, and a
   bound that does not evaluate fails the requirement as a slot fault
   naming its end (`NodeErrorKind::Expr` at `ClearanceBound`).
-- **The pattern count.** An index's count is one widget
-  (`index_count_ui`), drawn on the index variable's own row and on the
-  rows of every node that reads the index (`props::indices_read`),
-  such as a pattern's placement. A number, a drag or a formula writes
-  the count through `props::index_count_edit`.
+- **The pattern count.** An index's count is one widget, the index's
+  own row in the variables list (`ViewerBehavior::variables_ui`),
+  drawn once whatever is selected, so with a pattern's placement
+  selected the count is under the placement's rows, not among them. A
+  number, a drag or a formula writes the count through
+  `props::index_count_edit`.
 - **Split.** The form asks for the target and the plane it is cut
   along (`combine::SplitTool`), and the button is withheld, naming the
   missing pick, until both are held. The plane is a face pick, read as
@@ -2468,7 +2498,7 @@ source it reads, named or its own, and redefines that source as a read
 of the body selected in the tree; a named source's row in the
 variables pane (`bracket = B`, `props::source_rows`) does the same for
 every placement reading it. The editor opens on a placement — from Place, its
-tree row (`edit placement`), a mate row's `remove`, or a pick on its
+Properties (`edit placement`, a mate's `remove`), or a pick on its
 copy — and **each change is offered live**: a pick seated, a kind or
 a sense chosen, a row added or struck, a value field committed, each
 offered to the document's door as it is made (`MateTool::offer`) once
@@ -2540,7 +2570,14 @@ between their zeros); every other value the person wrote whose
 freedom goes is said dropped in the draft, with its formula, as it
 lands, and the constants the new mates fix are said once. Each value row is a field showing its
 formula as the person reads it (`matetool::value_text`: a variable by
-its name, never its id), and typing replaces it. A freedom that reads
+its name, never its id), and typing replaces it. The row says it as an
+equation (`props::Equation`, `pane::create::formula_field`):
+`slide along x =` ahead of the field and, where an expression drives
+the value, `= 0.035 m` after it, read under the landed document the
+proposal was read from; text typed and not yet committed says its own
+value where it reads as a formula, and none where it does not. A
+mate's offset row and a dropped value's advisory say theirs the same
+way. A freedom that reads
 no number where the copy stands, or a mate whose kind does not
 resolve, is said, never written as `0` or read as a plane. "A mate in place of a
 slide or a spin" is *add a mate*: the value rows shrink to what the
@@ -2719,7 +2756,7 @@ bundle's families and measures nothing, so a draft whose mates fix an
 equation twice is refused where it is authored
 (`EditError::MateRefused` carrying `MateFault::Overconstrained`),
 whether they agree or not; the editor holds the draft and says so, and the
-mate is never dropped silently. The tree's `remove` sits on mate rows
+mate is never dropped silently. The Properties pane's `remove` sits on mates
 alone — a value's freedom is always set, and `SessionOp::RemoveConstraint`
 refuses one (`Refusal::ValueNotRemoved`) — and opens the editor with
 that mate struck out, a change offered as every other is, the freed
@@ -2735,12 +2772,20 @@ geometry and its values are numbers the person supplies; the viewer's
 display state — a hidden body or space, a free-move probe, where a space
 is drawn — never enters a bundle.
 
-**The tree shows a placement's constraints as its children**
-(`tree::ConstraintRow`, on `TreeRow::constraints`): one line per
-constraint under its placement's row, in bundle order, a mate's with
-the `remove` that opens the placement editor with it struck out, and
-the placement's row with `edit placement`; a value has no button, its
-freedom always set. A constraint is no node, so it has no row in
+**A placement's row is one line, and the Properties pane lists its
+constraints.** The row ends with how many it holds (`tree::bundle_summary`
+over `TreeRow::constraints`: `· 1 mate, 3 values`) and draws no line
+for any of them. The lines under a row are its run's results and
+what follows from them — a failure's words (a refused mate's carried
+refusals among them) and the offers that answer it, why an assertion
+has no verdict, a standing caveat — and never a constraint. Under the
+placement the selection draws (`Selection::seat_node`: the placement
+selected in the tree, or its copy picked in the viewport), the
+Properties pane lists (`pane::properties::placement_controls`) each
+mate by its number in the bundle, with the `remove` that opens the
+placement editor with it struck out, and `edit placement`; a value
+has no button, its freedom always set, and with the placement itself
+selected each value is a slot row. A constraint is no node, so it has no row in
 the order of its own. The world, which every document holds and no
 edit deletes, has no row.
 
@@ -3047,7 +3092,7 @@ modules of this crate** — and a new site is a sixth member only when
 its shape is not one of these:
 
 - **A composer on the vocabulary type, one home, called by every
-  surface that shows the sentence** — `Refusal::affordance`,
+  surface that shows the sentence** — `Refusal::affordance_said`,
   `::exists_wording`, `::offer_wording`, `::undeclared_wording`
   (`session::refuse`), and
   `ChooserBackend::unusable` (`platform`, spent at two

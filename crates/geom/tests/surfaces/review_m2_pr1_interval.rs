@@ -331,7 +331,7 @@ fn surfaces() -> Vec<(&'static str, Surface<f64>)> {
             "cone",
             Surface::Cone {
                 frame: geom::Frame::new(c, axis, uref),
-                half_angle: FRAC_PI_6,
+                half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
             },
         ),
         (
@@ -345,8 +345,7 @@ fn surfaces() -> Vec<(&'static str, Surface<f64>)> {
             "torus",
             Surface::Torus {
                 frame: geom::Frame::new(c, axis, uref),
-                major_radius: 3.0,
-                minor_radius: 1.25,
+                ring: geom::RingTorus::fixture(3.0, 1.25, geom_core::Tol::witness()),
             },
         ),
     ]
@@ -410,7 +409,7 @@ fn tier3_interval_certification() {
                 Interval::from_f64(3.0),
             ),
             Vec3::new(Interval::zero(), Interval::zero(), Interval::from_f64(1.0)),
-            Interval::from_f64(2.0),
+            geom_core::Size::fixture(Interval::from_f64(2.0)),
             Vec3::new(Interval::from_f64(1.0), Interval::zero(), Interval::zero()),
         )
     };

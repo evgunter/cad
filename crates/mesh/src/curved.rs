@@ -1323,8 +1323,7 @@ mod tests {
         };
         let band = Surface::Torus {
             frame,
-            major_radius: 0.3,
-            minor_radius: 1e-3,
+            ring: geom::RingTorus::fixture(0.3, 1e-3, geom_core::Tol::witness()),
         };
         let bound = 2.0 * core::f64::consts::SQRT_2;
         let mut raw_outside = 0usize;
@@ -2179,7 +2178,8 @@ mod tests {
             at(&body, q.vertex) - Point3::origin(),
         );
         let normal = pv.cross(qv) * (1.0 / pv.cross(qv).norm());
-        let meridian = geom::Curve3::circle(Point3::origin(), normal, 1.0, pv);
+        let meridian =
+            geom::Curve3::circle(Point3::origin(), normal, geom_core::Size::fixture(1.0), pv);
         let pq = body.get_edge(p.new_edge).unwrap();
         let from_p = [pq.he_plus, pq.he_minus]
             .into_iter()
@@ -3234,7 +3234,7 @@ mod tests {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         let row = crate::chart_table::AnalyticRow::new(&surface, 1.0).unwrap();
         let (uspan, vspan) = (core::f64::consts::FRAC_PI_6, 2.0_f64.sqrt());

@@ -24,12 +24,19 @@ it, in two kinds (corrected after PR 7329's review, which read
 
 | site | function | what it decides | what it multiplies by | whose extent |
 |---|---|---|---|---|
-| `self_intersection_graph` | `graph_of` | the shared edge advances along the projection's first axis | the parameter span of the edge's piece in the cell pair | the cell's |
+| `self_intersection_graph` | `graph_of` | the shared edge advances along the projection's first axis | the parameter span of the edge's piece in the cell pair (until 2026-12-02; see the note below) | the cell's |
 | `self_intersection_corner_departs` | `leaves_graph` | a corner's other edge leaves the curve read through the vertex toward its face side | the parameter span of the curve over the cell's columns, and the rectangle's chart speed | the cell's |
 | `self_intersection_cusp` | `cusp` | the two faces' outward normals are opposed (wedge 0 or 2π), decided `Zero` | the cell ball's reach | the cell's |
 | `self_intersection_monotone` | `monotone` | the least eigenvalue of `sym(L·J)` is positive | the cell's spans, as `J`'s columns | the cell's |
 | `self_intersection_column` | `monotone_run` | a curved edge's chart curve advances one way along a chart axis over each piece | the parameter width of one of the 64 pieces the edge's span is cut into (`PIECES`, `pieces_of`), and the cell's chart speed | a 64th of the edge's span |
 | `self_intersection_corner_departs` | `leaves_line` | the other edge leaves the line it meets at the vertex | the width of the piece of that edge's span it is read over, halved by `leaves_line` itself up to 24 times (`LEAVES`), and the chart speed | a piece of the edge's span, under its own halving |
+
+**Note (EMBEDCORNER, `embedcorner/tangent-pair`, 2026-12-02).**
+`self_intersection_graph` is no longer a length levered at the piece's
+span: `graph_slope` reads the edge's advance along `t` (the own edge
+and a run's other edge) for its sign alone under `Band::enclosure_sign`,
+and the advance's magnitude is banded through each edge's slope, hulled
+into the separator's gradient. The row's other sites stand.
 
 **The four levered at a cell.** A cell thinner than the band cannot
 pass `_graph`, `leaves_graph` or `_monotone`, whatever the geometry
@@ -149,3 +156,20 @@ row's margins. `SELF_INTERSECTION_CORNER` now meters three quantities
 at three scales: the ray's stand-off over an edge's length (a two-line
 corner), a strip end's leans over a far end and over the cell's reach,
 and a line-and-curve corner's second axis.
+
+**Witness at `leaves_line` (EMBEDCORNER, `embedcorner/short-other-edge`,
+2026-12-03).** `band_turn_overrun_fillet_model::the_model_reads_the_box_corner_by_hand_and_every_witness`
+(67 E, 4 R at `f64` through the census door, before and after that
+lane): plane `2v1` × cylinder `9v1`, depth 40, the plane `Local`. Its
+cell holds the line corner at `14v1` (the line `21v1` shared, the circle
+`20v1`, about 1e-6 rad long, leaving it) and the circle's far end
+`13v1`. That lane now admits the far end, so the cell reaches
+`present_plane_corner`, and it refuses at `leaves_line`. The circle's
+height above the line grows over its whole span by about 1.3e-8 m, ten
+times the band (`zero` 1e-9). Each of the 64 pieces it is cut into rises
+about 2e-10, under the band. Halving makes each piece smaller: traced at
+depth 17 to 24, the rises are 6.2e-15 to 4.4e-17, all `Def` and positive,
+none decided. So the edge is not read at any depth, though its far end
+stands more than the band off the line. This is the second kind above
+(levered at a piece of the edge's span), and the edge's shortness is
+what makes the piece's rise fall under the band.

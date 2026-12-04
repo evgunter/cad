@@ -388,13 +388,13 @@ fn the_pip_rims_ring_is_minted_from_predicate_3s_decision() {
                 let mut tori = 0;
                 for link in verdict.chains.iter().flat_map(|c| c.links()) {
                     let geom::Surface::Torus {
-                        major_radius,
-                        minor_radius,
-                        ..
+                        ring: torus_ring, ..
                     } = link.blend.surface
                     else {
                         panic!("r = {r}: a pip rim's band is a torus");
                     };
+                    let major_radius = torus_ring.major_radius();
+                    let minor_radius = torus_ring.minor_radius();
                     tori += 1;
                     assert!(
                         (major_radius - spine(r)).abs() < 1e-9,

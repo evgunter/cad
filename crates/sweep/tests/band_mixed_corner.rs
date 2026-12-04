@@ -342,12 +342,9 @@ fn off(s: &Surface<f64>, p: Point3<f64>) -> f64 {
             let center = frame.origin();
             ((p - center).norm() - radius.get()).abs()
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let d = p - center;
             let h = d.dot(axis);
@@ -554,8 +551,10 @@ fn the_bracket_without_its_bore_chamfers_all_round_at_its_closed_form() {
 /// convention's row**, through the door: the bracket filleted all round
 /// states cylinder bands and octant corner spheres, each of the
 /// request's radius, and the blend's log shows every radius witness
-/// decided as a stated radius (`surface_radius_positive`), none under
-/// another producer's row.
+/// decided as a stated radius (`surface_radius_positive`), and every
+/// mixed corner's ring's tube under the convention's tube row
+/// (`torus_tube_positive`, `geom::RingTorus`), none under another
+/// producer's row.
 ///
 /// Mutant: `arms::ball_radius` or `ArmRecord::mint` minting under the
 /// offset's row (`RadiusMint::Offset`) logs `offset_radius_floor`.
@@ -589,8 +588,12 @@ fn a_blends_bands_and_corners_mint_their_radii_under_the_conventions_row() {
         .filter(|p| geom::rows::RADIUS_ROWS.contains(p))
         .collect();
     assert!(
-        !radius_rows.is_empty() && radius_rows.iter().all(|&p| p == "surface_radius_positive"),
-        "every ball's radius is minted as a stated one: {radius_rows:?}"
+        !radius_rows.is_empty()
+            && radius_rows
+                .iter()
+                .all(|&p| p == "surface_radius_positive" || p == "torus_tube_positive"),
+        "every ball's radius is minted as a stated one, and every mixed corner's \
+         tube under the convention's own tube row: {radius_rows:?}"
     );
 }
 
