@@ -257,20 +257,27 @@ fn cone_rim(
     normal: Vec3<f64>,
 ) -> (EdgeCurveSpec<f64>, crate::geometry::SurfaceKey) {
     let r = k * (z - apex);
+    // The rim's axis is `±z` and `x` lies square to it, so the frame is
+    // stated about the held axis, not squared.
+    let held = |axis: Vec3<f64>| {
+        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            Point3::new(0.0, 0.0, z),
+            geom_core::UnitVec3::held(axis),
+            Vec3::unit_x(),
+        ))
+    };
     let rim_plane = body.add_surface(Surface::Plane {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, z), normal, Vec3::unit_x()),
+        frame: held(normal),
     });
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::Intersection {
             pair: SurfacePair::new(cone, rim_plane),
             selector: geom_brep::CurveSelector::Witness(Point3::new(-r, 0.0, z)),
         },
-        carrier: Curve3::circle(
-            Point3::new(0.0, 0.0, z),
-            -normal,
+        carrier: Curve3::Circle(geom::Circle::new(
+            held(-normal),
             geom_core::Size::fixture(r),
-            Vec3::unit_x(),
-        ),
+        )),
         param_start: 0.0,
         param_end: core::f64::consts::TAU,
     };
@@ -312,11 +319,11 @@ pub fn seamless_cone_band_on(
             seed.face,
             FaceSurface::New {
                 surface: Surface::Cone {
-                    frame: geom::Frame::new(
+                    frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                         Point3::new(0.0, 0.0, apex),
-                        Vec3::unit_z(),
+                        geom_core::UnitVec3::held(Vec3::unit_z()),
                         Vec3::unit_x(),
-                    ),
+                    )),
                     half_angle: geom::HalfAngle::fixture(k.atan()),
                 },
                 sense: true,
