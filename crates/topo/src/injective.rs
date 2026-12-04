@@ -4260,6 +4260,18 @@ fn present_chart_in<'a>(
                 })
         };
         if std::env::var("TMP_RXT").is_ok() {
+            for (ei, e) in b.edges.iter().enumerate() {
+                eprintln!(
+                    "RX edge face={:?} ei={ei} key={:?} ends={:?} iso={:?} ranges={:?} local={}",
+                    piece.face,
+                    e.key,
+                    e.ends,
+                    e.uses.iter().map(|u| u.iso.map(|i| (i.held, i.at))).collect::<Vec<_>>(),
+                    edge_ranges(b, &[ei], e.uses.first().and_then(|u| u.iso).map_or(Axis::U, |i| i.held)),
+                    piece.local.edges.contains(&ei),
+                );
+            }
+            eprintln!("RX extent {:?} verts={:?}", b.extent, piece.local.vertices);
             eprintln!(
                 "RX sides face={:?} cell={:?} ok={ok} clips={:?}",
                 piece.face,
