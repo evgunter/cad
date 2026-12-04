@@ -408,7 +408,13 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                 match settle(x, y, decided, one_curve) {
                     Settled::Kept(tie) => facts.keep_tie(vertex, tie),
                     Settled::StraightPair | Settled::OneCurve => {}
-                    Settled::Sides(finding) => errors.push(finding),
+                    // One run tied at both its ends reads the same
+                    // finding at each: it is one finding.
+                    Settled::Sides(finding) => {
+                        if !errors.contains(&finding) {
+                            errors.push(finding);
+                        }
+                    }
                     Settled::Refused(cause) => {
                         errors.push(crate::ValidationError::TiedVertexUnread {
                             vertex,

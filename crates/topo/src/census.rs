@@ -5606,7 +5606,7 @@ pub(crate) fn curved_tie<T: Decide>(
 /// at, candidates where their boxes (`boxed`, the caller's padded edge
 /// boxes, as pass 5′'s) meet: the curved twin of [`collinear_overlaps`],
 /// which ∖ refuses before it reverts an operand part
-/// (`boolean::ops::no_unjoined_line`). A pair whose reading escalates is
+/// (`boolean::ops::no_unjoined_coincidence`). A pair whose reading escalates is
 /// not one: tier 3 refuses such a pair where its edges tie at a vertex
 /// ([`crate::tied_vertex::settle`]).
 pub(crate) fn curved_overlaps<T: Decide>(
@@ -5665,7 +5665,12 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
         });
     // As pass 5's overlap: a record or a confirmed pair answers for the
     // run, never for its sides (D1); an aligned pair holding it is that
-    // overlap, reported once as the pair's interference.
+    // overlap, reported once as the pair's interference. No row reaches
+    // the confirmed-pair branch on a curved run: the cross-solid curved
+    // face pairs that would answer one read `CensusUndecidable`
+    // (`work/embedcorner/a-confirmed-face-pair-answers-no-curved-run-so-the-sides-it-would-send-are-unpinned.md`).
+    // It is kept because dropping it would skip the sides wherever a pair
+    // does answer.
     if met.overlap
         && (recorded || answered)
         && !declared.overlap_holds(body, geo, cells, sides, met.point, band)

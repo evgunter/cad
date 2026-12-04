@@ -42,7 +42,7 @@ outside both readers" is this row's ground.
 By ruling (orchestrator, after the delta review's MAJOR-2): the line
 twin's rule on curves, in this PR.
 
-- **∖ refuses before it reverts.** `boolean::ops::no_unjoined_line` is
+- **∖ refuses before it reverts.** `boolean::ops::no_unjoined_coincidence` is
   ∖'s check on an operand part it reverts with nothing joining
   afterwards: the containment fallback's cavity and the single-operand
   fallback's B. It now reads curved pairs too
@@ -63,6 +63,7 @@ twin's rule on curves, in this PR.
 - **Left:** an overlap of two curved edges that do not tie at a vertex
   (one's ends on the other's interior), reverted by `Body::revert` or
   the void door, is read only where tier 3′ runs (pass 5′'s side
-  reading). Main read it nowhere. The re-pairing
+  reading). Main read it nowhere. Open as
+  `work/embedcorner/a-reversed-curved-pinch-through-insert-voids-passes-tier-3-untied.md`. The re-pairing
   `revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet`
   would retire it with the line case's.

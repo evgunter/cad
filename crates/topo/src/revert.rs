@@ -455,7 +455,7 @@ pub enum RevertError {
     },
     /// **Two distinct edges lie along one curve**: the curved twin of
     /// [`Self::CoincidentEdges`], read where ∖ reverts an operand part
-    /// (`boolean::ops::no_unjoined_line`) by the census's one-curve
+    /// (`boolean::ops::no_unjoined_coincidence`) by the census's one-curve
     /// reading. The re-pairing is not built, so the reversal refuses.
     CoincidentArcs {
         /// The two edges, in arena order.
