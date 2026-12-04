@@ -86,3 +86,5 @@ A third, 2026-11-26 (PR 7801 at `d98cd3bf6`): `CAD_FUZZ_SEED=0xc8c4a2645bb07846`
 - 2026-12-03 — **another seed, from EMBEDCHART's PR 8053** (its `topo` diff is `injective.rs` alone): the same job drew `0x22eba28d2f9254c1` on head `0b3a9a999e` and panicked on `HalfEdgeKey(4v1)` at `crates/topo/src/pcurves/site.rs:395`. It reproduces with that PR's `injective.rs` replaced by `origin/main`'s, with the command above and that seed.
 
 - 2026-12-03 — **another seed, from EMBEDCORNER's PR 8075** (since its previous head, which passed this job, the diff changed only `work/` files): the same job drew `0xd5aad2ac8344ea94` on head `66106d48d3` (run 47138113194, merge ref onto main `0f5a4e05b6`) and panicked on `HalfEdgeKey(4v1)` at `crates/topo/src/pcurves/site.rs:395:36`. Not replayed on main by this lane.
+
+- 2026-12-04 — **another seed, from EMBEDCORNER's PR 8188** (its diff touches no file under `pcurves/`, `splitting/` or `review_d18.rs`): the same job drew `0x24bddda29d7d3163` (run 47299012528) and panicked on `HalfEdgeKey(3v1)` at `crates/topo/src/pcurves/site.rs:395`. It reproduces on the PR's base `e2c120fcd` (main with 8142) with the command above and that seed.
