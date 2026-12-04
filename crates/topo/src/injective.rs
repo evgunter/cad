@@ -33,8 +33,9 @@
 //!   other's, so a coincidence can only happen on the shared cell, where
 //!   `f` is injective. The separators and their order are listed at
 //!   [`departure`].
-//! - **Second order**, at a wedge-0/2π edge or at the vertex of a lens
-//!   ([`lens`]), is not built: such a pair refuses typed, naming it.
+//! - **Second order**, at a wedge-0/2π edge, at a tied vertex
+//!   ([`crate::TiedVertex`]) or at the vertex of a lens ([`lens`]), is
+//!   not built: such a pair refuses typed, naming it.
 //!
 //! Each arm's sign is read off a [`Presented`] face: the face's part of
 //! the cell written as the image of a rectangle on whose sides the shared
@@ -494,14 +495,16 @@ pub(crate) struct Boundary {
 /// **Tier 3's facts on one face, as the question reads them**
 /// ([`crate::Tier3Facts`], crossed once where the face's window is
 /// built): its edges' classes, how far it runs from each of its edges
-/// and from each vertex it can share with another face alone, and its
-/// singular vertices. Read, never decided here.
+/// and from each vertex it can share with another face alone, its
+/// singular vertices, and its vertices tier 3 kept a tie at
+/// ([`crate::TiedVertex`]). Read, never decided here.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Facts {
     classes: BTreeMap<EdgeKey, crate::EdgeClass>,
     edge_runs: BTreeMap<EdgeKey, Lever<Interval>>,
     vertex_runs: BTreeMap<VertexKey, Lever<Interval>>,
     singular: BTreeSet<VertexKey>,
+    tied: BTreeSet<VertexKey>,
 }
 
 impl Facts {
@@ -548,6 +551,11 @@ impl Facts {
                 .filter_map(|&v| Some((v, lever(kept.vertex_run(face, v)?)?)))
                 .collect(),
             singular: kept.singular(face).iter().copied().collect(),
+            tied: vertices
+                .keys()
+                .filter(|&&v| !kept.ties(v).is_empty())
+                .copied()
+                .collect(),
         }
     }
 
@@ -613,6 +621,7 @@ impl Boundary {
                 .collect(),
             vertex_runs: BTreeMap::new(),
             singular: BTreeSet::new(),
+            tied: BTreeSet::new(),
         });
         self
     }
@@ -665,6 +674,15 @@ impl Boundary {
     /// placed on it.
     pub(crate) fn with_singular(mut self, placed: &[VertexKey]) -> Self {
         self.facts.get_or_insert_with(Facts::default).singular = placed.iter().copied().collect();
+        self
+    }
+
+    /// This fixture with a tie kept at `vertex`, as tier 3 keeps one.
+    pub(crate) fn with_tie(mut self, vertex: VertexKey) -> Self {
+        self.facts
+            .get_or_insert_with(Facts::default)
+            .tied
+            .insert(vertex);
         self
     }
 }
@@ -11471,7 +11489,46 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// separator of its own. The pieces cover each face's part of its cell,
 /// so a coincidence of the faces is one of some piece pair, and the pair
 /// is certified only where all of them are.
+///
+/// **A tied vertex both cells hold** ([`crate::TiedVertex`]): where no
+/// separator parts the pair and it would split, it refuses `SecondOrder`
+/// naming the vertex at once, the arm that reads the tie being unbuilt.
+/// That is an interim, and it has a cost: a pair first order would
+/// certify only in a smaller cell is refused at its first split
+/// (`a-cell-holding-a-tied-vertex-refuses-second-order-at-once`).
 fn departure(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    band: Band,
+    two: bool,
+    faces: (&FacePoses, &FacePoses),
+) -> Outcome {
+    let got = first_order(x, y, near, band, two, faces);
+    if !matches!(got, Outcome::Split { .. }) {
+        return got;
+    }
+    let tied = |v: &VertexKey| {
+        [x, y].iter().any(|p| {
+            p.boundary
+                .facts
+                .as_ref()
+                .is_some_and(|f| f.tied.contains(v))
+        })
+    };
+    match near.vertices.iter().find(|v| tied(v)) {
+        Some(&v) => Outcome::Refuse(EngineRefusal::Uncertified {
+            a: x.face,
+            b: y.face,
+            shared: SharedCell::Vertex(v),
+            arm: CertificateArm::SecondOrder,
+        }),
+        None => got,
+    }
+}
+
+/// [`departure`]'s separators, before a tied vertex is read.
+fn first_order(
     x: &Piece<'_>,
     y: &Piece<'_>,
     near: &Near,
@@ -17976,6 +18033,100 @@ mod presentation_rows {
         assert!(
             !matches!(got, Outcome::Certified { .. }),
             "a corner with an edge to the wall's side of every plane through the ruling: {got:?}"
+        );
+    }
+
+    /// **A pair whose cells both hold a vertex tier 3 kept a tie at, and
+    /// that no separator parts, refuses `SecondOrder` at once, naming that
+    /// vertex; one a separator parts certifies, tie or none.** The wall
+    /// of [`a_wall_and_a_corner_at_a_vertex_mid_line_certify_under_the_lines_plane`]
+    /// against its two corners: the one the ruling's plane parts, and the
+    /// one with an edge to the wall's side of every plane through the
+    /// ruling, which splits bare:
+    /// - the parted corner with a tie at vertex 1 still certifies;
+    /// - the unparted corner with a tie at vertex 1, which both cells
+    ///   hold, kept on either face: the pair refuses naming vertex 1;
+    /// - a tie at the wall's far end, vertex 12, which neither cell holds:
+    ///   the pair still splits;
+    /// - a tie at vertex 1 alone, vertex 12 listed first among the pair's
+    ///   near vertices: the refusal names vertex 1, the tied one.
+    ///
+    /// Red if the refusal is dropped, comes before the separators, reads
+    /// the face's whole boundary rather than the cells' near vertices, or
+    /// names the first near vertex rather than the tied one.
+    #[test]
+    fn a_pair_holding_a_tied_vertex_refuses_second_order_naming_it() {
+        let q = QUARTER;
+        let floor = plane_through_origin([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+        let parted = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [4, 5]);
+        let turned = plane_through_origin([0.0, 0.0, 1.0], [0.0, 1.0, 0.0]);
+        let across = corner_at_vertex_1([0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [4, 5]);
+        let ruling = wall_through_vertex_1(Axis::U, [2, 3]);
+        let cell = ((q, q + 0.01), (-0.01, 0.01));
+        let local = two_edges_and_vertex_1();
+        let s = cylinder_through_origin();
+        let read = |plane: &Surface<Interval>, wall: &Boundary, corner: &Boundary, near: &Near| {
+            let wall = wall_at_vertex_1(&s, wall, &local, cell);
+            let corner = about_vertex_1(plane, corner, &local, 0.5);
+            certify_pair(&wall, &corner, near, band())
+        };
+        let refused_at = |got: &Outcome| match got {
+            Outcome::Refuse(EngineRefusal::Uncertified {
+                shared: SharedCell::Vertex(v),
+                arm: CertificateArm::SecondOrder,
+                ..
+            }) => Some(*v),
+            _ => None,
+        };
+        let got = read(
+            &floor,
+            &ruling.clone().with_tie(vertex(1)),
+            &parted.clone().with_tie(vertex(1)),
+            &vertex_1_alone(),
+        );
+        assert!(
+            matches!(got, Outcome::Certified { .. }),
+            "a tie at a pair the ruling's plane parts: {got:?}"
+        );
+        let got = read(&turned, &ruling, &across, &vertex_1_alone());
+        assert!(
+            matches!(got, Outcome::Split { .. }),
+            "no tie kept, the unparted corner splits: {got:?}"
+        );
+        for (what, wall, corner) in [
+            (
+                "on the wall",
+                ruling.clone().with_tie(vertex(1)),
+                across.clone(),
+            ),
+            (
+                "on the corner",
+                ruling.clone(),
+                across.clone().with_tie(vertex(1)),
+            ),
+        ] {
+            let got = read(&turned, &wall, &corner, &vertex_1_alone());
+            assert_eq!(
+                refused_at(&got),
+                Some(vertex(1)),
+                "a tie at the vertex both cells hold, kept {what}: {got:?}"
+            );
+        }
+        let far = ruling.clone().with_tie(vertex(12));
+        let got = read(&turned, &far, &across, &vertex_1_alone());
+        assert!(
+            matches!(got, Outcome::Split { .. }),
+            "a tie at the wall's far end, which neither cell holds: {got:?}"
+        );
+        let both = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(12), vertex(1)],
+        };
+        let got = read(&turned, &ruling.with_tie(vertex(1)), &across, &both);
+        assert_eq!(
+            refused_at(&got),
+            Some(vertex(1)),
+            "the vertex named is the tied one both cells hold: {got:?}"
         );
     }
 
