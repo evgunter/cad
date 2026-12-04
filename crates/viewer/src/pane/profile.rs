@@ -24,7 +24,7 @@ use crate::sketch::{self, PreviewError, ProfilePreview};
 use crate::theme::Theme;
 use crate::tools::FormKind;
 use crate::widgets::{
-    ArgDoors, FieldShowing, FieldVocabulary, GestureVocabulary, WrittenIn, angle_picker,
+    ArgDoors, FieldRoom, FieldShowing, FieldVocabulary, GestureVocabulary, WrittenIn, angle_picker,
     length_picker, new_row_step, path_step_fields, value_field_ops,
 };
 
@@ -216,11 +216,11 @@ fn held_field(
     refused: Option<&str>,
     notices: &mut Vec<frame::Message>,
 ) -> Option<HeldEntry> {
-    // The line's whole width: the step's arguments are on their own
-    // line(s) (`step_rows_ui`), so a field that has no room left on
-    // this one goes to the next, where it has all of it.
+    // The step's arguments wrap on lines of their own (`step_rows_ui`):
+    // a field that has no room left on this one goes to the next,
+    // where it has all of it.
     let mut showing = FieldShowing {
-        room: Some(ui.max_rect().width()),
+        room: FieldRoom::Wrapping,
         ..slot_showing(row, Some(name), refused, notation)
     };
     let driven = row.driver.is_driven();
@@ -1013,7 +1013,7 @@ pub(crate) fn step_rows_ui(
         // controls: each field has the pane's width rather than what
         // the index, the controls and the verb leave, and a field the
         // line has no room left for goes onto the next line whole —
-        // before its expression is cut (`widgets::field_head`).
+        // before its expression is cut (`widgets::FieldRoom::Wrapping`).
         if has_fields && let StepRow::Step(step) = &mut steps[index] {
             ui.horizontal_wrapped(|ui| {
                 path_step_fields(ui, &row_salt, (&mut *args, index), state, step);

@@ -12386,21 +12386,30 @@ mod properties_pane_tests {
             );
         }
 
-        /// **Every held step's arguments fit the pane, and an ordinary
-        /// expression is said whole**, at the app's own default window
-        /// (`with_inner_size`, 1280 × 800) and at the harness's: the
-        /// outline's far corner's x driven by `w / 2`, its field reads
-        /// `x = <expression> = 0.035 m` with nothing cut, and on every
-        /// held step row of the startup plate — the `line_to` rows'
-        /// points and the circle's centre and radius — each field's
-        /// head, its value and the unit picker after it are painted
-        /// inside the pane.
+        /// **Every held step's arguments fit the pane, and an
+        /// expression is cut only where a whole line cannot hold it**,
+        /// at the app's own default window (`with_inner_size`,
+        /// 1280 × 800) and at the harness's.
         ///
-        /// Red if a held step's arguments share a line with the step's
-        /// index, controls and verb (they ran past the pane's edge at
-        /// 1280 with plain numbers, and at 1600 the circle's radius
-        /// did), or if a held field's room is the room a number has,
-        /// which cut `w / 2` to `x = … = 0.035 m`.
+        /// The outline's far corner's x is driven by each expression in
+        /// turn: Ev's ordinary `w / 2`, and three long ones from the
+        /// review of PR 8174. On every held step row of the startup
+        /// plate — the `line_to` points and the circle's centre and
+        /// radius — every field's head and value, and every unit picker,
+        /// is painted inside the pane. `w / 2` is said whole. A head
+        /// cut short with `…` begins its line: a field whose equation
+        /// does not fit what is left of a line starts the next one
+        /// (`widgets::FieldRoom::Wrapping`).
+        ///
+        /// The pane is read a stretch at a time, scrolled from its top
+        /// to its foot, and a field is judged only in a read where its
+        /// line and the line under it are in view, so where the fold
+        /// falls decides nothing.
+        ///
+        /// Red if a held field is laid out against a width it does not
+        /// have from where it is drawn (the line's whole width from the
+        /// cursor), which drew the value and the fields after it past
+        /// the pane's edge.
         #[test]
         fn every_held_row_fits_the_pane_and_an_ordinary_expression_is_said_whole() {
             let units: Vec<&str> = crate::props::unit_options(pncad::document::Dimension::Length)
@@ -12408,111 +12417,176 @@ mod properties_pane_tests {
                 .map(|unit| unit.symbol())
                 .chain(["computed", "mixed"])
                 .collect();
-            for window in [
+            let sum = |term: &str, n: usize| vec![term; n].join(" + ");
+            let expressions = [
+                "w / 2".to_owned(),
+                sum("w/4", 4),
+                sum("w/7", 7),
+                format!("{} - w", sum("w/8", 16)),
+            ];
+            let windows = [
                 egui::vec2(1280.0, 800.0),
                 crate::app::properties_pane_tests::WINDOW,
-            ] {
-                let mut driven = Driven::in_window(
-                    vec![
-                        SessionOp::DeclareVar {
-                            name: pncad::document::VarName::from_static("w"),
-                            value: pncad::document::FreeVar::continuous(
-                                pncad::document::Dimension::Length,
-                                0.07,
-                            ),
-                        },
-                        SessionOp::SetSlotExpression {
-                            node: profile(),
-                            slot: outline(2, StepArg::TargetX),
-                            text: "w / 2".to_owned(),
-                        },
-                        SessionOp::Select(Selection::Node(profile())),
-                    ],
-                    |_| {},
-                    window,
-                );
-                let landed = driven.landed();
-                let texts: Vec<&str> = landed.iter().map(|run| run.text.as_str()).collect();
-                let head = texts
-                    .iter()
-                    .position(|text| text.starts_with("x = w / 2"))
-                    .unwrap_or_else(|| {
-                        panic!("{window:?}: the driven field is painted: {texts:?}")
-                    });
-                assert!(
-                    !texts[head].contains('…') && texts.get(head + 1) == Some(&"0.035 m"),
-                    "{window:?}: `w / 2` is said whole, then its value: {:?}",
-                    &texts[head..(head + 2).min(texts.len())]
-                );
-                // The pane as it first stands, then scrolled to its
-                // foot: at 800 high the editor's later rows (the
-                // circle's) are below the fold.
-                let over = egui::pos2(landed[head].rows[0].center().x, window.y / 2.0);
+            ];
+            for window in windows {
+                for expression in &expressions {
+                    let at = format!("{window:?}, x = {expression}");
+                    let views = held_views(expression, window);
+                    let inside = |run: &crate::pane::headless::Landed| {
+                        run.rows.iter().all(|rect| {
+                            rect.right() <= run.clip.right() + crate::pane::headless::SLACK
+                        })
+                    };
+                    // A run whose line, and the line under it, are in
+                    // view: the fold neither hides its field's tail nor
+                    // the line it wrapped onto.
+                    let in_view = |run: &crate::pane::headless::Landed| {
+                        let line = run.rows[0];
+                        line.top() >= run.clip.top() - 0.5
+                            && line.bottom() + 2.0 * line.height() <= run.clip.bottom()
+                    };
+                    let mut seen: Vec<String> = Vec::new();
+                    let mut cut_lefts: Vec<f32> = Vec::new();
+                    let mut field_lefts: Vec<f32> = Vec::new();
+                    let mut driven_seen = false;
+                    for view in &views {
+                        let texts: Vec<&str> = view.iter().map(|run| run.text.as_str()).collect();
+                        for (i, run) in view.iter().enumerate() {
+                            let head = &run.text;
+                            let is_head = ["x = ", "y = ", "radius = "]
+                                .iter()
+                                .any(|name| head.starts_with(name));
+                            if !is_head || !in_view(run) {
+                                continue;
+                            }
+                            field_lefts.push(run.rows[0].left());
+                            let value = view.get(i + 1).unwrap_or_else(|| {
+                                panic!("{at}: `{head}` has a value after it: {texts:?}")
+                            });
+                            for drawn in [run, value] {
+                                assert!(
+                                    inside(drawn),
+                                    "{at}: `{}` is painted past the pane: {:?} against {:?}",
+                                    drawn.text,
+                                    drawn.rows,
+                                    drawn.clip
+                                );
+                            }
+                            if head.contains('…') {
+                                cut_lefts.push(run.rows[0].left());
+                            }
+                            if head.starts_with("x = w") {
+                                driven_seen = true;
+                                if expression == "w / 2" {
+                                    assert!(
+                                        !head.contains('…') && value.text == "0.035 m",
+                                        "{at}: said whole, then its value: `{head}` `{}`",
+                                        value.text
+                                    );
+                                }
+                            }
+                            // A point's `y` and the circle's `radius`
+                            // end their argument group: the unit picker
+                            // follows their value.
+                            if *head == "y = " || *head == "radius = " {
+                                let picker = view.get(i + 2).unwrap_or_else(|| {
+                                    panic!("{at}: `{head}` has its picker after it: {texts:?}")
+                                });
+                                assert!(
+                                    units.contains(&picker.text.as_str()) && inside(picker),
+                                    "{at}: `{head}` {} is followed by its unit picker, inside \
+                                     the pane: `{}` {:?} against {:?}",
+                                    value.text,
+                                    picker.text,
+                                    picker.rows,
+                                    picker.clip
+                                );
+                                seen.push(format!("{head}{}", value.text));
+                            }
+                        }
+                    }
+                    assert!(driven_seen, "{at}: the driven field is painted");
+                    assert!(
+                        seen.len() >= 4 && seen.iter().any(|field| field.starts_with("radius = ")),
+                        "{at}: the held rows' fields are painted, the circle's radius among \
+                         them: {seen:?}"
+                    );
+                    let line_start = field_lefts.iter().copied().fold(f32::INFINITY, f32::min);
+                    for left in cut_lefts {
+                        assert!(
+                            left <= line_start + crate::pane::headless::SLACK,
+                            "{at}: a head is cut short at {left}, not at the start of a line \
+                             ({line_start}): it should have started the next line"
+                        );
+                    }
+                }
+            }
+        }
+
+        /// **The profile editor read a stretch at a time**: the outline's
+        /// far corner's x driven by `expression`, the startup plate's
+        /// profile held in the editor, drawn in `window`, and one quiet
+        /// frame per wheel step from the Properties pane's top to its
+        /// foot (scrolling unanimated, so each step lands in its frame).
+        fn held_views(
+            expression: &str,
+            window: egui::Vec2,
+        ) -> Vec<Vec<crate::pane::headless::Landed>> {
+            let mut driven = Driven::in_window(
+                vec![
+                    SessionOp::DeclareVar {
+                        name: pncad::document::VarName::from_static("w"),
+                        value: pncad::document::FreeVar::continuous(
+                            pncad::document::Dimension::Length,
+                            0.07,
+                        ),
+                    },
+                    SessionOp::SetSlotExpression {
+                        node: profile(),
+                        slot: outline(2, StepArg::TargetX),
+                        text: expression.to_owned(),
+                    },
+                    SessionOp::Select(Selection::Node(profile())),
+                ],
+                |_| {},
+                window,
+            );
+            driven.ctx.all_styles_mut(|style| {
+                style.scroll_animation = egui::style::ScrollAnimation::none()
+            });
+            let first = driven.landed();
+            let pane = first
+                .iter()
+                .find(|run| run.text.starts_with("profile "))
+                .map(|run| run.clip)
+                .expect("the profile editor is open");
+            let over = egui::pos2(pane.center().x, pane.center().y);
+            let mut views = vec![first];
+            for _ in 0..40 {
                 driven.frame(vec![
                     egui::Event::PointerMoved(over),
                     egui::Event::MouseWheel {
                         unit: egui::MouseWheelUnit::Point,
-                        delta: egui::vec2(0.0, -4000.0),
+                        delta: egui::vec2(0.0, -0.6 * pane.height()),
                         phase: egui::TouchPhase::Move,
                         modifiers: egui::Modifiers::NONE,
                     },
                 ]);
-                for _ in 0..40 {
-                    driven.frame(vec![egui::Event::PointerMoved(over)]);
-                }
-                let scrolled = driven.landed();
-                let inside = |run: &crate::pane::headless::Landed| {
-                    run.rows
-                        .iter()
-                        .all(|rect| rect.right() <= run.clip.right() + crate::pane::headless::SLACK)
+                driven.frame(vec![egui::Event::PointerMoved(over)]);
+                let view = driven.landed();
+                let same = |a: &[crate::pane::headless::Landed],
+                            b: &[crate::pane::headless::Landed]| {
+                    a.len() == b.len()
+                        && a.iter()
+                            .zip(b)
+                            .all(|(a, b)| a.text == b.text && a.rows == b.rows)
                 };
-                let mut seen: Vec<String> = Vec::new();
-                for view in [&landed, &scrolled] {
-                    let texts: Vec<&str> = view.iter().map(|run| run.text.as_str()).collect();
-                    // Each held field with a unit picker after it: a
-                    // point's `y` and the circle's `radius`, each
-                    // followed by its value and the picker.
-                    for (at, _) in texts
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, text)| **text == "y = " || **text == "radius = ")
-                    {
-                        let picker = view.get(at + 2).map(|run| run.text.as_str());
-                        assert!(
-                            picker.is_some_and(|text| units.contains(&text)),
-                            "{window:?}: `{}` has its value and then its unit picker: {:?}",
-                            texts[at],
-                            &texts[at..(at + 3).min(texts.len())]
-                        );
-                        for run in &view[at..at + 3] {
-                            assert!(
-                                inside(run),
-                                "{window:?}: `{}` is painted past the pane: {:?} against {:?}",
-                                run.text,
-                                run.rows,
-                                run.clip
-                            );
-                        }
-                        seen.push(format!("{} {}", texts[at], texts[at + 1]));
-                    }
-                    for run in view.iter().filter(|run| run.text.starts_with("x = ")) {
-                        assert!(
-                            inside(run),
-                            "{window:?}: `{}` is painted past the pane",
-                            run.text
-                        );
-                    }
+                if views.last().is_some_and(|last| same(last, &view)) {
+                    break;
                 }
-                assert!(
-                    seen.len() >= 4 && seen.iter().any(|field| field.starts_with("radius = ")),
-                    "{window:?}: the held rows' fields are painted, the circle's radius \
-                     among them: {seen:?}; scrolled: {:?}",
-                    scrolled
-                        .iter()
-                        .map(|run| run.text.as_str())
-                        .collect::<Vec<_>>()
-                );
+                views.push(view);
             }
+            views
         }
 
         /// A click into the outline's step 2 field, held: answers that

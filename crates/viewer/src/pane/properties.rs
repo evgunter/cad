@@ -23,9 +23,9 @@ use crate::session::{
 use crate::theme::Theme;
 use crate::tree::PickedName;
 use crate::widgets::{
-    CANCEL, FieldShowing, FieldVocabulary, ProbeOps, UNIT_PICKER_WIDTH, commit_row, delete_button,
-    form_door, free_move_gesture, pick_unit, unit_choices, value_field_ops, value_gesture,
-    vec3_row_ops,
+    CANCEL, FieldRoom, FieldShowing, FieldVocabulary, ProbeOps, UNIT_PICKER_WIDTH, commit_row,
+    delete_button, form_door, free_move_gesture, pick_unit, unit_choices, value_field_ops,
+    value_gesture, vec3_row_ops,
 };
 
 /// What the door that opens the add-variable form says.
@@ -255,7 +255,7 @@ impl ViewerBehavior<'_> {
             let field = value_field_ops(
                 ui,
                 FieldShowing {
-                    room: Some(room),
+                    room: FieldRoom::Left(room),
                     ..shown
                 },
                 value_gesture(ValueGestureName::Variable(var)),
@@ -768,7 +768,7 @@ impl ViewerBehavior<'_> {
                     }
                     let picker = self.unit_picker_width(ui, node, core::slice::from_ref(row));
                     let room = left_after(ui, &after) - picker;
-                    self.slot_value_ui(ui, node, row, Some(room));
+                    self.slot_value_ui(ui, node, row, FieldRoom::Left(room));
                     self.slot_unit_ui(ui, node, core::slice::from_ref(row));
                     ui.weak(row.dimension.to_string());
                     if row.structural {
@@ -787,7 +787,7 @@ impl ViewerBehavior<'_> {
                     ui.label(family.label());
                     for (axis, row) in Axis3::ALL.iter().zip(rows.iter()) {
                         ui.weak(axis.label());
-                        self.slot_value_ui(ui, node, row, None);
+                        self.slot_value_ui(ui, node, row, FieldRoom::Number);
                     }
                     // ONE picker for the vector: the components of a
                     // point that are written at all are written in one
@@ -838,14 +838,13 @@ impl ViewerBehavior<'_> {
     /// semantics), with NO unit suffix on the text: the picker beside
     /// the field names the unit, and saying it twice adjacently says
     /// it once.
-    /// `room` is what the row leaves the field, where it leaves more
-    /// than a field over a number has ([`FieldShowing::room`]).
+    /// `room` is the room the row gives the field ([`FieldRoom`]).
     pub(crate) fn slot_value_ui(
         &mut self,
         ui: &mut egui::Ui,
         node: RecipeNodeId,
         row: &SlotRow,
-        room: Option<f32>,
+        room: FieldRoom,
     ) {
         let draft = (self.drafts.expr_target == Some((node, row.slot)))
             .then_some(self.drafts.expr_text.as_str());
@@ -1682,7 +1681,7 @@ pub(crate) fn slot_showing(
     FieldShowing {
         name: name.map(str::to_owned),
         expression,
-        room: None,
+        room: FieldRoom::Number,
         writing,
         dimension: row.dimension,
         number,
@@ -1794,7 +1793,7 @@ pub(crate) fn variable_showing(row: &VariableRow, notation: Notation) -> FieldSh
     FieldShowing {
         name: None,
         expression: None,
-        room: None,
+        room: FieldRoom::Number,
         writing,
         dimension: row.dimension,
         number: props::shown_value(writing.unit, row.value.as_f64()),
@@ -1818,7 +1817,7 @@ pub(crate) fn defined_showing(row: &props::DefinedRow, notation: Notation) -> Fi
     FieldShowing {
         name: None,
         expression: said.expression.map(str::to_owned),
-        room: None,
+        room: FieldRoom::Number,
         writing,
         dimension: row.dimension,
         number: props::shown_value(
