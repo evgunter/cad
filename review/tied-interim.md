@@ -1,5 +1,4 @@
 # Review: PR 8153, tied-interim (single FULL), frozen head `1ebad3427d`
-
 **Verdict: APPROVE-WITH-FIXES.** The code does what the ruling asks: it fires only on a `Split` at
 a near vertex with a kept tie, and every guard's mutant reds its row. But at this head **8**
 certified walks move, at 3 tied vertices, not 4 at 2; and merged with PR 8142 the exit reds three
@@ -69,15 +68,13 @@ one binary via `TMP_NO_TIE`, the mutant scripts, the 8142 merge).
 - **MINOR: the unit row is still `status: dispatched`**; the brief says it closes on the branch.
 - **NOTE:** at `bisector_nodes::the_tee_and_the_capped_cross…`, a pair at tied vertex 5v1 still
   refuses `Departure` at depth 0, through `first_order`'s own `Refuse` (4 walks, unchanged from
-  main). The exit renames splits only, as the ruling says. The unit's "a cell holding a tied
-  vertex refuses `SecondOrder`" is not literally true everywhere.
+  main): the exit renames splits only, as ruled.
 - **NOTE:** the tour walk was not run (the claim rests on PR 8097's trace). An untied body cannot
   move: `tied` is empty, so `departure` equals `first_order` (by inspection).
 
 ## Style
-Questions exercised: Q1, Q2, Q3, Q4, Q6, Q7. Q8 was partial: `injective.rs` is 37k lines, so I read
-the `Facts`, `Near`, `Piece` and `departure`/`first_order` regions end to end.
-Q5: not exercised.
+Exercised: Q1–Q4, Q6, Q7; Q8 partial (`injective.rs` is 37k lines: read the `Facts`, `Near`,
+`Piece`, `departure`/`first_order` regions whole); Q5 not exercised.
 - `injective.rs:11320-11325` (sure): `departure`'s doc gives as its reason "every smaller pair
   holding it fails alike". The boss falsifies that: main certifies it at depth 6–8. `git blame`
   dates the sentence to 22:02Z, after the lane's own trace, so the comment asserts what the PR
