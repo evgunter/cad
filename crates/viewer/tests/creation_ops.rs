@@ -1290,3 +1290,85 @@ fn a_tubes_bad_radii_refuse_at_evaluation_on_its_badge() {
         error.kind
     );
 }
+
+/// **A hollow tube is the tube's twin, wall and all**: `AddHollowTube`
+/// inserts one `Node::HollowTube`, alone, its four numbers as given;
+/// it evaluates to a body; and its slot rows are the tube's and its
+/// wall. A wall as thick as the outer radius leaves no bore, which the
+/// door admits and the tube refuses where it evaluates, on its own
+/// badge. Breaks if the op writes a solid tube, drops the wall, or
+/// pre-checks it.
+#[test]
+fn a_hollow_tube_is_inserted_alone_and_its_wall_refuses_at_evaluation() {
+    use pncad::document::TubeWindow;
+
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let outcome = session.perform(SessionOp::AddHollowTube {
+        major_radius: len(0.02),
+        window: TubeWindow::Full,
+        minor_radius: len(0.005),
+        wall: len(0.001),
+    });
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    let [tube] = outcome.minted[..] else {
+        panic!("the hollow tube alone: {:?}", outcome.minted)
+    };
+    let doc = session.committed_doc();
+    assert!(
+        matches!(
+            doc.node(tube),
+            Some(Node::HollowTube {
+                window: TubeWindow::Full,
+                ..
+            })
+        ),
+        "a hollow ring: {:?}",
+        doc.node(tube)
+    );
+    for (slot, given) in [
+        (SlotId::TubeMajorRadius, 0.02),
+        (SlotId::TubeMinorRadius, 0.005),
+        (SlotId::TubeWall, 0.001),
+    ] {
+        assert_eq!(
+            doc.slot_expansion(tube, slot),
+            Some(len(given)),
+            "{slot:?} as given"
+        );
+    }
+    session.pump();
+    let eval = session.evaluation().expect("the inline seam landed");
+    assert!(
+        eval.value(tube)
+            .and_then(|value| value.payload.one_body().flatten())
+            .is_some(),
+        "the hollow tube is a body: {:?}",
+        eval.node_error(tube)
+    );
+    session.perform(SessionOp::Select(Selection::Node(tube)));
+    let rows: Vec<SlotId> = session.slot_rows().iter().map(|row| row.slot).collect();
+    assert!(
+        rows.contains(&SlotId::TubeWall),
+        "the wall is a slot row: {rows:?}"
+    );
+
+    let edited = session.perform(SessionOp::SetSlot {
+        node: tube,
+        slot: SlotId::TubeWall,
+        value: props::SlotValue::of(Dimension::Length, 0.005).expect("a length"),
+    });
+    assert!(edited.refusal.is_none(), "{:?}", edited.refusal);
+    session.pump();
+    let eval = session.evaluation().expect("the inline seam landed");
+    let error = eval.node_error(tube).expect("a wall with no bore refuses");
+    assert!(
+        matches!(
+            &error.kind,
+            pncad::document::NodeErrorKind::Tube(tube)
+                if matches!(**tube, pncad::sweep::TubeError::WallExceedsRadius { .. })
+        ),
+        "the wall arm: no bore is left: {:?}",
+        error.kind
+    );
+}

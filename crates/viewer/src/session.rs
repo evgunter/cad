@@ -2656,6 +2656,7 @@ impl DocSession {
             | SessionOp::AddExtrude { .. }
             | SessionOp::AddRevolve { .. }
             | SessionOp::AddTube { .. }
+            | SessionOp::AddHollowTube { .. }
             | SessionOp::AddBoolean { .. }
             | SessionOp::AddSplit { .. }
             | SessionOp::AddMirror { .. }
@@ -2740,6 +2741,12 @@ impl DocSession {
                 window,
                 minor_radius,
             } => Ok(add_tube(major_radius, window, minor_radius)),
+            SessionOp::AddHollowTube {
+                major_radius,
+                window,
+                minor_radius,
+                wall,
+            } => Ok(add_hollow_tube(major_radius, window, minor_radius, wall)),
             SessionOp::AddBoolean { spec } => self.add_boolean(spec),
             SessionOp::AddSplit { target, plane } => self.add_split(target, &plane),
             SessionOp::AddMirror { body, plane } => self.add_mirror(body, &plane),
@@ -5940,6 +5947,24 @@ fn add_tube(
             major_radius,
             window,
             minor_radius,
+        })
+    })
+}
+
+/// Insert one hollow tube ([`SessionOp::AddHollowTube`]), `add_tube`'s
+/// twin: it reads no node, and its wall is the tube's to judge.
+fn add_hollow_tube(
+    major_radius: Formula,
+    window: pncad::document::TubeWindow<Formula>,
+    minor_radius: Formula,
+    wall: Formula,
+) -> Creating {
+    creating(move |run| {
+        run.insert(Node::HollowTube {
+            major_radius,
+            window,
+            minor_radius,
+            wall,
         })
     })
 }
