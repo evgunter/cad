@@ -224,3 +224,113 @@ That makes the cost of a wrong certificate a tie. What separates them:
   - Both rows read `Embedded` and the lookalike refuses: the tie reading is proven on this body.
   - It still refuses: the cause is the next gap to find. If P1 succeeded, take the carrier outcome
     for analytic pairs, and file what P3 exposed against the presentation, not the reading.
+
+## For Ev (final)
+
+**Recommendation (likely).** Read a tied vertex the way the edge half already reads a wedge-0 edge:
+**one face's own carrier is the separator, and the other face's corner leaves it.** It leaves at
+first order across its free side, and at second order along its tied side (its edge leaving the
+vertex along the shared ray). That curvature is levered at the tie's arm, which tier 3 keeps.
+- Retire `tied_parted` (today's tied-vertex plane) once the carrier reading certifies everything it
+  certifies.
+- That leaves one second-order reading for edges and vertices alike, as you ruled on 8059.
+- The join presentation, which presents a closed edge through the shared vertex as a corner, is a
+  separate row. It is worth doing, but this question does not depend on it.
+
+**The brief's premise was wrong (sure).** It said no plane through the vertex has the two faces on
+opposite sides. Many do: the cap's own plane, the plane normal to tier 3's parting, and any plane
+through the ray whose normal lies between the two faces. Only the plane `tied_parted` builds has
+both faces on one side: the cut plane, spanned by the ray and the parting. The arm chose a plane
+too narrowly; no new shape of body is involved.
+
+**The criterion (sure).** Look in the slice square to the ray. At second order:
+- each face is a half-line leaving its tied side, in direction w_X or w_Y;
+- the two tied sides stand apart by tier 3's parting d, times s²/2.
+
+The faces meet only at the vertex exactly when d lies outside the cone spanned by w_X and −w_Y.
+`tied_parted` certifies only the part of that set where the faces straddle the plane that holds d.
+
+**The carrier route is exact wherever a face is analytic (sure; both designers checked the lemma).**
+- Whenever d lies outside that cone, one face's own tangent plane separates them. So that face's
+  carrier is a separator.
+- The face lies exactly on its carrier, so its own edge curvature cancels, and only the relative
+  parting enters.
+- This is today's carrier arm plus one new outcome. `sign_on`'s point arm reads a corner side
+  tangent to the separator as "answers nothing", and its doc already defers that case to the
+  second-order arm. The new outcome reads it with `curving` and `curves_off`, which are already
+  reviewed and pinned.
+
+**The measurements.** Measure branch `embedcorner/closed-curve-vertex-alone-measure`, at `5c49f8e1`.
+- **This body reads (P1).** Every cap piece near P is a corner. Under the wall's cylinder:
+  - the free side's sine is decided at about 1;
+  - the tied line's curvature is positive on every corner (up to 2/m, the cylinder's);
+  - `curves_off` at the tie's arm (0.866) holds on every corner, with the same sign as the free
+    side.
+
+  The wall needs no presentation change.
+- **Nothing needs `tied_parted` beyond analytic faces (P2).** Across 90 tests there are 330 ties:
+  - every tie `tied_parted` reaches has two carrier-bearing faces;
+  - no tie with no analytic face is certified by it alone.
+
+  So retiring it loses nothing measured.
+- **Same-side ties exist elsewhere (P2).** Four, all in `a_nested_aligned_touch_answers_every_op`.
+  Those bodies are answered by other arms today.
+- **The alternative was also measured (P3).** A general tie reading plus the join presentation (both
+  faces presented, any carrier, a same-side case added to `tied_parted`) also turns both witness rows
+  to `Embedded`. It is defensible. It loses only on the rule both designers set beforehand: one
+  reading of a tied vertex, not two. Census-wide, the carrier route already covers it, with a
+  presentation burden on one face rather than two.
+
+**Confidence.**
+- This pair certifies under the carrier route: likely. Measured per corner, not yet as a row.
+- The criterion and the lemma: sure.
+- Retiring `tied_parted` loses no certified pair: likely. It must be shown, as below.
+- A crossing lookalike refuses: likely. The argument holds, but no near miss has been run.
+
+**What stays open.**
+1. Before retirement, the carrier outcome must certify all 42 pairs `tied_parted` certifies today.
+   The lemma says it will. The census must show it.
+2. The 33 ties that reach the arm with a side unread. The carrier route needs only the other face
+   presented, so some may move. Count them, and do not count on them.
+3. The 4 same-side ties in `wedge_end_doors`. Read them under the carrier outcome, and check the
+   verdict against the body's known answer.
+4. No near miss or `Crosses` check has run yet:
+   - the wall's edge bent toward the cap;
+   - the cap's edge bent into the bore against a rising wall;
+   - curvatures one band apart, both ways.
+
+   Each must refuse, or certify, by its true sign.
+5. The join presentation stays its own row. It would let the cap's plane serve as separator where
+   the cylinder does not, for example a cap edge bending into the bore more tightly than the rim.
+
+## For the orchestrator (final)
+
+- **Building the carrier outcome.** It is a third outcome of `sign_on`'s `Zero::Point` arm, used in
+  the carrier arm only:
+  - one side departs strictly (`departs`);
+  - the other side is a tie's edge whose partner is on the separating face (find the tie as
+    `tied_apart` does);
+  - that side's `curving`, over the piece leaving the vertex, passes `curves_off` at `tie.arm`,
+    with the same sign as the first side;
+  - otherwise the arm returns `None`.
+
+  It may need its own `Zero` handling, because `curving` today reads only `Side` and `Curve`.
+  Factor that reading out; do not copy it.
+- **Pitfalls.** The arm is the tie's (1). The enclosure is over the piece leaving the vertex (2). An
+  unbounded enclosure splits (3); the trace shows (−∞, ∞) at wide cells. The in-band refusal comes
+  from tier 3 (4). The direction is the carrier's normal, and none is chosen from the edges (5).
+- **Mutants and red rows:**
+  - the sign agreement between the two sides;
+  - the strict comparison against K·ε;
+  - the arm taken from the tie, not the cell;
+  - the piece leaving the vertex, not the hull;
+  - split, not refuse, on an unbounded enclosure;
+  - each near miss in open item 4.
+- **Retirement order.** Land the outcome. Run the census, showing every one of the 42 still
+  certified. Then delete `tied_parted`, `tied_side` and `tied_apart`, and narrow `Tie` to what the
+  outcome reads. That is likely `edges` and `arm`. Keep `ray` and `parting_dir` only if a check
+  reads them.
+- **The 4 same-side ties.** Before landing, confirm that the bodies' verdicts in `wedge_end_doors`
+  do not change, or that they change to the right answer.
+- **The join presentation.** File it as its own row: `through_of`, `corner_of` and `sharing`, for a
+  closed edge through the shared vertex, starting from 84b7973b. Its P3 result is evidence for it.
