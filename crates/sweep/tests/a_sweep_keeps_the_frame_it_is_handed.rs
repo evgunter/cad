@@ -1328,11 +1328,13 @@ fn slab_of<T: Decide + topo::AtRestPolicy>(lp: ProfileLoop<T>) -> Extruded<T> {
 /// extrude turns the wall's and the rims' frames onto it through
 /// `geom_core::RigidMotion::spun_onto`, which measures the frame it
 /// mints: one past its rounding it squares, and one too far off to
-/// square it poisons, which the door refuses typed at the carrier's
-/// start. At a stretch of `0.1·ε` and of `0.4·ε` the body either builds
-/// with every stored `u_ref` a unit to rounding (the default tolerance
-/// and tighter) or is refused at `EndpointStart` (at ε `1e-6`, where
-/// the stretch is `1e-7`).
+/// square it poisons, which the door refuses typed: the poisoned circle
+/// has no cover, so its edge's certification refuses it at the session
+/// box's ask, by that cause (`SessionBoxUncovered`), before the carrier's
+/// start is read (`EndpointStart`, where it refused before the ask). At a
+/// stretch of `0.1·ε` and of `0.4·ε` the body either builds with every
+/// stored `u_ref` a unit to rounding (the default tolerance and tighter)
+/// or is refused so (at ε `1e-6`, where the stretch is `1e-7`).
 ///
 /// Red when a written stretch reaches a stored frame (a frame door that
 /// takes a direction for a unit without measuring it).
@@ -1367,9 +1369,11 @@ fn a_tables_stretched_radial_reaches_no_stored_frame() {
                 // and past what the frame mint squares.
                 let refusal = format!("{refusal:?}");
                 assert!(
-                    tol().eps() > 1.0e-7 && refusal.contains("EndpointStart"),
+                    tol().eps() > 1.0e-7
+                        && refusal.contains("SessionBoxUncovered")
+                        && refusal.contains("NonFinite"),
                     "a stretch of {stretch:e} at ε {:e} is refused only at the coarse \
-                     tolerance, at the carrier's start: {refusal}",
+                     tolerance, by its poisoned circle at the session box's ask: {refusal}",
                     tol().eps()
                 );
                 continue;
