@@ -10,8 +10,10 @@
 //!
 //! No door enters a quotient as a bare number. `i` of `n` along a span
 //! is [`Real::station`], which takes the span's two ends at the scalar
-//! and returns a point of it; a number another formula must agree with
-//! exactly is computed at the scalar from its integers and literals.
+//! and two unsigned integers ([`Natural`]), forms the share `i/n` at
+//! the scalar and returns a point of the span: it refuses `n = 0` and
+//! `i > n`. A number another formula must agree with exactly is
+//! computed at the scalar from its integers and literals.
 //!
 //! What each holds by type, and what it does not:
 //!
@@ -20,9 +22,10 @@
 //! - an [`Integer`] is an integer type and nothing else. An integer cast
 //!   from a computed float is still an integer: the type does not see
 //!   that, and no gate does;
-//! - a [`Share`] is built only from two integers and has no arithmetic:
-//!   the `f64` structure that holds it (a knot, a break) and the scalar
-//!   it enters read the one value;
+//! - a [`Share`] is built only from two unsigned integers under 2⁵³,
+//!   the second not zero, and has no arithmetic: the `f64` structure
+//!   that holds it (a knot, a break) and the scalar it enters read the
+//!   one value, the correctly rounded quotient;
 //! - a [`BandWidth`](crate::BandWidth) is built only from a
 //!   [`Band`](crate::Band) or the run's tolerance, and a `Band` built
 //!   or padded from a computed `f64` (`Band::new`, `Band::padded`)
@@ -75,8 +78,8 @@
 //! let _ = geom_core::Share::of(0.25_f64, 1_u32);
 //! ```
 //!
-//! ```compile_fail,E0423
-//! let _ = geom_core::Share(0.25);
+//! ```compile_fail,E0451
+//! let _ = geom_core::Share { num: 1.0, den: 4.0 };
 //! ```
 //!
 //! ```compile_fail,E0277
@@ -94,6 +97,15 @@
 //! use geom_core::Real;
 //! fn quarter_way<T: Real>(t0: f64, t1: f64) -> T {
 //!     T::station(t0, t1, 1_u32, 4_u32)
+//! }
+//! ```
+//!
+//! nor a signed index, which could name a point before the span:
+//!
+//! ```compile_fail,E0277
+//! use geom_core::Real;
+//! fn before<T: Real>(t0: T, t1: T) -> T {
+//!     T::station(t0, t1, -1_i32, 4_u32)
 //! }
 //! ```
 //!
@@ -225,6 +237,40 @@ macro_rules! integer_wide {
 integer_lossless!(u8, u16, u32, i8, i16, i32);
 integer_wide!(u64, i64, u128, i128, usize, isize);
 
+/// **An unsigned integer**: an index or a count of a schedule, the two
+/// integers a [`Share`] and a station ([`Real::station`]) are formed
+/// from. Implemented for the unsigned integer types and nothing else.
+pub trait Natural: Integer {}
+
+macro_rules! natural {
+    ($($int:ty),*) => {$(
+        impl Natural for $int {}
+    )*};
+}
+natural!(u8, u16, u32, u64, u128, usize);
+
+/// The first integer an `f64` no longer holds beside its neighbours,
+/// 2⁵³: under it an integer is its `f64` exactly, and the quotient of
+/// two such `f64`s is the correctly rounded quotient of the integers.
+const EXACT_BELOW: f64 = 9_007_199_254_740_992.0;
+
+/// `num` and `den` as the `f64`s they are exactly.
+///
+/// # Panics
+///
+/// On a zero `den`, and on an integer of 2⁵³ or more: a broken
+/// precondition of the caller's schedule, which no value of the model
+/// reaches.
+fn exact_pair<N: Natural, D: Natural>(num: N, den: D, what: &str) -> (f64, f64) {
+    let (num, den) = (num.to_f64(), den.to_f64());
+    assert!(den > 0.0, "{what}: {num} of {den}, a share of nothing");
+    assert!(
+        num < EXACT_BELOW && den < EXACT_BELOW,
+        "{what}: {num} of {den}, an integer of 2^53 or more"
+    );
+    (num, den)
+}
+
 /// [`Real::lit`]'s body, the one step from a [`Lit`] to a scalar.
 pub(crate) fn lit<T: Real>(c: Lit) -> T {
     T::from_f64(c.0)
@@ -236,11 +282,11 @@ pub(crate) fn integer<T: Real, N: Integer>(n: N) -> T {
 }
 
 /// **A share that `f64` structure holds bit for bit**: `num` of `den`,
-/// the pair of integers a knot, a break or a schedule's fraction is the
-/// quotient of. The structure reads [`Share::get`] and the scalar
-/// enters the same value through [`Real::share`], so the two cannot
-/// drift apart. Built only from integers, with no arithmetic: a share
-/// names a choice any nearby number would serve as, and a number
+/// the pair of unsigned integers a knot, a break or a schedule's
+/// fraction is the quotient of. The structure reads [`Share::get`] and
+/// the scalar enters the same value through [`Real::share`], so the two
+/// cannot drift apart. Built only from integers, with no arithmetic: a
+/// share names a choice any nearby number would serve as, and a number
 /// another formula must agree with exactly is computed at the scalar
 /// (`T::integer(num) / T::integer(den)`).
 #[derive(Clone, Copy, Debug)]
@@ -251,16 +297,21 @@ pub struct Share {
 
 impl Share {
     /// `num` of `den`.
+    ///
+    /// # Panics
+    ///
+    /// On `den = 0`, and on an integer of 2⁵³ or more (which no count
+    /// of things held in memory reaches): past it an integer is not its
+    /// `f64`, and the quotient would not be the integers' own.
     #[must_use]
-    pub fn of<N: Integer, D: Integer>(num: N, den: D) -> Self {
-        Self {
-            num: num.to_f64(),
-            den: den.to_f64(),
-        }
+    pub fn of<N: Natural, D: Natural>(num: N, den: D) -> Self {
+        let (num, den) = exact_pair(num, den, "Share::of");
+        Self { num, den }
     }
 
     /// The share as the `f64` structure holds it: the correctly rounded
-    /// quotient of the two integers, one division.
+    /// quotient of the two integers, one division of two `f64`s that
+    /// are the integers exactly.
     #[must_use]
     pub fn get(self) -> f64 {
         self.num / self.den
@@ -270,6 +321,22 @@ impl Share {
 /// [`Real::share`]'s body, the one step from a share to a scalar.
 pub(crate) fn share<T: Real>(s: Share) -> T {
     T::from_f64(s.get())
+}
+
+/// [`Real::station`]'s share, `i/n` formed at the scalar from the two
+/// integers: no `f64` quotient enters.
+///
+/// # Panics
+///
+/// On `n = 0`, on `i > n` (a point off the span), and on an integer of
+/// 2⁵³ or more.
+pub(crate) fn part<T: Real, I: Natural, N: Natural>(i: I, n: N) -> T {
+    let (at, of) = exact_pair(i, n, "Real::station");
+    assert!(
+        at <= of,
+        "Real::station: {at} of {of}, a point off the span"
+    );
+    integer::<T, I>(i) / integer::<T, N>(n)
 }
 
 #[cfg(test)]
@@ -338,35 +405,40 @@ mod tests {
         assert_eq!(f64::share(Share::of(2_u32, 4_u32)), 0.5);
     }
 
-    /// A station is `t0 + (t1 − t0)·share` in that order at every
-    /// scalar: the share a point at an enclosure scalar, and each end's
-    /// tangent weighted by its side of the share at a dual.
+    /// A station is `t0 + (t1 − t0)·(i/n)` in that order at every
+    /// scalar, the share formed there: the `f64` bits of the rounded
+    /// share, a point at an interval for a dyadic share and the
+    /// quotient's enclosure otherwise, each end's tangent weighted by
+    /// its side of the share at a dual.
     #[test]
     fn a_station_is_a_point_of_its_span_at_each_scalar() {
         let (t0, t1) = (0.1_f64, 0.7_f64);
-        for (i, n) in [(0_u32, 3_u32), (1, 3), (2, 3), (3, 3), (5, 64)] {
+        for (i, n) in [(0_u32, 3_u32), (1, 3), (2, 3), (3, 3), (5, 64), (3, 8)] {
             let f = Share::of(i, n).get();
             assert_eq!(
                 f64::station(t0, t1, i, n).to_bits(),
                 (t0 + (t1 - t0) * f).to_bits(),
                 "f64 station {i} of {n}"
             );
+            assert_eq!(f64::station(0.0, 1.0, i, n).to_bits(), f.to_bits());
             let (a, b) = (Interval::from_f64(t0), Interval::from_f64(t1));
             let at = Interval::station(a, b, i, n);
-            let by_hand = a + (b - a) * Interval::from_f64(f);
+            let by_hand = a + (b - a) * (Interval::integer(i) / Interval::integer(n));
             assert_eq!(
                 [crate::Bounds::lo(at), crate::Bounds::hi(at)].map(f64::to_bits),
                 [crate::Bounds::lo(by_hand), crate::Bounds::hi(by_hand)].map(f64::to_bits),
                 "Interval station {i} of {n}"
             );
-            // Over the unit span the station is the share itself, a point.
+            // Over a span with point ends the share is all the width
+            // there is: none for a share an `f64` holds, and an
+            // enclosure of the rational, about its rounding, otherwise.
             let unit = Interval::station(Interval::zero(), Interval::one(), i, n);
-            assert_eq!(
-                [crate::Bounds::lo(unit), crate::Bounds::hi(unit)].map(f64::to_bits),
-                [f, f].map(f64::to_bits),
-                "unit-span station {i} of {n}"
-            );
-            assert_eq!(f64::station(0.0, 1.0, i, n).to_bits(), f.to_bits());
+            let (lo, hi) = (crate::Bounds::lo(unit), crate::Bounds::hi(unit));
+            assert!(lo <= f && f <= hi, "unit-span station {i} of {n}");
+            // The rounded quotient is the rational exactly where its
+            // product with `n` leaves no residue.
+            let held = f.mul_add(f64::from(n), -f64::from(i)) == 0.0;
+            assert_eq!(lo.to_bits() == hi.to_bits(), held, "{i} of {n} a point");
         }
         let d = Dual64::station(
             Dual64 {
@@ -383,14 +455,56 @@ mod tests {
         assert_eq!((d.value, d.deriv), (3.0, 2.0));
     }
 
-    /// At `Sym` a station is affine in its two ends: it keeps their
-    /// symbols, where a share entered alone is a literal.
+    /// At `Sym` a station is affine in its two ends with the rational
+    /// `i/n` its coefficient: it keeps their symbols, and it is not the
+    /// form the rounded share makes.
     #[test]
     fn a_station_at_sym_keeps_its_ends_symbols() {
         let (t0, t1) = (Sym::<f64>::opaque(0.25), Sym::<f64>::opaque(2.0));
         let at = Sym::<f64>::station(t0, t1, 1_u32, 3_u32);
-        let third = Sym::<f64>::share(Share::of(1_u32, 3_u32));
+        let third = Sym::<f64>::integer(1_u32) / Sym::<f64>::integer(3_u32);
         assert_eq!(at.node(), (t0 + (t1 - t0) * third).node());
+        let rounded = Sym::<f64>::share(Share::of(1_u32, 3_u32));
+        assert!(at.node() != (t0 + (t1 - t0) * rounded).node());
         assert!(!is_literal(at, f64::station(0.25, 2.0, 1_u32, 3_u32)));
+    }
+
+    /// A station is a point of its span by what the method refuses: no
+    /// station of an empty schedule, none past the far end.
+    #[test]
+    #[should_panic(expected = "a share of nothing")]
+    fn a_station_of_no_pieces_is_refused() {
+        let _ = f64::station(2.0, 6.0, 0_u32, 0_u32);
+    }
+
+    #[test]
+    #[should_panic(expected = "a point off the span")]
+    fn a_station_past_its_span_is_refused() {
+        let _ = f64::station(2.0, 6.0, 5_u32, 1_u32);
+    }
+
+    #[test]
+    #[should_panic(expected = "a share of nothing")]
+    fn a_share_of_nothing_is_refused() {
+        let _ = Share::of(1_u32, 0_u32);
+    }
+
+    /// Past 2⁵³ an integer is not its `f64`, and the quotient of the
+    /// two `f64`s is not the integers' rounded quotient: refused, the
+    /// last integer under it admitted.
+    #[test]
+    #[should_panic(expected = "2^53 or more")]
+    fn a_share_of_an_integer_past_two_to_the_53_is_refused() {
+        let _ = Share::of((1_u64 << 53) + 1, u64::MAX);
+    }
+
+    #[test]
+    fn a_share_under_two_to_the_53_is_the_rounded_quotient() {
+        let top = (1_u64 << 53) - 1;
+        assert_eq!(Share::of(top, top).get().to_bits(), 1.0_f64.to_bits());
+        assert_eq!(
+            Share::of(1_u64, top).get().to_bits(),
+            (1.0 / 9_007_199_254_740_991.0_f64).to_bits()
+        );
     }
 }

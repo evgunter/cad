@@ -232,13 +232,15 @@ fn a_sweep_unbounded_above_leaves_its_count_undecided() {
 const THIRDS_FIFTHS_SIXTHS: [(f64, bool, usize); 3] =
     [(4.5, false, 3), (1.2 * TAU, true, 5), (1.4 * TAU, true, 6)];
 
-/// **A joint's control point keeps its bits at `f64`.** The joint is
-/// the arc's point at `(k + 1)/m` of the sweep, the quotient formed in
-/// the scalar; at `f64` that is the one correctly rounded quotient the
-/// rounded share was, so the point is the same point. Red if the
-/// exact spelling moved an `f64` build.
+/// **The exact share moves no `f64` joint.** At `f64` the quotient
+/// `(k + 1)/m` formed in the scalar is the correctly rounded quotient
+/// the rounded share is, so the joint's control point is the arc's
+/// point at the rounded share bit for bit. A no-movement pin: it holds
+/// the `f64` build still under either spelling of the joint and cannot
+/// tell them apart (the row below does, at `Sym`). Red if the joint
+/// moves at `f64`.
 #[test]
-fn a_joint_at_its_exact_share_keeps_the_f64_bits() {
+fn the_exact_share_moves_no_f64_joint() {
     for (sweep, to_itself, m) in THIRDS_FIFTHS_SIXTHS {
         let SketchSegment::Arc {
             a, arc: carrier, ..

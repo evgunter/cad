@@ -40,7 +40,9 @@
 # claims only that the `f64` is exact (the paragraph after the table).
 # A site whose receiver is spelled `Interval` (`Interval::from_f64`,
 # `<Interval as Real>::from_f64`, with or without the `geom_core::`
-# path) is counted and not listed.
+# path) carries no class and no reason. Its count per file is pinned
+# (`from-f64-concrete.counts`, CONCRETE), so a new one is read when it
+# lands: an `f64` that is not exact has no business there either.
 #
 # Anything else that reaches `from_f64` is one of the things DL5.2
 # sorts elsewhere (a bound, a place, data built at `f64`, a solved
@@ -114,6 +116,15 @@
 #   WHERE     a class that is no debt, listed where the gate holds it
 #             may not stand, or a door taking an `f64` whose function is
 #             public;
+#   CONCRETE  a file holds more or fewer points of the concrete
+#             `Interval` than `from-f64-concrete.counts` pins for it
+#             (the class is outside the rule and has no reasons; the
+#             count is pinned so that a new one is read);
+#   UNITSPAN  a `station(T::zero(), T::one(), …)` in production: the
+#             unit span's station is the bare quotient. Read on the
+#             statement view, by that spelling of the two ends at any
+#             generic letter; a unit span held in two bindings first is
+#             not seen;
 #   TESTDOOR  the test door's module is not declared under
 #             `cfg(any(test, feature = "test-support"))`, so a
 #             production build would compile a door that takes an `f64`.
@@ -176,14 +187,17 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 FROM_F64_LIST=scripts/gates/from-f64-sites.tsv
-FROM_F64_RULES=(UNLISTED STALE CLASS WHERE TESTDOOR)
+FROM_F64_CONCRETE=scripts/gates/from-f64-concrete.counts
+FROM_F64_RULES=(UNLISTED STALE CLASS WHERE TESTDOOR CONCRETE UNITSPAN)
 
 from_f64_rule_message() {
   case "$1" in
-    UNLISTED) printf '%s' "a from_f64 site that is neither a literal nor a listed site, or a new use of an authored door (expr::authored, pncad's real: read what it hands the door, then raise its file's caller entry). A number the source wrote enters through Real::lit(geom_core::lit!(..)), a count through Real::integer, a band through BandWidth::at, an authored value through the document's parameter door; a place goes to a place-taking evaluator as an f64, a bound decides at f64, data is built at T. A site that cannot move yet goes on $FROM_F64_LIST as owed(<work item>)" ;;
+    UNLISTED) printf '%s' "a from_f64 site that is neither a literal nor a listed site, or a new use of an authored door (expr::authored, pncad's real: read what it hands the door, then raise its file's caller entry). A number the source wrote enters through Real::lit(geom_core::lit!(..)), an integer through Real::integer, a share that f64 structure holds (a knot, a break) through Real::share(Share::of(i, n)), a band through BandWidth::at, an authored value through the document's parameter door, a test's number through geom_core::test_support::fixture; i of n along a span is Real::station(t0, t1, i, n), formed at T; a place goes to a place-taking evaluator as an f64, a bound decides at f64, data is built at T. A site that cannot move yet goes on $FROM_F64_LIST as owed(<work item>)" ;;
     STALE) printf '%s' "a listed from_f64 site is gone (or fewer remain than listed): drop or lower its entry in $FROM_F64_LIST in the change that removed it" ;;
     CLASS) printf '%s' "an entry in $FROM_F64_LIST has an unknown class, an empty reason, or an owed class naming no work item under work/ that owns it (a status line, not closed)" ;;
     WHERE) printf '%s' "an entry in $FROM_F64_LIST is classed where its class may not stand: a door only as the one site FROM_F64_DOORS names by file, function and argument (crate-private if it takes an f64, but for FROM_F64_PUBLIC_DOORS), a scalar impl only in a fn from_f64 or fn from_computed under an impl of Real, a caller only as <call authored> or <call real>; anything else is owed(<work item>)" ;;
+    CONCRETE) printf '%s' "the points of the concrete Interval in a file are not the count $FROM_F64_CONCRETE pins for it. The class is outside the rule, so a new one needs no reason, and it is seen: an f64 that is exact enters there and nothing computed does. Read the new site, then set its file to the count found in the change that moved it" ;;
+    UNITSPAN) printf '%s' "a station of the unit span, station(T::zero(), T::one(), i, n), is a quotient entered as a bare number under another name: form the station on the span it is then carried onto (Real::station with that span's ends, or the span type's own method), or, where the parameter itself is what the code names, write T::integer(i) / T::integer(n)" ;;
     TESTDOOR) printf '%s' "the test door (geom_core::test_support::fixture) takes an f64 and checks nothing, so only test builds may compile it: declare its module under $FROM_F64_TEST_DOOR_CFG" ;;
   esac
 }
@@ -303,6 +317,7 @@ gate() {
   gate_require_crate_sources
   gate_production_sources
   gate_require_file "$FROM_F64_LIST"
+  gate_require_file "$FROM_F64_CONCRETE"
   local files=("${GATE_PRODUCTION_FILES[@]}") f
   if [ -d demos ]; then
     while IFS= read -r f; do files+=("$f"); done < <(find demos/*/src -type f -name '*.rs' 2>/dev/null | sort)
@@ -321,6 +336,7 @@ gate() {
   status=0
   verdicts=$(printf '%s\n' "$sites" | awk -F'\t' \
     -v LIST="$FROM_F64_LIST" \
+    -v PINS="$FROM_F64_CONCRETE" \
     -v TOKEN_RE="$FROM_F64_TOKEN_RE" \
     -v CLASS_RE="$FROM_F64_CLASS_RE" \
     -v DOORS="${FROM_F64_DOORS[*]}" \
@@ -366,10 +382,14 @@ gate() {
         }
         listed_n += col[2]
       }
+      while ((getline line < PINS) > 0) {
+        if (line ~ /^#/ || line ~ /^[ \t]*$/) continue
+        split(line, col, " "); pin[col[1]] = col[2] + 0
+      }
     }
     NF >= 5 {
       if (constant_shape($2)) { lit++; next }
-      if ($5 == "Interval") { concrete++; next }
+      if ($5 == "Interval") { concrete++; conc[$1]++; next }
       key = $1 "\t" $3 "\t" $2
       have[key]++
       if (class[key] == "door" && $4 == "pub" && !(($1 ":" $3) in public_door)) print "WHERE " $1 ": " $3 " is public: a door that takes an f64 is private to its crate"
@@ -382,6 +402,8 @@ gate() {
       for (k in want) if (want[k] > have[k] + 0) {
         split(k, p, "\t"); print "STALE " p[1] ": " p[2] ": from_f64(" p[3] ") listed x" want[k] ", found " have[k] + 0
       }
+      for (f in conc) if (conc[f] != pin[f] + 0) print "CONCRETE " f ": " conc[f] " points of the concrete Interval (pinned " pin[f] + 0 ")"
+      for (f in pin) if (!(f in conc)) print "CONCRETE " f ": no point of the concrete Interval (pinned " pin[f] ")"
       printf "COUNT %d %d %d %d %d\n", lit + 0, listed_n + 0, owed_n + 0, callers_n + 0, concrete + 0
     }') || status=$?
   [ "$status" -eq 0 ] || gate_reader_died_refusal "the list walk" "$status" "What it did not compare is unknown."
@@ -400,6 +422,13 @@ gate() {
       verdicts=$(printf '%s\nCLASS %s (work item %s is closed)' "$verdicts" "$entry" "$row")
     fi
   done < <(printf '%s\n' "$owed" | awk -F'\t' '{ r = $1; $1 = ""; sub(/^\t/, ""); print r "\t" $0 }' OFS='\t')
+  # No station of the unit span: the spelling, at any generic letter.
+  local unit
+  unit=$(printf '%s\n' "$view" | grep -E 'station[[:space:]]*\([[:space:]]*[A-Za-z_][A-Za-z0-9_:<>]*::zero\(\)[[:space:]]*,[[:space:]]*[A-Za-z_][A-Za-z0-9_:<>]*::one\(\)' || true)
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    verdicts=$(printf '%s\nUNITSPAN %s' "$verdicts" "$line")
+  done <<< "$unit"
   # The test door is compiled by test builds only: the line before its
   # module's declaration is the `cfg`.
   if [ -f "$FROM_F64_TEST_DOOR" ] && ! grep -B1 -E '^pub mod test_support;' "$FROM_F64_TEST_DOOR_MOD" 2>/dev/null | head -1 | grep -qxF "$FROM_F64_TEST_DOOR_CFG"; then
@@ -464,6 +493,7 @@ gate_plant_clean() {
     printf '%s\t1\tscalar\tfrom_f64\tx\tthe impl forwards\n' "$fixture_file"
   } > "$1/$FROM_F64_LIST"
   printf -- '---\nid: owed-row\nstatus: open\n---\n' > "$1/work/geom/owed-row.md"
+  printf '# file count\n%s 3\n' "$fixture_file" > "$1/$FROM_F64_CONCRETE"
 }
 
 plant_unlisted() { printf 'pub fn g<T: Real>(r: R) -> T {\n    T::from_f64(r.lo())\n}\n' >> "$1/$fixture_file"; }
@@ -517,6 +547,16 @@ plant_qualified_real_caller() { printf 'pub fn g<T: Real>(r: f64) -> T {\n    pn
 plant_real_namesake() { printf 'pub fn g(r: f64) -> P {\n    let real = |x: f64| P(x);\n    real(r) + other.real(r)\n}\n' >> "$1/$fixture_file"; }
 plant_relabel_scalar() { plant_relabel "$1" scalar; }
 plant_relabel_concrete() { plant_relabel "$1" concrete; }
+plant_one_more_concrete() { printf 'fn wide(i: usize, n: usize) -> Interval {\n    Interval::from_f64(i as f64 / n as f64)\n}\n' >> "$1/$fixture_file"; }
+plant_concrete_in_a_new_file() {
+  mkdir -p "$1/crates/topo/src"
+  printf 'fn wide(x: f64) -> Interval {\n    Interval::from_f64(x)\n}\n' > "$1/crates/topo/src/lib.rs"
+}
+plant_stale_concrete_pin() { printf 'crates/geom/src/gone.rs 1\n' >> "$1/$FROM_F64_CONCRETE"; }
+plant_unit_span_station() { printf 'pub fn g<T: Real>(i: u32, n: u32) -> T {\n    T::station(T::zero(), T::one(), i, n)\n}\n' >> "$1/$fixture_file"; }
+plant_unit_span_station_wrapped() {
+  printf 'pub fn g<S: Real>(i: u32, n: u32) -> S {\n    S::station(\n        S::zero(),\n        S::one(),\n        i,\n        n,\n    )\n}\n' >> "$1/$fixture_file"
+}
 plant_relabel_fixture() { plant_relabel "$1" fixture; }
 plant_generic_beside_concrete() { sed -i 's/^fn hull(lo: f64) -> Interval {$/&\n    let _ = T::from_f64(lo);/' "$1/$fixture_file"; }
 plant_test_door_in_every_build() { sed -i '/^#\[cfg(any(test, feature = "test-support"))\]$/d' "$1/$support_mod"; }
@@ -576,6 +616,11 @@ gate_selftest() {
   from_f64_case CLASS plant_relabel_fixture
   from_f64_case UNLISTED plant_generic_beside_concrete
   from_f64_case WHERE plant_second_test_door
+  from_f64_case CONCRETE plant_one_more_concrete
+  from_f64_case CONCRETE plant_concrete_in_a_new_file
+  from_f64_case CONCRETE plant_stale_concrete_pin
+  from_f64_case UNITSPAN plant_unit_span_station
+  from_f64_case UNITSPAN plant_unit_span_station_wrapped
   from_f64_case TESTDOOR plant_test_door_in_every_build
   from_f64_case TESTDOOR plant_test_door_under_another_cfg
   from_f64_case WHERE plant_public_door

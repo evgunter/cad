@@ -1544,8 +1544,8 @@ const RAY_STEP: f64 = geom_core::GOLDEN_ANGLE;
 /// **The candidate rays' directions**, `(cos, sin)` of the schedule's
 /// angles, written out: a ray is scratch whose direction no formula has
 /// to agree with, so each is a number the source fixes and enters as a
-/// point at every scalar. `the_ray_table_is_its_schedule` holds the
-/// table to the angles.
+/// point at every scalar. `every_ray_of_the_table_is_its_schedule_angles`
+/// holds the table to the angles.
 const RAYS: [(geom_core::Lit, geom_core::Lit); N_RAYS] = {
     use geom_core::lit;
     [
@@ -2720,25 +2720,45 @@ fn loop_orientation<T: Decide>(segs: &[Seg<T>], band: Band) -> Result<Sign, Esca
     )
 }
 
+/// The candidate rays' directions as `f64`, `(cos, sin)`: what a test
+/// that lays a vertex on a ray reads, so no test keeps a schedule of
+/// its own.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn ray_directions() -> [(f64, f64); N_RAYS] {
+    RAYS.map(|(c, s)| (c.get(), s.get()))
+}
+
 #[cfg(test)]
 mod ray_table_tests {
-    use super::{RAY_BASE, RAY_STEP, RAYS};
+    use super::{RAY_BASE, RAY_STEP, ray_directions};
+    use geom_core::{Bounds, Interval, Real};
 
-    /// Each written direction is `(cos, sin)` of its schedule angle as
-    /// this platform's `sin_cos` rounds it. The table is what a run
-    /// reads on every platform; where another's `sin_cos` rounds a
-    /// direction the other way this row is red there and the table
-    /// stands.
+    /// Each written direction lies in the enclosure of `(cos, sin)` of
+    /// its schedule angle (`Interval::sin_cos` of the angle's point,
+    /// the angle formed as the schedule writes it), so the table is the
+    /// schedule's to the enclosure's width on every platform, whichever
+    /// way a platform's own `sin_cos` rounds. Red if an entry is
+    /// another angle's or is mistyped past that width.
     #[test]
-    fn the_ray_table_is_its_schedule() {
-        for (k, (c, s)) in RAYS.into_iter().enumerate() {
+    fn every_ray_of_the_table_is_its_schedule_angles() {
+        for (k, (c, s)) in ray_directions().into_iter().enumerate() {
             #[allow(clippy::cast_precision_loss)] // k < 16
-            let (sin, cos) = (RAY_BASE + (k as f64) * RAY_STEP).sin_cos();
-            assert_eq!(
-                [c.get(), s.get()].map(f64::to_bits),
-                [cos, sin].map(f64::to_bits),
-                "ray {k}"
+            let angle = RAY_BASE + (k as f64) * RAY_STEP;
+            let (sin, cos) = Interval::from_f64(angle).sin_cos();
+            assert!(
+                Bounds::lo(cos) <= c && c <= Bounds::hi(cos),
+                "ray {k}: cos {c} outside [{}, {}]",
+                Bounds::lo(cos),
+                Bounds::hi(cos)
             );
+            assert!(
+                Bounds::lo(sin) <= s && s <= Bounds::hi(sin),
+                "ray {k}: sin {s} outside [{}, {}]",
+                Bounds::lo(sin),
+                Bounds::hi(sin)
+            );
+            // The enclosure is narrow enough to tell a mistyped digit.
+            assert!(Bounds::hi(cos) - Bounds::lo(cos) < 1e-12, "ray {k}");
         }
     }
 }

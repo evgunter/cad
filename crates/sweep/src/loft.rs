@@ -1193,9 +1193,9 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
             let fraction = |u: f64| -> Result<T, LoftError> {
                 let (k, s) = geom_brep::sub_arc_at(u, m).ok_or(LoftError::SectionStructure)?;
                 // The arc's own joint is the on-arc control point itself,
-                // at the exact share `k/m` of the sweep.
+                // at the part `k/m` of the sweep the skin laid it at.
                 if s == 0.0 {
-                    return Ok(T::integer(k) / steps);
+                    return Ok(geom_brep::sub_arc_joint_part::<T>(k, m));
                 }
                 // `s` is `u·m − k` on structure (`u` a break of the strip's
                 // knots), a constant.

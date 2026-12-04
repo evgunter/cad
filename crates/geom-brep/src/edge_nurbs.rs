@@ -1391,6 +1391,20 @@ pub fn sub_arc_joint(k: usize, m: usize) -> geom_core::Share {
     geom_core::Share::of(k, m)
 }
 
+/// **Joint `k` of an arc of `m` sub-arcs as its part of the sweep**,
+/// `k/m` formed at `T`: the fraction whose angle is `k·Δ` exactly,
+/// `Δ = θ/m` the sub-arc's sweep the tangent-intersection points are
+/// built from. The one form of it: the skin's joint control point
+/// (`sweep::skin::segment_curve`) and the loft's cut at a joint
+/// (`sweep::loft`) are the arc's point at this fraction, so they are
+/// one point at every scalar. The knot the joint sits at is structure
+/// and is [`sub_arc_joint`]'s share, a different thing: the rounded
+/// `f64` the knot vector holds.
+#[must_use]
+pub fn sub_arc_joint_part<T: Real>(k: usize, m: usize) -> T {
+    T::integer(k) / T::integer(m)
+}
+
 /// **Where an arc of `m` uniform sub-arcs is at its fraction `u ∈ [0, 1]`**
 /// of the whole: `(k, s)`, the sub-arc `k` and its own fraction `s`,
 /// located on the [`Pcurve::IsoArc`] sub-arc breaks ([`uniform_breaks`])

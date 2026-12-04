@@ -241,6 +241,22 @@ impl<T: Real> SubRange<T> {
         self.span
     }
 
+    /// `u` at station `i` of `n` of this range: `start + span·(i/n)`,
+    /// the share formed at `T` from the two integers and each absent
+    /// term dropped as [`Self::at`] drops it, so the whole range's
+    /// station is the rational itself. The range's own station: it
+    /// holds a start and a span, never a far end to hand
+    /// [`Real::station`].
+    ///
+    /// # Panics
+    ///
+    /// On `n = 0` and on `i > n`, a schedule's broken precondition:
+    /// what returns is a point of the range.
+    pub fn station(self, i: u32, n: u32) -> T {
+        assert!(n != 0 && i <= n, "SubRange::station: {i} of {n}");
+        self.at(T::integer(i) / T::integer(n))
+    }
+
     /// `u` at normalized parameter `s`: `start + span·s`, each absent
     /// term dropped, so the whole range reads `s` itself.
     pub fn at(self, s: T) -> T {
@@ -322,10 +338,14 @@ impl<T: Real> MappedCurve<T> {
         self.source.eval(self.range.at(s))
     }
 
-    /// The described point at station `i` of `n` along the normalized
-    /// span `[0, 1]`: [`Self::eval`] there.
+    /// The described point at station `i` of `n` of this edge's range
+    /// ([`SubRange::station`]): the source there.
+    ///
+    /// # Panics
+    ///
+    /// As [`SubRange::station`].
     pub fn at_station(&self, i: u32, n: u32) -> Point3<T> {
-        self.eval(T::station(T::zero(), T::one(), i, n))
+        self.source.eval(self.range.station(i, n))
     }
 }
 

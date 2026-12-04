@@ -77,6 +77,12 @@ probe = ["pncad/probe"]
 # compiled exactly where the field is. On through the self
 # dev-dependency below, never a shipped edge
 # (`scripts/gates/test-features-dev-only.sh`).
+#
+# The two can be set apart only by hand, `--features
+# pncad/test-support` without this one, and that build does not
+# compile (E0063, the literal misses the field): a `cfg` here cannot
+# read a dependency's features, and the literal stays exhaustive
+# because that is what holds the door to the census's roster.
 test-support = ["pncad/test-support"]
 
 [dependencies]

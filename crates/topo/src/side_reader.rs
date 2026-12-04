@@ -1110,17 +1110,19 @@ mod aimed_ray_tests {
     use crate::test_support_fixtures::brick;
     use geom_core::Tol;
 
-    /// The written turn is the golden angle's `(sin, cos)` as this
-    /// platform's `sin_cos` rounds it. The pair is what a run reads on
-    /// every platform; where another's rounds the other way this row is
-    /// red there and the pair stands.
+    /// The written turn lies in the enclosure of the golden angle's
+    /// `(sin, cos)` (`Interval::sin_cos` of the angle's point), so the
+    /// pair is the angle's to the enclosure's width on every platform,
+    /// whichever way a platform's own `sin_cos` rounds.
     #[test]
     fn the_aim_turn_is_the_golden_angles() {
-        let (sin, cos) = geom_core::GOLDEN_ANGLE.sin_cos();
-        assert_eq!(
-            [AIM_TURN.0.get(), AIM_TURN.1.get()].map(f64::to_bits),
-            [sin, cos].map(f64::to_bits)
-        );
+        use geom_core::{Bounds, Interval, Real};
+        let (sin, cos) = Interval::from_f64(geom_core::GOLDEN_ANGLE).sin_cos();
+        let (s, c) = (AIM_TURN.0.get(), AIM_TURN.1.get());
+        assert!(Bounds::lo(sin) <= s && s <= Bounds::hi(sin), "sin {s}");
+        assert!(Bounds::lo(cos) <= c && c <= Bounds::hi(cos), "cos {c}");
+        // Narrow enough to tell a mistyped digit.
+        assert!(Bounds::hi(sin) - Bounds::lo(sin) < 1e-12);
     }
 
     /// **A ray that starts before its line's origin reads what lies

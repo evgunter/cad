@@ -858,9 +858,10 @@ pub fn segment_curve<T: SpanLocate>(seg: SketchSegment<T>) -> Result<NurbsCurve3
             let mut weights = vec![T::one()];
             for k in 0..m {
                 // The joint's control point is the arc's point at the
-                // exact share `(k + 1)/m` of the sweep, the angle the
+                // exact part `(k + 1)/m` of the sweep, the angle the
                 // tangent points beside it are built from.
-                let (base, next) = (delta * T::integer(k), T::integer(k + 1) / T::integer(m));
+                let base = delta * T::integer(k);
+                let next = geom_brep::sub_arc_joint_part::<T>(k + 1, m);
                 control.push(tangent_point(base + delta * half));
                 weights.push(half_w);
                 control.push(sketch(arc.point_from(a, next)));
@@ -1973,7 +1974,7 @@ fn stated_knots<T: SpanLocate>(
     shares: StationShares,
     v_degree: usize,
 ) -> Result<Knots<T>, SkinError> {
-    uniform_averaged_knots(shares.stations, v_degree).map_err(|e| SkinError::Fit(Built::new(e)))
+    uniform_averaged_knots(shares.stations(), v_degree).map_err(|e| SkinError::Fit(Built::new(e)))
 }
 
 /// **The walls a loft body stands on**, `[loop][segment][slab]`, and the
@@ -2261,6 +2262,8 @@ pub(crate) struct PathCarry {
     path: NurbsCurve3<f64>,
     /// Each station's selection.
     stations: Vec<Selected>,
+    /// The stations' shares of the path.
+    shares: StationShares,
     band: Band,
 }
 
@@ -2319,15 +2322,15 @@ impl PathCarry {
         stations: usize,
         tol: Tol,
     ) -> Result<Self, SkinError> {
-        if stations < 2 {
+        let Some(shares) = StationShares::of(stations) else {
             return Err(SkinError::TooFewSections {
                 have: stations,
                 need: 2,
             });
-        }
+        };
         let band = Band::linear(tol).map_err(SkinError::Band)?;
         let (lo, hi) = path.domain();
-        let at: Vec<f64> = StationShares { stations }
+        let at: Vec<f64> = shares
             .iter()
             .map(|s| (hi - lo).mul_add(s.get(), lo))
             .collect();
@@ -2417,6 +2420,7 @@ impl PathCarry {
         Ok(Self {
             path: path.clone(),
             stations: selected,
+            shares,
             band,
         })
     }
@@ -2424,9 +2428,7 @@ impl PathCarry {
     /// Each station's normalised path parameter, its share of the
     /// path: the v its section sits at.
     pub(crate) fn params(&self) -> StationShares {
-        StationShares {
-            stations: self.stations.len(),
-        }
+        self.shares
     }
 
     /// **Each station's rotation, minted at `T`**: its point on the path
@@ -2576,18 +2578,29 @@ fn still<T: Decide>(kept: UnitVec3<T>, t: UnitVec3<T>, selected: Vec3<f64>, band
         })
 }
 
-/// **The uniform shares of `stations ≥ 2` stations along a path**:
-/// station `i` sits at `i` of `stations − 1`, `0` and `1` exactly at
-/// the ends. The path's `f64` stations and the skin's v parameters read
-/// the one value each ([`Share`]).
+/// **The uniform shares of two or more stations along a path**:
+/// station `i` sits at `i` of the `gaps` between them, `0` and `1`
+/// exactly at the ends. The path's `f64` stations and the skin's v
+/// parameters read the one value each ([`Share`]). Held as the count of
+/// gaps, which is not zero: one station has no share of a path.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct StationShares {
-    stations: usize,
+    gaps: NonZeroUsize,
 }
 
 impl StationShares {
+    /// The shares of `stations` stations, `None` for fewer than two.
+    fn of(stations: usize) -> Option<Self> {
+        NonZeroUsize::new(stations.checked_sub(1)?).map(|gaps| Self { gaps })
+    }
+
+    /// How many stations there are.
+    fn stations(self) -> usize {
+        self.gaps.get() + 1
+    }
+
     fn iter(self) -> impl Iterator<Item = Share> {
-        (0..self.stations).map(move |i| Share::of(i, self.stations - 1))
+        (0..=self.gaps.get()).map(move |i| Share::of(i, self.gaps.get()))
     }
 }
 

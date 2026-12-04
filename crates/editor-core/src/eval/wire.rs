@@ -334,12 +334,6 @@ impl<T: geom_core::Real> OpInput<'_, T> {
 
 /// Runs one node's op against its (already Ok) inputs and evaluated
 /// slots, emitting the node's name table alongside the payload.
-// Outside a test build the second frame's step below is not compiled,
-// and the value it rebinds is returned as it was bound.
-#[cfg_attr(
-    not(any(test, feature = "test-support")),
-    allow(clippy::let_and_return)
-)]
 pub(crate) fn run_op<T>(
     id: RecipeNodeId,
     input: &OpInput<'_, T>,
@@ -436,7 +430,19 @@ where
     // Every read resolves here: an unresolved one refused the node
     // before its op was reached (`eval::read_at`).
     let at = |slot, var| super::read_at(doc, slot, var);
-    let built = match node {
+    // A construction's value: in a test build, mapped into the second
+    // computing frame where the evaluation asks for one.
+    let constructed = |built: OpResult<T>| -> OpResult<T> {
+        #[cfg(any(test, feature = "test-support"))]
+        {
+            built.and_then(|out| twisted(out, id, env, tol))
+        }
+        #[cfg(not(any(test, feature = "test-support")))]
+        {
+            built
+        }
+    };
+    match node {
         Node::Profile(_) | Node::Assertion(crate::measure::Claim::Value { .. }) => {
             unreachable!("`eval_node` gives a profile and an assertion their own `OpInput` arm")
         }
@@ -469,12 +475,20 @@ where
                 tol,
             )
         }
-        Node::Extrude { profile, .. } => {
-            wire_extrude(id, at(O::Profile, *profile)?, results, vals, tol)
-        }
-        Node::Revolve { profile, .. } => {
-            wire_revolve(id, at(O::Profile, *profile)?, results, vals, tol)
-        }
+        Node::Extrude { profile, .. } => constructed(wire_extrude(
+            id,
+            at(O::Profile, *profile)?,
+            results,
+            vals,
+            tol,
+        )),
+        Node::Revolve { profile, .. } => constructed(wire_revolve(
+            id,
+            at(O::Profile, *profile)?,
+            results,
+            vals,
+            tol,
+        )),
         Node::Loft { first, then, .. } => {
             let sections = core::iter::once(*first)
                 .chain(then.iter().map(|section| section.profile))
@@ -494,14 +508,16 @@ where
                      door mints one per section and the load door refuses a section without"
                 )
             };
-            wire_loft(id, &sections, &ids, &stations, results, vals, tol)
+            constructed(wire_loft(
+                id, &sections, &ids, &stations, results, vals, tol,
+            ))
         }
         Node::Sweep { profile, path, .. } => {
             let (profile, path) = (at(O::Profile, *profile)?, at(O::Path, *path)?);
-            wire_sweep(profile, path, results, vals)
+            constructed(wire_sweep(profile, path, results, vals))
         }
-        Node::Tube { window, .. } => wire_tube(id, window, vals, tol),
-        Node::HollowTube { window, .. } => wire_hollow_tube(id, window, vals, tol),
+        Node::Tube { window, .. } => constructed(wire_tube(id, window, vals, tol)),
+        Node::HollowTube { window, .. } => constructed(wire_hollow_tube(id, window, vals, tol)),
         Node::Fillet { selection, .. } => wire_blend(
             &crate::verbs::blend::fillet(),
             id,
@@ -721,20 +737,7 @@ where
             let out = wire_instantiate_part(id, doc_ref, interface, placed, env, tol)?;
             Ok(out.moved(placed))
         }
-    };
-    // A test's second computing frame: each construction's body mapped
-    // into it.
-    #[cfg(any(test, feature = "test-support"))]
-    let built = match node {
-        Node::Extrude { .. }
-        | Node::Revolve { .. }
-        | Node::Loft { .. }
-        | Node::Sweep { .. }
-        | Node::Tube { .. }
-        | Node::HollowTube { .. } => built.and_then(|out| twisted(out, id, env, tol)),
-        _ => built,
-    };
-    built
+    }
 }
 
 /// **A reader carrying what reaches `reach(o)` from each datum's origin
