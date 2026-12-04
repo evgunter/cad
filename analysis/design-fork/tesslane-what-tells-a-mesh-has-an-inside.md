@@ -46,3 +46,13 @@ A fact none of the reports weighed, surfaced by PR 8233's reviewer's final repor
 ## Round 4 (sent 21:14Z): the one difference left
 
 A touch inside one solid off any shared edge or corner, with the winding right everywhere: A and C pass it, B refuses it. Sent to all three, identical: `...-round4-sent.md`.
+
+- A (total 156,767): allow the touch; no middle condition (a crossing is refused by the winding; a T-junction by balance on coordinates; B's rule makes a verdict turn on one ulp). Withdraws the "closed manifold" change: the phrase was the problem statement's, not the README's.
+- B (total 235,354): TAKES A's clause; its middle condition "does not earn its place"; asks that the per-triangle sides hold along the whole triangle.
+- C (total 156,130): TAKES A's clause; its own "no interiors cross" is implied.
+
+**Reconciliation ended after round 4: all three sign one read.** Edges cancel; every point off the mesh winds 0 or 1; along each triangle 1 just behind and 0 just in front; touches and edges of more than two triangles pass; per solid; exact on the f32 coordinates, corners by coordinate; the writers take it by type; `tessellate` does not read it; "closed" in the README's promise is said to mean edges cancel. For the owner: whether a file may hold a boundary that touches itself (a self-touching solid; several solids that touch or overlap); that the read refuses meshes admesh passes. Found beside it: tier 3's coincidence sentence against `[open.self-contact]` on the boss-over-a-hole body.
+
+An orchestrator's error recorded: the problem statement said `tessellate` "promises distance and a closed manifold"; the README says "closed" only. One designer built a proposed text change on it in round 3 and withdrew it in round 4.
+
+A last request went to all three at 21:16Z (identical; `...-final-request.md`): sign the README clause as laid out, and write a consolidated final `For Ev` for the PR body.
