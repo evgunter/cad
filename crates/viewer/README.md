@@ -2736,7 +2736,7 @@ display state — a hidden body or space, a free-move probe, where a space
 is drawn — never enters a bundle.
 
 **A placement's row is one line, and the Properties pane lists its
-constraints.** The row says how many it holds (`tree::bundle_summary`
+constraints.** The row ends with how many it holds (`tree::bundle_summary`
 over `TreeRow::constraints`: `· 1 mate, 3 values`) and draws no line
 for any of them; the lines under a row are what its run said, a
 refused mate's carried refusals among them. With the placement

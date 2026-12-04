@@ -88,9 +88,9 @@ fn placed_badge(copies: usize) -> Option<String> {
     }
 }
 
-/// **One feature-tree row, drawn**: its line — the label, how many
-/// constraints a placement holds, the instance toggle, what the run
-/// said — and under it only what the run said of it. A placement's
+/// **One feature-tree row, drawn**: its line — the label, the instance
+/// toggle, what the run said, how many constraints a placement holds —
+/// and under it only what the run said of it. A placement's
 /// constraints draw no line here: the Properties pane lists them
 /// ([`crate::pane::properties::placement_controls`]).
 /// Answers what a click asked for.
@@ -135,9 +135,6 @@ pub(crate) fn feature_row_ui(
         }
         clicks.hovered = label.hovered();
         clicks.label = Some(label.rect);
-        if let Some(held) = tree::bundle_summary(&row.constraints) {
-            ui.weak(format!("{SUMMARY_LEAD}{held}"));
-        }
         if row.spoken.kind() == Some("InstantiatePart") {
             let mut shown = !hidden;
             let toggle = ui.add_enabled(
@@ -153,6 +150,11 @@ pub(crate) fn feature_row_ui(
             }
         }
         row_result(ui, row, theme, notation);
+        // Last on the line: where the pane is too narrow for the whole
+        // row, the count is what runs out of it, never a control.
+        if let Some(held) = tree::bundle_summary(&row.constraints) {
+            ui.weak(format!("{SUMMARY_LEAD}{held}"));
+        }
     });
     let under = lines_under(ui, row, on_screen, theme);
     if let Some(to) = under.select {
@@ -1255,10 +1257,12 @@ mod tests {
     }
 
     /// **A placement's row is one line**: the label and how many
-    /// constraints it holds, with the next row directly under it.
+    /// constraints it holds, an instance's toggle between them, with
+    /// the next row directly under it.
     ///
     /// Red if a constraint — the startup `Place`'s six values, or a
-    /// mate — draws a line of its own in the tree, or a button for it.
+    /// mate — draws a line of its own in the tree, or a button for it,
+    /// or the count stands before a control of the row.
     #[test]
     fn a_placement_row_is_one_line_however_many_constraints_it_holds() {
         use pncad::document::{ConstraintId, MateRef, MintId};
@@ -1290,7 +1294,10 @@ mod tests {
                 constraints: (8..).zip(said).map(|(n, said)| held(n, said)).collect(),
                 ..placer_refused_row(None)
             };
-            let next = instance_row_of(4, "hinge.pncad");
+            let next = TreeRow {
+                constraints: vec![held(20, "constraint 1: mate")],
+                ..instance_row_of(4, "hinge.pncad")
+            };
             let painted = landed(|ui| {
                 feature_row_drawn(ui, &row, &Theme::DEFAULT);
                 feature_row_drawn(ui, &next, &Theme::DEFAULT);
@@ -1300,10 +1307,11 @@ mod tests {
                 vec![
                     "Mate 000000000007",
                     summary,
-                    "InstantiatePart 000000000004 hinge.pncad",
+                    "InstantiatePart 000000000004 — hinge.pncad",
                     "shown",
+                    "· 1 mate",
                 ],
-                "the row, what it holds, and the next row: no line per constraint"
+                "each row and what it holds, an instance's toggle first: no line per constraint"
             );
             let line = |text: &str| find(&painted, text).rows[0];
             let (label, count) = (line("Mate 000000000007"), line(summary));
