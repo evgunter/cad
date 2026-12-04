@@ -4232,7 +4232,47 @@ fn present_chart_in<'a>(
     // `work/embed/a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading.md`
     // for a face with no implicit.
     if !piece.whole && !sides_are_the_faces(b, lines, &merged, (x, y)) {
-        return Err(Unpresented::Local);
+        // MEASUREMENT ONLY (TMP_RX): a clip whose line is the cell's own
+        // side (to few_ulps) moves nothing; let it stand uncovered.
+        let rx = std::env::var("TMP_RX").is_ok();
+        let on_cell = |c: &Clip| {
+            let (lo, hi) = c.side.axis().of(cell);
+            match c.side {
+                Side::XLo | Side::YLo => (c.at.hi() - lo).abs() <= few_ulps(lo) * 4.0,
+                Side::XHi | Side::YHi => (c.at.lo() - hi).abs() <= few_ulps(hi) * 4.0,
+            }
+        };
+        let ok = rx && {
+            let covers = |c: &Clip| {
+                let axis = c.side.axis().other();
+                run_on(b, lines, c, &merged).is_some_and(|ranges| {
+                    covered(axis.of((x, y)), &ranges, lines.periodic[axis.index()])
+                })
+            };
+            merged.iter().all(|c| c.collapsed.is_some() || covers(c) || on_cell(c))
+                && merged.iter().enumerate().all(|(i, c)| {
+                    merged.iter().skip(i + 1).all(|d| {
+                        c.side.axis() == d.side.axis()
+                            || c.collapsed.is_some()
+                            || d.collapsed.is_some()
+                            || convex(b, c, d)
+                    })
+                })
+        };
+        if std::env::var("TMP_RXT").is_ok() {
+            eprintln!(
+                "RX sides face={:?} cell={:?} ok={ok} clips={:?}",
+                piece.face,
+                cell,
+                merged
+                    .iter()
+                    .map(|c| (c.side, c.at, c.edges.clone(), on_cell(c)))
+                    .collect::<Vec<_>>()
+            );
+        }
+        if !ok {
+            return Err(Unpresented::Local);
+        }
     }
     let zero = match zero_of(piece.surface, b, &merged, near_edges, near_vertices) {
         Ok(Zero::Side(side, a)) if a.vertex.is_none() => {
@@ -12805,6 +12845,30 @@ fn first_order(
             present(x, &[], &alone.vertices, band, &nx),
             present(y, &[], &alone.vertices, band, &ny),
         );
+        if std::env::var("TMP_RXT").is_ok() {
+            let z = |r: &Result<Presentation<'_>, Unpresented>| match r {
+                Ok(p) => format!("{:?}", p.pieces().iter().map(|q| (&q.zero, q.x, q.y)).collect::<Vec<_>>()),
+                Err(e) => format!("{e:?}"),
+            };
+            eprintln!(
+                "RX alone {:?}x{:?} v={v:?}\n  x={}\n  y={}",
+                x.face, y.face, z(&rx), z(&ry)
+            );
+            if let (Ok(rx), Ok(ry)) = (&rx, &ry) {
+                for qx in rx.pieces() {
+                    for qy in ry.pieces() {
+                        for (psi, on) in planes_through(x, y, &alone, qx, qy) {
+                            eprintln!(
+                                "  sep {} : x {:?} y {:?}",
+                                match psi { Psi::Linear { .. } => "plane", Psi::Carrier(_) => "carrier", _ => "other" },
+                                sign_on(&psi, Some(&on), qx, Some(qy), band).map(|d| d.side()),
+                                sign_on(&psi, Some(&on), qy, Some(qx), band).map(|d| d.side()),
+                            );
+                        }
+                    }
+                }
+            }
+        }
         if let (Ok(rx), Ok(ry)) = (&rx, &ry) {
             let (rxs, rys) = (rx.pieces(), ry.pieces());
             if every_piece_pair(&rxs, &rys, |rx, ry| {
@@ -12827,6 +12891,33 @@ fn first_order(
         })
     {
         return Outcome::Cusp { shared };
+    }
+    if std::env::var("TMP_RXT").is_ok() {
+        let z = |p: &Presentation<'_>| format!("{:?}", p.pieces().iter().map(|q| (&q.zero, q.x, q.y)).collect::<Vec<_>>());
+        eprintln!(
+            "RX unparted {:?}x{:?} near e={} v={:?}\n  x={}\n  y={}",
+            x.face, y.face, near.edges.len(), near.vertices, z(px), z(py)
+        );
+        for qx in &qxs {
+            for qy in &qys {
+                for (psi, on) in planes_through(x, y, near, qx, qy) {
+                    eprintln!(
+                        "  sep {} whole={} : x {:?} y {:?}",
+                        match psi { Psi::Linear { .. } => "plane", Psi::Carrier(_) => "carrier", _ => "other" },
+                        on.whole,
+                        sign_on(&psi, Some(&on), qx, Some(qy), band).map(|d| d.side()),
+                        sign_on(&psi, Some(&on), qy, Some(qx), band).map(|d| d.side()),
+                    );
+                }
+                if let Some((psi, on)) = graph_of(x, y, near, qx, qy) {
+                    eprintln!(
+                        "  graph : x {:?} y {:?}",
+                        sign_on(&psi, Some(&on), qx, Some(qy), band).map(|d| d.side()),
+                        sign_on(&psi, Some(&on), qy, Some(qx), band).map(|d| d.side()),
+                    );
+                }
+            }
+        }
     }
     Outcome::Split {
         arm: CertificateArm::Departure,

@@ -1,0 +1,20 @@
+//! MEASUREMENT ONLY: the reflex-corner witnesses alone.
+#![allow(dead_code, unused_imports)]
+mod common;
+mod euler_cube_support;
+mod mate2_common;
+mod reversal_contract;
+mod revolve_common;
+mod seam_region_common;
+#[path = "germ_plane_torus_chord.rs"]
+mod germ_plane_torus_chord;
+#[path = "germ_plane_torus_frame.rs"]
+mod germ_plane_torus_frame;
+#[path = "germ_circle_torus.rs"]
+mod germ_circle_torus;
+#[path = "mate7a_r1_probes.rs"]
+mod mate7a_r1_probes;
+#[path = "parallel_cylinder_join.rs"]
+mod parallel_cylinder_join;
+#[path = "conic_edge_curved_face.rs"]
+mod conic_edge_curved_face;
