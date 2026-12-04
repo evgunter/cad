@@ -10,8 +10,10 @@ workspace = true
 
 [features]
 # Test-only. Four things ride it: the `test_support` module (the
-# suites' one reading of a reporting margin's upper end, and `rigid`,
-# their one admission of a fixture map at the decided rigidity door),
+# suites' one reading of a reporting margin's upper end, `rigid`,
+# their one admission of a fixture map at the decided rigidity door,
+# and `fixture`, the one door a test's number enters a scalar by,
+# which `scripts/gates/from-f64-allowlist.sh` holds to this module),
 # `PatchSpans::cell_coeffs` (one Bernstein coefficient, read by
 # geom-brep's composite rows), and the
 # variant rosters behind `topo`'s sample-coverage row
@@ -21,7 +23,8 @@ workspace = true
 # here is a gap in that row by construction, not by a hand-kept list;
 # and `k_stats::margin_watch`, the funnel's reading of a margin a row
 # names, bit for bit, with no branch in the funnel when this is off.
-# Enabled by `topo`'s `test-support` and by geom-brep's dev-dependencies.
+# Enabled by `topo`'s, `profile`'s, `sweep`'s and `editor-core`'s
+# `test-support` and by geom-brep's dev-dependencies.
 test-support = ["dep:strum"]
 # K-telemetry recording scalar (`k_stats::Probe`), opt-in. Probe is a
 # `Real` instantiation like `Interval`, so every generic-over-`Real` body

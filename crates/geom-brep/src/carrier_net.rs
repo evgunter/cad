@@ -208,7 +208,7 @@ fn zero_series(terms: usize) -> Series {
 }
 
 fn factorial(k: usize) -> Interval {
-    (1..=k).fold(Interval::one(), |f, j| f * Interval::count(j))
+    (1..=k).fold(Interval::one(), |f, j| f * Interval::integer(j))
 }
 
 /// `(sin, cos)` expanded at `x`: `f⁽ᵏ⁾(x)/k!`, `terms` coefficients.

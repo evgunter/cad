@@ -3055,8 +3055,10 @@ NOT_BOUND = {
     # instrument, as `EvalOptions.parallel`'s schedule is.
     "EvalCounters": INTERIOR,
     # A second computing frame (`EvalOptions::computing_twist`): a test
-    # row's instrument, answer-preserving up to rounding, as
-    # `parallel` is, so no Python caller has a question it answers.
+    # row's instrument, which only a test build of the façade exports
+    # (`pncad`'s `test-support`). The shipped façade has neither the
+    # option nor this type; the entry stands because this census reads
+    # `pub use` text and no `cfg`.
     "ComputingTwist": INTERIOR,
     "NameTable": INTERIOR,
     "Operand": INTERIOR,

@@ -252,7 +252,7 @@ impl<T: Real> ProjectedChart<T> {
 
     fn sigma(&self) -> T {
         match self {
-            Self::Cone { nappe, .. } => T::count(nappe_sign(*nappe)),
+            Self::Cone { nappe, .. } => T::integer(nappe_sign(*nappe)),
             _ => T::one(),
         }
     }
@@ -3491,7 +3491,10 @@ fn line_off_cone_sup<T: Decide>(
         .unwrap_or(true)
     };
     let cuts = u32::try_from(INCIDENCE_CUTS).unwrap_or(u32::MAX);
-    let cut = |k: u32| T::count_ratio(k, cuts);
+    // The walk's pieces are named and halved in the segment's own
+    // parameter, so a cut is that parameter: the share `k/cuts` formed
+    // at `T`, which `at` carries onto the segment.
+    let cut = |k: u32| T::part(k, cuts);
     let at = |s: T| q0 + (q1 - q0) * s;
     let parts = (0..cuts).map(|k| (cut(k), cut(k + 1), 0u32));
     let mut sup = T::zero();

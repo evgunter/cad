@@ -41,7 +41,12 @@ workspace = true
 # targets build either way.
 # FORWARDS `bvh/test-support` as well: `src/test_support.rs` builds its
 # rays through `bvh::test_support::ray`.
-test-support = ["profile/test-support", "bvh/test-support"]
+#
+# FORWARDS `geom-core/test-support`: the second computing frame
+# (`EvalOptions::computing_twist`) is a test's setting, compiled under
+# this feature alone, and its numbers enter through
+# `geom_core::test_support::fixture`, the test's door.
+test-support = ["profile/test-support", "bvh/test-support", "geom-core/test-support"]
 # Forwards geom-core's K-telemetry recording scalar so the
 # workspace-wide `--features probe` lane builds uniformly. See geom-core's manifest
 # for why Probe is opt-in (it is a `Real` instantiation, so it

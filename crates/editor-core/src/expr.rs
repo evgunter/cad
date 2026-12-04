@@ -2226,7 +2226,7 @@ fn eval_inner<T: Real, L: LeafSet>(root: &ExprTree<L>, params: &VarEnv<T>) -> Re
                     // i64::MIN is a typed refusal); f64::from(i32) is exact.
                     let small =
                         i32::try_from(n).map_err(|_| EvalError::CountToScalarOutOfRange(n))?;
-                    Visit::Value(T::count(small))
+                    Visit::Value(T::integer(small))
                 }
                 binary_kind!(a, b) => Visit::Two(a, b),
                 K::Neg(a) | K::Sin(a) | K::Cos(a) | K::Tan(a) => Visit::One(a),

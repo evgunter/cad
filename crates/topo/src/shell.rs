@@ -4132,7 +4132,7 @@ fn chart_read<T: Decide>(
         if us.is_empty() {
             continue;
         }
-        let mean = us.iter().fold(T::zero(), |sum, &u| sum + u) / T::count(us.len());
+        let mean = us.iter().fold(T::zero(), |sum, &u| sum + u) / T::integer(us.len());
         let shift = match reference {
             None => {
                 reference = Some(mean);
@@ -4182,7 +4182,7 @@ fn centroid_of<T: Real>(runs: &[&[geom_core::Point3<T>]]) -> geom_core::Point3<T
     if n == 0 {
         return base;
     }
-    base + sum / T::count(n)
+    base + sum / T::integer(n)
 }
 
 /// The mean distance of a point run from `centre`.
@@ -4191,7 +4191,7 @@ fn mean_radius<T: Real>(points: &[geom_core::Point3<T>], centre: geom_core::Poin
     for p in points {
         sum = sum + (*p - centre).norm();
     }
-    sum / T::count(points.len())
+    sum / T::integer(points.len())
 }
 
 /// Which offset door moves a body's charts — ONE decision, read on a

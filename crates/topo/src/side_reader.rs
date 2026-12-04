@@ -496,9 +496,14 @@ pub(crate) const AIM_INCIDENCE: (f64, f64) = (0.984_807_753_012_208, 0.173_648_1
 /// it): an axis frame's tangent would lay the ray in a coordinate plane,
 /// parallel to every face of a box across it, where a turn the model has
 /// no reason to share lays it parallel to none.
-fn aim_turn() -> (f64, f64) {
-    geom_core::GOLDEN_ANGLE.sin_cos()
-}
+/// Written out, `(sin, cos)`: the ray is scratch and its turn a free
+/// choice, so it is a number the source fixes, a point at every scalar
+/// (`the_aim_turn_is_the_golden_angles`, in this module's tests, holds
+/// it to the angle).
+const AIM_TURN: (geom_core::Lit, geom_core::Lit) = (
+    geom_core::lit!(0.6754902942615238),
+    geom_core::lit!(-0.7373688780783197),
+);
 
 /// **The side at infinity of `sel`'s faces** — the one reader of a
 /// shell's role (D10, Booleans: `Out` is an outer boundary, `In` a
@@ -513,7 +518,7 @@ fn aim_turn() -> (f64, f64) {
 /// selection's reach from that point, beyond every face, so its start
 /// lies on the side at infinity, and meets the face at 10° from its
 /// outward normal ([`AIM_INCIDENCE`]), turned about it off the coordinate
-/// planes ([`aim_turn`]). It reads the side as the sign of its count of
+/// planes ([`AIM_TURN`]). It reads the side as the sign of its count of
 /// crossings (D10, Booleans; [`ray_crossings`]): a ray within the band
 /// of an edge meets it, half a crossing for each face the edge bounds,
 /// crossings in band of each other are summed, and the first nonzero
@@ -734,7 +739,7 @@ enum Aimed {
 
 /// **One aimed ray**: the line through `aim` on `face` at
 /// [`AIM_INCIDENCE`] to `normal`, turned off the coordinate planes
-/// ([`aim_turn`]), read from twice the selection's reach before `aim`
+/// ([`AIM_TURN`]), read from twice the selection's reach before `aim`
 /// off the sign of its count.
 ///
 /// The ray is its line through `aim` along `−out` and the advance it
@@ -765,8 +770,8 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
     // The ray is scratch: no output keeps its aim, and only the
     // crossings it reads decide.
     let (b1, b2) = normal.orthonormal_basis();
-    let (turn_sin, turn_cos) = aim_turn();
-    let tangent = b1 * T::from_f64(turn_cos) + b2 * T::from_f64(turn_sin);
+    let (turn_sin, turn_cos) = AIM_TURN;
+    let tangent = b1 * T::lit(turn_cos) + b2 * T::lit(turn_sin);
     let out = normal * T::lit(geom_core::lit!(AIM_INCIDENCE.0))
         + tangent * T::lit(geom_core::lit!(AIM_INCIDENCE.1));
     let reach = selection_reach(body, faces, aim, band)?;
@@ -1104,6 +1109,21 @@ mod aimed_ray_tests {
     use super::*;
     use crate::test_support_fixtures::brick;
     use geom_core::Tol;
+
+    /// The written turn lies in the enclosure of the golden angle's
+    /// `(sin, cos)` (`Interval::sin_cos` of the angle's point), so the
+    /// pair is the angle's to the enclosure's width on every platform,
+    /// whichever way a platform's own `sin_cos` rounds.
+    #[test]
+    fn the_aim_turn_is_the_golden_angles() {
+        use geom_core::{Bounds, Interval, Real};
+        let (sin, cos) = Interval::from_f64(geom_core::GOLDEN_ANGLE).sin_cos();
+        let (s, c) = (AIM_TURN.0.get(), AIM_TURN.1.get());
+        assert!(Bounds::lo(sin) <= s && s <= Bounds::hi(sin), "sin {s}");
+        assert!(Bounds::lo(cos) <= c && c <= Bounds::hi(cos), "cos {c}");
+        // Narrow enough to tell a mistyped digit.
+        assert!(Bounds::hi(sin) - Bounds::lo(sin) < 1e-12);
+    }
 
     /// **A ray that starts before its line's origin reads what lies
     /// between them**: the crossings and marks of a ray from its start

@@ -349,18 +349,21 @@ pub use editor_core::DocParamField;
 // `Framed` is a body value: its body in its own coordinates and the
 // frame it computed in, which a payload holds wherever it holds a body;
 // `EvalCounters` counts what an evaluation built (a copy builds
-// nothing); `ComputingTwist` is `EvalOptions::computing_twist`'s type,
-// the second computing frame a test runs an evaluation in;
-// `DEFAULT_MEMBER_BUDGET` is `EvalOptions::member_budget`'s one default,
+// nothing); `DEFAULT_MEMBER_BUDGET` is `EvalOptions::member_budget`'s one default,
 // which a caller raising or lowering the budget reads it against.
 pub use editor_core::{
-    BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, ComputingTwist,
-    DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation,
-    FamilyResult, Framed, Held, Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
-    NodeResult, NodeStanding, NodeValue, PoseValue, PriorRefusal, SplitSide, Stop, Stopped,
-    ValuePayload, Whole, evaluate,
+    BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, DEFAULT_MEMBER_BUDGET,
+    DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation, FamilyResult, Framed,
+    Held, Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult,
+    NodeStanding, NodeValue, PoseValue, PriorRefusal, SplitSide, Stop, Stopped, ValuePayload,
+    Whole, evaluate,
 };
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
+// `ComputingTwist` is `EvalOptions::computing_twist`'s type, the second
+// computing frame a test runs an evaluation in: a test's setting, which
+// only a test build compiles.
+#[cfg(feature = "test-support")]
+pub use editor_core::ComputingTwist;
 // A dual evaluates bound to its build of record (DUAL-DESIGN DL3):
 // `evaluate_recorded` takes the base-scalar evaluation and refuses every
 // node it refused; `evaluate` is the door of a scalar that is its own

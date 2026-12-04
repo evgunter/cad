@@ -915,7 +915,7 @@ fn iso_arc_g<T: SpanLocate>(t: T, t0: T, angle: T, breaks: &KnotVector, ends: &[
     if spans == 0 || !(ends.is_empty() || ends.len() == spans + 1) {
         return T::from_f64(f64::NAN);
     }
-    let m = T::count(spans);
+    let m = T::integer(spans);
     let h = angle / m;
     // tan(h/4) through sin/cos — no transcendental beyond the scalar's
     // own `sin_cos` (the same door every harmonic pcurve uses).
@@ -930,7 +930,7 @@ fn iso_arc_g<T: SpanLocate>(t: T, t0: T, angle: T, breaks: &KnotVector, ends: &[
     let mut acc: Option<T> = None;
     for span in set.first.index()..=set.last.index() {
         let k = span.saturating_sub(degree);
-        let kf = T::count(span.saturating_sub(degree));
+        let kf = T::integer(span.saturating_sub(degree));
         let phi = (t - t0) - (kf + T::from_f64(0.5)) * h;
         let s = crate::edge_nurbs::sub_arc_fraction_at_angle(phi, tan_q);
         let s = match (ends.get(k), ends.get(k + 1)) {
@@ -1245,7 +1245,7 @@ impl<T: Real> Pcurve<T> {
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn iso_line_for_tests(p0: [f64; 2], pl: [f64; 2]) -> Option<Self> {
-        let c = T::from_f64;
+        let c = geom_core::test_support::fixture::<T>;
         match (pl[0] == 0.0, pl[1] == 0.0) {
             (true, false) => Some(Pcurve::IsoLine {
                 line: ChartLine::column(c(p0[0])),
@@ -9521,7 +9521,7 @@ fn arc_rim_weight<T: SpanLocate>(
     angle: T,
     spans: usize,
 ) -> ArcRimWeight<T> {
-    let h = angle / T::count(spans);
+    let h = angle / T::integer(spans);
     let (sin_half, cos_half) = (h * T::from_f64(0.5)).sin_cos();
     let margin = match arc_rim_ratio(column) {
         Some(w) => w - cos_half,
@@ -9605,7 +9605,7 @@ pub(crate) fn arc_rim_turn<T: Decide>(
         Ok(Sign::Positive) => {}
         Ok(Sign::Zero | Sign::Negative) | Err(_) => return None,
     }
-    let m = T::count(spans);
+    let m = T::integer(spans);
     Some(T::from_f64(2.0) * w.acos() * m)
 }
 
@@ -9824,10 +9824,10 @@ fn run_iso_arc_checks<T: Decide>(
     // sub-arc breaks over the chart's own held domain, both in `T`.
     let kn = b.knot_values().values();
     let expected: Vec<T> = {
-        let m = T::count(spans);
+        let m = T::integer(spans);
         let mut v = vec![cu0, cu0, cu0];
         for k in 1..spans {
-            let t = cu0 + (cu1 - cu0) * T::count(k) / m;
+            let t = cu0 + (cu1 - cu0) * T::integer(k) / m;
             v.push(t);
             v.push(t);
         }
@@ -9983,7 +9983,7 @@ fn run_iso_arc_checks<T: Decide>(
     let mut chat: Vec<Point3<T>> = Vec::with_capacity(2 * spans + 1);
     chat.push(on(T::zero()));
     for k in 0..spans {
-        let base = h * T::count(k);
+        let base = h * T::integer(k);
         chat.push(tangent(base + h * T::from_f64(0.5)));
         chat.push(on(base + h));
     }
@@ -10399,7 +10399,7 @@ fn seam_envelope<T: Decide>(
             // The Greville abscissa of the held knots, summed in
             // order from the first (`f64`'s sum from `-0.0` is that).
             let window = &kn[i + 1..=i + p];
-            let xi = window[1..].iter().fold(window[0], |a, k| a + *k) / T::count(p);
+            let xi = window[1..].iter().fold(window[0], |a, k| a + *k) / T::integer(p);
             let t_at = (xi - v0) / rate;
             hull = hull.max((*cp - (origin + dir.get() * t_at)).norm());
         }
@@ -11268,7 +11268,7 @@ fn farthest_at<T: Real>(
 /// [`INCIDENCE_SAMPLES`] + 1 evenly spaced parameters of `[t0, t1]`, its
 /// ends included.
 fn sample_schedule<T: Real>((t0, t1): (T, T)) -> impl Iterator<Item = T> {
-    (0..=INCIDENCE_SAMPLES).map(move |i| t0 + (t1 - t0) * T::count_ratio(i, INCIDENCE_SAMPLES))
+    (0..=INCIDENCE_SAMPLES).map(move |i| T::station(t0, t1, i, INCIDENCE_SAMPLES))
 }
 
 /// **The mint's incidence read alone** (D3), for a door that meters an

@@ -126,7 +126,7 @@ impl<T: geom_core::Real> TrigPoly<T> {
     /// The harmonics `1..=N` read, `N` the degree capped at four, each
     /// with its `k` as a scalar.
     fn harmonics(&self) -> impl Iterator<Item = (usize, T)> {
-        (1..=self.degree.min(4)).map(|k| (usize::from(k), T::count(k)))
+        (1..=self.degree.min(4)).map(|k| (usize::from(k), T::integer(k)))
     }
 
     /// **A bound on the true `F`'s `|F⁗|`** where the harmonics are
@@ -170,7 +170,7 @@ impl<T: geom_core::Real> TrigPoly<T> {
             acc + self.cos[k] * sc[k].1 + self.sin[k] * sc[k].0
         });
         let top = self.degree.min(4);
-        let deg = T::count(top);
+        let deg = T::integer(top);
         let charged = |value: T, order: i32| Rounded {
             value,
             error: deg.powi(order) * noise,
@@ -441,9 +441,9 @@ fn ladder_roots<T: Decide>(
     // none off it is well conditioned. Thirty-two steps are what make
     // the list complete: some candidate always passes the conditioning
     // floor unless `F` is identically zero (module docs).
-    let step = T::tau() / T::count(POLE_CANDIDATES);
+    let step = T::tau() / T::integer(POLE_CANDIDATES);
     let shifts = (0..=POLE_CANDIDATES / 2).flat_map(|k| {
-        let k = T::count(k);
+        let k = T::integer(k);
         [step * k, T::zero() - step * k]
     });
     // `k = 0` yields the zero shift twice; the second copy is dropped.
@@ -879,11 +879,11 @@ fn subdivision<T: Decide>(
     // `θ` is an angle by construction: one turn of it, cut and closed.
     let turn = Period::<T>::angle();
     let n = SUBDIVISION_START;
-    let piece = turn.length() / T::count(n);
+    let piece = turn.length() / T::integer(n);
     let base = (t0 + t1) / two - turn.half();
     let mut ends: Vec<(T, Sign)> = (0..n)
         .filter_map(|k| {
-            let from = base + piece * T::count(k);
+            let from = base + piece * T::integer(k);
             SPLITS.iter().find_map(|&share| {
                 let t = from + piece * T::lit(share);
                 side(t).map(|s| (t, s))

@@ -4063,19 +4063,19 @@ pub fn sample_param<T: Real>(t0: T, t1: T, i: u32) -> T {
 /// by inclusion isotonicity its read's enclosure lies in that read's,
 /// and a decision can only move out of the band, never across it.
 pub(crate) fn held_station<T: Real>(domain: (f64, f64), held: (T, T), i: u32, samples: u32) -> T {
-    match schedule_fraction(i, samples) {
+    match schedule_fraction(i, samples).get() {
         0.0 => held.0,
         1.0 => held.1,
         _ => T::from_f64(schedule_param(domain.0, domain.1, i, samples)),
     }
 }
 
-/// The fraction `i / (samples − 1)` of a uniform `samples`-point
+/// The share `i` of `samples − 1` of a uniform `samples`-point
 /// schedule — an exact dyadic when `samples − 1` is a power of two, as
 /// every fixed schedule in this crate's certificates is. The same
 /// precondition as [`schedule_param`].
-pub(crate) fn schedule_fraction(i: u32, samples: u32) -> f64 {
-    f64::from(i) / f64::from(samples - 1)
+pub(crate) fn schedule_fraction(i: u32, samples: u32) -> geom_core::Share {
+    geom_core::Share::of(i, samples - 1)
 }
 
 /// **The one uniform sample schedule** over a parameter interval: sample
@@ -4114,11 +4114,11 @@ pub fn schedule_param<T: Real>(t0: T, t1: T, i: u32, samples: u32) -> T {
         samples >= 2 && i < samples,
         "schedule_param: sample {i} of a {samples}-point schedule"
     );
-    match schedule_fraction(i, samples) {
+    match schedule_fraction(i, samples).get() {
         0.0 => t0,
         0.5 => geom::mid_param(t0, t1),
         1.0 => t1,
-        _ => t0 + (t1 - t0) * T::count_ratio(i, samples - 1),
+        _ => T::station(t0, t1, i, samples - 1),
     }
 }
 
@@ -4366,12 +4366,11 @@ fn mapped_source<T: Decide>(
     let Some(mc) = declared else {
         return Ok(());
     };
-    let frac = T::count_ratio(i, CERT_SAMPLES - 1);
     check_residual(
         "carrier_matches_mapped_source",
         CertCheck::MappedSource,
         i,
-        Margin::of(p.distance(mc.eval(frac))),
+        Margin::of(p.distance(mc.at_station(i, CERT_SAMPLES - 1))),
         band,
         max_residual,
     )
@@ -5785,12 +5784,11 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             // keeps it legal.
             Resolved::Scaffold(mc) => {
                 let p = spec.carrier.eval(t);
-                let s = T::count_ratio(i, CERT_SAMPLES - 1);
                 check_residual(
                     "carrier_matches_mapped_source",
                     CertCheck::MappedSource,
                     i,
-                    Margin::of(p.distance(mc.eval(s))),
+                    Margin::of(p.distance(mc.at_station(i, CERT_SAMPLES - 1))),
                     band,
                     &mut max_residual,
                 )?;
@@ -7227,7 +7225,7 @@ mod tests {
         m = m.max(spec.carrier.eval(t1).distance(end));
         for i in 0..CERT_SAMPLES {
             let p = spec.carrier.eval(sample_param(t0, t1, i));
-            let frac = schedule_fraction(i, CERT_SAMPLES);
+            let frac = schedule_fraction(i, CERT_SAMPLES).get();
             let v = v0 + (v1 - v0) * frac;
             m = m.max(p.distance(surface.eval(u, v)));
         }
@@ -7437,7 +7435,7 @@ mod tests {
             let p = mapped
                 .carrier
                 .eval(sample_param(mapped.param_start, mapped.param_end, i));
-            let s = schedule_fraction(i, CERT_SAMPLES);
+            let s = schedule_fraction(i, CERT_SAMPLES).get();
             mapped_legacy = mapped_legacy.max(p.distance(mc.eval(s)));
         }
         let mapped_delta = ulps(mapped_cert.max_residual, mapped_legacy);
