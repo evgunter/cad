@@ -21,7 +21,7 @@ re-take finds no reading newly refused (E3).**
   row and no escalation of those decisions is logged in any common test.
 - **E2.** The most promising pose I could think of, a plane facet on a
   cylinder's flat cap, is not built by the merge base: its boolean refuses the
-  cut or returns the cylinder uncut. Detail under E2.
+  cut or returns the cylinder uncut. Detail under N1.
 
 Every T is carried out on the tree as the body says, with the exceptions in
 the findings. All twelve MINORs of my first report are closed or scheduled.
