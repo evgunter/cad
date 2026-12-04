@@ -6,7 +6,8 @@ status: parked
 opened: 2026-12-04
 priority: P1
 cost: M
-blocked_on: [7481, the-edge-edge-and-point-record-confirms-read-no-material-sides]
+blocked_on: [7481]
+refs: [the-edge-edge-and-point-record-confirms-read-no-material-sides, 8222]
 ---
 
 
@@ -23,7 +24,7 @@ Under the ruling, both are a **coincidence**. Tier 3 finds it, keeps no fact of 
 ## Blocked on
 
 - **PR 7481** (`heldrecords/split-on`): the split records the coincident edges it mints. Without it, the keel half moves from a `HigherOrder` refusal to an `UnrecordedContact` refusal.
-- **The edge–edge confirm reading sides** (`the-edge-edge-and-point-record-confirms-read-no-material-sides`): the gate's reading this hands to.
+- ~~The edge–edge confirm reading sides~~: landed in PR 8222 (2026-12-04), so the gate now reads a recorded edge–edge overlap's wedges. The censusread row stays open for the point, edge–face, crossing and vertex lanes, which a coincidence does not need.
 
 ## Witnesses
 
