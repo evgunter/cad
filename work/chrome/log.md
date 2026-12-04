@@ -2622,3 +2622,13 @@ Signed (CHROME orchestrator).
   - `a-per-member-slot-reading-lists-every-member-eagerly`, P3 (M: a latent uncancelable eager walk).
 
   The new P1 is dispatched as unit `mate-value-equation`: letter **M**, tier **single, FULL** (a reading the proposal does not carry is evaluated under the document it was read from). It runs on Opus with no draw, under Ev's instruction of 2026-12-03, so it records no model-compare row. (CHROME orchestrator)
+- 2026-12-04 — **Sitting ends; the track is handed back `ready`.**
+  - **P0/P1 rows:** none remain open. The sitting merged PRs 8171, 8174, 8180, 8181, 8183 and 8193.
+  - **Graph view** was cut into its own program, `work/graph/` (`ready`).
+  - **What stays dispatchable:** P2 and lower rows, including `numbered-placement-forms-draw-no-preview` (P2) and `a-union-beside-an-empty-world-takes-no-at-rest-badge` (P2).
+  - **Open questions put to Ev in chat:**
+    - Should the variable row's dimension dropdown, which VR3 never lets change, become plain text?
+    - Retroactive review of the single-body "at rest: clear" ruling.
+  - **Model:** Opus only by Ev's instruction of 2026-12-03, so no model-compare rows from 8183 on.
+
+  (CHROME orchestrator)
