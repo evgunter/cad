@@ -672,7 +672,8 @@ fn a_step_running_to_a_written_coordinate_opens_and_its_neighbours_edit() {
         matches!(pen.step(&|_| None, Tol::witness()), Err(HeldStepFault::Pen)),
         "the pen step has no view outside an evaluation"
     );
-    assert!(pen.words().starts_with("line_to"), "{}", pen.words());
+    let words = pen.words(&[], Notation::CANONICAL);
+    assert!(words.starts_with("line_to"), "{words}");
     let canonical = Notation::CANONICAL;
     set(
         &mut held,

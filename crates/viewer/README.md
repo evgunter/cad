@@ -87,10 +87,10 @@ empty field; nothing is stored until you type a name and press
 
 In the Properties panel, every named variable is a row of the
 document-variables list, and the row is where it is edited:
-`t = [ 20 ] [ length ] [ mm ]` — its value field, its dimension and the
+`[ t = 20 ] [ length ] [ mm ]` — its value field, its dimension and the
 unit its value is written in — with its `range?` door under it. A
 defined variable's field says its formula and what it reads,
-`w = [ 2 * t = 40 mm ]`, and takes a new formula or a value; an index's
+`[ w = 2 * t = 40 mm ]`, and takes a new formula or a value; an index's
 row is its count. A variable's dimension is fixed when it is declared,
 so the dimension picker shows every other dimension disabled, saying
 why. An **edit t** door under a slot driven by `t` scrolls to `t`'s row

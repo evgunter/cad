@@ -5692,8 +5692,9 @@ mod properties_pane_tests {
 
     /// **A driven slot's row stays inside the Properties pane however
     /// long its expression** — drawn by the real `slot_group_ui`. The
-    /// field says the expression ahead of its value, cut short, and the
-    /// value whole; the whole expression is never painted on the row.
+    /// field says the expression ahead of its value, cut short to the
+    /// field's room, and the value whole; the whole expression is never
+    /// painted on the row.
     #[test]
     fn a_long_driven_source_stays_inside_the_properties_pane() {
         let source = vec!["1 mm"; 40].join(" + ");
@@ -5709,20 +5710,24 @@ mod properties_pane_tests {
         assert_eq!(row.source.as_deref(), Some(source.as_str()));
         let showing =
             crate::pane::properties::slot_showing(&row, None, None, pane.app.session.notation());
-        let lead = showing.lead.expect("a driven field says its expression");
+        assert_eq!(showing.expression.as_deref(), Some(source.as_str()));
         let field = showing.text.expect("a driven row shows its reading");
-        assert_eq!(field, "= 0.04 m");
-        assert!(lead.ends_with('…'), "the expression is cut short: {lead}");
+        assert_eq!(field, "0.04 m");
         let landed = pane.landed();
-        for text in [lead, field] {
-            let run = landed
-                .iter()
-                .find(|landed| landed.text.trim_end() == text)
-                .unwrap_or_else(|| panic!("`{text}` was never painted"));
+        let head = landed
+            .iter()
+            .find(|landed| landed.text.starts_with("= ") && landed.text.contains('…'))
+            .unwrap_or_else(|| panic!("the field's head is painted, cut short"));
+        let value = landed
+            .iter()
+            .find(|landed| landed.text == field)
+            .unwrap_or_else(|| panic!("`{field}` was never painted"));
+        for run in [head, value] {
             for line in &run.rows {
                 assert!(
                     line.right() <= run.clip.right() + crate::pane::headless::SLACK,
-                    "`{text}` ends {} points past the pane",
+                    "`{}` ends {} points past the pane",
+                    run.text,
                     line.right() - run.clip.right()
                 );
             }
@@ -7315,22 +7320,25 @@ mod properties_pane_tests {
         (value - expected).abs() <= 1e-12 * expected.abs().max(1.0)
     }
 
-    /// The runs painted on the row whose first run reads `label`, left
-    /// to right from it.
-    fn row_runs(painted: &[(String, egui::Rect)], label: &str) -> Vec<(String, egui::Rect)> {
+    /// The runs painted on the row whose first run `starts`, left to
+    /// right from it, each trimmed.
+    fn row_runs(
+        painted: &[(String, egui::Rect)],
+        starts: impl Fn(&str) -> bool,
+    ) -> Vec<(String, egui::Rect)> {
         let at = painted
             .iter()
-            .find(|(run, _)| run == label)
+            .find(|(run, _)| starts(run))
             .map(|(_, rect)| *rect)
-            .unwrap_or_else(|| panic!("a run reads {label:?}: {painted:?}"));
+            .unwrap_or_else(|| panic!("a run starts the row: {painted:?}"));
         let mut row: Vec<(String, egui::Rect)> = painted
             .iter()
             .filter(|(run, rect)| {
-                !run.is_empty()
+                !run.trim().is_empty()
                     && (rect.center().y - at.center().y).abs() < 2.0
                     && rect.min.x >= at.min.x
             })
-            .cloned()
+            .map(|(run, rect)| (run.trim().to_owned(), *rect))
             .collect();
         row.sort_by(|a, b| a.1.min.x.total_cmp(&b.1.min.x));
         row
@@ -7352,7 +7360,7 @@ mod properties_pane_tests {
         driven.settle();
     }
 
-    /// **A variable's row is where it is edited**: `t = [ 20 ] [ length
+    /// **A variable's row is where it is edited**: `[ t = 20 ] [ length
     /// ] [ mm ]` is painted on one line of the variables list with
     /// nothing selected, and a value typed into its field lands on `t`.
     ///
@@ -7364,12 +7372,10 @@ mod properties_pane_tests {
         let mut driven = Driven::with(vec![declare_t(0.02)]);
         driven.select(Selection::None);
         let painted = driven.quiet();
-        let row: Vec<String> = row_runs(&painted, "t =")
-            .into_iter()
-            .map(|(run, _)| run)
-            .collect();
-        assert_eq!(row, ["t =", "20", "length", "mm"], "{painted:?}");
-        let at = row_runs(&painted, "t =")[1].1.center();
+        let t_row = row_runs(&painted, |run| run.trim_end() == "t =");
+        let runs: Vec<&str> = t_row.iter().map(|(run, _)| run.as_str()).collect();
+        assert_eq!(runs, ["t =", "20", "length", "mm"], "{painted:?}");
+        let at = t_row[1].1.center();
         driven.click_at(at);
         type_over_focused(&mut driven, "35");
         let (_, held) = t_held(&driven);
@@ -7600,11 +7606,10 @@ mod properties_pane_tests {
         for selection in [Selection::None, Selection::Variable(w)] {
             driven.select(selection.clone());
             let painted = driven.quiet();
+            let w_row = row_runs(&painted, |run| run.starts_with("w = t"));
             assert!(
-                painted
-                    .iter()
-                    .any(|(run, _)| run.ends_with(&format!("= {}", crate::props::NO_VALUE))),
-                "{selection:?}: w's field says it reads nothing: {painted:?}"
+                w_row.iter().any(|(run, _)| run == crate::props::NO_VALUE),
+                "{selection:?}: w's field says it reads nothing: {w_row:?}"
             );
             let said = painted
                 .iter()
@@ -12207,9 +12212,13 @@ mod properties_pane_tests {
                 !runs.iter().any(|run| run.contains("cannot hold")),
                 "the editor holds a driven profile: {runs:?}"
             );
+            // The field says `x = w = 0.07 m` in the one shape: its name
+            // and expression as one run ahead of the value, the value
+            // where the number goes.
             assert!(
-                runs.iter().any(|run| run.contains("= w")),
-                "the driven argument says its expression: {runs:?}"
+                runs.windows(2)
+                    .any(|pair| pair[0].trim_end() == "x = w =" && pair[1] == "0.07 m"),
+                "the driven argument says `x = w = 0.07 m`: {runs:?}"
             );
             let before = held_step(&driven, 2);
             let Step::LineTo(Target::Point(corner)) = before else {
@@ -12220,10 +12229,7 @@ mod properties_pane_tests {
                 "the held number is the expression's reading"
             );
             let committed = driven.app.session.committed_doc().clone();
-            // The driven field is the one whose text is the driven
-            // marker and its reading.
-            let marker = format!("{} ", crate::props::DRIVEN);
-            let at = nth(&painted, |run| run.starts_with(&marker), 0);
+            let at = nth(&painted, driven_x, 0);
             drag(&mut driven, at, 6, |_| {});
             driven.settle();
             let Step::LineTo(Target::Point(after)) = held_step(&driven, 2) else {
@@ -12236,11 +12242,120 @@ mod properties_pane_tests {
             );
         }
 
+        /// **A driven argument's field keeps its row's room**: the
+        /// outline's far corner's x driven by a long expression, the
+        /// rest of that row — the `y` field and the unit picker after it
+        /// — lands no further along than when the same x is a literal
+        /// long enough to fill its field, and the
+        /// x field's value is drawn whole inside the field. The
+        /// expression is what gives way (`widgets::field_head`), cut
+        /// short with `…`.
+        ///
+        /// Red if a driven field's head is laid out on top of the room
+        /// its name gives it, which pushes its siblings along the row
+        /// and past the pane. (The row is compared with its literal
+        /// self rather than with the pane's edge: a held point row
+        /// already runs past a side pane's width when every argument is
+        /// a number — `work/chrome/a-held-step-row-runs-past-a-side-panes-edge.md`.)
+        #[test]
+        fn a_driven_argument_keeps_its_rows_other_fields_inside_the_pane() {
+            let expression = "w/4 + w/4 + w/4 + w/4";
+            let drawn = |written: SessionOp| {
+                Driven::with(vec![
+                    SessionOp::DeclareVar {
+                        name: pncad::document::VarName::from_static("w"),
+                        value: pncad::document::FreeVar::continuous(
+                            pncad::document::Dimension::Length,
+                            0.07,
+                        ),
+                    },
+                    written,
+                    SessionOp::Select(Selection::Node(profile())),
+                ])
+                .landed()
+            };
+            let driven = drawn(SessionOp::SetSlotExpression {
+                node: profile(),
+                slot: outline(2, StepArg::TargetX),
+                text: expression.to_owned(),
+            });
+            // The literal whose number fills its field's whole room: the
+            // most of the row a field over a number ever takes.
+            let literal = drawn(SessionOp::SetSlot {
+                node: profile(),
+                slot: outline(2, StepArg::TargetX),
+                value: crate::props::SlotValue::Continuous(0.071_234_567_891_234),
+            });
+            let line = |run: &crate::pane::headless::Landed| run.rows[0].center().y;
+            let head = driven
+                .iter()
+                .position(|run| run.text.starts_with("x = ") && run.text.contains('…'))
+                .unwrap_or_else(|| panic!("the driven x field's head is painted, cut short"));
+            // The same step's x field over the literal: the same
+            // count of x heads in before it (a driven row's notes can
+            // move the rows under it, so not the same height).
+            let x_head = |run: &crate::pane::headless::Landed| run.text.starts_with("x =");
+            let nth = driven[..head].iter().filter(|run| x_head(run)).count();
+            let literal_head = literal
+                .iter()
+                .enumerate()
+                .filter(|(_, run)| x_head(run))
+                .nth(nth)
+                .map(|(at, _)| at)
+                .unwrap_or_else(|| panic!("the literal row's x field is painted"));
+            let on_row = |landed: &[crate::pane::headless::Landed], head: usize| {
+                let at = line(&landed[head]);
+                landed
+                    .iter()
+                    .filter(|run| (line(run) - at).abs() < 4.0)
+                    .map(|run| (run.text.clone(), run.rows[0].left()))
+                    .collect::<Vec<(String, f32)>>()
+            };
+            let (driven_row, literal_row) = (on_row(&driven, head), on_row(&literal, literal_head));
+            let after_x = |row: &[(String, f32)]| -> Vec<(String, f32)> {
+                let y = row
+                    .iter()
+                    .position(|(text, _)| text.starts_with("y ="))
+                    .unwrap_or_else(|| panic!("the row keeps its y field: {row:?}"));
+                row[y..].to_vec()
+            };
+            let (driven_after, literal_after) = (after_x(&driven_row), after_x(&literal_row));
+            assert!(
+                driven_after.len() >= literal_after.len(),
+                "the row after x draws what it draws over a literal: \
+                 {driven_row:?} against {literal_row:?}"
+            );
+            for ((text, left), (_, was)) in driven_after.iter().zip(&literal_after) {
+                assert!(
+                    left - was <= crate::pane::headless::SLACK,
+                    "`{text}` lands {} points further along than over a literal: \
+                     {driven_row:?} against {literal_row:?}",
+                    left - was
+                );
+            }
+            let value = &driven[head + 1];
+            assert_eq!(value.text, "0.07 m", "the value is whole: {driven_row:?}");
+            for run in [&driven[head], value] {
+                for rect in &run.rows {
+                    assert!(
+                        rect.right() <= run.clip.right() + crate::pane::headless::SLACK,
+                        "`{}` ends {} points past its field: {driven_row:?}",
+                        run.text,
+                        rect.right() - run.clip.right()
+                    );
+                }
+            }
+            assert!(
+                !driven_row.iter().any(|(text, _)| text.contains(expression)),
+                "the whole expression is not painted on the row: {driven_row:?}"
+            );
+        }
+
         /// A click into the outline's step 2 field, held: answers that
         /// step, as the editor names it.
         fn hold_step_two(driven: &mut Driven) -> crate::marks::EditedStep {
             let painted = driven.quiet();
-            // Row 2's first field: the run after the first `x ` label
+            // Row 2's first field: the run after the first `x =` head
             // that follows the row number `2`.
             let row = painted
                 .iter()
@@ -12249,7 +12364,7 @@ mod properties_pane_tests {
             let label = row
                 + painted[row..]
                     .iter()
-                    .position(|(run, _)| run.trim() == "x")
+                    .position(|(run, _)| run.trim() == "x =")
                     .expect("row 2 has an x field");
             let at = painted[label + 1].1.center();
             let button = |pressed| egui::Event::PointerButton {
@@ -12395,19 +12510,25 @@ mod properties_pane_tests {
             driven.quiet();
         }
 
+        /// The head of a field named `x`, as its own run: `x = ` over a
+        /// literal, `x = <expression> = ` over an argument an expression
+        /// drives ([`crate::props::Equation::head`]).
+        fn any_x(run: &str) -> bool {
+            run.starts_with("x =")
+        }
+
+        /// [`any_x`], over an argument an expression drives.
+        fn driven_x(run: &str) -> bool {
+            any_x(run) && run.trim_end() != "x ="
+        }
+
         /// Type `text` into the `nth` field named `x`, replacing what
         /// it holds, and press Enter: the runs painted on the Enter
         /// frame and the two after it, where the field hands its text
-        /// over (`widgets::value_field_ops`). A field's name is its own
-        /// run, `x ` over a literal and `x = <expression> ` over an
-        /// argument an expression drives.
+        /// over (`widgets::value_field_ops`).
         fn type_into_x(driven: &mut Driven, nth_x: usize, text: &str) -> Vec<Vec<String>> {
             let painted = driven.quiet();
-            let at = nth(
-                &painted,
-                |run| run == "x " || run.starts_with("x = "),
-                nth_x,
-            );
+            let at = nth(&painted, any_x, nth_x);
             let key = |key, modifiers| egui::Event::Key {
                 key,
                 physical_key: None,
@@ -12758,8 +12879,8 @@ mod properties_pane_tests {
             let Step::At(start) = before else {
                 panic!("the outline opens with its anchor: {before:?}")
             };
-            // A field's name is painted as its own run.
-            let at = nth(&painted, |run| run == "x ", 0);
+            // A field's head is painted as its own run.
+            let at = nth(&painted, any_x, 0);
             drag(&mut driven, at, 6, |driven| {
                 let Step::At(moved) = held_step(driven, 0) else {
                     panic!("still the anchor")
@@ -13018,8 +13139,7 @@ mod properties_pane_tests {
             let committed = driven.app.session.committed_doc().clone();
             let held = edit(&mut driven).programs().expect("lowers");
             let painted = driven.quiet();
-            let marker = format!("{} ", crate::props::DRIVEN);
-            let at = nth(&painted, |run| run.starts_with(&marker), 0);
+            let at = nth(&painted, driven_x, 0);
             drag(&mut driven, at, 6, |_| {});
             driven.settle();
             let (row, _, pending, status) = left(&mut driven);
@@ -13047,8 +13167,7 @@ mod properties_pane_tests {
             let mut driven = with_w();
             type_into_x(&mut driven, 0, "w/7");
             let painted = driven.quiet();
-            let marker = format!("{} ", crate::props::DRIVEN);
-            let at = nth(&painted, |run| run.starts_with(&marker), 0);
+            let at = nth(&painted, driven_x, 0);
             drag(&mut driven, at, 6, |_| {});
             driven.settle();
             let (row, _, pending, status) = left(&mut driven);
@@ -13097,7 +13216,7 @@ mod properties_pane_tests {
             let plus = nth(&painted, |run| run == "+", 0);
             driven.click_at(plus);
             driven.quiet();
-            // The inserted row's x is the second `x ` run.
+            // The inserted row's x is the second `x =` run.
             let x = |driven: &Driven| match held_step(driven, 1) {
                 Step::LineTo(Target::Point(point)) => point.x,
                 other => panic!("the inserted row is a point leg: {other:?}"),
@@ -15159,7 +15278,9 @@ mod properties_pane_tests {
                 other => panic!("a count: {other:?}"),
             }
         };
-        let at = count_drive::beside(&mut driven, "n =");
+        let at = row_runs(&driven.quiet(), |run| run.trim_end() == "n =")[1]
+            .1
+            .center();
         count_drive::bump(&mut driven, at);
         assert_eq!(count(&driven), 4, "one key is one");
         count_drive::drag(&mut driven, at, 20);

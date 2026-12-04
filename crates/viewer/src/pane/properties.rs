@@ -176,19 +176,29 @@ impl ViewerBehavior<'_> {
         }
     }
 
-    /// **A free variable's row**: `x = [ 0.3 ] [ length ▾ ] [ mm ▾ ]` —
-    /// its name, its value field, its dimension
+    /// **A free variable's row**: `[ x = 0.3 ] [ length ▾ ] [ mm ▾ ]` —
+    /// its field, which says its name ahead of its value, its dimension
     /// ([`Self::dimension_picker_ui`]) and the unit its value is written
     /// in ([`Self::variable_unit_ui`]) — with its `range?` door under
     /// it, as a slot row has.
     fn free_variable_row_ui(&mut self, ui: &mut egui::Ui, row: &VariableRow, bring: Bring) {
-        let showing = variable_showing(row, *self.notation);
         let field = ui
             .horizontal(|ui| {
-                ui.label(row_name(&row.label, &showing));
+                // The dimension's picker, and the unit's where the
+                // dimension has units to choose between.
+                let pickers = if unit_choices(row.dimension).is_empty() {
+                    1
+                } else {
+                    2
+                };
+                let room = left_after(ui, &[], pickers);
                 let field = value_field_ops(
                     ui,
-                    showing,
+                    FieldShowing {
+                        name: Some(crate::tree::spelled_var(&row.label)),
+                        room: Some(room),
+                        ..variable_showing(row, *self.notation)
+                    },
                     value_gesture(ValueGestureName::Variable(row.var)),
                     variable_doors(row.var),
                     self.ops,
@@ -203,8 +213,8 @@ impl ViewerBehavior<'_> {
         self.variable_range_ui(ui, row);
     }
 
-    /// **A defined variable's row**: `w = [ 2 * t = 40 mm ]
-    /// [ length ▾ ]` — its name, its field, which says its
+    /// **A defined variable's row**: `[ w = 2 * t = 40 mm ]
+    /// [ length ▾ ]` — its field, which says its
     /// [`props::defined_equation`] and takes a new formula or a value
     /// ([`defined_showing`]), and its dimension; what it reads at each
     /// member, or why it reads nothing, under it ([`reading_notes`]).
@@ -216,13 +226,16 @@ impl ViewerBehavior<'_> {
         row: &props::DefinedRow,
         bring: Bring,
     ) {
-        let showing = defined_showing(row, *self.notation);
         let field = ui
             .horizontal(|ui| {
-                ui.label(row_name(&row.label, &showing));
+                let room = left_after(ui, &[], 1);
                 let field = value_field_ops(
                     ui,
-                    showing,
+                    FieldShowing {
+                        name: Some(crate::tree::spelled_var(&row.label)),
+                        room: Some(room),
+                        ..defined_showing(row, *self.notation)
+                    },
                     value_gesture(ValueGestureName::Variable(row.var)),
                     variable_doors(row.var),
                     self.ops,
@@ -251,6 +264,7 @@ impl ViewerBehavior<'_> {
     fn dimension_picker_ui(&self, ui: &mut egui::Ui, var: VarId, dimension: Dimension) {
         egui::ComboBox::from_id_salt(("variable_dimension", var.full().to_string()))
             .selected_text(dimension.to_string())
+            .width(UNIT_PICKER_WIDTH)
             .show_ui(ui, |ui| {
                 for offered in Dimension::ALL {
                     let refused = Refusal::kind_fixed(self.session.committed_doc(), var, offered);
@@ -327,9 +341,13 @@ impl ViewerBehavior<'_> {
         let field = ui
             .horizontal(|ui| {
                 ui.label(format!("count of {}", crate::tree::spelled_var(&row.label)));
+                let room = left_after(ui, &[], 0);
                 value_field_ops(
                     ui,
-                    defined_showing(&row, *self.notation),
+                    FieldShowing {
+                        room: Some(room),
+                        ..defined_showing(&row, *self.notation)
+                    },
                     value_gesture(ValueGestureName::Variable(index)),
                     variable_doors(index),
                     self.ops,
@@ -752,7 +770,14 @@ impl ViewerBehavior<'_> {
             SlotGroup::Scalar(row) => {
                 ui.horizontal(|ui| {
                     ui.label(row.label.as_str());
-                    self.slot_value_ui(ui, node, row);
+                    // The field is all the row holds besides its picker
+                    // and its words, so an expression has the rest.
+                    let mut after = vec![row.dimension.to_string()];
+                    if row.structural {
+                        after.push("structural".to_owned());
+                    }
+                    let room = left_after(ui, &after, 1);
+                    self.slot_value_ui(ui, node, row, Some(room));
                     self.slot_unit_ui(ui, node, core::slice::from_ref(row));
                     ui.weak(row.dimension.to_string());
                     if row.structural {
@@ -771,7 +796,7 @@ impl ViewerBehavior<'_> {
                     ui.label(family.label());
                     for (axis, row) in Axis3::ALL.iter().zip(rows.iter()) {
                         ui.weak(axis.label());
-                        self.slot_value_ui(ui, node, row);
+                        self.slot_value_ui(ui, node, row, None);
                     }
                     // ONE picker for the vector: the components of a
                     // point that are written at all are written in one
@@ -822,7 +847,15 @@ impl ViewerBehavior<'_> {
     /// semantics), with NO unit suffix on the text: the picker beside
     /// the field names the unit, and saying it twice adjacently says
     /// it once.
-    pub(crate) fn slot_value_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow) {
+    /// `room` is what the row leaves the field, where it leaves more
+    /// than a field over a number has ([`FieldShowing::room`]).
+    pub(crate) fn slot_value_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        node: RecipeNodeId,
+        row: &SlotRow,
+        room: Option<f32>,
+    ) {
         let draft = (self.drafts.expr_target == Some((node, row.slot)))
             .then_some(self.drafts.expr_text.as_str());
         // **The panel's value field, both doors and the gesture** —
@@ -834,7 +867,10 @@ impl ViewerBehavior<'_> {
         // happens to match.
         value_field_ops(
             ui,
-            slot_showing(row, None, draft, *self.notation),
+            FieldShowing {
+                room,
+                ..slot_showing(row, None, draft, *self.notation)
+            },
             value_gesture(ValueGestureName::Slot {
                 node,
                 slot: row.slot,
@@ -1588,10 +1624,11 @@ fn exists_notice(ui: &mut egui::Ui, theme: &Theme, name: &VarName, dimension: Di
 /// refused text the field holds for a re-type, when it holds one,
 /// shown as typed.
 ///
-/// A driven slot says its [`props::slot_equation`]: the name and the
-/// expression ahead of the number, the expression cut short past
-/// [`EXPRESSION_CHARS`] and said whole on hover, and its value in the
-/// number's place. The number is in the unit the slot is WRITTEN in
+/// The field says its [`props::slot_equation`]: its name, and the
+/// expression where one drives it, ahead of the number
+/// ([`props::Equation::head`], cut to the field's room by
+/// [`crate::widgets::value_field_ops`]), and the value in the number's
+/// place. The number is in the unit the slot is WRITTEN in
 /// ([`FieldWriting`]). A slot with no one value — it did not evaluate,
 /// or it has one per member — is still drawn, over a zero it does not
 /// show. A literal that evaluated shows its number
@@ -1604,17 +1641,19 @@ pub(crate) fn slot_showing(
 ) -> FieldShowing {
     let writing = FieldWriting::of(row.dimension, row.unit, notation);
     let number = props::slot_number(row, notation);
-    let equation = props::slot_equation(row, name, notation).filter(|_| draft.is_none());
-    let (text, source) = match draft {
-        Some(draft) => (Some(draft.to_owned()), None),
-        None => (props::field_text(row, notation), props::field_source(row)),
+    let said = props::slot_equation(row, name, notation);
+    let (expression, text, source) = match draft {
+        Some(draft) => (None, Some(draft.to_owned()), None),
+        None => (
+            said.expression.map(str::to_owned),
+            props::field_text(row, notation),
+            props::field_source(row),
+        ),
     };
     FieldShowing {
-        lead: equation.as_ref().map_or_else(
-            || name.map(str::to_owned),
-            |said| said.lead(Some(EXPRESSION_CHARS)),
-        ),
-        hover: equation.as_ref().and_then(cut_short),
+        name: name.map(str::to_owned),
+        expression,
+        room: None,
         writing,
         dimension: row.dimension,
         number,
@@ -1623,15 +1662,31 @@ pub(crate) fn slot_showing(
     }
 }
 
-/// **The most of an expression a value field says ahead of its value**
-/// ([`props::Equation::lead`]): the field's prefix is laid out whole, so
-/// a longer expression would widen the row past its pane.
-pub(crate) const EXPRESSION_CHARS: usize = crate::widgets::FIELD_GLYPHS;
-
-/// The equation said whole, where a field's lead cuts its expression
-/// short ([`EXPRESSION_CHARS`]).
-fn cut_short(equation: &props::Equation<'_>) -> Option<String> {
-    (equation.lead(Some(EXPRESSION_CHARS)) != equation.lead(None)).then(|| equation.to_string())
+/// **The width a row leaves its field** — what is left of `ui`'s line
+/// once the words `after` it and `pickers` unit pickers
+/// ([`UNIT_PICKER_WIDTH`], and the combo's icon) have theirs, each with
+/// the row's spacing.
+fn left_after(ui: &egui::Ui, after: &[String], pickers: u8) -> f32 {
+    let spacing = ui.spacing().item_spacing.x;
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let words: f32 = after
+        .iter()
+        .map(|text| {
+            spacing
+                + ui.fonts_mut(|fonts| {
+                    fonts
+                        .layout_no_wrap(text.clone(), font.clone(), egui::Color32::PLACEHOLDER)
+                        .size()
+                        .x
+                })
+        })
+        .sum();
+    let pickers = f32::from(pickers)
+        * (spacing
+            + UNIT_PICKER_WIDTH
+            + ui.spacing().interact_size.y
+            + 2.0 * ui.spacing().button_padding.x);
+    ui.available_width() - words - pickers
 }
 
 /// **A free variable's value field**: its number, in the unit it was
@@ -1640,8 +1695,9 @@ fn cut_short(equation: &props::Equation<'_>) -> Option<String> {
 pub(crate) fn variable_showing(row: &VariableRow, notation: Notation) -> FieldShowing {
     let writing = FieldWriting::of(row.dimension, row.unit, notation);
     FieldShowing {
-        lead: None,
-        hover: None,
+        name: None,
+        expression: None,
+        room: None,
         writing,
         dimension: row.dimension,
         number: props::shown_value(writing.unit, row.value.as_f64()),
@@ -1651,23 +1707,21 @@ pub(crate) fn variable_showing(row: &VariableRow, notation: Notation) -> FieldSh
 }
 
 /// **A defined variable's value field**: its [`props::defined_equation`]
-/// as a driven slot's field says one ([`slot_showing`]), with the
+/// as a driven slot's field says one ([`slot_showing`]) — the
+/// expression ahead of the number, the value in its place — with the
 /// formula as the text an edit starts from. A literal definition — a
-/// count may be one — shows its formula as it is written, with nothing
-/// ahead of it. A definition with no one value — it refuses, or it has
-/// one per member — holds a zero under its text, which no edit writes:
-/// a drag is refused by the value door.
+/// count may be one — says its value alone, as a fixed text: the field
+/// still steps under a drag, and an arrow key there is put back. A
+/// definition with no one value — it refuses, or it has one per member
+/// — holds a zero under its text, which no edit writes: a drag is
+/// refused by the value door.
 pub(crate) fn defined_showing(row: &props::DefinedRow, notation: Notation) -> FieldShowing {
     let writing = FieldWriting::of(row.dimension, None, notation);
-    let equation = props::defined_equation(row, None, notation);
-    let text = if row.driver.is_driven() {
-        equation.tail()
-    } else {
-        row.formula.clone()
-    };
+    let said = props::defined_equation(row, None, notation);
     FieldShowing {
-        lead: equation.lead(Some(EXPRESSION_CHARS)),
-        hover: cut_short(&equation),
+        name: None,
+        expression: said.expression.map(str::to_owned),
+        room: None,
         writing,
         dimension: row.dimension,
         number: props::shown_value(
@@ -1678,11 +1732,10 @@ pub(crate) fn defined_showing(row: &props::DefinedRow, notation: Notation) -> Fi
                 .and_then(props::Reading::one)
                 .map_or(0.0, SlotValue::as_f64),
         ),
-        text: Some(text),
+        text: Some(said.value),
         source: Some(row.formula.clone()),
     }
 }
-
 /// **The two doors a variable's field has**: a bare number is a
 /// value in the field's notation and nothing else moves; anything
 /// else is text for `SessionOp::SetVariableText`, which reads a number
@@ -1882,20 +1935,7 @@ impl Bring {
 /// ([`ViewerBehavior::variables_ui`]).
 const VARIABLES_SAW: &str = "variables_saw";
 
-/// **A variable row's name, ahead of its field**: `x =` where the field
-/// says only the value, and `w` where the field says `= <expression> =
-/// <value>` itself ([`props::Equation::lead`]), so the row reads as one
-/// [`props::Equation`] either way.
-fn row_name(label: &pncad::document::SpokenVar, showing: &FieldShowing) -> String {
-    let name = crate::tree::spelled_var(label);
-    match showing.lead {
-        Some(_) => name,
-        None => format!("{name} {}", props::DRIVEN),
-    }
-}
-
-/// What stands between two [`edit_doors`] on their line: the row
-/// labels' own separator.
+/// What stands between two [`edit_doors`] on their line.
 const EDIT_DOOR_SEPARATOR: &str = "·";
 
 /// **The free-move probe's row**: the three translation components of
@@ -2065,6 +2105,8 @@ mod layout_tests {
     #![allow(clippy::panic)]
 
     use pncad::document::{Dimension, SlotId, SpokenVar, VarId, VarName};
+
+    use eframe::egui;
 
     use super::{edit_doors, exists_notice, range_notes, reading_notes, slot_notes, slot_showing};
     use crate::pane::headless::{
@@ -2297,12 +2339,12 @@ mod layout_tests {
     }
 
     /// **What a slot field shows, arm by arm**: a driven slot says its
-    /// name, its expression and its value — `name = source = value`, the
-    /// first two ahead of the number and the value in its place — with
-    /// its edit opening on the source; a long expression is cut short
-    /// ahead of the number and said whole on hover; a held draft is
-    /// shown as typed, with nothing to seed, over a driven slot and a
-    /// literal alike.
+    /// name and its expression ahead of the number and its value in the
+    /// number's place — `name = source = value` in the one shape — with
+    /// its edit opening on the source; a literal says its name and its
+    /// number, `name = value`; a held draft is shown as typed, with no
+    /// expression and nothing to seed, over a driven slot and a literal
+    /// alike.
     #[test]
     fn a_slot_field_shows_its_reading_or_its_draft() {
         let value = SlotValue::of(Dimension::Length, 0.004).expect("a finite length");
@@ -2310,42 +2352,22 @@ mod layout_tests {
             source: Some("t * 2".to_owned()),
             ..distance_row(
                 SlotDriver::Expression {
-                    variables: vec![variable("thickness")],
+                    variables: vec![variable("t")],
                 },
                 Ok(value),
             )
         };
         let showing = slot_showing(&driven, None, None, Notation::DEFAULT);
-        assert_eq!(showing.lead.as_deref(), Some("= t * 2"));
-        assert_eq!(showing.text.as_deref(), Some("= 0.004 m"));
+        assert_eq!(showing.name, None, "its row names it beside");
+        assert_eq!(showing.expression.as_deref(), Some("t * 2"));
+        assert_eq!(showing.text.as_deref(), Some("0.004 m"));
         assert_eq!(showing.source.as_deref(), Some("t * 2"));
-        assert_eq!(showing.hover, None, "said whole, so no hover");
         let named = slot_showing(&driven, Some("target x"), None, Notation::DEFAULT);
+        assert_eq!(named.name.as_deref(), Some("target x"));
         assert_eq!(
-            format!(
-                "{} {}",
-                named.lead.expect("a lead"),
-                named.text.expect("a text")
-            ),
+            crate::props::slot_equation(&driven, Some("target x"), Notation::DEFAULT).to_string(),
             "target x = t * 2 = 0.004 m",
-            "a field that carries its name says the one shape whole"
-        );
-
-        let long = "outer_enclosure_wall_thickness * 2 + gasket_compression_allowance";
-        let cut = SlotRow {
-            source: Some(long.to_owned()),
-            ..driven.clone()
-        };
-        let showing = slot_showing(&cut, None, None, Notation::DEFAULT);
-        let lead = showing.lead.expect("a lead");
-        assert!(
-            lead.ends_with('…') && lead.chars().count() <= 2 + super::EXPRESSION_CHARS,
-            "the expression is cut short ahead of the number: {lead}"
-        );
-        assert_eq!(
-            showing.hover.as_deref(),
-            Some(format!("= {long} = 0.004 m").as_str()),
-            "and said whole on hover"
+            "a driven argument says the one shape whole"
         );
 
         let literal = SlotRow {
@@ -2355,18 +2377,85 @@ mod layout_tests {
         };
         let showing = slot_showing(&literal, Some("target x"), None, Notation::DEFAULT);
         assert_eq!(showing.text, None, "egui formats it");
-        assert_eq!(showing.lead.as_deref(), Some("target x"), "after its name");
+        assert_eq!(
+            (showing.name.as_deref(), showing.expression),
+            (Some("target x"), None),
+            "after its name, with no expression"
+        );
+        assert_eq!(
+            crate::props::slot_equation(&literal, Some("target x"), Notation::DEFAULT).to_string(),
+            "target x = 4 mm",
+            "a literal says its name and its value"
+        );
         for row in [&driven, &literal] {
-            let showing =
-                slot_showing(row, None, Some("thickness * undeclared"), Notation::DEFAULT);
+            let showing = slot_showing(row, None, Some("t * undeclared"), Notation::DEFAULT);
             assert_eq!(
                 showing.text.as_deref(),
-                Some("thickness * undeclared"),
+                Some("t * undeclared"),
                 "the draft is shown as typed"
             );
-            assert_eq!(showing.lead, None, "with no expression ahead of it");
+            assert_eq!(showing.expression, None, "with no expression ahead of it");
             assert_eq!(showing.source, None, "and is what the edit opens on");
         }
+    }
+
+    /// **A driven field too narrow for its expression cuts the
+    /// expression, never the value, and says the whole equation on
+    /// hover — once**: drawn by the real `value_field_ops`.
+    ///
+    /// Red if the head is laid out past the room the field's name gives
+    /// it, if the value is cut, or if the hover says anything but the
+    /// whole equation, or says it twice.
+    #[test]
+    fn a_cut_expression_is_said_whole_on_hover_and_only_there() {
+        let long = "outer_enclosure_wall_thickness * 2 + gasket_compression_allowance";
+        let value = SlotValue::of(Dimension::Length, 0.004).expect("a finite length");
+        let row = SlotRow {
+            source: Some(long.to_owned()),
+            ..distance_row(
+                SlotDriver::Expression {
+                    variables: vec![variable("outer_enclosure_wall_thickness")],
+                },
+                Ok(value),
+            )
+        };
+        let draw = |ui: &mut egui::Ui| {
+            let mut ops = Vec::new();
+            let mut notices = Vec::new();
+            ui.horizontal(|ui| {
+                super::value_field_ops(
+                    ui,
+                    slot_showing(&row, Some("depth"), None, Notation::DEFAULT),
+                    super::value_gesture(crate::session::ValueGestureName::Slot {
+                        node: pncad::document::RecipeNodeId::new(0, 1),
+                        slot: SlotId::Distance,
+                    }),
+                    super::slot_doors(pncad::document::RecipeNodeId::new(0, 1), SlotId::Distance),
+                    &mut ops,
+                    &mut notices,
+                );
+            });
+        };
+        let (region, painted) = drawn_in(REGION, draw);
+        let head = painted
+            .iter()
+            .find(|run| run.text.starts_with("depth = "))
+            .unwrap_or_else(|| panic!("the head is painted: {painted:?}"));
+        assert!(
+            head.text.contains('…'),
+            "the expression is cut: {}",
+            head.text
+        );
+        let shown = find(&painted, "0.004 m");
+        assert_inside(region, head);
+        assert_inside(region, shown);
+        let whole = format!("depth = {long} = 0.004 m");
+        let hovered = crate::pane::headless::painted_while_hovering("0.004 m", 0, draw);
+        assert_eq!(
+            hovered.matches(whole.as_str()).count(),
+            1,
+            "the hover says the whole equation once: {hovered}"
+        );
     }
 
     #[test]
@@ -2673,9 +2762,9 @@ mod variable_lines {
     }
 
     /// **A defined variable's field says its definition and its value
-    /// in the one shape** — `= 2 * t` ahead of the number, `= 40 mm` in
+    /// in the one shape** — `= 2 * t =` ahead of the number, `40 mm` in
     /// its place, the formula what an edit opens on — and a literal
-    /// count shows its formula alone.
+    /// count says its value alone.
     ///
     /// Red if the field goes back to the formula alone (it said no
     /// value), or if a literal count reads `= 4 = 4`.
@@ -2688,8 +2777,8 @@ mod variable_lines {
         let row = defined(Ok(Reading::One(SlotValue::Continuous(0.04))));
         let showing = defined_showing(&row, millimetres);
         assert_eq!(
-            (showing.lead.as_deref(), showing.text.as_deref()),
-            (Some("= 2 * t"), Some("= 40 mm"))
+            (showing.expression.as_deref(), showing.text.as_deref()),
+            (Some("2 * t"), Some("40 mm"))
         );
         assert_eq!(showing.source.as_deref(), Some("2 * t"));
         let count = DefinedRow {
@@ -2701,9 +2790,9 @@ mod variable_lines {
         };
         let showing = defined_showing(&count, Notation::DEFAULT);
         assert_eq!(
-            (showing.lead, showing.text.as_deref()),
+            (showing.expression, showing.text.as_deref()),
             (None, Some("4")),
-            "a literal count shows its formula alone"
+            "a literal count says its value alone"
         );
     }
 
@@ -2757,8 +2846,8 @@ mod variable_lines {
             Notation::DEFAULT,
         );
         assert_eq!(
-            (showing.lead.as_deref(), showing.text),
-            (Some("= 2 * t"), Some(format!("= {NO_VALUE}")))
+            (showing.expression.as_deref(), showing.text.as_deref()),
+            (Some("2 * t"), Some(NO_VALUE))
         );
     }
 
