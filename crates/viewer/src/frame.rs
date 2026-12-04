@@ -842,6 +842,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddRevolve { .. }
         | SessionOp::AddTube { .. }
+        | SessionOp::AddHollowTube { .. }
         | SessionOp::AddBoolean { .. }
         | SessionOp::AddSplit { .. }
         | SessionOp::AddMirror { .. }
