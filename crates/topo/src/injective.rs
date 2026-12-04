@@ -1556,6 +1556,7 @@ fn tied_apart(
     let Some(&q) = x.boundary.vertices.get(&v) else {
         return false;
     };
+    TMP_BOUNDS.with(|b| *b.borrow_mut() = Some((Box::new(x.boundary.clone()), Box::new(y.boundary.clone()))));
     let read = tied_parted(qx, qy, v, q, tie, toward, band);
     if std::env::var_os("TMP_OUT").is_some() && read {
         eprintln!("TMPTIEDARM v={v:?} faces={:?}/{:?} test={}", x.face, y.face, std::thread::current().name().unwrap_or("?"));
@@ -1761,15 +1762,39 @@ fn tied_parted(
         n: tie.ray.cross(tie.parting_dir),
         q,
     };
-    let (Some(x), Some(y)) = (
-        tied_side(&psi, qx, v, q, tie, band),
-        tied_side(&psi, qy, v, q, tie, band),
-    ) else {
+    let bounds = TMP_BOUNDS.with(|b| b.take());
+    let side_of = |p: &Presented<'_>, b: Option<&Boundary>| match (&p.zero, b) {
+        (Zero::Curve(s, c), Some(b)) if tmp_mut("sameside") => tied_curve(&psi, p, (*s, c), b, v, tie, band),
+        _ => tied_side(&psi, p, v, q, tie, band),
+    };
+    let (bx, by) = match &bounds {
+        Some((a, b)) => (Some(a.as_ref()), Some(b.as_ref())),
+        None => (None, None),
+    };
+    let (sx, sy) = (side_of(qx, bx), side_of(qy, by));
+    if std::env::var_os("TMP_TIED").is_some() {
+        let z = |p: &Presented<'_>| match &p.zero {
+            Zero::Point(..) => "Point".to_string(),
+            Zero::Through(..) => "Through".to_string(),
+            Zero::Curve(_, c) => format!("Curve(past={:?},edges={})", c.past, c.along.edges.len()),
+            _ => "other".to_string(),
+        };
+        eprintln!("TMPTIED v={v:?} x={} y={} sx={:?} sy={:?} bounds={}", z(qx), z(qy), sx.map(|t| (t.side, t.lean)), sy.map(|t| (t.side, t.lean)), bounds.is_some());
+    }
+    let (Some(x), Some(y)) = (sx, sy) else {
         return false;
     };
     let toward = at(if toward == Sign::Negative { -1.0 } else { 1.0 });
     let level = is_zero((y.slope - x.slope) * tie.arm.length(), band);
-    x.side == flip(y.side)
+    let first = |a: Arms<Interval>| a.iter().next().unwrap_or(at(0.0));
+    let same = tmp_mut("sameside")
+        && x.side == y.side
+        && definite_as(
+            SELF_INTERSECTION_DEPARTURE_SIDE,
+            Margin::sign_of((y.lean - x.lean) * at(mid(first(y.bends) - first(x.bends)).signum())),
+            Band::enclosure_sign(),
+        ) == Some(Sign::Positive);
+    (x.side == flip(y.side) || same)
         && parts([x.sine, y.sine], &psi, Some(tie.arm), band)
         && level
         && x.bends.iter().all(|bx| {
@@ -1812,6 +1837,8 @@ impl<T: Copy> Arms<T> {
 /// **A face's tied side** ([`tied_parted`]).
 #[derive(Clone, Copy, Debug)]
 struct TiedSide {
+    /// MEASUREMENT ONLY: the leaving direction's component along the parting.
+    lean: Interval,
     /// The side of `ψ` the face leaves it to.
     side: Sign,
     /// The magnitude of the sine it leaves at, over its rectangle.
@@ -1887,6 +1914,7 @@ fn tied_side(
         (g2.dot(a) * run - g1.dot(a) * g2.dot(r)) / run.powi(3)
     });
     Some(TiedSide {
+        lean: f.dot(tie.parting_dir) / f.norm(),
         side: sign,
         sine,
         slope: c1.dot(a) / c1.dot(r),
@@ -6442,7 +6470,14 @@ fn curved_walls<'a>(
     Some(match walls {
         [e] => match b.edges.get(*e).and_then(|r| wall_image(piece.surface, r)) {
             Some(w) => present_wall(piece, *e, w, None, near_edges, near_vertices, band),
-            None => present_curved(piece, *e, None, near_edges, near_vertices, band),
+            None => present_curved(
+                piece,
+                *e,
+                join_of(piece.surface, b, *e, near_edges, near_vertices, band),
+                near_edges,
+                near_vertices,
+                band,
+            ),
         },
         _ => corner_of(b, walls, near_edges, near_vertices, &piece.local.vertices)
             .and_then(|c| {
@@ -6694,7 +6729,19 @@ fn through_of(
         return Ok(None);
     };
     if e.ends[0] == e.ends[1] {
-        return Err(Unpresented::Local);
+        let joined = c.alone && c.read == c.other && !stops && whole_turn(t0, t1);
+        if !joined {
+            return Err(Unpresented::Local);
+        }
+        let half = TURN * (0.5 + 1.0 / 64.0);
+        return Ok(Some(Through {
+            corner: c,
+            end: End::Start,
+            t: t0,
+            span: (t0 - half, t0 + half),
+            conic: true,
+            stops: false,
+        }));
     }
     let end = End::of(e, c.vertex).ok_or(Unpresented::Local)?;
     let t = end.pick((t0, t1));
@@ -41790,4 +41837,53 @@ mod carrier_outcome_rows {
             "the partner on neither face"
         );
     }
+}
+
+thread_local! {
+    /// MEASUREMENT ONLY: the pair's boundaries, for (ii)'s curve side.
+    static TMP_BOUNDS: std::cell::RefCell<Option<(Box<Boundary>, Box<Boundary>)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// MEASUREMENT ONLY: (ii)'s curve tied side, from 84b7973b, in 8190's arms.
+fn tied_curve(
+    psi: &Psi,
+    p: &Presented<'_>,
+    (s, c): (Side, &Curved),
+    b: &Boundary,
+    v: VertexKey,
+    tie: &Tie,
+    band: Band,
+) -> Option<TiedSide> {
+    if c.past != Some(v) || c.run.is_some() {
+        return None;
+    }
+    let &[key] = c.along.edges.as_slice() else {
+        return None;
+    };
+    let e = b.edges.iter().find(|r| r.key == key)?;
+    let (carrier, (t_v, _)) = e.arc.as_ref()?;
+    if e.ends != [v, v] || !matches!(carrier, Curve3::Circle(_) | Curve3::Ellipse(_)) {
+        return None;
+    }
+    if !c.psi(psi).is_some_and(|x| is_zero(x, band)) {
+        return None;
+    }
+    let f = p.leaving(s);
+    let Some(Departs::At(side, sine)) =
+        departing(psi.rate(p.whole(), f) / (psi.gradient_norm() * f.norm()))
+    else {
+        return None;
+    };
+    let (r, a) = (tie.ray, tie.parting_dir);
+    let ts = hull(iv(c.t), *t_v);
+    let (g1, g2) = (carrier.deriv(ts), carrier.deriv2(ts));
+    let run = g1.dot(r);
+    let c1 = carrier.deriv(*t_v);
+    Some(TiedSide {
+        lean: f.dot(a) / f.norm(),
+        side,
+        sine,
+        slope: c1.dot(a) / c1.dot(r),
+        bends: Arms::Corner((g2.dot(a) * run - g1.dot(a) * g2.dot(r)) / run.powi(3)),
+    })
 }
