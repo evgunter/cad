@@ -1803,9 +1803,11 @@ evaluation, since it moves with its body, refusing typed as the least
 turn's pole does. Each is decided at the placement, never at what reads
 it, over the session box, since the freedom ranges wherever the copy
 may stand. A slide along a read direction runs along that direction's
-part in what the mates leave, and is admitted only where that
-direction lies in it, decided over the session box, so a bundle that
-names a direction off its mates refuses at every value. A slide along the mated direction refuses beside a
+part in what the mates leave, and is admitted only where the
+stand-off its written value would leave off the mates (the value times
+the direction's tilt out of what they leave), a length, is within the
+band, so a longer slide needs a direction read more exactly, as any
+reading over a longer lever does. A slide along the mated direction refuses beside a
 plane mate, which fixes it, and where no mate fixes a direction, as
 the axisless spin does. Where the mated direction is opposite to where the
 orientation puts it (the orientation written backwards) the least
