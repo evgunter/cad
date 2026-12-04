@@ -164,10 +164,12 @@ the end of the session (the badge paragraph above).
   Progress reporting and in-op yield points are absent; v1 shows a busy
   indicator over the shipped `CancelToken`.
 - **GQ3, persistence.** A save file holds the document's state: its
-  id and its current snapshot. Undo is session state and ends at a
-  reopen; history that outlives a session is a separate history store
-  of retrievable earlier states (GUI-6), which the document file never
-  depends on. The format carries no schema version
+  id and its current snapshot, and never depends on its own past.
+  Undo reaches every state the folder's store holds, across a reopen:
+  the store keeps the document's history apart from its file
+  (`crates/editor-core/ASSEMBLY.md` AQ1). Resolving a file's
+  references needs its folder's store to hold what they pin, as a
+  lockfile needs its registry. The format carries no schema version
   before release; a file a build cannot read refuses typed with the
   regenerate recourse.
 - **GQ4, document scope.** One document is one part's recipe, which
@@ -340,8 +342,9 @@ declared here so the flag is all a builder has to remember
 
 ## Banked post-v1
 
-GUI-5, the threaded web lane, and GUI-6, the history graph: a
-branch-picker UI and a separable history sidecar over the tree-shaped
-undo `src/history.rs` already keeps (an edit after undo mints a
-sibling; nothing is destroyed). Both are in `docs/LONGTERM-IDEAS.md`'s
-GUI section until dispatched.
+GUI-5, the threaded web lane, and GUI-6, the history graph's
+branch-picker UI over the tree-shaped undo `src/history.rs` keeps (an
+edit after undo mints a sibling; nothing is destroyed), which the
+folder's store persists across reopens (`crates/editor-core/ASSEMBLY.md`
+AQ1). Both are in `docs/LONGTERM-IDEAS.md`'s GUI section until
+dispatched.
