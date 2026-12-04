@@ -5694,6 +5694,11 @@ const SEAM_GERM_SIDE: &str = "bool_join_seam_germ_side";
 /// [`holding_face_normal`]'s on-plane margin.
 const SEAM_GERM_ON_PLANE: &str = "bool_join_seam_germ_on_plane";
 
+/// What [`holding_face_normal`] read of the face holding a point: its
+/// normal at the scalar `V`, `None` where no one face holds the point,
+/// or the refusal carried.
+type HeldNormalRead<V> = Result<Option<Vec3<V>>, HoldingUnread>;
+
 /// The outward normal at `q` of the one face of `other` that holds `q`
 /// strictly inside ([`crate::contain::face_placement_charted`]), a
 /// spline face's read at the in-trim foot that placement found
@@ -5717,7 +5722,7 @@ fn holding_face_normal<T: geom_brep::ScalarLanes>(
     (other, other_is): (&Body<T>, Operand),
     q: Point3<T>,
     band: Band,
-) -> Result<Result<Option<Vec3<T::Value>>, HoldingUnread>, BooleanError> {
+) -> Result<HeldNormalRead<T::Value>, BooleanError> {
     use crate::contain::{CurvedPlacement, FaceContainment, PlacementError};
     let mut held = None;
     for (f, _) in other.faces() {
