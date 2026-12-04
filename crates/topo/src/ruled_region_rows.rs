@@ -887,14 +887,16 @@ fn a_query_beside_a_cones_apex_plane_reads_the_charts_nappe() {
 /// where another refuses (`curve_face_pose_plane_offset` or
 /// `curve_pair_span_end_chord` on the rim): none answers against another.
 /// Holding each leg's plane on its curve's normal (PR 7631) moves none
-/// of them: 25 on main with it, 29 here with both. With the fixture's
-/// points and frames built on the workspace's pure-Rust `libm`
-/// ([`sin_cos`]), 32, still none answering against another: 102 of the
-/// 480 queries enter or leave the count on one ulp of one coordinate of
-/// their point, so the count holds only where the points are the same
-/// bits on every platform, which std's sines are not. What is left is
-/// the rulings, whose origin is their locus, and the frame a curve
-/// carries in its section
+/// of them: 25 on main with it, 29 here with both. That 29 was one
+/// machine's: 102 of the 480 queries enter or leave the count on one ulp
+/// of one coordinate of their point, and the count moves on an ulp of the
+/// belly's `hypot` ([`geom_core::Real::harmonic_belly`]), so the count
+/// is one number only where both are the same bits on every platform.
+/// With the fixture's points and frames built on the workspace's
+/// pure-Rust `libm` ([`sin_cos`]) and the belly's `hypot` taken from it
+/// too, 33, still none answering against another. What is left is the
+/// rulings, whose origin is their locus, and the frame a curve carries
+/// in its section
 /// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`).
 #[test]
 fn a_cones_circle_legs_read_no_chart_frame_at_the_escalation() {
@@ -945,7 +947,7 @@ fn cone_edge_queries(us: (f64, f64), offsets: &[f64]) -> Vec<(String, Point3<f64
 }
 
 /// [`a_cones_circle_legs_read_no_chart_frame_at_the_escalation`]'s count.
-const KEPT_CONE: usize = 32;
+const KEPT_CONE: usize = 33;
 
 /// **A parallel from the cone's apex is set aside, not a panic**: the
 /// apex's parallel is a point ([`geom_brep::curve_pair::on_surface::FamilyRefusal::PointCircle`]),

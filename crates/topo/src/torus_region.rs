@@ -1498,12 +1498,14 @@ mod tests {
     /// that has crossed the less, 25; with those roots posed from the
     /// belly ([`geom::Height::roots_from`]), 19; and with each leg's plane
     /// holding its curve's normal rather than squaring it again
-    /// ([`KEPT_TORUS`]) beside that, 20, still none answering against
-    /// another. The patch's points and frames are built on the
-    /// workspace's pure-Rust `libm` ([`sin_cos`]), the same bits on every
-    /// platform, which std's sines are not: 54 of the 480 queries enter
-    /// or leave the count on one ulp of one coordinate of their point,
-    /// so the count holds only on fixed bits.
+    /// ([`KEPT_TORUS`]) beside that, 20 on one machine: 55 of the 480
+    /// queries enter or leave the count on one ulp of one coordinate of
+    /// their point, and the count moves on an ulp of the belly's `hypot`
+    /// ([`geom_core::Real::harmonic_belly`]), so the count is one number
+    /// only where both are the same bits on every platform. With the
+    /// patch's points and frames built on the workspace's pure-Rust
+    /// `libm` ([`sin_cos`]) and the belly's `hypot` taken from it too,
+    /// 19, still none answering against another.
     /// What is left is the frame a curve
     /// carries in its section and plane
     /// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`).
@@ -1534,8 +1536,9 @@ mod tests {
     /// curve's frame holds it; either re-square (the whole frame, or the
     /// normal alone) puts it back to 35. With the plane door's roots
     /// posed from the belly ([`geom::Height::roots_from`]) beside it,
-    /// 20 (the roots alone gave 19).
-    const KEPT_TORUS: usize = 20;
+    /// 20 (the roots alone gave 19) on the system's `hypot` and sines;
+    /// 19 with both from the pinned `libm`.
+    const KEPT_TORUS: usize = 19;
 
     /// The frame pins' patch, `0.4 < u < 2.9`, `−0.5 < v < 0.8`, on each of
     /// [`geom::test_support::CHART_FRAMES`], its 3D edges fixed.

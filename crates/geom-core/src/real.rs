@@ -2660,7 +2660,9 @@ impl Real for f64 {
             return f64::NAN;
         };
         let [big_a, big_b, d] = parts.map(|e| e.estimate());
-        let rise = big_a.hypot(big_b) + d.abs();
+        // `libm`'s `hypot`, not the system's: theirs differ by an ulp
+        // between machines, and the belly is read at the escalation.
+        let rise = libm::hypot(big_a, big_b) + d.abs();
         // A zero denominator is `A = B = D = 0`, whose belly is zero.
         if rise == 0.0 {
             return 0.0;

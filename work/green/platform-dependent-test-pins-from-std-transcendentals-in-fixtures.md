@@ -16,16 +16,26 @@ hosted runner (`main-red-a-cones-frame-census-reads-30-against-its-pin-of-29`).
 `a_cones_circle_legs_read_no_chart_frame_at_the_escalation`) was pinned at
 29 on a box whose system libm is glibc 2.39's, and read 30 on the hosted
 runner (image `ubuntu-26.04`), on the same tree, at every eps row. The
-kernel's transcendentals are the pure-Rust `libm`'s (D9, `Cargo.toml`:
-"system libms differ"), but the fixture built its points with std's
-(`on_cone`: `ALPHA.sin_cos()`, `u.cos()`, `u.sin()`), and the chart frames
-with std's too (`geom::test_support::reframed`). The count is a tally of
-queries at the band's escalation, and 102 of its 480 queries enter or
-leave the tally on one ulp of one coordinate of the query point (54 of
-480 on the torus twin), so an ulp in the fixture is a different count.
+count is a tally of queries at the band's escalation, and 102 of its 480
+queries enter or leave the tally on one ulp of one coordinate of the
+query point (55 of 480 on the torus twin), so any ulp that differs
+between machines is a different count. Two things fed it the system
+libm's ulps:
 
-**Fixed in the PR that files this row:** the cone and torus census
-fixtures and `reframed` take their sines from `geom_core::Real`.
+- **the kernel**, which was the measured cause: the belly's `hypot` in
+  geom-core (`<f64 as Real>::harmonic_belly`, `harmonic_belly_near`),
+  the only system-libm function on either census's path (41,547 calls on
+  the cone's, 23,758 on the torus's). That class is
+  `work/oneround/library-f64-calls-reach-the-system-libm.md`.
+- **the fixture**, which built its points with std's sines (`on_cone`:
+  `ALPHA.sin_cos()`, `u.cos()`, `u.sin()`) and its chart frames with
+  std's too (`geom::test_support::reframed`). Moving these to the pinned
+  `libm` did not by itself bring the two machines together (32 here, 33
+  hosted), but a fixture on std's sines is a second, independent way for
+  the same pin to part. This row is that class.
+
+**Fixed in the PR that files this row:** the two `hypot` sites, and the
+cone and torus census fixtures and `reframed` on `geom_core::Real`.
 
 **The class, not fixed.** A pin that an ulp of its fixture can move, fed
 by std `sin`/`cos`/`sin_cos`/`tan`/`atan2`. Hits in `crates/topo/src`
