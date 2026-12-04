@@ -1306,7 +1306,8 @@ fn slid_onto(placing: Placing, onto: Onto, slides: &[(&ReadOff, f64)]) -> Result
                     }
                 }
                 Onto::Axis => {
-                    let rim = fixture::rim_edge(body, CapEnd::End, fixture::piece(&doc, body, 0, 0));
+                    let rim =
+                        fixture::rim_edge(body, CapEnd::End, fixture::piece(&doc, body, 0, 0));
                     Mate {
                         on: fixture::axis(Operand::select(Operand::from(body), vec![rim])).into(),
                         to: RoleRead::through(Operand::Var(frame), PoseRole::X),
