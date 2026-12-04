@@ -163,11 +163,7 @@ fn probe_a_refused_boolean_of_two_picked_copies_and_its_held_face() {
         pncad::document::Speaker::of(committed),
     );
     writeln!(log, "frame_status of the commit batch: {status:?}").ok();
-    let rows = viewer::tree::rows(
-        committed,
-        Some(run),
-        &viewer::parts::PartFiles::default(),
-    );
+    let rows = viewer::tree::rows(committed, Some(run), &viewer::parts::PartFiles::default());
     for row in &rows {
         writeln!(log, "row {:?}: {:?}", row.id, row.status).ok();
     }
