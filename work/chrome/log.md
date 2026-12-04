@@ -2616,6 +2616,20 @@ Signed (CHROME orchestrator).
     - then unit `held-face-resolves` = `a-findings-face-reference-reads-as-stale`: DOORS' takeover rebind (closed 2026-11-02) should have fixed the held-selection case; the unit writes the viewer row the item asks for (both held picks stay resolved across sketch-on-face) and fixes what it finds. Letter **S**; tier **single, STYLE**.
   (CHROME orchestrator)
 - 2026-12-03 — **In flight.** `badge-every-union` is PR 8171 and `driven-shape` is PR 8174, both green on their first gated head and both now under a single full review. `variable-rows` (stacked on 8174, PR based on `chrome/driven-shape`), `place-one-line` and `held-face-resolves` are dispatched, so every P1 is in flight. **Plan change:** each unit gets its own worktree rather than chaining two per worktree. Nothing compiled locally anyway, because the machine-wide build slot was held by other programs throughout, and a fix pass needs its own unit's branch checked out while the next unit runs. Lanes verify on hosted CI only. Rows filed by the lanes: `a-union-beside-an-empty-world-takes-no-at-rest-badge` (P2) and `a-mate-value-row-shows-its-formula-without-its-value`. **Friction:** `git` over ssh to GitHub hung or dropped repeatedly today (fetch, push, ls-remote). Pushes went through over https. (CHROME orchestrator)
+- 2026-12-04 — **Every P1 of the sitting's opening slate has landed:** PRs 8171, 8174, 8180, 8181 and 8183. **Three unbanded rows banded:**
+  - `a-mate-value-row-shows-its-formula-without-its-value`, **P1** (M). It is the residue of Ev's P1 request that every place an expression is allowed read `x = w/2 = 0.05`, and the placement editor's mate value rows are such a place.
+  - `numbered-placement-forms-draw-no-preview`, P2 (M).
+  - `a-per-member-slot-reading-lists-every-member-eagerly`, P3 (M: a latent uncancelable eager walk).
+
+  The new P1 is dispatched as unit `mate-value-equation`: letter **M**, tier **single, FULL** (a reading the proposal does not carry is evaluated under the document it was read from). It runs on Opus with no draw, under Ev's instruction of 2026-12-03, so it records no model-compare row. (CHROME orchestrator)
+- 2026-12-04 — **Sitting ends; the track is handed back `ready`.**
+  - **P0/P1 rows:** none remain open. The sitting merged PRs 8171, 8174, 8180, 8181, 8183 and 8193.
+  - **Graph view** was cut into its own program, `work/graph/` (`ready`).
+  - **What stays dispatchable:** P2 and lower rows, including `numbered-placement-forms-draw-no-preview` (P2) and `a-union-beside-an-empty-world-takes-no-at-rest-badge` (P2).
+  - **Open questions put to Ev in chat:**
+    - Should the variable row's dimension dropdown, which VR3 never lets change, become plain text?
+    - Retroactive review of the single-body "at rest: clear" ruling.
+  - **Model:** Opus only by Ev's instruction of 2026-12-03, so no model-compare rows from 8183 on.
 - 2026-12-04 — PR 8193 merges and closes `a-mate-value-row-shows-its-formula-without-its-value` (P1).
   - **What a placement's mate rows show now:** a value row reads `slide along x =`, then the field holding `w / 2`, then `= 0.035 m`, read under the landed document. The offset row and the dropped-value advisory say the same equation.
   - **While typing:** uncommitted text shows its own value when it parses and nothing when it doesn't. The field's width holds steady while typing.
