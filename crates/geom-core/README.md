@@ -182,7 +182,8 @@ back is sorted by what the `f64` is:
 | a constant of the model | enters by where it comes from: a literal through a door that accepts only a compile-time constant, a count as an integer, a band as the tolerance type, an authored value through the document's parameter door |
 
 A proposed value the result is built on is admitted by its check. A
-value is proposed when an `f64` routine picks the number that is
+value is proposed only where nothing else will do: it has no closed
+form to hold in `T`, so an `f64` routine picks the number that is
 stored, and there is a description to check it against other than
 itself. A root, a foot or a crossing with no closed form is one number
 proposed for a value the model does determine, its root: what the
