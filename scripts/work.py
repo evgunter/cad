@@ -477,6 +477,18 @@ def _say_fired(vs: list[str]) -> str:
     return ", ".join(f"`{v}`" for v in vs)
 
 
+def _blockers(it: Item, by_id: dict[str, Item]) -> tuple[list[str], list[str]]:
+    """`it`'s `blocked_on`, split into the fired (items that are closed) and
+    the live (everything else, formatted). An int is a PR or issue number lint
+    cannot resolve, so it is taken at its word and counts as live; so is a
+    program, which is deleted when it closes. An id that names nothing is the
+    references check's error, and counts as live here."""
+    fired = [v for v in _listed(it, "blocked_on")
+             if isinstance(v, str) and v in by_id and by_id[v].status == "closed"]
+    live = [_fmt_ref(v) for v in _listed(it, "blocked_on") if v not in fired]
+    return fired, live
+
+
 def _names(text: str, program_id: str) -> bool:
     """Does a `keep_out` text name this program? Whole word, case-insensitive,
     so the role spellings the clauses actually use — `S-BOOL`, `DOCM`, `view` —
@@ -625,13 +637,23 @@ def lint(root: str, warnings: list[str] | None = None) -> list[str]:
         if it.status == "deferred" and it.get("blocked_on"):
             errors.append(f"{it.path}: deferred is a ratified not-now, not a wait on a named trigger — "
                           f"a row with `blocked_on` is parked; cite the ratification in the body instead")
+        if it.status in DISPATCHABLE and it.get("blocked_on"):
+            # The board counts an open or spec row as work to pick up, so one
+            # that waits on a trigger is misfiled: that is what `parked` says.
+            named, rest = _blockers(it, by_id)
+            if rest:
+                errors.append(f"{it.path}: {it.status} row names {', '.join(rest)} in `blocked_on`, "
+                              f"which is live — a row that waits on a trigger is parked; "
+                              f"park it, or prune the entry if it does not gate this row")
+            else:
+                warns.append(f"{it.path}: {it.status} row names {_say_fired(named)} in `blocked_on`, "
+                             f"which is closed — that trigger has fired, so prune the entry "
+                             f"(move it to `refs` if it is worth keeping)")
         if it.status == "parked":
             # A trigger that has fired. `blocked_on` still resolves, so nothing
             # else here objects and the row reads blocked forever.
-            named = [v for v in _listed(it, "blocked_on")
-                     if isinstance(v, str) and v in by_id and by_id[v].status == "closed"]
+            named, rest = _blockers(it, by_id)
             if named:
-                rest = [_fmt_ref(v) for v in _listed(it, "blocked_on") if v not in named]
                 if not rest:
                     errors.append(f"{it.path}: parked on {_say_fired(named)}, which is closed — "
                                   f"that trigger has fired and nothing else gates this row; "
@@ -1206,6 +1228,30 @@ def selftest() -> int:
             warns = []
             expect(name, lint(root, warns) + warns, needle)
             _write(root, rel, original)
+        expect("restored fixture", lint(root))
+
+        # A dispatchable row that names a live blocker is misfiled as work to
+        # pick up: an error, whether the blocker is an item or a number (taken
+        # at its word, as a parked row's is). Naming only fired triggers is a
+        # stale entry: a warning and no error. A row in flight is not checked.
+        p2 = os.path.join(root, "work/mesh/MESH-2.md")
+        with open(p2, encoding="utf-8") as f:
+            o2 = f.read()
+        for status, blockers in (("open", "[MESH-1]"), ("spec", "[1601]"), ("open", "[T-1, MESH-1]")):
+            _write(root, "work/mesh/MESH-2.md",
+                   o2.replace("status: open", f"status: {status}\nblocked_on: {blockers}"))
+            expect(f"a {status} row on live {blockers} is refused", lint(root),
+                   f"{status} row names", "a row that waits on a trigger is parked")
+        _write(root, "work/mesh/MESH-2.md", o2.replace("status: open", "status: open\nblocked_on: [T-1]"))
+        warns = []
+        errs = lint(root, warns)
+        if errs:
+            failures.append(f"an open row on fired triggers only should only warn, got {errs!r}")
+        if not any("open row names `T-1`" in w and "prune the entry" in w for w in warns):
+            failures.append(f"an open row on fired triggers only should warn to prune, got {warns!r}")
+        _write(root, "work/mesh/MESH-2.md", o2.replace("status: open", "status: dispatched\nblocked_on: [MESH-1]"))
+        expect("a row in flight may name a live blocker", lint(root))
+        _write(root, "work/mesh/MESH-2.md", o2)
         expect("restored fixture", lint(root))
 
         # A blocker inherits the band of what waits on it: a naming of a

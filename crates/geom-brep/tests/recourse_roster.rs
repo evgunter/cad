@@ -107,6 +107,14 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("CYL_REACH"),
     NameCarrier::Const("PLANE_REACH"),
     NameCarrier::Const("SPHERE_REACH"),
+    // `curve_face::cross`'s end reading with a searched crossing's reach.
+    NameCarrier::Const("END_REACH"),
+    // The ring composite's walk: the residual at a located crossing or
+    // an end, an end's stretch, and a crossing's chord to a crease, each
+    // decided under its constant.
+    NameCarrier::Const("ROOT_ON"),
+    NameCarrier::Const("STRETCH"),
+    NameCarrier::Const("AT_CREASE"),
     // The forwarders that hand on their callers' names, declared so
     // those names are read.
     NameCarrier::Call("frame_seam"),
@@ -146,9 +154,31 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("spread_readings"),
     NameCarrier::Call("harmonic_roots_as"),
     NameCarrier::Call("constant_residual_as"),
+    NameCarrier::Call("plane_conic_offset_as"),
+    NameCarrier::Call("lane_first_as"),
+    NameCarrier::Call("harmonic_constant_as"),
+    NameCarrier::Call("circle_torus_shape_as"),
+    // `geom_core::RigidMotion::from_axis_and_reference` hands its site to
+    // the unit-vector and residual doors it decides through: the curve
+    // pair's circle frame (`on_surface_circle_frame`) is named at the call.
+    NameCarrier::Call("from_axis_and_reference"),
     NameCarrier::Call("extremes_residual_as"),
     NameCarrier::Call("torus_lift_as"),
     NameCarrier::Call("within_as"),
+    // The composite walk's and the line × patch reader's names.
+    NameCarrier::Const("AT_CREASE"),
+    NameCarrier::Const("ROOT_ON"),
+    NameCarrier::Const("STRETCH"),
+    NameCarrier::Const("NARROW"),
+    NameCarrier::Const("WINDING"),
+    // `props::curved`'s cone-apex lobe names.
+    NameCarrier::Const("LOBES"),
+    NameCarrier::Const("LOBE_VERTEX"),
+    NameCarrier::Const("SIDE"),
+    NameCarrier::Const("TANGENT_DRIFT_COAXIAL"),
+    NameCarrier::Call("past_band"),
+    NameCarrier::Call("ends_as"),
+    NameCarrier::Call("extremes_as"),
     NameCarrier::Const("AT_THE_END"),
     NameCarrier::Const("BASIN_HELD"),
     NameCarrier::Const("CENTRES"),

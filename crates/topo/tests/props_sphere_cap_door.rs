@@ -56,7 +56,7 @@ fn cut_circle(z: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, z),
         Vec3::new(0.0, 0.0, 1.0),
-        (1.0 - z * z).sqrt(),
+        geom_core::Size::fixture((1.0 - z * z).sqrt()),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -283,7 +283,7 @@ fn a_pole_in_band_of_a_great_circle_cut_is_undecided_on_both_faces() {
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(delta.cos(), 0.0, delta.sin()),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(0.0, 1.0, 0.0),
     );
     let (a, b) = (Point3::new(0.0, 1.0, 0.0), Point3::new(0.0, -1.0, 0.0));
@@ -403,7 +403,7 @@ where
     let r = (1.0 - z * z).sqrt();
     let (a, b) = (Point3::new(r, 0.0, z), Point3::new(-r, 0.0, z));
     let (pi, tau) = (core::f64::consts::PI, core::f64::consts::TAU);
-    let rim = cut_circle(z).map_scalar(lift);
+    let rim = cut_circle(z).map_scalar(geom_core::lift::Stated(lift));
     let mut body = Body::<T>::new();
     let seed = body.mvfs(point(a), true).unwrap();
     body.set_face_surface(

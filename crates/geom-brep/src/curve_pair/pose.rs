@@ -1283,7 +1283,7 @@ impl<T: Decide> Polish<'_, T> {
             return Ok(None);
         }
         let two = T::from_f64(2.0);
-        let e = T::from_f64(band.escalate());
+        let e = band.escalate_width().at::<T>();
         let region = (self.reach + e) * two;
         let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
         // The start on the turn about each span's middle, so a hold
@@ -1445,7 +1445,7 @@ fn route<T: Decide>(
     band: Band,
 ) -> Result<Route, MeetFault> {
     let length = at.extent().max(T::zero());
-    let e = T::from_f64(band.escalate());
+    let e = band.escalate_width().at::<T>();
     let half = length * T::from_f64(0.5) + e;
     let parallel = Margin::of(offset - rate * half);
     if decide(row::PARALLEL, parallel, band) == Ok(Sign::Positive) {
@@ -1597,7 +1597,7 @@ fn line_conic<T: Decide>(
     let geom::Line { origin: o, dir: d } = line;
     let u = UnitVec3::squared(d.get());
     let unit = geom::Line { origin: o, dir: u };
-    let e = T::from_f64(band.escalate());
+    let e = band.escalate_width().at::<T>();
     let n = k.axis();
     let den = u.get().dot(n);
     // Where they can meet (module docs): the line's span and the conic's
@@ -1670,7 +1670,7 @@ fn line_conic<T: Decide>(
         h: k.height_along(o, u.get().cross(m)),
         at: range.at_hi,
         e,
-        zero: T::from_f64(band.zero()),
+        zero: band.zero_width().at::<T>(),
     };
     // A slanted pair at a band too tight for the slant argument is not
     // read (module docs, "One meeting to a part"): flat where `H`'s
@@ -2650,7 +2650,7 @@ impl<T: Decide> Range<T> {
 /// stays within the band's escalation: the larger of `theta`'s angles to
 /// the nearer root of each of `level ± e` ([`Height::roots`]).
 fn band_arc<T: Decide>(h: &Height<T>, level: T, theta: T, band: Band) -> T {
-    let e = T::from_f64(band.escalate());
+    let e = band.escalate_width().at::<T>();
     let nearest = |at: T| {
         let [falling, rising] = h.roots(at);
         let apart = |r: T| (theta - r).reduce_periodic_centred(T::tau()).abs();
@@ -2852,7 +2852,7 @@ mod held_bound_rows {
     fn a_slants_floor_is_the_least_height_where_it_turns_inside_the_arc() {
         let circle = geom::Circle::new(
             geom::Frame::new(Point3::new(0.0, 0.0, 3.0), Vec3::unit_x(), Vec3::unit_z()),
-            1.0,
+            geom_core::Size::fixture(1.0),
         );
         let k: &dyn Conic<f64> = &circle;
         let (o, m, v) = (Point3::origin(), Vec3::unit_y(), Vec3::unit_z());
@@ -2899,8 +2899,18 @@ mod held_bound_rows {
         let toward = Vec3::new(0.6816514125372342, -0.702621773621506, -0.20414209516648582);
         let mut worst = 0.0_f64;
         for (a, b) in [(1e9, 3e8), (3.7e8, 2.9e8), (1e7, 4e6)] {
-            let arc = geom::Ellipse::anchored(anchor, axis, toward, a, b);
-            let held = geom::Ellipse::new(Conic::frame(&arc), a, b);
+            let arc = geom::Ellipse::anchored(
+                anchor,
+                axis,
+                toward,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
+            );
+            let held = geom::Ellipse::new(
+                Conic::frame(&arc),
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
+            );
             let (ka, kb): (&dyn Conic<f64>, &dyn Conic<f64>) = (&arc, &held);
             let (s, u) = ([anchor.x, anchor.y, anchor.z], ka.u_ref());
             let c = kb.center();
@@ -2948,8 +2958,8 @@ mod held_bound_rows {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                far,
-                0.5 * far,
+                geom_core::Size::fixture(far),
+                geom_core::Size::fixture(0.5 * far),
             );
             let speed = 0.5 * far;
             let vertex = e.point_at(0.0);
@@ -3010,8 +3020,14 @@ mod polish_rows {
     fn an_unconverged_polish_refuses() {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
-        let a = geom::Circle::new(geom::Frame::new(Point3::new(0.0, -1.0, 0.0), z, x), 1.0);
-        let b = geom::Circle::new(geom::Frame::new(Point3::new(-1.0, 0.0, 0.0), z, x), 1.0);
+        let a = geom::Circle::new(
+            geom::Frame::new(Point3::new(0.0, -1.0, 0.0), z, x),
+            geom_core::Size::fixture(1.0),
+        );
+        let b = geom::Circle::new(
+            geom::Frame::new(Point3::new(-1.0, 0.0, 0.0), z, x),
+            geom_core::Size::fixture(1.0),
+        );
         let (ca, cb) = (Curve3::Circle(a), Curve3::Circle(b));
         let tau = core::f64::consts::TAU;
         let (sa, sb) = (

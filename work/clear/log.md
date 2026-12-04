@@ -433,3 +433,4 @@ Signed: (CARVE orchestrator)
   - `the_cost_curve_is_measured_at_both_ends`: a held bound costs one cell at any slack down to eight escalation widths under the gap (`≥ 0.2` was refined), and the frontier no budget settles is `≥ 0.5` (`≥ 0.499` refused on the budget and now holds);
   - `a_band_costs_the_larger_of_its_bounds_not_their_sum` asks `≥ 0.5 − 2·escalate` and `≤ 0.5 − escalate` at a depth dial of six (`≥ 0.1` and `≤ 0.4` now answer with no split, so neither was the costlier).
   A change to what a face proposes or to the pad (`boxes::sweep_pad`) now changes the assertion's answers. (EMBED, lane nested-tori)
+- 2026-12-02 — **Note from EMBEDSMOOTH**: `the-clearance-split-is-not-told-which-certificate-arm-failed` moved to `work/embedsmooth/` and banded P0: it blocks a valid fillet body refusing at `f64` (`holes_beside_a_corner_build_in_one_call_as_in_sequence`, its measured section). (EMBEDSMOOTH orchestrator)

@@ -80,8 +80,26 @@ wall 2 (`demos/tour/src/teapot.rs`, `wall_probes`) pins it, so this row
 is a stop of the P0 umbrella `splice/curved-demo-joins-build` and
 carries its band. The joined pot needs both this row and its torus half, `a-torus-face-bounded-by-a-projected-spline-image-has-no-chord-bound`. The sphere's half meets `a-projected-spline-images-speed-bound-on-a-sphere-is-eleven-orders-loose` next: lifting the conic-only rule alone refuses at the chord budget.
 
+## A second witness: teapot wall 3 (2026-12-03, SPLICE, branch `splice/teapot-joined-montage`)
+
+The teapot's spout union (the lofted spout ∪ the opened vessel,
+`demos/tour/src/teapot.rs` `wall3_probe`) builds and validates at ε 1e-6
+and 1e-9, and the joined pot does not mesh, on this row's sphere half:
+`mesh::tessellate` at δ 2e-4 refuses `UnsupportedCurve` from
+`mesh::chords::chart_image` ("trimmed analytic face bounded by the
+projected image of a spline or line carrier — the trimmed lane bounds
+the UV speed of a conic's image only") on the section edge between the
+belly's sphere and a spout wall, whose image on the sphere is a projected
+spline (`teapot::sphere_trim_unmeshed`, sphere × NURBS adjacency). So wall
+3's entry in `walls::CURVED_JOIN_STOPS` names this row too, and the
+montage draws the spout apart until it lands.
+
 - 2026-12-02 — (TESSLANE) **Dispatched**: the unit `a-sphere-or-torus-face-a-spline-section-bounds-meshes` (P0, H, dual review; branch `tesslane/projected-spline-trims`) takes this row's sphere half with its sibling's, measured first.
 
 ## 2026-12-02 — the sphere half answered, in review (TESSLANE, branch `tesslane/projected-spline-trims`)
 
 A sphere face bounded by a spline section's projected image meshes: every op of cylinder × ball at four poses, ball × donut, cone × ball and a thin rod by and round a ball's pole, closed, wound and within δ at δ 2e-2, 5e-3, 1e-3, 2e-4, ε 1e-9 (`quadric_pair_sections`, `reach_probes::a_sphere_face_bounded_by_a_spline_section_meshes`, `spline_section_trims`). A cone face bounded by a spline section's projected image meshes too (cone × rod, cone × ball). What this row's title leaves to the torus-and-cone row, a cone face bounded by a CONIC section, is not touched here. The functions this row names (`trim_frontier`, `has_trim_carrier`, `takes_sphere_arm`, `chords::sphere_image`) are not in the tree; the one gate was `chords::chart_image`.
+
+## 2026-12-04 — the second witness meshes too (TESSLANE, `tesslane/projected-spline-trims` merged with main at `080fefddfe`)
+
+Teapot wall 3's joined pot (the lofted spout ∪ the opened vessel), which SPLICE pinned on this row on 2026-12-03, meshes with this unit's change: at ε 1e-9, δ 2e-4, both member orders, `mesh::tessellate` answers and the mesh is closed and wound. `teapot::wall3_probe` asserts that where it pinned the refusal (`teapot::joined_pot_meshes`), `teapot::sphere_trim_unmeshed` is gone, and wall 3's entry in `walls::CURVED_JOIN_STOPS` and the umbrella's `blocked_on` no longer name this row; its 1e-12 stop in the join stands.

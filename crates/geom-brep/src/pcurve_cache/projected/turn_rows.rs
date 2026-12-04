@@ -143,7 +143,8 @@ fn a_bounded_channel_agrees_with_the_old_gate() {
 
 /// **The inf arm per chart kind** (`azimuth_lever_inf`): a cylinder's
 /// radius; a sphere's `r·cos` at the window's widest latitude, zero on
-/// the pole; a ring torus's `R − r`, a spindle's zero; a cone's least
+/// the pole; a ring torus's `R − r`, a spindle sheet's `R + r·cos v` at
+/// the window's widest `|v|`; a cone's least
 /// `|v|·sin α`, zero across the apex.
 #[test]
 fn the_azimuth_inf_arm_is_a_floor_per_kind() {
@@ -172,14 +173,21 @@ fn the_azimuth_inf_arm_is_a_floor_per_kind() {
     assert!(inf(&sphere, 0.0, 7.0) < 1e-15, "past the pole");
     let torus = |major_radius, minor_radius| Surface::Torus {
         frame: geom::Frame::new(o, z, x),
-        major_radius,
-        minor_radius,
+        ring: geom::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
     };
     assert_eq!(inf(&torus(3.0, 1.0), -1.0, 1.0), 2.0, "a ring torus");
-    assert_eq!(inf(&torus(1.0, 3.0), -1.0, 1.0), 0.0, "a spindle torus");
+    let sheet = Surface::Spindle {
+        frame: geom::Frame::new(o, z, x),
+        sheet: geom::SpindleSheet::fixture(1.0, 3.0, geom_core::Tol::witness()),
+    };
+    assert_eq!(
+        inf(&sheet, -1.0, 1.0),
+        1.0 + 3.0 * 1.0_f64.cos(),
+        "a spindle sheet: R + r·cos at the widest latitude"
+    );
     let cone = Surface::Cone {
         frame: geom::Frame::new(o, z, x),
-        half_angle: 0.5,
+        half_angle: geom::HalfAngle::fixture(0.5),
     };
     assert_eq!(inf(&cone, 1.0, 2.0), 0.5_f64.sin(), "a cone off its apex");
     assert_eq!(
@@ -215,8 +223,7 @@ fn the_inf_arm_is_a_floor_at_f64_and_interval() {
         (
             Surface::Torus {
                 frame: geom::Frame::new(o, z, x),
-                major_radius: 3.0,
-                minor_radius: 1.0,
+                ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
             },
             |v: f64| (3.0 + v.cos()).abs(),
             (-4.0, 4.0),
@@ -224,7 +231,7 @@ fn the_inf_arm_is_a_floor_at_f64_and_interval() {
         (
             Surface::Cone {
                 frame: geom::Frame::new(o, z, x),
-                half_angle: 0.5,
+                half_angle: geom::HalfAngle::fixture(0.5),
             },
             |v: f64| v.abs() * 0.5_f64.sin(),
             (-3.0, 3.0),
@@ -270,8 +277,7 @@ fn the_inf_arm_is_a_floor_at_f64_and_interval() {
                     Vec3::new(f(0.0), f(0.0), f(1.0)),
                     Vec3::new(f(1.0), f(0.0), f(0.0)),
                 ),
-                major_radius: f(3.0),
-                minor_radius: f(1.0),
+                ring: geom::RingTorus::fixture(f(3.0), f(1.0), geom_core::Tol::witness()),
             },
             _ => Surface::Cone {
                 frame: geom::Frame::new(
@@ -279,7 +285,7 @@ fn the_inf_arm_is_a_floor_at_f64_and_interval() {
                     Vec3::new(f(0.0), f(0.0), f(1.0)),
                     Vec3::new(f(1.0), f(0.0), f(0.0)),
                 ),
-                half_angle: f(0.5),
+                half_angle: geom::HalfAngle::fixture(f(0.5)),
             },
         };
         for (v0, v1) in [

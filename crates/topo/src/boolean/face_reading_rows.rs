@@ -5,9 +5,7 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use super::{
-    FaceCrossings, FaceMeeting, MedialDistance, ball_off_face, face_crossings, window_off_face,
-};
+use super::{FaceCrossings, FaceMeeting, MedialDistance, ball_off_face, face_crossings};
 use crate::body::Body;
 use crate::boolean::{BooleanError, Operand};
 use crate::contain::{CurvedPlacement, FaceContainment};
@@ -20,8 +18,32 @@ use geom_brep::curve_face::{
 use geom_brep::curve_pair::Span;
 use geom_core::{Band, Point3, Tol, Vec3};
 
+/// The rows' answers are closed forms, whose places are solved: stored as
+/// they are.
+fn solved(
+    place: &geom_brep::curve_face::Place<f64>,
+) -> Result<geom_brep::curve_face::Stored<f64>, geom_brep::curve_face::StoreRefusal> {
+    let (t, point) = place.solved().expect("a closed form's place is solved");
+    Ok(geom_brep::curve_face::Stored::solved(t, point))
+}
+
 fn tol() -> Tol {
     Tol::witness()
+}
+
+/// The window `window` of `carrier`, read as production reads a window of
+/// an edge ([`super::window_off_face`]): of a span whose ends stand a unit
+/// past the window's either way.
+fn window_off_face(
+    y: &Body<f64>,
+    face: FaceKey,
+    surface: &geom::Surface<f64>,
+    carrier: &Curve3<f64>,
+    window: (f64, f64),
+    band: Band,
+) -> Result<bool, BooleanError> {
+    let edge = Span::new(carrier, (window.0 - 1.0, window.1 + 1.0));
+    super::window_off_face(y, face, surface, &edge, window, band)
 }
 
 fn band() -> Band {
@@ -133,6 +155,7 @@ fn a_window_off_the_face_with_its_ball_clear_of_the_boundary_is_no_event() {
         &unit_wall(),
         &span,
         one_window(window),
+        &solved,
         band(),
     )
     .unwrap_or_else(|e| panic!("{e:?}"));
@@ -177,6 +200,7 @@ fn a_window_whose_ball_meets_a_boundary_edge_refuses_with_its_why() {
         &unit_wall(),
         &span,
         one_window(window),
+        &solved,
         band(),
     )
     .unwrap_or_else(|e| panic!("{e:?}"));
@@ -227,6 +251,7 @@ fn a_window_on_a_cone_face_refuses() {
             &cone,
             &span,
             one_window(window),
+            &solved,
             band()
         ),
         Ok(FaceCrossings::Refused(_))
@@ -281,8 +306,11 @@ fn a_touch_whose_arc_reaches_the_boundary_is_held() {
     });
     let span = Span::new(&line, (-0.5, 0.5));
     let touch = Meeting {
-        point: line.eval(0.0),
-        on_span: OnSpan::Inside { t: 0.0 },
+        place: geom_brep::curve_face::Place::Solved {
+            t: 0.0,
+            point: line.eval(0.0),
+        },
+        on_span: OnSpan::Inside,
         kind: MeetingKind::Touch { arc: (-w, w) },
         chart: None,
     };
@@ -290,8 +318,16 @@ fn a_touch_whose_arc_reaches_the_boundary_is_held() {
         found: vec![touch],
         windows: Vec::new(),
     });
-    let got = face_crossings((&y, Operand::B), face, &unit_wall(), &span, answer, band())
-        .unwrap_or_else(|e| panic!("{e:?}"));
+    let got = face_crossings(
+        (&y, Operand::B),
+        face,
+        &unit_wall(),
+        &span,
+        answer,
+        &solved,
+        band(),
+    )
+    .unwrap_or_else(|e| panic!("{e:?}"));
     assert!(
         matches!(got, FaceCrossings::Met { ref meetings, .. } if matches!(meetings.as_slice(), [FaceMeeting::TouchOnFace(_)])),
         "the touch is held on the face"
@@ -313,7 +349,15 @@ fn a_fault_window_fails_loud() {
         }],
     });
     assert!(matches!(
-        face_crossings((&y, Operand::B), face, &unit_wall(), &span, answer, band()),
+        face_crossings(
+            (&y, Operand::B),
+            face,
+            &unit_wall(),
+            &span,
+            answer,
+            &solved,
+            band()
+        ),
         Err(BooleanError::ClassificationInvariant {
             what: "a row's fault"
         })
@@ -471,8 +515,7 @@ fn tangent_line(u: f64, off: f64) -> Curve3<f64> {
 /// radius 3 in the plane `z = ½`, tangent there from outside, read over
 /// its whole turn. The cluster about the touch is cut down to the
 /// tangency floor, far inside `δ`, and its ball stands clear of the edge,
-/// so the window is off the face at every `δ`, as `off_face`'s clusters
-/// read it.
+/// so the window is off the face at every `δ`.
 ///
 /// Mutants: the second-order bound dropped, or the halving stopped at a
 /// fixed depth of eight, red (the ball about the touch stays wider than
@@ -503,7 +546,7 @@ fn a_touch_just_past_the_faces_edge_is_off_the_face_over_a_long_window() {
         let circle = Curve3::circle(
             Point3::origin() + normal * (4.0 + off) + Vec3::new(0.0, 0.0, 0.5),
             Vec3::unit_z(),
-            3.0,
+            geom_core::Size::fixture(3.0),
             Vec3::new(-u.cos(), -u.sin(), 0.0),
         );
         assert!(
@@ -539,14 +582,23 @@ fn an_end_touchs_arc_inside_the_span_is_read_against_the_face() {
     for span in [(-0.5, 0.5), (-0.5, 0.0)] {
         let span = Span::new(&line, span);
         let answer = geom_brep::curve_face::cross(&span, &unit_wall(), band());
-        let got = face_crossings((&y, Operand::B), face, &unit_wall(), &span, answer, band())
-            .unwrap_or_else(|e| panic!("{:?}: {e:?}", span.params()));
+        let got = face_crossings(
+            (&y, Operand::B),
+            face,
+            &unit_wall(),
+            &span,
+            answer,
+            &solved,
+            band(),
+        )
+        .unwrap_or_else(|e| panic!("{:?}: {e:?}", span.params()));
         let held = match got {
             FaceCrossings::Met { meetings, .. } => meetings
                 .iter()
                 .any(|m| matches!(m, FaceMeeting::TouchOnFace(_))),
             FaceCrossings::Refused(_) => true,
             FaceCrossings::Lies | FaceCrossings::Apart => false,
+            FaceCrossings::Unstored(why) => panic!("a closed form is stored: {why:?}"),
         };
         assert!(
             held,
@@ -568,8 +620,7 @@ fn a_ball_is_read_against_a_ring_toruss_reach() {
     let (y, face) = wall_face();
     let torus = |major: f64| geom::Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: 1.0,
+        ring: geom::RingTorus::fixture(major, 1.0, geom_core::Tol::witness()),
     };
     let foot = Point3::new(-1.0, 0.0, 0.5);
     let read = |major: f64| {
@@ -580,24 +631,31 @@ fn a_ball_is_read_against_a_ring_toruss_reach() {
     assert!(read(3.0), "a ball within the reach 1 is read off the face");
 }
 
-/// **A piece within the band's escalation of the carrier holds a
-/// meeting**: a line beside the wall at azimuth 0, the middle of the
-/// face, `1.5·escalate` outside it, read over a short window about its
-/// nearest point. Its second-order bound reads about `1.5·escalate` at
-/// the touch; less the escalation, it does not clear, and the cluster's
-/// ball, about a foot the face holds, keeps the window.
+/// **A piece is cleared of the carrier where it stands past the band
+/// from it, and only there**: a line beside the wall at azimuth 0, the
+/// middle of the face, read over a short window about its nearest point.
+/// At `1.5·escalate` outside the wall every piece is decided past the
+/// band, so the window holds no meeting; at `escalate/2`, in the band's
+/// gap, the piece at the touch does not clear, and the cluster's ball,
+/// about a foot the face holds, keeps the window.
 ///
-/// Mutant: the piece test read without `− escalate`, red (the piece at
-/// the touch clears, and the window reads off a face `1.5·escalate`
-/// from it).
+/// Mutant: the piece test read past `2·escalate` (the window reader's
+/// before the two localizations became one), red at `1.5·escalate`.
 #[test]
-fn a_piece_within_the_escalation_of_the_carrier_is_not_cleared() {
+fn a_piece_is_cleared_of_the_carrier_past_the_band_and_only_there() {
     let (y, face) = wall_face();
-    let line = tangent_line(0.0, 1.5 * band().escalate());
+    let read = |lift: f64| {
+        let line = tangent_line(0.0, lift * band().escalate());
+        window_off_face(&y, face, &unit_wall(), &line, (-0.01, 0.01), band())
+            .unwrap_or_else(|e| panic!("{e:?}"))
+    };
     assert!(
-        !window_off_face(&y, face, &unit_wall(), &line, (-0.01, 0.01), band())
-            .unwrap_or_else(|e| panic!("{e:?}")),
-        "the window stands within the escalation of the face"
+        read(1.5),
+        "the window stands past the band from the carrier"
+    );
+    assert!(
+        !read(0.5),
+        "the window stands in the band's gap of the face"
     );
 }
 
@@ -760,7 +818,12 @@ fn the_face_reading_never_sets_aside_a_window_a_face_point_stands_in_on_a_cap_or
             let out = if rng.unit() < 0.5 { 1.0 } else { -1.0 };
             let centre = graze + n * (out * radius);
             let axis = n.cross(along).normalize();
-            let circle = Curve3::circle(centre, axis, radius, (graze - centre) * (1.0 / radius));
+            let circle = Curve3::circle(
+                centre,
+                axis,
+                geom_core::Size::fixture(radius),
+                (graze - centre) * (1.0 / radius),
+            );
             let half = rng.range(0.01, core::f64::consts::PI);
             let mid = rng.range(-half, half) * 0.2;
             (circle, (mid - half, mid + half))
@@ -799,5 +862,210 @@ fn the_face_reading_never_sets_aside_a_window_a_face_point_stands_in_on_a_cap_or
     assert!(
         off.iter().all(|&o| o > 30) && held.iter().all(|&h| h > 30),
         "{off:?} read off, {held:?} held (wall, cap)"
+    );
+}
+
+/// **A crossing past the first the face holds is never stored**, so a
+/// door that would refuse it refuses nothing. A line along `−x` at height
+/// `½` crosses the wall at azimuth `0`, in the face, and then at azimuth
+/// `π`, off it. The reading places the first and stops there; a store
+/// that refuses the second is never asked of it.
+///
+/// Mutant: every inside crossing stored before any is placed, red: the
+/// reading answers the second's refusal.
+#[test]
+fn a_crossing_past_the_first_the_face_holds_is_never_stored() {
+    let (y, face) = wall_face();
+    let line = Curve3::Line(geom::Line {
+        origin: Point3::new(1.5, 0.0, 0.5),
+        dir: geom::stated_direction(-Vec3::unit_x()),
+    });
+    let span = Span::new(&line, (0.0, 3.0));
+    let crossing = |t: f64| Meeting {
+        place: geom_brep::curve_face::Place::Solved {
+            t,
+            point: line.eval(t),
+        },
+        on_span: OnSpan::Inside,
+        kind: MeetingKind::Cross,
+        chart: None,
+    };
+    let answer = Err(CrossRefusal {
+        found: vec![crossing(0.5), crossing(2.5)],
+        windows: Vec::new(),
+    });
+    let store = |place: &geom_brep::curve_face::Place<f64>| match place.solved() {
+        Some((t, _)) if t > 1.0 => Err(geom_brep::curve_face::StoreRefusal::Desync),
+        Some((t, point)) => Ok(geom_brep::curve_face::Stored::solved(t, point)),
+        None => panic!("the row's places are solved"),
+    };
+    let got = face_crossings(
+        (&y, Operand::B),
+        face,
+        &unit_wall(),
+        &span,
+        answer,
+        &store,
+        band(),
+    )
+    .unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(
+        matches!(&got, FaceCrossings::Met { meetings, .. }
+            if matches!(meetings.as_slice(), [FaceMeeting::Inside { t, .. }] if *t == 0.5)),
+        "the first crossing is the face's, and the second is never stored: {}",
+        match got {
+            FaceCrossings::Unstored(why) => format!("unstored {why:?}"),
+            _ => "another answer".to_owned(),
+        }
+    );
+}
+
+/// **A joined run's ball is clear of an edge whose box it is decided
+/// clear of, with no arc read** ([`super::run_clear_of_boundary`]'s box
+/// reject, as `edge_clear_of_ball` reads at `T`). The line tangent to
+/// the wall just past the face's edge at azimuth `½`, over the run
+/// `±0.05` about the touch: with the edges' own boxes its ball meets
+/// that edge, so the run is not clear. Read with every edge's box stated
+/// far off the wall, the ball is decided clear of each box on a side, so
+/// it is clear with no edge's arc read, which still meets the ball.
+///
+/// Mutant: the box reject removed (each edge read by its arc alone), red.
+#[test]
+fn a_run_whose_ball_is_off_an_edges_box_is_clear_without_its_arc() {
+    let (y, face) = wall_face();
+    let u = 0.5 + 0.1 * band().escalate().sqrt();
+    let normal = Vec3::new(u.cos(), u.sin(), 0.0);
+    let line = Curve3::Line(geom::Line {
+        origin: Point3::origin() + normal * (1.0 + band().zero() / 2.0) + Vec3::new(0.0, 0.0, 0.5),
+        dir: geom::stated_direction(Vec3::new(-u.sin(), u.cos(), 0.0)),
+    });
+    let run = (-0.05, 0.05);
+    let pad = crate::boxes::sweep_pad(band());
+    let own = |edge| crate::boxes::edge_box(&y, edge, pad);
+    let clear = |edge_box: &dyn Fn(crate::entity::EdgeKey) -> bvh::Aabb| {
+        super::run_clear_of_boundary(&y, face, &unit_wall(), &line, run, edge_box, band())
+            .unwrap_or_else(|e| panic!("{e:?}"))
+    };
+    assert!(!clear(&own), "the ball meets the edge at azimuth ½");
+    let far = |_| bvh::Aabb {
+        min_x: 100.0,
+        min_y: 100.0,
+        min_z: 100.0,
+        max_x: 101.0,
+        max_y: 101.0,
+        max_z: 101.0,
+    };
+    assert!(clear(&far), "every edge's box is off the ball");
+}
+
+/// **A spline edge's crossing is placed in the face's trim for every
+/// parameter its check admits.** The quadratic arc `x = 2t`,
+/// `y = 4t(1 − t)·H` rises through a brick's face at `x = ½` at a slope
+/// of `H = 10⁻²`, so a point of it reads ON the face's plane for the
+/// band's zero over `H` either side: the crossing's reach.
+///
+/// With the face's trim edge two escalations past the crossing, the
+/// crossing's own point reads `In`, and the reading refuses by the
+/// containment's own escalation at the band the reach moved out: the
+/// edge is within the reach. With the trim edge through the crossing
+/// itself the point reads on the edge, and the reading refuses over the
+/// crossing's candidates ([`geom_brep::roots::Unsettled::Reach`]): the
+/// reach is not inside the band's zero, so no boundary answer is every
+/// candidate's. With the trim edge a unit away the crossing is inside the
+/// face.
+///
+/// Mutant: the stored crossing placed with no reach, the near edge reads
+/// `In` and the edge through the crossing reads `OnEdge`.
+#[test]
+fn a_spline_crossing_within_its_reach_of_the_trim_refuses() {
+    use crate::boolean::reduce::Placed;
+    const H: f64 = 1e-2;
+    let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let control = vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(1.0, 2.0 * H, 0.0),
+        Point3::new(2.0, 0.0, 0.0),
+    ];
+    let net = geom::NurbsCurve3::new(kv, control, vec![1.0; 3]).unwrap();
+    let carrier = Curve3::Nurbs(std::sync::Arc::new(net));
+    let span = Span::new(&carrier, (0.0, 0.5));
+    let at = carrier.eval(0.25);
+    let read = |x1: f64| {
+        let y: Body<f64> =
+            crate::test_support::brick((-0.5, x1), (at.y, at.y + 3.0), (-1.0, 1.0), tol());
+        let face = y
+            .faces()
+            .map(|(k, _)| k)
+            .find(|&k| {
+                crate::face_normal::face_plane(&y, k)
+                    .is_some_and(|plane| plane.normal.dot(Vec3::unit_y()) < -0.5)
+            })
+            .expect("the brick has the face");
+        let surface = y.proven_face(face).expect_described().clone();
+        let alone = super::place_meeting(&y, Operand::B, face, &surface, at, None, band());
+        let answer = geom_brep::curve_face::cross(&span, &surface, band());
+        let got = face_crossings(
+            (&y, Operand::B),
+            face,
+            &surface,
+            &span,
+            answer,
+            &|place| place.stored(&span, &surface, band()),
+            band(),
+        );
+        (alone, got)
+    };
+    let (alone, near) = read(0.5 + 2.0 * band().escalate());
+    assert!(
+        matches!(alone, Ok(Placed::At(FaceContainment::In, _))),
+        "the crossing's own point, two escalations inside the edge, reads in"
+    );
+    assert!(
+        matches!(
+            near,
+            Err(crate::boolean::BooleanError::Escalated {
+                decision: crate::boolean::BooleanDecision::Containment { .. },
+                ..
+            })
+        ),
+        "the trim edge is within the crossing's reach: the containment escalates"
+    );
+    let (alone, over) = read(0.5);
+    assert!(
+        matches!(alone, Ok(Placed::At(FaceContainment::OnEdge(_), _))),
+        "the crossing's own point, on the edge, reads on it"
+    );
+    // The window is the stretch that holds every candidate, `zero / H`
+    // either side in `x = 2t`, and no point: the walk's, a halving that
+    // ends once the arc reads past the band (within a few escalations
+    // over `H` either side), and the escalation about it.
+    let reach = 0.5 * band().zero() / H;
+    let widest = 8.0 * band().escalate() / H;
+    assert!(
+        matches!(
+            over,
+            Ok(FaceCrossings::Refused(geom_brep::curve_face::Undecided {
+                window: (lo, hi),
+                why: geom_brep::curve_face::CrossWhy::Method {
+                    fault: geom_brep::curve_pair::MeetFault::Unsettled(
+                        geom_brep::roots::Unsettled::Reach
+                    ),
+                    ..
+                },
+            })) if lo < 0.25 - 0.9 * reach && 0.25 + 0.9 * reach < hi && hi - lo < widest
+        ),
+        "on the trim edge no boundary answer is every candidate's: a window over them"
+    );
+    let (_, far) = read(1.5);
+    assert!(
+        matches!(
+            far,
+            Ok(FaceCrossings::Met { ref meetings, windowed: false })
+                if matches!(
+                    meetings[..],
+                    [FaceMeeting::Inside { placed: Placed::At(FaceContainment::In, _), .. }]
+                )
+        ),
+        "a trim edge a unit away leaves the crossing inside the face"
     );
 }

@@ -1361,10 +1361,8 @@ pub const FILLET3_SEAM_VERTEX_RECOURSE: &str = "request the rim whole, every arc
 /// whole circular rings between two coaxial surfaces of revolution.
 ///
 /// **Its open clause names the junctions the surgery carves through**:
-/// consecutive plane–plane links on the same two support faces, the
-/// joint a coplanar-face merge leaves where a wall was subdivided — the
-/// band is one surface the joint only splits — and links on other faces
-/// meeting tangentially, joined by a torus or frustum link.
+/// links on different supports meeting tangentially, joined by a torus
+/// or frustum link.
 ///
 /// **And it names BOTH terminations the surgery carves.** A
 /// plane\u{2013}plane link ends at a trivalent vertex between planes; a RULED link —
@@ -1915,24 +1913,13 @@ pub enum BlendError {
         /// given, every other as computed.
         refusal: geom_core::SizeRefusal,
     },
-    /// **A mixed corner's torus is not a ring on the run's band**: its
-    /// ring (`R = r + r` over tube `r`) decided under the convention's
-    /// own rows ([`geom::RingTorus::of`]) not `Positive`, which is the
-    /// request's size undecided against the tolerance. A limit whose
-    /// lever is the size.
-    CornerRing {
-        /// The corner.
-        vertex: VertexKey,
-        /// The refusing half's escalation ([`geom::NotARing::escalation`]).
-        source: Indeterminate,
-    },
     /// **Frontier** (D2 addendum row 2): a property of the requested
     /// CHAIN puts it outside the built door.
     ///
     /// Two families, and the second is not a shape of the chain in
-    /// isolation: (a) the chain's own form — multi-link open chains
-    /// whose links do not share both supports, or are not plane–plane
-    /// (junction carry-through), support pairs no arm covers, one-edge
+    /// isolation: (a) the chain's own form — an open chain's link that
+    /// neither open carve takes, a junction that is no host junction,
+    /// support pairs no arm covers, one-edge
     /// chains (a closed rim on EITHER material side is inside the door:
     /// the band adds material on a concave rim through the same carve);
     /// and (b) how the chain sits on its
@@ -2206,7 +2193,6 @@ impl BlendError {
             | Self::Escalated { .. }
             | Self::NonpositiveSize { .. }
             | Self::SizeBeyondRange { .. }
-            | Self::CornerRing { .. }
             | Self::NotFinished { .. }
             | Self::Carry { .. }
             | Self::RingClearance { .. }
@@ -2423,12 +2409,6 @@ impl BlendError {
                 "{} is not a size the band can be built from: {refusal}. Recourse: supply \
                  another radius or setback",
                 size.name()
-            ),
-            Self::CornerRing { source, .. } => write!(
-                f,
-                "the mixed corner's torus is not a ring at this tolerance ({}). Recourse: \
-                 supply a radius or setback the tolerance decides positive",
-                source.margin
             ),
             Self::UnsupportedChain { detail, .. } => {
                 write!(f, "{detail}. Recourse: {FILLET3_ASSEMBLY_RECOURSE}")
@@ -2730,7 +2710,6 @@ mod recourse_tests {
             // A limit whose own Display ends on its lever, the size.
             BlendError::SizeBeyondRange { .. } => Recourse::None,
             BlendError::ComputedSize { .. } => Recourse::None,
-            BlendError::CornerRing { .. } => Recourse::None,
             BlendError::BodyNotIntact { .. } => Recourse::None,
             BlendError::NotFinished { .. } => Recourse::None,
             BlendError::Carry { .. } => Recourse::Exactly(topo::CarryRefusal::RECOURSE),
@@ -2873,15 +2852,6 @@ mod recourse_tests {
                 at: EntityId::Edge(EdgeKey::default()),
                 size: super::arms::ArmSize::Trim,
                 refusal: geom_core::Size::new(f64::INFINITY).expect_err("an infinite size refuses"),
-            },
-            BlendError::CornerRing {
-                vertex: VertexKey::default(),
-                source: geom::require_ring_torus(
-                    2e-12,
-                    1e-12,
-                    Band::linear(geom_core::Tol::witness()).expect("the witness band"),
-                )
-                .expect_err("a ring inside the band refuses"),
             },
             BlendError::UnsupportedChain {
                 edge: EdgeKey::default(),

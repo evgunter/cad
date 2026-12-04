@@ -151,15 +151,14 @@ pub(crate) fn compute_chords(
             // Spiric arcs (the hollowed partial revolve's torus rim):
             // the curvature-bound step from the closed-form `sup|C″|`
             // (`spiric_step`).
-            Curve3::Spiric {
-                major_radius,
-                minor_radius,
-                offset,
-                ..
-            } => ceil_count(
-                span,
-                spiric_step(target, major_radius, minor_radius, offset),
-            )?,
+            Curve3::Spiric { ring, offset, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
+                ceil_count(
+                    span,
+                    spiric_step(target, major_radius, minor_radius, offset),
+                )?
+            }
             // B-spline carriers (rung-3 edges at rest, M5 PR 9):
             // the hull-bounded sagitta generalization (C9/PR 11) —
             // secant deviation on a parameter step h is ≤ h²·sup|C″|/8
@@ -971,6 +970,12 @@ pub(crate) mod tests {
         assert!(matches!(image, Pcurve::Projected(_)), "{image:?}");
         chart_image(&image, EdgeKey::default()).expect("a spline carrier's projected row");
         // A line a hair off a ruling of a cylinder: its image is projected.
+        // Over `|t| ≤ 0.2` a tilt `τ` moves it `0.2·τ` along the wall and
+        // lifts it `(0.2·τ)²/2` off the radius. The tilt is the run's own:
+        // a lift of a tenth of ε, on the chart at every ε, with the move
+        // along the wall, `√(0.2·ε)`, hundreds of ε or more: no ruling.
+        let eps = geom_core::Tol::witness().get().eps;
+        let tilt = (0.2 * eps).sqrt() / 0.2;
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
@@ -981,7 +986,7 @@ pub(crate) mod tests {
         };
         let skew = Curve3::line(
             Point3::new(1.0, 0.0, 0.0),
-            geom_core::UnitVec3::squared(geom_core::Vec3::new(0.0, 1e-4, 1.0)),
+            geom_core::UnitVec3::squared(geom_core::Vec3::new(0.0, tilt, 1.0)),
         );
         let image = geom_brep::chart_pcurve_over(&skew, -0.2, 0.2, &cylinder, band)
             .expect("a line off a ruling has a projected image");
@@ -1088,17 +1093,11 @@ pub(crate) mod tests {
                     }
                     (
                         Reads::Iso(_) | Reads::ChartRows { .. },
-                        geom::Surface::Torus {
-                            major_radius,
-                            minor_radius,
-                            ..
-                        }
-                        | geom::Surface::Spindle {
-                            major_radius,
-                            minor_radius,
-                            ..
-                        },
-                    ) => torus_grid_steps(target, *major_radius, *minor_radius),
+                        geom::Surface::Torus { .. } | geom::Surface::Spindle { .. },
+                    ) => {
+                        let (major_radius, minor_radius) = surface.revolved_radii();
+                        torus_grid_steps(target, major_radius, minor_radius)
+                    }
                     (Reads::Iso(_), geom::Surface::Cylinder { radius, .. }) => {
                         (sagitta_step(target, radius.get()), f64::INFINITY)
                     }
@@ -1108,8 +1107,8 @@ pub(crate) mod tests {
                     ) => (
                         cone_grid_step(
                             target,
-                            *half_angle,
-                            cone_face_rho_max(body, s.face, *half_angle).unwrap(),
+                            half_angle.get(),
+                            cone_face_rho_max(body, s.face, half_angle.get()).unwrap(),
                         ),
                         f64::INFINITY,
                     ),

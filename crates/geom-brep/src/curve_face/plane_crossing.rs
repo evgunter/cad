@@ -33,8 +33,8 @@ pub(crate) mod tests {
     fn a_crossing_at_an_end_is_metered_at_the_smaller_semi_axis() {
         let e = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            0.01,
-            10.0,
+            geom_core::Size::fixture(0.01),
+            geom_core::Size::fixture(10.0),
         ));
         let t0 = core::f64::consts::FRAC_PI_2;
         let delta = 5e-8;
@@ -66,8 +66,8 @@ pub(crate) mod tests {
     fn a_crossing_near_a_fast_end_is_placed_by_its_chord() {
         let e = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            0.01,
-            10.0,
+            geom_core::Size::fixture(0.01),
+            geom_core::Size::fixture(10.0),
         ));
         let lane = |delta: f64| {
             let y = 10.0 * f64::sin(delta);
@@ -109,8 +109,8 @@ pub(crate) mod tests {
         let m = 1e-6_f64;
         let e = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            10.0,
-            m,
+            geom_core::Size::fixture(10.0),
+            geom_core::Size::fixture(m),
         ));
         for (phi, alpha) in [(2e-6, 4e-4), (5e-6, 4.5e-4)] {
             let (p, q) = (e.eval(phi - alpha), e.eval(phi + alpha));
@@ -149,7 +149,7 @@ pub(crate) mod tests {
 
     /// [`crate::curve_face::cross()`] against a plane through `origin`
     /// square to `normal`, read as [`Meet`].
-    pub(crate) fn on_plane<T: geom_core::Decide>(
+    pub(crate) fn on_plane<T: crate::ScalarLanes>(
         carrier: &Curve3<T>,
         t0: T,
         t1: T,
@@ -165,8 +165,9 @@ pub(crate) mod tests {
         let inside = |ms: Vec<crate::curve_face::Meeting<T>>| {
             ms.into_iter()
                 .filter_map(|m| match m.on_span {
-                    OnSpan::Inside { t } => Some(t),
-                    OnSpan::End(_) => None,
+                    // The plane crossing is a closed form: a root is solved.
+                    OnSpan::Inside => m.place.solved().map(|(t, _)| t),
+                    OnSpan::End(_) | OnSpan::Joined { .. } => None,
                 })
                 .collect()
         };
@@ -196,7 +197,12 @@ pub(crate) mod tests {
     /// Unit circle in the xy-plane about the origin (meter = 1, so
     /// parameter margins ARE meters).
     fn circle() -> Curve3<f64> {
-        Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x())
+        Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        )
     }
 
     fn plane_y(c: f64) -> (Point3<f64>, Vec3<f64>) {
@@ -249,7 +255,7 @@ pub(crate) mod tests {
         let c = Curve3::circle(
             Point3::new(ex(0.0), ex(0.0), ex(0.0)),
             Vec3::new(ex(0.0), ex(0.0), ex(1.0)),
-            ex(1.0),
+            geom_core::Size::fixture(ex(1.0)),
             Vec3::new(ex(1.0), ex(0.0), ex(0.0)),
         );
         for y in [1.0, 1.0 - 5e-10] {
@@ -332,7 +338,7 @@ pub(crate) mod tests {
         let c = Curve3::circle(
             Point3::new(ex(0.0), ex(0.0), ex(0.0)),
             Vec3::new(ex(0.0), ex(0.0), ex(1.0)),
-            ex(1.0),
+            geom_core::Size::fixture(ex(1.0)),
             Vec3::new(ex(1.0), ex(0.0), ex(0.0)),
         );
         let plane = (
@@ -411,8 +417,8 @@ pub(crate) mod tests {
             .meetings
             .iter()
             .filter_map(|m| match m.on_span {
-                OnSpan::Inside { t } => Some(t),
-                OnSpan::End(_) => None,
+                OnSpan::Inside => Some(m.place.value()),
+                OnSpan::End(_) | OnSpan::Joined { .. } => None,
             })
             .collect();
         assert!(
@@ -452,7 +458,7 @@ pub(crate) mod tests {
         let inside = at(0.3).meetings;
         assert!(
             inside.len() == 1
-                && matches!(inside[0].on_span, OnSpan::Inside { t } if (t - 0.3).abs() < 1e-15),
+                && matches!(inside[0].inside().map(crate::curve_face::Place::value), Some(t) if (t - 0.3).abs() < 1e-15),
             "inside: {inside:?}"
         );
         let end = at(1.0).meetings;
@@ -523,9 +529,11 @@ pub(crate) mod tests {
     /// roots `δ = acos(1 − z/2)` either side of its extremum, the extremum
     /// `δ/2` before `t₀ = 0.3`, crosses the circle once inside
     /// `[0.3, 2.0]`. The belly reads it a graze and keeps only the
-    /// extremum, which lies off the span; its reach at the band's
-    /// escalation covers part of the span, which is a window, never a
-    /// miss. Clear of the span by twice that reach it misses.
+    /// extremum, which lies off the span; its in-band arc holds the
+    /// span's start, so the run from the graze to the start is on the
+    /// plane and the graze is the start's meeting by the span's end rule
+    /// (`Span::place_root`), carrying that arc, never a miss. Clear of
+    /// the span by twice its reach at the band's escalation it misses.
     #[test]
     fn a_graze_whose_roots_reach_the_span_is_not_a_miss() {
         use crate::curve_face::{Pose, cross};
@@ -536,7 +544,7 @@ pub(crate) mod tests {
         let circle = Curve3::circle(
             Point3::origin(),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let meet = |theta: f64| {
@@ -546,7 +554,20 @@ pub(crate) mod tests {
         };
         let near = meet(0.3 - 0.5 * root);
         assert!(
-            matches!(&near, Err(refusal) if !refusal.windows.is_empty()),
+            matches!(
+                &near,
+                Ok(read) if matches!(
+                    read.meetings[..],
+                    [crate::curve_face::Meeting {
+                        on_span: crate::curve_face::OnSpan::Joined {
+                            end: crate::curve_pair::SpanEnd::Start,
+                            ..
+                        },
+                        kind: crate::curve_face::MeetingKind::Touch { arc },
+                        ..
+                    }] if arc.1 >= 0.3 + 0.5 * root
+                )
+            ),
             "{near:?}"
         );
         let reach = core::f64::consts::FRAC_PI_2 * (2.0 * (band.escalate() + 0.5 * z)).sqrt();

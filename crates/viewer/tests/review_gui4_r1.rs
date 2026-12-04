@@ -94,7 +94,9 @@ fn r1_the_minted_mate_reads_the_parts_own_faces_under_a_rotated_placement() {
     let mut doc = ProfileDoc::empty(DocumentId::derive("r1-rotated-bench"), tol);
     let rot_post = asm::instance_posed(&mut doc, bench.post, &rotated, &bench.opts(), tol);
     let rot_shelf = asm::instance_at(&mut doc, bench.shelf, asm::SHELF_AT, &bench.opts(), tol);
-    let path = ws.create(&doc, tol).expect("the rotated assembly stores");
+    let path = ws
+        .create(&doc, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("the rotated assembly stores");
 
     let mut session = DocSession::inline(pncad::document::Doc::empty_derived("r1-boot", tol), tol);
     let outcome = session.perform(SessionOp::Open(path));
@@ -458,8 +460,10 @@ fn r1_the_memo_bounds_scan_at_resolution_a_changed_store_is_not_re_read() {
         assert_eq!(row.status, RowStatus::Ok, "the open resolves: {row:?}");
     }
 
-    // Take the post document out of the store WITHOUT touching the
-    // session, then ask for as many fresh evaluations as you like.
+    // Take the post document out of the folder, its store with it,
+    // WITHOUT touching the session, then ask for as many fresh
+    // evaluations as you like.
+    asm::drop_store(&bench);
     let post_file = bench.dir.join(format!("{}.pncad", bench.post.id));
     let saved = std::fs::read_to_string(&post_file).expect("the post file reads");
     std::fs::remove_file(&post_file).expect("the post file removes");
@@ -524,13 +528,13 @@ fn r1_the_memo_bounds_scan_at_resolution_a_changed_store_is_not_re_read() {
 /// resolver, by `Arc` identity, so a rebind's next run consults the
 /// new directory for every reference).
 ///
-/// This row pinned the opposite as shipped — the rebind was inert
-/// because the memo answered every instantiate node — and went red
-/// when the memo gained its resolver gate, exactly as its own comment
-/// said it would. It now asserts the stated intent: saving the
-/// assembly into a directory holding no parts turns the live session's
-/// instance rows RED, typed, naming the missing ids; a fresh open of
-/// the moved file says the same.
+/// Saving the assembly into a directory holding no parts' files
+/// carries every version it pins into that folder's store (ASSEMBLY
+/// AQ1, the write doors). The live session's next run crosses the seam
+/// for both parts again, rather than serving them from the memo the
+/// old resolver primed, and stays whole; a fresh open of the moved
+/// file, with the old directory's parts and store gone, is whole too,
+/// so the new directory alone holds what the instances pin.
 #[test]
 fn r1_save_as_rebinds_the_directory_and_the_rebind_re_resolves() {
     let tol = Tol::witness();
@@ -542,32 +546,42 @@ fn r1_save_as_rebinds_the_directory_and_the_rebind_re_resolves() {
     let _ = std::fs::remove_dir_all(&elsewhere);
     std::fs::create_dir_all(&elsewhere).expect("the target directory creates");
     let moved = elsewhere.join("bench.pncad");
+    let opened = session.landed_generation();
     let outcome = session.perform(SessionOp::Save(moved.clone()));
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
+    assert_ne!(
+        session.landed_generation(),
+        opened,
+        "the rebind ran the document again"
+    );
 
     assert_eq!(
         session.resolve_dir().expect("a resolver"),
         elsewhere,
         "the resolver followed the file"
     );
-    let mut failed = 0usize;
     for row in session.tree_rows() {
-        if let RowStatus::Failed { message, .. } = &row.status {
-            assert!(
-                message.to_string().contains("no document with id"),
-                "the LIVE session re-resolved against the new directory and \
-                 says what it lacks: {message}"
-            );
-            failed += 1;
-        }
+        assert_eq!(
+            row.status,
+            RowStatus::Ok,
+            "the LIVE session re-resolved against the new directory, which \
+             the save gave the parts' versions: {row:?}"
+        );
     }
     assert_eq!(
-        failed, 3,
-        "every instance re-resolved against the partless directory and refused"
+        session
+            .evaluation()
+            .expect("the rebind's run landed")
+            .part_evaluations,
+        2,
+        "both parts crossed the seam again, under the new resolver, rather \
+         than being served from the old one's memo"
     );
 
-    // What the file actually means in its new home.
+    // What the file actually means in its new home, with nothing left
+    // of the old one.
+    std::fs::remove_dir_all(&bench.dir).expect("the old directory removes");
     let mut reopened = DocSession::inline(pncad::document::Doc::empty_derived("r1-boot", tol), tol);
     assert!(
         reopened.perform(SessionOp::Open(moved)).refusal.is_none(),
@@ -575,16 +589,11 @@ fn r1_save_as_rebinds_the_directory_and_the_rebind_re_resolves() {
     );
     reopened.pump();
     for row in asm::instance_rows(&reopened) {
-        match &row.status {
-            RowStatus::Failed { message, .. } => assert!(
-                message.to_string().contains("no document with id"),
-                "the new directory has no parts, and a fresh open says so: {message}"
-            ),
-            other => panic!(
-                "reopening the saved file in its partless directory must refuse \
-                 typed, got {other:?}"
-            ),
-        }
+        assert_eq!(
+            row.status,
+            RowStatus::Ok,
+            "the new directory's store holds every pinned version: {row:?}"
+        );
     }
     let _ = std::fs::remove_dir_all(&elsewhere);
 }
@@ -793,7 +802,9 @@ fn r1_a_patterned_instance_is_drawn_through_its_copies_and_its_space_is_not_show
         doc = next;
         copies.push(copy);
     }
-    let path = ws.create(&doc, tol).expect("the pattern assembly stores");
+    let path = ws
+        .create(&doc, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("the pattern assembly stores");
 
     let mut session = DocSession::inline(pncad::document::Doc::empty_derived("r1-boot", tol), tol);
     assert!(

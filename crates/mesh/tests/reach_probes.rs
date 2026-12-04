@@ -312,16 +312,8 @@ fn outward(surface: &geom::Surface<f64>, sense: bool, p: Point3<f64>) -> Option<
             let center = frame.origin();
             p - center
         }
-        S::Torus {
-            frame,
-            major_radius,
-            ..
-        }
-        | S::Spindle {
-            frame,
-            major_radius,
-            ..
-        } => {
+        S::Torus { frame, .. } | S::Spindle { frame, .. } => {
+            let (major_radius, _) = surface.revolved_radii();
             let (center, axis) = (frame.origin(), frame.axis());
             let w = p - center;
             let r = radial(w, axis);
@@ -369,18 +361,8 @@ fn distance(surface: &geom::Surface<f64>, p: Point3<f64>) -> Option<f64> {
             let center = frame.origin();
             ((p - center).norm() - radius.get()).abs()
         }
-        S::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        }
-        | S::Spindle {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        S::Torus { frame, .. } | S::Spindle { frame, .. } => {
+            let (major_radius, minor_radius) = surface.revolved_radii();
             let (center, axis) = (frame.origin(), frame.axis());
             let (h, rho) = split(p - center, axis);
             ((rho - major_radius).hypot(h) - minor_radius).abs()

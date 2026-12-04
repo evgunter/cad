@@ -650,9 +650,9 @@ mod tests {
             (TouchUnread::OffInterior, geom_core::kernel_defect_ending!()),
         ] {
             assert!(
-                why.sentence(None).ends_with(ending),
+                why.sentence().ends_with(ending),
                 "{why:?}: {}",
-                why.sentence(None)
+                why.sentence()
             );
         }
     }
@@ -862,7 +862,7 @@ mod tests {
         let c = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         );
         let mut body = Body::<f64>::new();
@@ -915,8 +915,18 @@ mod tests {
     #[test]
     fn two_arcs_joined_at_a_vertex_meet_only_there() {
         let tol = Tol::witness();
-        let flat = Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
-        let up = Curve3::circle(Point3::origin(), -Vec3::unit_y(), 1.0, Vec3::unit_x());
+        let flat = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let up = Curve3::circle(
+            Point3::origin(),
+            -Vec3::unit_y(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
         let (quarter, turn) = (core::f64::consts::FRAC_PI_2, 1.8 * tol.eps());
         let v = Point3::new(1.0, 0.9 * tol.eps(), 0.0);
         let mut body = Body::<f64>::new();
@@ -971,8 +981,18 @@ mod tests {
     fn an_end_on_another_edges_interior_is_no_joint() {
         use geom_brep::curve_pair::{Hit, SpanEnd, meet};
         let tol = Tol::witness();
-        let flat = Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
-        let up = Curve3::circle(Point3::origin(), -Vec3::unit_y(), 1.0, Vec3::unit_x());
+        let flat = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let up = Curve3::circle(
+            Point3::origin(),
+            -Vec3::unit_y(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
         let quarter = core::f64::consts::FRAC_PI_2;
         let mut body = Body::<f64>::new();
         let mut arc = |c: &Curve3<f64>, (t0, t1): (f64, f64)| {
@@ -1039,13 +1059,18 @@ mod tests {
     fn ellipse(major: f64, minor: f64, u_ref: Vec3<f64>) -> Curve3<f64> {
         Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), u_ref),
-            major,
-            minor,
+            geom_core::Size::fixture(major),
+            geom_core::Size::fixture(minor),
         ))
     }
 
     fn circle(center: Point3<f64>, radius: f64) -> Curve3<f64> {
-        Curve3::circle(center, Vec3::unit_z(), radius, Vec3::unit_x())
+        Curve3::circle(
+            center,
+            Vec3::unit_z(),
+            geom_core::Size::fixture(radius),
+            Vec3::unit_x(),
+        )
     }
 
     fn line(origin: Point3<f64>, dir: geom_core::UnitVec3<f64>) -> Curve3<f64> {
@@ -1112,8 +1137,7 @@ mod tests {
                             Vec3::unit_z(),
                             Vec3::unit_x(),
                         ),
-                        major_radius: 2.0,
-                        minor_radius: r,
+                        ring: geom::RingTorus::fixture(2.0, r, geom_core::Tol::witness()),
                         offset: d,
                     },
                     (-3.0, 0.3),
@@ -1393,7 +1417,12 @@ mod tests {
         ] {
             let mut body = Body::<f64>::new();
             let mut arc = |center: Point3<f64>, radius: f64, (t0, t1): (f64, f64)| {
-                let c = geom::Curve3::circle(center, Vec3::unit_z(), radius, Vec3::unit_x());
+                let c = geom::Curve3::circle(
+                    center,
+                    Vec3::unit_z(),
+                    geom_core::Size::fixture(radius),
+                    Vec3::unit_x(),
+                );
                 let (t0, t1) = (t0.to_radians(), t1.to_radians());
                 let born = body.mvfs(c.eval(t0), true).unwrap();
                 body.mev(
