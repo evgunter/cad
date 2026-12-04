@@ -8201,6 +8201,182 @@ mod properties_pane_tests {
         );
     }
 
+    /// **The startup document's placement reads on one tree line, and
+    /// its six values are listed once, in the Properties.**
+    ///
+    /// *Breaks if* the tree draws a line per constraint again, or the
+    /// selected placement's Properties lose a value's row or the door
+    /// onto its editor.
+    #[test]
+    fn the_startup_placement_is_one_tree_line_and_its_values_are_properties() {
+        let said = |painted: &[(String, egui::Rect)], text: &str| {
+            painted.iter().filter(|(run, _)| run == text).count()
+        };
+        let mut driven = Driven::with(Vec::new());
+        let painted = driven.quiet();
+        assert_eq!(
+            (
+                said(&painted, "· 6 values"),
+                said(&painted, "slide along x value"),
+                painted
+                    .iter()
+                    .filter(|(run, _)| run.starts_with("constraint "))
+                    .count(),
+            ),
+            (1, 0, 0),
+            "unselected, the row counts its values and nothing lists them: {painted:?}"
+        );
+        driven
+            .app
+            .perform_batch(vec![SessionOp::Select(Selection::Node(placement()))]);
+        let painted = driven.quiet();
+        assert_eq!(
+            (
+                said(&painted, "slide along x value"),
+                said(&painted, "spin about z value"),
+                said(&painted, crate::pane::properties::EDIT_PLACEMENT),
+            ),
+            (1, 1, 1),
+            "selected, each value is one Properties row beside the editor's door: {painted:?}"
+        );
+    }
+
+    /// **A viewport pick on a placed copy offers its placement's
+    /// editor**, as a tree selection of the placement does: the cap
+    /// picked on the startup copy is minted by the extrude, and the
+    /// Properties still hold `edit placement`, which opens the editor
+    /// with nothing struck.
+    ///
+    /// *Breaks if* the placement's controls follow the feature that
+    /// minted the face rather than the copy the ray met.
+    #[test]
+    fn a_pick_on_the_copy_offers_its_placement_editor() {
+        use crate::pane::properties::EDIT_PLACEMENT;
+        let mut driven = Driven::with(Vec::new());
+        driven.select(Selection::Face(cap_of(pncad::prelude::CapEnd::End)));
+        let painted = driven.quiet();
+        assert_eq!(
+            painted
+                .iter()
+                .filter(|(run, _)| run == EDIT_PLACEMENT)
+                .count(),
+            1,
+            "the pick on the copy offers its placement's editor: {painted:?}"
+        );
+        driven.click(EDIT_PLACEMENT);
+        let editor = driven
+            .app
+            .tools
+            .mate()
+            .expect("`edit placement` opens the placement editor");
+        assert!(
+            editor.rows().iter().all(|row| !row.struck()),
+            "the editor opens as the placement stands: {:?}",
+            editor.rows()
+        );
+    }
+
+    /// **Two blocks side by side, the right one's copy mated twice to
+    /// the left's**, with mates that fix no equation twice: its bottom's
+    /// normal along the left's (a direction mate), then a point of it on
+    /// a point of the left (a point mate), each through
+    /// [`crate::test_support::mated`], on an inline session drawn by the
+    /// whole app. Answers the app, a pick on the right copy's top cap
+    /// and the copy's two mates, in the order they were added.
+    fn twice_mated() -> (Driven, Selection, [pncad::document::MateRef; 2]) {
+        use crate::test_support::{CLEARANCE_SIDE, STEP_GAP, mated, two_blocks_apart};
+        use editor_core::test_support::{axes_at, frame_on, plane_on};
+        use pncad::document::pose::{PoseRole, RoleRead};
+        use pncad::document::{Mate, Operand, Orientation};
+        let tol = pncad::tolerance::witness();
+        let (doc, [_, block], [left, copy]) = two_blocks_apart(tol);
+        let x = CLEARANCE_SIDE + STEP_GAP;
+        let down = [0.0, 0.0, -1.0];
+        let normal = |plane: RoleRead<Operand>| RoleRead::through(plane.read, PoseRole::Normal);
+        let aligned = Mate::<pncad::document::Formula> {
+            on: normal(plane_on(&doc, block, [x, 0.0, 0.0], down, tol)),
+            to: normal(plane_on(&doc, left, [0.0, 0.0, 0.0], down, tol)),
+            orient: Orientation::IDENTITY,
+        };
+        let (doc, first) = mated(&doc, copy, aligned, Vec::new(), tol);
+        let point = |doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+                     body: RecipeNodeId,
+                     at: [f64; 3]| {
+            let frame = frame_on(
+                doc,
+                &Operand::from(body),
+                &axes_at(at, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+                tol,
+            );
+            RoleRead::through(frame, PoseRole::Origin)
+        };
+        let met = Mate::<pncad::document::Formula> {
+            on: point(&doc, block, [x, 0.0, 0.0]),
+            to: point(&doc, left, [CLEARANCE_SIDE, 0.0, 0.0]),
+            orient: Orientation::IDENTITY,
+        };
+        let (doc, second) = mated(&doc, copy, met, Vec::new(), tol);
+        let mut session = crate::session::DocSession::inline(doc, tol);
+        session.pump();
+        let pick = Selection::Face(crate::session::FaceSelection {
+            name: pncad::prelude::StableName {
+                kind: pncad::prelude::EntityKind::Face,
+                node: block,
+                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+            },
+            node: copy,
+            body: 0,
+        });
+        let driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+        (driven, pick, [first, second])
+    }
+
+    /// **A mate's `remove` opens the placement editor with that mate,
+    /// and only that one, struck out**, reached through the real click
+    /// on a viewport pick of the copy, whose Properties list each mate
+    /// with its button.
+    ///
+    /// *Breaks if* `remove` opens the editor as the placement stands
+    /// (`MateTool::edit` for `MateTool::edit_striking`), strikes
+    /// another mate than the one beside its button, or a pick on the
+    /// copy lists no mate.
+    #[test]
+    fn a_mates_remove_opens_the_editor_with_that_mate_struck() {
+        use crate::pane::properties::REMOVE_CONSTRAINT;
+        for nth in 0..2 {
+            let (mut driven, pick, mates) = twice_mated();
+            driven.select(pick);
+            let painted = driven.quiet();
+            let listed = painted
+                .iter()
+                .filter(|(run, _)| run.starts_with("constraint ") && run.ends_with(": mate"))
+                .count();
+            let buttons = driven.each(REMOVE_CONSTRAINT);
+            assert_eq!(
+                (listed, buttons.len()),
+                (2, 2),
+                "the pick on the copy lists its two mates, each with its `remove`: {painted:?}"
+            );
+            driven.click_at(buttons[nth]);
+            let editor = driven
+                .app
+                .tools
+                .mate()
+                .expect("`remove` opens the placement editor");
+            let struck: Vec<_> = editor
+                .rows()
+                .iter()
+                .filter(|row| row.struck())
+                .map(|row| row.loaded())
+                .collect();
+            assert_eq!(
+                struck,
+                [Some(mates[nth].id)],
+                "remove button {nth} strikes its own mate and no other"
+            );
+        }
+    }
+
     /// **The placement editor's "copy of" names the body it copies, and
     /// a click on it selects the body.**
     ///
@@ -8208,7 +8384,7 @@ mod properties_pane_tests {
     /// anything but the body.
     #[test]
     fn the_placement_editors_copy_of_links_the_body() {
-        use crate::pane::features::EDIT_PLACEMENT;
+        use crate::pane::properties::EDIT_PLACEMENT;
         let mut driven = Driven::with(vec![SessionOp::Select(Selection::Node(placement()))]);
         driven.quiet();
         driven.click(EDIT_PLACEMENT);
@@ -8873,6 +9049,58 @@ mod properties_pane_tests {
             "the held face followed"
         );
         let held = held.expect("held").face().clone();
+        let eval = session.evaluation().expect("landed");
+        let verdict =
+            crate::tree::pick_resolution(session.doc(), eval, held.node, held.body, &held.name);
+        assert!(
+            matches!(verdict, Resolution::Resolved(_)),
+            "the held face resolves: {verdict:?}"
+        );
+    }
+
+    /// **Two squares drawn on the held face leave it held and resolving**:
+    /// the plate copy's top cap held by the profile-on-a-face form, then
+    /// a 2 mm square drawn on that held face ([`draw_op`]), the form
+    /// reopened on the same latched face and a second square drawn, and
+    /// the run landed. A profile drawn on a face writes no placement, so
+    /// the form's held face still names the cap on the copy and resolves,
+    /// and both profiles evaluate. Goes red if drawing on a face starts
+    /// re-pointing the copy it reads without the held face following.
+    #[test]
+    fn squares_drawn_on_the_held_face_leave_it_held_and_resolving() {
+        use pncad::select::Resolution;
+        let (mut driven, top) = Driven::holding_the_top_cap();
+        for nth in ["first", "second"] {
+            driven.app.drafts.on_face_open = true;
+            driven.perform(draw_op(&top));
+            assert!(
+                !driven.app.drafts.on_face_open,
+                "the {nth} square committed"
+            );
+        }
+        let session = &driven.app.session;
+        let drawn: Vec<RecipeNodeId> = session
+            .doc()
+            .ids()
+            .into_iter()
+            .filter(
+                |&id| matches!(session.doc().node(id), Some(Node::Profile(p)) if p.on.is_some()),
+            )
+            .collect();
+        assert_eq!(drawn.len(), 2, "two profiles drawn on the face");
+        let rows = session.tree_rows();
+        for id in &drawn {
+            let row = rows.iter().find(|row| row.id == *id).expect("a drawn row");
+            assert_eq!(row.status, crate::tree::RowStatus::Ok, "{row:?}");
+        }
+        let held = driven
+            .app
+            .drafts
+            .on_face
+            .clone()
+            .expect("the form keeps the face latched");
+        let held = held.face();
+        assert_eq!(held, &top, "the held face still names the cap");
         let eval = session.evaluation().expect("landed");
         let verdict =
             crate::tree::pick_resolution(session.doc(), eval, held.node, held.body, &held.name);

@@ -28,3 +28,14 @@ For EMBEDSMOOTH, per the 8059 note ("whoever builds the arm builds it once, for 
 - The PR closes your row only if the edge half is fully built; otherwise it updates the row in place with what remains.
 - Please do not dispatch the edge arm separately. The review is a dual Opus review.
 - 2026-12-03 — **The whole-turn cylinder window closes with PR 8114** (EMBEDSMOOTH orchestrator). A cylinder face's walk window is the `u` span its boundary covers when the face is provably the bounded side of one straight-imaged loop, else its whole turn; the torus, sheet and cylinder doors are one (`cover::bounded_chart_window`, `PeriodicChartWindow`, `ChartChannels::of`), so a cone is one more arm (`work/embedwalk/a-cone-faces-walk-window-is-its-whole-turn.md`, P3). The rounded octagon, the four-arc barrel and the holed plate hold in every pose at both scalars; receipts shrank across the suite and the tour walk, no verdict moved. Single FULL review (re-dispatched after a container restart lost the first): APPROVE-WITH-FIXES, no MAJOR; it found no window missing its face at `Interval` (adversarial probe over radii, frames, seam-wrapping and near-full spans, complements), and that the dropped editor-core expectations were the phantom half-turn's. Taken: a slack row red at `Interval` under a zero or arc-length slack, one door and one guard, honest names, a partial-revolve row that can go red (it also closes CIW's phantom-turn row). Argued down: the `f64` lane's one-ulp miss and the E7b hair (uncertified lane; the torus alike). The depth-floor row re-banded P2 (37–38 of 40, no refusal left). Merged over main's reds (the cone frame census; the node lens and the cone cut, routed to EMBEDCHART and EMBEDCONE). No model-compare row (the Fable outage).
+
+## 2026-12-04 08:03Z — note from EMBEDCORNER: 8114 cost 26 Embedded asks in three ruling tests
+
+Measured by EMBEDCORNER's second-order-arm lane, and confirmed by its delta reviewer. The census door was run with no second-order arm, at each main commit.
+- **Before 8114:** `tipped_rod`, `wall_through_a_box_edge` and `rods_across_the_wall` read 60/73/84 Embedded at every main commit.
+- **From 8114 (cylinder-window, `2e60acaa5`) on:** 48/65/78.
+- **What the lost asks become:** all 26 are `Uncertified{Edge, Departure}`.
+- **Pinning the commit:** the reviewer re-ran `rods_across_the_wall` and got 84/84 at `f42bbc603`, 8114's first parent, and 78/84 at `2e60acaa5`.
+- **Data:** `measure` commit `b6832634d` on `embedcorner/second-order-arm-measure`.
+
+Nothing moved to a wrong verdict; it is a loss of certified asks. Whether 8114 meant this is EMBEDSMOOTH's call. No row is filed.
