@@ -216,7 +216,7 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
             .filter_map(|(_, out)| out.payload.one_body().flatten()),
     )
     .map_or(crate::eval::Frame::Own, |first| first.frame().clone());
-    let mut named: Vec<(crate::VarId, Arc<NameTable>, Vec<Option<topo::GraftKeys>>)> = Vec::new();
+    let mut named: Vec<crate::names::AssembledMember> = Vec::new();
     let mut pieces: Vec<Piece<T>> = Vec::new();
     let mut coincidences: Vec<crate::coincide::NamedCoincidence> = Vec::new();
     let mut citing: Vec<crate::coincide::CitedInput> = Vec::new();

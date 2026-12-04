@@ -5859,8 +5859,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
             .flat_map(|(_, _, _, bodies, _)| bodies.iter().flatten()),
     )
     .map_or(super::Frame::Own, |first| first.frame().clone());
-    let mut named: Vec<(crate::VarId, Arc<NameTable>, Vec<Option<topo::GraftKeys>>)> =
-        Vec::with_capacity(members.len());
+    let mut named: Vec<names::AssembledMember> = Vec::with_capacity(members.len());
     let mut pieces: Vec<super::Piece<T>> = Vec::with_capacity(members.len());
     let mut citing: Vec<crate::coincide::CitedInput> = Vec::with_capacity(members.len());
     let mut parts = 0;

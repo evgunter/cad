@@ -1375,6 +1375,11 @@ pub(crate) fn name_copy<T: geom_core::Real>(
     Ok(Arc::new(t))
 }
 
+/// **One member of a `⊔`, as [`name_assemble`] names it**: its read,
+/// its table, and the graft bridge of each of its bodies, `None` at a
+/// place that is ∅.
+pub(crate) type AssembledMember = (crate::VarId, Arc<NameTable>, Vec<Option<topo::GraftKeys>>);
+
 /// **A `⊔`'s one body, named** (D10 `[operations.operators]`): every
 /// name of each member, keyed by the member's read
 /// ([`super::role::RoleSeg::From`], as a union keys its members),
@@ -1384,7 +1389,7 @@ pub(crate) fn name_copy<T: geom_core::Real>(
 /// the node's own; a member's body rows have nothing left to point at.
 pub(crate) fn name_assemble<T: geom_core::Real>(
     node: RecipeNodeId,
-    members: &[(crate::VarId, Arc<NameTable>, Vec<Option<topo::GraftKeys>>)],
+    members: &[AssembledMember],
     fused: &Body<T>,
 ) -> Result<Arc<NameTable>, NamingError> {
     let mut t = NameTable::new();
