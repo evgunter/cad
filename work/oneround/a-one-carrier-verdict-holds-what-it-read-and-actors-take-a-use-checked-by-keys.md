@@ -2,11 +2,12 @@
 id: a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys
 kind: unit
 title: A one-carrier verdict holds its records, the faces and the region it was read over, and what acts on faces takes a use of it checked by keys
-status: open
+status: dispatched
 opened: 2026-11-30
 priority: P1
 cost: H
 parent: unsourced-levers-await-a-source
+branch: oneround/verdict-use
 ---
 
 
@@ -38,3 +39,7 @@ Stacked on `a-whole-face-verdict-is-minted-only-from-the-face` (PR 7931), which 
 - **The split's mint takes its two halves untied** (S-9): `parallel_face::face_alignment(&reach, plane_normal, outward, band)`; `FaceReach` is `Copy` and holds neither its face nor its vertex, so one face's reach levers another's normal as far as the types go. The split's share of item 1: the reach holds its face and vertex, and the mint takes the normal from them.
 
 **Tier and evidence** (set 2026-12-04, before any draw). H; DUAL review, a concurrent pair: the verdict type is every glue consumer's input and a public return type, and the key check must survive fragments and lineage. Evidence owed: per-decision tallies by predicate site, base against head, identical at 1e-9 and 1e-12 on topo, sweep, editor-core and step-import (any difference is a defect of this unit, which moves no decision); compile-fail rows for an actor handed a `SameCarrier`, a `CarrierUse` literal and a `SameCarrier` literal; a row that goes red when the key check always passes (the second review's mutant MG); what an actor does on a failed key check is a typed refusal or a panic by `[loud-failure]`, never a skip; `demos/tour` and `demos/wild` compiled. Scoping: the read-only report of 2026-12-04 (the log's entry of that day).
+
+**Cut by where the act runs (2026-12-04).** Whether a Boolean acts at its door or in its fold is with Ev (PR 8220), and both designers who weighed it say which of this unit stands under either answer:
+- **This unit, built now:** items 0, 1, 4 and 6; the actor side of item 2 (actors take a use and never the verdict); the token's shape in item 3 (several retired records, each with its reading; `one_record_of_run`'s struct literal gone); the review leftovers. Item 4's lineage decides by key, never by value: two identical copies of a record read an exact zero at f64 but an enclosure at the box scalars (the note in `edge_wedge::one_surface_seam`), and under the door-act the lineage is what makes two operands' copies one record at the graft.
+- **Waits on PR 8220**, as `a-uses-mint-and-a-folds-given-decisions-take-the-shape-of-where-the-act-runs`: the use's one private mint (item 2), "minted only from a use" (item 3), and item 5. Under the door-act a step has no given one-carrier decision at all and in-operation set pairs are key facts; under the fold form the given decisions carry the verdict value.
