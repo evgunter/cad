@@ -4354,17 +4354,55 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     let surface = f.surface().ok()?;
                     let periodic =
                         [Axis::U, Axis::V].map(|axis| injective::periodic(surface, axis));
+                    let n = rows.rows().len();
+                    let isos: Vec<Option<IsoImage>> =
+                        rows.iter().map(|row| iso_of(&row.pcurve, lift)).collect();
                     out.extent = extent_of(
                         periodic,
                         rows.iter().enumerate().map(|(i, row)| {
                             let (t0, t1) = row.params();
-                            let end = |q: Point2<T>| [lift.of(q.x), lift.of(q.y)];
-                            row_of(
-                                &row.pcurve,
-                                (lift.of(t0), lift.of(t1)),
-                                [end(rows.joint_point(i)), end(rows.exit_point(i))],
-                                lift,
-                            )
+                            let pts = [rows.joint_point(i), rows.exit_point(i)];
+                            let nb = [(i + n - 1) % n, (i + 1) % n];
+                            let corner = |k: usize, axis: Axis| -> Interval {
+                                let held = |iso: Option<IsoImage>| {
+                                    iso.filter(|(a, _, _)| *a == axis).map(|(_, at, _)| at)
+                                };
+                                held(isos[nb[k]]).or(held(isos[i])).unwrap_or_else(|| {
+                                    let q = pts[k];
+                                    lift.of(if axis == Axis::U { q.x } else { q.y })
+                                })
+                            };
+                            let mono = |axis: Axis| match &row.pcurve {
+                                Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => isos[i].is_some(),
+                                Pcurve::Harmonic { u, v } => {
+                                    let zero = |x: T| {
+                                        injective::exactly(Interval::from_certified(x), 0.0)
+                                    };
+                                    match if axis == Axis::U { u } else { v } {
+                                        Channel::Angle { .. } => true,
+                                        Channel::Free { a, b, .. } => zero(*a) && zero(*b),
+                                    }
+                                }
+                                _ => false,
+                            };
+                            if mono(Axis::U) && mono(Axis::V) {
+                                let e = |k| [corner(k, Axis::U), corner(k, Axis::V)];
+                                return Some(Row::Ends([e(0), e(1)]));
+                            }
+                            let w = row.pcurve.map_scalar(lift.sealed()).chart_box(lift.of(t0), lift.of(t1));
+                            let boxed = [
+                                injective::bounds(w.u_min, w.u_max)?,
+                                injective::bounds(w.v_min, w.v_max)?,
+                            ];
+                            let ax = |axis: Axis, idx: usize| {
+                                if mono(axis) {
+                                    let (a, b) = (corner(0, axis), corner(1, axis));
+                                    Some(Interval::from_bounds(a.lo().min(b.lo()), a.hi().max(b.hi())))
+                                } else {
+                                    Some(boxed[idx])
+                                }
+                            };
+                            Some(Row::Bulging([ax(Axis::U, 0)?, ax(Axis::V, 1)?]))
                         }),
                     );
                     if std::env::var_os("PROBE_EXTENT").is_some() {
