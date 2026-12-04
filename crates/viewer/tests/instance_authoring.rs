@@ -1230,22 +1230,22 @@ fn agreed(
         .map(|&post| {
             let row = row_of(session, post);
             let pin = instance_of(session, post).0.pin;
-            if let Some(error) = tree::own_error(post, evaluation) {
-                if let pncad::document::NodeErrorKind::Part {
-                    fault:
-                        pncad::document::PartFault::Unresolved {
-                            fault: pncad::document::ResolveFault::PinMismatch,
-                            ..
-                        },
+            let pin_fails = matches!(
+                tree::own_error(post, evaluation).map(|error| &error.kind),
+                Some(pncad::document::NodeErrorKind::Part {
+                    fault: pncad::document::PartFault::Unresolved {
+                        fault: pncad::document::ResolveFault::PinMismatch,
+                        ..
+                    },
                     ..
-                } = &error.kind
-                {
-                    assert_eq!(
-                        row.standing,
-                        Some(Standing::Behind),
-                        "a pin that does not hold reads behind: {row:?}"
-                    );
-                }
+                })
+            );
+            if pin_fails {
+                assert_eq!(
+                    row.standing,
+                    Some(Standing::Behind),
+                    "a pin that does not hold reads behind: {row:?}"
+                );
             }
             let offers = matches!(
                 &row.offers[..],
