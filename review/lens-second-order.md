@@ -98,3 +98,57 @@ shapes 2 and 3 are filed P1.
 - Q3: the negative side of every guard is reachable only through `lens_reading_rows`' hand-built fixtures, as disclosed under
   8142's P2 class row. MINOR-1/2 show that the fixtures' coverage was chosen guard by guard from the table, not from the
   argument's sentences. *likely*
+
+## Appendix: the fix delta, `a72eb41e1..92e9a84a5` (frozen head `92e9a84a5`)
+
+**Verdict: LAND.** Nothing owed. I did not have the 10:20Z fix list, so I read the delta against both reviews' findings.
+
+1. **Every guard reds its unit row alone: HOLDS.** I ran the mutant harness (`embedcorner/lens-second-order-mutants`, which is 5d381ce3
+   plus the mutants and nothing else in `injective.rs`). All 15 lens rows pass bare. Each of the 17 unit mutants reds the row the
+   table names: `lcellarm`, `lvertex`, `lfirst`, `loverlap`, `lorder`, `lsecond` and `lfall` included. `nolens` reds no unit
+   row and reds the body row, as tabled.
+2. **The table's pairings: HOLDS, row by row.**
+   - `llever` reds the threshold row and `a_lens_is_levered_at_its_ties_arm`, and is credited with the threshold only.
+   - `lcellarm` (`Lever::session_box`) reds only `a_lens_is_levered_at_its_ties_arm`, and passes the body row.
+   - Under `lorder`, `nolens`, `lhull` and `ltoward` the body row goes red. It passes under `lfall`, `lfirst`, `lcellarm` and `lvertex`.
+     That matches "the body row reds only under the completeness mutants".
+   - Extra reds the table does not list, all harmless:
+     - `lhull` and `ltoward` also red the `plane_lens` control.
+     - `lsecond` also reds the one-end rows, because `all` runs over nothing.
+3. **The fallthrough: HOLDS. It is sound, and no later reading certifies what the lens reading refused.**
+   - `lens_or_on` drops only an `Err` from a `Corner::lens`. `curved_walls` then runs `vertex_corner`, `curves_corner` and
+     `beside_curve` on exactly the cells where `corner_of` returned `None` before this PR. So those cells get the readings
+     they had on main before 8188, each sound by its own region argument.
+   - On the plane, a `chord_on` hit that `lens_leaves` does not decide now goes to `corner_reach`, as before the PR.
+   - Any later reading's certificate is therefore one main already gave. A near miss the lens reading refuses (a sagitta
+     1% under the escalation, the first end or the second) is not certified by any reading that main did not already
+     certify it by. Main walked these cells to the depth floor.
+   - `vertex_corner` needs a vertex shared alone, so it cannot read a cell holding both coincident vertex keys.
+   - `lfall` reds its row. `lorder,lfall` and `nolens,lfall` red the body row.
+   - Not exercised: a body whose lens refusal falls through to a certificate. None exists in the witnesses.
+4. **The chord concession's two sides: HOLDS.**
+   - Where `W` dips below the line within the band, the face points between them go unread, as before.
+   - Where `W` lies above the line, the sliver between `y = 0` and `W` is below `W`, so it is not face. It sits in the
+     presented `y ≥ 0` rectangle, so the presentation is a superset of the face, which can cost a certificate but never
+     gives a wrong one.
+   - The zero side is checked on the line `y = 0` (`side_on`), not on `W`'s points, so the sliver adds no false zero.
+5. **CI run 47319139963 on `92e9a84a5`: HOLDS.** Kernel's only FAIL rows are `a_cones_circle_legs_read_no_chart_frame_at_the_escalation`.
+   app, corrupt input and lint are green.
+6. **Pairs and the exit: HOLDS.**
+   - All 136 pairs of the 17 unit mutants red at least one unit row.
+   - `departure`, `first_order` and the composed exit are untouched by the delta, which changes no `Facts::ties` reader
+     but `lens_leaves`. The fallthrough changes only which presentation a cell gets. Nothing makes an empty tie list, so
+     the exit stays unreachable from tier 3 and its disclosure stays true.
+   - Re-run of my 16-shape body probe on the fix head (4 tilt/azimuth shapes × 4 poses): the lens half is `Embedded` in all
+     16, half 0 refuses typed, no `Crosses`.
+
+**My findings, closed.**
+- MINOR-1: `lfirst` now reds the adopted row.
+- MINOR-2: `loverlap` reds `a_lens_curve_wholly_in_r_gives_no_runs`.
+- NOTE: `lsecond` reds the new mirror row.
+- Style:
+  - `HORN_PIECES` is now `PIECES`, with its shared-count note.
+  - The `corner_of` and `lens_reading` docs are corrected.
+  - `LensVertex` replaces the two parallel arrays, the role swap at `lens_graph` is named, and `too_many_arguments` is gone.
+- Open, not owed:
+  - `chord_on`'s `place` and `one` still re-derive the affine frame and the vertex decision. *likely; style only*
