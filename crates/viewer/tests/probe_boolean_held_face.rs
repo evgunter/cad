@@ -77,7 +77,8 @@ fn first_face(session: &DocSession, node: RecipeNodeId) -> FaceSelection {
 
 fn said(session: &DocSession) -> String {
     let standing = session.standing();
-    let by = viewer::frame::landed_speaker(session.landed_pair());
+    // As `pane::properties::standing_ui` speaks it.
+    let by = viewer::frame::landed_speaker(session.landed_pair()).or_held(session.selection_said());
     let words = match standing.unresolved() {
         Some(pncad::select::Resolution::Indeterminate(cause)) => {
             viewer::app::indeterminate_wording("face", cause, by)
@@ -120,23 +121,32 @@ fn two_unplaced_bodies(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNo
 fn probe_a_refused_boolean_of_two_picked_copies_and_its_held_face() {
     let tol = Tol::witness();
     let (doc, a, b) = two_world_copies(tol);
-    panic!("PROBE DUMP\n{}", probe(doc, a, b, BooleanOp::Subtract, tol));
+    let (log, held) = probe(doc, a, b, BooleanOp::Subtract, tol);
+    assert!(
+        held.live(),
+        "MEASURED: the held face still resolves after the refused boolean\n{log}"
+    );
 }
 
 #[test]
 fn probe_a_refused_subtract_of_two_picked_unplaced_bodies_and_its_held_face() {
     let tol = Tol::witness();
     let (doc, a, b) = two_unplaced_bodies(tol);
-    panic!("PROBE DUMP\n{}", probe(doc, a, b, BooleanOp::Subtract, tol));
+    let (log, held) = probe(doc, a, b, BooleanOp::Subtract, tol);
+    assert!(
+        held.live(),
+        "MEASURED: the held face still resolves after the refused boolean\n{log}"
+    );
 }
 
 #[test]
 fn probe_a_refused_intersect_of_two_picked_unplaced_bodies_and_its_held_face() {
     let tol = Tol::witness();
     let (doc, a, b) = two_unplaced_bodies(tol);
-    panic!(
-        "PROBE DUMP\n{}",
-        probe(doc, a, b, BooleanOp::Intersect, tol)
+    let (log, held) = probe(doc, a, b, BooleanOp::Intersect, tol);
+    assert!(
+        held.live(),
+        "MEASURED: the held face still resolves after the refused boolean\n{log}"
     );
 }
 
@@ -146,7 +156,7 @@ fn probe(
     b: RecipeNodeId,
     op: BooleanOp,
     tol: Tol,
-) -> String {
+) -> (String, Standing) {
     let mut session = common::inline_without_door(doc, tol);
     session.pump();
     let mut log = String::new();
@@ -220,7 +230,7 @@ fn probe(
     for id in common::authored_ids(committed) {
         writeln!(log, "node {id}: {:?}", committed.node(id)).ok();
     }
-    log
+    (log, session.standing())
 }
 
 /// The unplaced subtract refused, then a pick on the picture as it now
@@ -240,6 +250,9 @@ fn probe_a_pick_on_a_failed_booleans_stand_in_then_undo_or_recommit() {
     };
     let outcome = session.perform(SessionOp::AddBoolean { spec });
     session.pump();
+    // The `Place` the commit wrote to bring `b` into `a`'s space
+    // (`session::in_one_space`), minted before the boolean itself.
+    let inserted = outcome.minted[0];
     writeln!(
         log,
         "first commit: made={:?} minted={:?} refusal={:?}",
@@ -324,5 +337,66 @@ fn probe_a_pick_on_a_failed_booleans_stand_in_then_undo_or_recommit() {
     writeln!(log, "(b) after undo, before pump: {}", said(&session)).ok();
     session.pump();
     writeln!(log, "(b) after undo, after pump: {}", said(&session)).ok();
+    let held = session.standing();
+    assert!(
+        matches!(
+            held.unresolved(),
+            Some(pncad::select::Resolution::Indeterminate(cause))
+                if cause.standing == pncad::document::NodeStanding::NotInDocument { node: inserted }
+        ),
+        "MEASURED (VNEWS row): after the undo the held stand-in pick is \
+         Indeterminate(NotInDocument) of the Place the refused commit inserted\n{log}"
+    );
+    assert_eq!(
+        held.tone(),
+        viewer::frame::Tone::Actionable,
+        "drawn red\n{log}"
+    );
+    let words = said(&session);
+    assert!(
+        words.contains("Place")
+            && words.contains("is not a node of the document this evaluation ran over"),
+        "{log}"
+    );
+}
+
+/// The unplaced subtract refused, a pick on the inserted `Place`'s
+/// stand-in, then the failed boolean deleted.
+#[test]
+fn probe_a_pick_on_a_failed_booleans_stand_in_then_the_boolean_deleted() {
+    let tol = Tol::witness();
+    let (doc, a, b) = two_unplaced_bodies(tol);
+    let mut session = common::inline_without_door(doc, tol);
+    session.pump();
+    let mut log = String::new();
+    let outcome = session.perform(SessionOp::AddBoolean {
+        spec: viewer::session::BooleanSpec::Subtract {
+            from: a.into(),
+            tool: vec![b.into()],
+        },
+    });
+    session.pump();
+    let made = outcome.made.expect("the boolean is written");
+    let place = outcome.minted[0];
+    let face = first_face(&session, place);
+    session.perform(SessionOp::Select(Selection::Face(face)));
+    session.pump();
+    writeln!(log, "held stand-in pick: {}", said(&session)).ok();
+    let outcome = session.perform(SessionOp::DeleteNode { node: made });
+    writeln!(
+        log,
+        "delete: refusal={:?} committed={}",
+        outcome.refusal,
+        outcome.committed.len()
+    )
+    .ok();
+    session.pump();
+    writeln!(
+        log,
+        "after delete: place held={} {}",
+        session.committed_doc().node(place).is_some(),
+        said(&session)
+    )
+    .ok();
     panic!("PROBE DUMP\n{log}");
 }
