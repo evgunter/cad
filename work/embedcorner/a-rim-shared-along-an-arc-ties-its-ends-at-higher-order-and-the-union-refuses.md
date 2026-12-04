@@ -2,9 +2,10 @@
 id: a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses
 kind: issue
 title: A union whose rims share an arc refuses at tier 3: the two coincident rims tie at the arc's ends with no parting (TiedVertexUnread HigherOrder), red on main since 8097
-status: open
+status: dispatched
 opened: 2026-12-04
 priority: P1
+branch: embedcorner/arc-overlap-tie
 ---
 
 **Witness:** the slow row
