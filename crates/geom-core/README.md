@@ -601,13 +601,24 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   on a set that holds the extent, its cover, by any bound that holds
   there, and stands over any part of the extent. A claim about some
   point is proved at a point the extent is known to hold, as the
-  stand-off there, and stands over any extent that holds that point. A
-  Zero says every point stands within the band, and a definite sign
-  that every point stands past it on one side. That some point stands
-  past it is a third claim, apart, and a type of its own: it holds its
-  point and that point's stand-off. A definite sign proves apart;
-  apart proves no sign. Where none of the claims a verdict acts on is
-  proved, the reading is in band and is refused as one. A tilt moves a
+  stand-off there, and stands over any extent that holds that point.
+  Zero and a definite sign are what one number decides. A verdict over
+  an extent is quantified over its points, and its name says how.
+  `AllZero`: every point's stand-off is Zero, proved by a bound from
+  above over the cover, decided Zero. `AllNonzero`: every point's is
+  past the band on one side, proved by a bound from below over the
+  cover, decided past it. `SomeNonzero`: a known point's is past the
+  band. Each is a type that holds what proves it: an All claim its
+  cover, `SomeNonzero` its point and that point's stand-off.
+  `AllNonzero` proves `SomeNonzero` at any known point; `SomeNonzero`
+  proves neither All claim and refutes `AllZero`. `SomeZero`: a known
+  point's is Zero. It proves neither All claim, refutes `AllNonzero`,
+  and is no type of its own. A number decided past the band that is
+  neither a bound from below over the cover nor a known point's
+  stand-off proves none of them. At one point the claims are the band's
+  Zero and definite sign. Where none of the claims a verdict acts on is
+  proved, the reading is in band and is refused as one.
+  A tilt moves a
   point by the tilt times its distance from the line it turns about,
   which passes through the site the datum is read at, and only the
   part of that motion across the other carrier is stand-off. So the
