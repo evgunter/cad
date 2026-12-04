@@ -1092,3 +1092,19 @@ The 8191 lane is measuring P1–P3 on the measure branch. The `[ev]` PR follows 
 **Error in my brief, named by both designers.** I wrote that no plane through P has the faces opposite. That is false: only the tie's own plane fails. The `[ev]` PR states the correction.
 
 **Class (log).** A sufficient condition coded as a reading's definition refuses valid cases with no new geometry. `tied_parted`'s "opposite sides" was one case of a cone criterion. When a reading refuses a valid body, ask whether it encodes a stated criterion, or only a sufficient case of one.
+
+## 2026-12-04 12:57Z — 8190 (zero-through) reported; dual review dispatched
+
+**The report.** Frozen head `54ad57000`; measure branch `e1dc4c4f1`.
+- **The reading:** a Through side is read as two arms, either side of v's place (bisected, then image-checked), with each arm's bend read alone. `tied_parted` reads every arm pair.
+- **Census:** 2841/97/233 → 2897/97/177. All 56 moves are the witness's: Refused → Embedded. None move from Crosses, and none to a refusal.
+- **Tour:** byte-identical.
+- **Mutants:** 19 rows, run singly and in all 66 pairs.
+  - `throughon` covers a pair (it reds only with `place`); that is disclosed.
+  - `anylo` reds nothing, as argued.
+  - The hull is a completeness control, not a soundness guard.
+- **CI kernel:** red only on the cone-legs row and the timing bar, both main's.
+
+**Review tier: dual (two Opus).** Reason: a second-order reading at a new presentation. A wrong one certifies a self-intersection.
+- A: `session_013QoYWYWFHAibj9hcAE2yfZ`. B: `session_013QoYWVXNA7frV9jjBLogRQ`.
+- Brief: `briefs/review-zero-through.md`, plus three pointed checks: `throughon`'s cover, `anylo`'s argument, and the "one arm alone" claim.
