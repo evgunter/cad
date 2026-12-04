@@ -1465,3 +1465,18 @@ The lane's reason is that a plane tangent to a hole and the hole's cylinder meet
   - The M6–M9 survivors are filed at `work/censusread/no-gate-row-tells-a-curved-runs-meeting-from-its-ends.md` (P3).
   - One test drifted past the 1 s bar on main and went to the slow set (local A/B 4.85 s vs 4.80 s).
 - **Review dispatched: single FULL review, Opus 5.5** (session_013QoYWUnJp2nqYid79ME3QJ), on `briefs/review-confirm-reads-sides.md` (33cbd77d99) plus four additions: the 6 extra rows' helper, the lost `from`/`to`, the filed issue, and the slow-set attribution. **Tier reason:** the change tightens the gate, and a wrong reading refuses valid bodies or passes wrong-side ones. Fable is out per Ev, so no second-reviewer row.
+
+## 2026-12-04 21:40Z — 8222 review: FIX; ruling (a) reversed to (b)
+
+- **The review** (e7be24cce2) found 0 MAJOR, 3 MINOR, 6 NOTE and 8 style. The source change holds: it adds refusals only, uses one wedge test, and `Unread` is sound.
+- **I reversed ruling (a) to (b)**, because (a) as built breaks `[failure.taxonomy]`. Under (a), the Boolean's own `LineWedges` refusal (`Refusal::Limit`, "not built", with its span) became `ResultInvalid` (`Aborts`, "a defect in what the door built") for 21 bodies the door knows it cannot yet re-pair. So the Boolean's check now runs before the result's finish, and the gate becomes the backstop. The 21 re-pins revert. The helper `refuses_the_overlap` is deleted: it passed either way, and its `LineWedges` arm was dead on all 57 calls (MINOR 2, demonstrated with M1). **My error:** I ruled (a) at 18:08Z on the moves' *tag*, without reading the class the tag carries.
+- **Also owed by the lane:**
+  - the PR's "Tier3Prime impossible" scoped to recorded line overlaps, with the `Bar::of_gate` unrecorded-pair finding added as evidence on `tier-3-hands-a-coincident-tie-to-the-gate`;
+  - the ellipse candidate on the M6–M9 issue;
+  - TMPSIDES restated honestly (taken pre-merge, on a set chosen for another gate, counting findings rather than reads);
+  - the work/green 1.1 s row closed with its fix cited;
+  - the extra sweep hits added to the censusread row;
+  - doc fixes S1, S2 and S6;
+  - S3 (`Sides` beside `Reading`) folded, or filed at P4.
+- **Class (again): a re-pin that accepts either answer.** That is the fourth face of "a test that cannot go red" this sitting. A re-pin ruling should require that each re-pinned row reds under the mutant that removes the new behaviour.
+- **Next:** a delta check by the same reviewer (session_013QoYWUnJp2nqYid79ME3QJ) on the fix head.
