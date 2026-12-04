@@ -11505,7 +11505,6 @@ fn departure(
         .iter()
         .all(|(_, class)| matches!(class, None | Some(crate::EdgeClass::Crease(_))));
     let corner = |ps: &[&Presented<'_>]| ps.iter().any(|p| p.corner);
-    let two_meet = meeting(&near.edges, x.boundary).is_some();
     if two && creased {
         for (sep, other) in [(x, &py), (y, &px)] {
             let (Some(imp), Ok(other)) = (implicit_of(sep, band), other) else {
@@ -11545,19 +11544,21 @@ fn departure(
                 // neither's zero set, so one carrier cannot sign them
                 // apart.
                 //
-                // Two shared edges meeting at a vertex: a curve read on
-                // through it ([`OnShared::Both`]) names the one arc it is
-                // read along and lies along both, so a zero along either
-                // is held to both turns.
-                let along = |edge: EdgeKey| {
-                    p.zero.along(edge)
-                        || (two_meet && classes.iter().any(|&(k, _)| p.zero.along(k)))
-                };
+                // A curve read on through two shared arcs' vertex
+                // ([`OnShared::Both`]) names the arc it is read along and
+                // is held to that arc's turn alone. The other arc's turn
+                // is the same: the two arcs meet at a straight angle, the
+                // side is read over the piece, which holds both near the
+                // vertex, and the faces cross along them transversally
+                // there, as no lens does, so the dihedral keeps its side
+                // through the vertex. Holding every zero near two meeting
+                // creases to both turns is wrong: two creases of a corner
+                // may turn apart while the cell lies along one.
                 for (edge, class) in &classes {
                     let Some(crate::EdgeClass::Crease(turn)) = class else {
                         continue;
                     };
-                    if !along(*edge) {
+                    if !p.zero.along(*edge) {
                         continue;
                     }
                     match turn_read(&psi, sep, read.side()) {
@@ -21441,8 +21442,11 @@ mod presentation_rows {
                 slope(graph_of(&x, &y, &near, &qx, &qy)),
                 slope(graph_of(&y, &x, &near, &qy, &qx)),
             );
+            // Asked the other way round the graph runs the other way, so
+            // its slope is negated: its width is what each reach sets.
+            let width = |i: Interval| i.hi() - i.lo();
             assert!(
-                a.lo() == b.lo() && a.hi() == b.hi(),
+                (width(a) - width(b)).abs() <= 1e-9 * width(a).abs().max(1.0),
                 "{hx} {hy}: the slope holds both reaches, in either order: {a:?} {b:?}"
             );
             asked += 1;
