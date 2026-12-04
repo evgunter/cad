@@ -756,3 +756,20 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
 - **Remaining P0s:**
   - the two parked rows: the converging shared walls (blocked on another program's row), and the thin-face arc+line, which 8142 closes on its branch;
   - the arm (8142) and the interim (8153), both in flight.
+- 01:15Z: **PR 8153 review** (single FULL, `review/tied-interim.md` at `e20b9e8ef4` on `embedcorner/review-tied-interim`): APPROVE-WITH-FIXES.
+  - **MAJOR-1:** the stated cost is 8 boss walks (8v1, 11v1, 12v1), not 4. The 4 came from the pre-ruling placement. Text fix, with a committed re-measure: Ev's retroactive read rests on that section.
+  - **MAJOR-2:** the 8142 composition, already ruled at 23:00Z and assigned to 8142's fix pass.
+  - **Fix pass sent:** counts (231 `Crosses`), close the row, correct `departure`'s false "every smaller pair fails alike" doc, and pin the refusal depth in the sweep row.
+  - **To the 8142 lane:** keep one spelling of "this vertex is tied" (8153's `tied` set vs 8142's `ties` map), and one constructor for the `SecondOrder` refusal if touched.
+  - Reviewer archived.
+
+## 2026-12-04 02:08Z: tied-interim landed (EMBEDCORNER orchestrator)
+
+- **PR 8153 merged at `dca0912256`**, from head `ffba541f99`. CI run 47246484277 on that head is red only on cone-legs and the two inherited slow-set rows.
+- **The fix pass was text, a doc comment and one test:**
+  - The stated cost is now 8 boss walks, at 8v1, 11v1 and 12v1, re-measured at the head in one binary (`measure/tied-interim/head/` at `595dc2cb0`).
+  - 231 `Crosses` are pre-empted.
+  - Walk time on the tied tests: 810 s on main's walk, 21 s at the head.
+  - `refuses_at_its_ties` pins the depth; option (c)'s mutant reds it.
+- **Unit row closed.** Lane and reviewer archived.
+- **Next:** the 8142 lane merges main and re-scopes the exit to the composed rule, then a single FULL delta review.
