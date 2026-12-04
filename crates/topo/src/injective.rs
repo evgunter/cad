@@ -12431,7 +12431,7 @@ fn first_order(
             arm: CertificateArm::SecondOrder,
         });
         let read = second_order_edge(x, y, &px, &py, edge, extent, band);
-        let stuck = stuck(x, &px).is_some() || stuck(y, &py).is_some();
+        let stuck = stuck(x, &px, near).is_some() || stuck(y, &py, near).is_some();
         return match end_exit(read, stuck) {
             EndExit::Certify => Outcome::Certified {
                 corner: [&px, &py]
@@ -22415,10 +22415,9 @@ mod presentation_rows {
             Curve3::ellipse(
                 origin(),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(axis)),
-                iv0(1.0),
-                iv0(0.5),
+                geom_core::Size::fixture(iv0(1.0)),
+                geom_core::Size::fixture(iv0(0.5)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
-                band(),
             )
             .expect("the half-ellipse")
         };
@@ -22487,9 +22486,232 @@ mod presentation_rows {
             band(),
         );
         assert!(
-            matches!(got, Outcome::Refuse(..)),
-            "the disc and the outside meet along both halves: {got:?}"
+            matches!(
+                got,
+                Outcome::Refuse(EngineRefusal::Uncertified {
+                    shared: SharedCell::Vertex(v),
+                    arm: CertificateArm::Departure,
+                    ..
+                }) if v == vertex(1)
+            ),
+            "the disc and the outside meet along both halves, and each is stuck \
+             at the vertex they share alone: {got:?}"
         );
+    }
+
+    /// **A run through a vertex alone is read off two conics under a
+    /// turn only** ([`alone_run`]): what [`past_read`] rests on, that the
+    /// run meets the vertex once. The disc of the upper unit semicircle
+    /// and the lower half-ellipse is a run. The same lower arc stated
+    /// over a turn and a half of its parameter, ending where it did, is
+    /// not: red if [`span_width`]'s bound is dropped. A cubic spline
+    /// leaving `(1, 0)` straight down to `(-1, 0)`, at the same straight
+    /// angle, is not: red if the conic carriers are not asked.
+    #[test]
+    fn a_run_through_a_vertex_alone_is_read_off_two_conics_under_a_turn_only() {
+        use core::f64::consts::PI;
+        let s = floor();
+        let flat = Curve3::ellipse(
+            origin(),
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+            geom_core::Size::fixture(iv0(1.0)),
+            geom_core::Size::fixture(iv0(0.5)),
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+        )
+        .expect("the half-ellipse");
+        let run = |b: &Boundary| alone_run(&s, b, &b.edges[0], &b.edges[1], vertex(1), band());
+        assert!(
+            run(&halves(true, 11, Some((flat.clone(), PI)))),
+            "the circle and the half-ellipse are one run"
+        );
+        assert!(
+            !run(&halves(true, 11, Some((flat, PI + TURN)))),
+            "the half-ellipse stated over a turn and a half"
+        );
+        let ctrl = [(1.0, 0.0), (1.0, -1.0), (-1.0, -1.0), (-1.0, 0.0)];
+        let knots: Vec<f64> = core::iter::repeat_n(0.0, ctrl.len())
+            .chain(core::iter::repeat_n(1.0, ctrl.len()))
+            .collect();
+        let net = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(knots, ctrl.len() - 1).expect("knots"),
+            ctrl.iter().map(|&(x, y)| Point3::new(x, y, 0.0)).collect(),
+            vec![1.0; ctrl.len()],
+        )
+        .expect("the curve");
+        let spline = Curve3::Nurbs(std::sync::Arc::new(net)).map_scalar(geom_core::lift::Embed);
+        let b = halves(true, 11, Some((spline, 1.0)));
+        assert!(
+            reads_curve(&s, &b.edges[1], band()),
+            "the spline is a curve the plane reads"
+        );
+        assert!(!run(&b), "a spline at the same straight angle");
+    }
+
+    /// A face on [`floor`] bounded by the unit circle's arc from `(1, 0)`
+    /// (vertex 1) counter-clockwise to `(cos θ, sin θ)` (vertex 2) and the
+    /// chord back: a circular segment, its corner at `(1, 0)` an arc and
+    /// a line meeting at both ends.
+    fn segment_of(theta: f64) -> Boundary {
+        let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
+        let arc = Rim {
+            stated: None,
+            key: edge(10),
+            arc: Some((
+                Curve3::circle(
+                    origin(),
+                    z,
+                    geom_core::Size::fixture(iv0(1.0)),
+                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                ),
+                (iv0(0.0), iv0(theta)),
+            )),
+            ends: [vertex(1), vertex(2)],
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: None,
+            }],
+        };
+        let w = (theta.cos(), theta.sin());
+        let p = |x: f64, y: f64| Point3::new(iv0(x), iv0(y), iv0(0.0));
+        Boundary {
+            sense: true,
+            edges: vec![arc, segment(20, [2, 1], w, (1.0, 0.0))],
+            vertices: BTreeMap::from([(vertex(1), p(1.0, 0.0)), (vertex(2), p(w.0, w.1))]),
+            extent: None,
+            outer: None,
+            facts: None,
+        }
+        .with_runs()
+    }
+
+    /// **Every face point a quadrant's cell holds lies in the quadrant it
+    /// presents** ([`present_quadrant`]), sampled on a 121-point grid per
+    /// cell, at every lean the ladder takes: circular segments of eleven
+    /// arcs from `0.05` rad to past a turn's worth less `0.03`, and the
+    /// face outside the unit circle above a line along `+x`, in cells
+    /// from `0.002` to `0.6` wide placed about the corner `(1, 0)`. A
+    /// point off the quadrant by more than `1e-9` is a face point the
+    /// presentation drops. Red if a quadrant is presented at a lean it
+    /// did not verify (presenting a narrower one than [`quadrant`]
+    /// read), which leaves the outside face's bending arc out of it.
+    #[test]
+    fn every_sampled_face_point_lies_in_its_quadrant() {
+        let s = floor();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let mut read = 0;
+        let mut bad = Vec::new();
+        let mut check = |b: &Boundary,
+                         u: (f64, f64),
+                         v: (f64, f64),
+                         inside: &dyn Fn(f64, f64) -> bool,
+                         what: &str| {
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: b,
+                u,
+                v,
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            let Ok(Presentation::Of(q)) = present_plane(&piece, &[], &[vertex(1)], band()) else {
+                return;
+            };
+            let (Map::Affine { o, a, b: bv }, Zero::Point(..)) = (q.map, &q.zero) else {
+                return;
+            };
+            read += 1;
+            let (o, a, bv) = (o.map(mid), a.map(mid), bv.map(mid));
+            let det = a[0] * bv[1] - a[1] * bv[0];
+            let n = 120;
+            let mut worst: f64 = 0.0;
+            for i in 0..=n {
+                for j in 0..=n {
+                    let px = u.0 + (u.1 - u.0) * f64::from(i) / f64::from(n);
+                    let py = v.0 + (v.1 - v.0) * f64::from(j) / f64::from(n);
+                    if !inside(px, py) {
+                        continue;
+                    }
+                    let (dx, dy) = (px - o[0], py - o[1]);
+                    let x = (dx * bv[1] - dy * bv[0]) / det;
+                    let y = (a[0] * dy - a[1] * dx) / det;
+                    worst = worst.max((-x).max(-y).max(x - q.x.1).max(y - q.y.1));
+                }
+            }
+            if worst > 1e-9 {
+                bad.push(format!(
+                    "{what}, cell {u:?} × {v:?}: a face point off by {worst:e}"
+                ));
+            }
+        };
+        let thetas = [
+            0.05,
+            0.3,
+            1.0,
+            core::f64::consts::FRAC_PI_2,
+            2.5,
+            core::f64::consts::PI,
+            4.0,
+            5.0,
+            5.8,
+            6.1,
+            6.25,
+        ];
+        let sizes = [0.002, 0.01, 0.03, 0.08, 0.15, 0.3, 0.6];
+        let offs = [
+            (-0.5, -0.5),
+            (-0.9, -0.1),
+            (-0.1, -0.9),
+            (-0.95, -0.95),
+            (-0.05, -0.05),
+            (-0.5, -0.05),
+            (-0.5, -0.95),
+        ];
+        for &theta in &thetas {
+            let b = segment_of(theta);
+            let w = (theta.cos(), theta.sin());
+            let inside = |px: f64, py: f64| {
+                px * px + py * py < 1.0 && (w.0 - 1.0) * py - w.1 * (px - 1.0) < 0.0
+            };
+            for &h in &sizes {
+                for &(ou, ov) in &offs {
+                    let cell = ((1.0 + ou * h, 1.0 + ou * h + h), (ov * h, ov * h + h));
+                    check(
+                        &b,
+                        cell.0,
+                        cell.1,
+                        &inside,
+                        &format!("the segment to {theta}"),
+                    );
+                }
+            }
+        }
+        let mut outside = quarter(segment(20, [3, 1], (2.0, 0.0), (1.0, 0.0)), Vec::new());
+        outside.sense = false;
+        let beyond = |px: f64, py: f64| px * px + py * py > 1.0 && py > 0.0 && px < 2.0;
+        for &h in &[0.002, 0.01, 0.03, 0.08, 0.15, 0.3, 0.45, 0.6] {
+            for &(ou, ov) in &[
+                (-0.5, -0.05),
+                (-0.9, -0.05),
+                (-0.1, -0.05),
+                (-0.95, -0.5),
+                (-0.5, -0.5),
+                (-0.05, -0.9),
+                (-0.2, -0.02),
+                (-0.6, -0.01),
+            ] {
+                let cell = ((1.0 + ou * h, 1.0 + ou * h + h), (ov * h, ov * h + h));
+                check(&outside, cell.0, cell.1, &beyond, "outside the circle");
+            }
+        }
+        assert!(read > 40, "quadrants read: {read}");
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 
     /// **Near misses at a vertex a pair shares alone** (review rows):
@@ -22793,7 +23015,7 @@ mod presentation_rows {
                 Curve3::circle(
                     origin(),
                     z,
-                    iv0(1.0),
+                    geom_core::Size::fixture(iv0(1.0)),
                     Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
                 ),
                 (iv0(0.0), iv0(core::f64::consts::PI)),
@@ -22852,9 +23074,11 @@ mod presentation_rows {
     /// quadrant** ([`vertex_corner`]): the arc and the diameter meet at
     /// both ends, and a cell about `(1, 0)` reads the corner there, its
     /// zero the corner, as a quarter disc's. A cell reaching `(-1, 0)`
-    /// holds the corner's other end, which the quadrant's reach refuses
-    /// (`Local`): red if the reach admits a second vertex
-    /// ([`reach_holds_only`]).
+    /// holds the corner's other end, which is refused twice (`Local`):
+    /// by the quadrant's reach ([`reach_holds_only`]) and by the arc's
+    /// leaving read, the arc coming back to the diameter there
+    /// ([`leaves_line`]). Red only without both; either alone pins
+    /// nothing here.
     #[test]
     fn a_half_discs_corner_at_a_vertex_alone_is_its_quadrant() {
         let disc = half_disc(true);
@@ -27069,13 +27293,16 @@ mod presentation_rows {
     }
 
     /// **On a cylinder of radius 0.055 the vertex-alone corner is still
-    /// its quadrant** ([`present_vertex_corner`]): the chart's `u`-speed
-    /// is 0.055 against `v`'s 1, the torus belly's, and a lean of a
-    /// quarter of `A` taken in chart units does not present the corner
-    /// (`Local`, measured). Red if the lean is
-    /// chosen in chart units rather than in the surface's metric at the
-    /// vertex; every other row's cylinder has radius 1, where the two
-    /// agree.
+    /// its quadrant, its lean taken in the surface's metric**
+    /// ([`present_vertex_corner`]): the chart's `u`-speed is 0.055
+    /// against `v`'s 1, the torus belly's. The quadrant is presented, and
+    /// `B` leans back off the arc's tangent by one of [`LEANS`] measured
+    /// in the surface's metric at the vertex: `B + λA` lies along the
+    /// arc's tangent there. Red if the lean is taken in chart units,
+    /// where `A` and the tangent's lengths differ by the speeds' ratio:
+    /// the narrow rung then presents a `B` that is no rung's lean in the
+    /// metric (and the quarter lean, in chart units, presents nothing).
+    /// Every other row's cylinder has radius 1, where the two agree.
     #[test]
     fn a_thin_cylinders_corner_at_a_vertex_alone_leans_in_the_surfaces_metric() {
         let r = 0.055;
@@ -27103,13 +27330,37 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let piece = quadrant_piece(&s, &b, &local, 1, ((0.98, 1.02), (0.48, 0.52)));
-        let got = match present_chart(&piece, &[], &[vertex(1)], band()) {
-            Ok(Presentation::Of(q)) => Ok(q.zero),
-            other => Err(read(other)),
+        let q = match present_chart(&piece, &[], &[vertex(1)], band()) {
+            Ok(Presentation::Of(q)) => q,
+            other => panic!(
+                "the thin cylinder's quadrant about the vertex: {:?}",
+                read(other)
+            ),
         };
         assert!(
-            matches!(got, Ok(Zero::Point(Side::XLo, Side::YLo, v)) if v == vertex(1)),
-            "the thin cylinder's quadrant about the vertex: {got:?}"
+            matches!(q.zero, Zero::Point(Side::XLo, Side::YLo, v) if v == vertex(1)),
+            "the quadrant's corner is the zero: {:?}",
+            q.zero
+        );
+        let Map::Affine { o, a, b: bv } = q.map else {
+            panic!("a quadrant is an affine chart");
+        };
+        let arc = &b.edges[1];
+        let (end, tv, _) = end_param(arc, vertex(1)).expect("the arc ends at the vertex");
+        let chart = chart_curve(&s, arc, &arc.uses[0], band()).expect("the arc's row");
+        let t = tangent_away(&chart, end, tv).map(mid);
+        let jet = s.jet(o[0], o[1]);
+        let (du, dv) = (vmid(jet.du), vmid(jet.dv));
+        let metric = |w: [f64; 2]| du * w[0] + dv * w[1];
+        let (am, bm, tm) = (metric(a.map(mid)), metric(bv.map(mid)), metric(t));
+        let along = |lean: f64| {
+            let w = bm + am * lean;
+            w.cross(tm).norm() / (w.norm() * tm.norm())
+        };
+        assert!(
+            LEANS.iter().any(|&l| along(l) < 1e-9),
+            "B + λA along the arc's tangent in the metric, for some λ of the ladder: {:?}",
+            LEANS.map(along)
         );
     }
 
