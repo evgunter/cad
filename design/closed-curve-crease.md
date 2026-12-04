@@ -134,3 +134,66 @@ self-intersection. The arm refuses it, decided. Today's arm refuses both bodies 
   - The cap is sometimes presented as a `Pair` of points. `tied_side` reads only `Zero::Point`.
     Check that every cell near P presents the cap as a `Point`, or that `Pair` pieces are split.
 - PR 8191's body was not read.
+
+## Round 1
+
+**Position: changed. I now recommend B's mechanism, combined with two of my pieces.**
+
+**1. B's argument moves me.**
+- **Its lemma holds (sure).** I checked it in the slice. Suppose d is outside cone(h_A, −h_B), and
+  neither face's tangent line in the slice separates. Then two things hold at once:
+  - d and h_B lie on opposite sides of h_A's line;
+  - h_A and d lie on the same side of h_B's line.
+
+  Those two together put d inside the cone, a contradiction. So whenever the criterion holds, at
+  least one face's own carrier separates.
+- **Only the relative parting enters (sure).** The separating face lies exactly on its carrier, and
+  its tied side lies in it. So the other face's tied side stands off the carrier by d·ν·s²/2, plus
+  a fourth-order term. The face's own edge curvature cancels.
+- **The carrier arm therefore decides the same second-order set my cross-section criterion does.**
+  It also reuses `second_order_edge`'s carrier and `curving` machinery, so the vertex half and the
+  edge half become one arm. That is the better final state.
+- **It needs one presented face, not two.** On analytic pairs it certifies every pair mine does:
+  - mine needs both corners presented;
+  - B needs only the non-separating face presented, plus the other's carrier.
+
+  So on analytic pairs my option is dominated. I withdraw it as the main mechanism.
+- **"Reads this pair today."** That is plausible, not shown: B ran no probe and neither did I.
+  - `implicit_of` does read a cylinder (it has a `Cylinder` arm).
+  - `sign_on`'s point arm documents a tangent side as "answers nothing (the second-order arm's)",
+    and no arm takes that case. That is the exact gap B fills.
+  - What is unverified is the cap's `Pair` pieces. Every piece near P must be a `Point` corner whose
+    sides include the line edge 11v5 or 13v5. If a `Pair` piece holds both line edges as one
+    straight side through P, then the corner reading needs that side read as two half-sides.
+
+**2. My argument, as it bears on B.**
+- **Non-analytic pairs: B does not answer them.** Where both carriers are NURBS, B reads nothing,
+  and `tied_parted` stays, with its opposite-sides premise.
+  - If it stays, my same-side disjunct (h_B·p̂ > h_A·p̂, with the bend sign read from the jets) is
+    the cheap way to make it exact there.
+  - If the census shows no non-analytic tie that only `tied_parted` reads, retire it, as B
+    proposes. Either is coherent; the census decides.
+- **A separator whose corner cannot be presented.** Here the only separating carrier belongs to a
+  face A, and the face read against it is B, so B must be presented. In this body that happens when
+  the wall must be presented, and the wall is a closed curve through its own vertex.
+  - B files this as a separate presentation gap. I agree it is separate, but it is the same defect
+    I named. `through_of` and `corner_of` read a closed edge as having no end. `sharing`'s refusal
+    rests on "a smaller cell may hold the vertex alone", which is false for a curve through that
+    vertex.
+  - That fix should be its own row. It improves the code under either arm.
+
+**3. Combined final state.**
+- (a) The carrier arm gains B's second-order outcome at a `Point` corner's tied side. This is the
+  answer to this question.
+- (b) The join presentation is a P1/P2 row, off this question.
+- (c) The fate of `tied_parted` is settled by the census. If it is kept for non-analytic pairs, it
+  takes the same-side disjunct. If not, it is retired.
+
+**What would settle the rest (not run).** One TMP probe on either designer branch: under
+`Psi::Carrier(cylinder)`, read the cap's corners in the seam and off-seam rows.
+- Expect, on the x-side: about 1, decided, at first order.
+- Expect, on the tied line: positive, about 2/m, at the tie's arm.
+- Expect every cap piece to be a `Point`, or a `Pair` the arm splits.
+
+I did not build it. The workspace build plus the row is a long run, and the lane can run the probe
+before dispatch at no loss.
