@@ -114,7 +114,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 72;
+const OP_COUNT: usize = 73;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -478,7 +478,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // touched, so a drag has nothing to protect from them.
         SessionOp::Select(_) => (0, true),
         // A link followed is a selection move, as `Select` is.
-        SessionOp::Follow(_) => (71, true),
+        SessionOp::Follow(_) => (72, true),
         SessionOp::Hover(_) => (1, true),
         SessionOp::DeleteNode { .. } => (2, false),
         SessionOp::SetSlot { .. } => (3, false),
