@@ -150,6 +150,9 @@ pub(crate) fn feature_row_ui(
             }
         }
         row_result(ui, row, theme, notation);
+        if let Some(badge) = row.standing.and_then(crate::parts::Standing::badge) {
+            ui.label(toned(badge, theme, frame::Tone::Advisory));
+        }
         // Last on the line: where the pane is too narrow for the whole
         // row, the count is what runs out of it, never a control.
         if let Some(held) = tree::bundle_summary(&row.constraints) {
@@ -636,6 +639,7 @@ mod tests {
             repair_at: None,
             readout: None,
             offers: Vec::new(),
+            standing: None,
             constraints: Vec::new(),
         }
     }
@@ -686,6 +690,7 @@ mod tests {
             repair_at: None,
             readout: None,
             offers: Vec::new(),
+            standing: None,
             constraints: Vec::new(),
         };
         let drawn = painted_text(|ui| {
@@ -754,6 +759,7 @@ mod tests {
             repair_at,
             readout: None,
             offers: Vec::new(),
+            standing: None,
             constraints: Vec::new(),
         }
     }
@@ -1145,6 +1151,7 @@ mod tests {
             repair_at: None,
             readout: Some(Readout::Empty(readout)),
             offers: Vec::new(),
+            standing: None,
             constraints: Vec::new(),
         };
         for (emptiness, phrase) in [
@@ -1716,6 +1723,7 @@ mod tests {
             repair_at: None,
             readout: None,
             offers: Vec::new(),
+            standing: None,
             constraints: Vec::new(),
         }
     }
@@ -1772,47 +1780,49 @@ mod tests {
         );
     }
 
-    /// **A failed row's offers are drawn under it, and a control's click
+    /// **A row's offers are drawn under it, and a control's click
     /// answers that offer's operation**; an act with no door here is its
     /// words alone.
     ///
-    /// The row is assembled here with the fields `tree::rows` and
-    /// `DocSession::tree_rows` fill from a pin that no longer holds: its
-    /// words, and the accept `recourse::offers` reads off it. The
-    /// session's own rows are `tests/instance_authoring.rs`'s. Red if the
-    /// control is not drawn, if clicking it answers anything but the
-    /// offer's op or also selects, if a row with no offer draws it, or if
-    /// the tolerance's words are not drawn.
+    /// The rows are assembled here with the fields `tree::rows` and
+    /// `DocSession::tree_rows` fill: an instance drawn from the version it
+    /// pins while its file holds another, with its standing and the accept
+    /// `recourse::standing_offers` reads off it; the same instance current;
+    /// and an instance its part's tolerance refuses, with the words that
+    /// failure says. The session's own rows are
+    /// `tests/instance_authoring.rs`'s. Red if the control or the
+    /// standing's badge is not drawn, if clicking it answers anything but
+    /// the offer's op or also selects, if a current row draws either, or
+    /// if the tolerance's words are not drawn.
     #[test]
-    fn a_failed_rows_offers_are_drawn_under_it_and_a_click_is_the_offers_op() {
+    fn a_rows_offers_are_drawn_under_it_and_a_click_is_the_offers_op() {
         use pncad::document::{NodeErrorKind, PartFault, ResolveFault};
 
+        use crate::parts::Standing;
         use crate::recourse::{Offer, Unoffered};
         use crate::session::SessionOp;
-        use crate::test_support::part_refused;
+        use crate::test_support::{PART_FILE, part_refused};
         use crate::widgets::Taken;
 
-        let (kind, _) = part_refused(PartFault::Unresolved {
-            fault: ResolveFault::PinMismatch,
+        let (seam, _) = part_refused(PartFault::Unresolved {
+            fault: ResolveFault::EpsilonSeam,
             message: "the store's own words".into(),
         });
-        let NodeErrorKind::Part { doc_ref, .. } = &kind else {
+        let NodeErrorKind::Part { doc_ref, .. } = &seam else {
             unreachable!("the fixture is a part refusal")
         };
-        let label = "Accept updated version of part.pncad, at every instance of it";
+        let label = format!("Accept updated version of {PART_FILE}, at every instance of it");
+        let label = label.as_str();
         let accept = SessionOp::AcceptPartVersion { id: doc_ref.id };
         let row = TreeRow {
-            status: RowStatus::Failed {
-                message: kind.to_string().into(),
-                carried: Vec::new(),
-                site: Vec::new(),
-            },
             offers: vec![Offer::commit(label, accept.clone())],
+            standing: Some(Standing::Behind),
             ..instance_row()
         };
 
         let drawn = painted_text(|ui| feature_row_drawn(ui, &row, &Theme::DEFAULT));
         assert!(drawn.contains(label), "{drawn}");
+        assert!(drawn.contains(Standing::ANOTHER_VERSION), "{drawn}");
 
         let clicked = core::cell::RefCell::new(None);
         let mut selected = None;
@@ -1835,16 +1845,25 @@ mod tests {
         assert_eq!(clicked.into_inner(), Some(Taken::Op(accept)));
         assert_eq!(selected, None, "the control selects nothing");
 
-        let unoffered = TreeRow {
-            offers: Vec::new(),
-            ..row.clone()
+        let current = TreeRow {
+            standing: Some(Standing::Current),
+            ..instance_row()
         };
-        let drawn = painted_text(|ui| feature_row_drawn(ui, &unoffered, &Theme::DEFAULT));
+        let drawn = painted_text(|ui| feature_row_drawn(ui, &current, &Theme::DEFAULT));
         assert!(!drawn.contains(label), "{drawn}");
+        assert!(
+            !drawn.contains(Standing::ANOTHER_VERSION),
+            "a current reference says nothing of its standing: {drawn}"
+        );
 
         let words = TreeRow {
+            status: RowStatus::Failed {
+                message: seam.to_string().into(),
+                carried: Vec::new(),
+                site: Vec::new(),
+            },
             offers: vec![Offer::Unoffered(Unoffered::Tolerance)],
-            ..row
+            ..instance_row()
         };
         let drawn = painted_text(|ui| feature_row_drawn(ui, &words, &Theme::DEFAULT));
         assert!(drawn.contains(Unoffered::Tolerance.words()), "{drawn}");

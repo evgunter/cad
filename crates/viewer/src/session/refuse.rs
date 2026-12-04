@@ -466,10 +466,13 @@ pub enum Refusal {
     /// sibling) or the read of the part being referenced — in the
     /// store's own words.
     ///
-    /// Boxed for [`Refusal::Edit`]'s reason: its widest arms carry two
-    /// paths (a duplicate id names both claimants) or a path with two
-    /// pins (a mismatch names what was wanted and what was found).
-    Workspace(Box<WorkspaceError>),
+    /// Behind a pointer for [`Refusal::Edit`]'s reason: its widest arms
+    /// carry two paths (a duplicate id names both claimants) or a path
+    /// with two pins (a mismatch names what was wanted and what was
+    /// found). Shared rather than boxed, so a read of the folder can
+    /// keep the refusal it met and say it again to each door that asks
+    /// (`parts::StoreRead::pin_of`).
+    Workspace(std::sync::Arc<WorkspaceError>),
     /// The open document was asked to instantiate ITSELF.
     ///
     /// Refused at the door rather than left to fail later. A
@@ -1385,7 +1388,7 @@ impl core::error::Error for Refusal {}
 
 impl From<WorkspaceError> for Refusal {
     fn from(error: WorkspaceError) -> Self {
-        Self::Workspace(Box::new(error))
+        Self::Workspace(std::sync::Arc::new(error))
     }
 }
 

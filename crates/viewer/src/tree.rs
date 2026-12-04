@@ -302,11 +302,17 @@ pub struct TreeRow {
     /// value that says nothing beyond `Ok`, and on every other row,
     /// whose status says why there is none.
     pub readout: Option<Readout>,
-    /// **The acts a [`RowStatus::Failed`] row's own failure offers**
-    /// ([`crate::recourse::offers`]), read off the landed run only while
-    /// it is the committed document's (`DocSession::tree_rows`). Empty on
-    /// every other row.
+    /// **The acts this row offers**: a [`RowStatus::Failed`] row's own
+    /// failure's ([`crate::recourse::offers`]), then an instance's
+    /// standing's ([`crate::recourse::standing_offers`]), read off the
+    /// landed run only while it is the committed document's
+    /// (`DocSession::tree_rows`). Empty on every other row.
     pub offers: Vec<crate::recourse::Offer>,
+    /// **An instance row's standing** in the session's read of its
+    /// folder ([`crate::parts::StoreRead::standing`]): `None` on every
+    /// other row, and on an instance whose part the read holds no head
+    /// for.
+    pub standing: Option<crate::parts::Standing>,
     /// **A placement's constraints** ([`constraint_rows`]): a `Place`'s
     /// or an instance's bundle, in bundle order. Empty on every other
     /// row. A constraint is no node, so it has no row of its own in the
@@ -1192,6 +1198,7 @@ pub fn rows(
             repair_at,
             readout,
             offers: Vec::new(),
+            standing: None,
             constraints: constraint_rows(id, node),
         });
     }

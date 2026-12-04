@@ -8704,6 +8704,77 @@ mod properties_pane_tests {
         std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
     }
 
+    /// **The part chooser lists the session's read of the document it is
+    /// drawn over**, across a swap with the chooser open: an assembly
+    /// beside a part, then File > New, then Open of the part. Red if after
+    /// New any entry stays live (its door answers `NoDocumentDirectory`),
+    /// if after Open the opened part's own entry is live (its door answers
+    /// `SelfInstance`), or if the listing is not the part's folder.
+    #[test]
+    fn the_part_chooser_follows_the_document_across_new_and_open() {
+        use crate::pane::create::{ADD_PART, ASSEMBLE_PARTS};
+        use crate::session::Refusal;
+        let tol = pncad::tolerance::witness();
+        let (dir, part, part_file) = part_workspace("part chooser swap", tol);
+        let mut driven = Driven::with(vec![SessionOp::Save(dir.join("assembly.pncad"))]);
+        driven.settle();
+        let assembly = driven.app.session.committed_doc().id();
+        driven.click(ASSEMBLE_PARTS);
+        driven.click(ADD_PART);
+        let live = |driven: &Driven| -> Vec<pncad::document::DocumentId> {
+            let chooser = driven
+                .app
+                .part_chooser
+                .as_ref()
+                .expect("the chooser stays open");
+            chooser
+                .offered()
+                .expect("the folder reads")
+                .iter()
+                .filter(|entry| entry.refusal().is_none())
+                .map(|entry| entry.id)
+                .collect()
+        };
+        assert_eq!(live(&driven), [part.id()], "the part, beside the assembly");
+
+        driven.app.perform_batch(vec![SessionOp::NewDocument {
+            name: "fresh".to_owned(),
+        }]);
+        driven.quiet();
+        let chooser = driven
+            .app
+            .part_chooser
+            .as_ref()
+            .expect("the chooser stays open");
+        assert!(chooser.dir().is_none(), "a new document has no folder");
+        assert!(
+            matches!(chooser.offered(), Err(Refusal::NoDocumentDirectory)),
+            "after New, nothing is on offer: {:?}",
+            chooser.offered()
+        );
+
+        driven.app.perform_batch(vec![SessionOp::Open(part_file)]);
+        driven.quiet();
+        let chooser = driven
+            .app
+            .part_chooser
+            .as_ref()
+            .expect("the chooser stays open");
+        assert_eq!(chooser.dir(), Some(dir.as_path()), "the part's folder");
+        let own = chooser
+            .offered()
+            .expect("the folder reads")
+            .into_iter()
+            .find(|entry| entry.id == part.id())
+            .expect("the opened part is listed");
+        assert!(
+            matches!(own.refusal(), Some(Refusal::SelfInstance { id }) if id == part.id()),
+            "the opened part's own entry refuses: {own:?}"
+        );
+        assert_eq!(live(&driven), [assembly], "the assembly is on offer to it");
+        std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+    }
+
     /// A cap of the startup extrude, as a face pick on its drawn copy:
     /// the extrude's cap, which the copy carries as it is, on the
     /// placement.

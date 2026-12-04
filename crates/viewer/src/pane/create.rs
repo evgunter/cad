@@ -525,7 +525,7 @@ fn part_listing(ui: &mut egui::Ui, theme: &Theme, chooser: &PartChooser) -> Opti
         // An EMPTY listing is not "no parts here": `PartChooser::tone`
         // says why, and why it is loud. The sentence says it to the
         // reader.
-        Ok([]) => {
+        Ok(entries) if entries.is_empty() => {
             crate::widgets::message_toned(
                 ui,
                 "this directory holds no documents at all — not even the open document's own \
@@ -535,7 +535,7 @@ fn part_listing(ui: &mut egui::Ui, theme: &Theme, chooser: &PartChooser) -> Opti
             );
         }
         Ok(entries) => {
-            for entry in entries {
+            for entry in &entries {
                 if part_entry(ui, theme, entry) {
                     chosen = Some(entry.id);
                 }
@@ -544,7 +544,7 @@ fn part_listing(ui: &mut egui::Ui, theme: &Theme, chooser: &PartChooser) -> Opti
         // The refusing layer's own sentence — the store's or the
         // directory rule's — never one composed here.
         Err(refusal) => {
-            crate::widgets::message_toned(ui, crate::shown(refusal), theme, chooser.tone());
+            crate::widgets::message_toned(ui, crate::shown(&refusal), theme, chooser.tone());
         }
     }
     chosen
@@ -1254,9 +1254,12 @@ impl ViewerBehavior<'_> {
     /// label field stands above the listing because a pick commits at
     /// once, so the label is typed first.
     ///
-    /// **The listing is a snapshot the chooser holds**, not a scan per
-    /// frame: opening a workspace reads every `.pncad` header, which is
-    /// a click's worth of work and not a frame's. Rescan re-takes it.
+    /// **The listing is the session's read of its folder**
+    /// ([`crate::parts::StoreRead`]), never a scan of the chooser's own:
+    /// the chooser follows that read, re-taking its listing whenever the
+    /// session holds another read or another document — after an open, a
+    /// new document, a save, or a re-read. Opening the chooser and its
+    /// Rescan each ask the session for a re-read ([`SessionOp::ReadFolder`]).
     ///
     /// **A door that cannot open says so.** With no backing file there
     /// is no directory to list, and with a directory that will not scan
@@ -1277,12 +1280,19 @@ impl ViewerBehavior<'_> {
                 // emits its op from a button — so it neither closes a
                 // pick tool nor is closed by one, and a pick made while
                 // it is open lands exactly where it would have.
+                //
+                // Opening it is asking the folder, so the folder is read
+                // again, and the chooser follows that read once it lands.
                 *self.part_chooser = Some(PartChooser::opened(self.session.part_census()));
+                self.ops.push(SessionOp::ReadFolder);
             }
             return;
         }
+        if let Some(chooser) = self.part_chooser.as_mut() {
+            chooser.follow(self.session.store_read(), self.session.committed_doc().id());
+        }
         let mut chosen: Option<DocumentId> = None;
-        let mut rescan = false;
+        let mut reread = false;
         let mut close = false;
         // Taken out only so the label row can borrow `self` while the
         // window draws: the chooser stays open, and no early return may
@@ -1294,10 +1304,13 @@ impl ViewerBehavior<'_> {
                 ui.horizontal(|ui| {
                     if ui
                         .button("Rescan")
-                        .on_hover_text("re-read this directory")
+                        .on_hover_text(
+                            "read this folder again: the parts it lists, and which \
+                             instances' files hold another version",
+                        )
                         .clicked()
                     {
-                        rescan = true;
+                        reread = true;
                     }
                     if ui.button(CANCEL).clicked() {
                         close = true;
@@ -1313,8 +1326,8 @@ impl ViewerBehavior<'_> {
             self.push_labelled(INSTANCE_NOUN, SessionOp::AddInstance { id });
             close = true;
         }
-        if rescan && let Some(chooser) = self.part_chooser.as_mut() {
-            chooser.rescan(self.session.part_census());
+        if reread {
+            self.ops.push(SessionOp::ReadFolder);
         }
         if close {
             *self.part_chooser = None;
@@ -2557,21 +2570,25 @@ mod layout_tests {
 /// a row red.
 #[cfg(test)]
 mod tone_tests {
+    use std::collections::BTreeMap;
     use std::path::PathBuf;
+    use std::sync::Arc;
 
     use pncad::document::DocumentId;
 
     use super::part_listing;
     use crate::pane::headless::{Landed, Voices, find, find_opening, landed_voiced};
-    use crate::parts::{PartCensus, PartChooser, PartEntry};
-    use crate::session::Refusal;
+    use crate::parts::{PartCensus, PartChooser, StoreRead};
     use crate::theme::Theme;
 
+    /// The chooser over a read of `dir` whose scan answered `documents`,
+    /// drawn for a document none of them is.
     fn listed(
         dir: Option<&str>,
-        offered: Result<Vec<PartEntry>, Refusal>,
+        documents: Option<BTreeMap<DocumentId, PathBuf>>,
     ) -> (Vec<Landed>, Voices) {
-        let chooser = PartChooser::opened(PartCensus::taken(dir.map(PathBuf::from), offered));
+        let read = StoreRead::scanned(dir.map(PathBuf::from), documents);
+        let chooser = PartChooser::opened(PartCensus::of(Arc::new(read), DocumentId(1)));
         landed_voiced(&Theme::DEFAULT, |ui, theme| {
             part_listing(ui, theme, &chooser);
         })
@@ -2581,7 +2598,7 @@ mod tone_tests {
     /// refusal's own sentence, and no quiet "no directory" over it.
     #[test]
     fn a_chooser_with_no_directory_says_so_once_and_loud() {
-        let (painted, voices) = listed(None, Err(Refusal::NoDocumentDirectory));
+        let (painted, voices) = listed(None, None);
         assert_eq!(
             find_opening(&painted, "save the document first").ink,
             Some(voices.actionable)
@@ -2599,7 +2616,7 @@ mod tone_tests {
     /// read is a report, and quiet.
     #[test]
     fn an_empty_listing_is_drawn_loud_under_a_quiet_header() {
-        let (painted, voices) = listed(Some("/parts"), Ok(Vec::new()));
+        let (painted, voices) = listed(Some("/parts"), Some(BTreeMap::new()));
         assert_eq!(
             find_opening(&painted, "this directory holds no documents at all").ink,
             Some(voices.actionable)
@@ -2613,11 +2630,10 @@ mod tone_tests {
         let id = DocumentId(7);
         let (painted, voices) = listed(
             Some("/parts"),
-            Ok(vec![PartEntry {
+            Some(BTreeMap::from([(
                 id,
-                path: PathBuf::from("/parts/bracket.pncad"),
-                open_document: false,
-            }]),
+                PathBuf::from("/parts/bracket.pncad"),
+            )])),
         );
         assert_eq!(find(&painted, "parts in /parts").ink, Some(voices.weak));
         assert_eq!(find(&painted, &id.to_string()).ink, Some(voices.weak));

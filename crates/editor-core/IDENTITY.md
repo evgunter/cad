@@ -85,10 +85,14 @@ per reused node.
   say so in those words.
 - **The session owns the read of the store.** It holds one read of its
   folder's store as a value: the heads of the documents it references and
-  whether each referenced pin is held, taken at open, after its own saves,
-  and at **`SessionOp::Reevaluate`, which re-reads the store and
-  evaluates**. Each reference's standing (ASSEMBLY AQ1) and the Accept
-  offer are read off it. The memo is not gated on resolver identity: a
+  whether each referenced pin is held. It is taken at open, after its
+  own saves, when the Add part chooser opens and at its Rescan
+  (`SessionOp::ReadFolder`), at **`SessionOp::Reevaluate`, which re-reads
+  the store and evaluates**, by the add-instance and accept doors before
+  they act, and at a landing that contradicts it
+  (`crates/viewer/src/parts.rs`'s module docs list them). Each
+  reference's standing (ASSEMBLY AQ1) and the Accept offer are read off
+  it, a new instance pins its head, and an accept moves onto it. The memo is not gated on resolver identity: a
   version cannot change, so reuse always serves the pinned content, and
   Save writes back any version the store lacks from the parts the
   evaluation holds.

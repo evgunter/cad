@@ -892,6 +892,7 @@ fn a_downstream_failure_alone_is_a_fault_the_reader_cannot_act_on() {
         repair_at: None,
         readout: None,
         offers: Vec::new(),
+        standing: None,
         constraints: Vec::new(),
     };
     let rows = [
