@@ -5015,9 +5015,12 @@ fn a_history_state_is_written_where_neither_area_holds_it() {
     assert!(
         matches!(
             area.state(saved.id(), unseen.pin(), tol),
-            Err(WorkspaceError::NotHeld { .. })
+            Err(WorkspaceError::Io {
+                kind: std::io::ErrorKind::NotFound,
+                ..
+            })
         ),
-        "a state neither area holds is not held"
+        "a state neither area holds is not found"
     );
 }
 

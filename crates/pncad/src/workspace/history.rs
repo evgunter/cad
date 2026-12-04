@@ -279,7 +279,8 @@ impl HistoryArea {
     ///
     /// # Errors
     ///
-    /// [`WorkspaceError::NotHeld`] where neither area holds it,
+    /// [`WorkspaceError::Io`] of kind `NotFound` where neither area
+    /// holds it,
     /// [`WorkspaceError::VersionHash`] where the only file under its
     /// name is not that version, [`WorkspaceError::Load`],
     /// [`WorkspaceError::Io`].
@@ -325,10 +326,10 @@ impl HistoryArea {
                 found: version.pin,
             });
         }
-        Err(bad.unwrap_or(WorkspaceError::NotHeld {
-            id,
-            wanted: pin,
-            head: None,
+        Err(bad.unwrap_or_else(|| WorkspaceError::Io {
+            path: Area::History.path(self.root(), pin),
+            kind: std::io::ErrorKind::NotFound,
+            message: format!("document {id}'s history names this state, and neither area holds it"),
         }))
     }
 
