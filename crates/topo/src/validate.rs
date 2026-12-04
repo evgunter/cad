@@ -12337,8 +12337,9 @@ mod tests {
     /// ([`geom::HalfAngle`]), and check 1 reads no margin and no poison
     /// on it.
     ///
-    /// Mutant: the cone's half-angle walked as a `Scalar` again reads
-    /// the straddle of zero as poison at `Interval`.
+    /// Mutant: the poison read taking a direction for a number
+    /// (`is_direction` reading its components alone) passes the zero
+    /// normal at both scalars.
     #[test]
     fn check_1_analytic_verdicts_agree_at_f64_and_interval() {
         use geom::SurfaceDatum as D;
