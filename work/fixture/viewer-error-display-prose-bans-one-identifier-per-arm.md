@@ -29,7 +29,7 @@ predicate:
 `prose(message, variant)` wraps it and is called at **29 sites** over
 roughly a dozen error types (`CameraError`, `CameraOpError`,
 `SceneError`, `SceneDocError`, `PickError`, `PickIndexError`,
-`IdMapError`, `EdgeNameFault`, `ReplayError`, `MateToolError`,
+`IdMapError`, `EdgeNameFault`, `ReplayError`, `PlacementError`,
 `TessellateError`, `NodePickError`, `InterrogateError`, `EditError`).
 
 **Each site bans exactly one identifier — its own arm's.** That is the

@@ -140,12 +140,12 @@ mod lands_unplaced;
 mod mate_door_and_badge;
 #[path = "mate_kinds.rs"]
 mod mate_kinds;
-#[path = "mate_tool_flow.rs"]
-mod mate_tool_flow;
 #[path = "mirror_authoring.rs"]
 mod mirror_authoring;
 #[path = "named_source.rs"]
 mod named_source;
+#[path = "placement_editor.rs"]
+mod placement_editor;
 #[path = "range_reading.rs"]
 mod range_reading;
 #[path = "review_bundle_editor_r2.rs"]

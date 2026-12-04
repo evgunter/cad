@@ -14,8 +14,8 @@ Found by the review of PR 7775 (`vgeom/field-seed`).
 PR 7775 brought every editable field over a written value under the
 ratified rule: the value's exact spelling, positional at every
 magnitude (`crates/geom-core/README.md`, "A number told to a person").
-That covers the mate tool's value and offset fields, whose typed
-number `crates/viewer/src/matetool.rs` `value_text` now spells through
+That covers the placement editor's value and offset fields, whose typed
+number `crates/viewer/src/placement.rs` `value_text` now spells through
 `props::FieldNumber`.
 
 A formula's SOURCE text still spells its literals through
