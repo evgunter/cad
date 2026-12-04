@@ -51,8 +51,10 @@ disallowed-methods = [
     # versions; the kernel's transcendentals are the pure-Rust `libm`
     # crate's. Trig at f64 is `geom_core::Real`'s (its f64 impl is
     # `libm`), so `libm`'s own trig is listed too: one spelling per
-    # function. The census of production calls is
-    # scripts/system_libm_census.py (scripts/gates/system-libm-calls.sh).
+    # function, except in a certification file, which may not name
+    # `Real` (scripts/gates/certification-doors.sh) and reads `libm`'s.
+    # The census of production calls is scripts/system_libm_census.py
+    # (scripts/gates/system-libm-calls.sh).
     { path = "f64::sin", reason = "the system libm (D9): geom_core::Real::sin" },
     { path = "f64::cos", reason = "the system libm (D9): geom_core::Real::cos" },
     { path = "f64::tan", reason = "the system libm (D9): geom_core::Real::tan" },
@@ -103,12 +105,12 @@ disallowed-methods = [
     { path = "f32::powf", reason = "the system libm (D9): libm::powf" },
     { path = "f32::cbrt", reason = "the system libm (D9): libm::cbrtf" },
     { path = "f32::hypot", reason = "the system libm (D9): libm::hypotf" },
-    { path = "libm::sin", reason = "trig at f64 has one spelling: geom_core::Real::sin" },
-    { path = "libm::cos", reason = "trig at f64 has one spelling: geom_core::Real::cos" },
-    { path = "libm::tan", reason = "trig at f64 has one spelling: geom_core::Real::tan" },
-    { path = "libm::asin", reason = "trig at f64 has one spelling: geom_core::Real::asin" },
-    { path = "libm::acos", reason = "trig at f64 has one spelling: geom_core::Real::acos" },
-    { path = "libm::atan", reason = "trig at f64 has one spelling: geom_core::Real::atan" },
-    { path = "libm::atan2", reason = "trig at f64 has one spelling: geom_core::Real::atan2" },
-    { path = "libm::sincos", reason = "trig at f64 has one spelling: geom_core::Real::sin_cos" },
+    { path = "libm::sin", reason = "trig at f64 is geom_core::Real's (libm's only in a certification file): Real::sin" },
+    { path = "libm::cos", reason = "trig at f64 is geom_core::Real's (libm's only in a certification file): Real::cos" },
+    { path = "libm::tan", reason = "trig at f64 is geom_core::Real's (libm's only in a certification file): Real::tan" },
+    { path = "libm::asin", reason = "trig at f64 is geom_core::Real's (libm's only in a certification file): Real::asin" },
+    { path = "libm::acos", reason = "trig at f64 is geom_core::Real's (libm's only in a certification file): Real::acos" },
+    { path = "libm::atan", reason = "trig at f64 is geom_core::Real's (libm's only in a certification file): Real::atan" },
+    { path = "libm::atan2", reason = "trig at f64 is geom_core::Real's (libm's only in a certification file): Real::atan2" },
+    { path = "libm::sincos", reason = "trig at f64 is geom_core::Real's (libm's only in a certification file): Real::sin_cos" },
 ]

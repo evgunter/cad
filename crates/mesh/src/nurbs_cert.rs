@@ -753,7 +753,7 @@ pub(crate) fn lattice_metric(aspects: impl Iterator<Item = f64>) -> f64 {
     }
     // `(lo·hi)^½` in logs: no product to overflow, and the exponent is
     // the rounded mean of the two exponents.
-    let e = (0.5 * (libm::log2(lo) + libm::log2(hi))).round();
+    let e = geom::mid_param(libm::log2(lo), libm::log2(hi)).round();
     if !e.is_finite() {
         return 1.0;
     }

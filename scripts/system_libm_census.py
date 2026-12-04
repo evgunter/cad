@@ -19,6 +19,12 @@ and holds THE RULE: no production call, in any workspace crate, outside
 the one home (`Real`'s `f64` impl, `crates/geom-core/src/real.rs`, for
 `libm`'s trig). There are no pins: the count is zero.
 
+THE ONE EXCEPTION to the trig spelling: a certification file may not
+name `Real` (`scripts/gates/certification-doors.sh`, rule REAL), so
+there trig at `f64` is `libm`'s directly, the same function. The files
+are the ones that gate lists (`CERT_IMPORTERS`), read from it here, so
+the two lists cannot drift; std's functions are held there as anywhere.
+
 WHICH CALLS ARE PRODUCTION: as `scripts/conic_centre_census.py` reads
 them, a span reported at least twice by a `lib` or `bin` target (the
 target as itself and as its test harness), so `#[cfg(test)]` code and
@@ -49,10 +55,12 @@ runs the rule on planted diagnostics.
 """
 import collections
 import json
+import pathlib
 import re
 import sys
 
 HOME = "crates/geom-core/src/real.rs"
+CERT_GATE = "scripts/gates/certification-doors.sh"
 LINT = "clippy::disallowed_methods"
 CALLEE = re.compile(r"`((?:f64|f32|libm)::\w+)`")
 FIXTURE = re.compile(r"/test_support(?:_\w+)?(?:\.rs|/)")
@@ -63,7 +71,16 @@ def is_fixture(file):
     return bool(FIXTURE.search(file)) and file not in FIXTURE_EXCEPT
 
 
-def census(lines):
+def certification_files(path=CERT_GATE):
+    """The certification files `certification-doors.sh` lists."""
+    text = pathlib.Path(path).read_text()
+    block = re.search(r"^CERT_IMPORTERS=\((.*?)^\)", text, re.S | re.M)
+    if not block:
+        raise SystemExit(f"system_libm_census: no CERT_IMPORTERS list in {path}")
+    return {line.strip() for line in block.group(1).splitlines() if line.strip().startswith("crates/")}
+
+
+def census(lines, cert_files=frozenset()):
     """(production calls `(file, line, col, callee)`, fixture calls,
     crate directories checked) from cargo's JSON lines."""
     seen = collections.Counter()
@@ -98,7 +115,7 @@ def census(lines):
         file, _, _, callee = at
         if times < 2 or not file.startswith("crates/"):
             continue
-        if file == HOME and callee.startswith("libm::"):
+        if callee.startswith("libm::") and (file == HOME or file in cert_files):
             continue
         (fixture if is_fixture(file) else production).append(at)
     return production, fixture, crates
@@ -135,20 +152,22 @@ def selftest():
         ("libm's trig outside the home", [*clean, *twice("crates/geom/src/a.rs", 2, "libm::atan2")], True),
         ("a std call in the home", [*clean, *twice(HOME, 9, "f64::hypot")], True),
         ("a call in test_support_impl", [*clean, *twice("crates/topo/src/test_support_impl.rs", 1, "f64::ln")], True),
+        ("libm's trig in a certification file", [*clean, *twice("crates/geom-brep/src/cert.rs", 4, "libm::atan2")], False),
+        ("std's trig in a certification file", [*clean, *twice("crates/geom-brep/src/cert.rs", 5, "f64::atan2")], True),
     ]
     for name, lines, red in cases:
-        production, _, _ = census(lines)
+        production, _, _ = census(lines, frozenset({"crates/geom-brep/src/cert.rs"}))
         if bool(production) != red:
             print(f"system_libm_census selftest: {name}: expected {'red' if red else 'green'}", file=sys.stderr)
             return 1
-    print("system_libm_census selftest OK: passes the home's libm trig, test-only, integration-test and fixture calls and another door's diagnostic; fires on a production f64 trig call, hypot, f32 powf, libm trig outside the home, a std call in the home and a call in test_support_impl")
+    print("system_libm_census selftest OK: passes the home's libm trig, test-only, integration-test and fixture calls and another door's diagnostic; fires on a production f64 trig call, hypot, f32 powf, libm trig outside the home, a std call in the home, a call in test_support_impl and std's trig in a certification file; passes libm's trig in a certification file")
     return 0
 
 
 def main(argv):
     if "--selftest" in argv:
         return selftest()
-    production, fixture, crates = census(sys.stdin)
+    production, fixture, crates = census(sys.stdin, certification_files())
     if not crates:
         print("system_libm_census: no package in the diagnostics read, so nothing was counted, which is not a pass", file=sys.stderr)
         return 1

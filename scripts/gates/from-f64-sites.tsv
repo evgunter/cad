@@ -2,7 +2,7 @@
 # (file, fn, argument), tab-separated: file, count, class, fn, argument,
 # reason. The classes and where each may stand are in the gate's header.
 crates/editor-core/src/analysis.rs	4	caller	-	<call authored>	var_env_over (3) and var_env_symbolic_pinned: a free variable's authored nominal, beside the axis the box adds
-crates/editor-core/src/coincide/replay.rs	1	owed(lever-arms-read-as-f64-bounds-still-enter-lever-t)	swept_along	geom_core::Bounds::hi(arm.length()).log2().ceil().exp2()	a bound: the power of two at or above a decided pair's reach, a lever's scale: a positive constant factor, so the margin it levers is zero as a polynomial exactly where its sine is
+crates/editor-core/src/coincide/replay.rs	1	owed(lever-arms-read-as-f64-bounds-still-enter-lever-t)	swept_along	libm::exp2( libm::log2(geom_core::Bounds::hi(arm.length())).ceil(), )	a bound: the power of two at or above a decided pair's reach, a lever's scale: a positive constant factor, so the margin it levers is zero as a polynomial exactly where its sine is
 crates/editor-core/src/doc.rs	1	caller	-	<call authored>	Doc::var_env: a free variable's authored nominal, bound unvaried
 crates/editor-core/src/eval/mod.rs	1	caller	-	<call authored>	probe_env: a free variable a probe minted, at its authored nominal
 crates/editor-core/src/eval/mod.rs	1	owed(from-f64-sites-the-split-left-on-the-bare-door)	at	self.angle	a run option's derived angle (ComputingTwist::for_node): a constant of the run, not of the document; its class is an open question
