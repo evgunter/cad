@@ -48,3 +48,16 @@ Each designer was shown the other's first report.
   - P1: the cap's corners under the cylinder carrier;
   - P2: census counts of ties by analytic face, by `tied_parted` verdict and by side;
   - P3: the join plus the same-side disjunct on the witnesses.
+
+**Round 2 results (11:33Z):**
+- **B** (`50e82b41`). The choice turns on one vertex reading versus two. Both mechanisms are exact, so a wrong certificate costs the same either way.
+  - **Accepts:** one reading, chosen by P2.
+    - If some tie with no analytic face is read only by `tied_parted`: the tie reading, with the same-side disjunct and the join presentation. The carrier outcome is not built.
+    - If none: the carrier outcome, and `tied_parted` is retired.
+  - **Refuses:** both readings kept for good.
+- **A** (`0a9bcfb4`). The choice turns on the general form, counting presentation gaps as defects. The tie reading's set contains the carrier's, at the price of a guard surface.
+  - **Accepts:** B's round-1 position, the tie reading alone.
+  - **Conditional:** if P2 finds every relevant tie has an analytic face, the guard surface decides: the carrier is primary and `tied_parted` is retired.
+  - **Also accepted:** B's correction that the carrier route is exact wherever a face is analytic.
+
+**What moved:** both converged on "one reading, chosen by P2", with the same rule on each branch. The recommendation is agreed, conditional on the lane's P2.
