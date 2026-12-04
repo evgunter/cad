@@ -49,10 +49,8 @@
 ### The answers, as final states
 **A. The unit (tier 3 reads a tied one-curve pair's sides; lines stay with tier 3′).**
 - What it makes true: no finish ships a wrong-side tied arc pair, and the keel cavity finishes.
-- What it leaves possible:
-  - A wrong-side tied line pair finishes. My probe saw this with no record, bar `Tier3`.
-  - A wrong-side untied arc pair finishes.
-  - Every recorded wrong-side pair finishes as `Tier3Prime`.
+- What it leaves possible: a wrong-side tied line pair finishes (probed: no record, bar `Tier3`);
+  so does an untied arc pair; every recorded wrong-side pair finishes as `Tier3Prime`.
 - Tier 3's guarantee then depends on whether the two edges happen to share a vertex. That is an
   accident of topology, not a class of shape.
 - The local battery reads material at the far ends of a run, which can be most of a circle away
@@ -60,7 +58,6 @@
 - The keel ships its coincident lips unrecorded. The finished-body contract says the op records
   them, "straight or curved alike".
 - The ratified sentence has to change to say tier 3 reads some sides.
-- It can be reversed, but every door that leans on it would need re-checking.
 
 **B. A, extended to lines.**
 - It is symmetric, and it closes the tied-line hole at every door.
@@ -84,20 +81,16 @@
     passes 5 and 5′ already use (`ee_overlap_sides`, `curved_overlap_sides`).
 - **What it makes true:** at every finish, no wrong-side pair among the recorded or tied
   coincidences, lines and arcs alike. The bar's `Tier3Prime` becomes true.
-- **What it leaves possible:**
-  - An untied, unrecorded coincidence (the curved pinch, or collinear lines that share no vertex)
-    still finishes unread, lines and arcs alike.
-  - That stays the open row for the gate's search for unrecorded meetings
-    (`the-gate-raises-no-unbacked-meeting…`).
+- **What it leaves possible:** an untied, unrecorded coincidence (the curved pinch, collinear lines
+  sharing no vertex) still finishes unread, lines and arcs alike: the gate-search row
+  (`the-gate-raises-no-unbacked-meeting…`) owes it.
 - **Keel:**
   - Valid, and it finishes once `split` records its two lips. It decided they lie on one locus, and
     the README already says an op records such copies.
   - Until then it refuses typed (`UnrecordedContact`), where main refuses with `TiedVertexUnread`.
     That is a feasibility cost, not a reason to rank C lower.
-- **Reversibility:** easy. Tier 3's scope does not change. When the search lands, the hand-off is
-  just the search's tied case and can be folded into it.
-- The Boolean's `coincident_wedges_disjoint` then reads only the Boolean's own unrecorded line
-  pairs, which is a narrow search. It can be deleted when the gate's search lands.
+- **Reversible:** easily; tier 3's scope is unchanged, and the hand-off folds into the gate's
+  search when it lands, as does the Boolean's own `coincident_wedges_disjoint`.
 
 ### The questions asked
 - **Should lines and arcs split between the tiers the same way?** Yes (sure). Whether two wedges on
@@ -109,14 +102,10 @@
   - `revert`'s `CoincidentEdges` and `CoincidentArcs` stay as early refusals in place of the
     missing re-pairing. The unit's `CoincidentArcs` is right and symmetric. Under C no guarantee
     rests on them.
-- **What does a non-local reading at tier 3 cost?**
-  - Tier 3 runs at every finish, at every scalar, and tier 3′ reuses its facts unchanged. A vertex
-    verdict would then depend on geometry far from the vertex.
-  - It couples the local battery to the census's lanes: an escalation in the census would surface
-    as a tier-3 refusal.
-  - Where the census runs, the read happens twice.
-  - It reads three points of the run and not between them, so its guarantee is partial in the same
-    way the census's is, but under tier 3's name.
+- **What does a non-local reading at tier 3 cost?** A vertex verdict, taken at every finish and
+  scalar and reused by tier 3′, comes to depend on geometry far from the vertex; census escalations
+  surface as tier-3 refusals; the read runs twice where the census runs; and its three-point
+  partiality is the census's, under tier 3's name.
 - **Should the untied curved pinch be treated alike?** Yes, by the same rule: sides belong to the
   gate, over the body's meetings. But tier 3 has no tie to hand off, so the pinch is caught only
   when one of two things happens:
@@ -126,9 +115,8 @@
 
 ### Ratified text
 - The tier-3′ sentence: unchanged under C. Under A or B it must change.
-  - It is said to have come in with Ev's merge of PR 4795; this checkout's history is too shallow
-    to confirm that.
-  - It states Ev's rule. Under C the code catches up with it.
+  It came in with Ev's merge of PR 4795 (per the brief; this checkout is too shallow to confirm),
+  and states Ev's rule; under C the code catches up with it.
 - These change with the code and decide nothing new:
   - The README's "where the code stands" paragraph. The gate reads the sides of every overlap it
     confirms, and refuses an unrecorded coincident tie.
@@ -136,12 +124,9 @@
     it is a coincidence handed to tier 3′.
   - The `tied_vertex` module doc.
 
-**Confidence:**
-- C over A or B: likely.
-- "The gate reads no sides of records": sure (probe).
-- "Every door finishes through the one gate": likely (traced for `∖`/`∪`/`∩` and `split`, not
-  every door).
-- The keel finishing under C once `split` records its lips: likely, not probed.
+**Confidence:** C over A or B likely; "the gate reads no sides of records" sure (probe); "every
+door finishes through the one gate" likely (traced for the Booleans and `split`); the keel
+finishing under C once `split` records its lips likely, not probed.
 
 ## For the orchestrator
 - **Probes**, on this branch in `crates/topo/tests/a_doubled_line_does_not_revert.rs`, at all 5
@@ -155,14 +140,10 @@
   a body whose recorded overlap has overlapping wedges. `confirm_only` → `confirm_edge_edge`
   confirms the meeting and never reads sides. Witness: the probe above. I did not file it, because
   this branch is never merged.
-- **Brief error.** "The doors that stop at tier 3 … read no band" does not match the code:
-  - `revert`'s refusals are structural, but `insert_voids` and `split` finish through the gate,
-    which does hold a band.
-  - The real gap is that the gate does not read sides at all (premise 1).
-- **Not checked:**
-  - How `insert_voids`'s strict-inside evidence admits the curved pinch.
-  - Whether `split` can record its keel lips cheaply. Its gate carries the operand's records and
-    mints none of its own (`splitting/mod.rs`, `carried_across`).
-  - Under C, the unit's keel test goes red until `split` records its lips. Sequence the split's
-    recording first (row `the-splits-at-rest-gate-reads-tier-3-where-a-finished-body-owes-tier-3-prime`).
+- **Brief error.** "The doors that stop at tier 3 … read no band": `split` (and whatever finishes
+  `insert_voids`'s output) runs the gate, which holds a band; the gap is that it reads no sides.
+- **Not checked:** how `insert_voids`'s strict-inside evidence admits the curved pinch; whether
+  `split` can record its lips cheaply (it carries the operand's records, mints none:
+  `carried_across`). Under C the unit's keel test is red until it does; sequence that first (row
+  `the-splits-at-rest-gate-reads-tier-3-where-a-finished-body-owes-tier-3-prime`).
 - I did not read PR 8189's body or its review.
