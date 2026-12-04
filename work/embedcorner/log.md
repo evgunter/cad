@@ -1514,3 +1514,20 @@ The lane's reason is that a plane tangent to a hole and the hole's cylinder meet
 - **Designers:** two Opus, by Ev's all-Opus instruction. The draw is 177, 216 (two designers, Opus is A), on `analysis/design-fork/rim-near-a-node` at `ec3e134af4`. The brief is `briefs/design-rim-near-a-node.md` at `0e08c03fd3`.
   - A: session_013QoYWUknXPgY2WoDnVRHuB.
   - B: session_013QoYWXw3zsnabAJXX11HZ5.
+
+## 2026-12-04 23:16Z — 8191: the extension's census is in
+
+The lane measured on `embedcorner/closed-curve-vertex-alone-measure` at `b0db1d37fa`: the 90 census tests on 8195's tree.
+
+| arm | Embedded | Crosses | Budget | Vertex | Edge |
+|---|---|---|---|---|---|
+| (a) 8195 alone | 2943 | 97 | 24 | 35 | 72 |
+| (e) as the designers specified it | 2963 | 97 | 18 | 21 | 72 |
+| (e′) the tie's edge on the curve's own conic | 2978 | 97 | 2 | 19 | 72 |
+
+- `Crosses` is byte-identical in both arms. No ask moves to a refusal.
+- The 82 asks that `tied_parted` certifies stay certified.
+- The 2 `Budget` left are in `parallel_cylinder_join`'s tipped rod, which is not this class.
+- (e′) equals (i) ask for ask on 8195's four tests. (i) over the whole census is not measured.
+
+So (e′) meets every pass criterion except the near-miss rows, which are part of the build, and no ask is left for (i). PR 8191's question block is updated with this. Phase 2 stays on hold for Ev.
