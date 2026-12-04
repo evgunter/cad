@@ -3295,11 +3295,7 @@ fn a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds() {
     same_class(
         "the seam-crossing wall and its flap",
         &report,
-        &injective_on(
-            &sheet(&twin, "NotDescribed"),
-            Some(vec![tw, tf]),
-            BUDGET,
-        ),
+        &injective_on(&sheet(&twin, "NotDescribed"), Some(vec![tw, tf]), BUDGET),
     );
     println!(
         "[selfx] the seam-crossing wall and its flap: {:?} {:?}",
