@@ -4343,16 +4343,13 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                         [Axis::U, Axis::V].map(|axis| injective::periodic(surface, axis));
                     out.extent = extent_of(
                         periodic,
-                        rows.iter().map(|row| {
+                        rows.iter().enumerate().map(|(i, row)| {
                             let (t0, t1) = row.params();
-                            let end = |t: T| {
-                                let q = row.pcurve.eval(t);
-                                [lift.of(q.x), lift.of(q.y)]
-                            };
+                            let end = |q: Point2<T>| [lift.of(q.x), lift.of(q.y)];
                             row_of(
                                 &row.pcurve,
                                 (lift.of(t0), lift.of(t1)),
-                                [end(t0), end(t1)],
+                                [end(rows.joint_point(i)), end(rows.exit_point(i))],
                                 lift,
                             )
                         }),
