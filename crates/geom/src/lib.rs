@@ -78,7 +78,8 @@
 //!   refuses typed).
 //!   **A cylinder's and a sphere's radius is decided where the
 //!   surface is minted**: the field is a [`Radius`], a size decided
-//!   positive on the run's band, so no reader of the surface decides
+//!   positive on the run's band (an import's on the file's band, the
+//!   wider of `ε_in` and the run's ε), so no reader of the surface decides
 //!   its sign again (DESIGN `[sizes]`). A torus's radii are likewise a
 //!   [`RingTorus`], decided a ring on that band, and a spindle sheet's
 //!   datums a [`SpindleSheet`], decided a sheet's on it.

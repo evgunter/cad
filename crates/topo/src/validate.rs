@@ -7377,7 +7377,7 @@ pub(crate) fn is_direction<T: Real>(v: &geom_core::Vec3<T>) -> bool {
 /// scalar through `Interval::from_f64` (NaN and `±∞` become NaI, which
 /// is refused), so the difference bites only a datum that was COMPUTED
 /// at interval type; filed as
-/// `work/germ/the-tube-and-radius-guards-decide-on-the-band-where-check-1-reads-lo`.
+/// `work/germ/check-1s-poison-read-takes-an-overflowed-interval-enclosure-for-a-number`.
 pub(crate) fn poisoned_datums<T: Real>(surface: &Surface<T>) -> Vec<geom::SurfaceDatum> {
     let data = match surface.data() {
         geom::SurfaceData::Analytic(data) => data,
@@ -7546,8 +7546,10 @@ pub(crate) fn tier3_local_checks_marked<
     // An analytic surface's datum conventions (a radius above zero,
     // D3's ring `R > r > 0`, a sheet's range, a cone's half-angle inside
     // `(0, π/2)`) are held by its types, each decided where the surface
-    // was minted, on the run's band (DESIGN `[sizes]`): every door that
-    // mints one, an import's included, passes that mint. So check 1
+    // was minted (DESIGN `[sizes]`): a radius, ring or sheet a producer's
+    // on the run's band and an import's on the file's band (the wider of
+    // `ε_in` and the run's ε), a half-angle exactly, on no band.
+    // Every door that mints a surface passes that mint. So check 1
     // reads only what no type holds, a datum that is no number.
     // ------------------------------------------------------------------
     for (face_key, face) in body.faces.iter() {

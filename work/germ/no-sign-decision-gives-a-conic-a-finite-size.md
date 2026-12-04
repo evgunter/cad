@@ -66,8 +66,9 @@ The build replaces each with the mint's refusal and deletes it:
   arms' radius guards that `[sizes]`' surface bullet retires with the
   surface witness.
 - `sweep::blend::build::nonpositive_size_gate`'s finite upper end
-  (`BlendError::SizeBeyondRange`): the user's size enters as a `Size`
-  at the door, whose mint is that refusal.
+  (`BlendError::SizeBeyondRange`): retired in S7; the user's size enters
+  as a `Size` at the door (`request_size`), whose mint is that refusal
+  (`BlendError::Size`).
 - `shell`'s `is_finite_length(thickness)`, the posture the blend gate
   copied.
 

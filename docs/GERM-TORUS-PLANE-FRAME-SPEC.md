@@ -237,7 +237,7 @@ order, through the table's own `geom_brep::plane_torus_section`:
 | `TangentCircle`, `Empty` | `FrameError::Desync`: a touching configuration the reduction should not have paired, as the sphere arm's `TangentPoint` | — |
 | `Err(RoutesToGeneralRung)` | the general-pose refusal (§1.2); where the certificate's unlevered margins read the pose touching or empty, or leave a margin undecided, `FrameError::Escalated`: the two readings straddle the band about one pose | — |
 | `Err(Escalated)`, `Err(Spiric(Escalated))` | `FrameError::Escalated` | — |
-| `Err(DegenerateTorus)` | the ring-torus convention's refusal, as `plane-torus-section-degenerate-torus-ends-as-corruption` settles it | — |
+| `Err(DegenerateTorus)` | no longer reached: a torus holds its ring (`geom::RingTorus`, GERM `[sizes]` S3b), so the section decides no ring | — |
 
 **Why each frame is a frame.**
 
