@@ -240,7 +240,8 @@ fn bore_rim_halves() -> (Vec<AtRestBody<f64>>, Point3<f64>) {
 }
 
 /// Each solid of `body` that holds a tied vertex refuses the embedding
-/// question `SecondOrder` naming one, and their count.
+/// question `SecondOrder` naming one, before the depth floor, and their
+/// count.
 fn refuses_at_its_ties(label: &str, body: &Body<f64>) -> usize {
     let geometric =
         topo::geometric(body, tol()).unwrap_or_else(|e| panic!("{label}: tier 3 {e:?}"));
@@ -265,9 +266,15 @@ fn refuses_at_its_ties(label: &str, body: &Body<f64>) -> usize {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 1 << 16,
             },
-        )
-        .verdict;
-        match got {
+        );
+        // A refusal at the depth floor is reached through a chain of that
+        // many splits: fewer, and the tie refused before the floor.
+        assert!(
+            got.receipt.splits < DEFAULT_MAX_CELL_DEPTH as usize,
+            "{label}, {solid:?}: refused after {} splits, not at once",
+            got.receipt.splits
+        );
+        match got.verdict {
             Embedding::Refused(EngineRefusal::Uncertified {
                 shared: SharedCell::Vertex(v),
                 arm: CertificateArm::SecondOrder,
@@ -288,7 +295,7 @@ fn refuses_at_its_ties(label: &str, body: &Body<f64>) -> usize {
 /// the plane tangent to a hole, its four horns at the two ends of the
 /// ruling the walls touch along, and the bore rim's lens halves, in
 /// every pose. Red if the tie walks to the depth floor and refuses
-/// there untyped, or the refusal names a vertex with no tie.
+/// there, typed or not, or the refusal names a vertex with no tie.
 #[test]
 fn a_solid_holding_a_tied_vertex_refuses_second_order_naming_it() {
     for (label, body, _) in posed("plate ∪ cutter", &plane_tangent_to_a_hole()) {

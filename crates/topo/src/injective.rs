@@ -11388,9 +11388,10 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 ///
 /// **A tied vertex both cells hold** ([`crate::TiedVertex`]): where no
 /// separator parts the pair and it would split, it refuses `SecondOrder`
-/// naming the vertex at once. Two sides leave the vertex along one ray,
-/// so every smaller pair holding it fails alike, and the arm that parts
-/// them is not built.
+/// naming the vertex at once, the arm that reads the tie being unbuilt.
+/// That is an interim, and it has a cost: a pair first order would
+/// certify only in a smaller cell is refused at its first split
+/// (`a-cell-holding-a-tied-vertex-refuses-second-order-at-once`).
 fn departure(
     x: &Piece<'_>,
     y: &Piece<'_>,
