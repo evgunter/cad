@@ -1281,3 +1281,116 @@ Designers A and B are archived.
 - Style S6–S8.
 
 **Friction.** A shallow checkout cannot answer the ratification check in `CLAUDE.md` ("in a shallow checkout every file reads as added at a graft"). `git fetch --filter=blob:none --unshallow` followed by a bisect over the file's commit list answered it in about 2 minutes. That is worth a line in the git-workflow memory; it is Ev's call, so it is not written there.
+
+## 2026-12-04 17:20Z — tier fork: both designers recommend C; round 1 on a ratified sentence; 8189 drops (b)
+
+**First reports** (record on `analysis/design-fork/tied-arc-sides-tier` @ 60bc2cf6f9). Both designers recommend C:
+- tier 3 finds a tied coincidence, lines and one-curve arcs alike, and reads no sides;
+- the at-rest gate's record confirmation reads the sides, and refuses a coincidence that nothing backs.
+
+Their premise correction, shared by both:
+- No door stops at tier 3 by design. Every finishing door pays `finish`, and `finish`'s `confirm_only` → `confirm_edge_edge` reads no sides.
+- A probed `finish` returning `Ok(Tier3Prime)` on a recorded wrong-side line pair, at 5 poses (`embedcorner/design-tied-arc-sides-tier-a` @ cccfd7b008).
+- That is already filed, at P2: `work/censusread/the-edge-edge-and-point-record-confirms-read-no-material-sides.md`. A's probe is a new witness, and the bar overstating it argues for P1. Both go to that row's PR once Ev rules.
+
+**Round 1, on one point both missed.** Both back an unrecorded tied line pair by shared point keys. `crates/topo/README.md`'s finished-body paragraph says the census "infers no record from shared bounds".
+- That sentence is ratified: it first appears at a969fd87c0, the `[ev]` PR 5967 ("a finished body carries its contact records…"), which evgunter merged on 2026-10-28.
+- Both designers were asked whether C contradicts it, and if so what happens to today's straight slits and in what order.
+
+**8189 drops (b) now (a sequencing ruling).**
+- Neither designer keeps tier 3's side reading. Dropping it returns tier 3 to main's ratified refusal of every curved `HigherOrder` tie, so nothing becomes less safe.
+- 8189 lands its census curved lane, pass 5′, the wedge test and ∖'s `CoincidentArcs`.
+- The keel witness is re-pinned to its main refusal, and the unit row stays open, blocked on the `[ev]` PR.
+- The alternative was holding all of 8189 for Ev. It was rejected because the sound parts would have waited for nothing.
+- The question goes to Ev as its own `[ev]` PR, editing the README and DESIGN `[topology.tiers]` item 3, once round 1 is in.
+
+## 2026-12-04 17:32Z — tier fork to Ev: `[ev]` PR 8208
+
+- **Round 1 converged.** Both designers found PR 5967's "infers no record from shared bounds" ratified, and withdrew their shared-keys backing.
+- **Agreed C:**
+  - tier 3 finds a coincidence (two edges along one carrier, lines and arcs alike) and keeps no fact of it;
+  - the at-rest gate reads its sides, backed by a record and nothing else;
+  - the 4795 sentence stays.
+- **The diff** states it as a clause in DESIGN `[topology.tiers]` item 3. That clause also resolves the `StraightPair` exception, which item 3's jet-determinacy rule (PR 8059) never allowed.
+- **The record.** The fork-log row's first half is on the PR branch (cca4721b36). The analysis record is @ `analysis/design-fork/tied-arc-sides-tier`. Both designers are archived. The session is subscribed to PR 8208.
+- **The one remaining difference** is the order of the first two steps, which is a sequencing call and mine once Ev rules:
+  - B: confirmation reads sides first; it stands alone and fixes the false `Tier3Prime`.
+  - A: PR 7481 (the split records) first.
+  - My lean is to dispatch both at once, since they are independent.
+
+## 2026-12-04 17:46Z — 8208 adopted and merged; its first step dispatched
+
+**Ev adopted C on PR 8208** ("ok sure i think this is good"), after asking for an example of the coincidence.
+- I answered on the PR with the split's straight one-end slit and the curved keel in the plane, each with its wrong-side twin, and with why a coincidence is not a tie.
+- The fork-log row's second half is filled in (5e312c7921). `[ev]` is off the title, and the PR is merged (080fefddfe). The session is unsubscribed from it.
+
+**The follow-ups.** CENSUSREAD has no orchestrator (its track reads `ready`), so EMBEDCORNER takes them. They are the ruling's own sequence, and this sitting has the context.
+1. **Confirmation reads sides** (`work/censusread/the-edge-edge-and-point-record-confirms-read-no-material-sides.md`).
+   - Raised P2 → P1, with A's `Tier3Prime` probe as its witness. Scope: the edge–edge confirm, lines and curves.
+   - Dispatched: lane session_013QoYWUU4huJgxNZXmQmbJm, `embedcorner/confirm-reads-sides`, stacked on 8189. Brief `briefs/confirm-reads-sides.md` @ eed727d61f.
+   - **Review tier: single, FULL.** It tightens the gate, and a wrong reading either refuses valid bodies or keeps passing wrong-side ones.
+2. **The tier-3 hand-off**, filed P1 and parked: `work/embedcorner/tier-3-hands-a-coincident-tie-to-the-gate.md`, blocked on PR 7481 and on (1).
+
+**Friction / blocker.** PR 7481 (`heldrecords/split-on`: the split records the coincident edges it mints) has been open and untouched since 2026-11-25. The keel and the hand-off both wait on it. HELDRECORDS is not this program, so this goes to Ev rather than to a dispatch.
+
+## 2026-12-04 18:08Z — confirm-reads-sides: 12 Boolean refusals move; ruled (a)
+
+**The interim finding** (`embedcorner/confirm-reads-sides` @ f9479f0c). The gate's confirm now reads a recorded overlap's wedges. A's two probes refuse, and a curved row passes right side and refuses reversed.
+- 12 topo rows move, all of one class, refusal to refusal, none from finished.
+- A Boolean result whose recorded pinch overlap `coincident_wedges_disjoint` refused (`LineWedges { Overlap }`) now refuses one step earlier, at the same door's `T::finish`, as `ResultInvalid { CoincidentWedgesOverlap }`.
+
+**Ruled (a): re-pin.**
+- The gate is the reader per 8208, and its step 5 folds the Boolean's sweep into the gate.
+- Rejected (b), running `coincident_wedges_disjoint` before `finish`. It would read lines on a body tier 3 has not passed, moving other refusals, and works against the ruled direction.
+- **Conditions on the re-pin:**
+  - `LineWedges` stays live on an unrecorded overlap, with a row pinning it;
+  - the gate's finding names the pair;
+  - the editor-core refusal rows and pncad-py tags are checked, and their moves listed under "public error moves";
+  - each re-pinned row carries a one-line note.
+- **Not counted a design question.** The public error variant moves as a consequence of the ruled reader, not a new decision, and the variant stays.
+
+## 2026-12-04 18:22Z — 8191: the carrier lemma fails at a plane tangent to a hole; crease designers recalled (round 3)
+
+**8191's base merge is done** (0692840fa6, after a third prompt). CI on it is clean.
+
+**The retirement measurement** (1d32611911, `census-notied.txt` on the measure branch). With `tied_parted` disabled, all five census tests where it certifies lose their asks. The carrier outcome refuses each of the 1750 corners it is asked on.
+- `a_boss_over_a_hole_by_pose`: 72 asks.
+- The plane-tangent-to-a-hole rows: 4 of 7, 1 of 6 and 1 of 4.
+- The tied-vertex second-order row: 4.
+
+The lane's reason is that a plane tangent to a hole and the hole's cylinder meet along a whole ruling through the vertex. Neither carrier signs the other face off its zero.
+
+**What it breaks.** This falsifies the lemma both crease designers relied on and Ev adopted on: "some face's carrier always separates when the parting lies outside the cone". The earlier "42 ties, all analytic" census classified ties by analytic faces, which does not test the lemma.
+
+**What follows.** By the designers' own stated rule (one vertex reading chosen by the census; if any tie needs `tied_parted`, pick the general tie reading), the census now points to (ii), not (i).
+
+**Done:**
+- Unarchived crease designers A (session_013QoYWVPCXj7aSEDFn6whWN) and B (session_013QoYWVRzhbmVxgkEjcbcrm), and sent round 3: verify the finding, apply their rule, say which answer gives Ev one vertex reading, and say what (ii) owes.
+- The 8191 lane finishes its phase-1 report. The dual review (`briefs/review-carrier-outcome.md`) is **held**, and phase 2 is not started.
+
+**Class: the false-cover pattern at design level.** A designers' lemma was "verified" by a census that classified by a property other than the lemma's premise. It is the same shape as the sitting's four false cover disclosures. Next time, a dispatch that rests on a lemma asks for the census that falsifies the lemma's *conclusion*, not a proxy for it.
+
+## 2026-12-04 18:25Z — 8191 goes back to Ev
+
+**Round 3 is in.** Both crease designers confirm the lane's finding. The lemma fails at h_A = −h_B (a plane tangent to a hole), and the earlier census tested a proxy. Each applies its own rule and now recommends **(ii)**: the general tie reading, with `tied_parted` gaining the same-side case, the join presentation, and (i) dropped. Recorded at `analysis/design-fork/closed-curve-crease` (a1066e13df, fb410f05d6).
+
+**Done:**
+- PR 8191 is retitled `[ev] …`. Its body opens with the reversal question, says plainly that the adoption rested on a falsified lemma, and lists what (ii) owes. Both round-3 sections follow verbatim, labelled A and B. The session is subscribed to the PR.
+- Crease designers A and B are archived.
+- The 8191 lane keeps holding phase 2. The dual review stays held: its brief reviews (i), and gets rewritten for (ii) if Ev agrees.
+
+**Slip:** fb410f05d6, a time correction on the analysis branch, was committed without `-c user.name/-c user.email`. Its committer is the harness default, `Claude <noreply@anthropic.com>`, which is not a personal identifier. It is on an analysis branch, and under merge-only it stays. All commits pass both `-c` flags explicitly.
+
+## 2026-12-04 18:28Z — 8189 drops (b)
+
+- The lane pushed 4388426bb6, the tie arms reverted to main. What stays: pass 5′ side reading, the curved overlap lane, and ∖ `CoincidentArcs`. These are pinned on a new untied pinch row. The keel row is re-pinned to main's refusal. CI's kernel reds are main's own.
+- The lane reopened the rim-witness row as "blocked on Ev's tier ruling". That ruling is made (8208, C), so I asked the lane to park the row on `tier-3-hands-a-coincident-tie-to-the-gate` and reword it.
+- The 8189 reviewer (session_013QoYWUSuk7X2izBpt7r6nP) is dispatched on a delta check with six claims: a clean revert, the survivors self-standing, the pinch row's doors and their mutants, the keel, CI reds being main's, and the corrected notes. **Tier: delta of the existing single FULL review**, since it is a revert plus a new row.
+
+## 2026-12-04 18:42Z — 8189 merged; main's new model rules
+
+- **PR 8189 merged** at f4101cb3b6, head 6b83cef4d9. The reviewer's delta check passed claims 1–5 and failed 6 on two stale notes (CENSUSREAD, TOPO). The lane corrected those in place, since both were the PR's own additions and absent from main. The merge went in over a running CI: the last delta was text-only, and the prior head's kernel reds are main's (cone-legs, offer_rows, keel split, rim witness). Style S9/S10 are recorded, not owed. The lane and reviewer are archived. The confirm-reads-sides lane is told to merge main and base on it.
+- **Main changed the model rules today.** The model comparison concluded. Implementers run on Opus 5.5 and reviews on Fable 5.2. The new second-reviewer experiment (`docs/SECOND-REVIEWER-PROTOCOL.md`) puts a Fable first reviewer on every dual-tier unit. Ev's instruction to this sitting is "fable usage is out, so run everything on opus, including using dual opus reviewers or designers if indicated". So:
+  - single reviews run on Opus 5.5;
+  - dual reviews are two Opus 5.5. Such a unit cannot be a second-reviewer row, since the protocol's first reviewer is Fable, so it enters no row and its log entry says why;
+  - the new rule "any other single review waits for Ev" when Fable is exhausted is already answered by Ev's instruction.

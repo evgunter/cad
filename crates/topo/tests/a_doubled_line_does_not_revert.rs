@@ -96,7 +96,9 @@ fn slit_body(pose: &Pose) -> AtRestBody<f64> {
 /// Asserts `refusal` names the slit: both its edges of `body` run
 /// between the points of `MEET` and [`OPEN`] at `pose`.
 fn names_the_slit(what: &str, body: &Body<f64>, pose: &Pose, refusal: &RevertError) {
-    let RevertError::CoincidentEdges { edges, .. } = refusal;
+    let RevertError::CoincidentEdges { edges, .. } = refusal else {
+        panic!("{what}: a line's refusal, got {refusal:?}");
+    };
     let near = |p: Point3<f64>, q: [f64; 3]| p.distance(pose.at(q)) < 1e-9;
     for &edge in edges {
         let (v0, v1) = body.edge_vertices(edge).unwrap();

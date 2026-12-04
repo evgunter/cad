@@ -10869,6 +10869,13 @@ mod tests {
                     to: "(3.0, 4.0, 5.0)".to_owned(),
                 },
             },
+            BooleanError::Revert {
+                operand: Operand::B,
+                source: crate::revert::RevertError::CoincidentArcs {
+                    edges: [edge, edge],
+                    at: "(0.0, 1.0, 2.0)".to_owned(),
+                },
+            },
             BooleanError::LineWedges {
                 fault: LineWedgeFault::Overlap {
                     edges: [edge, edge],
