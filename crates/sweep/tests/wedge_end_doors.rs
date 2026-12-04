@@ -1285,3 +1285,100 @@ fn a_wrap_seam_is_left_alone() {
     assert_eq!(wraps.len(), 1, "the drum's wall has one wrap strut");
     assert_eq!(topo::validate_geometric(&plate, tol()), Ok(()));
 }
+
+/// **A moved body's kept ties are what tier 3 reads afresh off the
+/// image**: the plane tangent to a hole (`plate ∪ cutter`), turned about a
+/// generic axis and mirrored across a generic plane, its ties carried by
+/// the move (`Tier3Facts::moved`) against a fresh tier 3 read of the image.
+///
+/// Each carried tie has a fresh one at the same vertex on the same two
+/// edges. In the fresh one's order, the two agree on the sides (each
+/// leaving the vertex, a horn's leaving side first), the ray, the whole
+/// parting and the horn. Red if a move leaves a tie's directions where
+/// they were, or a mirror leaves its sides arriving at the vertex.
+#[test]
+fn the_moved_tie_fact_matches_a_fresh_read_of_the_image() {
+    use geom_core::Affine3;
+    use topo::FinishedBody;
+    let plate = finished("the holed plate", plate_with_hole(), tol());
+    let cutter = finished(
+        "the cutter",
+        brick::<f64>((1.0, 4.0), (-4.0, 4.0), (-1.0, 2.0), tol()),
+        tol(),
+    );
+    let built = match topo::union(&plate, &cutter, tol()) {
+        Ok(topo::BooleanResult::Body(b)) => finished("plate ∪ cutter", b.body, tol()),
+        other => panic!("plate ∪ cutter: {other:?}"),
+    };
+    let axis = Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt());
+    let turned = built
+        .moved(
+            &geom_core::test_support::rigid(
+                &Affine3::rotation_about_axis(Point3::origin(), axis, 0.7),
+                tol(),
+            ),
+            tol(),
+        )
+        .unwrap();
+    let mirrored = built
+        .mirrored(
+            &topo::Reflection::across(Point3::new(0.1, -0.2, 0.3), axis, tol()).unwrap(),
+            tol(),
+        )
+        .unwrap();
+    let mut read = 0;
+    for (what, moved) in [("turned", &turned), ("mirrored", &mirrored)] {
+        let body: Body<f64> = moved.clone().into_body();
+        let fresh = topo::geometric(&body, tol()).expect("the image is at rest");
+        let carried = moved.geometric();
+        for (vertex, _) in body.vertices() {
+            for c in carried.facts().ties(vertex) {
+                let f = fresh
+                    .facts()
+                    .ties(vertex)
+                    .iter()
+                    .find(|f| f.edges() == c.edges() || f.edges() == [c.edges()[1], c.edges()[0]])
+                    .unwrap_or_else(|| panic!("{what}: no fresh tie for {c:?}"));
+                let leaves = |he| body.get_half_edge(he).unwrap().start == vertex;
+                assert!(
+                    c.sides().into_iter().all(leaves),
+                    "{what}: the carried sides leave the vertex: {c:?}"
+                );
+                let (sides, edges, parting) = if f.edges() == c.edges() {
+                    (c.sides(), c.edges(), c.parting())
+                } else {
+                    let [a, b] = c.sides();
+                    let [e, g] = c.edges();
+                    ([b, a], [g, e], -c.parting())
+                };
+                assert_eq!(edges, f.edges(), "{what}: the edges");
+                if f.horn().is_some() {
+                    assert_eq!(
+                        sides,
+                        f.sides(),
+                        "{what}: a horn's sides, leaving side first"
+                    );
+                } else {
+                    let mut s = sides;
+                    let mut g = f.sides();
+                    s.sort();
+                    g.sort();
+                    assert_eq!(s, g, "{what}: the sides");
+                }
+                assert!(c.ray().dot(f.ray()).abs() > 1.0 - 1e-9, "{what}: the ray");
+                assert!(
+                    (parting - f.parting()).norm() < 1e-9 * f.parting().norm().max(1.0),
+                    "{what}: the parting, {parting:?} against {:?}",
+                    f.parting()
+                );
+                assert_eq!(
+                    c.horn().map(|(_, e)| e),
+                    f.horn().map(|(_, e)| e),
+                    "{what}: the horn"
+                );
+                read += 1;
+            }
+        }
+    }
+    assert!(read >= 4, "the ties read: {read}");
+}

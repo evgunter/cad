@@ -141,14 +141,24 @@
 //! vertex: the stored vertex's own tolerance, not a new one.
 //!
 //! The second-order arm concedes the first-order terms of its Taylor
-//! reading ([`curving`], [`tied_apart`]): the zero lies
-//! on the separator, or the two tied curves meet, only to the band, and
-//! the two leave it, or each other, at a sine zero only to the band, as
-//! tier 3 decided their class or tie. A point within reach of those two
-//! terms goes unread: one whose distance off the separator, or off the
-//! other curve, is less than they add over its distance from the shared
-//! cell. Where the sagitta at tier 3's run is past the band, that is a
-//! point within the band of the other face.
+//! reading ([`curving`], [`tied_parted`]): the zero lies on the
+//! separator, or the two tied curves meet, only to the band, and the two
+//! leave it, or each other, at a sine zero only to the band.
+//!
+//! - **At a vertex** the arm decides both terms itself, at the tie's arm:
+//!   the slopes are decided `Zero`, and the bend's sagitta past the band.
+//!   An unread crossing is then within `ε/(4K)` of the other side.
+//! - **Across a wedge-0/2π edge** it reads no rate of its own. It takes
+//!   the rate from tier 3's `End` fold, which decides the sine and the
+//!   relative curvature at its fold lever
+//!   (`geom_brep::dihedral::folded_lever_arm`: the lesser of the
+//!   curvature arms and the reach), read at stations only. That lever
+//!   bounds the crossing at `ε/(4K)`; the run levered here
+//!   ([`extent_of`]) may be longer.
+//!
+//! A point within reach of those two terms goes unread: one whose
+//! distance off the separator, or off the other curve, is less than they
+//! add over its distance from the shared cell.
 //!
 //! The same membership reads a collapsed side ([`Along::at`]) zero under
 //! a plane through the stored vertex: the side's image is the cone's
@@ -13034,8 +13044,10 @@ fn graph_slope(advance: Interval, rise: Interval) -> Option<Interval> {
 
 /// **A wedge-0/2π shared edge**: the faces' outward normals opposed at
 /// the middle of the side or curve each presents on it
-/// ([`Presented::shared_normal`]). The second-order arm that would read
-/// it is not built.
+/// ([`Presented::shared_normal`]), on a pair whose shared edge tier 3
+/// classed nothing: the second-order arm reads only an edge tier 3
+/// classed an end ([`second_order_edge`]), so such a pair splits to
+/// `CUSP_DEPTH` and refuses naming it.
 fn cusp(
     x: &Piece<'_>,
     near: &Near,
