@@ -12,10 +12,8 @@ certification claim I could test holds.
 ## Per claim
 
 1. **Admission: HOLDS** (demonstrated).
-   - Refused (`Local`): a lone vertex in the cell (probe 1a); a vertex of another wall in the cell (1b);
-     `O` closed at `V`; `O` shorter than 1e-6 (1d).
-   - `O` at 1e-6 is read; so is the triangle E V–V′, O V–F, W F–V′ (1e), with V′ admitted only through
-     `far_corner`.
+   - Refused (`Local`): a lone vertex in the cell (1a), another wall's vertex in it (1b), `O` closed
+     at `V` or shorter than 1e-6 (1d). Read: `O` at 1e-6; the triangle E V–V′, O V–F, W F–V′ (1e).
    - A second edge at `F` (1c) refuses, but by `beside_wall`'s three-wall arm (`[i, j, k]`), not by
      admission. Four local walls never reach the line corner: a control with an extra wall listed
      local but out of the cell also refuses (1b2). See style S6.
@@ -24,28 +22,21 @@ certification claim I could test holds.
    - The turn case: `O` nearly a turn long, its far end's copy in the cell across the ruling (2a),
      or touching the cell's far side (2b). Refused with no extent, its own extent, and the
      fixture's narrower extent.
-   - Cone, two lines (a rim and a ruling up to `F`, a curve from `F`): read in a cell clear of the
-     apex. Refused in the same cell run down through `v = 0`. Under MD it reads, so the P2 row's
-     case for a straight `O` is refused, and refused by the hull defence.
+   - Cone, a rim and a ruling to `F`, a curve from `F`: read clear of the apex; refused run down
+     through `v = 0`, and read there under MD. The P2 case is refused, by the hull defence.
    - Gap: no row of the PR pins MD for a straight `O`; its MD row is a section arc.
 3. **`leaves_line` for a straight `O`: HOLDS.**
-   - A "ruling" `O` tilted by s off `u = 1` (3) refuses for s ≤ 1e-7 and reads for s ≥ 1e-5.
-     s = 0, `O` on the line itself, refuses.
-   - Image ends widened ±1e-15 or ±1e-12 read; ±1e-9 refuses.
-   - `O` run from `V` (End::Start, 3b) reads like End::End.
-   - Under M1 every one of these refusals reads. The decision is the guard.
+   - A "ruling" `O` tilted s off `u = 1` (3): refuses for s ≤ 1e-7 (and s = 0), reads for s ≥ 1e-5.
+     Image ends widened ±1e-12 read, ±1e-9 refuse. End::Start (3b) reads like End::End.
+   - Under M1 every one of these refusals reads: the decision is the guard.
 4. **Strict wall test: HOLDS.**
-   - Parallel shared (4a): a wall one ulp above reads; on the line or one ulp below refuses.
-   - Walls on the ruling's continuation below `V` (4b) refuse.
-   - MS, the lane's MU (= my MU2) and my opposite-direction MU each red that probe as expected.
-4c (a wall lying on or crossing `O`) refuses only by the four-wall count; untested with three.
+   - Parallel shared (4a): one ulp above reads; on it or one ulp below refuses. Walls on the ruling's
+     continuation below `V` (4b) refuse. MS, MU2 (the lane's MU) and my opposite MU red 4a as expected.
+   - 4c (a wall lying on or crossing `O`) refused only by the four-wall count; untested with three.
 5. **Arm boundary: HOLDS** (inspection plus the PR's MB row).
-   - `curved_walls` is entered iff a local edge is curved.
-   - `beside_wall` skips a pair whose `present_corner` errs (`.and_then(Result::ok)`), so no cell
-     main read is lost.
-   - `beside_curve` asks `corner_read` only at a vertex with a curve at it.
-   - `unread_corner` short-circuits two lines through `lines()`, and `c.alone` returns `None`
-     first.
+   - `curved_walls` is entered iff a local edge is curved. `beside_wall` skips a pair whose
+     `present_corner` errs, so no cell main read is lost. `beside_curve` asks `corner_read` only at a
+     vertex with a curve; `unread_corner` short-circuits two lines (`lines()`); `c.alone` is `None`.
    - Where both the line pair and a later pair read, the line pair now wins: disclosed. I did not
      re-run MB.
 6. **Mutants: HOLD.** I re-ran each mutant alone over `injective::` at the head; these rows include my
@@ -63,17 +54,14 @@ certification claim I could test holds.
    | M1 | 18 |
 
    - Every name and count matches the table, except M1: 18 here against the table's 14. The head
-     has 370 `injective::` rows to the table's 369, from the main merge; I did not reconcile the
+     has 370 `injective::` rows to the table's 369 (likely the main merge); I did not reconcile the
      other 3.
    - Not re-run: M1F, MA, MLF, M5, MB.
    - The ML survivor is disclosed in the code, but with a false reason: M-1.
 7. **Nothing certifies wrongly: HOLDS.**
-   - Census records: the rounded fixture's refusals go 28 → 16. The 4v1 asks go 16 → 0; the
-     two existing exits (8v3×11v3 across 23v1, 9v1×10v1 across 22v1) go 2 → 4 and 1 → 3.
-   - The other five fixtures' refusal lines are identical once times are stripped.
-   - No `Crosses` appears before or after.
-   - Tour walk: verdicts identical. All three benches read `Crosses (1v1, 8v1)`. The four
-     `disc` drops match the table.
+   - Census records: rounded fixture 28 → 16 refusals; 4v1 asks 16 → 0; the existing exits
+     8v3×11v3 (23v1) 2 → 4 and 9v1×10v1 (22v1) 1 → 3. Other five fixtures identical (times stripped).
+     No `Crosses` before or after. Tour walk verdicts identical, benches `Crosses (1v1, 8v1)`.
    - Suite pins: §8.
 8. **CI: HOLDS.**
    - `test (kernel)` on `a7b17f0c4` (job 144813076142) is red on exactly three rows:
@@ -92,14 +80,12 @@ certification claim I could test holds.
 false.**
 - `injective.rs:8609-8613` says a copy a turn on "meets the hull only in a cell a turn wide, which
   [`sheets`] refuses".
-- Probe 2a: `O` nearly a turn long, its far end's copy at `u = 1.02` in a 0.1-wide cell.
-- Probe 2b: the same copy at `u = 1.05`, on the cell's far side, with the face's own correct
-  extent. `sheets` sees one copy there, since the extent's copy touches with zero overlap.
+- Probe 2a: `O` nearly a turn long, its far end's copy at `u = 1.02` in a 0.1-wide cell. Probe 2b:
+  that copy at `u = 1.05` on the cell's far side, the face's own extent: `sheets` sees one copy.
 - 2b is refused by the walk over the hull and, again, by the walls over the hull. With ML and MR
   applied together, 2b reads `Of((0.95, 1.0), (0.45, 0.55))`. The face's closure meets the cell on
   `u = 1.05`, outside `R`. Each mutant alone stays `Local`.
-- So the guard survives because MR doubles it, not because of `sheets`. The brief asks that the
-  real subsumption be stated beside the guard.
+- So MR doubles the guard, not `sheets`; the brief asks the real subsumption be stated beside it.
 - Class: check `walk_from_vertex`'s doc (`:9677`), whose "on a curve no longer than a turn …
   [`sheets`] refuses" argument has the same shape.
 
