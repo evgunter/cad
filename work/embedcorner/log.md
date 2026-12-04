@@ -1201,3 +1201,13 @@ The lane and reviewer A are archived. The 8188 lane was asked to merge main: the
 - **Alternative:** land now. Rejected because main would carry slower, less specific refusals with no certificate gained.
 - **The P1 is PR 8191's pair:** the cap's `Pair(Point, Point)` against the bore wall at P. Its sketch (extend `tied_side`) contradicts the designers' recommendation to retire `tied_parted`. The lane re-points it to 8191's question after the review.
 - **Review tier: dual (two Opus).** A new corner reading. The dispatch adds the "build the input that reds the covered guard" check from the 14:35Z class.
+
+## 2026-12-04 15:30Z — notes
+
+- **8188** merged main (8190) at `f5b658517`. The one conflict was the concession's "At a vertex" bullet, prose only; both clauses are kept. Still approved; the merge waits on Ev.
+- **Census friction, sized.** Three tests dominate the 90-test set's ~70 min. Each takes about 14–15 min in dev, before and after:
+  - `blend_recourse_followability::the_reorder_leg_builds_where_the_boolean_serves_the_band`;
+  - `parallel_cylinder_join::a_rod_tipped_off_parallel_over_a_long_wall_is_read_as_skew`;
+  - `parallel_cylinder_join::a_tipped_rod_reads_alike_in_both_operand_orders`.
+
+  Dropping them from the door's set, or caching their "before" per main commit, would cut a corner lane's census to roughly a third. Not yet dispatched.
