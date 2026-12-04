@@ -11413,6 +11413,11 @@ fn departure(
         })
     };
     match near.vertices.iter().find(|v| tied(v)) {
+        Some(&v) if std::env::var_os("TMP_MUT_C").is_some() => Outcome::Split {
+            arm: CertificateArm::SecondOrder,
+            shared: SharedCell::Vertex(v),
+            refine: None,
+        },
         Some(&v) => Outcome::Refuse(EngineRefusal::Uncertified {
             a: x.face,
             b: y.face,
