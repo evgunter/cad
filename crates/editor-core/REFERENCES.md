@@ -347,8 +347,10 @@ member faces, each with the faces the act moves with it
 set on one record. Before the fold the door picks each set's record by the
 kept rule (`[topo.one-record.kept]`): the first of the set's records that
 every other face of the set reads Zero against, over that face. A set none
-of its records holds refuses the union, in every member order. The fold
-moves fragments of a set's faces onto its record and decides no carrier
+of its records holds refuses the union, in every member order. Before the
+fold the door moves each member's faces of a set, with the faces that move
+with them, onto the set's record; the fold meets them on one record and
+decides no carrier
 pair, so a piece is never judged at its own extent. The vertex and edge
 identities a step decides among the cells it
 minted are that step's rows (above).
