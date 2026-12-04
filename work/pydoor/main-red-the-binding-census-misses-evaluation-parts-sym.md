@@ -5,6 +5,7 @@ title: Main red (python suite): test_binding_census fails because Evaluation::pa
 status: closed
 opened: 2026-11-30
 closed: 2026-12-03
+pr: 8182
 priority: P1
 cost: E
 ---

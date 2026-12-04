@@ -5,6 +5,7 @@ title: Main red under clippy --all-targets: geom-core's src/test_support.rs fail
 status: closed
 opened: 2026-11-23
 closed: 2026-12-03
+pr: 8182
 priority: P2
 cost: E
 ---
