@@ -89,8 +89,7 @@ legitimate home, answer G below follows.
   - the band edge moves from where the tie decides (`2d²`) to where the
     width does (`d²/2`).
 - What it leaves possible: the same over-read in tier 3's tie on an
-  imported lune (below).
-- Reversible: yes.
+  imported lune (below). Reversible: yes.
 
 **G: the gate's refusal is the answer, typed (defensible, I lean against).**
 - What changes:
