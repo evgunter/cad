@@ -2,11 +2,12 @@
 id: a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys
 kind: unit
 title: A one-carrier verdict holds its records, the faces and the region it was read over, and what acts on faces takes a use of it checked by keys
-status: open
+status: dispatched
 opened: 2026-11-30
 priority: P1
 cost: H
 parent: unsourced-levers-await-a-source
+branch: oneround/verdict-use
 ---
 
 

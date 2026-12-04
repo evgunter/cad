@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-30
 priority: P1
 cost: H
-blocked_on: [7948]
+blocked_on: [7942, a-definite-sign-over-a-face-is-levered-past-its-displacement-arm]
 ---
 
 
@@ -85,3 +85,35 @@ Reports: `analysis/oneround/sector-departure/review-report.md` on
   row's unit.
 
 **At the dihedral wedge too (the first review of PR 7262, NOTE 2; added 2026-12-01).** A dome's equator reads `Crease` at margin 1.0 on main and on the turn lever's head alike: the lever from below is 2.0, the diameter, folded with the sphere's curvature arm 1, where no point of the face stands more than 0.7071 off the other's tangent plane. The reviewer could not build a band-flat curved pose (the revolve door merges an arc that lies within the band of its chord), so this is the over-lever shown at a definite margin, not a wrong verdict. The Zero's lever at these doors is measured from the edge's middle while its datum is read at each station (the second review's N4): the same row.
+
+## Evidence from the delta read of PR 7942 (2026-12-04)
+
+Reports: `analysis/oneround/sector-departure/delta-report.md` on
+`oneround/sector-departure-review-r1` (`5efda405dc`) and on
+`oneround/sector-departure-review-r2` (`b20d6a636d`), each with its probes.
+Both reviewers, apart, built a pose where the unit's reach past a half turn
+serves a first-order sign that the base leaves in band, and the sign is
+false. Ruled this row's, and the unit lands with its lever: a chord
+shortened to the base's number is no point's stand-off either.
+
+- **On a body, through `Star::walk`** (the second report's
+  `probe_e3_a_horn_at_an_arc_past_a_half_turn`): a square lamina less a
+  circular segment whose arc, radius 1, arrives at P on the square's bottom
+  side tangent to it but for a turn θ = ±k·ε (ε = 1e-9, K = 10). First k at
+  which the star is served, unit / base: 185° 5.0 / 5.1; 200° 5.0 / 5.1;
+  225° 5.0 / 5.5; 270° 5.1 / 5.9; 315° 5.0 / 5.2; a whole circle 5.2 / 5.2.
+  The unit's lever is the reach, 2; the base's is shorter by up to 0.85 at
+  270°. For θ < 0 the corner reads reflex, four bounds (a divider in each
+  of the lamina's two faces), where the arc is below the line only for arc
+  length under 2|θ|, by at most θ²/2, and the far point the lever is read
+  at stands 2 off on the other side. Main serves the same false reflex from
+  the base's k up; the unit adds the window between the two columns. The
+  cut and the split walk that star at such a vertex; neither was run on it.
+- **At the predicate** (the first report's two-circle pose): arc A on the
+  unit circle through V and its diametral point, 270°; arc B on a circle
+  whose centre is 5.5e-9 off, 162°. The unit reads `sin θ · 1.975 ≈ 1.09e-8`,
+  definitely convex; the base reads `sin θ · 1.707 ≈ 9.4e-9`, in band, and
+  refuses. Every point of A stands within 5.5e-9 of B's carrier, on both
+  sides of it.
+- The unit pins the horn body as a row at today's outcome, named false and
+  pointing here; this row's unit turns it.

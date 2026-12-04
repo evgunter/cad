@@ -1054,7 +1054,7 @@ fn member_of<'e, T: topo::AtRestPolicy + Decide>(
     else {
         return Ok(None);
     };
-    if ev.value(node).is_none() {
+    if ev.built(node).is_err() {
         return Ok(None);
     }
     super::interrogate::member_table(ev, at, member)
