@@ -234,7 +234,7 @@ pub fn hemisphere_on_flat_base_at<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> RevolvedBody<T> {
     // A quarter turn: `tan(theta/4)` at `theta = pi/2`.
-    let bulge = T::from_f64((core::f64::consts::FRAC_PI_2 / 4.0).tan());
+    let bulge = geom_core::test_support::fixture::<T>((core::f64::consts::FRAC_PI_2 / 4.0).tan());
     revolved_about_y_at(
         vec![
             (Point2::new(T::zero(), T::zero()), T::zero()),

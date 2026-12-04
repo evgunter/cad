@@ -816,7 +816,7 @@ pub(crate) fn posed_pyramid_kept<T: geom_core::Decide + crate::AtRestPolicy>(
 ) -> Result<T::Finished, crate::NotFinished> {
     let n = base.len();
     assert!(n >= 3, "a pyramid needs at least three base corners");
-    let lift = |q: [f64; 3]| pose.at(q).map(T::from_f64);
+    let lift = |q: [f64; 3]| pose.at(q).map(geom_core::test_support::fixture::<T>);
     let bot: Vec<_> = base.iter().map(|&q| lift(q)).collect();
     let top = lift(apex);
     let face = |corners: &[Point3<T>]| FaceSurface::New {

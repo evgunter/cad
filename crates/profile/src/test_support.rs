@@ -184,7 +184,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
     q: T,
     t: geom_core::Tol,
 ) -> ProfileLoop<T> {
-    let l = T::from_f64;
+    let l = geom_core::test_support::fixture::<T>;
     let p = |x: f64, y: f64| Point2::new(l(x), l(y));
     match verb {
         "circle" => crate::circle(p(0.3, 0.2), q, t).unwrap().loop_.into_loop(),

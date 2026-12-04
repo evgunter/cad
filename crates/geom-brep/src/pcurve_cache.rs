@@ -1245,7 +1245,7 @@ impl<T: Real> Pcurve<T> {
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn iso_line_for_tests(p0: [f64; 2], pl: [f64; 2]) -> Option<Self> {
-        let c = T::from_f64;
+        let c = geom_core::test_support::fixture::<T>;
         match (pl[0] == 0.0, pl[1] == 0.0) {
             (true, false) => Some(Pcurve::IsoLine {
                 line: ChartLine::column(c(p0[0])),

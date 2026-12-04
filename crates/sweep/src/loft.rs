@@ -2021,13 +2021,16 @@ pub(crate) fn f64_body_held_as_points<T: Decide + topo::AtRestPolicy>(
                 .map(|slabs| {
                     slabs
                         .iter()
-                        .map(|w| Arc::new(w.map_scalar(T::from_f64)))
+                        .map(|w| Arc::new(w.map_scalar(geom_core::test_support::fixture::<T>)))
                         .collect()
                 })
                 .collect()
         })
         .collect();
-    let params = params.into_iter().map(T::from_f64).collect();
+    let params = params
+        .into_iter()
+        .map(geom_core::test_support::fixture::<T>)
+        .collect();
     assemble(&held_places, walls, &held, params, &pinned, tol)
 }
 

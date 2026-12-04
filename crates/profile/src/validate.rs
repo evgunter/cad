@@ -983,7 +983,7 @@ impl ValidatedSegment<f64> {
     /// unit to rounding, as they were. See
     /// [`ValidatedProfile::lift_onto`].
     fn lift<U: Real>(self) -> ValidatedSegment<U> {
-        let kind = match self.kind.map(U::from_f64) {
+        let kind = match self.kind.map(geom_core::test_support::fixture::<U>) {
             SegmentKind::Arc {
                 arc,
                 turn,
@@ -996,8 +996,8 @@ impl ValidatedSegment<f64> {
             line @ SegmentKind::Line { .. } => line,
         };
         ValidatedSegment {
-            start: self.start.map(U::from_f64),
-            end: self.end.map(U::from_f64),
+            start: self.start.map(geom_core::test_support::fixture::<U>),
+            end: self.end.map(geom_core::test_support::fixture::<U>),
             kind,
         }
     }
@@ -1216,7 +1216,7 @@ impl ValidatedLoop<f64> {
             vertices: self
                 .vertices
                 .into_iter()
-                .map(|v| v.map(U::from_f64))
+                .map(|v| v.map(geom_core::test_support::fixture::<U>))
                 .collect(),
             segments: self.segments.into_iter().map(|s| s.lift()).collect(),
             tangent_joints: self.tangent_joints,
