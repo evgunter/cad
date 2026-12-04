@@ -97,7 +97,7 @@ impl Cone {
     fn surface<T: Real>(&self) -> Surface<T> {
         Surface::Cone {
             frame: geom::Frame::new(pt(self.apex), vt(self.a), vt(self.e1)),
-            half_angle: T::from_f64(self.alpha),
+            half_angle: geom::HalfAngle::fixture(T::from_f64(self.alpha)),
         }
     }
 
@@ -125,13 +125,13 @@ impl Cone {
         Curve3::circle(
             pt(add(self.apex, self.a, v * c)),
             vt(self.a),
-            v * s,
+            geom_core::Size::fixture(v * s),
             vt(self.e1),
         )
     }
 
     fn generator(&self, dir: V) -> Curve3<f64> {
-        Curve3::line(pt(self.apex), vt(dir))
+        Curve3::line(pt(self.apex), geom::stated_direction(vt(dir)))
     }
 
     /// The azimuth of `p` in the chart frame.
@@ -167,37 +167,34 @@ fn lift<T: Real>(e: &Curve3<f64>) -> Curve3<T> {
     let p = |q: geom_core::Point3<f64>| pt::<T>([q.x, q.y, q.z]);
     let v = |q: geom_core::Vec3<f64>| vt::<T>([q.x, q.y, q.z]);
     match *e {
-        Curve3::Line(geom::Line { origin, dir }) => Curve3::line(p(origin), v(dir)),
-        Curve3::Circle(
-            conic_k @ geom::Circle {
-                frame: carrier_frame_10,
-                ..
-            },
-        ) => {
+        Curve3::Line(geom::Line { origin, dir }) => {
+            Curve3::line(p(origin), dir.map_scalar(T::from_f64))
+        }
+        Curve3::Circle(conic_k) => {
             let (center, axis, u_ref) = (
-                carrier_frame_10.origin(),
-                carrier_frame_10.axis(),
-                carrier_frame_10.u_ref(),
+                conic_k.frame().origin(),
+                conic_k.frame().axis(),
+                conic_k.frame().u_ref(),
             );
             let radius = conic_k.radius();
-            Curve3::circle(p(center), v(axis), T::from_f64(radius), v(u_ref))
+            Curve3::circle(
+                p(center),
+                v(axis),
+                geom_core::Size::fixture(T::from_f64(radius)),
+                v(u_ref),
+            )
         }
-        Curve3::Ellipse(
-            ellipse @ geom::Ellipse {
-                frame: carrier_frame_9,
-                ..
-            },
-        ) => {
+        Curve3::Ellipse(ellipse) => {
             let (center, axis, u_ref) = (
-                carrier_frame_9.origin(),
-                carrier_frame_9.axis(),
-                carrier_frame_9.u_ref(),
+                ellipse.frame().origin(),
+                ellipse.frame().axis(),
+                ellipse.frame().u_ref(),
             );
             let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(p(center), v(axis), v(u_ref)),
-                T::from_f64(semi_u),
-                T::from_f64(semi_v),
+                geom_core::Size::fixture(T::from_f64(semi_u)),
+                geom_core::Size::fixture(T::from_f64(semi_v)),
             ))
         }
         _ => unreachable!(),
@@ -256,7 +253,7 @@ fn rim_too_wide(c: &Cone, d: f64) -> Spec {
         Curve3::circle(
             pt(add(c.apex, c.a, l * co)),
             vt(c.a),
-            l * s + d / co,
+            geom_core::Size::fixture(l * s + d / co),
             vt(c.e1),
         ),
     )
@@ -285,7 +282,12 @@ fn rim_tilted(c: &Cone, d: f64) -> Spec {
     let u = add(add([0.0; 3], c.e1, th.cos()), c.a, -th.sin());
     cap(
         c,
-        Curve3::circle(pt(add(c.apex, c.a, l * co)), vt(n), r, vt(u)),
+        Curve3::circle(
+            pt(add(c.apex, c.a, l * co)),
+            vt(n),
+            geom_core::Size::fixture(r),
+            vt(u),
+        ),
     )
 }
 
@@ -298,7 +300,7 @@ fn rim_off_axis(c: &Cone, d: f64) -> Spec {
         Curve3::circle(
             pt(add(add(c.apex, c.a, l * co), c.e1, d / co)),
             vt(c.a),
-            l * s,
+            geom_core::Size::fixture(l * s),
             vt(c.e1),
         ),
     )
@@ -345,7 +347,7 @@ fn generator_off_apex(c: &Cone, d: f64) -> Spec {
     let radial = unit(add(g, c.a, -co));
     let normal = add(add([0.0; 3], radial, co), c.a, -s);
     let mut spec = generator_turned(c, 0.0);
-    spec[0].0 = Curve3::line(pt(add(c.apex, normal, d)), vt(g));
+    spec[0].0 = Curve3::line(pt(add(c.apex, normal, d)), geom::stated_direction(vt(g)));
     spec
 }
 
@@ -377,19 +379,26 @@ fn section_at(c: &Cone, tilt: f64, l: f64) -> Curve3<f64> {
     let major = 0.5 * dot(half, half).sqrt();
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(pt(center), vt(normal), vt(unit(half))),
-        major,
-        ((radius - off) * (radius + off)).sqrt(),
+        geom_core::Size::fixture(major),
+        geom_core::Size::fixture(((radius - off) * (radius + off)).sqrt()),
     ))
 }
 
 /// The section's major semi-axis stretched until its farthest point is
 /// `d` off the cone, as one closed edge.
 fn ellipse_stretched(c: &Cone, d: f64) -> Spec {
-    let Curve3::Ellipse(conic_k @ geom::Ellipse { frame, .. }) = section(c) else {
+    let Curve3::Ellipse(conic_k) = section(c) else {
         unreachable!()
     };
+    let frame = conic_k.frame();
     let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
-    let stretched = |k: f64| Curve3::Ellipse(geom::Ellipse::new(frame, semi_u * (1.0 + k), semi_v));
+    let stretched = |k: f64| {
+        Curve3::Ellipse(geom::Ellipse::new(
+            frame,
+            geom_core::Size::fixture(semi_u * (1.0 + k)),
+            geom_core::Size::fixture(semi_v),
+        ))
+    };
     // The distance is linear in a small stretch: read its slope at one.
     let k0 = 1e-6;
     let k = k0 * d / max_elevation(c, &stretched(k0), 0.0, TAU);
@@ -646,8 +655,8 @@ mod between_samples {
                     v3(self.n[0], self.n[1], self.n[2]),
                     v3(self.u[0], self.u[1], self.u[2]),
                 ),
-                T::from_f64(self.a),
-                T::from_f64(self.b),
+                geom_core::Size::fixture(T::from_f64(self.a)),
+                geom_core::Size::fixture(T::from_f64(self.b)),
             ))
         }
     }
@@ -762,7 +771,7 @@ mod between_samples {
         let edges: Vec<LoopEdge<T>> = vec![topo::edge(e.curve::<T>(), t0, t1, 0, 0)];
         let s: Surface<T> = Surface::Cone {
             frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            half_angle: T::from_f64(alpha),
+            half_angle: geom::HalfAngle::fixture(T::from_f64(alpha)),
         };
         curved_face_loops(&s, &[&edges], true, band()).map(|_| ())
     }

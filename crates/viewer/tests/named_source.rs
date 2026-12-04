@@ -168,7 +168,12 @@ fn accepting_the_offer_redefines_the_source_once() {
         },
     );
     let before = session.committed_doc().clone();
-    let offers = viewer::frame::placement_offers(&before, fillet, pncad::geom_core::Tol::witness());
+    let offers = viewer::frame::placement_offers(
+        &before,
+        &session.run_standing(),
+        fillet,
+        pncad::geom_core::Tol::witness(),
+    );
     let [viewer::frame::PlacementOffer { said, label, op }] = &offers[..] else {
         panic!("one offer: {offers:?}")
     };
@@ -231,7 +236,12 @@ fn accepting_the_offer_redefines_the_source_once() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
     assert_eq!(
-        viewer::world::repoint_offer(doc, fillet, pncad::geom_core::Tol::witness()),
+        viewer::world::repoint_offer(
+            doc,
+            &session.run_standing(),
+            fillet,
+            pncad::geom_core::Tol::witness()
+        ),
         None,
         "nothing left to offer"
     );
@@ -665,7 +675,7 @@ fn a_feature_on_an_unpressed_fillet_offers_bracket() {
         },
     );
     let sources = |doc: &Doc<ProfileProgram>, node| {
-        viewer::world::repoint_offer(doc, node, tol)
+        viewer::world::repoint_offer(doc, &viewer::world::RunStanding::healthy(), node, tol)
             .map(|offer| offer.rows.iter().map(|row| row.source).collect::<Vec<_>>())
     };
     assert_eq!(
@@ -693,7 +703,7 @@ fn a_feature_on_an_unpressed_fillet_offers_bracket() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
     let doc = session.committed_doc().clone();
-    let picture = viewer::world::Picture::of(&doc);
+    let picture = viewer::world::Picture::of(&doc, &session.run_standing());
     let drawn = |node| picture.drawn.iter().any(|d| d.of_node(node));
     assert_eq!([drawn(f), drawn(g)], [false, true], "G is drawn, F is not");
     assert_eq!(sources(&doc, f), None, "F, no longer drawn, offers nothing");
@@ -704,15 +714,18 @@ fn a_feature_on_an_unpressed_fillet_offers_bracket() {
     );
     let by = pncad::document::Speaker::of(&doc);
     let b = doc.output(body, 0).expect("B's body");
-    let offers = viewer::frame::placement_offers(&doc, g, tol);
+    let offers = viewer::frame::placement_offers(&doc, &session.run_standing(), g, tol);
     assert_eq!(
         offers,
         [viewer::frame::PlacementOffer {
             said: format!(
                 "bracket (2 copies) copies {}, which this body is built on",
-                by.read(b)
+                pncad::document::sentence!(by.read(b))
             ),
-            label: format!("Re-point bracket onto {}", by.node(g)),
+            label: format!(
+                "Re-point bracket onto {}",
+                pncad::document::sentence!(by.node(g))
+            ),
             op: SessionOp::RepointPlacements {
                 source: bracket,
                 onto: g.into(),
@@ -768,7 +781,7 @@ fn a_cut_offers_the_source_of_its_tool_as_well() {
         SessionOp::AddBoolean {
             spec: viewer::session::BooleanSpec::Subtract {
                 from: body.into(),
-                tool: tool.into(),
+                tool: vec![tool.into()],
             },
         },
     );
@@ -778,7 +791,8 @@ fn a_cut_offers_the_source_of_its_tool_as_well() {
     let doc = session.committed_doc().clone();
     let b = doc.output(body, 0).expect("B's body");
     let t = doc.output(tool, 0).expect("T's body");
-    let offer = viewer::world::repoint_offer(&doc, cut, tol).expect("the cut offers");
+    let offer = viewer::world::repoint_offer(&doc, &session.run_standing(), cut, tol)
+        .expect("the cut offers");
     let mut want = vec![(bracket, b), (tool_source, t)];
     want.sort();
     assert_eq!(
@@ -790,7 +804,7 @@ fn a_cut_offers_the_source_of_its_tool_as_well() {
         want,
         "a row for bracket and one for T's source, in id order"
     );
-    let offers = viewer::frame::placement_offers(&doc, cut, tol);
+    let offers = viewer::frame::placement_offers(&doc, &session.run_standing(), cut, tol);
     let by = pncad::document::Speaker::of(&doc);
     let tool_row = offers
         .iter()
@@ -806,8 +820,8 @@ fn a_cut_offers_the_source_of_its_tool_as_well() {
         tool_row.said,
         format!(
             "the copy {} copies {}, which this body is built on",
-            by.node(tool_copy),
-            by.read(t)
+            pncad::document::sentence!(by.node(tool_copy)),
+            pncad::document::sentence!(by.read(t))
         ),
         "the tool's row names its copy and the body it copies"
     );
@@ -867,7 +881,7 @@ fn a_mirror_whose_plane_is_on_b_offers_nothing_for_bracket() {
     session.pump();
     let out = session.perform(SessionOp::AddMirror {
         body: post.into(),
-        plane: top_of(body),
+        plane: viewer::session::ToolPlane::Face(top_of(body)),
     });
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     session.pump();
@@ -875,7 +889,7 @@ fn a_mirror_whose_plane_is_on_b_offers_nothing_for_bracket() {
     // The gesture writes `X ∪ mirror(X)`; the union is what is drawn.
     let mirror = minted_union(doc, &out.minted);
     assert_eq!(
-        viewer::world::repoint_offer(doc, mirror, tol),
+        viewer::world::repoint_offer(doc, &session.run_standing(), mirror, tol),
         None,
         "a mirror reading B only as its plane offers nothing for bracket"
     );
@@ -887,7 +901,7 @@ fn a_mirror_whose_plane_is_on_b_offers_nothing_for_bracket() {
         "the union is on the post's copy"
     );
     assert_eq!(
-        viewer::frame::placement_offers(doc, mirror, tol)
+        viewer::frame::placement_offers(doc, &session.run_standing(), mirror, tol)
             .into_iter()
             .map(|offer| offer.op)
             .collect::<Vec<_>>(),
@@ -935,13 +949,13 @@ fn a_standalone_extrude_sketched_on_bs_face_offers_nothing_for_bracket() {
         "the profile is drawn on B's face"
     );
     assert!(
-        viewer::world::Picture::of(doc)
+        viewer::world::Picture::of(doc, &session.run_standing())
             .drawn
             .iter()
             .any(|drawn| drawn.of_node(extrude)),
         "the extrude is drawn"
     );
-    let sources = viewer::world::repoint_offer(doc, extrude, tol)
+    let sources = viewer::world::repoint_offer(doc, &session.run_standing(), extrude, tol)
         .map(|offer| offer.rows.iter().map(|row| row.source).collect::<Vec<_>>());
     assert!(
         !sources.iter().flatten().any(|&source| source == bracket),
@@ -952,7 +966,7 @@ fn a_standalone_extrude_sketched_on_bs_face_offers_nothing_for_bracket() {
         "an extrude reading B only through its profile's frame offers nothing"
     );
     assert_eq!(
-        viewer::frame::placement_offers(doc, extrude, tol),
+        viewer::frame::placement_offers(doc, &session.run_standing(), extrude, tol),
         [],
         "and says nothing"
     );
@@ -991,8 +1005,6 @@ fn square_drawn_on(session: &mut DocSession, body: RecipeNodeId, on: RecipeNodeI
             })
             .expect("a wall")
     };
-    let point =
-        |x: f64, y: f64| pncad::document::ProgramTarget::Point([common::len(x), common::len(y)]);
     landed(
         session,
         SessionOp::DrawOnFace {
@@ -1005,13 +1017,7 @@ fn square_drawn_on(session: &mut DocSession, body: RecipeNodeId, on: RecipeNodeI
                 node: on,
                 body: 0,
             }],
-            chains: vec![
-                pncad::trace::Chain::at(common::len(-0.002), common::len(-0.002))
-                    .line_to(point(0.002, -0.002))
-                    .line_to(point(0.002, 0.002))
-                    .line_to(point(-0.002, 0.002))
-                    .line_to(pncad::document::ProgramTarget::Start),
-            ],
+            chains: vec![common::rectangle_chain([-0.002, -0.002], 0.004, 0.004)],
         },
     )
 }
@@ -1028,7 +1034,7 @@ fn minted_union(doc: &Doc<ProfileProgram>, minted: &[RecipeNodeId]) -> RecipeNod
         panic!("one union minted: {unions:?}");
     };
     assert!(
-        viewer::world::Picture::of(doc)
+        viewer::world::Picture::of(doc, &viewer::world::RunStanding::healthy())
             .drawn
             .iter()
             .any(|drawn| drawn.of_node(union)),
@@ -1079,17 +1085,17 @@ fn a_body_reached_first_as_a_plane_then_as_a_body_offers() {
     );
     let out = session.perform(SessionOp::AddMirror {
         body: a.into(),
-        plane: viewer::session::FaceSelection {
+        plane: viewer::session::ToolPlane::Face(viewer::session::FaceSelection {
             node: x,
             ..top_of(body)
-        },
+        }),
     });
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     session.pump();
     let doc = session.committed_doc();
     let union = minted_union(doc, &out.minted);
     assert_eq!(
-        viewer::world::repoint_offer(doc, union, tol).map(|offer| offer
+        viewer::world::repoint_offer(doc, &session.run_standing(), union, tol).map(|offer| offer
             .rows
             .iter()
             .map(|row| row.source)
@@ -1156,7 +1162,7 @@ fn a_split_half_does_not_offer_its_siblings_placements() {
     let one = fused(&mut session, 1);
     let doc = session.committed_doc();
     let sources = |node| {
-        viewer::world::repoint_offer(doc, node, tol)
+        viewer::world::repoint_offer(doc, &session.run_standing(), node, tol)
             .map(|offer| offer.rows.iter().map(|row| row.source).collect::<Vec<_>>())
     };
     assert_eq!(sources(zero), None, "body 0's union offers nothing");
@@ -1194,7 +1200,7 @@ fn a_body_reaching_a_copy_only_through_its_frame_is_not_on_that_copy() {
     );
     let doc = session.committed_doc();
     assert!(
-        viewer::world::Picture::of(doc)
+        viewer::world::Picture::of(doc, &session.run_standing())
             .drawn
             .iter()
             .any(|drawn| drawn.of_node(extrude)),
@@ -1205,14 +1211,14 @@ fn a_body_reaching_a_copy_only_through_its_frame_is_not_on_that_copy() {
         None,
         "the extrude is on no placed copy"
     );
-    let sources = viewer::world::repoint_offer(doc, extrude, tol)
+    let sources = viewer::world::repoint_offer(doc, &session.run_standing(), extrude, tol)
         .map(|offer| offer.rows.iter().map(|row| row.source).collect::<Vec<_>>());
     assert!(
         !sources.iter().flatten().any(|&s| s == source),
         "nothing for C's source: {sources:?}"
     );
     assert_eq!(
-        viewer::frame::placement_offers(doc, extrude, tol),
+        viewer::frame::placement_offers(doc, &session.run_standing(), extrude, tol),
         [],
         "and the pane says nothing"
     );
@@ -1236,10 +1242,10 @@ fn a_mirror_whose_plane_is_on_a_copy_is_not_on_that_copy() {
     assert!(c < d, "C is minted first");
     let out = session.perform(SessionOp::AddMirror {
         body: d.into(),
-        plane: viewer::session::FaceSelection {
+        plane: viewer::session::ToolPlane::Face(viewer::session::FaceSelection {
             node: c,
             ..top_of(body)
-        },
+        }),
     });
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     session.pump();
@@ -1251,11 +1257,123 @@ fn a_mirror_whose_plane_is_on_a_copy_is_not_on_that_copy() {
         "on D, the copy it reads as a body, not on C"
     );
     assert_eq!(
-        viewer::frame::placement_offers(doc, union, tol)
+        viewer::frame::placement_offers(doc, &session.run_standing(), union, tol)
             .into_iter()
             .map(|offer| offer.op)
             .collect::<Vec<_>>(),
         [SessionOp::Select(viewer::session::Selection::Node(other))],
         "one row, its button X"
     );
+}
+
+/// **A placement's source row links the body behind it through the named
+/// source, and the body's read-by rows are its placements** — the two
+/// copies the fixture made, which is also what the tree badge counts.
+///
+/// *Breaks if* the source seat drops the variable's link or its body's,
+/// a reader at the source seat goes missing from the body's Properties,
+/// or the badge counts other than the copies made.
+#[test]
+fn a_source_links_its_variable_and_body_and_the_body_lists_its_placements() {
+    use pncad::document::OperandSlot;
+    use viewer::relations::{Seat, relations};
+    use viewer::session::Selection;
+    let tol = Tol::witness();
+    let (session, body, first, second) = placed_twice(tol);
+    let doc = session.committed_doc();
+    let files = session.part_files();
+    let index = doc.read_index();
+    let source = doc
+        .copied_read(second)
+        .expect("the placement reads a source");
+    let reads = relations(doc, &index, second, files).reads;
+    let row = reads
+        .iter()
+        .find(|row| row.seat == Seat::Operand(OperandSlot::Source))
+        .expect("the placement's source seat is a row");
+    let selects: Vec<_> = row.entries.iter().map(|e| e.selects()).collect();
+    assert_eq!(
+        selects,
+        [Some(Selection::Node(body))],
+        "the body behind the source: {row:?}"
+    );
+    // The entry is a mention of the body in this document, and its
+    // selection is read off that mention (#7375's fold of `Related`).
+    let mentions: Vec<_> = row.entries[0]
+        .said()
+        .mentions()
+        .map(|m| (m.node().map(pncad::document::SpokenNode::id), m.document()))
+        .collect();
+    assert_eq!(mentions, [(Some(body), Some(doc.id()))], "{row:?}");
+    let space = reads
+        .iter()
+        .find(|row| row.seat == Seat::Operand(OperandSlot::Space))
+        .expect("the placement's target space is a row");
+    assert_eq!(
+        space
+            .entries
+            .iter()
+            .map(|e| e.selects())
+            .collect::<Vec<_>>(),
+        [Some(Selection::Node(body))],
+        "placed where it stands, into the body's own space, whose definer it links: {space:?}"
+    );
+    let through = row.through.as_ref().expect("read through the named source");
+    assert_eq!(through.selects(), Some(Selection::Variable(source)));
+    assert_eq!(
+        through.said().to_string(),
+        "bracket",
+        "the variable by its name"
+    );
+
+    let read_by = relations(doc, &index, body, files).read_by;
+    let placements: Vec<_> = read_by
+        .iter()
+        .filter(|row| row.seat == Seat::Operand(OperandSlot::Source))
+        .flat_map(|row| row.entries.iter().map(|e| e.selects()))
+        .collect();
+    assert_eq!(
+        placements,
+        [Some(Selection::Node(first)), Some(Selection::Node(second))],
+        "the body lists both copies made: {read_by:?}"
+    );
+    assert_eq!(
+        common::row_of(&session.tree_rows(), body).placements,
+        [first, second],
+        "the badge counts the two copies made"
+    );
+}
+
+/// **A read whose node is gone says so in words**: the bracket's profile
+/// deleted, the body's profile row reads as a deleted node and links
+/// nothing, rather than spelling the variable's id.
+///
+/// *Breaks if* a stranded read is drawn as a raw id or as a link.
+#[test]
+fn a_read_of_a_deleted_node_says_so_in_words() {
+    use pncad::document::OperandSlot;
+    use viewer::relations::{DELETED, Seat, relations};
+    let tol = Tol::witness();
+    let (session, body) = bracket("offer-stranded-read", tol);
+    let [profile] = session.committed_doc().upstream(body)[..] else {
+        panic!("the box reads one profile")
+    };
+    // The document's own delete, which strands its readers rather than
+    // cascading as the session's does.
+    let doc = pncad::document::apply(
+        session.committed_doc(),
+        &DocEdit::DeleteNode { id: profile },
+        tol,
+    )
+    .expect("a delete refuses nothing")
+    .doc;
+    assert!(doc.node(body).is_some(), "the body stays, stranded");
+    let reads = relations(&doc, &doc.read_index(), body, session.part_files()).reads;
+    let row = reads
+        .iter()
+        .find(|row| row.seat == Seat::Operand(OperandSlot::Profile))
+        .expect("the profile seat is a row");
+    assert_eq!(row.entries.len(), 1, "{row:?}");
+    assert_eq!(row.entries[0].said().to_string(), DELETED, "{row:?}");
+    assert_eq!(row.entries[0].selects(), None, "{row:?}");
 }

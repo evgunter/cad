@@ -31,12 +31,15 @@ fn band() -> Band {
 fn cone_seam(half_angle: f64, d: f64) -> (Surface<f64>, Curve3<f64>, f64, f64) {
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     let (s, c) = half_angle.sin_cos();
     let generator = Vec3::new(s, 0.0, c);
     let outward = Vec3::new(c, 0.0, -s);
-    let carrier = Curve3::line(Point3::origin() + outward * d, generator);
+    let carrier = Curve3::line(
+        Point3::origin() + outward * d,
+        geom::stated_direction(generator),
+    );
     (cone, carrier, 0.5, 2.0)
 }
 
@@ -123,9 +126,12 @@ fn the_collapsed_meter_never_understates_the_distance_to_the_surface() {
             "cylinder",
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 2.0,
+                radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
             },
-            Curve3::line(Point3::new(2.0 + d, 0.0, 0.0), Vec3::unit_z()),
+            Curve3::line(
+                Point3::new(2.0 + d, 0.0, 0.0),
+                geom_core::UnitVec3::exact_z(),
+            ),
             0.0,
             3.0,
         ),
@@ -169,13 +175,13 @@ fn a_carrier_with_no_chart_image_names_the_pair_it_could_not_state() {
     // mint's incidence read refuses it, naming the pair.
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let (keys, lookup) = table(vec![sphere]);
     let carrier = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        1.0,
-        0.5,
+        geom_core::Size::fixture(1.0),
+        geom_core::Size::fixture(0.5),
     ));
     let (p0, p1) = (carrier.eval(0.0), carrier.eval(1.0));
     let err = EdgeCurve::certify(
@@ -240,11 +246,11 @@ mod at_intervals {
                 Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
                 Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
             ),
-            radius: iv(r),
+            radius: geom::Radius::fixture(iv(r), geom_core::Tol::witness()),
         }]);
         let carrier = Curve3::line(
             Point3::new(iv(r + d), iv(0.0), iv(0.0)),
-            Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
+            geom_core::UnitVec3::exact_z(),
         );
         let (t0, t1) = (iv(0.0), iv(3.0));
         let (p0, p1) = (carrier.eval(t0), carrier.eval(t1));
@@ -296,11 +302,11 @@ mod at_intervals {
                 Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
                 Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
             ),
-            half_angle: iv(alpha),
+            half_angle: geom::HalfAngle::fixture(iv(alpha)),
         }]);
         let carrier = Curve3::line(
             Point3::new(iv(c * d), iv(0.0), iv(-s * d)),
-            Vec3::new(iv(s), iv(0.0), iv(c)),
+            geom_core::UnitVec3::checked(Vec3::new(s, 0.0, c)).map_scalar(iv),
         );
         let (t0, t1) = (iv(0.5), iv(2.0));
         let (p0, p1) = (carrier.eval(t0), carrier.eval(t1));

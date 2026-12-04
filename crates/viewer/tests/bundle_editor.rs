@@ -2,7 +2,7 @@
 //! draft of one placement's whole bundle written as one edit keeping its
 //! ids, judged by the door before it lands, a stale draft reloaded, no
 //! value reading a variable re-written as a measured number, and a mate
-//! struck out through the tree's `remove` measured where the copy stands.
+//! struck out through its `remove` measured where the copy stands.
 
 // Panicking is a test's failure mechanism (workspace lint note).
 #![allow(clippy::expect_used)]
@@ -280,7 +280,7 @@ fn the_chain_read_turns_as_the_rotation_does_at_and_near_its_pole() {
     }
 }
 
-/// **The tree's `remove`**: a value is refused — its freedom is always
+/// **A constraint's `remove`**: a value is refused — its freedom is always
 /// set — and a mate is struck out of the editor's draft, the freedoms it
 /// frees measured where the copy stands. post_b, rested under the shelf
 /// and spun a third of a quarter turn about the shelf's normal, so off
@@ -371,7 +371,7 @@ fn place_lands_where_the_body_stands_with_zero_values() {
     let body = common::xy_box_in(&mut session, [0.02, 0.03, 0.01]);
     session.pump();
     assert!(
-        viewer::world::placements_of(session.committed_doc(), body).is_empty(),
+        session.committed_doc().placements_of(body).is_empty(),
         "the premise: the body lands unplaced"
     );
     let states = session.history().len();

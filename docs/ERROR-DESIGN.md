@@ -312,7 +312,9 @@ drive(doc, box) -> ParamBoxVerdict {
   refused:   [ Leaf { box, reason: SliverTerminal { predicate }
                | FlipCrossing { flipped predicates }  // no-flips v1
                | Bifurcation(WitnessBifurcation) | Infeasible  // E8
-               | Budget { depth/work bound hit } } ],
+               | Budget { depth/work bound hit }
+               | ReadsNoVariable { node, undecided | failed } } ],
+                 // the deciding node reads no variable of the box
   measure_accounting: per-reason mass under the product measure,
                       + Unanalyzed = tail mass outside `box` (E2),
 }
@@ -333,9 +335,18 @@ box (parameters = intervals; witness data verbatim per E8).
   subdivision only localizes the boundary to shrink refused mass.
   Branch enumeration = the recorded v2 door (with W3, E8).
 - Any `Indeterminate` → **bisect** and recurse. Split rule named,
-  deterministic (D9): max relative width, ties to lowest index.
-  Leaves are independent — parallel under D9 idiom 1, CPU/rayon per
-  the ratified GPU-boundary table.
+  deterministic (D9): of the variables the leaf's deciding node reads
+  (the first undecided node in evaluation order) that have depth
+  left, the one of greatest relative width, ties to lowest index. A
+  leaf whose deciding node reads no variable of the box is refused,
+  naming the node: no split changes it. A leaf's verdict is a function
+  of its box alone — leaves run in parallel under D9 idiom 1,
+  CPU/rayon per the ratified GPU-boundary table.
+- A node whose inputs a leaf leaves unchanged is served from an
+  earlier replay of the drive: result or refusal, and record, whole
+  (DESIGN [determinism]). A leaf's receipt counts what its result
+  rests on, served or built; the drive's total counts each distinct
+  node result once.
 - **Terminal sliver** (enclosure wholly inside (ε, Kε)) → refuse,
   never refine (ratified PR 7 semantics: a genuine semantic sliver).
 - **Budget exhaustion** (depth/work caps, run config like K) →
@@ -398,7 +409,8 @@ non-touching pair has images at strictly positive distance. (2) is
 the interval distance test. (1) is a local certificate:
 - a strongly monotone projection within one face;
 - departure to opposite sides across a shared edge or vertex;
-- second order at a declared wedge-0/2π edge.
+- second order where two faces, or a face's two edges, leave a shared
+  edge or vertex along one tangent ray.
 
 A face on an analytic carrier is injective by its kind; a torus needs
 R > r decided first. A pair that is neither certified nor separated
@@ -626,7 +638,12 @@ mass has no valid build" — is not sayable about any macroscopic box.
   where widening cannot hide it.
 - **The two channels are checked where an answer is returned.** A
   definite numeric sign is the answer, and the tier is asked nothing
-  about it. Where the tier answers `Zero` at an exact witness
+  about it. Where the value reads no definite sign over the box at an
+  exact witness, the margin's expression is enclosed once more with
+  each parameter at one fixed point of the box: an enclosure that
+  excludes 0 there proves the margin is no identity over the box, so
+  the tier is asked nothing and the decision stays undecided. Where
+  the tier answers `Zero` at an exact witness
   (`Sym<Interval>`), a `debug_assert!` checks that the certified
   enclosure contains 0 (DESIGN [failure.taxonomy] row 5: a kernel bug
   only a re-derivation detects); it leaves out
@@ -693,10 +710,12 @@ number.
 
   **TAKEN (M10-9, 2026-09-06)**, on the family M10-7's census and
   M10-8's measurement showed: `geom_core::sym::Sym::register_equal`,
-  a session-level record that two DAG NODES denote one function of the
+  a record that two DAG NODES denote one function of the
   parameters — equal at every parameter value, not only where a
   decision of the registrant came out as it did — made by the site
-  that guarantees it. A fact that holds only past a decision is not
+  that guarantees it, and read by the decisions of the document node
+  that made it and of the nodes it feeds, to which it travels with
+  the node's value. A fact that holds only past a decision is not
   registered: the construction spells that decision as a literal sign
   (`4·atan(σ·b)`, a radius `σ·ρ`), and the fact is then an identity of
   the expressions it built. A zero through it
@@ -750,7 +769,7 @@ number.
   may assert on it and the swept and revolve registrants do.
 
   The "same-OBJECT" limit in this bullet is exactly what M10-9
-  measured, and it BINDS: the swept arc's rim and span identities
+  measured, and it BINDS: the swept arc's endpoint and span identities
   discharge because the registrant builds the very nodes the consumer
   asks about; the `Fillet` step's declared tangency does not, because
   the CENTRE the joint classifier asks about is re-derived inside the
@@ -773,13 +792,17 @@ number.
   dial (amendment A1), `atan2` of the zero form over a form
   non-negative BY SYNTAX is the zero form, and `sin`/`cos` at an exact
   half-multiple of π is its constant. All four of the plate's identity
-  residuals go: two as theorems, the scaffold residual through the door
-  at every sample (the rim identity the registrant states is what
-  closes it), and the chart's own phase — `atan2(0, r²/sqrt(r²))` from
-  the cylinder chart derivation, whose `u_ref` on the extrude's wall is
-  the start's own radial — folds as a fact about `atan2` on a syntactic
-  class (positive wherever the arc exists; the degenerate box is
-  clause 1's), with the rim identity closing the rest through the door.
+  residuals go: two as theorems, the scaffold residual at every sample,
+  and the chart's own phase — from the cylinder chart derivation, whose
+  `u_ref` on the extrude's wall is the start's own radial as the circle
+  verb recorded it: the radial offset over the stored radius,
+  `atan2(0, r/r)`, which the quotient rule reduces to `atan2(0, 1)` —
+  folds as a fact about `atan2` on a syntactic
+  class (a positive constant, the quotient being the arc's wherever it
+  exists; the degenerate box is clause 1's). A point's distance from
+  the wall is read as the gap `(‖w‖ − r)·(‖w‖ + r)/(‖w‖ + r)`, whose
+  numerator is the difference of squares, the zero form at a point
+  built at `c + r·x`, so no rim identity is registered.
   No sign was read. The plate's whole-certifying box is 0.2368, 0.2631
   and 0.2631 of its REAL study at ε = 1e-6, 1e-9, 1e-12 — the staged
   walk's own end, and the ceiling stopped scaling with ε. What bounds

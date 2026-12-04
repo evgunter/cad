@@ -42,11 +42,22 @@ pub enum GlueClass {
     Continuation,
     /// Distinct carriers tangent along a certified locus.
     Tangent,
+    /// Two faces on distinct carriers that both end on one rim, joined
+    /// there in a smooth seam whose interiors do not meet: the routing's
+    /// π wedge with the faces leaving on opposite sides, each operand's
+    /// own rim edge convex. No touch is claimed along the rim, so no
+    /// reader of a tangency reads it.
+    Junction,
 }
 
 impl GlueClass {
     /// Every class.
-    pub(crate) const ALL: &'static [GlueClass] = &[Self::Rest, Self::Continuation, Self::Tangent];
+    pub(crate) const ALL: &'static [GlueClass] = &[
+        Self::Rest,
+        Self::Continuation,
+        Self::Tangent,
+        Self::Junction,
+    ];
 
     /// The class's name, for messages.
     pub fn name(self) -> &'static str {
@@ -54,12 +65,14 @@ impl GlueClass {
             Self::Rest => "Rest",
             Self::Continuation => "Continuation",
             Self::Tangent => "Tangent",
+            Self::Junction => "Junction",
         }
     }
 
     /// Whether the class is ONE carrier (`Rest` or a continuation) —
     /// what the classification stages' same-carrier treatment and the
-    /// merge stage consume. A `Tangent` pair's carriers are distinct.
+    /// merge stage consume. A `Tangent` or `Junction` pair's carriers are
+    /// distinct.
     pub fn is_one_carrier(self) -> bool {
         matches!(self, Self::Rest | Self::Continuation)
     }
@@ -73,12 +86,13 @@ impl GlueClass {
             Self::Rest => crate::Relation::SameOpposite,
             Self::Continuation => crate::Relation::SameOriented,
             Self::Tangent => crate::Relation::SurfaceTangent,
+            Self::Junction => crate::Relation::RimJunction,
         }
     }
 
     /// The carrier relation a one-carrier class glues under: its
     /// [`Self::relation`] as the carrier ladder spells it. `None` for a
-    /// tangency, whose carriers are distinct.
+    /// tangency or a junction, whose carriers are distinct.
     pub(crate) const fn carrier_relation(self) -> Option<geom_brep::CarrierRelation> {
         match self.relation() {
             crate::Relation::SameOriented => Some(geom_brep::CarrierRelation::SameOriented),
@@ -142,7 +156,25 @@ pub enum ContactRefusal {
     NotCertifiable {
         /// Why the configuration is outside the lane.
         what: &'static str,
+        /// Whether anything was read of it ([`ContactReach`]), stated where
+        /// the refusal is raised.
+        reach: ContactReach,
     },
+}
+
+/// **What stands behind a [`ContactRefusal::NotCertifiable`]**, stated
+/// by the site that raises it. A gate reads it to tell a pair nothing
+/// can speak to from a reading that ran and did not decide: only the
+/// first is a record it may hold on its citation
+/// (`[topology.tiers]`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContactReach {
+    /// No reading the kernel has speaks to the configuration: its
+    /// kinds are outside every lane's set, and nothing was measured.
+    NoLane,
+    /// A reading ran, or was handed input it could not read, and did
+    /// not decide.
+    Unread,
 }
 
 // The human-readable rendering (LIB-DOORS F6 shape): each arm states
@@ -161,6 +193,13 @@ pub enum ContactRefusal {
 // [`Self::NotCertifiable`] carries no recourse: moving the geometry
 // within the band does not move a configuration inside the certifiable
 // set, and `what` is the only honest steering there is.
+/// What follows a contact a reading ran on and did not decide
+/// ([`ContactReach::Unread`]), for both of a record's sources, as a
+/// stale record's text ends ([`crate::ValidationError::StaleContactDeclaration`]).
+pub const UNREAD_CONTACT_RECOURSE: &str = "Recourse: where you declared the contact, remove that \
+     declaration, or move the geometry so the contact is one the kernel reads; where an \
+     operation recorded it, this is a kernel defect: report it";
+
 impl core::fmt::Display for ContactRefusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
@@ -169,9 +208,26 @@ impl core::fmt::Display for ContactRefusal {
                 "whether the faces touch escalated ({}); {CONTACT_RECOURSE}",
                 diag.payload()
             ),
-            Self::NotCertifiable { what } => {
-                write!(f, "this contact cannot be certified ({what})")
-            }
+            // The two reaches end differently because a gate does: a
+            // record no reading covers is held, one a reading did not
+            // decide refuses its body, and that text owes its reader the
+            // way out.
+            Self::NotCertifiable {
+                what,
+                reach: ContactReach::NoLane,
+            } => write!(
+                f,
+                "this contact cannot be certified: no reading covers a contact of this kind \
+                 ({what}), so a record of it is held on its citation"
+            ),
+            Self::NotCertifiable {
+                what,
+                reach: ContactReach::Unread,
+            } => write!(
+                f,
+                "this contact cannot be certified: its reading ran and did not decide ({what}). \
+                 {UNREAD_CONTACT_RECOURSE}"
+            ),
         }
     }
 }
@@ -289,12 +345,46 @@ pub enum Uncertified {
     OutsideLane,
     /// The schedule's span bounds do not exist for the configuration.
     NoSpanBounds,
-    /// The pair is in the lane and every sample decided, and a span bound
-    /// between samples stands beyond the band on the finest schedule.
+    /// The pair is in the lane and every sample decided, and the
+    /// relative curvature's drift between samples keeps the second order
+    /// from deciding, beyond the band, on the finest schedule.
     SagUnreached,
+    /// Every sample decided, and C2's limb 2 reads no bound within the
+    /// band on the witness's distance from a surface between samples, or
+    /// on the touch, the pair's signed separation: the kernel's approximation
+    /// limit, or no certified bound for the carrier.
+    WitnessUnbounded,
+    /// The scalar has no certification lane (a dual), so limb 2 is not
+    /// read between samples.
+    NoLane,
+    /// The locus is a circle off the axis of this torus or cone, where the
+    /// relative curvature's drift bound has no soundness argument
+    /// (`work/tang/the-off-coaxial-torus-and-cone-drift-bound-has-no-soundness-argument.md`).
+    DriftUnargued(geom::SurfaceKind),
 }
 
 impl Uncertified {
+    /// What stands behind it: the lane's own boundary reads nothing,
+    /// and neither does a scalar with no certification lane. A bound
+    /// the schedule ran to and did not reach (the drift's, or the
+    /// witness's between samples) is a reading that ran. So is the
+    /// drift gate: it is raised after the sample loop ran and after
+    /// both witnesses and the touch were read
+    /// (`boolean::contact_verify`), for the same drift bound
+    /// [`Self::SagUnreached`] is; and the Boolean refuses to decide such
+    /// a pair (`TangencyUnsupported`), so no door writes a record on
+    /// one and a gate holding one would hold what its deciding door
+    /// refuses to decide.
+    #[must_use]
+    pub const fn reach(self) -> ContactReach {
+        match self {
+            Self::OutsideLane | Self::NoSpanBounds | Self::NoLane => ContactReach::NoLane,
+            Self::SagUnreached | Self::WitnessUnbounded | Self::DriftUnargued(_) => {
+                ContactReach::Unread
+            }
+        }
+    }
+
     /// Why, as a clause.
     #[must_use]
     pub const fn what(self) -> &'static str {
@@ -307,9 +397,21 @@ impl Uncertified {
                 "the jet schedule's span bounds are unavailable for this configuration"
             }
             Self::SagUnreached => {
-                "the jet schedule's span bounds do not reach: every sample is decided, and a \
-                 bound between them (the witness's or the touch's sag, or the drift of the \
-                 relative curvature) stands beyond the band on the finest schedule"
+                "the jet schedule's drift bound does not reach: every sample is decided, and \
+                 the relative curvature's drift between them stands beyond the band on the \
+                 finest schedule"
+            }
+            Self::WitnessUnbounded => {
+                "the witness's certified bound between samples (C2's limb 2 against a surface, \
+                 or the pair's signed separation for the touch) does not reach the band"
+            }
+            Self::NoLane => {
+                "the scalar has no certification lane, so the witness between samples is not \
+                 bounded"
+            }
+            Self::DriftUnargued(_) => {
+                "the locus is a circle off the axis of a torus or cone, where the relative \
+                 curvature's drift bound has no soundness argument"
             }
         }
     }

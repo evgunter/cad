@@ -23,21 +23,27 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Affine3, Mat3, Point2, Sign, Tol, Vec3};
+use geom_core::{Affine3, Mat3, Point2, Point3, Sign, Tol, Vec3};
 use profile::SketchPlane;
 use sweep::Revolution;
 use sweep::blend::BlendError;
 use sweep::blend::build::fillet_edges;
-use sweep::test_support::{prism_on, realized, revolved_about_y, rim_arcs_at};
+use sweep::test_support::{CircleAt, Within, assert_circle, keyed, prism_on};
 use topo::boolean::BooleanOp;
-use topo::{Body, validate_geometric};
+use topo::{Body, EdgeKey, validate_geometric};
 
 fn tol() -> Tol {
     Tol::witness()
 }
 
-fn subtract(a: &Body<f64>, b: &Body<f64>) -> Body<f64> {
-    realized(BooleanOp::Subtract, a, b, tol())
+/// A body and the rim a row fillets on it.
+type BodyAndRim = (Body<f64>, Vec<EdgeKey>);
+
+/// `a` less `b`, with `a`'s rim `rim` as the cut keeps it.
+fn subtract(a: &Body<f64>, rim: &[EdgeKey], b: &Body<f64>) -> BodyAndRim {
+    let made = keyed::realized(BooleanOp::Subtract, a, b, tol());
+    let rim = made.a_rim(rim);
+    (made.into_body(), rim)
 }
 
 fn moved(b: &Body<f64>, m: &Affine3<f64>) -> Body<f64> {
@@ -55,9 +61,10 @@ const NOTCH_AZ: f64 = 22.5;
 /// rim its outer cycle and the bore rim its ring — with a box notch
 /// spanning radii
 /// `[from, to]` and `±HALF` tangentially at azimuth [`NOTCH_AZ`], cut
-/// through the whole height.
-fn notched_washer(from: f64, to: f64) -> Body<f64> {
-    let washer = revolved_about_y(
+/// through the whole height. With it comes the rim at the washer's
+/// vertex `rim`: [`BORE_FOOT`] or [`OUTER_FOOT`].
+fn notched_washer(from: f64, to: f64, rim: usize) -> BodyAndRim {
+    let washer = keyed::revolved_about_y(
         vec![
             (Point2::new(1.0, 0.0), 0.0),
             (Point2::new(2.0, 0.0), 0.0),
@@ -78,9 +85,15 @@ fn notched_washer(from: f64, to: f64) -> Body<f64> {
     );
     subtract(
         &washer,
+        &washer.rim(0, rim),
         &moved(&block, &Affine3::translation(Vec3::new(0.0, -0.5, 0.0))),
     )
 }
+
+/// [`notched_washer`]'s bore rim on its bottom, `(1, 0)`.
+const BORE_FOOT: usize = 0;
+/// [`notched_washer`]'s outer rim on its bottom, `(2, 0)`.
+const OUTER_FOOT: usize = 1;
 
 /// The definite `fillet3_ring_clearance` refusal a request reads, as
 /// `(reading, bounded)`.
@@ -100,10 +113,9 @@ fn refusal(name: &str, err: BlendError) -> (f64, bool) {
     (read, bounded)
 }
 
-fn carves(name: &str, body: &Body<f64>, rim: (f64, f64), r: f64) {
+fn carves(name: &str, (body, arcs): &BodyAndRim, r: f64) {
     validate_geometric(body, tol()).expect("the fixture is tier-3 valid");
-    let arcs = rim_arcs_at(body, rim.0, rim.1);
-    let out = fillet_edges(&sweep::test_support::at_rest(body, tol()), &arcs, r, tol())
+    let out = fillet_edges(&sweep::test_support::at_rest(body, tol()), arcs, r, tol())
         .unwrap_or_else(|e| panic!("{name} carves, got {e:?}"));
     validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{name}: tier-3 valid, {e:?}"));
     assert_eq!(out.band_faces.len(), 1, "{name}: one band");
@@ -112,10 +124,9 @@ fn carves(name: &str, body: &Body<f64>, rim: (f64, f64), r: f64) {
 /// The reading of a refusal, and whether it was a bound (an ellipse
 /// edge's certified range) rather than a measurement (a line or
 /// circle).
-fn refuses(name: &str, body: &Body<f64>, rim: (f64, f64), r: f64, bounded: bool) -> f64 {
+fn refuses(name: &str, (body, arcs): &BodyAndRim, r: f64, bounded: bool) -> f64 {
     validate_geometric(body, tol()).expect("the fixture is tier-3 valid");
-    let arcs = rim_arcs_at(body, rim.0, rim.1);
-    let err = fillet_edges(&sweep::test_support::at_rest(body, tol()), &arcs, r, tol())
+    let err = fillet_edges(&sweep::test_support::at_rest(body, tol()), arcs, r, tol())
         .expect_err(name)
         .error;
     let (read, was) = refusal(name, err);
@@ -137,8 +148,7 @@ fn refuses(name: &str, body: &Body<f64>, rim: (f64, f64), r: f64, bounded: bool)
 fn a_notch_reaching_past_the_outer_rims_trim_between_samples_refuses() {
     let read = refuses(
         "a notch corner past the trim",
-        &notched_washer(0.6, 1.85),
-        (2.0, 0.0),
+        &notched_washer(0.6, 1.85, OUTER_FOOT),
         0.2,
         false,
     );
@@ -149,8 +159,7 @@ fn a_notch_reaching_past_the_outer_rims_trim_between_samples_refuses() {
     );
     carves(
         "a notch inside the trim",
-        &notched_washer(0.6, 1.7),
-        (2.0, 0.0),
+        &notched_washer(0.6, 1.7, OUTER_FOOT),
         0.2,
     );
 }
@@ -166,8 +175,7 @@ fn a_notch_reaching_past_the_outer_rims_trim_between_samples_refuses() {
 fn a_notch_reaching_inside_the_bore_rims_trim_between_samples_refuses() {
     let read = refuses(
         "a notch past the trim",
-        &notched_washer(1.15, 2.5),
-        (1.0, 0.0),
+        &notched_washer(1.15, 2.5, BORE_FOOT),
         0.2,
         false,
     );
@@ -180,8 +188,7 @@ fn a_notch_reaching_inside_the_bore_rims_trim_between_samples_refuses() {
     );
     carves(
         "a notch outside the trim",
-        &notched_washer(1.25, 2.5),
-        (1.0, 0.0),
+        &notched_washer(1.25, 2.5, BORE_FOOT),
         0.2,
     );
 }
@@ -206,12 +213,16 @@ enum Cut {
 /// and a cylinder, with the cylinder wall cut by a plane tilted 45°:
 /// its extreme point on the cylinder at height `level` and azimuth
 /// `180° + spin` ([`Cut`] says which wall is which).
-fn tilted_cut_shaft(cut: Cut, level: f64, spin: f64) -> Body<f64> {
+/// [`tilted_cut_shaft`]'s cylinder rim, at its vertex `(1, 0.5)`.
+const SHAFT_RIM: usize = 2;
+
+/// The shaft, cut, with its rim [`SHAFT_RIM`] as the cut keeps it.
+fn tilted_cut_shaft(cut: Cut, level: f64, spin: f64) -> BodyAndRim {
     let profile = match cut {
         Cut::HostFromAbove => [(0.0, 0.0), (0.5, 0.0), (1.0, 0.5), (1.0, 2.0), (0.0, 2.0)],
         Cut::MateFromBelow => [(0.0, -2.0), (1.0, -2.0), (1.0, 0.5), (0.5, 1.0), (0.0, 1.0)],
     };
-    let mut shaft = revolved_about_y(
+    let mut shaft = keyed::revolved_about_y(
         profile
             .iter()
             .map(|&(x, y)| (Point2::new(x, y), 0.0))
@@ -222,6 +233,7 @@ fn tilted_cut_shaft(cut: Cut, level: f64, spin: f64) -> Body<f64> {
     shaft
         .merge_coplanar_faces(tol())
         .expect("the pole-split caps repair");
+    let rim = shaft.rim(0, SHAFT_RIM);
     // A block whose underside, once tilted, is the cutting plane; its
     // near edge stays outside the shaft so only that plane cuts it.
     let w = |x: f64, z: f64| (Point2::new(z, x), 0.0);
@@ -266,6 +278,7 @@ fn tilted_cut_shaft(cut: Cut, level: f64, spin: f64) -> Body<f64> {
     };
     subtract(
         &shaft,
+        &rim,
         &moved(
             &moved(&block, &turn),
             &Affine3::translation(Vec3::new(0.0, lift, 0.0)),
@@ -286,7 +299,6 @@ fn a_tilted_cut_reaching_a_cylinder_hosts_trim_between_samples_refuses() {
     let read = refuses(
         "an ellipse past the trim",
         &tilted_cut_shaft(Cut::HostFromAbove, 0.535, 191.25),
-        (1.0, 0.5),
         0.1,
         true,
     );
@@ -298,7 +310,6 @@ fn a_tilted_cut_reaching_a_cylinder_hosts_trim_between_samples_refuses() {
     carves(
         "an ellipse beyond the trim",
         &tilted_cut_shaft(Cut::HostFromAbove, 0.56, 191.25),
-        (1.0, 0.5),
         0.1,
     );
 }
@@ -314,7 +325,6 @@ fn a_tilted_cut_reaching_a_cylinder_mates_trim_between_samples_refuses() {
     let read = refuses(
         "an ellipse past the mate trim",
         &tilted_cut_shaft(Cut::MateFromBelow, 0.465, 191.25),
-        (1.0, 0.5),
         0.1,
         true,
     );
@@ -326,7 +336,6 @@ fn a_tilted_cut_reaching_a_cylinder_mates_trim_between_samples_refuses() {
     carves(
         "an ellipse beyond the mate trim",
         &tilted_cut_shaft(Cut::MateFromBelow, 0.44, 191.25),
-        (1.0, 0.5),
         0.1,
     );
 }
@@ -350,25 +359,31 @@ fn a_tilted_cut_clear_of_a_tipped_cylinder_hosts_trim_carves() {
         ),
         Vec3::new(0.0, 0.0, 0.0),
     );
-    let body = moved(&tilted_cut_shaft(Cut::HostFromAbove, 0.547, 191.25), &tip);
+    let (shaft, rim) = tilted_cut_shaft(Cut::HostFromAbove, 0.547, 191.25);
+    let body = moved(&shaft, &tip);
     validate_geometric(&body, tol()).expect("the fixture is tier-3 valid");
-    // The rim's centre, tipped with the body.
-    let centre = Vec3::new(-0.5 * s, 0.5 * c, 0.0);
-    let seed = body
-        .edges()
-        .find(|(_, e)| {
-            let Some(g) = body.get_curve_geom(e.curve).and_then(|g| g.certified()) else {
-                return false;
-            };
-            matches!(*g.carrier(), geom::Curve3::Circle(circle @ geom::Circle { frame, .. })
-                if (circle.radius() - 1.0).abs() < 1e-9
-                    && (frame.origin().x - centre.x).abs() < 1e-9
-                    && (frame.origin().y - centre.y).abs() < 1e-9
-                    && frame.origin().z.abs() < 1e-9)
-        })
-        .map(|(k, _)| k)
-        .expect("the tipped rim's seed arc");
-    let arcs = topo::query::rim_of(&body, seed).expect("one rim");
+    // The rigid motion keeps every key, so the rim is the shaft's.
+    let arcs = topo::query::rim_of(&body, rim[0]).expect("one rim");
+    assert_eq!(arcs.len(), rim.len(), "the tipped rim is the shaft's");
+    // Where the motion put it: the shaft's `(1, 0.5)` circle, tipped.
+    // The fixture states it exactly; `1e-9` is the pose's rounding.
+    let at = CircleAt {
+        centre: Point3::new(-0.5 * s, 0.5 * c, 0.0),
+        axis: Vec3::new(-s, c, 0.0),
+        radius: 1.0,
+    };
+    for &e in &arcs {
+        assert_circle(
+            &body,
+            e,
+            at,
+            Within {
+                length: 1e-9,
+                angle: 1e-9,
+            },
+            "the tipped rim",
+        );
+    }
     let out = fillet_edges(
         &sweep::test_support::at_rest(&body, tol()),
         &arcs,

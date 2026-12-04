@@ -232,7 +232,8 @@ fn ball_across_a_wall() -> Vec<Named> {
     .collect()
 }
 
-/// The reach probes' lofts: one creased wall and the twisted blade.
+/// The reach probes' lofts: a semicircle's wall between two lines, which
+/// the loft cuts at its sub-arc joint, and the twisted blade.
 fn lofts() -> Vec<Named> {
     let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
     let section = |b: f64| -> Section {
@@ -274,7 +275,12 @@ fn x_axis() -> Vec3<f64> {
 
 /// The rim about `+z` at height `z`, radius `r`.
 fn rim(z: f64, r: f64) -> Curve3<f64> {
-    Curve3::circle(Point3::new(0.0, 0.0, z), z_axis(), r, x_axis())
+    Curve3::circle(
+        Point3::new(0.0, 0.0, z),
+        z_axis(),
+        geom_core::Size::fixture(r),
+        x_axis(),
+    )
 }
 
 /// The swept fixtures of `common/`.
@@ -313,20 +319,19 @@ fn unminted_witnesses() -> Vec<Named> {
 fn one_circle_cuts() -> Vec<Named> {
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        half_angle: FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
     };
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     let up = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), z_axis(), x_axis()),
@@ -463,7 +468,12 @@ fn level(z0: f64, up: bool) -> Surface<f64> {
 
 /// The rim about `−z` at height `z`, radius `r`: a band's top rim.
 fn rim_down(z: f64, r: f64) -> Curve3<f64> {
-    Curve3::circle(Point3::new(0.0, 0.0, z), -z_axis(), r, x_axis())
+    Curve3::circle(
+        Point3::new(0.0, 0.0, z),
+        -z_axis(),
+        geom_core::Size::fixture(r),
+        x_axis(),
+    )
 }
 
 /// The seamless pipe of `topo`'s row: radius 1, floor at `z = 0`, the
@@ -476,12 +486,12 @@ fn seamless_pipe() -> Body<f64> {
     let roof = Point3::new(0.0, 0.0, h);
     let ellipse = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(roof, -n, major),
-        r / c,
-        r,
+        geom_core::Size::fixture(r / c),
+        geom_core::Size::fixture(r),
     ));
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let tilted = Surface::Plane {
         frame: geom::Frame::new(roof, n, major),
@@ -500,7 +510,7 @@ fn seamless_pipe() -> Body<f64> {
 fn seamless_frustum() -> Body<f64> {
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        half_angle: FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
     };
     let caps = [level(1.0, false), level(2.0, true)];
     seamless_band(cone, rim(1.0, 1.0), rim_down(2.0, 2.0), caps, None)
@@ -512,14 +522,13 @@ fn seamless_torus_band() -> Body<f64> {
     let (major, minor) = (2.0, 0.5);
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
     let (z, r) = (minor * FRAC_PI_4.sin(), major + minor * FRAC_PI_4.cos());
     let meridian = Curve3::circle(
         Point3::new(major, 0.0, 0.0),
         Vec3::new(0.0, -1.0, 0.0),
-        minor,
+        geom_core::Size::fixture(minor),
         x_axis(),
     );
     let strut = EdgeCurveSpec::arc_of_circle(meridian, -FRAC_PI_4, FRAC_PI_4).unwrap();
@@ -1207,13 +1216,14 @@ fn door_built() -> Vec<Named> {
 /// and the lift closes in the chart.** Over the reach probes' bodies
 /// (the spline section's two are
 /// [`the_spline_section_bodies_read_lifts_that_close`]), `common/`'s
-/// swept fixtures and the operands: `loop_lift` answers on all 175 loops
-/// of the 151 curved faces, the 24 rings among them. Each winds nothing
+/// swept fixtures and the operands: `loop_lift` answers on all 157 loops
+/// of the 133 curved faces, the 24 rings among them. Each winds nothing
 /// and returns to its start, through the face's turn along the pole or
-/// apex row where it passes one (22 loops), and its sampled polygon is
-/// simple and wound with the face ([`not_closing`]). The 10 faces a
-/// seam closes (the washer's and the donut's walls) close the same way:
-/// the seam is walked twice, a period apart.
+/// apex row where it passes one (12 loops), and its sampled polygon is
+/// simple and wound with the face ([`not_closing`]). The 30 faces a
+/// seam closes (the washer's and the donut's walls, and the one face of
+/// each full revolve's cone or sphere wall) close the same way: the seam
+/// is walked twice, a period apart.
 #[test]
 fn every_loop_of_a_door_built_curved_face_has_a_lift_that_closes() {
     let facts = census(&door_built(), SAMPLES);
@@ -1222,10 +1232,10 @@ fn every_loop_of_a_door_built_curved_face_has_a_lift_that_closes() {
     assert_eq!(
         tally(&facts),
         rows(&[
-            ("Cone", 34, 0, 3, 11),
+            ("Cone", 19, 15, 3, 6),
             ("Cylinder", 68, 2, 12, 0),
-            ("Nurbs", 12, 0, 0, 0),
-            ("Sphere", 14, 0, 3, 11),
+            ("Nurbs", 14, 0, 0, 0),
+            ("Sphere", 9, 5, 3, 6),
             ("Torus", 23, 8, 6, 0),
         ]),
         "(chart, faces, seamed faces, rings, loops through a singular row)\n{}",
@@ -1235,7 +1245,8 @@ fn every_loop_of_a_door_built_curved_face_has_a_lift_that_closes() {
 
 /// **The spline section's bodies read the same.** The reach probes'
 /// ball across a cylinder's wall, ∩ and ∪: the section's `Projected`
-/// images chain with the rims' and meridians' harmonic ones, every loop
+/// images chain with the rims' and meridians' harmonic ones (the
+/// union's one ball face holds the section as a ring), every loop
 /// closes, and `Lift::window` answers on none of the loops the section
 /// bounds.
 #[test]
@@ -1245,7 +1256,7 @@ fn the_spline_section_bodies_read_lifts_that_close() {
     assert!(bad.is_empty(), "{}\n{}", bad.join("\n"), table(&facts));
     assert_eq!(
         tally(&facts),
-        rows(&[("Cylinder", 3, 0, 0, 0), ("Sphere", 3, 0, 0, 2)]),
+        rows(&[("Cylinder", 3, 0, 0, 0), ("Sphere", 2, 1, 1, 1)]),
         "(chart, faces, seamed faces, rings, loops through a singular row)\n{}",
         table(&facts)
     );
@@ -1254,7 +1265,7 @@ fn the_spline_section_bodies_read_lifts_that_close() {
 /// The variant names of what `topo::finish` finds on `body`, sorted and
 /// deduplicated; empty where it finishes.
 fn findings(body: &Body<f64>) -> Vec<String> {
-    let mut out: Vec<String> = match topo::finish(body.clone(), tol()) {
+    let mut out: Vec<String> = match topo::finish(topo::Built::of(body.clone()), tol()) {
         Ok(_) => Vec::new(),
         Err(not) => not
             .as_slice()
@@ -1599,16 +1610,19 @@ fn hull_within(inner: ((f64, f64), (f64, f64)), outer: ((f64, f64), (f64, f64)))
 /// **Where a ring's lift sits against its outer loop's.** The 24 rings
 /// of the reach probes' ringed faces: a spiric oval on each half of the
 /// donut's tube, ruling-and-arc and ellipse-arc rings on the pipe's
-/// half walls, an ellipse ring on the cone's half, and a tilted circle
-/// on the ball's half band.
+/// half walls, an ellipse ring on T1's one cone face, and a tilted
+/// circle on the ball's one face.
 ///
-/// 23 sit inside the polygon their outer loop's lift draws as stored,
-/// and no other whole-period move puts them there. One does not: on
-/// ball ∖ tube the ring is one whole `Projected` circle, its lift is on
-/// the image's own branch (`u ∈ (−2.44, −0.70)`), and the outer loop's
-/// is on `u ∈ [π, 2π]`: the ring is one `u` period below, and `(1, 0)`
-/// is the one move that places it. On ball ∪ tube the same circle is
-/// two arcs and sits inside as stored.
+/// 20 sit inside the polygon their outer loop's lift draws as stored,
+/// and no other whole-period move puts them there. Four do not, each
+/// one `u` period below its outer loop, and `(1, 0)` is the one move
+/// that places each: on ball ∖ tube the ring is one whole `Projected`
+/// circle, its lift on the image's own branch (`u ∈ (−2.44, −0.70)`),
+/// and the outer loop's on `u ∈ [0, 2π]`; on T1's cone face, in each of
+/// its three ops, the ring's `FocalSection` arcs lift on
+/// `u ∈ (0.62, 2.53)` and the outer loop, which starts at its seam, on
+/// `u ∈ [π, 3π]`. On ball ∪ tube the ball's circle is two arcs and sits
+/// inside as stored.
 ///
 /// `Body::face_lift` answers the same move for every ring, and every
 /// sample of the ring it moves lies inside the outer loop's polygon.
@@ -1638,7 +1652,7 @@ fn a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube() {
         ring_table(&rings)
     );
     for r in &rings {
-        let displaced = r.body == "the tube on the ball, B ∖ A";
+        let displaced = r.body == "the tube on the ball, B ∖ A" || r.body.starts_with("T1, ");
         let want = if displaced { (1, 0) } else { (0, 0) };
         assert_eq!(
             (
@@ -1679,11 +1693,30 @@ fn a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube() {
         displaced.forms == ["Projected"]
             && u.0 < -2.4
             && u.1 < -0.7
-            && (o.0 - PI).abs() < MEET
+            && o.0.abs() < MEET
             && (o.1 - TAU).abs() < MEET,
         "the displaced ring is one whole projected circle, a period below its outer loop\n{}",
         ring_table(&rings)
     );
+    let cone: Vec<_> = rings
+        .iter()
+        .filter(|r| r.body.starts_with("T1, "))
+        .collect();
+    assert_eq!(cone.len(), 3, "T1's three ops each hold one cone ring");
+    for r in cone {
+        let (u, o) = (r.ring_hull.0, r.outer_hull.0);
+        assert!(
+            r.forms == ["FocalSection", "FocalSection"]
+                && u.0 > 0.6
+                && u.1 < 2.6
+                && (o.0 - PI).abs() < MEET
+                && (o.1 - 3.0 * PI).abs() < MEET,
+            "{}: the cone ring's two arcs on u ∈ (0.6, 2.6), its outer loop from the seam on \
+             [π, 3π]\n{}",
+            r.body,
+            ring_table(&rings)
+        );
+    }
 }
 
 /// **The spiric-bounded torus wall's outer loop is a simple polygon.**
@@ -1801,17 +1834,14 @@ fn a_lift_runs_along_the_apex_row_through_the_faces_turn() {
         );
     }
     let want = [
-        ("common::cone (outer)", 0.0, -PI),
-        ("common::cone (outer)", 0.0, -PI),
-        ("the T1 cone (outer)", 0.0, -PI),
-        ("the T1 cone (outer)", 0.0, -PI),
-        ("the funnel (outer)", 0.0, PI),
-        ("the funnel (outer)", 0.0, PI),
+        // A full revolve's wall is one face reaching its apex or pole by
+        // one wrap edge: one whole turn there.
+        ("common::cone (outer)", 0.0, -TAU),
+        ("the T1 cone (outer)", 0.0, -TAU),
+        ("the funnel (outer)", 0.0, TAU),
         ("common::cone_wedge(1, 1) (outer)", 0.0, -1.0),
-        ("common::ball (outer)", -FRAC_PI_2, PI),
-        ("common::ball (outer)", FRAC_PI_2, -PI),
-        ("common::ball (outer)", FRAC_PI_2, -PI),
-        ("common::ball (outer)", -FRAC_PI_2, PI),
+        ("common::ball (outer)", -FRAC_PI_2, TAU),
+        ("common::ball (outer)", FRAC_PI_2, -TAU),
         ("common::sphere_wedge(1) (outer)", FRAC_PI_2, -1.0),
         ("common::sphere_wedge(1) (outer)", -FRAC_PI_2, 1.0),
     ];
@@ -1825,16 +1855,17 @@ fn a_lift_runs_along_the_apex_row_through_the_faces_turn() {
     );
 }
 
-/// **A ring that is one vertex answers typed.** The pipe's wall, a lone
-/// vertex struck into it off its outer loop (`mev_line` from the loop's
-/// first half-edge to a point of the wall, then `kemr` of the strut),
-/// and its rows minted: the wall holds one ring, `LoopBoundary::Empty`,
-/// and `topo::validate` passes it. `Body::face_lift` answers
-/// `RingEmpty` naming that ring, and the mesh refuses the face
-/// `DomainUnread` with that cause: a vertex bounds no region and has no
-/// place in the chart.
+/// **A ring that is one vertex bounds no area.** The pipe's wall, a
+/// lone vertex struck into it off its outer loop (`mev_line` from the
+/// loop's first half-edge to a point of the wall, then `kemr` of the
+/// strut), and its rows minted: the wall holds one ring,
+/// `LoopBoundary::Empty`, and `topo::validate` passes it.
+/// `Body::face_lift` lifts the wall's outline alone, a lone vertex being
+/// no ring of the region (`FaceView::area_loops`). The mesh's own loop
+/// walk still refuses the face `EmptyLoop`
+/// (`work/tesslane/mesh-walk-refuses-a-face-holding-a-lone-ring.md`).
 #[test]
-fn a_ring_that_is_one_vertex_answers_typed() {
+fn a_ring_that_is_one_vertex_bounds_no_area() {
     let mut body = rod(1.0, -2.0, 4.0);
     let (fk, _) = body
         .faces()
@@ -1869,18 +1900,17 @@ fn a_ring_that_is_one_vertex_answers_typed() {
         "the wall holds one ring, a lone vertex, and the body validates"
     );
     let band = geom_core::Band::linear(tol()).expect("the probes' band");
-    assert_eq!(
-        body.face_lift(fk, band).err(),
-        Some(topo::pcurves::RingPlacementError::RingEmpty { ring: rings[0] }),
-        "the door names the empty ring"
+    let lift = body.face_lift(fk, band).expect("the wall's lift");
+    assert!(
+        lift.rings().is_empty(),
+        "a lone vertex is no ring of the lift"
     );
     match mesh::tessellate(&body, 1e-2, tol()) {
-        Err(mesh::TessellateError::DomainUnread { face, cause }) => assert!(
-            face == fk && *cause == topo::pcurves::RingPlacementError::RingEmpty { ring: rings[0] },
-            "the mesh refuses the wall with the door's cause, got {face:?} {cause:?}"
-        ),
+        Err(mesh::TessellateError::EmptyLoop { face }) => {
+            assert_eq!(face, fk, "the mesh's walk names the wall");
+        }
         other => panic!(
-            "expected DomainUnread, got {:?}",
+            "expected the mesh walk's EmptyLoop, got {:?}",
             other.map(|m| m.patches.len())
         ),
     }

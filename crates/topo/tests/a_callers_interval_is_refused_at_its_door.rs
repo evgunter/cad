@@ -27,7 +27,12 @@ fn p(x: f64, y: f64) -> Point3<f64> {
 
 /// The unit circle about the origin in the xy plane, of radius `r`.
 fn circle(r: f64) -> Curve3<f64> {
-    Curve3::circle(Point3::origin(), Vec3::unit_z(), r, Vec3::unit_x())
+    Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(r),
+        Vec3::unit_x(),
+    )
 }
 
 /// Which span decision refused, once the door's whole render at a build
@@ -35,8 +40,9 @@ fn circle(r: f64) -> Curve3<f64> {
 /// panic).
 fn refused(result: Result<impl core::fmt::Debug, EulerOpError>, row: &str) -> SpanDecision {
     let error = result.expect_err(row);
-    let EulerOpError::Certification {
+    let EulerOpError::DescriptionUncertified {
         error: CertifyError::StatedInterval { refused, .. },
+        ..
     } = &error
     else {
         panic!("{row}: not the caller's interval: {error:?}");
@@ -82,11 +88,6 @@ fn every_door_refuses_a_callers_interval_typed() {
             not_forward,
         ),
         ("mev, empty", mev(empty, b, "mev, empty"), not_forward),
-        (
-            "mev, a circle of radius zero",
-            mev(arc(0.0, 1.0), a, "radius zero"),
-            not_forward,
-        ),
         (
             "mev, an arc past a full turn",
             mev(arc(1.0, 1.5 * TAU), p(-1.0, 0.0), "past a turn"),
@@ -156,7 +157,7 @@ fn every_door_refuses_a_callers_interval_typed() {
         EdgeCurveSpec::line_between(a, a),
         a,
         a,
-        |_| None,
+        |_| Err(topo::SurfaceMiss::Stale),
         geom_core::test_support::fixture_lever(1.0),
         band,
         geom_brep::NurbsLane::certified(),

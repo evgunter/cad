@@ -31,8 +31,8 @@
 //! one ε honestly may not at a tighter one. The row below therefore pins
 //! both honest outcomes and never widens a target: `Certified` (the
 //! enclosure must CONTAIN the oracle and respect its pad ceiling) and
-//! `Budget` (a bracket short of the resolution, at the floor or the work
-//! wall). The resolution is compared, not decided, so no predicate can
+//! `Budget` (a bracket short of the resolution, at the floor or the
+//! budget). The resolution is compared, not decided, so no predicate can
 //! escalate. Anything else panics.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -43,17 +43,13 @@ use sweep::ExtrudeSide;
 use sweep::loft_body;
 use topo::{MassMeasurement, Stop};
 
-/// The resolution this row reads its numbers at, as a multiple of ε:
-/// the pinned resolution's (`topo::test_support::pinned_resolution`).
-const QUAD_TARGET_LEN_FACTOR: f64 = 1024.0;
-
 /// The two honest outcomes of a certified quadrature at a given ε.
 #[derive(Debug, PartialEq, Eq)]
 enum EpsPosture {
     /// The resolution met; the caller pins accuracy and the pad ceiling.
     Certified,
-    /// The faces stopped short of `1024·ε`, at the floor or the work
-    /// wall, with the bracket they reached.
+    /// The faces stopped short of `1024·ε`, at the floor or the
+    /// budget, with the bracket they reached.
     Budget,
 }
 
@@ -217,35 +213,15 @@ fn tier3_admits_the_rational_wall_body_and_its_volume_brackets_the_extrusion() {
         want.enclosure.volume,
     );
     // 2. PAD CEILING, pinned separately: a loosening enclosure cannot
-    // absorb assertion 1 without tripping this. The ceiling is keyed
-    // to ε because the schedule is fixed and the pad is what the
-    // schedule achieves. Each face is read about a vertex of the
-    // shell's first quadrature face (`topo::props`' `shell_reference`),
-    // so a quadrature face's lever is the extent of the shell's
-    // quadrature faces: on this prism, centred on the world origin, its
-    // diameter where the origin's was its radius. Measured 1.11e-6 at
-    // 1e-9, 1.08 times the target: the ceiling is that measure with
-    // headroom, not a bound the rule guarantees.
-    let ceiling = 4.0 * QUAD_TARGET_LEN_FACTOR * Tol::witness().get().eps;
+    // absorb assertion 1 without tripping this. The pinned resolution is
+    // read over the measured surface as a whole, so a met measurement
+    // promises a volume half-width of at most `len·A/2` over the body's
+    // area `A` (`common::differential::resolution_pad`), the closed form's area here.
+    let ceiling =
+        crate::common::differential::resolution_pad(Tol::witness(), want.enclosure.surface_area);
     assert!(
         got.volume_pad < ceiling,
-        "PAD CEILING: volume pad {} vs {ceiling} (M8-3 measured {} at ε=1e-9)",
+        "PAD CEILING: volume pad {} vs {ceiling}",
         got.volume_pad,
-        ARC_PRISM_PAD_AT_DEFAULT_EPS,
     );
-    // The measure the ceiling's comment cites, held where it was taken.
-    if Tol::witness().get().eps == 1e-9 {
-        assert!(
-            (got.volume_pad / ARC_PRISM_PAD_AT_DEFAULT_EPS - 1.0).abs() < 0.01,
-            "MEASURED: volume pad {} moved from the {} the ceiling's comment cites",
-            got.volume_pad,
-            ARC_PRISM_PAD_AT_DEFAULT_EPS,
-        );
-    }
 }
-
-/// The pad measured on the arc prism at the default ε (1e-9), each face
-/// read about a vertex of the shell's first quadrature face. Kept as a
-/// named number so the ceiling assertion above can say what the lane
-/// actually achieves, not only what it must beat.
-const ARC_PRISM_PAD_AT_DEFAULT_EPS: f64 = 1.106_6e-6;

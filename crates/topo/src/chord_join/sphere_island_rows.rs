@@ -39,7 +39,7 @@ impl Sph {
     fn surface(&self) -> geom::Surface<f64> {
         geom::Surface::Sphere {
             frame: geom::Frame::new(self.f.o, self.f.z, self.f.x),
-            radius: self.r,
+            radius: geom::Radius::fixture(self.r, geom_core::Tol::witness()),
         }
     }
     /// Stereographic image of `p` from the antipode of `+x`.
@@ -72,7 +72,7 @@ fn arc3(s: Sph, a: Point3<f64>, v: Point3<f64>, b: Point3<f64>) -> Arc3 {
         let (tv, tb) = (par(v), par(b));
         if tv < tb {
             return Arc3 {
-                carrier: geom::Curve3::circle(center, n, radius, u),
+                carrier: geom::Curve3::circle(center, n, geom_core::Size::fixture(radius), u),
                 end: tb,
                 plane: (center, n),
             };
@@ -637,11 +637,13 @@ fn a_winding_no_path_decides_escalates_with_the_first_reading() {
         );
         assert_eq!(
             readings.iter().find_map(|r| r.err()),
-            Some(got),
+            Some(PathRefusal::Band(got)),
             "offset {delta:e}: the first escalated reading"
         );
         asserted += 1;
-        distinct |= refs.iter().any(|&w| reading(w).is_err_and(|d| d != got));
+        distinct |= refs
+            .iter()
+            .any(|&w| reading(w).is_err_and(|d| d != PathRefusal::Band(got)));
     }
     assert!(
         asserted > 0 && distinct,
@@ -720,11 +722,13 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
         );
         assert_eq!(
             readings.iter().find_map(|r| r.err()),
-            Some(got),
+            Some(PathRefusal::Band(got)),
             "offset {delta:e}: the first escalated reading"
         );
         asserted += 1;
-        distinct |= refs.iter().any(|&w| reading(w).is_err_and(|d| d != got));
+        distinct |= refs
+            .iter()
+            .any(|&w| reading(w).is_err_and(|d| d != PathRefusal::Band(got)));
     }
     assert!(
         asserted > 0 && distinct,
@@ -769,7 +773,7 @@ fn a_sphere_closed_on_a_slit_has_no_trim() {
             let trim = crate::solid_contain::sphere_chart_trim(
                 &body,
                 seed.face,
-                (&s.surface(), s.f.o, s.r, s.f.z),
+                (&s.surface(), s.f.o, s.r, geom::stated_direction(s.f.z)),
                 band(),
             )
             .unwrap()

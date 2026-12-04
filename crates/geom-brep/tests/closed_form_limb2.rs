@@ -32,8 +32,7 @@ use geom_core::{Band, Point3, Vec3};
 fn torus() -> Surface<f64> {
     Surface::Torus {
         frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_y(), Vec3::unit_x()),
-        major_radius: 0.75,
-        minor_radius: 0.3,
+        ring: geom::RingTorus::fixture(0.75, 0.3, geom_core::Tol::witness()),
     }
 }
 
@@ -60,15 +59,15 @@ fn ellipse_pair(phi: f64) -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
     let normal = Vec3::new(0.0, -s, c);
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let plane = Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), normal, Vec3::unit_x()),
     };
     let ellipse = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::origin(), normal, Vec3::unit_x()),
-        1.0,
-        1.0 / c,
+        geom_core::Size::fixture(1.0),
+        geom_core::Size::fixture(1.0 / c),
     ));
     (cylinder, plane, ellipse)
 }
@@ -160,15 +159,15 @@ fn refused_on_limb2(got: &Result<EdgeCurve<f64>, CertifyError>, kind: geom::Surf
 fn every_closed_form_kind_owes_limb_2_through_the_lane() {
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let side = Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
     };
-    let ruling = Curve3::line(Point3::new(1.0, 0.0, -1.0), Vec3::unit_z());
+    let ruling = Curve3::line(Point3::new(1.0, 0.0, -1.0), geom_core::UnitVec3::exact_z());
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: PI / 6.0,
+        half_angle: geom::HalfAngle::fixture(PI / 6.0),
     };
     let level = |z: f64| Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
@@ -177,22 +176,24 @@ fn every_closed_form_kind_owes_limb_2_through_the_lane() {
         Curve3::circle(
             Point3::new(0.0, 0.0, z),
             Vec3::unit_z(),
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::unit_x(),
         )
     };
     let cone_circle = circle(2.0, 2.0 * (PI / 6.0).tan());
     let flat_torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 0.75,
-        minor_radius: 0.3,
+        ring: geom::RingTorus::fixture(0.75, 0.3, geom_core::Tol::witness()),
     };
     let equator = circle(0.0, 1.05);
     let (ecyl, eplane, ellipse) = ellipse_pair(PI / 5.0);
     // A ruling of the cone from its apex, where the cone's metre lever
     // vanishes: the parts near the apex read `√|f|` instead.
     let (sin, cos) = (PI / 6.0).sin_cos();
-    let apex_ruling = Curve3::line(Point3::origin(), Vec3::new(sin, 0.0, cos));
+    let apex_ruling = Curve3::line(
+        Point3::origin(),
+        geom_core::UnitVec3::checked(Vec3::new(sin, 0.0, cos)),
+    );
     let rows = [
         ("ruling", cylinder.clone(), side.clone(), ruling, (0.0, 2.0)),
         (
@@ -248,18 +249,22 @@ fn every_closed_form_kind_owes_limb_2_through_the_lane() {
 fn a_spiric_off_its_torus_between_samples_refuses_on_limb_2() {
     let Curve3::Spiric {
         frame: carrier_frame,
-        major_radius,
-        minor_radius,
+        ring,
         offset,
     } = spiric()
     else {
         unreachable!("the section's oval is a spiric")
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let delta = 1e-4;
     let moved = Curve3::Spiric {
         frame: carrier_frame,
-        major_radius: major_radius + delta,
-        minor_radius,
+        ring: geom::RingTorus::fixture(
+            major_radius + delta,
+            minor_radius,
+            geom_core::Tol::witness(),
+        ),
         offset,
     };
     let (tor, plane) = (torus(), spiric_plane());
@@ -281,11 +286,16 @@ fn a_spiric_off_its_torus_between_samples_refuses_on_limb_2() {
 #[test]
 fn an_ellipse_off_its_cylinder_between_samples_refuses_on_limb_2() {
     let (cylinder, plane, ellipse) = ellipse_pair(PI / 5.0);
-    let Curve3::Ellipse(conic_k @ geom::Ellipse { frame, .. }) = ellipse else {
+    let Curve3::Ellipse(conic_k) = ellipse else {
         unreachable!("built as an ellipse")
     };
+    let frame = conic_k.frame();
     let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
-    let moved = Curve3::Ellipse(geom::Ellipse::new(frame, semi_u + 1e-4, semi_v));
+    let moved = Curve3::Ellipse(geom::Ellipse::new(
+        frame,
+        geom_core::Size::fixture(semi_u + 1e-4),
+        geom_core::Size::fixture(semi_v),
+    ));
     let sampled = sampled_max(&cylinder, &plane, &moved, SPAN);
     let peak = implicit_residual(&cylinder, moved.eval(0.0)).abs();
     let got = certify(&cylinder, &plane, &moved, SPAN, teeth_band(sampled, peak));
@@ -316,7 +326,7 @@ fn a_part_moved_a_kilometre_reads_as_at_the_origin() {
     for d in [Vec3::new(0.0, 0.0, 0.0), Vec3::new(1000.0, -1000.0, 1000.0)] {
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(moved(Point3::origin(), d), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 0.5,
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         };
         let cap = Surface::Plane {
             frame: geom::Frame::new(
@@ -328,13 +338,16 @@ fn a_part_moved_a_kilometre_reads_as_at_the_origin() {
         let rim = Curve3::circle(
             moved(Point3::new(0.0, 0.0, 0.25), d),
             Vec3::unit_z(),
-            0.5,
+            geom_core::Size::fixture(0.5),
             Vec3::unit_x(),
         );
         let side = Surface::Plane {
             frame: geom::Frame::new(moved(Point3::origin(), d), Vec3::unit_y(), Vec3::unit_x()),
         };
-        let ruling = Curve3::line(moved(Point3::new(0.5, 0.0, 0.0), d), Vec3::unit_z());
+        let ruling = Curve3::line(
+            moved(Point3::new(0.5, 0.0, 0.0), d),
+            geom_core::UnitVec3::exact_z(),
+        );
         let (s, c) = (PI / 5.0).sin_cos();
         let tilted = Surface::Plane {
             frame: geom::Frame::new(
@@ -349,8 +362,8 @@ fn a_part_moved_a_kilometre_reads_as_at_the_origin() {
                 Vec3::new(0.0, -s, c),
                 Vec3::unit_x(),
             ),
-            0.5,
-            0.5 / c,
+            geom_core::Size::fixture(0.5),
+            geom_core::Size::fixture(0.5 / c),
         ));
         let rows = [
             ("rim", &cylinder, &cap, &rim, (0.0, 1.5 * PI)),
@@ -403,7 +416,7 @@ fn a_twelve_kilometre_line_between_planes_refuses_as_the_kernel_limit() {
     let plane = |n: Vec3<f64>| Surface::Plane {
         frame: geom::Frame::new(at, n, unit(n.cross(Vec3::unit_z()))),
     };
-    let line = Curve3::line(at, unit(n1.cross(n2)));
+    let line = Curve3::line(at, geom::stated_direction(unit(n1.cross(n2))));
     let got = certify(&plane(n1), &plane(n2), &line, (0.0, 12_000.0), fine_band());
     assert!(
         matches!(
@@ -433,12 +446,12 @@ fn a_twelve_kilometre_edge_refuses_as_the_kernel_limit_at_its_extent() {
     let across = unit(axis.cross(Vec3::unit_z()));
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(at, axis, across),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let plane = Surface::Plane {
         frame: geom::Frame::new(at, unit(axis.cross(across)), axis),
     };
-    let line = Curve3::line(at + across, axis);
+    let line = Curve3::line(at + across, geom::stated_direction(axis));
     let got = certify(&cylinder, &plane, &line, (0.0, 12_000.0), fine_band());
     let Some((operand, bound, width, extent)) = kernel_limit(&got) else {
         panic!("the kernel's limit: {got:?}");
@@ -465,28 +478,47 @@ fn a_twelve_kilometre_edge_refuses_as_the_kernel_limit_at_its_extent() {
     );
 }
 
-/// **A torus's composite is the limit**: a circle where a level plane
-/// cuts a torus with `R/r = 50`, at the gate's finest band, reads a bound far above the
-/// net's own rounding (the quartic composite's conditioning). It refuses
-/// as the kernel's approximation limit with the last-resort story, which
-/// claims no cause it cannot read off the bound and the width.
+/// **A torus's composite is the limit**: on a torus with `R/r = 50`, at
+/// the gate's finest band, a Villarceau arc, which no closed form of the
+/// within-band reader reads, reads a bound far above the net's own
+/// rounding (the quartic composite's conditioning). It refuses as the
+/// kernel's approximation limit with the last-resort story, which claims
+/// no cause it cannot read off the bound and the width. The circle where
+/// a level plane cuts the same torus is coaxial with it, and the
+/// reader's closed form certifies it.
 #[test]
 fn a_thin_torus_circle_refuses_as_the_kernel_limit_of_its_composite() {
+    let (big, small) = (10.0_f64, 0.2_f64);
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 10.0,
-        minor_radius: 0.2,
+        ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
     };
     let level = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.1), Vec3::unit_z(), Vec3::unit_x()),
     };
-    let outer = Curve3::circle(
+    let coaxial = Curve3::circle(
         Point3::new(0.0, 0.0, 0.1),
         Vec3::unit_z(),
-        10.0 + 0.03_f64.sqrt(),
+        geom_core::Size::fixture(big + 0.03_f64.sqrt()),
         Vec3::unit_x(),
     );
-    let got = certify(&torus, &level, &outer, (0.25, 1.75), fine_band());
+    let read = certify(&torus, &level, &coaxial, (0.25, 1.75), fine_band());
+    assert!(read.is_ok(), "the coaxial circle: {read:?}");
+    let tilt = (small / big).asin();
+    let (m, u) = (
+        Vec3::new(-tilt.sin(), 0.0, tilt.cos()),
+        Vec3::new(tilt.cos(), 0.0, tilt.sin()),
+    );
+    let bitangent = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), m, u),
+    };
+    let outer = Curve3::circle(
+        Point3::new(0.0, small, 0.0),
+        m,
+        geom_core::Size::fixture(big),
+        u,
+    );
+    let got = certify(&torus, &bitangent, &outer, (0.25, 1.75), fine_band());
     let Some((operand, bound, width, extent)) = kernel_limit(&got) else {
         panic!("the kernel's limit: {got:?}");
     };
@@ -510,8 +542,7 @@ fn a_thin_torus_circle_refuses_as_the_kernel_limit_of_its_composite() {
 fn lemon_and_its_meridian_plane() -> (Surface<f64>, Surface<f64>) {
     let sheet = Surface::Spindle {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: -0.5,
-        minor_radius: 1.0,
+        sheet: geom::SpindleSheet::fixture(-0.5, 1.0, geom_core::Tol::witness()),
     };
     let plane = Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
@@ -523,7 +554,7 @@ fn lemon_and_its_meridian_plane() -> (Surface<f64>, Surface<f64>) {
 fn meridian(c: f64) -> Curve3<f64> {
     Curve3::Circle(geom::Circle::new(
         geom::Frame::new(Point3::new(c, 0.0, 0.0), -Vec3::unit_y(), Vec3::unit_x()),
-        1.0,
+        geom_core::Size::fixture(1.0),
     ))
 }
 
@@ -579,13 +610,12 @@ fn past_a_thin_lemons_apex_limb_2_reads_the_sheet_not_its_circle() {
     let h = geom::sheet_apex(major, minor).height;
     let sheet = Surface::Spindle {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: minor,
+        sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
     };
     let (_, plane) = lemon_and_its_meridian_plane();
     let line = Curve3::Line(geom::Line {
         origin: Point3::new(3e-5, 0.0, h + 5e-4),
-        dir: Vec3::unit_z(),
+        dir: geom_core::UnitVec3::exact_z(),
     });
     let band = Band::new(1e-4, 3e-4).unwrap();
     let got = geom_brep::analytic_edge_limbs(&line, (0.0, 1e-5), &sheet, &plane, band);
@@ -616,8 +646,7 @@ fn past_a_thin_lemons_apex_limb_2_reads_the_sheet_not_its_circle() {
 fn limb_2_against_a_horn_reads_the_sheet_up_to_its_cusp() {
     let horn = Surface::Spindle {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 1.0,
-        minor_radius: 1.0,
+        sheet: geom::SpindleSheet::fixture(1.0, 1.0, geom_core::Tol::witness()),
     };
     let (_, plane) = lemon_and_its_meridian_plane();
     for band in [
@@ -644,8 +673,7 @@ fn a_wide_apples_pcurves_name_v_as_its_chart_does() {
     let (major, minor) = (0.8_f64, 1.0_f64);
     let sheet = Surface::Spindle {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: minor,
+        sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
     };
     let band = Band::new(1e-9, 3e-9).unwrap();
     let at = |v: f64| Point3::new(major + minor * v.cos(), 0.0, minor * v.sin());
@@ -653,7 +681,7 @@ fn a_wide_apples_pcurves_name_v_as_its_chart_does() {
         let parallel = Curve3::circle(
             Point3::new(0.0, 0.0, minor * v.sin()),
             Vec3::unit_z(),
-            major + minor * v.cos(),
+            geom_core::Size::fixture(major + minor * v.cos()),
             Vec3::unit_x(),
         );
         let pcurve = geom_brep::chart_pcurve(&parallel, &sheet, band)

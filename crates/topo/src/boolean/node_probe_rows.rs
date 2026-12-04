@@ -34,7 +34,7 @@ fn band() -> Band {
 fn wall(axis: Vec3<f64>, u_ref: Vec3<f64>) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -73,7 +73,7 @@ fn arcs(body: &Body<f64>, face: crate::FaceKey) -> Vec<(Curve3<f64>, Point3<f64>
     let view = body.proven_face(face);
     view.boundary()
         .filter_map(|m| match m {
-            crate::live::BoundaryMember::Edge { ek, .. } => Some(ek),
+            crate::live::BoundaryMember::Edge { edge, .. } => Some(edge.key()),
             crate::live::BoundaryMember::Isolated { .. } => None,
         })
         .map(|ek| {
@@ -189,7 +189,9 @@ fn bicylinder(flip: bool) -> Body<f64> {
 
 /// **The bicylinder passes the at-rest gate**, V2 E4 F4, its volume
 /// the closed form `16r³/3`. Minted the other way round it is the same
-/// complex inside out, which the gate refuses as such.
+/// complex inside out, which the gate refuses at each of its four lunes:
+/// each one's loops, read through the rotational lane, say the material
+/// is on the side its bit does not.
 #[test]
 fn the_bicylinder_built_by_hand_is_a_finished_body() {
     let tol = Tol::witness();
@@ -204,15 +206,16 @@ fn the_bicylinder_built_by_hand_is_a_finished_body() {
     );
     let c = crate::readback::euler_counts(&done);
     assert_eq!((c.v, c.e, c.f), (2, 4, 4));
-    assert!(
-        matches!(
-            crate::finish(bicylinder(false), tol)
-                .as_ref()
-                .map_err(|e| &e[..]),
-            Err([crate::ValidationError::NegativeVolume { .. }])
-        ),
-        "inside out, the gate refuses the volume's sign"
-    );
+    let errs = crate::finish(crate::Built::of(bicylinder(false)), tol).expect_err("inside out");
+    let inverted: std::collections::BTreeSet<_> = errs
+        .iter()
+        .map(|e| match e {
+            crate::ValidationError::CurvedSenseInverted { face } => Ok(*face),
+            other => Err(format!("{other:?}")),
+        })
+        .collect::<Result<_, _>>()
+        .unwrap_or_else(|e| panic!("inside out, every refusal names a lune: {e}"));
+    assert_eq!(inverted.len(), 4, "inside out, each lune refused: {errs:?}");
 }
 
 /// **The top piece of `A ∖ B`**: `A`'s rod above `z = |y|` up to its
@@ -304,7 +307,12 @@ fn top_piece(flip: bool, rim_axis: Vec3<f64>) -> Body<f64> {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
     };
     let kc = body.add_surface(cap);
-    let rim = Curve3::circle(Point3::new(0.0, 0.0, 2.0), rim_axis, 1.0, Vec3::unit_y());
+    let rim = Curve3::circle(
+        Point3::new(0.0, 0.0, 2.0),
+        rim_axis,
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_y(),
+    );
     body.mef(
         MefSite::Chords {
             he1: seam.he_minus,
@@ -399,6 +407,6 @@ fn both_pieces_of_the_subtraction_as_one_body() {
     eprintln!("PROBE both pieces, census: {census:?}");
     eprintln!(
         "PROBE both pieces, gate: {:?}",
-        crate::finish(both, tol).map(|_| "finished")
+        crate::finish(crate::Built::of(both), tol).map(|_| "finished")
     );
 }

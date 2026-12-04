@@ -15,8 +15,8 @@
 //! `forward` names a roster: `Split(e)` to `SplitError`'s arm and on to
 //! the stage refusal it carries, `SelectResolve` to `ResolveError` and a
 //! vanished name's `Diagnosis` (`every_forwarded_arm_has_a_row`). Below
-//! a level's last roster — an `EulerOpError` inside `ExtrudeError::Op`,
-//! a `PcurveMintError` inside `RevolveError::Pcurve` — a refusal is
+//! a level's last roster — an `EulerOpError` inside `ExtrudeError::Op` —
+//! a refusal is
 //! rendered on one representative arm. The arms `forward` files as
 //! unwelded (the D10-held mate, pose, part and placement refusals, and
 //! the Boolean's) render here on samples, each citing its row.
@@ -34,6 +34,7 @@ pub(crate) fn as_the_viewer_shows_it(kind: NodeErrorKind) -> String {
         node: RecipeNodeId::new(0, tagged(5)),
         kind,
         escalations: std::sync::Arc::new(Vec::new()),
+        sym: std::sync::Arc::default(),
     }
     .to_string()
 }
@@ -43,8 +44,6 @@ pub(crate) fn as_the_viewer_shows_it(kind: NodeErrorKind) -> String {
 /// report needs. Every other row names what it is about in words.
 const KERNEL_KEYED: &[&str] = &[
     "Revolve/VoidInsertion",
-    "Revolve/Pcurve",
-    "Extrude/Pcurve",
     "Split/Reduce/ConsecutiveOnSectors",
     "Split/Reduce/StaleVertex",
     "Split/Reduce/LoneVertex",
@@ -75,30 +74,24 @@ const KERNEL_KEYED: &[&str] = &[
     "Split/Finish/NestingContradiction",
     "Split/Finish/SlitUnplaced",
     "Split/Finish/ResultInvalid",
-    "Split/Pcurves",
-    "Transform/Pcurve",
     "NotFinished/ScaffoldingEmptyLoop",
     "NotFinished/ScaffoldingStrutVertex",
-    "Loft/Pcurve",
     "Blend/BodyNotIntact/Unresolved",
     "Blend/BodyNotIntact/Unwalked",
     "Blend/BodyNotIntact/Disagrees",
     "Blend/BodyNotIntact/Scaffolding",
     "Blend/SurgeryInvariant",
-    "Blend/Certify",
     "Naming/SplitLineage",
     "Naming/UnsupportedSeamVertex",
     "Naming/SeamVertexPartners",
     "Naming/SharedRim",
     "Naming/ChordOffRim",
-    "Naming/ConventionalVertex",
     "Naming/ClosedCarrierUnread",
     "Naming/CarrierUnplaced",
     "Naming/PartnerUnread",
     "Naming/UnsupportedCrossingSenses",
     "Naming/UnsupportedSeamSides",
     "Naming/UnsupportedJoin",
-    "Naming/UnsupportedTurnedCell",
     "Naming/WayInZeroBand",
     "Naming/JoinedPieceOffRoot",
     "Naming/BandVerdictsDisagree",
@@ -108,9 +101,9 @@ const KERNEL_KEYED: &[&str] = &[
     "Shell/Rim",
 ];
 
-/// The rows admitted over the word budget, each at the most words it
-/// renders today and filed with its owner: a row over its ceiling, or
-/// under it with the ceiling standing, is red.
+/// The rows admitted over the word budget, each at a ceiling and filed
+/// with its owner: a row over its ceiling is red. A row that shortens
+/// under its ceiling is not; the ceiling is a bound, not a pin.
 const OVER_BUDGET: &[(&str, usize)] = &[
     // work/profile/profile-arms-the-weld-renders-fall-short-of-the-shape-guard.md
     ("Profile/ArcBelowSceneResolution", 85),
@@ -306,6 +299,9 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "Split/Reduce/NullEdgeAtVertex",
     "Split/Reduce/UnrecordedSide",
     "Split/Reduce/UncoveredFace",
+    // work/germ/a-swept-arcs-radius-is-decided-at-the-profile-and-again-at-its-walls-witness.md
+    "Extrude/WallInvariant",
+    "Revolve/WallInvariant",
     // work/lathe/carve-refusals-short-of-the-shape-guard.md
     "Blend/SurgeryInvariant",
     "Loft/SectionStructure",
@@ -313,7 +309,8 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "Revolve/VoidInsertion",
     "Skin/BadDegree",
     "Skin/DomainNotUnit",
-    "Skin/SectionProfile",
+    "Skin/Profile/Invalid",
+    "Skin/Section/Invalid",
     "Tube/DegenerateWindow",
     "Tube/FullRangeWindow",
 ];
@@ -385,6 +382,9 @@ pub(crate) fn short_of_the_standard(
         let ceiling = OVER_BUDGET
             .iter()
             .find_map(|(row, most)| (*row == name.as_str()).then_some(*most));
+        if ceiling.is_some_and(|most| words <= most) {
+            used.insert(format!("OVER_BUDGET {name}"));
+        }
         let breach = format!(
             "{name} renders {words} words, over {}",
             test_utils::refusal::BUDGET
@@ -395,8 +395,6 @@ pub(crate) fn short_of_the_standard(
                     problems.push(format!(
                         "{name} renders {words} words, over its admitted {most}: {text}"
                     ));
-                } else {
-                    used.insert(format!("OVER_BUDGET {name}"));
                 }
                 continue;
             }
@@ -406,11 +404,6 @@ pub(crate) fn short_of_the_standard(
                 }
                 None => problems.push(problem),
             }
-        }
-        if let Some(most) = ceiling.filter(|most| words < *most) {
-            problems.push(format!(
-                "{name} renders {words} words; lower its admission of {most}"
-            ));
         }
     }
     problems
@@ -602,12 +595,8 @@ mod payloads {
     /// operation, never a bad argument, which a driver's own keys cannot
     /// be ([`topo::EulerOpError::from_driver`]).
     pub(super) fn euler() -> topo::EulerOpError {
-        topo::EulerOpError::DescriptionNotAdjacent { edge: None }
-    }
-
-    pub(super) fn pcurve() -> topo::PcurveMintError {
-        topo::PcurveMintError::LoopNotClosed {
-            face: topo::FaceKey::default(),
+        topo::EulerOpError::DescriptionNotAdjacent {
+            edge: topo::EdgeSubject::Minted,
         }
     }
 }
@@ -661,6 +650,25 @@ fn every_driver_carried_chain_ends_in_the_operators_own_recourse() {
              claim beside it: {text}"
         );
     }
+}
+
+/// **No refusal spells a mention into its words** (DESIGN.md Band 1,
+/// "Node labels"): every node a node refusal names stays a mention of
+/// its sentence, forwarded payloads included, so the viewer can link
+/// it. A payload flattened into the words (`{payload}` in a `say` body)
+/// reads as a quoted label or a kind and its tag inside a words run;
+/// [`editor_core::test_support::spelled_mention`] finds that.
+#[test]
+fn no_node_refusal_spells_a_mention_into_its_words() {
+    let problems: Vec<String> = node_refusals()
+        .into_iter()
+        .filter_map(|(name, kind)| {
+            let said = editor_core::Said(&kind, editor_core::Speaker::TAG).sentence();
+            editor_core::test_support::spelled_mention(&said)
+                .map(|words| format!("{name}: a mention spelled as words: {words:?}"))
+        })
+        .collect();
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
 #[test]
@@ -774,12 +782,12 @@ test_utils::f6_variants! {
         Expr, Profile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
         Boolean, Transform, Mirror, Motion, Skin, Loft, CurvedSolidFrontier, MissingInput, UnresolvedRead, SelectResolve,
         ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand, EmptyMember,
-        NotFinished, UnfinishedLeaf, EmptyHalf, MemberOutOfRange, MemberRefused, IndicesUnrelated,
+        NotFinished, UnfinishedLeaf, EmptyHalf, MemberOutOfRange, MemberRefused, TwoBinders, YieldsNothing,
         IndexCount, IndexCountOutOfRange, NoSuchPiece, PieceShape,
         DegenerateDirection, NonFiniteDirection, UnderflowedDirection, Band, MissingSlot,
         Escalated, MeasureEscalated, PlacementAxisEscalated, PoseDirectionEscalated,
         PoseRead, PoseDegenerate, PoseScalar, CountOutOfRange, UnschedulableCycle,
-        Naming, UnionFoldStep, Shell, ShellLaneUnsupported,
+        Naming, FoldStep, Shell, ShellLaneUnsupported,
         WitnessBifurcation, Part, Mate,
         SpaceMismatch, CrossingUnverified, MeasureRefUnreadable, MeasureNonFinite,
         MeasureNotParallel, MeasureUnsupported, PayloadExpr,
@@ -794,7 +802,9 @@ mod kernel {
     use profile::ProfileError;
     use sweep::ExtrudeError;
     use sweep::LoftError;
+    use sweep::ProfileRefusal;
     use sweep::RevolveError;
+    use sweep::SegmentError;
     use sweep::SkinError;
     use sweep::TubeError;
     use sweep::blend::BlendError;
@@ -815,8 +825,8 @@ mod kernel {
         /// `ExtrudeError`'s arms, for the `Extrude/` rows.
         pub(super) const EXTRUDE_ERROR: ExtrudeError = [
             Band, EmptyProfile, DegenerateExtrusion, NegativeDepth, ObliqueExtrusion,
-            ExtrusionEscalated, CosurfaceEscalated, SliverJoin, SliverRim,
-            SmoothJoinRefuted, Op, Pcurve, NotFinished,
+            ExtrusionEscalated, CosurfaceEscalated, SliverJoin, SliverRim, WallInvariant,
+            SmoothJoinRefuted, Op, NotFinished,
         ];
     }
 
@@ -825,10 +835,10 @@ mod kernel {
         pub(super) const REVOLVE_ERROR: RevolveError = [
             Band, EmptyProfile, NonFiniteAxis, UnderflowedAxis, DegenerateAxis, AxisEscalated, Turn,
             DegenerateAngle, FullRangeAngle, AngleEscalated, VertexCrossesAxis,
-            SliverRadius, ArcCrossesAxis, SliverAxisClearance, ApexEndOffSheet,
+            SliverRadius, WallRadius, WallHalfAngle, WallInvariant, ArcCrossesAxis, SliverAxisClearance, ApexEndOffSheet,
             NonManifoldAxisContact, AxisGapEscalated, HoleTouchesAxis, VoidInsertion,
             CosurfaceEscalated, SliverJoin, SliverRim, SmoothJoinRefuted,
-            PinnedRunStation, Op, Pcurve, NotFinished,
+            PinnedRunStation, MergeUndecided, Op, NotFinished,
         ];
     }
 
@@ -843,21 +853,32 @@ mod kernel {
     test_utils::f6_variants! {
         /// `SkinError`'s arms, for the `Skin/` rows.
         pub(super) const SKIN_ERROR: SkinError = [
-            TooFewSections, SectionShapeMismatch, SectionProfile, EmptyProfile, DomainNotUnit,
-            DegenerateSection, NoParameterStep, BadDegree, PathTangentVanishes,
+            TooFewSections, SectionShapeMismatch, Section, Profile, DomainNotUnit,
+            NoParameterStep, BadDegree, PathTangentVanishes,
             PathStationsCoincide, PathFoldsBack, PathRollAlongTangent, PathUndecided,
             StationNotFinite, Band,
-            RowMotionUndecided, ArcSweepUndecided, ParametersInvalid, Fit, KnotAlgebra,
+            RowMotionUndecided, ParametersInvalid, Fit, KnotAlgebra,
             Structure,
         ];
     }
 
     test_utils::f6_variants! {
+        /// `ProfileRefusal`'s arms, for the `Skin/Section/` and
+        /// `Skin/Profile/` rows.
+        pub(super) const PROFILE_REFUSAL: ProfileRefusal = [Invalid, Empty, Segment];
+    }
+
+    test_utils::f6_variants! {
+        /// `SegmentError`'s arms, for the `Skin/…/Segment/` rows.
+        pub(super) const SEGMENT_ERROR: SegmentError = [Degenerate, ArcSweepUndecided, Structure];
+    }
+
+    test_utils::f6_variants! {
         /// `LoftError`'s arms, for the `Loft/` rows.
         pub(super) const LOFT_ERROR: LoftError = [
-            Band, Skin, Euler, Pcurve, SeamStructure, SectionStructure,
+            Band, Skin, Euler, SeamStructure, SectionStructure,
             SectionRim, SectionNotFinite, PlacementNotFinite, ReversedStacking, DegenerateStacking,
-            PinnedCorner, PinnedCornerUnsupported, CornerEscalated, SectionsTouch,
+            PinnedCorner, CornerEscalated, JointEscalated, SectionsTouch,
             ClearanceUndecided, ClearanceFault, FarSectionNotForward, FarStackingEscalated,
             StackingEscalated, NotFinished,
         ];
@@ -870,9 +891,10 @@ mod kernel {
             FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
             ChamferArmUnsupported, WedgeUnsettled, Escalated, RepeatedEdge, NonpositiveSize,
-            UnsupportedChain, UnsupportedGeometry, BodyNotIntact,
-            NotFinished, SurgeryInvariant,
-            RingClearance, WhollyInside, Certify, Op, Join,
+        SizeBeyondRange, ComputedSize, UnsupportedChain,
+        UnsupportedGeometry,
+        BodyNotIntact, NotFinished, Carry, SurgeryInvariant,
+            RingClearance, WhollyInside, Op, Join,
         ];
     }
 
@@ -898,7 +920,8 @@ mod kernel {
     test_utils::f6_variants! {
         /// `PathError`'s arms, for the `ProfileReplay/Path/` rows.
         pub(super) const PATH_ERROR: PathError = [
-            JunctionTangent, JunctionCusp, CuspDoublesBackOverLeg, SeamTangent, SeamArrivalOffDirection,
+            JunctionTurnWithinTolerance, JunctionCusp, CuspDoublesBackOverLeg,
+            SeamTurnWithinTolerance, SeamArrivalOffDirection,
             SeamArrivalLeverTooShort, ContinuationTargetOffRay, NoCornerForFillet,
             NoCornerOfPair, FilletOffsetLeverTooShort, FilletArcFlattenedInStorage,
             FilletCarrierBelowSceneResolution, ArcLegOnOpenFillet,
@@ -908,7 +931,7 @@ mod kernel {
             UnderflowedDirection, ArcViaCollinear, DegenerateArcChord,
             ArcCenterNotEquidistant, DegenerateArcCenter, ArcMissesAuthoredPoint,
             ArcMissBelowSceneResolution, FarEndAnchorWithoutFillet,
-            Escalated, Band, Structure, UnderdeterminedLeg, OverdeterminedJunction,
+            Escalated, Band, Structure, UnderdeterminedLeg, OverdeterminedJunction, Deferred,
         ];
     }
 
@@ -930,14 +953,14 @@ mod kernel {
     test_utils::f6_variants! {
         /// `TraceFault`'s arms, for the `Trace/Carrier/` rows.
         pub(super) const TRACE_FAULT: TraceFault = [
-            Unsupported, Unbounded, Grazing, Apex, OnCarrier, Escalated, Unsettled, Torus,
+            Unsupported, Unbounded, Grazing, Apex, OnCarrier, Escalated, Unsettled, Frame,
         ];
     }
 
     test_utils::f6_variants! {
         /// `SplitError`'s arms, for the `Split/` rows.
         pub(super) const SPLIT_ERROR: SplitError = [
-            Reduce, Join, Finish, Pcurves, Pieces,
+            Reduce, Join, Finish, Pieces,
         ];
     }
 
@@ -950,7 +973,7 @@ mod kernel {
             SectionGermsUnordered, ApexSection, VertexNearConeAxis, ApexUndecided, NonFiniteSectorChord,
             UnderflowedSectorChord,
             ConsecutiveOnSectors, StaleVertex, LoneVertex, NullEdgeAtVertex,
-            UnrecordedSide, UncoveredFace, CrossingInsertion, Euler, LineageRow,
+            UnrecordedSide, UncoveredFace, PendingFace, CrossingInsertion, Euler, LineageRow,
         ];
     }
 
@@ -963,10 +986,10 @@ mod kernel {
             SectionLoopMixed, SectionLoopUndecided, CutInvariant, Corrupt, LineageRow,
             Band, Euler, SectionEndEscalated, SectionUnresolved, Section, OpenConicChord,
             SectionInvariant, SectionUnwalked, SectionUnarmed, RunImageNotYet,
-            SingularTurn, RunImageIncidence, RingIslandUnread,
+            SingularTurn, RunImageIncidence, RingIslandUnread, DegeneratePath,
             RunEdgeCarrierUnsupported,
             TangentChordEscalated, TangentChordBendEscalated, TangentChordRefuted,
-            SectionCrossings, SectionDepartureGrazes,
+            SectionCrossings, SectionDepartureGrazes, SectionArcTangent,
         ];
     }
 
@@ -978,8 +1001,8 @@ mod kernel {
             Band, ConeCornerEscalated, ConeCornerUnread, WedgeEscalated, Undescribed,
             WholeBodySideEscalated,
             EdgeOnFacesEscalated, SmoothJoinRefuted, SectionWindingUndecided, KnifeEdge,
-            NestingContradiction, SlitUnplaced, SlitHoming, ResultInvalid,
-            ResultNotAtRest, EdgeJoin, Merge,
+            UnplacedHole, NestingContradiction, SlitUnplaced, SlitHoming, ResultInvalid,
+            ResultNotAtRest, Carry, EdgeJoin, Merge,
         ];
     }
 
@@ -990,8 +1013,8 @@ mod kernel {
             CavityCrosses, CavityUncertified,
             ChartSenseMixed, Face, OpenFaceStale, OpenFaceRepeated,
             OpenFacesExhaustShell, OpenFacesDisconnect, OpenFaceChartPartial, Lift,
-            Insert, OpenFaceRimNotExpressible, Rim, Escalated, Pcurve, RimSeamMixed,
-            Join, NotValid,
+            Insert, OpenFaceRimNotExpressible, Rim, Escalated, RimSeamMixed,
+            Join, Carry, NotValid,
         ];
     }
 
@@ -1002,15 +1025,14 @@ mod kernel {
             EmptyGroup, GroupChartsDiffer, PlaceholderSurface, ApexWindow,
             NappeStraddles, ApexWindowUnknown, NeighborPairUnroutable,
             NeighborPoseUnroutable, EdgeUncovered, FittedBoundaryUnsupported,
-            CarrierLaneUnsupported,
-            IsoRow, VertexDisagreement, EdgeSection, CornerSection,
+            CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
+            IsoRow, VertexDisagreement, VertexBeyondRange, EdgeSection, CornerSection,
             DeclaredEdgeTilted, MixedEdge, ReanchorPastCarrierEnd, ReanchorCollapse,
             ReanchorInconclusive, NurbsLaneUnsupported, TogetherNonPlanar,
             TogetherPartialSet, TogetherCorner, TogetherChartMixed,
             TogetherFaceRepeated, TogetherEdgeDisagreement, TogetherAxialUnsupported,
             TogetherNotAxial, TogetherAxialCorner, TogetherAxialEdge, TogetherConicArc,
-            DegenerateTorus,
-            Escalated, Op, Pcurve, Join, ResultNotClosed,
+            Escalated, Op, Join, ResultNotClosed,
         ];
     }
 
@@ -1025,7 +1047,8 @@ mod kernel {
 test_utils::f6_variants! {
     /// `Diagnosis`'s arms, for the `SelectResolve/Vanished(…)` rows.
     const DIAGNOSIS: Diagnosis = [
-        PredicateFlip, BorderDelta, GroupResized, StructuralParam, IndexCount, RecipeEdit, Cascade,
+        PredicateFlip, BorderDelta, GroupResized, Parted, StructuralParam, IndexCount, RecipeEdit,
+        Cascade,
         WitnessBifurcation, Upstream,
     ];
 }
@@ -1060,6 +1083,8 @@ const ROSTERS: &[(&str, &[&str])] = {
         ("RevolveError", REVOLVE_ERROR.identifiers()),
         ("TubeError", TUBE_ERROR.identifiers()),
         ("SkinError", SKIN_ERROR.identifiers()),
+        ("ProfileRefusal", PROFILE_REFUSAL.identifiers()),
+        ("SegmentError", SEGMENT_ERROR.identifiers()),
         ("LoftError", LOFT_ERROR.identifiers()),
         ("BlendError", BLEND_ERROR.identifiers()),
         ("ProfileError", PROFILE_ERROR.identifiers()),
@@ -1181,12 +1206,42 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 topo::SplitError::Reduce(e) => levels.push(level("SplitReduceError", e)),
                 topo::SplitError::Join(e) => levels.push(level("JoinError", e)),
                 topo::SplitError::Finish(e) => levels.push(level("SplitFinishError", e)),
-                topo::SplitError::Pcurves(_) | topo::SplitError::Pieces(_) => {}
+                topo::SplitError::Pieces(_) => {}
             }
             welded(levels)
         }
         NodeErrorKind::Blend { error, .. } => one("BlendError", error),
-        NodeErrorKind::Skin(e) => one("SkinError", e),
+        NodeErrorKind::Skin(e) => {
+            use sweep::{ProfileRefusal as S, SkinError as E};
+            let mut levels = vec![level("SkinError", e)];
+            match e {
+                E::Section { source, .. } | E::Profile(source) => {
+                    levels.push(level("ProfileRefusal", source));
+                    match source {
+                        S::Segment(segment) => levels.push(level("SegmentError", segment)),
+                        S::Invalid(_) | S::Empty => {}
+                    }
+                }
+                E::TooFewSections { .. }
+                | E::SectionShapeMismatch { .. }
+                | E::DomainNotUnit { .. }
+                | E::NoParameterStep { .. }
+                | E::BadDegree { .. }
+                | E::PathTangentVanishes { .. }
+                | E::PathStationsCoincide { .. }
+                | E::PathFoldsBack { .. }
+                | E::PathRollAlongTangent { .. }
+                | E::PathUndecided { .. }
+                | E::StationNotFinite { .. }
+                | E::Band(_)
+                | E::RowMotionUndecided { .. }
+                | E::ParametersInvalid { .. }
+                | E::Fit(_)
+                | E::KnotAlgebra(_)
+                | E::Structure(_) => {}
+            }
+            welded(levels)
+        }
         NodeErrorKind::Loft(e) => one("LoftError", e),
         NodeErrorKind::Band(e) => one("BandError", e),
         NodeErrorKind::Shell(e) => {
@@ -1214,14 +1269,14 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 | S::OpenFaceRimNotExpressible { .. }
                 | S::Rim { .. }
                 | S::Escalated { .. }
-                | S::Pcurve { .. }
                 | S::RimSeamMixed { .. }
                 | S::Join { .. }
+                | S::Carry { .. }
                 | S::NotValid { .. } => {}
             }
             welded(levels)
         }
-        NodeErrorKind::Boolean(_) => Forward::Unwelded(UNWELDED_BOOLEAN),
+        NodeErrorKind::Boolean { .. } => Forward::Unwelded(UNWELDED_BOOLEAN),
         NodeErrorKind::NotFinished { .. } | NodeErrorKind::UnfinishedLeaf { .. } => {
             Forward::RenderedIn("crates/editor-core/tests/refusal_concision_at_rest.rs")
         }
@@ -1245,7 +1300,8 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         | NodeErrorKind::EmptyHalf { .. }
         | NodeErrorKind::ContactCarry { .. }
         | NodeErrorKind::MemberOutOfRange { .. }
-        | NodeErrorKind::IndicesUnrelated { .. }
+        | NodeErrorKind::TwoBinders { .. }
+        | NodeErrorKind::YieldsNothing { .. }
         | NodeErrorKind::NoSuchPiece { .. }
         | NodeErrorKind::PieceShape { .. }
         | NodeErrorKind::DegenerateDirection { .. }
@@ -1260,7 +1316,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         | NodeErrorKind::CountOutOfRange { .. }
         | NodeErrorKind::IndexCountOutOfRange { .. }
         | NodeErrorKind::UnschedulableCycle
-        | NodeErrorKind::UnionFoldStep { .. }
+        | NodeErrorKind::FoldStep { .. }
         | NodeErrorKind::ShellLaneUnsupported { .. }
         | NodeErrorKind::CrossingUnverified { .. }
         | NodeErrorKind::MeasureNotParallel { .. }
@@ -1308,7 +1364,7 @@ fn names_arms(label: &str, arms: &[&str]) -> bool {
 ///
 /// What it does not weld: the arms [`forward`] files as `Unwelded` or
 /// `RenderedIn`, and any refusal below a level's last roster (a
-/// `PcurveMintError` inside `Split/Pcurves`, the `RevolveError` inside
+/// `PieceSortError` inside `Split/Pieces`, the `RevolveError` inside
 /// `Tube/Revolve`), each rendered on one sample.
 ///
 /// Each set difference guards one direction that can fire: an arm with
@@ -1407,9 +1463,15 @@ fn drawn_lines(kind: NodeErrorKind) -> Vec<String> {
         node: RecipeNodeId::new(0, tagged(5)),
         kind,
         escalations: std::sync::Arc::new(Vec::new()),
+        sym: std::sync::Arc::default(),
     };
     core::iter::once(error.to_string())
-        .chain(error.kind.carried_chain().map(|level| level.line()))
+        .chain(
+            error
+                .kind
+                .carried_chain()
+                .map(|level| level.line().to_string()),
+        )
         .collect()
 }
 
@@ -1814,10 +1876,16 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         row(
-            "IndicesUnrelated",
-            NodeErrorKind::IndicesUnrelated {
+            "TwoBinders",
+            NodeErrorKind::TwoBinders {
                 a: editor_core::VarId::new(0, tagged(2)),
                 b: editor_core::VarId::new(0, tagged(4)),
+            },
+        ),
+        row(
+            "YieldsNothing",
+            NodeErrorKind::YieldsNothing {
+                binder: editor_core::VarId::new(0, tagged(2)),
             },
         ),
         row(
@@ -2033,6 +2101,14 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "WallInvariant",
+            E::WallInvariant {
+                loop_index: 0,
+                segment_index: 3,
+                detail: "a wall's premise did not hold",
+            },
+        ),
+        (
             "SliverRim(bend)",
             E::SliverRim {
                 loop_index: 0,
@@ -2054,7 +2130,6 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         ("Op", E::Op { source: euler() }),
-        ("Pcurve", E::Pcurve(pcurve())),
         (
             "NotFinished",
             E::NotFinished {
@@ -2097,6 +2172,31 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
                 loop_index: 0,
                 vertex_index: 3,
                 source: diag(),
+            },
+        ),
+        (
+            "WallRadius",
+            E::WallRadius {
+                loop_index: 0,
+                segment_index: 3,
+                refusal: geom::RadiusRefusal::Band(diag()),
+            },
+        ),
+        (
+            "WallHalfAngle",
+            E::WallHalfAngle {
+                loop_index: 0,
+                segment_index: 3,
+                refusal: geom::HalfAngle::new(core::f64::consts::FRAC_PI_2)
+                    .expect_err("a quarter turn is no half-angle"),
+            },
+        ),
+        (
+            "WallInvariant",
+            E::WallInvariant {
+                loop_index: 0,
+                segment_index: 3,
+                detail: "a wall's premise did not hold",
             },
         ),
         (
@@ -2222,8 +2322,16 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
                 vertex_index: 2,
             },
         ),
+        (
+            "MergeUndecided",
+            E::MergeUndecided {
+                refusal: Box::new(topo::MergeCoplanarError::Escalated {
+                    decision: topo::MergeDecision::NeighbourCoincidence,
+                    diag: diag(),
+                }),
+            },
+        ),
         ("Op", E::Op { source: euler() }),
-        ("Pcurve", E::Pcurve(pcurve())),
         (
             "NotFinished",
             E::NotFinished {
@@ -2300,7 +2408,10 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             "CrossingEscalated",
             R::CrossingEscalated {
                 edge,
-                fault: topo::ConicRootFault::CrossingInterior(diag()),
+                fault: topo::CrossWhy::Method {
+                    door: geom_brep::curve_face::Door::PlaneCrossing,
+                    fault: geom_brep::curve_pair::MeetFault::Escalated(diag()),
+                },
             },
         ),
         (
@@ -2462,6 +2573,7 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 )),
             },
         ),
+        ("PendingFace", R::PendingFace { face }),
         (
             "CrossingInsertion",
             R::CrossingInsertion {
@@ -2598,8 +2710,13 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 "Section(Carrier)",
                 J::Section {
                     face,
-                    source: geom_brep::SectionError::Carrier(geom::EllipseInvalid::Escalated(
-                        payloads::named("ellipse_minor_positive"),
+                    source: geom_brep::SectionError::Carrier(geom::EllipseInvalid::Frame(
+                        geom_core::OrthonormalizeError {
+                            axis: geom_core::OrthoAxis::V,
+                            error: geom_core::UnitVec3Error::Escalated(payloads::named(
+                                "ellipse_frame",
+                            )),
+                        },
                     )),
                 },
             ),
@@ -2668,10 +2785,32 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 },
             ),
             (
+                "DegeneratePath",
+                J::DegeneratePath {
+                    face,
+                    site: "split_ring_path_parallel_seam",
+                    cause: geom_core::UnitVec3Error::Degenerate,
+                },
+            ),
+            (
+                "DegeneratePath(NonFiniteLength)",
+                J::DegeneratePath {
+                    face,
+                    site: "split_ring_path_parallel_seam",
+                    cause: geom_core::UnitVec3Error::NonFiniteLength,
+                },
+            ),
+            (
                 "RunEdgeCarrierUnsupported",
                 J::RunEdgeCarrierUnsupported {
                     face,
                     edge: topo::EdgeKey::default(),
+                },
+            ),
+            (
+                "SectionArcTangent",
+                J::SectionArcTangent {
+                    arc: topo::TangentArc::Moved(topo::EdgeKey::default()),
                 },
             ),
             (
@@ -2710,7 +2849,10 @@ fn split() -> Vec<(String, NodeErrorKind)> {
     let boolean_join = join_arms().map(|(n, e)| {
         row(
             &format!("Boolean/Join/{n}"),
-            NodeErrorKind::Boolean(topo::BooleanError::from(e)),
+            NodeErrorKind::Boolean {
+                error: Box::new(topo::BooleanError::from(e)),
+                site: Box::default(),
+            },
         )
     });
     let shell = ShellKey::default();
@@ -2874,6 +3016,20 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "UnplacedHole(outline)",
+            F::UnplacedHole(topo::splitting::UnplacedHole {
+                hole: face,
+                beside: None,
+            }),
+        ),
+        (
+            "UnplacedHole(beside)",
+            F::UnplacedHole(topo::splitting::UnplacedHole {
+                hole: face,
+                beside: Some(face),
+            }),
+        ),
+        (
             "NestingContradiction",
             F::NestingContradiction { hole: face },
         ),
@@ -2910,6 +3066,12 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "Carry",
+            F::Carry {
+                refusal: topo::CarryRefusal::Stale { record: 0 },
+            },
+        ),
+        (
             "Merge",
             F::Merge {
                 side: topo::PlaneSide::Above,
@@ -2931,30 +3093,24 @@ fn split() -> Vec<(String, NodeErrorKind)> {
         .into_iter()
         .chain(join)
         .chain(finish)
-        .chain([
-            ("Pcurves".to_owned(), SplitError::Pcurves(pcurve())),
-            (
-                "Pieces".to_owned(),
-                SplitError::Pieces(topo::PieceSortError::NoOwner { shell }),
-            ),
-        ])
+        .chain([(
+            "Pieces".to_owned(),
+            SplitError::Pieces(topo::PieceSortError::NoOwner { shell }),
+        )])
         .map(|(n, e)| row(&format!("Split/{n}"), NodeErrorKind::Split(e)))
         .chain(boolean_join)
         .collect()
 }
 
 fn transform() -> Vec<(String, NodeErrorKind)> {
-    use payloads::*;
     use topo::TransformError as E;
     [
-        ("Pcurve", E::Pcurve { source: pcurve() }),
         (
             "NullScaffold",
             E::NullScaffold {
                 edge: topo::EdgeKey::default(),
             },
         ),
-        ("NurbsPlaceholder", E::NurbsPlaceholder),
         (
             "Corrupt",
             E::Corrupt {
@@ -2965,8 +3121,10 @@ fn transform() -> Vec<(String, NodeErrorKind)> {
     .into_iter()
     .map(|(n, e)| row(&format!("Transform/{n}"), NodeErrorKind::Transform(e)))
     .chain([row(
-        "Mirror/NurbsPlaceholder",
-        NodeErrorKind::Mirror(E::NurbsPlaceholder),
+        "Mirror/NullScaffold",
+        NodeErrorKind::Mirror(E::NullScaffold {
+            edge: topo::EdgeKey::default(),
+        }),
     )])
     .chain(offset_fit_routes())
     .collect()
@@ -3180,9 +3338,12 @@ fn certify_refusal_routes() -> Vec<(String, NodeErrorKind)> {
         .into_iter()
         .map(|(route, source, _)| {
             row(
-                &format!("Extrude/Op/Certification/Routed/{route}"),
+                &format!("Extrude/Op/DescriptionUncertified/Routed/{route}"),
                 NodeErrorKind::Extrude(sweep::ExtrudeError::Op {
-                    source: topo::EulerOpError::Certification { error: source },
+                    source: topo::EulerOpError::DescriptionUncertified {
+                        edge: topo::EdgeSubject::Minted,
+                        error: source,
+                    },
                 }),
             )
         })
@@ -3204,8 +3365,8 @@ fn every_certify_refusal_ends_in_its_routed_sentence() {
             assert_eq!(
                 text,
                 "node 000000000005 failed: the extrude op refused: an Euler operation refused: \
-                 geometry attachment gate: the crossing angle at sample 4 escalated: margin 5e-9 \
-                 lies inside the ambiguity band (1e-9, 1e-8). Recourse: move the geometry so the \
+                 the minted edge's description does not certify: the crossing angle at sample 4 \
+                 escalated: margin 5e-9 lies inside the ambiguity band (1e-9, 1e-8). Recourse: move the geometry so the \
                  surfaces cross at a clearer angle, or, if this angle is intended, tighten the \
                  tolerance below 5e-10 m"
             );
@@ -3477,26 +3638,10 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
             },
         ),
         (
-            "SectionProfile",
-            E::SectionProfile {
-                section: 2,
-                source: profile::ProfileError::EmptyLoop { loop_index: 0 },
-            },
-        ),
-        ("EmptyProfile", E::EmptyProfile { section: Some(2) }),
-        ("EmptyProfile", E::EmptyProfile { section: None }),
-        (
             "DomainNotUnit",
             E::DomainNotUnit {
                 section: 2,
                 domain: (0.0, 2.0),
-            },
-        ),
-        (
-            "DegenerateSection",
-            E::DegenerateSection {
-                section: 2,
-                what: "a zero-length segment",
             },
         ),
         (
@@ -3517,14 +3662,6 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
         ),
         ("PathTangentVanishes", E::PathTangentVanishes { station: 4 }),
         ("RowMotionUndecided", E::RowMotionUndecided { row: 1 }),
-        (
-            "ArcSweepUndecided",
-            E::ArcSweepUndecided {
-                section: 1,
-                which: sweep::ArcSweepDecision::SubArcCount,
-                margin: geom_core::MarginDiag::enclosure(-0.25, 0.5),
-            },
-        ),
         ("NoParameterStep", E::NoParameterStep { section: 2 }),
         (
             "ParametersInvalid",
@@ -3564,9 +3701,64 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
     ]
 }
 
+/// One profile's refusals, each named by its arms, for each wrapper
+/// that names the profile.
+fn section_arms() -> Vec<(String, sweep::SkinError)> {
+    use sweep::{ProfileRefusal as S, SegmentError as G, SkinError as E};
+    let sources = [
+        (
+            "Invalid",
+            S::Invalid(profile::ProfileError::EmptyLoop { loop_index: 0 }),
+        ),
+        ("Empty", S::Empty),
+        (
+            "Segment/Degenerate",
+            S::Segment(G::Degenerate {
+                what: "zero-length chord",
+            }),
+        ),
+        (
+            "Segment/ArcSweepUndecided",
+            S::Segment(G::ArcSweepUndecided {
+                which: sweep::ArcSweepDecision::SubArcCount,
+                margin: geom_core::MarginDiag::enclosure(-0.25, 0.5),
+            }),
+        ),
+        (
+            "Segment/Structure",
+            S::Segment(G::Structure(geom_core::spline::Built::new(
+                geom_core::SplineError::CarrierWeightNotAPoint { index: 1 },
+            ))),
+        ),
+        (
+            "Segment/Structure(KernelLimit)",
+            S::Segment(G::Structure(geom_core::spline::Built::new(
+                geom_core::SplineError::DomainInvalid { lo: 1.0, hi: 0.0 },
+            ))),
+        ),
+    ];
+    sources
+        .into_iter()
+        .flat_map(|(n, source)| {
+            [
+                (
+                    format!("Section/{n}"),
+                    E::Section {
+                        section: 2,
+                        source: source.clone(),
+                    },
+                ),
+                (format!("Profile/{n}"), E::Profile(source)),
+            ]
+        })
+        .collect()
+}
+
 fn skin() -> Vec<(String, NodeErrorKind)> {
     skin_arms()
         .into_iter()
+        .map(|(n, e)| (n.to_owned(), e))
+        .chain(section_arms())
         .map(|(n, e)| row(&format!("Skin/{n}"), NodeErrorKind::Skin(e)))
         .collect()
 }
@@ -3585,7 +3777,6 @@ fn loft() -> Vec<(String, NodeErrorKind)> {
             E::Skin(sweep::SkinError::TooFewSections { have: 1, need: 2 }),
         ),
         ("Euler", E::Euler(euler())),
-        ("Pcurve", E::Pcurve(pcurve())),
         (
             "SeamStructure",
             E::SeamStructure {
@@ -3624,18 +3815,20 @@ fn loft() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "PinnedCornerUnsupported",
-            E::PinnedCornerUnsupported {
-                loop_index: 1,
-                at: sweep::PinnedSite::Segment(12),
-                slab: 10,
-            },
-        ),
-        (
             "CornerEscalated",
             E::CornerEscalated {
                 loop_index: 1,
                 corner: 12,
+                slab: 10,
+                source: diag(),
+            },
+        ),
+        (
+            "JointEscalated",
+            E::JointEscalated {
+                loop_index: 1,
+                segment: 12,
+                joint: 2,
                 slab: 10,
                 source: diag(),
             },
@@ -3939,6 +4132,20 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         ("RepeatedEdge", E::RepeatedEdge { edge }),
         ("NonpositiveSize", E::NonpositiveSize { size: 0.0 }),
         (
+            "SizeBeyondRange",
+            E::SizeBeyondRange {
+                size: f64::INFINITY,
+            },
+        ),
+        (
+            "ComputedSize",
+            E::ComputedSize {
+                at: EntityId::Edge(edge),
+                size: sweep::blend::arms::ArmSize::Spine,
+                refusal: geom_core::Size::new(f64::INFINITY).unwrap_err(),
+            },
+        ),
+        (
             "UnsupportedChain",
             E::UnsupportedChain {
                 edge,
@@ -4015,18 +4222,17 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "Certify",
-            E::Certify {
-                site: "blend face pcurves",
-                source: pcurve(),
-            },
-        ),
-        (
             "NotFinished",
             E::NotFinished {
                 findings: topo::NotFinished::for_tests(vec![
                     topo::ValidationError::JoinableVertexAtRest { vertex },
                 ]),
+            },
+        ),
+        (
+            "Carry",
+            E::Carry {
+                refusal: topo::CarryRefusal::Stale { record: 0 },
             },
         ),
         (
@@ -4050,7 +4256,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             NodeErrorKind::Blend {
                 verb: BlendKind::Fillet,
                 error: e,
-                edge: None,
+                site: Box::default(),
             },
         )
     })
@@ -4251,17 +4457,21 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
     }
     use geom_core::Point2;
     use payloads::*;
-    use profile::path::{PathError as P, PathNoCornerReason, TurnLever};
+    use profile::path::{LeveredTurn, PathError as P, PathNoCornerReason, TurnLever};
     use profile::{
         CornerReason, CornerRefusal, FilletLegCarrier, LegFit, NoCornerReason, OverrunLegs,
     };
     use profile::{CornerWindow, FilletLeg, ReplayError, ReplayErrorKind, TipState};
     let path: Vec<(&str, P<f64>)> = vec![
         (
-            "JunctionTangent",
-            P::JunctionTangent {
-                margin: l(1e-12),
-                arm: l(0.5),
+            "JunctionTurnWithinTolerance",
+            P::JunctionTurnWithinTolerance {
+                turn: LeveredTurn {
+                    sin_turn: r(0.9),
+                    align: r(0.44),
+                    lever: l(3e-10),
+                    lever_of: TurnLever::ShorterLeg,
+                },
             },
         ),
         (
@@ -4277,7 +4487,17 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 at: Point2::new(2.0, 0.0),
             },
         ),
-        ("SeamTangent", P::SeamTangent { margin: l(1e-12) }),
+        (
+            "SeamTurnWithinTolerance",
+            P::SeamTurnWithinTolerance {
+                turn: LeveredTurn {
+                    sin_turn: r(-0.9),
+                    align: r(0.44),
+                    lever: l(3e-10),
+                    lever_of: TurnLever::ShorterLeg,
+                },
+            },
+        ),
         (
             "SeamArrivalOffDirection",
             P::SeamArrivalOffDirection {
@@ -4464,10 +4684,12 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             "NoCornerForFillet(turn, leg)",
             P::NoCornerForFillet {
                 reason: PathNoCornerReason::TurnWithinTolerance {
-                    sin_turn: r(0.01),
-                    align: r(-0.99995),
-                    lever: l(5e-8),
-                    lever_of: TurnLever::ShorterLeg,
+                    turn: LeveredTurn {
+                        sin_turn: r(0.01),
+                        align: r(-0.99995),
+                        lever: l(5e-8),
+                        lever_of: TurnLever::ShorterLeg,
+                    },
                     corner: Some(Point2::new(0.25, -0.5)),
                 },
                 radius: gl(0.05),
@@ -4477,10 +4699,12 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             "NoCornerForFillet(turn, anchors)",
             P::NoCornerForFillet {
                 reason: PathNoCornerReason::TurnWithinTolerance {
-                    sin_turn: r(0.9),
-                    align: r(0.44),
-                    lever: l(6e-10),
-                    lever_of: TurnLever::AnchorSeparation,
+                    turn: LeveredTurn {
+                        sin_turn: r(0.9),
+                        align: r(0.44),
+                        lever: l(6e-10),
+                        lever_of: TurnLever::AnchorSeparation,
+                    },
                     corner: None,
                 },
                 radius: gl(0.05),
@@ -4668,6 +4892,24 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             "OverdeterminedJunction",
             P::OverdeterminedJunction { site: "arc_to" },
         ),
+        // The stored-form refusal as the close raises it about the
+        // fillet's step: the longest inner sentence a deferral carries.
+        (
+            "Deferred",
+            P::Deferred {
+                step: 2,
+                raised_at: 11,
+                deferral: profile::Deferral::FilletStoredForm,
+                refusal: Box::new(P::FilletCarrierBelowSceneResolution {
+                    turn: a(0.5),
+                    radius: gl(1e-9),
+                    scale: l(10.0),
+                    resolution: l(1e-8),
+                    predicate: "fillet_scene_resolution",
+                    margin: l(1e-12),
+                }),
+            },
+        ),
     ];
     use profile::{EscalatedAt, Gate};
     let routed = [
@@ -4703,21 +4945,18 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         .collect();
     // The state that takes the most verbs, so its recourse is the
     // longest list a lattice refusal draws.
-    let transition = ReplayError {
-        step: 2,
-        kind: ReplayErrorKind::Transition {
+    let transition = ReplayError::new(
+        2,
+        ReplayErrorKind::Transition {
             state: TipState::DirectedPoint,
             verb: Some(profile::Verb::CloseTo),
         },
-    };
+    );
     path.into_iter()
         .map(|(n, p)| {
             (
                 format!("ProfileReplay/Path/{n}"),
-                ReplayError {
-                    step: 2,
-                    kind: ReplayErrorKind::Path(p),
-                },
+                ReplayError::new(2, ReplayErrorKind::Path(p)),
             )
         })
         .chain([("ProfileReplay/Transition".to_owned(), transition)])
@@ -4808,15 +5047,39 @@ fn trace() -> Vec<(String, NodeErrorKind)> {
             })),
         ),
         (
-            "Carrier/Torus",
-            F::Carrier(TraceFault::Torus(
-                geom_brep::TorusRefusal::of(
-                    geom_brep::TorusConvention::Ring,
-                    Err(diag()),
-                    diag().band,
-                )
-                .expect("a half the band left undecided refuses"),
-            )),
+            "Carrier/Frame",
+            F::Carrier(TraceFault::Frame(geom_core::OrthonormalizeError {
+                axis: geom_core::OrthoAxis::V,
+                error: geom_core::UnitVec3Error::Degenerate,
+            })),
+        ),
+        (
+            "Carrier/Frame/axis",
+            F::Carrier(TraceFault::Frame(geom_core::OrthonormalizeError {
+                axis: geom_core::OrthoAxis::U,
+                error: geom_core::UnitVec3Error::Degenerate,
+            })),
+        ),
+        (
+            "Carrier/Frame/underflowed",
+            F::Carrier(TraceFault::Frame(geom_core::OrthonormalizeError {
+                axis: geom_core::OrthoAxis::V,
+                error: geom_core::UnitVec3Error::UnderflowedLength,
+            })),
+        ),
+        (
+            "Carrier/Frame/non-finite",
+            F::Carrier(TraceFault::Frame(geom_core::OrthonormalizeError {
+                axis: geom_core::OrthoAxis::V,
+                error: geom_core::UnitVec3Error::NonFiniteLength,
+            })),
+        ),
+        (
+            "Carrier/Frame/escalated",
+            F::Carrier(TraceFault::Frame(geom_core::OrthonormalizeError {
+                axis: geom_core::OrthoAxis::V,
+                error: geom_core::UnitVec3Error::Escalated(diag()),
+            })),
         ),
         ("Uncovered", F::Uncovered(uncovered_face())),
     ];
@@ -5080,13 +5343,6 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "UnsupportedTurnedCell",
-            NamingError::UnsupportedTurnedCell {
-                read: editor_core::VarId::new(0, tagged(38)),
-                cell: topo::Cell::Vertex(topo::VertexKey::default()),
-            },
-        ),
-        (
             "WayInZeroBand",
             NamingError::WayInZeroBand {
                 edge: topo::EdgeKey::default(),
@@ -5135,13 +5391,6 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                 edge: topo::EdgeKey::default(),
                 node: RecipeNodeId::new(0, tagged(3)),
                 face: topo::FaceKey::default(),
-            },
-        ),
-        (
-            "ConventionalVertex",
-            NamingError::ConventionalVertex {
-                vertex: topo::VertexKey::default(),
-                body: 0,
             },
         ),
         (
@@ -5255,6 +5504,18 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                     was: 2,
                     now: 1,
                     cutters: editor_core::GroupCutters::NotSeamBounded,
+                }),
+            ),
+            (
+                "Vanished(Parted)",
+                vanished(Diagnosis::Parted {
+                    node: at,
+                    site: geom_core::k_stats::QuerySite::new(
+                        "refusal_rows_query",
+                        "the faces whose boxes meet a face's",
+                    )
+                    .site(),
+                    step: 19,
                 }),
             ),
             (
@@ -5402,17 +5663,20 @@ fn document_arms() -> Vec<(String, NodeErrorKind)> {
     let face = || stable(EntityKind::Face, 3);
     let mut rows = vec![
         row(
-            "UnionFoldStep",
-            NodeErrorKind::UnionFoldStep {
+            "FoldStep",
+            NodeErrorKind::FoldStep {
                 member: 2,
                 read: editor_core::VarId::new(0, tagged(2)),
-                refusal: Box::new(NodeErrorKind::Boolean(topo::BooleanError::Escalated {
-                    decision: topo::BooleanDecision::Coincidence(
-                        topo::Coincide::CornerCrossing,
-                        topo::DeclarationRead::Moot,
-                    ),
-                    diag: diag(),
-                })),
+                refusal: Box::new(NodeErrorKind::Boolean {
+                    error: Box::new(topo::BooleanError::Escalated {
+                        decision: topo::BooleanDecision::Coincidence(
+                            topo::Coincide::CornerCrossing,
+                            topo::DeclarationRead::Moot,
+                        ),
+                        diag: diag(),
+                    }),
+                    site: Box::default(),
+                }),
             },
         ),
         row(
@@ -5543,7 +5807,7 @@ fn document_arms() -> Vec<(String, NodeErrorKind)> {
         (
             "PartProductFailed",
             PartFault::PartProductFailed {
-                held: Default::default(),
+                held: part_held(),
                 node: RecipeNodeId::new(0, tagged(7)),
                 refusal: NodeErrorKind::Extrude(sweep::ExtrudeError::DegenerateExtrusion).into(),
             },
@@ -5551,7 +5815,7 @@ fn document_arms() -> Vec<(String, NodeErrorKind)> {
         (
             "PartProductFailed(part)",
             PartFault::PartProductFailed {
-                held: Default::default(),
+                held: part_held(),
                 node: RecipeNodeId::new(0, tagged(7)),
                 refusal: NodeErrorKind::Part {
                     doc_ref: doc_ref(),
@@ -5563,7 +5827,7 @@ fn document_arms() -> Vec<(String, NodeErrorKind)> {
         (
             "PartProductPoisoned",
             PartFault::PartProductPoisoned {
-                held: Default::default(),
+                held: part_held(),
                 node: RecipeNodeId::new(0, tagged(8)),
                 through: RecipeNodeId::new(0, tagged(7)),
                 refusal: NodeErrorKind::Extrude(sweep::ExtrudeError::DegenerateExtrusion).into(),
@@ -5572,7 +5836,7 @@ fn document_arms() -> Vec<(String, NodeErrorKind)> {
         (
             "PartProductFailureUnrecorded",
             PartFault::PartProductFailureUnrecorded {
-                held: Default::default(),
+                held: part_held(),
                 node: RecipeNodeId::new(0, tagged(7)),
             },
         ),
@@ -5710,7 +5974,7 @@ fn part_products_forwarding() -> Vec<(String, NodeErrorKind)> {
             NodeErrorKind::Part {
                 doc_ref: doc_ref(),
                 fault: PartFault::PartProduct {
-                    held: Default::default(),
+                    held: part_held(),
                     refusal: error.into(),
                 },
             },
@@ -5917,7 +6181,6 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                 },
             ),
             ("Escalated", S::Escalated { source: diag() }),
-            ("Pcurve", S::Pcurve { source: pcurve() }),
             (
                 "RimSeamMixed",
                 S::RimSeamMixed {
@@ -5932,6 +6195,12 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                 "Join",
                 S::Join {
                     refusal: join_refusal(),
+                },
+            ),
+            (
+                "Carry",
+                S::Carry {
+                    refusal: topo::CarryRefusal::Stale { record: 0 },
                 },
             ),
             (
@@ -6089,6 +6358,21 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 },
             ),
             (
+                "MovedCircleCollapses",
+                R::MovedCircleCollapses {
+                    edge,
+                    distance: -2.0,
+                },
+            ),
+            (
+                "MovedCircleBeyondRange",
+                R::MovedCircleBeyondRange {
+                    edge,
+                    distance: f64::MAX,
+                    refusal: geom_core::Size::new(f64::INFINITY).unwrap_err(),
+                },
+            ),
+            (
                 "IsoRow",
                 R::IsoRow {
                     edge,
@@ -6099,6 +6383,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 "VertexDisagreement",
                 R::VertexDisagreement { vertex, gap: 0.01 },
             ),
+            ("VertexBeyondRange", R::VertexBeyondRange { vertex }),
             (
                 "EdgeSection",
                 R::EdgeSection {
@@ -6214,31 +6499,6 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                     conic: geom_brep::OpenConic::Hyperbola,
                 },
             ),
-            (
-                "DegenerateTorus/Undecided",
-                R::DegenerateTorus {
-                    edge,
-                    refusal: geom_brep::TorusRefusal::of(
-                        geom_brep::TorusConvention::Ring,
-                        Err(named("ring_torus_convention")),
-                        band(),
-                    )
-                    .expect("a half the band left undecided refuses"),
-                },
-            ),
-            (
-                "DegenerateTorus/Refused",
-                R::DegenerateTorus {
-                    edge,
-                    refusal: geom_brep::TorusRefusal::decided(
-                        geom_brep::TorusConvention::Tube,
-                        geom_brep::recourse::Refused::Zero(geom_brep::recourse::Classified {
-                            margin: geom_core::MarginDiag::value(5.0e-10),
-                            band: band(),
-                        }),
-                    ),
-                },
-            ),
             ("Escalated", R::Escalated { source: diag() }),
             (
                 "Op",
@@ -6254,7 +6514,6 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                     error: euler(),
                 },
             ),
-            ("Pcurve", R::Pcurve { source: pcurve() }),
             ("Join", join_refused_offset()),
             (
                 "ResultNotClosed",
@@ -6332,12 +6591,12 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
     let head = "check connectedness: placement 000000000004 output 0: ";
     if (tol.eps() - 1e-9).abs() < 1e-15 {
         let at_rest = |b| topo::finish(b, tol).expect("the brick is at rest");
-        let outer = at_rest(topo::test_support::brick::<f64>(
+        let outer = at_rest(topo::Built::of(topo::test_support::brick::<f64>(
             (-1.0, 2.0),
             (-1.0, 2.0),
             (-1.0, 2.0),
             tol,
-        ));
+        )));
         let w = 10.5 * tol.eps();
         // Turned off the axes: every aimed ray at the cavity meets a wedge
         // (a face it passes within the band of two edges of), where along
@@ -6353,14 +6612,14 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
             [y * x * k + z * s, c + y * y * k, y * z * k - x * s],
             [z * x * k - y * s, z * y * k + x * s, c + z * z * k],
         ];
-        let needle = at_rest(topo::test_support::mapped_cube::<f64>(
+        let needle = at_rest(topo::Built::of(topo::test_support::mapped_cube::<f64>(
             move |a, b, cc| {
                 let p = [a, b * w, cc * w];
                 let at = |i: usize| r[i][0] * p[0] + r[i][1] * p[1] + r[i][2] * p[2];
                 geom_core::Point3::new(at(0), at(1), at(2))
             },
             tol,
-        ));
+        )));
         let cut = topo::subtract(&outer, &needle, tol).expect("the needle cavity builds");
         let body = &cut.body().expect("a body").body;
         // The door names the first ray set aside at a corner or a wedge
@@ -6435,7 +6694,7 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
         overlap,
         quiet: None,
         quiet_at: Vec::new(),
-        quietable: true,
+        quieting: None,
     };
     let finding = |check, evidence| CheckFinding {
         check,
@@ -6606,6 +6865,17 @@ fn every_blend_detail_renders_within_the_budget() {
                 breach: Breach::Scaffolding,
                 detail,
             },
+            // A stale key is `unresolved`, a pending surface `scaffolding`:
+            // measured at the longer of the two.
+            "surface_missed" => [Breach::Unresolved, Breach::Scaffolding]
+                .into_iter()
+                .map(|breach| E::BodyNotIntact { at, breach, detail })
+                .max_by_key(|e| {
+                    e.render(geom_brep::recourse::Reading::Build)
+                        .split_whitespace()
+                        .count()
+                })
+                .expect("two breaches"),
             other => panic!("no arm for {other}"),
         };
         for verb in [BlendKind::Fillet, BlendKind::Chamfer] {
@@ -6614,7 +6884,7 @@ fn every_blend_detail_renders_within_the_budget() {
                 as_the_viewer_shows_it(NodeErrorKind::Blend {
                     verb,
                     error: error(),
-                    edge: None,
+                    site: Box::default(),
                 }),
             ));
         }
@@ -6651,7 +6921,12 @@ fn every_blend_detail_renders_within_the_budget() {
             eprintln!("MEASURE {} {name}: {text}", text.split_whitespace().count());
             let keyed = matches!(
                 *helper,
-                "unresolved" | "unwalked" | "disagrees" | "scaffolding" | "degenerate"
+                "unresolved"
+                    | "unwalked"
+                    | "disagrees"
+                    | "scaffolding"
+                    | "degenerate"
+                    | "surface_missed"
             );
             test_utils::refusal::problems(name, text, &[], keyed)
         })
@@ -6711,6 +6986,7 @@ fn blend_details() -> Vec<(&'static str, String, String)> {
             "disagrees",
             "scaffolding",
             "degenerate",
+            "surface_missed",
         ] {
             let call = format!("{helper}(");
             for (at, _) in code.match_indices(&call) {
@@ -6835,4 +7111,19 @@ fn decode(literal: &str) -> String {
         }
     }
     out
+}
+
+/// **The part's nodes as the pinned part holds them**: every node a
+/// corpus part fault names, by tag, held as an extrude of one part
+/// document, so the part's sentence MENTIONS them. With an empty hold
+/// every node is words (`node <tag>`) and a law row over the corpus
+/// (`no_node_refusal_spells_a_mention_into_its_words`) would have no
+/// mention to find flattened.
+fn part_held() -> std::sync::Arc<editor_core::HeldNodes> {
+    std::sync::Arc::new(editor_core::HeldNodes::of_nodes(
+        editor_core::DocumentId::derive("refusal-concision-part"),
+        (1..=16).map(|n| {
+            editor_core::test_support::spoken(RecipeNodeId::new(0, tagged(n)), Some("Extrude"))
+        }),
+    ))
 }

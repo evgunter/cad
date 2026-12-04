@@ -215,7 +215,7 @@ fn rim_station(body: &Body<f64>, e: EdgeKey) -> f64 {
         .certified()
         .expect("a revolved rim carries a certified carrier");
     match *c.carrier() {
-        Curve3::Circle(pncad::geom::Circle { frame, .. }) => frame.origin().y,
+        Curve3::Circle(circle) => circle.frame().origin().y,
         ref other => panic!("a latitude rim is a circle, got {other:?}"),
     }
 }
@@ -251,11 +251,7 @@ fn mouth_ball_centre() -> (f64, f64) {
 /// The `(major, minor)` radii of a band face's torus.
 fn band_torus(body: &Body<f64>, face: pncad::topo::FaceKey) -> (f64, f64) {
     match body.face_surface(face) {
-        Some(Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        }) => (*major_radius, *minor_radius),
+        Ok(Surface::Torus { ring, .. }) => (ring.major_radius(), ring.minor_radius()),
         other => panic!("a coaxial band is a torus, got {other:?}"),
     }
 }
@@ -399,7 +395,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let bands: Vec<pncad::topo::FaceKey> = rolled
         .body
         .faces()
-        .filter(|(fk, _)| matches!(rolled.body.face_surface(*fk), Some(Surface::Torus { .. })))
+        .filter(|(fk, _)| matches!(rolled.body.face_surface(*fk), Ok(Surface::Torus { .. })))
         .map(|(k, _)| k)
         .collect();
     assert_eq!(bands.len(), 3, "one torus band per rim");
@@ -442,7 +438,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         "the mouth band's spine radius is the ball centre's own radial coordinate \
          {cx}, got {mouth_major}"
     );
-    let Some(&Surface::Torus { frame, .. }) = rolled.body.get_surface(
+    let Ok(&Surface::Torus { frame, .. }) = rolled.body.get_surface(
         rolled
             .body
             .get_face(mouth_face)

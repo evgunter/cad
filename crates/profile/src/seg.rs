@@ -12,7 +12,10 @@
 //! The pair-contact classification ([`pair_contacts`]) is the closed-form
 //! simplicity core: line/line, line/arc, arc/arc, all exact. Its outcome
 //! vocabulary: a **crossing** (transversal interior contact), a
-//! **touch** (isolated contact at a segment endpoint), a **tangency**
+//! **touch** (isolated contact at a segment endpoint, found by reading
+//! the endpoint against the other segment), a **shared vertex** (an
+//! adjacent line pair's stored common vertex, a contact by
+//! construction and read by nothing), a **tangency**
 //! (isolated interior contact without crossing — semantically
 //! indeterminate for simplicity, escalated by the caller), an
 //! **overlap** (shared sub-locus of positive length on a common
@@ -24,11 +27,11 @@ use geom_core::ladder::{Answering, Climb, Refusal, Rung, climb};
 use geom_core::one_line::on_one_line_2d;
 use geom_core::period::{Exact, Extent, Period, TurnRows};
 use geom_core::{
-    Arc2, Band, Circles2, Decide, Decided, InfSpeed, Line2, Margin, MarginDiag, Point2, Real, Sign,
-    Vec2,
+    Arc2, Band, Circles2, Decide, Decided, Expression, InfSpeed, Line2, Margin, MarginDiag, Point2,
+    Real, Sign, Vec2,
 };
 
-use crate::validate::{ArcCheck, RecordedDirection};
+use crate::validate::{ArcCheck, RecordedDirection, SegmentKind};
 use crate::{Segment, SegmentDirections};
 
 /// The left normal: `v` rotated +90° counterclockwise, (−y, x).
@@ -615,6 +618,30 @@ pub fn resolution_headroom<T: Real>(scale: T, ulps: f64, band: Band) -> T {
     T::from_f64(band.escalate() / (ulps * f64::EPSILON)) - scale
 }
 
+/// **A table arc's radius is positive, decided** (`arc_radius`, margin
+/// the stored radius, meters), ahead of every reading of a point
+/// against it ([`check_carrier`]): a table is the one door a radius
+/// enters by that no gate decided, and one that is not definitely
+/// positive is no carrier for the start to lie on, refused under its
+/// own check ([`ArcCheck::Radius`]). Every gap past it holds
+/// [`Arc2::radius`]'s "positive in value" as a decided fact, so its
+/// `‖w‖ + radius` is not zero at a point of the carrier. The shape
+/// readings ahead of it (the arc's length and straightness) take the
+/// radius as a factor and no gap.
+///
+/// A sweep that mints a wall's radius from a validated arc's on the same
+/// band stands on this decision.
+fn radius_positive<T: Decide>(arc: Arc2<T>, band: Band) -> Result<(), SegIssue<T>> {
+    let radius = decide_reported(Gate::ArcRadius, Margin::of(arc.radius), band)
+        .map_err(SegIssue::escalated)?;
+    match radius.sign {
+        Sign::Positive => Ok(()),
+        Sign::Zero | Sign::Negative => Err(SegIssue::Inconsistent {
+            check: ArcCheck::Radius,
+        }),
+    }
+}
+
 /// Validation's two difference checks of a stored arc against its
 /// endpoints `a → b`, `arc_start_on_carrier` then `arc_landing`,
 /// decided at the run's band ([`build_seg`] states each margin).
@@ -628,8 +655,9 @@ fn check_carrier<T: Decide>(
     // A difference check's definite answer is a statement about the
     // input only where the scene's `f64` can read a difference that
     // small at the magnitude it was taken at ([`resolves`]).
+    radius_positive(arc, band)?;
     let scale = arc.radius.max(reach(arc.centre));
-    let on_carrier = arc.rim(a) - arc.radius;
+    let on_carrier = arc.off_carrier(a);
     let read = decide_reported(Gate::ArcStartOnCarrier, Margin::of(on_carrier), band)
         .map_err(SegIssue::escalated)?;
     match read.sign {
@@ -673,10 +701,14 @@ const DIRECTION_ULPS: f64 = 8.0;
 
 /// **The recorded directions of a table segment, against its vertices**
 /// ([`Consistency::Decide`]): a line's director walked the chord's
-/// length from its start, and an arc's radial walked its rim from the
-/// centre, each must land on the vertex it points at — the
+/// length from its start, and an arc's radial walked its stored radius
+/// from the centre, each must land on the vertex it points at — the
 /// **`segment_direction`** predicate, margin ‖o + ℓ·d − p‖ (meters,
-/// direct), which is Zero exactly when `d` is the unit `(p − o)/ℓ`. A
+/// direct), which is Zero exactly when `d` is `(p − o)/ℓ`. For an arc
+/// that is the reading its readers make of a recorded radial (the
+/// centre plus the stored radius along it is the vertex), not a mint of
+/// one: a radial minted from the points is the offset over its own
+/// length ([`mint_radial`]), and passes here to the carrier band. A
 /// definite miss is refused typed where the scene resolves it
 /// (**`segment_direction_resolution`**, [`resolves`]'s margin).
 ///
@@ -699,7 +731,7 @@ pub(crate) fn check_directions<T: Decide>(
             check_direction(
                 c,
                 s.a,
-                g.arc.rim(s.a),
+                g.arc.radius,
                 start,
                 RecordedDirection::StartRadial,
                 band,
@@ -707,7 +739,7 @@ pub(crate) fn check_directions<T: Decide>(
             check_direction(
                 c,
                 s.b,
-                g.arc.rim(s.b),
+                g.arc.radius,
                 end,
                 RecordedDirection::EndRadial,
                 band,
@@ -744,8 +776,8 @@ fn check_direction<T: Decide>(
 ) -> Result<(), SegIssue<T>> {
     // The one reading, and what "unit" means here: a miss within the
     // band bounds both the turn and the stretch, (|d| − 1)·ℓ ≤ miss by
-    // the triangle inequality, which is check 1's `Length` measure for a
-    // unit datum at arm ℓ (`geom::convention::frame_margins`).
+    // the triangle inequality: the direction is a unit to within ε at
+    // arm ℓ.
     let miss = (o + d * len).distance(p);
     let read = decide_reported(Gate::SegmentDirection, Margin::of(miss), band)
         .map_err(SegIssue::escalated)?;
@@ -774,135 +806,165 @@ fn check_direction<T: Decide>(
     }
 }
 
-/// **A direction minted from the vector `w`**: the axis it lies along,
-/// where one component is a Zero the symbolic tier PROVED and the
-/// other's sign is definite, signed by that sign as a literal ±1;
-/// otherwise `quotient`, `w` over its length. The axis carries no width
+/// **A direction minted from the vector `w`**: the axis it lies along
+/// where one component's expression is proved zero
+/// ([`geom_core::Expression::proves_zero`], ERROR-DESIGN E12's
+/// structural question), signed by one reading of the other component
+/// as a literal ±1; otherwise `quotient`, `w` over its length. The two
+/// are spellings of one real direction, and the axis carries no width
 /// the geometry lacks, which a quotient of two values that share a
 /// parameter does (`W − W` over a box).
 ///
-/// **What it guarantees:** an axis only where the tier proved the zero,
-/// so never a constant where the computation, over the reals, varies with
-/// the parameters (ERROR-DESIGN E12). **What it does not:** one branch at
-/// every valuation. The tier is not asked where the value channel reads a
-/// definite sign, nor, in a deferring session, on an escalation (an eager
-/// session offers it the escalation), so an identity whose `f64` value
-/// rounds off zero, or straddles it in a deferring session, takes the
-/// quotient where another valuation takes the axis. Lane by lane: audit
-/// row F43; the residual:
-/// `work/boxfinish/the-axis-mint-asks-for-proof-only-where-the-value-reads-zero.md`.
+/// Which spelling is taken is a function of the expression graph, for
+/// a document built inside its session: the question reads no value. A
+/// numeric scalar carries no expression, so there the axis arms cannot
+/// be reached and the sign is never read.
 ///
-/// **The readings** (`segment_direction_axis`, at the least band and
-/// outside the log) run in [`geom_core::sym::aside`]: kept where the
-/// axis is minted, discarded where the quotient is, whose answers the
-/// mint drops. A discarded reading still counts in the session's receipt
-/// ([`geom_core::SymCounts`]), and inside a deferring session its Zero
-/// keeps an entry on the session's list that no reader is obliged to
-/// discharge. Asking for proof only by a counted sign reading is
-/// `work/decide/a-construction-can-ask-whether-a-value-is-an-identity-only-by-taking-a-sign-reading.md`.
-fn axis_or<T: Decide>(w: Vec2<T>, quotient: Vec2<T>) -> Vec2<T> {
-    let (read, aside) = geom_core::sym::aside(|| {
-        geom_core::k_stats::unlogged("F43", || {
-            [
-                read_component(w.x, Band::least()),
-                read_component(w.y, Band::least()),
-            ]
-        })
-    });
-    let axis = match read {
-        [Component::ProvenZero, Component::Signed(s)] => Some(Vec2::new(T::zero(), s)),
-        [Component::Signed(s), Component::ProvenZero] => Some(Vec2::new(s, T::zero())),
-        _ => None,
+/// **The sign reading** (`segment_direction_axis`, outside the log,
+/// audit row F43) is a decision, taken at the least band: which way a
+/// chord points is its sign, and how long a chord must be is the
+/// question of the gates that own its length. Where it reads Zero the
+/// quotient stands.
+///
+/// **A chord with no length** (both components proved zero, or one
+/// proved and the other reading Zero) is given no axis: it takes the
+/// quotient, which is no direction there, and the verb's junction gate
+/// or validation's `vertex_separation` refuses it on that.
+///
+/// # Errors
+///
+/// [`AxisUnsigned`] where the sign reading escalates: the direction is
+/// along an axis and which way is undecided over the box.
+fn axis_or<T: Decide>(w: Vec2<T>, quotient: Vec2<T>) -> Result<Vec2<T>, AxisUnsigned<T>> {
+    let proved = |c: T| {
+        let of = c.expression()?;
+        Some((of, of.proves_zero()?))
     };
-    match axis {
-        Some(axis) => {
-            aside.keep();
-            axis
+    let sign = |zero: T::Expression, other: T| {
+        let read = geom_core::k_stats::unlogged("F43", || axis_sign(other, Band::least()));
+        match read {
+            Ok(Sign::Positive) => Ok(Some(T::one())),
+            Ok(Sign::Negative) => Ok(Some(-T::one())),
+            Ok(Sign::Zero) => Ok(None),
+            Err(source) => Err(AxisUnsigned { zero, source }),
         }
-        None => {
-            aside.discard();
-            quotient
-        }
-    }
+    };
+    let axis = match (proved(w.x), proved(w.y)) {
+        (Some((of, zero)), None) => sign(of, w.y)?.map(|s| Vec2::new(zero.zero(), s)),
+        (None, Some((of, zero))) => sign(of, w.x)?.map(|s| Vec2::new(s, zero.zero())),
+        (None, None) | (Some(_), Some(_)) => None,
+    };
+    Ok(axis.unwrap_or(quotient))
 }
 
-/// One component of the vector [`axis_or`] mints from, as it reads it.
-enum Component<T> {
-    /// A Zero the symbolic tier proved: an identity of the parameters.
-    ProvenZero,
-    /// A Zero no proof stands behind: zero at this valuation, or an
-    /// identity the tier did not prove (its budget, an opaque atom).
-    UnprovenZero,
-    /// A definite sign, as the literal ±1.
-    Signed(T),
-    /// The reading escalated.
-    Escalated,
+/// The sign of the component an axis points along
+/// (`segment_direction_axis`), read against `band`: the least band
+/// [`axis_or`] hands it.
+fn axis_sign<T: Decide>(other: T, band: Band) -> Result<Sign, Escalation> {
+    decide(Gate::SegmentDirectionAxis, Margin::of(other), band)
 }
 
-/// `c` read against `band` (`segment_direction_axis`), the least band
-/// [`axis_or`] passes it. A Zero is proven where
-/// [`geom_core::sym::deferred::discharge`] says so: it answers a margin
-/// the tier proved as it decided, and inside a deferring session, which
-/// proves nothing as it decides, it runs the tier for that one Zero.
-fn read_component<T: Decide>(c: T, band: Band) -> Component<T> {
-    match decide_reported(Gate::SegmentDirectionAxis, Margin::of(c), band) {
-        Err(_) => Component::Escalated,
-        Ok(d) => match d.sign {
-            Sign::Positive => Component::Signed(T::one()),
-            Sign::Negative => Component::Signed(-T::one()),
-            Sign::Zero if geom_core::sym::deferred::discharge(d.margin) => Component::ProvenZero,
-            Sign::Zero => Component::UnprovenZero,
-        },
-    }
+/// **A minted direction lies along an axis and its sign is undecided**
+/// ([`axis_or`]). It names the expression proved zero, so at a numeric
+/// scalar, which carries none, this error has no values and the mint's
+/// result is read with no arm for it (`validate.rs`'s `f64` witness).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AxisUnsigned<T: Real> {
+    /// The component proved zero.
+    #[expect(dead_code, reason = "its type is what a numeric scalar's caller reads")]
+    pub(crate) zero: T::Expression,
+    /// The sign reading's escalation.
+    pub(crate) source: Escalation,
 }
 
-/// **`x`'s sign as the literal ±1**, where it reads definite: a choice
+/// **`x`'s sign as a sense**, where it reads definite: a choice
 /// between sound spellings ([`geom_core::k_stats::choose`],
 /// `segment_direction_sign`, audit row F43), one reading per call;
-/// `None` at a tie, for the caller's other spelling. A literal rather
-/// than a `copysign` of one, so the symbolic tier reads a constant where
-/// the sign is known, not an opaque atom.
-pub(crate) fn literal_sign<T: Decide>(x: T) -> Option<T> {
+/// `None` at a tie, where the caller has no arc to spell and refuses.
+/// A sense ([`geom_core::ArcSweep`], whose sign is a literal ±1) rather
+/// than a `copysign`, so the symbolic tier reads a constant where the
+/// sign is known, not an opaque atom.
+pub(crate) fn literal_sign<T: Decide>(x: T) -> Option<geom_core::ArcSweep> {
     use geom_core::k_stats::{Pick, choose};
     match choose(Gate::SegmentDirectionSign.predicate(), Margin::of(x), "F43") {
-        Pick::Positive => Some(T::one()),
-        Pick::Negative => Some(-T::one()),
+        Pick::Positive => Some(geom_core::ArcSweep::Ccw),
+        Pick::Negative => Some(geom_core::ArcSweep::Cw),
         Pick::Tie => None,
     }
 }
 
-/// **The directions a validated segment records**: the ones its
-/// construction or its table recorded, `recorded`, where they are of the
-/// kind `s` reads as; otherwise decided here, once, from what the
-/// segment holds — a line's chord unit (`s.unit`, under the
-/// `vertex_separation` decision already taken), an arc's centre-to-vertex
-/// units over its rim at each end.
-pub(crate) fn validated_directions<T: Decide>(
+/// **A validated segment's kind, with the directions it records**: the
+/// ones its construction or its table recorded, `recorded`, where they
+/// are of the kind `s` reads as; otherwise decided here, once, from what
+/// the segment holds — a line's chord unit (`s.unit`, under the
+/// `vertex_separation` decision already taken), an arc's
+/// centre-to-vertex units over its rim at each end. An arc that reads
+/// as a line keeps no carrier, and its recorded radials go with it.
+///
+/// An arc recorded with a line's director is no input this sees:
+/// [`check_directions`] refuses a table whose directions are not of its
+/// segment's kind (`RecordedDirection::Kind`) before any segment is
+/// read, and a constructed loop records each segment's own kind.
+pub(crate) fn validated_kind<T: Decide>(
     s: &Seg<T>,
     recorded: Option<SegmentDirections<T>>,
-) -> SegmentDirections<T> {
-    match (&s.kind, recorded) {
-        (SegKind::Line, Some(d @ SegmentDirections::Line(_)))
-        | (SegKind::Arc(_), Some(d @ SegmentDirections::Arc { .. })) => d,
-        (SegKind::Line, _) => SegmentDirections::Line(mint_director(s.chord, s.unit)),
-        (SegKind::Arc(g), _) => SegmentDirections::Arc {
-            start: mint_radial(g.arc, s.a),
-            end: mint_radial(g.arc, s.b),
+) -> Result<SegmentKind<T>, AxisUnsigned<T>> {
+    let arc = |g: &ArcGeom<T>, radials| SegmentKind::Arc {
+        arc: g.arc,
+        turn: g.turn,
+        radials,
+    };
+    let minted_radials = |g: &ArcGeom<T>| Ok([mint_radial(g.arc, s.a)?, mint_radial(g.arc, s.b)?]);
+    Ok(match (&s.kind, recorded) {
+        (SegKind::Line, Some(SegmentDirections::Line(director))) => SegmentKind::Line { director },
+        (SegKind::Line, None | Some(SegmentDirections::Arc { .. })) => SegmentKind::Line {
+            director: mint_director(s.chord, s.unit)?,
         },
-    }
+        (SegKind::Arc(g), Some(SegmentDirections::Arc { start, end })) => arc(g, [start, end]),
+        (SegKind::Arc(g), None) => arc(g, minted_radials(g)?),
+        (SegKind::Arc(g), Some(SegmentDirections::Line(_))) => {
+            debug_assert!(
+                false,
+                "an arc recorded with a line's director is refused upstream"
+            );
+            arc(g, minted_radials(g)?)
+        }
+    })
 }
 
-/// **The chord's director, minted**: the chord `b − a` over its length,
-/// `unit` ([`ChordFrame`]'s one spelling), or the axis it lies along
-/// ([`axis_or`]). The one mint of a line's direction from its points.
-pub(crate) fn mint_director<T: Decide>(chord: Vec2<T>, unit: Vec2<T>) -> Vec2<T> {
+/// **The chord's director, minted**: the axis the chord `b − a` lies
+/// along, or `unit`, the chord over its length ([`axis_or`]). The one
+/// mint of a line's direction from its points.
+///
+/// # Errors
+///
+/// [`AxisUnsigned`], as [`axis_or`] answers it.
+pub(crate) fn mint_director<T: Decide>(
+    chord: Vec2<T>,
+    unit: Vec2<T>,
+) -> Result<Vec2<T>, AxisUnsigned<T>> {
     axis_or(chord, unit)
 }
 
-/// **The radial at `p`, minted**: `p − centre` over the rim at `p`
-/// ([`Arc2::rim`]), or the axis it lies along ([`axis_or`]). The one
-/// mint of an arc's direction from its points.
-pub(crate) fn mint_radial<T: Decide>(arc: Arc2<T>, p: Point2<T>) -> Vec2<T> {
+/// **The radial at `p`, minted**: the axis `p − centre` lies along, or
+/// that vector over the rim at `p` ([`Arc2::rim`], [`axis_or`]). The
+/// one mint of an arc's direction from its points. The divisor is the
+/// offset's own measured length, so a minted radial is a unit by
+/// construction: a vertex that holds only its points is on the carrier
+/// to validation's decision, so its offset over the stored radius is a
+/// unit only to that band. Dividing by the stored radius is red on
+/// `sweep`'s `a_cusp_whose_walls_part_definitely_builds_legal` (the
+/// wall's frame defect reaches its envelope) and on its
+/// `an_arc_wall_whose_radial_turns_with_a_boxed_bulge_stores_every_members_direction`
+/// (the wall's `u_ref` over the box is nine times wider).
+///
+/// # Errors
+///
+/// [`AxisUnsigned`], as [`axis_or`] answers it.
+pub(crate) fn mint_radial<T: Decide>(
+    arc: Arc2<T>,
+    p: Point2<T>,
+) -> Result<Vec2<T>, AxisUnsigned<T>> {
     let w = p - arc.centre;
     axis_or(w, w / arc.rim(p))
 }
@@ -983,7 +1045,7 @@ impl ArcRead {
 /// door's read-back ([`read_back_arc`]).
 fn sagitta<T: Real>(bow: T, len: T) -> Margin<T> {
     // Unsourced lever: the chord `|b − a|`, a length of the consumed segment, but `profile`
-    // has no extent home (`geom_brep` is not its dependency) to read it through.
+    // has no 2D point door (`work/oneround/profile-has-no-lever-door-a-2d-crate-can-call.md`).
     Margin::levered(bow * T::from_f64(0.5), geom_core::Lever::unsourced(len))
 }
 
@@ -992,9 +1054,9 @@ fn sagitta<T: Real>(bow: T, len: T) -> Margin<T> {
 /// stored arc against what its construction authored, each read through
 /// [`read_back`].
 ///
-/// - **Start on the carrier** ([`ArcRead::Start`], ‖a − centre‖ − r,
-///   [`READ_BACK_RIM_ULPS`]): the stored radius against the vertex the
-///   arc leaves.
+/// - **Start on the carrier** ([`ArcRead::Start`], ‖a − centre‖ − r
+///   as [`Arc2::off_carrier`] spells it, [`READ_BACK_RIM_ULPS`]): the
+///   stored radius against the vertex the arc leaves.
 /// - **Landing** ([`ArcRead::Landing`], [`LANDING_ULPS`]): ‖landing(a) − b‖.
 ///   For an arc whose end is on its carrier only to an inline
 ///   ε-decision the door made ([`crate::Facts::Decided`]), the landing
@@ -1050,7 +1112,7 @@ pub(crate) fn read_back_arc<T: Decide>(
     let carrier = || arc.radius.max(reach(arc.centre));
     read_back(
         ArcRead::Start,
-        Reading::Difference(arc.rim(a) - arc.radius),
+        Reading::Difference(arc.off_carrier(a)),
         || reach(a),
         || carrier().max(reach(a)),
         READ_BACK_RIM_ULPS,
@@ -1078,7 +1140,7 @@ pub(crate) fn read_back_arc<T: Decide>(
     if let Some(q) = built.through {
         read_back(
             ArcRead::ThroughPoint,
-            Reading::Difference(arc.rim(q) - arc.radius),
+            Reading::Difference(arc.off_carrier(q)),
             || reach(a).max(reach(b)).max(reach(q)),
             || carrier().max(reach(q)),
             READ_BACK_RIM_ULPS,
@@ -1160,9 +1222,10 @@ enum Reading<T> {
 /// digits and also inflated the magnitude it stored (a carrier flattened
 /// to 1e12 m) still reads as the defect it is; the clearance reads the
 /// STORED magnitude, so a sound arc whose stored form is legitimately
-/// far out is never called one. A miss that is not finite (a rim past
-/// 1.3e154 m overflows) is the scene's, never a defect. A difference in
-/// the band, or poisoned, escalates. Not a verdict
+/// far out is never called one. A miss that is not finite (a landing
+/// past the range) is the scene's, never a defect. A difference in the
+/// band, or poisoned (a rim past 1.3e154 m, whose square overflows the
+/// gap), escalates. Not a verdict
 /// (`k_stats::check_unlogged`): a box leaf has no row for it.
 ///
 /// It shares [`resolves`]'s headroom and not its door: validation's
@@ -1275,14 +1338,10 @@ fn chord_side_reported<T: Decide>(
 }
 
 /// **`circle_side`** — which side of an arc's carrier circle a point
-/// lies on. Margin: |q − c| − r, the rim through [`Arc2::rim`]
+/// lies on. Margin: |q − c| − r, as [`Arc2::off_carrier`] spells it
 /// (meters; positive = outside).
 fn circle_side<T: Decide>(g: &ArcGeom<T>, q: Point2<T>, band: Band) -> Result<Sign, Escalation> {
-    decide(
-        Gate::CircleSide,
-        Margin::of(g.arc.rim(q) - g.arc.radius),
-        band,
-    )
+    decide(Gate::CircleSide, Margin::of(g.arc.off_carrier(q)), band)
 }
 
 /// **`line_span`** — whether a point *known to lie on the carrier line*
@@ -1432,7 +1491,8 @@ pub(crate) fn junction_reverses<T: Decide>(
         decide(
             Gate::PathJunctionSide,
             // Unsourced lever: the leg's arm ([`Seg::arm`]: a line's length, an arc's lesser of
-            // radius and chord), a length of the consumed leg with no extent home in `profile`.
+            // radius and chord), a length of the consumed leg with no 2D door
+            // (`work/oneround/profile-has-no-lever-door-a-2d-crate-can-call.md`).
             Margin::levered(arriving.dot(departing), geom_core::Lever::unsourced(arm)),
             band
         )?,
@@ -1557,8 +1617,8 @@ pub(crate) fn junction_turn<T: Decide>(
         decide_reported(
             gate,
             // Unsourced lever: the shorter leg's arm ([`Seg::arm`]: a line's length, an arc's
-            // lesser of radius and chord), a length of the consumed legs with no extent home in
-            // `profile`.
+            // lesser of radius and chord), a length of the consumed legs with no 2D door
+            // (`work/oneround/profile-has-no-lever-door-a-2d-crate-can-call.md`).
             Margin::levered(read, geom_core::Lever::unsourced(arm)),
             band,
         )?,
@@ -1656,7 +1716,15 @@ pub(crate) fn joint_tangency<T: Decide>(
 
 /// **`carrier_line_circle`'s margin, in one place**: the clearance
 /// `r − |h|` between a line's carrier and a circle's, where `h` is the
-/// centre's signed offset from the line, [`Line2::side`]. Returned with the SCALE its arithmetic passes through — the
+/// centre's signed offset from the line, [`Line2::side`], read through
+/// [`geom_core::radius_gap`] at the offset's magnitude `|h|`: the same
+/// real at every scalar's own accuracy. Over a box it is not the zero
+/// form where the construction made the line tangent: an `abs` is an
+/// atom whose square the tier does not reduce, so the fillet verb over
+/// a wide box stops here. Spelled at `√(h²)` the numerator is `h² − r²`
+/// and that verb passes, at a measured cost elsewhere (one of the
+/// filleted bracket's theorems and more frozen forms on three
+/// documents), so the magnitude it is. Returned with the SCALE its arithmetic passes through — the
 /// radius and the two points' own coordinate magnitudes — because both
 /// the subtraction and the `C − a` inside `h` cancel first-order in
 /// that magnitude, and the clearance therefore resolves only to about
@@ -1669,9 +1737,9 @@ pub(crate) fn joint_tangency<T: Decide>(
 /// the same `h`, so the
 /// clearance and the crossings cannot drift apart.
 pub(crate) fn carrier_line_circle_margin<T: Real>(line: Line2<T>, g: &ArcGeom<T>) -> (T, T) {
-    let h = line.distance(g.arc.centre);
+    let h = line.side(g.arc.centre);
     (
-        g.arc.radius - h,
+        -geom_core::radius_gap(h.abs(), g.arc.radius),
         g.arc
             .radius
             .max(reach(g.arc.centre))
@@ -1690,8 +1758,15 @@ pub(crate) fn reach<T: Real>(p: Point2<T>) -> T {
 /// The kind of an isolated contact between two segments.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CKind {
-    /// Contact at a segment endpoint (of at least one of the two).
+    /// Contact at a segment endpoint (of at least one of the two),
+    /// found by a reading: an end on the other's carrier and in its span,
+    /// or a candidate on both carriers at an end of either span. An
+    /// adjacent pair's shared vertex is one wherever it is read rather
+    /// than recognised (the curved arms).
     Touch,
+    /// An adjacent pair's shared stored vertex ([`SharedEnds`]): an end
+    /// of both, the adjacency's own contact by construction.
+    SharedVertex,
     /// Transversal contact interior to both segments.
     Crossing,
     /// Tangential carrier contact interior to both segments (touching
@@ -1721,13 +1796,13 @@ pub(crate) enum PairOutcome<T: Real> {
 /// Classifies every contact between two segments — the simplicity core.
 /// Dispatches on carrier kinds; all closed form. Errors are in-band /
 /// poisoned classifications, propagated for the caller to wrap (D4 ¶3).
-/// `shared` is a stored vertex the pair shares, an end of each (an
-/// adjacent pair, `validate::judge_pair`); only two lines read it, where
-/// their sides escalate ([`line_line`]).
+/// `shared` names the stored vertex the pair shares, an end of each (an
+/// adjacent pair, `validate::judge_pair`); only two lines read it
+/// ([`line_line`]).
 pub(crate) fn pair_contacts<T: Decide>(
     s1: &Seg<T>,
     s2: &Seg<T>,
-    shared: Option<Point2<T>>,
+    shared: Option<SharedEnds>,
     band: Band,
 ) -> Result<PairOutcome<T>, Escalation> {
     match (&s1.kind, &s2.kind) {
@@ -1735,6 +1810,66 @@ pub(crate) fn pair_contacts<T: Decide>(
         (SegKind::Line, SegKind::Arc(g2)) => line_arc(s1, s2, g2, band),
         (SegKind::Arc(g1), SegKind::Line) => line_arc(s2, s1, g1, band),
         (SegKind::Arc(g1), SegKind::Arc(g2)) => arc_arc(s1, g1, s2, g2, band),
+    }
+}
+
+/// Which ends of a pair are the one stored vertex an adjacent pair
+/// shares: the loop stores each vertex once, and both segments' ends at
+/// it are that point.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SharedEnds {
+    /// The first segment's end is the second's start.
+    EndToStart,
+    /// The first segment's start is the second's end.
+    StartToEnd,
+}
+
+impl SharedEnds {
+    /// The shared vertex, read off the first segment.
+    pub(crate) fn point<T: Real>(self, s1: &Seg<T>) -> Point2<T> {
+        match self {
+            Self::EndToStart => s1.b,
+            Self::StartToEnd => s1.a,
+        }
+    }
+
+    /// Whether `end` is the shared vertex.
+    fn holds(self, end: PairEnd) -> bool {
+        matches!(
+            (self, end),
+            (Self::EndToStart, PairEnd::FirstEnd | PairEnd::SecondStart)
+                | (Self::StartToEnd, PairEnd::FirstStart | PairEnd::SecondEnd)
+        )
+    }
+}
+
+/// One of a pair's four ends, which [`line_line`] reads against the
+/// other segment's carrier.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PairEnd {
+    FirstStart,
+    FirstEnd,
+    SecondStart,
+    SecondEnd,
+}
+
+impl PairEnd {
+    /// The end's stored point.
+    fn point<T: Real>(self, s1: &Seg<T>, s2: &Seg<T>) -> Point2<T> {
+        match self {
+            Self::FirstStart => s1.a,
+            Self::FirstEnd => s1.b,
+            Self::SecondStart => s2.a,
+            Self::SecondEnd => s2.b,
+        }
+    }
+
+    /// The segment whose carrier the end is read against: the other one.
+    fn host<'s, T: Real>(self, s1: &'s Seg<T>, s2: &'s Seg<T>) -> &'s Seg<T> {
+        match self {
+            Self::FirstStart | Self::FirstEnd => s2,
+            Self::SecondStart | Self::SecondEnd => s1,
+        }
     }
 }
 
@@ -1810,7 +1945,7 @@ fn touches_only_near_the_shared_end<T: Decide>(host: &Seg<T>, other: &Seg<T>, ba
     matches!(
         decide(
             Gate::CollinearOverlap,
-            Margin::of(along.extent() + along.noise),
+            Margin::of(along.overlap().upper_end()),
             band
         ),
         Ok(Sign::Zero | Sign::Negative)
@@ -1825,16 +1960,19 @@ fn touches_only_near_the_shared_end<T: Decide>(host: &Seg<T>, other: &Seg<T>, ba
 /// ways. An overlap where even its lower bound is definitely positive;
 /// disjoint where even its upper bound is definitely negative; a touch,
 /// at the overlap's middle, where both read zero; and the bounds'
-/// straddle otherwise.
+/// straddle otherwise. Where the pair shares a vertex (`shared`, its
+/// point) that vertex is in both spans, so a touch both bounds read zero
+/// is that vertex, and it is returned as it is stored.
 fn collinear_overlap<T: Decide>(
     host: &Seg<T>,
     other: &Seg<T>,
+    shared: Option<Point2<T>>,
     band: Band,
 ) -> Result<PairOutcome<T>, Escalation> {
     let along = on_one_line_2d(host.unit, (host.a, host.b), (other.a, other.b), T::zero());
     let lower = decide_reported(
         Gate::CollinearOverlap,
-        Margin::of(along.extent() - along.noise),
+        Margin::of(along.overlap().lower_end()),
         band,
     )?;
     if lower.sign == Sign::Positive {
@@ -1842,14 +1980,20 @@ fn collinear_overlap<T: Decide>(
     }
     let upper = decide_reported(
         Gate::CollinearOverlap,
-        Margin::of(along.extent() + along.noise),
+        Margin::of(along.overlap().upper_end()),
         band,
     )?;
     Ok(match (lower.sign, upper.sign) {
         (Sign::Negative, Sign::Negative) => PairOutcome::Contacts(Vec::new()),
-        (Sign::Zero, Sign::Zero) => PairOutcome::Contacts(vec![Contact {
-            point: host.a + host.unit * along.mid(),
-            kind: CKind::Touch,
+        (Sign::Zero, Sign::Zero) => PairOutcome::Contacts(vec![match shared {
+            Some(point) => Contact {
+                point,
+                kind: CKind::SharedVertex,
+            },
+            None => Contact {
+                point: host.a + host.unit * along.mid(),
+                kind: CKind::Touch,
+            },
         }]),
         _ => {
             return Err(crate::gate::straddle(
@@ -1888,18 +2032,33 @@ fn collinear_overlap<T: Decide>(
 /// - Only then does an in-band side escalate. Strictly opposite sides
 ///   both ways ⇒ one proper crossing; any Zero ⇒ endpoint-on-carrier
 ///   configurations resolved by `line_span`.
+///
+/// The `shared` vertex is an end of both segments, so it is on the
+/// other's carrier and within its span: its two sides are Zero and its
+/// touch holds, none of them read. Read, they would recompute the
+/// vertex's offset and arc length from the chord it ends, which over a
+/// box carries the box on both factors and straddles the band.
 fn line_line<T: Decide>(
     s1: &Seg<T>,
     s2: &Seg<T>,
-    shared: Option<Point2<T>>,
+    shared: Option<SharedEnds>,
     band: Band,
 ) -> Result<PairOutcome<T>, Escalation> {
     if shared.is_none() && gaps_apart(s1, s2, band) {
         return Ok(PairOutcome::Contacts(Vec::new()));
     }
-    let side = |host: &Seg<T>, q: Point2<T>| chord_side(host, q, band).map(|(sign, _)| sign);
-    let on_1 = [side(s1, s2.a), side(s1, s2.b)];
-    let on_2 = [side(s2, s1.a), side(s2, s1.b)];
+    use PairEnd::{FirstEnd, FirstStart, SecondEnd, SecondStart};
+    let is_shared = |end: PairEnd| shared.is_some_and(|ends| ends.holds(end));
+    let side = |end: PairEnd| {
+        if is_shared(end) {
+            Ok(Sign::Zero)
+        } else {
+            chord_side(end.host(s1, s2), end.point(s1, s2), band).map(|(sign, _)| sign)
+        }
+    };
+    let shared_point = shared.map(|ends| ends.point(s1));
+    let on_1 = [side(SecondStart), side(SecondEnd)];
+    let on_2 = [side(FirstStart), side(FirstEnd)];
     let separated = |pair: &[Result<Sign, Escalation>; 2]| {
         matches!(
             pair,
@@ -1915,10 +2074,10 @@ fn line_line<T: Decide>(
     let collinear =
         |pair: &[Result<Sign, Escalation>; 2]| matches!(pair, [Ok(Sign::Zero), Ok(Sign::Zero)]);
     if collinear(&on_1) {
-        return collinear_overlap(s1, s2, band);
+        return collinear_overlap(s1, s2, shared_point, band);
     }
     if collinear(&on_2) {
-        return collinear_overlap(s2, s1, band);
+        return collinear_overlap(s2, s1, shared_point, band);
     }
     let sides = (|| Ok([on_1[0]?, on_1[1]?, on_2[0]?, on_2[1]?]))();
     let [o_c, o_d, o_a, o_b] = match sides {
@@ -1926,12 +2085,12 @@ fn line_line<T: Decide>(
         // An in-band side of an adjacent pair whose overlap along `s1`
         // is within the band: its only contact is the shared vertex.
         Err(_)
-            if let Some(v) = shared
+            if let Some(point) = shared_point
                 && touches_only_near_the_shared_end(s1, s2, band) =>
         {
             return Ok(PairOutcome::Contacts(vec![Contact {
-                point: v,
-                kind: CKind::Touch,
+                point,
+                kind: CKind::SharedVertex,
             }]));
         }
         Err(source) => return Err(source),
@@ -1959,15 +2118,21 @@ fn line_line<T: Decide>(
         // Non-collinear with some endpoint on a carrier: the carriers
         // meet exactly once, at that endpoint, read by [`touches`]' rule
         // from the side read above.
-        for (host, o, q) in [
-            (s1, o_c, s2.a),
-            (s1, o_d, s2.b),
-            (s2, o_a, s1.a),
-            (s2, o_b, s1.b),
+        for (end, o) in [
+            (SecondStart, o_c),
+            (SecondEnd, o_d),
+            (FirstStart, o_a),
+            (FirstEnd, o_b),
         ] {
-            if touches_from(host, q, Ok(o), band)? {
+            let point = end.point(s1, s2);
+            if is_shared(end) {
                 contacts.push(Contact {
-                    point: q,
+                    point,
+                    kind: CKind::SharedVertex,
+                });
+            } else if touches_from(end.host(s1, s2), point, Ok(o), band)? {
+                contacts.push(Contact {
+                    point,
                     kind: CKind::Touch,
                 });
             }
@@ -2127,7 +2292,7 @@ fn segment_clear_of_circle<T: Decide>(line: &Seg<T>, g: &ArcGeom<T>, tc: T, band
 /// `r` taken against it.
 fn end_clear_of_circle<T: Decide>(g: &ArcGeom<T>, q: Point2<T>, outside: bool, band: Band) -> bool {
     let charge = geom_core::rounding_charge(reach(q) + reach(g.arc.centre) + g.arc.radius);
-    let rim = g.arc.rim(q) - g.arc.radius;
+    let rim = g.arc.off_carrier(q);
     let (margin, side) = if outside {
         (rim - charge, Sign::Positive)
     } else {
@@ -2398,7 +2563,9 @@ fn arc_arc<T: Decide>(
                                 Ok(Sign::Zero | Sign::Negative) => tangent()?,
                                 Err(undecided) => {
                                     let interior = |found: &[Contact<T>]| {
-                                        found.iter().any(|c| !matches!(c.kind, CKind::Touch))
+                                        found.iter().any(|c| {
+                                            matches!(c.kind, CKind::Crossing | CKind::Tangency)
+                                        })
                                     };
                                     // No certificate is asked here: an arc
                                     // clear of the other's circle keeps every
@@ -2938,7 +3105,7 @@ mod pair_contact_tests {
                 continue;
             }
             let old = sign(decide(Gate::CollinearOverlap, Margin::of(margin), band));
-            let new = match collinear_overlap(&s1, &s2, band) {
+            let new = match collinear_overlap(&s1, &s2, None, band) {
                 Ok(PairOutcome::Overlap) => Ok(Sign::Positive),
                 Ok(PairOutcome::Contacts(c)) if c.is_empty() => Ok(Sign::Negative),
                 Ok(PairOutcome::Contacts(_)) => Ok(Sign::Zero),
@@ -3065,7 +3232,7 @@ mod pair_contact_tests {
             let along = |q: [i128; 2]| (q[0] - p0[0]) * a + (q[1] - p0[1]) * b;
             let (t0, t1, end) = (along(q0), along(q1), along(p1));
             let r = (t0.max(t1).min(end) - t0.min(t1).max(0)) as f64 * grid / c as f64;
-            let read = match collinear_overlap(&s1, &s2, band) {
+            let read = match collinear_overlap(&s1, &s2, None, band) {
                 Ok(PairOutcome::Overlap) => "overlap",
                 Ok(PairOutcome::Contacts(c)) if c.is_empty() => "disjoint",
                 Ok(PairOutcome::Contacts(_)) => "touch",
@@ -3111,7 +3278,7 @@ mod pair_contact_tests {
             (211658.07383996708, -22502.229717807786),
             band,
         );
-        match collinear_overlap(&s1, &s2, band) {
+        match collinear_overlap(&s1, &s2, None, band) {
             Err(e) => assert_eq!(e.source().predicate, Some("collinear_overlap")),
             Ok(PairOutcome::Overlap) => panic!("read an overlap"),
             Ok(PairOutcome::Contacts(c)) => panic!("read {} contacts", c.len()),
@@ -3256,8 +3423,11 @@ mod pair_contact_tests {
                 e.source().predicate
             ),
         }
-        for (host, other) in [(&leaving, &arriving), (&arriving, &leaving)] {
-            for shared in [None, Some(pt(v))] {
+        for (host, other, ends) in [
+            (&leaving, &arriving, SharedEnds::StartToEnd),
+            (&arriving, &leaving, SharedEnds::EndToStart),
+        ] {
+            for shared in [None, Some(ends)] {
                 match pair_contacts(host, other, shared, band) {
                     Err(e) => assert_eq!(
                         e.source().predicate,
@@ -3322,11 +3492,14 @@ mod pair_contact_tests {
             let (Ok(prev), Ok(next)) = (build(prev), build(next)) else {
                 continue;
             };
-            for (host, other) in [(&prev, &next), (&next, &prev)] {
+            for (host, other, ends) in [
+                (&prev, &next, SharedEnds::EndToStart),
+                (&next, &prev, SharedEnds::StartToEnd),
+            ] {
                 if pair_contacts(host, other, None, band).is_ok() {
                     continue;
                 }
-                if pair_contacts(host, other, Some(prev.b), band).is_err() {
+                if pair_contacts(host, other, Some(ends), band).is_err() {
                     continue;
                 }
                 rescued += 1;

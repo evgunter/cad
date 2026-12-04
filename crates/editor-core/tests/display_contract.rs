@@ -297,7 +297,7 @@ fn an_unnamed_entity_names_the_lookup_and_no_hit_test() {
 
 test_utils::f6_variants! {
     /// `NodeStanding`'s census — see [`NODE_PICK_ERROR`].
-    const NODE_STANDING: NodeStanding = [NotEvaluated, NotInDocument, Failed, Poisoned];
+    const NODE_STANDING: NodeStanding = [NotEvaluated, NotInDocument, Members, Failed, Poisoned];
 }
 
 /// The standing names itself — the node, its state, where the repair
@@ -314,6 +314,15 @@ fn node_standing_display_names_its_content_and_no_door() {
         (
             NodeStanding::NotInDocument { node },
             vec!["node 000000000006", "not a node of the document"],
+        ),
+        (
+            NodeStanding::Members { node },
+            vec![
+                "node 000000000006",
+                "once per member",
+                "no one value",
+                "read its members",
+            ],
         ),
         (
             NodeStanding::Failed { node },
@@ -1010,6 +1019,7 @@ test_utils::f6_variants! {
         OutputSignature,
         VarNotMinted,
         NameOnMissingVar,
+        IndexSeat,
         VarNameTwice,
         ReaderOfUnmintedVar,
         SlotVarKind,
@@ -1090,7 +1100,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
     let cases = [
         (
             SnapshotError::NodeNotMinted { id: node() },
-            vec!["Extrude \"base plate\" (000000000005) is not in the document's mint log"],
+            vec!["\"base plate\" (000000000005) is not in the document's mint log"],
         ),
         (
             SnapshotError::PlacementReadsNoSource {
@@ -1098,7 +1108,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 read: editor_core::SpokenVar::new(editor_core::VarId::new(9, tagged(9)), None),
             },
             vec![
-                "Extrude \"base plate\" (000000000005) reads #9:",
+                "\"base plate\" (000000000005) reads #9:",
                 "as its source directly",
                 "through a source",
             ],
@@ -1128,7 +1138,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 var: editor_core::SpokenVar::new(editor_core::VarId::new(9, tagged(9)), None),
             },
             vec![
-                "Extrude \"base plate\" (000000000005)'s target reads #9:",
+                "\"base plate\" (000000000005)'s target reads #9:",
                 "mint log does not hold as a variable",
                 "written before an operand was a read",
             ],
@@ -1145,7 +1155,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 expected: editor_core::SlotKind::Is(editor_core::VarKind::Body),
             },
             vec![
-                "Extrude \"base plate\" (000000000005)'s target reads #9:",
+                "\"base plate\" (000000000005)'s target reads #9:",
                 "which is a profile, where it takes a body",
             ],
         ),
@@ -1186,7 +1196,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
         (
             SnapshotError::WitnessSite { node: node() },
             vec![
-                "a witness is attached to Extrude \"base plate\" (000000000005)",
+                "a witness is attached to \"base plate\" (000000000005)",
                 "bears no sketch",
             ],
         ),
@@ -1367,6 +1377,14 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             ],
         ),
         (
+            SnapshotError::IndexSeat {
+                var: editor_core::VarId::new(0, tagged(7)),
+                other: editor_core::VarId::new(0, tagged(8)),
+                fault: editor_core::persist::IndexSeatFault::YieldIndex,
+            },
+            vec!["yields #0:0000000000080000, which is an index"],
+        ),
+        (
             SnapshotError::VarNameTwice {
                 name: VarName::from_static("width"),
                 a: editor_core::VarId::new(0, tagged(7)),
@@ -1380,7 +1398,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 var: editor_core::VarId::new(0, tagged(7)),
             },
             vec![
-                "Extrude \"base plate\" (000000000005) reads variable #0:0000000000070000",
+                "\"base plate\" (000000000005) reads variable #0:0000000000070000",
                 "never minted",
             ],
         ),
@@ -1523,7 +1541,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 error: MetaVersionError::MissingVersion,
             },
             vec![
-                "metadata \"swatch\" on the start cap of Extrude \"base plate\" (000000000005)",
+                "metadata \"swatch\" on the start cap of \"base plate\" (000000000005)",
                 "\"v\" version field",
             ],
         ),
@@ -1624,7 +1642,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 step: StepId::new(0, tagged(8)),
             },
             vec![
-                "of Extrude \"base plate\" (000000000005) spells",
+                "of \"base plate\" (000000000005) spells",
                 "profile step id 000000000008",
                 "mint log does not hold",
             ],
@@ -1987,6 +2005,49 @@ fn a_resized_group_states_the_group_fact_and_claims_no_flip() {
     }
 }
 
+/// **A parting says where in words and claims no cause**: the site is
+/// said by what it asks, a query's search or a test's question, and
+/// its static name and the step ride `Debug`, as a predicate's name
+/// does.
+#[test]
+fn a_parting_says_where_and_claims_no_cause() {
+    use geom_core::k_stats::{QuerySite, TestSite};
+    let node = RecipeNodeId::new(0, tagged(8));
+    let rows = [
+        (
+            Diagnosis::Parted {
+                node,
+                site: QuerySite::new("bool_glue_pairs", "the faces whose boxes meet a face's")
+                    .site(),
+                step: 19,
+            },
+            "at node 000000000008, the two runs part where the search for the faces whose \
+             boxes meet a face's found other candidates, before any verdict flipped; which \
+             change made it do so is not on record",
+            "bool_glue_pairs",
+        ),
+        (
+            Diagnosis::Parted {
+                node,
+                site: TestSite::new(
+                    "blend_reach_cell_clear",
+                    "a metered cell reads surely clear",
+                )
+                .site(),
+                step: 19,
+            },
+            "at node 000000000008, the two runs part where the test whether a metered cell \
+             reads surely clear answered otherwise, before any verdict flipped; which change \
+             made it do so is not on record",
+            "blend_reach_cell_clear",
+        ),
+    ];
+    for (d, want, name) in rows {
+        assert_eq!(d.to_string(), want);
+        assert_f6(&d, &[], &["Parted", name, "19"]);
+    }
+}
+
 /// The two scopes of the with-history lanes say which one answered,
 /// in exact sentences: a path arm claims the name's derivation path,
 /// and the upstream arm claims only that its node feeds the minting
@@ -2224,6 +2285,11 @@ fn a_lever_refusal_names_the_instance_and_why() {
         &["FaceUnbounded", "Nurbs"],
     );
     assert_f6(
+        &reach(ReachRefusal::FacePending { face }),
+        &["instance 000000000007", "no surface yet", "Recourse"],
+        &["FacePending"],
+    );
+    assert_f6(
         &reach(ReachRefusal::MalformedBody { face }),
         &["instance 000000000007", "not well formed"],
         &["MalformedBody"],
@@ -2298,7 +2364,6 @@ test_utils::f6_variants! {
         SharedRim,
         ChordOffRim,
         MemberEdgeTied,
-        ConventionalVertex,
         ClosedCarrierUnread,
         CarrierUnplaced,
         PartnerUnread,
@@ -2307,7 +2372,6 @@ test_utils::f6_variants! {
         UnsupportedJoin,
         UnsupportedUnionName,
         HoldingsUnread,
-        UnsupportedTurnedCell,
         WayInZeroBand,
         JoinedPieceOffRoot,
         BandVerdictsDisagree,
@@ -2477,9 +2541,9 @@ fn naming_error_display_names_its_content_not_its_struct() {
         ),
         (
             NamingError::Emission {
-                what: "a chart cut survives in the result",
+                what: "a carried edge's group names no operand",
             },
-            vec!["a chart cut survives in the result"],
+            vec!["a carried edge's group names no operand"],
         ),
         (
             NamingError::SplitLineage(topo::SplitLineageCycle { edge }),
@@ -2545,17 +2609,6 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 shape: editor_core::DisagreeShape::PiecesAtOneVertex,
             },
             vec!["two pieces of one member line", "longer than the band"],
-        ),
-        (
-            NamingError::UnsupportedTurnedCell {
-                read: editor_core::VarId::new(0, tagged(38)),
-                cell: topo::Cell::Edge(topo::EdgeKey::default()),
-            },
-            vec![
-                "turned a sphere",
-                "a piece of its seam",
-                "descends from no cell",
-            ],
         ),
         (
             NamingError::SharedRim {
@@ -2641,17 +2694,6 @@ fn naming_error_display_names_its_content_not_its_struct() {
             vec!["a vertex of a Boolean's result settles on a cell the result does not hold"],
         ),
         (
-            NamingError::ConventionalVertex {
-                vertex: topo::VertexKey::default(),
-                body: 3,
-            },
-            vec![
-                "conventional vertex",
-                "output body 3",
-                "a-conventional-vertex",
-            ],
-        ),
-        (
             NamingError::MemberEdgeTied {
                 member: editor_core::VarId::new(0, tagged(37)),
                 edge: Box::new(StableName {
@@ -2673,14 +2715,14 @@ fn naming_error_display_names_its_content_not_its_struct() {
         (
             NamingError::HoldingsUnread {
                 face: None,
-                refusal: topo::HeldRefusal::Recharted {
-                    face: (1, topo::FaceKey::default()),
+                refusal: topo::HeldRefusal::UncutRemainder {
+                    face: topo::FaceKey::default(),
                 },
             },
             vec![
                 "which member faces a region the boolean discarded holds area of",
                 "could not be read",
-                "turned before the boolean",
+                "a region no step cut",
             ],
         ),
         (
@@ -2840,6 +2882,7 @@ test_utils::f6_variants! {
         ProductOutsideWorld,
         ValueDropped,
         AnonymousVarRemoved,
+        YieldRemoved,
     ];
 }
 
@@ -2984,6 +3027,13 @@ fn maintenance_display_says_what_the_edit_did() {
                 "nothing reading #0:0000000000070000",
                 "the tolerance it carried went with it",
             ],
+        ),
+        (
+            Maintenance::YieldRemoved {
+                binder: editor_core::SpokenVar::new(editor_core::VarId::new(0, tagged(3)), None),
+                var: editor_core::SpokenVar::new(editor_core::VarId::new(0, tagged(7)), None),
+            },
+            vec!["yields #0:0000000000070000 no more", "the edit removed it"],
         ),
     ];
     assert_f6_every_variant(&cases, &MAINTENANCE, &[]);
@@ -3531,7 +3581,7 @@ fn an_edit_refusal_does_not_repeat_the_noun_its_spoken_node_says() {
     for (error, said) in rows {
         let text = error.to_string();
         for node in said {
-            let spoken = node.to_string();
+            let spoken = editor_core::test_support::node_text(&node);
             let at = text
                 .find(&spoken)
                 .unwrap_or_else(|| panic!("{error:?} does not say {spoken}: {text}"));

@@ -228,7 +228,7 @@ fn a_mekr_on_a_minted_wall_leaves_the_face_complete() {
 
 /// **The op mints nothing onto an unminted face.** A wall whose rows
 /// are detached stores none, and the op mints none onto it: an unminted
-/// face is the producer's closing mint's, and a row minted onto it would
+/// face is the finish's to complete, and a row minted onto it would
 /// half-mint it the other way.
 /// The seed face on the same cylinder keeps its rows, so the op's plan
 /// runs; it reads the face it touches, not the body, and the seed
@@ -258,7 +258,7 @@ fn a_lone_vertex_face_on_a_minting_chart_stays_unminted() {
     body.set_face_surface(
         seed.face,
         topo::construction::FaceSurface::New {
-            surface: CylFrame::canonical(1.0).surface(),
+            surface: CylFrame::canonical(1.0).surface(geom_core::Tol::witness()),
             sense: true,
         },
     )
@@ -329,7 +329,12 @@ fn a_strut_that_bows_off_the_chart_between_its_ends_leaves_the_face_unminted() {
     let radius = from_c.norm();
     let axis = from_c.cross(to_c).normalize();
     let theta = 2.0 * (half / inset).atan();
-    let carrier = geom::Curve3::circle(centre, axis, radius, from_c / radius);
+    let carrier = geom::Curve3::circle(
+        centre,
+        axis,
+        geom_core::Size::fixture(radius),
+        from_c / radius,
+    );
     let end = carrier.eval(theta);
     let spec = geom_brep::EdgeCurveSpec::arc_of_circle(carrier, 0.0, theta).unwrap();
     body.mev(MevSite::Fan { he1: he, he2: he }, end, spec, tol())
@@ -459,7 +464,7 @@ fn a_mef_closing_a_rim_circle_at_a_lone_vertex_mints_both_pieces() {
     let carrier = geom::Curve3::circle(
         Point3::new(0.0, 0.0, 0.5),
         frame.axis,
-        1.0,
+        geom_core::Size::fixture(1.0),
         frame.radial(UM),
     );
     let spec =
@@ -614,7 +619,7 @@ fn a_mekr_across_the_principal_azimuth_cut_mints_the_passs_rows() {
     let circle = geom::Curve3::circle(
         Point3::new(0.0, 0.0, 0.5),
         frame.axis,
-        1.0,
+        geom_core::Size::fixture(1.0),
         frame.radial(ua),
     );
     let q = circle.eval(ub - ua);
@@ -662,7 +667,7 @@ fn a_mekr_across_the_principal_azimuth_cut_mints_the_passs_rows() {
 /// re-mints a face that stores nothing. While the strut stands, the
 /// at-rest validation names the strut by its tip; once it is gone,
 /// tier 3 names the rowless wall `Unminted`, its rows derivable. The
-/// producer's closing mint is what restores them.
+/// finish's completion is what derives them.
 #[test]
 fn a_secant_strut_then_killed_leaves_the_wall_unminted_until_the_pass() {
     for kill in ["kemr", "kev"] {
@@ -718,9 +723,10 @@ fn kef_merging_a_complete_face_into_an_unminted_one_leaves_it_half_minted() {
                 .and_then(topo::CurveGeom::certified)
                 .unwrap();
             let (t0, t1) = c.params();
-            let geom::Curve3::Circle(geom::Circle { frame, .. }) = *c.carrier() else {
+            let geom::Curve3::Circle(the_circle @ geom::Circle { .. }) = *c.carrier() else {
                 return None;
             };
+            let frame = the_circle.frame();
             let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             let d = want_at - center;
             let angle = d.dot(axis.cross(u_ref)).atan2(d.dot(u_ref));
@@ -823,7 +829,7 @@ fn circle_through_tip() -> geom_brep::EdgeCurveSpec<f64> {
     let carrier = geom::Curve3::circle(
         frame.origin + frame.axis * 0.5,
         frame.axis,
-        frame.radius,
+        geom_core::Size::fixture(frame.radius),
         frame.u_ref,
     );
     geom_brep::EdgeCurveSpec::arc_of_circle(carrier, UM, UM + core::f64::consts::TAU).unwrap()
@@ -918,7 +924,12 @@ fn a_re_parameterized_certified_edge_re_mints_its_faces() {
     let (mut body, face, m) = wall();
     let rim = rim_piece(&body);
     let frame = CylFrame::canonical(1.0);
-    let carrier = geom::Curve3::circle(frame.origin, frame.axis, frame.radius, frame.radial(0.1));
+    let carrier = geom::Curve3::circle(
+        frame.origin,
+        frame.axis,
+        geom_core::Size::fixture(frame.radius),
+        frame.radial(0.1),
+    );
     let spec = geom_brep::EdgeCurveSpec::arc_of_circle(carrier, 0.1, UM - 0.1).unwrap();
     body.set_edge_curve(rim, spec, tol()).unwrap();
     let is_the_pass_s = |body: &Body<f64>, door: &str| {
@@ -953,7 +964,7 @@ fn a_carrier_that_keeps_its_ends_but_not_its_trace_re_mints_the_face() {
     let arc = |axis: geom_core::Vec3<f64>| {
         geom::Curve3::Circle(geom::Circle::new(
             geom::Frame::new(center, axis, u_ref),
-            radius,
+            geom_core::Size::fixture(radius),
         ))
     };
     let axis = frame.axis.cross(frame.radial(UM));
@@ -989,7 +1000,7 @@ fn circle_at(v: f64) -> geom_brep::EdgeCurveSpec<f64> {
     let carrier = geom::Curve3::circle(
         frame.origin + frame.axis * v,
         frame.axis,
-        frame.radius,
+        geom_core::Size::fixture(frame.radius),
         frame.u_ref,
     );
     geom_brep::EdgeCurveSpec::arc_of_circle(carrier, UM, UM + core::f64::consts::TAU).unwrap()
@@ -1132,7 +1143,7 @@ fn a_description_that_leaves_no_null_edge_completes_a_wall_with_another_gap() {
     let carrier = geom::Curve3::circle(
         frame.origin + frame.axis * p.z,
         frame.axis,
-        frame.radius,
+        geom_core::Size::fixture(frame.radius),
         frame.u_ref,
     );
     let azimuth = p.y.atan2(p.x);

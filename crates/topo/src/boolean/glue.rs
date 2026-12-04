@@ -31,7 +31,7 @@ use geom_core::{Band, Bounds, Decide};
 use super::section_table::SectionTable;
 use super::{
     BooleanError, DeclarationRead, Glue, GluedPair, Operand, PairUnread, TangencyFailure,
-    carrier_pair_decided, glued_tangency,
+    carrier_pair_decided, verify_distinct,
 };
 use crate::body::Body;
 use crate::boxes;
@@ -140,19 +140,57 @@ impl GlueCensus {
 /// itself comes back where none is added, and an owned copy where one
 /// is.
 ///
+/// **Where a coaxial circle is glued.** A glued circle answers its pair
+/// without the pair's section, and its one-sided cover vouches for every
+/// edge of either face. So the door leaves the circle unglued, and the
+/// pair is met as main meets it, where either of these holds (a cover,
+/// a core or a radius that does not read counts as holding):
+///
+/// - **The crossing clause.** An edge of either operand stands within
+///   reach of the circle and is neither a rim riding the circle
+///   ([`crate::rim_wedge::rides`]), other than a seam of the glued
+///   carrier lying on it, nor an edge whose every face the
+///   circle does not cut (a face on the glued face's carrier, or one
+///   ending on the circle, with a boundary edge riding it). The reach is
+///   one parting radius `ρ` ([`geom_brep::CoaxialTangent::parting`], the
+///   radius the carriers part at across the circle, read from above), or
+///   the second-order strip `2√(2ρm) + m` (`m` twice the band's
+///   escalation threshold, as the point-touch door's disc) or the sweep's
+///   pad where either is wider. The edge's distance is its cover's lower
+///   bound against the circle. Within the strip the two carriers stand
+///   within the band of one another, and a face cutting the glued face's
+///   trim there leaves a touch the census cannot confirm. Between the
+///   strip and `ρ` the crossing layer still faults at ε 1e-12
+///   (`work/tang/a-glued-circle-with-an-edge-a-strip-beyond-it-escalates-mapped-source-at-1e-12.md`),
+///   so the reach is scale-relative, not ε-relative: it gives up only the
+///   builds whose cut stands within `ρ` of the circle, which main refuses.
+/// - **The torus clause.** A torus face of the pair has an edge of the
+///   other operand that is not a circle within the face's reach of its
+///   core, padded. The strip does not subsume it: it reads the whole
+///   tube, where the line × torus root door misses silently within the
+///   band (`work/germ/the-line-torus-door-misses-silently-within-the-band.md`)
+///   and the crossing layer faults on an ellipse
+///   (`work/tang/an-elliptic-edge-beside-a-glued-torus-circle-refuses-as-a-classification-invariant.md`).
+///   It assumes every circle edge is met by the circle × torus doors,
+///   which read a circle within the band of a torus to a typed answer;
+///   that is measured, not argued
+///   (`work/tang/the-torus-clause-exempts-every-circle-edge-unargued.md`).
+///
+/// A fold step's given verdicts come back as given, save a given circle
+/// the guard holds at the step, which is dropped: the accumulation can
+/// hold an earlier member's edge that the judgement giving the circle
+/// never read.
+///
 /// # Errors
 ///
 /// [`BooleanError::ClassificationInvariant`] where the face tree returns
 /// an index past its input; a face box's own refusal.
-pub(crate) fn decided_glue<'d, T: Decide + Bounds>(
+pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
     decls: &'d Glue<T>,
     band: Band,
 ) -> Result<Cow<'d, Glue<T>>, BooleanError> {
-    if decls.verdicts == super::Verdicts::Given {
-        return Ok(Cow::Borrowed(decls));
-    }
     let declared = |fa, fb| decls.pairs.iter().any(|d| d.a == fa && d.b == fb);
     // Each pair is read over its two faces first: which pairs are one
     // carrier is what says which faces the glue decides.
@@ -160,7 +198,148 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds>(
     // a one-carrier pair once its census is read.
     let mut found: Vec<Option<GluedPair<T>>> = Vec::new();
     let mut ones = Vec::new();
-    for (fa, fb) in overlapping_pairs(a, b, |_| true, band)? {
+    // The circle guard, both clauses (doc above).
+    let pad = boxes::sweep_pad(band);
+    let riding = |curve: &geom_brep::EdgeCurve<T>, rim: crate::rim_wedge::Rim<T>| {
+        crate::rim_wedge::rides(curve, crate::rim_wedge::Locus::Rim(rim), band) == Ok(true)
+    };
+    // A face the circle does not cut: on the glued face's carrier, or
+    // ending on the circle (a boundary edge riding it).
+    let uncut = |body: &Body<T>, face: FaceKey, glued: FaceKey, rim| {
+        face == glued
+            || matches!(
+                carrier_pair_decided(body, face, body, glued, band),
+                Ok(Ok(CarrierVerdict::One { .. }))
+            )
+            || crate::rim_wedge::face_boundary_arcs(body, face)
+                .into_iter()
+                .any(|(_, curve)| riding(curve, rim))
+    };
+    let own = |body: &Body<T>, e, glued: FaceKey, rim| {
+        body.edge(e).is_some_and(|edge| {
+            let record = edge.record();
+            let faces = [record.he_plus, record.he_minus].map(|h| body.face_of_half_edge(h));
+            let on_glued_carrier = faces.iter().all(|face| {
+                face.is_some_and(|face| {
+                    face == glued
+                        || matches!(
+                            carrier_pair_decided(body, face, body, glued, band),
+                            Ok(Ok(CarrierVerdict::One { .. }))
+                        )
+                })
+            });
+            let rides = edge.certified().map(|curve| {
+                crate::rim_wedge::rides(curve, crate::rim_wedge::Locus::Rim(rim), band)
+            });
+            match rides {
+                // A rim the circle runs along is the faces' own, save a
+                // seam of the glued carrier lying on the circle: it
+                // parts the glued face along the circle itself, where the
+                // parting is unbuilt
+                // (`work/tang/a-torus-parallel-edge-on-a-coaxial-touch-circle-refuses-its-parting.md`).
+                Some(Ok(true)) => !on_glued_carrier,
+                // Off the circle: the faces' own where the circle cuts
+                // none of them.
+                Some(Ok(false)) => faces
+                    .iter()
+                    .all(|face| face.is_some_and(|face| uncut(body, face, glued, rim))),
+                // Whether it rides is undecided in band, or the edge has
+                // no curve: not the faces' own.
+                Some(Err(_)) | None => false,
+            }
+        })
+    };
+    let m = 2.0 * band.escalate();
+    let reach = |parting: Option<T>| match parting.map(|rho| rho.hi()) {
+        Some(rho) if rho.is_finite() && rho >= 0.0 => {
+            (2.0 * (2.0 * rho * m).sqrt() + m).max(pad).max(rho)
+        }
+        _ => f64::INFINITY,
+    };
+    let crossed = |fa: FaceKey, fb: FaceKey, rim: crate::rim_wedge::Rim<T>, reach: f64| {
+        let circle = geom::cover::Around::Circle(geom::cover::Core {
+            axis: geom::Line {
+                origin: rim.center,
+                dir: rim.axis,
+            },
+            radius: rim.radius,
+        });
+        [(a, fa), (b, fb)].into_iter().any(|(body, glued)| {
+            body.edges().any(|(e, _)| {
+                crate::cover::edge_cover(body, e)
+                    .ok()
+                    .is_none_or(|cover| cover.range_about(&circle).0.lo() <= reach)
+                    && !own(body, e, glued, rim)
+            })
+        })
+    };
+    let curve_beside_a_torus = |fa: FaceKey, fb: FaceKey| {
+        [(a, fa, b), (b, fb, a)]
+            .into_iter()
+            .any(|(body, face, other)| {
+                body.proven_face(face).expect_described().kind() == geom::SurfaceKind::Torus && {
+                    let torus = crate::cover::face_cover(body, face, band).ok();
+                    let core = torus.as_ref().and_then(|cover| {
+                        cover
+                            .about()
+                            .into_iter()
+                            .find(|site| matches!(site, geom::cover::Around::Circle(_)))
+                    });
+                    match torus.as_ref().zip(core) {
+                        Some((torus, core)) => {
+                            let reach = torus.range_about(&core).1.hi() + pad;
+                            other.edges().any(|(e, _)| {
+                                !crate::census::edge_is_circle(other, e)
+                                    && crate::cover::edge_cover(other, e)
+                                        .ok()
+                                        .is_none_or(|edge| edge.range_about(&core).0.lo() <= reach)
+                            })
+                        }
+                        None => true,
+                    }
+                }
+            })
+    };
+    let unglued = |fa: FaceKey, fb: FaceKey, glue: &super::DistinctGlue<T>| match glue {
+        super::DistinctGlue::Tangent(t) => match t.curve {
+            Some(crate::rim_wedge::Locus::Rim(rim)) => {
+                crossed(fa, fb, rim, reach(t.parting)) || curve_beside_a_torus(fa, fb)
+            }
+            _ => false,
+        },
+        super::DistinctGlue::Junction(_) => false,
+    };
+    // A fold step's given circle is read under the same guard: the
+    // accumulation may hold an earlier member's edge the judgement that
+    // gave the circle never saw. The radius is the pair's own reading
+    // again; one that does not read is unbounded.
+    if decls.verdicts == super::Verdicts::Given {
+        let guarded = |d: &GluedPair<T>| match d.given() {
+            Some(super::GivenDecision::Tangent {
+                locus: Some(crate::rim_wedge::Locus::Rim(rim)),
+                ..
+            }) => {
+                let (sa, sb) = (
+                    a.proven_face(d.a).expect_described().clone(),
+                    b.proven_face(d.b).expect_described().clone(),
+                );
+                let parting = super::coaxial_circle((a, d.a, &sa), (b, d.b, &sb), band)
+                    .ok()
+                    .and_then(Result::ok)
+                    .flatten()
+                    .and_then(|(_, _, parting)| parting);
+                crossed(d.a, d.b, rim, reach(parting)) || curve_beside_a_torus(d.a, d.b)
+            }
+            _ => false,
+        };
+        if !decls.pairs.iter().any(&guarded) {
+            return Ok(Cow::Borrowed(decls));
+        }
+        let mut kept = decls.clone();
+        kept.pairs.retain(|d| !guarded(d));
+        return Ok(Cow::Owned(kept));
+    }
+    for (fa, fb) in overlapping_pairs(GLUE_PAIRS, a, b, |_| true, band)? {
         if declared(fa, fb) {
             continue;
         }
@@ -171,7 +350,9 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds>(
             }
             Ok(Ok(CarrierVerdict::Apart(_) | CarrierVerdict::TwoKinds))
             | Err(PairUnread::OutsideInventory) => found.push(
-                tangency(a, fa, b, fb, band)?.map(|tangency| GluedPair::tangent(fa, fb, tangency)),
+                distinct(a, fa, b, fb, band)?
+                    .filter(|glue| !unglued(fa, fb, glue))
+                    .map(|glue| GluedPair::distinct(fa, fb, glue)),
             ),
             // In band, or unread: left to the stage that meets the pair
             // (module doc).
@@ -242,19 +423,26 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds>(
     Ok(Cow::Owned(out))
 }
 
-/// **What the witness lane certifies of `fa` and `fb` tangent** along a
-/// locus ([`glued_tangency`]), asked only of a pair it has a locus for:
-/// a plane and a cylinder, two cylinders, or two faces ending on one
-/// circle. Along a rim the routing must also read the junction the two
-/// faces make as one the zip builds, the smooth seam.
+/// **What the glue door glues of `fa` and `fb` on distinct carriers**
+/// ([`verify_distinct`]), asked only of a pair it has a locus for: a
+/// plane and a cylinder or two cylinders, tangent along a line the
+/// witness lane certifies through both faces' interiors (`Tangent`), a
+/// coaxial pair tangent along the circle its pose reading certifies
+/// (`Tangent`, [`geom_brep::coaxial_tangent_kinds`]), or two faces that both end on one circle. The second is a `Junction`
+/// where the routing reads the π seam with the faces leaving on opposite
+/// sides and each operand's own rim edge is convex: the rim's identity
+/// and its wedge, the smooth seam the zip builds, with no touch claimed
+/// along it. A rim that is not one is read as before: the table along
+/// its turn, and the routing after a touch, a π seam whose operands'
+/// edges are not both convex gluing as `Tangent`.
 ///
 /// A verdict that the pair is not tangent, a pair outside the lane and a
-/// junction the routing places outside what the zip builds are no
-/// tangency (`None`). A refusal no
-/// reading of the pair settles (an in-band margin, an undecidable rim
-/// identity, an unreadable face) is the operation's: a pair the lane has
-/// a locus for never reaches a later stage unglued on a reading the
-/// door could not take (C8).
+/// junction the routing places outside what the zip builds are no glue
+/// (`None`). A refusal no reading of the pair settles (an in-band
+/// margin, an undecidable rim identity, a rim that is not one wedge, an
+/// unreadable face) is the operation's: a pair the lane has a locus for
+/// never reaches a later stage unglued on a reading the door could not
+/// take (C8).
 ///
 /// # Errors
 ///
@@ -263,23 +451,25 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds>(
 /// # Panics
 ///
 /// Where `fa` or `fb`, faces the glue door enumerated, does not resolve.
-fn tangency<T: Decide>(
+fn distinct<T: Decide + crate::props::AtRestPolicy>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
     fb: FaceKey,
     band: Band,
-) -> Result<Option<super::Tangency<T>>, BooleanError> {
-    let kind = |body: &Body<T>, f| body.proven_face(f).surface().kind();
+) -> Result<Option<super::DistinctGlue<T>>, BooleanError> {
+    let kind = |body: &Body<T>, f| body.proven_face(f).expect_described().kind();
     let read = DeclarationRead::Moot;
-    if !ruled((kind(a, fa), kind(b, fb)))
+    let kinds = (kind(a, fa), kind(b, fb));
+    if !ruled(kinds)
+        && !geom_brep::coaxial_tangent_kinds(kinds.0, kinds.1)
         && !crate::rim_wedge::rim_exists(a, fa, b, fb, band)
             .map_err(|diag| BooleanError::coincidence(super::Coincide::Rim, read, diag))?
     {
         return Ok(None);
     }
-    match glued_tangency(a, fa, b, fb, read, band) {
-        Ok(tangency) => Ok(Some(tangency)),
+    match verify_distinct(a, fa, b, fb, read, band) {
+        Ok(glue) => Ok(Some(glue)),
         Err(TangencyFailure::Refused(e)) => Err(e),
         Err(
             TangencyFailure::NotTangent | TangencyFailure::Unsupported | TangencyFailure::Unrouted,
@@ -299,13 +489,15 @@ fn ruled(kinds: (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
 
 /// **The cross pairs whose face boxes overlap**: each face of `a` against
 /// each face of `b` that `keep` admits, in `a`'s face order and `b`'s
-/// within each — the candidates both of this door's scans read.
+/// within each — the candidates both of this door's scans read, marked
+/// under the caller's `site`.
 ///
 /// # Errors
 ///
 /// A face box's own refusal; [`BooleanError::ClassificationInvariant`]
 /// where the face tree returns an index past its input.
-pub(super) fn overlapping_pairs<T: Decide + Bounds>(
+pub(super) fn overlapping_pairs<T: geom_brep::ScalarLanes + Bounds>(
+    site: geom_core::k_stats::QuerySite,
     a: &Body<T>,
     b: &Body<T>,
     keep: impl Fn(&geom::Surface<T>) -> bool,
@@ -314,12 +506,28 @@ pub(super) fn overlapping_pairs<T: Decide + Bounds>(
     let pad = boxes::sweep_pad(band);
     let boxed = |body: &Body<T>| -> Result<Vec<(FaceKey, bvh::Aabb)>, BooleanError> {
         body.face_views()
-            .filter(|face| keep(face.surface()))
+            .filter(|face| face.surface().is_ok_and(&keep))
             .map(|face| Ok((face.key(), boxes::face_box(body, face.key(), pad, band))))
             .collect()
     };
-    pairs_among(&boxed(a)?, &boxed(b)?)
+    pairs_among(site, &boxed(a)?, &boxed(b)?)
 }
+
+/// [`decided_glue`]'s face pairs.
+const GLUE_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+    "bool_glue_pairs",
+    "the face pairs whose boxes meet, read for glue",
+);
+/// [`section_door`]'s face pairs the section reads.
+const SECTION_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+    "bool_section_pairs",
+    "the face pairs whose boxes meet, read for their sections",
+);
+/// [`section_door`]'s plane and cone pairs.
+const PLANE_CONE_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+    "bool_plane_cone_pairs",
+    "the plane and cone face pairs whose boxes meet",
+);
 
 /// **The cross pairs among two lists of face boxes whose boxes
 /// overlap**, in `a`'s order and `b`'s within each.
@@ -329,6 +537,7 @@ pub(super) fn overlapping_pairs<T: Decide + Bounds>(
 /// [`BooleanError::ClassificationInvariant`] where the face tree returns
 /// an index past its input.
 fn pairs_among(
+    site: geom_core::k_stats::QuerySite,
     a: &[(FaceKey, bvh::Aabb)],
     b: &[(FaceKey, bvh::Aabb)],
 ) -> Result<Vec<(FaceKey, FaceKey)>, BooleanError> {
@@ -336,7 +545,7 @@ fn pairs_among(
     let tree = bvh::Bvh::build(&b_boxes);
     let mut out = Vec::new();
     for &(fa, box_a) in a {
-        for i in tree.overlapping(&box_a) {
+        for i in tree.overlapping(site, &box_a) {
             let &(fb, _) = b.get(i).ok_or(BooleanError::ClassificationInvariant {
                 what: "the glue door: the face tree returned an index past its input",
             })?;
@@ -349,8 +558,8 @@ fn pairs_among(
 /// **The section door**: the operation's section table
 /// ([`super::section_table::SectionTable`]), read over every cross pair
 /// of faces whose boxes overlap and whose kinds the section value builds
-/// by classification ([`geom_brep::pair_section::serves`]), or that are a
-/// spline wall and a partner with an implicit residual
+/// ([`geom_brep::pair_section::builds`]): by classification, or a
+/// spline wall and a partner with an implicit residual, held unread
 /// ([`geom_brep::SplineImplicitPose::of`]), at the operation's band and
 /// region, and the coincidences the join reads,
 /// per face pair of the two operands: each coincidence decided `Zero`
@@ -383,24 +592,23 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
     // Every face read here is one this door enumerated from its body.
     let surface = |body: &Body<T>, f| {
         let face = body.proven_face(f);
-        (face.record().surface, face.surface().clone())
+        (face.record().surface, face.expect_described().clone())
     };
-    // A face that is a side of a pair read here: a kind the value builds
-    // by classification, a spline wall, or a plane where the other
-    // operand has a spline face, as a plane is read against a spline wall
-    // alone.
-    let spline = |body: &Body<T>| {
-        body.face_views()
-            .any(|f| f.surface().spline_chart().is_some())
-    };
-    let read = |s: &geom::Surface<T>, partner_spline: bool| {
-        geom_brep::pair_section::serves(s.kind())
-            || s.spline_chart().is_some()
-            || (partner_spline && matches!(s, geom::Surface::Plane { .. }))
+    // A face that is a side of a pair read here: one whose kind pairs
+    // with some kind on the other operand in a section the value builds
+    // ([`face_read`]).
+    let kinds = |body: &Body<T>| {
+        let mut kinds: Vec<geom::SurfaceKind> = Vec::new();
+        for f in body.face_views() {
+            let kind = f.expect_described().kind();
+            if !kinds.contains(&kind) {
+                kinds.push(kind);
+            }
+        }
+        kinds
     };
     let pair_read = |sa: &geom::Surface<T>, sb: &geom::Surface<T>| {
-        (geom_brep::pair_section::serves(sa.kind()) && geom_brep::pair_section::serves(sb.kind()))
-            || geom_brep::SplineImplicitPose::of(sa, sb).is_some()
+        geom_brep::pair_section::builds(sa.kind(), sb.kind())
     };
     let row = |(fa, fb), relation, site, margin| crate::Coincidence {
         cells: [
@@ -442,23 +650,27 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
     let region = match (box_hull(&a_boxes), box_hull(&b_boxes)) {
         (Some(ha), Some(hb)) if ha.overlaps(&hb) => hull(a_covers)
             .zip(hull(b_covers))
-            .map(|(ca, cb)| crate::cover::meet_within(&ca, &cb, pad)),
+            .map(|(ca, cb)| crate::cover::meet_within(&ca, &cb, boxes::sweep_pad_width(band))),
         _ => None,
     };
     let served = |body: &Body<T>,
                   boxed: &[(FaceKey, bvh::Aabb)],
                   partner: &Body<T>|
      -> Vec<(FaceKey, bvh::Aabb)> {
-        let partner_spline = spline(partner);
+        let partner_kinds = kinds(partner);
         boxed
             .iter()
-            .filter(|&&(k, _)| read(&surface(body, k).1, partner_spline))
+            .filter(|&&(k, _)| face_read(surface(body, k).1.kind(), &partner_kinds))
             .copied()
             .collect()
     };
     let mut table = SectionTable::reader(lane, region, band);
     let mut rows = Vec::new();
-    for (fa, fb) in pairs_among(&served(a, &a_boxes, b), &served(b, &b_boxes, a))? {
+    for (fa, fb) in pairs_among(
+        SECTION_PAIRS,
+        &served(a, &a_boxes, b),
+        &served(b, &b_boxes, a),
+    )? {
         let ((ka, sa), (kb, sb)) = (surface(a, fa), surface(b, fb));
         if !pair_read(&sa, &sb) {
             continue;
@@ -474,8 +686,9 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
         };
         if recorded {
             for (decided, margin) in section.coincidences() {
-                let (relation, site) = coincidence_site(decided);
-                rows.push(row((fa, fb), relation, site, margin));
+                if let Some((relation, site)) = coincidence_site(decided) {
+                    rows.push(row((fa, fb), relation, site, margin));
+                }
             }
         }
     }
@@ -497,7 +710,7 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
     };
     let mut met: std::collections::BTreeMap<_, (geom::Surface<T>, geom::Surface<T>, Vec<_>)> =
         std::collections::BTreeMap::new();
-    for (fa, fb) in pairs_among(&kept(a, &a_boxes), &kept(b, &b_boxes))? {
+    for (fa, fb) in pairs_among(PLANE_CONE_PAIRS, &kept(a, &a_boxes), &kept(b, &b_boxes))? {
         let ((ka, sa), (kb, sb)) = (surface(a, fa), surface(b, fb));
         if super::join::plane_and_cone(&sa, &sb).is_none() {
             continue;
@@ -527,19 +740,37 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
     Ok((table.finish(), rows))
 }
 
+/// **Whether the section door reads a face of kind `kind`** against an
+/// operand whose faces are of `partner` kinds: where some pair it forms
+/// with one of them is a section the value builds
+/// ([`geom_brep::pair_section::builds`]), so no face that is a side of a
+/// read pair is filtered out before its pair is asked.
+fn face_read(kind: geom::SurfaceKind, partner: &[geom::SurfaceKind]) -> bool {
+    partner
+        .iter()
+        .any(|&k| geom_brep::pair_section::builds(kind, k))
+}
+
 /// **The record a coincidence the section value decided is kept as**:
-/// the relation it decides and its own site.
-fn coincidence_site(decided: geom_brep::Coincident) -> (crate::Relation, crate::DecisionSite) {
+/// the relation it decides and its own site. A cone's apex on its
+/// partner keeps none: it is a point of the section, a node or a touch,
+/// not a relation of the two carriers, and no carried component ends
+/// there (`NoCarrier::ConeNode`, `NoCarrier::ApexTouch`), so the join
+/// refuses the pair where the faces meet.
+fn coincidence_site(
+    decided: geom_brep::Coincident,
+) -> Option<(crate::Relation, crate::DecisionSite)> {
     use crate::{DecisionSite as Site, Relation};
     use geom_brep::Coincident as C;
-    match decided {
+    Some(match decided {
         C::CylinderSphere => (Relation::OnCarrier, Site::CoaxialSphere),
         C::SphereTorus => (Relation::OnCarrier, Site::SphereOnTorusAxis),
         C::CylinderTorus => (Relation::Coaxial, Site::CoaxialCylinderTorus),
         C::TorusTorus => (Relation::Coaxial, Site::CoaxialTori),
         C::CylinderRadii => (Relation::SameRadius, Site::CrossingCylinders),
         C::CylinderAxesMeet => (Relation::AxesMeet, Site::CrossingCylinders),
-    }
+        C::ConeApex => return None,
+    })
 }
 
 /// **The face-pair rows whose faces meet**: each row deciding faces
@@ -598,7 +829,8 @@ fn face_closures<T: geom_core::Real>(
         .map(|view| {
             let mut cells = vec![Cell::Face(view.key())];
             for member in view.boundary() {
-                if let crate::live::BoundaryMember::Edge { ek, .. } = member {
+                if let crate::live::BoundaryMember::Edge { edge, .. } = member {
+                    let ek = edge.key();
                     cells.push(Cell::Edge(ek));
                 }
                 cells.push(Cell::Vertex(member.vertex()));
@@ -606,6 +838,35 @@ fn face_closures<T: geom_core::Real>(
             (view.key(), cells)
         })
         .collect()
+}
+
+#[cfg(test)]
+mod face_read_rows {
+    use geom::SurfaceKind::{Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Torus};
+
+    /// **A face is read wherever a pair it forms is built**: a torus, a
+    /// cylinder or a sphere against a body of spline walls (with planar
+    /// caps or with cone faces) is read through the march door, as a
+    /// plane is; against planes alone a torus forms the plane × torus
+    /// pair, and against a cone the cone × torus pair; a cone against
+    /// planes forms none. Red where the filter reads only classified
+    /// pairs and excepts planes alone.
+    #[test]
+    fn a_face_is_read_wherever_a_pair_it_forms_is_built() {
+        for kind in [Torus, Cylinder, Sphere, Plane] {
+            for partner in [&[Nurbs, Plane][..], &[Approx], &[Nurbs, Cone]] {
+                assert!(
+                    super::face_read(kind, partner),
+                    "{kind:?} against {partner:?}"
+                );
+            }
+        }
+        assert!(super::face_read(Torus, &[Plane]));
+        assert!(!super::face_read(Cone, &[Plane]));
+        assert!(super::face_read(Torus, &[Cone, Plane]));
+        assert!(super::face_read(Cone, &[Torus]));
+        assert!(!super::face_read(Nurbs, &[Nurbs, Cone]));
+    }
 }
 
 #[cfg(test)]

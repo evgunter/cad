@@ -77,7 +77,7 @@ impl Carrier {
         match self {
             Self::Cylinder => geom::Surface::Cylinder {
                 frame: geom::Frame::new(p + bend * rho, Z, -bend),
-                radius: rho,
+                radius: geom::Radius::fixture(rho, geom_core::Tol::witness()),
             },
             Self::Cone(alpha) => {
                 let axis = Z * alpha.cos() + bend * alpha.sin();
@@ -87,7 +87,7 @@ impl Carrier {
                         axis,
                         axis.cross(bend.cross(axis)).normalize() * -1.0,
                     ),
-                    half_angle: alpha,
+                    half_angle: geom::HalfAngle::fixture(alpha),
                 }
             }
         }
@@ -668,95 +668,4 @@ fn a_chords_outward_normal_agrees_with_its_carriers() {
         }
     }
     assert!(read >= 16, "the rows read chords: {read}");
-}
-
-/// **A cylinder face too tight to lever a side over, lying on a plate,
-/// reads by its sector.** An edge along `x` between a face on the plane
-/// `z = 0`, its material above (`y > 0`), and a wall up `y = 0`: the
-/// face's carrier a cylinder about the line `z = r` along `x`, of a radius
-/// `r` at the band's geometric middle, so the face leaves the plate at
-/// once. Its sector is the half-plane on the plate, outward `−z`. Against
-/// a plate whose material is below, the two sectors face each other and
-/// the touch rests; against one whose material is above, they overlap and
-/// cross. The carriers' normals at the point levered over the folded arm,
-/// `r`, are in band, which is where a reading of the carriers refused.
-/// Red if the pairing is read off the carriers at the folded arm (both
-/// readings in band), or turned the wrong way.
-#[test]
-fn a_tight_cylinder_face_on_a_plate_reads_by_its_sector() {
-    let band = band();
-    let r = (band.zero() * band.escalate()).sqrt();
-    let x = v(1.0, 0.0, 0.0);
-    let y = v(0.0, 1.0, 0.0);
-    for p in AT {
-        let cylinder = geom::Surface::Cylinder {
-            frame: geom::Frame::new(p + Z * r, x, -Z),
-            radius: r,
-        };
-        let m = geom_brep::implicit_outward_normal(&cylinder, true, p).vec();
-        assert!(
-            m.dot(-Z) > 0.99,
-            "the cylinder's outward normal at {p:?}: {m:?}"
-        );
-        let folded = geom_brep::folded_lever_arm(
-            &cylinder,
-            &plane(-y, p),
-            p,
-            // Unsourced lever: the fan's own reach.
-            geom_core::Lever::unsourced(2.0),
-        );
-        assert!(
-            geom_core::k_stats::decide("t", geom_core::Margin::levered(-1.0, folded), band)
-                .is_err(),
-            "the carriers' cosine over the folded arm {folded:?} is in band at {p:?}"
-        );
-        let face = FaceSector {
-            sector: Sector {
-                outward: -Z,
-                apex: p,
-                wedges: fan(p, -Z, -x, 2.0, true),
-                closed: false,
-            },
-            face: LinkFace {
-                surface: cylinder,
-                sense: true,
-                clear: None,
-                tangent: None,
-            },
-        };
-        let edge = Link::of(p, vec![face, sheet(p, -y, x, true)]).expect("the edge's link");
-        for (material_below, verdict) in [(true, "rests"), (false, "crosses")] {
-            let n = if material_below { Z } else { -Z };
-            let plate = FaceSector {
-                sector: Sector {
-                    outward: n,
-                    apex: p,
-                    wedges: fan(p, n, x, 2.0, false),
-                    closed: true,
-                },
-                face: LinkFace {
-                    surface: geom::Surface::Plane {
-                        frame: geom::Frame::new(p, n, x),
-                    },
-                    sense: true,
-                    clear: None,
-                    tangent: None,
-                },
-            };
-            let plate = Link::of(p, vec![plate]).expect("the plate's link");
-            for (order, got) in [
-                ("edge first", rest::judge(&edge, &plate, band)),
-                ("plate first", rest::judge(&plate, &edge, band)),
-            ] {
-                assert!(
-                    if material_below {
-                        rests(&got)
-                    } else {
-                        got == TouchVerdict::Crossing
-                    },
-                    "{verdict} at {p:?}, {order}: {got:?}"
-                );
-            }
-        }
-    }
 }

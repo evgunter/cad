@@ -12,6 +12,10 @@
 /// on, shared with `curved`'s in-crate rows (its own header says how).
 pub mod witness_bodies;
 
+/// Pipe walls the chart lane meshes with no lattice node, and the count
+/// such a face holds.
+pub mod rowless;
+
 use geom::Surface;
 use geom_core::Tol;
 use geom_core::{Point2, Point3, Vec2};
@@ -126,7 +130,7 @@ pub fn rounded_prism() -> Body<f64> {
     sweep::test_support::extruded(SketchPlane::xy(), vec![lp], 1.0, Tol::witness())
 }
 
-/// The ball: unit half-disc revolved fully (two-band sphere, poles).
+/// The ball: unit half-disc revolved fully (one-face sphere, poles).
 pub fn ball() -> Body<f64> {
     let lp = bulge_loop(vec![
         (Point2::new(0.0, -1.0), 1.0),
@@ -297,11 +301,11 @@ pub fn dist_to_surface(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             let (origin, axis) = (frame.origin(), frame.axis());
             let w = p - origin;
             let rho = (w - axis * w.dot(axis)).norm();
-            (rho - radius).abs()
+            (rho - radius.get()).abs()
         }
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            ((p - center).norm() - radius).abs()
+            ((p - center).norm() - radius.get()).abs()
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -320,12 +324,9 @@ pub fn dist_to_surface(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             }
             best.min(w.norm())
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let w = p - center;
             let h = w.dot(axis);
@@ -489,4 +490,109 @@ pub fn check_mesh_acceptance(body: &Body<f64>, delta: f64, exact: Option<(f64, f
     assert_eq!(dump(&mesh), dump(&again), "rebuild not byte-identical");
 
     mesh
+}
+
+/// The points `split_edge` puts on `edge` of `body` at `fracs` of its
+/// stored interval: each a station, read off the parent's carrier, not
+/// off any predicate.
+pub fn split_points(body: &Body<f64>, edge: topo::EdgeKey, fracs: &[f64]) -> Vec<Point3<f64>> {
+    let c = body
+        .get_curve_geom(body.get_edge(edge).unwrap().curve)
+        .unwrap()
+        .certified()
+        .unwrap();
+    let (t0, t1) = c.params();
+    fracs
+        .iter()
+        .map(|f| c.carrier().eval(t0 + f * (t1 - t0)))
+        .collect()
+}
+
+/// **A body holding stations is construction state** (tier 3's check
+/// 11, maximal edges): the at-rest gate refuses it with one
+/// `JoinableVertexAtRest` at each of `stations` and nothing else, so no
+/// door that reads a finished body (props, a boolean's operands) takes
+/// it. `stations` are where the construction put them
+/// ([`split_points`]), so the gate's reading is checked against the
+/// construction, not against the predicate it reads by.
+#[track_caller]
+pub fn construction_state(body: &Body<f64>, stations: &[Point3<f64>]) {
+    let findings = topo::finish(topo::Built::of(body.clone()), Tol::witness())
+        .map(|_| ())
+        .expect_err("a body holding stations is not at rest")
+        .into_findings();
+    let point = |v: topo::VertexKey| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+    let mut at: Vec<Point3<f64>> = findings
+        .iter()
+        .filter_map(|e| match e {
+            topo::ValidationError::JoinableVertexAtRest { vertex } => Some(point(*vertex)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        at.len(),
+        findings.len(),
+        "the gate refuses the stations and nothing else: {findings:?}"
+    );
+    assert_eq!(at.len(), stations.len(), "one finding per station: {at:?}");
+    for s in stations {
+        let i = at.iter().position(|p| (*p - *s).norm() < 1e-12);
+        assert!(i.is_some(), "no finding at the station {s:?}: {at:?}");
+        at.swap_remove(i.unwrap());
+    }
+}
+
+/// The plate `[−1, 1]² × [0, 1]` with a hole of radius `hole` drawn as
+/// `arcs` equal arcs, its bottom rim filleted at `r` through
+/// `sweep::blend::fillet_edges`: the band is one face with one slit.
+pub fn filleted_plate(hole: f64, r: f64, arcs: usize) -> Body<f64> {
+    let square = bulge_loop(vec![
+        (Point2::new(-1.0, -1.0), 0.0),
+        (Point2::new(1.0, -1.0), 0.0),
+        (Point2::new(1.0, 1.0), 0.0),
+        (Point2::new(-1.0, 1.0), 0.0),
+    ]);
+    #[allow(clippy::cast_precision_loss)]
+    let n = arcs as f64;
+    let rim = bulge_loop(
+        (0..arcs)
+            .map(|k| {
+                #[allow(clippy::cast_precision_loss)]
+                let a = core::f64::consts::TAU * k as f64 / n;
+                (
+                    Point2::new(hole * a.cos(), -hole * a.sin()),
+                    -(core::f64::consts::PI / (2.0 * n)).tan(),
+                )
+            })
+            .collect(),
+    );
+    let vp = Profile::new(SketchPlane::xy(), vec![square, rim])
+        .validate(Tol::witness())
+        .expect("the holed plate validates");
+    let extrusion = sweep::Extrusion::Distance {
+        depth: 1.0,
+        side: sweep::ExtrudeSide::Along,
+    };
+    let body = sweep::extrude(&vp, extrusion, Tol::witness())
+        .expect("the plate extrudes")
+        .body
+        .into_body();
+    let bottom_rim: Vec<topo::EdgeKey> = body
+        .edges()
+        .filter(|(_, e)| {
+            matches!(
+                body.get_curve_geom(e.curve)
+                    .and_then(|g| g.certified())
+                    .map(|c| c.carrier()),
+                Some(geom::Curve3::Circle(c)) if c.frame().origin().z == 0.0
+            )
+        })
+        .map(|(k, _)| k)
+        .collect();
+    assert_eq!(bottom_rim.len(), arcs, "the bottom rim is the hole's arcs");
+    let at_rest = sweep::test_support::at_rest(&body, Tol::witness());
+    sweep::blend::fillet_edges(&at_rest, &bottom_rim, r, Tol::witness())
+        .expect("the rim fillets")
+        .body
+        .into_body()
 }

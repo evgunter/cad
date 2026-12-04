@@ -22,7 +22,7 @@
 use geom_core::{Band, Tol};
 use sweep::blend::battery::{BatteryVerdict, BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
-use sweep::test_support::{circle_arcs_at_z, cube, disc_of_arcs, rod_creases, rod_with_flat};
+use sweep::test_support::{Cap, cube, keyed, rod_creases, rod_with_flat};
 use topo::{Body, DecisionSite, EdgeKey, Operand, Relation, RowCell};
 
 fn tol() -> Tol {
@@ -69,8 +69,8 @@ fn edge(e: EdgeKey) -> RowCell {
 
 #[test]
 fn a_disc_rim_records_its_joints_and_its_supports() {
-    let disc = disc_of_arcs(3, 0.5, 1.0, tol());
-    let rim = circle_arcs_at_z(&disc, 1.0);
+    let disc = keyed::disc_of_arcs(3, 0.5, 1.0, tol());
+    let rim = disc.cap_rim(0, Cap::Top);
     assert_eq!(rim.len(), 3, "the rim is three arcs");
     let v = verdict(&disc, &rim);
     let rows: Vec<_> = v.coincidences().copied().collect();

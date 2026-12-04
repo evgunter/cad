@@ -786,14 +786,7 @@ impl FaceInputs {
             let walk = loop_half_edges(body, lk, fk)?;
             let mut edges = Vec::with_capacity(walk.len());
             for (hek, ek, forward) in walk {
-                let edge = body
-                    .get_edge(ek)
-                    .ok_or(TessellateError::MissingEntity { what: "edge" })?;
-                let curve = body
-                    .get_curve_geom(edge.curve)
-                    .ok_or(TessellateError::MissingEntity { what: "edge curve" })?
-                    .certified()
-                    .ok_or(TessellateError::NullScaffoldEdge { edge: ek })?;
+                let curve = crate::walk::edge_curve(body, ek)?;
                 let ids = chords
                     .ids
                     .get(&ek)
@@ -881,6 +874,7 @@ impl FaceInputs {
             Lane::Planar => 0,
             Lane::Curved => 1,
             Lane::Trimmed => 2,
+            Lane::Walked => 3,
         });
         w.f64(self.chordal);
         w.f64(self.eps);
@@ -888,7 +882,7 @@ impl FaceInputs {
         let (curved, trimmed) = match self.lane {
             Lane::Planar => (false, false),
             Lane::Curved => (true, false),
-            Lane::Trimmed => (false, true),
+            Lane::Trimmed | Lane::Walked => (false, true),
         };
         // The dispatch reads the surface's kind on every lane; the
         // curved and trimmed lanes read its fields.
@@ -1122,8 +1116,13 @@ impl KeyWriter {
                 self.nurbs3(p.whole_loop());
                 self.datum(geom::DatumValue::Scalar(p.base_span().0));
             }
+            // An ellipse stores one point, its centre or its anchor, and
+            // the two read as one value: the datum's name parts them.
             CurveData::Analytic(data) => {
-                for (_, value) in data {
+                for (datum, value) in data {
+                    if datum == geom::CurveDatum::Anchor {
+                        self.tag(datum.name().as_bytes());
+                    }
                     self.datum(value);
                 }
             }
@@ -1134,7 +1133,7 @@ impl KeyWriter {
         match value {
             DatumValue::Point(p) => self.p3(p),
             DatumValue::Direction(v) => self.v3(v),
-            DatumValue::Scalar(x) => self.f64(x),
+            DatumValue::Scalar(x) | DatumValue::Held(x) => self.f64(x),
         }
     }
 
@@ -1173,24 +1172,26 @@ impl KeyWriter {
                 self.u8(2);
                 self.nurbs2(c);
             }
-            // No mesh lane reads a stated end: the chord pass reads the
-            // map ([`Pcurve::eval`]), so the key holds the map alone.
-            Pcurve::IsoLine { p0, pl, .. } => {
+            // An iso image is keyed as the straight chart segment it is:
+            // its chart point at the origin of its map and its velocity
+            // (an arc rim's whole displacement).
+            Pcurve::IsoLine { line, at0, rate } => {
                 self.u8(3);
-                self.p2(*p0);
-                self.v2(*pl);
+                self.p2(line.point(*at0));
+                self.v2(line.vector(*rate));
             }
             Pcurve::IsoArc {
-                p0,
-                pd,
+                line,
+                g0,
+                gd,
                 t0,
                 angle,
                 breaks,
                 ends,
             } => {
                 self.u8(4);
-                self.p2(*p0);
-                self.v2(*pd);
+                self.p2(line.point(*g0));
+                self.v2(line.vector(*gd));
                 self.f64(*t0);
                 self.f64(*angle);
                 self.knots(breaks);
@@ -1350,15 +1351,18 @@ mod tests {
     fn edge(seed: f64, ids: [u32; 3]) -> EdgeInputs {
         EdgeInputs {
             forward: true,
-            carrier: Curve3::line(p(seed), Vec3::new(1.0, 0.0, seed)),
+            carrier: Curve3::line(
+                p(seed),
+                geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, seed)),
+            ),
             params: (0.0, 1.0),
             ids: ids.to_vec(),
             positions: ids.iter().map(|&i| p(f64::from(i))).collect(),
             chord_params: vec![0.0, 0.5, 1.0],
             pcurve: Some(Pcurve::IsoLine {
-                p0: Point2::new(seed, 0.0),
-                pl: Vec2::new(0.0, 1.0),
-                ends: None,
+                line: geom_brep::ChartLine::column(seed),
+                at0: 0.0,
+                rate: 1.0,
             }),
             lineage: Some(ids[0]),
             across: Some(ids[0]),
@@ -1377,7 +1381,7 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             sense: true,
             loops: vec![vec![edge(1.0, [10, 11, 12]), edge(2.0, [12, 13, 10])]],
@@ -1393,26 +1397,31 @@ mod tests {
     fn every_carrier_kind_writes_a_distinct_tag() {
         let frame = (Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
         let kinds: [(&str, Curve3<f64>); 5] = [
-            ("line", Curve3::line(frame.0, frame.1)),
-            ("circle", Curve3::circle(frame.0, frame.1, 1.0, frame.2)),
+            (
+                "line",
+                Curve3::line(frame.0, geom_core::UnitVec3::squared(frame.1)),
+            ),
+            (
+                "circle",
+                Curve3::circle(frame.0, frame.1, geom_core::Size::fixture(1.0), frame.2),
+            ),
             (
                 "ellipse",
                 Curve3::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(frame.0, frame.1, frame.2),
-                    2.0,
-                    1.0,
+                    geom_core::Size::fixture(2.0),
+                    geom_core::Size::fixture(1.0),
                 )),
             ),
             (
                 "spiric",
                 Curve3::Spiric {
                     frame: geom::Frame::new(frame.0, frame.1, frame.2),
-                    major_radius: 1.2,
-                    minor_radius: 0.225,
+                    ring: geom::RingTorus::fixture(1.2, 0.225, geom_core::Tol::witness()),
                     offset: 0.05,
                 },
             ),
-            ("nurbs", Curve3::nurbs_placeholder()),
+            ("nurbs", geom::test_support::poisoned_nurbs_segment()),
         ];
         let tags: Vec<(&str, u8)> = kinds
             .iter()
@@ -1445,7 +1454,7 @@ mod tests {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 }
             },
             [true, true, true],
@@ -1454,7 +1463,7 @@ mod tests {
             "a surface parameter",
             |f| {
                 if let Surface::Cylinder { radius, .. } = &mut f.surface {
-                    *radius *= 2.0;
+                    *radius = geom::Radius::fixture(radius.get() * 2.0, geom_core::Tol::witness());
                 }
             },
             [false, true, true],
@@ -1471,7 +1480,12 @@ mod tests {
         ),
         (
             "an edge's carrier",
-            |f| f.loops[0][1].carrier = Curve3::line(p(9.0), Vec3::new(1.0, 0.0, 2.0)),
+            |f| {
+                f.loops[0][1].carrier = Curve3::line(
+                    p(9.0),
+                    geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, 2.0)),
+                )
+            },
             [true, true, true],
         ),
         (
@@ -1509,9 +1523,9 @@ mod tests {
             "a pcurve",
             |f| {
                 f.loops[0][1].pcurve = Some(Pcurve::IsoLine {
-                    p0: Point2::new(3.0, 0.0),
-                    pl: Vec2::new(0.0, 1.0),
-                    ends: None,
+                    line: geom_brep::ChartLine::column(3.0),
+                    at0: 0.0,
+                    rate: 1.0,
                 })
             },
             [false, false, true],
@@ -1719,12 +1733,12 @@ mod tests {
         let circle = Curve3::circle(
             Point3::new(s * c, 0.0, c * c),
             Vec3::new(s, 0.0, c),
-            s,
+            geom_core::Size::fixture(s),
             Vec3::new(c, 0.0, -s),
         );
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let image = |start, end| {
@@ -1764,9 +1778,9 @@ mod tests {
             w.surface(s);
             w.0
         };
-        let base = geom::test_support::scalar_base();
-        for kind in geom::test_support::analytic_surfaces() {
-            let at_rest = (kind.build)(&base);
+        for (which, kind) in geom::test_support::analytic_surfaces() {
+            let base = geom::test_support::scalar_base_of(which);
+            let at_rest = (kind.build)(&base, geom_core::Tol::witness());
             let SurfaceData::Analytic(data) = at_rest.data() else {
                 panic!("{at_rest:?}: an analytic kind reads as analytic data")
             };
@@ -1774,9 +1788,9 @@ mod tests {
                 .into_iter()
                 .flat_map(|(datum, value)| value.scalars().map(move |x| (datum, x)))
                 .collect();
-            // A frame is squared where it is stated, so its datums read
-            // the squared axes; every other datum reads its scalars as
-            // given.
+            // A frame and a line's direction are squared where they are
+            // stated, so their datums read the squared axes; every other
+            // datum reads its scalars as given.
             assert_eq!(
                 walked.len(),
                 kind.scalars,
@@ -1797,13 +1811,59 @@ mod tests {
                 let mut moved = base.clone();
                 moved[i] += 0.5;
                 assert_ne!(
-                    key(&(kind.build)(&moved)),
+                    key(&(kind.build)(&moved, geom_core::Tol::witness())),
                     key(&at_rest),
                     "{at_rest:?}: the key missed a change to {} (scalar {i})",
                     datum.name()
                 );
             }
         }
+    }
+
+    /// **The key parts an ellipse held at a point as its centre from one
+    /// held there on its arc.** With one axis, reference direction and
+    /// pair of semi-axes they are different ellipses (the second's centre
+    /// is a semi-axis back from the point). The key is a stream with no
+    /// length of its own, and the second's walk is the first's with the
+    /// anchor's phase after it; so the key marks an anchor by its datum's
+    /// name, and the second's key is not the first's followed by that
+    /// phase. Red where the mark is dropped. That the walk yields the
+    /// phase is `geom`'s
+    /// `the_walk_names_an_arc_held_ellipses_anchor_and_phase`.
+    #[test]
+    fn the_curve_key_parts_a_centre_from_an_anchor() {
+        use geom_core::{Point3, Vec3};
+        let key = |c: &Curve3<f64>| {
+            let mut w = KeyWriter::default();
+            w.curve3(c);
+            w.0
+        };
+        let (at, axis, u) = (Point3::new(0.3, -1.2, 2.5), Vec3::unit_z(), Vec3::unit_x());
+        let centred = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(at, axis, u),
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(0.75),
+        ));
+        let anchored = Curve3::Ellipse(geom::Ellipse::anchored(
+            at,
+            axis,
+            u,
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(0.75),
+        ));
+        assert!(
+            centred.eval(1.0).distance(anchored.eval(1.0)) > 0.5,
+            "two ellipses"
+        );
+        assert_ne!(key(&centred), key(&anchored), "an ellipse");
+        let mut followed = KeyWriter::default();
+        followed.curve3(&centred);
+        followed.datum(geom::DatumValue::Direction(Vec3::new(1.0, 0.0, 0.0)));
+        assert_ne!(
+            followed.0,
+            key(&anchored),
+            "the mark parts them, not the stream's length"
+        );
     }
 
     /// **The key reads every scalar the curve walk yields** — the
@@ -1817,7 +1877,7 @@ mod tests {
         };
         let base = geom::test_support::scalar_base();
         for kind in geom::test_support::analytic_curves() {
-            let at_rest = (kind.build)(&base);
+            let at_rest = (kind.build)(&base, geom_core::Tol::witness());
             let CurveData::Analytic(data) = at_rest.data() else {
                 panic!("{at_rest:?}: an analytic kind reads as analytic data")
             };
@@ -1825,9 +1885,9 @@ mod tests {
                 .into_iter()
                 .flat_map(|(datum, value)| value.scalars().map(move |x| (datum, x)))
                 .collect();
-            // A frame is squared where it is stated, so its datums read
-            // the squared axes; every other datum reads its scalars as
-            // given.
+            // A frame and a line's direction are squared where they are
+            // stated, so their datums read the squared axes; every other
+            // datum reads its scalars as given.
             assert_eq!(
                 walked.len(),
                 kind.scalars,
@@ -1835,8 +1895,10 @@ mod tests {
             );
             for (i, &(datum, x)) in walked.iter().enumerate() {
                 assert!(
-                    matches!(datum, geom::CurveDatum::Axis | geom::CurveDatum::URef)
-                        || x == base[i],
+                    matches!(
+                        datum,
+                        geom::CurveDatum::Axis | geom::CurveDatum::URef | geom::CurveDatum::Dir
+                    ) || x == base[i],
                     "{at_rest:?}: the walk yields the builder's scalar {i}, in its order"
                 );
             }
@@ -1844,7 +1906,7 @@ mod tests {
                 let mut moved = base.clone();
                 moved[i] += 0.5;
                 assert_ne!(
-                    key(&(kind.build)(&moved)),
+                    key(&(kind.build)(&moved, geom_core::Tol::witness())),
                     key(&at_rest),
                     "{at_rest:?}: the key missed a change to {} (scalar {i})",
                     datum.name()

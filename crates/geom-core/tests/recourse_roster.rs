@@ -13,8 +13,7 @@
 //! not declare, an indirect site not in [`INDIRECT`] (keyed by the `fn`
 //! it stands in, `<file>: <fn>: <head>`, so each forwarder is an entry
 //! by name and a new one reds until it is declared), a spelling it does
-//! not know, a file it does not walk, and a declared carrier that no
-//! longer matches anything.
+//! not know, and a file it does not walk.
 //!
 //! A funnel that hands on the name its caller gives it is spelled so no
 //! other call shares its token — `*_as`, "decided as" the row it is
@@ -33,6 +32,7 @@ const CARRIERS: &[NameCarrier] = &[
     // The forwarders a `FORWARDS` line names, declared so their callers'
     // names are read (`roster_violations` holds each line to one).
     NameCarrier::Call("divisor"),
+    NameCarrier::Call("dehomogenized"),
     NameCarrier::Call("forward"),
     NameCarrier::Call("registered"),
     NameCarrier::Call("render_as"),
@@ -85,7 +85,6 @@ const CLOSURE_FORWARDS: &str = "a closure bound in this `fn` hands on its caller
 /// The indirect sites, as `<file>: <expr>`, with what carries the name.
 const INDIRECT: &[(&str, &str)] = &[
     ("k_stats.rs: decide_across: names", FORWARDS),
-    ("k_stats.rs: decide_across_reported: far", FORWARDS),
     ("k_stats.rs: decide_across_reported: floor", FORWARDS),
     ("k_stats.rs: decide_magnitude: name", FORWARDS),
     ("k_stats.rs: decide_passing: name", FORWARDS),
@@ -157,7 +156,14 @@ const INDIRECT: &[(&str, &str)] = &[
     ("period.rs: read: rows.straddle", ROW_FIELD),
     ("period.rs: read: rows.turn", ROW_FIELD),
     ("period.rs: registered: turn", FORWARDS),
+    ("running.rs: dehomogenized: name", FORWARDS),
+    (
+        "running.rs: dehomogenized: h.map(|c| c.shadow)",
+        CARRIER_CALL,
+    ),
     ("running.rs: divisor: name", FORWARDS),
+    ("solved.rs: decide_admit: row", FORWARDS),
+    ("solved.rs: decide_reaching: row", FORWARDS),
     (
         "sym.rs: register_equal: return SymRegistration::Witnessed;",
         NOT_A_NAME,

@@ -324,29 +324,28 @@ fn surfaces() -> Vec<(&'static str, Surface<f64>)> {
             "cylinder",
             Surface::Cylinder {
                 frame: geom::Frame::new(c, axis, uref),
-                radius: 2.5,
+                radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
         ),
         (
             "cone",
             Surface::Cone {
                 frame: geom::Frame::new(c, axis, uref),
-                half_angle: FRAC_PI_6,
+                half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
             },
         ),
         (
             "sphere",
             Surface::Sphere {
                 frame: geom::Frame::new(c, axis, uref),
-                radius: 2.5,
+                radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
         ),
         (
             "torus",
             Surface::Torus {
                 frame: geom::Frame::new(c, axis, uref),
-                major_radius: 3.0,
-                minor_radius: 1.25,
+                ring: geom::RingTorus::fixture(3.0, 1.25, geom_core::Tol::witness()),
             },
         ),
     ]
@@ -365,7 +364,7 @@ fn wide_box_images_contain_sampled_f64_images() {
         (iv(6.0, 6.6), iv(0.0, 0.1)),  // 2π-straddling u
     ];
     for (name, s) in surfaces() {
-        let si = s.map_scalar(Interval::from_f64);
+        let si = s.map_scalar(geom_core::lift::Embed);
         for (ub, vb) in boxes {
             let img = si.eval(ub, vb);
             let du = si.deriv_u(ub, vb);
@@ -410,7 +409,7 @@ fn tier3_interval_certification() {
                 Interval::from_f64(3.0),
             ),
             Vec3::new(Interval::zero(), Interval::zero(), Interval::from_f64(1.0)),
-            Interval::from_f64(2.0),
+            geom_core::Size::fixture(Interval::from_f64(2.0)),
             Vec3::new(Interval::from_f64(1.0), Interval::zero(), Interval::zero()),
         )
     };
@@ -444,7 +443,7 @@ fn tier3_interval_certification() {
 /// an empty input stays poison through the same chain.
 #[test]
 fn decoration_chain_through_reduce_and_eval() {
-    let ci = match surfaces()[1].1.map_scalar(Interval::from_f64) {
+    let ci = match surfaces()[1].1.map_scalar(geom_core::lift::Embed) {
         s @ Surface::Cylinder { .. } => s,
         _ => unreachable!(),
     };
@@ -466,7 +465,7 @@ fn decoration_chain_through_reduce_and_eval() {
     };
     let d = p - origin;
     let rho2 = d.norm_squared() - d.dot(axis) * d.dot(axis);
-    let res = rho2 - r * r;
+    let res = rho2 - r.get() * r.get();
     assert!(contains(res, 0.0));
     // Poison stays poison through the same chain.
     let empty = iv(-4.0, -1.0).sqrt(); // empty enclosure
@@ -486,11 +485,12 @@ fn decoration_chain_through_reduce_and_eval() {
 /// seam (unbounded where the reduction jumps).
 #[test]
 fn dual_interval_consumer_chain() {
-    let ci = match surfaces()[1].1.map_scalar(Interval::from_f64) {
+    let ci = match surfaces()[1].1.map_scalar(geom_core::lift::Embed) {
         s @ Surface::Cylinder { .. } => s,
         _ => unreachable!(),
     };
-    let cd: Surface<DualInterval> = ci.map_scalar(Dual::constant);
+    let cd: Surface<DualInterval> =
+        ci.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
     // Away from the seam: reduce then evaluate; tangent finite and the
     // value channel identical to the plain run.
     let theta = Dual::new(Interval::from_f64(7.0), Interval::from_f64(1.0));

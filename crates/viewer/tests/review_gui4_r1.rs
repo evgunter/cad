@@ -238,7 +238,10 @@ fn r1_a_rotated_probe_is_drawn_picked_and_reported_in_world() {
     let scene = index.scene_for(&view).expect("a scene builds");
     assert_eq!(scene.stats().probe_parts, 1, "one probed part");
     assert!(
-        scene.flags().contains(&SceneMesh::FLAG_PROBE),
+        scene
+            .flags()
+            .iter()
+            .any(|flag| flag & SceneMesh::FLAG_PROBE != 0),
         "the probe's corners carry the distinctness flag"
     );
     let drawn_box = scene.bounds().expect("the probed scene draws");
@@ -263,8 +266,16 @@ fn r1_a_rotated_probe_is_drawn_picked_and_reported_in_world() {
          instance's display-local frame: {:?} vs {drawn:?}",
         hit.point
     );
-    // …and `t` is the true world distance, which is what makes it
-    // comparable against the unmoved batch's hits.
+    // And it is on the ray the call was given, at its own `t`: the
+    // point of the face drawn under the move, to within rounding.
+    let on_ray = ray.origin + ray.dir * hit.t;
+    assert!(
+        (hit.point - on_ray).norm() < 1e-12,
+        "the moved copy's hit point is not the caller's ray at its own t: {:?} vs {on_ray:?}",
+        hit.point
+    );
+    // …and `t` is the world distance down the unit ray, as an unmoved
+    // body's hit would be.
     assert!(
         (hit.t - (ray.origin.z - drawn.z)).abs() < 1e-9,
         "t is the world ray parameter: {} vs {}",
@@ -321,8 +332,11 @@ fn r1_hide_probe_and_mate_compose_without_a_silent_state() {
         "a hidden probe contributes no drawn probe part"
     );
     assert!(
-        scene.flags().iter().all(|&f| f == 0),
-        "…and no corner is marked"
+        scene
+            .flags()
+            .iter()
+            .all(|&f| f & SceneMesh::FLAG_PROBE == 0),
+        "…and no corner is marked as a probe"
     );
     let (_, eval) = session.landed_pair().expect("landed");
     assert!(
@@ -470,7 +484,7 @@ fn r1_the_memo_bounds_scan_at_resolution_a_changed_store_is_not_re_read() {
     for row in fresh.tree_rows() {
         if let RowStatus::Failed { message, .. } = &row.status {
             assert!(
-                message.contains("no document with id"),
+                message.to_string().contains("no document with id"),
                 "the store's own refusal, at the instantiate node: {message}"
             );
             failed += 1;
@@ -490,7 +504,7 @@ fn r1_the_memo_bounds_scan_at_resolution_a_changed_store_is_not_re_read() {
     for row in asm::instance_rows(&broken) {
         match &row.status {
             RowStatus::Failed { message, .. } => assert!(
-                message.contains("r1-junk.pncad"),
+                message.to_string().contains("r1-junk.pncad"),
                 "the scan refusal names the offending file: {message}"
             ),
             other => panic!("a broken store must refuse each resolution, got {other:?}"),
@@ -541,7 +555,7 @@ fn r1_save_as_rebinds_the_directory_and_the_rebind_re_resolves() {
     for row in session.tree_rows() {
         if let RowStatus::Failed { message, .. } = &row.status {
             assert!(
-                message.contains("no document with id"),
+                message.to_string().contains("no document with id"),
                 "the LIVE session re-resolved against the new directory and \
                  says what it lacks: {message}"
             );
@@ -563,7 +577,7 @@ fn r1_save_as_rebinds_the_directory_and_the_rebind_re_resolves() {
     for row in asm::instance_rows(&reopened) {
         match &row.status {
             RowStatus::Failed { message, .. } => assert!(
-                message.contains("no document with id"),
+                message.to_string().contains("no document with id"),
                 "the new directory has no parts, and a fresh open says so: {message}"
             ),
             other => panic!(
@@ -798,7 +812,7 @@ fn r1_a_patterned_instance_is_drawn_through_its_copies_and_its_space_is_not_show
         .triangles;
 
     assert_eq!(
-        viewer::world::drawn_nodes(session.doc()),
+        viewer::world::drawn_nodes(session.doc(), &session.run_standing()),
         copies,
         "the world copies are the drawn bodies: the instance, the family \
          and the member reads are each read as a body"
@@ -863,7 +877,7 @@ fn r1_a_patterned_instance_is_drawn_through_its_copies_and_its_space_is_not_show
         .node_space(instance)
         .expect("the instance is placed");
     assert!(
-        !viewer::world::shown_spaces(session.doc()).contains(&space),
+        !viewer::world::shown_spaces(session.doc(), &session.run_standing()).contains(&space),
         "the patterned instance's space is not shown"
     );
     assert!(
@@ -923,7 +937,7 @@ fn r1_an_assembly_alone_in_an_empty_directory_opens_and_badges() {
     for row in &rows {
         match &row.status {
             RowStatus::Failed { message, .. } => assert!(
-                message.contains("no document with id"),
+                message.to_string().contains("no document with id"),
                 "each instantiate refuses typed, naming the missing id: {message}"
             ),
             other => panic!("expected a typed resolution refusal, got {other:?}"),

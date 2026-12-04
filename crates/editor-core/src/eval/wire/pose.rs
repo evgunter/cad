@@ -21,7 +21,7 @@ use topo::POSE_UNIT_NORM;
 
 use super::{
     AXIS_DIRECTION_ROLE, DirectionRefusal, PLANE_NORMAL_ROLE, Results, band, frame_axes,
-    pose_direction_escalated, pose_unit, refusal, select_one, slots, value_of,
+    pose_direction_escalated, pose_unit, refusal, select_one, slots, value_as,
 };
 use crate::eval::{Frame, NodeErrorKind, ValuePayload};
 use crate::expr::{VarEnv, eval_var};
@@ -83,6 +83,7 @@ fn carried<T: Decide>(
 /// one read off a body is in that body's, and a definition computes in
 /// its first read's frame, reading every other through `relative`, as
 /// an operation reads its operands.
+#[derive(Clone)]
 pub(crate) struct Posed<T: Decide> {
     value: PoseValue<T>,
     frame: Frame<T>,
@@ -166,6 +167,124 @@ pub(crate) fn eval_posed<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     let admits = read.admits(slot.kind());
     let value = eval_pose_as(doc, results, slot, admits, read.read, env, tol)?;
     Ok(value.through(read.role))
+}
+
+/// **The frame a profile drawn on `read` stands in**, as its frame seat
+/// reads it: a face's chart read bare, undecided, its plane read as a
+/// placement's target reads it; any other frame pose bound as
+/// [`eval_pose`] binds it, which refuses a chart read inside it.
+///
+/// # Errors
+///
+/// As [`eval_pose`].
+pub(crate) fn on_frame<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    results: &Results<T>,
+    read: VarId,
+    env: &VarEnv<T>,
+    tol: Tol,
+) -> Result<super::trace::OnFrame<T>, NodeErrorKind> {
+    use super::trace::{DrawnFrame, OnFrame};
+    let slot = OperandSlot::Frame;
+    let Some(VarDef::Pose(PoseDef::FaceChart {
+        face,
+        orient,
+        spin,
+        slides: [a, c],
+    })) = doc.var(read).map(crate::Var::def)
+    else {
+        let whole = RoleRead { read, role: None };
+        let PoseValue::Frame(frame) = eval_pose(doc, results, slot, whole, env, tol)? else {
+            unreachable!("the frame seat admits a frame alone")
+        };
+        return Ok(OnFrame::Drawn(DrawnFrame::Posed(
+            std::sync::Arc::new(frame),
+            datum_charts(doc, results, whole).into(),
+        )));
+    };
+    let scalar = |var: VarId, dim| {
+        eval_var(var, dim, env).map_err(|source| NodeErrorKind::PoseScalar { var, source })
+    };
+    let b = band(tol)?;
+    let to = read_off(doc, (results, env), slot, *face, K::Plane, b)?.in_its_space(b)?;
+    let spin = (
+        scalar(*spin, crate::expr::Dimension::Angle)?,
+        env.turns.get(spin).copied(),
+    );
+    let slides = [
+        scalar(*a, crate::expr::Dimension::Length)?,
+        scalar(*c, crate::expr::Dimension::Length)?,
+    ];
+    Ok(OnFrame::Chart(crate::mate::value::FaceChart::new(
+        to, *orient, spin, slides,
+    )))
+}
+
+/// **The datums' charts `read` holds** (D10 `[placement.datums]`), for
+/// the reader that carries it to decide: those of each datum it reads,
+/// plainly, through a role or inside a definition, each once
+/// ([`crate::mate::value::distinct`]). A read of a datum's `z` axis,
+/// `xy` plane or origin uses its own turn at its origin; every other read
+/// of it, through its roll, at the reader's own points
+/// ([`crate::mate::DatumFrame::read`]). Inside a definition, a spin's
+/// axis levers the turn twice (a spin about a tilted line moves a point
+/// by up to twice its offset times the tilt), and a carried pose holds
+/// the datum's origin where its copy carries it. A read that evaluated
+/// has its datum's value, and its copies' motion, in `results`.
+pub(crate) fn datum_charts<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    results: &Results<T>,
+    read: RoleRead<VarId>,
+) -> Vec<crate::mate::value::Pending<T>> {
+    use crate::pose::{PoseRead, PoseRole};
+    let evaluated = "a read that evaluated reads its datum's frame and its copies' motion";
+    match doc.var(read.read).map(crate::Var::def) {
+        Some(VarDef::Output { node, port: 0 })
+            if matches!(doc.node(*node), Some(Node::Datum { .. })) =>
+        {
+            let Ok(ValuePayload::Datum(datum)) =
+                value_as(results, *node, super::super::phrase::FRAME_POSE).map(|v| &v.payload)
+            else {
+                unreachable!("{evaluated}")
+            };
+            let at_origin = matches!(
+                read.role,
+                Some(PoseRole::Z | PoseRole::Xy | PoseRole::Origin)
+            );
+            datum.read(at_origin)
+        }
+        Some(VarDef::Pose(def)) => {
+            let carried = match def {
+                PoseDef::Carried { copy, .. } => {
+                    let placement = super::super::read_at(doc, OperandSlot::Frame, *copy)
+                        .unwrap_or_else(|_| unreachable!("{evaluated}"));
+                    value_as(results, placement, super::super::phrase::BODY_OR_INSTANCES)
+                        .unwrap_or_else(|_| unreachable!("{evaluated}"))
+                        .motion
+                }
+                _ => None,
+            };
+            let spun = matches!(def, PoseDef::Spin { .. });
+            let charts = def
+                .reads()
+                .into_iter()
+                .flat_map(|(which, &inner, role, _)| {
+                    datum_charts(doc, results, RoleRead { read: inner, role })
+                        .into_iter()
+                        .map(move |chart| match spun && which == PoseRead::About {
+                            true => chart.doubled(),
+                            false => chart,
+                        })
+                })
+                .map(|chart| match &carried {
+                    Some(motion) => chart.moved(motion),
+                    None => chart,
+                })
+                .collect();
+            crate::mate::value::distinct(charts)
+        }
+        _ => Vec::new(),
+    }
 }
 
 /// **A pose read bound against an evaluation's results**, with no
@@ -257,21 +376,25 @@ fn output<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     env: &VarEnv<T>,
     tol: Tol,
 ) -> Result<Posed<T>, NodeErrorKind> {
-    let value = value_of(results, node)?;
+    let value = value_as(results, node, super::super::family::BODY)?;
     match (&value.payload, doc.node(node)) {
         (_, Some(revolve @ Node::Revolve { profile, .. })) if port == 1 => {
             let at = super::super::read_at(doc, OperandSlot::Profile, *profile)?;
-            let ValuePayload::Profile(drawn) = &value_of(results, at)?.payload else {
+            let ValuePayload::Profile(drawn) =
+                &value_as(results, at, super::super::family::PROFILE)?.payload
+            else {
                 return Err(NodeErrorKind::MissingInput { input: at });
             };
             let vals = slots::eval_slots(revolve, env)
                 .map_err(|(slot, source)| NodeErrorKind::Expr { slot, source })?;
             let origin = super::slot_point2(&vals, SlotId::Origin);
             let dir = super::axis_heading(&vals);
-            // The sweep's own arithmetic (`sweep::revolve`'s axis frame):
-            // the origin placed as a point, the direction decided in the
-            // sketch and turned by the plane's frame, so the line this
-            // port answers is the one the body turns about.
+            // The sweep's own arithmetic (`sweep::revolve`'s authored
+            // axis frame): the origin placed as a point, the direction
+            // decided in the sketch and turned by the plane's frame, so
+            // the line this port answers, heading included, is the axis
+            // the body's revolution walls carry, whichever side of it the
+            // profile lies on.
             let plane = drawn.validated.plane();
             let sketch = pose_unit(
                 Vec3::new(dir.x, dir.y, T::zero()),
@@ -284,9 +407,17 @@ fn output<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             // frame the profile is drawn on, where it is drawn on one.
             Ok(Posed {
                 value: PoseValue::axis_through(plane.to_world(origin), plane.frame().turn(sketch)),
-                frame: drawn.frame.clone().unwrap_or(Frame::Own),
+                frame: drawn
+                    .frame
+                    .as_ref()
+                    .map_or(Frame::Own, |d| d.frame().clone()),
             })
         }
+        // A datum's frame: its target's axes where its bundle placed them.
+        (ValuePayload::Datum(datum), Some(Node::Datum { .. })) if port == 0 => Ok(Posed {
+            value: PoseValue::Frame(*datum.frame()),
+            frame: Frame::Own,
+        }),
         // A read the door would have refused, in a document built past
         // it: the pose the seat asks for, in the operand door's words.
         _ => {
@@ -425,32 +556,20 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             let first = pose(read)?;
             in_frame(first.frame, flip(first.value, b)?)
         }
-        // The chart a plane placement onto the face gives, in the face's
-        // space: the face's plane read as a placement's target reads it.
-        PoseDef::FaceChart {
-            face,
-            orient,
-            spin,
-            slides: [a, c],
-        } => {
-            let to = read_off(doc, (results, env), slot, *face, K::Plane, b)?.in_its_space(b)?;
-            let angle = (
-                scalar(*spin, crate::expr::Dimension::Angle)?,
-                env.turns.get(spin).copied(),
-            );
-            let slides = [
-                scalar(*a, crate::expr::Dimension::Length)?,
-                scalar(*c, crate::expr::Dimension::Length)?,
-            ];
-            let chart = crate::mate::value::face_chart(to, *orient, angle, slides, b, tol)?;
-            in_frame(Frame::Own, PoseValue::Frame(chart))
+        // A face's chart is read in a profile's frame seat alone
+        // (`on_frame`), where what stands in it is carried over its own
+        // reach; read anywhere else it would carry geometry unlevered.
+        PoseDef::FaceChart { .. } => {
+            return Err(NodeErrorKind::PoseDegenerate {
+                construction: PoseConstruction::FaceChartUnseated,
+            });
         }
         // The pose as its copy carries it: its frame moved by the motion
         // the copy's placement solved to, the pose itself unchanged.
         PoseDef::Carried { copy, pose: read } => {
             let placement = super::super::read_at(doc, slot, *copy)?;
             let value = pose(read)?;
-            match value_of(results, placement)?.motion {
+            match value_as(results, placement, super::super::phrase::BODY_OR_INSTANCES)?.motion {
                 None => value,
                 Some(motion) => Posed {
                     frame: value.frame.moved(&motion).map_err(NodeErrorKind::Motion)?,
@@ -627,7 +746,7 @@ pub(crate) fn read_directly_off<P>(
 ///
 /// [`read_off_body`]'s, where the cell has no such pose; the direction
 /// door's refusal of a carried direction.
-pub(crate) fn read_off_cell<T: crate::mate::SolveScalar>(
+pub(crate) fn read_off_cell<T: crate::mate::SolveScalar + geom_brep::ScalarLanes>(
     seat: crate::eval::Seat<'_, T>,
     ent: names::EntityRef,
     kind: VarKind,

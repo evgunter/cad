@@ -22,7 +22,7 @@ fn sphere<T: Real>(c: [f64; 3], r: f64) -> geom::Surface<T> {
             Vec3::new(T::zero(), T::one(), T::zero()),
             Vec3::new(T::one(), T::zero(), T::zero()),
         ),
-        radius: T::from_f64(r),
+        radius: geom::Radius::fixture_at(r, geom_core::Tol::witness()),
     }
 }
 
@@ -32,7 +32,7 @@ fn circle<T: Real>(rho: f64) -> geom::Curve3<T> {
     geom::Curve3::circle(
         Point3::origin(),
         Vec3::new(T::zero(), T::zero(), T::one()),
-        T::from_f64(rho),
+        geom_core::Size::fixture(T::from_f64(rho)),
         Vec3::new(T::one(), T::zero(), T::zero()),
     )
 }
@@ -182,18 +182,37 @@ fn a_tangent_sphere_is_uncertain() {
 /// **The noise meter, isolated.** On a crossing the slack reads at
 /// least the noise (`|R′| ≤ ρ` there, so `ρ·noise/|R′| ≥ noise`), so a
 /// crossing pose cannot tell the two meters apart. A MISS can: it
-/// returns before the slack is read. A unit circle against a unit
-/// sphere far away is a definite miss whose far extreme is evaluated
-/// as a product of lengths of order `|e|` over `2r`: at 2·10⁵ m its
-/// rounding is definitely past the band (`Positive`), at 2000 m it
-/// lies in the band's escalation gap (`Err`). Either reading refuses; without its arm, each pose
-/// answers `Miss`.
+/// returns before the slack is read. A circle of radius `far` about the
+/// origin passing 2 m outside a unit sphere centred `far − 3` along `x`
+/// is a definite miss the ball cull hands on (the conic's ball, radius
+/// `far`, holds the sphere), and whose far extreme is evaluated as a
+/// product of lengths of order `far` over `2r`: at 2·10⁵ m its rounding
+/// is definitely past the band (`Positive`), at 2000 m it lies in the
+/// band's escalation gap (`Err`). Either reading refuses; without its
+/// arm, each pose answers `Miss`.
+///
+/// **The cull ahead of it** (`curve_face_pose_clearance`): a unit circle
+/// against a unit sphere that far off, whose closed form is as noisy, is
+/// culled `Apart` first, from lengths read off the circle's own points:
+/// a `Miss`, not the meter's refusal.
 #[test]
 fn the_noise_meter_refuses_a_definite_and_an_unreadable_reading() {
     if !default_band() {
         return;
     }
     for far in [2e5, 2000.0] {
+        let got = conic_quadric_roots(
+            &circle(far),
+            -1.0,
+            1.0,
+            &sphere([far - 3.0, 0.0, 0.0], 1.0),
+            band(),
+        )
+        .unwrap();
+        assert!(
+            got.is_err(),
+            "a sphere the cull hands on, {far} m off: the noise meter refuses, got {got:?}"
+        );
         let got = conic_quadric_roots(
             &circle(1.0),
             -1.0,
@@ -203,8 +222,8 @@ fn the_noise_meter_refuses_a_definite_and_an_unreadable_reading() {
         )
         .unwrap();
         assert!(
-            got.is_err(),
-            "a sphere {far} m off: the noise meter refuses, got {got:?}"
+            matches!(got, Ok(CircleRoots::Miss)),
+            "a unit sphere {far} m off: the cull's miss, got {got:?}"
         );
     }
 }
@@ -330,7 +349,7 @@ fn framed(c: [f64; 3], n: [f64; 3], u: [f64; 3], rho: f64) -> geom::Curve3<f64> 
     geom::Curve3::circle(
         Point3::from_array(c),
         Vec3::new(n[0], n[1], n[2]),
-        rho,
+        geom_core::Size::fixture(rho),
         Vec3::new(u[0], u[1], u[2]),
     )
 }
@@ -360,17 +379,21 @@ impl SlackTerms {
                     Vec3::new(n[0], n[1], n[2]),
                     Vec3::new(u[0], u[1], u[2]),
                 ),
-                rho,
+                geom_core::Size::fixture(rho),
             ),
             Point3::from_array(sc),
             r,
         );
-        let (lo_n, hi_n) = (h.lo_error + h.frame_error, h.hi_error + h.frame_error);
-        let (swing, slope) = (h.hi - h.lo, (-h.lo * h.hi).max(0.0).sqrt());
-        let (near, far) = if h.lo.abs() <= h.hi.abs() {
-            (h.hi * lo_n, -h.lo * hi_n)
+        let (lo, hi) = (
+            h.lo.with_charge(h.frame_error),
+            h.hi.with_charge(h.frame_error),
+        );
+        let (lo_n, hi_n) = (lo.error, hi.error);
+        let (swing, slope) = (hi.value - lo.value, (-lo.value * hi.value).max(0.0).sqrt());
+        let (near, far) = if lo.value.abs() <= hi.value.abs() {
+            (hi.value * lo_n, -lo.value * hi_n)
         } else {
-            (-h.lo * hi_n, h.hi * lo_n)
+            (-lo.value * hi_n, hi.value * lo_n)
         };
         Self {
             near: rho * near / swing / slope,
@@ -378,8 +401,8 @@ impl SlackTerms {
             phase: rho * h.phase_error / h.e_u.hypot(h.e_v),
             angle: rho * geom_core::rounding_charge(core::f64::consts::TAU),
             noise: lo_n.max(hi_n),
-            lo: h.lo,
-            hi: h.hi,
+            lo: lo.value,
+            hi: hi.value,
         }
     }
 
@@ -531,19 +554,27 @@ fn the_interval_lane_encloses_the_oracle_roots() {
     }
 }
 
-/// The line sibling, through the same door the ray lane uses — with
-/// a unit and a NON-unit direction, whose roots are in the
-/// direction's own parameter.
+/// The line sibling, through the same door the ray lane uses, its
+/// roots in metres along the unit direction. (A non-unit direction, whose
+/// roots were in its own parameter, is no line's since a line's
+/// direction became a `UnitVec3`.)
 #[test]
 fn a_line_through_a_sphere_has_two_roots_on_it_and_a_clear_one_misses() {
     use crate::curve_face::line_quadric::{About, WallRoots, line_sphere_roots};
     let (c, r) = (Point3::new(0.0, 0.0, -0.5), 0.3);
     let q = Point3::new(0.06, 0.0, -0.92);
-    for d in [Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 0.0, 2.5)] {
-        let WallRoots::Two(ts, _) =
-            line_sphere_roots(geom::Line { origin: q, dir: d }, c, r, band(), About::Start)
-                .unwrap()
-        else {
+    for d in [Vec3::new(0.0, 0.0, 1.0)] {
+        let WallRoots::Two(ts, _) = line_sphere_roots(
+            geom::Line {
+                origin: q,
+                dir: geom::stated_direction(d),
+            },
+            c,
+            r,
+            band(),
+            About::Start,
+        )
+        .unwrap() else {
             panic!("the line along {d:?} crosses the sphere");
         };
         for t in ts {
@@ -556,7 +587,7 @@ fn a_line_through_a_sphere_has_two_roots_on_it_and_a_clear_one_misses() {
             line_sphere_roots(
                 geom::Line {
                     origin: Point3::new(0.5, 0.0, 0.0),
-                    dir: d
+                    dir: geom::stated_direction(d)
                 },
                 c,
                 r,
@@ -570,7 +601,7 @@ fn a_line_through_a_sphere_has_two_roots_on_it_and_a_clear_one_misses() {
             line_sphere_roots(
                 geom::Line {
                     origin: Point3::new(0.3, 0.0, 0.0),
-                    dir: d
+                    dir: geom::stated_direction(d)
                 },
                 c,
                 r,

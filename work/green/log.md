@@ -437,3 +437,372 @@ Window: the 170 completed `ci.yml` PR runs from 11-01 18:33Z to 11-02
 - 2026-11-19 — (SCALAR orchestrator) Filed `the-nightlys-shared-build-job-dies-to-a-runner-shutdown-most-nights` (P1 M): the shared build job was killed by a runner shutdown on 11-16, 11-18 and 11-19, so the full-suite legs ran on one night of the last four.
 - 2026-11-20 — (tracker sweep) **TCOST merged in.** It held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size). Its 17 live rows moved here by `git mv`, ids and bodies unchanged, each with a dated Moved note; its charter and plan are the `## From TCOST` sections of `program.md` and `plan.md` (`docs/doc-ledger/tcost-merges-into-green.md`). (tracker sweep)
 - 2026-11-22 — (EMBED orchestrator) **Two sweep rows on the 1 s bar moved to the slow set, beside the step-import row PR 7120 moved** (`embed/step-import-bar`): `step-import::all an_edge_is_read_on_its_description_whatever_recognition_says::a_straight_rim_recognition_declines_is_carried_on_its_column` (1.62 to 1.72 s on three gate runs; added by PR 7304 without its slow-set line) and two sweep rows on the bar (`join_pierce_strut_facing::two_out_runs_at_the_corner_build_in_every_op`, `band_turn_overrun_oracles::generic_hexahedra_build_and_fill_at_the_clip_oracle`). They redded `gate ok` on PRs 7115 and 7119 with every test passing; the pole lane timed them the same on main and on its head. The row `a-step-import-row-runs-at-1-65-s-and-two-sweep-rows-at-the-bar-and-red-a-pr-off-their-path` arrives with PR 7115 and is closed there. Why the step-import row costs 1.65 s is not looked at; that is EXCH's if it matters.
+
+## 2026-11-22 — picked up (Opus 5.5 orchestrator)
+
+- Track `active`. The slate: one P0, eight P1, all main reds but the slow-row selection gap and the nightly build job. The build job has run on every nightly since 11-20 (three scheduled or dispatched runs, 113-114 minutes each against its 120), so the shutdown row and the P2 near-limit row are one unit now. `main-red-three-source-censuses-red-since-the-told-quantity-type` is SCALAR's PR 7267 (gate green, open): no lane; it closes when that merges.
+- Units, each with its letter and review tier, logged before any draw:
+  - **U1 `green/small-reds`** — the ringless-cone 1e-12 pins (fix written in the row), the tour's probe build reading a circle's radius through its accessor, step-import's recourse roster. Letter S. Tier: orchestrator's read — each is written down in its row and mechanical. Not a model-compare row.
+  - **U2 `green/rim-ball`** — the P0: bisect the cylinder_sphere_frame r 0.1 rim refusal and say whether the refusal or the row is wrong, then green it. Letter M. Tier: FULL single — whether a refusal is right is a correctness claim a read cannot settle.
+  - **U3 `green/editor-1e-12`** — editor-core's four 1e-12 reds (the plates' sym ledger since PR 7183, the e2e slider and two revalue rows since before 11-19): bisect, judge each new reading, re-bless or pin. Letter M. Tier: STYLE single, as the earlier pin units.
+  - **U4 `green/slow-row-selection`** — the PR gate selects a slow row whose body, doc or read table a diff touches. Letter M (re-priced from C: the const-table case is more than a written fix). Tier: FULL single — a selection rule that silently selects too little is exactly what a read does not catch.
+  - **U5 `green/nightly-build`** — the shared build job: why runners shut it down, and its 113-114 minutes against 120. Letter M. Tier: FULL single — workflow changes whose failures are silent skips.
+  - **N `nightly read`** — nightly 44927630239 (`dbc608ff`, dispatched 11-21 17:00Z) read whole from each leg's junit against the slate. Exploration, no PR.
+- 02:35Z — Fable usage limit exhausted (resets 16:00Z): U2, U3 and U4 died at dispatch. Ev, in chat: run everything on Opus, no experiment rows, and where a protocol wants two reviewers run both on Opus. U2-U4 re-dispatched on Opus; no model-compare row for any of U1-U5 (rule 12; the note is on `analysis/model-compare/green-2026-11-22`). Running: U1, U4, U5 and the nightly read in this container; U2 and U3 as cloud sessions (sweep's and editor-core's 1e-12 builds do not fit 9 GB).
+- 03:00Z — nightly read in. **Run 44927630239 (17:00Z, `dbc608ff`) was dispatched on PR 7264's branch, not main**, as were the 14:50Z and 15:08Z dispatches; the last nightly of main is the scheduled 44870651337 (`f5ef8f2b`). U2 and U3 were redirected to it. Coverage sound (19874 tests per ε row). Held already: most reds (rows on GERM, SCALAR via PR 7267, SECTARMS, SPIRICARM, SSIARITH, DOCTAIL, CHARTTAIL, BAND). The rustdoc gate's red is the tour's private-radius build (U1). The render lane's red is GERM's nist_ftc_09 snap row; that row now names the lane.
+- Unheld, filed: `main-red-seven-sweep-and-topo-rows-red-at-1e-6-since-11-17` (P1; plus sweep's sphere offer row, likely PR 7159), dispatched as **U6 `green/eps-1e-6-sweep`**, letter M, STYLE single (cloud). `pr-ci-latency-median-is-32-minutes` (P2: median 27.2 min on 11-21's alarm against the 15-minute bar, no live row). Dispatched anyway under the Friction rule as **U7 `green/pr-latency-2`**, letter M, FULL single (container, run records only).
+- 05:15Z — the orchestrator's session process was OOM-killed around 02:40Z (9 GB box shared with other sessions' kernel builds; another program's topo build held ~4 GB at the restart), and every lane stopped with it, the `isolation: remote` lanes included: none of U2, U3 or U6 had pushed. Lanes resumed from their transcripts; the local ones were told to commit their uncommitted work first and to build at `-j 2`. Class, logged: a lane brief says push after every coherent step, and three lanes still held 2.5 hours of work unpushed when the process died.
+- 06:10Z — WSL itself crashed on memory with the seven lanes resumed. Cause, read: the three "cloud" lanes (U2, U3, U6) were never remote: `isolation: remote` ran them on this box, and their briefs (written for a cloud session) named no build slot, so up to four kernel builds ran beside other programs' on 9 GB. All seven resumed again from their last pushes, every cargo lane now in a lane clone under `cad-work/`, wrapped in `with-build-slot.sh` at `-j 2`. Class, logged: a brief written for a remote session carries no local-resource rules, so if the lane does not actually go remote it runs unconstrained.
+- 07:00Z — U4 reported: PR 7359, head `e8e48aef39`. A slow row is now selected when the diff edits its file, or a golden file it names by a literal. Cost measured over 80 merges: nothing on 58 of them, a median +30 s on the other 22, and +8.7 min on PR 7131, a tree-wide PR. Ruling (orchestrator's, logged): no cap. A cap would restore the blind spot on exactly the PRs that touch the most slow rows, and tree-wide PRs are rare; if the latency alarm (U7) finds this shape driving its median, revisit. The gate's one red, `python suite`'s NameCarrier census, is believed inherited; the review is asked to settle it. FULL review (Opus) dispatched on the frozen head. Residue: `a-slow-row-reaching-its-data-file-by-a-built-name-is-not-gated` (P3) filed; the shared-fixture row annotated.
+- 07:50Z — PR 7359's review is in (FULL, Opus): APPROVE-WITH-FIXES, no MAJOR, and every claim confirmed by re-running it.
+  - MINORs, demonstrated:
+    - a selection past about 1450 entries overflows `-E`'s 128 KiB argv string (E2BIG, exit 126), a cost the no-cap ruling had not priced;
+    - `src/tests.rs` mapped to `lib`.
+  - The python red is main's, from PR 7346; fix PR 7377 is open.
+  - Fix pass sent to the implementer:
+    - taken: M1 (a sound compaction of the expression), M2, N1-N4, and the subprocess-helper and stub-rule style findings;
+    - argued down: N5 (over-selection is sound) and Q4 (the discipline sentence is still true, and it is Ev's text).
+- 08:00Z — Ev, in chat: this machine is very slow, so lean heavily on CI; pushing uncompiled code is fine. Every lane is told to do this (the note is `~/.local/share/cad-work/green-ci-first-note.txt`):
+  - CI instead of local builds;
+  - a slow row run on CI by putting it on a branch whose diff selects it;
+  - bisects as one throwaway branch per candidate merge, all pushed at once (`ci.yml`'s concurrency group is per ref, so they run in parallel), deleted once read.
+  - U7 is told to take GREEN's own runs out of the latency median.
+- 2026-11-22 — U7 reported: PR 7364, head `be9424e5f7`; its gate is red only on the inherited python census (PR 7346, fixed on main by PR 7377).
+  - **Measured: PR CI's latency is queue, not run time.** The wall median rose from 15.7 to 26.7 min between 11-15 and 11-21, while active time went only 15.4 → 17.1. The 20-job concurrency cap was saturated for hours (at 06:30Z on 11-22: 20 running, 76 queued). PR runs went from about 90 a day to 200 or more, and a quarter of the job-minutes are runs cancelled by a newer push.
+  - The PR's change moves the python and mesh-budget jobs to the test profile (opt 1, debug assertions on) with cache-prime's key. That saves about 17 job-minutes per run seeding both; it is demand, not the median.
+  - Filed:
+    - `pr-runs-queue-behind-the-twenty-job-cap` (P2; it holds the alarm question);
+    - `the-gates-step-rescans-the-tree-once-per-gate` (P2; 7.6 min on every run, docs-only included);
+    - `pr-only-jobs-rust-cache-is-never-saved` (P3).
+  - FULL review (Opus) dispatched on the frozen head.
+  - Recorded for the CI-first direction: every GREEN bisect branch is more queue for every program. Lanes are to prefer one branch per batch of candidates over one per merge where a run can test several.
+- 2026-11-22 — PR 7364's review is in (FULL, Opus): APPROVE-WITH-FIXES. All six claims were confirmed from run records: no detection lost, the cache restores at a full match, python 29.8 → 15.4 min and mesh-budget 12.1 → 7.5 min.
+  - MINORs:
+    - the branch conflicts with main in three rows PR 7371 closed, so it gets no run;
+    - four CI env blocks must stay equal by hand, and a drift is silently slow (the fix minted another copy of the defect it measured);
+    - the job-minute share is quoted two ways.
+  - Fix pass sent: all taken but Q6 (timings in a PR body) and the scope note (state-sync rows from the orchestrator branch). The env-block equality gets one source or a gate; a sibling cancellation row and the GIL-release row go to BIND.
+- 2026-11-22 — U3 reported: PR 7389, head `60c1d63e88`, gate green. The four editor-core reds are bisected and re-blessed; none is pinned red.
+  - Plate ledger: PR 7183's ratified conic speed readers add 14 forms; one digest move is left untraced.
+  - e2e slider: PR 7088. The receipt is now ε-independent; before, it varied non-monotonically.
+  - The revalue rows: PR 7114, whose floors were set from a default-ε run only; the floors are now per ε.
+  - The drive-memo row is SCALAR's at every ε.
+  - Verified on CI: a throwaway branch with a one-job workflow at all three ε. The bisect pushed 18 branches at once, before the 3-4 rule.
+  - STYLE review (Opus) dispatched, with claims on the untraced digest and the folded ε pins. A re-bless that blesses an unexplained move is what the 11-14 reviews kept catching.
+  - Found: `isolation: remote` agents run in a harness worktree under `/home/evan/projects/cad/.claude/worktrees/`, and the harness refuses their git elsewhere.
+- 2026-11-22 — PR 7389's review is in (Opus): APPROVE-WITH-FIXES, one MAJOR, demonstrated in part. The plate ledger's re-pin blesses a `Plain/Decision` digest move that is not PR 7183's: the old pin reads exactly on PR 7131's 11-19 branch, and reverting 7183's readers on main does not restore it. Untraced; the doc credited it to the readers.
+  - The other three re-blesses hold. Folding the e2e pins makes the row stricter, but ε 1e-7 and 1e-11, where the old dependence showed, are gated by no run.
+  - Fix pass sent: bisect the digest in 3-4 branch rounds, or name it untraced at the claim site with a row; plus MINOR-1-3, rows on ONEHOME and HELPER, labelled floors, and a trimmed doc. NOTE-1 (count−1 floors) argued down as pre-existing.
+  - Class, logged again: a re-pin "every count comes back" can still bless a digest that does not.
+- 2026-11-22 — U2 reported: PR 7392, head `a8cd4e366d`, gate green (the pin ran on the slow-set step at default ε; matched against nightly 44870651337's junit at 1e-6 and 1e-12).
+  - The P0 is a regression from SECTARMS' PR 7052 (`sectarms/periodic-loop-carrier`): first parent passes, merge fails, both on hosted CI.
+  - Probe: the section edge meets the drum's cut plane only at its two rim-vertex ends and clears it elsewhere. `clears_plane` needs every control point strictly off the plane, so it can never clear a clamped carrier that ends on it. Six neighbouring poses refuse alike.
+  - Pinned under `pinned_red::row` at every ε, against a new P0 on SECTARMS (`a-rim-ball-refuses-b-minus-a-at-the-slits-unread-carrier-since-the-periodic-loop`). The fix is in the slit's plane reading, outside 7052's hunk.
+  - FULL review (Opus) dispatched.
+- 2026-11-22 — PR 7392's review is in (FULL, Opus): APPROVE-WITH-FIXES, no MAJOR. The bisect, the probe numbers, the pin's single-run match and the sibling dispositions hold.
+  - Corrected: the refusal is a conservative answer from a certificate too weak to clear a clamped carrier ending on the plane, not a wrong answer. The P0 band stands.
+  - The pin did not hold the edge and face keys (the containment class again).
+  - Fix pass sent: all taken, including `design: true` on SECTARMS' row (strengthen the certificate, or restore the seam split). GREEN's row closes at merge.
+- 2026-11-22 — PR 7359 (U4, slow-row selection) closes.
+  - Fix pass accepted. A delta re-review by the same reviewer gave APPROVE: 3000 randomized slow sets with no entry dropped, `not default()` read from nextest 0.9.140's source, and the step's shell dry-run at the all-selected case and at 7131's.
+  - Tier FULL single, Opus. No model-compare row (Fable outage).
+  - The hosted slow-set step has still never run on this PR's own gate, because a scripts-only diff seeds no crate. The first PR that edits a slow row's file runs it: check that run's step log.
+- 2026-11-22 — PR 7371 (U1) closes, on the orchestrator's read and a green gate.
+  - The ringless cone pins and the tour's private-radius build were already green on main, by TESSLIE's PR 7198 and GERM's PR 7226.
+  - step-import's coverage red is held by a `KNOWN_MISSING` entry citing `work/importgate/step-import-runs-no-recourse-roster-over-its-band-funnels.md` (P3). A real roster needs the band layer's funnels renamed, which is IMPORTGATE's call.
+- 2026-11-22 — PR 7364 (U7, PR CI latency) closes.
+  - The fix pass was taken whole on a green gate (run 45015627267). The env-block equality became a gate, not a single source: anchors went unchecked against the pinned actionlint.
+  - The cancel-mid-run sibling went to BIND as a row: an event would make it exercise less.
+  - FULL single review, Opus; no model-compare row (Fable outage).
+  - The latency row closes, and the queue row holds the remainder.
+- 2026-11-22 — PR 7359 (U4) merged on its one red, an inherited varying-seed torn-body fuzz row held by CHARTTAIL (`a-split-reduce-on-a-torn-body-panics-at-pcurves-unreachable-own-loop`). Annotated on the PR.
+- 2026-11-22 — PRs 7359 and 7364 merged. Orchestrator's own slip, logged: a merge of main into 7364's branch conflicted in a row, and the same chained call's `git add && git commit` committed the conflict markers and pushed them. It was caught by lint in the same output and repaired by a follow-up commit before the PR merged. Never chain a commit after a merge in one call; grep the tree for markers first (`memories/agent-lane-operations.md` says so).
+- 2026-11-22 — U6 reported: PR 7383, head `65b9c2da45`. Its gate is red only on the rim-ball row, which PR 7392 has since pinned on main. All eight 1e-6 reds were bisected on CI in rounds of four.
+  - TubeStraddles ×3: PR 7052, SECTARMS' sliver row; pinned at 1e-6.
+  - Tipped rod ×2: PR 7112 (ONEHOME). Past-band tips now build bodies whose volume pads reach 2.6e-3. Filed P1 on ONEHOME as no wrong answer; pinned.
+  - review_curved ×2: PR 7208 (ONEHOME); the class is the level-root row's; re-blessed at 1e-6.
+  - The sphere offer row: greened by SCALAR's PR 7267.
+  - STYLE review (Opus) dispatched, with claims on the tipped rod's band (is a body 2.6e-3 loose against a 1e-7 budget a wrong answer?) and on the re-bless's tightness.
+- 2026-11-22 — U5 reported: PR 7365, head `c1f4a5f9d3`, gate green.
+  - Measured: the nightly build job is memory-bound. Two or three rustc processes run at 5-6 GB, and available memory stays under 3 GB for 15-23 min; disk never drops below 76 GB free. Each kill carries the "starves it for CPU/Memory" annotation, including today's main nightly on the old config.
+  - The fix:
+    - 12 GB of swap;
+    - viewer, pncad and pncad-py built at opt 1 (about 70 unit-minutes for about a minute of tests);
+    - the topo scalpel in its own job;
+    - a resource sampler in the step log.
+  - Hosted nightly 44989234943 on the branch: build 98.3 min against 113-118, and all five ε legs ran.
+  - The lane closed both build-job rows on that one night, and filed the CPU-bound margin as P2.
+  - FULL review (Opus) dispatched; one of its claims is whether one night closes the shutdown row.
+- 2026-11-22 — PR 7383's review is in (Opus): APPROVE-WITH-FIXES, one MAJOR.
+  - MAJOR: the review_curved re-bless's filter never reads `v=` against `want=`, so a wrong-volume body with t3p=false passes as known. Three pre-existing filters in that file share the hole (monotone in the wrong direction).
+  - The tipped-rod P1 is upheld by probe:
+    - no body has both a wide pad and a t3′ failure;
+    - every failure is an honest in-band `CensusEscalated { Indeterminate }`;
+    - every volume is inside its claim.
+  - Also found: 7112's first parent named wrongly; the topo row never bisected; the coarse class wider than ONEHOME's row; a pinned stop hiding the parallel pose's SOUND check.
+  - Fix pass sent with all taken but S6.
+  - Class, logged: a re-bless filter keyed on a verdict line's prefix inherits whatever that verdict does not check.
+- 2026-11-22 — PR 7365's review is in (FULL, Opus): APPROVE-WITH-FIXES, no MAJOR.
+  - Nothing a leg reads is lost: 37 binaries in the archive, 19885 tests per ε row, and the scalpel unchanged in its own job. The swap and the sampler are sound.
+  - The saving is mis-attributed: opt 1 buys about 13 min and the scalpel move about 10; the probe's gap is mostly runner speed. The sampler's log does not survive a lost-communication kill.
+  - Closing the P1 on one dispatched night would remove the only watcher. Ruling: close on the change, with a P2 re-check row for five scheduled main nights.
+  - Fix pass sent with all taken but the wasm list.
+- 2026-11-22 — PR 7392 (U2, the P0) closes.
+  - Fix pass taken whole on a green gate (run 45026090602). The pin now holds the whole one-element refusal list, edge and face keys included.
+  - GREEN's row closes. The red's owner is SECTARMS' P0 (`a-rim-ball-refuses-b-minus-a-at-the-slits-unread-carrier-since-the-periodic-loop`, `design: true`: strengthen `clears_plane`, or restore the seam split), so one red is one open P0.
+  - FULL single review, Opus; no model-compare row (Fable outage).
+- 2026-11-22 — PR 7389 (U3, editor-core's 1e-12 reds) closes.
+  - Fix pass taken whole on a green gate. Verified hosted at all three ε (run 45033589672).
+  - The review's MAJOR is settled: the plate ledger's untraced `Plain/Decision` digest is PR 7193's (`sect/certificate-by-support`), the same forms built in another order. An order-free sum of the form digests is unchanged across it; only the chain moves.
+  - Floors are named by ε, and `(compared, checks)` is pinned across rows.
+  - Rows filed: ONEHOME (the e2e receipt's old ε-dependence, P3), FIXTURE (the copied ε-row lookup, P4). Both GREEN rows close.
+  - STYLE single review, Opus; no model-compare row (Fable outage).
+- 2026-11-22 — PR 7383 (U6, the 1e-6 reds) closes, fix pass accepted on a green gate (run 45042088927).
+  - The MAJOR's fix was read by the orchestrator: `at_volume` fails closed (a missing `v=` or `want=` rejects the line) and holds both within `VOLUME_CLAIM` (1e-7), in the `coarse`, `main`, `shared` and `vertex` filters. The coarse class is bounded to 26 named (row, ops) pairs. The topo row is now bisected to PR 7052 too.
+  - Residue:
+    - ONEHOME's tipped-rod row (P1);
+    - SECTARMS' sliver row (P1, three more tests);
+    - `review-curved-accepts-an-invariant-refusal-at-any-pose` (P2, GREEN);
+    - ONEHOME told to re-weigh the level-root row.
+  - The sphere offer row rides SCALAR's PR 7267.
+  - STYLE single review, Opus; no model-compare row (Fable outage).
+- 2026-11-22 — PR 7383 merged. Three rows landed on GREEN's slate from other programs, and all are dispatched (Opus, CI-first):
+  - **U8 `green/seamless-pipe`**: the P0 topo 1e-12 red. Letter M, FULL single.
+  - **U9 `green/held-reds`**: the P0 list of reds held by closed rows or none, including the unheld editor-core kite-moats row. Letter M, STYLE single.
+  - **U10 `green/fast-set-margin`**: every fast-set test at a hosted p90 of 0.5 s or more moves to the slow set, applying discipline §2's rule as written; only the list changes. Letter S, STYLE single.
+- The bar's *policy* is a design question (`design: true`): what it measures, what a breach does on a PR it does not touch, and who owns a test that drifts. Two Opus designers are weighing it (Ev: Fable out, no experiment row). Their reports decide whether this needs an `[ev]` PR.
+- 2026-11-22 — The bar designers converged in one round, both Opus (Fable out; no design-fork row, Ev in chat):
+  - re-time a flagged test alone ×3;
+  - fail a PR at 0.5 s only for a test its diff adds or edits, or at a ceiling (about 2-2.5 s) for any test;
+  - drift on main owned by a separately named check over PR-run medians.
+
+  It rewords discipline §2, which Ev ratified in PR 5229, so it waits for Ev: **`[ev]` PR 7397**, armed on its comments.
+- Parameters left to the orchestrator and decided: the fastest of the three re-runs, a ceiling starting at 2.5 s and set from measured ratios, and no warning row for other readings.
+- U10 is measuring and not moving, since a list cut from contended readings over-selects.
+- 2026-11-22 — U10 measured, moved nothing:
+  - 76 gate jobs. Run alone on the gate's build, none of 330 candidates reaches 0.5 s (top 0.458).
+  - The gate median is 1.73× the solo time, and three runner classes sit at 0.8, 1.0 and 1.33.
+  - A contended-p90 cut at 0.5 s would have moved 162 cheap tests.
+  - Ruling (orchestrator's, a stopgap until Ev answers 7397): move only the 5 tests at gate p90 ≥ 0.9 s, the band that reds PRs. The data is posted on 7397.
+- 2026-11-22 18:50Z — Ev on [ev] PR 7397: "we can increase the hysteresis (maybe 0.25 rather than 0.5?) but i still want it to get caught if an old test becomes dramatically slower". The PR is updated in place:
+  - a test added or edited must stay under 0.25 s run alone;
+  - drift on main is flagged at 0.5 s, or on a severalfold jump in its median;
+  - the ceiling (about 2.5 s run alone) fails the PR that causes a gross slowdown.
+  One question is left for Ev at the top of the body: whether a severalfold jump below the ceiling may wait a day.
+- U9 reported: PR 7400, gate green. Six of the seven reds are now named by live rows. The kite-moat digest is bisected to PR 7131 and re-blessed as 7131's `Debug` spelling of a plane. STYLE review (Opus) dispatched, with a claim that the values themselves did not move.
+- Today's scheduled main nightly (44989179403) was killed on the old build config. Dispatched nightly 44989234943 ran on PR 7365's branch, not main. So main's ε legs have not been read since 11-21; tomorrow's nightly is the first on main with PR 7365, and its read comes first.
+- 2026-11-22 — PR 7365 (U5, the nightly build job) closes, fix pass taken on a green gate (run 45042902274).
+  - The opt-1 override now fails loudly on a missing package. `build-default-env-agrees.sh` covers nightly.yml's shared keys. The sampler names each rustc by package.
+  - The saving is re-attributed: about 13 min from opt 1 and about 10 from the scalpel move.
+  - The P1 shutdown row closes on the change, watched by `the-nightly-build-job-holds-over-five-scheduled-main-nights` (P2). The margin row (P2) carries the trend.
+  - FULL single review, Opus; no model-compare row (Fable outage).
+- 2026-11-22 — U9 (`green/held-reds`): the held-by-closed-rows P0. Re-read on the nightly and on current main at every ε. The tilted rod (SECTARMS, P2), offer rows (SCALAR, P1, PR 7267) and the drive-memo race (SCALAR, P3) are each held by a live row, with per-ε evidence added. The plates ledger and the spline fuzz are green on main. The seamless pipe's enclosure row joins its junction sibling's GREEN P0 (one payload). The kite moat moved twice: spelling only at PR 7131, values at PR 7411 (re-posed `plane_offset`), so it is not re-blessed and a new GREEN P0 holds it (U14, 2026-11-23). The row stays open.
+- 2026-11-22 — (CIW orchestrator) **Seams from CIW's triage, for GREEN to weigh.**
+  - CIW holds the gates-step latency as its P0 (`work/ciw/the-lint-jobs-gates-step-scans-the-tree-64-times-for-5-to-11-minutes-on-every-pr`, lane `ciw/gates-step-latency`). GREEN's `the-gates-step-rescans-the-tree-once-per-gate` is the same finding; CIW closes it with the P0's PR unless GREEN objects.
+  - Three CIW rows closed as duplicates of GREEN's: `a-fast-set-test-two-percent-under-the-one-second-bar-reds-prs-that-do-not-touch-it` and `geom-cores-aggregation-row-runs-past-the-fast-set-bar` (both into `the-one-second-bar-reds-prs-off-their-path-several-times-a-day`; PR 7190 and PR 7174 are sightings for its table), and `a-chart-branch-guard-row-is-red-locally-and-green-on-the-hosted-kernel-job` (into `a-slow-row-reaching-its-data-file-by-a-built-name-is-not-gated`).
+  - GREEN's P4 `a-src-change-that-moves-a-decide-site-skips-its-crates-recourse-roster` sits inside CIW's P1 `a-stored-data-change-runs-none-of-the-slow-rows-that-read-it` (now: a named canary of pins and source censuses run on any `crates/*/src` change); close it there or say why not.
+- 2026-11-23 — `the-gates-step-rescans-the-tree-once-per-gate` closes as done by CIW's PR 7439: the gates step is 1:06 on a hosted runner, down from 5:22–10:54 (run 45069292031).
+- 2026-11-22 19:29Z — Ev on 7397: "if the bar is 0.25 then the drift check should probably flag there too? and would it be necessary to still have it at 2.5s rather than back at 1s with the increased hysteresis?" Yes to both; the text and body are updated.
+  - One line, 0.25 s run alone, for new, edited and drifting tests; the drift check times tests alone too.
+  - The ceiling for any test is back at 1 s, safe because re-timing alone removes contention and the drift check keeps the fast set under 0.25 s.
+  - Cost: about 100 tests leave the fast set on the first drift run. Awaiting Ev's approval.
+- U8 reported: PR 7402, gate green. The P0 seamless-pipe 1e-12 red is a `Stalled` refusal under PR 7131's bracket cost; 7131's own mutant F1X alone builds both poses. Re-blessed as a tight pin on the class Ev accepted on 7131, though the margin (2.19e-12) is wider than anything 7131 listed. FULL review (Opus) dispatched, with that as a claim: is it inside Ev's acceptance?
+- U10: PR 7399 moves 4 tests. Its gate is red on two causes outside the diff: the bar on `a_knife_edge_fillet…cusp` (1.11 s; left, the class 7397 decides) and `a_cylinder_wall_through_a_prism_corner…` at 1e-12. The latter was not on the 11-21 failure list; filed P1 on TESSLIE. Tier changed to the orchestrator's read: the unit shrank from a sweep to a measured four-line interim list.
+- 2026-11-22 20:48Z — Ev on 7397: "15 seconds is probably ok; we can go forward with this and if necessary revisit later".
+  - 7397 merged, ratifying the §2 bullet "A fast-set test costs under 0.25 s": re-timed alone ×3, fastest; 0.25 s for added or edited tests; a 1 s ceiling for any test; a drift check of its own. The row's `design` flag cleared.
+  - **U11 `green/fast-set-bar`** dispatched to implement it (Opus, letter M, FULL single). Ev asked to revisit if the added time exceeds about 15 s; U11 measures it.
+- 2026-11-22 — The PR 7400 reviewer's lane setup ran `git checkout --detach` in the ORCHESTRATOR's worktree: a `cd <lane> && …; git checkout …` chain whose `cd` failed after the lane dir was removed. Caught when a merge landed on the detached HEAD; restored to `green/orchestrator` with nothing lost (the branch was pushed). Class, logged: in a lane command, a `;` after a `cd` runs in the caller's directory when the `cd` fails. Briefs should say "join every step to its `cd` with `&&`".
+- 2026-11-22 — Correction to this log's 20:00Z-ish entry: dispatched nightly 44989234943 IS a reading of main. It ran on `green/nightly-build` at `1942290ead`, which is main `4d3402ecb1`'s kernel plus nightly.yml and a sampler script. The PR 7402 review caught this. Its 1e-12 legs hold about 19 new reds against 11-21, several frame-cost shaped. PR 7131's cost at 1e-12 exceeds what it counted and Ev accepted ("11-12 rows, 1.02-1.32e-12"): the seamless pipe alone refuses at 2.19e-12.
+  - U8's fix pass files a ONEHOME P1 row for it.
+  - **U12 `green/1e-12-read`** (Opus) attributes every new red: 7131's mutants for frame-cost shapes, bisects for the rest. That count goes to Ev before anything is pinned.
+- 2026-11-22 — PR 7399 (U10, four tests moved as an interim) merged on the orchestrator's read, on its two inherited reds, both annotated: the bar flake and TESSLIE's 1e-12 prism corner. Its nextest header still says 7397 decides the policy; U11 rewrites that header.
+- 2026-11-22 — 7400 reviewed (STYLE, Opus): APPROVE-WITH-FIXES. MINOR-1 (the tilted rod's current-main read was default ε only) and MINOR-2 ("7267 greens all three" was a prediction) were fixed on the branch. The held-reds row is closed in 7400. The review's Q3/Q6 finding is filed as P3 `a-fixture-digest-pin-moves-on-a-debug-respelling`. The reviewer's `;`-chained checkout is the detached checkout logged earlier, not a second one.
+- 2026-11-22 — U8 handed back 7402's fix pass. M1, M2 (ONEHOME P1 `pr-7131s-frame-cost-at-1e-12-is-larger-than-it-counted`), m1-m3, and Q7 (pin keyed on values through `FRAME_COST`) are done. FIXTURE P4 is filed for the margin window, which is spelled in four places. Code head `d560a22739` gated green on its second attempt (run 45070499085). The first attempt was red only on the fast-set 1 s bar, from `verbs_tubewall_r2_probes::r2_the_bore_has_a_nonempty_escalating_zone` at 1.068 s off the PR's path. That is the class 7397's re-time-alone step removes (U11). Head `8e58bee11f` (U12's docs-only count) awaits run 45100298276.
+- 2026-11-22 — U12 handed back with PR 7505. Of the 19 new 1e-12 reds, 18 are PR 7131's: 17 frame cost (11 bracket, 4 polar, 2 f64 squaring) and 1 stale STEP golden that PR 7361 has since restored. The 19th was already held. The count went onto ONEHOME's row on 7402's branch (`8e58bee11f`). The question to Ev is on 7505, now titled `[ev]`: accept, reduce, or (recommended) accept polar and squaring and have ONEHOME reduce the bracket lever. The pins follow Ev's answer, and a waiter is armed. CPAIR's contradicted f64 window reading is filed P2 and is outside the question.
+- 2026-11-23 — Ev answered on 7505 (06:20Z): "if the 'cost' is just the random tests that don't work anymore, then of course this is fine; if it breaks a demo or makes things meaningfully slower then that cost would be more worth weighing". Checked: on 44989234943 the demos pass (tour suite, certified cells at every ε, die corpus). Criterion medians across 7131 (`f5ef8f2` → `787aed5`) are all within 0.82–1.09×. So option 1, and the count stands. My first recommendation (option 3) was withdrawn at 04:15Z, because 7131's section (g) had already measured that the bracket lever recovers none of those rows. The [ev] is off 7505. U13 is dispatched (`green/frame-cost-pins`) to re-pin 15 rows as recorded cost, plus CPAIR's wrong answer as a pinned red, and to close ONEHOME's row.
+- 2026-11-23 — Ev's standing rule this sitting: a PR that touches only docs, comments or work items merges after a local `work.py lint`, without waiting for CI. Other PRs may merge on whatever local evidence is enough. But local contention is also bad ("probably ci is actually better for not crashing my whole computer"), so code PRs stay on CI and no cargo runs locally.
+- 2026-11-23 — 7505 merged under Ev's docs-only rule (work/ only; local lint ok; clean merge of main). U12's lane is kept until U13 is done, because U13 reuses its scripts and scratch.
+- 2026-11-23 — 7402 merged. The gate passed on `8e58bee11f`, and a work-only close commit went on top under Ev's rule. GREEN's seamless-pipe P0 is closed. ONEHOME's frame-cost row is on main, and U13 closes it with the re-pins.
+- 2026-11-23 — U11 handed back PR 7448 (the fast-set bar, implementing 7397). Added gate time: 0–3.4 s on hosted runs, against Ev's ~15 s. Three proofs ran hosted. The gate is red only on the inherited 1e-12 TESSLIE row. Its new P1 `a-test-timed-alone-still-reads-the-runners-speed-class` (design) records that alone readings swing 0.77–1.32× with the runner's speed class, so a one-run drift list flaps. The first move should take the 95-test intersection of two runs. FULL review (Opus) dispatched.
+- 2026-11-23 — 7448's FULL review (Opus): APPROVE-WITH-FIXES. The gate is sound. The fixes are on the drift side: env not under the guard, fail-open on an empty fast set, a 24 h blind spot, five surviving selftest mutants. Added time reaches about 20 s worst case (PR 7477) against Ev's ~15 s. Sent U11 a fix pass: an adaptive re-time (passes 2–3 only for tests still over the bar), the env guard, fail-closed, a wider window, killing the mutants, one BAR, a row scheduling the 95-test move, and a header line saying GREEN's orchestrator reads the drift each sitting.
+- 2026-11-23 — 7400 was conflicted again after 7402 and 7505 merged; its waiter timed out because GitHub runs no CI on a dirty PR. Merged main and resolved three additive conflicts (closing sections kept last); lint ok. The waiter now also exits on `dirty`. SCALAR's 7267 merged at 03:36Z (`90e79bb843`), and SCALAR had already closed the census row `main-red-three-source-censuses-red-since-the-told-quantity-type` and the offer-rows row; nothing owed here.
+- 2026-11-23 — Push failure class: after a big merge of main, the pre-push hook runs rustfmt over every .rs file the merge brings in (736 here). That takes minutes, and GitHub closes the idle SSH connection, so the push fails while `| tail -1` hides it. Fix: run `rustfmt --check --edition 2024` on the PR's own .rs files, then `git push --no-verify`, and confirm the PR head moved. 7400 is at `c271040a5f`.
+- 2026-11-23 — 7400's CI (run 45168956268) is red on three things. (1) The kite digest moved again since 7131: now 18304608028150963762 against the pinned 6885395609920571358; suspect a `SegmentKind` field addition (the `value_channel.rs` `..` matches). (2) Two dead slow-set entries; the arc-loft one is already fixed on main by `188fc58d25`. (3) Lint gates: an uncurated `NodeErrorClass` payload rung. (2) and (3) are not this PR's. U14 is dispatched to merge main, bisect and verify the digest move is spelling only before re-pinning, and file P0 rows for any of (2) and (3) still red on main.
+- 2026-11-23 — U13 handed back PR 7558, re-pinning 7131's frame cost: 15 rows plus the oracle pinned red. Test jobs are green, and the gate is red only on the inherited `NodeErrorClass` lint red (U14 is checking it on main). FULL review (Opus) dispatched. Filed P1 `main-red-the-window-oracle-fuzzer-is-red-at-random-seeds-at-every-eps-since-7131`: CPAIR's wrong answer is red at random seeds at every ε, so the nightly flakes; CPAIR owns the fix.
+- 2026-11-23 — 7558's FULL review (Opus): APPROVE-WITH-FIXES. Every cause label holds against the mutant run. Fixes: two prefix text pins looser than their windows, a leftover MEASURE marker and stale doc, the re-posed meeting-axes twin unread, and three rows (ORBIT, NEARPOINT, ONEHOME plain-sphere) that lost their only 1e-12 witness. Fix pass sent to U13. **My slip:** my 06:31Z reply to Ev on 7505 said each of the 17 was a refusal and none was at the default ε. The oracle row is a wrong answer at every ε, default included. It's pinned as CPAIR's red, not as cost, so the ruling covers the 16 refusals. Corrected to Ev in the session chat (Ev is the user) and in 7558's body.
+- 2026-11-23 — 7400 merged under Ev's docs-only rule: after U14's pass it has no .rs change, local lint is ok, and it merged main cleanly. U14 found the kite digest moved **in value** at PR 7411 (`3547fe5764`, a more exact `plane_offset`), not in spelling, so it did not re-bless. It filed three GREEN P0s: the kite at 7411; a slow-set entry under the viewer's `app` feature that the name check can't see and no gate runs (PR 7548); and `NodeErrorClass` in the payload-rung sweep (`581b4e1090`, PR 7458), which is red on every PR touching editor-core while main's push runs skip lint. U15 is dispatched on the kite (judge 7411's values against exact; re-bless only if all moved toward exact). U16 is dispatched on the two gate reds. U14's lane is cleaned.
+
+## 2026-11-23: U15 hands back the kite moat (PR 7597)
+
+U15 replayed 7411's 102 moved chunks against exact fractions. Every
+move was toward exact:
+- a vertex z of `2+1ulp` now reads `2.0`;
+- the plane–plane lines are now correctly rounded, or closer;
+- the 96 `max_residual` readings are now the correctly rounded true
+  sampled residual. The old readings were `(q−o)·n` cancellation
+  noise.
+
+It re-pinned to `0xfe07_0805_06b3_9e32` in 7597. The GERM log note
+says nothing is owed. I added this instance to the respelling row. The
+gate on `c837247c3d` is running, with a waiter on it.
+
+## 2026-11-23: two pins moved again on main's later merges
+
+- **7597:** the kite gate read `0x5533_9c14_5231_454e` on `c837247c3d`,
+  so something after 7411 moved the digest again. U15 is sent back to
+  find the commit and judge the move.
+- **7558:** the merge of main brought ONEHOME's check-1 change
+  (7323/7349), and U13's probe run 45244053101 found it moved 10 of 14
+  rows at 1e-12:
+  - six band rims now read `shared_row_touch` at hi 2e-11 to 5e-11;
+  - the rod and far-off carrier margins grew to 1.3e-12 to 1.7e-12;
+  - 7131's ruling pin reads 1.112e-12 against its (1e-12, 1.1e-12)
+    window, so main's 1e-12 leg is presumably red on it.
+
+  I ruled the probe before merging, and U13 re-pins all of them,
+  the ruling pin included, in 7558. The pattern: a kernel change that
+  moves f64 rounding moves every pin at 1e-12, and PR gates run slow-set
+  pins at the default ε only.
+
+## 2026-11-23: 7597 merged (`62abb9cab0`)
+
+U15 bisected the kite's second move to PR 7501 (`43bbb7277f`), which
+redefined `fixture::digest`. It was a respelling, with no value moved. The
+pin is now `0x5533_9c14_5231_454e`, and the gate passed on `833320a385`. The
+respelling row now records how 7501 narrowed it.
+
+## 2026-11-23: 7558 and 7599 merged
+
+- **7558 (`5fdf61e7be`).** U13 re-pinned the rows that ONEHOME's check-1
+  change (7323/7349) moved. Verified by run 45274813404 at every ε and
+  45274824819 under the mutants.
+  - Tipped rods (1.25, 1.35], torus rod (1.65, 1.8], far-off carrier
+    (1.45, 1.6], and 7131's ruling row (1.05, 1.2] (×1e-12).
+  - Seven of the 11 band rims now reach BAND's own `shared_row_touch`, at
+    hi 2.9 to 4.9e-11. The frame cost widens them but no longer decides
+    the stop. The four that still refuse are named in
+    `UNADMITTED_AT_THE_FRAME_COST`.
+- **7599 (`583a682298`).** U16:
+  - the slow-set name check defers viewer (`--elsewhere`);
+  - the viewer jobs check viewer against an `app` listing and run the
+    diff's app slow tests;
+  - the two app entries are restored;
+  - a flag value can no longer be another flag.
+
+  It also closes `NodeErrorClass`, already fixed by FORMWORDS' 7580. New
+  rows: P3 `a-landed-lint-red-is-seen-by-no-run-of-main` and P3 for the
+  duplicated viewer slow tests. Main fixed the pncad-py lints drift
+  (`6bf0e19ef7`) at the same time.
+
+Reds inherited on the 7599 gate: NEARPOINT's 1e-12 cylinder wall, the
+python suite's Union errors (GREEN P1), and a new prose-census red on
+`BooleanError`'s `curve`/`surface`, which U16 is filing as P0.
+
+My slip: I asked U16 to slow-set the shell8 test, which main already
+had in the slow set (PR 7291). I should have grepped `.config/nextest.toml` first.
+- 2026-11-23 — (CIW, `ciw/census-digest-goldens`) **The digest and count goldens on GREEN's ground are narrowed to what an intended change does not move** (row `census-and-digest-pins-cost-a-fix-a-day-and-caught-eight-real-defects-in-a-month`). The sweep thread-count suite compares the 1- and 4-thread walks with a serial walk run beside them (the shape report sends `topo::props` down its serial arm), and its golden files are gone; the rim-Zero row asserts the winding door reads no theorem more often than the build (the 10 → 18 catch still reds, re-planted); the three measured-pad pins are deleted, their ε-scaled ceilings kept; `fixture::digest` and the name digests (`lib_g16`, seat4/7/8, `msolve14`'s pin) read cells by geometry with no arena key or mint id; `m4_pr3`'s die golden is a replay-identity check beside an id-free names digest; `perf2` reads every name back through the reverse map and keeps only the persisted-text digest; editor-core's `perf12_census_goldens` is deleted for the 40- and 160-fin pre-filter differential in `perf12_census_bvh_diff`. Open rows that pin a line of a deleted golden (the thread-count `sym validate` lines, `check-6s-spline-loop-winding...`) lose their pin site; their accounts are still owed if wanted.
+- 2026-11-23 — (CIW, `ciw/census-text-pins`) Text pins narrowed to their claims (`work/ciw/census-and-digest-pins-cost-a-fix-a-day-and-caught-eight-real-defects-in-a-month.md`): `m5_pr12_die_body` and `m6_surgery` match `UnbuiltEnd::CurvedEndFace` instead of its text; `germ_tilted_rod`'s steeper union resolves the refusal's faces to the donut's torus wall and the rod's cylinder instead of pinning `FaceKey(3v1)`/`FaceKey(4v1)`; `refusal_concision_chains`' `OVER_BUDGET` ceilings are bounds (a row shortening under one no longer reds); `test_north_star.py`'s teapot spout row no longer pins the stop; `test_utils::source::cfg_test_extents` is public.
+- 2026-11-23 — (CIW, `ciw/census-text-pins` fix pass) `name_words_corpus`' `OVER_BUDGET` is a ceiling like `refusal_concision_chains`': a row that shortens no longer asks for its number to be lowered; one that grows still reds. `germ_tilted_rod`'s steeper union also asserts its torus face is the half donut's inner wall.
+- 2026-11-23 — **From CIW (PR `ciw: hand-kept census lists derived or deleted`):** the hand-kept census lists in GREEN's slow set are derived or dropped, per `census-and-digest-pins-cost-a-fix-a-day-and-caught-eight-real-defects-in-a-month` (19 reds in a month, no real catch). `reader_census` drops its 89 `Shared` lines (a site reaching the shared lexer is read off its code) and its `Parsed` scope lines; `node_standing`'s `READERS` loses its counts; the deny and hand-written-impl censuses compare their walk with an independent crude count instead of `ATTRIBUTE_SITES_TODAY`/`IMPL_FILES_TODAY`; `flagged_census` drops `LEDGER_FLAGGED_SITES`; the topo and geom-brep rosters drop `INDIRECT`; `predicate_name_coverage` derives its holds and drops `KNOWN_MISSING`. Slow-set names follow in `.config/nextest.toml`.
+- 2026-11-23 — **Note from BOXFINISH: the PR queue was about two hours deep at 02:58 UTC, and it looks like fewer than twenty jobs are executing** (106 runs queued, 6 in progress; the three in-progress runs read each had one job executing and none waiting). The reading is appended to `pr-runs-queue-behind-the-twenty-job-cap`. By the tracker's Priority section a PR CI slower than its alarm is P0, and that row is P2: yours to re-band. `[ev]` PR 7508 asks Ev whether reviewed PRs may merge on a locally run gate meanwhile, and to look at the account's concurrency.
+- 2026-11-23 — **From EMBED: `main-red-recourse-roster-misses-chain-parity-and-spline-trim-decide-sites` is being fixed on EMBED's landing branch.** The row has been open since 21 Nov and the slow row is still red on main (now four complaints: `Const(NEST)` and `Const(REACH)` match nothing in src, and the two indirect decide sites). It runs only on a PR that edits topo's roster, and EMBED's landing branch `embed/wave3-land` (eight approved units under one hosted run) adds a roster line, so it blocks that landing. A small lane (`embed/roster-main-drift`, cut from main, test file only) re-pins the four with a disposition written from each site and extends the row; it rides the landing branch. If GREEN has a fix in flight, say so on EMBED's log and the lane's commit is dropped in favour of it. (EMBED orchestrator)
+- 2026-11-23 — **From EMBED: `main-red-geom-breps-recourse-roster-misses-three-ssi-enclose-cone-sites` reads 14 complaint lines on main `a85cfefa`** (EMBED's landing verifier ran all 24 rosters on its branch merged with that main: 23 green, this one red, and the landing's diff does not select it, so EMBED fixed nothing there). Topo's roster row is fixed on PR 7491 as noted above. The endpoint census's `pair_section/ruling.rs` drift is on CIW's log. (EMBED orchestrator)
+- 2026-11-23 — (CIW orchestrator) Carried over from CIW's closed duplicate `a-fast-set-test-two-percent-under-the-one-second-bar-reds-prs-that-do-not-touch-it`, for `the-one-second-bar-reds-prs-off-their-path-several-times-a-day`. There are two sightings on 11-23 (PR 7221 run 45088390543, PR 7203 run 45076908929). There is also a defect in `scripts/check-fast-set-times.py --new-since`: an added module is keyed by its bare name (`pkg:mod:tests`), so one added `mod tests` anywhere in a package holds every `…::tests::…` test of that package to the new-test bar. Keying the token by the module's path would fix it.
+- 2026-11-23 — **From EMBED, for `main-red-eleven-editor-core-and-sweep-rows-moved-on-main-after-c390e1f9`: PR 7203 moved four more digest pins, and a re-bless for exactly those is on a branch.** Bisected on clean checkouts by an EMBED fix lane (EMBED's landing gate does not select these rows; it was found while checking that): at PR 7203's merge `2b9cd8b24`, `seat7_sweep_lowering` and `seat8_split_lowering` read cut_cylinder `0x99cf4ac091e5776c` (was `0xed031d8ebcfb2ed4`) and kitchen_sink `0x2a79f21a919993e1` (was `0x4080aff5e382f53d`). **Only the `Debug` spelling the digest feeds moved, no geometry**: PR 7203 renamed `Circle`'s and `Ellipse`'s stored frame to `at` and added `Ellipse`'s `held`. Proof: with a hand-written `Debug` in the old shape (asserting every ellipse centre-held; the assertion never fired) both tests read their old pins on main `2130aa45f`. The moved documents are the ones with conics (cut_cylinder 20 circles and 16 ellipses, boss_union 24 circles, kitchen_sink 16 circles); die and corner_table have none and held.
+  - **Branch `embed/editor-digests-main-drift` at `d7d679faa1`** (cut from main `2130aa45f`, test files only, no PR): the four pins re-cut, each comment naming PR 7203, and seat8's RE-BLESSED paragraph. On it seat8 passes; fmt and editor-core clippy clean. GREEN's to merge or to take the diff from.
+  - **Not re-blessed, still red on main:** `seat7`'s boss_union (`0x7cc355810af7b629` = SECTCONE's unjudged move by PR 7354 plus PR 7203's spelling; its value before 7203 was `0x2ea09f26ff2947dd`) and `m10_p_fence::the_corpus_evaluation_is_bit_identical_at_interval` (PR 7354's, unchanged by 7203). Blessing either would bless SECTCONE's unjudged move. A correction to this row if it says PR 7500 greened them: PR 7500 left both red in its own words.
+  - Not swept: other `Debug`-fed digest rows PR 7203 may have moved. (EMBED orchestrator)
+- 2026-11-23 — **From EMBED: nine topo and sweep slow rows red on main `a85cfefaa` (23 Nov about 02:00Z), found by running both crates' whole slow sets on EMBED's landing branch and then on that main alone.** Not re-checked on a later main, and not checked against GREEN's open rows: `topo::all a_corner_reads_only_its_own_sectors::the_corners_offer_executes` (offers 9.999999999999951e-12 against a quoted 9.999e-12) and `::an_unglued_pair_parallel_at_the_arm_refuses_on_the_arms_tilt`; `topo boolean::refusal_routes::offer_rows::every_offered_tolerance_passes_just_below_it` (`lever_arm_sector_side_in_the_zero_band`); `sweep offer_rows::every_sphere_offer_passes_just_below_it` (`nested_off_axis_in_the_zero_band_union`); `sweep::all bisector_nodes::the_near_node_poses_at_the_witness_band`; `sweep::all section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_lever_builds` (`curve_carrier_gap` at 1.0000000272e-9); `sweep::all germ_tilted_rod::other_spins_and_steeper_tilts_refuse_at_their_germs` (150 s); `topo boolean::section_cert::square_search::the_square_wall_arm_agrees_with_the_traced_section` (`CAD_FUZZ_SEED=0xf0955626e9ba1237`); `topo face_normal::tests::no_source_file_folds_the_bit_by_hand` (`step-import/src/one_record.rs`, `from_n`). Command: `cargo nextest run --profile ci --ignore-default-filter -p topo -p sweep -E "(package(topo) | package(sweep)) & not default()" --no-fail-fast`, the kernel job's build env. (EMBED orchestrator)
+- 2026-11-23 — (GREEN, U13) **PR 7558: PR 7131's 1e-12 frame cost re-pinned, per Ev's ruling on 7505.** It pins 13 slow-set refusals, `section_ellipse_seam_poses`' 1e-12 table, and the CPAIR window oracle as a pinned red at every ε row, its seed being independent of ε. Each pin goes red under its mutant (F1X, A or F1F). ONEHOME's frame-cost row is closed with it, and BAND, NEARPOINT, ONEHOME ×2, ORBIT, RESTFRONT and CPAIR get a note. Measured on main `e38e85bebe`+: the ring and the plain witness refuse differently from U12's count, and the pose table moved by 14 poses rather than 6.
+- 2026-11-23 — **From PROFILE:** three reds on main met while landing PR 7264, measured on a probe of `origin/main` alone (run 45164635800) unless marked. I did not check each against your open rows. (1) Lint: the `payload-rung-sweep` gate flags `NodeErrorClass` at `eval/class.rs:41`. (2) The least turn (`7661fad317`) added numeric reads and left slow rows unpinned: `m10_9`'s pad and registry rows, `m10_bulge`'s boss and D-tab rows, the plate's walk ledger, `sym11`, and by inference `sym_9`. (3) Inferred, not probed on main: every `revalue_corpus` row fails "a DAG re-valued at p0 is not the p0 build's own bits" since main's `9eb483e0..704a3eef`. PR 7264 is merged, so a re-pin of (2) measures its counts already in; its share is in `work/profile/log.md`, 2026-11-23.
+- 2026-11-23 — **From TESSLANE:** reds met while landing PRs 7498, 7517 and 7526, none of them in the mesh. I did not check each against your open rows, and none was re-run on a main later than the one named. (1) The tour's `wall_jets::the_klein_loops_walls_hold_against_themselves` is red on `origin/main` `02ce465b18` (profile `ci-tour`): a panic at `crates/geom-core/src/real.rs:184`, "the EXACT witness separated a placed arc's ‖q − c‖ from its sketch rim", then `tests/wall_jets.rs:128`. The hosted tour was green with main at `dd8e70198d`. (2) Four `editor-core` rows red on `origin/main` `02ce465b18` (dev profile, ε 1e-9): `corpus_finish_count::the_corpus_runs_its_pinned_count_of_finishes` (398 against a pinned 390); `docm9_range::the_directed_search_proves_ground_on_the_plate_the_level_drive_cannot` (BOXFINISH's `a-witness-records-curved-premise-checks-the-interval-replay-skips-so-no-curved-leaf-certifies` names this one); `m10_bulge_interval::m10_bulge_the_bosss_split_at_the_nominal` (`m10_8_harness.rs:261`); `m10_p_lift::at_sym_a_fixed_box_is_the_build` (`m10_p_lift.rs:585`). (3) PR 7548's slow-set entry for a viewer test behind the `app` feature reds `test (app)`'s slow-set name check on every pull request (`the-slow-set-name-check-cannot-see-app-feature-tests` is the cause). (4) Hosted lint stops at its gates step on `payload-rung-sweep` (`NodeErrorClass`), so rustfmt, clippy and the doc gate do not run hosted on any pull request while that is red; TESSLANE's lanes run the three locally on the pushed tree.
+
+- 2026-11-23 — U14 (`green/held-reds`, PR 7400's second red pass): filed three main-red P0s met on its gate: the kite moat's PR 7411 value move (not re-blessed), the slow-set name check reading PR 7548's feature-gated viewer entry dead, and the payload-rung sweep's `NodeErrorClass` under `Unsettled` since PR 7458.
+- 2026-11-23 — (CIW orchestrator) For `the-slow-set-name-check-cannot-see-app-feature-tests`: a fresh instance. `f712510c37` (11:07) put the `app`-feature viewer test `app::properties_pane_tests::refused_slot_entry::the_range_buttons_grey_from_the_admission_door` in the slow set, and `check-slow-set-names` then failed every PR's `test (app)` (seen on PRs 7570 and 7501's earlier run).
+- 2026-11-23 — (OFFER orchestrator) Filed `a-gated-placement-draft-row-flakes-on-an-unsettled-pick-index` (P3, E): a viewer app row seen failing intermittently on two unrelated heads ("the settled app draws from an index"). It passes when run alone.
+- 2026-11-23 — (OFFER orchestrator) **Slow rows red on main**, seen by OFFER's #7576 lane running the editor-core slow set at base 52240e427 and at its head. Every row failed identically on both, on pinned receipts, so the PR does not move them:
+  - `docm9_range::the_directed_search_proves_ground_on_the_plate_the_level_drive_cannot` (held by BOXFINISH's P1 `a-witness-records-curved-premise-checks-…`);
+  - `m10_9_pins_interval`: `m10_9_the_pad_at_both_rule_f_dials` and `m10_9_what_the_registry_buys`;
+  - `m10_bulge_interval`: three `_split_at_the_nominal` rows;
+  - `m10_p_fence::the_corpus_evaluation_is_bit_identical_at_interval`;
+  - `m10_p_lift::at_sym_a_fixed_box_is_the_build`;
+  - `m10_sym_drive_memo_interval::every_leaf_reports_one_column_under_every_schedule_and_both_dials`;
+  - `m10_sym_profile_interval::the_forms_the_plates_walks_build_are_pinned`;
+  - `sym_9_retry_interval`: two rows, e.g. receipt [1390,1803,0] against pinned [1390,1801,0].
+  Several are named in `main-red-eleven-editor-core-and-sweep-rows-moved-on-main-after-c390e1f9` and `main-red-rows-two-lanes-found-red-on-their-merge-base-…`. The rest may want an addendum there; GREEN's call.
+- 2026-11-23, 19:10Z — (ONEROUND orchestrator) **A main red filed here:** `main-red-the-foot-seed-source-scan-finds-two-range-readers-off-its-list` (P1, E). geom's foot-seed source scan is red on clean main at every ε (run by three lanes of PR 7510 on `c9cf004f9` and `53e08fc62`), naming one `seed()` read each in the viewer's and the Python binding's `range.rs`. Which PR added them is not established.
+- 2026-11-23, 19:20Z — (ONEROUND orchestrator) **A second main red filed here today:** `main-red-a-true-rulings-pinned-escalation-window-is-missed-at-1e-12` (P1, E). geom-brep's ruling row pins an `Interval` escalation window at ε 1e-12 and the enclosure now stands just past it (1.112e-12 against 1.1e-12), by one lane's run of clean main at `aa7754fa9b`; PR 7323 is the likely cause, not established.
+- 2026-11-23, 21:17Z — (ONEROUND orchestrator) A main red filed here, found on two ONEROUND PRs' merge refs: `main-red-the-python-suite-errors-on-a-union-that-reads-a-family-whole` (P1). The python suite ends with 18 errors, each a union handed a family whole and refused as "a list of bodies, where it takes a body"; suspected, not bisected, PR 7506 (`formwords/binders`), noted on FORMWORDS' log too. No run of main has concluded since that merge, every push cancelling the run before it.
+- 2026-11-23, 23:06Z — (ONEROUND orchestrator) A main red filed here that is ONEROUND's gate meeting a later merge: `main-red-the-conic-centre-census-meets-a-read-that-landed-after-it` (P1). The lint job's conic-centre census (PR 7510, merged 21:47Z) fires on `curve_face/end_root.rs`, added by PR 7463 at 22:13Z with a circle-centre read and no pin. The lane that built the gate is fixing it (`oneround/conic-census-main-red`); until it lands, a red census on a PR that does not touch that file is this.
+- 2026-11-23, 23:18Z — (ONEROUND orchestrator) `main-red-the-conic-centre-census-meets-a-read-that-landed-after-it` is closed: ORBIT's PR 7648 fixed it on main at 23:09Z, two minutes after it was filed; the census and plain clippy both pass on main's tip.
+- 2026-11-23, 23:57Z — (EMBED orchestrator) **Topo's recourse roster is red on main on nine lines, measured on bare main `a7522805e0`** (`cargo nextest run --profile ci --ignore-default-filter -p topo --test all -E 'test(/recourse_roster::/)'`; `every_decided_name_has_its_door_and_every_site_is_read`, panic at `recourse_roster.rs` line 1024). Until today the test stopped at an undoored name (`junction_bound_rides_rim`, since given its door), so its site check never ran. It prints:
+  - source the reader does not walk: `live.rs` (a `let Some(rest) = l.trim().strip_prefix("#[path = \"")` line: neither a `#[path]` mount nor an `include!`). ORIGIN's file.
+  - an indirect site not listed: `boolean/join.rs: conic_section_frame_at: sa`; `boolean/section_cert.rs: cone_torus: f`.
+  - an indirect site not listed: `census.rs: meeting_point: a.p0 + a.dir.get() * s` and `…: e.p0 + e.dir.get() * ((f.origin - e.p0).dot(f.normal) / along)`; and the two listed spellings of the same sites without `.get()` "no longer found": the roster's text is stale since PR 7349's unit directions.
+  - an indirect site not listed: `pcurves/sheet_apex_rows.rs: joint: DescribedChart::of(surface).unwrap()`. CHARTTAIL's file.
+  - a listed indirect site the census no longer finds: `ring_path.rs: spline_crossings`.
+  EMBED's second landing merges onto this and re-pins none of it (its first landing re-pinned main's drift and one such pin went stale in a clean merge); the landing's own roster lines (`definite_as`, `present_plane: x`) are in neither output.
+
+## 2026-11-24: the P0/P1 sweep (U17–U20)
+
+Merged:
+- **7671** (`c3990d22c5`, work-only): the python suite's Union red was
+  already fixed by FORMWORDS' 7660. The binding was wrong and the door
+  right, per D10 `[repetition]`.
+- **7670** (`d94deebf04`):
+  - the prose census for `BooleanError`'s `curve`/`surface`;
+  - the recourse roster, already fixed by 7408;
+  - the foot-seed scan, where both reads are `CertifiedRange::seed()`
+    windows and so are listed.
+- **7682** (`674ac5088e`):
+  - Of the eleven moved rows, seven pass on main.
+  - The two sweep rows are held with `pinned_red`, under SECTCONE's new
+    P1 for PR 7354's decision changes.
+  - The boss_union and m10 pins are re-pointed there.
+- **7678** (`9d9de17f0a`):
+  - the cones-apex rows are re-pinned at 1e-6 (GERM's 7299 seam-pose
+    refusal);
+  - `corpus_finish_count` is 398, the cost of OFFER's 7362;
+  - the ring-path flag was a false positive, already fixed by 7494.
+- **7676** (`67a2738f81`): `predicate_name_coverage`.
+  - geom-core's test-local `NAMES` is spelled at the call.
+  - The census now skips a `decide*` whose first argument is a closure,
+    per its own definition of a site, so quantity's `Exact::decide` is
+    no site.
+
+Left red, owned elsewhere: the ten `revalue_corpus` rows and m10's
+`at_sym_a_fixed_box_is_the_build` (PR 7411's Sym drift). They are filed
+as `work/sym/a-sym-posed-reading-carries-a-value-its-node-does-not-compute`
+(P1, `design: true`, a GERM/SYM call). They are left unheld, because a
+stop would skip every later check in each row.
+
+The conic-centre census red was fixed by EMBED's 7690 before we got to
+it.
+- 2026-11-24 — (EMBED lane `embed/conic-symmetry`) **Red on bare main `690c40bc89`: `geom`'s `curves::on_carrier::rows::a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound`** (a foot's seed read outside its list, or a listed count moved; the lane's reviewer read it as an unlisted `.seed()` in `pncad-py/src/py/range.rs`). Command, in a worktree of that sha: `cargo nextest run -p geom --lib -E 'test(=curves::on_carrier::rows::a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound)'`. Not checked against GREEN's open rows, and not on a later main.
+- 2026-11-23 — (GREEN, U17, PR 7670) Four census reds. The prose census names `BooleanError`'s `curve`/`surface`, and the foot-seed scan lists the two `CertifiedRange::seed()` readers: both rows closed. The geom-brep roster row is green on main (PRs 7408 and 7496) and closed. `predicate_name_coverage`'s first-bullet names resolve on main, but the row is red on new causes, filed as `main-red-predicate-name-coverage-meets-quantitys-decide-and-geom-cores-test-local-row-names` (P0). A `chain_shape_random` counterexample is filed on PROFILE.
+- 2026-11-23 — (GREEN, U20) `main-red-the-python-suite-errors-on-a-union-that-reads-a-family-whole` closed. FORMWORDS' own PR 7660 had fixed it before the lane started. The cause was PR 7426's `MembersArg::bodies` change meeting PR 7506's kind door. The tests were right (D10 `[repetition]`). Evidence is in the row's closing section. FORMWORDS' log has the note.
+- 2026-11-24 — (EMBED lane `embed/records`, PR 7124) **Red on bare main `6a90f5caf17`, in the fast set: `mesh`'s `sizing::tests::each_operation_is_bitwise_the_bare_spelling_it_replaced`** (`crates/mesh/src/sizing.rs:1156`: `pad at band NaN, x NaN (bitwise, NaN included)`, left `9221120237041090560`, right `9223372036854775807`; two NaNs compared by their bits). Command, in a worktree of that sha with CI's build env (`CARGO_PROFILE_{DEV,TEST}_OPT_LEVEL=1`, LTO off, line-tables debug): `cargo nextest run --profile ci -p mesh --lib each_operation_is_bitwise_the_bare_spelling_it_replaced`. Not re-pinned and not fixed on the lane; no row filed here.
+- 2026-11-23 — (GREEN, U17, PR 7676) `predicate_name_coverage`'s two new reds: the census skips a closure-headed `decide` (quantity), and `k_stats_doors.rs` spells its row names at the call.
+- 2026-11-24 — **From EMBED: an existing sweep row is at the fast set's time bar on hosted runners (06:05Z).** Hosted CI run 31557 (pull_request, EMBED's second landing, head `6b498b0d64`) failed `test (kernel)`'s default-ε step on the time bar alone, with no test failing: "SLOW sweep::all rest_zip_admission::a_box_dipping_into_a_plate_at_a_tangent_site_never_ships_the_overlap_twice 1.025 s (existing test: 1.0 s)". The landing does not touch that file; EMBED's verifier timed the same row locally at 0.646 s, 0.530 s and 0.573 s on three trees (the first landing, main `1bd32ee6`, the second landing), so it does not move with EMBED's changes: it is an existing test near the bar on a 4-vCPU hosted runner, and the next PR whose filter selects sweep can go red on it the same way. It wants the slow-set move the drift check is for, or a re-time; not done here. (The same run's slow-set step was red on the two known main reds, the notched rod and topo's roster.) (EMBED orchestrator)
+
+**2026-11-24 — a note from BOXFINISH: the slow set named two `sweep` tests twice, and every PR's test jobs were red on it.** `join_pierce_runs_sweep::a_pinchs_cones_share_one_point_key` and `…::a_shared_vertex_fan_reads_its_cuts_from_its_own_first_entry` were in two `binary_id(sweep::all)` groups of `.config/nextest.toml`: one added on 11-23 by the lane that wrote the rows, one by the drift move (`c0d17f26589`, PR 7697), which landed after it. `check-slow-set-names` fails a duplicate, so `test (kernel)` and `test (app)` went red at "the slow set names only tests that exist" on every PR that ran them (seen on PR 7704, run 45393047176: no test failed). Fixed in the PR that carries this note by dropping the second pair; nothing else is duplicated. The class: a move into the slow set computed against a main that has since gained the same names. (BOXFINISH orchestrator)
+- 2026-11-24 — (GREEN U21) Closed `main-red-two-editor-core-slow-rows-no-row-holds-at-f2815a23` and `main-red-the-folded-oblique-cut-reads-budget-at-interval-at-1e-12`. Each item is bisected on hosted CI, and the per-item classes are on the rows. One fixture is fixed (7506's binders). trim_3 is fixed by PR 7734. The revalue pair is inherited from SYM's row. The tour 1e-6 red is filed on SECTCONE, and the folded cut is filed on GERM and held at 1e-12.
+- 2026-11-30 — (VGEOM, `vgeom/boolean-site`) crossing note: `crates/topo/tests/neighbours_across_a_closed_edge.rs` gains two tests and `a_vertex_read_by_two_sector_passes.rs` two helpers' assertions, pinning `topo::BooleanError::site()` / `NaryRefusal::site()` (added, additive) on real refusals; no existing assertion changes.
+
+- 2026-11-30 — **From VGEOM (`vgeom/node-failure-site`), a crossing on your ground.** `NodeErrorKind::Boolean` is now a struct arm, `Boolean { error: Box<BooleanError>, site: Box<Site> }`, and `Blend`'s `edge` is replaced by `site: Box<Site>` (`crates/editor-core/src/eval/site.rs`): a refusal carries where it stands in its operands' names, read from `topo::BooleanError::site`/`NaryRefusal::site`, with `NodeErrorKind::site()` the uniform reader. `nary_refused` (`eval/wire.rs`) now keeps a judgement's and a box read's member places (`Site::at`) and builds the fold step's `FoldStep` itself; `verb_refused`'s blend and boolean arms are `unreachable!` (their callers site them), and `GraftIn` converts through `GraftIn::refused` rather than `From`. A pattern `Boolean(e)` is now `Boolean { error, .. }` with `**error` to match the kernel arm; Display and the Python tags are unchanged. Patterns on your files were re-spelled in place. (VGEOM lane)
+- 2026-11-30 — (VGEOM, `vgeom/resting-tool-site`) crossing note: `crates/topo/tests/a_vertex_read_by_two_sector_passes.rs` gains `a_cut_by_a_resting_tools_material_cites_the_tools_faces` (a fast row); no existing assertion changes.
+- 2026-12-03 — (GREEN U23, `green/ci-p0s`, PR 8080) Closed `a-slow-set-cost-comment-sends-the-pr-to-tier-all`: ci-filter's slow-set scoping ignores `#` lines outside the filter string (parsed settings must still match) and seeds the members a changed cost comment names. Closed `main-red-the-mesh-budget-job-runs-six-hours` on PR 8040's fix, read on 23 PR runs of the job past it: 5.2–8.0 min, median 6.6, was 5.7 h.
+- 2026-12-03 — (GREEN U27, PR 8085) P1 batch B: closed 12 main-red rows. 9 are held with `test_utils::pinned_red::row`, with fixes filed on ORBIT, WALKS, ONEHOME (2), EMBEDWALK (2), LATHE (4), STRUT and IMPORTGATE, plus a note on TESSLIE's existing row. 3 are closed with no change: the boss-tangent row is green, the cut-plate row's test was renamed and is green, and the window-oracle fuzzer is left enabled under Ev's 20% rule (about 8%).
+- 2026-12-02 — (GREEN U25, `green/slab-pins`, PR 8079) Closed `main-red-two-union-fold-slab-rows-read-a-volume-off-their-pin-since-the-widest-first-merge`, and its two P1 duplicates closed into it. PR 7884 moved one fold order's volume from 7.5e-9 to 1.32e-7 under the fixture's closed form, 17.319065545842. That is a regression: it is filed on QUAD and both rows are held pinned red at 1e-9. `main-red-a-cones-frame-census-reads-30-against-its-pin-of-29` stays open. The 2026-12-02 nightly still reads 30 against 29 on hosted (job 143290860211), and PR 7985 lacks the `hypot` swap.
+- 2026-12-03 — (GREEN, lane `green-p1-batch-a`, PR 8086) P1 batch A: twelve rows closed. Roster or list fixes: bounds, the topo roster, test_tally, on_surface_circle_frame, the bulge tables and the tess-lint literals. Held, with the fix filed on its owner: the endpoint census (GERM, QUAD, EMBEDCHART, INSIDE), the shallow-arc grid (STRUT), the registry count (SYM), the impeller digest (GERM), the klein gate (LATHE), and the cert5 and grazing pads (QUAD).
+- 2026-12-03 — (U28, `green/pysuite-speed`, PR 8101) The python suite job now runs its suite across 4 workers through `crates/pncad-py/run_suite.py`, which also prints per-test timings. Its 4.7× growth is two `TestTeapot` rows evaluating the spout union (1,106 s and 493 s of 1,640 s), filed on QUAD as `the-python-teapot-rows-spend-1600-s-evaluating-the-spout-union`.
+- 2026-12-03 — (GREEN U29, `green/probe-workflow`, PR 8103) Added `.github/workflows/probe.yml`, a one-job probe for report item 4. Closed `pr-only-jobs-rust-cache-is-never-saved` with ci.yml's `cache-prime-pr-only` job, for report item 7. CIW is told on its log.
+- 2026-12-03 — (EMBEDCORNER, `embedcorner/past-corner`, PR 8075) `topo` `ruled_region_rows::a_cones_circle_legs_read_no_chart_frame_at_the_escalation` gains an assertion: no frame answers against another (each counted query is an answer against a refusal), which its doc stated and nothing checked; its message now names the counted queries. The pin stays 29 (`main-red-a-cones-frame-census-reads-30-against-its-pin-of-29`). On hosted the 30 are all answer-against-refusal; the 30th is `rim v1, u 2.2017, 1e-8 off`, one frame refusing at `curve_face_pose_plane_offset`.
+- 2026-12-03 — (GREEN U24, PR 8109) Closed the sym11 `r2_link` red (P0) and its P1 duplicate: TANG's PR 7880 caused it, with 13 newly frozen nodes and no decision moved. The pin's doc is re-accounted, and main was already green under PR 7923's ceiling of 670. Also closed the torus_ring_rows K-record red (P0): SPLICE's PR 7920 caused it, adding one `curve_face_end_run_at` verdict per end-side read. Re-pinned. Both were bisected serially on hosted CI.
+- 2026-12-03 — (U28, `green/py-teapot-nightly`, PR 8115) Closed `the-pr-gates-python-job-runs-the-teapot-spout-union`: the two teapot spout rows move to a Python slow set that only the nightly runs (`CAD_PY_SLOW=1`).
+- 2026-12-03 — (GREEN orchestrator) Sitting closed and handed back (`status: ready`). Merged 7739, 8095, 8103, 8080, 8085, 8109, 8101, 8115 and 8086, plus the `[ev]` PR 8099. Ev's rulings this sitting:
+  - fuzzers that fail under about 20% of runs are left as they are;
+  - the CI-budget request (one probe at a time, only the job needed, cancel superseded runs) was Ev's, though it was sent to a lane by mistake;
+  - in 8099, lanes no longer re-merge main unless it conflicts, and they hold tracker and log commits while a run is in flight.
+
+  PR 8086 had gone CONFLICTING, which is why GitHub blocked its merge. Its merge of main needed three new census lines (`containment_test_gap` under `UNIT_TEST`, and `spline_composite_root_on` and `spline_face_root_on` under `BOOLEAN`), and dropped validate.rs's `curve_datum_errors`. Also opened `[ev]` PR 8163 for META's §5 sweep paragraph, at Ev's suggestion.

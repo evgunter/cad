@@ -18,6 +18,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::boolean::{BooleanError, BooleanOp, GluedPairs, Operand, ReductionContacts, SideCode};
+use crate::test_support_fixtures::{dome, domed_cube};
 use crate::{Body, FaceKey, VertexKey};
 use geom_core::{Band, Point3, Tol};
 
@@ -239,79 +240,125 @@ fn a_pierce_on_a_crease_of_the_pierced_chart_refuses_by_name() {
     );
 }
 
-/// The biquadratic net over the unit square (`x = u`, `y = v`) with its
-/// boundary rows flat at `z = 1` and its centre control point raised to
-/// `1.4`, so the cube's top edges lie on it.
-fn dome() -> geom::NurbsSurface<f64> {
-    use geom_core::spline::KnotVector;
-    let k = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
-    let control: Vec<_> = [0.0, 0.5, 1.0]
-        .iter()
-        .flat_map(|&x| {
-            [0.0, 0.5, 1.0].map(move |y| {
-                let z = if x == 0.5 && y == 0.5 { 1.4 } else { 1.0 };
-                Point3::new(x, y, z)
-            })
-        })
-        .collect();
-    geom::NurbsSurface::new(k(), k(), control, vec![1.0; 9]).unwrap()
-}
-
-/// The unit cube with its top on [`dome`], minted, and the top face.
-fn domed_cube() -> (Body<f64>, FaceKey) {
-    let cube = crate::test_support_fixtures::prism::<f64>(
-        &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
-        1.0,
-        Tol::witness(),
-    );
-    let mut body = cube.body;
-    // Each top edge, re-described on the side plane it keeps.
-    let outer = body.get_face(cube.top_face).unwrap().outer;
-    let crate::entity::LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary
-    else {
-        unreachable!("the cube's top is a cycle")
+/// **A dual build holds no normal of a pierced spline face**: the
+/// normal a pierce's sides and germs are built on is read at a place, so
+/// it exists where the scalar holds its lane, and a dual's lane has no
+/// values. The pierce refuses there as its lever does
+/// ([`BooleanError::PierceLeverUnread`], `NoLane`), before any reading of
+/// the chart: on the bump, where the `f64` build classes every edge, and
+/// on the ridge's crease, where the `f64` build refuses the crease by
+/// name. Both dual bodies carry the tangent `1e3·(0.37 − x)·(0.9 + x)`
+/// on every stored number `x`. Red where a dual build returns a pierce
+/// read off a spline face, or reads its chart for a normal (the crease's
+/// refusal is then the one returned).
+#[test]
+fn at_a_dual_a_pierce_of_a_spline_face_holds_no_normal() {
+    use geom_core::{Dual64, lift::Stated, spline::KnotVector};
+    let seeded = |x: Dual64| Dual64::new(x.value, 1e3 * (0.37 - x.value) * (0.9 + x.value));
+    let restated = |mut body: Body<Dual64>| {
+        for (_, point) in &mut body.points {
+            *point = point.map(seeded);
+        }
+        for (_, slot) in &mut body.surfaces {
+            if let crate::SurfaceSlot::Described(surface) = slot {
+                *surface = surface.map_scalar(Stated(seeded));
+            }
+        }
+        body
     };
-    let redescriptions: Vec<_> = body
-        .loop_cycle(first)
-        .unwrap()
-        .into_iter()
-        .map(|he| {
-            let h = body.get_half_edge(he).unwrap();
-            let edge = body.get_edge(h.edge).unwrap();
-            let mate = if edge.he_plus == he {
-                edge.he_minus
-            } else {
-                edge.he_plus
-            };
-            let side = body
-                .get_loop(body.get_half_edge(mate).unwrap().parent_loop)
-                .unwrap()
-                .face;
-            let point = |he| {
-                let v = body.get_half_edge(he).unwrap().start;
-                *body.get_point(body.get_vertex(v).unwrap().point).unwrap()
-            };
-            let mut spec =
-                geom_brep::EdgeCurveSpec::line_between(point(edge.he_plus), point(edge.he_minus));
-            spec.description =
-                geom_brep::EdgeDescriptionSpec::chart(body.get_face(side).unwrap().surface);
-            (h.edge, spec)
-        })
-        .collect();
-    body.lifting_rechart_refusals_for_tests(|b| {
-        b.set_face_surfaces_describing(
-            vec![crate::construction::Rechart::new(
-                geom::Surface::Nurbs(std::sync::Arc::new(dome())),
-                cube.top_face,
-                true,
-            )],
-            &redescriptions,
+    let ridge = {
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control: Vec<_> = [(0.0, 1.0), (0.25, 1.1), (0.5, 1.2), (0.75, 1.1), (1.0, 1.0)]
+            .iter()
+            .flat_map(|&(x, z)| [0.0, 1.0].map(|y| Point3::new(x, y, z)))
+            .collect();
+        geom::NurbsSurface::new(ku, kv, control, vec![1.0; 10]).unwrap()
+    };
+    for (chart, uv, what) in [(bump(), UV, "the bump"), (ridge, (0.5, 0.5), "the crease")] {
+        let p = chart.eval(uv.0, uv.1);
+        let profile = [(p.x, p.y), (p.x - 0.2, p.y + 0.06), (p.x - 0.2, p.y - 0.06)];
+        let at_f64 = {
+            let (mut cube, top) = bumped_cube(true);
+            cube.set_face_surface_unvouched_for_tests(
+                top,
+                crate::construction::FaceSurface::New {
+                    surface: geom::Surface::Nurbs(std::sync::Arc::new(chart.clone())),
+                    sense: true,
+                },
+            )
+            .unwrap();
+            let prism = crate::test_support_fixtures::prism_z::<f64>(
+                &profile,
+                p.z,
+                p.z + 0.2,
+                Tol::witness(),
+            );
+            let (mut body, corner) = (prism.body, prism.bottom[0]);
+            classify(&mut body, corner, (&cube, top), Some(uv))
+        };
+        match what {
+            "the bump" => assert!(at_f64.is_ok(), "{what} at f64: {at_f64:?}"),
+            _ => assert!(
+                matches!(at_f64, Err(BooleanError::NormalAtSplineCrease { .. })),
+                "{what} at f64: {at_f64:?}"
+            ),
+        }
+        let cube = crate::test_support_fixtures::prism::<Dual64>(
+            &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+            1.0,
             Tol::witness(),
+        );
+        let (mut pierced, top) = (cube.body, cube.top_face);
+        pierced
+            .set_face_surface_unvouched_for_tests(
+                top,
+                crate::construction::FaceSurface::New {
+                    surface: geom::Surface::Nurbs(std::sync::Arc::new(
+                        chart.map_scalar(Dual64::constant),
+                    )),
+                    sense: true,
+                },
+            )
+            .unwrap();
+        let prism = crate::test_support_fixtures::prism_z::<Dual64>(
+            &profile,
+            p.z,
+            p.z + 0.2,
+            Tol::witness(),
+        );
+        let (piercing, corner) = (restated(prism.body), prism.bottom[0]);
+        let got = super::read_vertex_on_face(
+            &piercing,
+            &restated(pierced),
+            Operand::A,
+            crate::boolean::VfContact {
+                vertex: corner,
+                face: top,
+            },
+            BooleanOp::Union,
+            &GluedPairs::default(),
+            &ReductionContacts::default(),
+            None,
+            None,
+            Some(uv),
+            &crate::sector_shape::SlitTips::default(),
+            band(),
+            None,
         )
-    })
-    .unwrap();
-    crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
-    (body, cube.top_face)
+        .map(|read| read.contact());
+        assert!(
+            matches!(
+                got,
+                Err(BooleanError::PierceLeverUnread {
+                    operand: Operand::B,
+                    face,
+                    cause: geom_brep::ChartArmRefusal::NoLane,
+                }) if face == top
+            ),
+            "{what} at a dual: {got:?}"
+        );
+    }
 }
 
 /// Every row `face` stores, image and joint element by half-edge, in

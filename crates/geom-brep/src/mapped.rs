@@ -23,8 +23,9 @@
 //! which would describe a surface, not a curve) are unrepresentable:
 //!
 //! - [`MappedSource::PlacedSegment`] — a sketch-plane segment under a
-//!   rigid placement: profile rim edges of caps, revolve meridians (the
-//!   placement pre-composes any rotation/translation of the sweep).
+//!   placement (an isometry, improper on a mirrored body): profile rim
+//!   edges of caps, revolve meridians (the placement pre-composes any
+//!   rotation/translation of the sweep).
 //! - [`MappedSource::ExtrudedPoint`] — a sketch point's trajectory under
 //!   a translation family: extrude side struts (lines).
 //! - [`MappedSource::RevolvedPoint`] — a sketch point's trajectory under
@@ -156,15 +157,23 @@ pub struct MappedCurve<T: Real> {
 /// (`profile::SketchPlane::from_frame`, over `geom_core::RigidMotion`)
 /// carries that decision with it while one assigned by hand carries
 /// only its own source's.
+///
+/// **A placement is an isometry, not always a rigid motion.** A sweep
+/// mints a proper one, but `topo`'s mirror composes its reflection into
+/// every description's `place` (`topo::transform`'s `map_mapped_curve`),
+/// so a mirrored body's descriptions carry a `place` of determinant −1.
+/// A reader that derives an orientation from `place` (an arc's sense, a
+/// strut's side) reads it reflected on such a body.
 #[derive(Clone, Copy, Debug)]
 pub enum MappedSource<T: Real> {
-    /// A sketch segment under a rigid placement — cap rims, revolve
+    /// A sketch segment under a placement — cap rims, revolve
     /// meridians (any sweep rotation/translation is pre-composed into
     /// `place`).
     PlacedSegment {
         /// The authoritative sketch-plane source.
         segment: SketchSegment<T>,
-        /// The rigid placement of the sketch plane in 3-space.
+        /// The placement of the sketch plane in 3-space: an isometry,
+        /// proper or improper (a mirrored body's is improper).
         place: Affine3<T>,
     },
     /// A sketch point's trajectory under a translation family — extrude
@@ -172,7 +181,8 @@ pub enum MappedSource<T: Real> {
     ExtrudedPoint {
         /// The authoritative sketch point.
         point: Point2<T>,
-        /// The rigid placement of the sketch plane in 3-space.
+        /// The placement of the sketch plane in 3-space: an isometry,
+        /// proper or improper (a mirrored body's is improper).
         place: Affine3<T>,
         /// The **full** extrusion vector (meters) of the whole strut:
         /// its normalized parameter 1 lands at the far end.
@@ -184,7 +194,8 @@ pub enum MappedSource<T: Real> {
     RevolvedPoint {
         /// The authoritative sketch point.
         point: Point2<T>,
-        /// The rigid placement of the sketch plane in 3-space.
+        /// The placement of the sketch plane in 3-space: an isometry,
+        /// proper or improper (a mirrored body's is improper).
         place: Affine3<T>,
         /// The revolution axis; its direction is normalized internally by
         /// the rotation (`Affine3::rotate_point_about_axis`'s documented
@@ -340,7 +351,7 @@ impl<T: Real> MappedSource<T> {
                 angle,
             } => {
                 let p = place_point(place, point);
-                Affine3::rotate_point_about_axis(axis.origin, axis.dir, u * angle, p)
+                Affine3::rotate_point_about_axis(axis.origin, axis.dir.get(), u * angle, p)
             }
         }
     }
@@ -438,7 +449,7 @@ mod tests {
             place: Affine3::identity(),
             axis: geom::Line {
                 origin: Point3::origin(),
-                dir: Vec3::unit_y(),
+                dir: geom_core::UnitVec3::exact_y(),
             },
             angle: PI,
         });

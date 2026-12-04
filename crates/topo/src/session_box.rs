@@ -13,7 +13,7 @@
 //! only where points of it lie past the box.
 
 use geom::cover::BoxAxes;
-use geom_core::{Band, Decide, Lever, Margin, Point3, Sign};
+use geom_core::{Band, Decide, Margin, Point3, Sign};
 
 use crate::body::Body;
 use crate::validate::ValidationError;
@@ -48,7 +48,7 @@ fn unmoved_reach<T: Decide>(
 /// the one fold [`body_reach`] reads, over the data
 /// `transform::map_isometry` writes into the image. Each vertex's point
 /// goes through the motion's affine; each certified edge's stored
-/// carrier through `map_carrier`, its reading over its span re-taken on
+/// carrier through `map_carrier_stretched`, its reading over its span re-taken on
 /// the image (`EdgeCurve::carried`); its two ends through the affine. So
 /// it reads the image's own quantity, from the image's own data, which a
 /// placement holds without building the image.
@@ -72,7 +72,8 @@ pub(crate) fn body_reach_at<T: Decide>(
 }
 
 /// **An edge where it stands under `iso`, as the image holds it**: its
-/// stored carrier mapped (`map_carrier`) and its reading over its span
+/// stored carrier mapped (`map_carrier_stretched`) and its reading over
+/// its span, stretched as the map stretched the carrier's parameter,
 /// re-taken on the image (`EdgeCurve::carried`), as
 /// `transform::map_isometry` writes it. On a periodic cubic the reading
 /// is a clamped view of the loop, and mapping that view instead rounds
@@ -86,8 +87,13 @@ fn placed_edge<T: Decide>(
     iso: &crate::Isometry<T>,
     curve: &geom_brep::EdgeCurve<T>,
 ) -> Result<geom_brep::EdgeCurve<T>, crate::TransformError> {
-    let carrier = crate::transform::map_carrier(iso, curve.stored_carrier())?;
-    Ok(curve.carried(carrier, curve.description().clone(), curve.authority()))
+    let (carrier, stretch) = crate::transform::map_carrier_stretched(iso, curve.stored_carrier())?;
+    Ok(curve.carried(
+        carrier,
+        stretch,
+        curve.description().clone(),
+        curve.authority(),
+    ))
 }
 
 /// **One edge's world box**, its ends as they stand: its carrier's
@@ -126,8 +132,9 @@ fn reach_of<T: Decide, E>(
         .vertices()
         .map(|(v, data)| (place(body.point_of(v, data)) - origin).norm_inf())
         .fold(T::zero(), T::max);
-    for (e, data) in body.edges() {
-        let Some(stored) = body.edge_curve_linked(e, data).certified() else {
+    for view in body.edge_views() {
+        let (e, data) = (view.key(), view.record());
+        let Some(stored) = view.certified() else {
             continue;
         };
         let moved = curve_of(stored)?;
@@ -178,9 +185,20 @@ pub(crate) fn in_session_box_at<T: Decide>(
         .map_err(|finding| crate::MoveError::NotFinished(crate::NotFinished::new(vec![finding])))
 }
 
+/// **`session_box_reach` of a reach the caller measured**, bounded from
+/// above: the one decision [`in_session_box`] makes, over geometry that
+/// is no body ([`crate::points_in_session_box`]).
+///
+/// # Errors
+///
+/// [`ValidationError::OutsideSessionBox`], with the margin.
+pub(crate) fn reach_in_session_box(reach: f64, band: Band) -> Result<(), ValidationError> {
+    box_decided(reach, band)
+}
+
 /// The box's decision on a reach: its margin the box's extent less it.
 fn box_decided<T: Decide>(reach: T, band: Band) -> Result<(), ValidationError> {
-    let margin = Margin::of(Lever::<T>::session_box().length() - reach);
+    let margin = Margin::of(T::from_f64(geom_core::tolerance::SESSION_BOX_EXTENT) - reach);
     match crate::validate::decide_reported(SESSION_BOX_REACH, margin, band) {
         Ok(geom_core::Decided {
             sign: Sign::Negative,
@@ -193,6 +211,29 @@ fn box_decided<T: Decide>(reach: T, band: Band) -> Result<(), ValidationError> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    /// **`points_in_session_box` reads its slack outward and a NaN as
+    /// past**: points half a slack short of the box's edge refuse,
+    /// points well inside admit, and a NaN coordinate refuses.
+    #[test]
+    fn points_read_with_their_slack_outward_and_a_nan_as_past() {
+        use geom_core::tolerance::SESSION_BOX_EXTENT;
+        let tol = geom_core::Tol::witness();
+        let slack = 1.0e-2;
+        let at = |x: f64| [Point3::new(x, 0.0, 0.0)];
+        assert!(
+            crate::points_in_session_box(at(SESSION_BOX_EXTENT - slack / 2.0), slack, tol).is_err(),
+            "half a slack short of the edge reaches past it"
+        );
+        assert!(
+            crate::points_in_session_box(at(SESSION_BOX_EXTENT / 2.0), slack, tol).is_ok(),
+            "well inside"
+        );
+        assert!(
+            crate::points_in_session_box([Point3::new(0.0, f64::NAN, 0.0)], 0.0, tol).is_err(),
+            "a NaN coordinate is past the box"
+        );
+    }
+
     use super::*;
     use crate::test_support_fixtures::brick;
     use geom_core::Tol;
@@ -398,7 +439,7 @@ mod tests {
             let arc = geom::Curve3::circle(
                 Point3::origin(),
                 geom_core::Vec3::unit_z(),
-                1.0,
+                geom_core::Size::fixture(1.0),
                 geom_core::Vec3::unit_x(),
             );
             let spec = geom_brep::EdgeCurveSpec::arc_of_circle(arc.clone(), t0, t1).unwrap();
@@ -406,7 +447,7 @@ mod tests {
                 spec,
                 arc.eval(t0),
                 arc.eval(t1),
-                |_| None,
+                |_| Err(crate::SurfaceMiss::Stale),
                 geom_core::test_support::fixture_lever(1.0),
                 band,
                 geom_brep::NurbsLane::certified(),
@@ -414,6 +455,7 @@ mod tests {
             .unwrap_or_else(|e| panic!("span {k} certifies: {e:?}"));
             let curve = span.carried(
                 carrier.clone(),
+                1.0,
                 span.description().clone(),
                 span.authority(),
             );
@@ -446,7 +488,7 @@ mod tests {
             let imaged = reach(image);
             assert_eq!(placed.to_bits(), imaged.to_bits(), "span {k}");
             let viewed = crate::transform::map_carrier(&iso, curve.carrier()).unwrap();
-            let viewed = curve.carried(viewed, curve.description().clone(), curve.authority());
+            let viewed = curve.carried(viewed, 1.0, curve.description().clone(), curve.authority());
             if reach(&viewed).to_bits() != imaged.to_bits() {
                 view_differs += 1;
             }

@@ -173,11 +173,16 @@
 //! layer places it on the face's apex vertex, the carrier's incidence
 //! with it, which the vertex pair reads.
 
-use geom_core::{Band, Decide, Margin, Sign};
+use geom_core::{Band, Decide, Margin, Rounded, Sign};
 
-use super::circle_roots::{CircleRoots, DoorRefusal, door_half_angle_roots, door_refusal};
+use super::circle_roots::{CircleRoots, DoorRefusal};
+use super::cross::Walked;
+use crate::curve_pair::MeetFault;
+use crate::half_angle::half_angle_roots_past;
 use crate::half_angle::{DegreeTwo, HalfAngleFrame, HalfAngleRows, RootSlack, SubdivisionFrame};
-use crate::roots::{OnCarrier, Roots, Unsettled};
+#[cfg(test)]
+use crate::roots::OnCarrier;
+use crate::roots::{Roots, Unsettled};
 use geom_core::k_stats::decide;
 use geom_core::{Indeterminate, rounding_charge};
 
@@ -208,7 +213,7 @@ const LADDER_ROWS: HalfAngleRows = crate::rows::CONIC_QUADRIC_LADDER;
 pub(super) const DESYNC: &str = "the conic × quadric door was handed a carrier that is not a \
      circle or an ellipse or a surface that is not a sphere, a cylinder or a cone";
 
-/// **Why [`conic_quadric_roots`] refused**: the surface's arm and the
+/// **Why `conic_quadric_roots` (the door rows' reader) refused**: the surface's arm and the
 /// classifying sign it read in the band's escalation gap, or a kernel
 /// defect. The caller names the decision an arm's escalation is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -228,7 +233,7 @@ impl ConicQuadricRefusal {
     /// The refusal without its arm, for a reader that names no decision
     /// per arm, in any door's refusal shape.
     #[must_use]
-    pub const fn door_refusal<X>(self) -> DoorRefusal<X> {
+    pub const fn door_refusal(self) -> DoorRefusal {
         match self {
             Self::Sphere(diag) | Self::Cylinder(diag) | Self::Cone(diag) => {
                 DoorRefusal::Escalated(diag)
@@ -240,9 +245,9 @@ impl ConicQuadricRefusal {
 
 /// **The certified crossings of the `carrier` circle or ellipse with
 /// `surface`**, a sphere, a cylinder wall or a cone, reported within `π`
-/// of the midpoint of `[t0, t1]`, in the root doors' shape: the sweep's
-/// and the census clearance's reading until they read [`super::cross()`].
-/// A wrapper: the pose ([`super::pose()`]), then the method
+/// of the midpoint of `[t0, t1]`, in the root doors' shape: the door
+/// rows' reading, a test reader since the sweep reads [`super::cross()`]:
+/// the pose ([`super::pose()`]), then the method
 /// ([`conic_quadric_method`]), mapped back. `Lies` is
 /// [`CircleRoots::On`], `Apart` [`CircleRoots::Miss`], a graze (its
 /// curvature in band too) [`Unsettled::Tangency`], a carrier through a
@@ -255,7 +260,8 @@ impl ConicQuadricRefusal {
 /// [`ConicQuadricRefusal::Invariant`] for a carrier or a surface of
 /// another kind; the surface's arm for an escalation of the pose or of
 /// the method.
-pub fn conic_quadric_roots<T: Decide>(
+#[cfg(test)]
+pub fn conic_quadric_roots<T: crate::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     t0: T,
     t1: T,
@@ -273,7 +279,7 @@ pub fn conic_quadric_roots<T: Decide>(
         return Err(ConicQuadricRefusal::Invariant(DESYNC));
     }
     let span = crate::curve_pair::Span::new(carrier, (t0, t1));
-    let pose = match super::pose::pose(&span, surface, band) {
+    let pose = match super::pose::pose(&span, surface, band).map_err(|u| u.why) {
         Ok(pose) => pose,
         Err(refusal) if let Some(why) = refusal.unsettled() => return Ok(Err(why)),
         // The apex, or its spread, in band is refused typed, never
@@ -292,7 +298,10 @@ pub fn conic_quadric_roots<T: Decide>(
         Err(PoseRefusal::InBand { diag, .. }) => return Err(arm(diag)),
         Err(PoseRefusal::Meter { row, .. }) => return Ok(Err(Unsettled::Meter { row })),
         Err(PoseRefusal::Fault(what)) => return Err(ConicQuadricRefusal::Invariant(what)),
-        Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_) | PoseRefusal::Torus(_)) => {
+        // The reader's kernel limit: nothing decides whether the span
+        // lies on the surface.
+        Err(PoseRefusal::KernelLimit(_)) => return Ok(Err(Unsettled::KernelLimit)),
+        Err(PoseRefusal::Unbuilt(_)) => {
             return Err(ConicQuadricRefusal::Invariant(DESYNC));
         }
     };
@@ -300,89 +309,128 @@ pub fn conic_quadric_roots<T: Decide>(
         DoorRefusal::Escalated(diag) => arm(diag),
         DoorRefusal::Invariant(what) => ConicQuadricRefusal::Invariant(what),
     };
+    let shaped = |walked: Result<super::cross::Walked<T>, &'static str>| {
+        walked
+            .map_err(DoorRefusal::Invariant)
+            .and_then(|walked| super::circle_roots::door_shape(&span, &walked, band))
+            .map_err(refused)
+    };
     Ok(match pose {
         Pose::Lies => Ok(CircleRoots::On(OnCarrier)),
         Pose::Apart => Ok(CircleRoots::Miss),
         Pose::Tangent(_) => Err(Unsettled::Tangency),
-        Pose::Through(apex) => through_the_apex(&span, surface, apex, band).map(|found| {
-            let mut all = vec![apex.at, apex.at];
-            if let CircleRoots::Certified(found) = found {
-                all.extend_from_slice(found.roots());
-            }
-            CircleRoots::of(&all).unwrap_or_else(|| unreachable!("at most four roots"))
-        }),
-        Pose::Isolated(form) => {
-            conic_quadric_method(&span, surface, form.0, band).map_err(refused)?
+        Pose::Through(apex) => {
+            shaped(through_the_apex(&span, surface, apex, band))?.map(|found| {
+                let mut all = vec![apex.at, apex.at];
+                if let CircleRoots::Certified(found) = found {
+                    all.extend_from_slice(found.roots());
+                }
+                // The apex's double root and the deflated form's at most
+                // two: four, inside the eight a `CircleRoots` holds.
+                CircleRoots::of(&all).unwrap_or_else(|| unreachable!("at most four roots"))
+            })
         }
+        Pose::Isolated(form) => shaped(conic_quadric_method(&span, surface, form.0, band))?,
     })
 }
 
 /// **The conic × quadric door's method**: the roots of an isolated
 /// conic from what its pose computed. On the first-harmonic lane the
-/// core's root slack and placement ([`super::circle_roots::harmonic_roots_as`]);
-/// on the ladder lane the subdivision ([`door_half_angle_roots`]). On a
-/// cone every root's distance from the apex is decided after
-/// ([`off_the_apex`]).
+/// core's root slack and placement ([`super::circle_roots::harmonic_roots_as`]),
+/// a slack the meter refuses a window over each root ± that slack widened
+/// by `Kε`; on the ladder lane the subdivision read past its refusals
+/// ([`crate::half_angle::half_angle_roots_past`]). On a cone every root's
+/// distance from the apex is decided after ([`off_the_apex`]): a root at
+/// the apex refuses the whole span.
 ///
 /// # Errors
 ///
-/// A root core's escalation; [`DoorRefusal::Invariant`] for a form of
-/// another arm or a surface of another kind.
+/// A kernel fault's readings: a form of another arm, a carrier or a
+/// surface of another kind, a walk's fault.
 pub(super) fn conic_quadric_method<T: Decide>(
     span: &crate::curve_pair::Span<'_, T>,
     surface: &geom::Surface<T>,
     form: super::pose::Formed<T>,
     band: Band,
-) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal> {
+) -> Result<Walked<T>, &'static str> {
     use super::pose::Formed;
     let carrier = span.carrier();
     let (t0, t1) = span.params();
-    let conic = carrier.conic().ok_or(DoorRefusal::Invariant(DESYNC))?;
-    let found = match form {
-        Formed::FirstHarmonic(h) => door_refusal(super::circle_roots::harmonic_roots_as(
+    let conic = carrier.conic().ok_or(DESYNC)?;
+    let walked = match form {
+        Formed::FirstHarmonic(h) => match super::circle_roots::harmonic_roots_as(
             &h,
             conic.speed_hi(),
             (t0, t1),
             "conic_quadric_first_root_slack",
             band,
-        ))?
-        .map(Roots::widen),
+        ) {
+            Ok(found) => Walked::found(match found {
+                Roots::Certified(found) => found.roots().to_vec(),
+                Roots::Miss | Roots::On(_) => Vec::new(),
+            }),
+            Err(refused) => {
+                let slack = refused.slack;
+                let fault = MeetFault::Unsettled(Unsettled::Meter { row: refused.row });
+                Walked {
+                    roots: Vec::new(),
+                    brackets: Vec::new(),
+                    alongs: Vec::new(),
+                    windows: refused
+                        .roots
+                        .iter()
+                        .map(|&t| ((t - slack, t + slack), fault))
+                        .collect(),
+                }
+            }
+        },
         Formed::Ladder => match *surface {
             geom::Surface::Cone {
                 frame, half_angle, ..
             } => {
-                let (apex, axis) = (frame.origin(), frame.axis());
-                cone_ladder(&conic, (apex, axis, half_angle), (t0, t1), surface, band)?
-            }
-            _ => {
-                let QuadricLadder { h, quadric, frame } = quadric_ladder(&conic, surface, (t0, t1))
-                    .ok_or(DoorRefusal::Invariant(DESYNC))?;
-                door_half_angle_roots(
-                    &DegreeTwo::new(h.c0, h.c1, h.s1, h.c2, h.s2),
-                    |theta| crate::implicit_residual(surface, conic.point_at(theta)),
-                    frame,
-                    &LADDER_ROWS,
-                    &RootSlack {
-                        row: LADDER_ROOT_SLACK,
-                        residual: &|theta| crate::conic_quadric_residual(&conic, quadric, theta),
-                        f_per_metre_hi: T::one(),
-                    },
+                let (apex, axis) = (frame.origin(), frame.axis_unit());
+                cone_ladder(
+                    &conic,
+                    (apex, axis, half_angle.get()),
+                    (t0, t1),
+                    surface,
                     band,
                 )?
             }
+            _ => {
+                let QuadricLadder { h, quadric, frame } =
+                    quadric_ladder(&conic, surface, (t0, t1)).ok_or(DESYNC)?;
+                Walked::of_walk(
+                    (t0, t1),
+                    half_angle_roots_past(
+                        &DegreeTwo::new(h.c0, h.c1, h.s1, h.c2, h.s2),
+                        |theta| crate::implicit_residual(surface, conic.point_at(theta)),
+                        frame,
+                        &LADDER_ROWS,
+                        &RootSlack {
+                            row: LADDER_ROOT_SLACK,
+                            residual: &|theta| {
+                                crate::conic_quadric_residual(&conic, quadric, theta)
+                            },
+                            f_per_metre_hi: T::one(),
+                        },
+                        band,
+                    ),
+                )?
+            }
         },
-        _ => {
-            return Err(DoorRefusal::Invariant(
-                "the conic × quadric method was handed a form of another arm",
-            ));
-        }
+        _ => return Err("the conic × quadric method was handed a form of another arm"),
     };
     Ok(match *surface {
         geom::Surface::Cone { frame, .. } => {
-            let apex = frame.origin();
-            found.and_then(|roots| off_the_apex(&conic, apex, roots, band))
+            let roots = CircleRoots::of(&walked.roots)
+                .ok_or("a conic read more roots against a cone than its degree allows")?;
+            match off_the_apex(&conic, frame.origin(), roots, band) {
+                Ok(_) => walked,
+                Err(why) => Walked::whole((t0, t1), MeetFault::Unsettled(why)),
+            }
         }
-        _ => found,
+        _ => walked,
     })
 }
 
@@ -392,7 +440,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
 /// which carries the harmonics' noise.
 pub(super) struct QuadricLadder<'a, T: Decide> {
     pub(super) h: crate::ConicHarmonics<T>,
-    quadric: (geom_core::Point3<T>, Option<geom_core::Vec3<T>>, T),
+    quadric: (geom_core::Point3<T>, Option<geom_core::UnitVec3<T>>, T),
     pub(super) frame: HalfAngleFrame<'a, T>,
 }
 
@@ -407,15 +455,19 @@ pub(super) fn quadric_ladder<T: Decide>(
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             (
-                crate::conic_sphere_harmonics(conic, center, radius),
-                (center, None, radius),
+                crate::conic_sphere_harmonics(conic, center, radius.get()),
+                (center, None, radius.get()),
             )
         }
         geom::Surface::Cylinder { frame, radius, .. } => {
-            let (origin, axis) = (frame.origin(), frame.axis());
+            let (origin, axis) = (frame.origin(), frame.axis_unit());
             (
-                crate::conic_cylinder_harmonics(conic, geom::Line { origin, dir: axis }, radius),
-                (origin, Some(axis), radius),
+                crate::conic_cylinder_harmonics(
+                    conic,
+                    geom::Line { origin, dir: axis },
+                    radius.get(),
+                ),
+                (origin, Some(axis), radius.get()),
             )
         }
         _ => return None,
@@ -467,7 +519,7 @@ const CONE_APEX: &str = "conic_quadric_cone_apex";
 /// "Against a cone").
 pub(super) fn cone_harmonics<T: Decide>(
     conic: &dyn geom::Conic<T>,
-    (apex, axis, half_angle): (geom_core::Point3<T>, geom_core::Vec3<T>, T),
+    (apex, axis, half_angle): (geom_core::Point3<T>, geom_core::UnitVec3<T>, T),
 ) -> crate::ConicHarmonics<T> {
     crate::conic_cone_harmonics(
         conic,
@@ -490,11 +542,11 @@ pub(super) fn cone_noise<T: Decide>(h: &crate::ConicHarmonics<T>) -> T {
 /// residual.
 fn cone_ladder<T: Decide>(
     conic: &dyn geom::Conic<T>,
-    (apex, axis, half_angle): (geom_core::Point3<T>, geom_core::Vec3<T>, T),
+    (apex, axis, half_angle): (geom_core::Point3<T>, geom_core::UnitVec3<T>, T),
     (t0, t1): (T, T),
     surface: &geom::Surface<T>,
     band: Band,
-) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal> {
+) -> Result<Walked<T>, &'static str> {
     let h = cone_harmonics(conic, (apex, axis, half_angle));
     let noise = cone_noise(&h);
     let placed = |theta: T| {
@@ -508,17 +560,20 @@ fn cone_ladder<T: Decide>(
             theta,
         )
     };
-    door_half_angle_roots(
-        &DegreeTwo::new(h.c0, h.c1, h.s1, h.c2, h.s2),
-        |theta| crate::implicit_residual(surface, conic.point_at(theta)),
-        ladder_frame(conic, (t0, t1), noise, h.floor),
-        &LADDER_ROWS,
-        &RootSlack {
-            row: CONE_ROOT_SLACK,
-            residual: &placed,
-            f_per_metre_hi: T::one(),
-        },
-        band,
+    Walked::of_walk(
+        (t0, t1),
+        half_angle_roots_past(
+            &DegreeTwo::new(h.c0, h.c1, h.s1, h.c2, h.s2),
+            |theta| crate::implicit_residual(surface, conic.point_at(theta)),
+            ladder_frame(conic, (t0, t1), noise, h.floor),
+            &LADDER_ROWS,
+            &RootSlack {
+                row: CONE_ROOT_SLACK,
+                residual: &placed,
+                f_per_metre_hi: T::one(),
+            },
+            band,
+        ),
     )
 }
 
@@ -549,9 +604,13 @@ fn deflated<T: Decide>(h: &crate::ConicHarmonics<T>, theta_a: T) -> (T, T, (T, T
 /// geometry, `δ²/per` and `2δ·speed/per` at the point's distance `δ`
 /// from the apex, its own rounding carried, not off the rounded
 /// coefficients, whose noise a square root would amplify past any band.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 pub(super) fn apex_spread<T: Decide>(
     conic: &dyn geom::Conic<T>,
-    (apex, _, _): (geom_core::Point3<T>, geom_core::Vec3<T>, T),
+    (apex, _, _): (geom_core::Point3<T>, geom_core::UnitVec3<T>, T),
     h: &crate::ConicHarmonics<T>,
     theta_a: T,
 ) -> T {
@@ -575,32 +634,55 @@ pub(super) fn apex_spread<T: Decide>(
 /// is the pose's datum, not among them. It reads the whole turn, not the
 /// caller's arc: a refusal stands even where the arc holds neither the
 /// apex nor the root it could not read.
+///
+/// # Errors
+///
+/// A surface that is not a cone, or a carrier that is not a conic: a
+/// kernel fault.
 pub(super) fn through_the_apex<T: Decide>(
     span: &crate::curve_pair::Span<'_, T>,
     surface: &geom::Surface<T>,
     apex: super::pose::Singular<T>,
     band: Band,
-) -> Result<CircleRoots<T>, Unsettled> {
+) -> Result<Walked<T>, &'static str> {
     let geom::Surface::Cone {
         frame, half_angle, ..
     } = *surface
     else {
-        unreachable!("only a cone's apex is a singular point the pose reads");
+        return Err("a singular point of a surface that is not a cone");
     };
-    let axis = frame.axis();
-    let conic = span
-        .carrier()
-        .conic()
-        .unwrap_or_else(|| unreachable!("the conic arm reads conics"));
-    let conic = &conic;
-    let (t0, t1) = span.params();
+    let conic = span.carrier().conic().ok_or(DESYNC)?;
+    Ok(
+        match deflated_roots(
+            &conic,
+            (frame.axis_unit(), half_angle.get()),
+            span.params(),
+            apex,
+            band,
+        ) {
+            Ok(found) => Walked::found(match found {
+                Roots::Certified(found) => found.roots().to_vec(),
+                Roots::Miss | Roots::On(_) => Vec::new(),
+            }),
+            Err(why) => Walked::whole(span.params(), MeetFault::Unsettled(why)),
+        },
+    )
+}
+
+/// [`through_the_apex`]'s reading of the deflated form's roots on
+/// `conic` against the cone `(axis, half_angle)` about `apex`.
+fn deflated_roots<T: Decide>(
+    conic: &dyn geom::Conic<T>,
+    (axis, half_angle): (geom_core::UnitVec3<T>, T),
+    (t0, t1): (T, T),
+    apex: super::pose::Singular<T>,
+    band: Band,
+) -> Result<CircleRoots<T>, Unsettled> {
     let h = cone_harmonics(conic, (apex.point, axis, half_angle));
     let noise = cone_noise(&h);
     let two = T::from_f64(2.0);
     let mid = geom::mid_param(t0, t1);
     let near_mid = |theta: T| geom::conic_period().near(theta, mid);
-    // Past every bound: a reading no bound holds refuses.
-    let unbounded = T::from_f64(f64::INFINITY);
     let theta_a = apex.at;
     let spread_phi = apex.spread.1 - theta_a;
     let (k, r, (rc, rs), _) = deflated(&h, theta_a);
@@ -626,7 +708,7 @@ pub(super) fn through_the_apex<T: Decide>(
     // band (`conic_quadric_cone_root_slack`, the arms' quantity with a
     // whole-bracket slope bound in place of their window's). A shallow
     // crossing reads neither, and refuses as the tangency it is near.
-    let width = T::from_f64(64.0) * T::from_f64(band.escalate()) / conic.speed_lo();
+    let width = T::from_f64(64.0) * band.escalate_width().at::<T>() / conic.speed_lo();
     let residual = |theta: T| {
         crate::conic_cone_residual(
             conic,
@@ -638,32 +720,10 @@ pub(super) fn through_the_apex<T: Decide>(
             theta,
         )
     };
-    let f = |theta: T| {
-        let (s, c) = theta.sin_cos();
-        let (s2, c2) = (two * theta).sin_cos();
-        h.c0 + h.c1 * c + h.s1 * s + h.c2 * c2 + h.s2 * s2
-    };
-    let slope = |theta: T| {
-        let (s, c) = theta.sin_cos();
-        let (s2, c2) = (two * theta).sin_cos();
-        h.s1 * c - h.c1 * s + two * (h.s2 * c2 - h.c2 * s2)
-    };
+    let f = |theta: T| deflated_reading(&h, noise, theta).0;
+    let slope = |theta: T| deflated_reading(&h, noise, theta).1;
     let bend = (h.c1.powi(2) + h.s1.powi(2)).sqrt()
         + T::from_f64(4.0) * (h.c2.powi(2) + h.s2.powi(2)).sqrt();
-    let side = |res: geom_core::Rounded<T>| {
-        let clear = decide(
-            CONE_DEFLATED_SIDE,
-            Margin::of(res.value.abs() - res.error),
-            band,
-        );
-        match (
-            decide(CONE_DEFLATED_SIDE, Margin::of(res.value), band),
-            clear,
-        ) {
-            (Ok(sign @ (Sign::Positive | Sign::Negative)), Ok(Sign::Positive)) => Some(sign),
-            _ => None,
-        }
-    };
     let mut found = [theta_a; 2];
     for (slot, phi) in [beta + spin, beta - spin].into_iter().enumerate() {
         let theta = near_mid(theta_a + phi);
@@ -676,15 +736,14 @@ pub(super) fn through_the_apex<T: Decide>(
             Ok(Sign::Positive) => {}
             Ok(Sign::Zero | Sign::Negative) | Err(_) => return Err(Unsettled::AtApex),
         }
-        match (side(residual(theta - width)), side(residual(theta + width))) {
+        match (
+            side_past_rounding(residual(theta - width), band),
+            side_past_rounding(residual(theta + width), band),
+        ) {
             (Some(a), Some(b)) if a != b => {}
             _ => return Err(Unsettled::Tangency),
         }
-        let least = slope(theta).abs() - two * noise - width * bend;
-        let slack = least.select_le_zero(
-            unbounded,
-            conic.speed_hi() * (f(theta).abs() + noise) / least,
-        );
+        let slack = cone_root_slack(f(theta), slope(theta), width * bend, conic.speed_hi());
         match decide(CONE_ROOT_SLACK, Margin::of(slack), band) {
             Ok(Sign::Zero) => found[slot] = theta,
             Ok(Sign::Positive | Sign::Negative) | Err(_) => {
@@ -704,6 +763,50 @@ pub(super) fn through_the_apex<T: Decide>(
         Ok(Sign::Zero | Sign::Negative) | Err(_) => return Err(Unsettled::Tangency),
     }
     Ok(Roots::<T, 2>::all(found).widen())
+}
+
+/// **`F` and `F′` at `theta` off the rounded harmonics**, each with its
+/// rounding: `F` within `noise`, the bound on the harmonics' error
+/// everywhere, and `F′` within twice it, the derivative's coefficients
+/// being at most twice `F`'s (the second harmonic's turn).
+fn deflated_reading<T: Decide>(
+    h: &crate::ConicHarmonics<T>,
+    noise: T,
+    theta: T,
+) -> (Rounded<T>, Rounded<T>) {
+    let two = T::from_f64(2.0);
+    let (s, c) = theta.sin_cos();
+    let (s2, c2) = (two * theta).sin_cos();
+    (
+        Rounded {
+            value: h.c0 + h.c1 * c + h.s1 * s + h.c2 * c2 + h.s2 * s2,
+            error: noise,
+        },
+        Rounded {
+            value: h.s1 * c - h.c1 * s + two * (h.s2 * c2 - h.c2 * s2),
+            error: two * noise,
+        },
+    )
+}
+
+/// The side a residual reads past its own rounding
+/// (`bool_conic_cone_deflated_side`), `None` where its rounding or the
+/// band holds it.
+fn side_past_rounding<T: Decide>(res: Rounded<T>, band: Band) -> Option<Sign> {
+    match decide(CONE_DEFLATED_SIDE, Margin::of(res.toward_zero()), band) {
+        Ok(sign @ (Sign::Positive | Sign::Negative)) => Some(sign),
+        _ => None,
+    }
+}
+
+/// **A deflated root's slack**, in metres at the carrier's top speed
+/// `speed`: how far from a root where `F` reads `f` the true root can
+/// lie, `|F|` at most `f`'s magnitude and `|F′|` at least the room of its
+/// reading `slope` less `drift`, its most change across the bracket.
+/// Past every bound where that least slope is not positive.
+fn cone_root_slack<T: Decide>(f: Rounded<T>, slope: Rounded<T>, drift: T, speed: T) -> T {
+    let least = slope.room() - drift;
+    least.select_le_zero(T::from_f64(f64::INFINITY), speed * f.magnitude() / least)
 }
 
 /// **The apex's spread** (module docs, "Through the apex"), in radians
@@ -782,25 +885,30 @@ mod tests {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
-        let line = geom::Curve3::Line(geom::Line { origin: o, dir: x });
-        let circle = geom::Curve3::circle(o, z, 1.0, x);
-        let ellipse =
-            geom::Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(o, z, x), 1.0, 0.5));
+        let line = geom::Curve3::Line(geom::Line {
+            origin: o,
+            dir: geom_core::UnitVec3::checked(x),
+        });
+        let circle = geom::Curve3::circle(o, z, geom_core::Size::fixture(1.0), x);
+        let ellipse = geom::Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(o, z, x),
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture(0.5),
+        ));
         let sphere = geom::Surface::Sphere {
             frame: geom::Frame::new(o, z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let wall = geom::Surface::Cylinder {
             frame: geom::Frame::new(o, z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(o, z, x),
         };
         let torus = geom::Surface::Torus {
             frame: geom::Frame::new(o, z, x),
-            major_radius: 1.0,
-            minor_radius: 0.25,
+            ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
         };
         for (carrier, surface) in [
             (&line, &sphere),

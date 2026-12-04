@@ -97,7 +97,7 @@ use pncad::geom_core::Tol;
 use pncad::mesh::validate::{check_mesh, signed_volume, triangle_count};
 use pncad::prelude::{Evaluation, RecipeNodeId};
 use pncad::topo::readback::euler_counts;
-use pncad::topo::{Body, ContactRecords, EulerCounts, MassMeasurement, Settle};
+use pncad::topo::{Body, Budget, ContactRecords, EulerCounts, MassMeasurement, Question, Settle};
 
 /// One body of a tour scene: its own STL/STEP exports, its own
 /// validation posture. `contacts` is `Some` exactly when the body is a
@@ -184,6 +184,17 @@ impl SceneBody {
                 d
             }
         }
+    }
+
+    /// A door's finished RESULT, validated as [`Self::seamed`] against
+    /// the contact records it holds.
+    fn finished(
+        name: impl Into<String>,
+        color: [f64; 3],
+        body: pncad::topo::AtRestBody<f64>,
+    ) -> Self {
+        let contacts = body.records().clone();
+        Self::seamed(name, color, body.into_body(), contacts)
     }
 
     /// A boolean RESULT: validated at tier 3′ against the op's own
@@ -370,7 +381,7 @@ pub struct StepRoundTrip {
 /// of one true volume, plus a fold-order slop of `1e-12·|V|`)
 /// ([`StepRoundTrip`]).
 pub fn step_round_trip(label: &str, body: &Body<f64>, tol: Tol) -> StepRoundTrip {
-    let finished = pncad::topo::finish(body.clone(), tol)
+    let finished = pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
         .unwrap_or_else(|e| panic!("{label}: the at-rest gate refused: {e:?}"));
     let text = pncad::step_export::step_string(
         &finished,
@@ -454,11 +465,17 @@ fn mesh_area(mesh: &pncad::mesh::Mesh) -> f64 {
     area
 }
 
+/// **What the tour may spend on a measurement**: 2^16 readings of the
+/// measured surface, which buys a one-span rational face the round the
+/// kernel's own questions were calibrated on.
+pub const BUDGET: Budget = Budget::readings(65536.0);
+
 /// **The tour's stated precision**: every number it prints is read to
-/// 1.024 µm of mean boundary displacement, a fixed length whatever ε a
-/// run is at. A row whose own claim needs a finer width states that one.
-pub fn printed<T: pncad::geom_core::Real>() -> Settle<T> {
-    Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6))
+/// 1.024 µm of mean boundary displacement over the measured surface, a
+/// fixed length whatever ε a run is at, within [`BUDGET`]. A row whose
+/// own claim needs a finer width states that one.
+pub fn printed<T: pncad::geom_core::Real>() -> Question<T> {
+    Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6)).within(BUDGET)
 }
 
 /// The measurement door at the printed precision, for the one arm that
@@ -569,7 +586,7 @@ fn run_body(
 
     let counts = euler_counts(&sb.body);
     let genus = counts
-        .genus()
+        .h()
         .unwrap_or_else(|refusal| panic!("{label}: {refusal}"));
     let EulerCounts { v, e, f, r, s } = counts;
     println!(
@@ -686,7 +703,7 @@ fn run_body(
     // carriers, all as EXACT native AP214 entities, and a solid with
     // cavities leaves as BREP_WITH_VOIDS, so any refusal fails the tour.
     let step = format!("{label}.step");
-    let finished = pncad::topo::finish(sb.body.clone(), tol)
+    let finished = pncad::topo::finish(pncad::topo::Built::of(sb.body.clone()), tol)
         .unwrap_or_else(|e| panic!("{label}: the STEP lane's at-rest gate refused: {e:?}"));
     let doc = pncad::step_export::step_string(
         &finished,
@@ -839,15 +856,10 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
     println!(
         "\n-- the fairy lantern (Calochortus pulchellus): a plant, at the kernel's frontier --"
     );
-    match lily::stem_frontier(tol) {
-        None => {
-            for stop in lily::stops(tol) {
-                visit(&stop);
-            }
-            lily::wall_probes::<f64>(tol);
-        }
-        Some(frontier) => println!("   {frontier}"),
+    for stop in lily::stops(tol) {
+        visit(&stop);
     }
+    lily::wall_probes::<f64>(tol);
 
     println!(
         "\n-- the same bud, rounded (VERBS-ARMS-2: three CURVED support pairs in one \

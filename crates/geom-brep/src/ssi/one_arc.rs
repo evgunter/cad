@@ -77,7 +77,7 @@ use super::boundary::{
 use super::certify::ChartWindow;
 use super::enclose::{
     Box3, ChartPhi, NurbsBoxes, UvWindow, implicit_enclosure, implicit_gradient_enclosure,
-    refused_box,
+    implicit_sign_enclosure, refused_box,
 };
 use super::exhaust::UvRect;
 use super::section::{SectionReader, sign};
@@ -150,7 +150,7 @@ fn phi_over<T: CertifiedBounds>(
 }
 
 /// The intersection of two rectangles, `None` when it has no interior.
-fn meet(a: UvRect, b: UvRect) -> Option<UvRect> {
+pub(crate) fn meet(a: UvRect, b: UvRect) -> Option<UvRect> {
     let u = (a.u.0.max(b.u.0), a.u.1.min(b.u.1));
     let v = (a.v.0.max(b.v.0), a.v.1.min(b.v.1));
     (u.0 < u.1 && v.0 < v.1).then_some(UvRect { u, v })
@@ -791,10 +791,10 @@ fn link<'p, T: CertifiedBounds>(
 }
 
 /// The pcurve's point at a parameter the walk chose in `f64` (a
-/// window's end): a computed value, so at `Sym` an unknown. `None` off
-/// the pcurve's spans.
+/// window's end): a place. `None` off the
+/// pcurve's spans.
 fn pcurve_at<T: CertifiedBounds>(pcurve: &NurbsCurve2<T>, t: f64) -> Option<Point2<T>> {
-    Some(pcurve.span_at(t)?.eval_in_span(T::from_computed(t)))
+    Some(pcurve.span_at(t)?.eval_in_span_at(t))
 }
 
 /// **The chart chain's solution set is one arc, and it spans the
@@ -979,7 +979,9 @@ fn face_walk<T: CertifiedBounds>(
 ) -> Option<()> {
     let (i, j) = ((k + 1) % 3, (k + 2) % 3);
     let walked = bisect_within([(x, 0u32)], pieces, |(x, depth)| {
-        if sign(implicit_enclosure(s1, x)).is_some() || sign(implicit_enclosure(s2, x)).is_some() {
+        if sign(implicit_sign_enclosure(s1, x)).is_some()
+            || sign(implicit_sign_enclosure(s2, x)).is_some()
+        {
             return Step::Settled;
         }
         match krawczyk(s1, s2, x, (i, j)) {
@@ -1608,7 +1610,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let ground = plane(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
         let graze = bx((0.5, 1.0), (-0.3, 0.3), (-0.1, 0.1));
@@ -1650,7 +1652,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(
@@ -1658,7 +1660,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 3.0,
+            radius: geom::Radius::fixture(3.0, geom_core::Tol::witness()),
         };
         let z0 = 8.0f64.sqrt();
         let slab = bx(

@@ -107,12 +107,18 @@
 //! its cylinder's, the sphere's sagitta against its plane's, the torus's
 //! core sagitta against its cylinder's) — but a candidate that cannot is
 //! that neighbour's to answer, which is tried first, so it proposes
-//! nothing rather than refusing: the typed ambiguity stays the cylinder's.
+//! nothing rather than refusing. A cylinder or a sphere candidate whose
+//! radius the file's band does not read positive is no surface the band
+//! can pose ([`geom::Radius`]), so its estimator declines at that radius:
+//! the same class, under its own kind.
 
 use geom::{NurbsSurface, Surface};
 use geom_core::{Band, LengthOutOfFormat, NoDirection, Point3, RigidMotion, Vec3};
 
-use crate::interpret::{FileBand, Read, STEP_RECOGNIZED_CONDITIONING, STEP_RECOGNIZED_RESIDUAL};
+use crate::interpret::{
+    FileBand, Read, STEP_COLLAPSED_SIDE, STEP_RECOGNIZED_CONDITIONING, STEP_RECOGNIZED_RESIDUAL,
+    STEP_RECOGNIZED_REVOLUTION_FRAME,
+};
 use crate::signed_zero::{plus_zero, plus_zero_point};
 
 pub(crate) use crate::PromotedKind;
@@ -146,7 +152,11 @@ pub(crate) enum Recognition {
     IllConditioned {
         /// The kind whose estimator declined.
         kind: PromotedKind,
-        /// The margin that fell inside ε_in (meters).
+        /// The length the estimator could not answer on (meters): for
+        /// a margin read at the file's band, the one that fell inside
+        /// ε_in; for the cone's quarter-turn decline, the samples'
+        /// separation along the axis, too short against their radial
+        /// run for any half-angle ([`estimate_cone`]).
         margin: f64,
     },
 }
@@ -203,29 +213,40 @@ pub(crate) fn recognize(patch: &NurbsSurface<f64>, file: FileBand) -> Recognitio
         (PromotedKind::Sphere, estimate_sphere),
         (PromotedKind::Torus, estimate_torus),
     ];
+    // The first declining, in the kind order, is the answer where no
+    // kind certifies.
+    let mut declined = cylinder
+        .err()
+        .map(|margin| (PromotedKind::Cylinder, margin));
     for (kind, estimate) in curved {
-        if let Some((surface, residual)) =
-            estimate(patch, file).and_then(|candidate| certify_curved(patch, candidate, file))
-        {
-            return Recognition::Promoted {
-                surface,
-                residual,
-                kind,
-            };
+        match estimate(patch, file) {
+            Ok(candidate) => {
+                if let Some((surface, residual)) =
+                    candidate.and_then(|candidate| certify_curved(patch, candidate, file))
+                {
+                    return Recognition::Promoted {
+                        surface,
+                        residual,
+                        kind,
+                    };
+                }
+            }
+            Err(margin) => declined = declined.or(Some((kind, margin))),
         }
     }
-    match cylinder {
-        Err(margin) => Recognition::IllConditioned {
-            kind: PromotedKind::Cylinder,
-            margin,
-        },
-        Ok(_) => Recognition::StaysNurbs,
+    match declined {
+        Some((kind, margin)) => Recognition::IllConditioned { kind, margin },
+        None => Recognition::StaysNurbs,
     }
 }
 
 /// A curved kind's estimator: the candidate it proposes at the file's
 /// band, if any.
-type Estimator = fn(&NurbsSurface<f64>, FileBand) -> Option<Surface<f64>>;
+///
+/// `Err(margin)` is the estimator declining at the band, as the
+/// cylinder's is: the sphere's, at a radius the file's band does not
+/// read positive; the cone's, at a slope no half-angle holds.
+type Estimator = fn(&NurbsSurface<f64>, FileBand) -> Result<Option<Surface<f64>>, f64>;
 
 /// The curved-kind certificate (module docs): `candidate` and its
 /// certified residual where [`geom_brep::patch_distance_sup`] reads Zero at the
@@ -378,11 +399,12 @@ fn try_plane(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(Surface<f64>,
     let normal = frame.w().get();
     // The flush is posture no test guards (`crate::signed_zero`).
     let plane = Surface::Plane {
-        frame: geom::Frame::new(
+        frame: decided_frame(
             plus_zero_point(origin),
             plus_zero(normal),
             plus_zero(frame.u().get()),
-        ),
+            crate::interpret::STEP_RECOGNIZED_PLANE_FRAME,
+        )?,
     };
     // The whole-patch certificate every kind reads
     // ([`geom_brep::patch_distance_sup`]): on a plane the composite is
@@ -431,9 +453,12 @@ fn try_cylinder(
     let pa = sample(3.0 / 8.0);
     let pb = sample(6.0 / 8.0);
     // Project ⊥ axis into the plane through p0.
+    let Some(axis_unit) = geom_core::UnitVec3::stated(axis) else {
+        return Ok(None);
+    };
     let plane = geom::Line {
         origin: p0,
-        dir: axis,
+        dir: axis_unit,
     };
     let proj = |p: Point3<f64>| plane.square_foot(p);
     let (q0, qa, qb) = (proj(p0), proj(pa), proj(pb));
@@ -442,6 +467,9 @@ fn try_cylinder(
     // (the near-flat patch; D7's ambiguity class).
     let chord = qb - q0;
     let Some((chord_dir, _)) = chord.checked_direction().ok() else {
+        return Ok(None);
+    };
+    let Some(chord_dir) = geom_core::UnitVec3::stated(chord_dir) else {
         return Ok(None);
     };
     let off = geom::Line {
@@ -469,14 +497,23 @@ fn try_cylinder(
     let Some((radial_hat, radius)) = radial.checked_direction().ok() else {
         return Ok(None);
     };
-    let cylinder = Surface::Cylinder {
-        frame: geom::Frame::new(
-            plus_zero_point(center),
-            plus_zero(axis),
-            plus_zero(radial_hat),
-        ),
-        radius,
+    let Some(frame) = decided_frame(
+        plus_zero_point(center),
+        plus_zero(axis),
+        plus_zero(radial_hat),
+        STEP_RECOGNIZED_REVOLUTION_FRAME,
+    ) else {
+        return Ok(None);
     };
+    // A radius the file's band does not read positive is no cylinder
+    // the band can pose: the estimator declines at it, as it does at a
+    // sagitta the band reads Zero.
+    let radius = match file.derived_radius(radius) {
+        Ok(radius) => radius,
+        Err(geom::NotARadius::NotPositive(_)) => return Err(radius),
+        Err(geom::NotARadius::Unbounded(_)) => return Ok(None),
+    };
+    let cylinder = Surface::Cylinder { frame, radius };
     // Orientation: the cylinder chart's normal is radially outward by
     // construction, whatever the patch's chart orientation — the
     // caller compares chart normals and composes `same_sense`.
@@ -545,6 +582,32 @@ fn curvature_at(patch: &NurbsSurface<f64>, fu: f64, fv: f64) -> Option<Curvature
 /// heights whichever parameter is the azimuth.
 const DIAGONAL: [f64; 3] = [1.0 / 8.0, 1.0 / 2.0, 7.0 / 8.0];
 
+/// **A recognized carrier's frame, minted decided**: `axis`, an
+/// estimator's direction already, squared as the frame door squares it,
+/// and the part of `u_ref` square to it decided at the least band under
+/// `site` ([`RigidMotion::from_aim_and_reference`]). It is
+/// [`geom::Frame::new`]'s arithmetic step for step, so an input already
+/// unit and square keeps its bits. A seam along the axis (no part square
+/// to it, or one under the format) is a typed refusal there, which
+/// declines the candidate here (`None`), where the undecided square
+/// would have poisoned the frame.
+fn decided_frame(
+    origin: Point3<f64>,
+    axis: Vec3<f64>,
+    u_ref: Vec3<f64>,
+    site: &'static str,
+) -> Option<geom::Frame<f64>> {
+    RigidMotion::from_aim_and_reference(
+        origin,
+        geom_core::UnitVec3::squared(axis),
+        u_ref,
+        site,
+        Band::least(),
+    )
+    .ok()
+    .map(|m| geom::Frame::of_motion(&m))
+}
+
 /// The unit direction of `p − centre` with its component along `axis`
 /// removed.
 fn radial_of(p: Point3<f64>, centre: Point3<f64>, axis: Vec3<f64>) -> Option<Vec3<f64>> {
@@ -587,7 +650,27 @@ fn seam_reference(
 /// heights `h` and axial distances `ρ` along it give `tan α` as the slope
 /// `Δρ/Δh` and the apex where `ρ` reaches zero, the axis oriented so the
 /// slope is positive (the patch on the opening nappe).
-fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f64>> {
+///
+/// A slope whose angle is no half-angle ([`geom::HalfAngle::new`]: one
+/// so steep its arctangent rounds to a quarter turn) is no cone the
+/// kernel can pose: the estimator declines with the length that vanished,
+/// the two samples' separation along the axis, `|h₂ − h₀|`, which the
+/// slope `Δρ/Δh` divides by and which is too short against their radial
+/// run `Δρ` for `atan` to land under `RIGHT`.
+fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Result<Option<Surface<f64>>, f64> {
+    let Some((frame, slope, rise)) = cone_pose(patch, file) else {
+        return Ok(None);
+    };
+    match geom::HalfAngle::new(slope.atan()) {
+        Ok(half_angle) => Ok(Some(Surface::Cone { frame, half_angle })),
+        Err(_) => Err(rise),
+    }
+}
+
+/// [`estimate_cone`]'s frame, its slope `tan α` and the two samples'
+/// separation along the axis `|h₂ − h₀|`, before the half-angle is
+/// minted.
+fn cone_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame<f64>, f64, f64)> {
     let s0 = curvature_at(patch, DIAGONAL[0], DIAGONAL[0])?;
     let s2 = curvature_at(patch, DIAGONAL[2], DIAGONAL[2])?;
     let base = s0.centre();
@@ -599,6 +682,7 @@ fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f6
     };
     let (h0, rho0) = read(s0.point, axis);
     let (h2, rho2) = read(s2.point, axis);
+    let rise = (h2 - h0).abs();
     let (mut h0, mut slope) = (h0, (rho2 - rho0) / (h2 - h0));
     if slope < 0.0 {
         axis = -axis;
@@ -626,35 +710,131 @@ fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f6
     let axis = plus_zero(axis);
     let apex = plus_zero_point(apex);
     let u_ref = plus_zero(seam_reference(patch, apex, axis)?);
-    Some(Surface::Cone {
-        frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle: slope.atan(),
-    })
+    Some((
+        decided_frame(apex, axis, u_ref, STEP_RECOGNIZED_REVOLUTION_FRAME)?,
+        slope,
+        rise,
+    ))
 }
 
-/// The side of the net that collapses to one point — every control point
-/// of a boundary row or column bitwise equal — as that point and whether
-/// it is a `u` side (a row of fixed `iu`), in the fixed order `u` start,
-/// `u` end, `v` start, `v` end.
-fn collapsed_side(patch: &NurbsSurface<f64>) -> Option<(Point3<f64>, bool)> {
-    let (nu, nv) = patch.control_counts();
+/// A healed net, and each side it made one point with how far that moved
+/// a control point of it ([`heal_collapsed_sides`]).
+pub(crate) type Healed = (NurbsSurface<f64>, Vec<(geom_brep::ChartSide, f64)>);
+
+/// **The net sides the file states one point at its band, made exactly
+/// that point** (DESIGN `[import]` healing, `[extensibility]`). Every side
+/// of the knot rectangle not already one point is decided first, on the
+/// file's statement: its spread, the farthest its control points lie from
+/// its first, read at the file's band. The sides that read Zero are then
+/// healed jointly with the sides already one point, by connected class:
+/// two sides meet at a corner, which both hold, so a class is the sides
+/// that chain through shared corners, and every control point of it
+/// becomes one point, where the whole class reads one point at the band,
+/// so the home reads each healed side collapsed
+/// ([`geom_brep::chart_singularity::collapsed_sides`]). That point is a
+/// side the file states exactly one point where the class holds one (the
+/// stated geometry wins its shared corner), else the class's first in
+/// file order. Each side a control point of which moved is reported with
+/// the farthest one of its own points moved; `None` where no side read
+/// Zero.
+///
+/// # Errors
+///
+/// [`crate::interpret::Refusal::Ambiguous`] for a side whose spread, or a
+/// class whose spread, is in the file's band: whether it is one point is
+/// the file's to say.
+pub(crate) fn heal_collapsed_sides(
+    patch: &NurbsSurface<f64>,
+    file: FileBand,
+) -> Result<Option<Healed>, crate::interpret::Refusal> {
+    use geom_brep::chart_singularity::{side_row, spline_side_spans};
     let control = patch.control();
-    let at = |iu: usize, iv: usize| control[iu * nv + iv];
-    let bits = |p: Point3<f64>| p.to_array().map(f64::to_bits);
-    let side = |count: usize, point: &dyn Fn(usize) -> Point3<f64>| {
-        let first = point(0);
-        (1..count)
-            .all(|k| bits(point(k)) == bits(first))
-            .then_some(first)
+    let spread = |row: &[usize], from: Point3<f64>| {
+        row.iter()
+            .filter_map(|&i| control.get(i))
+            .fold(0.0_f64, |m, p| m.max((*p - from).norm()))
     };
-    [
-        (side(nv, &|iv| at(0, iv)), true),
-        (side(nv, &|iv| at(nu - 1, iv)), true),
-        (side(nu, &|iu| at(iu, 0)), false),
-        (side(nu, &|iu| at(iu, nv - 1)), false),
-    ]
-    .into_iter()
-    .find_map(|(p, u_side)| p.map(|p| (p, u_side)))
+    // Each side to heal or to heal against: its row, and whether the file
+    // states it one point exactly.
+    let mut sides: Vec<(geom_brep::ChartSide, Vec<usize>, bool)> = Vec::new();
+    for side in geom_brep::ssi::boundary::SIDES {
+        let row = side_row(patch, side);
+        if !spline_side_spans(patch, side) {
+            sides.push((side, row, true));
+            continue;
+        }
+        let Some(&first) = row.first().and_then(|&i| control.get(i)) else {
+            continue;
+        };
+        let d = spread(&row, first);
+        match file.read(STEP_COLLAPSED_SIDE, d) {
+            Read::Zero => sides.push((side, row, false)),
+            Read::InBand => return Err(file.ambiguous(STEP_COLLAPSED_SIDE, d)),
+            Read::Apart => {}
+        }
+    }
+    if sides.iter().all(|&(_, _, exact)| exact) {
+        return Ok(None);
+    }
+    // The connected classes: a side joins the class of every side whose
+    // row shares a control point with its own.
+    let mut class: Vec<usize> = (0..sides.len()).collect();
+    for a in 0..sides.len() {
+        for b in a + 1..sides.len() {
+            if sides[a].1.iter().any(|i| sides[b].1.contains(i)) {
+                let (from, to) = (class[b], class[a]);
+                for c in &mut class {
+                    if *c == from {
+                        *c = to;
+                    }
+                }
+            }
+        }
+    }
+    let mut target: Vec<Option<Point3<f64>>> = vec![None; control.len()];
+    for k in 0..sides.len() {
+        if class[k] != k {
+            continue;
+        }
+        let in_class: Vec<usize> = (0..sides.len()).filter(|&m| class[m] == k).collect();
+        let mut members: Vec<usize> = in_class
+            .iter()
+            .flat_map(|&m| sides[m].1.iter().copied())
+            .collect();
+        members.sort_unstable();
+        members.dedup();
+        // The stated point: an exact side's, the one whose row starts
+        // first in file order, else the class's first control point.
+        let anchor = in_class
+            .iter()
+            .filter(|&&m| sides[m].2)
+            .filter_map(|&m| sides[m].1.first().copied())
+            .min()
+            .or_else(|| members.first().copied());
+        let Some(&first) = anchor.and_then(|i| control.get(i)) else {
+            continue;
+        };
+        let d = spread(&members, first);
+        if file.read(STEP_COLLAPSED_SIDE, d) != Read::Zero {
+            return Err(file.ambiguous(STEP_COLLAPSED_SIDE, d));
+        }
+        for &i in &members {
+            target[i] = Some(first);
+        }
+    }
+    let healed = patch.map_points_indexed(|i, p| target.get(i).copied().flatten().unwrap_or(p));
+    let moved = sides
+        .iter()
+        .map(|(side, row, _)| {
+            let by = row
+                .iter()
+                .map(|&i| (control[i] - healed.control()[i]).norm())
+                .fold(0.0_f64, f64::max);
+            (*side, by)
+        })
+        .filter(|&(side, by)| by > 0.0 || sides.iter().any(|&(s, _, exact)| s == side && !exact))
+        .collect();
+    Ok(Some((healed, moved)))
 }
 
 /// The sphere candidate (module docs): the midpoint's centre of mean
@@ -663,7 +843,21 @@ fn collapsed_side(patch: &NurbsSurface<f64>) -> Option<(Point3<f64>, bool)> {
 /// own pole), else along `∂S/∂u` at the midpoint, which puts the
 /// midpoint on the equator and the poles a quarter turn off it; the seam
 /// at the patch's start in the parameter that runs around that axis.
-fn estimate_sphere(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f64>> {
+fn estimate_sphere(patch: &NurbsSurface<f64>, file: FileBand) -> Result<Option<Surface<f64>>, f64> {
+    let Some((frame, radius)) = sphere_pose(patch, file) else {
+        return Ok(None);
+    };
+    // A radius the file's band does not read positive is no sphere the
+    // band can pose: the estimator declines at it.
+    match file.derived_radius(radius) {
+        Ok(radius) => Ok(Some(Surface::Sphere { frame, radius })),
+        Err(geom::NotARadius::NotPositive(_)) => Err(radius),
+        Err(geom::NotARadius::Unbounded(_)) => Ok(None),
+    }
+}
+
+/// [`estimate_sphere`]'s frame and radius, before the radius is minted.
+fn sphere_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame<f64>, f64)> {
     let s = curvature_at(patch, 0.5, 0.5)?;
     let mean = 0.5 * (s.larger + s.smaller);
     if !(mean.is_finite() && mean != 0.0) {
@@ -688,7 +882,12 @@ fn estimate_sphere(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<
     }
     let (um, vm) = at_fraction(patch, 0.5, 0.5);
     let (u0, v0) = at_fraction(patch, 0.0, 0.0);
-    let (axis, seam) = match collapsed_side(patch) {
+    // The net's first collapsed side (`u` start, `u` end, `v` start,
+    // `v` end), from the singular set's one home.
+    let collapsed = geom_brep::chart_singularity::collapsed_sides(patch)
+        .first()
+        .map(|&(side, pole)| (pole, side.fixed == geom_brep::ChartAxis::U));
+    let (axis, seam) = match collapsed {
         Some((pole, u_side)) => {
             let (axis, _) = (pole - center).checked_direction().ok()?;
             (
@@ -707,10 +906,8 @@ fn estimate_sphere(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<
     };
     let axis = plus_zero(axis);
     let u_ref = plus_zero(radial_of(seam, center, axis)?);
-    (radius.is_finite() && radius > 0.0).then_some(Surface::Sphere {
-        frame: geom::Frame::new(center, axis, u_ref),
-        radius,
-    })
+    let frame = decided_frame(center, axis, u_ref, STEP_RECOGNIZED_REVOLUTION_FRAME)?;
+    Some((frame, radius))
 }
 
 /// The torus candidate (module docs): the larger principal curvature's
@@ -718,7 +915,25 @@ fn estimate_sphere(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<
 /// exact circumcircle solve gives the centre, the axis (the samples'
 /// winding) and `R`; `r` is the mean radius of curvature. A ring torus
 /// only: `R > r > 0`.
-fn estimate_torus(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f64>> {
+fn estimate_torus(patch: &NurbsSurface<f64>, file: FileBand) -> Result<Option<Surface<f64>>, f64> {
+    let Some((frame, major_radius, minor_radius)) = torus_pose(patch, file) else {
+        return Ok(None);
+    };
+    // A ring the file's band does not read is no torus the band can
+    // pose: the estimator declines at the half it does not decide, as
+    // the cylinder's and the sphere's do at their radius.
+    match file.derived_ring(major_radius, minor_radius) {
+        Ok(ring) => Ok(Some(Surface::Torus { frame, ring })),
+        Err(geom::NotARingTorus::NotARing(geom::NotARing::Tube { .. })) => Err(minor_radius),
+        Err(geom::NotARingTorus::NotARing(geom::NotARing::Ring { .. })) => {
+            Err(major_radius - minor_radius)
+        }
+        Err(geom::NotARingTorus::Unbounded(_)) => Ok(None),
+    }
+}
+
+/// [`estimate_torus`]'s frame and radii, before the ring is minted.
+fn torus_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame<f64>, f64, f64)> {
     let s = [
         curvature_at(patch, DIAGONAL[0], DIAGONAL[0])?,
         curvature_at(patch, DIAGONAL[1], DIAGONAL[1])?,
@@ -727,11 +942,7 @@ fn estimate_torus(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f
     let c = s.map(CurvatureSample::centre);
     // A core whose three points are collinear at the band is a straight
     // spine — a cylinder's limit, `R` running off to infinity: no torus.
-    let sagitta = geom::Line {
-        origin: c[0],
-        dir: c[2] - c[0],
-    }
-    .distance(c[1]);
+    let sagitta = geom::Line::chord(c[0], c[2]).0.distance(c[1]);
     if !sagitta.is_finite() || file.read(STEP_RECOGNIZED_CONDITIONING, sagitta) == Read::Zero {
         return None;
     }
@@ -756,11 +967,11 @@ fn estimate_torus(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f
     let center = plus_zero_point(center);
     let axis = plus_zero(axis);
     let u_ref = plus_zero(seam_reference(patch, center, axis)?);
-    Some(Surface::Torus {
-        frame: geom::Frame::new(center, axis, u_ref),
+    Some((
+        decided_frame(center, axis, u_ref, STEP_RECOGNIZED_REVOLUTION_FRAME)?,
         major_radius,
         minor_radius,
-    })
+    ))
 }
 
 /// The fixed sample grid the torus refinement reads: 5 × 5 points at the
@@ -886,6 +1097,173 @@ pub(crate) fn chart_flipped(patch: &NurbsSurface<f64>, promoted: &Surface<f64>) 
 /// falsify the certification claims by execution — a patch exact at
 /// every sample and bulging between them, near-boundary nets, exact
 /// conics, and the selection order.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod collapsed_side_healing {
+    use super::*;
+    use geom_core::spline::KnotVector;
+
+    /// A bilinear patch whose side `u = 0` runs from (1, 1, 0) to `top`
+    /// ([`geom::test_support::collapsed::triangle`]).
+    fn triangle(top: Point3<f64>) -> NurbsSurface<f64> {
+        geom::test_support::collapsed::triangle(Point3::new(1.0, 1.0, 0.0), top)
+    }
+
+    /// **A side one ulp wide is made its first point and reported**; one
+    /// the file's band reads apart is kept; one in the band refuses as
+    /// ambiguous; one already a point is not touched.
+    #[test]
+    fn a_side_the_file_reads_as_one_point_is_made_that_point() {
+        let file = crate::interpret::FileBand::test(1e-9);
+        let pole = Point3::new(1.0, 1.0, 0.0);
+        let ulp = geom::test_support::collapsed::ulp_along_x(pole);
+        let Ok(Some((healed, sides))) = heal_collapsed_sides(&triangle(ulp), file) else {
+            panic!("one ulp: healed");
+        };
+        assert_eq!(sides.len(), 1, "one ulp: the one side");
+        assert!(
+            sides[0].1 > 0.0 && sides[0].1 < 1e-15,
+            "one ulp: its move {}",
+            sides[0].1
+        );
+        let got = geom_brep::chart_singularity::collapsed_sides(&healed);
+        assert!(
+            got.len() == 1 && got[0].0 == sides[0].0 && got[0].1.equals_exactly(pole),
+            "one ulp: the side is the first point exactly"
+        );
+        assert!(
+            matches!(heal_collapsed_sides(&triangle(pole), file), Ok(None)),
+            "a point already: untouched"
+        );
+        assert!(
+            matches!(
+                heal_collapsed_sides(&triangle(Point3::new(1.0, 2.0, 0.0)), file),
+                Ok(None)
+            ),
+            "a unit apart: kept"
+        );
+        assert!(
+            matches!(
+                heal_collapsed_sides(&triangle(Point3::new(1.0 + 3e-9, 1.0, 0.0)), file),
+                Err(crate::interpret::Refusal::Ambiguous { .. })
+            ),
+            "in the band: ambiguous"
+        );
+    }
+
+    /// **Two adjacent sides heal as one class**: the `u`-high side and
+    /// the `v`-low side of a bilinear net share the corner `(1, 0)`, each
+    /// a few ulps wide, and both become the class's first point in file
+    /// order, `(0, 0)`'s; both are reported, and the home reads both
+    /// collapsed. Then the same on a 3 × 3 net, where the shared corner
+    /// holds the exact point and the class's first, the `v`-low side's
+    /// start, is a few ulps off it.
+    #[test]
+    fn two_adjacent_sides_heal_as_one_class() {
+        let file = crate::interpret::FileBand::test(1e-9);
+        let up = |n: u64| Point3::new(f64::from_bits(1.0_f64.to_bits() + n), 1.0, 0.0);
+        let p = Point3::new(1.0, 1.0, 0.0);
+        let bilinear = || {
+            geom_core::spline::Knots::from(
+                KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            )
+        };
+        let two = NurbsSurface::new(
+            bilinear(),
+            bilinear(),
+            vec![p, Point3::new(3.0, 2.0, 0.0), up(1), up(2)],
+            vec![1.0; 4],
+        )
+        .unwrap();
+        let three_knots = || {
+            geom_core::spline::Knots::from(
+                KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap(),
+            )
+        };
+        let mut control = Vec::new();
+        for iu in 0..3_u32 {
+            for iv in 0..3_u32 {
+                control.push(match (iu, iv) {
+                    (2, 0) => p,
+                    (2, _) => up(u64::from(iv) + 1),
+                    (_, 0) => up(u64::from(iu) + 5),
+                    _ => Point3::new(f64::from(iu) * 3.0, f64::from(iv) * 2.0 + 5.0, 0.0),
+                });
+            }
+        }
+        let three = NurbsSurface::new(three_knots(), three_knots(), control, vec![1.0; 9]).unwrap();
+        for (what, net, first) in [("2 × 2", two, p), ("3 × 3", three, up(5))] {
+            let Ok(Some((healed, sides))) = heal_collapsed_sides(&net, file) else {
+                panic!("{what}: healed");
+            };
+            let mut reported: Vec<_> = sides.iter().map(|(side, _)| *side).collect();
+            let mut exact: Vec<_> = geom_brep::chart_singularity::collapsed_sides(&healed)
+                .into_iter()
+                .map(|(side, at)| {
+                    assert!(at.equals_exactly(first), "{what}: the class's first point");
+                    side
+                })
+                .collect();
+            reported.sort_by_key(|s| format!("{s}"));
+            exact.sort_by_key(|s| format!("{s}"));
+            assert_eq!(reported.len(), 2, "{what}: both sides reported");
+            assert_eq!(reported, exact, "{what}: every reported side is one point");
+            assert!(
+                sides.iter().all(|(_, by)| *by > 0.0 && *by < 1e-14),
+                "{what}: each side's move, {sides:?}"
+            );
+        }
+    }
+
+    /// **A side the file states exactly one point keeps it**: on a 3 × 3
+    /// net whose `u`-high side is exactly `q` and whose `v`-low side, a
+    /// few ulps wide and starting off `q`, shares its corner `(2, 0)`,
+    /// the class heals to `q`, the stated point. The `u`-high side is
+    /// untouched and unreported; the `v`-low side is made `q` and
+    /// reported with its move.
+    #[test]
+    fn a_side_stated_exactly_one_point_anchors_its_class() {
+        let file = crate::interpret::FileBand::test(1e-9);
+        let near = |k: u64| Point3::new(f64::from_bits(1.0_f64.to_bits() + k), 1.0, 0.0);
+        let q = near(9);
+        let knots = || {
+            geom_core::spline::Knots::from(
+                KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap(),
+            )
+        };
+        let mut control = Vec::new();
+        for iu in 0..3_u32 {
+            for iv in 0..3_u32 {
+                control.push(match (iu, iv) {
+                    (2, _) => q,
+                    (_, 0) => near(u64::from(iu) + 3),
+                    _ => Point3::new(f64::from(iu) * 3.0, f64::from(iv) * 2.0 + 5.0, 0.0),
+                });
+            }
+        }
+        let net = NurbsSurface::new(knots(), knots(), control, vec![1.0; 9]).unwrap();
+        let Ok(Some((healed, sides))) = heal_collapsed_sides(&net, file) else {
+            panic!("healed");
+        };
+        for i in 6..9 {
+            assert!(
+                healed.control()[i].equals_exactly(q),
+                "the stated side keeps q at {i}"
+            );
+        }
+        let exact = geom_brep::chart_singularity::collapsed_sides(&healed);
+        assert_eq!(exact.len(), 2, "both sides one point: {exact:?}");
+        assert!(exact.iter().all(|(_, at)| at.equals_exactly(q)), "at q");
+        assert!(
+            matches!(
+                sides[..],
+                [(side, by)] if side.fixed == geom_brep::ChartAxis::V && by > 0.0 && by < 1e-14
+            ),
+            "only the v-low side moved and is reported: {sides:?}"
+        );
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod review_probes {
@@ -1146,7 +1524,7 @@ mod review_probes {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -1266,6 +1644,19 @@ mod review_probes {
         NurbsSurface::new(ku, kv, control, weights).unwrap()
     }
 
+    /// The file band of zero edge `eps_in` whose escalation edge stays
+    /// under one metre, so [`unit_full_cylinder`]'s radius reads positive
+    /// at it and the cylinder is a surface the band can pose: a budget
+    /// that coarse leaves no room for the default K.
+    fn unit_readable(eps_in: f64) -> FileBand {
+        let file = FileBand::with_run(eps_in, 0.0, 1.005).unwrap();
+        assert!(
+            file.band().escalate() < 1.0,
+            "the unit radius is past the band"
+        );
+        file
+    }
+
     /// **P9 — the cylinder arm executes at every budget an exact
     /// cylinder meets**, on [`unit_full_cylinder`]: a coarse one, where the
     /// plane certificate still refuses so the selection reaches the
@@ -1280,10 +1671,10 @@ mod review_probes {
             assert!((rho - 1.0).abs() < 1e-14, "exact locus: rho = {rho}");
         }
         assert!(
-            try_plane(&patch, crate::interpret::FileBand::test(0.9)).is_none(),
+            try_plane(&patch, unit_readable(0.9)).is_none(),
             "the plane certificate must refuse, so the selection reaches try_cylinder"
         );
-        match recognize(&patch, crate::interpret::FileBand::test(0.9)) {
+        match recognize(&patch, unit_readable(0.9)) {
             Recognition::Promoted {
                 surface,
                 residual,
@@ -1294,7 +1685,7 @@ mod review_probes {
                 match surface {
                     Surface::Cylinder { frame, radius, .. } => {
                         let axis = frame.axis();
-                        assert!((radius - 1.0).abs() < 1e-12, "radius {radius}");
+                        assert!((radius.get() - 1.0).abs() < 1e-12, "radius {radius:?}");
                         assert!(axis.dot(Vec3::new(0.0, 0.0, 1.0)).abs() > 1.0 - 1e-12);
                     }
                     other => panic!("the cylinder arm promotes to a cylinder: {other:?}"),
@@ -1311,6 +1702,105 @@ mod review_probes {
         }
     }
 
+    /// **A radius in the file's band is posed by no door of the import.**
+    /// The file's band here is `(1e-4, 1e-3)` over a run of ε 1e-9, and
+    /// the radius 5e-4 lies inside it, far past the run's own band.
+    /// Stated, it refuses as a length the band does not read; derived by
+    /// the cylinder estimator from an exact patch of that radius, the
+    /// estimator declines at it, so the patch is promoted to no cylinder
+    /// whose sign a reader at the file's band would have to decide. A
+    /// hundred times the radius, both doors pose the surface.
+    #[test]
+    fn a_radius_in_the_files_band_is_posed_by_no_door() {
+        let file = FileBand::with_run(1e-4, 1e-9, 10.0).unwrap();
+        let scaled = |r: f64| {
+            unit_full_cylinder(1.0).map_points_indexed(|_, p| {
+                let o = Point3::origin();
+                o + (p - o) * r
+            })
+        };
+        let in_band = 5e-4;
+        match file.radius(7, "a cylinder's radius", in_band) {
+            Err(crate::StepImportError::Interpretation {
+                id: 7,
+                refusal: crate::InterpretationRefusal::LengthUnread { length, .. },
+                ..
+            }) => assert_eq!(length, in_band),
+            other => panic!("stated in the band: {other:?}"),
+        }
+        match try_cylinder(&scaled(in_band), file) {
+            Err(margin) => assert!((margin - in_band).abs() < 1e-15, "declined at {margin:e}"),
+            Ok(other) => panic!("derived in the band: {other:?}"),
+        }
+        assert!(
+            matches!(
+                recognize(&scaled(in_band), file),
+                Recognition::IllConditioned {
+                    kind: PromotedKind::Cylinder,
+                    ..
+                }
+            ),
+            "and no later kind poses the patch"
+        );
+        let apart = 5e-2;
+        let log = geom_core::k_stats::Bracket::open();
+        assert_eq!(
+            file.radius(7, "a cylinder's radius", apart).unwrap().get(),
+            apart
+        );
+        let rows: Vec<&str> = log.finish().verdicts.iter().map(|v| v.predicate).collect();
+        assert_eq!(
+            rows,
+            ["surface_radius_positive"],
+            "a stated radius is one decision, the mint's"
+        );
+        match recognize(&scaled(apart), file) {
+            Recognition::Promoted {
+                surface: Surface::Cylinder { radius, .. },
+                ..
+            } => assert!((radius.get() - apart).abs() < 1e-14, "{radius:?}"),
+            other => panic!("derived past the band: {other:?}"),
+        }
+    }
+
+    /// **A spline patch that is no cylinder, whose cylinder estimate
+    /// falls in the file's band, refuses nothing.** The exact patch of
+    /// radius 5e-4 with one control point lifted 3e-4 along the axis is
+    /// off every cylinder by more than the band's zero edge, so it is a
+    /// spline face and not a promotion that failed. Its three-sample
+    /// estimate still has a radius in the band; the estimator declines
+    /// at it, no kind is promoted, and the reading is the non-promoting
+    /// one the caller keeps as the file's NURBS surface
+    /// ([`Recognition::IllConditioned`], which refuses only a face that
+    /// could not be imported without the promotion). The radius decision
+    /// alone never refuses the file: the estimate is a candidate, not a
+    /// statement of the file's.
+    #[test]
+    fn a_spline_patch_whose_estimate_falls_in_the_band_stays_nurbs() {
+        let file = FileBand::with_run(1e-4, 1e-9, 10.0).unwrap();
+        let (r, lift) = (5e-4, 3e-4);
+        let patch = unit_full_cylinder(1.0).map_points_indexed(|i, p| {
+            let o = Point3::origin();
+            let q = o + (p - o) * r;
+            if i == 5 {
+                q + Vec3::new(0.0, 0.0, lift)
+            } else {
+                q
+            }
+        });
+        match try_cylinder(&patch, file) {
+            Err(margin) => assert!((margin - r).abs() < 1e-6, "declined at {margin:e}"),
+            Ok(other) => panic!("the estimate's radius is in the band: {other:?}"),
+        }
+        assert!(
+            matches!(
+                recognize(&patch, file),
+                Recognition::IllConditioned { .. } | Recognition::StaysNurbs
+            ),
+            "no kind is promoted, and nothing refuses"
+        );
+    }
+
     /// **P10 — the `Plane > Cylinder` order decides a patch that
     /// certifies as BOTH.** At ε_in = 0.99 m the same
     /// [`unit_full_cylinder`] certifies as a plane (0.969) and as a
@@ -1325,20 +1815,17 @@ mod review_probes {
     fn p10_a_double_certifying_patch_selects_plane() {
         let patch = unit_full_cylinder(1.0);
         let eps_in = 0.99;
-        let Some((_, plane_residual)) = try_plane(&patch, crate::interpret::FileBand::test(eps_in))
-        else {
+        let Some((_, plane_residual)) = try_plane(&patch, unit_readable(eps_in)) else {
             panic!("the plane certificate must hold at this budget")
         };
-        let Ok(Some((_, cylinder_residual))) =
-            try_cylinder(&patch, crate::interpret::FileBand::test(eps_in))
-        else {
+        let Ok(Some((_, cylinder_residual))) = try_cylinder(&patch, unit_readable(eps_in)) else {
             panic!("the cylinder certificate must hold at this budget")
         };
         assert!(
             plane_residual <= eps_in && cylinder_residual <= eps_in,
             "both readings are correct at the budget: {plane_residual} / {cylinder_residual}"
         );
-        match recognize(&patch, crate::interpret::FileBand::test(eps_in)) {
+        match recognize(&patch, unit_readable(eps_in)) {
             Recognition::Promoted { kind, residual, .. } => {
                 assert_eq!(kind, PromotedKind::Plane);
                 assert_eq!(residual.to_bits(), plane_residual.to_bits());
@@ -1410,12 +1897,9 @@ mod review_probes {
         for eps_in in [1e-9, 1e-12] {
             let (surface, residual) = promoted(&torus, eps_in, "the exact torus");
             match surface {
-                Surface::Torus {
-                    frame,
-                    major_radius,
-                    minor_radius,
-                    ..
-                } => {
+                Surface::Torus { frame, ring, .. } => {
+                    let major_radius = ring.major_radius();
+                    let minor_radius = ring.minor_radius();
                     let (center, axis) = (frame.origin(), frame.axis());
                     assert!((major_radius - 3.0).abs() < 1e-12, "R = {major_radius}");
                     assert!((minor_radius - 1.0).abs() < 1e-12, "r = {minor_radius}");
@@ -1435,7 +1919,7 @@ mod review_probes {
             match surface {
                 Surface::Sphere { frame, radius, .. } => {
                     let (center, axis) = (frame.origin(), frame.axis());
-                    assert!((radius - 2.0).abs() < 1e-12, "radius {radius}");
+                    assert!((radius.get() - 2.0).abs() < 1e-12, "radius {radius:?}");
                     assert!(
                         (center - Point3::origin()).norm() < 1e-12,
                         "centre {center:?}"
@@ -1455,8 +1939,8 @@ mod review_probes {
                 } => {
                     let (apex, axis) = (frame.origin(), frame.axis());
                     assert!(
-                        (half_angle - core::f64::consts::FRAC_PI_4).abs() < 1e-12,
-                        "half-angle {half_angle}"
+                        (half_angle.get() - core::f64::consts::FRAC_PI_4).abs() < 1e-12,
+                        "half-angle {half_angle:?}"
                     );
                     assert!(
                         (apex - Point3::new(0.0, -1.0, 0.0)).norm() < 1e-12,
@@ -1614,11 +2098,14 @@ mod review_probes {
         let band = crate::interpret::FileBand::test(1e-6);
         let shallow = frustum(1e-9, 1.0, 2.0, Vec3::zero());
         assert!(
-            estimate_cone(&shallow, band).is_none(),
+            matches!(estimate_cone(&shallow, band), Ok(None)),
             "a cone indistinguishable from its cylinder"
         );
         assert!(
-            estimate_cone(&frustum(1e-3, 1.0, 2.0, Vec3::zero()), band).is_some(),
+            matches!(
+                estimate_cone(&frustum(1e-3, 1.0, 2.0, Vec3::zero()), band),
+                Ok(Some(_))
+            ),
             "a cone"
         );
         let arc = |radius: f64, angle: f64| {
@@ -1636,10 +2123,13 @@ mod review_probes {
             revolved_by(&profile, &arc_w(1.0), 2, 1.0 / major)
         };
         assert!(
-            estimate_torus(&tube(1e6), band).is_none(),
+            matches!(estimate_torus(&tube(1e6), band), Ok(None)),
             "a torus whose core runs straight over the patch"
         );
-        assert!(estimate_torus(&tube(10.0), band).is_some(), "a torus");
+        assert!(
+            matches!(estimate_torus(&tube(10.0), band), Ok(Some(_))),
+            "a torus"
+        );
         let cap = |radius: f64| {
             revolved_by(
                 &arc(radius, 1.0 / radius),
@@ -1649,10 +2139,55 @@ mod review_probes {
             )
         };
         assert!(
-            estimate_sphere(&cap(1e6), band).is_none(),
+            matches!(estimate_sphere(&cap(1e6), band), Ok(None)),
             "a sphere indistinguishable from its plane"
         );
-        assert!(estimate_sphere(&cap(10.0), band).is_some(), "a sphere");
+        assert!(
+            matches!(estimate_sphere(&cap(10.0), band), Ok(Some(_))),
+            "a sphere"
+        );
+    }
+
+    /// **A torus candidate whose tube the file's band does not read is
+    /// posed by no door**: the estimator mints its ring on the file's
+    /// band ([`FileBand::derived_ring`]) and declines at the tube's
+    /// margin, so no torus whose ring a reader would have to decide
+    /// leaves the import (`[sizes]`: a torus holds its ring, and no reader
+    /// decides it). The file's band is `(1e-4, 1e-3)` over a run of ε 1e-9,
+    /// the tube 5e-4 inside it and far past the run's band; a hundred
+    /// times the tube, the same patch is a torus.
+    ///
+    /// Mutant: `derived_ring` minting on the run's band poses the
+    /// in-band tube.
+    #[test]
+    fn a_torus_whose_tube_is_in_the_files_band_is_posed_by_no_door() {
+        let file = FileBand::with_run(1e-4, 1e-9, 10.0).unwrap();
+        let tube = |minor: f64, major: f64| {
+            let half = 0.5_f64;
+            let profile = [
+                (major + minor, 0.0),
+                (major + minor, minor * half.tan()),
+                (major + minor * 1.0_f64.cos(), minor * 1.0_f64.sin()),
+            ];
+            revolved_by(&profile, &[1.0, half.cos(), 1.0], 2, 0.5)
+        };
+        let in_band = 5e-4;
+        match estimate_torus(&tube(in_band, 0.5), file) {
+            Err(margin) => assert!(
+                (margin - in_band).abs() < 1e-6 * in_band,
+                "declined at the tube: {margin:e}"
+            ),
+            Ok(other) => panic!("a tube in the file's band: {other:?}"),
+        }
+        match estimate_torus(&tube(100.0 * in_band, 0.5), file) {
+            Ok(Some(Surface::Torus { ring, .. })) => {
+                assert!(
+                    (ring.minor_radius() - 100.0 * in_band).abs() < 1e-9,
+                    "{ring:?}"
+                );
+            }
+            other => panic!("a tube past the file's band: {other:?}"),
+        }
     }
 
     /// **P16 — a cone promotes wherever it is, however shallow, at any
@@ -1928,6 +2463,81 @@ mod plane_frame {
                 [normal.x, normal.y, normal.z, u_ref.x, u_ref.y, u_ref.z],
                 [0.0, 0.0, 1.0, 1.0, 0.0, 0.0],
                 "scale {scale:e} over {domains:?}"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod decided_frame_rows {
+    use super::*;
+
+    /// Every component's bits, origin and the three axes.
+    fn bits(f: &geom::Frame<f64>) -> [u64; 12] {
+        let m = f.motion();
+        let [o, u, v, w] = [
+            f.origin() - Point3::origin(),
+            m.u().get(),
+            m.v().get(),
+            m.w().get(),
+        ];
+        [o, u, v, w]
+            .map(|e| [e.x, e.y, e.z].map(f64::to_bits))
+            .concat()
+            .try_into()
+            .unwrap()
+    }
+
+    /// **A recognized carrier's frame is the frame door's, bit for bit,
+    /// and a seam along its axis declines the candidate**: over drawn
+    /// axes and seams the decided mint reads every bit the undecided
+    /// square ([`geom::Frame::new`]) does, so an input already unit and
+    /// square keeps its bits; a seam along the axis (its residual zero),
+    /// where the square poisons the frame, is `None`. Red with the axis
+    /// kept as given rather than squared (the row's draws include axes
+    /// whose square moves a bit, counted), and red with the undecided
+    /// square in its place (the degenerate seam then mints a poisoned
+    /// frame).
+    #[test]
+    fn a_recognized_frame_keeps_the_doors_bits_and_refuses_a_seam_along_its_axis() {
+        let mut moved = 0;
+        for k in 0..2000_u32 {
+            let t = f64::from(k);
+            let axis =
+                Vec3::new((0.37 * t).sin(), (0.71 * t).cos(), 0.3 + (0.13 * t).sin()).normalize();
+            let seam = Vec3::new((1.1 * t).cos(), (0.53 * t).sin(), (0.29 * t).cos());
+            let origin = Point3::new(t * 1e-3, -2.0, 7.5);
+            let squared = geom::Frame::new(origin, axis, seam);
+            let decided = decided_frame(origin, axis, seam, STEP_RECOGNIZED_REVOLUTION_FRAME)
+                .unwrap_or_else(|| panic!("draw {k}: a seam off the axis mints"));
+            assert_eq!(bits(&decided), bits(&squared), "draw {k}");
+            let unsquared = RigidMotion::from_aim_and_reference(
+                origin,
+                geom_core::UnitVec3::checked(axis),
+                seam,
+                STEP_RECOGNIZED_REVOLUTION_FRAME,
+                Band::least(),
+            )
+            .unwrap();
+            moved += usize::from(bits(&geom::Frame::of_motion(&unsquared)) != bits(&squared));
+        }
+        assert!(moved > 0, "the row's draws tell the two spellings apart");
+        for axis in [Vec3::unit_z(), Vec3::new(0.6, 0.0, 0.8)] {
+            assert!(
+                decided_frame(
+                    Point3::origin(),
+                    axis,
+                    axis * 3.0,
+                    STEP_RECOGNIZED_REVOLUTION_FRAME
+                )
+                .is_none(),
+                "a seam along {axis:?} has no part square to it"
+            );
+            let poisoned = geom::Frame::new(Point3::origin(), axis, axis * 3.0);
+            assert!(
+                poisoned.u_ref().x.is_nan(),
+                "the undecided square poisons it: {poisoned:?}"
             );
         }
     }

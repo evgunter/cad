@@ -35,25 +35,13 @@ fn probe_every_almost_zero_channel_refuses() {
                 _ => pb.1 = t,
             }
             assert!(
-                pcurve_entry(
-                    &harmonic(pa, pb),
-                    geom_brep::StoredSpan::for_tests(0.0, 1.0),
-                    true
-                )
-                .is_err(),
+                pcurve_entry(&harmonic(pa, pb), (0.0, 1.0), true, None,).is_err(),
                 "channel {slot} = {t:e} must REFUSE (no scalar zero-test)"
             );
         }
     }
     // Signed structural zeros are still structural zeros.
-    assert!(
-        pcurve_entry(
-            &harmonic((0.0, -0.0), (-0.0, 0.0)),
-            geom_brep::StoredSpan::for_tests(0.0, 1.0),
-            true
-        )
-        .is_ok()
-    );
+    assert!(pcurve_entry(&harmonic((0.0, -0.0), (-0.0, 0.0)), (0.0, 1.0), true, None,).is_ok());
 }
 
 #[test]
@@ -69,7 +57,7 @@ fn probe_line_like_but_not_structurally_zero_refuses() {
         Vec2::new(0.0, 0.0),
         Vec2::new(0.0, 0.0),
     );
-    assert!(pcurve_entry(&p, geom_brep::StoredSpan::for_tests(0.0, 1.0), true).is_err());
+    assert!(pcurve_entry(&p, (0.0, 1.0), true, None).is_err());
     // A genuinely curved image (u sinusoid, v linear) also refuses.
     let q = Pcurve::free_harmonic(
         Point2::new(0.0, 0.0),
@@ -77,7 +65,7 @@ fn probe_line_like_but_not_structurally_zero_refuses() {
         Vec2::new(0.0, 0.0),
         Vec2::new(0.0, 1.0),
     );
-    assert!(pcurve_entry(&q, geom_brep::StoredSpan::for_tests(0.0, 1.0), true).is_err());
+    assert!(pcurve_entry(&q, (0.0, 1.0), true, None).is_err());
 }
 
 // ---------------------------------------------------------------
@@ -150,7 +138,7 @@ fn probe_same_locus_different_chart_frame_never_certifies() {
 fn probe_cone_and_torus_arms_are_inf_side_and_refuse_at_the_degeneracy() {
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: 0.4,
+        half_angle: geom::HalfAngle::fixture(0.4),
     };
     // Clear of the apex: the inf arm is `v_inf·sin α`, strictly under
     // the sup arm `v_sup·sin α` that the escape lane would quote.
@@ -165,18 +153,23 @@ fn probe_cone_and_torus_arms_are_inf_side_and_refuse_at_the_degeneracy() {
     }
     let torus = |major: f64| Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(major, 0.5, geom_core::Tol::witness()),
     };
     // A ring torus certifies `R − r` in azimuth and `r` in the
-    // meridian; a degenerate one (R = r, the horn torus) refuses.
+    // meridian; the degenerate one (R = r, the horn) is a sheet's data
+    // now (a torus holds a ring, `geom::RingTorus`), and refuses where
+    // its window reaches the cusp.
     assert_eq!(
         arm_values(certified_arms(&torus(2.0), -3.0, 3.0, band())).unwrap(),
         (1.5, 0.5)
     );
-    match arm_values(certified_arms(&torus(0.5), -3.0, 3.0, band())) {
-        Err(ChartRegionError::ArmUnbounded { chart }) => assert_eq!(chart, "torus"),
-        other => panic!("a horn torus must refuse, got {other:?}"),
+    let horn = Surface::Spindle {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        sheet: geom::SpindleSheet::fixture(0.5, 0.5, geom_core::Tol::witness()),
+    };
+    match arm_values(certified_arms(&horn, -3.5, 3.5, band())) {
+        Err(ChartRegionError::ArmUnbounded { chart }) => assert_eq!(chart, "spindle"),
+        other => panic!("a horn sheet's cusp must refuse, got {other:?}"),
     }
 }
 
@@ -444,7 +437,7 @@ fn probe_replay_determinism() {
 fn probe_seam_straddle_and_exact_full_wrap() {
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 2.0,
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     let tau = std::f64::consts::TAU;
     // Same branch: fine.

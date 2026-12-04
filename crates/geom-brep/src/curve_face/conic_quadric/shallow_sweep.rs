@@ -57,7 +57,7 @@ fn draw(rng: &mut Rng, family: usize) -> Pose {
         let t = n.cross(unit(|lo, hi| rng.range(lo, hi))).normalize();
         let s = geom::Surface::Sphere {
             frame: geom::Frame::new(o, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         (s, o + n * r, n, t)
     } else {
@@ -69,7 +69,7 @@ fn draw(rng: &mut Rng, family: usize) -> Pose {
         let g = rng.range(0.0, TAU);
         let s = geom::Surface::Cylinder {
             frame: geom::Frame::new(o, axis, e1),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let on = o + radial * r + axis * rng.range(-2.0, 2.0);
         (
@@ -91,12 +91,12 @@ fn draw(rng: &mut Rng, family: usize) -> Pose {
     let center = on + normal * depth - toward * major;
     let axis = toward.cross(tangent).normalize();
     let carrier = if family == 0 {
-        geom::Curve3::circle(center, axis, major, toward)
+        geom::Curve3::circle(center, axis, geom_core::Size::fixture(major), toward)
     } else {
         geom::Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(center, axis, toward),
-            major,
-            minor,
+            geom_core::Size::fixture(major),
+            geom_core::Size::fixture(minor),
         ))
     };
     let (m, h) = (rng.range(-PI, PI), rng.range(0.01, PI));
@@ -130,36 +130,31 @@ fn lift_v(v: Vec3<f64>) -> Vec3<Interval> {
 fn lifted(pose: &Pose) -> (geom::Curve3<Interval>, geom::Surface<Interval>) {
     let at = Interval::from_f64;
     let carrier = match pose.carrier {
-        geom::Curve3::Circle(
-            conic_k @ geom::Circle {
-                frame: carrier_frame_3,
-                ..
-            },
-        ) => {
+        geom::Curve3::Circle(conic_k) => {
             let (center, axis, u_ref) = (
-                carrier_frame_3.origin(),
-                carrier_frame_3.axis(),
-                carrier_frame_3.u_ref(),
+                conic_k.frame().origin(),
+                conic_k.frame().axis(),
+                conic_k.frame().u_ref(),
             );
             let radius = conic_k.radius();
-            geom::Curve3::circle(lift_p(center), lift_v(axis), at(radius), lift_v(u_ref))
+            geom::Curve3::circle(
+                lift_p(center),
+                lift_v(axis),
+                geom_core::Size::fixture(at(radius)),
+                lift_v(u_ref),
+            )
         }
-        geom::Curve3::Ellipse(
-            ellipse @ geom::Ellipse {
-                frame: carrier_frame_2,
-                ..
-            },
-        ) => {
+        geom::Curve3::Ellipse(ellipse) => {
             let (center, axis, u_ref) = (
-                carrier_frame_2.origin(),
-                carrier_frame_2.axis(),
-                carrier_frame_2.u_ref(),
+                ellipse.frame().origin(),
+                ellipse.frame().axis(),
+                ellipse.frame().u_ref(),
             );
             let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
             geom::Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(lift_p(center), lift_v(axis), lift_v(u_ref)),
-                at(semi_u),
-                at(semi_v),
+                geom_core::Size::fixture(at(semi_u)),
+                geom_core::Size::fixture(at(semi_v)),
             ))
         }
         _ => panic!("the sweep draws circles and ellipses"),
@@ -176,7 +171,7 @@ fn lifted(pose: &Pose) -> (geom::Curve3<Interval>, geom::Surface<Interval>) {
             );
             geom::Surface::Sphere {
                 frame: geom::Frame::new(lift_p(center), lift_v(axis), lift_v(u_ref)),
-                radius: at(radius),
+                radius: geom::Radius::fixture(at(radius.get()), geom_core::Tol::witness()),
             }
         }
         geom::Surface::Cylinder {
@@ -190,7 +185,7 @@ fn lifted(pose: &Pose) -> (geom::Curve3<Interval>, geom::Surface<Interval>) {
             );
             geom::Surface::Cylinder {
                 frame: geom::Frame::new(lift_p(origin), lift_v(axis), lift_v(u_ref)),
-                radius: at(radius),
+                radius: geom::Radius::fixture(at(radius.get()), geom_core::Tol::witness()),
             }
         }
         _ => panic!("the sweep draws spheres and walls"),
@@ -236,6 +231,19 @@ fn no_certified_root_of_a_shallow_ladder_crossing_is_placed_past_the_band() {
             if truth.residual_depth < 10.0 * eps {
                 continue;
             }
+            // Judged on the arc alone: the roots on it, an arc whose end
+            // stands in band set aside.
+            let arc = (pose.t0, pose.t1);
+            let on_arc = crate::curve_face::conic_oracle::arc_truth(
+                |t| crate::implicit_residual(&pose.surface, pose.carrier.eval(t)),
+                arc,
+                &truth.roots,
+                10.0 * eps,
+            );
+            if on_arc.at_an_end {
+                continue;
+            }
+            let truth_roots = &on_arc.roots;
             let at = Interval::from_f64;
             for (lane, got) in [
                 (
@@ -252,25 +260,46 @@ fn no_certified_root_of_a_shallow_ladder_crossing_is_placed_past_the_band() {
                         |t: Interval| (t.lo(), t.hi()),
                     ),
                 ),
+                // The production reading, beside the door's test reader.
+                (
+                    "cross",
+                    answer(
+                        Ok(crate::curve_face::conic_oracle::cross_reading(
+                            &pose.carrier,
+                            (pose.t0, pose.t1),
+                            &pose.surface,
+                            band,
+                        )
+                        .as_door()),
+                        |t: f64| (t, t),
+                    ),
+                ),
             ] {
                 judged += 1;
+                let got = got.map(|roots| {
+                    roots
+                        .into_iter()
+                        .filter(|&(lo, hi)| {
+                            crate::curve_face::conic_oracle::on_arc(arc, (lo + hi) / 2.0)
+                        })
+                        .collect::<Vec<_>>()
+                });
                 let why = match &got {
-                    Ok(roots) if roots.len() != truth.roots.len() => Some(format!(
+                    Ok(roots) if roots.len() != truth_roots.len() => Some(format!(
                         "certified {} roots, the truth has {}",
                         roots.len(),
-                        truth.roots.len()
+                        truth_roots.len()
                     )),
                     Ok(roots) => {
                         let worst = roots
                             .iter()
                             .map(|&r| {
-                                truth
-                                    .roots
+                                truth_roots
                                     .iter()
                                     .map(|&t| arc_off(r, t, pose.speed))
                                     .fold(f64::INFINITY, f64::min)
                             })
-                            .chain(truth.roots.iter().map(|&t| {
+                            .chain(truth_roots.iter().map(|&t| {
                                 roots
                                     .iter()
                                     .map(|&r| arc_off(r, t, pose.speed))
@@ -279,8 +308,8 @@ fn no_certified_root_of_a_shallow_ladder_crossing_is_placed_past_the_band() {
                             .fold(0.0, f64::max);
                         (worst > 10.0 * eps).then(|| format!("a root {worst:.3e} m from the truth"))
                     }
-                    Err(what) if what == "Miss" => (!truth.roots.is_empty())
-                        .then(|| format!("Miss on {} true roots", truth.roots.len())),
+                    Err(what) if what == "Miss" => (!truth_roots.is_empty())
+                        .then(|| format!("Miss on {} true roots", truth_roots.len())),
                     Err(what) if what.starts_with("unsettled") || what.starts_with("refused") => {
                         None
                     }

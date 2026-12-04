@@ -8,14 +8,15 @@
 //!   extent. The chord pass's one rule (`chords::tighten`) holds every
 //!   boundary chord to one step;
 //! - on an analytic chart, the **lattice** a lane lays from those steps
-//!   ([`AnalyticRow::lattice_steps`]: rows every `lever·h_u` on a ruled
-//!   chart, square in 3-D at the face's widest radius; periodic steps
-//!   capped at `sizing::MAX_ANGULAR_STEP`), the rows the trimmed lane
-//!   lays over a face's `v` window ([`AnalyticRow::lattice_rows`]: that
-//!   step's, or on the cone graded to the row's own radius) and the
+//!   ([`AnalyticRow::lattice_steps`]: rows every `ρ_max·h_u` on a cone,
+//!   square in 3-D at the face's widest radius; periodic steps capped at
+//!   `sizing::MAX_ANGULAR_STEP`), the rows the trimmed lane lays over a
+//!   face's `v` window ([`AnalyticRow::lattice_rows`]: that step's, on the
+//!   cone graded to the row's own radius, and none on the cylinder) and the
 //!   plane the trimmed
 //!   lane's triangulation runs in: the chart in its **metric**
-//!   ([`AnalyticRow::metric`]), or on the cone its **development**
+//!   ([`AnalyticRow::trimmed_metric`]; the curved lane's is the lattice's
+//!   own, [`AnalyticRow::cell_metric`]), or on the cone its **development**
 //!   ([`AnalyticRow::development`]);
 //! - the per-triangle **certificate** ([`ChartRow::cert`], `crate::cert`
 //!   and the spline cell table), with the magnitude it rounds at;
@@ -37,8 +38,10 @@
 //! sheet's apexes at `v = ±v*` (a horn's one cusp, at `π`). The row reads
 //! them from `topo::chart::Chart::poles`, their one home beneath which is
 //! `geom_brep::chart_singularity`, and adds what is the mesh's: where the
-//! row sits in the chart's `v` domain ([`RowEnd`]). A cylinder, a torus
-//! and a spline chart have none.
+//! row sits in the chart's `v` domain ([`RowEnd`]). A cylinder and a
+//! torus have none. A spline chart's are its collapsed sides, which the
+//! row does not carry: the trimmed lane reads them from the home
+//! (`trimmed::CollapsedSides`).
 //!
 //! Whether a loop vertex IS a singular point is a fact about the body,
 //! decided once, where the kernel decides it:
@@ -159,8 +162,7 @@ impl<'a> ChartRow<'a> {
     ///
     /// # Errors
     ///
-    /// [`TessellateError::UnsupportedSurface`] for a NURBS face with no
-    /// description yet; [`TessellateError::MissingEntity`] for a plane,
+    /// [`TessellateError::MissingEntity`] for a plane,
     /// which has no chart row, and for a spline face whose cell table the
     /// chord pass did not leave; the window readers' errors.
     pub(crate) fn of(
@@ -170,12 +172,6 @@ impl<'a> ChartRow<'a> {
         bounds: &'a FaceBounds,
     ) -> Result<Self, TessellateError> {
         match *surface {
-            // The mvfs "no description yet" state (types docs). An
-            // approximating surface has no such state: its fit is
-            // certified by construction.
-            Surface::Nurbs(ref payload) if payload.is_placeholder() => {
-                Err(TessellateError::UnsupportedSurface { face: fk })
-            }
             Surface::Nurbs(_) | Surface::Approx(_) => Ok(Self::Spline {
                 grid: face_cells(bounds, fk)?,
             }),
@@ -246,7 +242,7 @@ impl<'a> AnalyticRow<'a> {
                 });
             }
             Surface::Cone { half_angle, .. } => {
-                crate::sizing::cone_face_rho_max(body, fk, half_angle)?
+                crate::sizing::cone_face_rho_max(body, fk, half_angle.get())?
             }
             Surface::Sphere { .. } => crate::sizing::sphere_face_widest_cos(body, fk, surface)?,
             Surface::Cylinder { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => f64::NAN,
@@ -300,35 +296,41 @@ impl<'a> AnalyticRow<'a> {
         })
     }
 
+    /// The surface the row charts.
+    pub(crate) fn surface(&self) -> &Surface<f64> {
+        self.surface
+    }
+
     /// **The chart's kind, with what its steps and certificate read**,
     /// from the surface's own data and the face's window.
     pub(crate) fn kind(&self) -> Analytic {
         match *self.surface {
-            Surface::Cylinder { radius, .. } => Analytic::Cylinder { radius },
+            Surface::Cylinder { radius, .. } => Analytic::Cylinder {
+                radius: radius.get(),
+            },
             Surface::Cone { half_angle, .. } => Analytic::Cone {
-                half_angle,
+                half_angle: half_angle.get(),
                 rho_max: self.window,
             },
             Surface::Sphere { radius, .. } => Analytic::Sphere {
-                radius,
+                radius: radius.get(),
                 widest: self.window,
             },
-            Surface::Torus {
-                major_radius,
-                minor_radius,
-                ..
-            } => Analytic::Torus {
-                major: major_radius,
-                minor: minor_radius,
-            },
-            Surface::Spindle {
-                major_radius,
-                minor_radius,
-                ..
-            } => Analytic::Spindle {
-                major: major_radius,
-                minor: minor_radius,
-            },
+            Surface::Torus { ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
+                Analytic::Torus {
+                    major: major_radius,
+                    minor: minor_radius,
+                }
+            }
+            Surface::Spindle { sheet, .. } => {
+                let (major_radius, minor_radius) = sheet.radii();
+                Analytic::Spindle {
+                    major: major_radius,
+                    minor: minor_radius,
+                }
+            }
             Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
                 unreachable!("AnalyticRow::new holds an analytic curved surface")
             }
@@ -351,24 +353,22 @@ impl<'a> AnalyticRow<'a> {
     }
 
     /// The steps a lane's lattice lays from the cell steps `(hu, hv)`
-    /// ([`Self::steps`]): on a ruled chart, rows every `lever·hu` metres,
-    /// square in 3-D at the face's widest radius (the cylinder's radius,
-    /// the cone's largest), which shape the triangulation and move no
-    /// bound; on a torus and a spindle sheet both periodic steps capped at
+    /// ([`Self::steps`]): on a cone, rows every `ρ_max·hu` metres, square
+    /// in 3-D at the face's largest radius, which shape the triangulation
+    /// and move no bound; on a cylinder none (the steps as they are, `hv`
+    /// unbounded: [`Self::lattice_rows`] lays no row there); on a torus
+    /// and a spindle sheet both periodic steps capped at
     /// `sizing::MAX_ANGULAR_STEP`; on a sphere the steps as they are, both
     /// capped already.
     ///
-    /// A cone's row step has two readers. The curved lane lays rows
-    /// uniform in `v` at it (`curved::grid_counts`, a face with a point on
-    /// a side between its rims); that face has no worst-triangle theorem
-    /// (`work/tesslane/a-cone-face-with-a-split-side-has-no-worst-triangle-theorem.md`),
-    /// its certificate is what holds it, and its rows are left as they
-    /// are. The trimmed lane lays [`Self::lattice_rows`] from it, graded.
+    /// A cone's row step has one reader: the trimmed lane lays
+    /// [`Self::lattice_rows`] from it, graded. The curved lane lays no
+    /// rows on a ruled chart (`curved::grid_counts`), and the trimmed lane
+    /// lays none on a face it walks (`crate::ruled_walk`).
     pub(crate) fn lattice_steps(&self, (hu, hv): (f64, f64)) -> (f64, f64) {
         match self.kind() {
-            Analytic::Cylinder { radius: lever } | Analytic::Cone { rho_max: lever, .. } => {
-                (hu, lever * hu)
-            }
+            Analytic::Cylinder { .. } => (hu, hv),
+            Analytic::Cone { rho_max: lever, .. } => (hu, lever * hu),
             Analytic::Torus { .. } | Analytic::Spindle { .. } => (cap_angular(hu), cap_angular(hv)),
             Analytic::Sphere { .. } => (hu, hv),
         }
@@ -378,14 +378,36 @@ impl<'a> AnalyticRow<'a> {
     /// `v` window `(v0, v1)`**, from the lattice steps `(hu, hv)`
     /// ([`Self::lattice_steps`]), ascending.
     ///
-    /// Every chart but the cone: uniform, `⌈(v1 − v0)/hv⌉` gaps.
+    /// **The cylinder: none.** Argued: every line `u = const` is straight
+    /// on the surface, so a triangle's deviation is set by its span round
+    /// the axis (`cert::cert_cylinder`), which a row does not shorten,
+    /// while rows multiply the triangles. With no row there is no lattice
+    /// node, the lane triangulates the face's boundary points, and nothing
+    /// bounds a triangle's span but where those points lie: a triangle
+    /// joining two boundary features across free wall can be wider than
+    /// the target's column, its certificate refuses, and the lane's
+    /// correction (`trimmed::TrimmedFace::attempt`) puts a point inside it
+    /// and triangulates again; `mesh`'s
+    /// `rowless_cylinders::two_holes_across_a_column_and_a_half_mesh_by_the_correction`
+    /// holds that. Measured, debug, against the rows this replaced: over
+    /// the `mesh` suite (ε 10⁻⁹, 10⁻⁶ and 10⁻¹²) and `sweep`'s meshing
+    /// modules (the default ε) no cylinder face newly refuses, and 1,751
+    /// faces fall from 3.2 million triangles to 0.2 million; on notched
+    /// and holed pipe walls a face takes 1.0 to 1.5 times the rectangle
+    /// lane's triangles over the iso-rectangles it divides into, where the
+    /// rows made 1.2 to 223 times.
+    ///
+    /// The sphere, the torus and the spindle sheet: uniform,
+    /// `⌈(v1 − v0)/hv⌉` gaps.
     ///
     /// **The cone: uniform in `√|v|`**, in `⌈2·(√v₁ − √v₀)·√v_w/hv⌉`
     /// gaps, `v_w = hv/(hu·sin α)` the slant the row step was laid at (the
     /// face's widest). Two rows at roots `s` and `s + Δs` then stand
     /// `Δs·(2s + Δs) ≤ hv·√(v_m/v_w)` apart, `v_m` the slant midway
     /// between them in `s`: `hv` at the widest radius, shorter toward the
-    /// apex, and at most twice the uniform count over a window.
+    /// apex, and at most twice the uniform count over a window. The
+    /// trimmed lane then grades the gaps of a cone face whose span lets a
+    /// triangle reach far round the axis (`trimmed::reach_graded`).
     ///
     /// *What is proved.* A chord of 3-D length `L` from radius `ρ₁` to a
     /// larger one, `Δu` round the axis, sags at most
@@ -440,43 +462,88 @@ impl<'a> AnalyticRow<'a> {
                     .filter(|v| v.abs() > certified)
                     .collect())
             }
-            Analytic::Cylinder { .. }
-            | Analytic::Sphere { .. }
-            | Analytic::Torus { .. }
-            | Analytic::Spindle { .. } => {
+            Analytic::Cylinder { .. } => Ok(Vec::new()),
+            Analytic::Sphere { .. } | Analytic::Torus { .. } | Analytic::Spindle { .. } => {
                 let n = ceil_count(v1 - v0, hv)?;
                 Ok((1..n).map(|j| lerp(v0, v1, j, n)).collect())
             }
         }
     }
 
-    /// **The metric the trimmed lane's triangulation runs in**: the
-    /// lattice metric `k` (`nurbs_cert::lattice_metric`) of a uniform
-    /// lattice of `nu × nv` cells over the chart box `(u0, u1) × (v0, v1)`.
-    /// The sphere's is the chart's own at the box's mid latitude,
-    /// `(u·cos v, v)` to the nearest power of two: there a small face's
-    /// boundary circle is near round, so a triangle on its points alone
-    /// (an ear, or a side across several chord steps) usually has the
-    /// face's interior points in its circumcircle and the CDT does not
-    /// make it, which leaves the trimmed lane's shared-side cure less to
-    /// split. Every other chart's is its lattice's realized spacing: a ruled
-    /// lattice square in 3-D is a strip of aspect about `1/lever` in the
-    /// chart, and a torus's is `√(r/(R + r))`.
-    pub(crate) fn metric(
+    /// **The lattice's own metric**: the lattice metric `k`
+    /// (`nurbs_cert::lattice_metric`) of the realized cells of a uniform
+    /// lattice of `nu × nv` cells over the chart box `(u0, u1) × (v0, v1)`,
+    /// `(Δu/nu)/(Δv/nv)` to the nearest power of two, on every chart. A
+    /// cone's lattice square in 3-D is a strip of aspect about `1/ρ_max` in
+    /// the chart, a torus's is `√(r/(R + r))`, and a sphere's is within
+    /// `2√2` of one (`sizing::sphere_grid_steps`). The curved lane's CDT
+    /// runs in it. A cylinder lays no row, so the trimmed lane reads this
+    /// at `nv = 1` and its aspect is the column step over the window's
+    /// whole height ([`Self::trimmed_metric`] says what that plane is
+    /// for).
+    pub(crate) fn cell_metric(
         &self,
         (u0, u1): (f64, f64),
         (v0, v1): (f64, f64),
         (nu, nv): (usize, usize),
     ) -> f64 {
         #[allow(clippy::cast_precision_loss)]
-        let aspect = match self.kind() {
-            Analytic::Sphere { .. } => 1.0 / geom::mid_param(v0, v1).cos(),
+        let aspect = ((u1 - u0) / nu as f64) / ((v1 - v0) / nv as f64);
+        lattice_metric(std::iter::once(aspect))
+    }
+
+    /// **The metric the trimmed lane's triangulation runs in**: the
+    /// lattice's own ([`Self::cell_metric`]) on every chart but the
+    /// sphere, whose is the chart's own at the box's mid latitude,
+    /// `(u·cos v, v)` to the nearest power of two: there a small face's
+    /// boundary circle is near round, so a triangle on its points alone
+    /// (an ear, or a side across several chord steps) usually has the
+    /// face's interior points in its circumcircle and the CDT does not
+    /// make it, which leaves the trimmed lane's shared-side cure less to
+    /// split.
+    ///
+    /// **On a cylinder** the lane lays no row ([`Self::lattice_rows`]), so
+    /// it reads this at `nv = 1`: the aspect is the column step over the
+    /// window's whole height, points enter the triangulation at `(u/k, v)`,
+    /// a column the height of the window reads as a square cell, and a
+    /// triangle across one column from rim to rim is as well shaped there
+    /// as any — so the triangulation prefers strips joining the two rims a
+    /// column at a time, which is the shape whose span round the axis the
+    /// target bounds. `k` is rounded to a power of two, so the plane
+    /// changes in steps of two as the window's height grows.
+    ///
+    /// **Measured against the two alternatives** (debug, the correction
+    /// on, the fuzz seed pinned; `mesh`, `sweep`'s meshing modules, and
+    /// 900 two-hole cells over gap 1.0 to 3.0 columns): the cylinder's own
+    /// development, `k = 1/r`, which is an isometry, and the metric this
+    /// lane read when it laid rows, whose rows were square in 3-D and
+    /// whose `k` is therefore `1/r` too up to the rounding. They are one
+    /// alternative, and both lose. The cells are `r = 1` at δ/r 10⁻¹, 10⁻²
+    /// and 10⁻³ and `r = 10⁻³` and `10` at δ/r 10⁻², 180 each, and this
+    /// plane meshes all 900 with 0 or 4 points inserted. Under either
+    /// alternative the 180 at δ 10⁻³ refuse `CertificateExceeded` with the
+    /// correction's budget spent (2.7·δ to 27.6·δ); the 540 at δ/r 10⁻²
+    /// mesh with 47 to 177 points more, and the 180 at δ/r 10⁻¹ with 0 to
+    /// 33 more; 16 `mesh` rows and 16 `sweep` rows are red. There a
+    /// column is `1/r` of the window's height in the CDT's own
+    /// coordinates, the face reads as a tall strip, and the triangulation
+    /// prefers triangles spanning several columns — the shape whose span
+    /// round the axis nothing bounds.
+    pub(crate) fn trimmed_metric(
+        &self,
+        (u0, u1): (f64, f64),
+        (v0, v1): (f64, f64),
+        (nu, nv): (usize, usize),
+    ) -> f64 {
+        match self.kind() {
+            Analytic::Sphere { .. } => {
+                lattice_metric(std::iter::once(1.0 / geom::mid_param(v0, v1).cos()))
+            }
             Analytic::Cylinder { .. }
             | Analytic::Cone { .. }
             | Analytic::Torus { .. }
-            | Analytic::Spindle { .. } => ((u1 - u0) / nu as f64) / ((v1 - v0) / nv as f64),
-        };
-        lattice_metric(std::iter::once(aspect))
+            | Analytic::Spindle { .. } => self.cell_metric((u0, u1), (v0, v1), (nu, nv)),
+        }
     }
 
     /// The certificate of one triangle ([`ChartRow::cert`]).
@@ -490,34 +557,29 @@ impl<'a> AnalyticRow<'a> {
             Surface::Cylinder { frame, radius, .. } => {
                 let (origin, axis) = (frame.origin(), frame.axis());
                 (
-                    cert::cert_cylinder(origin, axis, radius, tri),
+                    cert::cert_cylinder(origin, axis, radius.get(), tri),
                     cert::position_scale(origin, tri),
                 )
             }
             Surface::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
                 (
-                    cert::cert_sphere(center, radius, tri),
+                    cert::cert_sphere(center, radius.get(), tri),
                     cert::position_scale(center, tri),
                 )
             }
             Surface::Cone { half_angle, .. } => (
-                cert::cert_cone(half_angle, uv, singular),
-                cert::cone_scale(half_angle, uv),
+                cert::cert_cone(half_angle.get(), uv, singular),
+                cert::cone_scale(half_angle.get(), uv),
             ),
-            Surface::Torus {
-                major_radius,
-                minor_radius,
-                ..
-            } => {
+            Surface::Torus { ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let bound = cert::cert_torus(major_radius, minor_radius, uv);
                 (bound, cert::uv_scale(bound, uv))
             }
-            Surface::Spindle {
-                major_radius,
-                minor_radius,
-                ..
-            } => {
+            Surface::Spindle { sheet, .. } => {
+                let (major_radius, minor_radius) = sheet.radii();
                 let bound = cert::cert_spindle(major_radius, minor_radius, uv, singular);
                 (bound, cert::uv_scale(bound, uv))
             }
@@ -549,15 +611,7 @@ impl<'a> AnalyticRow<'a> {
     /// `trimmed`'s `singular_vertices` refuses the face typed instead
     /// (`SphereTrimCause::SingularUndecided`).
     pub(crate) fn is_singular(&self, p: Point3<f64>, band: Band) -> Result<bool, Indeterminate> {
-        let mut undecided = None;
-        for s in &self.singular {
-            match geom_brep::chart_singularity::vertex_at_singular_point(p, s.point, band) {
-                Ok(true) => return Ok(true),
-                Ok(false) => {}
-                Err(e) => undecided = Some(e),
-            }
-        }
-        undecided.map_or(Ok(false), Err)
+        at_a_singular_point(self.singular.iter().map(|s| s.point), p, band)
     }
 
     /// The face's outward normal at the foot of `p` on its chart, from the
@@ -568,9 +622,15 @@ impl<'a> AnalyticRow<'a> {
     }
 
     /// **Whether the trimmed lane's arm on this chart chords its boundary
-    /// to its lattice** (`chords::tighten`): every arm's but the
-    /// cylinder's, which chords at its target alone
+    /// to its lattice** (`chords::tighten`): whether the chord pass bounds
+    /// a boundary edge's chart steps by the arm's steps ([`Self::steps`]),
+    /// so its points fall no farther apart than the lattice's. Every arm's
+    /// but the cylinder's, whose boundary is chorded at its target alone
     /// (`work/tesslane/the-trimmed-cylinder-arm-chords-its-boundary-to-no-lattice.md`).
+    /// This is not [`Self::lattice_rows`]' "no row": it decides the
+    /// boundary's points, not the interior's, held while the cylinder still
+    /// laid rows, and is read by the chord pass, which runs before any
+    /// window is known.
     pub(crate) fn chorded_to_lattice(&self) -> bool {
         match self.kind() {
             Analytic::Cylinder { .. } => false,
@@ -620,6 +680,47 @@ impl<'a> AnalyticRow<'a> {
     }
 }
 
+/// **Whether `p` is one of the singular `points`** at `band`, decided in
+/// their order: `true` where one is decided zero distance from `p`,
+/// `false` where every one is decided clear, the escalation where none
+/// is decided zero and one is in the band. The one read of a vertex on a
+/// singular point, which [`AnalyticRow::is_singular`], [`at_a_pole`] and
+/// the trimmed lane's read of a spline chart's collapsed sides
+/// (`trimmed::CollapsedSides`) make.
+pub(crate) fn at_a_singular_point(
+    points: impl Iterator<Item = Point3<f64>>,
+    p: Point3<f64>,
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    let mut undecided = None;
+    for point in points {
+        match geom_brep::chart_singularity::vertex_at_singular_point(p, point, band) {
+            Ok(true) => return Ok(true),
+            Ok(false) => {}
+            Err(e) => undecided = Some(e),
+        }
+    }
+    undecided.map_or(Ok(false), Err)
+}
+
+/// **Whether `p` is a singular point of `surface`'s chart** (a cone's
+/// apex, a sphere's poles: `topo::chart::Chart::poles`), read as the lane
+/// reads it ([`AnalyticRow::is_singular`]) without a row: a reader with no
+/// face window at hand (the route's `trimmed::walkable`) asks this.
+/// `None` where the surface has no analytic chart.
+pub(crate) fn at_a_pole(
+    surface: &Surface<f64>,
+    p: Point3<f64>,
+    band: Band,
+) -> Option<Result<bool, Indeterminate>> {
+    let poles = topo::chart::Chart::of(surface)?.poles();
+    Some(at_a_singular_point(
+        poles.into_iter().map(|(point, _)| point),
+        p,
+        band,
+    ))
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -645,12 +746,11 @@ mod tests {
         let u_ref = Vec3::new(2.0, -1.0, 0.0) * (1.0 / 5f64.sqrt());
         let cone = Surface::Cone {
             frame: geom::Frame::new(origin, axis, u_ref),
-            half_angle: 0.4,
+            half_angle: geom::HalfAngle::fixture(0.4),
         };
         let torus = Surface::Torus {
             frame: geom::Frame::new(origin, axis, u_ref),
-            major_radius: 2.0,
-            minor_radius: 0.6,
+            ring: geom::RingTorus::fixture(2.0, 0.6, geom_core::Tol::witness()),
         };
         let distance = |surface: &Surface<f64>, p: Point3<f64>| -> f64 {
             let split = |w: Vec3<f64>| {
@@ -669,11 +769,9 @@ mod tests {
                         .into_iter()
                         .fold(f64::INFINITY, f64::min)
                 }
-                Surface::Torus {
-                    major_radius,
-                    minor_radius,
-                    ..
-                } => {
+                Surface::Torus { ring, .. } => {
+                    let major_radius = ring.major_radius();
+                    let minor_radius = ring.minor_radius();
                     let (h, rho) = split(p - origin);
                     ((rho - major_radius).hypot(h) - minor_radius).abs()
                 }
@@ -792,7 +890,7 @@ mod tests {
         for half_angle in [0.002, 0.4, core::f64::consts::FRAC_PI_4, 1.4] {
             let cone = Surface::Cone {
                 frame: geom::Frame::new(frame.0, frame.1, frame.2),
-                half_angle,
+                half_angle: geom::HalfAngle::fixture(half_angle),
             };
             for (widest, low, target) in [
                 (2.0_f64, 1.0, 1e-3),
@@ -902,12 +1000,13 @@ mod tests {
         );
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(frame.0, frame.1, frame.2),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let row = AnalyticRow::new(&cylinder, f64::NAN).unwrap();
         assert_eq!(
             row.lattice_rows((1.0, 2.0), (0.1, 0.3)).unwrap(),
-            vec![1.25, 1.5, 1.75]
+            Vec::<f64>::new(),
+            "a cylinder lays no row"
         );
     }
 
@@ -934,7 +1033,7 @@ mod tests {
                 "cylinder",
                 Surface::Cylinder {
                     frame: geom::Frame::new(o, z, x),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 Analytic::Cylinder { radius: 1.0 },
                 foot,
@@ -944,7 +1043,7 @@ mod tests {
                 "sphere",
                 Surface::Sphere {
                     frame: geom::Frame::new(o, z, x),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 Analytic::Sphere {
                     radius: 1.0,
@@ -957,7 +1056,7 @@ mod tests {
                 "cone",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: core::f64::consts::FRAC_PI_4,
+                    half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
                 },
                 Analytic::Cone {
                     half_angle: core::f64::consts::FRAC_PI_4,
@@ -970,8 +1069,7 @@ mod tests {
                 "torus",
                 Surface::Torus {
                     frame: geom::Frame::new(o, z, x),
-                    major_radius: 1.0,
-                    minor_radius: 0.5,
+                    ring: geom::RingTorus::fixture(1.0, 0.5, geom_core::Tol::witness()),
                 },
                 Analytic::Torus {
                     major: 1.0,

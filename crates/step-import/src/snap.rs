@@ -70,12 +70,11 @@
 use std::collections::BTreeMap;
 
 use geom::{Line, Surface};
-use geom_core::{Point3, Tol, Vec3};
+use geom_core::{Point3, Tol, UnitVec3, Vec3};
 
 use crate::entities::SolidSpec;
 use crate::error::{BuiltEntity, StepImportError};
 use crate::interpret::{FileBand, Read};
-use crate::one_record::Record;
 use crate::reach::Reach;
 use crate::{FaceCensus, NormalizationKind, SnapRelation, StructureNormalization};
 
@@ -108,12 +107,12 @@ pub(crate) const UNCATALOGUED_LANE: &str = "a snap catalogue construction that m
 pub(crate) const ANCHOR_LANE: &str = "a joint solve anchored at the class's earliest record \
      (`work/importgate/a-snap-class-whose-solve-moves-a-surface-twice-refuses.md`)";
 
-/// One surface of the shell: the faces that wear it bit for bit, and the
-/// earliest record they state.
+/// One surface record of the shell, and the faces that wear it.
 struct Node {
     faces: Vec<usize>,
-    record: Record,
-    surface: Surface<f64>,
+    record: u64,
+    /// Where the record stands in the file ([`SolidSpec::order`]).
+    order: (usize, u64),
 }
 
 /// One relation the file band reads `Zero`, along edge `edge`.
@@ -140,10 +139,8 @@ struct Move {
 }
 
 /// **Makes each relation the file band reads `Zero` exact** (module docs).
-/// `records[i]` is the record `solid.faces[i]` states.
 pub(crate) fn snap(
     solid: &mut SolidSpec,
-    records: &[Record],
     file: FileBand,
     tol: Tol,
     sink: &mut Vec<StructureNormalization>,
@@ -152,7 +149,7 @@ pub(crate) fn snap(
         id: solid.id,
         what: "the run's tolerance makes no band to build at",
     })?;
-    let mut nodes = nodes(solid, records);
+    let nodes = nodes(solid);
     let relations = relations(solid, &nodes, file, run)?;
     for class in classes(nodes.len(), &relations) {
         if class.iter().all(|&r| relations[r].exact) {
@@ -160,14 +157,17 @@ pub(crate) fn snap(
         }
         let moves = solve(solid, &nodes, &relations, &class, file)?;
         for m in &moves {
-            nodes[m.node].surface = m.surface.clone();
+            let Some(record) = solid.surfaces.get_mut(&nodes[m.node].record) else {
+                unreachable!("a node is a record of the shell")
+            };
+            record.surface = m.surface.clone();
         }
         for &r in &class {
             let rel = &relations[r];
             let g = gap(
                 rel.kind,
-                &nodes[rel.nodes.0].surface,
-                &nodes[rel.nodes.1].surface,
+                &solid.surfaces[&nodes[rel.nodes.0].record].surface,
+                &solid.surfaces[&nodes[rel.nodes.1].record].surface,
                 &rel.reach,
             );
             if !run_zero(run, g) {
@@ -183,18 +183,15 @@ pub(crate) fn snap(
         }
         for Move {
             node: n,
-            surface,
             moved_by,
             relation,
+            ..
         } in moves
         {
-            for &fi in &nodes[n].faces {
-                solid.faces[fi].surface = surface.clone();
-            }
             sink.push(StructureNormalization {
-                face: nodes[n].record.id,
+                face: nodes[n].record,
                 kind: NormalizationKind::Snapped {
-                    surface: nodes[n].record.id,
+                    surface: nodes[n].record,
                     relation,
                     moved_by,
                 },
@@ -214,23 +211,20 @@ fn run_zero(run: geom_core::Band, gap: f64) -> bool {
     )
 }
 
-/// The shell's surfaces: faces grouped by bit-identical surface, each
-/// group under the earliest record its faces state.
-fn nodes(solid: &SolidSpec, records: &[Record]) -> Vec<Node> {
-    let mut by: BTreeMap<Vec<u64>, usize> = BTreeMap::new();
+/// The shell's surface records, in the order its faces first wear them.
+fn nodes(solid: &SolidSpec) -> Vec<Node> {
+    let mut by: BTreeMap<u64, usize> = BTreeMap::new();
     let mut nodes: Vec<Node> = Vec::new();
     for (fi, face) in solid.faces.iter().enumerate() {
-        let sig = crate::build::surface_sig(&face.surface);
-        let n = *by.entry(sig).or_insert_with(|| {
+        let n = *by.entry(face.record).or_insert_with(|| {
             nodes.push(Node {
                 faces: Vec::new(),
-                record: records[fi],
-                surface: face.surface.clone(),
+                record: face.record,
+                order: solid.order(face.record),
             });
             nodes.len() - 1
         });
         nodes[n].faces.push(fi);
-        nodes[n].record = nodes[n].record.min(records[fi]);
     }
     nodes
 }
@@ -274,16 +268,22 @@ fn relations(
         let Some(reach) = Reach::of(solid, [fa, fb]) else {
             continue;
         };
-        let (sa, sb) = (&nodes[na].surface, &nodes[nb].surface);
+        let (sa, sb) = (
+            &solid.surfaces[&nodes[na].record].surface,
+            &solid.surfaces[&nodes[nb].record].surface,
+        );
         let mut in_band = None;
         let mut read = false;
         for (kind, pair) in candidates(sa, sb, (na, nb)) {
-            let (s1, s2) = (&nodes[pair.0].surface, &nodes[pair.1].surface);
+            let (s1, s2) = (
+                &solid.surfaces[&nodes[pair.0].record].surface,
+                &solid.surfaces[&nodes[pair.1].record].surface,
+            );
             let g = gap(kind, s1, s2, &reach);
             let reading = file.read(STEP_SNAP_RELATION, g);
             if reading == Read::InBand && in_band.is_none() {
-                let later = nodes[pair.0].record.max(nodes[pair.1].record);
-                in_band = Some((later.id, g));
+                let later = nodes[pair.0].order.max(nodes[pair.1].order);
+                in_band = Some((later.1, g));
             }
             if reading == Read::Zero {
                 read = true;
@@ -349,9 +349,7 @@ fn candidates(
 /// ([`Surface::axis_line`]); a sphere's centre has no axis of its own.
 fn axis(s: &Surface<f64>) -> Option<Line<f64>> {
     match s {
-        Surface::Cylinder { .. } | Surface::Cone { .. } | Surface::Torus { .. } => {
-            s.axis_line().map(Line::unit)
-        }
+        Surface::Cylinder { .. } | Surface::Cone { .. } | Surface::Torus { .. } => s.axis_line(),
         _ => None,
     }
 }
@@ -368,7 +366,7 @@ fn datum(s: &Surface<f64>) -> Option<Point3<f64>> {
 /// A cylinder's radius; `None` for any other surface.
 fn cylinder_radius(s: &Surface<f64>) -> Option<f64> {
     match *s {
-        Surface::Cylinder { radius, .. } => Some(radius),
+        Surface::Cylinder { radius, .. } => Some(radius.get()),
         _ => None,
     }
 }
@@ -387,7 +385,7 @@ fn plane_of(s: &Surface<f64>) -> Option<(Point3<f64>, Vec3<f64>)> {
 /// Where `line` meets the plane through `p` with normal `n`; `None` where
 /// the line runs nearer along the plane than across it.
 fn meets(line: Line<f64>, (p, n): (Point3<f64>, Vec3<f64>)) -> Option<Point3<f64>> {
-    let across = n.dot(line.dir);
+    let across = n.dot(line.dir.get());
     (across.abs() > std::f64::consts::FRAC_1_SQRT_2)
         .then(|| line.at(n.dot(p - line.origin) / across))
 }
@@ -419,7 +417,7 @@ fn gap(kind: SnapRelation, a: &Surface<f64>, b: &Surface<f64>, reach: &Reach) ->
                 return far;
             };
             meets(line, plane).map_or(far, |pivot| {
-                plane.1.cross(line.dir).norm() * reach.from(pivot)
+                plane.1.cross(line.dir.get()).norm() * reach.from(pivot)
             })
         }
         SnapRelation::Coaxial => match (axis(a), axis(b)) {
@@ -465,7 +463,7 @@ fn classes(nodes: usize, relations: &[Relation]) -> Vec<Vec<usize>> {
 /// stays.
 fn later(nodes: &[Node], r: &Relation) -> (usize, usize) {
     let (a, b) = r.nodes;
-    if nodes[a].record <= nodes[b].record {
+    if nodes[a].order <= nodes[b].order {
         (a, b)
     } else {
         (b, a)
@@ -531,22 +529,28 @@ fn solve(
             ));
         };
         let (surface, moved_by) = match first.kind {
-            SnapRelation::Tangent => tangent(nodes, relations, class, n, &faces, file)?,
+            SnapRelation::Tangent => tangent(solid, nodes, relations, class, n, &faces, file)?,
             SnapRelation::Coaxial => {
                 let (keep, _) = later(nodes, first);
-                coaxial(&nodes[keep].surface, &nodes[n].surface, &faces)
+                coaxial(
+                    &solid.surfaces[&nodes[keep].record].surface,
+                    &solid.surfaces[&nodes[n].record].surface,
+                    &faces,
+                )
             }
             SnapRelation::AxisNormal => {
                 let (keep, _) = later(nodes, first);
-                axis_normal(&nodes[keep].surface, &nodes[n].surface, &faces)
+                axis_normal(
+                    &solid.surfaces[&nodes[keep].record].surface,
+                    &solid.surfaces[&nodes[n].record].surface,
+                    &faces,
+                )
             }
         };
         match file.read(STEP_SNAP_MOVE, moved_by) {
             Read::Zero => {}
             Read::InBand => {
-                return Err(
-                    file.refused(nodes[n].record.id, file.ambiguous(STEP_SNAP_MOVE, moved_by))
-                );
+                return Err(file.refused(nodes[n].record, file.ambiguous(STEP_SNAP_MOVE, moved_by)));
             }
             Read::Apart => {
                 return Err(unsolved(
@@ -576,6 +580,7 @@ fn solve(
 /// its faces; between two parallel planes, its radius half their spacing
 /// and its axis on the mid-plane.
 fn tangent(
+    solid: &SolidSpec,
     nodes: &[Node],
     relations: &[Relation],
     class: &[usize],
@@ -608,7 +613,10 @@ fn tangent(
             radius,
         },
         Some(line),
-    ) = (&nodes[n].surface, axis(&nodes[n].surface))
+    ) = (
+        &solid.surfaces[&nodes[n].record].surface,
+        axis(&solid.surfaces[&nodes[n].record].surface),
+    )
     else {
         return Err(unsolved(file, edge, "a tangency off a cylinder".to_owned()));
     };
@@ -619,26 +627,20 @@ fn tangent(
     // faces from where it stands its radius from the plane.
     let need: Vec<Offset> = planes
         .iter()
-        .filter_map(|r| plane_of(&nodes[r.nodes.0].surface))
+        .filter_map(|r| plane_of(&solid.surfaces[&nodes[r.nodes.0].record].surface))
         .map(|(p, normal)| {
             let s = normal.dot(q - p);
             (
                 normal,
                 normal.dot(p - Point3::origin()),
-                s.signum() * radius - s,
+                s.signum() * radius.get() - s,
             )
         })
         .collect();
     let (delta, radius_to) = match need[..] {
-        [(n1, _, g1)] => (n1 * g1, *radius),
-        [one, two] => two_planes(
-            (one, two),
-            (q, *radius),
-            faces.lever().length(),
-            file,
-            nodes[n].record.id,
-        )?
-        .map_err(|what| unsolved(file, planes[1].edge, what.to_owned()))?,
+        [(n1, _, g1)] => (n1 * g1, None),
+        [one, two] => two_planes((one, two), q, faces.lever().length(), file, nodes[n].record)?
+            .map_err(|what| unsolved(file, planes[1].edge, what.to_owned()))?,
         _ => {
             return Err(unsolved(
                 file,
@@ -648,15 +650,34 @@ fn tangent(
         }
     };
     // Square to the axis, so the move is a translation across it.
-    let delta = delta - line.dir * delta.dot(line.dir);
+    let delta = delta - line.dir.get() * delta.dot(line.dir.get());
+    // The radius is a new number only between two parallel planes, and
+    // is minted there as every radius the import holds is, on the file's
+    // band; any other move carries the witness the cylinder has.
+    let moved = match radius_to {
+        None => *radius,
+        Some(to) => file.derived_radius(to).map_err(|_| {
+            unsolved(
+                file,
+                edge,
+                "a cylinder between two parallel planes too close for the file's band to read \
+                 its radius positive"
+                    .to_owned(),
+            )
+        })?,
+    };
     Ok((
         Surface::Cylinder {
             frame: cylinder_frame.with_origin(origin + delta),
-            radius: radius_to,
+            radius: moved,
         },
-        delta.norm() + (radius_to - radius).abs(),
+        delta.norm() + (moved.get() - radius.get()).abs(),
     ))
 }
+
+/// [`two_planes`]'s solve: the axis's translation, and the radius the
+/// cylinder takes where that is a new one.
+type AxisMove = (Vec3<f64>, Option<f64>);
 
 /// A plane a cylinder is tangent to, as [`two_planes`] reads it: its unit
 /// normal, its level along it, and the axis's offset from where it stands
@@ -665,7 +686,7 @@ type Offset = (Vec3<f64>, f64, f64);
 
 /// **A cylinder tangent to two planes**, each as its unit normal, its
 /// level along it and the axis's offset `g` from where it stands its
-/// radius from it: the axis's translation and the radius it takes. The
+/// radius from it: the axis's translation and the radius it takes where that is a new one. The
 /// two planes' parallelism is read at the file's band over `lever`, the
 /// cylinder's faces' reach ([`STEP_SNAP_PARALLEL`]): crossing, the axis
 /// moves to where the two offsets meet, its radius kept; parallel, the
@@ -674,11 +695,11 @@ type Offset = (Vec3<f64>, f64, f64);
 /// the arm does not solve.
 fn two_planes(
     ((n1, c1, g1), (n2, c2, g2)): (Offset, Offset),
-    (q, radius): (Point3<f64>, f64),
+    q: Point3<f64>,
     lever: f64,
     file: FileBand,
     record: u64,
-) -> Result<Result<(Vec3<f64>, f64), &'static str>, StepImportError> {
+) -> Result<Result<AxisMove, &'static str>, StepImportError> {
     let parallel = n1.cross(n2).norm() * lever;
     Ok(match file.read(STEP_SNAP_PARALLEL, parallel) {
         Read::Apart => {
@@ -686,7 +707,7 @@ fn two_planes(
             let det = n1.cross(n2).norm().powi(2);
             let x = (g1 - c * g2) / det;
             let y = (g2 - c * g1) / det;
-            Ok((n1 * x + n2 * y, radius))
+            Ok((n1 * x + n2 * y, None))
         }
         Read::InBand => {
             return Err(file.refused(record, file.ambiguous(STEP_SNAP_PARALLEL, parallel)));
@@ -697,7 +718,7 @@ fn two_planes(
             let at = n1.dot(q - Point3::origin());
             let c2 = if n1.dot(n2) < 0.0 { -c2 } else { c2 };
             between_planes(at, (c1, c2), file, record)?
-                .map(|(shift, radius_to)| (n1 * shift, radius_to))
+                .map(|(shift, radius_to)| (n1 * shift, Some(radius_to)))
                 .ok_or(
                     "a cylinder tangent to two parallel planes whose axis does not lie between \
                      them",
@@ -736,16 +757,18 @@ fn coaxial(kept: &Surface<f64>, moved: &Surface<f64>, faces: &Reach) -> (Surface
             // Turned onto the kept direction about the moved axis's point
             // at its faces, and carried onto the kept line there.
             let pivot = from.foot(faces.centre());
-            let dir = if from.dir.dot(onto.dir) < 0.0 {
+            let dir = if from.dir.get().dot(onto.dir.get()) < 0.0 {
                 -onto.dir
             } else {
                 onto.dir
             };
             let to = onto.foot(pivot);
-            carry(&mut out, from, (pivot, to), dir);
+            if carry(&mut out, from, (pivot, to), dir).is_none() {
+                return (moved.clone(), f64::INFINITY);
+            }
             (
                 out,
-                (to - pivot).norm() + (dir - from.dir).norm() * faces.from(pivot),
+                (to - pivot).norm() + (dir.get() - from.dir.get()).norm() * faces.from(pivot),
             )
         }
         (Some(onto), None) => {
@@ -761,7 +784,9 @@ fn coaxial(kept: &Surface<f64>, moved: &Surface<f64>, faces: &Reach) -> (Surface
                 return (out, f64::INFINITY);
             };
             let delta = c - from.foot(c);
-            carry(&mut out, from, (from.origin, from.origin + delta), from.dir);
+            if carry(&mut out, from, (from.origin, from.origin + delta), from.dir).is_none() {
+                return (moved.clone(), f64::INFINITY);
+            }
             (out, delta.norm())
         }
         (None, None) => {
@@ -799,50 +824,83 @@ fn axis_normal(kept: &Surface<f64>, moved: &Surface<f64>, faces: &Reach) -> (Sur
         return (moved.clone(), f64::INFINITY);
     };
     if matches!(moved, Surface::Plane { .. }) {
-        let normal = if n.dot(line.dir) < 0.0 {
+        let normal = if n.dot(line.dir.get()) < 0.0 {
             -line.dir
         } else {
             line.dir
         };
-        let u_ref = geom::Frame::new(pivot, normal, u_ref).square().u_ref;
+        // The plane keeps its roll, squared to its new normal: the
+        // decided mint ([`snapped_frame`]), which refuses a roll along
+        // the normal rather than poisoning the frame.
+        let Some(frame) = snapped_frame(pivot, normal, u_ref) else {
+            return (moved.clone(), f64::INFINITY);
+        };
         (
-            Surface::Plane {
-                frame: geom::Frame::new(pivot, normal, u_ref),
-            },
-            (normal - n).norm() * faces.from(pivot),
+            Surface::Plane { frame },
+            (normal.get() - n).norm() * faces.from(pivot),
         )
     } else {
-        let dir = if line.dir.dot(n) < 0.0 { -n } else { n };
+        let dir = if line.dir.get().dot(n) < 0.0 { -n } else { n };
         let mut out = moved.clone();
-        carry(&mut out, line, (pivot, pivot), dir);
-        (out, (dir - line.dir).norm() * faces.from(pivot))
+        // `dir` is the plane's unit normal, either way round: checked,
+        // its bits kept, so the carry squares it once, as it did.
+        if carry(&mut out, line, (pivot, pivot), UnitVec3::checked(dir)).is_none() {
+            return (moved.clone(), f64::INFINITY);
+        }
+        (out, (dir - line.dir.get()).norm() * faces.from(pivot))
     }
 }
 
 /// `s`, whose axis is `from`, moved rigidly: turned to run along unit
 /// `dir` about the axis point `pivot`, and carried so `pivot` lands at
 /// `to`. Its datum keeps its place along the axis from `pivot`; its seam
-/// is squared to the new axis.
+/// is squared to the new axis ([`snapped_frame`]). `None` where the seam
+/// has no part square to the new axis, a typed refusal of the decided
+/// mint, with `s` left as it was.
 fn carry(
     s: &mut Surface<f64>,
     from: Line<f64>,
     (pivot, to): (Point3<f64>, Point3<f64>),
-    dir: Vec3<f64>,
-) {
+    dir: UnitVec3<f64>,
+) -> Option<()> {
     match s {
         Surface::Cylinder { frame, .. }
         | Surface::Torus { frame, .. }
         | Surface::Cone { frame, .. } => {
-            let along = from.dir.dot(frame.origin() - pivot);
-            let at = to + dir * along;
-            // The seam squared to the new axis, as the frame door squares it.
-            *frame = geom::Frame::new(at, dir, frame.u_ref());
+            let along = from.dir.get().dot(frame.origin() - pivot);
+            let at = to + dir.get() * along;
+            *frame = snapped_frame(at, dir, frame.u_ref())?;
         }
         Surface::Sphere { frame, .. } => {
             *frame = frame.with_origin(frame.origin() + (to - pivot));
         }
         _ => {}
     }
+    Some(())
+}
+
+/// **A snapped carrier's frame, minted decided**: the new axis `dir`
+/// squared as the frame door squares it, and the part of the `seam` it
+/// keeps square to it decided at the least band
+/// ([`RigidMotion::from_aim_and_reference`](geom_core::RigidMotion::from_aim_and_reference), under
+/// [`STEP_SNAP_FRAME`](crate::interpret::STEP_SNAP_FRAME)). It is
+/// [`geom::Frame::new`]'s arithmetic step for step, so the bits are the
+/// squared frame's; a seam along the axis is `None`, where the undecided
+/// square would have poisoned the frame.
+fn snapped_frame(
+    origin: Point3<f64>,
+    dir: UnitVec3<f64>,
+    seam: Vec3<f64>,
+) -> Option<geom::Frame<f64>> {
+    geom_core::RigidMotion::from_aim_and_reference(
+        origin,
+        UnitVec3::squared(dir.get()),
+        seam,
+        crate::interpret::STEP_SNAP_FRAME,
+        geom_core::Band::least(),
+    )
+    .ok()
+    .map(|m| geom::Frame::of_motion(&m))
 }
 
 /// `s`'s centre set to `at`.
@@ -920,54 +978,30 @@ mod tests {
         let file = FileBand::test(1e-5);
         let (y, x) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
         let at = |y: f64| Point3::new(0.0, y, 0.0);
-        let (delta, radius) = two_planes(
-            ((y, 0.0, 3e-6), (x, 0.0, 0.0)),
-            (at(1.0), 1.0),
-            1.0,
-            file,
-            7,
-        )
-        .unwrap()
-        .unwrap();
+        let (delta, radius) = two_planes(((y, 0.0, 3e-6), (x, 0.0, 0.0)), at(1.0), 1.0, file, 7)
+            .unwrap()
+            .unwrap();
         assert!(
-            (delta - y * 3e-6).norm() < 1e-15 && radius == 1.0,
+            (delta - y * 3e-6).norm() < 1e-15 && radius.is_none(),
             "crossing: the offset along its own plane's normal: {delta:?}"
         );
         let down = Vec3::new(0.0, -1.0, 0.0);
         assert_eq!(
-            two_planes(
-                ((y, 0.0, 0.0), (down, -2.0, 0.0)),
-                (at(0.75), 1.0),
-                1.0,
-                file,
-                7
-            )
-            .unwrap()
-            .map(|(d, r)| (d.y, r)),
-            Ok((0.25, 1.0)),
+            two_planes(((y, 0.0, 0.0), (down, -2.0, 0.0)), at(0.75), 1.0, file, 7)
+                .unwrap()
+                .map(|(d, r)| (d.y, r)),
+            Ok((0.25, Some(1.0))),
             "parallel, the axis between: the mid-plane and half the spacing"
         );
         assert!(
-            two_planes(
-                ((y, 0.0, 0.0), (down, -2.0, 0.0)),
-                (at(3.0), 1.0),
-                1.0,
-                file,
-                7
-            )
-            .unwrap()
-            .is_err(),
+            two_planes(((y, 0.0, 0.0), (down, -2.0, 0.0)), at(3.0), 1.0, file, 7)
+                .unwrap()
+                .is_err(),
             "parallel, the axis beside both: no arm"
         );
         let tilt = 5e-5_f64;
         let near = Vec3::new(tilt.sin(), -tilt.cos(), 0.0);
-        match two_planes(
-            ((y, 0.0, 0.0), (near, -2.0, 0.0)),
-            (at(1.0), 1.0),
-            1.0,
-            file,
-            7,
-        ) {
+        match two_planes(((y, 0.0, 0.0), (near, -2.0, 0.0)), at(1.0), 1.0, file, 7) {
             Err(StepImportError::Interpretation {
                 id,
                 refusal: crate::interpret::Refusal::Ambiguous { reading, .. },
@@ -985,7 +1019,12 @@ mod tests {
         let rim = |at: f64| crate::entities::EdgeSpec {
             start: 1,
             end: 1,
-            carrier: geom::Curve3::circle(Point3::new(0.0, at, 0.0), y, 1.0, x),
+            carrier: geom::Curve3::circle(
+                Point3::new(0.0, at, 0.0),
+                y,
+                geom_core::Size::fixture(1.0),
+                x,
+            ),
             t0: 0.0,
             t1: std::f64::consts::TAU,
             reversed: false,
@@ -993,13 +1032,13 @@ mod tests {
         };
         let surface = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), y, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let solid = SolidSpec {
             id: 1,
             faces: vec![crate::entities::FaceSpec {
                 id: 2,
-                surface: surface.clone(),
+                record: 20,
                 sense: true,
                 loops: [10, 11]
                     .into_iter()
@@ -1015,6 +1054,7 @@ mod tests {
             }],
             edges: [(10, rim(0.0)), (11, rim(1.0))].into_iter().collect(),
             vertices: [(1, Point3::new(1.0, 0.0, 0.0))].into_iter().collect(),
+            surfaces: crate::entities::records_of([(20, surface.clone())]),
             band_seams: std::collections::BTreeSet::new(),
         };
         (solid, surface)
@@ -1031,7 +1071,7 @@ mod tests {
         let circle = |at: Point3<f64>| crate::entities::EdgeSpec {
             start: 1,
             end: 1,
-            carrier: geom::Curve3::circle(at, z, 1.0, x),
+            carrier: geom::Curve3::circle(at, z, geom_core::Size::fixture(1.0), x),
             t0: 0.0,
             t1: std::f64::consts::TAU,
             reversed: false,
@@ -1047,11 +1087,11 @@ mod tests {
         };
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
-        let face = |id: u64, surface: &Surface<f64>, edges: &[u64]| crate::entities::FaceSpec {
+        let face = |id: u64, record: u64, edges: &[u64]| crate::entities::FaceSpec {
             id,
-            surface: surface.clone(),
+            record,
             sense: true,
             loops: edges
                 .iter()
@@ -1068,9 +1108,9 @@ mod tests {
         let solid = SolidSpec {
             id: 1,
             faces: vec![
-                face(2, &plane, &[10]),
-                face(3, &plane, &[11]),
-                face(4, &cylinder, &[10, 12]),
+                face(2, 20, &[10]),
+                face(3, 20, &[11]),
+                face(4, 21, &[10, 12]),
             ],
             edges: [
                 (10, circle(Point3::origin())),
@@ -1080,26 +1120,18 @@ mod tests {
             .into_iter()
             .collect(),
             vertices: [(1, Point3::new(1.0, 0.0, 0.0))].into_iter().collect(),
+            surfaces: crate::entities::records_of([(21, cylinder.clone()), (20, plane.clone())]),
             band_seams: std::collections::BTreeSet::new(),
         };
-        let nodes = vec![
-            Node {
-                faces: vec![0, 1],
-                record: Record {
-                    position: 2,
-                    id: 20,
-                },
-                surface: plane,
-            },
-            Node {
-                faces: vec![2],
-                record: Record {
-                    position: 1,
-                    id: 21,
-                },
-                surface: cylinder,
-            },
-        ];
+        let nodes = nodes(&solid);
+        assert_eq!(
+            nodes
+                .iter()
+                .map(|n| (n.record, n.faces.clone()))
+                .collect::<Vec<_>>(),
+            [(20, vec![0, 1]), (21, vec![2])],
+            "the plane record and the cylinder's"
+        );
         let relations = vec![Relation {
             kind: SnapRelation::AxisNormal,
             nodes: (0, 1),
@@ -1134,7 +1166,7 @@ mod tests {
                 Vec3::new(theta.sin(), theta.cos(), 0.0),
                 Vec3::new(theta.cos(), -theta.sin(), 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let (_, moved_by) = coaxial(&kept, &moved, &reach);
         let least = theta * (0.5 + 1.25_f64.sqrt());
@@ -1144,20 +1176,16 @@ mod tests {
         );
     }
 
-    /// **`nist_ftc_09`'s five tangent snaps, and the build's reading of
-    /// its six tangent edges after them.** The file (ε_in ≈ 33.8 µm)
-    /// states five fillet cylinders biting into their planes by 1.5 to
-    /// 13 µm: three between two parallel planes (a slot's end, the
-    /// radius made half the spacing), two between crossing planes (the
-    /// axis translated). Every one snaps. The writer printed each
-    /// tangent edge as a crossing line of the pair as it wrote it,
-    /// `√(2·r·gap)` from the ruling the snap makes exact, so the build
-    /// reads five of the six printed carriers off their description in
-    /// or past the file's band and refuses them as the file's; the
-    /// sixth, 35 µm off, builds
-    /// (`work/importgate/a-tangent-edge-printed-as-a-crossing-line-refuses-at-the-build.md`).
+    /// **`nist_ftc_09`'s cylinder `#5130` reads tangent to plane `#5116` in
+    /// the file's band, and the file refuses at the snap.** The cylinder
+    /// (r 0.17985467 in, axis along y at z 4.472383303296 in) lies between
+    /// parallel planes `#5116` (z 4.294766606592 in) and `#5144` (z 4.65 in)
+    /// and bites each by 56.8 µm, which the file's band (ε_in ≈ 33.8 µm,
+    /// k 10) does not decide. The file's ambiguity is refused on the later
+    /// record before any class is solved. The pair along `#5132` reads in
+    /// band too; `#5118`, along `#5116`, is read first only by edge-id order.
     #[test]
-    fn nist09s_five_cylinders_snap_and_its_printed_tangent_edges_are_read_off_them() {
+    fn nist09s_cylinder_5130_reads_tangent_in_the_files_band_and_refuses_at_the_snap() {
         let tol = geom_core::Tol::witness();
         let text = std::fs::read_to_string(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -1165,71 +1193,104 @@ mod tests {
         ))
         .unwrap();
         let parsed = crate::parse::parse_file(&text).unwrap();
-        let model = crate::entities::resolve(&parsed, None, tol).unwrap();
-        let mut snapped: Vec<(u64, SnapRelation)> = model
-            .normalizations
-            .iter()
-            .filter_map(|n| match n.kind {
-                NormalizationKind::Snapped {
-                    surface,
-                    relation,
-                    moved_by,
-                } => {
-                    assert!(
-                        moved_by > 0.0 && moved_by < model.uncertainty_m,
-                        "#{surface}: a move inside ε_in: {moved_by:e}"
-                    );
-                    Some((surface, relation))
-                }
-                _ => None,
-            })
-            .collect();
-        snapped.sort_unstable_by_key(|&(s, _)| s);
-        assert_eq!(
-            snapped,
-            [4962, 4990, 5102, 5231, 5336].map(|s| (s, SnapRelation::Tangent)),
-            "the five fillets snap, each by the tangent construction"
-        );
-        let crate::entities::Shape::Solids(solids) = &model.shape else {
-            panic!("a solid file")
-        };
-        let solid = &solids[0].outer;
-        let file = FileBand::of_import(model.uncertainty_m, false, tol).unwrap();
-        // Each tangent edge whose pair moved: how far its printed carrier
-        // lies from the ruling (`None`: it builds).
-        for (edge, off) in [
-            (4950, Some(1.802e-4)),
-            (4964, Some(1.227e-4)),
-            (4978, Some(3.439e-4)),
-            (5090, Some(1.150e-4)),
-            (5233, Some(2.329e-4)),
-            (5338, None),
-        ] {
-            match (crate::build::choose_edge(solid, edge, tol, file), off) {
-                (Ok(()), None) => {}
-                (
-                    Err(StepImportError::Interpretation {
-                        id,
-                        refusal:
-                            crate::interpret::Refusal::MissInBand {
-                                reading, miss: gap, ..
-                            }
-                            | crate::interpret::Refusal::EvidenceMiss {
-                                reading, miss: gap, ..
-                            },
-                        ..
-                    }),
-                    Some(off),
-                ) => {
-                    assert_eq!(id, edge);
-                    assert_eq!(reading, crate::build::STEP_EDGE_ON_DESCRIPTION);
-                    assert!(
-                        (gap - off).abs() < 1e-7,
-                        "#{edge}: the printed carrier lies √(2rg) off the ruling: {gap:e}"
-                    );
-                }
-                (other, off) => panic!("#{edge}: expected {off:?}, got {other:?}"),
+        // The tangent candidate's gap from the printed values, in inches:
+        // the axis's distance from the plane less the radius.
+        let inch = 0.0254;
+        let bite = ((4.472_383_303_296 - 4.294_766_606_592) - 0.179_854_67_f64).abs() * inch;
+        match crate::entities::resolve(&parsed, None, tol) {
+            Err(StepImportError::Interpretation {
+                id,
+                refusal:
+                    crate::interpret::Refusal::Ambiguous {
+                        reading, gap, k, ..
+                    },
+                file,
+            }) => {
+                assert_eq!(
+                    (id, reading),
+                    (5130, STEP_SNAP_RELATION),
+                    "the later record"
+                );
+                assert!(
+                    (gap - bite).abs() < 1e-15,
+                    "the tangent gap |z_axis − z_plane| − r, {bite:e}: {gap:e}"
+                );
+                assert!(
+                    (file.eps_in() - 3.381_637_022_920_199_4e-5).abs() < 1e-18
+                        && file.eps_in() < gap
+                        && gap < k * file.eps_in(),
+                    "the file's declared ε_in {:e}, k {k}: {gap:e} in its band",
+                    file.eps_in()
+                );
             }
+            other => panic!("the in-band pair's ambiguity at #5130, got {other:?}"),
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod snapped_frame_rows {
+    use super::*;
+
+    /// **A carried surface keeps the frame door's bits, and a seam along
+    /// the new axis refuses the carry**: a cylinder turned onto a new
+    /// axis reads, bit for bit, the frame [`geom::Frame::new`] squares
+    /// from the same seam; turned onto its own seam it has no seam left
+    /// square to the axis, so the carry is `None` and the surface is left
+    /// as it was, where the undecided square would have poisoned its
+    /// frame. Red with the undecided square in [`snapped_frame`] (the
+    /// degenerate carry then mints a poisoned frame and answers `Some`).
+    #[test]
+    fn a_carry_keeps_the_doors_bits_and_refuses_a_seam_along_its_new_axis() {
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
+        };
+        let from = Line {
+            origin: Point3::new(1.0, 2.0, 0.0),
+            dir: UnitVec3::exact_z(),
+        };
+        let pivot = Point3::new(1.0, 2.0, 0.0);
+        let dir = Vec3::new(0.1, -0.2, 1.0).normalize();
+        let mut carried = cylinder.clone();
+        carry(&mut carried, from, (pivot, pivot), UnitVec3::checked(dir)).unwrap();
+        let Surface::Cylinder { frame, .. } = carried else {
+            panic!("a cylinder stays one")
+        };
+        let at = pivot + dir * 3.0;
+        let squared = geom::Frame::new(at, dir, Vec3::unit_x());
+        let bits = |f: &geom::Frame<f64>| {
+            [f.origin() - Point3::origin(), f.axis(), f.u_ref()]
+                .map(|e| [e.x, e.y, e.z].map(f64::to_bits))
+        };
+        assert_eq!(
+            bits(&frame),
+            bits(&squared),
+            "the carry is the door's square"
+        );
+        let mut along = cylinder.clone();
+        assert!(
+            carry(&mut along, from, (pivot, pivot), UnitVec3::exact_x()).is_none(),
+            "a seam along the new axis refuses"
+        );
+        let Surface::Cylinder { frame: kept, .. } = along else {
+            panic!("a cylinder stays one")
+        };
+        let Surface::Cylinder { frame: was, .. } = cylinder else {
+            panic!("a cylinder")
+        };
+        assert_eq!(
+            bits(&kept),
+            bits(&was),
+            "a refused carry leaves the surface as it was"
+        );
+        assert!(
+            geom::Frame::<f64>::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_x())
+                .u_ref()
+                .x
+                .is_nan(),
+            "the undecided square poisons that seam"
+        );
     }
 }

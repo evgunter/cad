@@ -31,7 +31,7 @@ use topo::{Body, ReplaceFaceError};
 use super::common::shell_operands::vessel;
 use super::shell7_common::*;
 use crate::common::charts::{charts, hollow_moves};
-use crate::common::latitude_seam::{ring_on_cap, ring_on_wall};
+use crate::common::latitude_seam::{but_check_12, ring_on_cap, ring_on_wall};
 use crate::common::oracles::{frustum_wedge_cavity, frustum_wedge_cavity_area};
 use crate::common::stations::construction_state;
 use crate::common::torus_walls::{assert_hollow_volume, disc_cut_volume};
@@ -60,7 +60,7 @@ fn minor_radii(body: &Body<f64>) -> Vec<f64> {
     let mut out: Vec<f64> = body
         .faces()
         .filter_map(|(fk, _)| match body.face_surface(fk) {
-            Some(Surface::Torus { minor_radius, .. }) => Some(*minor_radius),
+            Ok(Surface::Torus { ring, .. }) => Some(ring.minor_radius()),
             _ => None,
         })
         .collect();
@@ -143,9 +143,10 @@ fn the_seam_vertex_moves_concentrically_at_its_old_azimuth() {
     let (mut meridians, mut equators) = (0, 0);
     for &(e, _) in &out.naming.inner_edges {
         let (c, (t0, t1)) = carrier(cavity, e);
-        let Curve3::Circle(conic_k @ geom::Circle { frame, .. }) = c else {
+        let Curve3::Circle(conic_k) = c else {
             panic!("{e:?}: a torus seam is a circle, got {c:?}");
         };
+        let frame = conic_k.frame();
         let (center, axis) = (frame.origin(), frame.axis());
         let radius = conic_k.radius();
         let (rho_c, h_c) = axial(center);
@@ -304,7 +305,11 @@ fn the_line_arm_carries_a_hand_split_drum_seam_to_its_foot_at_the_direct_door() 
             e_at = e.render(geom_brep::recourse::Reading::Build)
         )
     });
-    assert_eq!(topo::validate_geometric(&moved, tol()), Ok(()), "tier 3");
+    assert_eq!(
+        topo::test_support::validate_completed(&moved, tol()),
+        Ok(()),
+        "tier 3"
+    );
     // The door ends with the join: the image stands between the two
     // half-seams on one generator of the moved wall, so the join takes
     // it, and the seam is whole again on the moved wall.
@@ -317,7 +322,8 @@ fn the_line_arm_carries_a_hand_split_drum_seam_to_its_foot_at_the_direct_door() 
         panic!("a cylinder seam is a line, got {c:?}");
     };
     assert!(
-        (axial(origin).0 - (r - T)).abs() <= 1e-15 && dir.dot(Vec3::unit_y()).abs() >= 1.0 - 1e-15,
+        (axial(origin).0 - (r - T)).abs() <= 1e-15
+            && dir.get().dot(Vec3::unit_y()).abs() >= 1.0 - 1e-15,
         "the joined seam is a generator on the moved wall, got {c:?}"
     );
     // The azimuth is carried: the moved generator stands in the split
@@ -428,7 +434,7 @@ fn shells_with_one_surface_vertices(
 /// The surface key of `body`'s faces wearing `pred`'s surface.
 fn wall_key(body: &Body<f64>, pred: impl Fn(&Surface<f64>) -> bool) -> topo::SurfaceKey {
     body.faces()
-        .find(|(fk, _)| body.face_surface(*fk).is_some_and(&pred))
+        .find(|(fk, _)| body.face_surface(*fk).is_ok_and(&pred))
         .expect("the wall")
         .1
         .surface
@@ -451,19 +457,26 @@ fn a_collinear_wall_vertex_drum_shells_through_the_line_arm() {
     });
 }
 
-/// The cavity of a one-solid operand through the direct door, tier 3
-/// and its closed-form volume, with the one-surface vertices at their
-/// images — the door's own half of a row whose `shell` half stops
-/// downstream of it.
-fn cavity_at_closed_form(
+/// The cavity of a one-solid operand split by hand through the direct
+/// door, its closed-form volume and the one-surface vertices at their
+/// images: the door's own half of a row whose `shell` half no finished
+/// operand reaches. Tier 3's findings are read through `beside`,
+/// [`split_cap`] for a body split by hand into faces the merge glues, and
+/// the volume is measured on the cavity with those faces merged, the
+/// same point set.
+fn cavity_at_closed_form_reading(
     what: &str,
     body: &Body<f64>,
     t: f64,
     want: f64,
     mid: impl Fn((f64, f64)) -> Option<(f64, f64)>,
+    beside: impl Fn(
+        &Body<f64>,
+        Result<(), Vec<topo::ValidationError>>,
+    ) -> Result<(), Vec<topo::ValidationError>>,
 ) -> Body<f64> {
     assert_eq!(
-        topo::validate_geometric(body, tol()),
+        beside(body, topo::test_support::validate_completed(body, tol())),
         Ok(()),
         "{what}: operand"
     );
@@ -478,12 +491,19 @@ fn cavity_at_closed_form(
         },
     );
     assert_eq!(
-        topo::validate_geometric(&cavity, tol()),
+        beside(
+            &cavity,
+            topo::test_support::validate_completed(&cavity, tol())
+        ),
         Ok(()),
         "{what}: cavity tier 3"
     );
+    let mut measured = cavity.clone();
+    measured
+        .merge_coplanar_faces(tol())
+        .unwrap_or_else(|e| panic!("{what}: the cavity's coplanar faces merge: {e:?}"));
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&cavity), tol()),
+        &topo::test_support::finished("the measured body", measured, tol()),
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -515,22 +535,31 @@ fn cavity_at_closed_form(
     cavity
 }
 
-/// **A cap with a ring — the door takes it, and `shell` closes it.**
-/// The top cap is one plane in three faces, its mid-radius ring a
-/// same-surface latitude circle on a PLANE, and the ring's vertices'
-/// only surface is that plane: the station-line arm.
-/// Through the direct door the cavity is tier-3 valid at
-/// `π(r−t)²(h−2t)` with the ring at its foot `(r/2, h − t)`; through
-/// `shell` the same cavity is inserted and the thin solid closes at
-/// `π r² h − π(r−t)²(h−2t)`, tier-3 valid and watertight. The void
-/// door's graft re-certifies the reverted cavity's images, and
-/// `Body::revert` mirrors the ring's plane `Chart` images with the
-/// plane's frame (`v_ref = normal × u_ref` negates with the normal), so
-/// the two half-circles — the only plane images with a non-zero `v`
-/// channel — certify on the reverted plane (`shell9_probe`, the drum
-/// rows; `revert_plane_charts` for the reversal itself).
+/// Tier 3's findings but check 12's on a body split by hand into faces
+/// the merge glues ([`but_check_12`]), as `Ok` where nothing else is found.
+fn split_cap(
+    body: &Body<f64>,
+    found: Result<(), Vec<topo::ValidationError>>,
+) -> Result<(), Vec<topo::ValidationError>> {
+    let rest = but_check_12(body, found);
+    if rest.is_empty() { Ok(()) } else { Err(rest) }
+}
+
+/// **A cap with a ring — the direct door takes it.** The top cap is one
+/// plane in three faces, its mid-radius ring a same-surface latitude
+/// circle on a PLANE, and the ring's vertices' only surface is that
+/// plane: the station-line arm. Tier 3 refuses that cap at rest (check
+/// 12), so the drum is construction state, which the direct door
+/// (`offset_charts_together`) takes: its cavity, also refused for check
+/// 12 alone, is at `π(r−t)²(h−2t)` with the ring at its foot
+/// `(r/2, h − t)`. `shell` takes only a finished operand, and none has
+/// a vertex whose only surface is a plane (every face round it would
+/// lie on that plane, which check 12 refuses), so the arm has no
+/// `shell` row. `Body::revert` mirrors the ring's plane `Chart` images
+/// with the plane's frame (`shell9_probe`, the drum rows;
+/// `revert_plane_charts` for the reversal itself).
 #[test]
-fn a_collinear_cap_vertex_drum_shells_to_its_closed_form() {
+fn a_collinear_cap_vertex_drum_cavity_is_at_its_closed_form() {
     let (r, h, t) = (1.0, 2.0, 0.05);
     let mut body = polyline(&[(0.0, 0.0), (r, 0.0), (r, h), (0.0, h)], Revolution::Full);
     ring_on_cap(&mut body, h, r, r / 2.0);
@@ -538,22 +567,7 @@ fn a_collinear_cap_vertex_drum_shells_to_its_closed_form() {
         ((hh - h).abs() <= 1e-12 && (rho - r / 2.0).abs() <= 1e-12).then_some((r / 2.0, h - t))
     };
     let cavity = PI * (r - t) * (r - t) * (h - 2.0 * t);
-    cavity_at_closed_form("collinear cap", &body, t, cavity, ring_foot);
-    let want = PI * r * r * h - cavity;
-    let out = shells_with_one_surface_vertices("collinear cap", &body, t, want, ring_foot);
-    let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
-        tol(),
-        topo::test_support::pinned_resolution(tol()),
-    )
-    .expect("props");
-    assert!(
-        (props.enclosure.volume - want).abs() <= 1e-12,
-        "collinear cap: volume {} vs the closed form {want}",
-        props.enclosure.volume
-    );
-    let mesh = mesh::tessellate(&out.body, 1e-3, tol()).expect("the thin drum tessellates");
-    mesh::validate::check_mesh(&mesh).expect("watertight");
+    cavity_at_closed_form_reading("collinear cap", &body, t, cavity, ring_foot, split_cap);
 }
 
 /// **A frustum with a ring on its wall**: the wall is one cone in four
@@ -610,11 +624,7 @@ fn a_sphere_from_an_arc_run_hollows_to_its_closed_form() {
             ]),
             Revolution::Full,
         );
-        assert_eq!(
-            body.faces().count(),
-            2,
-            "station {v}: one wall in two π-bands"
-        );
+        assert_eq!(body.faces().count(), 1, "station {v}: one wall, one face");
         let mut cavity = body.clone();
         let band = geom_core::Band::linear(tol()).expect("band");
         topo::offset_charts_together(&mut cavity, &hollow_moves(&body, t), band, tol())
@@ -625,7 +635,7 @@ fn a_sphere_from_an_arc_run_hollows_to_its_closed_form() {
                 )
             });
         assert_eq!(
-            topo::validate_geometric(&cavity, tol()),
+            topo::test_support::validate_completed(&cavity, tol()),
             Ok(()),
             "station {v}: tier 3"
         );
@@ -667,7 +677,7 @@ fn a_sphere_from_an_arc_run_hollows_to_its_closed_form() {
                     )
                 });
             assert_eq!(
-                topo::validate_geometric(&cavity, tol()),
+                topo::test_support::validate_completed(&cavity, tol()),
                 Ok(()),
                 "{label}: tier 3"
             );
@@ -685,24 +695,27 @@ fn a_sphere_from_an_arc_run_hollows_to_its_closed_form() {
     }
 }
 
-/// **A sphere authored as two cocircular arcs shells to its closed
-/// form.** R1's fixture ([`crate::common::latitude_seam::two_arc_sphere`],
-/// the seam cut by hand): one sphere in four faces with a same-surface
-/// LATITUDE seam at `v = π/4`, which the sphere's own seam arm could
-/// not take and the latitude posture does. Through the direct door the
-/// cavity is tier-3 valid at `4/3·π(r−t)³` (`3.591364001828731` in
-/// f64; measured `…733`) with the seam vertices moved concentrically;
-/// through `shell` the thin solid is tier-3 valid at
-/// `4/3·π(r³ − (r−t)³) = 0.5974262029576595` to `1e-12` with the same
-/// vertices at the same images, and tessellates watertight. What sits
-/// between the two is the void door's `Transfers` posture: the
-/// reverted cavity's stored pcurve rows arrive on the twins verbatim
-/// and continuous — the reversal moves each loop's anchor with its
-/// direction, so the grafted body is tier-3 valid on the carried rows
-/// (`shell9_probe`, the sphere rows) — and the verb's closing mint
-/// re-derives them all the same, the `Transfers` row's contract.
+/// **A sphere authored as two cocircular arcs: the direct door's cavity
+/// is at its closed form.** R1's fixture
+/// ([`crate::common::latitude_seam::two_arc_sphere`], the seam cut by
+/// hand): one sphere in four faces with a same-surface LATITUDE seam at
+/// `v = π/4`, which the sphere's own seam arm could not take and the
+/// latitude posture does. Faces of one sphere either side of the seam
+/// are a pair the merge glues, which tier 3 refuses at rest (check 12),
+/// so the sphere is construction state, which the direct door
+/// (`offset_charts_together`) takes: the cavity is at `4/3·π(r−t)³`
+/// (`3.591364001828731` in f64; measured `…733`) with the seam vertices
+/// moved concentrically, refused for check 12 alone. `shell` takes only a
+/// finished operand, which this hand-cut sphere is not. A finished
+/// operand can carry a vertex whose only surface is a sphere, where the
+/// merge records its run as skipped (a period closed): the two-lune ball
+/// at its poles hollows through `shell`
+/// (`step-import`'s `poles_inside_a_seam_region::a_ball_of_two_lunes_imports_finished_and_hollows`),
+/// and the meridian-split side-cut ball carries one on its equator, but
+/// `shell` refuses that ball earlier, at its side cut's corner. So the
+/// sphere-circle arm has no `shell` row today, only this direct-door one.
 #[test]
-fn a_two_arc_sphere_shells_to_its_closed_form() {
+fn a_two_arc_sphere_cavity_is_at_its_closed_form() {
     let (r, t) = (1.0, 0.05);
     let s = (PI / 4.0).sin();
     let body = crate::common::latitude_seam::two_arc_sphere();
@@ -713,22 +726,7 @@ fn a_two_arc_sphere_shells_to_its_closed_form() {
         })
     };
     let cavity = 4.0 / 3.0 * PI * (r - t).powi(3);
-    cavity_at_closed_form("two-arc sphere", &body, t, cavity, concentric);
-    let want = 4.0 / 3.0 * PI * (r.powi(3) - (r - t).powi(3));
-    let out = shells_with_one_surface_vertices("two-arc sphere", &body, t, want, concentric);
-    let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
-        tol(),
-        topo::test_support::pinned_resolution(tol()),
-    )
-    .expect("props");
-    assert!(
-        (props.enclosure.volume - want).abs() <= 1e-12,
-        "two-arc sphere: volume {} vs the closed form {want}",
-        props.enclosure.volume
-    );
-    let mesh = mesh::tessellate(&out.body, 1e-3, tol()).expect("the thin sphere tessellates");
-    mesh::validate::check_mesh(&mesh).expect("watertight");
+    cavity_at_closed_form_reading("two-arc sphere", &body, t, cavity, concentric, split_cap);
 }
 
 // ---------------------------------------------------------------------
@@ -792,7 +790,7 @@ fn a_line_profile_beside_one_meridian_cap_refuses_at_the_direct_door() {
 ///
 /// The old doors, verbatim: check 7's `VolumeUncomputable` at a
 /// spiric-bounded cap (`Unimplemented`); before it `Face { error: Op {
-/// edge: None, error: RechartFalsifies { edge: EdgeKey(1v1), error:
+/// edge: None, error: DescriptionUncertified { edge: Keyed(EdgeKey(1v1)), error:
 /// IntervalNotForward { margin: −1.413716694115407 } } } }` — the rim
 /// window read backwards by `π·r′` on `atan2`'s branch cut; before it
 /// the seams' re-author (`offset_axial_reauthor_plane`), and before
@@ -912,8 +910,8 @@ fn a_partial_frustum_moving_only_its_cone_keeps_its_generators() {
                 .map(|faces| {
                     let face = body.get_face(faces[0]).expect("a live face");
                     let distance = match body.face_surface(faces[0]) {
-                        Some(Surface::Cone { .. }) if face.sense => d,
-                        Some(Surface::Cone { .. }) => -d,
+                        Ok(Surface::Cone { .. }) if face.sense => d,
+                        Ok(Surface::Cone { .. }) => -d,
                         _ => 0.0,
                     };
                     topo::ChartMove { faces, distance }
@@ -932,7 +930,7 @@ fn a_partial_frustum_moving_only_its_cone_keeps_its_generators() {
                 )
             });
             assert_eq!(
-                topo::validate_geometric(&body, tol()),
+                topo::test_support::validate_completed(&body, tol()),
                 Ok(()),
                 "{what}, d {d}: tier 3"
             );

@@ -69,7 +69,7 @@ fn put(doc: ProfileDoc, node: editor_core::AuthoredNode) -> (ProfileDoc, RecipeN
 }
 
 fn spelled(reads: &[RecipeNodeId]) -> Bodies<BodyRead<editor_core::Formula>> {
-    Bodies::Spelled(reads.iter().map(|&r| r.into()).collect())
+    Bodies::spelled(reads.iter().map(|&r| r.into()).collect())
 }
 
 fn set_product(doc: &ProfileDoc, product: Option<Operand>) -> ProfileDoc {
@@ -353,7 +353,7 @@ fn a_splits_halves_assembled_record_the_cut_and_unioned_glue_it() {
             tool,
         },
     );
-    let halves = Bodies::Spelled(
+    let halves = Bodies::spelled(
         [SplitHalf::Above, SplitHalf::Below]
             .map(|h| BodyRead::plain(Operand::Var(doc.output(split, h.port()).unwrap())))
             .to_vec(),
@@ -377,7 +377,7 @@ fn a_splits_halves_assembled_record_the_cut_and_unioned_glue_it() {
         product.census
     );
     assert!(
-        !product.coincidences.is_empty() && !product.contacts.is_empty(),
+        !product.coincidences.is_empty() && !product.contacts().is_empty(),
         "the meeting is recorded: rows and the record citing them"
     );
     crate::fixture::could_look(&doc, &ev).expect("the halves assemble at rest");
@@ -429,7 +429,7 @@ fn piece_reads(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<VarId> {
 /// The boolean refusal `node` failed with, by its kind.
 fn refused(ev: &Evaluation<f64>, node: RecipeNodeId) -> Option<topo::BooleanErrorKind> {
     match ev.node_error(node).map(|e| &e.kind) {
-        Some(editor_core::NodeErrorKind::Boolean(e)) => Some(e.kind()),
+        Some(editor_core::NodeErrorKind::Boolean { error: e, .. }) => Some(e.kind()),
         _ => None,
     }
 }
@@ -709,7 +709,7 @@ fn a_seat_unioned_with_a_bead_keeps_its_pieces_and_a_bridge_touches_itself() {
     }) else {
         panic!("the union builds: {:?}", ev.result(kept))
     };
-    let contacts = &value.carry.contacts;
+    let contacts = &value.contacts();
     assert_eq!(
         contacts.face_face().count(),
         1,
@@ -786,7 +786,7 @@ fn an_instance_defines_one_body_of_its_parts_product() {
     let bolt_var = match part.node(three) {
         Some(Node::Assemble {
             members: Bodies::Spelled(reads),
-        }) => reads[1].read,
+        }) => reads[1].read().read,
         other => panic!("the `⊔`, not {other:?}"),
     };
     let mut store = fixture::resolver::PartStore::default();
@@ -922,12 +922,12 @@ fn a_placed_seat_made_the_product_is_at_rest() {
     );
     let decided = kept(&doc, &ev, seat);
     assert_eq!(
-        decided.contacts.face_face().count(),
+        decided.contacts().face_face().count(),
         1,
         "the `⊔` records the seat"
     );
     assert_eq!(
-        product.contacts.face_face().count(),
+        product.contacts().face_face().count(),
         1,
         "and the copy carries that record"
     );
@@ -980,12 +980,12 @@ fn a_nested_assemble_records_what_the_flat_one_records_once() {
     let inner_rows = kept(&nested, &ev, inner).coincidences.len();
 
     assert_eq!(
-        flat_product.contacts.face_face().count(),
+        flat_product.contacts().face_face().count(),
         2,
         "the seat and the nut"
     );
     assert_eq!(
-        product.contacts.face_face().count(),
+        product.contacts().face_face().count(),
         2,
         "the outer carries the seat's record and records the nut's"
     );

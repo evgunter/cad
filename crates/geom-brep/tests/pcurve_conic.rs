@@ -21,7 +21,7 @@ use geom_core::{Point3, Vec3};
 fn cyl() -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 2.0,
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     }
 }
 
@@ -176,7 +176,12 @@ fn pcurve_cylinder_fit_requests_and_refusals_end_at_the_door() {
 #[test]
 fn pcurve_wrong_lanes_and_degenerate_spans_are_typed() {
     let e = section_ellipse(0.5);
-    let circle = Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+    let circle = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
     assert!(ellipse_pcurve_on_plane(&circle, &plane(0.5), 0.0, 1.0).is_err());
     assert!(ellipse_pcurve_on_plane(&e, &cyl(), 0.0, 1.0).is_err());
     assert!(ellipse_pcurve_on_plane(&e, &plane(0.5), 1.0, 1.0).is_err());
@@ -221,7 +226,7 @@ fn cylinder_chart_pcurve_fits_and_replays_deterministically() {
         let s = f64::from(i) / 64.0;
         let q2 = fit.curve.eval(s);
         let (su, cu) = q2.x.sin_cos();
-        let q3 = origin + (u_ref * cu + v_ref * su) * radius + axis * q2.y;
+        let q3 = origin + (u_ref * cu + v_ref * su) * radius.get() + axis * q2.y;
         assert!(implicit_residual(&c, q3).abs() < 1e-12, "on-chart");
         // Budget: the fit bound certifies deviation from the CHORD
         // INTERPOLANT (1e-6 here); the interpolant itself deviates from
@@ -286,19 +291,13 @@ fn cylinder_chart_pcurve_reads_the_carriers_chart_coordinates() {
 /// Builds the exact rational-quadratic NURBS 3-D form of an ellipse
 /// arc (Book §7.3, ≤ 90° segments) — the TEST oracle only.
 fn rational_quadratic_arc(e: &Curve3<f64>, t0: f64, t1: f64) -> NurbsCurve3<f64> {
-    let Curve3::Ellipse(
-        conic_k @ geom::Ellipse {
-            frame: carrier_frame_14,
-            ..
-        },
-    ) = *e
-    else {
+    let Curve3::Ellipse(conic_k) = *e else {
         panic!("oracle needs an ellipse");
     };
     let (center, axis, u_ref) = (
-        carrier_frame_14.origin(),
-        carrier_frame_14.axis(),
-        carrier_frame_14.u_ref(),
+        conic_k.frame().origin(),
+        conic_k.frame().axis(),
+        conic_k.frame().u_ref(),
     );
     let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
     let v_ref = axis.cross(u_ref);
@@ -357,12 +356,17 @@ fn ellipse_evaluator_differential_vs_rational_quadratic() {
     ];
     let axes = [(2.0, 0.5), (1.5, 1.49), (10.0, 0.1)];
     let spans = [(0.0, 1.0), (0.7, 3.4), (-2.0, 4.0)];
-    let b = geom_core::Band::new(1e-9, 1e-8).unwrap();
     for &(axis, u_ref) in &frames {
         for &(major, minor) in &axes {
             for &(t0, t1) in &spans {
-                let e = Curve3::ellipse(Point3::new(-0.5, 4.0, 1.25), axis, major, minor, u_ref, b)
-                    .unwrap();
+                let e = Curve3::ellipse(
+                    Point3::new(-0.5, 4.0, 1.25),
+                    axis,
+                    geom_core::Size::fixture(major),
+                    geom_core::Size::fixture(minor),
+                    u_ref,
+                )
+                .unwrap();
                 let oracle = rational_quadratic_arc(&e, t0, t1);
                 let v_ref = axis.cross(u_ref);
                 let center = Point3::new(-0.5, 4.0, 1.25);
@@ -421,10 +425,9 @@ fn ellipse_differential_interval_lane() {
     let e = Curve3::ellipse(
         Point3::new(-0.5, 4.0, 1.25),
         Vec3::new(2.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0),
-        2.5,
-        1.0,
+        geom_core::Size::fixture(2.5),
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0 / 3.0, -2.0 / 3.0, 2.0 / 3.0),
-        geom_core::Band::new(1e-9, 1e-8).unwrap(),
     )
     .unwrap();
     let oracle = rational_quadratic_arc(&e, 0.3, 2.9);

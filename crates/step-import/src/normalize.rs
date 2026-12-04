@@ -15,12 +15,11 @@
 //! do not:
 //!
 //! - **A chart singularity that is not a vertex.** A sphere's pole or a
-//!   cone's apex inside a face, inside one of its edges, or at the end
-//!   of a seam that is its only edge (Open CASCADE's full cone and its
-//!   sphere cap). A chart singularity inside a face is a vertex of it,
-//!   in the pole form ([`geom::pole_form`]); the valence-1 tip is
-//!   also what `topo`'s tier 2 calls construction scaffolding
-//!   (`ScaffoldingStrutVertex`). The [`singularity`] pass mints it.
+//!   cone's apex inside a face or inside one of its edges. A chart
+//!   singularity inside a face is a vertex of it, the tip of one wrap
+//!   edge ([`geom::pole_form`]); the [`singularity`] pass mints it. A
+//!   wrap tip the file states (Open CASCADE's full cone and its sphere
+//!   cap, a seam ending at the point) already is that form.
 //! - **The seamless band** (M7-5). A cylinder or torus lateral face
 //!   stated as its two full-period rim bounds with NO seam generator
 //!   at all. The kernel's face model is one outer loop plus rings,
@@ -36,21 +35,21 @@
 //! The same D7 stage-3 repair the edge-free sphere takes: the LOCUS is
 //! fully explained by the file's own surfaces and carriers and is
 //! adopted unchanged — only the boundary-graph tessellation is
-//! re-minted, into the splitting a natively built body carries (the
-//! kernel's own cone is two lateral half-faces meeting at the apex on
-//! two half-turn generators; its own revolved wall is ONE face whose
-//! loop uses its wrap edge twice). The census mapping
+//! re-minted, into the splitting a natively built body carries (its own
+//! revolved wall is ONE face whose loop uses its wrap edge twice, and
+//! reaches a pole or an apex by one wrap edge walked out and back). The
+//! census mapping
 //! is carried out as [`crate::StructureNormalization`] data.
 //!
 //! What a mint may state that the file did not is bounded and named:
 //! a singularity's minted curves are each a sub-arc of a carrier the
-//! file states, that carrier's half-turn rotation about the face's own
-//! axis, or the surface's own meridian at its `u_ref` azimuth or its
-//! half turn; the band's seam generator is a
+//! file states, or of the surface's own meridian at the azimuth of the
+//! face's boundary point nearest the singularity;
+//! the band's seam generator is a
 //! NEW carrier — the surface's own `u_ref` ruling (cylinder) or
 //! `u_ref` meridian arc (torus), the same license under which the
-//! edge-free sphere's re-mint ([`crate::entities`]) states its two
-//! meridian circles from nothing but the surface's own fields. In
+//! edge-free sphere's re-mint ([`crate::entities`]) states its one
+//! meridian from nothing but the surface's own fields. In
 //! every case the minted curve lies ON the file's stated surface by
 //! construction and is certified there by the same adoption gates as
 //! any file-stated edge; no minted curve is a new shape.
@@ -66,7 +65,7 @@
 //! right-side-out. So a re-mint reads the file's winding — against `u`
 //! and `v` directions sampled through the kernel's own chart inverse —
 //! and cross-checks it against the face's `same_sense` before it mints
-//! anything: the valence-1 tip inside [`singularity`], and —
+//! anything: a wrap tip the file states, inside [`singularity`], and —
 //! read-only — two-rim cylinder/cone walls ([`wall_inversion`]). The
 //! kernel's tier-3 curved sense gate (check 6, `CurvedSenseInverted`)
 //! refuses the inside-out body such a file would build, and import
@@ -219,6 +218,10 @@ fn band_seam(
 }
 
 /// One tagged band face's re-mint ([`band_seam`] docs).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 fn mint_band(
     solid: &mut SolidSpec,
     fi: usize,
@@ -228,25 +231,23 @@ fn mint_band(
 ) -> Result<(), StepImportError> {
     let chart_band = Some(file.band());
     let face_id = solid.faces[fi].id;
-    let surface = solid.faces[fi].surface.clone();
+    let surface = solid.surface(fi).clone();
     let sense = solid.faces[fi].sense;
     // Detection tagged only these two chart kinds (spec D3).
     let (s_axis, s_u_ref, axis_point, torus) = match surface {
         Surface::Cylinder { frame, .. } => {
-            let (origin, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+            let (origin, axis, u_ref) = (frame.origin(), frame.axis_unit(), frame.u_ref());
             (axis, u_ref, origin, None)
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-        } => {
-            let (axis, u_ref, center) = (frame.axis(), frame.u_ref(), frame.origin());
+        Surface::Torus { frame, ring } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor();
+            let (axis, u_ref, center) = (frame.axis_unit(), frame.u_ref(), frame.origin());
             (
                 axis,
                 u_ref,
                 center,
-                Some((center, major_radius, minor_radius)),
+                Some((frame, major_radius, minor_radius)),
             )
         }
         _ => {
@@ -302,17 +303,17 @@ fn mint_band(
         for (ui, u) in lp.uses.iter().enumerate() {
             let spec = &solid.edges[&u.edge];
             let coaxial = match spec.carrier {
-                Curve3::Circle(circle @ geom::Circle { frame, .. }) => {
-                    let (center, n) = (frame.origin(), frame.axis());
+                Curve3::Circle(circle) => {
+                    let (center, n) = (circle.frame().origin(), circle.axis());
                     let radius = circle.radius();
                     let off_axis = geom::Line {
                         origin: axis_point,
                         dir: s_axis,
                     }
                     .distance(center);
-                    let tilt = radius * n.cross(s_axis).norm();
+                    let tilt = radius * n.cross(s_axis.get()).norm();
                     if ui == 0 {
-                        raises = Some(u.forward == (n.dot(s_axis) > 0.0));
+                        raises = Some(u.forward == (n.dot(s_axis.get()) > 0.0));
                     }
                     // Coaxial is a lane choice (`[verdicts]`): Zero
                     // takes the re-mint, whose winding read, splits and
@@ -403,12 +404,15 @@ fn mint_band(
             origin: p_start,
             dir: s_axis,
         }),
-        Some((center, major_radius, minor_radius)) => Curve3::circle(
-            crate::signed_zero::plus_zero_point(center + s_u_ref * major_radius),
-            crate::signed_zero::plus_zero(s_u_ref.cross(s_axis)),
+        // The tube circle at the seam: the torus frame rolled a quarter
+        // turn about its seam (its axes permuted, one reversed), standing
+        // at the tube's centre there, so nothing is decided or re-squared.
+        Some((frame, major_radius, minor_radius)) => Curve3::Circle(geom::Circle::new(
+            geom::Frame::of_motion(&frame.motion().rolled().with_origin(
+                crate::signed_zero::plus_zero_point(frame.origin() + s_u_ref * major_radius),
+            )),
             minor_radius,
-            s_u_ref,
-        ),
+        )),
     };
     let (t0, t1) = crate::geometry::endpoint_params(gen_id, &carrier, p_start, p_end, false)?;
     solid.edges.insert(
@@ -499,6 +503,10 @@ fn mint_band(
 /// budget), else minted by splitting the rim arc that crosses the
 /// azimuth, propagating the split to every sharing face.
 #[allow(clippy::too_many_arguments)] // one parameter per named quantity
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 fn seam_vertex_on_loop(
     solid: &mut SolidSpec,
     fi: usize,
@@ -550,8 +558,9 @@ fn seam_vertex_on_loop(
             // circle; anything else lands in the typed refusal below.
             continue;
         };
-        let q =
-            crate::signed_zero::plus_zero_point(circle.frame.origin() + s_u_ref * circle.radius());
+        let q = crate::signed_zero::plus_zero_point(
+            circle.frame().origin() + s_u_ref * circle.radius(),
+        );
         let t = circle
             .period()
             .above(geom::Conic::azimuth(circle, q).near(0.0), spec.t0);
@@ -602,21 +611,23 @@ fn seam_vertex_on_loop(
 /// `u`-directions, distinct levels; anything else (one-rim caps,
 /// unreadable charts, partial walls whose rims agree in direction) is
 /// left for the kernel's own ladder — which catches the CIRCLE-rimmed
-/// analytic class from below (executed on a three-rim wall). The
-/// quadrature-owned conic-trimmed class is a RECORDED residual of both
-/// orientation readings: an ellipse-trimmed wall has no circle-rim pair
-/// to read here, and the kernel's curved arm exempts its boundary
-/// parse. Tier 3 still refuses its flips through other arms — a lone
-/// flip by the material wedge or check 7 and the pinch corners, a
-/// whole-body inversion at the planar faces (`step-export`'s
-/// `m6_6_sense_gate` rows); the readings themselves close with the
-/// ellipse-rim material-side encoding.
+/// analytic class from below (executed on a three-rim wall). An
+/// ellipse-trimmed wall has no circle-rim pair to read here; the
+/// kernel's curved arm reads its side instead through the rotational
+/// quadrature lane's signed chart area, and refuses its flips
+/// (`CurvedSenseInverted`; `step-export`'s `m6_6_sense_gate` rows).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 fn wall_inversion(
     solid: &SolidSpec,
     chart_band: Option<geom_core::Band>,
 ) -> Result<(), StepImportError> {
     for face in &solid.faces {
-        let (Surface::Cylinder { frame, .. } | Surface::Cone { frame, .. }) = face.surface else {
+        let (Surface::Cylinder { frame, .. } | Surface::Cone { frame, .. }) =
+            *solid.surface_of(face)
+        else {
             continue;
         };
         let axis = frame.axis();
@@ -629,22 +640,29 @@ fn wall_inversion(
         let mut readable = true;
         for use_ in &lp.uses {
             let spec = &solid.edges[&use_.edge];
-            let Curve3::Circle(geom::Circle { frame, .. }) = spec.carrier else {
+            let Curve3::Circle(the_circle @ geom::Circle { .. }) = spec.carrier else {
                 continue;
             };
+            let frame = the_circle.frame();
             let n_c = frame.axis();
             if n_c.dot(axis).abs() <= 0.5 {
                 continue;
             }
-            let Some(p) =
-                chart_direction(&face.surface, &spec.carrier, spec.t0, spec.t1, chart_band)
-            else {
+            let Some(p) = chart_direction(
+                solid.surface_of(face),
+                &spec.carrier,
+                spec.t0,
+                spec.t1,
+                chart_band,
+            ) else {
                 readable = false;
                 break;
             };
-            let Some(uv) =
-                crate::chart::uv_of(&face.surface, spec.carrier.eval(spec.t0), chart_band)
-            else {
+            let Some(uv) = crate::chart::uv_of(
+                solid.surface_of(face),
+                spec.carrier.eval(spec.t0),
+                chart_band,
+            ) else {
                 readable = false;
                 break;
             };
@@ -705,7 +723,10 @@ mod tests {
             EdgeSpec {
                 start: apex_v,
                 end: base_v,
-                carrier: Curve3::line(apex, Vec3::new(1.0, 0.0, -1.0) * 0.5_f64.sqrt()),
+                carrier: Curve3::line(
+                    apex,
+                    geom::stated_direction(Vec3::new(1.0, 0.0, -1.0) * 0.5_f64.sqrt()),
+                ),
                 t0: 0.0,
                 t1: 2.0_f64.sqrt(),
                 reversed: false,
@@ -720,7 +741,7 @@ mod tests {
                 carrier: Curve3::circle(
                     Point3::new(0.0, 0.0, -1.0),
                     Vec3::new(0.0, 0.0, 1.0),
-                    1.0,
+                    geom_core::Size::fixture(1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
                 t0: 0.0,
@@ -740,14 +761,7 @@ mod tests {
             id: 100,
             faces: vec![FaceSpec {
                 id: 101,
-                surface: Surface::Cone {
-                    frame: geom::Frame::new(
-                        apex,
-                        Vec3::new(0.0, 0.0, -1.0),
-                        Vec3::new(1.0, 0.0, 0.0),
-                    ),
-                    half_angle: std::f64::consts::FRAC_PI_4,
-                },
+                record: 900,
                 sense: true,
                 loops: vec![LoopSpec {
                     outer: true,
@@ -757,6 +771,17 @@ mod tests {
             }],
             edges,
             vertices,
+            surfaces: crate::entities::records_of([(
+                900,
+                Surface::Cone {
+                    frame: geom::Frame::new(
+                        apex,
+                        Vec3::new(0.0, 0.0, -1.0),
+                        Vec3::new(1.0, 0.0, 0.0),
+                    ),
+                    half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
+                },
+            )]),
             band_seams: Default::default(),
         };
         let mut minted = 0_u64;

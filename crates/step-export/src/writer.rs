@@ -19,8 +19,8 @@ use geom::Surface;
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
 use topo::{
-    AtRestBody, Body, CurveGeom, Edge, EdgeKey, FaceKey, LoopBoundary, LoopKey, ShellKey,
-    ShellRole, VertexKey, classify_shells_of,
+    AtRestBody, Body, EdgeCurve, EdgeKey, EdgeView, FaceKey, LoopBoundary, LoopKey, ShellKey,
+    ShellRole, SurfaceMiss, VertexKey, classify_shells_of,
 };
 
 use crate::real::fmt_real;
@@ -43,59 +43,11 @@ const SPIRIC_MAX_NODES: usize = 1024;
 /// buys (`Writer::spiric_spline`'s docs).
 const SPIRIC_MIN_NODES: usize = 4;
 
-/// The surface's name, for typed refusals: the kind's own name
-/// ([`geom::SurfaceKind::name`]), except that the mvfs "no description
-/// yet" NURBS placeholder (the shared `is_placeholder` discriminator)
-/// is named apart — it is a mid-surgery fact and refuses, where a
-/// described NURBS surface exports natively.
-fn surface_kind(surface: &Surface<f64>) -> &'static str {
-    match surface {
-        Surface::Nurbs(payload) if payload.is_placeholder() => "nurbs placeholder",
-        _ => surface.kind().name(),
-    }
-}
-
-/// The certified carrier of `edge`, refusing null scaffolding with the
+/// The certified curve of `edge`, refusing null scaffolding with the
 /// typed mid-surgery error.
-fn certified_carrier<'a>(
-    body: &'a Body<f64>,
-    edge_key: EdgeKey,
-    edge: &Edge,
-) -> Result<&'a Curve3<f64>, StepExportError> {
-    let geom = body
-        .get_curve_geom(edge.curve)
-        .ok_or(StepExportError::Corrupt {
-            what: "edge curve key does not resolve",
-        })?;
-    match geom {
-        CurveGeom::Certified(curve) => Ok(curve.carrier()),
-        CurveGeom::NullScaffold(_) => Err(StepExportError::NullScaffoldEdge { edge: edge_key }),
-    }
-}
-
-/// The subset's carrier gate: `carrier` back for anything the curve
-/// printers emit, the typed refusal for the "no description yet" NURBS
-/// placeholder — the curve-side twin of the mvfs surface placeholder,
-/// and the one live [`StepExportError::UnsupportedCurve`] case. A
-/// DESCRIBED NURBS carrier prints as `B_SPLINE_CURVE_WITH_KNOTS` and
-/// passes.
-///
-/// The gate is a function of the carrier alone, so the arm it guards
-/// is drivable without a body: no certification admits a placeholder
-/// carrier, so no `Body` in this build reaches it through the emitter.
-pub(crate) fn printable_carrier(
-    carrier: &Curve3<f64>,
-    edge_key: EdgeKey,
-) -> Result<&Curve3<f64>, StepExportError> {
-    if let Curve3::Nurbs(payload) = carrier
-        && payload.is_placeholder()
-    {
-        return Err(StepExportError::UnsupportedCurve {
-            edge: edge_key,
-            kind: "nurbs placeholder",
-        });
-    }
-    Ok(carrier)
+fn certified_curve(edge: EdgeView<'_, f64>) -> Result<&EdgeCurve<f64>, StepExportError> {
+    edge.certified()
+        .ok_or(StepExportError::NullScaffoldEdge { edge: edge.key() })
 }
 
 /// The Part 21 emitter: id allocation and record accumulation.
@@ -355,16 +307,17 @@ impl<'a> Writer<'a> {
     /// (start→end in carrier parameter direction, the M2 forward
     /// contract), geometry from the certified carrier, `same_sense =
     /// .T.` by that same contract.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
     fn edge_curve(&mut self, edge_key: EdgeKey) -> Result<u64, StepExportError> {
         if let Some(&id) = self.shared.edge_curves.get(&edge_key) {
             return Ok(id);
         }
-        let edge = self
-            .body
-            .get_edge(edge_key)
-            .ok_or(StepExportError::Corrupt {
-                what: "edge key does not resolve",
-            })?;
+        let edge = self.body.edge(edge_key).ok_or(StepExportError::Corrupt {
+            what: "edge key does not resolve",
+        })?;
         let (start_vertex, end_vertex) =
             self.body
                 .edge_vertices(edge_key)
@@ -375,14 +328,14 @@ impl<'a> Writer<'a> {
             self.vertex_point(start_vertex)?,
             self.vertex_point(end_vertex)?,
         );
-        let carrier = printable_carrier(certified_carrier(self.body, edge_key, edge)?, edge_key)?;
+        let carrier = certified_curve(edge)?.carrier();
         // The curve printers — one closed match over `Curve3`, every
         // arm an EXACT native AP214 entity (crate docs, "the analytic
         // subset"). Everything around this match is carrier-agnostic.
         let curve = match *carrier {
             Curve3::Line(geom::Line { origin, dir }) => {
                 let cp = self.cartesian_point(origin, "line origin")?;
-                let d = self.direction(dir, "line direction")?;
+                let d = self.direction(dir.get(), "line direction")?;
                 // Magnitude 1.0: `dir` is unit by convention, so the
                 // STEP line parameter stays arc length in meters,
                 // matching the kernel parameterization.
@@ -394,10 +347,12 @@ impl<'a> Writer<'a> {
             // for field, including the seam at `u_ref` (θ = 0) and the
             // right-hand winding about `axis`. Exact, native, no
             // parameter remapping.
-            Curve3::Circle(conic_k @ geom::Circle { frame, .. }) => {
+            Curve3::Circle(conic_k) => {
                 let radius = conic_k.radius();
-                let placement =
-                    self.axis2_placement(&frame, ["circle centre", "circle axis", "circle u_ref"])?;
+                let placement = self.axis2_placement(
+                    &conic_k.frame(),
+                    ["circle centre", "circle axis", "circle u_ref"],
+                )?;
                 let r = fmt_real(radius, "circle radius")?;
                 self.emit(&format!("CIRCLE('', #{placement}, {r})"))
             }
@@ -411,12 +366,12 @@ impl<'a> Writer<'a> {
             // be an equally exact but strictly worse encoding, hiding
             // the axes every reader wants and reparameterizing the
             // curve for nothing.
-            Curve3::Ellipse(conic_k @ geom::Ellipse { frame, .. }) => {
+            Curve3::Ellipse(conic_k) => {
                 let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
                 // STEP's `semi_axis_1` lies along the placement's
                 // reference direction, in either order with `semi_axis_2`.
                 let placement = self.axis2_placement(
-                    &frame,
+                    &conic_k.frame(),
                     [
                         "ellipse centre",
                         "ellipse axis",
@@ -431,13 +386,10 @@ impl<'a> Writer<'a> {
             // genus 1, so no rational parameterization of it exists —
             // and its export is therefore the one APPROXIMATION this
             // writer emits, at a bound the FILE states.
-            Curve3::Spiric {
-                major_radius,
-                minor_radius,
-                offset,
-                ..
-            } => {
-                let (t0, t1) = self.edge_params(edge_key, edge)?;
+            Curve3::Spiric { ring, offset, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
+                let (t0, t1) = certified_curve(edge)?.params();
                 let (spline, bound) = self.spiric_spline(
                     carrier,
                     edge_key,
@@ -457,9 +409,6 @@ impl<'a> Writer<'a> {
                     spline.weights(),
                 )?
             }
-            // The placeholder is already refused by
-            // `printable_carrier` above, so what reaches here is a
-            // described net.
             Curve3::Nurbs(ref payload) => self.b_spline_curve(
                 payload.knots_f64_interim(),
                 payload.control(),
@@ -478,21 +427,6 @@ impl<'a> Writer<'a> {
         let id = self.emit(&format!("EDGE_CURVE('', #{start}, #{end}, #{curve}, .T.)"));
         self.shared.edge_curves.insert(edge_key, id);
         Ok(id)
-    }
-
-    /// The edge's certified parameter interval — the span the spiric
-    /// lane approximates over (every other printer emits an unbounded
-    /// native entity and needs none).
-    fn edge_params(&self, edge_key: EdgeKey, edge: &Edge) -> Result<(f64, f64), StepExportError> {
-        match self.body.get_curve_geom(edge.curve) {
-            Some(CurveGeom::Certified(curve)) => Ok(curve.params()),
-            Some(CurveGeom::NullScaffold(_)) => {
-                Err(StepExportError::NullScaffoldEdge { edge: edge_key })
-            }
-            None => Err(StepExportError::Corrupt {
-                what: "edge curve key does not resolve",
-            }),
-        }
     }
 
     /// [`spiric_export_spline`] with this writer's own budget — the
@@ -749,7 +683,8 @@ impl<'a> Writer<'a> {
 
     /// `ADVANCED_FACE` for a kernel face: the surface printer first
     /// (so an out-of-subset face refuses by its surface, the primary
-    /// fact, not incidentally by a boundary carrier), then bounds
+    /// fact, not incidentally by a boundary carrier), once per surface
+    /// key, so faces wearing one surface cite one entity; then bounds
     /// (outer first, rings in stored order), then `same_sense`.
     ///
     /// **`same_sense` IS [`topo::Face::sense`]** (M5 S10). This is not
@@ -783,14 +718,22 @@ impl<'a> Writer<'a> {
             })?;
         let outer = face.outer;
         let rings = face.rings.clone();
+        let surface_key = face.surface;
         // The S10 orientation bit, emitted as `same_sense` (fn docs:
         // the two are the same predicate), turned over on a void's face.
         let same_sense = if face.sense != reversed { ".T." } else { ".F." };
         let surface = self
             .body
             .face_surface(face_key)
-            .ok_or(StepExportError::Corrupt {
-                what: "face key does not resolve",
+            .map_err(|miss| match miss {
+                SurfaceMiss::Stale => StepExportError::Corrupt {
+                    what: "face key does not resolve",
+                },
+                // A mid-surgery fact, never exportable.
+                SurfaceMiss::Pending => StepExportError::UnsupportedSurface {
+                    face: face_key,
+                    kind: "pending",
+                },
             })?;
         // The surface printers: every ELEMENTARY_SURFACE of the
         // kernel's closed enum maps to its exact AP214 twin, the
@@ -798,8 +741,7 @@ impl<'a> Writer<'a> {
         // [`Self::axis2_placement`]) — never a B-spline approximation
         // of an analytic kind (crate docs). A DESCRIBED NURBS surface
         // prints natively since M6-3 (`Self::b_spline_surface`, the
-        // loft walls); the one refusal left is the mvfs placeholder,
-        // a mid-surgery fact rather than a frontier.
+        // loft walls).
         // The analytic arms' placement is the surface's own frame.
         let frame = || {
             surface.frame().ok_or(StepExportError::Corrupt {
@@ -807,6 +749,7 @@ impl<'a> Writer<'a> {
             })
         };
         let surface_id = match *surface {
+            _ if let Some(&id) = self.shared.surfaces.get(&surface_key) => id,
             Surface::Plane { .. } => {
                 let placement = self
                     .axis2_placement(&frame()?, ["plane origin", "plane normal", "plane u_ref"])?;
@@ -822,7 +765,7 @@ impl<'a> Writer<'a> {
                     &frame()?,
                     ["cylinder origin", "cylinder axis", "cylinder u_ref"],
                 )?;
-                let r = fmt_real(radius, "cylinder radius")?;
+                let r = fmt_real(radius.get(), "cylinder radius")?;
                 self.emit(&format!("CYLINDRICAL_SURFACE('', #{placement}, {r})"))
             }
             // `conical_surface`: S(u, v) = location + (radius + v·tan
@@ -847,7 +790,7 @@ impl<'a> Writer<'a> {
             Surface::Cone { half_angle, .. } => {
                 let placement =
                     self.axis2_placement(&frame()?, ["cone apex", "cone axis", "cone u_ref"])?;
-                let angle = fmt_real(half_angle, "cone half-angle")?;
+                let angle = fmt_real(half_angle.get(), "cone half-angle")?;
                 self.emit(&format!("CONICAL_SURFACE('', #{placement}, 0.0, {angle})"))
             }
             // `spherical_surface`: S(u, v) = centre + radius·(cos v·
@@ -857,7 +800,7 @@ impl<'a> Writer<'a> {
             Surface::Sphere { radius, .. } => {
                 let placement = self
                     .axis2_placement(&frame()?, ["sphere centre", "sphere axis", "sphere u_ref"])?;
-                let r = fmt_real(radius, "sphere radius")?;
+                let r = fmt_real(radius.get(), "sphere radius")?;
                 self.emit(&format!("SPHERICAL_SURFACE('', #{placement}, {r})"))
             }
             // `toroidal_surface`: S(u, v) = centre + (R + r·cos v)·(cos
@@ -866,10 +809,10 @@ impl<'a> Writer<'a> {
             // minor angle v with v = 0 on the outer equator, seam at
             // `u_ref`).
             Surface::Torus {
-                major_radius,
-                minor_radius,
-                ..
+                ring: torus_ring, ..
             } => {
+                let major_radius = torus_ring.major_radius();
+                let minor_radius = torus_ring.minor_radius();
                 let placement =
                     self.axis2_placement(&frame()?, ["torus centre", "torus axis", "torus u_ref"])?;
                 let major = fmt_real(major_radius, "torus major radius")?;
@@ -882,17 +825,8 @@ impl<'a> Writer<'a> {
             // described NURBS surface exports natively, mirroring the
             // curve writer arm for arm — the non-rational simple
             // entity when every weight is exactly 1.0, otherwise the
-            // `RATIONAL_B_SPLINE_SURFACE` complex instance. The mvfs
-            // PLACEHOLDER keeps refusing (`surface_kind` names it).
-            Surface::Nurbs(ref payload) => {
-                if payload.is_placeholder() {
-                    return Err(StepExportError::UnsupportedSurface {
-                        face: face_key,
-                        kind: surface_kind(surface),
-                    });
-                }
-                self.b_spline_surface(payload)?
-            }
+            // `RATIONAL_B_SPLINE_SURFACE` complex instance.
+            Surface::Nurbs(ref payload) => self.b_spline_surface(payload)?,
             // An approximating surface refuses TYPED, and does not
             // print its fit. Printing the fit would be a lie of
             // omission in the file: AP214 has no way to carry "this
@@ -906,7 +840,7 @@ impl<'a> Writer<'a> {
             Surface::Approx(_) => {
                 return Err(StepExportError::UnsupportedSurface {
                     face: face_key,
-                    kind: surface_kind(surface),
+                    kind: surface.kind().name(),
                 });
             }
             // AP214's twin is `DEGENERATE_TOROIDAL_SURFACE`, whose
@@ -914,10 +848,11 @@ impl<'a> Writer<'a> {
             Surface::Spindle { .. } => {
                 return Err(StepExportError::UnsupportedSurface {
                     face: face_key,
-                    kind: surface_kind(surface),
+                    kind: surface.kind().name(),
                 });
             }
         };
+        self.shared.surfaces.insert(surface_key, surface_id);
         let mut bounds = Vec::with_capacity(1 + rings.len());
         bounds.push(self.face_bound(outer, true, reversed)?);
         for ring in rings {
@@ -1271,17 +1206,13 @@ mod tests {
         assert_eq!(rebuilt, flat);
     }
 
-    /// **The two `Surface::Nurbs` states are told apart.** This row
-    /// pins the surface records at byte level exactly as the curve
-    /// rows above pin theirs — both arms, the non-rational simple
+    /// **The `Surface::Nurbs` arms emit.** This row pins the surface
+    /// records at byte level exactly as the curve rows above pin theirs — both arms, the non-rational simple
     /// entity and the RATIONAL complex instance, even though the first
     /// corpus body is non-rational: cheap, and it keeps the arm from
     /// being dead code.
     #[test]
-    fn the_nurbs_surface_arms_emit_and_the_placeholder_refuses() {
-        let placeholder = Surface::<f64>::nurbs_placeholder();
-        assert_eq!(surface_kind(&placeholder), "nurbs placeholder");
-
+    fn the_nurbs_surface_arms_emit() {
         let patch = geom::NurbsSurface::new(
             KnotVector::unit_segment(core::num::NonZeroUsize::MIN),
             KnotVector::unit_segment(core::num::NonZeroUsize::MIN),
@@ -1294,8 +1225,6 @@ mod tests {
             vec![1.0; 4],
         )
         .expect("a validated bilinear patch");
-        assert_eq!(surface_kind(&Surface::Nurbs(patch.clone().into())), "nurbs");
-
         // Record pins, both arms (the curve pins' idiom).
         let body = Body::<f64>::new();
         let mut w = Writer::new(&body, geom_core::Tol::witness().eps());
@@ -1328,52 +1257,6 @@ mod tests {
             ),
             "rational record: {}",
             w.data
-        );
-    }
-
-    /// The "no description yet" NURBS carrier refuses typed rather
-    /// than printing poison — the curve-side twin of the mvfs surface
-    /// placeholder, and the one live `UnsupportedCurve` case.
-    ///
-    /// The refusal is DRIVEN here, not described: `printable_carrier`
-    /// is the gate [`Writer::edge_curve`] runs, on the same carrier,
-    /// and this reaches around nothing. No body can supply the
-    /// witness instead — a placeholder carrier fails
-    /// `EdgeCurve::certify` with `CertifyError::Unimplemented`, so no
-    /// certified curve in any build holds one — which is why the gate
-    /// is a function of the carrier alone.
-    #[test]
-    fn the_carrier_placeholder_refuses_typed() {
-        let placeholder = Curve3::<f64>::nurbs_placeholder();
-        let Curve3::Nurbs(ref payload) = placeholder else {
-            panic!("the placeholder is a NURBS curve");
-        };
-        assert!(payload.is_placeholder());
-
-        let edge = EdgeKey::default();
-        match printable_carrier(&placeholder, edge) {
-            Err(StepExportError::UnsupportedCurve { edge: named, kind }) => {
-                assert_eq!(named, edge, "the refusal names the edge it was asked about");
-                assert_eq!(kind, "nurbs placeholder");
-            }
-            other => panic!("expected UnsupportedCurve, got {other:?}"),
-        }
-
-        // The DESCRIBED twin passes the same gate: what refuses is the
-        // placeholder, never every NURBS carrier — the described net
-        // prints as B_SPLINE_CURVE_WITH_KNOTS.
-        let described = Curve3::Nurbs(
-            NurbsCurve3::new(
-                KnotVector::unit_segment(core::num::NonZeroUsize::MIN),
-                vec![Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)],
-                vec![1.0, 1.0],
-            )
-            .expect("a validated degree-1 net")
-            .into(),
-        );
-        assert!(
-            printable_carrier(&described, edge).is_ok(),
-            "a described NURBS carrier is printable"
         );
     }
 }

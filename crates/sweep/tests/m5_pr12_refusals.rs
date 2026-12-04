@@ -156,7 +156,7 @@ fn a_same_surface_smooth_split_is_a_smooth_seam_left_as_it_is() {
             [e.he_plus, e.he_minus].iter().all(|he| {
                 body.get_half_edge(*he)
                     .and_then(|h| body.get_loop(h.parent_loop))
-                    .and_then(|l| body.face_surface(l.face))
+                    .and_then(|l| body.face_surface(l.face).ok())
                     .is_some_and(|s| matches!(s, geom::Surface::Cylinder { .. }))
             })
         })
@@ -212,7 +212,7 @@ fn a_planar_chain_ending_at_a_curved_neighbour_refuses_its_curved_end_face() {
             [e.he_plus, e.he_minus].iter().all(|he| {
                 body.get_half_edge(*he)
                     .and_then(|h| body.get_loop(h.parent_loop))
-                    .and_then(|l| body.face_surface(l.face))
+                    .and_then(|l| body.face_surface(l.face).ok())
                     .is_some_and(|s| matches!(s, geom::Surface::Plane { .. }))
             })
         })
@@ -247,7 +247,7 @@ fn spine_unsupported_names_the_canal_surface_unit() {
                 .filter_map(|he| {
                     let h = body.get_half_edge(*he)?;
                     Some(matches!(
-                        body.face_surface(body.get_loop(h.parent_loop)?.face)?,
+                        body.face_surface(body.get_loop(h.parent_loop)?.face).ok()?,
                         geom::Surface::Torus { .. }
                     ))
                 })
@@ -293,13 +293,16 @@ fn assert_same_recourse(definite: &BlendError, escalated: &BlendError, fragment:
 #[test]
 fn trio_spine_regularity() {
     let b = band();
-    // Definitely negative: r = 1, spine curvature 2 ⇒ 1 − 2 = −1.
-    let definite = spine_regularity(2.0, 1.0, b).unwrap_err();
-    // Exactly on: r·κ = 1 ⇒ margin exactly 0 — a refusal, not a pass.
-    let exact = spine_regularity(1.0, 1.0, b).unwrap_err();
+    let size = |x: f64| geom_core::Size::new(x).unwrap();
+    let spine = sweep::blend::arms::Spine::Circle;
+    let b = (topo::EdgeKey::default(), b);
+    // Definitely negative: r = 1, spine radius 1/2 ⇒ 1 − 2 = −1.
+    let definite = spine_regularity(spine(0.5), size(1.0), b).unwrap_err();
+    // Exactly on: s = r ⇒ margin exactly 0 — a refusal, not a pass.
+    let exact = spine_regularity(spine(1.0), size(1.0), b).unwrap_err();
     assert!(matches!(exact, BlendError::SpineIrregular { .. }));
-    // In band: margin = 5ε.
-    let escalated = spine_regularity((1.0 - in_band()) / 1.0, 1.0, b).unwrap_err();
+    // In band: margin about 5ε.
+    let escalated = spine_regularity(spine(1.0 / (1.0 - in_band())), size(1.0), b).unwrap_err();
     assert_same_recourse(
         &definite,
         &escalated,
@@ -323,8 +326,8 @@ fn trio_spine_regularity() {
 fn trio_hostless_annulus_ring_containment() {
     let phi = 11.25f64.to_radians();
     let refuse = |d: f64| -> BlendError {
-        let body = sweep::test_support::bored_cylinder(0.16, d, phi, tol());
-        let arcs = sweep::test_support::z_rim(&body, 1.0, 1.0, false);
+        let body = sweep::test_support::keyed::bored_cylinder(0.16, d, phi, tol());
+        let arcs = body.cap_rim(0, sweep::test_support::Cap::Top);
         sweep::blend::build::fillet_edges(
             &sweep::test_support::at_rest(&body, tol()),
             &arcs,
@@ -380,10 +383,10 @@ fn trio_hostless_annulus_ring_containment() {
 #[test]
 fn trio_coaxial_ring_containment_is_answered_by_the_screen() {
     let refuse = |a: f64| -> BlendError {
-        let mut body = sweep::test_support::domed_boss(a, tol());
+        let mut body = sweep::test_support::keyed::domed_boss(a, tol());
         body.merge_coplanar_faces(tol())
             .expect("the pole-split caps repair");
-        let arcs = sweep::test_support::rim_arcs_at(&body, 1.0, 1.0);
+        let arcs = body.rim(0, sweep::test_support::boss_rims::TOP_OUTER);
         sweep::blend::build::fillet_edges(
             &sweep::test_support::at_rest(&body, tol()),
             &arcs,
@@ -477,7 +480,7 @@ fn plane(normal: Vec3<f64>) -> geom::Surface<f64> {
 /// sides' material on their normals' far side, walked along `+z`.
 fn plane_wedge(na: Vec3<f64>, nb: Vec3<f64>) -> geom_brep::WedgeVerdict {
     let (a, b) = (plane(na), plane(nb));
-    let axis = geom::Curve3::line(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+    let axis = geom::Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_z());
     let side = |surface| geom_brep::SideFace {
         surface,
         sense: true,
@@ -663,10 +666,8 @@ fn tilted_rim(departure: f64) -> (Body<f64>, Vec<EdgeKey>) {
         .filter_map(|(k, e)| {
             let c = body.get_curve_geom(e.curve)?.certified()?;
             match c.carrier() {
-                geom::Curve3::Circle(circle @ geom::Circle { frame, .. })
-                    if frame.origin().z > 0.5 =>
-                {
-                    let _ = frame.origin();
+                geom::Curve3::Circle(circle) if circle.frame().origin().z > 0.5 => {
+                    let _ = circle.frame().origin();
                     Some((k, circle.radius()))
                 }
                 _ => None,
@@ -685,7 +686,7 @@ fn tilted_rim(departure: f64) -> (Body<f64>, Vec<EdgeKey>) {
         .find_map(|he| {
             let h = body.get_half_edge(he)?;
             let f = body.get_loop(h.parent_loop)?.face;
-            matches!(body.face_surface(f)?, geom::Surface::Plane { .. }).then_some(f)
+            matches!(body.face_surface(f).ok()?, geom::Surface::Plane { .. }).then_some(f)
         })
         .expect("the cap side of the rim");
     let geom::Surface::Plane {

@@ -426,7 +426,7 @@ fn voided_body_exports_brep_with_voids() {
 #[test]
 fn an_inside_out_body_refuses_at_the_gate_not_the_writer() {
     let tol = Tol::witness();
-    let gate = |body: topo::Body<f64>| match topo::finish(body, tol) {
+    let gate = |body: topo::Body<f64>| match topo::finish(topo::Built::of(body), tol) {
         Ok(_) => panic!("an inside-out body passed the at-rest gate"),
         Err(findings) => findings,
     };
@@ -473,7 +473,7 @@ fn empty_body_refuses_typed() {
 }
 
 /// mvfs's skeletal body — one face bounded by an empty loop, its
-/// surface the "no description yet" placeholder — is legal only
+/// surface still pending — is legal only
 /// mid-construction, so the at-rest gate refuses it and the writer
 /// never sees it.
 #[test]
@@ -482,7 +482,7 @@ fn a_mid_surgery_body_cannot_reach_the_writer() {
     body.mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
         .unwrap();
     assert!(
-        topo::finish(body, Tol::witness()).is_err(),
+        topo::finish(topo::Built::of(body), Tol::witness()).is_err(),
         "a skeleton is not at rest"
     );
 }
@@ -536,6 +536,34 @@ fn a_mid_surgery_body_cannot_reach_the_writer() {
 /// turn's `sin π` (`-1.2246467991473532E-16`) where it was the sketch
 /// normal negated, paired with that placement's direction (a pair a
 /// rounding off square).
+///
+/// **Regenerated when the writer cited one surface entity per surface
+/// key** (`[import]`, "Records follow the file"): nine fixtures, each
+/// face whose key an earlier face wore citing that face's entity, and the
+/// ids after it shifted. Surface entities: `ball` 2 → 1, `boss_union`
+/// 10 → 8, `composed_die` 89 → 68, `cone` 3 → 2, `cut_cylinder` 4 → 3,
+/// `die_pips` 48 → 27, `donut` 2 → 1, `kiss_assembly` 22 → 19,
+/// `lily_lantern` 6 → 4; no face, point or edge moved. `composed_die`
+/// also carries a move main's writer had made and the fixture had not:
+/// 12 `DIRECTION`s `(0.0, 0.0, 1.0)` written `(-0.0, 0.0, 1.0)`, the
+/// last commits of the carrier-frames row (PR 7131) after its own
+/// regeneration. The sign of a zero component is one real number either
+/// way, and nothing reads it: the importer folds it at translation.
+///
+/// **Regenerated when a full revolve's curved wall became one band**
+/// (LATHE, `lathe/full-revolve-one-band`): five fixtures, `ball`,
+/// `cone`, `die_pips`, `composed_die` and `lily_lantern`, each curved
+/// revolve wall one `ADVANCED_FACE` closing on its one seam meridian
+/// where it was two half-bands meeting at a meridian and its π copy.
+/// Faces `ball` 2 → 1, `cone` 3 → 2, `die_pips` 48 → 27,
+/// `composed_die` 89 → 68, `lily_lantern` 6 → 4; every other fixture is
+/// byte for byte what it was.
+/// **Regenerated when the Rodrigues arm spelled its last term
+/// `k × (k × v)/(1 + c)`** (`least_turn_rodrigues`, so that a pair one
+/// direction turns by the identity through the arithmetic): the same 5
+/// lines in `swept_elbow`, each a 6.1e-17 component moved by an ulp or
+/// two. The arm's former spelling on the same head writes every fixture
+/// back byte for byte.
 #[test]
 fn committed_fixtures_are_byte_golden() {
     for (name, body) in common::fixture_corpus() {
@@ -580,10 +608,10 @@ fn committed_fixtures_are_byte_golden() {
 /// one mechanism and against the other: the fence's conversion is
 /// present in BOTH arms, so it cannot be what moved them.
 ///
-/// **What the surviving 1-ULP gap is, and is not.** The corner
-/// vertices sit one ULP BELOW the plane they bound, and always have —
-/// it is what the committed fixture carries and what the pre-U2
-/// kernel produced. It is a property of the boolean's crossing
+/// **What the 1-ULP gap was, and was not.** Until GERM U4c (the second
+/// A/B below) the corner vertices sat one ULP BELOW the plane they
+/// bound — what the committed fixture carried and what the pre-U2
+/// kernel produced. It was a property of the boolean's crossing
 /// arithmetic in 3-space, which places vertices; descriptions do not
 /// place vertices. The row pins the complementary structural fact
 /// below: the plate's top is a plane whose `u_ref` and `v_ref` both
@@ -591,10 +619,26 @@ fn committed_fixtures_are_byte_golden() {
 /// parameter and no arithmetic in that evaluation can round. So an
 /// edge DESCRIBED in that chart lies on the plane exactly, while the
 /// VERTEX bounding it need not — and the gap between those two facts
-/// is the boolean's, untouched by this unit and out of its scope.
+/// was the boolean's, untouched by that unit and out of its scope.
+///
+/// **The second A/B: GERM U4c moved the three corners to exactly `1.0`**
+/// (PR 7818, `a90a6e4d43`, the planar lane reading `cross`). Before it the
+/// boolean placed a straight edge's crossing of a plane face by
+/// interpolating between the edge's ends, which put the boss's three
+/// corners at `z = 1.0_f64.next_down()`. Since it, the crossing is the
+/// carrier's own root from `cross`, the line evaluated there, and the
+/// corners read `z = 1.0`; `x` and `y` are bit-for-bit as before, and so is
+/// every other line of `boss_union.step` but those three
+/// `CARTESIAN_POINT`s (`#40`, `#42`, `#51`), regenerated in the same
+/// change. `1.0` is exact, not a rounding the other way: each corner's
+/// edge is a ruling of the boss's wall, a `LINE` along `(0, 0, 1)` exactly,
+/// and the plate's top is the plane `z = 1` exactly, so their crossing has
+/// `z = 1` exactly, a representable number, which is now what the vertex
+/// carries. The 1-ULP gap below is gone, and the vertex lies on the plane
+/// it bounds bitwise, as the row's name says.
 ///
 /// **If this value ever moves, do NOT update the number.** Pinning
-/// `1.0_f64.next_down()` means the row goes red the day the boolean's
+/// `1.0` means the row goes red the day the boolean's
 /// crossing arithmetic changes — which is the point, not a
 /// maintenance cost. A red here is a FACT TO SURFACE (the boolean now
 /// places this vertex somewhere else, deliberately or not), never a
@@ -606,8 +650,8 @@ fn committed_fixtures_are_byte_golden() {
 /// applied rather than a judgement asserted: a gap inside ε is only
 /// actionable if some site assumes BITWISE membership of a vertex in a
 /// surface, and a search of the kernel finds none — the bitwise
-/// comparisons that exist are surface-to-surface (`surface_sig`'s
-/// dedup), curve-to-curve (`step_import::on_built::bitwise_twin`) and vertex-to-vertex
+/// comparisons that exist are curve-to-curve
+/// (`step_import::on_built::bitwise_twin`) and vertex-to-vertex
 /// (the boolean zip's coincidence requirement). This row is the
 /// record.
 #[test]
@@ -615,7 +659,7 @@ fn boss_union_seam_vertices_are_exactly_on_the_plate_top() {
     let body = common::boss_union();
     // (2) first: the chart cannot express any z but the plane's own.
     let tops: Vec<_> = body
-        .surfaces()
+        .described_surfaces()
         .filter_map(|(k, s)| match s {
             geom::Surface::Plane { frame }
                 if frame.origin().z == 1.0 && frame.axis().z.abs() == 1.0 =>
@@ -648,14 +692,13 @@ fn boss_union_seam_vertices_are_exactly_on_the_plate_top() {
         for (cx, cy) in corners {
             if p.x == cx && p.y == cy && (p.z - 1.0).abs() < 0.5 {
                 assert_eq!(
-                    p.z,
-                    1.0_f64.next_down(),
+                    p.z, 1.0,
                     "a boss corner vertex carries what the BOOLEAN's crossing \
-                     arithmetic produced from the strut's minted carrier — one ULP \
-                     below the plane it bounds, which is the value the committed \
-                     fixture carries and the value the pre-U2 kernel produced. \
-                     Reading exactly 1.0 here means the strut's carrier was rebuilt \
-                     rather than restated (see the doc comment's A/B), and \
+                     arithmetic produced from the strut's minted carrier: since GERM \
+                     U4c the vertical ruling's own root on the plate's top, exactly \
+                     1.0, the value the committed fixture carries (see the doc \
+                     comment's second A/B). Any other value means the boolean now \
+                     places this vertex elsewhere, and \
                      `committed_fixtures_are_byte_golden` will be red beside this row"
                 );
                 found += 1;

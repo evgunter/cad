@@ -140,7 +140,7 @@
 //! the edge's endpoint points and the body's surfaces through the
 //! scalar's edge door ([`crate::AtRestPolicy::attach_edge`]: certified
 //! in full where the scalar certifies, minted where it never does), and
-//! a failure is a typed [`EulerOpError::Certification`] with the body
+//! a failure is a typed [`EulerOpError::DescriptionUncertified`] with the body
 //! untouched (atomicity extends over the geometry gate). Face-minting operators take the new
 //! face's surface as a [`FaceSurface`] spec (inherit the split face's
 //! key / mint a new [`Surface`] / share an existing key); the new
@@ -149,10 +149,9 @@
 //!
 //! - `mvfs`/`mev` insert the given [`Point3`] as a new point (only
 //!   vertex-creating operators carry coordinates — Mäntylä ch. 11).
-//!   `mvfs`'s seed face gets the [`Surface::Nurbs`]
-//!   representable-unimplemented placeholder — the honest "no
-//!   description yet" state (a sweep's seed face becomes a cap whose
-//!   plane exists only later; attach it via
+//!   `mvfs`'s seed face gets a pending surface slot
+//!   ([`crate::SurfaceSlot::Pending`]) — "no description yet" (a sweep's
+//!   seed face becomes a cap whose plane exists only later; attach it via
 //!   [`Body::set_face_surface`](crate::construction::Construct::set_face_surface)). Legal mid-construction; the tier-3
 //!   validator rejects it at rest.
 //! - `mev`/`mef`/`mekr` certify their curve spec with `he_plus`'s
@@ -250,7 +249,7 @@ use geom_brep::recourse::ReadAt;
 use geom_brep::{CertifyError, EdgeCurve, EdgeCurveSpec};
 
 use crate::policy_lane::{KernelSite, Origin};
-use geom_core::{Band, Decide, Point3, Real, Tol};
+use geom_core::{Band, BandError, Decide, Point3, Real, Tol};
 use slotmap::SecondaryMap;
 
 use crate::attach::{Slot, require_description_adjacent};
@@ -259,7 +258,7 @@ use crate::entity::{
     Edge, EdgeKey, EntityId, Face, FaceKey, GeomRef, HalfEdge, HalfEdgeKey, Loop, LoopBoundary,
     LoopKey, Shell, ShellKey, Solid, SolidKey, Vertex, VertexKey,
 };
-use crate::geometry::{CurveKey, PointKey, SurfaceKey};
+use crate::geometry::{CurveKey, PointKey, SurfaceKey, SurfaceSlot};
 use crate::joint::JointElement;
 use crate::live::{Arg, KeySource, Live, link, linked, lookup, proven, require_key};
 use crate::pcurves::{SiteFace, SiteHalf, SiteLoop, SiteRows};
@@ -285,6 +284,15 @@ pub enum FaceSurface<T: Real> {
         /// The surface to mint.
         surface: Surface<T>,
         /// The material side against `surface`'s chart normal.
+        sense: bool,
+    },
+    /// Mint a pending surface slot for the new face
+    /// ([`crate::SurfaceSlot::Pending`]): the face
+    /// waits for a describing door to give it a surface (a sweep's
+    /// transient disc, killed before the body finishes).
+    Pending {
+        /// The provisional material side; a pending slot has no chart
+        /// normal to state it against.
         sense: bool,
     },
     /// Share an existing surface key (identical-by-construction
@@ -318,7 +326,7 @@ pub enum RechartDoor {
     /// ring.
     Mfkrh,
     /// [`Body::mfkrh_plug`](crate::construction::Construct::mfkrh_plug): mints a face from a ring on a fresh
-    /// placeholder chart, which asks only the strand. Its caller picks
+    /// pending slot, which asks only the strand. Its caller picks
     /// no chart, so its lever is the door: [`Body::mfkrh`](crate::construction::Construct::mfkrh), which takes
     /// one.
     MfkrhPlug,
@@ -455,8 +463,8 @@ impl RechartDoor {
                  certifies each re-description it is handed against the new chart"
             ),
             Self::MfkrhPlug => format!(
-                "{name}: the face it would mint from face {face:?} lies on a fresh placeholder \
-                 chart that {named} not name. Recourse: promote the ring with mfkrh onto a \
+                "{name}: the face it would mint from face {face:?} lies on a fresh pending \
+                 slot that {named} not name. Recourse: promote the ring with mfkrh onto a \
                  chart its certified edges name"
             ),
             Self::RingMove => format!(
@@ -619,9 +627,8 @@ pub struct MvfsCreated {
     pub vertex: VertexKey,
     /// The new point carrying the given coordinates.
     pub point: PointKey,
-    /// The face's surface: the `Surface::Nurbs` "no description yet"
-    /// placeholder (module docs, geometry policy) — attach the real
-    /// surface via [`Body::set_face_surface`](crate::construction::Construct::set_face_surface) before rest.
+    /// The face's surface slot, pending (module docs, geometry policy) —
+    /// attach the real surface via [`Body::set_face_surface`](crate::construction::Construct::set_face_surface) before rest.
     pub surface: SurfaceKey,
 }
 
@@ -791,7 +798,11 @@ fn require_chord_adjacent<T: Real>(
     if after == Slot::Kept(old) {
         return Ok(());
     }
-    require_description_adjacent(None, &spec.description, [Slot::Kept(old), after])
+    require_description_adjacent(
+        EdgeSubject::Minted,
+        &spec.description,
+        [Slot::Kept(old), after],
+    )
 }
 
 /// The lever of an edge at rest whose faces' join reads in band or mixed
@@ -800,6 +811,38 @@ fn require_chord_adjacent<T: Real>(
 pub(crate) const REST_JOIN_LEVER: &str = geom_core::move_lever!(
     "so the faces meet clearly smoothly or clearly at a corner along the edge"
 );
+
+/// The edge a description refusal is about
+/// ([`EulerOpError::DescriptionUncertified`],
+/// [`EulerOpError::DescriptionNotAdjacent`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EdgeSubject {
+    /// An edge the body holds.
+    Keyed(EdgeKey),
+    /// The edge the door would mint, which has no key before the
+    /// mutation phase.
+    Minted,
+}
+
+impl EdgeSubject {
+    /// The key, where the edge has one.
+    #[must_use]
+    pub const fn key(self) -> Option<EdgeKey> {
+        match self {
+            Self::Keyed(edge) => Some(edge),
+            Self::Minted => None,
+        }
+    }
+}
+
+impl fmt::Display for EdgeSubject {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Keyed(edge) => write!(f, "edge {edge:?}"),
+            Self::Minted => f.write_str("the minted edge"),
+        }
+    }
+}
 
 /// A failed Euler-operator precondition. Closed enum (D3 style); the
 /// body is untouched whenever one of these is returned (the operators
@@ -813,7 +856,7 @@ pub(crate) const REST_JOIN_LEVER: &str = geom_core::move_lever!(
 /// body tier-1-valid, and panics naming the record (D2 row 4, "a torn
 /// body is a kernel bug").
 ///
-/// (`Eq` was dropped at M2 PR 3: [`EulerOpError::Certification`]
+/// (`Eq` was dropped at M2 PR 3: [`EulerOpError::DescriptionUncertified`]
 /// carries margin diagnostics with `f64` payloads.)
 #[derive(Clone, Debug, PartialEq)]
 // The companion fieldless enum is the compiler's own statement of this
@@ -831,20 +874,26 @@ pub(crate) const REST_JOIN_LEVER: &str = geom_core::move_lever!(
     )
 )]
 pub enum EulerOpError {
-    /// The curve-geometry spec failed its D4 ¶2 certification at the
-    /// attachment gate (residual exceeded, sliver escalation,
-    /// unresolved/unimplemented described surface, …) — the typed
-    /// operation-time failure of D4 ¶3. The body is untouched.
-    Certification {
+    /// A description a door was asked to write does not certify (D4 ¶2;
+    /// the typed operation-time failure of D4 ¶3): the spec a caller
+    /// handed it ([`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve), a minting door's curve, a
+    /// describing door's listed re-description, certified on the charts
+    /// the move gives its edge) or the pieces a door cuts from the
+    /// description the body holds ([`Body::split_edge`](crate::construction::Construct::split_edge)'s children: the
+    /// first keeps the parent's key, the second is minted). Raised
+    /// before the mutation phase, so the body is untouched.
+    DescriptionUncertified {
+        /// The edge the description is for.
+        edge: EdgeSubject,
         /// The certification failure.
         error: CertifyError,
     },
-    /// A re-based edge would carry a carrier that does not describe it
+    /// A re-based edge would keep a carrier that does not describe it
     /// at the endpoints the move gives it: [`Body::mev`](crate::construction::Construct::mev)'s fan site
     /// re-certifying the moved run's stored description, or
     /// [`Body::kev_describing`](crate::construction::Construct::kev_describing) re-certifying a merged member it was
-    /// not handed a spec for, or certifying the spec it was handed.
-    /// Raised in the plan phase, so the body is untouched.
+    /// not handed a spec for. Raised in the plan phase, so the body is
+    /// untouched.
     ///
     /// The description is authoritative and the carrier is its
     /// certified cache (D2/D4 ¶2), so an operator that cannot certify
@@ -923,10 +972,8 @@ pub enum EulerOpError {
     /// surfaces are its adjacent faces'; a seam's surface is on both
     /// sides).
     DescriptionNotAdjacent {
-        /// The edge whose description is incoherent with its faces;
-        /// `None` for the edge a minting door would mint, which has no
-        /// key before the mutation phase.
-        edge: Option<EdgeKey>,
+        /// The edge whose description is incoherent with its faces.
+        edge: EdgeSubject,
     },
     /// A keys-only re-chart door ([`RechartDoor`]) would leave these
     /// edges described against a surface their faces no longer wear:
@@ -989,17 +1036,6 @@ pub enum EulerOpError {
         /// The stranded edges no re-description was listed for.
         edges: Vec<EdgeKey>,
     },
-    /// A describing door: a listed re-description does not certify
-    /// against the charts the move gives its edge. Raised in the plan
-    /// phase, so the body is untouched.
-    RechartFalsifies {
-        /// The door that refuses.
-        door: RechartDoor,
-        /// The edge that does not certify.
-        edge: EdgeKey,
-        /// The typed certification failure.
-        error: CertifyError,
-    },
     /// A describing door: a boundary moved onto a plane has a certified
     /// edge no key vouches for there with an end, or an interior
     /// certification sample, definitely off that plane — tier 3's
@@ -1048,6 +1084,11 @@ pub enum EulerOpError {
     /// half-edges that are not mates. Raised in the plan phase, so the
     /// body is untouched.
     Argument(BadArgument),
+    /// The run's tolerance gives no linear band ([`Band::linear`]'s
+    /// refusal, where its arms are derived): a door that certifies or
+    /// places reads its margins in that band. Raised before the mutation
+    /// phase, so the body is untouched.
+    Band(BandError),
     /// [`MevSite::Fan`]'s half-edges start at different vertices — there
     /// is no shared fan to split.
     FanStartMismatch {
@@ -1424,8 +1465,11 @@ impl EulerOpError {
     fn text(&self, at: Option<ReadAt>) -> String {
         use geom_brep::recourse::read_at;
         match self {
-            Self::Certification { error } => {
-                format!("geometry attachment gate: {}", read_at(error, at))
+            Self::DescriptionUncertified { edge, error } => {
+                format!(
+                    "{edge}'s description does not certify: {}",
+                    read_at(error, at)
+                )
             }
             Self::RebasedCarrier { edge, error } => format!(
                 "re-based edge {edge:?} would keep a carrier its endpoint left: {}",
@@ -1452,10 +1496,6 @@ impl EulerOpError {
                 format!("edge {edge:?} is re-described twice")
             }
             Self::DescriptionNotAdjacent { edge } => {
-                let edge = edge.map_or_else(
-                    || "the edge the door mints".to_string(),
-                    |edge| format!("edge {edge:?}"),
-                );
                 format!(
                     "{edge}: its description names surfaces that are not its two faces' \
                      surfaces (D2 adjacency coherence). Recourse: describe it against the \
@@ -1475,12 +1515,6 @@ impl EulerOpError {
                  their stored descriptions on the moved charts)",
                 door.name(),
                 door.carried()
-            ),
-            Self::RechartFalsifies { door, edge, error } => format!(
-                "{}: edge {edge:?}'s re-description does not certify on the charts the move \
-                 gives it: {}",
-                door.name(),
-                read_at(error, at)
             ),
             Self::RechartOffBoundary { door, face, on } => format!(
                 "{}: face {face:?}'s boundary does not lie on the plane it moves onto ({on} is \
@@ -1507,6 +1541,7 @@ impl EulerOpError {
                 format!("set_face_surfaces_describing: face {face:?} is moved twice")
             }
             Self::Argument(bad) => bad.to_string(),
+            Self::Band(e) => e.to_string(),
             Self::FanStartMismatch { he1, he2 } => format!(
                 "mev fan: half-edges {he1:?} and {he2:?} start at different \
                  vertices"
@@ -1824,7 +1859,8 @@ pub(crate) fn every_euler_op_error_once()
     let ek = EdgeKey::default();
     let vk = VertexKey::default();
     let errors = [
-        EulerOpError::Certification {
+        EulerOpError::DescriptionUncertified {
+            edge: EdgeSubject::Keyed(ek),
             error: CertifyError::Unimplemented,
         },
         EulerOpError::RebasedCarrier {
@@ -1835,15 +1871,12 @@ pub(crate) fn every_euler_op_error_once()
         EulerOpError::MergeRebasesCarriers { edges: vec![ek] },
         EulerOpError::NotMergedMember { edge: ek },
         EulerOpError::DuplicateRedescription { edge: ek },
-        EulerOpError::DescriptionNotAdjacent { edge: Some(ek) },
+        EulerOpError::DescriptionNotAdjacent {
+            edge: EdgeSubject::Keyed(ek),
+        },
         EulerOpError::RechartStrandsDescriptions {
             door: RechartDoor::Mef,
             edges: vec![ek],
-        },
-        EulerOpError::RechartFalsifies {
-            door: RechartDoor::KefDescribing,
-            edge: ek,
-            error: CertifyError::Unimplemented,
         },
         EulerOpError::RechartUnvouched {
             door: RechartDoor::RingMove,
@@ -1879,6 +1912,10 @@ pub(crate) fn every_euler_op_error_once()
         EulerOpError::Argument(BadArgument::Stale {
             role: "he",
             key: EntityId::HalfEdge(he),
+        }),
+        EulerOpError::Band(BandError::InvalidValue {
+            field: geom_core::BandField::Escalate,
+            value: f64::INFINITY,
         }),
         EulerOpError::FanStartMismatch { he1: he, he2: he },
         EulerOpError::NotSameLoop { he1: he, he2: he },
@@ -2151,7 +2188,7 @@ impl<T: Decide> Body<T> {
         let before = self.arena_counts();
 
         let point_key = self.add_point(point);
-        let surface = self.add_surface(Surface::nurbs_placeholder());
+        let surface = self.add_pending_surface();
         let vertex = self.add_vertex(
             Vertex {
                 point: point_key,
@@ -2469,6 +2506,7 @@ impl<T: Decide> Body<T> {
             [plan.he1_loop, plan.he2_loop].map(|l| proven(&self.loops, l, EntityId::Loop).face);
         let certified = self.certify_edge_spec(
             Origin::Callers,
+            EdgeSubject::Minted,
             None,
             curve.kept().as_ref(),
             curve.spec(false, p_old, point),
@@ -2739,6 +2777,7 @@ impl<T: Decide> Body<T> {
         // ---- Geometry gate (still no mutation). ----
         let certified = self.certify_edge_spec(
             Origin::Callers,
+            EdgeSubject::Minted,
             None,
             curve.kept().as_ref(),
             curve.spec(false, p_old, point),
@@ -2970,6 +3009,7 @@ impl<T: Decide> Body<T> {
         require_chord_adjacent(&spec, (inherit_surface, after))?;
         let certified = self.certify_edge_spec(
             Origin::Callers,
+            EdgeSubject::Minted,
             None,
             kept.as_ref(),
             spec,
@@ -3152,6 +3192,7 @@ impl<T: Decide> Body<T> {
         require_chord_adjacent(&spec, (inherit_surface, after))?;
         let certified = self.certify_edge_spec(
             Origin::Callers,
+            EdgeSubject::Minted,
             None,
             kept.as_ref(),
             spec,
@@ -3693,9 +3734,11 @@ impl<T: Decide> Body<T> {
     /// resolved from this body's arena, through the scalar's edge door
     /// ([`crate::AtRestPolicy::attach_edge`]), as `origin`'s data
     /// ([`Origin`]).
-    /// `edge` is the existing edge the spec certifies (a re-description,
-    /// a split child, a merged member), `None` where the door mints a new
-    /// edge; `faces` are the two faces the edge bounds as this door
+    /// `edge` is the existing edge whose stored image and certificate
+    /// the spec is read against (a re-description, a split child, a
+    /// merged member), `None` where the door mints a new edge; `subject`
+    /// is the edge a refusal names, which for a split's second child is
+    /// the minted one though `edge` is its parent; `faces` are the two faces the edge bounds as this door
     /// leaves them, read as the body stands before it (the face a minted
     /// strut or chord lies in, twice), which lever its wedge
     /// ([`fn@crate::wedge_reach`]). Those are not always the faces of the
@@ -3711,11 +3754,12 @@ impl<T: Decide> Body<T> {
     ///
     /// # Errors
     ///
-    /// [`EulerOpError::Certification`] on the door's refusal.
+    /// [`EulerOpError::DescriptionUncertified`] on the door's refusal.
     #[allow(clippy::too_many_arguments)] // the certification's, plus whose data it is
     pub(crate) fn certify_edge_spec(
         &self,
         origin: Origin,
+        subject: EdgeSubject,
         edge: Option<EdgeKey>,
         kept: Option<&geom_brep::LocusCertificate<T>>,
         spec: EdgeCurveSpec<T>,
@@ -3727,9 +3771,7 @@ impl<T: Decide> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        let band = Band::linear(tol).map_err(|e| EulerOpError::Certification {
-            error: CertifyError::Band(e),
-        })?;
+        let band = Band::linear(tol).map_err(EulerOpError::Band)?;
         let reach = crate::wedge_reach(
             self,
             faces,
@@ -3743,9 +3785,8 @@ impl<T: Decide> Body<T> {
             _ => None,
         };
         let own = edge
-            .and_then(|edge| self.edges.get(edge))
-            .and_then(|data| self.get_curve_geom(data.curve))
-            .and_then(|curve| curve.certified())
+            .and_then(|edge| self.edge(edge))
+            .and_then(crate::live::EdgeView::certified)
             .and_then(geom_brep::EdgeCurve::locus_certificate);
         let kept: Vec<_> = kept.into_iter().chain(own).collect();
         crate::policy_lane::certify_stated(
@@ -3753,13 +3794,16 @@ impl<T: Decide> Body<T> {
             spec,
             p_start,
             p_end,
-            |k| self.surfaces.get(k).cloned(),
+            |k| self.resolve_surface(k),
             reach,
             band,
             stated.as_ref(),
             &kept,
         )
-        .map_err(|error| EulerOpError::Certification { error })
+        .map_err(|error| EulerOpError::DescriptionUncertified {
+            edge: subject,
+            error,
+        })
     }
 
     /// The image `edge` already carries on the spline side of its
@@ -3779,7 +3823,7 @@ impl<T: Decide> Body<T> {
             .find_map(|he| {
                 let surface = self.faces.get(self.face_of_half_edge(he)?)?.surface;
                 let on_pair = pair.keys().contains(&surface);
-                let spline = self.surfaces.get(surface)?.spline_chart().is_some();
+                let spline = self.get_surface(surface).ok()?.spline_chart().is_some();
                 (on_pair && spline).then_some((he, surface))
             })
             .and_then(|(he, surface)| {
@@ -3856,11 +3900,12 @@ impl<T: Decide> Body<T> {
         edge: EdgeKey,
         run: &[HalfEdgeKey],
     ) -> Result<Option<&EdgeCurve<T>>, EulerOpError> {
-        let edge_data = proven(&self.edges, edge, EntityId::Edge);
-        match self.edge_curve_linked(edge, edge_data) {
+        let edge_data = self.proven_edge(edge);
+        match edge_data.curve() {
             crate::null::CurveGeom::Certified(curve) => Ok(Some(curve)),
             crate::null::CurveGeom::NullScaffold(_)
-                if run.contains(&edge_data.he_plus) && run.contains(&edge_data.he_minus) =>
+                if run.contains(&edge_data.record().he_plus)
+                    && run.contains(&edge_data.record().he_minus) =>
             {
                 Ok(None)
             }
@@ -3974,15 +4019,13 @@ impl<T: Decide> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        let band = Band::linear(tol).map_err(|e| EulerOpError::Certification {
-            error: CertifyError::Band(e),
-        })?;
+        let band = Band::linear(tol).map_err(EulerOpError::Band)?;
         for edge_key in self.run_edges(run) {
             let Some(curve) = self.rebased_carrier(edge_key, run)? else {
                 continue;
             };
             let (p_start, p_end) = self.rebased_endpoints(edge_key, run, p_new);
-            let surfaces = |k| self.surfaces.get(k).cloned();
+            let surfaces = |k| self.resolve_surface(k);
             let reach = crate::wedge_reach(
                 self,
                 crate::edge_faces(self, edge_key),
@@ -4061,7 +4104,9 @@ impl<T: Decide> Body<T> {
         };
         let sense = match *spec {
             FaceSurface::Inherit => derived,
-            FaceSurface::New { sense, .. } | FaceSurface::Shared { sense, .. } => {
+            FaceSurface::New { sense, .. }
+            | FaceSurface::Shared { sense, .. }
+            | FaceSurface::Pending { sense } => {
                 if on_parent_chart && sense != derived {
                     return Err(EulerOpError::SenseContradictsChart {
                         face: parent,
@@ -4091,6 +4136,7 @@ impl<T: Decide> Body<T> {
         match spec {
             FaceSurface::Inherit => inherit,
             FaceSurface::New { surface, .. } => self.add_surface(surface),
+            FaceSurface::Pending { .. } => self.add_pending_surface(),
             FaceSurface::Shared { key, .. } => key,
         }
     }
@@ -4241,8 +4287,7 @@ impl<T: Decide> Body<T> {
             }
             seen.push(face);
             let view = self.proven_face(face);
-            let surface = view.surface();
-            if let Some(from) = crate::pcurves::site_rows_from(self, face, surface) {
+            if let Some(from) = crate::pcurves::site_rows_from(self, face, view.slot()) {
                 minted.push((face, from));
             }
         }
@@ -4269,9 +4314,7 @@ impl<T: Decide> Body<T> {
             }
             return Ok(Vec::new());
         };
-        let band = Band::linear(tol).map_err(|e| EulerOpError::Certification {
-            error: CertifyError::Band(e),
-        })?;
+        let band = Band::linear(tol).map_err(EulerOpError::Band)?;
         described
             .iter()
             .map(|face| {
@@ -4299,7 +4342,7 @@ impl<T: Decide> Body<T> {
         killed: Option<LoopKey>,
     ) -> SiteFace<T> {
         let view = self.proven_face(face);
-        let surface = view.surface().clone();
+        let surface = view.slot().clone();
         let loops = view
             .record()
             .loop_keys()
@@ -4355,19 +4398,22 @@ impl<T: Decide> Body<T> {
         // The bit the door writes ([`Body::resolve_face_surface`]): the
         // stated one, or the one the door's topology derives.
         let sense = match *surface {
-            FaceSurface::New { sense, .. } | FaceSurface::Shared { sense, .. } => sense,
+            FaceSurface::New { sense, .. }
+            | FaceSurface::Shared { sense, .. }
+            | FaceSurface::Pending { sense } => sense,
             FaceSurface::Inherit => match side {
                 ParentSide::With => from_data.sense(),
                 ParentSide::Against => !from_data.sense(),
             },
         };
         let chart = match surface {
-            FaceSurface::Inherit => from_data.surface().clone(),
+            FaceSurface::Inherit => from_data.slot().clone(),
             FaceSurface::Shared { key, .. } => self
-                .get_surface(*key)
+                .surface_slot(*key)
                 .cloned()
                 .ok_or_else(|| Arg("surface").miss_geometry(GeomRef::Surface(*key)))?,
-            FaceSurface::New { surface, .. } => surface.clone(),
+            FaceSurface::New { surface, .. } => SurfaceSlot::Described(surface.clone()),
+            FaceSurface::Pending { .. } => SurfaceSlot::Pending,
         };
         Ok(SiteFace {
             rows_from: from,
@@ -5265,14 +5311,15 @@ mod tests {
         let s_plus = body.get_face(split.face).unwrap().surface;
         let seed_face = body.face_of_half_edge(split.he_plus).unwrap();
         let s_seed = body.get_face(seed_face).unwrap().surface;
-        *body.surfaces.get_mut(s_seed).unwrap() = geom::Surface::Plane {
+        body.surfaces[s_seed] = geom::Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 geom_core::Vec3::unit_z(),
                 geom_core::Vec3::unit_x(),
             ),
-        };
-        *body.surfaces.get_mut(s_plus).unwrap() = geom::Surface::Plane {
+        }
+        .into();
+        *body.surface_mut(s_plus).unwrap() = geom::Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 geom_core::Vec3::unit_y(),
@@ -5717,9 +5764,11 @@ mod tests {
             .collect();
         let weights = vec![1.0; control.len()];
         let patch = geom::NurbsSurface::new(k.clone(), k, control, weights).unwrap();
-        assert!(!patch.is_placeholder());
-        *body.surfaces.get_mut(s_seed).unwrap() = geom::Surface::Nurbs(std::sync::Arc::new(patch));
-        *body.surfaces.get_mut(s_plus).unwrap() = geom::Surface::Plane {
+        assert!(patch.is_finite());
+        assert!(
+            body.describe_slot_for_tests(s_seed, geom::Surface::Nurbs(std::sync::Arc::new(patch)))
+        );
+        *body.surface_mut(s_plus).unwrap() = geom::Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 geom_core::Vec3::unit_y(),
@@ -5868,7 +5917,7 @@ mod tests {
             .find(|&f| {
                 matches!(
                     body.face(f).map(|f| f.surface()),
-                    Some(geom::Surface::Plane { .. })
+                    Some(Ok(geom::Surface::Plane { .. }))
                 )
             })
             .unwrap();
@@ -5915,7 +5964,7 @@ mod tests {
             tol,
         );
         assert!(
-            matches!(err, Err(EulerOpError::Certification { .. })),
+            matches!(err, Err(EulerOpError::DescriptionUncertified { .. })),
             "{err:?}"
         );
         assert_eq!(
@@ -6329,7 +6378,7 @@ mod tests {
             },
             prov(),
         );
-        let surface_c = body.add_surface(crate::fixtures::test_surface(p(10.0)));
+        let surface_c = body.add_pending_surface();
         let face_c = body.add_face(
             Face {
                 sense: true,

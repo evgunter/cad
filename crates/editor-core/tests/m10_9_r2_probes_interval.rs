@@ -400,7 +400,11 @@ fn r2_circle_at_is_the_old_arm_at_f64_and_contains_it_at_interval() {
         core::f64::consts::PI,
         4.0 * (2.5_f64).atan(),
     ] {
-        let a = Curve3::circle_at(&geom::Frame::new(center, axis, u_ref), 0.8e-3, t);
+        let a = Curve3::circle_at(
+            &geom::Frame::new(center, axis, u_ref),
+            geom_core::Size::fixture(0.8e-3),
+            t,
+        );
         let b = old_arm(center, axis, 0.8e-3, u_ref, t);
         assert_eq!(
             [a.x.to_bits(), a.y.to_bits(), a.z.to_bits()],
@@ -408,7 +412,7 @@ fn r2_circle_at_is_the_old_arm_at_f64_and_contains_it_at_interval() {
             "f64 at t = {t}"
         );
         // And through the enum, which is what the certifier calls.
-        let c = Curve3::circle(center, axis, 0.8e-3, u_ref).eval(t);
+        let c = Curve3::circle(center, axis, geom_core::Size::fixture(0.8e-3), u_ref).eval(t);
         assert_eq!(
             [c.x.to_bits(), c.y.to_bits(), c.z.to_bits()],
             [b.x.to_bits(), b.y.to_bits(), b.z.to_bits()]
@@ -428,7 +432,11 @@ fn r2_circle_at_is_the_old_arm_at_f64_and_contains_it_at_interval() {
         // (`geom::Frame::new`): it contains the old arm's bare vectors'
         // reading and is no longer that reading bit for bit, so the row
         // holds the old arm inside the new at every component.
-        let a = Curve3::circle_at(&geom::Frame::new(center, axis, u_ref), iv(0.8e-3), t);
+        let a = Curve3::circle_at(
+            &geom::Frame::new(center, axis, u_ref),
+            geom_core::Size::fixture(iv(0.8e-3)),
+            t,
+        );
         let b = old_arm(center, axis, iv(0.8e-3), u_ref, t);
         for (got, old, c) in [(a.x, b.x, "x"), (a.y, b.y, "y"), (a.z, b.z, "z")] {
             assert!(

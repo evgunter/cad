@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 use editor_core::analysis::ParamBox;
 use editor_core::clearance::{
-    CertificateArm, ClearanceRefusal, ClearanceVerdict, EngineRefusal, FaceScope,
+    CellBudget, CertificateArm, ClearanceRefusal, ClearanceVerdict, EngineRefusal, FaceScope,
     MinSeparationRefusal, Selection, SelectionRefusal, SharedCell, Which,
 };
 use editor_core::{EntityKind, Entry, EvalOptions, Node, ProfileDoc, RecipeNodeId, StableName};
@@ -147,7 +147,7 @@ fn a_refused_report_renders_the_refusal_in_words() {
         editor_core::clearance::ClearanceBound::at_least(0.1),
         Tol::witness(),
     );
-    let rendered = report.render();
+    let rendered = report.render().to_string();
     assert_eq!(
         rendered.lines().next(),
         Some(
@@ -155,6 +155,65 @@ fn a_refused_report_renders_the_refusal_in_words() {
              there is nothing to measure"
         ),
         "the refused line names the second scope: {rendered}"
+    );
+}
+
+/// **A refusal made on a cell pair names the pair's two faces**: a
+/// budget, a sliver and a witness the verifier declined are each one
+/// finding on two faces, said with the sides like every other pair's.
+#[test]
+fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
+    let k = FaceKey::default();
+    let budget = |stop| EngineRefusal::Budget { stop, a: k, b: k };
+    assert_eq!(
+        budget(CellBudget::Depth { max_cell_depth: 40 }).to_string(),
+        "a cell pair of face FaceKey(null) of the first side and face FaceKey(null) of the \
+         second side was split 40 times, the depth budget, and is still undecided"
+    );
+    assert_eq!(
+        budget(CellBudget::Pairs { max_cell_pairs: 7 }).to_string(),
+        "the query examined 7 cell pairs, its budget, with pairs still undecided, the first of \
+         them of face FaceKey(null) of the first side and face FaceKey(null) of the second side"
+    );
+    assert_eq!(
+        budget(CellBudget::Resolution).to_string(),
+        "a cell pair of face FaceKey(null) of the first side and face FaceKey(null) of the \
+         second side could not be bisected: its midpoint lands on an endpoint, so the f64 grid \
+         itself is the bound"
+    );
+    assert_eq!(
+        budget(CellBudget::Resolution).payload(),
+        "Resolution first=FaceKey(null) second=FaceKey(null)"
+    );
+    let sliver = EngineRefusal::Sliver {
+        predicate: "clearance_margin",
+        a: k,
+        b: k,
+    };
+    assert_eq!(
+        sliver.to_string(),
+        "the separation of face FaceKey(null) of the first side and face FaceKey(null) of the \
+         second side sits wholly inside clearance_margin's ambiguity band, so no refinement can \
+         decide it"
+    );
+    assert_eq!(
+        sliver.payload(),
+        "clearance_margin first=FaceKey(null) second=FaceKey(null)"
+    );
+    let declined = EngineRefusal::WitnessUnverified {
+        what: "the closest station pair is 1 apart".to_owned(),
+        a: k,
+        b: k,
+    };
+    assert_eq!(
+        declined.to_string(),
+        "a pair of face FaceKey(null) of the first side and face FaceKey(null) of the second \
+         side the interval pass found below the lower bound or within the upper one was not \
+         confirmed by the verifier: the closest station pair is 1 apart"
+    );
+    assert_eq!(
+        declined.payload(),
+        "first=FaceKey(null) second=FaceKey(null) the closest station pair is 1 apart"
     );
 }
 
@@ -181,54 +240,6 @@ fn a_one_face_refusal_names_its_side() {
         unsupported.payload(),
         "a free-form face, which no carrier kind makes injective second=FaceKey(null)",
         "the payload names the side"
-    );
-    // A torus off its ring convention, its refusal built by hand the way
-    // `topo::injective::by_kind` builds it: the convention read at
-    // `Interval` under `RingReader::SelfIntersection`'s rows, so the margin
-    // prints as an enclosure. That `by_kind` reads those rows is pinned on
-    // topo's side (`injective::by_kind_rows`), so this copy has a check at
-    // the other end. Decided outside the convention, it is said in the
-    // half's own words, never as a carrier that meets itself; in band, it
-    // is the half's escalation, never the definite miss.
-    let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    let torus = |major: f64, minor: f64| {
-        let p = |x: f64| geom_core::Interval::from_bounds(x, x);
-        EngineRefusal::TorusNotRing {
-            face: k,
-            side: Which::First,
-            refusal: Box::new(
-                geom_brep::TorusRefusal::require_at(
-                    p(major),
-                    p(minor),
-                    geom::RingReader::SelfIntersection.sites(),
-                    band,
-                )
-                .unwrap_err(),
-            ),
-        }
-        .to_string()
-    };
-    assert_eq!(
-        torus(0.5, 1.0),
-        "face FaceKey(null) of the first side lies on a torus not decided a ring (R > r > 0): a \
-         torus's tube radius is larger than its ring's (margin -0.5 m)",
-        "the torus names its side"
-    );
-    assert_eq!(
-        torus(1.0, 1.0),
-        "face FaceKey(null) of the first side lies on a torus not decided a ring (R > r > 0): a \
-         torus's tube radius is not shown smaller than its ring's (margin 0 m)",
-        "a horn torus meets no contradiction"
-    );
-    let undecided = torus(1.0 + 0.5 * (band.zero() + band.escalate()), 1.0);
-    assert!(
-        undecided.starts_with(
-            "face FaceKey(null) of the first side lies on a torus not decided a ring (R > r > 0): \
-             whether a torus's tube radius is smaller than its ring radius is undecided: \
-             enclosure ["
-        ) && undecided.contains("cannot be classified against the ambiguity band")
-            && !undecided.contains("meets itself"),
-        "an undecided half is said undecided, never a carrier that meets itself: {undecided}"
     );
     let collapsed = EngineRefusal::CollapsedChart {
         face: k,

@@ -119,7 +119,7 @@ fn sphere_faces(body: &Body<f64>) -> Vec<FaceKey> {
 /// The face's own chart frame: `(centre, radius, polar axis, seam, the
 /// seam's quadrature partner)`.
 fn chart(body: &Body<f64>, face: FaceKey) -> (Point3<f64>, f64, Vec3<f64>, Vec3<f64>, Vec3<f64>) {
-    let Some(&geom::Surface::Sphere {
+    let Ok(&geom::Surface::Sphere {
         frame: carrier_frame,
         radius,
     }) = body.face_surface(face)
@@ -131,7 +131,7 @@ fn chart(body: &Body<f64>, face: FaceKey) -> (Point3<f64>, f64, Vec3<f64>, Vec3<
         carrier_frame.axis(),
         carrier_frame.u_ref(),
     );
-    (center, radius, axis, u_ref, axis.cross(u_ref))
+    (center, radius.get(), axis, u_ref, axis.cross(u_ref))
 }
 
 /// The point at chart `(azimuth, polar angle)`, scaled off the carrier
@@ -278,7 +278,7 @@ fn a_probe_a_hair_past_a_near_polar_rim_is_decided_where_an_axial_lever_cannot()
         );
         let body = ball_with_a_near_polar_rim(u_r);
         let faces = sphere_faces(&body);
-        assert_eq!(faces.len(), 2, "a full revolve mints two half-bands");
+        assert_eq!(faces.len(), 1, "a full revolve mints one face");
         let rim_polar = core::f64::consts::PI - u_r;
         for az in [0.7_f64, 2.4, 3.8, 5.5] {
             // Inside the rim (nearer the north pole): exactly one band
@@ -386,7 +386,7 @@ fn probes_on_the_boundary_land_on_the_boundary_at_a_rim_and_at_a_meridian() {
 fn boundary_edges(body: &Body<f64>, face: FaceKey, meridian: bool) -> Vec<topo::EdgeKey> {
     let fd = body.get_face(face).unwrap();
     let axis = match body.face_surface(face) {
-        Some(&geom::Surface::Sphere { frame, .. }) => frame.axis(),
+        Ok(&geom::Surface::Sphere { frame, .. }) => frame.axis(),
         _ => panic!("a sphere face"),
     };
     let topo::LoopBoundary::Cycle { first } = body.get_loop(fd.outer).unwrap().boundary else {
@@ -400,24 +400,24 @@ fn boundary_edges(body: &Body<f64>, face: FaceKey, meridian: bool) -> Vec<topo::
             let c = body
                 .get_curve_geom(ed.curve)
                 .and_then(topo::null::CurveGeom::certified)?;
-            let geom::Curve3::Circle(geom::Circle { frame, .. }) = *c.carrier() else {
+            let geom::Curve3::Circle(the_circle @ geom::Circle { .. }) = *c.carrier() else {
                 return None;
             };
+            let frame = the_circle.frame();
             let n = frame.axis();
             ((n.dot(axis).abs() < 1e-9) == meridian).then(|| body.get_half_edge(he).unwrap().edge)
         })
         .collect()
 }
 
-/// The whole ball's two half-bands are the same class — meridian-bounded
-/// lunes, half a period each — and the face door now answers on them
-/// too, each for its own half. Exactly one band contains any given
-/// off-seam point.
+/// The whole ball is one face, its meridian walked out and back, and the
+/// face door answers on it as on a lune: it contains every off-seam
+/// point, so exactly one sphere face contains any given one.
 #[test]
 fn the_balls_two_bands_each_answer_for_their_own_half() {
     let body = lune(Revolution::Full);
     let faces = sphere_faces(&body);
-    assert_eq!(faces.len(), 2, "a full revolve mints two half-bands");
+    assert_eq!(faces.len(), 1, "a full revolve mints one face");
     let b = band();
     for az in [0.3_f64, 1.9, 2.9, 4.1, 5.7] {
         let verdicts: Vec<_> = faces
@@ -519,8 +519,8 @@ fn the_solid_door_answers_around_a_rimmed_sphere_band() {
     );
 }
 
-/// The refusal that remains says what the reading NEEDS: edges that are
-/// circles. The retired blocker — "`chart_mints` is false for sphere
+/// The refusal that remains says what the reading NEEDS: edges that lie
+/// on the sphere. The retired blocker — "`chart_mints` is false for sphere
 /// charts" — must not come back.
 #[test]
 fn the_refusal_names_the_class_it_needs() {
@@ -530,7 +530,7 @@ fn the_refusal_names_the_class_it_needs() {
     .render(geom_brep::recourse::Reading::Build);
     for want in [
         "sphere face",
-        "Recourse: cut the sphere face only where its edges are circles",
+        "Recourse: bound the sphere face only with edges that lie on the sphere",
     ] {
         assert!(msg.contains(want), "missing {want:?}: {msg}");
     }
@@ -577,19 +577,13 @@ fn a_meridian_edge_through_a_pole_is_read_at_the_face_door() {
 
     let mut planted = base.clone();
     let (edge, carrier, plane_key) = seam_meridian(&planted, f);
-    let geom::Curve3::Circle(
-        conic_k @ geom::Circle {
-            frame: carrier_frame_6,
-            ..
-        },
-    ) = carrier
-    else {
+    let geom::Curve3::Circle(conic_k) = carrier else {
         panic!("a meridian great circle")
     };
     let (center, axis, u_ref) = (
-        carrier_frame_6.origin(),
-        carrier_frame_6.axis(),
-        carrier_frame_6.u_ref(),
+        conic_k.frame().origin(),
+        conic_k.frame().axis(),
+        conic_k.frame().u_ref(),
     );
     let radius = conic_k.radius();
     // Which seam: the azimuth-0 meridian's plane holds the chart's seam
@@ -601,7 +595,12 @@ fn a_meridian_edge_through_a_pole_is_read_at_the_face_door() {
     // measured, a decreasing span and a span past a full turn each
     // refuse as the caller's `StatedInterval`, so the reversal
     // is not a convenience — it is the only spelling the door takes.)
-    let long = geom::Curve3::circle(center, Vec3::zero() - axis, radius, u_ref);
+    let long = geom::Curve3::circle(
+        center,
+        Vec3::zero() - axis,
+        geom_core::Size::fixture(radius),
+        u_ref,
+    );
     let width = core::f64::consts::PI + 1.0;
     planted
         .set_edge_curve(
@@ -690,7 +689,7 @@ fn a_boundary_circle_tilted_against_the_chart_is_read_at_the_face_door() {
         let rad = (1.0 - s0 * s0).sqrt();
         let u = (p0 - c) * (1.0 / rad);
         let t1 = (p1 - c).dot(m.cross(u)).atan2((p1 - c).dot(u));
-        let tilted = geom::Curve3::circle(c, m, rad, u);
+        let tilted = geom::Curve3::circle(c, m, geom_core::Size::fixture(rad), u);
         // The disc face carries the tilted circle's own plane, so the
         // pair the description names IS the edge's adjacent pair.
         let disc = flat_disc(&planted);
@@ -857,7 +856,7 @@ fn a_sphere_face_with_a_straight_edge_refuses_at_both_doors() {
     );
     assert!(
         err.render(geom_brep::recourse::Reading::Build)
-            .contains("edges are circles"),
+            .contains("edges that lie on the sphere"),
         "{err_at}",
         err_at = err.render(geom_brep::recourse::Reading::Build)
     );
@@ -870,7 +869,7 @@ fn flat_disc(body: &Body<f64>) -> FaceKey {
         .find(|(fk, _)| {
             matches!(
                 body.face_surface(*fk),
-                Some(geom::Surface::Plane { frame, .. }) if frame.axis().y.abs() > 0.9
+                Ok(geom::Surface::Plane { frame, .. }) if frame.axis().y.abs() > 0.9
             )
         })
         .map(|(k, _)| k)
@@ -900,7 +899,7 @@ fn boundary_pick(
 ) -> (topo::EdgeKey, geom::Curve3<f64>, topo::SurfaceKey) {
     let fd = body.get_face(face).unwrap();
     let axis = match body.face_surface(face) {
-        Some(&geom::Surface::Sphere { frame, .. }) => frame.axis(),
+        Ok(&geom::Surface::Sphere { frame, .. }) => frame.axis(),
         _ => panic!("sphere"),
     };
     let topo::LoopBoundary::Cycle { first } = body.get_loop(fd.outer).unwrap().boundary else {
@@ -915,9 +914,10 @@ fn boundary_pick(
         else {
             continue;
         };
-        let geom::Curve3::Circle(geom::Circle { frame, .. }) = *c.carrier() else {
+        let geom::Curve3::Circle(circle @ geom::Circle { .. }) = *c.carrier() else {
             continue;
         };
+        let frame = circle.frame();
         let n = frame.axis();
         let is_meridian = n.dot(axis).abs() < 1e-9;
         if is_meridian != meridian {

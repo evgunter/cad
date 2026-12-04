@@ -309,6 +309,7 @@ dependencies = [
  "num-bigint",
  "num-integer",
  "num-traits",
+ "quantity",
  "rayon",
 ]
 
@@ -679,6 +680,7 @@ dependencies = [
  "geom",
  "geom-brep",
  "geom-core",
+ "quantity",
  "topo",
 ]
 

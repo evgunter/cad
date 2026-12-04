@@ -16,7 +16,7 @@ fn circle() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, 1.0),
         Vec3::unit_z(),
-        2.0,
+        geom_core::Size::fixture(2.0),
         Vec3::unit_x(),
     )
 }
@@ -24,16 +24,15 @@ fn circle() -> Curve3<f64> {
 fn ellipse(a: f64, b: f64) -> Curve3<f64> {
     Curve3::Ellipse(crate::Ellipse::new(
         crate::Frame::new(Point3::new(0.2, -0.1, 0.4), Vec3::unit_z(), Vec3::unit_x()),
-        a,
-        b,
+        geom_core::Size::fixture(a),
+        geom_core::Size::fixture(b),
     ))
 }
 
 fn spiric() -> Curve3<f64> {
     Curve3::Spiric {
         frame: crate::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 3.0,
-        minor_radius: 1.0,
+        ring: crate::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         offset: 0.5,
     }
 }
@@ -98,7 +97,10 @@ fn a_point_is_on_or_off_every_carrier_by_its_distance() {
             assert_eq!(got, want, "{:?} at {t}, {bands} bands", c.kind());
         }
     }
-    let line = Curve3::line(Point3::new(1.0, 2.0, 3.0), Vec3::new(0.6, 0.0, 0.8));
+    let line = Curve3::line(
+        Point3::new(1.0, 2.0, 3.0),
+        crate::stated_direction(Vec3::new(0.6, 0.0, 0.8)),
+    );
     let q = line.eval(4.0) + Vec3::unit_y() * (0.5 * ZERO);
     assert_eq!(name(line.on_carrier(q, 0.0, band())), "on");
 }
@@ -298,7 +300,7 @@ fn boxed(p: Point3<f64>, r: f64) -> Point3<geom_core::Interval> {
 fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
     use geom_core::{Bounds, Interval, Real, k_stats::detached};
     let (c, p) = hairpin(0.2);
-    let ci: Curve3<Interval> = c.map_scalar(Interval::from_f64);
+    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
     let seed = Interval::from_f64(0.92);
     let (foot, rec) = detached(|| ci.foot(boxed(p, 0.1), seed));
     assert!(
@@ -356,7 +358,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
 fn a_box_reads_on_from_a_seed_on_the_far_branch() {
     use geom_core::{Bounds, Interval, Real};
     let (c, p) = hairpin(0.2);
-    let ci: Curve3<Interval> = c.map_scalar(Interval::from_f64);
+    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
     let on = ci.on_carrier(boxed(p, 1e-10), Interval::from_f64(0.92), band());
     assert!(
         matches!(on, Ok(OnCarrier::On { t, .. }) if (t.lo() - 0.08).abs() < 1e-9 && t.lo() == t.hi()),
@@ -374,7 +376,7 @@ fn a_box_reads_on_from_a_seed_on_the_far_branch() {
 fn a_box_reads_on_from_a_knot_spans_sample() {
     use geom_core::{Bounds, Interval, Real};
     let (c, p) = hairpin(0.2);
-    let ci: Curve3<Interval> = c.map_scalar(Interval::from_f64);
+    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
     let on = ci.on_carrier(boxed(p, 1e-10), Interval::from_f64(0.125), band());
     assert!(
         matches!(on, Ok(OnCarrier::On { t, .. }) if (t.lo() - 0.08).abs() < 1e-9),
@@ -396,7 +398,7 @@ fn a_box_reads_on_from_a_knot_spans_sample() {
 fn a_hairpin_closer_than_the_band_certifies_on_at_the_seeds_branch_at_interval() {
     use geom_core::{Bounds, Interval, Real};
     let (c, p) = hairpin(1e-10);
-    let ci: Curve3<Interval> = c.map_scalar(Interval::from_f64);
+    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
     let on = ci.on_carrier(boxed(p, 1e-10), Interval::from_f64(0.92), band());
     assert!(
         matches!(on, Ok(OnCarrier::On { t, .. }) if t.lo() > 0.5),
@@ -565,6 +567,18 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
             2,
             "a cell's own `seed()`, not a foot's",
         ),
+        (
+            "viewer/src/session/range.rs",
+            1,
+            "a certified range's own `seed()` (`editor_core::CertifiedRange`, how far \
+             its search looked), not a foot's",
+        ),
+        (
+            "pncad-py/src/py/range.rs",
+            1,
+            "a certified range's own `seed()` (`editor_core::CertifiedRange`, how far \
+             its search looked), not a foot's",
+        ),
     ];
     let crates = test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut found: Vec<(String, usize)> = test_utils::source::rust_sources(&crates)
@@ -653,7 +667,7 @@ fn a_points_distance_within_a_span_is_the_dense_walks_least() {
     use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
     let segment = Curve3::Line(crate::Line {
         origin: Point3::new(0.0, 0.0, 0.0),
-        dir: Vec3::new(1.0, 0.0, 0.0),
+        dir: crate::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
     });
     let dense = |c: &Curve3<f64>, q: Point3<f64>, (t0, t1): (f64, f64)| {
         (0..=20_000)
@@ -743,7 +757,7 @@ fn a_box_about_the_arcs_end_ray_reads_a_floor_no_lower_than_the_clearance() {
     let c: Curve3<geom_core::Interval> = Curve3::circle(
         boxed(Point3::new(0.0, 0.0, 1.0), 0.0),
         Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
-        iv(2.0),
+        geom_core::Size::fixture(iv(2.0)),
         Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
     );
     let span = (iv(0.0), iv(FRAC_PI_2));
@@ -791,8 +805,8 @@ fn a_foot_over_an_interval_is_no_farther_than_its_ends() {
             Vec3::new(0.0, 0.866_025_403_784_438_5, -0.5),
             Vec3::new(0.0, 0.5, 0.866_025_403_784_438_5),
         ),
-        2.0,
-        1.0,
+        geom_core::Size::fixture(2.0),
+        geom_core::Size::fixture(1.0),
     ));
     let span = (-FRAC_PI_2, FRAC_PI_2 - 0.4);
     let q = Point3::new(

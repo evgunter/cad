@@ -25,7 +25,7 @@ use geom_core::{Bounds, Interval, Point3, Real, Tol, Vec3};
 fn cone(alpha: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     }
 }
 
@@ -54,8 +54,8 @@ fn a_cone_section_is_imaged_and_a_moved_one_is_off_the_chart() {
     let (centre, axis, u_ref, major, minor) = section(alpha, 2.0, 0.3);
     let on = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(centre, axis, u_ref),
-        major,
-        minor,
+        geom_core::Size::fixture(major),
+        geom_core::Size::fixture(minor),
     ));
     let dist = off_cone(&on, &cone(alpha));
     assert!(dist < 1e-14, "on the cone: {dist:e}");
@@ -67,8 +67,8 @@ fn a_cone_section_is_imaged_and_a_moved_one_is_off_the_chart() {
     let shift = 2.0 * Tol::witness().k() * eps();
     let moved = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(centre + axis * shift, axis, u_ref),
-        major,
-        minor,
+        geom_core::Size::fixture(major),
+        geom_core::Size::fixture(minor),
     ));
     let dist = off_cone(&moved, &cone(alpha));
     assert!(
@@ -114,7 +114,7 @@ fn each_harmonic_group_of_the_cone_residual_decides_alone() {
         Curve3::circle(
             Point3::new(2.0 * k * e, 0.0, 1.0),
             Vec3::unit_z(),
-            rho + d_rho,
+            geom_core::Size::fixture(rho + d_rho),
             Vec3::unit_x(),
         ),
         alpha,
@@ -129,7 +129,7 @@ fn each_harmonic_group_of_the_cone_residual_decides_alone() {
         Curve3::circle(
             Point3::new(delta, 0.0, 1.0),
             Vec3::unit_z(),
-            alpha.tan(),
+            geom_core::Size::fixture(alpha.tan()),
             Vec3::unit_x(),
         ),
         alpha,
@@ -142,8 +142,8 @@ fn each_harmonic_group_of_the_cone_residual_decides_alone() {
         "k3,k4: an ellipse round the axis",
         Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-            (rho * rho + s).sqrt(),
-            (rho * rho - s).sqrt(),
+            geom_core::Size::fixture((rho * rho + s).sqrt()),
+            geom_core::Size::fixture((rho * rho - s).sqrt()),
         )),
         alpha,
     );
@@ -165,7 +165,12 @@ fn a_near_rim_circle_tilted_inside_the_axial_band_is_on_the_cone() {
         let h = 1.0;
         let theta = 0.5 * e / (h * alpha.tan());
         let (centre, axis, u_ref, major, minor) = section(alpha, h, theta);
-        let circle = Curve3::circle(centre, axis, (major * minor).sqrt(), u_ref);
+        let circle = Curve3::circle(
+            centre,
+            axis,
+            geom_core::Size::fixture((major * minor).sqrt()),
+            u_ref,
+        );
         let dist = off_cone(&circle, &cone(alpha));
         assert!(dist < 0.01 * e, "alpha = {alpha}: on the cone: {dist:e}");
         let got = chart_pcurve(&circle, &cone(alpha), band());
@@ -215,7 +220,7 @@ fn a_near_pole_small_circle_tilted_inside_the_axial_band_is_on_the_sphere() {
     let e = eps();
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     for rho in [1e-2_f64, 1e-3, 1e-4] {
         let h = (1.0 - rho * rho).sqrt();
@@ -226,7 +231,7 @@ fn a_near_pole_small_circle_tilted_inside_the_axial_band_is_on_the_sphere() {
         let carrier = Curve3::circle(
             Point3::new(h * s, 0.0, h * c),
             n,
-            rho,
+            geom_core::Size::fixture(rho),
             Vec3::new(c, 0.0, -s),
         );
         let worst = (0..64)
@@ -259,8 +264,8 @@ fn an_in_band_move_is_never_read_off_the_cone_or_the_sphere() {
     let (centre, axis, u_ref, major, minor) = section(alpha, 2.0, 0.3);
     let moved = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(centre + Vec3::unit_z() * (0.5 * eps()), axis, u_ref),
-        major,
-        minor,
+        geom_core::Size::fixture(major),
+        geom_core::Size::fixture(minor),
     ));
     let got = chart_pcurve(&moved, &cone(alpha), band());
     assert!(
@@ -269,14 +274,14 @@ fn an_in_band_move_is_never_read_off_the_cone_or_the_sphere() {
     );
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let n = Vec3::new(0.3, 0.0, 1.0).normalize();
     let (h, rho) = (0.6_f64, 0.8_f64);
     let circle = Curve3::circle(
         Point3::origin() + n * (h + 0.5 * eps()),
         n,
-        rho,
+        geom_core::Size::fixture(rho),
         Vec3::unit_y(),
     );
     let got = chart_pcurve(&circle, &sphere, band());
@@ -473,7 +478,12 @@ fn a_rim_at_the_apex_height_refuses_as_not_shown_with_its_margin() {
         unreachable!()
     };
     let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-    let rim = Curve3::circle(apex + axis * (0.2 * eps()), axis, 0.3, u_ref);
+    let rim = Curve3::circle(
+        apex + axis * (0.2 * eps()),
+        axis,
+        geom_core::Size::fixture(0.3),
+        u_ref,
+    );
     let check = |got: Result<String, PcurveCertifyError>, lane: &str| match got {
         Err(PcurveCertifyError::Incidence(r))
             if matches!(r.read(), geom_brep::IncidenceRead::AtPose(_)) && r.why().is_some() =>
@@ -495,8 +505,8 @@ fn a_rim_at_the_apex_height_refuses_as_not_shown_with_its_margin() {
         );
     }
     check(got.map(|p| format!("{p:?}")), "f64");
-    let rim_i: Curve3<Interval> = rim.map_scalar(Interval::from_f64);
-    let surface_i: Surface<Interval> = surface.map_scalar(Interval::from_f64);
+    let rim_i: Curve3<Interval> = rim.map_scalar(geom_core::lift::Embed);
+    let surface_i: Surface<Interval> = surface.map_scalar(geom_core::lift::Embed);
     check(
         chart_pcurve(&rim_i, &surface_i, band()).map(|p| format!("{p:?}")),
         "Interval",
@@ -562,8 +572,8 @@ fn only_an_incidence_reading_ends_as_one() {
         want(
             &format!("{what} (Interval)"),
             chart_pcurve(
-                &carrier.map_scalar(Interval::from_f64),
-                &surface.map_scalar(Interval::from_f64),
+                &carrier.map_scalar::<Interval>(geom_core::lift::Embed),
+                &surface.map_scalar(geom_core::lift::Embed),
                 band(),
             )
             .map(|_| ()),
@@ -577,7 +587,7 @@ fn only_an_incidence_reading_ends_as_one() {
             Curve3::circle(
                 Point3::new(0.0, 0.0, h),
                 Vec3::unit_z(),
-                h * alpha.tan(),
+                geom_core::Size::fixture(h * alpha.tan()),
                 Vec3::unit_x(),
             ),
             cone(alpha),
@@ -586,18 +596,17 @@ fn only_an_incidence_reading_ends_as_one() {
     }
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     let ellipse = |z: f64, r: f64, d: f64| {
         Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
-            r,
-            r - d,
+            geom_core::Size::fixture(r),
+            geom_core::Size::fixture(r - d),
         ))
     };
     both(
@@ -653,8 +662,8 @@ fn a_class_rate_read_zero_takes_the_general_lane_unless_shown_off() {
     let thin = chart_pcurve(
         &Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin() + g * 2.0, Vec3::unit_y(), g),
-            0.5,
-            0.3 * e,
+            geom_core::Size::fixture(0.5),
+            geom_core::Size::fixture(0.3 * e),
         )),
         &cone(alpha),
         band(),
@@ -669,7 +678,7 @@ fn a_class_rate_read_zero_takes_the_general_lane_unless_shown_off() {
     let th = (turn / up).asin();
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     not_incidence(
         "a leaning great circle at K < √2",
@@ -677,7 +686,7 @@ fn a_class_rate_read_zero_takes_the_general_lane_unless_shown_off() {
             &Curve3::circle(
                 Point3::origin(),
                 Vec3::new(up, 0.0, lean),
-                1.0,
+                geom_core::Size::fixture(1.0),
                 e1 * th.cos() + e2 * th.sin(),
             ),
             &sphere,
@@ -687,14 +696,13 @@ fn a_class_rate_read_zero_takes_the_general_lane_unless_shown_off() {
     );
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     let got = chart_pcurve(
         &Curve3::circle(
             Point3::new(2.0, 0.0, 0.0),
             Vec3::unit_x(),
-            0.5,
+            geom_core::Size::fixture(0.5),
             Vec3::unit_z(),
         ),
         &torus,
@@ -736,13 +744,13 @@ fn a_closed_form_re_read_with_its_class_in_band_is_undecided() {
     use geom_brep::PcurveCache;
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let (h, rho) = (0.6, 0.8);
     let parallel = Curve3::circle(
         Point3::new(0.0, 0.0, h),
         Vec3::unit_z(),
-        rho,
+        geom_core::Size::fixture(rho),
         Vec3::unit_x(),
     );
     let image = chart_pcurve(&parallel, &sphere, band()).unwrap();
@@ -752,7 +760,12 @@ fn a_closed_form_re_read_with_its_class_in_band_is_undecided() {
     let theta = (mid / rho).asin();
     let (s, c) = theta.sin_cos();
     let n = Vec3::new(0.0, -s, c);
-    let tilted = Curve3::circle(Point3::origin() + n * h, n, rho, Vec3::unit_x());
+    let tilted = Curve3::circle(
+        Point3::origin() + n * h,
+        n,
+        geom_core::Size::fixture(rho),
+        Vec3::unit_x(),
+    );
     let tau = core::f64::consts::TAU;
     let got = PcurveCache::certify(image, 0.0, tau, &tilted, &sphere, band());
     assert!(
@@ -766,13 +779,18 @@ fn a_closed_form_re_read_with_its_class_in_band_is_undecided() {
         "f64: check 3's cross-check reads the tilt first: {got:?}"
     );
     let at = <Interval as Real>::from_f64;
-    let sphere_i = sphere.map_scalar(at);
-    let image_i = chart_pcurve(&parallel.map_scalar(at), &sphere_i, band()).unwrap();
+    let sphere_i = sphere.map_scalar(geom_core::lift::Stated(&at));
+    let image_i = chart_pcurve(
+        &parallel.map_scalar(geom_core::lift::Stated(at)),
+        &sphere_i,
+        band(),
+    )
+    .unwrap();
     let got = PcurveCache::certify(
         image_i,
         at(0.0),
         at(tau),
-        &tilted.map_scalar(at),
+        &tilted.map_scalar(geom_core::lift::Stated(at)),
         &sphere_i,
         band(),
     );
@@ -797,7 +815,7 @@ fn sphere_chart_edge(
     use geom_brep::{EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec};
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let (keys, lookup) = crate::shared::surf::table(vec![sphere]);
     EdgeCurve::certify(
@@ -827,10 +845,9 @@ fn an_ellipse_edge_within_the_band_of_a_sphere_certifies() {
     let ellipse = Curve3::ellipse(
         Point3::new(0.0, 0.0, h),
         Vec3::unit_z(),
-        rho + 0.25 * e,
-        rho,
+        geom_core::Size::fixture(rho + 0.25 * e),
+        geom_core::Size::fixture(rho),
         Vec3::unit_x(),
-        band(),
     )
     .expect("an ellipse");
     let edge = sphere_chart_edge(&ellipse, (0.0, 1.0))
@@ -860,7 +877,10 @@ fn an_edge_on_a_chart_with_no_general_lane_ends_not_yet() {
     let e = eps();
     let (h, rho) = (0.6_f64, 0.8_f64);
     let half = (0.5 * e).sqrt();
-    let line = Curve3::line(Point3::new(rho - 0.125 * e, 0.0, h), Vec3::unit_y());
+    let line = Curve3::line(
+        Point3::new(rho - 0.125 * e, 0.0, h),
+        geom_core::UnitVec3::exact_y(),
+    );
     let err =
         sphere_chart_edge(&line, (-half, half)).expect_err("a line on a sphere has no image yet");
     assert!(matches!(err, CertifyError::NoGeneralLane { .. }), "{err:?}");
@@ -909,14 +929,19 @@ fn a_carrier_ends_its_incidence_at_the_edge_certificate_by_the_door() {
     let mid = 0.5 * (band().zero() + band().escalate());
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let declaration = MappedCurve::whole(MappedSource::ExtrudedPoint {
         point: Point2::new(0.0, 0.0),
         place: Affine3::identity(),
         vec: Vec3::unit_z(),
     });
-    let line = |origin: Point3<f64>, dir: Vec3<f64>| Curve3::Line(geom::Line { origin, dir });
+    let line = |origin: Point3<f64>, dir: Vec3<f64>| {
+        Curve3::Line(geom::Line {
+            origin,
+            dir: geom::stated_direction(dir),
+        })
+    };
     // (read, face, carrier, span, the in-band read's lever, if any)
     type Row = (
         &'static str,
@@ -939,7 +964,7 @@ fn a_carrier_ends_its_incidence_at_the_edge_certificate_by_the_door() {
             Curve3::circle(
                 Point3::origin(),
                 Vec3::new(0.3_f64.sin(), 0.0, 0.3_f64.cos()),
-                1.0 + mid,
+                geom_core::Size::fixture(1.0 + mid),
                 Vec3::unit_y(),
             ),
             (0.0, 1.0),
@@ -951,7 +976,7 @@ fn a_carrier_ends_its_incidence_at_the_edge_certificate_by_the_door() {
             Curve3::circle(
                 Point3::new(0.0, 0.0, 1.0),
                 Vec3::new(0.5, 0.0, 0.75_f64.sqrt()),
-                2.0,
+                geom_core::Size::fixture(2.0),
                 Vec3::new(0.75_f64.sqrt(), 0.0, -0.5),
             ),
             (0.0, 1.0),
@@ -1026,7 +1051,7 @@ fn coaxial(h: f64, radius: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, h),
         Vec3::unit_z(),
-        radius,
+        geom_core::Size::fixture(radius),
         Vec3::unit_x(),
     )
 }
@@ -1041,7 +1066,7 @@ fn wrong_radius_rows(d: f64) -> Vec<(&'static str, Surface<f64>, Curve3<f64>)> {
             "a sphere's polar circle",
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             coaxial(0.6, 0.8 + d),
         ),
@@ -1054,8 +1079,7 @@ fn wrong_radius_rows(d: f64) -> Vec<(&'static str, Surface<f64>, Curve3<f64>)> {
             "a torus's parallel",
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
             coaxial(0.0, 2.5 + d),
         ),
@@ -1063,7 +1087,7 @@ fn wrong_radius_rows(d: f64) -> Vec<(&'static str, Surface<f64>, Curve3<f64>)> {
             "a cylinder's rim",
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             coaxial(0.5, 1.0 + d),
         ),
@@ -1092,9 +1116,13 @@ fn at_both_lanes(
         ),
         (
             "Interval",
-            chart_pcurve(&carrier.map_scalar(lift), &surface.map_scalar(lift), band())
-                .map(|_| ())
-                .unwrap_err(),
+            chart_pcurve(
+                &carrier.map_scalar(geom_core::lift::Stated(lift)),
+                &surface.map_scalar(geom_core::lift::Stated(&lift)),
+                band(),
+            )
+            .map(|_| ())
+            .unwrap_err(),
         ),
     ]
 }
@@ -1187,7 +1215,7 @@ fn a_tiny_ellipse_within_eps_of_the_sphere_or_torus_takes_the_general_lane() {
             "the sphere",
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(
@@ -1195,16 +1223,15 @@ fn a_tiny_ellipse_within_eps_of_the_sphere_or_torus_takes_the_general_lane() {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                a,
-                0.5 * a,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(0.5 * a),
             )),
         ),
         (
             "the torus",
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(
@@ -1212,8 +1239,8 @@ fn a_tiny_ellipse_within_eps_of_the_sphere_or_torus_takes_the_general_lane() {
                     Vec3::unit_x(),
                     Vec3::unit_z(),
                 ),
-                (0.05 * e).sqrt(),
-                0.5 * (0.05 * e).sqrt(),
+                geom_core::Size::fixture((0.05 * e).sqrt()),
+                geom_core::Size::fixture(0.5 * (0.05 * e).sqrt()),
             )),
         ),
     ];
@@ -1224,7 +1251,10 @@ fn a_tiny_ellipse_within_eps_of_the_sphere_or_torus_takes_the_general_lane() {
         let Ok(image @ Pcurve::Projected(_)) = image else {
             panic!("{face} (f64): the projected image: {image:?}")
         };
-        let (carrier_i, surface_i) = (ellipse.map_scalar(lift), surface.map_scalar(lift));
+        let (carrier_i, surface_i) = (
+            ellipse.map_scalar(geom_core::lift::Stated(lift)),
+            surface.map_scalar(geom_core::lift::Stated(&lift)),
+        );
         let image_i = chart_pcurve(&carrier_i, &surface_i, band());
         let Ok(image_i @ Pcurve::Projected(_)) = image_i else {
             panic!("{face} (Interval): the projected image: {image_i:?}")
@@ -1281,20 +1311,25 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
             "a cylinder's rim far out",
             Surface::Cylinder {
                 frame: geom::Frame::new(at, Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            Curve3::circle(at, Vec3::unit_z(), 1.0, Vec3::unit_x()),
+            Curve3::circle(
+                at,
+                Vec3::unit_z(),
+                geom_core::Size::fixture(1.0),
+                Vec3::unit_x(),
+            ),
         ),
         (
             "a sphere's polar circle far out",
             Surface::Sphere {
                 frame: geom::Frame::new(at, Vec3::unit_z(), Vec3::unit_x()),
-                radius: 5.0,
+                radius: geom::Radius::fixture(5.0, geom_core::Tol::witness()),
             },
             Curve3::circle(
                 at + Vec3::new(0.0, 0.0, 3.0),
                 Vec3::unit_z(),
-                4.0,
+                geom_core::Size::fixture(4.0),
                 Vec3::unit_x(),
             ),
         ),
@@ -1306,9 +1341,12 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
                     Vec3::new(0.0, 0.0, 1.0 + delta),
                     Vec3::unit_x(),
                 ),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            Curve3::line(Point3::new(1.0, 0.0, height), Vec3::unit_z()),
+            Curve3::line(
+                Point3::new(1.0, 0.0, height),
+                geom_core::UnitVec3::exact_z(),
+            ),
         ),
     ];
     let tilted = Vec3::new(0.0, 0.6, 0.8);
@@ -1320,12 +1358,12 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
                 format!("a rim 2^{k} m up a tilted axis, {off} m off"),
                 Surface::Cylinder {
                     frame: geom::Frame::new(Point3::origin(), tilted, Vec3::unit_x()),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 Curve3::circle(
                     Point3::origin() + tilted * h,
                     tilted,
-                    1.0 + off,
+                    geom_core::Size::fixture(1.0 + off),
                     Vec3::unit_x(),
                 ),
             ),
@@ -1337,7 +1375,7 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
                 Curve3::circle(
                     Point3::origin() + in_plane + tilted * off,
                     tilted,
-                    1.0,
+                    geom_core::Size::fixture(1.0),
                     Vec3::unit_x(),
                 ),
             ),
@@ -1349,8 +1387,12 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
             ("f64", chart_pcurve(carrier, surface, band()).map(|_| ())),
             (
                 "Interval",
-                chart_pcurve(&carrier.map_scalar(lift), &surface.map_scalar(lift), band())
-                    .map(|_| ()),
+                chart_pcurve(
+                    &carrier.map_scalar(geom_core::lift::Stated(lift)),
+                    &surface.map_scalar(geom_core::lift::Stated(&lift)),
+                    band(),
+                )
+                .map(|_| ()),
             ),
         ]
     };
@@ -1472,16 +1514,26 @@ fn a_stored_row_is_read_at_its_certification_as_its_mint_read_it() {
                 format!("a rim 2^{k} m up a tilted axis"),
                 Surface::Cylinder {
                     frame: geom::Frame::new(Point3::origin(), tilted, Vec3::unit_x()),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
-                Curve3::circle(Point3::origin() + tilted * h, tilted, 1.0, Vec3::unit_x()),
+                Curve3::circle(
+                    Point3::origin() + tilted * h,
+                    tilted,
+                    geom_core::Size::fixture(1.0),
+                    Vec3::unit_x(),
+                ),
             ),
             (
                 format!("a circle 2^{k} m along a tilted plane"),
                 Surface::Plane {
                     frame: geom::Frame::new(Point3::origin(), tilted, Vec3::unit_x()),
                 },
-                Curve3::circle(Point3::origin() + in_plane, tilted, 1.0, Vec3::unit_x()),
+                Curve3::circle(
+                    Point3::origin() + in_plane,
+                    tilted,
+                    geom_core::Size::fixture(1.0),
+                    Vec3::unit_x(),
+                ),
             ),
         ];
         for (shape, (what, surface, carrier)) in shapes.into_iter().enumerate() {
@@ -1496,7 +1548,10 @@ fn a_stored_row_is_read_at_its_certification_as_its_mint_read_it() {
                     got.err()
                 );
             }
-            let (carrier, surface) = (carrier.map_scalar(lift), surface.map_scalar(lift));
+            let (carrier, surface) = (
+                carrier.map_scalar(geom_core::lift::Stated(lift)),
+                surface.map_scalar(geom_core::lift::Stated(&lift)),
+            );
             if let Ok(image) = chart_pcurve(&carrier, &surface, band()) {
                 let got =
                     PcurveCache::certify(image, lift(0.0), lift(tau), &carrier, &surface, band());
@@ -1546,12 +1601,12 @@ fn a_stored_chart_edge_on_a_moved_chart_ends_as_its_incidence_read() {
             "a cylinder's rim",
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             coaxial(0.5, 1.0),
             Box::new(|d| Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0 + d,
+                radius: geom::Radius::fixture(1.0 + d, geom_core::Tol::witness()),
             }),
         ),
         (
@@ -1568,12 +1623,12 @@ fn a_stored_chart_edge_on_a_moved_chart_ends_as_its_incidence_read() {
             "a sphere's polar circle",
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 5.0,
+                radius: geom::Radius::fixture(5.0, geom_core::Tol::witness()),
             },
             coaxial(3.0, 4.0),
             Box::new(|d| Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 5.0 + d,
+                radius: geom::Radius::fixture(5.0 + d, geom_core::Tol::witness()),
             }),
         ),
     ];
@@ -1610,7 +1665,7 @@ fn a_stored_chart_edge_on_a_moved_chart_ends_as_its_incidence_read() {
                     .recertify_stated(
                         carrier.eval(t0),
                         carrier.eval(t1),
-                        |_| Some(chart.clone()),
+                        |_| Ok(chart.clone()),
                         geom_core::test_support::fixture_lever(1.0),
                         b,
                         geom_brep::NurbsLane::certified(),
@@ -1663,7 +1718,7 @@ fn a_corner_and_an_edge_on_a_tilted_plane_far_from_its_anchor_are_read_on_it() {
     let lift = Interval::from_f64;
     let lift_point = |p: Point3<f64>| Point3::new(lift(p.x), lift(p.y), lift(p.z));
     let reads = |p: Point3<f64>| {
-        let line = Curve3::line(p, Vec3::unit_x());
+        let line = Curve3::line(p, geom_core::UnitVec3::exact_x());
         [
             (
                 "corner, f64",
@@ -1671,7 +1726,11 @@ fn a_corner_and_an_edge_on_a_tilted_plane_far_from_its_anchor_are_read_on_it() {
             ),
             (
                 "corner, Interval",
-                geom_brep::read_point_incidence(lift_point(p), &plane.map_scalar(lift), band()),
+                geom_brep::read_point_incidence(
+                    lift_point(p),
+                    &plane.map_scalar(geom_core::lift::Stated(&lift)),
+                    band(),
+                ),
             ),
             (
                 "edge, f64",
@@ -1680,10 +1739,10 @@ fn a_corner_and_an_edge_on_a_tilted_plane_far_from_its_anchor_are_read_on_it() {
             (
                 "edge, Interval",
                 geom_brep::read_incidence(
-                    &line.map_scalar(lift),
+                    &line.map_scalar(geom_core::lift::Stated(lift)),
                     lift(0.0),
                     lift(1.0),
-                    &plane.map_scalar(lift),
+                    &plane.map_scalar(geom_core::lift::Stated(&lift)),
                     band(),
                 ),
             ),
@@ -1765,12 +1824,15 @@ fn an_arc_on_its_face_is_read_on_it_by_the_edges_own_read() {
     let circle = Curve3::circle(
         Point3::origin(),
         Vec3::new(0.0, -tilt.sin(), tilt.cos()),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::unit_x(),
     );
     let (t0, t1) = (-1e-4, 1e-4);
     let lift = Interval::from_f64;
-    let (ci, pi) = (circle.map_scalar(lift), plane.map_scalar(lift));
+    let (ci, pi) = (
+        circle.map_scalar(geom_core::lift::Stated(lift)),
+        plane.map_scalar(geom_core::lift::Stated(&lift)),
+    );
     for (lane, got) in [
         (
             "f64",
@@ -1828,12 +1890,15 @@ fn chart_regions_plane_path_reads_an_arc_over_its_whole_turn_where_the_planar_ti
     let circle = Curve3::circle(
         Point3::origin(),
         Vec3::new(0.0, -tilt.sin(), tilt.cos()),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::unit_x(),
     );
     let (t0, t1) = (-1e-4, 1e-4);
     let lift = Interval::from_f64;
-    let (ci, pi) = (circle.map_scalar(lift), plane.map_scalar(lift));
+    let (ci, pi) = (
+        circle.map_scalar(geom_core::lift::Stated(lift)),
+        plane.map_scalar(geom_core::lift::Stated(&lift)),
+    );
     let imaged = [
         (
             "f64",

@@ -59,18 +59,19 @@ fn cone_interior_rim(scale: f64, vm_frac: f64) -> (Surface<Probe>, Vec<LoopEdge<
     let (sin_a, cos_a) = half_angle.sin_cos();
     let surface = Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        half_angle: Probe(half_angle),
+        half_angle: geom::HalfAngle::fixture(Probe(half_angle)),
     };
     let (va, vb) = (scale / cos_a, 2.0 * scale / cos_a);
     let vm = va + vm_frac * (vb - va);
     let (u1, u2) = (0.6_f64, 1.2_f64);
-    let gen_dir = |u: f64| v3(u.cos() * sin_a, u.sin() * sin_a, cos_a);
+    // A generator: unit over the reals.
+    let gen_dir = |u: f64| crate::shared::point::unit3(u.cos() * sin_a, u.sin() * sin_a, cos_a);
     let rim = |v: f64, t0: f64, t1: f64, forward: bool, tags: (u32, u32)| {
         LoopEdge::hand_built(
             Curve3::circle(
                 p(0.0, 0.0, v * cos_a),
                 v3(0.0, 0.0, 1.0),
-                Probe(v * sin_a),
+                geom_core::Size::fixture(Probe(v * sin_a)),
                 v3(1.0, 0.0, 0.0),
             ),
             Probe(t0),
@@ -111,7 +112,7 @@ fn cone_interior_rim(scale: f64, vm_frac: f64) -> (Surface<Probe>, Vec<LoopEdge<
 fn sphere_interior_rim(scale: f64, vm_frac: f64) -> (Surface<Probe>, Vec<LoopEdge<Probe>>) {
     let surface = Surface::Sphere {
         frame: geom::Frame::new(p(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        radius: Probe(scale),
+        radius: geom::Radius::fixture(Probe(scale), geom_core::Tol::witness()),
     };
     let (va, vb) = (0.2_f64, 0.8_f64);
     let vm = va + vm_frac * (vb - va);
@@ -121,7 +122,7 @@ fn sphere_interior_rim(scale: f64, vm_frac: f64) -> (Surface<Probe>, Vec<LoopEdg
             Curve3::circle(
                 p(0.0, 0.0, scale * v.sin()),
                 v3(0.0, 0.0, 1.0),
-                Probe(scale * v.cos()),
+                geom_core::Size::fixture(Probe(scale * v.cos())),
                 v3(1.0, 0.0, 0.0),
             ),
             Probe(t0),
@@ -136,7 +137,7 @@ fn sphere_interior_rim(scale: f64, vm_frac: f64) -> (Surface<Probe>, Vec<LoopEdg
             Curve3::circle(
                 p(0.0, 0.0, 0.0),
                 v3(u.sin(), -u.cos(), 0.0),
-                Probe(scale),
+                geom_core::Size::fixture(Probe(scale)),
                 v3(u.cos(), u.sin(), 0.0),
             ),
             Probe(t0),
@@ -353,7 +354,7 @@ fn cone_trunc_loop(scale: f64, verts: &[(f64, f64)]) -> Vec<LoopEdge<Probe>> {
                 Curve3::circle(
                     p(0.0, 0.0, va * cos_a),
                     v3(0.0, 0.0, 1.0),
-                    Probe(va * sin_a),
+                    geom_core::Size::fixture(Probe(va * sin_a)),
                     v3(1.0, 0.0, 0.0),
                 ),
                 Probe(t0),
@@ -371,7 +372,8 @@ fn cone_trunc_loop(scale: f64, verts: &[(f64, f64)]) -> Vec<LoopEdge<Probe>> {
             LoopEdge::hand_built(
                 Curve3::line(
                     p(0.0, 0.0, 0.0),
-                    v3(ua.cos() * sin_a, ua.sin() * sin_a, cos_a),
+                    // A generator: unit over the reals.
+                    crate::shared::point::unit3(ua.cos() * sin_a, ua.sin() * sin_a, cos_a),
                 ),
                 Probe(t0),
                 Probe(t1),
@@ -393,7 +395,7 @@ fn whole_rim(scale: f64, h: f64, forward: bool) -> Vec<LoopEdge<Probe>> {
         Curve3::circle(
             p(0.0, 0.0, v * cos_a),
             v3(0.0, 0.0, 1.0),
-            Probe(v * sin_a),
+            geom_core::Size::fixture(Probe(v * sin_a)),
             v3(1.0, 0.0, 0.0),
         ),
         Probe(0.0),
@@ -517,13 +519,12 @@ fn torus_axis_margins(scale: f64) -> Vec<f64> {
     let s = |v: f64| Probe(v * scale);
     let torus = Surface::Torus {
         frame: geom::Frame::new(p(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        major_radius: s(3.0),
-        minor_radius: s(1.0),
+        ring: geom::RingTorus::fixture(s(3.0), s(1.0), geom_core::Tol::witness()),
     };
     let meridian = Curve3::circle(
         p(3.0 * scale, 0.0, 0.0),
         v3(0.0, 1.0, 0.0),
-        s(1.0),
+        geom_core::Size::fixture(s(1.0)),
         v3(1.0, 0.0, 0.0),
     );
     let edges = vec![LoopEdge::hand_built(

@@ -82,11 +82,21 @@ fn counts(body: &Body<f64>, face: FaceKey) -> (Vec<usize>, Vec<usize>) {
         .collect();
     let full = loops
         .iter()
-        .map(|&l| topo::props::loop_edges(body, l).unwrap().0.len())
+        .map(|&l| {
+            topo::props::loop_edges(body.cycle_loop(l).expect("a cycle loop"))
+                .unwrap()
+                .0
+                .len()
+        })
         .collect();
     let image = loops
         .iter()
-        .map(|&l| topo::props::chart_image_edges(body, l).unwrap().0.len())
+        .map(|&l| {
+            topo::props::chart_image_edges(body.cycle_loop(l).expect("a cycle loop"))
+                .unwrap()
+                .0
+                .len()
+        })
         .filter(|&n| n > 0)
         .collect();
     (full, image)
@@ -96,7 +106,7 @@ fn counts(body: &Body<f64>, face: FaceKey) -> (Vec<usize>, Vec<usize>) {
 fn wall(body: &Body<f64>) -> FaceKey {
     let mut curved = body
         .faces()
-        .filter(|(fk, _)| !matches!(body.face_surface(*fk), Some(geom::Surface::Plane { .. })));
+        .filter(|(fk, _)| !matches!(body.face_surface(*fk), Ok(geom::Surface::Plane { .. })));
     let (face, _) = curved.next().expect("a curved face");
     assert!(curved.next().is_none(), "one curved face");
     face
@@ -151,8 +161,8 @@ fn seamed_walls_keep_their_seams_and_read_pappus() {
     }
 }
 
-/// The unit ball revolved from a half circle: two lunes between two
-/// meridians.
+/// The unit ball revolved from a half circle: one face whose loop walks
+/// its one meridian pole to pole and back.
 fn ball() -> Body<f64> {
     revolved_about_y(
         vec![(Point2::new(0.0, -1.0), 1.0), (Point2::new(0.0, 1.0), 0.0)],
@@ -161,15 +171,13 @@ fn ball() -> Body<f64> {
     )
 }
 
-/// **The one-face ball reads the whole sphere.** Killing one of the
-/// ball's two meridians leaves one face whose loop walks the other pole
-/// to pole and straight back: a spur both ways round, so its chart image
-/// is empty, and an empty image on a closed surface is the whole surface.
+/// **The one-face ball reads the whole sphere.** The full revolve's
+/// ball is one face whose loop walks its meridian pole to pole and
+/// straight back: a spur both ways round, so its chart image is empty,
+/// and an empty image on a closed surface is the whole surface.
 #[test]
 fn the_one_face_ball_reads_the_whole_sphere() {
-    let mut body = ball();
-    let meridian = body.edges().next().map(|(_, e)| e.he_plus).unwrap();
-    body.kef(meridian).expect("one meridian kills");
+    let body = ball();
     let face = wall(&body);
     let (full, image) = counts(&body, face);
     assert_eq!(full, vec![2], "the loop walks one meridian up and back");
@@ -258,8 +266,9 @@ fn a_lone_strut_plane_face_is_degenerate() {
     );
 }
 
-/// **A spur built by `mev` is out of the face's chart image.** A
-/// meridian arc from the north pole a radian into a lune, spliced into
+/// **A spur built by `mev` is out of the face's chart image.** On the
+/// ball split into two lunes, a meridian arc from the north pole a
+/// radian into a lune, spliced into
 /// the lune's loop as an edge walked out and straight back: the lune
 /// still reads its own closed form (half the sphere's area, and the
 /// ball's volume across both lunes), its two corners and two arcs
@@ -267,6 +276,7 @@ fn a_lone_strut_plane_face_is_degenerate() {
 #[test]
 fn a_built_spur_is_out_of_the_chart_image() {
     let mut body = ball();
+    crate::seam_region_common::two_lunes(&mut body, tol());
     let north = Point3::new(0.0, 1.0, 0.0);
     let at_north = |b: &Body<f64>, h: topo::HalfEdgeKey| {
         let v = b.get_half_edge(h).unwrap().start;
@@ -275,7 +285,8 @@ fn a_built_spur_is_out_of_the_chart_image() {
     let (lune, he) = body
         .faces()
         .find_map(|(face, f)| {
-            let (_, hes) = topo::props::loop_edges(&body, f.outer).unwrap();
+            let (_, hes) =
+                topo::props::loop_edges(body.cycle_loop(f.outer).expect("a cycle loop")).unwrap();
             hes.into_iter()
                 .find(|&h| at_north(&body, h))
                 .map(|h| (face, h))
@@ -304,7 +315,12 @@ fn a_built_spur_is_out_of_the_chart_image() {
     };
     let inward = outward.cross(along);
     let up = Vec3::new(0.0, 1.0, 0.0);
-    let carrier = geom::Curve3::circle(Point3::origin(), up.cross(inward), 1.0, up);
+    let carrier = geom::Curve3::circle(
+        Point3::origin(),
+        up.cross(inward),
+        geom_core::Size::fixture(1.0),
+        up,
+    );
     let tip = carrier.eval(1.0);
     let spec = EdgeCurveSpec::arc_of_circle(carrier, 0.0, 1.0).unwrap();
     body.mev(MevSite::Fan { he1: he, he2: he }, tip, spec, tol())
@@ -326,7 +342,11 @@ fn a_built_spur_is_out_of_the_chart_image() {
     // The lune's cycle read from every half-edge: from the spur's return
     // half the cycle ends on its way out, which only the pass across the
     // cycle's start takes out.
-    let (_, cycle) = topo::props::loop_edges(&body, body.get_face(lune).unwrap().outer).unwrap();
+    let (_, cycle) = topo::props::loop_edges(
+        body.cycle_loop(body.get_face(lune).unwrap().outer)
+            .expect("a cycle loop"),
+    )
+    .unwrap();
     let want = topo::surface_boundary::chart_image(&body, &cycle)
         .unwrap()
         .half_edges;

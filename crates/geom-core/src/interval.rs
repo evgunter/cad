@@ -517,6 +517,39 @@ impl Real for Interval {
 
     type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = C;
 
+    fn certified<D: crate::CertifyHalf<Self>>(
+        half: D,
+    ) -> Result<Self::Carries<D::Record>, D::Finding> {
+        half.run()
+    }
+
+    type Admits<C: Clone + core::fmt::Debug + Send + Sync + 'static> = crate::real::Admission<C>;
+
+    fn admitted<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
+        held: &crate::real::Admission<C>,
+    ) -> &C {
+        held.value()
+    }
+
+    type Expression = crate::real::NoExpression;
+
+    fn expression(self) -> Option<crate::real::NoExpression> {
+        None
+    }
+
+    /// The enclosure itself: it carries no tangent.
+    type Value = Self;
+
+    fn without_tangent(self) -> Self {
+        self
+    }
+
+    fn view<F: crate::value_view::OverScalar>(
+        x: &F::At<Self>,
+    ) -> crate::value_view::ValueView<'_, F::At<Self>> {
+        crate::value_view::ValueView::Same(x)
+    }
+
     /// The point enclosure `[x, x]` with decoration `Com` — an exact
     /// embedding for every *finite* `f64`. NaN and ±∞ are not real
     /// numbers and have no enclosure: they map to NaI, explicitly —
@@ -598,9 +631,11 @@ impl Real for Interval {
     ///
     /// Nothing is recorded here: an `Interval` carries no expression.
     /// The recording half is [`crate::Sym::register_equal`], which asks
-    /// this first. The same const is what makes a theorem this channel
-    /// contradicts an ASSERTION rather than a counted dispute
-    /// (`Sym<T>::sign_within`); a row pins the two together.
+    /// this first. The same const makes a zero the tier proves where
+    /// this channel's enclosure excludes zero a failed `debug_assert!`
+    /// (`sym::discharge_checked`), and a theorem the test instrument
+    /// finds under a definite sign its `Enclosure` event rather than a
+    /// `Rounded` one (`sym::contradiction`).
     fn register_equal(self, other: Self, _tol: Tol) -> crate::sym::SymRegistration {
         use crate::real::CertifiedEnclosure as _;
         use crate::sym::SymRegistration;
@@ -762,6 +797,98 @@ impl Real for Interval {
     /// A certified point's `f64`: its two ends one bit pattern.
     fn stated_point(self) -> Option<f64> {
         stated_point(self)
+    }
+
+    /// The enclosure's midpoint as an exact point box, clamped into the
+    /// box; the value itself where it is no certified finite enclosure
+    /// (a poisoned value keeps its decoration, so nothing is laundered)
+    /// or is a point already.
+    fn chosen_point(self) -> Self {
+        let (lo, hi) = (self.0.lo(), self.0.hi());
+        if !(self.is_certified() && lo.is_finite() && hi.is_finite())
+            || lo.to_bits() == hi.to_bits()
+        {
+            return self;
+        }
+        let m = crate::mid_param(lo, hi).clamp(lo, hi);
+        Self::from_bounds(m, m)
+    }
+
+    /// The exact sum enclosed where every input is a stated point
+    /// ([`Real::stated_point`]) each of whose products is exact as an
+    /// expansion (every nonzero input within `2^±450`, so no product's
+    /// residual leaves the normal range); the plain enclosure elsewhere.
+    fn difference_dot(q: [Self; 3], o: [Self; 3], n: [Self; 3]) -> Self {
+        let plain = || crate::real::plain_difference_dot(q, o, n);
+        let in_range = |x: &f64| *x == 0.0 || (2f64.powi(-450)..=2f64.powi(450)).contains(&x.abs());
+        let Some([q, o, n]) =
+            stated_points(&[q, o, n]).filter(|a| a.iter().flatten().all(in_range))
+        else {
+            return plain();
+        };
+        let e = crate::exact::Expansion::difference_dot(q, o, n);
+        if !e.is_finite() {
+            return plain();
+        }
+        enclose_expansion(&e, 0.0)
+    }
+
+    /// The exact expansions enclosed where every coefficient is a stated
+    /// point whose digits an exact expansion keeps
+    /// ([`crate::exact::quartic_sign_algebra`]); the plain enclosure
+    /// elsewhere, which is sound.
+    fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
+        let exact = (|| {
+            crate::exact::quartic_sign_algebra(
+                stated_point(p)?,
+                stated_point(q_hat)?,
+                stated_point(s)?,
+            )
+        })();
+        exact.map_or_else(
+            || crate::real::plain_quartic_sign_algebra(p, q_hat, s),
+            |parts| parts.map(|e| enclose_expansion(&e, 0.0)),
+        )
+    }
+
+    /// The exact expansions enclosed where every input is a stated point
+    /// whose digits an exact expansion keeps
+    /// ([`crate::exact::harmonic_belly`]) and the denominator is
+    /// definitely positive; the plain enclosure elsewhere, which is
+    /// sound. A frame lifted from `f64` states its axis and seam as
+    /// enclosures of the polar factor, not as points, so it reads the
+    /// plain enclosure ([`Real::harmonic_belly`]'s docs).
+    fn harmonic_belly(curve: crate::StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {
+        let plain = || crate::real::plain_harmonic_belly(curve, o, n);
+        let point = |x: Self| stated_point(x).ok_or(());
+        let points = |v: [Self; 3]| -> Result<[f64; 3], ()> {
+            Ok([point(v[0])?, point(v[1])?, point(v[2])?])
+        };
+        let stated = (|| -> Result<_, ()> {
+            Ok((
+                crate::StoredHarmonic {
+                    at: points(curve.at)?,
+                    axis: points(curve.axis)?,
+                    u_ref: points(curve.u_ref)?,
+                    semi: (point(curve.semi.0)?, point(curve.semi.1)?),
+                    phase: (point(curve.phase.0)?, point(curve.phase.1)?),
+                },
+                points(o)?,
+                points(n)?,
+            ))
+        })();
+        let Ok((curve, o, n)) = stated else {
+            return plain();
+        };
+        let Some((squares, parts)) = crate::exact::harmonic_belly(curve, o, n) else {
+            return plain();
+        };
+        let [big_a, big_b, d] = parts.map(|e| enclose_expansion(&e, 0.0));
+        let rise = (big_a.powi(2) + big_b.powi(2)).sqrt() + d.abs();
+        if !(rise.is_certified() && Bounds::lo(rise) > 0.0) {
+            return plain();
+        }
+        enclose_expansion(&squares, 0.0) / rise
     }
 
     /// **The unit's enclosure**, the one-column case of
@@ -1124,6 +1251,12 @@ impl crate::real::CertifiedEnclosure for Interval {
 
     fn held<C: Copy + core::fmt::Debug + Send + Sync + 'static>(held: &C) -> &C {
         held
+    }
+
+    fn admit<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
+        value: C,
+    ) -> crate::real::Admission<C> {
+        crate::real::Admission::of(value)
     }
 }
 
@@ -2685,5 +2818,35 @@ mod tests {
                 ),
             }
         }
+    }
+
+    /// **A chosen point is an exact point of its enclosure**: a wide
+    /// enclosure, one far out and one across zero each answer one `f64`
+    /// stated twice, inside the box and certified; a point, a poisoned
+    /// value and an unbounded one answer themselves, bit for bit (no
+    /// decoration laundered); and `f64` answers itself. Red against the
+    /// value kept (no point), and against a point off the box.
+    #[test]
+    fn a_chosen_point_is_an_exact_point_of_its_enclosure() {
+        for x in [
+            iv(1.0, 1.0 + 2f64.powi(-40)),
+            iv(-3.0, 5.0),
+            iv(-1e300, 1e308),
+            iv(199.99999999999955, 200.00000000000054),
+        ] {
+            let p = x.chosen_point();
+            assert_eq!(p.lo().to_bits(), p.hi().to_bits(), "{x:?} chose {p:?}");
+            assert!(x.lo() <= p.lo() && p.hi() <= x.hi(), "{x:?} chose {p:?}");
+            assert!(p.is_certified(), "{x:?} chose {p:?}");
+        }
+        let poisoned = iv(-1.0, -1.0).sqrt();
+        for x in [iv(2.0, 2.0), poisoned, iv(0.0, f64::INFINITY)] {
+            assert_eq!(x.chosen_point().repr_bits(), x.repr_bits(), "{x:?}");
+        }
+        assert!(
+            !poisoned.is_certified(),
+            "the poisoned case is poisoned: {poisoned:?}"
+        );
+        assert_eq!(0.3f64.chosen_point().to_bits(), 0.3f64.to_bits());
     }
 }

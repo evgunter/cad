@@ -2,10 +2,13 @@
 id: producer-closing-mint-is-a-convention-with-thirteen-copies
 kind: issue
 title: every producer's closing pcurve mint is a prose convention spelled thirteen times, unenforced, and it launders a stale operand row
-status: open
+status: closed
 opened: 2026-09-08
 priority: P1
-cost: D
+cost: M
+branch: walks/finish-completes
+pr: 7497
+closed: 2026-11-25
 ---
 
 
@@ -74,3 +77,36 @@ staled, dropped or left incomplete (`kfmrh`, `ring_move`, `kef`'s
 same-chart merge, the chart-change drops, `mev_null` —
 `PcurveMintError::MissingCache`'s list). The laundering in (1) and the
 drop in (2) are the pass's, not the operators', and stand as measured.
+
+## Staleness audit (2026-11-22, WALKS, origin/main 7709b0ea)
+
+Partly overtaken. Now about 21 closing call sites in 15 files (new: mirror.rs, boolean/edge_join.rs, sweep extrude.rs; transform.rs no longer mints), each with its own `Pcurve` arm. A computed guard exists (`every_mutation_door_declares_its_pcurve_posture`, pcurves/staleness_posture.rs), but it covers only `&mut Body` doors in topo; value-returning producers are outside it. Consequence (2) is fixed (`carry_rows`, pcurves/mint.rs). Consequence (1) is answered at the public verb doors, which take `F: FinishedBody`, but not at construction-state doors on a raw `Body`. The stale prose list in pcurves.rs is corrected by WALKS's E-bundle. Weighed as fork F4.
+## The question to Ev (2026-11-22, fork F4)
+
+Two designers weighed it and converged after one round: the obligation moves off the producers into the doors that construct a rest type (`finish`/`leaf` at every scalar, and `FinishedBody::moved_by`'s reflection arm), and those doors COMPLETE the rows (drop dead, keep stored, derive missing) rather than re-mint them, so a stale construction-state row fails loudly at the finish. Producers lose their closing mints and their `Pcurve` arms; `a-joined-finisher-mints-the-whole-body-twice` closes with it. The binding sentence is the new `[one-way.places]` row in `docs/DESIGN.md` on the `[ev]` PR; the implementation waits for it.
+
+## Decided (Ev, 2026-11-22, PR 7420)
+
+"sounds great! the DESIGN.md edit could possibly be folded into the one about `finish` in general, but either way is fine." Completion approved; the binding sentence is folded into `[one-way.places]`'s at-rest validity row rather than a row of its own.
+
+## Implemented (WALKS, `walks/finish-completes`)
+
+The finish completes a body's rows (`crates/topo/src/pcurves/complete.rs`,
+`complete_pcurves`), in one preamble every `AtRestPolicy::finish` and
+`::leaf` runs: the required methods take a `Completed<T>` only that
+preamble constructs. It asks tiers 1 and 2 first, drops rows on dead
+half-edges, keeps every stored row, derives a rowless face whole
+(`derive_face`) and fills a half-minted loop by the site mint's rule
+(`walk_cycle` with the stored images and elements kept). A face that
+refuses is left as found and its refusal reported beside the verdict's
+findings. The reflection arm of `FinishedBody::moved_by` completes the
+mirror's rowless image. Every closing mint and its `Pcurve` arm is
+gone; two readers that read stored rows mid-pipeline (the result sort,
+`crate::pieces`, and the shell's cavity questions) read them through
+the same completion, strict, since neither has a closed-form route to a
+spline face's rows. The PR body carries the sweep and the reds it
+measured.
+
+## Closed
+
+2026-11-25: PR 7497 merged — producers stop minting to close; the finish (and the mid-pipeline feeds, through one helper) COMPLETES the rows: keeps every stored row and element, derives the missing, so a stale row is refused rather than replaced (DESIGN `[one-way.places]`, Ev on PR 7420); `mint_pcurves` is test-support only; a source row refuses an `AtRestPolicy` impl overriding `finish`/`leaf`.

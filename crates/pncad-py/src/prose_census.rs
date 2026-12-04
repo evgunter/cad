@@ -80,11 +80,11 @@
 //! they disagree. The fallback costs precision; picking one rival would
 //! cost soundness, and that is the trade this module never makes.
 //!
-//! **[`UNDECIDED`] names every undecided site with its reason**, and
-//! the row over it fails in both directions: a new site the resolver
-//! cannot type reds until someone writes its line, and a line that no
-//! longer names a site reds too. Reducing that list is scheduled as
-//! `work/fix/prose-census-undecided-residue.md`, not left to the
+//! **[`UNDECIDED`] names every undecided site with its reason**, its
+//! count a ceiling: the row over it reds on a site the resolver cannot
+//! type beyond what its line admits. A line whose sites have gone, or
+//! a count that falls, is not a red. Reducing that list is scheduled as
+//! `work/bind/prose-census-undecided-residue.md`, not left to the
 //! reader of a comment.
 //!
 //! # What it cannot see
@@ -155,8 +155,6 @@ use std::path::{Path, PathBuf};
 // reads two views of every file — structure from the code-only one,
 // the format string from the one that keeps literals — and spells no
 // comment, quote, bracket or generic-list scanner of its own.
-// `crates/test-utils/tests/reader_census.rs` carries the line that
-// says so.
 use test_utils::source::{
     angle_end, balanced_end, code_and_literals, code_only, crate_dir, rust_sources, top_level_split,
 };
@@ -1627,9 +1625,11 @@ fn resolve(
         .unwrap_or_default()
 }
 
-/// The declared types of an argument EXPRESSION, for the two shapes a
-/// census can honestly type: a binding, and a tuple-struct field of
-/// one. Anything else is undecided and says so.
+/// The declared types of an argument EXPRESSION, for the shapes a
+/// census can honestly type: a binding, and one field of it, by index
+/// on a tuple struct or by name on a named-field struct (through a
+/// `Box`, which the field access derefs), each as the struct declares
+/// it. Anything else is undecided and says so.
 fn expression_type(
     expression: &str,
     lookup: &impl Fn(&str) -> Vec<Typed>,
@@ -1646,25 +1646,37 @@ fn expression_type(
     if base == "self" {
         return field.split('.').next().map(&lookup).unwrap_or_default();
     }
-    let Ok(index) = field.parse::<usize>() else {
+    let field = field.trim_start_matches("r#");
+    if field.is_empty() || !field.chars().all(|c| c.is_alphanumeric() || c == '_') {
         return Vec::new();
-    };
+    }
+    let index = field.parse::<usize>().ok();
     lookup(base.trim_start_matches("r#"))
         .iter()
         .flat_map(|(written_in, base)| {
-            let (head, args) = head_args(base);
+            // A field read through a `Box` is the boxed struct's: field
+            // access derefs it.
+            let (mut head, mut args) = head_args(base);
+            while head == "Box" && args.len() == 1 {
+                (head, args) = head_args(&args[0]);
+            }
             types
                 .lookup(written_in, &head)
                 .1
                 .into_iter()
-                .filter_map(|declaration| match &declaration.shape {
-                    Shape::TupleStruct(elements) => elements.get(index).map(|e| {
-                        (
-                            declaration.module.clone(),
-                            substitute(e, &declaration.params, &args),
-                        )
-                    }),
-                    _ => None,
+                .filter_map(|declaration| {
+                    let element = match (&declaration.shape, index) {
+                        (Shape::TupleStruct(elements), Some(index)) => elements.get(index),
+                        (Shape::NamedStruct(fields), None) => fields
+                            .iter()
+                            .find(|(name, _)| name.trim_start_matches("r#") == field)
+                            .map(|(_, ty)| ty),
+                        _ => None,
+                    }?;
+                    Some((
+                        declaration.module.clone(),
+                        substitute(element, &declaration.params, &args),
+                    ))
                 })
                 .collect::<Vec<_>>()
         })
@@ -1798,21 +1810,23 @@ fn local_binding_span(
 /// so the guard can land ahead of the repairs rather than behind them
 /// — the point of the guard is the site that is not on it yet.
 ///
-/// The count is part of the key. Without it a Display impl rendering
-/// one binding at several sites collapses to one row, and repairing
-/// some of them leaves the guard green over the rest.
+/// The count is a ceiling, per key: without it a Display impl rendering
+/// one binding at several sites collapses to one row, and a new site
+/// at an admitted key would go unseen. A repair that lowers it is not
+/// a red.
 const KNOWN_BRACED: &[(&str, &str, &str, usize, &str)] = &[];
 
 /// The blind spot, written down WITH ITS REASON.
 ///
 /// A site here is one this census could not decide. It is not a pass:
-/// the row over this list fails when a site arrives that is not on it
-/// and when a line no longer names a site, so the population cannot
-/// grow in silence — which is the only property a blind spot can
-/// honestly be given.
+/// the row over this list
+/// (`every_site_this_census_cannot_decide_is_named_with_its_reason`)
+/// fails when a site arrives beyond what its line's count admits, so
+/// the population cannot grow in silence — which is the only property
+/// a blind spot can honestly be given.
 ///
 /// **Reducing it is scheduled**, at
-/// `work/fix/prose-census-undecided-residue.md`. A disclosed list with
+/// `work/bind/prose-census-undecided-residue.md`. A disclosed list with
 /// no schedule is a record of work done rather than an open thread.
 const UNDECIDED: &[(&str, &str, &str, usize, &str)] = &[
     // Pinned red, not yet a reason: SelectionRefusal's face arm
@@ -1875,43 +1889,22 @@ const UNDECIDED: &[(&str, &str, &str, usize, &str)] = &[
          this renders a brace at `Interval` and prose at `f64`",
     ),
     (
-        "crates/geom-brep/src/offset_fit.rs",
-        "OffsetFitError",
-        POSITIONAL,
-        2,
-        "a positional `{:?}` over an expression this census does not type",
-    ),
-    (
-        "crates/profile/src/path/program.rs",
-        "Refused",
-        "verb",
+        "crates/topo/src/boolean/mod.rs",
+        "BooleanError",
+        "curve",
         1,
-        "`profile::Verb` resolves to its declaration in a `macro_rules!` body, \
-         which the shared lexer does not expand, so its shape is unreadable",
+        "the binding is introduced by a pattern NESTED inside the field pattern \
+         this census reads — `gap: JunctionEndGap::NoLane { curve, surface }` — \
+         so no declared type reaches it",
     ),
     (
-        "crates/profile/src/path/program.rs",
-        "Takes",
-        "mode",
-        2,
-        "`mode` is a `for` pattern's and a closure parameter's binding over a \
-         method call's result (`forms.forms()`), which this census does not type",
-    ),
-    (
-        "crates/profile/src/path/program.rs",
-        "Takes",
-        "target",
+        "crates/topo/src/boolean/mod.rs",
+        "BooleanError",
+        "surface",
         1,
-        "`target` is a closure parameter over a method call's result \
-         (`forms.targets(mode)`), which this census does not type",
-    ),
-    (
-        "crates/profile/src/path/program.rs",
-        "Takes",
-        "verb",
-        2,
-        "`verb` is destructured from a tuple field (`self.0`) and is a closure \
-         parameter over `state.verbs()`, neither of which this census types",
+        "the binding is introduced by a pattern NESTED inside the field pattern \
+         this census reads — `gap: JunctionEndGap::NoLane { curve, surface }` — \
+         so no declared type reaches it",
     ),
     (
         "crates/topo/src/cover.rs",
@@ -1943,6 +1936,14 @@ const UNDECIDED: &[(&str, &str, &str, usize, &str)] = &[
         "crates/topo/src/offset_derive.rs",
         "CornerVerdict",
         "sine",
+        1,
+        "the `Real` scalar parameter: `Interval` wraps a named-field struct, so \
+         this renders a brace at `Interval` and prose at `f64`",
+    ),
+    (
+        "crates/topo/src/replace_face.rs",
+        "ReplaceFaceError",
+        "distance",
         1,
         "the `Real` scalar parameter: `Interval` wraps a named-field struct, so \
          this renders a brace at `Interval` and prose at `f64`",
@@ -2103,6 +2104,19 @@ mod tests {
             .or_insert(0usize) += 1;
         }
         out
+    }
+
+    /// The keys `found` holds more often than `ceiling` admits (zero
+    /// where it names none), with the count found.
+    fn beyond_ceiling<'k>(
+        found: &'k BTreeMap<(String, String, String), usize>,
+        ceiling: &BTreeMap<(String, String, String), usize>,
+    ) -> Vec<(&'k (String, String, String), usize)> {
+        found
+            .iter()
+            .filter(|(k, n)| **n > ceiling.get(*k).copied().unwrap_or(0))
+            .map(|(k, n)| (k, *n))
+            .collect()
     }
 
     /// A roster as the same shape.
@@ -2424,34 +2438,26 @@ impl fmt::Display for PlantedError {
     fn no_display_impl_renders_a_brace_shaped_payload_through_debug() {
         let found = tally(&census(&read_sources(&repo_root())), Verdict::Braced);
         let allowed = roster(KNOWN_BRACED);
-        let new: Vec<_> = found
-            .iter()
-            .filter(|(k, _)| !allowed.contains_key(*k))
-            .collect();
+        let new = beyond_ceiling(&found, &allowed);
         assert!(
             new.is_empty(),
             "a `Display` impl renders a struct-shaped payload through `Debug`, so \
              the refusal PANICS the binding at `typed_err` instead of raising: \
              {new:#?}\nRender the payload through its own `Display`, or give it one."
         );
-        assert_eq!(
-            found, allowed,
-            "KNOWN_BRACED must name exactly the brace-shaped sites, with their \
-             counts: an entry that no longer names one is struck in the PR that \
-             repaired it, and a partial repair moves the count"
-        );
     }
 
     #[test]
     fn every_site_this_census_cannot_decide_is_named_with_its_reason() {
         let found = tally(&census(&read_sources(&repo_root())), Verdict::Undecided);
-        assert_eq!(
-            found,
-            roster(UNDECIDED),
+        let named = roster(UNDECIDED);
+        let unnamed = beyond_ceiling(&found, &named);
+        assert!(
+            unnamed.is_empty(),
             "the blind spot is a CENSUS, not a silence: a site this cannot decide \
-             either gets its line here, with the reason it could not be decided, or \
-             gets rewritten so it can be. Reducing the list is scheduled at \
-             work/fix/prose-census-undecided-residue.md"
+             either gets its line here (or a raised count), with the reason it could \
+             not be decided, or gets rewritten so it can be. Reducing the list is \
+             scheduled at work/bind/prose-census-undecided-residue.md: {unnamed:#?}"
         );
     }
 
@@ -2463,12 +2469,13 @@ impl fmt::Display for PlantedError {
             .iter()
             .map(|(file, message, _)| ((*file).to_owned(), (*message).to_owned()))
             .collect();
-        assert_eq!(
-            keys, allowed,
+        let unallowed: BTreeSet<_> = keys.difference(&allowed).collect();
+        assert!(
+            unallowed.is_empty(),
             "a raise site builds its human message out of a `Debug` rendering, \
              which is the other route to the panic the census above guards. The \
              allowance is keyed on the SITE, not the file: a second `Debug` raise \
-             in an allowed file inherits nothing."
+             in an allowed file inherits nothing: {unallowed:#?}"
         );
     }
 

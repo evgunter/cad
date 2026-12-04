@@ -38,7 +38,7 @@ fn cylinder(through: Point3<f64>, axis: Vec3<f64>, along: f64) -> Surface<f64> {
             axis,
             Vec3::unit_z().cross(axis).normalize(),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -224,7 +224,7 @@ fn cone_cylinder_reads_one_verdict_at_every_stored_origin() {
     let alpha: f64 = 0.5;
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let axis = tilted(Vec3::unit_y());
     let big_r = 0.25;
@@ -232,18 +232,15 @@ fn cone_cylinder_reads_one_verdict_at_every_stored_origin() {
     for along in STORED {
         let cyl = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin() + axis * along, axis, Vec3::unit_z()),
-            radius: big_r,
+            radius: geom::Radius::fixture(big_r, geom_core::Tol::witness()),
         };
         match cone_cylinder_section(&cone, &cyl, fixture_lever(1.0), band()) {
             Ok(ConeCylinderSection::CoaxialCircles { c1, c2 }) => {
                 for (c, want) in [(c1, station), (c2, -station)] {
-                    let geom::Curve3::Circle(geom::Circle {
-                        frame: carrier_frame,
-                        ..
-                    }) = c
-                    else {
+                    let geom::Curve3::Circle(the_circle @ geom::Circle { .. }) = c else {
                         panic!("stored {along} m along: a circle");
                     };
+                    let carrier_frame = the_circle.frame();
                     let center = carrier_frame.origin();
                     assert!(
                         (center - Point3::new(want, 0.0, 0.0)).norm() < 1e-12,
@@ -266,7 +263,7 @@ fn wall_cut(
 ) -> Result<PlaneCylinderSection<f64>, geom_brep::SectionError> {
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let cut = Surface::Plane {
         frame: geom::Frame::new(through, normal, Vec3::unit_x()),
@@ -394,7 +391,7 @@ fn a_tangent_cut_turns_about_its_rulings_hinge_not_its_foot() {
 fn cone_cylinder_rows_each_read_their_side_of_the_extent() {
     use geom_brep::{LeverBounds, SectionError};
     let b = band();
-    let k = b.escalate() / b.zero();
+    let k = b.k();
     let q = 0.5 * b.zero();
     let extent = LeverBounds::Between {
         below: fixture_lever(1.0),
@@ -402,11 +399,11 @@ fn cone_cylinder_rows_each_read_their_side_of_the_extent() {
     };
     let cone = |half_angle: f64, u_ref: Vec3<f64>| Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), u_ref),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     let cyl = |axis: Vec3<f64>, radius: f64| Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), axis, Vec3::unit_z()),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     };
     let coaxial = cyl(Vec3::unit_x(), 0.25);
     let degenerate =

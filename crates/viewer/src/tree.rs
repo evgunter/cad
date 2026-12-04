@@ -47,8 +47,10 @@
 //! reason it has none; what an assertion found of it ([`Asserted`]);
 //! and that a boolean, or a side of a split, holds no material.
 //!
-//! A placement's constraints are its children ([`ConstraintRow`]): a
-//! constraint is no node, so its row hangs under its placement's.
+//! A placement's row carries its constraints ([`ConstraintRow`]) and
+//! says how many it holds ([`bundle_summary`]); a constraint is no
+//! node and draws no line in the tree. The Properties pane lists them
+//! while the placement, or a pick on its copy, is selected.
 //!
 //! # A mate refusal poisons across the placement graph, not the DAG
 //!
@@ -104,17 +106,18 @@
 //! reads as belonging to the less-indented row above it, and in
 //! topological order the row above a node is whatever evaluated just
 //! before it, which the node need not read. So no node row indents:
-//! what does is what belongs to one row — a placement's constraints
-//! ([`ConstraintRow`]) and the lines its result writes under it.
+//! what does is what belongs to one row — the lines its result writes
+//! under it.
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
+use pncad::document::say;
 use pncad::document::{
-    AssertionRelation, AssertionVerdict, BooleanValue, CarriedIn, Constraint, Doc, Evaluation,
-    HeldNodes, Label, MateFault, MateRef, Node, NodeError, NodeErrorKind, NodeResult, NodeStanding,
-    ProfileProgram, RecipeNodeId, Say, Speaker, SplitSide, SpokenNode, ValuePayload, held_by,
-    node_kind_noun,
+    AssertionRelation, AssertionVerdict, BooleanValue, CarriedIn, Constraint, Coord, Doc,
+    Evaluation, HeldNodes, Label, MateFault, MateRef, Node, NodeError, NodeErrorKind, NodeResult,
+    NodeStanding, ProfileProgram, RecipeNodeId, Say, Sentence, Speaker, SplitSide, SpokenNode,
+    ValuePayload, held_by, node_kind_noun,
 };
 use pncad::prelude::StableName;
 use pncad::select::{
@@ -125,7 +128,7 @@ use pncad::select::{
 use crate::frame::Tone;
 use crate::parts::PartFiles;
 use crate::props::{Computed, Notation};
-use crate::session::{EdgeSelection, FaceSelection, Selection, VersionOffer};
+use crate::session::{EdgeSelection, FaceSelection, Selection};
 
 /// **One level of a failure's traceback**, as the tree draws it: the
 /// document the level's node is in, as a label of its own, and the
@@ -136,8 +139,10 @@ pub struct CarriedLine {
     /// [`THIS_DOCUMENT`] for the tree's own.
     pub document: String,
     /// The node's refusal exactly as its own tree draws it
-    /// (`CarriedLevel::line_in`).
-    pub line: String,
+    /// (`CarriedLevel::line_in`), its nodes mentioned in the document
+    /// that holds them: a part's are not this document's, so they are
+    /// no link on its screen.
+    pub line: Sentence,
 }
 
 /// The label of a carried level whose node is in the document the tree
@@ -152,14 +157,22 @@ pub enum RowStatus {
     /// The node's own operation failed. `message` is the typed
     /// error's own rendering, and `carried` the refusals it carries.
     Failed {
-        /// `NodeError::spoken` over the tree's document.
-        message: String,
+        /// `NodeError::spoken` over the tree's document, its nodes
+        /// mentioned there.
+        message: Sentence,
         /// **The refusals `message` points at and does not quote**, one
         /// per level ([`carried_lines`]): another node's refusal, with
         /// its own recourse, drawn under this row exactly as that
         /// node's own tree draws it. Empty for a failure that carries
         /// none.
         carried: Vec<CarriedLine>,
+        /// **Where the failure stands**, one line per entry of its site
+        /// (`NodeErrorKind::site`, [`site_lines`]): every entry, the ones
+        /// the viewport lights and the ones it cannot, each of those
+        /// with why, so no entry is dropped (`crates/viewer/README.md`,
+        /// *What the picture shows*). Empty for a failure that cites no
+        /// entity.
+        site: Vec<SiteSaid>,
     },
     /// The failure this row shows is not its own: it is downstream of
     /// a failure at `through`.
@@ -226,11 +239,11 @@ impl RowStatus {
     /// The line drawn under the row, when it has one: the typed
     /// payload's own words on a failing row, and on a downstream row
     /// the pointer at the row that has them.
-    pub fn message(&self) -> Option<&str> {
+    pub fn message(&self) -> Option<Sentence> {
         match self {
             Self::Ok | Self::Unevaluated => None,
-            Self::Failed { message, .. } => Some(message),
-            Self::Poisoned { message, .. } => message.as_deref(),
+            Self::Failed { message, .. } => Some(message.clone()),
+            Self::Poisoned { message, .. } => message.as_deref().map(Sentence::from),
         }
     }
 
@@ -255,7 +268,7 @@ impl RowStatus {
 }
 
 /// One line of the feature tree.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TreeRow {
     /// The recipe node this row is.
     pub id: RecipeNodeId,
@@ -267,10 +280,13 @@ pub struct TreeRow {
     /// `None` is a node kind that has no such sentence, not a sentence
     /// that came out empty.
     pub which: Option<String>,
-    /// Whether a placement places a body this node defines, wherever it
-    /// stands — the placed badge (A10). A placement's own row is an
-    /// ordinary row.
-    pub placed: bool,
+    /// **The placements copying a body this node defines**, wherever
+    /// they stand ([`pncad::document::ReadIndex::placements_of`]): the
+    /// node's readers at the source seat, which its Properties lists,
+    /// and the placed badge (A10) that counts them. A copy of one piece
+    /// of a placement (a pick) reads it, and its Properties list it, but
+    /// it is no copy of it and the badge does not count it.
+    pub placements: Vec<RecipeNodeId>,
     /// What the evaluation said about it.
     pub status: RowStatus,
     /// **Another node whose own slot refused**, when a
@@ -286,60 +302,124 @@ pub struct TreeRow {
     /// value that says nothing beyond `Ok`, and on every other row,
     /// whose status says why there is none.
     pub readout: Option<Readout>,
-    /// **The accept a [`RowStatus::Failed`] instance row offers**, when
-    /// its failure is a pin that no longer holds
-    /// ([`crate::frame::version_offer`]); `None` on every other row, and
-    /// on every row while a newer document's run is outstanding
-    /// (`DocSession::tree_rows`).
-    pub version_offer: Option<VersionOffer>,
-    /// **A placement's constraints, its children** ([`ConstraintRow`]):
-    /// a `Place`'s or an instance's bundle, in bundle order. Empty on
-    /// every other row. A constraint is no node, so it has no row of its
-    /// own in the order; its placement's row carries it.
+    /// **The acts this row offers**: a [`RowStatus::Failed`] row's own
+    /// failure's ([`crate::recourse::offers`]), then an instance's
+    /// standing's ([`crate::recourse::standing_offers`]), read off the
+    /// landed run only while it is the committed document's
+    /// (`DocSession::tree_rows`). Empty on every other row.
+    pub offers: Vec<crate::recourse::Offer>,
+    /// **An instance row's standing** in the session's read of its
+    /// folder ([`crate::parts::StoreRead::standing`]): `None` on every
+    /// other row, and on an instance whose part the read holds no head
+    /// for.
+    pub standing: Option<crate::parts::Standing>,
+    /// **A placement's constraints** ([`constraint_rows`]): a `Place`'s
+    /// or an instance's bundle, in bundle order. Empty on every other
+    /// row. A constraint is no node, so it has no row of its own in the
+    /// order; its placement's row says how many it holds
+    /// ([`bundle_summary`]).
     pub constraints: Vec<ConstraintRow>,
 }
 
-/// **One constraint of a placement, as a child of its row**: its
-/// address and what it is.
+/// **One constraint of a placement**: its address and what it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConstraintRow {
     /// The constraint's address: its placement and minted id.
     pub mate: MateRef,
     /// What the constraint is, in a few words ([`constraint_said`]).
     pub said: String,
-    /// Whether it is a mate — the one kind of row `remove` is offered
-    /// on, since a value's freedom is always set.
+    /// Whether it is a mate — the one kind `remove` is offered on,
+    /// since a value's freedom is always set.
     pub is_mate: bool,
 }
 
-/// **What a constraint is, as its child row says it**: its 1-based
+/// **What a constraint is, as the Properties pane lists it**: its 1-based
 /// position in its bundle (`at`), then `mate` for a mate, and the
 /// freedom a value sets — `constraint 1: mate`,
 /// `constraint 2: spin about z value`. Never its minted id, which is an arena
 /// key and no word a person reads.
 pub fn constraint_said(at: usize, constraint: &Constraint) -> String {
-    match (constraint.mate(), constraint.value()) {
-        (Some(_), _) => format!("constraint {at}: mate"),
-        (None, Some(value)) => format!("constraint {at}: {}", value.coord.value_label()),
-        (None, None) => unreachable!("a constraint is a mate or a value"),
+    said_as(at, constraint.value().map(|value| &value.coord))
+}
+
+/// [`constraint_said`] of a constraint known by its kind: a mate where
+/// `value` is `None`, else the value setting that freedom.
+fn said_as<R>(at: usize, value: Option<&Coord<R>>) -> String {
+    match value {
+        None => format!("constraint {at}: mate"),
+        Some(coord) => format!("constraint {at}: {}", coord.value_label()),
     }
 }
 
-/// `node`'s constraints as child rows, empty for a node that is no
-/// placement.
-fn constraint_rows(id: RecipeNodeId, node: &Node<ProfileProgram>) -> Vec<ConstraintRow> {
-    match node {
-        Node::Place { constraints, .. } | Node::InstantiatePart { constraints, .. } => constraints
-            .iter()
-            .enumerate()
-            .map(|(at, constraint)| ConstraintRow {
-                mate: MateRef::new(id, constraint.id),
-                said: constraint_said(at + 1, constraint),
-                is_mate: constraint.mate().is_some(),
-            })
-            .collect(),
-        _ => Vec::new(),
+impl ConstraintRow {
+    /// **Constraint `at` of its bundle, addressed `mate`**: a mate
+    /// where `value` is `None`, else the value setting that freedom.
+    pub(crate) fn new<R>(mate: MateRef, at: usize, value: Option<&Coord<R>>) -> Self {
+        Self {
+            mate,
+            said: said_as(at, value),
+            is_mate: value.is_none(),
+        }
     }
+}
+
+/// `node`'s constraints in bundle order, empty for a node that is no
+/// placement.
+pub(crate) fn constraint_rows(id: RecipeNodeId, node: &Node<ProfileProgram>) -> Vec<ConstraintRow> {
+    numbered_constraints(node)
+        .map(|(at, constraint)| {
+            ConstraintRow::new(
+                MateRef::new(id, constraint.id),
+                at,
+                constraint.value().map(|value| &value.coord),
+            )
+        })
+        .collect()
+}
+
+/// **A constraint row for a pane's test**: constraint `at` of
+/// `placement`'s bundle, minted `n`, a mate where `value` is `None`.
+#[cfg(test)]
+pub(crate) fn test_constraint_row(
+    placement: RecipeNodeId,
+    n: u64,
+    at: usize,
+    value: Option<Coord>,
+) -> ConstraintRow {
+    use pncad::document::{ConstraintId, MintId};
+    let id = ConstraintId(MintId::new(0, test_utils::refusal::tagged(n)));
+    ConstraintRow::new(MateRef::new(placement, id), at, value.as_ref())
+}
+
+/// **How many constraints a placement holds, as its row says it**:
+/// mates first, then values, each counted in its own noun — `2 mates`,
+/// `6 values`, `1 mate, 3 values`. `None` for a row that holds none.
+pub fn bundle_summary(constraints: &[ConstraintRow]) -> Option<String> {
+    let mates = constraints.iter().filter(|held| held.is_mate).count();
+    let counted = |count: usize, one: &str| match count {
+        0 => None,
+        1 => Some(format!("1 {one}")),
+        n => Some(format!("{n} {one}s")),
+    };
+    let said: Vec<String> = [
+        counted(mates, "mate"),
+        counted(constraints.len() - mates, "value"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    (!said.is_empty()).then(|| said.join(", "))
+}
+
+/// **A placement's constraints, each with the number a person finds it
+/// by**: its 1-based position in the bundle, the number it and its
+/// seats are said by in the Properties. None for a node that
+/// holds no bundle.
+pub fn numbered_constraints(
+    node: &Node<ProfileProgram>,
+) -> impl Iterator<Item = (usize, &Constraint)> {
+    let bundle = node.bundle().unwrap_or(&[]);
+    bundle.iter().enumerate().map(|(at, held)| (at + 1, held))
 }
 
 impl TreeRow {
@@ -424,6 +504,9 @@ pub struct Asserted {
     pub verdict: AssertionVerdict<Computed>,
     /// How the value must relate to the bound.
     pub relation: AssertionRelation,
+    /// The bound as the author wrote it: its variable's name and
+    /// definition, said with its value ([`crate::props::Written::said`]).
+    pub bound: crate::props::Written,
     /// The measure under the value the assertion bounds, or `None` for a
     /// value no measure is under.
     pub measure: Option<SpokenNode>,
@@ -446,7 +529,8 @@ impl Asserted {
     }
 
     /// **The comparison the verdict decided**, as a report reads it
-    /// in `notation` — `0.0125 m >= 0.01 m` — or `None` where there is
+    /// in `notation` — `0.0125 m >= 0.01 m`, or `0.0125 m >= gap = 0.01 m`
+    /// where the bound is a named variable — or `None` where there is
     /// no verdict. Both numbers read in the one notation, whatever the
     /// bound was written in, so the two sides of one comparison never
     /// read in two.
@@ -457,7 +541,7 @@ impl Asserted {
                 "{} {} {}",
                 measured.spelled(notation),
                 self.relation.symbol(),
-                bound.spelled(notation)
+                self.bound.said(bound.spelled(notation))
             )),
             AssertionVerdict::Unevaluated { .. } | AssertionVerdict::Clearance(_) => None,
         }
@@ -487,21 +571,27 @@ pub struct Cleared {
 impl Eq for Cleared {}
 
 /// **One bound of a clearance, said**: its length, spelled when the
-/// row is drawn, or the formula as the document writes it where it
-/// has no value of its own (a bound over a measured output).
+/// row is drawn, with its variable's name and definition where the
+/// author wrote them, or the formula as the document writes it where
+/// it has no value of its own (a bound over a measured output).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Bound {
     /// The bound's value, a length.
-    Value(Computed),
+    Value {
+        /// The length.
+        value: Computed,
+        /// Its variable, as written.
+        written: crate::props::Written,
+    },
     /// The bound as written.
     Written(String),
 }
 
 impl Bound {
-    /// The bound in `notation`.
+    /// The bound in `notation` ([`crate::props::Written::said`]).
     pub fn spelled(&self, notation: Notation) -> String {
         match self {
-            Self::Value(value) => value.spelled(notation),
+            Self::Value { value, written } => written.said(value.spelled(notation)),
             Self::Written(written) => written.clone(),
         }
     }
@@ -522,7 +612,7 @@ pub enum Certified {
     /// `sentence` says so, with the recourse.
     OutOfBudget {
         /// What the row says under it.
-        sentence: String,
+        sentence: pncad::document::Sentence,
     },
     /// The answer, in plain numbers. At `f64` it is the third state,
     /// naming the lane that certifies.
@@ -618,16 +708,16 @@ impl Cleared {
     /// **The sentence drawn under the row**: a refusal said with its
     /// recourse, why the assertion did not evaluate, or that nothing is
     /// certifying it.
-    pub fn sentence(&self) -> Option<&str> {
+    pub fn sentence(&self) -> Option<pncad::document::Sentence> {
         use pncad::analysis::ClearanceOutcome as O;
         match &self.answer {
             Certified::Answered(
                 O::Refused { sentence, .. }
                 | O::OverMembers { sentence }
                 | O::Unanswered { sentence },
-            ) => Some(sentence),
-            Certified::Stopped => Some(CERTIFY_STOPPED),
-            Certified::OutOfBudget { sentence } => Some(sentence),
+            ) => Some(sentence.clone()),
+            Certified::Stopped => Some(CERTIFY_STOPPED.into()),
+            Certified::OutOfBudget { sentence } => Some(sentence.clone()),
             Certified::Certifying
             | Certified::Answered(O::Holds | O::Within(_) | O::Violated(_) | O::Exceeded) => None,
         }
@@ -672,24 +762,29 @@ fn cleared(
 ) -> Cleared {
     let by = Speaker::of(doc);
     let bound = |var: pncad::document::VarId| match crate::props::variable_value(doc, var) {
-        Some(crate::props::SlotValue::Continuous(canonical)) => Bound::Value(Computed {
-            canonical,
-            dimension: pncad::document::Dimension::Length,
-        }),
-        Some(crate::props::SlotValue::Count(_)) | None => Bound::Written(by.read(var)),
+        Some(crate::props::SlotValue::Continuous(canonical)) => Bound::Value {
+            value: Computed {
+                canonical,
+                dimension: pncad::document::Dimension::Length,
+            },
+            written: crate::props::Written::of(doc, var),
+        },
+        Some(crate::props::SlotValue::Count(_)) | None => Bound::Written(by.read(var).to_string()),
     };
     // A face seat is its face, said; a body seat its read — a copy's
     // as the body it places ([`crate::world::copy_source`]), the
     // part the author picked.
     let seat = |var: pncad::document::VarId| match doc.selection(var).and_then(|s| s.names.first())
     {
-        Some(face) => by.name(face).to_string(),
-        None => by.read(
-            doc.defined_by(var)
-                .and_then(|(node, _)| crate::world::copy_source(doc, node, 0))
-                .filter(|source| !source.member)
-                .map_or(var, |source| source.body_var),
-        ),
+        Some(face) => pncad::document::sentence!(by.name(face)).to_string(),
+        None => by
+            .read(
+                doc.defined_by(var)
+                    .and_then(|(node, _)| crate::world::copy_source(doc, node, 0))
+                    .filter(|source| !source.member)
+                    .map_or(var, |source| source.body_var),
+            )
+            .to_string(),
     };
     Cleared {
         a: seat(a),
@@ -715,14 +810,19 @@ pub fn node_label(doc: &Doc<ProfileProgram>, id: RecipeNodeId, files: &PartFiles
     named(&doc.spoken(id), which.as_deref())
 }
 
+/// **A spoken node as text**, and a variable: the kernel's own
+/// ([`pncad::document::node_text`]), under the names the chrome reads
+/// them by.
+pub use pncad::document::{node_text as spelled, var_text as spelled_var};
+
 /// A spoken node and which one of its kind it is, as [`node_label`]
 /// draws them: `InstantiatePart 000000000002 — bracket.pncad`, or
-/// `InstantiatePart "left" (000000000002) — bracket.pncad` when the
-/// node is labelled.
+/// `"left" (000000000002) — bracket.pncad` when the node is labelled.
 pub fn named(spoken: &SpokenNode, which: Option<&str>) -> String {
+    let spoken = spelled(spoken);
     match which {
         Some(which) => format!("{spoken} — {which}"),
-        None => spoken.to_string(),
+        None => spoken,
     }
 }
 
@@ -738,20 +838,15 @@ pub struct Headline {
 }
 
 /// **What a feature-tree row's headline says** (DESIGN.md Band 1,
-/// "Node labels"): a labelled node leads with its label, with its kind
-/// and tag muted beside it (`base plate` · `Extrude 3fa9c1d2a0b1`); an
-/// unlabelled one reads as [`named`] says it, kind, tag and which.
+/// "Node labels"): the node as every sentence spells it ([`spelled`]),
+/// `"base plate" (3fa9c1d2a0b1)` or `Extrude 3fa9c1d2a0b1`, with which
+/// one of its kind it is (an instance's part file) muted beside it, as
+/// [`named`] joins them (`— bracket.pncad`).
 #[must_use]
 pub fn headline(spoken: &SpokenNode, which: Option<&str>) -> Headline {
-    match (spoken.label(), spoken.kind()) {
-        (Some(label), Some(kind)) => Headline {
-            lead: label.to_string(),
-            muted: Some(format!("{kind} {}", spoken.id())),
-        },
-        _ => Headline {
-            lead: named(spoken, which),
-            muted: None,
-        },
+    Headline {
+        lead: spelled(spoken),
+        muted: which.map(|which| format!("— {which}")),
     }
 }
 
@@ -818,19 +913,19 @@ impl DrawnBody {
 /// grew a third component while the sentence still named two would
 /// name the wrong scope.
 impl Say for DrawnBody {
-    fn say(&self, f: &mut core::fmt::Formatter<'_>, by: Speaker<'_>) -> core::fmt::Result {
+    fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         let Self { node, body } = *self;
         if body != 0 {
             write!(f, "body {body} of ")?;
         }
-        write!(f, "{}", by.node(node))
+        say!(f, by.node(node))
     }
 }
 
 /// The sentence where no document is at hand: the node by its tag.
 impl core::fmt::Display for DrawnBody {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        self.say(f, Speaker::TAG)
+        pncad::document::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -896,11 +991,11 @@ impl<'a> PickedName<'a> {
 }
 
 impl Say for PickedName<'_> {
-    fn say(&self, f: &mut core::fmt::Formatter<'_>, by: Speaker<'_>) -> core::fmt::Result {
+    fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         let Self { name, on } = *self;
-        write!(f, "{}", by.name(name))?;
+        say!(f, by.name(name))?;
         if on.body != 0 || !leaf_role(name).nodes(by).contains(&on.node) {
-            write!(f, ", on {}", pncad::document::Said(&on, by))?;
+            say!(f, ", on ", pncad::document::Said(&on, by))?;
         }
         Ok(())
     }
@@ -909,7 +1004,7 @@ impl Say for PickedName<'_> {
 /// The sentence where no document is at hand: each node by its tag.
 impl core::fmt::Display for PickedName<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        self.say(f, Speaker::TAG)
+        pncad::document::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -1031,7 +1126,7 @@ impl<P: PickedEntity + crate::session::select::Follows> crate::session::select::
 /// The pick as the chrome says one ([`PickedName`]), on the body kept at
 /// the pick; a node `by` does not hold, as the pick kept it.
 impl<P: PickedEntity> Say for HeldPick<P> {
-    fn say(&self, f: &mut core::fmt::Formatter<'_>, by: Speaker<'_>) -> core::fmt::Result {
+    fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         PickedName::new(self.pick.name(), self.on).say(f, by.or_held(&self.said))
     }
 }
@@ -1039,7 +1134,7 @@ impl<P: PickedEntity> Say for HeldPick<P> {
 /// The sentence where no document is at hand: each node as kept.
 impl<P: PickedEntity> core::fmt::Display for HeldPick<P> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        self.say(f, Speaker::held(&self.said))
+        pncad::document::display_said(self, Speaker::held(&self.said), f)
     }
 }
 
@@ -1086,6 +1181,7 @@ pub fn rows(
         Some(ev) => ev.order.clone(),
         None => doc.ids().to_vec(),
     };
+    let index = doc.read_index();
     let mut rows = Vec::with_capacity(order.len());
     for id in order {
         // The world is no feature: it is in every document, is never
@@ -1095,30 +1191,27 @@ pub fn rows(
             continue;
         };
         let status = status_of(doc, id, evaluation, files);
-        let (repair_at, readout, version_offer) = match status {
+        let (repair_at, readout) = match status {
             RowStatus::Failed { .. } => (
                 evaluation.and_then(|ev| repair_of(id, ev).map(|at| doc.spoken(at))),
                 None,
-                evaluation
-                    .and_then(|ev| own_error(id, ev))
-                    .and_then(|error| crate::frame::version_offer(&error.kind, files)),
             ),
             RowStatus::Ok => (
                 None,
                 evaluation.and_then(|ev| readout_of(doc, id, node, ev)),
-                None,
             ),
-            RowStatus::Poisoned { .. } | RowStatus::Unevaluated => (None, None, None),
+            RowStatus::Poisoned { .. } | RowStatus::Unevaluated => (None, None),
         };
         rows.push(TreeRow {
             id,
             spoken: doc.spoken(id),
             which: part_file(node, files),
-            placed: crate::world::is_placed(doc, id),
+            placements: index.placements_of(id).to_vec(),
             status,
             repair_at,
             readout,
-            version_offer,
+            offers: Vec::new(),
+            standing: None,
             constraints: constraint_rows(id, node),
         });
     }
@@ -1137,7 +1230,28 @@ fn readout_of(
     node: &Node<ProfileProgram>,
     evaluation: &Evaluation<f64>,
 ) -> Option<Readout> {
-    match &evaluation.usable(id).ok()?.payload {
+    let value = match evaluation.result(id)? {
+        NodeResult::Ok(value) => value,
+        // A node evaluated once per member is one row: a clearance whose
+        // seat reads a pattern's members is lifted over the family, in
+        // the certifying door's words; any other family's row is its
+        // `Ok` alone.
+        NodeResult::Members(_) => {
+            return match node {
+                Node::Assertion(editor_core::Claim::Clearance { a, b, bounds }) => {
+                    Some(Readout::Clearance(cleared(
+                        doc,
+                        [*a, *b],
+                        bounds,
+                        pncad::analysis::ClearanceOutcome::over_members(doc, id),
+                    )))
+                }
+                _ => None,
+            };
+        }
+        NodeResult::Failed(_) | NodeResult::Poisoned { .. } => return None,
+    };
+    match &value.payload {
         ValuePayload::Measure { value, dim } => Some(Readout::Value(Computed {
             canonical: *value,
             dimension: *dim,
@@ -1154,24 +1268,12 @@ fn readout_of(
             )),
             _ => Readout::Asserted(asserted(doc, node, verdict)),
         }),
-        // A clearance whose seat reads a pattern's members, lifted over
-        // the family: the row says so in the certifying door's words.
-        ValuePayload::Family => match node {
-            Node::Assertion(editor_core::Claim::Clearance { a, b, bounds }) => {
-                Some(Readout::Clearance(cleared(
-                    doc,
-                    [*a, *b],
-                    bounds,
-                    pncad::analysis::ClearanceOutcome::over_members(doc, id),
-                )))
-            }
-            _ => None,
-        },
         ValuePayload::Boolean(BooleanValue::Empty) => Some(Readout::Empty(Emptiness::Whole)),
         ValuePayload::Split { above, below } => split_emptiness(above, below).map(Readout::Empty),
         ValuePayload::Body(_)
         | ValuePayload::Boolean(BooleanValue::Body { .. })
         | ValuePayload::Profile(_)
+        | ValuePayload::Datum(_)
         | ValuePayload::Instances(_) => None,
     }
 }
@@ -1203,7 +1305,9 @@ fn asserted(
     };
     match node {
         Node::Assertion(editor_core::Claim::Value {
-            value, relation, ..
+            value,
+            relation,
+            bound,
         }) => {
             let dim = match doc.var(*value).and_then(|var| var.kind().dimension()) {
                 Some(dim) => dim,
@@ -1214,6 +1318,7 @@ fn asserted(
             Asserted {
                 verdict: map(verdict, dim),
                 relation: *relation,
+                bound: crate::props::Written::of(doc, *bound),
                 measure: doc
                     .observed_outputs(*value)
                     .into_iter()
@@ -1261,6 +1366,81 @@ pub fn carried_lines(
         .collect()
 }
 
+/// **A failure's site in words** (`NodeErrorKind::site`): one sentence
+/// per entry, in citing order. A named entity is said by its name and
+/// the read it lies in; one with no name says why it has none and where
+/// it lies, so the reader is told of every entry whether or not the
+/// viewport can light it.
+pub fn site_lines(doc: &Doc<ProfileProgram>, kind: &NodeErrorKind) -> Vec<Sentence> {
+    kind.site()
+        .iter()
+        .map(|entry| pncad::document::spoken_by(&SiteLine(entry), doc))
+        .collect()
+}
+
+/// **One site entry as the failed row says it**: its line
+/// ([`site_lines`]), and, for a named entry the picture lights nothing
+/// of, why (`crate::marks::Unlit::words`) — which only the frame's
+/// picture knows, so the tree leaves it `None` and the features pane
+/// fills it from the frame's `marks::SiteMark`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SiteSaid {
+    /// The entry, said.
+    pub line: Sentence,
+    /// Why it lights nothing, where it is named and does not.
+    pub unlit: Option<&'static str>,
+}
+
+/// One site entry, said ([`site_lines`]).
+struct SiteLine<'e>(&'e pncad::document::SiteEntry);
+
+impl Say for SiteLine<'_> {
+    fn say(&self, f: &mut pncad::document::Sentence, by: Speaker<'_>) -> core::fmt::Result {
+        use pncad::document::{NotNamed, SiteName, SiteOn};
+        let entry = self.0;
+        match &entry.cited {
+            SiteName::Named(name) => say!(f, "at ", by.name(name))?,
+            SiteName::NotNamed { key, why } => {
+                let why = match why {
+                    NotNamed::Minted => "the operation made, which its input does not hold",
+                    NotNamed::NullKey => "that is several of the tool's cells, or none",
+                    NotNamed::Unwalked => "whose edges or faces could not be read off it",
+                    NotNamed::Unnamed => "its input's names do not name",
+                    NotNamed::Built => "of a body the operation was building",
+                    NotNamed::FoldName => "whose name in the fold does not read back to a member",
+                };
+                say!(f, format_args!("at a {} {why}", entity_word(*key)))?;
+            }
+        }
+        match entry.on {
+            SiteOn::Operand(at) => say!(f, ", on ", by.read(at.read))?,
+            SiteOn::Accumulated { before } => say!(
+                f,
+                format_args!(", on the members folded before member {before}")
+            )?,
+            SiteOn::Built => {}
+        }
+        if let Some(p) = entry.point {
+            say!(f, format_args!(", near ({}, {}, {})", p.x, p.y, p.z))?;
+        }
+        Ok(())
+    }
+}
+
+/// What to call a cited entity's kind in a sentence.
+fn entity_word(key: pncad::topo::EntityId) -> &'static str {
+    use pncad::topo::EntityId;
+    match key {
+        EntityId::Solid(_) => "solid",
+        EntityId::Shell(_) => "shell",
+        EntityId::Face(_) => "face",
+        EntityId::Loop(_) => "loop",
+        EntityId::HalfEdge(_) => "half-edge",
+        EntityId::Edge(_) => "edge",
+        EntityId::Vertex(_) => "vertex",
+    }
+}
+
 /// **Where a row stands**, before anything is drawn of it: the
 /// structural fact, whose words are drawn only where they are shown
 /// ([`status_of`]).
@@ -1286,7 +1466,8 @@ fn standing(id: RecipeNodeId, evaluation: Option<&Evaluation<f64>>) -> Standing<
     };
     match ev.result(id) {
         None => Standing::Unevaluated,
-        Some(NodeResult::Ok(_)) => Standing::Ok,
+        // A family evaluated once per member ran, as a value did.
+        Some(NodeResult::Ok(_) | NodeResult::Members(_)) => Standing::Ok,
         Some(NodeResult::Failed(error)) => {
             downstream_of_mate(id, error).unwrap_or(Standing::Failed(error, ev))
         }
@@ -1314,6 +1495,10 @@ fn status_of(
         Standing::Failed(error, evaluation) => RowStatus::Failed {
             message: error.spoken(doc, evaluation),
             carried: carried_lines(doc, &error.kind, files),
+            site: site_lines(doc, &error.kind)
+                .into_iter()
+                .map(|line| SiteSaid { line, unlit: None })
+                .collect(),
         },
     }
 }
@@ -1390,7 +1575,9 @@ pub fn standing_as_drawn(standing: NodeStanding, evaluation: &Evaluation<f64>) -
                 None => standing,
             }
         }
-        NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. } => standing,
+        NodeStanding::NotEvaluated { .. }
+        | NodeStanding::NotInDocument { .. }
+        | NodeStanding::Members { .. } => standing,
     }
 }
 
@@ -1493,14 +1680,17 @@ pub fn interrogation_as_drawn(
 /// The row pointed at is named as the document speaks it
 /// ([`SpokenNode`]): this sentence is chrome, drawn in the tree.
 pub fn downstream_wording(through: &SpokenNode) -> String {
-    format!("upstream failure at {through} — that row carries the cause")
+    format!(
+        "upstream failure at {through} — that row carries the cause",
+        through = crate::tree::spelled(through)
+    )
 }
 
 /// **What a link to a node says**: the node as the document speaks it,
 /// and nothing about why — the why is drawn elsewhere, so this names
 /// only WHERE to go.
 pub fn link_wording(at: &SpokenNode) -> String {
-    format!("see {at}")
+    format!("see {at}", at = crate::tree::spelled(at))
 }
 
 /// Another node whose own slot refused, when a `Failed` row's error
@@ -1559,7 +1749,7 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::Naming(_) => None,
         // The member names the step that refused, not the node to
         // repair: the refusal is the union's.
-        NodeErrorKind::UnionFoldStep { .. } => None,
+        NodeErrorKind::FoldStep { .. } => None,
         // Name no node beside the failing one.
         NodeErrorKind::Expr { .. }
         | NodeErrorKind::PoseRead { .. }
@@ -1575,7 +1765,7 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::Split(_)
         | NodeErrorKind::ContactCarry { .. }
         | NodeErrorKind::Blend { .. }
-        | NodeErrorKind::Boolean(_)
+        | NodeErrorKind::Boolean { .. }
         | NodeErrorKind::Transform(_)
         | NodeErrorKind::Mirror(_)
         | NodeErrorKind::Motion(_)
@@ -1597,7 +1787,8 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::PlacementAxisEscalated { .. }
         | NodeErrorKind::PoseDirectionEscalated { .. }
         | NodeErrorKind::CountOutOfRange { .. }
-        | NodeErrorKind::IndicesUnrelated { .. }
+        | NodeErrorKind::TwoBinders { .. }
+        | NodeErrorKind::YieldsNothing { .. }
         | NodeErrorKind::IndexCount { .. }
         | NodeErrorKind::IndexCountOutOfRange { .. }
         | NodeErrorKind::UnschedulableCycle
@@ -1648,6 +1839,7 @@ fn poisoned_through(through: RecipeNodeId, ev: &Evaluation<f64>) -> Standing<'_>
 fn blamed_mates(fault: &MateFault) -> Vec<RecipeNodeId> {
     match fault {
         MateFault::NotOnTheCopy { mate }
+        | MateFault::NotTheDatumsOwn { mate }
         | MateFault::Unleverable { mate, .. }
         | MateFault::KindsDiffer { mate, .. }
         | MateFault::Backwards { mate, .. }
@@ -1735,17 +1927,6 @@ fn downstream_of_mate(id: RecipeNodeId, error: &NodeError) -> Option<Standing<'s
 /// document is building, and a poisoned row says it is not. Collapsing
 /// the two would make a document whose only fault is downstream report
 /// clean.
-///
-/// **And the opposite reading from [`crate::bounds::Verdict`]**, which
-/// excludes poisoning for a reason argued at its own site — *"counting
-/// it would make one failure register as many"*. Both readings are
-/// right for their question: a verdict is a SET whose size decides
-/// whether a value got worse, and a poisoned node inflates it; this is
-/// a boolean, which nothing inflates. Where they can actually differ
-/// is the one state that has a poisoned row with no failed row behind
-/// it ([`RowStatus::Poisoned`] with `message: None`) — this calls that
-/// document not building, and a verdict over it is empty. `Verdict`'s
-/// own doc names this reading back, so each site states the other.
 pub fn has_faults(rows: &[TreeRow]) -> bool {
     rows.iter().any(|row| match row.status {
         RowStatus::Failed { .. } | RowStatus::Poisoned { .. } => true,
@@ -1807,14 +1988,14 @@ mod picked_name {
         let (doc, union) = insert(
             &doc,
             Node::Union {
-                members: Bodies::Spelled(vec![read(block_copy), read(place)]),
+                members: Bodies::spelled(vec![read(block_copy), read(place)]),
             },
         );
         let (doc, subtract) = insert(
             &doc,
             Node::Subtract {
                 from: read(place),
-                tool: read(block_copy),
+                tool: read(block_copy).into(),
             },
         );
         let evaluation = evaluated(&doc);
@@ -1836,7 +2017,9 @@ mod picked_name {
             }],
         };
         let said = |name: &StableName, node, body| {
-            Said(&PickedName::new(name, DrawnBody::new(node, body)), by).to_string()
+            Said(&PickedName::new(name, DrawnBody::new(node, body)), by)
+                .sentence()
+                .to_string()
         };
         let tag = |id: RecipeNodeId| test_utils::refusal::tag(id.0.digest());
         let (b, p, u, s) = (tag(boss), tag(place), tag(union), tag(subtract));
@@ -1862,7 +2045,7 @@ mod picked_name {
         let on_copy = PickedName::new(&end, DrawnBody::new(place, 0));
         assert_eq!(
             on_copy.to_string(),
-            Said(&on_copy, Speaker::TAG).to_string(),
+            Said(&on_copy, Speaker::TAG).sentence().to_string(),
             "with no document at hand, each node by its tag"
         );
         assert_eq!(
@@ -1921,6 +2104,73 @@ mod picked_name {
             mate.line(mate.active(), by),
             format!("on: {}; to: {}", cap(place), cap(second)),
             "the mate says it alike, and the two copies apart"
+        );
+    }
+}
+
+#[cfg(test)]
+mod written_bounds {
+    use pncad::document::{AssertionRelation, AssertionVerdict, Dimension};
+
+    use super::{Asserted, Bound};
+    use crate::props::{Computed, Notation, Written};
+
+    fn length(canonical: f64) -> Computed {
+        Computed {
+            canonical,
+            dimension: Dimension::Length,
+        }
+    }
+
+    fn written(name: Option<&str>, expression: Option<&str>) -> Written {
+        Written {
+            name: name.map(str::to_owned),
+            expression: expression.map(str::to_owned),
+        }
+    }
+
+    /// **A requirement's bound reads as the author wrote it** — its
+    /// variable's name and definition, then its value — through the
+    /// one shape ([`crate::props::Equation`]), on an assertion's
+    /// comparison and a clearance's bound alike; an anonymous value
+    /// reads as its value alone.
+    ///
+    /// Red if either row drops the bound's name or expression, or says
+    /// an anonymous value with a name it does not have.
+    #[test]
+    fn a_requirements_bound_reads_as_its_author_wrote_it() {
+        let asserted = |bound| Asserted {
+            verdict: AssertionVerdict::Holds {
+                measured: length(0.0125),
+                bound: length(0.01),
+            },
+            relation: AssertionRelation::AtLeast,
+            bound,
+            measure: None,
+        };
+        for (bound, said) in [
+            (written(None, None), "0.0125 m >= 0.01 m"),
+            (written(Some("gap"), None), "0.0125 m >= gap = 0.01 m"),
+            (
+                written(Some("gap"), Some("2 * t")),
+                "0.0125 m >= gap = 2 * t = 0.01 m",
+            ),
+            (written(None, Some("2 * t")), "0.0125 m >= 2 * t = 0.01 m"),
+        ] {
+            assert_eq!(
+                asserted(bound).comparison(Notation::DEFAULT).as_deref(),
+                Some(said),
+                "the assertion's comparison"
+            );
+        }
+        let bound = Bound::Value {
+            value: length(0.002),
+            written: written(Some("gap"), Some("t / 10")),
+        };
+        assert_eq!(
+            bound.spelled(Notation::DEFAULT),
+            "gap = t / 10 = 0.002 m",
+            "a clearance's bound"
         );
     }
 }

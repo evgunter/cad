@@ -89,16 +89,11 @@ fn head_of(s: String) -> String {
 
 fn circle_pts(c: &Curve3<f64>, n: usize) -> Vec<Point3<f64>> {
     match *c {
-        Curve3::Circle(
-            circle @ geom::Circle {
-                frame: carrier_frame_22,
-                ..
-            },
-        ) => {
+        Curve3::Circle(circle) => {
             let (center, axis, u_ref) = (
-                carrier_frame_22.origin(),
-                carrier_frame_22.axis(),
-                carrier_frame_22.u_ref(),
+                circle.frame().origin(),
+                circle.frame().axis(),
+                circle.frame().u_ref(),
             );
             let radius = circle.radius();
             let u = (u_ref - axis * u_ref.dot(axis)).normalize();
@@ -117,7 +112,7 @@ fn circle_pts(c: &Curve3<f64>, n: usize) -> Vec<Point3<f64>> {
 fn line_pts(c: &Curve3<f64>, from: Point3<f64>, len: f64, n: usize) -> Vec<Point3<f64>> {
     match *c {
         Curve3::Line(geom::Line { origin, dir }) => {
-            let d = dir.normalize();
+            let d = dir.get().normalize();
             let t0 = (from - origin).dot(d);
             (0..=n)
                 .map(|i| origin + d * (t0 - len + 2.0 * len * i as f64 / n as f64))
@@ -180,8 +175,7 @@ fn one_sum_differential() {
             let extent = (big + r) * rng.r(1.0, 2.0);
             let torus = Surface::Torus {
                 frame: geom::Frame::new(c, a, x),
-                major_radius: big,
-                minor_radius: r,
+                ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
             };
             let plane = Surface::Plane {
                 frame: geom::Frame::new(q, nrm, perp(nrm, &mut rng)),
@@ -191,7 +185,8 @@ fn one_sum_differential() {
                 // A tangency's truth: the plane's stand-off from the
                 // tube's crest circle on its side, what flips it.
                 Ok(PlaneTorusSection::TangentCircle(_)) => {
-                    let crest = Curve3::circle(c + a * (sign * r), a, big, x);
+                    let crest =
+                        Curve3::circle(c + a * (sign * r), a, geom_core::Size::fixture(big), x);
                     let t = circle_pts(&crest, 720)
                         .into_iter()
                         .map(|p| d_plane(p, q, nrm))
@@ -222,8 +217,7 @@ fn one_sum_differential() {
             let q = c + x * d + perp(x, &mut rng) * (s * rng.r(-1.0, 1.0));
             let torus = Surface::Torus {
                 frame: geom::Frame::new(c, a, x),
-                major_radius: big,
-                minor_radius: r,
+                ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
             };
             let plane = Surface::Plane {
                 frame: geom::Frame::new(q, nrm, perp(nrm, &mut rng)),
@@ -263,7 +257,7 @@ fn one_sum_differential() {
             let q = apex + nrm * g;
             let cone = Surface::Cone {
                 frame: geom::Frame::new(apex, a, x),
-                half_angle: al,
+                half_angle: geom::HalfAngle::fixture(al),
             };
             let plane = Surface::Plane {
                 frame: geom::Frame::new(q, nrm, perp(nrm, &mut rng)),
@@ -315,11 +309,14 @@ fn one_sum_differential() {
             let o2 = o1 + y * d + a2 * (s * rng.r(-1e3, 1e3) / s.max(1.0));
             let c1 = Surface::Cylinder {
                 frame: geom::Frame::new(o1, a1, y),
-                radius: r1,
+                radius: geom::Radius::fixture(r1, geom_core::Tol::witness()),
             };
             let c2 = Surface::Cylinder {
                 frame: geom::Frame::new(o2, a2, perp(a2, &mut rng)),
-                radius: if coax { r1 } else { r2 },
+                radius: geom::Radius::fixture(
+                    if coax { r1 } else { r2 },
+                    geom_core::Tol::witness(),
+                ),
             };
             let ball = ExtentBall::fixture(
                 o1 + y * (r1 * rng.r(0.5, 1.0)) + a1 * (s * rng.r(-1.0, 1.0)),
@@ -415,7 +412,7 @@ fn one_sum_differential() {
             let q = o - nrm * gap;
             let wall = Surface::Cylinder {
                 frame: geom::Frame::new(o + a * (s * rng.r(-1e3, 1e3) / s.max(1.0)), a, nx),
-                radius: r,
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             };
             let plane = Surface::Plane {
                 frame: geom::Frame::new(q, nrm, perp(nrm, &mut rng)),
@@ -474,11 +471,11 @@ fn one_sum_differential() {
             let y = perp(b2, &mut rng);
             let cone = Surface::Cone {
                 frame: geom::Frame::new(apex, a, x),
-                half_angle: al,
+                half_angle: geom::HalfAngle::fixture(al),
             };
             let wall = Surface::Cylinder {
                 frame: geom::Frame::new(apex + y * off + b2 * (s * rng.r(-3.0, 3.0)), b2, y),
-                radius: rr,
+                radius: geom::Radius::fixture(rr, geom_core::Tol::witness()),
             };
             let got = cone_cylinder_section(&cone, &wall, fixture_lever(extent), b);
             let (label, truth) = match &got {

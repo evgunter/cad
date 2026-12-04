@@ -28,7 +28,7 @@ use super::{
 use crate::ExtentBall;
 use crate::extent::Reach;
 use crate::intersect::{
-    SectionError, SectionRadius, cylinder_axes_parallel_reported, parallel_axes_at,
+    SectionError, cylinder_axes_parallel_reported, parallel_axes_at,
     parallel_cylinder_gap_reported, parallel_swing, tilted_section_major,
 };
 use geom_core::k_stats::decide_across_reported;
@@ -37,8 +37,6 @@ use geom_core::k_stats::decide_across_reported;
 /// margin in metres.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CcDecision {
-    /// `cc_cylinder_radius`: each radius definitely positive.
-    Radius,
     /// `cc_axes_parallel`: `‖a₁ × a₂‖` levered across the region.
     Parallel,
     /// `cc_coaxial`: parallel, the axes' distance `d` against zero.
@@ -64,7 +62,6 @@ impl CcDecision {
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
-            Self::Radius => "cc_cylinder_radius",
             Self::Parallel => "cc_axes_parallel",
             Self::Coaxial => "cc_coaxial",
             Self::ParallelGap => "cc_parallel_gap",
@@ -85,8 +82,7 @@ impl CcDecision {
             Self::Coaxial => "cc_coaxial_floor",
             Self::ParallelGap => "cc_parallel_gap_floor",
             Self::ParallelNest => "cc_parallel_nest_floor",
-            Self::Radius
-            | Self::Parallel
+            Self::Parallel
             | Self::CrossingGap
             | Self::CrossingNest
             | Self::RadiusEquality
@@ -98,8 +94,9 @@ impl CcDecision {
 
 impl SectionError {
     /// **Whether this is two parallel walls' gap or nest read in band**
-    /// ([`CcDecision::ParallelGap`], [`CcDecision::ParallelNest`]): the
-    /// walls meet in rulings, a tangent ruling or nothing, so every
+    /// ([`CcDecision::ParallelGap`], [`CcDecision::ParallelNest`]), or the
+    /// gap of a plane parallel to a cylinder's axis (`pc_parallel_gap`):
+    /// the surfaces meet in rulings, a tangent ruling or nothing, so every
     /// component the section could have is a line.
     #[must_use]
     pub fn parallel_walls_undecided(&self) -> bool {
@@ -110,6 +107,7 @@ impl SectionError {
             [CcDecision::ParallelGap, CcDecision::ParallelNest]
                 .into_iter()
                 .any(|d| p == d.name() || p == d.floor())
+                || crate::intersect::PC_PARALLEL_GAP.contains(&p)
         })
     }
 }
@@ -200,6 +198,7 @@ pub struct CylinderCylinderPose<T: Real> {
     second: Surface<T>,
     lines: [geom::Line<T>; 2],
     radii: [T; 2],
+    sizes: [geom_core::Size<T>; 2],
     region: ExtentBall<T>,
     stance: CcStance<T>,
     placed: RegionPlacement,
@@ -217,16 +216,15 @@ impl<T: Decide> CylinderCylinderPose<T> {
     /// ([`Reach::Ball`]), or the consumed extent a pose question names
     /// ([`crate::route_pose`]). In order:
     ///
-    /// 1. `cc_cylinder_radius`, each radius definitely positive.
-    /// 2. `cc_axes_parallel`, levered across `reach`.
-    /// 3. Parallel: `cc_parallel_gap`, read across the region with the
+    /// 1. `cc_axes_parallel`, levered across `reach`.
+    /// 2. Parallel: `cc_parallel_gap`, read across the region with the
     ///    axes' swing beside it; where it is positive,
     ///    `cc_radius_equality`, then the inner level across the same
     ///    swing: for one radius `cc_coaxial` (`d` against zero), whose
     ///    `Zero` is one surface, and for two `cc_parallel_nest`
     ///    (`d − |r₁ − r₂|`). Only both `Zero` are a coincidence: coaxial
     ///    walls of two radii nest.
-    /// 4. Crossing: `cc_crossing_gap`, then where the walls cross
+    /// 3. Crossing: `cc_crossing_gap`, then where the walls cross
     ///    `cc_crossing_nest`; at its `Zero` the node pose, by
     ///    `cc_radius_equality` and `cc_axes_coplanar`; at two loops
     ///    `cc_thinner`.
@@ -235,9 +233,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
     ///
     /// # Errors
     ///
-    /// [`SectionError::RadiusEscalated`] or
-    /// [`SectionError::DegenerateOperand`] for a radius not definitely
-    /// positive; [`SectionError::CoincidentSurfaces`] for one surface;
+    /// [`SectionError::CoincidentSurfaces`] for one surface;
     /// [`SectionError::Escalated`] for a question in the band.
     pub fn decide(
         a: &Surface<T>,
@@ -265,24 +261,27 @@ impl<T: Decide> CylinderCylinderPose<T> {
         let lines = [
             geom::Line {
                 origin: o1,
-                dir: f1.axis(),
+                dir: f1.axis_unit(),
             },
             geom::Line {
                 origin: o2,
-                dir: f2.axis(),
+                dir: f2.axis_unit(),
             },
         ];
         let region = reach.ball();
         Some(
-            Self::decide_stance(lines, [r1, r2], reach, band).map(|(stance, placed)| Self {
-                first: a.clone(),
-                second: b.clone(),
-                lines,
-                radii: [r1, r2],
-                region,
-                stance,
-                placed,
-            }),
+            Self::decide_stance(lines, [r1.get(), r2.get()], reach, band).map(
+                |(stance, placed)| Self {
+                    first: a.clone(),
+                    second: b.clone(),
+                    lines,
+                    radii: [r1.get(), r2.get()],
+                    sizes: [r1.size(), r2.size()],
+                    region,
+                    stance,
+                    placed,
+                },
+            ),
         )
     }
 
@@ -292,29 +291,6 @@ impl<T: Decide> CylinderCylinderPose<T> {
         reach: &Reach<T>,
         band: Band,
     ) -> Result<(CcStance<T>, RegionPlacement), SectionError> {
-        for r in [r1, r2] {
-            match geom_core::k_stats::decide_reported(
-                CcDecision::Radius.name(),
-                Margin::of(r),
-                band,
-            ) {
-                Ok(Decided {
-                    sign: Sign::Positive,
-                    ..
-                }) => {}
-                Ok(_) => {
-                    return Err(SectionError::DegenerateOperand {
-                        what: "a cylinder's radius is not definitely positive",
-                    });
-                }
-                Err(diag) => {
-                    return Err(SectionError::RadiusEscalated {
-                        radius: SectionRadius::Cylinder,
-                        diag,
-                    });
-                }
-            }
-        }
         let parallel = cylinder_axes_parallel_reported(reach, l1, l2, band)
             .map_err(SectionError::Escalated)?;
         if parallel.sign == Sign::Zero {
@@ -354,15 +330,16 @@ impl<T: Decide> CylinderCylinderPose<T> {
             };
             return Ok((stance, RegionPlacement::Straddles));
         }
-        let (a1, a2) = (l1.dir, l2.dir);
-        let cross = a1.cross(a2);
-        let (normal, sin) = cross.direction_and_length();
-        let f1 = reach.foot_on(l1);
-        let w = reach.foot_on(l2) - f1;
-        let gap = w.dot(normal);
-        // The common perpendicular's foot on the first axis, from the
-        // reach's pivot there.
-        let foot = f1 + a1 * (w.cross(a2).dot(cross) / sin.powi(2));
+        // The common perpendicular and the pair's ball, read together.
+        let (
+            crate::extent::CommonPerpendicular {
+                foot,
+                normal,
+                sin,
+                gap,
+            },
+            ball,
+        ) = ExtentBall::of_crossing_cylinders([l1, l2], [r1, r2], reach);
         let e = gap.abs();
         let reach_d = read(CcDecision::CrossingGap, e - (r1 + r2), band)?;
         let nest = match reach_d.sign {
@@ -410,11 +387,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
             node,
             thinner,
         };
-        let placed = placement(
-            ExtentBall::of_crossing_cylinders((foot, normal), sin, gap, [r1, r2]),
-            reach.ball(),
-            band,
-        );
+        let placed = placement(Occupant::ball(ball), reach.ball(), band);
         Ok((stance, placed))
     }
 
@@ -428,9 +401,14 @@ impl<T: Decide> CylinderCylinderPose<T> {
         self.radii
     }
 
+    /// The radii as the cylinders' witnesses hold them, in that order.
+    pub fn sizes(&self) -> [geom_core::Size<T>; 2] {
+        self.sizes
+    }
+
     /// The axes as the operands store them (unit only to their
     /// rounding), in that order.
-    pub fn axes(&self) -> [Vec3<T>; 2] {
+    pub fn axes(&self) -> [geom_core::UnitVec3<T>; 2] {
         self.lines.map(|l| l.dir)
     }
 
@@ -470,8 +448,21 @@ impl<T: Decide> CylinderCylinderPose<T> {
             pick(foot.y, other.y),
             pick(foot.z, other.z),
         );
-        let (axis, partner) = (pick3(a1, a2), pick3(a2, a1));
-        let frame = geom::Frame::new(foot, axis, normal);
+        let (axis, partner) = (pick3(a1.get(), a2.get()), pick3(a2.get(), a1.get()));
+        // The picked axis and the common perpendicular, square to both
+        // axes by its construction: squared about the axis, nothing
+        // decided.
+        // The picked axis is one of the two the cylinders' frames hold (a
+        // hull of both where the pick is open, which holds each): taken as
+        // held, not squared again.
+        let held = geom_core::UnitVec3::checked(axis);
+        debug_assert!(
+            geom_core::RigidMotion::square_to_rounding(held, normal),
+            "the common perpendicular is square to the picked axis"
+        );
+        let frame = geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            foot, held, normal,
+        ));
         let v = frame.v_ref();
         Some(RuledCylinders {
             frame,
@@ -511,7 +502,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
         else {
             return None;
         };
-        let [p, q] = parallel_rulings(foot, across, self.lines[0].dir, self.radii);
+        let [p, q] = parallel_rulings(foot, across, self.lines[0].dir.get(), self.radii);
         Some(match (gap.sign, nest.map(|n| n.sign)) {
             (Sign::Negative, _) | (Sign::Positive, Some(Sign::Negative)) => ParallelSection::Empty,
             (Sign::Zero, _) | (Sign::Positive, Some(Sign::Zero)) => {
@@ -592,7 +583,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
         else {
             return None;
         };
-        let (normals, _) = bisector_normals(((self.lines[0].dir), (self.lines[1].dir)));
+        let (normals, _) = bisector_normals(((self.lines[0].dir).get(), (self.lines[1].dir).get()));
         Some((foot, normals))
     }
 
@@ -604,7 +595,31 @@ impl<T: Decide> CylinderCylinderPose<T> {
     }
 }
 
-/// **Where `ball` stands against `region`** ([`RegionPlacement`]), the one
+/// What [`placement`] places against a region: the points within
+/// `radius` of `center`, a closed form's own ball or one point of it.
+#[derive(Clone, Copy)]
+pub(super) struct Occupant<T: Real> {
+    center: Point3<T>,
+    radius: T,
+}
+
+impl<T: Real> Occupant<T> {
+    pub(super) fn ball(ball: ExtentBall<T>) -> Self {
+        Self {
+            center: ball.center(),
+            radius: ball.radius(),
+        }
+    }
+
+    pub(super) fn point(center: Point3<T>) -> Self {
+        Self {
+            center,
+            radius: T::zero(),
+        }
+    }
+}
+
+/// **Where an occupant stands against `region`** ([`RegionPlacement`]), the one
 /// reading every listing of the pair takes: the crossing loops are none
 /// where the region is clear of the pair's ball, and the ruling sweep's
 /// otherwise; a closed-form component is dropped where its own ball is
@@ -612,8 +627,12 @@ impl<T: Decide> CylinderCylinderPose<T> {
 /// cuts it. A choice of listing,
 /// not a decision about the pair, so it reads the margins' signs without
 /// recording them.
-fn placement<T: Decide>(ball: ExtentBall<T>, region: ExtentBall<T>, band: Band) -> RegionPlacement {
-    let apart = (ball.center() - region.center()).norm();
+pub(super) fn placement<T: Decide>(
+    Occupant { center, radius }: Occupant<T>,
+    region: ExtentBall<T>,
+    band: Band,
+) -> RegionPlacement {
+    let apart = (center - region.center()).norm();
     let positive = |m: T| {
         matches!(
             // NO-DECISION: which listing of the pair to take, each sound.
@@ -624,13 +643,18 @@ fn placement<T: Decide>(ball: ExtentBall<T>, region: ExtentBall<T>, band: Band) 
             })
         )
     };
-    if positive(region.radius() - (apart + ball.radius())) {
+    if positive(region.radius() - (apart + radius)) {
         RegionPlacement::Inside
-    } else if positive(apart - (region.radius() + ball.radius())) {
+    } else if positive(apart - (region.radius() + radius)) {
         RegionPlacement::Outside
     } else {
         RegionPlacement::Straddles
     }
+}
+
+/// [`super::covered_ball`] of a closed-form component's carrier.
+pub(super) fn closed_form_ball<T: Decide>(curve: &Curve3<T>) -> ExtentBall<T> {
+    super::covered_ball(&curve.cover())
 }
 
 /// **The parameter span of `line`** (its `dir` unit) inside `region`,
@@ -639,16 +663,16 @@ fn placement<T: Decide>(ball: ExtentBall<T>, region: ExtentBall<T>, band: Band) 
 /// axis, unit by the frame convention, and the half-chord beside it is
 /// built in the same unit metres (row
 /// `an-axis-reads-its-direction-as-unit-by-convention-not-type`).
-fn region_span<T: Decide>(
+pub(super) fn region_span<T: Decide>(
     region: ExtentBall<T>,
     geom::Line { origin, dir }: geom::Line<T>,
     band: Band,
 ) -> Option<(T, T)> {
     let to = region.center() - origin;
-    let t = to.dot(dir);
+    let t = to.dot(dir.get());
     let off = (to.norm_squared() - t.powi(2)).max(T::zero()).sqrt();
-    let foot = ExtentBall::point(origin + dir * t);
-    if placement(foot, region, band) == RegionPlacement::Outside {
+    if placement(Occupant::point(origin + dir.get() * t), region, band) == RegionPlacement::Outside
+    {
         return None;
     }
     let half = (region.radius().powi(2) - off.powi(2))
@@ -694,13 +718,17 @@ fn bisector_normals<T: Real>((a1, a2): (Vec3<T>, Vec3<T>)) -> ([Vec3<T>; 2], [T;
 pub(crate) fn bisector_ellipses<T: Decide>(
     p: Point3<T>,
     (a1, a2): (Vec3<T>, Vec3<T>),
-    r: T,
-    band: Band,
+    r: geom_core::Size<T>,
 ) -> Result<[Curve3<T>; 2], SectionError> {
     let ([n1, n2], [sin_half, cos_half]) = bisector_normals((a1, a2));
+    // The minor semi-axis is the first wall's radius witness; the major
+    // is it over the half-angle's sine or cosine, at most one, which the
+    // node pose decided apart from zero (the axes meet off parallel).
     let mk = |n: Vec3<T>, c: T| -> Result<Curve3<T>, SectionError> {
         let u_major = tilted_section_major(n, a1.cross(n));
-        Ok(Curve3::ellipse(p, n, r / c, r, u_major, band)?)
+        let major =
+            crate::intersect::section_size(r.get() / c, "bisector ellipse's major semi-axis")?;
+        Ok(Curve3::ellipse(p, n, major, r, u_major)?)
     };
     Ok([mk(n1, sin_half)?, mk(n2, cos_half)?])
 }
@@ -735,11 +763,11 @@ fn bisector_nodes<T: Decide>(
     pose: &CylinderCylinderPose<T>,
     normal: Vec3<T>,
     [e1, e2]: [&Curve3<T>; 2],
-    against: &dyn Fn(ExtentBall<T>) -> RegionPlacement,
+    against: &dyn Fn(Occupant<T>) -> RegionPlacement,
     band: Band,
 ) -> (Vec<SectionNode<T>>, [NodeEnds; 4]) {
     let u = |e: &Curve3<T>| match e {
-        Curve3::Ellipse(e) => e.frame.u_ref(),
+        Curve3::Ellipse(e) => e.u_ref(),
         _ => unreachable!("the bisector pose's sections are ellipses"),
     };
     let (u1, u2) = (u(e1), u(e2));
@@ -760,7 +788,7 @@ fn bisector_nodes<T: Decide>(
             }),
             "both walls' outward radials at a bisector node are its common normal"
         );
-        if against(ExtentBall::point(point)) == RegionPlacement::Outside {
+        if against(Occupant::point(point)) == RegionPlacement::Outside {
             continue;
         }
         index[i] = Some(nodes.len());
@@ -849,7 +877,6 @@ pub(super) fn cylinder_cylinder<T: Decide>(
     pose: CylinderCylinderPose<T>,
     band: Band,
 ) -> Result<PairSection<T>, SectionError> {
-    let [r1, _] = pose.radii;
     let axis = pose.lines[0].dir;
     let mut decided = Vec::new();
     let component = SectionComponent::closed_form;
@@ -858,9 +885,11 @@ pub(super) fn cylinder_cylinder<T: Decide>(
     };
     // A closed form's own ball against the region; inside throughout
     // where the region holds the pair's ball.
-    let against = |ball: ExtentBall<T>| match pose.placed {
+    let against = |occupant: Occupant<T>| match pose.placed {
         RegionPlacement::Inside => RegionPlacement::Inside,
-        RegionPlacement::Outside | RegionPlacement::Straddles => placement(ball, pose.region, band),
+        RegionPlacement::Outside | RegionPlacement::Straddles => {
+            placement(occupant, pose.region, band)
+        }
     };
     // A ruling through `p`, cut to the region, where it reaches it.
     let ruling = |p: Point3<T>| {
@@ -916,7 +945,7 @@ pub(super) fn cylinder_cylinder<T: Decide>(
             (Sign::Positive, _) => Components::Counted(Vec::new()),
             (Sign::Zero, _) => {
                 let at = pose.touch(foot, normal, gap);
-                Components::Counted(match against(ExtentBall::point(at)) {
+                Components::Counted(match against(Occupant::point(at)) {
                     RegionPlacement::Outside => Vec::new(),
                     RegionPlacement::Inside | RegionPlacement::Straddles => vec![component(
                         ComponentShape::Point,
@@ -937,7 +966,11 @@ pub(super) fn cylinder_cylinder<T: Decide>(
                             margin,
                         });
                     }
-                    let [e1, e2] = bisector_ellipses(foot, (axis, (pose.lines[1].dir)), r1, band)?;
+                    let [e1, e2] = bisector_ellipses(
+                        foot,
+                        (axis.get(), (pose.lines[1].dir).get()),
+                        pose.sizes[0],
+                    )?;
                     let (bisector, ends) =
                         bisector_nodes(&pose, normal, [&e1, &e2], &against, band);
                     nodes = bisector;
@@ -950,7 +983,7 @@ pub(super) fn cylinder_cylinder<T: Decide>(
                     ];
                     let mut listed = Vec::new();
                     for ((curve, span), at) in arcs.into_iter().zip(ends) {
-                        let placed = against(ExtentBall::of_covered(curve.cover().as_ref().ok()));
+                        let placed = against(Occupant::ball(closed_form_ball(curve)));
                         if placed == RegionPlacement::Outside {
                             continue;
                         }
@@ -1030,9 +1063,9 @@ pub(super) fn cylinder_cylinder<T: Decide>(
                         .components
                         .into_iter()
                         .map(|c| SectionComponent {
-                            cut_ends: c.cut_ends,
+                            cut_ends: c.cut_ends(),
                             ..component(
-                                match c.cut_ends {
+                                match c.cut_ends() {
                                     Some(_) => cut,
                                     None => ComponentShape::Loop,
                                 },
@@ -1064,4 +1097,38 @@ pub(super) fn cylinder_cylinder<T: Decide>(
         decided,
         components,
     })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// **A point stands against a region as a ball of no radius does**:
+    /// inside the unit ball at half its radius, outside at twice, and
+    /// neither on its boundary. Red against a point read with a radius of
+    /// its own (the half-radius point then straddles at any radius of a
+    /// half or more), and against the two definite arms exchanged.
+    #[test]
+    fn a_point_is_placed_against_the_region_by_its_distance_alone() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let frame = geom::Frame::new(
+            Point3::new(1.0, 2.0, 3.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let region = ExtentBall::of_cover(&geom::cover::Cover::sphere(&frame, 1.0).unwrap());
+        let at = |x: f64| Point3::new(1.0 + x, 2.0, 3.0);
+        for (x, want) in [
+            (0.5, RegionPlacement::Inside),
+            (2.0, RegionPlacement::Outside),
+            (1.0, RegionPlacement::Straddles),
+        ] {
+            assert_eq!(
+                placement(Occupant::point(at(x)), region, band),
+                want,
+                "at {x}"
+            );
+        }
+    }
 }

@@ -74,7 +74,7 @@ fn offsets_beside_the_wall(body: &topo::Body<f64>, count: usize) {
     let tol = Tol::witness();
     let wall = body
         .faces()
-        .find(|(fk, _)| matches!(body.face_surface(*fk), Some(geom::Surface::Nurbs(_))))
+        .find(|(fk, _)| matches!(body.face_surface(*fk), Ok(geom::Surface::Nurbs(_))))
         .map(|(k, _)| k)
         .unwrap();
     let caps: Vec<_> = body
@@ -100,7 +100,7 @@ fn offsets_beside_the_wall(body: &topo::Body<f64>, count: usize) {
         match topo::replace_face_offset(&mut outward, cap, 0.25, tol) {
             Err(topo::ReplaceFaceError::Op {
                 error:
-                    topo::EulerOpError::RechartFalsifies {
+                    topo::EulerOpError::DescriptionUncertified {
                         error:
                             geom_brep::CertifyError::PlaneNurbs(geom_brep::PlaneNurbsRefusal::Limb {
                                 limb: geom_brep::SsiLimb::OnLocus,

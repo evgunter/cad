@@ -59,7 +59,7 @@ fn width(x: I) -> f64 {
 }
 
 /// The closed quad `[x0, x1] × [y0, y1]` in its sketch plane.
-fn rect<T: Real>(x0: f64, x1: f64, y0: f64, y1: f64) -> Vec<ProfileLoop<T>> {
+fn rect<T: geom_core::Decide>(x0: f64, x1: f64, y0: f64, y1: f64) -> Vec<ProfileLoop<T>> {
     let corner = |x: f64, y: f64| (Point2::new(at(x), at(y)), T::zero());
     vec![bulge_loop(vec![
         corner(x0, y0),
@@ -101,6 +101,8 @@ fn centre<T: Lane>(body: &Body<T>, face: FaceKey) -> Point3<f64> {
 fn wall_by<T: Lane>(lofted: &Lofted<T>, score: impl Fn(Point3<f64>) -> f64) -> FaceKey {
     lofted.side_faces[0]
         .iter()
+        .flatten()
+        .flatten()
         .flatten()
         .copied()
         .max_by(|&a, &b| score(centre(&lofted.body, a)).total_cmp(&score(centre(&lofted.body, b))))
@@ -333,7 +335,7 @@ fn every_face_of_an_arc_railed_loft_has_a_window() {
     let rational = prism.faces().any(|(fk, _)| {
         matches!(
             prism.face_surface(fk),
-            Some(Surface::Nurbs(net)) if net.weights().iter().any(|&w| w != 1.0)
+            Ok(Surface::Nurbs(net)) if net.weights().iter().any(|&w| w != 1.0)
         )
     });
     assert!(rational, "the arc's wall is rational");
@@ -357,7 +359,7 @@ fn a_wall_cell_enclosure_narrows_as_it_halves() {
         .body
         .face_surface(outer)
         .unwrap()
-        .map_scalar(I::from_certified);
+        .map_scalar(geom_core::lift::Stated(I::from_certified));
     let Surface::Nurbs(net) = &surface else {
         panic!("the wall is a NURBS face");
     };

@@ -22,14 +22,18 @@ use crate::split_seam_vanishing_tilt::carrier_resolution;
 /// The unit cylinder `0 ≤ z ≤ 1`, turned `phi` about its axis.
 fn cylinder(phi: f64, tol: Tol) -> AtRestBody<f64> {
     let circle = vec![(Point2::new(1.0, 0.0), 1.0), (Point2::new(-1.0, 0.0), 1.0)];
-    let body = topo::finish(sweep::test_support::prism(circle, 1.0, tol), tol).unwrap();
+    let body = topo::finish(
+        topo::Built::of(sweep::test_support::prism(circle, 1.0, tol)),
+        tol,
+    )
+    .unwrap();
     let turn = geom_core::Affine3::rotation_about_axis(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
         phi,
     );
     let turned = topo::transform_rigid(&body, &geom_core::test_support::rigid(&turn, tol)).unwrap();
-    topo::finish(turned, tol).unwrap()
+    topo::finish(topo::Built::of(turned), tol).unwrap()
 }
 
 /// How a split of the census reads: both sides built and holding the
@@ -343,9 +347,14 @@ fn a_far_rays_wall_crossings_hold_their_true_roots() {
     let q = Point3::new(0.3 - 0.6 * big, -0.8 * big, 0.5);
     let d = Vec3::new(0.6, 0.8, 0.0);
     let exact = [-1.150_772_888_012_841, 0.790_772_887_912_552_7];
-    let crossings =
-        topo::test_support::ray_counts(&body, face, &geom::Ray::new(q, d), band, (0, false))
-            .expect("the ray reads its crossings");
+    let crossings = topo::test_support::ray_counts(
+        &body,
+        face,
+        &geom::Ray::new(q, geom::stated_direction(d)),
+        band,
+        (0, false),
+    )
+    .expect("the ray reads its crossings");
     let walls: Vec<_> = crossings.iter().filter(|c| c.2 != 0).collect();
     assert_eq!(walls.len(), 2, "two wall crossings: {crossings:?}");
     let mut off_any = false;

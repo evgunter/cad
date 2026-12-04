@@ -48,8 +48,8 @@ nothing is rebuilt, and export composes the frame into the world. A resolved doc
 `ResolveFault::EpsilonSeam`. An evaluation enters each `(DocRef, ε)` it
 instantiates at most once (`PartStore`), before its mate solve and node
 map read it (`Reached`); a part the prior evaluation carried under the
-same pin is reused rather than evaluated again, and a faulted one is
-asked again. A reference already on the descent chain is a
+same pin is reused rather than evaluated again, where the run reads its
+prior at all (`PriorRefusal`), and a faulted one is asked again. A reference already on the descent chain is a
 cycle and refuses naming the loop. Which solids are one part, and that
 fusing is an explicit boolean, is DESIGN `[assemblies.document]`.
 
@@ -83,9 +83,12 @@ The doors that refuse:
   which reads the handed evaluation's name tables, so a foreign one
   admits a name the edited document does not carry or refuses one it
   does;
-- the pick index's three doors, `NodePick::patch_names`,
-  `NodePick::boundary_names` and `pick_face`
+- the pick index's doors, `NodePick::patch_names`,
+  `NodePick::boundary_names` and `pick_face` (with `pick_front` and
+  `mark_in_front`, which share its walk)
   (`HitTestError::EvaluationOfAnotherDocument`), below;
+- `range::admit` (`RangeRefusal::EvaluationOfAnotherDocument`), for the
+  caller's own build it reads standings from;
 - `stackup::sensitivities` and `stackup::stackup`
   (`BindingViolation::EvaluationOfAnotherDocument`), for the handed
   build of record, which DUAL-DESIGN DL3 binds by revision as well.
@@ -98,7 +101,8 @@ The doors that refuse:
 The memo reads the stamp too, and since `evaluate` returns no `Result`
 it refuses by dropping: a prior of another document is dropped whole
 before the schedule is built, the run records the drop as
-`Evaluation::prior_refused`, and everything is recomputed.
+`Evaluation::prior_refused` (`PriorRefusal::Document`), and everything
+is recomputed.
 
 **The pick doors** pair a value of a document with an evaluation: a
 `NodePick` is built from one evaluation and handed a second at each name
@@ -249,7 +253,7 @@ source's geometry before calling the constructor: it reads `n` off the
 evaluated copy and writes the slides `mate::slides_left_along` leaves
 (and beside a slide along a read direction with no mate, the target
 axes `mate::slides_across` leaves, `Placed::unmated_across`)
-(`Recording::sketch_on_face`, `Recording::constrain` and `remove_mate`,
+(`Recording::constrain` and `remove_mate`,
 the viewer's mate tool and snap). The raw edit doors stay structural,
 so where the slides they fill do not span the solve refuses
 `SlidesDoNotSpan`, naming the slides to write. A copy pinned in the world at a pose is that
@@ -275,10 +279,11 @@ and only that placement's copy is in the product (A10).
 
 *Identity, pins and saving* are DESIGN `[assemblies.pins]` and
 `[assemblies.saving]`. Here: the resolver returns a document only when
-its bytes hash to the pin, else `ResolveFault::PinMismatch`, and that
-refusal is the seam's alone (IDENTITY DI2): an evaluation that crosses
-the seam refuses a moved pin, and one served from a prior serves what
-the document pins. An evaluation carries the id of the document it is
+its store holds bytes that hash to the pin, whatever the document's
+head, else it refuses `NotHeld`, and that refusal is the seam's alone
+(IDENTITY DI2): an evaluation that crosses the seam refuses a pin its
+store does not hold, and one served from a prior serves what the
+document pins. An evaluation carries the id of the document it is
 of, and `SolvedPoses` the id of the document it solved (DI3); which
 doors read that identity is A2a's. The two save acts (Ev, PR 2016) are
 built at the workspace door (DI4).
@@ -636,7 +641,7 @@ solids (a census escalation, a pair it had no lane for, a stale record of a
 vertex or an edge) is inside no one arrival, and is kept: one the census
 re-finds inside an instance's copy is reported as the host's beside the
 part's carried row, until the finding names its pair and the discard
-places it (`work/contacthold/an-escalated-census-finding-names-no-pair.md`).
+places it (`work/censusread/an-escalated-census-finding-names-no-pair.md`).
 What does not cross: the census of a part's spaces other than its
 world, and the rows
 of a part read one member at a time rather than whole
@@ -692,10 +697,52 @@ only, so a failed assertion quiets nothing.
 
 ## Open questions
 
-- **AQ1 — the document store.** Built: `pncad::Workspace`, a directory
-  of `*.pncad` files scanned by id header, one file per id, resolving
-  `DocRef`s with the pin gate. Open: what an id anchors to beyond one
-  directory, and how a one-version-per-id store serves mixed-pin state.
+- **AQ1 — the document store.** A folder's store keeps every version
+  it is given and only grows (DESIGN `[assemblies.pins]`); it serves
+  pins and undo history alike.
+  - *Versions and heads.* A version is a document's canonical bytes,
+    named by its pin (the id is left out, so a fork shares its
+    original's versions). A document's `*.pncad` file is its *head*,
+    its current state only (GQ3). The store holds versions in two
+    areas: the *versions area*, every head and everything a head pins,
+    transitively, the only area `resolve` reads; and the *history
+    area*, the history nodes and the states that never became a head.
+    Which area a version goes to is fixed by the door that writes it.
+  - *What a pin is owed.* `resolve(id, pin)` serves any version the
+    versions area holds, whatever the head; a plain folder with no
+    store resolves its heads as before. A reference's *standing* is
+    current, behind (a newer head exists) or not held: a reference
+    that is behind is drawn at its pin and offered **Accept updated
+    version**; only not held refuses (`NotHeld`). Mixed pins of one
+    id are served.
+  - *Write doors.* Every door that moves a head (save, create,
+    resave, fork, split) writes the version and its closure into the
+    target folder's versions area, copying each pinned version from
+    the source store or from the parts the evaluation holds, and
+    refuses `NotHeld` only when neither has it. Each names the head it
+    replaces, `replaces: Head(pin) | Overwrite`, required at every
+    caller; the session's Save refuses typed when that head moved,
+    offering overwrite, save as a new document, or reopen.
+  - *History.* A history node is (document id, parent node, pin), one
+    per action, named by its own hash, with no clock and no stored
+    edits; a document that returns to a version makes a new node, so
+    undo stays a function. The session writes each action's node and
+    state into the history area as the action is taken, branches
+    included, so unsaved work survives a crash; reopening attaches at the head's node through a
+    local cursor, or by a fixed rule when there is none, and a head
+    the store has never seen starts a new root. A fork copies its
+    nodes under the new id.
+  - *Backends and git.* The store has a directory and an in-memory
+    backend (wasm, tests, an untitled session, copied into the folder
+    at its first save). Store files never change and are named by
+    hash, so clones merge as a union. Git tracks both areas by
+    default; only the cursor is local, and keeping history local is
+    one ignore line the user writes. Prune, and sharing state without
+    history, are explicit doors over the heads and their transitive
+    pins, banked.
+
+  *Built: `pncad::Workspace`, one file per id. Open: everything above
+  (`work/versions/`), and what an id anchors to beyond one directory.*
 - **AQ2, AQ3, AQ7** — discharged into A13, A11, A12.
 - **AQ4 — per-instance arguments.** Not implemented. Intended form:
   `InstantiatePart { …, args }` applying the pinned recipe at `args`.

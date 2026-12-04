@@ -121,7 +121,7 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
             edges
                 .iter()
                 .map(|e| LoopEdge {
-                    carrier: e.carrier.map_scalar(Interval::from_certified),
+                    carrier: e.carrier.map_scalar(geom_core::lift::Certified),
                     carrier_id: e.carrier_id,
                     t0: Interval::from_certified(e.t0),
                     t1: Interval::from_certified(e.t1),
@@ -157,7 +157,7 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
     if let Some(((flux, area), from)) = quadrature {
         return about_centre(flux, area, from);
     }
-    let surface = surface.map_scalar(Interval::from_certified);
+    let surface = surface.map_scalar(geom_core::lift::Certified);
     if let Surface::Plane { frame, .. } = surface {
         let normal = frame.axis();
         return Ok((planar_face_about(&loops, normal, centre)?, true));
@@ -267,21 +267,17 @@ pub(super) fn translated_surface<T: Decide>(
         },
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
         } => Surface::Torus {
             frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
-            major_radius,
-            minor_radius,
+            ring,
         },
         Surface::Spindle {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            sheet,
         } => Surface::Spindle {
             frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
-            major_radius,
-            minor_radius,
+            sheet,
         },
         _ => return None,
     })
@@ -295,17 +291,15 @@ pub(super) fn translated_curve<T: Decide>(curve: &Curve3<T>, by: Point3<T>) -> O
     let back = -(by - Point3::origin());
     Some(match curve.clone() {
         Curve3::Line(geom::Line { origin, dir }) => Curve3::line(shift(origin), dir),
-        Curve3::Circle(c) => Curve3::Circle(c.with_frame(c.frame.translated(back))),
-        Curve3::Ellipse(e) => Curve3::Ellipse(e.with_frame(e.frame.translated(back))),
+        Curve3::Circle(c) => Curve3::Circle(c.placed(|f| f.translated(back))),
+        Curve3::Ellipse(e) => Curve3::Ellipse(e.translated(back)),
         Curve3::Spiric {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             offset,
         } => Curve3::Spiric {
             frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
-            major_radius,
-            minor_radius,
+            ring,
             offset,
         },
         Curve3::Nurbs(n) => Curve3::Nurbs(std::sync::Arc::new(n.map_points(shift))),
@@ -511,6 +505,32 @@ pub(super) fn cut_face_rounds<T: Decide + Bounds + CertifiedEnclosure>(
     )
 }
 
+/// **A face's knot-span cells at `rounds`** ([`quad::CellsRun`]): a
+/// described spline face on the rectangle lane, about `centre`; `None`
+/// for every other face, which its lane reads as one cell
+/// ([`cut_face_rounds`]).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn cut_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
+    body: &Body<T>,
+    surface: &Surface<T>,
+    _sense: bool,
+    loops: &[super::FlatLoop<T>],
+    band: Band,
+    _tol: Tol,
+    rounds: quad::CellRounds<'_>,
+    centre: Option<Point3<Interval>>,
+) -> Result<Option<quad::CellsRun>, PropsError> {
+    let Some(payload) = surface.spline_chart() else {
+        return Ok(None);
+    };
+    let [(outer, hes)] = loops else {
+        return Err(PropsError::QuadratureUnsupported {
+            what: "a ring on a described spline face — the patch lanes read one loop",
+        });
+    };
+    nurbs_face_cells(body, payload, (outer, hes), band, rounds, centre)
+}
+
 /// [`cut_face_rounds`]' lanes, asking `accept` of every round.
 #[allow(clippy::too_many_arguments)]
 fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
@@ -542,12 +562,28 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
         };
         return nurbs_face(body, payload, outer, hes, band, window, centre, accept);
     }
-    // The structural curved-rim arm: a plane or a cone comes here only
-    // when a spiric or a rational spline rim is on its boundary. A torus
-    // wall a spiric bounds is the rotational lane's, below.
+    // The structural curved-rim arm: a plane comes here only when a
+    // spiric or a rational spline rim is on its boundary, a cone when a
+    // trim its closed form does not read is ([`super::takes_quadrature`]).
+    // A torus wall a spiric bounds is the rotational lane's, below.
     if matches!(surface, Surface::Plane { .. } | Surface::Cone { .. }) {
         return rim_face(surface, loops, band, window, centre, accept);
     }
+    let face = rotational_face(body, surface, sense, loops, centre)?;
+    quad::rotational_cut_face_rounds::<T>(&face, band, window, accept)
+}
+
+/// **A curved-cut face on a chart of revolution as the rotational lane
+/// reads it** ([`quad::RotationalFaceQ`]): its chart under `sense`, its
+/// chart term about `centre` (the world origin where `None`) and each
+/// loop's edge terms off its stored pcurves.
+fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
+    body: &Body<T>,
+    surface: &Surface<T>,
+    sense: bool,
+    loops: &[super::FlatLoop<T>],
+    centre: Option<Point3<Interval>>,
+) -> Result<quad::RotationalFaceQ, PropsError> {
     let iv = Interval::from_certified;
     let (origin, chart) = match surface {
         Surface::Cylinder { frame, radius, .. } => {
@@ -555,7 +591,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
             (
                 origin,
                 quad::RotationalChartQ::Cylinder {
-                    radius: iv(*radius),
+                    radius: iv(radius.get()),
                 },
             )
         }
@@ -564,23 +600,20 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
             (
                 center,
                 quad::RotationalChartQ::Sphere {
-                    radius: iv(*radius),
+                    radius: iv(radius.get()),
                     outward: sense,
                 },
             )
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let center = frame.origin();
             (
                 center,
                 quad::RotationalChartQ::Torus {
-                    major: iv(*major_radius),
-                    minor: iv(*minor_radius),
+                    major: iv(major_radius),
+                    minor: iv(minor_radius),
                     outward: sense,
                 },
             )
@@ -596,7 +629,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
     };
     let lift = |p: Point3<T>| Point3::new(iv(p.x), iv(p.y), iv(p.z));
     let lifted_edge = |e: &LoopEdge<T>| LoopEdge {
-        carrier: e.carrier.map_scalar(iv),
+        carrier: e.carrier.map_scalar(geom_core::lift::Certified),
         carrier_id: e.carrier_id,
         t0: iv(e.t0),
         t1: iv(e.t1),
@@ -732,7 +765,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
         }
         terms.push(edges);
     }
-    let face = quad::RotationalFaceQ {
+    Ok(quad::RotationalFaceQ {
         chart,
         chart_term: quad::ChartTermQ {
             closed,
@@ -746,8 +779,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
             },
         },
         loops: terms,
-    };
-    quad::rotational_cut_face_rounds::<T>(&face, band, window, accept)
+    })
 }
 
 /// An upper bound on an edge's length: a line's speed `|dir|`, an arc's radius (an
@@ -756,7 +788,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
 fn length_bound(e: &LoopEdge<Interval>) -> Result<f64, PropsError> {
     let span = (e.t1 - e.t0).mag();
     Ok(match e.carrier {
-        Curve3::Line(geom::Line { dir, .. }) => (dir.norm() * Interval::point(span)).mag(),
+        Curve3::Line(geom::Line { dir, .. }) => (dir.get().norm() * Interval::point(span)).mag(),
         Curve3::Circle(_) | Curve3::Ellipse(_) => match e.carrier.conic() {
             Some(k) => (k.speed_hi() * Interval::point(span)).mag(),
             None => unreachable!("a circle or an ellipse is a conic"),
@@ -795,13 +827,14 @@ fn spiric_edge_q(
 ) -> Option<spiric::SpiricEdgeQ> {
     let Curve3::Spiric {
         frame,
-        major_radius,
-        minor_radius,
+        ring,
         offset,
     } = e.carrier
     else {
         return None;
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     Some(spiric::SpiricEdgeQ {
         centre: rv(center - reference),
@@ -875,8 +908,10 @@ fn spiric_wall_edge(
     })
 }
 
-/// **The curved-rim face lane**: a plane or a cone cap with a
-/// `Curve3::Spiric` or a rational spline rim on its boundary, read at the
+/// **The curved-rim face lane**: a plane cap with a `Curve3::Spiric` or
+/// a rational spline rim on its boundary, or a cone cap with a spiric or
+/// a spline rim, past `geom_brep::props::require_cone_cap`'s gates, read
+/// at the
 /// interval scalar and handed to
 /// [`spiric::rim_face_rounds`] (its module docs carry the formulation,
 /// [`geom_brep::props::rational_rim`]'s a rational rim's). Reached only
@@ -894,7 +929,7 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
 ) -> Result<LaneRun, PropsError> {
     let centre = centre.unwrap_or_else(Point3::origin);
     let lift = |e: &LoopEdge<T>| LoopEdge {
-        carrier: e.carrier.map_scalar(Interval::from_certified),
+        carrier: e.carrier.map_scalar(geom_core::lift::Certified),
         carrier_id: e.carrier_id,
         t0: Interval::from_certified(e.t0),
         t1: Interval::from_certified(e.t1),
@@ -914,6 +949,12 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
         Surface::Cone {
             frame, half_angle, ..
         } => {
+            let edges: Vec<&[LoopEdge<T>]> = loops.iter().map(|(e, _)| e.as_slice()).collect();
+            geom_brep::props::require_cone_cap(
+                (frame.origin(), frame.axis_unit(), half_angle.get()),
+                &edges,
+                band,
+            )?;
             let (apex, axis) = (frame.origin(), frame.axis());
             let loops: Vec<Vec<LoopEdge<Interval>>> = loops
                 .iter()
@@ -922,8 +963,8 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
             let apex = Point3::new(iv(apex.x), iv(apex.y), iv(apex.z));
             let axis = geom_core::Vec3::new(iv(axis.x), iv(axis.y), iv(axis.z));
             let axis = axis / (axis.x.sqr() + axis.y.sqr() + axis.z.sqr()).sqrt();
-            // Lane evaluation at `T`, crossed in through its bracket.
-            let sin_a = iv(half_angle.sin());
+            let (sin_a, _) =
+                geom_brep::implicit::cone_sin_cos(half_angle.get(), Interval::from_certified);
             let face = cap_about(&loops, apex, apex - centre)?;
             return spiric::cone_cap_rounds::<T>(&face, (rv(axis), sin_a), band, window, accept);
         }
@@ -975,9 +1016,10 @@ fn cap_about(
         perimeter += length_bound(e)?;
         if let Some(q) = spiric_edge_q(e, anchor) {
             spirics.push(q);
-        } else if let Curve3::Nurbs(c) = &e.carrier
-            && geom_brep::props::is_rational(c)
-        {
+        } else if let Curve3::Nurbs(c) = &e.carrier {
+            // Every spline, a polynomial one too: at this scalar the
+            // closed form's Gauss rule is rounded, not an enclosure
+            // (`geom_brep::props::closed_segment_term`).
             rationals.push(rational_rim::rational_edge_q(
                 c, e.t0, e.t1, e.forward, anchor,
             )?);
@@ -1079,12 +1121,6 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
-    if payload.is_placeholder() {
-        return Err(PropsError::QuadratureUnsupported {
-            what: "the mvfs Nurbs placeholder reached the quadrature lane — a \
-                   mid-surgery body has no mass properties (tier 2 refuses it at rest)",
-        });
-    }
     // **The dispatch is by pcurve KIND** (TRIM-2 §8.1): a loop whose
     // every image is an iso class may be a rectangle of its chart, and
     // takes the rectangle certificate below; a loop carrying a `General`
@@ -1098,6 +1134,99 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     {
         return trimmed_face(body, payload, outer, hes, band, window, centre, accept);
     }
+    let patch = rectangle_patch(body, payload, outer, hes, centre)?;
+    let net = patch.net(payload)?;
+    let out = quad::nurbs_patch_face_rounds::<T>(
+        &net,
+        patch.rect.corners(),
+        patch.perimeter,
+        patch.boundary_defect,
+        band,
+        window,
+        accept,
+    )?;
+    // The winding carries the S10 orientation into the flux; the area
+    // is unsigned. It applies at whichever round the window ended: the
+    // turn is a property of the traversal, not of the refinement.
+    Ok(out.map_bounds(|b| FaceCutBounds {
+        flux: patch.turn.signed(b.flux),
+        area: b.area,
+    }))
+}
+
+/// [`nurbs_face`]'s knot-span cells at `rounds` ([`quad::CellsRun`]),
+/// for a face on the rectangle lane; `None` for one its general pcurves
+/// route to the trimmed lane, which reads a face as one cell.
+fn nurbs_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
+    body: &Body<T>,
+    payload: &geom::NurbsSurface<T>,
+    (outer, hes): (&[LoopEdge<T>], &[HalfEdgeKey]),
+    band: Band,
+    rounds: quad::CellRounds<'_>,
+    centre: Option<Point3<Interval>>,
+) -> Result<Option<quad::CellsRun>, PropsError> {
+    if hes
+        .iter()
+        .filter_map(|he| body.pcurve(*he))
+        .any(|c| matches!(c.pcurve(), Pcurve::General(_)))
+    {
+        return Ok(None);
+    }
+    let patch = rectangle_patch(body, payload, outer, hes, centre)?;
+    let net = patch.net(payload)?;
+    let mut out = quad::nurbs_patch_face_cells::<T>(
+        &net,
+        patch.rect.corners(),
+        patch.perimeter,
+        patch.boundary_defect,
+        band,
+        rounds,
+    )?;
+    // The winding carries the S10 orientation into every cell's flux and
+    // the face's rest, as into the whole face's ([`nurbs_face`]).
+    for cell in out.cells.iter_mut().flatten() {
+        cell.flux = patch.turn.signed(cell.flux);
+    }
+    out.rest = patch.turn.signed(out.rest);
+    Ok(Some(out))
+}
+
+/// **A face on the rectangle lane, as the lane reads it**: its control
+/// net about the walk's centre, its trim rectangle and the way its loop
+/// walks it, its boundary's metric length and the defect its stored
+/// pcurves leave against the rectangle.
+struct RectanglePatch {
+    control: Vec<[Interval; 3]>,
+    rect: ChartRect,
+    turn: Turn,
+    perimeter: f64,
+    boundary_defect: f64,
+}
+
+impl RectanglePatch {
+    /// The patch net the rectangle lane reads: `payload`'s knots and
+    /// weights over this control net.
+    fn net<'p, T: Decide>(
+        &'p self,
+        payload: &'p geom::NurbsSurface<T>,
+    ) -> Result<PatchNet<'p>, PropsError> {
+        PatchNet::new(
+            payload.knots_u_f64_interim(),
+            payload.knots_v_f64_interim(),
+            &self.control,
+            payload.weights_f64_interim(),
+        )
+    }
+}
+
+/// [`RectanglePatch`] of a face whose half-edges carry iso pcurves.
+fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
+    body: &Body<T>,
+    payload: &geom::NurbsSurface<T>,
+    outer: &[LoopEdge<T>],
+    hes: &[HalfEdgeKey],
+    centre: Option<Point3<Interval>>,
+) -> Result<RectanglePatch, PropsError> {
     let mut envelopes = std::collections::HashMap::with_capacity(hes.len());
     let mut boundary_defect = 0.0f64;
     let mut perimeter = 0.0f64;
@@ -1156,11 +1285,33 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
                    walk read — the loop's cycle and its flattened edges disagree",
         });
     }
-    let TrimRectangle { rect, turn } = trim_rectangle(&lift)?;
+    let collapsed: Vec<(geom_brep::ChartSide, f64)> =
+        geom_brep::chart_singularity::collapsed_sides(payload)
+            .into_iter()
+            .filter_map(|(side, _)| {
+                let domain = match side.fixed {
+                    geom_brep::ChartAxis::U => payload.knot_values_u().domain(),
+                    geom_brep::ChartAxis::V => payload.knot_values_v().domain(),
+                };
+                let end = match side.end {
+                    geom_brep::ChartEnd::Low => domain.0,
+                    geom_brep::ChartEnd::High => domain.1,
+                };
+                exact_value(Interval::from_certified(end), false)
+                    .ok()
+                    .map(|value| (side, value))
+            })
+            .collect();
+    let TrimRectangle { rect, turn, jumps } = trim_rectangle(&lift, &collapsed)?;
     let envelopes: Vec<f64> = lift.iter().map(|row| envelopes[&row.half_edge]).collect();
     let (sup_u, sup_v) = payload.stretch_sup();
     let mag = |x: T| Interval::from_certified(x).mag();
-    boundary_defect += joint_defect(&lift, (mag(sup_u.get()), mag(sup_v.get())), &envelopes);
+    boundary_defect += joint_defect(
+        &lift,
+        (mag(sup_u.get()), mag(sup_v.get())),
+        &envelopes,
+        &jumps,
+    );
     let control = about(
         payload
             .control()
@@ -1175,31 +1326,13 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
             .collect(),
         centre,
     );
-    let net = PatchNet::new(
-        payload.knots_u_f64_interim(),
-        payload.knots_v_f64_interim(),
-        &control,
-        payload.weights_f64_interim(),
-    )?;
-    let out = quad::nurbs_patch_face_rounds::<T>(
-        &net,
-        rect.corners(),
+    Ok(RectanglePatch {
+        control,
+        rect,
+        turn,
         perimeter,
         boundary_defect,
-        band,
-        window,
-        accept,
-    )?;
-    // The winding carries the S10 orientation into the flux; the area
-    // is unsigned. It applies at whichever round the window ended: the
-    // turn is a property of the traversal, not of the refinement.
-    Ok(out.map_bounds(|b| FaceCutBounds {
-        flux: match turn {
-            Turn::CounterClockwise => b.flux,
-            Turn::Clockwise => -b.flux,
-        },
-        area: b.area,
-    }))
+    })
 }
 
 /// A rectangle of a chart, `u.0 < u.1` and `v.0 < v.1`.
@@ -1225,6 +1358,16 @@ enum Turn {
     Clockwise,
 }
 
+impl Turn {
+    /// A chart-normal flux under the loop's winding: the S10 orientation.
+    fn signed(self, flux: Interval) -> Interval {
+        match self {
+            Self::CounterClockwise => flux,
+            Self::Clockwise => -flux,
+        }
+    }
+}
+
 /// The way a piece runs along its line: with its moving channel or
 /// against it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1235,7 +1378,7 @@ enum Way {
 
 /// One side of a trim: the axis its line holds, the line's exact value,
 /// and the way the side runs along it.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Side {
     axis: geom_brep::ChartAxis,
     value: f64,
@@ -1248,6 +1391,9 @@ struct Side {
 struct TrimRectangle {
     rect: ChartRect,
     turn: Turn,
+    /// The joints that walk a collapsed side: the row each enters, and
+    /// the side.
+    jumps: Vec<(usize, Side)>,
 }
 
 impl TrimRectangle {
@@ -1285,7 +1431,11 @@ impl TrimRectangle {
         } else {
             Turn::Clockwise
         };
-        Some(Self { rect, turn })
+        Some(Self {
+            rect,
+            turn,
+            jumps: Vec::new(),
+        })
     }
 }
 
@@ -1305,8 +1455,15 @@ impl TrimRectangle {
 /// one line, is never asked to be exact, and a corner is the meet of two
 /// lines, never an image's end; how far an end lies from its joint's
 /// point is the pad's ([`joint_defect`]).
+///
+/// A step between two lines of one axis is a side of the rectangle the
+/// boundary walks with no edge on it: a collapsed side of the net
+/// (`collapsed`, each side held at its domain end's exact value), which
+/// the step's joint walks along and which [`joint_defect`] reads as that
+/// side's two corners.
 fn trim_rectangle<T: Decide + Bounds + CertifiedEnclosure>(
     lift: &crate::pcurves::Lift<T>,
+    collapsed: &[(geom_brep::ChartSide, f64)],
 ) -> Result<TrimRectangle, PropsError> {
     let refuse = |what| PropsError::QuadratureUnsupported { what };
     match lift.winding() {
@@ -1324,53 +1481,93 @@ fn trim_rectangle<T: Decide + Bounds + CertifiedEnclosure>(
         }
         Some(_) => {}
     }
-    let runs = lift.runs().map_err(|missed| {
-        refuse(match missed.why {
-            geom_brep::NoHeldLine::NotIso => {
-                "a NURBS-face pcurve is not an iso image — a trimmed NURBS region's \
-                 quadrature is the cut-loft unit's"
-            }
-            geom_brep::NoHeldLine::Diagonal => {
-                "a NURBS-face pcurve is not axis-aligned — a diagonal trim is \
-                 outside the rectangle lane (the cut-loft unit's)"
-            }
-            geom_brep::NoHeldLine::Point => {
-                "a NURBS-face pcurve is one chart point — an image that moves along \
-                 no channel holds no line of the chart, and the rectangle lane reads \
-                 lines"
-            }
-        })
+    let runs = lift.runs().map_err(|_| {
+        refuse(
+            "a NURBS-face pcurve is not an iso image — a trimmed NURBS region's \
+             quadrature is the cut-loft unit's",
+        )
     })?;
-    let [r0, r1, r2, r3] = runs.as_slice() else {
+    // Each piece's held value and rate, crossed into certification
+    // arithmetic, and whether the lift moved it by a period.
+    let piece = |i: usize, line: &geom_brep::HeldLine<T>| Piece {
+        value: Interval::from_certified(line.line.value),
+        rate: Interval::from_certified(line.rate),
+        moved: lift.rows()[i].lift != crate::joint::Deck::IDENTITY,
+    };
+    // A run splits where its held value steps: two lines on one axis,
+    // joined across a collapsed side of the net (a pole the boundary
+    // walks along with no edge on it). That side is the rectangle's too,
+    // held at the domain's end the run before it reaches, and it runs
+    // from that run's line to the next.
+    let mut held: Vec<(geom_brep::ChartAxis, Vec<Piece>, usize)> = Vec::new();
+    for run in &runs {
+        for &(i, line) in &run.members {
+            let p = piece(i, &line);
+            let value = exact_value(p.value, p.moved)?;
+            match held.last_mut() {
+                Some((axis, pieces, _))
+                    if *axis == run.axis
+                        && pieces
+                            .last()
+                            .is_some_and(|q| exact_value(q.value, q.moved).ok() == Some(value)) =>
+                {
+                    pieces.push(p);
+                }
+                _ => held.push((run.axis, vec![p], i)),
+            }
+        }
+    }
+    let mut sides: Vec<Side> = Vec::with_capacity(4);
+    let mut jumps: Vec<(usize, Side)> = Vec::new();
+    let m = held.len();
+    for k in 0..m {
+        let (axis, pieces, _) = &held[k];
+        let this = side(*axis, pieces)?;
+        sides.push(this);
+        let (next_axis, next_pieces, next_row) = &held[(k + 1) % m];
+        if m > 1 && next_axis == axis {
+            let next = side(*next_axis, next_pieces)?;
+            let across = axis.other();
+            let end = match this.way {
+                Way::WithChannel => geom_brep::ChartEnd::High,
+                Way::AgainstChannel => geom_brep::ChartEnd::Low,
+            };
+            let Some(&(_, value)) = collapsed
+                .iter()
+                .find(|(c, _)| c.fixed == across && c.end == end)
+            else {
+                return Err(refuse(
+                    "a NURBS-face side's pieces lie on different chart lines, with no \
+                     collapsed side of its chart between them — a stepped trim is outside \
+                     the rectangle lane (the cut-loft unit's)",
+                ));
+            };
+            let pole = Side {
+                axis: across,
+                value,
+                way: if next.value > this.value {
+                    Way::WithChannel
+                } else {
+                    Way::AgainstChannel
+                },
+            };
+            sides.push(pole);
+            jumps.push((*next_row, pole));
+        }
+    }
+    let Ok(sides) = <[Side; 4]>::try_from(sides) else {
         return Err(refuse(
             "the NURBS-face boundary is not four sides of its chart — a trimmed \
              or multiply-wound region is outside the rectangle lane (the \
              cut-loft unit's)",
         ));
     };
-    // Each piece's held value and rate, crossed into certification
-    // arithmetic, and whether the lift moved it by a period.
-    let pieces = |run: &crate::pcurves::HeldRun<T>| -> Vec<Piece> {
-        run.members
-            .iter()
-            .map(|&(i, line)| Piece {
-                value: Interval::from_certified(line.value),
-                rate: Interval::from_certified(line.rate),
-                moved: lift.rows()[i].lift != crate::joint::Deck::IDENTITY,
-            })
-            .collect()
-    };
-    let sides = [
-        side(r0.axis, &pieces(r0))?,
-        side(r1.axis, &pieces(r1))?,
-        side(r2.axis, &pieces(r2))?,
-        side(r3.axis, &pieces(r3))?,
-    ];
-    TrimRectangle::walked(sides).ok_or(refuse(
+    let TrimRectangle { rect, turn, .. } = TrimRectangle::walked(sides).ok_or(refuse(
         "the NURBS-face boundary does not traverse its UV rectangle exactly once — \
          a trimmed or multiply-wound region is outside the rectangle lane (the \
          cut-loft unit's)",
-    ))
+    ))?;
+    Ok(TrimRectangle { rect, turn, jumps })
 }
 
 /// One piece of a run as [`side`] reads it: its line's held value and its
@@ -1419,9 +1616,9 @@ fn exact_value(x: Interval, moved: bool) -> Result<f64, PropsError> {
         Ok(x.lo())
     } else if moved {
         Err(PropsError::QuadratureUnsupported {
-            what: "a NURBS-face line the lift moved one period of a closed chart is \
-                   held at a computed `lo + (hi − lo)`, which is no single number — the \
-                   period is stated by a length, not by the domain's two ends",
+            what: "a NURBS-face line the lift moved by periods of a closed chart is held \
+                   at a computed value, which is no single number — only a line at an end \
+                   of the chart's domain, moved one period, is the other end exactly",
         })
     } else {
         Err(PropsError::QuadratureUnsupported {
@@ -1466,6 +1663,7 @@ fn joint_defect<T: Decide + Bounds + CertifiedEnclosure>(
     lift: &crate::pcurves::Lift<T>,
     (sup_u, sup_v): (f64, f64),
     envelopes: &[f64],
+    jumps: &[(usize, Side)],
 ) -> f64 {
     let iv = Interval::from_certified;
     let (su, sv) = (Interval::point(sup_u), Interval::point(sup_v));
@@ -1473,14 +1671,38 @@ fn joint_defect<T: Decide + Bounds + CertifiedEnclosure>(
     let mut defect = Interval::zero();
     for i in 0..n {
         let before = (i + n - 1) % n;
-        let m = lift.joint_point(i);
-        let off = |x: T| Interval::point(iv(x).mag());
-        let reach =
-            |p: Point2<T>| Interval::point((su * off(p.x - m.x) + sv * off(p.y - m.y)).mag());
-        let (a, b) = (
-            reach(lift.rows()[before].entry_exit_points().1),
-            reach(lift.rows()[i].entry_exit_points().0),
+        let (exit, entry) = (
+            lift.rows()[before].entry_exit_points().1,
+            lift.rows()[i].entry_exit_points().0,
         );
+        // Off the collapsed side a joint walks, each end against its own
+        // corner of that side: the meet of the side with the end's line,
+        // which differs from the end only in the side's channel.
+        let pole = jumps
+            .iter()
+            .find(|(row, _)| *row == i)
+            .map(|(_, side)| *side);
+        let off = |x: Interval| Interval::point(x.mag());
+        let reach = |p: Point2<T>, m: Point2<Interval>| {
+            Interval::point((su * off(iv(p.x) - m.x) + sv * off(iv(p.y) - m.y)).mag())
+        };
+        let at = |p: Point2<T>| match pole {
+            Some(Side {
+                axis: geom_brep::ChartAxis::U,
+                value,
+                ..
+            }) => Point2::new(Interval::point(value), iv(p.y)),
+            Some(Side {
+                axis: geom_brep::ChartAxis::V,
+                value,
+                ..
+            }) => Point2::new(iv(p.x), Interval::point(value)),
+            None => {
+                let m = lift.joint_point(i);
+                Point2::new(iv(m.x), iv(m.y))
+            }
+        };
+        let (a, b) = (reach(exit, at(exit)), reach(entry, at(entry)));
         let (e0, e1) = (
             Interval::point(envelopes[before]),
             Interval::point(envelopes[i]),
@@ -1504,7 +1726,7 @@ fn carrier_metric_length<T: Decide + Bounds + CertifiedEnclosure>(
 ) -> Result<f64, PropsError> {
     Ok(match carrier {
         Curve3::Line(geom::Line { dir, .. }) => {
-            (Interval::from_certified(dir.norm()) * Interval::from_certified(t1 - t0)).mag()
+            (Interval::from_certified(dir.get().norm()) * Interval::from_certified(t1 - t0)).mag()
         }
         // The control polygon bounds the spline's arc length
         // (the convex-hull/variation-diminishing fact).
@@ -1555,25 +1777,25 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
 ) -> Result<LaneRun, PropsError> {
     let ring = |x: T| Interval::from_certified(x);
     let mut chords: Vec<TrimChord> = Vec::with_capacity(outer.len());
-    let lifted = crate::pcurves::lifted_images(body, hes);
-    for ((le, he), lifted) in outer.iter().zip(hes).zip(&lifted) {
-        let (Some(cache), Some(image)) = (body.pcurve(*he), lifted) else {
-            return Err(PropsError::QuadratureUnsupported {
-                what: "NURBS face half-edge carries no stored pcurve cache — the \
-                       loft assembly mints them; a body that lost its caches must \
-                       re-mint before mass properties",
-            });
-        };
+    let unminted = || PropsError::QuadratureUnsupported {
+        what: "NURBS face half-edge carries no stored pcurve cache — the \
+               loft assembly mints them; a body that lost its caches must \
+               re-mint before mass properties",
+    };
+    let (lift, rows) = crate::pcurves::lift_of_halves(body, hes).ok_or_else(unminted)?;
+    for ((le, he), &row) in outer.iter().zip(hes).zip(&rows) {
+        let row = row.ok_or_else(unminted)?;
+        let cache = body.pcurve(*he).ok_or_else(unminted)?;
+        let image = &lift.rows()[row].pcurve;
         let (t0, t1) = cache.params();
-        let [pa, pb] = image.span_ends(cache.edge_span());
-        let (a, b) = if le.forward {
-            ((ring(pa.x), ring(pa.y)), (ring(pb.x), ring(pb.y)))
-        } else {
-            ((ring(pb.x), ring(pb.y)), (ring(pa.x), ring(pa.y)))
-        };
+        // The chord runs between the row's two joints in the lift: a
+        // corner's meet where an iso row meets an iso column, the
+        // image's own value everywhere else.
+        let (pa, pb) = (lift.joint_point(row), lift.exit_point(row));
+        let (a, b) = ((ring(pa.x), ring(pa.y)), (ring(pb.x), ring(pb.y)));
         let piece = match image {
-            // An iso image is one exact chord: its endpoints are
-            // structure, so there is no arc to bound.
+            // An iso image is its chord: a straight segment of the
+            // chart, so there is no arc to bound.
             Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => None,
             Pcurve::General(image) => {
                 // The engine subdivides the WHOLE stored image, so
@@ -1722,6 +1944,58 @@ fn about(control: Vec<quad::RVec3>, centre: Option<Point3<Interval>>) -> Vec<qua
     }
 }
 
+/// **The side a cylinder or sphere face's loops encode, read through the
+/// rotational lane** ([`quad::rotational_material_sign`]), for a face no
+/// closed form reads: its loops' chart images (`loops`, the face walk's
+/// own) and, on the sphere, the poles among `held`, the face's wrap
+/// tips, unless a loop passes a pole (or its incidence is in band).
+///
+/// # Errors
+///
+/// [`PropsError::QuadratureUnsupported`] on any other kind; the lane's
+/// own refusals.
+pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
+    body: &Body<T>,
+    surface: &Surface<T>,
+    loops: &[super::FlatLoop<T>],
+    held: &[Point3<T>],
+    band: Band,
+) -> Result<geom_brep::props::MaterialSign, PropsError> {
+    let at = |a: Point3<T>, b: Point3<T>| {
+        geom_brep::chart_singularity::vertex_at_singular_point(a, b, band)
+    };
+    // The chart's singular points, north first: a sphere's poles, and
+    // none on a cylinder. Any other kind refuses at `rotational_face`.
+    let poles = match geom_brep::chart_singularity::singular_points(surface)[..] {
+        [(_, north), (_, south)] => {
+            let clear = loops.iter().flat_map(|(edges, _)| edges).all(|e| {
+                [north, south]
+                    .iter()
+                    .all(|&p| at(e.traversal_start(), p) == Ok(false))
+            });
+            let holds = |p| {
+                held.iter()
+                    .map(|&h| at(h, p))
+                    .collect::<Result<Vec<_>, _>>()
+            };
+            match (clear, holds(north), holds(south)) {
+                (true, Ok(n), Ok(s)) => Some([n.contains(&true), s.contains(&true)]),
+                _ => None,
+            }
+        }
+        _ => None,
+    };
+    let face = rotational_face(body, surface, true, loops, None)?;
+    quad::rotational_material_sign::<T>(&face, poles, band)
+}
+
+/// **A carrier as the interval carrier holding it**: every scalar crossed
+/// through its certified enclosure ([`geom_core::lift::Certified`]), the
+/// sealed lift a spiric's ring crosses with.
+pub(super) fn lift_carrier<T: geom_core::CertifiedBounds>(c: &Curve3<T>) -> Curve3<Interval> {
+    c.map_scalar(geom_core::lift::Certified)
+}
+
 #[cfg(test)]
 mod tests {
     /// **The spiric arm's builder refuses what its terms cannot read**
@@ -1753,8 +2027,7 @@ mod tests {
                         Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
                         Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
                     ),
-                    major_radius: iv(major),
-                    minor_radius: iv(minor),
+                    ring: geom::RingTorus::fixture(iv(major), iv(minor), geom_core::Tol::witness()),
                     offset: iv(0.05),
                 },
                 iv(0.3),
@@ -1802,7 +2075,7 @@ mod tests {
             let line = LoopEdge::hand_built(
                 Curve3::line(
                     Point3::new(iv(0.0), iv(0.0), iv(0.0)),
-                    Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
+                    geom_core::UnitVec3::exact_x(),
                 ),
                 iv(0.0),
                 iv(1.0),
@@ -1860,7 +2133,7 @@ mod tests {
         use geom_core::spline::KnotVector;
         use geom_core::{Bounds as _, Interval, Point3, Vec3};
 
-        use super::super::{length_bound, plane_cap};
+        use super::super::{cap_about, length_bound, plane_cap};
 
         fn iv(x: f64) -> Interval {
             Interval::point(x)
@@ -1871,14 +2144,9 @@ mod tests {
         }
 
         fn line(a: Point3<Interval>, b: Point3<Interval>, tags: (u32, u32)) -> LoopEdge<Interval> {
-            LoopEdge::hand_built(
-                Curve3::line(a, b - a),
-                iv(0.0),
-                iv(1.0),
-                true,
-                tags.0,
-                tags.1,
-            )
+            // The side is its chord, its span in metres.
+            let (dir, len) = geom_core::UnitVec3::chord(b - a);
+            LoopEdge::hand_built(Curve3::line(a, dir), iv(0.0), len, true, tags.0, tags.1)
         }
 
         fn nurbs(
@@ -1948,7 +2216,8 @@ mod tests {
         /// with it every spiric cap a spline edge closed. The cap is the
         /// census's spiric cap (the torus `R = 2, r = 1` in `x = ½`, over
         /// `[−π/2, π/2]`) closed by that spline; it now forms, its spline
-        /// read in closed form and its perimeter at least its chord's.
+        /// read through the certified lane, as every spline rim is, and
+        /// its perimeter at least its chord's.
         #[test]
         fn the_length_bound_reads_a_spline_edge_so_a_spiric_cap_it_closes_forms() {
             use core::f64::consts::FRAC_PI_2;
@@ -1958,8 +2227,7 @@ mod tests {
                     Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
                     Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
                 ),
-                major_radius: iv(2.0),
-                minor_radius: iv(1.0),
+                ring: geom::RingTorus::fixture(iv(2.0), iv(1.0), geom_core::Tol::witness()),
                 offset: iv(0.5),
             };
             let (p0, p1) = (spiric.eval(iv(-FRAC_PI_2)), spiric.eval(iv(FRAC_PI_2)));
@@ -1978,9 +2246,112 @@ mod tests {
             let face = plane_cap(&[vec![arc, chord]], Point3::origin())
                 .expect("a spiric cap a spline closes forms");
             assert!(
-                face.spirics.len() == 1 && face.rationals.is_empty() && face.perimeter >= span,
-                "one spiric, the spline in closed form, perimeter {}",
+                face.spirics.len() == 1 && face.rationals.len() == 1 && face.perimeter >= span,
+                "one spiric, the spline enclosed, perimeter {}",
                 face.perimeter
+            );
+        }
+
+        /// A cone as its apex, axis and half-angle.
+        type Cone = (Point3<f64>, geom_core::UnitVec3<f64>, f64);
+
+        /// The cone `x² + y² = z²` (apex at the origin, `α = π/4`) and a
+        /// cap on it: the parabola the plane `z = x + 2` cuts, `P(t) =
+        /// ((t² − 4)/4, t, (t² + 4)/4)` over `t ∈ [0, 2]` as a polynomial
+        /// quadratic with middle control point `mid`, the rim `z = 2` from
+        /// `(0, 2, 2)` to `(−2, 0, 2)`, and the generator back to
+        /// `(−1, 0, 1)`.
+        fn parabola_cap(mid: Point3<f64>) -> (Cone, Vec<LoopEdge<f64>>) {
+            use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
+            let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+            let cone = (frame.origin(), frame.axis_unit(), FRAC_PI_4);
+            let (a, b, c) = (
+                Point3::new(-1.0, 0.0, 1.0),
+                Point3::new(0.0, 2.0, 2.0),
+                Point3::new(-2.0, 0.0, 2.0),
+            );
+            let parabola = Curve3::Nurbs(std::sync::Arc::new(
+                geom::NurbsCurve3::new(
+                    geom_core::spline::Knots::from(
+                        KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+                    ),
+                    vec![a, mid, b],
+                    vec![1.0; 3],
+                )
+                .unwrap(),
+            ));
+            let rim = Curve3::circle(
+                Point3::new(0.0, 0.0, 2.0),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(2.0),
+                Vec3::unit_x(),
+            );
+            let (dir, len) = geom_core::UnitVec3::chord(a - c);
+            (
+                cone,
+                vec![
+                    LoopEdge::hand_built(parabola, 0.0, 1.0, true, 0, 1),
+                    LoopEdge::hand_built(rim, FRAC_PI_2, PI, true, 1, 2),
+                    LoopEdge::hand_built(Curve3::line(c, dir), 0.0, len, true, 2, 0),
+                ],
+            )
+        }
+
+        /// **A cone cap a polynomial spline bounds is enclosed, and holds
+        /// its closed form.** [`parabola_cap`]'s loop passes the cone cap
+        /// gates, its parabola is read through the certified lane, and
+        /// the axial vector area about the apex, the cap's area times
+        /// `sin α`, holds the projected region's `π − 4/3` (the quarter
+        /// disc of radius 2 less the parabola's lobe).
+        #[test]
+        fn a_cone_cap_a_polynomial_spline_bounds_holds_its_closed_form() {
+            let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+            let (cone, edges) = parabola_cap(Point3::new(-1.0, 1.0, 1.0));
+            geom_brep::props::require_cone_cap(cone, &[edges.as_slice()], band)
+                .expect("the cap lies on one nappe");
+            let lift = |e: &LoopEdge<f64>| {
+                LoopEdge::hand_built(
+                    e.carrier
+                        .map_scalar(geom_core::lift::Stated(Interval::from_certified)),
+                    iv(e.t0),
+                    iv(e.t1),
+                    e.forward,
+                    e.start,
+                    e.end,
+                )
+            };
+            let loops = vec![edges.iter().map(lift).collect::<Vec<_>>()];
+            let face = cap_about(
+                &loops,
+                Point3::origin(),
+                Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
+            )
+            .unwrap();
+            assert!(
+                face.spirics.is_empty() && face.rationals.len() == 1,
+                "the parabola is enclosed, the rim and the generator in closed form"
+            );
+            let (arc_va, _) = rational_vector_area_split(&face.rationals[0], 256);
+            let axial = face.closed_va[2] + arc_va[2];
+            let truth = core::f64::consts::PI - 4.0 / 3.0;
+            assert!(
+                axial.is_certified() && axial.lo() <= truth && truth <= axial.hi(),
+                "{axial:?} ∌ π − 4/3 = {truth}"
+            );
+        }
+
+        /// **A cone cap whose spline's hull crosses the apex refuses**:
+        /// [`parabola_cap`] with the parabola's middle control point moved
+        /// to `z = −3`, where the curve itself dips to `z = −7/9` at
+        /// `s = 4/9`, is no longer held on one nappe by its cover, and the
+        /// gate refuses it before the quadrature.
+        #[test]
+        fn a_cone_cap_whose_spline_hull_crosses_the_apex_refuses() {
+            let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+            let (cone, edges) = parabola_cap(Point3::new(-1.0, 1.0, -3.0));
+            assert_eq!(
+                geom_brep::props::require_cone_cap(cone, &[edges.as_slice()], band),
+                Err(geom_brep::props::PropsError::NappeSpanning)
             );
         }
     }
@@ -2224,8 +2595,8 @@ mod tests {
             };
             for (key, _) in body.faces() {
                 let face = body.proven_face(key);
-                let surface = face.surface();
-                let loops = flat_loops(body, face.record()).unwrap();
+                let surface = face.surface().unwrap();
+                let loops = flat_loops(face).unwrap();
                 let rings = vertex_rings(body, surface, &loops, lane)
                     .unwrap()
                     .expect("a planar face bounded by lines");
@@ -2347,7 +2718,9 @@ mod tests {
                     band,
                     &hook,
                     tol,
-                    RoundWindow::SCHEDULE,
+                    crate::props::FaceRead::Window(RoundWindow::schedule(
+                        geom_brep::props::quad::KERNEL_QUESTION_WORK,
+                    )),
                     &refs,
                     Some(crate::test_support::pinned_len(tol)),
                 )
@@ -2397,12 +2770,12 @@ mod tests {
             for run in &runs {
                 let centre = corner_of(lane, run);
                 let face = body.proven_face(run.face);
-                let surface = face.surface();
-                let loops = face_loops(&body, face.record()).unwrap();
+                let surface = face.surface().unwrap();
+                let loops = face_loops(face).unwrap();
                 let (c, _) = super::super::closed_form(
                     surface,
                     &loops,
-                    &crate::props::face_tips(&body, face.record()).unwrap(),
+                    &crate::props::face_tips(face).unwrap(),
                     face.sense(),
                     band,
                     centre,
@@ -2412,13 +2785,7 @@ mod tests {
                 flux = flux + c.flux;
                 area = area + c.area;
                 polygon = polygon
-                    + match vertex_rings(
-                        &body,
-                        surface,
-                        &flat_loops(&body, face.record()).unwrap(),
-                        lane,
-                    )
-                    .unwrap()
+                    + match vertex_rings(&body, surface, &flat_loops(face).unwrap(), lane).unwrap()
                     {
                         Some(rings) => {
                             let &geom::Surface::Plane { frame, .. } = surface else {
@@ -2471,15 +2838,30 @@ mod tests {
         use crate::joint::{Deck, Winding};
         use crate::pcurves::{Lift, LiftedRow};
         use geom_brep::props::PropsError;
-        use geom_brep::{Pcurve, StoredSpan};
+        use geom_brep::{ChartLine, Pcurve};
         use geom_core::{Bounds as _, Interval, Point2, Real, Vec2};
 
-        /// One side piece `p0 + pl·t` over `t ∈ [0, 1]`, traversed forward.
+        /// One side piece `p0 + pl·t` over `t ∈ [0, 1]`, traversed forward:
+        /// the row through `p0` where the fixture's `pl` has no `v` part,
+        /// the column through it otherwise (so `pl = (0, 0)` is a column
+        /// that does not move).
         fn piece<T: Real>(p0: (T, T), pl: (f64, f64)) -> LiftedRow<T> {
-            let pcurve = Pcurve::IsoLine {
-                p0: Point2::new(p0.0, p0.1),
-                pl: Vec2::new(T::from_f64(pl.0), T::from_f64(pl.1)),
-                ends: None,
+            assert!(
+                pl.0 == 0.0 || pl.1 == 0.0,
+                "a side piece is a row or a column"
+            );
+            let pcurve = if pl.1 == 0.0 && pl.0 != 0.0 {
+                Pcurve::IsoLine {
+                    line: ChartLine::row(p0.1),
+                    at0: p0.0,
+                    rate: T::from_f64(pl.0),
+                }
+            } else {
+                Pcurve::IsoLine {
+                    line: ChartLine::column(p0.0),
+                    at0: p0.1,
+                    rate: T::from_f64(pl.1),
+                }
             };
             LiftedRow::stated_for_tests(pcurve, (T::zero(), T::one()), true)
         }
@@ -2514,18 +2896,30 @@ mod tests {
 
         /// The two scalars a loop is read at, each reading its loop.
         trait Reads: Real {
-            fn read(rows: Vec<LiftedRow<Self>>) -> Result<TrimRectangle, PropsError>;
+            fn read(rows: Vec<LiftedRow<Self>>) -> Result<TrimRectangle, PropsError> {
+                Self::read_collapsed(rows, &[])
+            }
+            fn read_collapsed(
+                rows: Vec<LiftedRow<Self>>,
+                collapsed: &[(geom_brep::ChartSide, f64)],
+            ) -> Result<TrimRectangle, PropsError>;
         }
 
         impl Reads for f64 {
-            fn read(rows: Vec<LiftedRow<Self>>) -> Result<TrimRectangle, PropsError> {
-                trim_rectangle(&Lift::stated_for_tests(rows, closed()))
+            fn read_collapsed(
+                rows: Vec<LiftedRow<Self>>,
+                collapsed: &[(geom_brep::ChartSide, f64)],
+            ) -> Result<TrimRectangle, PropsError> {
+                trim_rectangle(&Lift::stated_for_tests(rows, closed()), collapsed)
             }
         }
 
         impl Reads for Interval {
-            fn read(rows: Vec<LiftedRow<Self>>) -> Result<TrimRectangle, PropsError> {
-                trim_rectangle(&Lift::stated_for_tests(rows, closed()))
+            fn read_collapsed(
+                rows: Vec<LiftedRow<Self>>,
+                collapsed: &[(geom_brep::ChartSide, f64)],
+            ) -> Result<TrimRectangle, PropsError> {
+                trim_rectangle(&Lift::stated_for_tests(rows, closed()), collapsed)
             }
         }
 
@@ -2553,6 +2947,7 @@ mod tests {
                 let ccw = TrimRectangle {
                     rect: rect(0.0, 1.0, 0.0, 1.0),
                     turn: Turn::CounterClockwise,
+                    jumps: Vec::new(),
                 };
                 assert_eq!(read(SQUARE.to_vec()).unwrap(), ccw);
                 let cw: Vec<_> = SQUARE.iter().rev().copied().collect();
@@ -2595,20 +2990,19 @@ mod tests {
             let mut rows = polygon::<Interval>(&SQUARE);
             let (zero, one) = (Interval::zero(), Interval::one());
             let first = piece((zero, zero), (1.0, 0.0));
-            let mut first_short = first.clone();
-            first_short.params = StoredSpan::for_tests(zero, cut);
-            let mut second = first;
-            second.params = StoredSpan::for_tests(cut, one);
+            let first_short = first.clone().piece_for_tests((zero, cut));
+            let second = first.piece_for_tests((cut, one));
             rows.splice(0..1, [first_short, second]);
             let lift = Lift::stated_for_tests(rows, closed());
             assert_eq!(
-                trim_rectangle(&lift).unwrap(),
+                trim_rectangle(&lift, &[]).unwrap(),
                 TrimRectangle {
                     rect: rect(0.0, 1.0, 0.0, 1.0),
                     turn: Turn::CounterClockwise,
+                    jumps: Vec::new(),
                 }
             );
-            let pad = joint_defect(&lift, (2.0, 2.0), &[0.0; 5]);
+            let pad = joint_defect(&lift, (2.0, 2.0), &[0.0; 5], &[]);
             assert!(
                 pad > 0.0 && pad < 1e-29,
                 "the cut's gap is its enclosure's width, squared: {pad:e}"
@@ -2622,17 +3016,17 @@ mod tests {
         #[test]
         fn a_corner_adds_its_gap_to_the_pad() {
             let lift = Lift::stated_for_tests(polygon::<f64>(&SQUARE), closed());
-            assert_eq!(joint_defect(&lift, (2.0, 3.0), &[1e-3; 4]), 0.0);
+            assert_eq!(joint_defect(&lift, (2.0, 3.0), &[1e-3; 4], &[]), 0.0);
             let mut short = polygon::<f64>(&SQUARE);
             short[0] = from_to((0.0, 0.0), (0.75, 0.0));
             let lift = Lift::stated_for_tests(short, closed());
             assert_eq!(
-                trim_rectangle(&lift).unwrap().rect,
+                trim_rectangle(&lift, &[]).unwrap().rect,
                 rect(0.0, 1.0, 0.0, 1.0)
             );
             // The bottom's end stands 0.25 short of `(1, 0)`: a reach of
             // 0.5 at `sup |S_u| = 2`, swept against its envelope.
-            let pad = joint_defect(&lift, (2.0, 3.0), &[1e-3; 4]);
+            let pad = joint_defect(&lift, (2.0, 3.0), &[1e-3; 4], &[]);
             assert!((pad - 0.5 * (0.5 + 2e-3)).abs() < 1e-12, "{pad}");
         }
 
@@ -2647,11 +3041,11 @@ mod tests {
             rows[1] = from_to((1.0, 0.25), (1.0, 1.0));
             let lift = Lift::stated_for_tests(rows, closed());
             assert_eq!(
-                trim_rectangle(&lift).unwrap().rect,
+                trim_rectangle(&lift, &[]).unwrap().rect,
                 rect(0.0, 1.0, 0.0, 1.0)
             );
             let e = [1e-3, 2e-3, 1e-3, 1e-3];
-            let pad = joint_defect(&lift, (2.0, 3.0), &e);
+            let pad = joint_defect(&lift, (2.0, 3.0), &e, &[]);
             let want = 0.75 * (0.75 + 2.0 * 2e-3);
             assert!((pad - want).abs() < 1e-12, "{pad} against {want}");
         }
@@ -2698,13 +3092,14 @@ mod tests {
         fn three_five_and_notched_sides_refuse() {
             fn each<T: Reads>() {
                 // Three: the bottom, the right side and the top, the top's
-                // row joined to the bottom's.
+                // row joined to the bottom's across a side no net
+                // collapses (`a_collapsed_side_is_a_side_of_the_rectangle`).
                 let three = vec![
                     from_to((0.0, 0.0), (1.0, 0.0)),
                     from_to((1.0, 0.0), (1.0, 1.0)),
                     from_to((1.0, 1.0), (0.0, 1.0)),
                 ];
-                refused::<T>(three, "not four sides");
+                refused::<T>(three, "different chart lines");
                 // Five: the square with its left side stopped half way
                 // and a row at `v = 1/2` back to the start's column.
                 let five = vec![
@@ -2740,17 +3135,78 @@ mod tests {
             each::<Interval>();
         }
 
-        /// A side carrying an image on no held line refuses, naming why: a
-        /// diagonal iso map, a harmonic image (no iso image at all), and a
-        /// point image, both of whose slopes are an exact zero.
+        /// **A collapsed side is a side of the rectangle**: the three
+        /// sides above, the top's row joined to the bottom's across the
+        /// net's collapsed `u = 0` column, read the whole square, with
+        /// the joint into the bottom row walking that column; across the
+        /// collapsed `u = 1` column instead, which the top row does not
+        /// reach, they refuse.
+        #[test]
+        fn a_collapsed_side_is_a_side_of_the_rectangle() {
+            use geom_brep::{ChartAxis, ChartEnd, ChartSide};
+            fn each<T: Reads>() {
+                let three = || {
+                    vec![
+                        from_to::<T>((0.0, 0.0), (1.0, 0.0)),
+                        from_to((1.0, 0.0), (1.0, 1.0)),
+                        from_to((1.0, 1.0), (0.0, 1.0)),
+                    ]
+                };
+                let side = |end| ChartSide {
+                    fixed: ChartAxis::U,
+                    end,
+                };
+                let read = |collapsed: &[(ChartSide, f64)]| T::read_collapsed(three(), collapsed);
+                let got = read(&[(side(ChartEnd::Low), 0.0)]).unwrap();
+                assert_eq!(
+                    (got.rect, got.turn),
+                    (rect(0.0, 1.0, 0.0, 1.0), Turn::CounterClockwise),
+                    "{}: the square",
+                    T::NAME
+                );
+                assert_eq!(
+                    got.jumps
+                        .iter()
+                        .map(|(row, s)| (*row, s.axis, s.value))
+                        .collect::<Vec<_>>(),
+                    vec![(0, ChartAxis::U, 0.0)],
+                    "{}: the joint into the bottom row walks the column",
+                    T::NAME
+                );
+                assert!(
+                    matches!(
+                        read(&[(side(ChartEnd::High), 1.0)]),
+                        Err(PropsError::QuadratureUnsupported { what })
+                            if what.contains("different chart lines")
+                    ),
+                    "{}: the other column is not the one the top row reaches",
+                    T::NAME
+                );
+            }
+            each::<f64>();
+            each::<Interval>();
+        }
+
+        /// A side that is no line the certificate reads refuses, naming
+        /// why: a slanted line (a curve in UV: no iso image holds one), a
+        /// harmonic image (no iso image at all), and an iso image that
+        /// does not move, whose way along its line is undecided.
         #[test]
         fn a_side_on_no_held_line_refuses_and_says_why() {
             fn each<T: Reads>() {
-                let mut diagonal = polygon::<T>(&SQUARE);
-                diagonal[1] = piece((T::one(), T::zero()), (1e-3, 1.0));
-                refused::<T>(diagonal, "not axis-aligned");
-                let mut harmonic = polygon::<T>(&SQUARE);
+                // A slanted line is no iso image: it is stated as a curve
+                // in UV, which holds no line however straight its net.
                 let f = T::from_f64;
+                let mut diagonal = polygon::<T>(&SQUARE);
+                let slanted = geom::NurbsCurve2::new(
+                    geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+                    vec![Point2::new(1.0, 0.0), Point2::new(1.0 + 1e-3, 1.0)],
+                    vec![1.0, 1.0],
+                )
+                .unwrap();
+                diagonal[1].pcurve = Pcurve::General(std::sync::Arc::new(slanted.map_scalar(f)));
+                refused::<T>(diagonal, "not an iso image");
+                let mut harmonic = polygon::<T>(&SQUARE);
                 harmonic[1].pcurve = Pcurve::free_harmonic(
                     Point2::new(f(1.0), f(0.0)),
                     Vec2::new(f(0.0), f(0.0)),
@@ -2760,7 +3216,7 @@ mod tests {
                 refused::<T>(harmonic, "not an iso image");
                 let mut point = polygon::<T>(&SQUARE);
                 point.insert(1, piece((T::one(), T::zero()), (0.0, 0.0)));
-                refused::<T>(point, "one chart point");
+                refused::<T>(point, "not decided");
             }
             each::<f64>();
             each::<Interval>();
@@ -2787,9 +3243,9 @@ mod tests {
             let mut rows = polygon::<Interval>(&SQUARE);
             let LiftedRow { pcurve, .. } = &mut rows[0];
             *pcurve = Pcurve::IsoLine {
-                p0: Point2::new(Interval::zero(), Interval::zero()),
-                pl: Vec2::new(Interval::from_bounds(-1e-300, 1.0), Interval::zero()),
-                ends: None,
+                line: geom_brep::ChartLine::row(Interval::zero()),
+                at0: Interval::zero(),
+                rate: Interval::from_bounds(-1e-300, 1.0),
             };
             refused::<Interval>(rows, "not decided");
         }
@@ -2800,7 +3256,7 @@ mod tests {
         /// compose to one period.
         #[test]
         fn a_loop_that_does_not_close_in_its_chart_refuses_saying_how() {
-            let says = |lift: Lift<f64>, text: &str| match trim_rectangle(&lift) {
+            let says = |lift: Lift<f64>, text: &str| match trim_rectangle(&lift, &[]) {
                 Err(PropsError::QuadratureUnsupported { what }) if what.contains(text) => {}
                 other => panic!("refused saying {text:?}: {other:?}"),
             };
@@ -2847,7 +3303,7 @@ mod tests {
             for delta in [f64::EPSILON / 2.0, tol.eps() / 20.0] {
                 let perimeter = 2.0 * 2.0 * (1.0 - delta) + 2.0 * 3.0;
                 let lift = Lift::stated_for_tests(trim::<f64>(delta), closed());
-                let pad = perimeter * e + joint_defect(&lift, (2.0, 3.0), &[e; 4]);
+                let pad = perimeter * e + joint_defect(&lift, (2.0, 3.0), &[e; 4], &[]);
                 for (scalar, r) in [
                     ("f64", read::<f64>(trim(delta)).unwrap()),
                     ("Interval", read::<Interval>(trim(delta)).unwrap()),
@@ -2888,46 +3344,77 @@ mod tests {
             }
         }
 
-        /// **A seam column moved one period of a closed chart** whose
-        /// domain is `[lo, hi]`: the lift states it at `lo + (hi − lo)`,
-        /// computed. At `Interval` that sum has width, so the column's
-        /// value is no point and the certificate refuses it, naming the
-        /// period. At `f64` it is a point, and the certificate reads the
-        /// sum's rounding as the column: on `[0.3, 1.7]` that lands on
-        /// `1.7`, and on `[0.4, 1.7]`, `[0.6, 1.7]` and `[0.7, 3.1]` it
-        /// misses `hi` by an ulp, below, above (outside the domain) and
-        /// above. (The period's statement is
-        /// `work/boxfinish/a-seam-column-moved-a-period-reads-lo-plus-the-period.md`'s.)
+        /// **A seam column moved one period of a closed chart is its
+        /// domain's other end**, on domains that do not start at 0, end
+        /// to end: the column stored at `lo` is moved by the lift's own
+        /// door ([`crate::joint::Deck::apply`] on a chart whose `u`
+        /// domain is `[lo, hi]`, which moves an iso image's held value
+        /// through [`geom_brep::Period::moved`]), and the moved image is
+        /// held at `hi` itself, so the certificate reads the rectangle
+        /// `[lo, hi]` at `f64` and at `Interval` alike. The sum
+        /// `lo + (hi − lo)` it replaces has width at `Interval` on every
+        /// one of these domains and at `f64` misses `hi` by an ulp on
+        /// three of them. A column that is NOT at an end lands its offset
+        /// off the other end, a computed value that at `Interval` is no
+        /// point here, and the certificate refuses it, naming the move.
+        ///
+        /// Red under `Period::moved` adding `k·(hi − lo)` to every value:
+        /// the `Interval` rectangles refuse and three `f64` ones miss `hi`.
         #[test]
-        fn a_seam_column_moved_one_period_is_its_computed_sum() {
-            fn moved<T: Reads>((lo, hi): (f64, f64)) -> (T, Result<TrimRectangle, PropsError>) {
+        fn a_seam_column_moved_one_period_is_the_domains_other_end() {
+            const ONCE: Deck = Deck {
+                u: 1,
+                v: 0,
+                twin: false,
+            };
+            /// The bilinear chart over `[lo, hi] × [0, 1]`.
+            fn chart<T: geom_core::Decide>(lo: f64, hi: f64) -> geom::Surface<T> {
+                use geom_core::spline::KnotVector;
+                let ku = KnotVector::clamped(vec![lo, lo, hi, hi], 1).unwrap();
+                let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+                let control = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
+                    .map(|(x, y)| geom_core::Point3::new(x, y, 0.0))
+                    .to_vec();
+                let net = geom::NurbsSurface::new(ku, kv, control, vec![1.0; 4]).unwrap();
+                geom::Surface::Nurbs(std::sync::Arc::new(net.map_scalar(T::from_f64)))
+            }
+            /// The square on `[lo, hi] × [0, 1]` whose far column is the
+            /// column stored at `at`, as the lift moves it one period of
+            /// the chart's `u` channel.
+            fn moved<T: Reads + geom_core::Decide>(
+                (lo, hi): (f64, f64),
+                at: f64,
+            ) -> Result<TrimRectangle, PropsError> {
                 let f = T::from_f64;
-                let column = f(lo) + (f(hi) - f(lo));
                 let mut rows = polygon::<T>(&[(lo, 0.0), (hi, 0.0), (hi, 1.0), (lo, 1.0)]);
-                rows[1] = piece((column, T::zero()), (0.0, 1.0)).moved_for_tests(Deck {
-                    u: 1,
-                    v: 0,
-                    twin: false,
-                });
-                (column, read(rows))
+                let surface = chart::<T>(lo, hi);
+                let periods = crate::pcurves::ChartPeriods::stated(&surface);
+                let stored = piece((f(at), T::zero()), (0.0, 1.0));
+                // The chart states a `u` period, so the move is made.
+                let image = ONCE.apply(&stored.pcurve, &surface, periods).unwrap();
+                let mut lifted = stored.moved_for_tests(ONCE);
+                lifted.pcurve = image;
+                rows[1] = lifted;
+                read(rows)
             }
-            match moved::<Interval>((0.3, 1.7)).1 {
-                Err(PropsError::QuadratureUnsupported { what }) if what.contains("one period") => {}
-                other => panic!("Interval: the moved column is no point: {other:?}"),
+            fn each<T: Reads + geom_core::Decide>() {
+                for (lo, hi) in [(0.3, 1.7), (0.4, 1.7), (0.6, 1.7), (0.7, 3.1)] {
+                    assert_eq!(
+                        moved::<T>((lo, hi), lo).unwrap().rect,
+                        rect(lo, hi, 0.0, 1.0),
+                        "the seam at {lo} lifted one period of [{lo}, {hi}] is the column {hi}"
+                    );
+                }
             }
-            for ((lo, hi), lands) in [
-                ((0.3, 1.7), 1.7),
-                ((0.4, 1.7), 1.699_999_999_999_999_7),
-                ((0.6, 1.7), 1.700_000_000_000_000_2),
-                ((0.7, 3.1), 3.100_000_000_000_000_5),
-            ] {
-                let (column, r) = moved::<f64>((lo, hi));
-                assert_eq!(column, lands, "f64: the sum on [{lo}, {hi}]");
-                assert_eq!(
-                    r.unwrap().rect,
-                    rect(lo, lands, 0.0, 1.0),
-                    "f64: the column read on [{lo}, {hi}] is the sum, not `hi`"
-                );
+            each::<f64>();
+            each::<Interval>();
+            // A column an ulp inside the domain is no end: it lands that
+            // ulp past the other end, which at `Interval` is no point.
+            let (lo, hi) = (0.4_f64, 1.7_f64);
+            match moved::<Interval>((lo, hi), f64::from_bits(lo.to_bits() + 1)) {
+                Err(PropsError::QuadratureUnsupported { what })
+                    if what.contains("computed value") => {}
+                other => panic!("Interval: a moved interior column is no point: {other:?}"),
             }
         }
 
@@ -2959,7 +3446,9 @@ mod tests {
                 &[(Vec::new(), Vec::new()), (Vec::new(), Vec::new())],
                 Band::linear(tol).unwrap(),
                 tol,
-                geom_brep::props::quad::RoundWindow::SCHEDULE,
+                geom_brep::props::quad::RoundWindow::schedule(
+                    geom_brep::props::quad::KERNEL_QUESTION_WORK,
+                ),
                 None,
                 None,
             );

@@ -182,7 +182,11 @@ fn off_surface(p: Point3<f64>, s: &Surface<f64>) -> f64 {
     match *s {
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
-            about(p, origin, axis).1.sub(Dd::of(radius)).value().abs()
+            about(p, origin, axis)
+                .1
+                .sub(Dd::of(radius.get()))
+                .value()
+                .abs()
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -218,9 +222,10 @@ fn assert_on_within(
     surfaces: &[&Surface<f64>],
     reach: f64,
 ) {
-    let Curve3::Ellipse(conic_k @ geom::Ellipse { frame, .. }) = *curve else {
+    let Curve3::Ellipse(conic_k) = *curve else {
         panic!("{what}: an ellipse, got {curve:?}");
     };
+    let frame = conic_k.frame();
     let center = frame.origin();
     let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
     assert!(
@@ -418,7 +423,7 @@ fn rod(r: f64) -> Body<f64> {
 fn wall(r: f64) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -577,7 +582,7 @@ fn frustum(scale: f64) -> Frustum {
                 Vec3::new(0.0, -1.0, 0.0),
                 Vec3::unit_x(),
             ),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         },
         r0,
         r1,
@@ -786,7 +791,7 @@ fn sliver_walls(map: &Affine3<f64>, r: f64, phi: f64) -> (Surface<f64>, Surface<
             Vec3::new(phi.sin(), 0.0, phi.cos()),
             Vec3::unit_y(),
         ),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     (moved(map, &wall(r)), moved(map, &turned))
 }

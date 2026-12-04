@@ -209,34 +209,32 @@ fn the_lane_census_is_exhaustive_over_surface_kind() {
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let line = Curve3::Line(geom::Line {
         origin: p,
-        dir: axis,
+        dir: geom::stated_direction(axis),
     });
-    let circle = Curve3::circle(p, axis, 1.0, u_ref);
+    let circle = Curve3::circle(p, axis, geom_core::Size::fixture(1.0), u_ref);
     let reps: Vec<Surface<f64>> = vec![
         Surface::Plane {
             frame: geom::Frame::new(p, axis, u_ref),
         },
         Surface::Cylinder {
             frame: geom::Frame::new(p, axis, u_ref),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         },
         Surface::Cone {
             frame: geom::Frame::new(p, axis, u_ref),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         },
         Surface::Sphere {
             frame: geom::Frame::new(p, axis, u_ref),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         },
         Surface::Torus {
             frame: geom::Frame::new(p, axis, u_ref),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         },
         Surface::Spindle {
             frame: geom::Frame::new(p, axis, u_ref),
-            major_radius: -0.5,
-            minor_radius: 1.0,
+            sheet: geom::SpindleSheet::fixture(-0.5, 1.0, geom_core::Tol::witness()),
         },
     ];
     for a in &reps {
@@ -263,7 +261,7 @@ fn the_lane_census_is_exhaustive_over_surface_kind() {
     // carrier axis too.
     let arbitrary = Curve3::Line(geom::Line {
         origin: p,
-        dir: axis,
+        dir: geom::stated_direction(axis),
     });
     assert!(tangent_certificate_lane(&arbitrary, &reps[0], &reps[0]));
 }
@@ -351,7 +349,7 @@ fn varying_triple() -> (
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(
@@ -359,12 +357,12 @@ fn varying_triple() -> (
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let carrier = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 1.0, 0.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let b = band();

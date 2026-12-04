@@ -9,11 +9,14 @@
 
 use crate::common::operands::{slab as plate, three_arc_cylinder};
 use geom_core::Point2;
-use geom_core::Point3;
 use geom_core::Tol;
+use geom_core::{Point3, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
-use sweep::test_support::finished;
+use sweep::test_support::{
+    CircleAt, RealizedBody, Within, assert_circle, assert_circle_census, assert_closed_circle,
+    finished,
+};
 use sweep::{Extrusion, extrude};
 use topo::Body;
 
@@ -33,40 +36,57 @@ fn boss() -> Body<f64> {
 fn the_boss_union_lands_end_to_end() {
     let a = finished("the plate", plate::<f64>(), Tol::witness());
     let b = finished("the boss", boss(), Tol::witness());
-    let out = topo::union(&a, &b, Tol::witness()).expect("the first transverse curved boolean");
-    let body = &out.body().expect("a seamed result").body;
+    let made = RealizedBody::of(
+        topo::union(&a, &b, Tol::witness()).expect("the first transverse curved boolean"),
+    )
+    .expect("a seamed result");
+    let body = &made.body;
 
     // Tier 3 in full: dihedrals, descriptions, pcurve caches, +V.
     if let Err(errs) = topo::validate_geometric(body, Tol::witness()) {
         panic!("shape (ii) must be tier-3 valid: {errs:?}");
     }
 
-    // The seam: circle-carrier edges at z = 1, radius 0.5 about
-    // (2, 2), described intrinsically as Intersection.
-    let mut seam_arcs = 0;
-    for (_, e) in body.edges() {
-        let Some(c) = body.get_curve_geom(e.curve).and_then(|g| g.certified()) else {
-            continue;
-        };
-        if let geom::Curve3::Circle(k) = *c.carrier()
-            && (k.frame.origin().z - 1.0).abs() < 1e-9
-            && (k.radius() - 0.5).abs() < 1e-9
-        {
-            seam_arcs += 1;
-            assert!(
-                matches!(
-                    c.description(),
-                    geom_brep::EdgeDescription::Intersection { .. }
-                ),
-                "a transverse curved seam edge is intrinsic (D6)"
-            );
-        }
+    // The seam the union recorded: three arcs (one per boss wall) that
+    // between them cover the circle radius 0.5 about (2, 2, 1) on the
+    // boss's axis once, each described intrinsically as Intersection —
+    // and no other edge of the body lies on that circle. 1e-9 (a length
+    // and a sine) covers the boss's centre and radius surviving its
+    // three-arc authoring (each arc's centre is recovered from its
+    // bulge) and the plane–cylinder rung; the turns are summed within
+    // the same 1e-9 radians.
+    let seam = made.seam_edges();
+    assert_eq!(seam.len(), 3, "the rim seam is three arcs (three walls)");
+    let rim = CircleAt {
+        centre: Point3::new(2.0, 2.0, 1.0),
+        axis: Vec3::unit_z(),
+        radius: 0.5,
+    };
+    let within = Within {
+        length: 1e-9,
+        angle: 1e-9,
+    };
+    assert_closed_circle(body, &seam, rim, within, "the seam");
+    assert_circle_census(body, &seam, rim, within, "the seam");
+    for &e in &seam {
+        let c = assert_circle(body, e, rim, within, "a seam edge");
+        assert!(
+            matches!(
+                c.description(),
+                geom_brep::EdgeDescription::Intersection { .. }
+            ),
+            "a transverse curved seam edge is intrinsic (D6)"
+        );
     }
-    assert_eq!(seam_arcs, 3, "the rim seam is three arcs (three walls)");
 
     // Volume: plate (16) + protruding boss (π·0.25·0.6), within the
     // exact-B-rep props' honesty.
-    let vol = topo::test_support::pinned_volume("the measured body", body, Tol::witness()).volume;
+    let vol = topo::test_support::pinned_volume(
+        "the measured body",
+        &finished("the measured body", Body::clone(body), Tol::witness()),
+        Tol::witness(),
+    )
+    .volume;
     let expect = 16.0 + core::f64::consts::PI * 0.25 * 0.6;
     assert!(
         (vol - expect).abs() < 1e-6,
@@ -138,7 +158,7 @@ fn a_touching_curved_assembly_validates_declared_and_refuses_undeclared() {
     let top_face = body
         .faces()
         .find_map(|(k, _)| match body.face_surface(k) {
-            Some(geom::Surface::Plane { frame, .. })
+            Ok(geom::Surface::Plane { frame, .. })
                 if (frame.origin().z - 1.0).abs() < 1e-9 && frame.axis().z > 0.5 =>
             {
                 Some(k)
@@ -229,10 +249,10 @@ fn r1_probe_conformal_touch_between_instances_refuses_undecidable() {
                 && b.faces().any(|(fk, _)| {
                     matches!(
                         b.face_surface(fk),
-                        Some(geom::Surface::Cylinder { frame, radius, .. })
+                        Ok(geom::Surface::Cylinder { frame, radius, .. })
                             if (frame.origin().x - 2.0).abs() < 1e-9
                                 && (frame.origin().y - 2.0).abs() < 1e-9
-                                && (radius - 0.5).abs() < 1e-9
+                                && (radius.get() - 0.5).abs() < 1e-9
                     )
                 })
         })
@@ -254,10 +274,10 @@ fn r1_probe_conformal_touch_between_instances_refuses_undecidable() {
     let cyl_faces = |b: &Body<f64>| -> Vec<topo::FaceKey> {
         b.faces()
             .filter_map(|(k, _)| match b.face_surface(k) {
-                Some(geom::Surface::Cylinder { frame, radius, .. })
+                Ok(geom::Surface::Cylinder { frame, radius, .. })
                     if (frame.origin().x - 2.0).abs() < 1e-9
                         && (frame.origin().y - 2.0).abs() < 1e-9
-                        && (radius - 0.5).abs() < 1e-9 =>
+                        && (radius.get() - 0.5).abs() < 1e-9 =>
                 {
                     Some(k)
                 }

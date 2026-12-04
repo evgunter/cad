@@ -48,16 +48,11 @@ fn two_sections_read_coplanar_in_band_are_one_curve_only_where_they_are() {
     };
     let tilt_reach = |d: f64| {
         let (e, f) = (section(m), section(m * (1.0 + d)));
-        let (
-            Curve3::Ellipse(geom::Ellipse {
-                frame: carrier_frame,
-                ..
-            }),
-            Curve3::Ellipse(f @ geom::Ellipse { frame, .. }),
-        ) = (e, f)
-        else {
+        let (Curve3::Ellipse(e), Curve3::Ellipse(f)) = (e, f) else {
             unreachable!("two ellipses")
         };
+        let carrier_frame = e.frame();
+        let frame = f.frame();
         let n1 = carrier_frame.axis();
         let n2 = frame.axis();
         n1.cross(n2).norm() * f.semi_u()
@@ -126,39 +121,63 @@ fn two_ellipses_are_one_curve_only_within_the_band_of_each_other() {
             let (major, minor) = (ratio * size, size);
             let e = geom::Ellipse::new(
                 geom::Frame::new(Point3::new(1.0, -2.0, 0.5), n, u),
-                major,
-                minor,
+                geom_core::Size::fixture(major),
+                geom_core::Size::fixture(minor),
             );
             let tilt = |hinge: Vec3<f64>, d: f64| {
                 let across = n.cross(hinge);
                 let reach = (major * across.dot(u)).hypot(minor * across.dot(v));
-                e.with_frame(geom::Frame::new(
-                    e.frame.origin(),
-                    turn(n, hinge, d / reach),
-                    turn(u, hinge, d / reach),
-                ))
+                geom::Ellipse::new(
+                    geom::Frame::new(
+                        e.frame().origin(),
+                        turn(n, hinge, d / reach),
+                        turn(u, hinge, d / reach),
+                    ),
+                    geom_core::Size::fixture(e.semi_u()),
+                    geom_core::Size::fixture(e.semi_v()),
+                )
             };
             let pose = |what: &str, d: f64| match what {
-                "centre in the plane" => e.with_frame(geom::Frame::new(
-                    e.frame().origin() + (u + v).normalize() * d,
-                    e.frame.axis(),
-                    e.frame.u_ref(),
-                )),
-                "centre off the plane" => e.with_frame(geom::Frame::new(
-                    e.frame().origin() + n * d,
-                    e.frame.axis(),
-                    e.frame.u_ref(),
-                )),
-                "major" => geom::Ellipse::new(e.frame, major + d, minor),
-                "minor" => geom::Ellipse::new(e.frame, major, minor - d),
+                "centre in the plane" => geom::Ellipse::new(
+                    geom::Frame::new(
+                        e.frame().origin() + (u + v).normalize() * d,
+                        e.frame().axis(),
+                        e.frame().u_ref(),
+                    ),
+                    geom_core::Size::fixture(e.semi_u()),
+                    geom_core::Size::fixture(e.semi_v()),
+                ),
+                "centre off the plane" => geom::Ellipse::new(
+                    geom::Frame::new(
+                        e.frame().origin() + n * d,
+                        e.frame().axis(),
+                        e.frame().u_ref(),
+                    ),
+                    geom_core::Size::fixture(e.semi_u()),
+                    geom_core::Size::fixture(e.semi_v()),
+                ),
+                "major" => geom::Ellipse::new(
+                    e.frame(),
+                    geom_core::Size::fixture(major + d),
+                    geom_core::Size::fixture(minor),
+                ),
+                "minor" => geom::Ellipse::new(
+                    e.frame(),
+                    geom_core::Size::fixture(major),
+                    geom_core::Size::fixture(minor - d),
+                ),
                 "tilt about û" => tilt(u, d),
                 "tilt about v̂" => tilt(v, d),
                 "tilt about û + v̂" => tilt((u + v).normalize(), d),
-                "turn" => e.with_frame(geom::Frame::new(
-                    e.frame.origin(),
-                    e.frame.axis(),
-                    turn(u, n, d / (major - minor)),
-                )),
+                "turn" => geom::Ellipse::new(
+                    geom::Frame::new(
+                        e.frame().origin(),
+                        e.frame().axis(),
+                        turn(u, n, d / (major - minor)),
+                    ),
+                    geom_core::Size::fixture(e.semi_u()),
+                    geom_core::Size::fixture(e.semi_v()),
+                ),
                 other => panic!("no pose {other}"),
             };
             let mut poses = vec![
@@ -183,15 +202,23 @@ fn two_ellipses_are_one_curve_only_within_the_band_of_each_other() {
                     let stored = [
                         f,
                         geom::Ellipse::new(
-                            geom::Frame::new(f.frame.origin(), f.frame.axis(), f.frame.v_ref()),
-                            f.semi_v(),
-                            f.semi_u(),
+                            geom::Frame::new(
+                                f.frame().origin(),
+                                f.frame().axis(),
+                                f.frame().v_ref(),
+                            ),
+                            geom_core::Size::fixture(f.semi_v()),
+                            geom_core::Size::fixture(f.semi_u()),
                         ),
-                        f.with_frame(geom::Frame::new(
-                            f.frame.origin(),
-                            -f.frame.axis(),
-                            f.frame.u_ref(),
-                        )),
+                        geom::Ellipse::new(
+                            geom::Frame::new(
+                                f.frame().origin(),
+                                -f.frame().axis(),
+                                f.frame().u_ref(),
+                            ),
+                            geom_core::Size::fixture(f.semi_u()),
+                            geom_core::Size::fixture(f.semi_v()),
+                        ),
                     ];
                     for g in stored {
                         let got = read(&e, &g);
@@ -209,11 +236,11 @@ fn two_ellipses_are_one_curve_only_within_the_band_of_each_other() {
             }
             if ratio == 1.0 {
                 for angle in [0.3, 2.0] {
-                    let f = e.with_frame(geom::Frame::new(
-                        e.frame.origin(),
-                        e.frame.axis(),
-                        turn(u, n, angle),
-                    ));
+                    let f = geom::Ellipse::new(
+                        geom::Frame::new(e.frame().origin(), e.frame().axis(), turn(u, n, angle)),
+                        geom_core::Size::fixture(e.semi_u()),
+                        geom_core::Size::fixture(e.semi_v()),
+                    );
                     assert_eq!(read(&e, &f), Some(true), "a circle turned {angle}");
                 }
             }
@@ -306,8 +333,8 @@ fn a_conic_read_twice_is_one_curve_at_interval() {
                 iv(n),
                 iv(u_ref),
             ),
-            ulps(a),
-            ulps(c),
+            geom_core::Size::fixture(ulps(a)),
+            geom_core::Size::fixture(ulps(c)),
         )
     };
     let third = u * (2.0 * std::f64::consts::FRAC_PI_3).cos()
@@ -366,8 +393,8 @@ fn a_near_circle_at_radius_a_thousand_past_the_zero_is_not_one_curve() {
                 Vec3::new(x[3], x[4], x[5]),
                 Vec3::new(x[6], x[7], x[8]),
             ),
-            x[9],
-            x[10],
+            geom_core::Size::fixture(x[9]),
+            geom_core::Size::fixture(x[10]),
         )
     };
     let (e, f) = (conic(&x[..11]), conic(&x[11..]));

@@ -181,7 +181,7 @@ fn threaded_cylinder() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 0.08,
+        radius: geom::Radius::fixture(0.08, geom_core::Tol::witness()),
     }
 }
 
@@ -730,7 +730,7 @@ fn an_unseeded_run_refuses_typed_rather_than_receipting_an_unprovable_domain() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 0.5,
+        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
     };
     // `floor_m` is the accounting floor in METRES, at every ε — the
     // width this fixture's premise is about, through the door that
@@ -812,7 +812,7 @@ fn a_tangent_pair_refuses_toward_the_c7_regime_and_never_desingularizes() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let err = ssi::cylinder_sphere_ssi(&c, &s, slab(), band()).expect_err("must refuse");
     let msg = format!("{err}");
@@ -847,7 +847,7 @@ fn the_uniqueness_tube_margin_dies_on_a_tangent_pair() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     // A carrier that IS the tangency circle (the equator), a quarter
     // arc of it, interpolated: the row is about limb 3, so limbs 1 and 2
@@ -1879,41 +1879,12 @@ fn an_unaffordable_chart_seed_floor_refuses_the_cell_budget_typed() {
     });
 }
 
-/// **A zero-radius operand refuses at the pair's pose**, before any
-/// sweep: the pose guards both radii definitely positive
-/// (`cs_sphere_radius`), the section table's posture, so the march never
-/// meets a sphere that is a point. The fixture is a zero-radius sphere,
-/// which the `Surface` enum admits (its radius is "positive by
-/// convention", unchecked there).
+/// **A zero-radius sphere is no operand**: a sphere's radius is its
+/// witness's, whose mint decides a zero radius `Zero` and refuses it, so
+/// the march never meets a sphere that is a point.
 #[test]
-fn a_degenerate_r3_operand_refuses_at_the_pose() {
-    let point_sphere = Surface::Sphere {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        radius: 0.0,
-    };
-    let c = threaded_cylinder();
-    match ssi::cylinder_sphere_ssi(&c, &point_sphere, slab(), band()) {
-        Err(
-            ref err @ SsiError::RadiusNotPositive {
-                radius: geom_brep::SectionRadius::Sphere,
-            },
-        ) => {
-            let shown = err.render(geom_brep::recourse::Reading::Build);
-            assert!(
-                shown.contains("whether a sphere's radius is positive"),
-                "{shown}"
-            );
-            assert!(
-                shown.contains("make the sphere's radius clearly larger"),
-                "{shown}"
-            );
-        }
-        other => panic!("expected the pose's radius refusal, got {other:?}"),
-    }
+fn a_degenerate_r3_operand_is_refused_where_it_is_minted() {
+    assert_eq!(surf::unminted(0.0), Ok(geom_core::Sign::Zero));
 }
 
 /// **The chart sweep's refusal arm**: the same obligation in the ℝ⁴
@@ -2231,7 +2202,7 @@ fn an_internally_tangent_pair_refuses_without_denying_the_crossing() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 0.5,
+        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
     };
     let e = ssi::cylinder_sphere_ssi(&viv, &surf::sphere(1.0), slab(), band()).unwrap_err();
     assert!(
@@ -2357,19 +2328,29 @@ fn the_c5_table_retires_the_arm_whose_proof_is_complete() {
     let r = route(SurfaceKind::Nurbs, SurfaceKind::Nurbs);
     assert!(r.implemented, "Nurbs×Nurbs is implemented");
     assert!(r.note.contains("TWO-CHART"), "{}", r.note);
+    // Cone × torus retired off the axis with its pose's apex and gap.
+    let r = route(SurfaceKind::Cone, SurfaceKind::Torus);
+    assert!(r.implemented, "Cone×Torus is implemented");
+    assert!(r.note.contains("IMPLICIT PAIR"), "{}", r.note);
+    // A cone against a cone or a sphere, marched from its ruling sweep's
+    // witnesses.
     for (a, b) in [
-        (SurfaceKind::Cone, SurfaceKind::Torus),
-        (SurfaceKind::Nurbs, SurfaceKind::Cylinder),
+        (SurfaceKind::Cone, SurfaceKind::Cone),
         (SurfaceKind::Cone, SurfaceKind::Sphere),
+        (SurfaceKind::Sphere, SurfaceKind::Cone),
     ] {
         let r = route(a, b);
-        assert!(!r.implemented, "{a:?}×{b:?} must stay refused");
-        assert!(
-            r.note.contains("TRACE") || r.note.contains("trace shape"),
-            "{a:?}×{b:?} must cite its trace shape: {}",
-            r.note
-        );
+        assert!(r.implemented, "{a:?}×{b:?} is implemented");
+        assert!(r.note.contains("IMPLICIT PAIR"), "{}", r.note);
     }
+    let (a, b) = (SurfaceKind::Nurbs, SurfaceKind::Cylinder);
+    let r = route(a, b);
+    assert!(!r.implemented, "{a:?}×{b:?} must stay refused");
+    assert!(
+        r.note.contains("TRACE") || r.note.contains("trace shape"),
+        "{a:?}×{b:?} must cite its trace shape: {}",
+        r.note
+    );
 }
 
 // ---------------------------------------------------------------------
@@ -2887,7 +2868,7 @@ fn a_floor_no_bisection_reaches_refuses_by_name_on_both_lanes() {
     let at = Point3::new(1.0e8, 0.0, 0.0);
     let far = Surface::Sphere {
         frame: geom::Frame::new(at, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cylinder = match threaded_cylinder() {
         Surface::Cylinder {
@@ -2946,7 +2927,7 @@ fn far_cylinder_sphere(x: f64) -> (Surface<f64>, Surface<f64>, SsiDomain) {
     let at = Point3::new(x, 0.0, 0.0);
     let far = Surface::Sphere {
         frame: geom::Frame::new(at, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cylinder = match threaded_cylinder() {
         Surface::Cylinder {
@@ -5109,7 +5090,7 @@ fn a_spent_step_budget_ends_by_the_rung_that_held_its_steps() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: s,
+        radius: geom::Radius::fixture(s, geom_core::Tol::witness()),
     };
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(
@@ -5117,7 +5098,7 @@ fn a_spent_step_budget_ends_by_the_rung_that_held_its_steps() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 0.08 * s,
+        radius: geom::Radius::fixture(0.08 * s, geom_core::Tol::witness()),
     };
     let domain = SsiDomain {
         center: Point3::new(0.0, 0.0, 0.0),

@@ -239,22 +239,16 @@ fn r2_corner_arcs_are_sub_pi_turns_about_the_stored_centre_on_both_sides() {
                     .get_curve_geom(e.curve)
                     .and_then(|g| g.certified())
                     .expect("a corner arc is described and certified");
-                let Curve3::Circle(
-                    circle @ geom::Circle {
-                        frame: carrier_frame_5,
-                        ..
-                    },
-                ) = *c.carrier()
-                else {
+                let Curve3::Circle(circle) = *c.carrier() else {
                     // A corner patch's cycle also meets the cove
                     // bands' straight trimlines at some fixtures;
                     // only the arcs are this row's subject.
                     continue;
                 };
                 let (ac, aa, au) = (
-                    carrier_frame_5.origin(),
-                    carrier_frame_5.axis(),
-                    carrier_frame_5.u_ref(),
+                    circle.frame().origin(),
+                    circle.frame().axis(),
+                    circle.frame().u_ref(),
                 );
                 let ar = circle.radius();
                 seen += 1;
@@ -264,7 +258,7 @@ fn r2_corner_arcs_are_sub_pi_turns_about_the_stored_centre_on_both_sides() {
                      got {ac:?} against {center:?}"
                 );
                 assert!(
-                    (ar - *radius).abs() < 1e-12,
+                    (ar - radius.get()).abs() < 1e-12,
                     "{tag}: a corner arc's radius is the fillet radius, got {ar}"
                 );
                 let (t0, t1) = c.params();
@@ -485,7 +479,14 @@ fn r2_the_concave_feet_land_on_their_walls_at_an_oblique_trihedron() {
         Point3::new(-0.3, 0.0, 0.75),
         Point3::new(0.0, 1.5, 0.0),
     ];
-    let ball = corner_ball(verts, normals, r, Convexity::Concave);
+    let ball = corner_ball(
+        verts,
+        normals,
+        r,
+        Convexity::Concave,
+        geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
+    )
+    .expect("the sphere's frame mints");
     for (i, n) in normals.iter().enumerate() {
         let rest = (ball.center - verts[i]).dot(*n);
         assert!(

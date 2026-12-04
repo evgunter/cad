@@ -55,7 +55,7 @@ use geom_core::spline::pieces::binomial;
 use super::PropsError;
 use super::bracket::pt;
 use super::quad::RVec3;
-use super::taylor::Jet;
+use super::taylor::{Jet, ORDER};
 
 /// One Bézier span `[a, b]` of a rational rim, inside the edge's carrier
 /// interval: `B`'s three channels and `w`, each as its power form about
@@ -123,12 +123,13 @@ fn slope_form(power: &[Interval]) -> Vec<Interval> {
     (1..power.len()).map(|k| power[k] * pt(k as f64)).collect()
 }
 
-fn horner(coeffs: &[Interval], s: Jet) -> Jet {
+/// `Σ cⱼ vʲ` at the linear jet `v = v₀ + v₁·s`.
+fn horner<const K: usize>(coeffs: &[Interval], [v0, v1]: [Interval; 2]) -> Jet<K> {
     coeffs
         .iter()
         .rev()
         .fold(Jet::cst(Interval::zero()), |acc, &c| {
-            acc.mul(s).add(Jet::cst(c))
+            acc.mul_linear(v0, v1).add(Jet::cst(c))
         })
 }
 
@@ -166,8 +167,7 @@ pub fn rational_edge_q_split(
     extra: &[f64],
 ) -> Result<RationalEdgeQ, PropsError> {
     let exact = super::bracket::exact_point;
-    // The 3-D carrier's own parameters, not a chart image's ends: a stated
-    // chart end (`Pcurve::span_ends`) does not make these exact.
+    // The 3-D carrier's own parameters, not a chart image's ends.
     let (Some(t0), Some(t1)) = (exact(t0), exact(t1)) else {
         return Err(PropsError::QuadratureUnsupported {
             what: "a rational rim edge whose carrier interval ends are not exact parameters",
@@ -262,14 +262,16 @@ fn piece_form(span: &RationalSpanQ, p: f64, q: f64) -> PieceForm {
     let (s0, s1) = ((pt(p) - a) / len, (pt(q) - a) / len);
     let delta = geom::mid_param(s0, s1) - pt(0.5);
     let h = s1 - s0;
+    // `δᵏ`, shared by the four channels, each as long as the degree's.
+    let n = span.forms[3].len();
+    let mut powers = Vec::with_capacity(n);
+    let mut x = Interval::one();
+    for _ in 0..n {
+        powers.push(x);
+        x = x * delta;
+    }
     let local = |d: &[Interval]| -> Vec<Interval> {
         let n = d.len();
-        let mut powers = Vec::with_capacity(n);
-        let mut x = Interval::one();
-        for _ in 0..n {
-            powers.push(x);
-            x = x * delta;
-        }
         let mut scale = Interval::one();
         (0..n)
             .map(|j| {
@@ -295,17 +297,15 @@ fn piece_form(span: &RationalSpanQ, p: f64, q: f64) -> PieceForm {
 }
 
 /// The jets of `B`, `dB/dt`, `w` and `dw/dt` on a piece, at the
-/// enclosure `t` of the rule's node or of the whole piece.
-fn piece_jets(f: &PieceForm, t: Interval) -> RationalJets {
+/// enclosure `t` of the rule's node or of the whole piece, carried to
+/// `K` coefficients.
+fn piece_jets<const K: usize>(f: &PieceForm, t: Interval) -> RationalJets<K> {
     // `v = (t − p)/(q − p) − ½`, enclosed: the centre the forms are
     // about, whatever `f64` the rule's node rounds to.
-    let v = Jet::var(t)
-        .sub(Jet::cst(pt(f.p)))
-        .scale(f.inv_len)
-        .sub(Jet::cst(pt(0.5)));
-    let b: [Jet; 3] = core::array::from_fn(|c| horner(&f.numer[c], v));
+    let v = [(t - pt(f.p)) * f.inv_len - pt(0.5), f.inv_len];
+    let b: [Jet<K>; 3] = core::array::from_fn(|c| horner(&f.numer[c], v));
     // `dB/dt = dB/dv · dv/dt`.
-    let db: [Jet; 3] = core::array::from_fn(|c| horner(&f.slope[c], v).scale(f.inv_len));
+    let db: [Jet<K>; 3] = core::array::from_fn(|c| horner(&f.slope[c], v).scale(f.inv_len));
     RationalJets {
         b,
         db,
@@ -316,11 +316,11 @@ fn piece_jets(f: &PieceForm, t: Interval) -> RationalJets {
 
 /// A rational carrier's homogeneous point on a piece as jets: the
 /// numerator `B`, its derivative, the weight `w` and its derivative.
-pub(super) struct RationalJets {
-    pub(super) b: [Jet; 3],
-    pub(super) db: [Jet; 3],
-    pub(super) w: Jet,
-    pub(super) dw: Jet,
+pub(super) struct RationalJets<const K: usize = ORDER> {
+    pub(super) b: [Jet<K>; 3],
+    pub(super) db: [Jet<K>; 3],
+    pub(super) w: Jet<K>,
+    pub(super) dw: Jet<K>,
 }
 
 /// **`∫ g(B, B′, w, w′) dt` over the edge's carrier interval**, span by
@@ -366,11 +366,12 @@ pub(super) fn rational_primitive_each<const N: usize>(
 
 /// Per span, the fewest pieces (a power of two up to `most`) on each of
 /// which `fits(B, B′, w, w′, h)` holds, the jets enclosing the piece
+/// carried to the `K` coefficients `fits` reads
 /// ([`super::taylor::pieces_where`]).
-pub(super) fn rational_span_pieces(
+pub(super) fn rational_span_pieces<const K: usize>(
     e: &RationalEdgeQ,
     most: usize,
-    fits: impl Fn(&RationalJets, f64) -> bool,
+    fits: impl Fn(&RationalJets<K>, f64) -> bool,
 ) -> Vec<usize> {
     e.spans
         .iter()
@@ -387,11 +388,12 @@ pub(super) fn rational_span_pieces(
 
 /// **`Σ h·bound(B, B′, w, w′)` over the edge's pieces**, `pieces` per span
 /// ([`super::taylor::rate_bound_over`]): `bound` reads the jets enclosing
-/// the piece and answers an upper bound of a nonnegative rate over it.
-pub(super) fn rational_rate_bound(
+/// the piece, carried to the `K` coefficients it reads, and answers an
+/// upper bound of a nonnegative rate over it.
+pub(super) fn rational_rate_bound<const K: usize>(
     e: &RationalEdgeQ,
     pieces: usize,
-    bound: impl Fn(&RationalJets) -> f64,
+    bound: impl Fn(&RationalJets<K>) -> f64,
 ) -> f64 {
     super::taylor::rate_bound_over(
         e.spans.iter().map(|s| (s.a, s.b, s)),
@@ -495,6 +497,56 @@ mod tests {
             acc += if i % 2 == 1 { 4.0 } else { 2.0 } * g(t);
         }
         acc * h / 3.0
+    }
+
+    /// **A jet carried to fewer coefficients holds the full jet's
+    /// leading ones, bit for bit** (`Jet`'s docs): every piece of the
+    /// cases' carriers, at its node and over it, at one and two
+    /// coefficients against the rule's five.
+    #[test]
+    fn a_shorter_jet_is_the_full_jets_leading_coefficients() {
+        /// Every jet's first `n` coefficients' bits.
+        fn lead<const K: usize>(j: &RationalJets<K>, n: usize) -> Vec<(u64, u64)> {
+            [j.b[0], j.b[1], j.b[2], j.db[0], j.db[1], j.db[2], j.w, j.dw]
+                .iter()
+                .flat_map(|jet| {
+                    jet.0[..n]
+                        .iter()
+                        .map(|x| (x.lo().to_bits(), x.hi().to_bits()))
+                })
+                .collect()
+        }
+        let mut read = 0;
+        for (label, c) in cases() {
+            let (lo, hi) = domain(&c);
+            let e = rational_edge_q(&c, iv(lo), iv(hi), true, c.control()[0]).unwrap();
+            for s in &e.spans {
+                for pieces in [1, 3] {
+                    for i in 0..pieces {
+                        let (p, q) = (
+                            super::super::taylor::node(s.a, s.b, pieces, i),
+                            super::super::taylor::node(s.a, s.b, pieces, i + 1),
+                        );
+                        let f = piece_form(s, p, q);
+                        for t in [pt(geom::bracket_mid((p, q))), Interval::from_bounds(p, q)] {
+                            let full = piece_jets::<5>(&f, t);
+                            assert_eq!(
+                                lead(&piece_jets::<1>(&f, t), 1),
+                                lead(&full, 1),
+                                "{label}: one coefficient"
+                            );
+                            assert_eq!(
+                                lead(&piece_jets::<2>(&f, t), 2),
+                                lead(&full, 2),
+                                "{label}: two coefficients"
+                            );
+                            read += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(read > 0, "no piece read");
     }
 
     const R: f64 = 1.029_25;

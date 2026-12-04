@@ -147,4 +147,65 @@ certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673
         };
         assert_eq!(lines, *pinned, "a plate verdict moved at eps={eps}");
     }
+
+    /// **The cut plate evaluates over its whole study box, no node
+    /// refusing.** The tour's plate with its holes subtracted, evaluated
+    /// over the whole study box at `Sym<Interval>`: the blank, both hole
+    /// extrudes, their placed copies and both `Subtract`s build. The
+    /// circle verb stores the radius it gated, the door turns the bores'
+    /// and rims' frames onto the recorded radial, the readers of a point
+    /// against a radius read the rationalized gap, and the volume
+    /// reading's premises are walked at the scalar that built the body.
+    ///
+    /// Red under each of: the circle verb storing `radius.abs()`
+    /// (`profile::path::circle_loop`), which refuses the hole's own
+    /// extrude at `carrier_matches_mapped_source`; and the door's arc
+    /// arm turned onto the start vertex's normalized offset in place of
+    /// the recorded radial (`sweep::swept::sketch_direction`), which
+    /// refuses the same extrude at `carrier_endpoint_start`.
+    #[test]
+    fn the_cut_plate_evaluates_over_its_study_box_with_no_node_refusing() {
+        use demo_tour::plate::cut_plate;
+        use pncad::analysis::{DriveConfig, ParamBox};
+        use pncad::document::{Evaluation, Node, NodeResult};
+        use pncad::geom_core::{Interval, Sym, SymBudget};
+        let tol = Tol::witness();
+        let p = cut_plate(SPACING_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol);
+        let analyzed = analyzed_box(&p.doc, &AnalysisPolicy::default());
+        let opts = EvalOptions {
+            param_box: Some(std::sync::Arc::new(ParamBox::of(&analyzed))),
+            ..EvalOptions::default()
+        };
+        // The drive's own default dials.
+        let dials = DriveConfig::default().symbolic;
+        let budget = SymBudget {
+            max_terms: dials.max_terms,
+            max_degree: dials.max_degree,
+        };
+        let (refused, subtracts) =
+            pncad::geom_core::sym::with_session_rules(budget, dials.rules, || {
+                let ev: Evaluation<Sym<Interval>> =
+                    evaluate(&p.doc, None, &CancelToken::new(), &opts, tol);
+                let refused: Vec<String> = ev
+                    .order
+                    .iter()
+                    .filter_map(|id| match ev.result(*id) {
+                        Some(NodeResult::Failed(e)) => Some(format!("node {id:?}: {:?}", e.kind)),
+                        _ => None,
+                    })
+                    .collect();
+                let subtracts = ev
+                    .order
+                    .iter()
+                    .filter(|id| {
+                        matches!(p.doc.node(**id), Some(Node::Subtract { .. }))
+                            && matches!(ev.result(**id), Some(NodeResult::Ok(_)))
+                    })
+                    .count();
+                (refused, subtracts)
+            })
+            .0;
+        assert!(refused.is_empty(), "no node refuses: {refused:#?}");
+        assert_eq!(subtracts, 2, "both holes are cut");
+    }
 }

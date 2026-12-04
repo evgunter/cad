@@ -194,10 +194,10 @@ fn a_mate_between_placed_instances_seats_their_copies() {
     let ev = run(&doc, &with_resolver(store));
     let product = product_recorded(&doc, &ev, Tol::witness()).expect("the pair gathers");
     assert_eq!(
-        product.contacts.face_face().count(),
+        product.contacts().face_face().count(),
         1,
         "{:?}",
-        product.contacts
+        product.contacts()
     );
     assert!(
         crate::fixture::could_look(&doc, &ev).is_ok(),
@@ -221,7 +221,7 @@ fn a_mate_on_unplaced_operands_states_nothing_of_the_world() {
     let (doc, fused) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![
+            members: editor_core::Bodies::spelled(vec![
                 fixture::copy(a, body),
                 fixture::copy(b, body),
             ]),

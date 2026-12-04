@@ -302,7 +302,7 @@ fn a_fold_step_given_two_zeros_whose_ends_stand_in_band_refuses_at_a_vertex() {
 /// top against the third top, read by the face-pair door itself, is in
 /// band: the tilt levered over their long ball. The step builds on the
 /// second judgement's record alone. This pins today's Built while
-/// `work/contacthold/a-fold-step-glues-a-pair-its-door-reads-in-band`
+/// `work/topo/a-fold-step-glues-a-pair-its-door-reads-in-band`
 /// asks whether `[verdicts.closeness]`'s topology or D10's band governs
 /// the pair.
 #[test]
@@ -452,18 +452,20 @@ fn a_glued_tangency_records_the_margin_the_door_certified() {
         matches!(&touches[..], [t] if t.margin == tangency.margin && t.row == at),
         "the face–face row cites the tangency's row {at} on the door's margin: {touches:?}"
     );
-    let (Some(kept), Some(line)) = (verified.lines.get(&(pair.a, pair.b)), tangency.line) else {
+    let (Some(crate::rim_wedge::Locus::Line(kept)), Some(crate::rim_wedge::Locus::Line(line))) =
+        (verified.loci.get(&(pair.a, pair.b)), tangency.curve)
+    else {
         panic!("the line the door decided is handed on: {tangency:?}");
     };
     assert!(
-        kept.origin.equals_exactly(line.origin) && kept.dir.equals_exactly(line.dir),
+        kept.origin.equals_exactly(line.origin) && kept.dir.get().equals_exactly(line.dir.get()),
         "the line kept is the door's: {kept:?}, {line:?}"
     );
     assert_eq!(
         verified.tangent.get(&(pair.a, pair.b)).copied(),
         Some(super::TangentCert {
             kinds: (geom::SurfaceKind::Cylinder, geom::SurfaceKind::Plane),
-            line: true,
+            curve: true,
         }),
         "the cover reads the pair's kinds and a line locus"
     );
@@ -533,4 +535,160 @@ fn a_glued_rest_pair_records_the_margin_the_door_decided() {
         "the row carries the door's margin {margin:?}: {rows:?}"
     );
     assert!(verified.one_carrier.contains(&(pair.a, pair.b)));
+}
+
+/// **The glue door's exits for a tangency along a line**: two faces
+/// whose boxes meet and whose carriers are tangent along a line glue
+/// one `Tangent` on that line, and the cover takes both directions from
+/// it. The one-sided cover has no other source for such a pair, so these
+/// are the poses it rests on. A unit cylinder wall (`z ∈ [0, 1]` about
+/// z, around azimuth 0) against a brick face on its tangent plane
+/// `x = 1` and against a second cylinder wall touching it along the
+/// ruling `x = 1, y = 0` from outside and from inside: each with the
+/// faces overlapping along the ruling, and stacked so they meet on it at
+/// one point (the rounded stack's corner). Two parallel walls tilted off
+/// z, one inside the other, whose extents along the ruling are disjoint
+/// while their boxes still meet, glue it too.
+#[test]
+fn a_tangency_along_a_line_glues_with_both_cover_directions() {
+    use crate::Operand;
+    use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, set_sheet_sense};
+    let sheet = |frame: CylFrame, us: (f64, f64), vs: (f64, f64), sense: bool| {
+        let mut body = crate::body::Body::<f64>::new();
+        let face = cyl_wall_sheet(&mut body, frame, us, vs, tol());
+        set_sheet_sense(&mut body, face, sense, tol());
+        (body, face)
+    };
+    let outside = |origin: Point3<f64>, u_ref: Vec3<f64>, axis: Vec3<f64>| CylFrame {
+        origin,
+        axis,
+        radius: 1.0,
+        u_ref,
+    };
+    let z = Vec3::unit_z();
+    let theta = 0.6_f64;
+    let tilted = CylFrame::tilted(1.0, theta);
+    let fixtures = [
+        ("plane, overlapping", (0.0, 1.0), None, (0.0, 1.0)),
+        ("plane, meeting at a point", (0.0, 1.0), None, (1.0, 2.0)),
+        (
+            "cylinder outside, overlapping",
+            (0.0, 1.0),
+            Some((
+                outside(Point3::new(2.0, 0.0, 0.0), -Vec3::unit_x(), z),
+                (-0.5, 0.5),
+            )),
+            (0.0, 1.0),
+        ),
+        (
+            "cylinder outside, meeting at a point",
+            (0.0, 1.0),
+            Some((
+                outside(Point3::new(2.0, 0.0, 0.0), -Vec3::unit_x(), z),
+                (-0.5, 0.5),
+            )),
+            (1.0, 2.0),
+        ),
+        (
+            "cylinder inside, overlapping",
+            (0.0, 1.0),
+            Some((
+                CylFrame {
+                    origin: Point3::new(-1.0, 0.0, 0.0),
+                    axis: z,
+                    radius: 2.0,
+                    u_ref: Vec3::unit_x(),
+                },
+                (-0.3, 0.3),
+            )),
+            (0.0, 1.0),
+        ),
+    ];
+    let mut cases: Vec<(
+        String,
+        crate::body::Body<f64>,
+        crate::FaceKey,
+        crate::body::Body<f64>,
+    )> = Vec::new();
+    for (what, va, other, vb) in fixtures {
+        let (a, wall) = sheet(CylFrame::canonical(1.0), (-0.5, 0.5), va, true);
+        let b = match other {
+            None => brick::<f64>((1.0, 2.0), (-0.5, 0.5), vb, tol()),
+            Some((frame, us)) => sheet(frame, us, vb, false).0,
+        };
+        cases.push((what.into(), a, wall, b));
+    }
+    // The tilted pair: a wall of radius 2 about the first's axis shifted
+    // back by one along the seam direction, so it holds the first inside
+    // and touches it along the seam ruling, standing past it along that
+    // ruling. Its azimuth window bends back over the first's end, so the
+    // boxes meet where the faces do not.
+    let (a, wall) = sheet(tilted, (-0.5, 0.5), (0.0, 1.0), true);
+    let (b, other) = sheet(
+        CylFrame {
+            origin: tilted.origin - tilted.u_ref,
+            axis: tilted.axis,
+            radius: 2.0,
+            u_ref: tilted.u_ref,
+        },
+        (-0.5, 0.5),
+        (1.05, 2.05),
+        false,
+    );
+    let pad = crate::boxes::sweep_pad(band());
+    assert!(
+        crate::boxes::face_box(&a, wall, pad, band()).overlaps(&crate::boxes::face_box(
+            &b,
+            other,
+            pad,
+            band()
+        )),
+        "the tilted walls' boxes meet"
+    );
+    cases.push((
+        "tilted cylinders, disjoint along the ruling".into(),
+        a,
+        wall,
+        b,
+    ));
+    for (what, a, wall, b) in &cases {
+        let none = Glue::none();
+        let decls = glue::decided_glue(a, b, &none, band())
+            .unwrap()
+            .into_owned();
+        let tangent: Vec<_> = decls
+            .pairs
+            .iter()
+            .filter(|p| p.a == *wall && p.class() == GlueClass::Tangent)
+            .map(|p| p.b)
+            .collect();
+        assert!(
+            !tangent.is_empty(),
+            "{what}: the door glues the wall to a face tangent: {:?}",
+            decls.pairs
+        );
+        let verified = verify_glued_contacts(a, b, &decls, band()).unwrap();
+        for partner in &tangent {
+            assert!(
+                verified
+                    .tangent
+                    .get(&(*wall, *partner))
+                    .is_some_and(|c| c.curve),
+                "{what}: the tangency with {partner:?} is glued along a line: {:?}",
+                verified.tangent
+            );
+        }
+        let pairs = GluedPairs::build(&decls, verified, a, b, Default::default(), band()).unwrap();
+        for &partner in &tangent {
+            for (o1, f1, o2, f2) in [
+                (Operand::A, *wall, Operand::B, partner),
+                (Operand::B, partner, Operand::A, *wall),
+            ] {
+                assert!(
+                    pairs.cover(o1, f1, o2, f2).is_some(),
+                    "{what}: the cover holds {o1:?} {f1:?} against {o2:?} {f2:?}"
+                );
+            }
+        }
+    }
 }

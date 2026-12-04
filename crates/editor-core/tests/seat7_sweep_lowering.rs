@@ -11,9 +11,7 @@
 //! closed record channel. The wire format is pinned by a byte-identical
 //! round trip over a document carrying both sweeps, and each
 //! sweep-carrying corpus document's evaluation is pinned to a committed
-//! digest that says WHICH document moved. `m10_p_fence` digests every
-//! body point's bits corpus-wide and `lib_g16_corpus_name_digests`
-//! digests every name table; neither says which document moved.
+//! digest that says WHICH document moved.
 //!
 //! # 2. The profile's radius, at the walls and in the key
 //!
@@ -200,20 +198,22 @@ fn both_sweeps_evaluate_in_one_document() {
 /// `boss_union` carry the two carrier loop forms (`circle` and
 /// `circle_split`), and `kitchen_sink` is the registry's revolve.
 ///
-/// The digest feeds every node id, each body's `Debug` (its carriers'
-/// stored fields and edge descriptions included) and each name table
-/// (`fixture::digest`'s module docs), so a re-minted id, a renamed field
-/// or a moved bit moves it. They are goldens in the ordinary sense —
-/// when one moves the question is whether the new behaviour is right,
-/// never how to restore the old number.
+/// The digest feeds each body's key-free reading (its faces' senses,
+/// carriers and loops, its edges' curves and descriptions, its points'
+/// bits) and each name table, name by name with the cell it denotes
+/// (`fixture::digest`'s module docs), so a renamed field or a moved bit
+/// moves it. They are goldens in the ordinary sense — when one moves
+/// the question is whether the new behaviour is right, never how to
+/// restore the old number.
 ///
 /// `cut_cylinder`'s and `kitchen_sink`'s numbers are the ones
 /// `seat8_split_lowering` pins: one feed, one number per document.
 ///
-/// A row that moves is re-cut when the move is explained and right, and
-/// the PR that re-cuts it says what moved and why; the feed takes ids,
-/// names, arena keys and every carrier's `Debug`, so most moves are a
-/// spelling. A row whose body moved with no one judging the new body is
+/// The feed takes no arena key and no mint id (`fixture::digest`'s
+/// module docs), so a row moves only when a body, a value or the cell a
+/// name denotes does. A row that moves is re-cut when the move is
+/// explained and right, and the PR that re-cuts it says what moved and
+/// why. A row whose body moved with no one judging the new body is
 /// PINNED at what main reads and named below with the row that owes the
 /// judgment: the pin holds it still so the next move reds, and says
 /// nothing about the body being right.
@@ -223,16 +223,30 @@ fn both_sweeps_evaluate_in_one_document() {
 /// `corner_table`, on
 /// `work/cleavetail/corner-tables-body-moved-at-5848-and-is-pinned-unjudged.md`,
 /// and `boss_union`, on
-/// `work/onecopy/boss-unions-body-moved-at-6710-and-is-pinned-unjudged.md`.
+/// `work/onecopy/boss-unions-body-moved-at-6710-and-is-pinned-unjudged.md`
+/// and, for PR 7354's later move,
+/// `work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section.md`.
 /// `die`, `cut_cylinder` and `kitchen_sink` are judged.
+///
+/// `boss_union` moved again when an arc's carrier and wall frames turned
+/// onto the radial its construction recorded
+/// (`sweep::swept::Placing::frame_onto`): the boss's bulge arc records
+/// the lowering's rational radial, which differs from its start
+/// vertex's normalized offset in the last bits, so every frame entry
+/// that reads it moves by rounding. The other four documents' arcs are
+/// circles, whose recorded radial is the axis the normalized offset
+/// already was, bit for bit. Pinned unjudged with its row above.
 #[test]
 fn the_sweep_documents_evaluate_to_their_committed_digests() {
     let rows: [(&str, u64); 5] = [
-        ("die", 0x0319_7db7_bec3_d32f),
-        ("corner_table", 0x7da6_d69a_c91e_7f29),
-        ("cut_cylinder", 0xe5a6_6d83_0fff_478c),
-        ("boss_union", 0x9242_6dc9_578f_e111),
-        ("kitchen_sink", 0x4080_aff5_e382_f53d),
+        ("die", 0xb452_9986_25d0_1cab),
+        ("corner_table", 0x79a8_e5ee_1be4_a914),
+        // Re-cut: PR 7299 places the x = -0.5 seam's split vertex at cross's root, z one ulp up onto the rounded crossing.
+        ("cut_cylinder", 0x578d_6718_4b8b_6b9f),
+        // Holds PR 7354's move unjudged; SECTCONE owes the judgement
+        // (`work/green/main-red-eleven-editor-core-and-sweep-rows-moved-on-main-after-c390e1f9.md`).
+        ("boss_union", 0x8d1b_fa79_663f_e8f1),
+        ("kitchen_sink", 0x0027_ff77_60b2_466b),
     ];
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in rows {
@@ -298,9 +312,9 @@ fn cylinder_walls(body: &Body<f64>) -> Vec<(FaceKey, f64)> {
     topo::query::all_faces(body)
         .into_iter()
         .filter_map(|f| {
-            let s = body.face_surface(f)?;
+            let s = body.face_surface(f).ok()?;
             match s {
-                geom::Surface::Cylinder { radius, .. } => Some((f, *radius)),
+                geom::Surface::Cylinder { radius, .. } => Some((f, radius.get())),
                 _ => None,
             }
         })
@@ -369,19 +383,20 @@ fn a_revolve_over_an_on_axis_edge_mints_no_wall_for_it() {
         4,
         "the chain replays to four segments, one of them the on-axis leg"
     );
-    // A full revolution splits each CURVED wall at its seam and builds
-    // the plane disc whole, so the three segments that mint a wall are
-    // five faces; a degenerate wall from the on-axis edge would be more.
+    // A full revolution builds each wall as one face, so the three
+    // segments that mint a wall are three faces; a degenerate wall from
+    // the on-axis edge would be more.
     let body = body_of(&ev, solid);
     assert_eq!(
         topo::query::all_faces(&body).len(),
-        5,
-        "three of the four segments minted a wall, each curved one split at the seam"
+        3,
+        "three of the four segments minted a wall, one face each"
     );
     let mut tori = 0;
     for face in topo::query::all_faces(&body) {
         let carrier = body.face_surface(face).expect("a live face on a carrier");
-        if let geom::Surface::Torus { minor_radius, .. } = carrier {
+        if let geom::Surface::Torus { ring, .. } = carrier {
+            let minor_radius = ring.minor_radius();
             assert!(
                 (minor_radius - R).abs() < 1e-9,
                 "{face:?}: the arc's wall has minor radius {minor_radius}, not the arc's {R}"
@@ -466,7 +481,7 @@ fn the_memo_never_serves_a_sweep_a_stale_spelling() {
     let rb = cylinder_walls(&(body_of(&ev3, b)))[0].1;
     assert_eq!(
         ra, R,
-        "A is the literal {R}; a memo-served A would follow `r`"
+        "A is the literal {R}; let minor_radius = ring.minor_radius(); a memo-served A would follow `r`"
     );
     assert_eq!(rb, 2.0 * R, "B is `r`, which moved to {}", 2.0 * R);
 }
@@ -743,12 +758,11 @@ fn decides_equal_radii<'c>(
 /// circles, one boolean — and the germ decides the radii equal, as it
 /// does for the kernel-built twin at bit-identical radii.
 ///
-/// The pose is the germ fixture's own (`sweep`'s `verbs_germarms2`):
-/// the classic Steinmetz pair never reaches the join at all, because
-/// both operands' seams sit ON the section's nodes and die a layer
-/// earlier at the tangency door, so each operand is spun about its OWN
-/// axis — a motion a cylinder of revolution is invariant under, which
-/// moves the charts and not the surfaces.
+/// The pose is the germ fixture's seams-off one (`sweep`'s
+/// `verbs_germarms2`): each operand is spun about its OWN axis — a
+/// motion a cylinder of revolution is invariant under, which moves the
+/// charts and not the surfaces — so each of the section's nodes lies
+/// inside a face of both walls.
 ///
 /// The union BUILDS: the equal-radius intersecting-axes locus is two
 /// ellipses crossing at two nodes, each minted as a ring in both walls.
@@ -776,7 +790,7 @@ fn one_declared_radius_decides_equal_radii_at_the_germ_as_its_kernel_twin_does()
     let (doc, union) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![a.into(), b.into()]),
+            members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
         },
     );
     let ev = eval::<f64>(&doc);

@@ -42,7 +42,7 @@
 use std::collections::VecDeque;
 
 use geom::NurbsSurface;
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
+use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
 use crate::body::Body;
 use crate::contain::{ContainDecision, ContainError, CurvedPlacement, FaceContainment};
@@ -54,7 +54,7 @@ use crate::splitting::Escalation;
 use crate::validate::decide;
 // What this arm's rows read of the trim beside what the arm itself does.
 #[cfg(test)]
-use crate::spline_trim::{Piece, SPLINE_TRIM_CLEAR, bezier_pieces, image_pieces, point_rounding};
+use crate::spline_trim::{Piece, SPLINE_TRIM_CLEAR, bezier_pieces, image_pieces};
 
 /// A cell's control hull, or a foot candidate, against the point: how
 /// far the point lies off the spline face's carrier.
@@ -103,8 +103,10 @@ pub(super) fn spline_face_placement<T: Decide>(
     q: Point3<T>,
     band: Band,
 ) -> Result<(CurvedPlacement, Option<(f64, f64)>), ContainError> {
-    let view = body.proven_face(face);
-    let Some(chart) = view.surface().spline_chart() else {
+    // Reached on a face the caller read as a spline chart (the curved
+    // door) or a finished body's (the boolean's slit).
+    let linked = body.proven_face(face).expect_described();
+    let Some(chart) = linked.spline_chart() else {
         unreachable!("the spline arm is reached on a spline chart")
     };
     Ok(match read(body, face, chart, q, band) {
@@ -146,15 +148,12 @@ pub(super) fn spline_chart_placement<T: Decide>(
     (u, v): (f64, f64),
     band: Band,
 ) -> Result<Option<FaceContainment>, ContainError> {
-    let view = body.proven_face(face);
-    let linked = view.surface();
+    // Reached on a boolean operand's spline face: a finished body.
+    let linked = body.proven_face(face).expect_described();
     let Some(chart) = linked.spline_chart() else {
         unreachable!("the spline arm is reached on a spline chart")
     };
-    if linked.is_placeholder_chart() {
-        return Ok(None);
-    }
-    let Some(cells) = bezier_cells(chart) else {
+    let Some(cells) = bezier_cells(&chart.value_view()) else {
         return Ok(None);
     };
     let Some(trim) = Trim::of(body, face, chart, &cells, PIECE_VISITS, band) else {
@@ -214,26 +213,28 @@ fn read_capped<T: Decide>(
     band: Band,
     caps: Caps,
 ) -> Reading {
-    let view = body.proven_face(face);
-    if view.surface().is_placeholder_chart() {
-        return Reading::Unsettled(None);
-    }
-    let Some(cells) = bezier_cells(chart) else {
+    let on_chart = chart.value_view();
+    let Some(cells) = bezier_cells(&on_chart) else {
         return Reading::Unsettled(None);
     };
     let Some(trim) = Trim::of(body, face, chart, &cells, caps.pieces, band) else {
         return Reading::Unsettled(None);
     };
-    carrier_walk(chart, &cells, q, band, caps, |rect| {
-        trim.place(&cells, rect, band)
-    })
+    carrier_walk(
+        &on_chart,
+        &cells,
+        q.map(Real::without_tangent),
+        band,
+        caps,
+        |rect| trim.place(&cells, rect, band),
+    )
 }
 
 /// **The carrier walk of [`read_capped`]** over the chart's `cells`,
 /// each kept cell and foot placed in the trim by `place`: the reading,
 /// every way it ends. [`read_capped`] reads exactly this with its
 /// [`Trim::place`]; a row may hand it another placement.
-fn carrier_walk<T: Decide>(
+fn carrier_walk<T: Decide<Value = T>>(
     chart: &NurbsSurface<T>,
     cells: &[Patch<T>],
     q: Point3<T>,
@@ -281,7 +282,7 @@ fn carrier_walk<T: Decide>(
             continue;
         }
         let (cu, cv) = cell.rect.centre();
-        let at = chart.eval(T::from_computed(cu), T::from_computed(cv));
+        let at = chart.eval_at(cu, cv);
         match decide(SPLINE_REGION_CARRIER, Margin::of((at - q).norm()), band) {
             Ok(Sign::Zero) => {
                 foot = true;

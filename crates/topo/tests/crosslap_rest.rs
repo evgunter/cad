@@ -109,15 +109,15 @@ fn declared_crosslap_rest_union_builds() {
         "tier 3"
     );
     assert_eq!(
-        validate_pseudomanifold(&glued.body, &glued.contacts, Tol::witness()),
+        validate_pseudomanifold(&glued.body, glued.contacts(), Tol::witness()),
         Ok(()),
         "3′ with the surviving records"
     );
     assert!(
-        glued.contacts.vertex_vertex().next().is_none()
-            && glued.contacts.vertex_face().next().is_none(),
+        glued.contacts().vertex_vertex().next().is_none()
+            && glued.contacts().vertex_face().next().is_none(),
         "every REST record is consumed into seam structure: {:?}",
-        glued.contacts
+        glued.contacts()
     );
     assert!(
         !glued.naming.seam_edges.is_empty(),
@@ -140,7 +140,7 @@ fn declared_crosslap_records_both_contact_patches_as_discarded() {
         .map(|&e| glued.naming.joined_edge(e))
         .collect();
     let edges = crate::boolean_discards::bordered_edges(&glued);
-    for operand in [topo::Operand::A, topo::Operand::B] {
+    for operand in topo::Operand::BOTH {
         let settled = glued
             .naming
             .discards

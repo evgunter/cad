@@ -32,7 +32,7 @@ fn validated(c: &ClosedLoop<f64>, what: &str) -> ValidatedProfile<f64> {
 /// The predicate an in-band escalation names, or a panic naming what
 /// came instead.
 fn escalated_on(r: Result<ClosedLoop<f64>, PathError<f64>>, what: &str) -> &'static str {
-    match r {
+    match r.map_err(|e| e.refusal().clone()) {
         Err(PathError::Escalated { source, .. }) => source
             .predicate
             .unwrap_or_else(|| panic!("{what}: the escalation names its predicate")),
@@ -265,7 +265,7 @@ fn a_run_out_below_the_band_is_a_zero_fit() {
 /// The band's multiplier `K`: the band is `(ε, Kε)`.
 fn k() -> f64 {
     let band = geom_core::Band::linear(Tol::witness()).expect("the run's band");
-    band.escalate() / band.zero()
+    band.k()
 }
 
 /// **A run just past the band builds and then escalates a span check.**

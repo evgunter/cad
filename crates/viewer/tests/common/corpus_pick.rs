@@ -2,7 +2,7 @@
 //! the single-level reference they read the door against, and the two
 //! aims they fire.
 //!
-//! `index_memo`, `pick3_acceptance` and `review_pick_r2` all open every
+//! `index_memo` and `pick3_acceptance` both open every
 //! parametric corpus document and the tour's gallery ring, index each
 //! landing at [`super::corpus_delta`], and walk the same rays over it.
 //! This is that walk, spelled once.
@@ -14,9 +14,11 @@
 //! - [`FlatReference`] **does.** It is the second implementation
 //!   `index_memo` and `pick3_acceptance` compare `PickIndex::pick`
 //!   against, and it shares nothing with the door but the door's two
-//!   leaf callables (`ray_triangle` for the exact test, `answer_of` for
-//!   the certified tie's face grouping): it reads the index's MESHES and
-//!   none of its trees, tables or early-out. So a suite reading it still
+//!   leaf callables and its carry (`ray_triangle_from` for the crossing,
+//!   `answer_of` for the band order and the face grouping, and the
+//!   posed ray each target reads, `posed_in_box` and
+//!   `PickTarget::ray_in_frame`): it reads the index's MESHES and none
+//!   of its trees, tables or box cull. So a suite reading it still
 //!   compares the door with something the door does not read, and a
 //!   defect in it — a dropped triangle, a wrong owner, an early-out of
 //!   its own — makes the door and the reference disagree on the rows
@@ -27,14 +29,17 @@
 //!   answer.
 
 use bvh::{Aabb, Bvh, Ray};
-use editor_core::resolve::{TSpan, answer_of, crossing, ray_triangle};
-use editor_core::{DocEdit, Evaluation, Formula, ProfileDoc, RecipeNodeId, SlotId};
-use pncad::geom_core::{Point3, Tol, Vec3};
+use editor_core::resolve::{Met, answer_of, posed_in_box, ray_triangle_from};
+use editor_core::{DocEdit, Evaluation, Formula, PickTarget, ProfileDoc, RecipeNodeId, SlotId};
+use pncad::geom_core::{Point3, Tol, Tolerance, Vec3};
 use viewer::pickindex::PickIndex;
 use viewer::session::{DocSession, SessionOp};
 
 use crate::corpus;
 use editor_core::test_support::{AXES, aimed};
+
+const TEST_RAY: geom_core::k_stats::QuerySite =
+    geom_core::k_stats::QuerySite::new("viewer_test_ray", "the triangles a test ray may hit");
 
 // ---------------------------------------------------------------
 // The single-level reference.
@@ -42,75 +47,63 @@ use editor_core::test_support::{AXES, aimed};
 
 /// **The single-level reference.** One flat tree per part over EVERY
 /// triangle of its mesh, patch-major in the mesh's patch order, and the
-/// exact test on every candidate the tree hands back — no early-out.
+/// crossing on every candidate the tree hands back — no box cull.
 ///
 /// Whatever shape the production index takes — one tree per mesh, a
 /// tree per patch under a tree over the patches — its answer to every
-/// ray is this one's, hit for hit: the minimum over the per-triangle
-/// tests, each of which reads the ray and the triangle alone. The
-/// door's early-out on the conservative box entry is a cost measure,
-/// and this is what says, ray by ray, that it did not change the
-/// answer.
-pub struct FlatReference {
+/// ray is this one's, hit for hit: the band order over the per-triangle
+/// crossings, each of which reads the ray and the triangle alone. The
+/// door's cull on the box entry is a cost measure, and this is what
+/// says, ray by ray, that it did not change the answer.
+pub struct FlatReference<'a> {
     /// One flattened part per part of the index, in the index's order.
-    pub parts: Vec<FlatPart>,
+    pub parts: Vec<FlatPart<'a>>,
+    /// The band the door orders at: the evaluation's.
+    pub tolerance: Tolerance,
 }
 
 /// One part of the index, flattened.
-pub struct FlatPart {
+pub struct FlatPart<'a> {
     /// The tree over every triangle's box, in flat order.
     pub tree: Bvh,
     /// Each flat triangle's corners.
     pub corners: Vec<[Point3<f64>; 3]>,
     /// Flat triangle position → (patch position, triangle position):
-    /// the door groups its survivors by FACE, so the reference has to
-    /// know the grouping too.
+    /// the door groups its front by FACE, so the reference has to know
+    /// the grouping too.
     pub owner: Vec<(usize, usize)>,
-    /// **The frame the part's mesh is in** (D10 `[placement.frame]`),
-    /// `None` for a body in its space's coordinates: the door reads a
-    /// ray into it, and so does this ([`FlatPart::local`]).
-    pub map: Option<pncad::geom_core::RigidMotion<f64>>,
-}
-
-impl FlatPart {
-    /// **`ray` read into the coordinates this part's mesh is in**, as the
-    /// door reads it (`editor_core::resolve::pick_face`): the rotation's
-    /// transpose about the frame's origin, so `t` is one parameter along
-    /// the ray as handed.
-    pub fn local(&self, ray: &Ray) -> Ray {
-        self.map.map_or(*ray, |map| {
-            let back = map.linear().transpose();
-            Ray {
-                origin: Point3::origin() + back * (ray.origin - map.origin()),
-                dir: back * ray.dir,
-            }
-        })
-    }
+    /// The part's pick target, for the ray it reads
+    /// ([`PickTarget::ray_in_frame`]).
+    pub target: PickTarget<'a>,
 }
 
 /// One admitted candidate, or one face of an answer: which part, which
-/// flat triangle, which patch, over what `t` interval.
+/// flat triangle, which patch, at what parameter and point of the ray
+/// as handed.
 #[derive(Clone, Copy, Debug)]
 pub struct FlatHit {
     pub part: usize,
     /// Flat triangle position within the part — for a face of an
-    /// answer, its min-`t` member's, which is the triangle the point
+    /// answer, its least-`t` member's, which is the triangle the point
     /// comes from.
     pub item: usize,
     pub patch: usize,
-    pub span: TSpan,
+    /// The parameter along the ray as handed — what the door reports.
+    pub t: f64,
+    /// The point, as the door reads it.
+    pub point: Point3<f64>,
 }
 
 impl FlatHit {
-    /// The rounded parameter — what the door reports.
+    /// The parameter — what the door reports.
     pub fn t(&self) -> f64 {
-        self.span.t
+        self.t
     }
 }
 
-impl FlatReference {
-    /// `index`'s meshes, flattened part by part.
-    pub fn of(index: &PickIndex) -> Self {
+impl<'a> FlatReference<'a> {
+    /// `index`'s meshes, flattened part by part, ordered at `tolerance`.
+    pub fn of(index: &'a PickIndex, tolerance: Tolerance) -> Self {
         let parts = index
             .parts()
             .iter()
@@ -131,96 +124,104 @@ impl FlatReference {
                     tree: Bvh::build(&boxes),
                     corners,
                     owner,
-                    map: editor_core::in_space(part),
+                    target: part.target(),
                 }
             })
             .collect();
-        Self { parts }
+        Self { parts, tolerance }
     }
 
-    /// **Every admitted candidate on `ray`**: EVERY candidate box the
-    /// ray meets is tested, part by part and, within a part, in flat
-    /// triangle order — the order `pick_face` lists a refusal's faces
-    /// in, so the certified tie over this list answers the way the door
-    /// does.
-    pub fn every(&self, ray: &Ray) -> Vec<FlatHit> {
-        let mut hits = Vec::new();
+    /// The caller's parameter at the posed origin, and each part's read
+    /// of the ray as the door poses it.
+    fn read(&self, ray: &Ray) -> (f64, Vec<Ray>) {
+        let (posed, t0) = posed_in_box(ray);
+        let rays = self
+            .parts
+            .iter()
+            .map(|part| part.target.ray_in_frame(&posed))
+            .collect();
+        (t0, rays)
+    }
+
+    /// **Every admitted candidate on `ray`**, as crossings of the posed
+    /// ray: EVERY candidate box the ray meets is tested, part by part
+    /// and, within a part, in flat triangle order — the order `pick_face`
+    /// lists a refusal's faces in.
+    fn met(&self, rays: &[Ray], from: f64) -> Vec<(FlatHit, Met<(usize, usize)>)> {
+        let mut met = Vec::new();
         for (part, flat) in self.parts.iter().enumerate() {
-            let ray = &flat.local(ray);
-            let mut items: Vec<usize> = flat.tree.ray(ray).into_iter().map(|c| c.item).collect();
+            let ray = &rays[part];
+            let mut items: Vec<usize> = flat
+                .tree
+                .ray(TEST_RAY, ray)
+                .into_iter()
+                .map(|c| c.item)
+                .collect();
             items.sort_unstable();
             for item in items {
-                let Some(span) = ray_triangle(ray, &flat.corners[item]) else {
+                let tri = flat.corners[item];
+                let Some((t, at)) = ray_triangle_from(ray, &tri, from) else {
                     continue;
                 };
                 let (patch, _) = flat.owner[item];
-                hits.push(FlatHit {
+                let hit = FlatHit {
                     part,
                     item,
                     patch,
-                    span,
-                });
+                    t,
+                    point: flat.target.drawn_at(at),
+                };
+                met.push((
+                    hit,
+                    Met {
+                        ray: part,
+                        t,
+                        tri,
+                        face: (part, patch),
+                    },
+                ));
             }
         }
-        hits
+        met
     }
 
-    /// **What the door answers for**: one hit per FACE of the certified
-    /// tie over [`Self::every`], in the order the door lists them, and
-    /// how many candidates the tie holds — which is what says a ray
-    /// actually tied. Empty is the miss; one face is the hit; several
-    /// are the refusal.
+    /// **Every admitted candidate on `ray`**, at the parameters and
+    /// points of the ray as handed.
+    pub fn every(&self, ray: &Ray) -> Vec<FlatHit> {
+        let (t0, rays) = self.read(ray);
+        self.met(&rays, -t0)
+            .into_iter()
+            .map(|(hit, _)| FlatHit {
+                t: t0 + hit.t,
+                ..hit
+            })
+            .collect()
+    }
+
+    /// **What the door answers for**: one hit per FACE of the front over
+    /// [`Self::every`], in the order the door lists them, and how many
+    /// candidates the front holds. Empty is the miss; one face is the
+    /// hit; several are the refusal.
     ///
-    /// The FACES, not the triangles: several triangles of one face are
-    /// one answer, at the HULL of their intervals and the smallest
-    /// rounded `t` among them. Neither half of the RULE is restated —
-    /// the candidates are offered to [`answer_of`] in `(part, flat
-    /// position)` order, and that callable is the door's own, order and
-    /// face grouping together. What is this reference's own is the
-    /// enumeration.
+    /// Neither half of the RULE is restated: the candidates are offered
+    /// to [`answer_of`] in `(part, flat position)` order, and that
+    /// callable is the door's own, order and face grouping together.
+    /// What is this reference's own is the enumeration.
     pub fn pick(&self, ray: &Ray) -> (Vec<FlatHit>, usize) {
-        let hits = self.every(ray);
-        let candidates: Vec<(TSpan, (usize, usize))> = hits
-            .iter()
-            .map(|hit| (hit.span, (hit.part, hit.patch)))
-            .collect();
-        let faces = answer_of(&candidates).faces();
+        let (t0, rays) = self.read(ray);
+        let met = self.met(&rays, -t0);
+        let offered: Vec<Met<(usize, usize)>> = met.iter().map(|(_, m)| *m).collect();
+        let faces = answer_of(&rays, &offered, self.tolerance).faces();
         let tied = faces.iter().map(|face| face.members).sum();
         let per_face = faces
             .into_iter()
             .map(|face| FlatHit {
-                span: face.span,
-                ..hits[face.member]
+                t: t0 + face.t,
+                ..met[face.member].0
             })
             .collect();
         (per_face, tied)
     }
-}
-
-/// **An answered candidate's barycentric error bounds, when they are
-/// too wide for it to BE an answer** — or `None` when they are not.
-///
-/// A value inside `[0, 1]` whose rounding interval is `1` or wider
-/// covers the admissible range, and the exact test (`ray_triangle`'s
-/// INFORM half) refuses it; so over every candidate the door or the
-/// reference answered with, this is `None`, and a row counts or
-/// asserts the ones that are not. A NaN bound is not a bound, and is
-/// answered as too wide rather than slipping through a `>= 1.0` that a
-/// NaN fails.
-///
-/// # Panics
-///
-/// If the candidate's determinant is not certified: an answered
-/// candidate's always is.
-pub fn too_wide(ray: &Ray, tri: &[Point3<f64>; 3]) -> Option<[f64; 3]> {
-    let bounds = crossing(ray, tri)
-        .expect("an answered candidate's determinant is certified")
-        .barycentrics
-        .map(|(_, err)| err);
-    bounds
-        .iter()
-        .any(|&b| b.is_nan() || b >= 1.0)
-        .then_some(bounds)
 }
 
 // ---------------------------------------------------------------

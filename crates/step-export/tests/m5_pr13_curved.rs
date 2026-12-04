@@ -45,7 +45,7 @@
 //! 3. **The NURBS containment pin** (`CENSUS`) — spline geometry
 //!    appears exactly where the kernel put it (loft_prism's 4 walls +
 //!    4 seams, and the #210 fold's two skinned documents), and nowhere
-//!    else, plus the placeholder-surface refusal.
+//!    else.
 //!
 //!    *Lineage*:
 //!    `CENSUS` succeeds `no_body_at_rest_carries_a_nurbs_carrier_or_face`,
@@ -221,7 +221,7 @@ fn placement(recs: &HashMap<u64, (String, String)>, id: u64) -> ([f64; 3], [f64;
 ///    axis`) — the `CHART-AXIS` assertions.
 /// 5. **NURBS containment** (was `nurbs_geometry_appears_exactly_\
 ///    where_the_kernel_put_it`) — the `CENSUS` assertions, whole
-///    corpus, plus the placeholder-surface refusal.
+///    corpus.
 /// 6. **Single-shell reachability** (was `single_shell_curved_solids_\
 ///    never_reach_the_classifier`) — the `SINGLE-SHELL` assertions.
 ///
@@ -368,7 +368,7 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
     let corpus = common::fixture_corpus();
     let corpus_names: Vec<&'static str> = corpus.iter().map(|(n, _)| *n).collect();
     // Pin A and pin B count faces written `.F.` over DIFFERENT sets (the
-    // whole corpus vs the rows past the planar third): 98 and 95, the
+    // whole corpus vs the rows past the planar third): 56 and 53, the
     // kiss assembly's 3 the difference. Two counters, deliberately.
     let mut reversed_seen = 0usize;
     let mut chart_axis_checked = 0usize;
@@ -557,7 +557,7 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                     assert_eq!(l, origin.to_array(), "FRAME: {name} cylinder origin");
                     assert_eq!(z, axis.to_array(), "FRAME: {name} cylinder axis");
                     assert_eq!(x, u_ref.to_array(), "FRAME: {name} cylinder u_ref");
-                    assert_eq!(real(&a[2]), radius, "FRAME: {name} cylinder radius");
+                    assert_eq!(real(&a[2]), radius.get(), "FRAME: {name} cylinder radius");
                 }
                 Surface::Cone { frame, half_angle } => {
                     let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
@@ -567,7 +567,11 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                     assert_eq!(z, axis.to_array(), "FRAME: {name} cone axis");
                     assert_eq!(x, u_ref.to_array(), "FRAME: {name} cone u_ref");
                     assert_eq!(real(&a[2]), 0.0, "FRAME: {name} cone radius at the apex");
-                    assert_eq!(real(&a[3]), half_angle, "FRAME: {name} cone semi-angle");
+                    assert_eq!(
+                        real(&a[3]),
+                        half_angle.get(),
+                        "FRAME: {name} cone semi-angle"
+                    );
                 }
                 Surface::Sphere { frame, radius } => {
                     let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
@@ -576,13 +580,11 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                     assert_eq!(l, center.to_array(), "FRAME: {name} sphere centre");
                     assert_eq!(z, axis.to_array(), "FRAME: {name} sphere axis");
                     assert_eq!(x, u_ref.to_array(), "FRAME: {name} sphere u_ref");
-                    assert_eq!(real(&a[2]), radius, "FRAME: {name} sphere radius");
+                    assert_eq!(real(&a[2]), radius.get(), "FRAME: {name} sphere radius");
                 }
-                Surface::Torus {
-                    frame,
-                    major_radius,
-                    minor_radius,
-                } => {
+                Surface::Torus { frame, ring } => {
+                    let major_radius = ring.major_radius();
+                    let minor_radius = ring.minor_radius();
                     let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                     assert_eq!(kw, "TOROIDAL_SURFACE", "FRAME: {name}");
                     let (l, z, x) = place(&recs);
@@ -713,10 +715,10 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
     }
 
     // The corpus really does contain reversed faces, so pin A above is
-    // not vacuous: 98 = notched 1 + washer 2 + cone 1 (the
-    // original four) + die_pips 21·2 (each pip's two sense:false
-    // half-band walls, S11 discipline) + the M6 composed die's 21·2
-    // (the same half-caps, carried through the surgery) + the globe
+    // not vacuous: 56 = notched 1 + washer 2 + cone 1 (the
+    // original four) + die_pips 21 (each pip's one sense:false band,
+    // a full revolve's one face, S11 discipline) + the M6 composed
+    // die's 21 (the same bands, carried through the surgery) + the globe
     // lily's lantern 1 (its MOUTH disc: a revolve mints both cap
     // planes on the profile plane's own +y normal, so the cap facing
     // −y opposes the solid's outward normal and the one facing +y
@@ -734,11 +736,11 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
     // (each plane's chart faces into the cavity, which is the material's
     // outside) and written reversed, `.F.`, under the void's
     // ORIENTED_CLOSED_SHELL.
-    assert_eq!(reversed_seen, 98, "BOUND: the corpus's reversed faces");
+    assert_eq!(reversed_seen, 56, "BOUND: the corpus's reversed faces");
     assert_eq!(
-        chart_axis_checked, 95,
-        "CHART-AXIS: all 95 faces written `.F.` checked (4 original + die_pips' 42 + \
-         the composed die's 42 + the lily lantern's 1 + the hollow box's 6 cavity \
+        chart_axis_checked, 53,
+        "CHART-AXIS: all 53 faces written `.F.` checked (4 original + die_pips' 21 + \
+         the composed die's 21 + the lily lantern's 1 + the hollow box's 6 cavity \
          planes; loft_prism contributes 0 — every face sense-true, see pin A's \
          derivation). The kiss assembly's 3 are planar, outside the curved rows."
     );
@@ -804,16 +806,11 @@ fn emitted_conic_carriers_equal_the_kernel_carriers_bitwise() {
             let place = || placement(&recs, refs(&a[1])[0]);
             match *carrier {
                 Curve3::Line(_) => assert_eq!(kw, "LINE", "{name}"),
-                Curve3::Circle(
-                    conic_k @ geom::Circle {
-                        frame: carrier_frame_2,
-                        ..
-                    },
-                ) => {
+                Curve3::Circle(conic_k) => {
                     let (center, axis, u_ref) = (
-                        carrier_frame_2.origin(),
-                        carrier_frame_2.axis(),
-                        carrier_frame_2.u_ref(),
+                        conic_k.frame().origin(),
+                        conic_k.frame().axis(),
+                        conic_k.frame().u_ref(),
                     );
                     let radius = conic_k.radius();
                     assert_eq!(kw, "CIRCLE", "{name}");
@@ -823,16 +820,11 @@ fn emitted_conic_carriers_equal_the_kernel_carriers_bitwise() {
                     assert_eq!(x, u_ref.to_array(), "{name} circle u_ref");
                     assert_eq!(real(&a[2]), radius, "{name} circle radius");
                 }
-                Curve3::Ellipse(
-                    conic_k @ geom::Ellipse {
-                        frame: carrier_frame_1,
-                        ..
-                    },
-                ) => {
+                Curve3::Ellipse(conic_k) => {
                     let (center, axis, u_ref) = (
-                        carrier_frame_1.origin(),
-                        carrier_frame_1.axis(),
-                        carrier_frame_1.u_ref(),
+                        conic_k.frame().origin(),
+                        conic_k.frame().axis(),
+                        conic_k.frame().u_ref(),
                     );
                     let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
                     saw_ellipse = true;
@@ -878,7 +870,7 @@ fn an_inside_out_ball_cannot_reach_the_writer() {
     let reverted = common::ball().revert().unwrap();
     let solid = reverted.solids().next().expect("one solid").0;
     assert_eq!(
-        topo::finish(reverted, Tol::witness())
+        topo::finish(topo::Built::of(reverted), Tol::witness())
             .err()
             .map(topo::NotFinished::into_findings),
         Some(vec![topo::ValidationError::NegativeVolume { solid }]),

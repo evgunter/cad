@@ -41,21 +41,26 @@
 use geom::Curve3;
 use geom::Surface;
 use geom_brep::EdgeCurveSpec;
+use geom_core::UnitVec3;
+use geom_core::k_stats::TestSite;
 use geom_core::{Band, Bounds, Decide, InfSpeed, Margin, Point3, Real, Sign, Tol, Vec3};
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 
-use crate::blend::arms::perp_unit;
-use crate::blend::battery::{EndSection, cap_incidence};
+use crate::blend::arms::frame_along;
+use crate::blend::band_end::EndSection;
+use crate::blend::battery::cap_incidence;
 use crate::blend::naming::BlendNaming;
 use crate::blend::reach::{EDGE_SAMPLES, sure};
 use crate::blend::surgery::{
     ContactCarrier, Piece, SourceFaces, SplitFragments, arc_window, chord_site, disagrees,
-    face_of_half, halves_of, op, piece_along, piece_distance, point_of, retire_fragment,
-    split_fragment, split_param_in_span, stored_piece, unbuilt_end, unbuilt_geometry, unresolved,
+    halves_of, op, piece_along, piece_distance, point_of, retire_fragment, split_fragment,
+    split_param_in_span, stored_piece, surface_missed, unbuilt_end, unbuilt_geometry, unresolved,
 };
-use crate::blend::{BlendDecision, BlendError, BlendSite, UnbuiltEnd, classify};
+use crate::blend::{
+    BlendDecision, BlendError, BlendSite, UnbuiltEnd, carrier_frame_refused, classify,
+};
 
 /// The band's section by the end face, between the two feet.
 #[derive(Clone)]
@@ -115,6 +120,10 @@ impl<T: Decide + Bounds> EndCut<T> {
     /// [`BlendError::BodyNotIntact`] when the end is not the incidence
     /// the verdict classified or the end face is not a plane.
     #[allow(clippy::too_many_arguments)] // the band's own reads, one per argument.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
     pub(in crate::blend) fn plan(
         body: &Body<T>,
         vertex: VertexKey,
@@ -123,17 +132,14 @@ impl<T: Decide + Bounds> EndCut<T> {
         (q_a, q_b): (Point3<T>, Point3<T>),
         along: Vec3<T>,
         section: EndSection<T>,
-        band: &Surface<T>,
+        (band, tolerance): (&Surface<T>, Band),
     ) -> Result<Self, BlendError> {
         let (rim_a, rim_b, face) = end_rims(body, vertex, crease, face_a, face_b)?;
         // The end plane, from the STORED surface — the battery's
         // classification read the same one.
-        let stored = body.face_surface(face).ok_or_else(|| {
-            unresolved(
-                EntityId::Face(face),
-                "a cut-off's end face's stored surface",
-            )
-        })?;
+        let stored = body
+            .face_surface(face)
+            .map_err(|miss| surface_missed(face, "a cut-off's end face's stored surface", miss))?;
         let Surface::Plane {
             frame: carrier_frame,
             ..
@@ -161,9 +167,11 @@ impl<T: Decide + Bounds> EndCut<T> {
             let placed = placed.ok_or_else(unbuilt)?;
             let turn = (foot_a - center).cross(foot_b - center);
             let backward = match placed {
-                Curve3::Circle(geom::Circle { frame, .. })
-                | Curve3::Ellipse(geom::Ellipse { frame, .. }) => {
-                    let axis = frame.axis();
+                ref conic @ (Curve3::Circle(_) | Curve3::Ellipse(_)) => {
+                    let axis = conic
+                        .frame()
+                        .unwrap_or_else(|| unreachable!("a circle and an ellipse have a frame"))
+                        .axis();
                     turn.dot(axis).hi() < 0.0
                 }
                 _ => return Err(unbuilt()),
@@ -188,13 +196,14 @@ impl<T: Decide + Bounds> EndCut<T> {
                 // The band's own seam reference points at `face_a`'s
                 // trimline (`arms`), so laid into the cap it points at
                 // `foot_a`.
-                let n = n.normalize();
-                let u_ref = perp_unit(u_ref, n);
+                let frame = frame_along(center, n, u_ref, tolerance).map_err(
+                    carrier_frame_refused(BlendSite::Joint { vertex }, EntityId::Vertex(vertex)),
+                )?;
                 debug_assert!(
-                    (foot_a - center).dot(u_ref).lo() > 0.0,
+                    (foot_a - center).dot(frame.u_ref()).lo() > 0.0,
                     "the band's seam reference points at face_a's foot"
                 );
-                let circle = Curve3::circle(center, n, radius, u_ref);
+                let circle = Curve3::Circle(geom::Circle::new(frame, radius.size()));
                 round(Some(circle), center)?
             }
             (EndSection::Ellipse(ellipse), Some((spine, ..))) => {
@@ -362,25 +371,46 @@ struct SliverBoundary<T: Real> {
     rims: [(Curve3<T>, (T, T)); 2],
 }
 
-/// A round section in the end plane, as the ellipse `shape` centred at
+/// A round section in the end plane, as the conic `shape` centred at
 /// the origin and seamed along its larger semi-axis: `p − center` is
 /// inside it when its unit coordinates ([`geom::Conic::unit_in_plane`])
 /// lie inside the unit circle. `1/minor` bounds the scaling's stretch
 /// ([`Self::depth`], [`Self::outside`]).
 #[derive(Clone, Copy)]
 struct SectionFrame<T: Real> {
-    shape: geom::Ellipse<T>,
+    shape: SectionShape<T>,
+}
+
+/// The end curve's carrier moved to the origin, major semi-axis first:
+/// a circle as it is, an ellipse quarter-turned where its seam is the
+/// minor axis ([`geom::Ellipse::quarter_turned_where`]).
+#[derive(Clone, Copy)]
+enum SectionShape<T: Real> {
+    Circle(geom::Circle<T>),
+    Ellipse(geom::Ellipse<T>),
 }
 
 impl<T: Bounds> SectionFrame<T> {
+    /// The section's conic.
+    fn conic(&self) -> &dyn geom::Conic<T> {
+        match &self.shape {
+            SectionShape::Circle(c) => c,
+            SectionShape::Ellipse(e) => e,
+        }
+    }
+
     /// The section's smaller semi-axis.
     fn minor(self) -> T {
-        geom::Conic::speed_lo(&self.shape)
+        self.conic().speed_lo()
     }
 
     /// `d` in the section's unit coordinates.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a conic restated on a frame the caller holds, or a point read about a centre an arc-held ellipse derives: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
     fn unit(self, d: Vec3<T>) -> (T, T) {
-        geom::Conic::unit_in_plane(&self.shape, Point3::origin() + d)
+        self.conic().unit_in_plane(Point3::origin() + d)
     }
 
     /// The section's scaled radius at `d`: below one inside it.
@@ -397,11 +427,15 @@ impl<T: Bounds> SectionFrame<T> {
     /// length by more than `1/minor`. A scaled radius `ρ < 1` is at
     /// least `minor·(1 − ρ)` from the section, which shrinks no length
     /// by less than `minor`. `None` for a carrier with no closed form.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
     fn depth(self, carrier: &Curve3<T>, (ta, tb): (T, T), center: Point3<T>) -> Option<T> {
         let rho = match *carrier {
             Curve3::Line(geom::Line { origin, dir }) => self
-                .scaled(origin + dir * ta - center)
-                .max(self.scaled(origin + dir * tb - center)),
+                .scaled(origin + dir.get() * ta - center)
+                .max(self.scaled(origin + dir.get() * tb - center)),
             Curve3::Circle(_) | Curve3::Ellipse(_) => match carrier.conic() {
                 Some(k) => self.scaled(k.frame().origin() - center) + k.speed_hi() / self.minor(),
                 None => unreachable!("a circle or an ellipse is a conic"),
@@ -419,11 +453,15 @@ impl<T: Bounds> SectionFrame<T> {
     /// `a/minor` short of `c`'s. A scaled radius `ρ > 1` is at least
     /// `minor·(ρ − 1)` from the section, as in [`Self::depth`]. `None`
     /// for a carrier with no closed form.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
     fn outside(self, carrier: &Curve3<T>, (ta, tb): (T, T), center: Point3<T>) -> Option<T> {
         let rho = match *carrier {
             Curve3::Line(geom::Line { origin, dir }) => {
                 let at = |p: Point3<T>| self.unit(p - center);
-                let (a, b) = (at(origin + dir * ta), at(origin + dir * tb));
+                let (a, b) = (at(origin + dir.get() * ta), at(origin + dir.get() * tb));
                 let (ex, ey) = (b.0 - a.0, b.1 - a.1);
                 let s = (T::zero() - (a.0 * ex + a.1 * ey) / (ex.powi(2) + ey.powi(2)))
                     .max(T::zero())
@@ -517,22 +555,21 @@ impl<T: Decide + Bounds> CapSliver<T> {
         let pa = line.at(ta);
         let chord = line.at(tb) - pa;
         // The chord is not the zero vector: the window is a certified
-        // edge's, decided forward at certification, and certification
-        // refuses a line carrier whose `dir` is the zero vector
-        // (`EdgeCurve::certify`'s Line arm), so a surgery-minted line of
-        // zero direction cannot reach this reading. That is all it
-        // decides: a chord shorter than the format's squares reach
-        // (about 1e-154 m at `f64`) still reads `len` as zero here, as
-        // any plain norm does.
-        let len = chord.norm();
-        let e = chord * (one / len);
+        // edge's, decided forward at certification (`ta < tb`), and the
+        // line's direction is unit, so over the reals the chord's length
+        // is `tb − ta > 0`. A chord shorter than the format's squares
+        // reach (about 1e-154 m at `f64`) still reads its length as zero,
+        // as any plain norm does, and the chord door then answers poison
+        // ([`UnitVec3::chord`]) rather than a direction.
+        let (e_unit, len) = UnitVec3::chord(chord);
+        let e = e_unit.get();
         let q0 = pa - self.center;
         // `‖q‖² = (s + b)² + d2`, `d2` read off the foot's own offset
         // as [`piece_distance`] reads it, which does not cancel far
         // from `center` as `q0·q0 − b²` does.
         let (b, rho) = geom::Line {
             origin: self.center,
-            dir: e,
+            dir: e_unit,
         }
         .height_and_distance(pa);
         let d2 = rho.powi(2);
@@ -622,6 +659,10 @@ impl<T: Decide + Bounds> CapSliver<T> {
 /// semi-axis, which holds it, and the disc of its minor, which it holds.
 /// Two segments are read by each one's line: two segments that do not
 /// meet always leave one of them wholly on one side of the other's line.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 fn apart<T: Decide + Bounds>(a: Piece<'_, T>, b: Piece<'_, T>, n: Vec3<T>) -> Option<T> {
     let round = |c: &Curve3<T>| {
         c.conic()
@@ -633,7 +674,7 @@ fn apart<T: Decide + Bounds>(a: Piece<'_, T>, b: Piece<'_, T>, n: Vec3<T>) -> Op
     };
     let side = |(x, _): Piece<'_, T>, (y, window): Piece<'_, T>| {
         let geom::Line { origin, dir } = x.as_line()?;
-        let (low, high) = piece_along(y, window, origin, n.cross(dir).normalize())?;
+        let (low, high) = piece_along(y, window, origin, n.cross(dir.get()).normalize())?;
         Some(low.max(T::zero() - high))
     };
     match (round(a.0), round(b.0)) {
@@ -680,8 +721,8 @@ impl<T: Decide + Bounds> CapSliver<T> {
         let mut least = (section.minor() * (section.scaled(q) - T::one()))
             .min(b.axis.cross(ua).normalize().dot(q))
             .min(ub.cross(b.axis).normalize().dot(q));
-        let ray = Curve3::line(self.center, q);
-        let span = (T::zero(), T::one());
+        let (ray, reach) = geom::Line::chord(self.center, p);
+        let (ray, span) = (Curve3::Line(ray), (T::zero(), reach));
         for (rim, window) in &b.rims {
             least = least.min(apart((&ray, span), (rim, *window), b.axis)?);
         }
@@ -734,18 +775,22 @@ impl<T: Decide + Bounds> CapSliver<T> {
         cut: bool,
         band: Band,
     ) -> CycleReading<T> {
-        if !cut && let Some(depth) = self.ring_inside(pieces).filter(|d| sure(*d, band)) {
+        if !cut
+            && let Some(depth) = self
+                .ring_inside(pieces)
+                .filter(|d| sure(RING_INSIDE, *d, band))
+        {
             return CycleReading::Inside(T::zero() - depth);
         }
         let deepest = pieces
             .iter()
             .filter_map(|&(carrier, window)| self.reaches_in(carrier, window))
-            .filter(|x| sure(*x, band))
+            .filter(|x| sure(REACHES_IN, *x, band))
             .reduce(|m, x| m.max(x));
         let reaches_out = cut
             || pieces.iter().any(|&(carrier, window)| {
                 self.reaches_out(carrier, window)
-                    .is_some_and(|x| sure(x, band))
+                    .is_some_and(|x| sure(REACHES_OUT, x, band))
             });
         match deepest.filter(|_| reaches_out) {
             Some(depth) => CycleReading::Crossing(T::zero() - depth),
@@ -832,6 +877,10 @@ impl<T: Decide + Bounds> CapSliver<T> {
     /// old vertex, a rim, or the end face's half of a rim does not
     /// resolve, or a round end curve does not run forward from one foot
     /// to the other.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
     fn of(
         body: &Body<T>,
         vertex: VertexKey,
@@ -851,32 +900,27 @@ impl<T: Decide + Bounds> CapSliver<T> {
         let (center, round) = match curve {
             EndCurve::Chord => (foot_a.mid(foot_b), None),
             EndCurve::Round(arc) => {
-                // The frame with the major semi-axis first
-                // (`Curve3::major_frame`).
-                let (center, axis, major, minor, u) = match *arc {
-                    Curve3::Circle(
-                        circle @ geom::Circle {
-                            frame: carrier_frame_3,
-                            ..
-                        },
-                    ) => {
-                        let (center, axis, u_ref) = (
-                            carrier_frame_3.origin(),
-                            carrier_frame_3.axis(),
-                            carrier_frame_3.u_ref(),
-                        );
-                        let radius = circle.radius();
-                        (center, axis, radius, radius, u_ref)
-                    }
-                    ref ellipse @ Curve3::Ellipse(geom::Ellipse {
-                        frame: carrier_frame,
-                        ..
-                    }) => {
-                        let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
-                        let Some(f) = ellipse.major_frame() else {
+                // The carrier moved to the origin, its major semi-axis
+                // first (as `Curve3::major_frame` reads it).
+                let origin = Point3::origin();
+                let (center, axis, shape) = match *arc {
+                    Curve3::Circle(circle) => (
+                        circle.frame().origin(),
+                        circle.axis(),
+                        SectionShape::Circle(circle.centred_at(origin)),
+                    ),
+                    Curve3::Ellipse(the_ellipse) => {
+                        // Turned where the major semi-axis is the second,
+                        // its phase a quarter turn on (`MajorFrame::phase`).
+                        let Some(major) = arc.major_frame() else {
                             unreachable!("an Ellipse carrier has a major frame")
                         };
-                        (center, axis, f.major, f.minor, f.major_dir)
+                        let major_first = the_ellipse.quarter_turned_where(major.phase);
+                        (
+                            the_ellipse.frame().origin(),
+                            the_ellipse.axis(),
+                            SectionShape::Ellipse(major_first.centred_at(origin)),
+                        )
                     }
                     Curve3::Line(_)
                     | Curve3::Spiric { .. }
@@ -899,20 +943,14 @@ impl<T: Decide + Bounds> CapSliver<T> {
                 if (tb - ta).lo() <= 0.0 {
                     return Err(backward());
                 }
-                let frame = SectionFrame {
-                    shape: geom::Ellipse::new(
-                        geom::Frame::new(Point3::origin(), axis, u),
-                        major,
-                        minor,
-                    ),
-                };
+                let frame = SectionFrame { shape };
                 (center, Some((frame, axis)))
             }
         };
         let toward = (pv - center).normalize();
         let mut directions = vec![toward];
         if let Some((frame, _)) = round {
-            let (u, w) = (frame.shape.frame.u_ref(), frame.shape.frame.v_ref());
+            let (u, w) = (frame.conic().u_ref(), frame.conic().v_ref());
             directions.extend([u, -u, w, -w]);
         }
         // `reach` and the floors over the rim pieces alone: `A` adds no
@@ -1273,7 +1311,7 @@ pub(in crate::blend) fn fold_sliver<T: Decide>(
     let (ahp, ahm) = halves_of(body, rims.a.near)
         .ok_or_else(|| unresolved(EntityId::Edge(rims.a.near), "a split rim's near piece"))?;
     // The sliver is on whichever side of the near piece is NOT the band.
-    let dying = if face_of_half(body, ahp) == Some(band) {
+    let dying = if body.face_of_half_edge(ahp) == Some(band) {
         ahm
     } else {
         ahp
@@ -1296,6 +1334,20 @@ pub(in crate::blend) fn fold_sliver<T: Decide>(
     rec.dead.vertices.push(vertex);
     Ok(())
 }
+
+/// The end face's calls of `reach::sure`, one site per call.
+const RING_INSIDE: TestSite = TestSite::new(
+    "blend_end_face_ring_inside",
+    "a ring lies surely inside the end face",
+);
+const REACHES_IN: TestSite = TestSite::new(
+    "blend_end_face_reaches_in",
+    "a piece reaches surely into the end face",
+);
+const REACHES_OUT: TestSite = TestSite::new(
+    "blend_end_face_reaches_out",
+    "a piece reaches surely out of the end face",
+);
 
 #[cfg(test)]
 mod line_meter_fuzz;
@@ -1327,15 +1379,15 @@ mod tests {
                 rims: [EdgeKey::default(); 2],
                 center: Point3::new(f(0.0), f(0.0), f(0.0)),
                 inside: self.section.map(|(a, major, minor)| SectionFrame {
-                    shape: geom::Ellipse::new(
+                    shape: super::SectionShape::Ellipse(geom::Ellipse::new(
                         geom::Frame::new(
                             Point3::new(f(0.0), f(0.0), f(0.0)),
                             Vec3::new(f(0.0), f(0.0), f(1.0)),
                             v(a.cos(), a.sin()),
                         ),
-                        f(major),
-                        f(minor),
-                    ),
+                        geom_core::Size::fixture(f(major)),
+                        geom_core::Size::fixture(f(minor)),
+                    )),
                 }),
                 reach: f(self.reach),
                 floors: self
@@ -1351,23 +1403,16 @@ mod tests {
         /// `Interval`.
         pub(super) fn meter(&self, a: (f64, f64), b: (f64, f64)) -> (f64, Interval) {
             let at = |x: f64, y: f64| Point3::new(x, y, 0.0);
-            let dir = Vec3::new(b.0 - a.0, b.1 - a.1, 0.0);
             let iv = Interval::from_f64;
+            // The segment is its chord, its span in metres, at each scalar
+            // from its own two ends.
+            let ip = |x: f64, y: f64| Point3::new(iv(x), iv(y), iv(0.0));
+            let (line, len) = geom::Line::chord(at(a.0, a.1), at(b.0, b.1));
+            let (line_i, len_i) = geom::Line::chord(ip(a.0, a.1), ip(b.0, b.1));
             (
-                self.sliver::<f64>().line_clearance(
-                    geom::Line {
-                        origin: at(a.0, a.1),
-                        dir,
-                    },
-                    (0.0, 1.0),
-                ),
-                self.sliver::<Interval>().line_clearance(
-                    geom::Line {
-                        origin: Point3::new(iv(a.0), iv(a.1), iv(0.0)),
-                        dir: Vec3::new(iv(dir.x), iv(dir.y), iv(0.0)),
-                    },
-                    (iv(0.0), iv(1.0)),
-                ),
+                self.sliver::<f64>().line_clearance(line, (0.0, len)),
+                self.sliver::<Interval>()
+                    .line_clearance(line_i, (iv(0.0), len_i)),
             )
         }
 
@@ -1508,11 +1553,12 @@ mod tests {
                             "{what}, {scalar}: {a:?} → {b:?}: {read} is below the least G {least}"
                         );
                     }
-                    let carrier = Curve3::line(
-                        Point3::new(a.0, a.1, 0.0),
-                        Vec3::new(b.0 - a.0, b.1 - a.1, 0.0),
-                    );
-                    let whole = region.sliver::<f64>().whole_clearance(&carrier, (0.0, 1.0));
+                    let (chord, chord_len) =
+                        geom::Line::chord(Point3::new(a.0, a.1, 0.0), Point3::new(b.0, b.1, 0.0));
+                    let carrier = Curve3::Line(chord);
+                    let whole = region
+                        .sliver::<f64>()
+                        .whole_clearance(&carrier, (0.0, chord_len));
                     handed_over += usize::from(m > 1e-3 && whole.is_some_and(|w| w <= 0.0));
                 }
             }
@@ -1547,8 +1593,10 @@ mod tests {
         let (a, b) = (at(-1.0e4), at(1.0e4));
         let (m, iv) = region.meter(a, b);
         assert!((m + 0.15).abs() < 1e-11, "f64 reads {m}, not −0.15");
+        // `1.0047e-10` under: the chord's far end rounds at `1e4` m on
+        // its unit direction, where a stated `b − a` landed on `b`.
         assert!(
-            iv.lo() <= -0.15 && iv.lo() > -0.15 - 1e-10,
+            iv.lo() <= -0.15 && iv.lo() > -0.15 - 2e-10,
             "Interval reads {iv:?}, not −0.15"
         );
     }
@@ -1602,8 +1650,14 @@ mod tests {
             "f64 reads {m}, the least G is {least}: {}",
             what()
         );
+        // The chord's far end is `a + e·len` on its unit direction,
+        // rounded at the reach of `a`, where a stated `b − a` landed on `b`
+        // exactly: over the length, that rounding is `e`'s width, and the
+        // reading carries it at the reach of the centre.
+        let far_end = 8.0 * f64::EPSILON * (1.0 + a.0.hypot(a.1)).powi(2) / scale;
         assert!(
-            iv.lo() <= least + slack && iv.lo() >= m - 1e-12 * (1.0 + a.0.hypot(a.1) + scale),
+            iv.lo() <= least + slack
+                && iv.lo() >= m - 1e-12 * (1.0 + a.0.hypot(a.1) + scale) - far_end,
             "Interval reads {iv:?}, f64 {m}, the least G is {least}: {}",
             what()
         );
@@ -1687,18 +1741,25 @@ mod tests {
         let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
         let v = |x: f64, y: f64| Vec3::new(x, y, 0.0);
         let rim = |o: Point3<f64>, d: Vec3<f64>| {
-            (Curve3::Line(geom::Line { origin: o, dir: d }), (0.0, 1.0))
+            // The rim is its chord `o → o + d`, its span in metres.
+            (
+                Curve3::Line(geom::Line {
+                    origin: o,
+                    dir: geom_core::UnitVec3::squared(d),
+                }),
+                (0.0, d.norm()),
+            )
         };
         CapSliver {
             cap: FaceKey::default(),
             rims: [EdgeKey::default(); 2],
             center: p(0.0, 0.0),
             inside: Some(SectionFrame {
-                shape: geom::Ellipse::new(
+                shape: super::SectionShape::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(p(0.0, 0.0), Vec3::unit_z(), v(1.0, 0.0)),
-                    1.0,
-                    1.0,
-                ),
+                    geom_core::Size::fixture(1.0),
+                    geom_core::Size::fixture(1.0),
+                )),
             }),
             reach: 2f64.sqrt(),
             floors: Vec::new(),
@@ -1718,7 +1779,7 @@ mod tests {
         Curve3::circle(
             Point3::new(x, y, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            r,
+            geom_core::Size::fixture(r),
             Vec3::new(1.0, 0.0, 0.0),
         )
     }

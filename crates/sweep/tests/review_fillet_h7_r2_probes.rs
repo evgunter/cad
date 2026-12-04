@@ -167,19 +167,13 @@ fn r2_the_mutant_cut_off_arc_is_refused_at_the_attachment_gate() {
         .and_then(|g| g.certified())
         .unwrap()
         .clone();
-    let Curve3::Circle(
-        conic_k @ geom::Circle {
-            frame: carrier_frame_10,
-            ..
-        },
-    ) = *c.carrier()
-    else {
+    let Curve3::Circle(conic_k) = *c.carrier() else {
         panic!("a cut-off arc is a circle");
     };
     let (center, axis, u_ref) = (
-        carrier_frame_10.origin(),
-        carrier_frame_10.axis(),
-        carrier_frame_10.u_ref(),
+        conic_k.frame().origin(),
+        conic_k.frame().axis(),
+        conic_k.frame().u_ref(),
     );
     let radius = conic_k.radius();
     let EdgeDescription::Intersection {
@@ -194,11 +188,16 @@ fn r2_the_mutant_cut_off_arc_is_refused_at_the_attachment_gate() {
     for (label, carrier) in [
         (
             "wrong radius",
-            Curve3::circle(center, axis, radius * 1.05, u_ref),
+            Curve3::circle(center, axis, geom_core::Size::fixture(radius * 1.05), u_ref),
         ),
         (
             "wrong centre",
-            Curve3::circle(center + Vec3::new(0.01, 0.0, 0.0), axis, radius, u_ref),
+            Curve3::circle(
+                center + Vec3::new(0.01, 0.0, 0.0),
+                axis,
+                geom_core::Size::fixture(radius),
+                u_ref,
+            ),
         ),
     ] {
         let mut body = out.body.clone().into_body();

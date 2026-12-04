@@ -63,14 +63,14 @@ fn cylinder(origin: Point3<f64>, axis: Vec3<f64>, radius: f64) -> Surface<f64> {
     };
     Surface::Cylinder {
         frame: geom::Frame::new(origin, axis, (u - axis * u.dot(axis)).normalize()),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
 fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -78,7 +78,7 @@ fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
 fn cone(alpha: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     }
 }
 
@@ -94,12 +94,12 @@ fn measure(s: &Surface<f64>, y: Point3<f64>) -> (f64, Vec3<f64>) {
             let (origin, axis) = (frame.origin(), frame.axis());
             let v = y - origin;
             let r = v - axis * v.dot(axis);
-            ((r.norm() - radius).abs(), r.normalize())
+            ((r.norm() - radius.get()).abs(), r.normalize())
         }
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             let v = y - center;
-            ((v.norm() - radius).abs(), v.normalize())
+            ((v.norm() - radius.get()).abs(), v.normalize())
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -711,8 +711,7 @@ fn a_coarse_carriers_extremum_mid_span_is_read_tightly() {
 fn a_torus_section_states_nothing() {
     let torus = Surface::Torus {
         frame: geom::Frame::new(p(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 1.25,
-        minor_radius: 0.25,
+        ring: geom::RingTorus::fixture(1.25, 0.25, geom_core::Tol::witness()),
     };
     let carrier = mapped_arc((0.0, 1.0), |x, y| Vec3::new(x, y, 0.0), p(0.0, 0.0, 0.0));
     let got = tube_bounds(
@@ -773,8 +772,9 @@ fn a_second_component_inside_the_tube_owes_it_and_refuses() {
 /// sweep near the apex where limb 2 still holds and the section is still
 /// minted past the escalation), the arc's vertex stands `d/tan α ≈ 9e-6`
 /// above the apex, under the stretch's pad: the padded stretch straddles
-/// the apex's height, so the section states nothing, and the edge
-/// refuses naming the cone, which no tube encloses.
+/// the apex's height, so the section states nothing. The edge owes the
+/// tube, and every box of its chain straddles the apex's height, off
+/// the cone arm's gate: the ladder answers nothing (`ProbeSilent`).
 #[test]
 fn a_stretch_at_the_apex_height_owes_the_tube_and_refuses() {
     let wide = Band::new(1e-6, 1e-5).unwrap();
@@ -803,10 +803,13 @@ fn a_stretch_at_the_apex_height_owes_the_tube_and_refuses() {
     let got = geom_brep::analytic_rung3(&arc, arc.domain(), &plane(q, n), &cone(alpha), wide);
     assert_eq!(
         got,
-        Err(AnalyticRung3Refusal::NoTubeEnclosure {
-            operand: geom::SurfaceKind::Cone
-        }),
-        "the edge owes the tube and refuses naming the cone"
+        Err(AnalyticRung3Refusal::Tube(
+            geom_brep::edge_nurbs::TubeRefusal::ProbeSilent {
+                rungs: 1,
+                refused: 1
+            }
+        )),
+        "the edge owes the tube and its every box is off the cone's gate"
     );
 }
 
@@ -879,7 +882,7 @@ fn over_a_box_the_bounds_hold_for_every_member_or_are_not_stated() {
     let lifted = arc.map_scalar(geom_core::Real::from_f64);
     let (d0, d1) = arc.domain();
     let params = (Interval::from_bounds(d0, d0), Interval::from_bounds(d1, d1));
-    let wall = cone(alpha).map_scalar(geom_core::Real::from_f64);
+    let wall = cone(alpha).map_scalar(geom_core::lift::Embed);
     for (width, states) in [(1e-13, true), (1e-3, false)] {
         let cut = Surface::Plane {
             frame: geom::Frame::new(

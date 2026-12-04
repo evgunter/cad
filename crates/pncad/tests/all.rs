@@ -59,7 +59,7 @@ use test_utils::source::{ItemBody, balanced_end, code_and_literals, code_only, i
 /// The resolution these rows read a number at: `1024 ε`, read from its
 /// one home, `topo::test_support::pinned_resolution`, through the
 /// façade (this crate's self dev-dependency turns `test-support` on).
-fn pinned_resolution(tol: Tol) -> Settle<f64> {
+fn pinned_resolution(tol: Tol) -> pncad::topo::Question<f64> {
     pncad::topo::test_support::pinned_resolution(tol)
 }
 
@@ -195,7 +195,9 @@ fn fit_payload(e: &pncad::geom::FitError) {
 fn node_error_payload(e: &pncad::document::NodeErrorKind) {
     match e {
         pncad::document::NodeErrorKind::Blend { error, .. } => named::<&BlendError>(error),
-        pncad::document::NodeErrorKind::Boolean(inner) => named::<&BooleanError>(inner),
+        pncad::document::NodeErrorKind::Boolean { error: inner, .. } => {
+            named::<&BooleanError>(inner)
+        }
         pncad::document::NodeErrorKind::Transform(inner) => named::<&TransformError>(inner),
         _ => {}
     }
@@ -274,9 +276,8 @@ fn contain_payload(e: &pncad::topo::boolean::ContainError) {
 // Defined directly in its crate's root module with no `pub use` line,
 // which is why a re-export-driven scan walked past it.
 fn ellipse_payload(e: &pncad::geom::EllipseInvalid) {
-    if let pncad::geom::EllipseInvalid::Escalated(inner) = e {
-        named::<&pncad::geom_core::Indeterminate>(inner);
-    }
+    let pncad::geom::EllipseInvalid::Frame(inner) = e;
+    named::<&pncad::geom_core::OrthonormalizeError>(inner);
 }
 
 // A public error-adjacent struct carrying a cross-crate refusal.
@@ -414,6 +415,7 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::TurnOverrunChord => "turn_overrun_chord",
         BlendDecision::TurnFeet => "turn_feet",
         BlendDecision::MitreSection => "mitre_section",
+        BlendDecision::CarrierFrame => "carrier_frame",
     }
 }
 
@@ -791,7 +793,11 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
     match PathNoCornerReason::<f64>::CarriersTangent {
         PathNoCornerReason::CarriersTangent | PathNoCornerReason::CarriersDoNotMeet => {}
         PathNoCornerReason::TurnWithinTolerance {
-            lever_of: TurnLever::ShorterLeg | TurnLever::AnchorSeparation,
+            turn:
+                LeveredTurn {
+                    lever_of: TurnLever::ShorterLeg | TurnLever::AnchorSeparation,
+                    ..
+                },
             ..
         } => {}
     }
@@ -843,8 +849,11 @@ fn a_tube_is_minted_and_built_from_prelude_names_alone() {
     let built =
         tube_along_arc(frame, major, TubeWindow::Full, minor, tol).expect("the tube builds");
     let props = mass_properties(
-        &pncad::topo::finish(pncad::topo::Body::clone(&built.body), tol)
-            .expect("the measured body passes tier 3"),
+        &pncad::topo::finish(
+            pncad::topo::Built::of(pncad::topo::Body::clone(&built.body)),
+            tol,
+        )
+        .expect("the measured body passes tier 3"),
         tol,
         pinned_resolution(tol),
     )
@@ -1019,6 +1028,7 @@ fn the_resolution_payloads_are_matchable_through_the_select_list() {
         match cause.standing {
             NodeStanding::Failed { node } => ("target_failed", node),
             NodeStanding::Poisoned { through, .. } => ("target_poisoned", through),
+            NodeStanding::Members { node } => ("target_members", node),
             NodeStanding::NotEvaluated { node } | NodeStanding::NotInDocument { node } => {
                 ("target_not_evaluated", node)
             }
@@ -1126,8 +1136,8 @@ fn the_polygon_door_authors_through_the_lattice() {
     // CORNER. A raw vertex table would have accepted this and left it
     // for validate.
     match polygon::<f64>(&[(0.0, 0.0), (1.0, 0.0), (2.0, 0.0)], tol) {
-        Err(PathError::JunctionTangent { .. }) => {}
-        other => panic!("a collinear corner must refuse as JunctionTangent: {other:?}"),
+        Err(PathError::JunctionTurnWithinTolerance { .. }) => {}
+        other => panic!("a collinear corner must refuse as JunctionTurnWithinTolerance: {other:?}"),
     }
 }
 
@@ -1240,8 +1250,11 @@ fn the_authoring_ladder_runs_on_one_dependency() {
     // A primitive body: no declared contacts, so the tier-3 arm.
     ladder(&built.body, None);
 
-    let finished = pncad::topo::finish(pncad::topo::Body::clone(&built.body), Tol::witness())
-        .expect("the measured body passes tier 3");
+    let finished = pncad::topo::finish(
+        pncad::topo::Built::of(pncad::topo::Body::clone(&built.body)),
+        Tol::witness(),
+    )
+    .expect("the measured body passes tier 3");
     let props = mass_properties(&finished, Tol::witness(), pinned_resolution(Tol::witness()))
         .expect("mass properties");
     assert!(
@@ -1268,7 +1281,7 @@ fn the_authoring_ladder_runs_on_one_dependency() {
 /// `kind` is the ratified case split. The two arms are two disjoint
 /// sets of handles rather than one shape with a label: a partial
 /// revolution has wedge CAPS and both meridian chains, a full one has
-/// no caps, one seam chain, and the wire case's second π-band. So
+/// no caps, one seam chain of wrap edges, and the wire flag. So
 /// "which faces did my revolve make" is answered by this branch and
 /// by no other, and every key type the arms carry is on the same
 /// list.
@@ -1322,22 +1335,13 @@ fn revolved_kind_is_matchable(kind: &RevolvedKind<f64>) -> &'static str {
         } => {
             named::<FaceKey>(*start_cap);
             named::<FaceKey>(*end_cap);
-            named::<&Vec<Vec<EdgeKey>>>(start_meridians);
-            named::<&Vec<Vec<EdgeKey>>>(end_meridians);
+            named::<&Vec<Vec<Option<EdgeKey>>>>(start_meridians);
+            named::<&Vec<Vec<Option<EdgeKey>>>>(end_meridians);
             "partial"
         }
-        RevolvedKind::Full {
-            wire,
-            meridians,
-            pi_walls,
-            pi_meridians,
-            pi_rims,
-        } => {
+        RevolvedKind::Full { wire, meridians } => {
             named::<bool>(*wire);
             named::<&Vec<Vec<Option<EdgeKey>>>>(meridians);
-            named::<&Vec<Option<FaceKey>>>(pi_walls);
-            named::<&Vec<Option<EdgeKey>>>(pi_meridians);
-            named::<&Vec<Option<EdgeKey>>>(pi_rims);
             "full"
         }
     }
@@ -1437,7 +1441,6 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
         eps_in,
         normalizations,
         instances,
-        contacts,
         coincidences,
     } = imported
     else {
@@ -1456,6 +1459,7 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
     named::<Vec<PlacedInstance>>(instances.clone());
     // The touches between instances the gate recorded, and the rows
     // they cite: none, since one box touches nothing.
+    let contacts = body.records();
     named::<ContactRecords>(contacts.clone());
     named::<Vec<pncad::document::coincidence::Coincidence>>(coincidences.clone());
     assert!(
@@ -1525,10 +1529,14 @@ fn normalization_kind_is_readable(kind: &NormalizationKind) -> &'static str {
         NormalizationKind::ChartSingularityVertex { found } => match found {
             SingularityFound::Interior => "chart_singularity_vertex_interior",
             SingularityFound::InsideEdge => "chart_singularity_vertex_inside_edge",
-            SingularityFound::ValenceOneVertex => "chart_singularity_vertex_valence_one",
         },
         NormalizationKind::SeamlessPeriodicBand => "seamless_periodic_band",
+        NormalizationKind::CollapsedSideMadeOne { moved_by } => {
+            named::<&f64>(moved_by);
+            "collapsed_side_made_one"
+        }
         NormalizationKind::JoinedEdges => "joined_edges",
+        NormalizationKind::MergedFaces => "merged_faces",
         NormalizationKind::EdgeSplitAtC0Knot => "edge_split_at_c0_knot",
         NormalizationKind::FaceSplitAtC0Knot => "face_split_at_c0_knot",
         NormalizationKind::PlacementReMinted {
@@ -1631,7 +1639,7 @@ fn a_boolean_result_validates_at_tier_3_prime() {
 
     // The tier-3′ arm, with the operation's OWN contacts — not an
     // empty set. This is what makes 3′ meaningful.
-    ladder(&result.body, Some(&result.contacts));
+    ladder(&result.body, Some(result.contacts()));
 
     let props = mass_properties(
         &result.body,
@@ -2312,7 +2320,7 @@ fn product_is(
             let (next, at) = insert(
                 doc,
                 Node::Assemble {
-                    members: Bodies::Spelled(
+                    members: Bodies::spelled(
                         several
                             .iter()
                             .map(|&copy| BodyRead::plain(Operand::Node(copy)))
@@ -2498,12 +2506,12 @@ fn a_recorded_paths_chain_becomes_a_profile_program_node() {
     let evaluated = doors_evaluate(&doc);
     let volume = mass_properties(
         &pncad::topo::finish(
-            pncad::topo::Body::clone(
+            pncad::topo::Built::of(pncad::topo::Body::clone(
                 match &evaluated.value(body).expect("the plate evaluated").payload {
                     ValuePayload::Body(b) => b.body(),
                     other => panic!("expected a body, got {other:?}"),
                 },
-            ),
+            )),
             Tol::witness(),
         )
         .expect("the measured body passes tier 3"),
@@ -2538,12 +2546,12 @@ fn the_persist_doors_round_trip_through_the_facade() {
     let before = doors_evaluate(&doc);
     let volume = mass_properties(
         &pncad::topo::finish(
-            pncad::topo::Body::clone(
+            pncad::topo::Built::of(pncad::topo::Body::clone(
                 match &before.value(body_node).expect("the box evaluated").payload {
                     pncad::document::ValuePayload::Body(b) => b.body(),
                     other => panic!("expected a body, got {}", other.kind_name()),
                 },
-            ),
+            )),
             Tol::witness(),
         )
         .expect("the measured body passes tier 3"),
@@ -2569,7 +2577,7 @@ fn the_persist_doors_round_trip_through_the_facade() {
     let after = doors_evaluate(&loaded);
     let replayed = mass_properties(
         &pncad::topo::finish(
-            pncad::topo::Body::clone(
+            pncad::topo::Built::of(pncad::topo::Body::clone(
                 match &after
                     .value(body_node)
                     .expect("the box re-evaluated")
@@ -2578,7 +2586,7 @@ fn the_persist_doors_round_trip_through_the_facade() {
                     pncad::document::ValuePayload::Body(b) => b.body(),
                     other => panic!("expected a body, got {}", other.kind_name()),
                 },
-            ),
+            )),
             Tol::witness(),
         )
         .expect("the measured body passes tier 3"),
@@ -2766,7 +2774,7 @@ fn the_export_door_refuses_typed_not_vaguely() {
     let (doc, downstream) = insert(
         doc,
         Node::Union {
-            members: pncad::document::Bodies::Spelled(vec![cut.into(), first_box.into()]),
+            members: pncad::document::Bodies::spelled(vec![cut.into(), first_box.into()]),
         },
     );
     let ev = doors_evaluate(&doc);
@@ -2897,7 +2905,7 @@ fn plate_param_facade_only() -> (pncad::document::ProfileDoc, pncad::document::R
     let (doc, solid) = insert(
         doc,
         Node::Union {
-            members: pncad::document::Bodies::Spelled(vec![plate.into(), tab.into()]),
+            members: pncad::document::Bodies::spelled(vec![plate.into(), tab.into()]),
         },
     );
     let (doc, copy) = place(doc, solid);
@@ -3033,8 +3041,11 @@ fn plate_param_authors_facade_only_and_its_saved_text_is_pinned() {
         panic!("a union yields a body");
     };
     let volume = mass_properties(
-        &pncad::topo::finish(pncad::topo::Body::clone(body.body()), Tol::witness())
-            .expect("the measured body passes tier 3"),
+        &pncad::topo::finish(
+            pncad::topo::Built::of(pncad::topo::Body::clone(body.body())),
+            Tol::witness(),
+        )
+        .expect("the measured body passes tier 3"),
         Tol::witness(),
         pinned_resolution(Tol::witness()),
     )
@@ -3363,7 +3374,7 @@ fn workspace_resolve_door_refusals_meet_the_standard_and_their_recourses_get_thr
             message: "the canonical form would not serialize".to_owned(),
         }),
     }
-    .resolve_failure(Scan::AtOpen);
+    .resolve_failure(Scan::AtOpen, doc_ref.id);
     rows.push((
         "Resolve/Pin",
         PartFault::Unresolved {
@@ -3831,8 +3842,11 @@ fn asm2a_row1_two_instances_through_a_real_workspace() {
         pncad::document::product(&part_doc, &part_ev, Tol::witness()).expect("the part's product");
     let vol = |b: &pncad::topo::Body<f64>| {
         pncad::topo::mass_properties(
-            &pncad::topo::finish(pncad::topo::Body::clone(b), Tol::witness())
-                .expect("the measured body passes tier 3"),
+            &pncad::topo::finish(
+                pncad::topo::Built::of(pncad::topo::Body::clone(b)),
+                Tol::witness(),
+            )
+            .expect("the measured body passes tier 3"),
             Tol::witness(),
             pinned_resolution(Tol::witness()),
         )
@@ -3959,6 +3973,235 @@ fn asm2a_row5b_stale_pin_refuses_through_the_real_store() {
     }
 }
 
+/// **A part recorded at another ε refuses at the seam before any radius
+/// is minted** (DESIGN `[sizes]`): a radius witness's band is the
+/// process's, the only band there is, so a document recorded at another
+/// ε is never built here. The part is a disc's extrusion, whose wall is
+/// a cylinder: at the process's ε its evaluation mints the wall's
+/// radius (the control, read from the extrude's own decision log), and
+/// recorded at another every door refuses before the extrude runs: the
+/// evaluator fails the node `ToleranceConflict`, the load door returns
+/// no document, and the instance is `EpsilonSeam`. A failed node holds
+/// no value and so no log; the refusals are the evidence that nothing
+/// was built.
+#[test]
+fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_minted() {
+    use pncad::document::{
+        DocEdit, LoopProgram, Node, NodeErrorKind, NodeResult, PartFault, ProfileProgram,
+        ResolveFault,
+    };
+    const RADIUS_ROWS: &[&str] = &pncad::geom::rows::RADIUS_ROWS;
+    // The radius mints a node's own decision log holds.
+    let mints = |result: Option<&NodeResult<f64>>| match result {
+        Some(NodeResult::Ok(value)) => value
+            .verdicts
+            .iter()
+            .filter(|v| RADIUS_ROWS.contains(&v.predicate))
+            .count(),
+        _ => 0,
+    };
+    let evaluate = |doc: &pncad::document::ProfileDoc| {
+        pncad::document::evaluate::<f64>(
+            doc,
+            None,
+            &pncad::document::CancelToken::new(),
+            &pncad::document::EvalOptions::default(),
+            Tol::witness(),
+        )
+    };
+    let dir = WsDir::new("eps-seam-witness");
+    let disc = Node::Profile(ProfileProgram {
+        loops: vec![LoopProgram::Circle {
+            centre: [len(0.0), len(0.0)],
+            radius: len(0.5),
+        }],
+        ids: Vec::new(),
+        on: None,
+    });
+    let part = pncad::document::ProfileDoc::empty(
+        pncad::document::DocumentId::derive("eps-seam-witness-part"),
+        Tol::witness(),
+    );
+    let (part, profile) = insert(part, disc);
+    let (part, body) = insert(
+        part,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(1.5),
+        },
+    );
+    let (part, copy) = place(part, body);
+    let part = product_is(part, &[copy]);
+
+    // The control: at the process's ε the wall's radius is minted.
+    let built = evaluate(&part);
+    assert!(
+        matches!(built.result(body), Some(NodeResult::Ok(_))),
+        "the control: the disc extrudes at the process's ε"
+    );
+    assert!(
+        mints(built.result(body)) > 0,
+        "the control: the wall's radius is minted in the extrude's log"
+    );
+
+    // Recorded at another ε, the evaluator refuses every node of it, so
+    // the extrude decides nothing.
+    let elsewhere = applied(
+        &part,
+        DocEdit::SetTolerance {
+            eps: 16.0 * Tol::witness().eps(),
+        },
+    )
+    .doc;
+    let refused = evaluate(&elsewhere);
+    assert!(
+        matches!(
+            refused.result(body),
+            Some(NodeResult::Failed(e))
+                if matches!(e.kind, NodeErrorKind::ToleranceConflict { .. })
+        ),
+        "the evaluator refuses a document recorded at another ε"
+    );
+
+    // Through the store the load refuses first: no document, so nothing
+    // of the part is evaluated, and the instance is the ε seam.
+    let text = pncad::document::save(&elsewhere, Tol::witness()).expect("the document saves");
+    assert!(
+        matches!(
+            pncad::document::load(&text, Tol::witness()),
+            Err(pncad::document::PersistError::ToleranceConflict { .. })
+        ),
+        "the load door refuses a document recorded at another ε"
+    );
+    dir.write("part.pncad", &text);
+    let doc_ref = pncad::document::DocRef {
+        id: elsewhere.id(),
+        pin: pncad::document::content_pin(&elsewhere, Tol::witness()).expect("the pin computes"),
+    };
+    let ws = pncad::workspace::Workspace::open(&dir.0).expect("the scan is clean");
+    let (doc, instance) = insert(
+        pncad::document::ProfileDoc::empty(
+            pncad::document::DocumentId::derive("eps-seam-witness-asm"),
+            Tol::witness(),
+        ),
+        asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
+    );
+    let ev = asm2a_eval(&doc, &ws);
+    match ev.result(instance) {
+        Some(NodeResult::Failed(e)) => assert!(
+            matches!(
+                &e.kind,
+                NodeErrorKind::Part {
+                    fault: PartFault::Unresolved {
+                        fault: ResolveFault::EpsilonSeam,
+                        ..
+                    },
+                    ..
+                }
+            ),
+            "a part recorded at another ε is the ε seam: {:?}",
+            e.kind
+        ),
+        other => panic!("a part recorded at another ε refuses, got {other:?}"),
+    }
+}
+
+/// **A part whose file refuses to load names the part's nodes in the
+/// part's document**: the store's refusal is a sentence, and the
+/// extrude it names is a mention stamped with the part's id, both in the
+/// seam's refusal and in the instance's failure that carries it, never
+/// with the assembly's.
+#[test]
+fn a_parts_load_refusal_mentions_the_parts_nodes_in_the_parts_document() {
+    use pncad::document::{Node, NodeErrorKind, NodeResult, PartFault, PartResolver};
+    let dir = WsDir::new("load-refusal-mentions");
+    let part = pncad::document::ProfileDoc::empty(
+        pncad::document::DocumentId::derive("load-refusal-part"),
+        Tol::witness(),
+    );
+    let (part, profile) = insert(part, square(2.0));
+    let extrude = |profile: pncad::document::RecipeNodeId| Node::Extrude {
+        profile: profile.into(),
+        distance: len(1.5),
+    };
+    let (part, body) = insert(part, extrude(profile));
+    let (part, other) = insert(part, extrude(profile));
+    let (part, copy) = place(part, body);
+    let part = product_is(part, &[copy]);
+    let text = pncad::document::save(&part, Tol::witness()).expect("the part saves");
+    // The body's extrude reads the other extrude's body as its profile.
+    let read = |var: pncad::document::VarId| format!("\"profile\": \"{}\"", var.0);
+    let at = text
+        .find(&format!("\"{}\": {{", body.0))
+        .expect("the file holds the body's node");
+    let from = read(part.output(profile, 0).expect("the profile's output"));
+    let slot = at
+        + text[at..]
+            .find(&from)
+            .expect("the extrude reads its profile");
+    let broken = format!(
+        "{}{}{}",
+        &text[..slot],
+        read(part.output(other, 0).expect("the other extrude's body")),
+        &text[slot + from.len()..]
+    );
+    dir.write("part.pncad", &broken);
+    let doc_ref = pncad::document::DocRef {
+        id: part.id(),
+        pin: pncad::document::content_pin(&part, Tol::witness()).expect("the pin computes"),
+    };
+    let ws = pncad::workspace::Workspace::open(&dir.0).expect("the scan reads the header");
+    let mentions_the_body = |said: &pncad::document::Sentence| {
+        said.mentions()
+            .any(|m| m.node().map(|n| n.id()) == Some(body) && m.document() == Some(part.id()))
+    };
+
+    let failure = PartResolver::resolve(&ws, &doc_ref, Tol::witness())
+        .expect_err("the part's file does not load");
+    assert!(
+        mentions_the_body(&failure.message),
+        "the store names the extrude in the part: {:?}",
+        failure.message
+    );
+
+    let (asm, instance) = insert(
+        pncad::document::ProfileDoc::empty(
+            pncad::document::DocumentId::derive("load-refusal-asm"),
+            Tol::witness(),
+        ),
+        asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
+    );
+    let ev = asm2a_eval(&asm, &ws);
+    let Some(NodeResult::Failed(e)) = ev.result(instance) else {
+        panic!("the instance refuses: {:?}", ev.result(instance));
+    };
+    let NodeErrorKind::Part {
+        fault: fault @ PartFault::Unresolved { message, .. },
+        ..
+    } = &e.kind
+    else {
+        panic!("the part did not resolve: {:?}", e.kind);
+    };
+    assert_eq!(
+        *message, failure.message,
+        "the fault carries the store's sentence"
+    );
+    let said = e.kind_spoken(&asm);
+    assert!(
+        mentions_the_body(&said),
+        "the instance's failure keeps the part's extrude as a mention: {said:?}"
+    );
+    assert!(
+        said.mentions()
+            .all(|m| m.document() != Some(asm.id()) || m.node().map(|n| n.id()) == Some(instance)),
+        "no node of the part is stamped with the assembly's id: {said:?}"
+    );
+    assert!(
+        said.to_string().contains(&failure.message.to_string()),
+        "and reads as the store's words: {fault}"
+    );
+}
+
 /// Row 1 (D9 across two fresh processes) — the assembly's product
 /// volume bits are a function of the recipe alone, not of the process.
 #[test]
@@ -3984,8 +4227,11 @@ fn asm2a_child_product_probe() {
     let ev = asm2a_eval(&doc, &ws);
     let body = pncad::document::product(&doc, &ev, Tol::witness()).expect("gathers");
     let v = pncad::topo::mass_properties(
-        &pncad::topo::finish(pncad::topo::Body::clone(&body), Tol::witness())
-            .expect("the measured body passes tier 3"),
+        &pncad::topo::finish(
+            pncad::topo::Built::of(pncad::topo::Body::clone(&body)),
+            Tol::witness(),
+        )
+        .expect("the measured body passes tier 3"),
         Tol::witness(),
         pinned_resolution(Tol::witness()),
     )
@@ -4073,8 +4319,8 @@ fn asm_r2a_mated_assembly(
         doc,
         ids[1],
         Mate {
-            on: plane(ids[1]),
-            to: plane(ids[0]),
+            on: plane(ids[1]).into(),
+            to: plane(ids[0]).into(),
             orient: pncad::document::Orientation::IDENTITY,
         },
         values,
@@ -4134,8 +4380,11 @@ fn asm_r2a_child_mated_probe() {
     let ev = asm2a_eval(&doc, &ws);
     let body = pncad::document::product(&doc, &ev, Tol::witness()).expect("gathers");
     let v = pncad::topo::mass_properties(
-        &pncad::topo::finish(pncad::topo::Body::clone(&body), Tol::witness())
-            .expect("the measured body passes tier 3"),
+        &pncad::topo::finish(
+            pncad::topo::Built::of(pncad::topo::Body::clone(&body)),
+            Tol::witness(),
+        )
+        .expect("the measured body passes tier 3"),
         Tol::witness(),
         pinned_resolution(Tol::witness()),
     )
@@ -4243,8 +4492,11 @@ fn asm_r2b_child_crossing_probe() {
     let ev = asm2a_eval(&doc, &ws);
     let assembled = pncad::document::product(&doc, &ev, Tol::witness()).expect("gathers");
     let v = pncad::topo::mass_properties(
-        &pncad::topo::finish(pncad::topo::Body::clone(&assembled), Tol::witness())
-            .expect("the measured body passes tier 3"),
+        &pncad::topo::finish(
+            pncad::topo::Built::of(pncad::topo::Body::clone(&assembled)),
+            Tol::witness(),
+        )
+        .expect("the measured body passes tier 3"),
         Tol::witness(),
         pinned_resolution(Tol::witness()),
     )
@@ -4371,8 +4623,11 @@ fn asm2b_row2_sub_assembly_through_a_real_workspace() {
 
     let vol = |b: &pncad::topo::Body<f64>| {
         pncad::topo::mass_properties(
-            &pncad::topo::finish(pncad::topo::Body::clone(b), Tol::witness())
-                .expect("the measured body passes tier 3"),
+            &pncad::topo::finish(
+                pncad::topo::Built::of(pncad::topo::Body::clone(b)),
+                Tol::witness(),
+            )
+            .expect("the measured body passes tier 3"),
             Tol::witness(),
             pinned_resolution(Tol::witness()),
         )
@@ -4445,8 +4700,11 @@ fn asm2b_child_product_probe() {
     let ev = asm2a_eval(&doc, &ws);
     let body = pncad::document::product(&doc, &ev, Tol::witness()).expect("gathers");
     let v = pncad::topo::mass_properties(
-        &pncad::topo::finish(pncad::topo::Body::clone(&body), Tol::witness())
-            .expect("the measured body passes tier 3"),
+        &pncad::topo::finish(
+            pncad::topo::Built::of(pncad::topo::Body::clone(&body)),
+            Tol::witness(),
+        )
+        .expect("the measured body passes tier 3"),
         Tol::witness(),
         pinned_resolution(Tol::witness()),
     )
@@ -4558,8 +4816,11 @@ fn asm4_split_and_inline_through_the_real_store() {
     let body1 = d::product(&doc, &ev1, Tol::witness()).expect("gathers");
     let vol = |b: &pncad::topo::Body<f64>| {
         pncad::topo::mass_properties(
-            &pncad::topo::finish(pncad::topo::Body::clone(b), Tol::witness())
-                .expect("the measured body passes tier 3"),
+            &pncad::topo::finish(
+                pncad::topo::Built::of(pncad::topo::Body::clone(b)),
+                Tol::witness(),
+            )
+            .expect("the measured body passes tier 3"),
             Tol::witness(),
             pinned_resolution(Tol::witness()),
         )
@@ -4725,8 +4986,11 @@ fn asm_upd_row3_update_to_store_picks_up_the_resaved_part() {
 
     let vol = |b: &pncad::topo::Body<f64>| {
         pncad::topo::mass_properties(
-            &pncad::topo::finish(pncad::topo::Body::clone(b), Tol::witness())
-                .expect("the measured body passes tier 3"),
+            &pncad::topo::finish(
+                pncad::topo::Built::of(pncad::topo::Body::clone(b)),
+                Tol::witness(),
+            )
+            .expect("the measured body passes tier 3"),
             Tol::witness(),
             pinned_resolution(Tol::witness()),
         )
@@ -4863,7 +5127,9 @@ fn asm_upd_child_update_probe() {
     let ev = asm2a_eval(&updated, &ws);
     let volume = pncad::topo::mass_properties(
         &pncad::topo::finish(
-            pncad::topo::Body::clone(&d::product(&updated, &ev, Tol::witness()).expect("gathers")),
+            pncad::topo::Built::of(pncad::topo::Body::clone(
+                &d::product(&updated, &ev, Tol::witness()).expect("gathers"),
+            )),
             Tol::witness(),
         )
         .expect("the measured body passes tier 3"),
@@ -5117,23 +5383,12 @@ fn asm_upd_spawn_probe(tag: &str) -> String {
 ///   answer `stackup` already carries. `VerdictVector`, `VerdictRow`
 ///   and `VerdictVectorKey` are the STRICT form of the verdict diff and
 ///   are argued with the instrumentation family above.
-///
-///   **The CERTIFIED-RANGE query is interior** (`CertifiedRange`,
-///   `DerivedRange`, `RangeField`, `RangeRefusal`, `RangeSeed`,
-///   `RangeSide`, `certified_range`). It is the on-demand answer to
-///   "how far can this field move before the build stops being this
-///   build" — the proof the sampling probe stands in for — and the
-///   Python door for it is FILED and not built, which is the whole of
-///   why these are here rather than in `crate::analysis`. The row is
-///   `work/pydoor/certified-range-has-no-python-door`, and carrying this
-///   family is part of what it schedules; a promise made only in this
-///   comment would be gone the moment someone edited it.
 /// - **The mint** (`Mint` and its log's `Minted` entries): the chain
 ///   and log a document mints its node and profile step ids from,
 ///   which `Doc::mint` answers. The doors read it and a consumer never
 ///   writes it; what a consumer holds is the ids themselves
 ///   (`RecipeNodeId`, `StepId`), carried.
-const NOT_CARRIED: [&str; 102] = [
+const NOT_CARRIED: [&str; 95] = [
     "AppearanceLoss",
     "AppearanceLossCause",
     "AppearanceKey",
@@ -5147,11 +5402,9 @@ const NOT_CARRIED: [&str; 102] = [
     "BindingViolation",
     "BranchCertification",
     "BranchMarginEvidence",
-    "CertifiedRange",
     "ClearanceSeat",
     "ContentKey",
     "Coset",
-    "DerivedRange",
     "Diagnosis",
     "DocDiff",
     "EntityKey",
@@ -5180,10 +5433,6 @@ const NOT_CARRIED: [&str; 102] = [
     "ProfilePartition",
     "ProfilePayload",
     "Qualifier",
-    "RangeField",
-    "RangeRefusal",
-    "RangeSeed",
-    "RangeSide",
     "RecipeEditRef",
     "Resolved",
     "Rgba8",
@@ -5209,7 +5458,6 @@ const NOT_CARRIED: [&str; 102] = [
     "appearance_rebind_suggestions",
     "apply_with_names",
     "body_name",
-    "certified_range",
     "derivation_nodes",
     "derivation_reads",
     "diff_summaries",
@@ -5694,18 +5942,25 @@ fn the_root_readers_read_statements_not_lines() {
 ///   the document layer's trace resolution
 ///   (`editor_core::trace`) runs a traced step from it. A modeller
 ///   writes the traced step, and the document resolves it.
+/// - `reversed_joint`, where joint `j` of a chain lands when the chain
+///   is reversed: the document layer's loop anchor
+///   (`editor_core::eval::anchor`) maps a canonical vertex back to the
+///   program's with it, and `CanonicalStructure::canonical_vertex`
+///   reads it too. A modeller names vertices as authored, and the
+///   document maps them.
 ///
 /// The list is checked in both directions — a future interior root
 /// export is a finding, and a stale entry fails. It once held
 /// `RawLoop`, the minting tier, which left the shipped root surface
 /// behind that crate's `test-support` feature instead
 /// ([`code_without_cfg_gated`] is what makes the scan agree).
-const PROFILE_NOT_CARRIED: [&str; 5] = [
+const PROFILE_NOT_CARRIED: [&str; 6] = [
     "PINNED_UNDER_GUIDANCE",
     "Pen",
     "decision_subject",
     "is_full_turn",
     "pen",
+    "reversed_joint",
 ];
 
 /// **The document layer's guard, for the other layer curated the same
@@ -6997,8 +7252,11 @@ mod the_hollowed_box_through_the_facade {
             panic!("the shell's payload is not a body");
         };
         let props = pncad::topo::mass_properties(
-            &pncad::topo::finish(pncad::topo::Body::clone(body.body()), Tol::witness())
-                .expect("the measured body passes tier 3"),
+            &pncad::topo::finish(
+                pncad::topo::Built::of(pncad::topo::Body::clone(body.body())),
+                Tol::witness(),
+            )
+            .expect("the measured body passes tier 3"),
             Tol::witness(),
             crate::pinned_resolution(Tol::witness()),
         )
@@ -7082,7 +7340,12 @@ mod the_hollowed_box_through_the_facade {
 }
 
 /// The three consistency checks D1 puts on a stored arc.
-const CONSISTENCY: [&str; 3] = ["arc_start_on_carrier", "arc_landing", "arc_sweep_range"];
+const CONSISTENCY: [&str; 4] = [
+    "arc_radius",
+    "arc_start_on_carrier",
+    "arc_landing",
+    "arc_sweep_range",
+];
 
 /// Which of [`CONSISTENCY`] `run` asked, decided or escalated.
 fn consistency_asked(run: impl FnOnce()) -> Vec<&'static str> {
@@ -7153,7 +7416,7 @@ fn far_d_shape(tol: Tol) -> ClosedLoop<f64> {
 fn validated_decides_no_consistency_check_on_a_lattice_built_loop() {
     let tol = Tol::witness();
     if 0.25 * landing_reach(tol) < d_shape_reach() {
-        match d_shape(1.0, tol) {
+        match d_shape(1.0, tol).map_err(|e| e.refusal().clone()) {
             Err(PathError::ArcMissBelowSceneResolution { read, .. }) => {
                 assert_eq!(read.gate().predicate(), "path_arc_landing");
             }
@@ -7702,7 +7965,7 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
     fn caught(r: &ClearanceRefusal) -> String {
         match r {
             ClearanceRefusal::Engine { refusal, .. } => match refusal {
-                EngineRefusal::Budget(b) => budget(b),
+                EngineRefusal::Budget { stop: b, .. } => budget(b),
                 EngineRefusal::Uncertified {
                     shared: c, arm: a, ..
                 } => {
@@ -7757,6 +8020,14 @@ fn a_clearance_refusal_names_each_side_as_the_document_says_it() {
     else {
         panic!("a refused verdict reads as refused");
     };
+    assert!(
+        sentence
+            .mentions()
+            .any(|mention| mention.node().map(|n| n.id()) == Some(solid)
+                && mention.document() == Some(doc.id())),
+        "the side is a mention in the document: {sentence:?}"
+    );
+    let sentence = sentence.to_string();
     assert!(
         sentence.contains("\"plate\""),
         "the side is said by its label: {sentence}"
@@ -7843,7 +8114,9 @@ fn the_nominal_clearance_door_answers_each_assertion_and_stops_on_cancel() {
         None,
     )
     .expect("a length pitch");
-    let (doc, _row) = insert(doc, row);
+    let (doc, row) = insert(doc, row);
+    let binder = doc.var_named("k").expect("the row's index");
+    let doc = applied(&doc, pncad::pattern::yields_edit(binder, &doc.outputs(row))).doc;
     let lowered = Stop {
         member_budget: 2,
         ..Stop::default()

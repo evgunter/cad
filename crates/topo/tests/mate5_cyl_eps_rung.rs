@@ -280,6 +280,35 @@ fn one_axis_tilt_two_levers_two_answers() {
     }
 }
 
+/// INVARIANT (the lever's pivot): the peg of
+/// [`one_axis_tilt_two_levers_two_answers`], both sheets moved a
+/// kilometre along `x̂`, still certifies through the tilt. The tilt is
+/// pinned at the descriptions' own origins, so its lever is the pair's
+/// reach from there, about 1.4 mm wherever the pair stands; read from
+/// the world origin it would be a kilometre, and the gate would refuse.
+#[test]
+fn a_far_peg_levers_its_tilt_from_its_own_origins() {
+    let eps = Tol::witness().eps();
+    let tilt = 40.0 * Tol::witness().k() * eps;
+    let far = Vec3::new(1e3, 0.0, 0.0);
+    let moved = |frame: CylFrame| CylFrame {
+        origin: frame.origin + far,
+        ..frame
+    };
+    let (a, fa) = wall_sheet(moved(CylFrame::canonical(1e-3)), 0.2, 1.4, 0.0, 1e-3);
+    let (b, fb) = wall_sheet(moved(CylFrame::tilted(1e-3, tilt)), 0.4, 1.2, 2e-4, 8e-4);
+    let got = glued_pair_overlap(&a, fa, &b, fb, topo::CarrierPremise::Decided, band());
+    if fixture_minted_outside_inventory(&got) {
+        println!("far peg fixture minted outside the inventory at this ε — standing down");
+        return;
+    }
+    assert_eq!(
+        got.unwrap(),
+        ChartOverlap::PositiveArea,
+        "a peg a kilometre out absorbs the tilt as it does at the origin",
+    );
+}
+
 /// INVARIANT (three-outcome honesty at the gates): a radius
 /// disagreement definitely outside the band refuses typed
 /// (`CarrierTilt` — the carriers are definitely apart), and one
@@ -445,15 +474,19 @@ fn recharted(s: &Surface<f64>) -> Surface<f64> {
         }
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
         } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
             Surface::Torus {
                 frame: geom::Frame::new(center, axis, y),
-                major_radius,
-                minor_radius,
+                ring: geom::RingTorus::fixture(
+                    major_radius,
+                    minor_radius,
+                    geom_core::Tol::witness(),
+                ),
             }
         }
         other => other,
@@ -472,22 +505,21 @@ fn sphere_cone_and_torus_cross_instance_pairs_stay_refused() {
             "sphere",
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
         ),
         (
             "cone",
             Surface::Cone {
                 frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: 0.5,
+                half_angle: geom::HalfAngle::fixture(0.5),
             },
         ),
         (
             "torus",
             Surface::Torus {
                 frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
         ),
     ];

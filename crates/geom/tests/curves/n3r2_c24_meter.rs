@@ -22,30 +22,20 @@ fn bench(carrier: &Curve3<f64>, n: u32) -> (f64, f64) {
     let pair = t0.elapsed().as_secs_f64() / f64::from(n) * 1e9;
     // The fused jet: one sin_cos, the frame built once.
     let (center, u, v, su, sv) = match carrier {
-        Curve3::Circle(
-            circle @ geom::Circle {
-                frame: carrier_frame_6,
-                ..
-            },
-        ) => {
+        Curve3::Circle(circle) => {
             let (center, axis, u_ref) = (
-                carrier_frame_6.origin(),
-                carrier_frame_6.axis(),
-                carrier_frame_6.u_ref(),
+                circle.frame().origin(),
+                circle.frame().axis(),
+                circle.frame().u_ref(),
             );
             let radius = circle.radius();
             (center, u_ref, axis.cross(u_ref), radius, radius)
         }
-        Curve3::Ellipse(
-            ellipse @ geom::Ellipse {
-                frame: carrier_frame_5,
-                ..
-            },
-        ) => {
+        Curve3::Ellipse(ellipse) => {
             let (center, axis, u_ref) = (
-                carrier_frame_5.origin(),
-                carrier_frame_5.axis(),
-                carrier_frame_5.u_ref(),
+                ellipse.frame().origin(),
+                ellipse.frame().axis(),
+                ellipse.frame().u_ref(),
             );
             let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
             (center, u_ref, axis.cross(u_ref), semi_u, semi_v)
@@ -73,11 +63,16 @@ fn n3r2_c24_meter() {
     let axis = Vec3::new(0.3, 0.4, 0.866_025_403_784).normalize();
     let helper = Vec3::new(0.0, 0.0, 1.0);
     let u_ref = axis.cross(helper).normalize();
-    let circle = Curve3::circle(Point3::new(0.1, 0.2, 0.3), axis, 1.3, u_ref);
+    let circle = Curve3::circle(
+        Point3::new(0.1, 0.2, 0.3),
+        axis,
+        geom_core::Size::fixture(1.3),
+        u_ref,
+    );
     let ellipse = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::new(0.1, 0.2, 0.3), axis, u_ref),
-        2.1,
-        0.7,
+        geom_core::Size::fixture(2.1),
+        geom_core::Size::fixture(0.7),
     ));
     for (name, c) in [("circle", &circle), ("ellipse", &ellipse)] {
         let _ = bench(c, 1 << 20); // warm

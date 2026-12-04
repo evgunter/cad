@@ -69,7 +69,7 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
                 place,
             },
         )),
-        carrier: Curve3::line(p0, (p1 - p0) / p0.distance(p1)),
+        carrier: Curve3::line(p0, geom_core::UnitVec3::chord(p1 - p0).0),
         param_start: T::zero(),
         param_end: p0.distance(p1),
     };
@@ -82,7 +82,7 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
                 vec: w,
             },
         )),
-        carrier: Curve3::line(p0, w / w.norm()),
+        carrier: Curve3::line(p0, geom_core::UnitVec3::chord(w).0),
         param_start: T::zero(),
         param_end: w.norm(),
     };
@@ -210,7 +210,7 @@ fn e2e_mini_extrude_triangle_prism_passes_tiers_and_upgrades() {
     assert_eq!(body.vertices().count(), 6);
     assert_eq!(body.edges().count(), 9);
     assert_eq!(body.faces().count(), 5);
-    assert_eq!(body.surfaces().count(), 5);
+    assert_eq!(body.surface_slots().count(), 5);
     assert_eq!(validate(&body), Ok(()));
     assert_eq!(validate_closed(&body), Ok(()));
     // At rest the un-upgraded body names all nine chords, once each by
@@ -299,7 +299,10 @@ fn survives_atomicity_deep_snapshots_on_every_failure_path() {
             Tol::witness(),
         )
         .unwrap_err();
-    assert!(matches!(err, EulerOpError::Certification { .. }), "{err:?}");
+    assert!(
+        matches!(err, EulerOpError::DescriptionUncertified { .. }),
+        "{err:?}"
+    );
     assert_eq!(snapshot(&body), before, "mev cert failure mutated body");
 
     // 2. mef with a stale Shared surface key (the semantic-rewrite
@@ -337,7 +340,10 @@ fn survives_atomicity_deep_snapshots_on_every_failure_path() {
             Tol::witness(),
         )
         .unwrap_err();
-    assert!(matches!(err, EulerOpError::Certification { .. }), "{err:?}");
+    assert!(
+        matches!(err, EulerOpError::DescriptionUncertified { .. }),
+        "{err:?}"
+    );
     assert_eq!(snapshot(&body), before, "mef cert failure mutated body");
 
     // 4. set_edge_curve: non-adjacent Intersection description.
@@ -354,7 +360,8 @@ fn survives_atomicity_deep_snapshots_on_every_failure_path() {
     assert!(
         matches!(
             err,
-            EulerOpError::DescriptionNotAdjacent { .. } | EulerOpError::Certification { .. }
+            EulerOpError::DescriptionNotAdjacent { .. }
+                | EulerOpError::DescriptionUncertified { .. }
         ),
         "{err:?}"
     );
@@ -364,10 +371,13 @@ fn survives_atomicity_deep_snapshots_on_every_failure_path() {
     let mut spec = EdgeCurveSpec::line_between(p0, p1);
     spec.carrier = Curve3::line(
         p0 + Vec3::new(0.0, 0.0, 100.0 * eps()),
-        (p1 - p0) / p0.distance(p1),
+        geom::stated_direction((p1 - p0) / p0.distance(p1)),
     );
     let err = body.set_edge_curve(ek, spec, Tol::witness()).unwrap_err();
-    assert!(matches!(err, EulerOpError::Certification { .. }), "{err:?}");
+    assert!(
+        matches!(err, EulerOpError::DescriptionUncertified { .. }),
+        "{err:?}"
+    );
     assert_eq!(snapshot(&body), before, "setter cert failure mutated body");
 
     // 6. set_face_surface: stale Shared key.
@@ -451,7 +461,7 @@ fn survives_surface_swap_behind_intersection_edges_detected_at_rest() {
     // Anchoring: the old plane is still referenced by four Intersection
     // descriptions, so it must survive the orphan sweep.
     assert!(
-        body.get_surface(old_surface).is_some(),
+        body.get_surface(old_surface).is_ok(),
         "descriptions must anchor the old surface"
     );
     // Tiers 1–2 still structurally clean; tier 3 reports the swap.
@@ -504,19 +514,27 @@ fn lamina() -> (
     (body, seed, split)
 }
 
-/// The lamina's one tier-3 finding once every other check passes: its two
+/// The lamina's tier-3 findings once every other check passes: its two
 /// faces are digons of zero area on one plane, so no face offers a ray
 /// to aim and its volume is zero, and check 7 refuses a solid whose
-/// orientation no reading decides.
+/// orientation no reading decides; both wear the plane facing one way,
+/// so check 12 reads them one face across each chord.
 fn assert_only_its_orientation_unread(body: &Body<f64>) {
     let found = validate_geometric(body, Tol::witness());
+    let found = topo::test_support::but_mergeable_at(
+        found,
+        // Both of its edges: the merge's surgery refuses two digons of
+        // zero area (an outline would shrink to a vertex), so its kill set
+        // is not there to read, and check 12 reads each chord a glue.
+        &body.edges().map(|(k, _)| k).collect::<Vec<_>>(),
+    );
     assert!(
         matches!(
-            found.as_ref().map_err(Vec::as_slice),
-            Err([ValidationError::OrientationUndecided {
+            found.as_slice(),
+            [ValidationError::OrientationUndecided {
                 reading: topo::OrientationUnread::Volume { .. },
                 ..
-            }])
+            }]
         ),
         "the lamina's one finding is its unread orientation: {found:?}"
     );
@@ -595,9 +613,11 @@ fn survives_sliver_dihedral_isolated_at_rest() {
     let errs = validate_geometric(&body, Tol::witness()).unwrap_err();
     assert!(!errs.is_empty());
     assert!(
-        errs.iter()
-            .all(|e| matches!(e, ValidationError::SliverDihedral { .. })),
-        "only sliver reports expected: {errs:?}"
+        errs.iter().all(|e| matches!(
+            e,
+            ValidationError::SliverDihedral { .. } | ValidationError::MergeUndecidedAtRest { .. }
+        )),
+        "only sliver reports expected, the dihedral's and the merge's: {errs:?}"
     );
 
     // Coplanar variant through Shared (the ratified sharing story):
@@ -711,7 +731,7 @@ fn fixed_planar_face_arc_boundary_bulge_reported_at_tier3() {
         carrier: Curve3::circle(
             Point3::new(0.5, 0.0, 0.0),
             Vec3::unit_z(),
-            0.5,
+            geom_core::Size::fixture(0.5),
             Vec3::new(-1.0, 0.0, 0.0),
         ),
         param_start: 0.0,
@@ -772,7 +792,7 @@ fn fixed_aliased_interval_refused_at_public_setter() {
         carrier: Curve3::circle(
             Point3::new(0.5, 0.0, 0.0),
             Vec3::unit_z(),
-            0.5,
+            geom_core::Size::fixture(0.5),
             Vec3::new(-1.0, 0.0, 0.0),
         ),
         param_start: 0.0,
@@ -783,17 +803,18 @@ fn fixed_aliased_interval_refused_at_public_setter() {
     assert!(matches!(
         body.set_edge_curve(edge, mk(PI + TAU), Tol::witness())
             .unwrap_err(),
-        EulerOpError::Certification { .. }
+        EulerOpError::DescriptionUncertified { .. }
     ));
     // The 8-turn-wrong interval — the exact schedule alias — is now
     // refused by the same typed gate, and the body is untouched.
     assert!(matches!(
         body.set_edge_curve(edge, mk(PI + 8.0 * TAU), Tol::witness())
             .unwrap_err(),
-        EulerOpError::Certification {
+        EulerOpError::DescriptionUncertified {
             error: geom_brep::CertifyError::StatedInterval {
                 refused: geom_brep::StatedSpan::Winding(geom_brep::WindingReading::Exceeded),
-            }
+            },
+            ..
         }
     ));
     // The honest half-circle interval attaches through the gate. (Its

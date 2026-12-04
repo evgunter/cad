@@ -21,7 +21,10 @@ pub(super) fn band() -> Band {
 }
 
 pub(super) fn line(o: [f64; 3], d: [f64; 3]) -> Curve3<f64> {
-    Curve3::line(Point3::from_array(o), Vec3::from_array(d).normalize())
+    Curve3::line(
+        Point3::from_array(o),
+        geom_core::UnitVec3::squared(Vec3::from_array(d)),
+    )
 }
 
 /// A frame `u_ref` square to `axis`.
@@ -36,7 +39,12 @@ pub(super) fn u_for(axis: Vec3<f64>) -> Vec3<f64> {
 
 pub(super) fn circle(c: [f64; 3], axis: [f64; 3], r: f64) -> Curve3<f64> {
     let axis = Vec3::from_array(axis).normalize();
-    Curve3::circle(Point3::from_array(c), axis, r, u_for(axis))
+    Curve3::circle(
+        Point3::from_array(c),
+        axis,
+        geom_core::Size::fixture(r),
+        u_for(axis),
+    )
 }
 
 pub(super) fn ellipse(c: [f64; 3], axis: [f64; 3], u: [f64; 3], a: f64, b: f64) -> Curve3<f64> {
@@ -48,8 +56,8 @@ pub(super) fn ellipse(c: [f64; 3], axis: [f64; 3], u: [f64; 3], a: f64, b: f64) 
             axis,
             (u - axis * u.dot(axis)).normalize(),
         ),
-        a,
-        b,
+        geom_core::Size::fixture(a),
+        geom_core::Size::fixture(b),
     ))
 }
 
@@ -66,11 +74,11 @@ pub(super) fn distance(c: &Curve3<f64>, q: Point3<f64>) -> f64 {
     match *c {
         Curve3::Line(geom::Line { origin, dir }) => {
             let w = q - origin;
-            let u = dir.normalize();
+            let u = dir.get().normalize();
             (w - u * w.dot(u)).norm()
         }
-        Curve3::Circle(circle @ geom::Circle { frame, .. }) => {
-            let (center, axis) = (frame.origin(), frame.axis());
+        Curve3::Circle(circle) => {
+            let (center, axis) = (circle.frame().origin(), circle.frame().axis());
             let radius = circle.radius();
             let w = q - center;
             let h = w.dot(axis);
@@ -1034,7 +1042,12 @@ fn a_touch_past_a_span_meets_at_its_end() {
     let axis = [0.6740110957474658, -0.7358278013826933, 0.06531837047578558];
     let u = Vec3::new(0.7387212213069966, 0.6713711321490372, -0.05959664510372472);
     let mk = |c: [f64; 3], radius: f64| {
-        Curve3::circle(Point3::from_array(c), Vec3::from_array(axis), radius, u)
+        Curve3::circle(
+            Point3::from_array(c),
+            Vec3::from_array(axis),
+            geom_core::Size::fixture(radius),
+            u,
+        )
     };
     let a = mk(
         [0.8401501109250811, 0.9273190696785121, 1.472118831061076],
@@ -1154,7 +1167,7 @@ fn a_tangent_whose_crossing_is_rounding_meets_at_the_end() {
     let arc = Curve3::circle(
         Point3::new(2.0, 0.25, 1.0),
         Vec3::new(0.0, 0.0, 1.0),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::new(0.0, -1.0, 0.0),
     );
     let edge = line([2.25, 0.25, 1.0], [0.0, 1.0, 0.0]);
@@ -1398,11 +1411,19 @@ fn two_segments_on_one_line_two_metres_apart_meet_nowhere() {
     let band = Band::new(1e-6, 1e-5).unwrap();
     let edge = Curve3::line(
         Point3::new(-1.999_356_330_248_317_7, 0.535_723_727_818_681_7, 1.0),
-        Vec3::new(0.965_926_090_343_448_7, -0.258_818_059_636_146_96, 0.0),
+        geom::stated_direction(Vec3::new(
+            0.965_926_090_343_448_7,
+            -0.258_818_059_636_146_96,
+            0.0,
+        )),
     );
     let boundary = Curve3::line(
         Point3::new(1.999_999_999_999_999_8, -0.535_898_384_862_245_2, 1.0),
-        Vec3::new(-0.965_925_826_289_068_3, 0.258_819_045_102_520_7, 0.0),
+        geom::stated_direction(Vec3::new(
+            -0.965_925_826_289_068_3,
+            0.258_819_045_102_520_7,
+            0.0,
+        )),
     );
     let a = Span::new(&edge, (0.0, 2.069_885_419_015_256_5));
     let b = Span::new(&boundary, (0.0, 0.000_666_381_398_214_661_7));
@@ -1664,7 +1685,7 @@ fn a_found_meetings_root_is_divided_out_of_the_closed_form() {
             i(0.0, 0.0),
             i(-1.000_000_000_000_032, -0.999_999_999_999_968_1),
         ),
-        i(0.1, 0.1),
+        geom_core::Size::fixture(i(0.1, 0.1)),
         v(
             i(0.499_999_999_999_959_2, 0.500_000_000_000_041),
             i(-0.866_025_403_784_513_9, -0.866_025_403_784_363_2),
@@ -1677,11 +1698,11 @@ fn a_found_meetings_root_is_divided_out_of_the_closed_form() {
     );
     let edge = Curve3::line(
         p(i(0.3, 0.3), i(-0.4, -0.4), i(0.0, 0.0)),
-        v(
+        geom_core::UnitVec3::checked(v(
             i(0.0, 0.0),
             i(0.999_999_999_999_999_7, 1.000_000_000_000_000_4),
             i(0.0, 0.0),
-        ),
+        )),
     );
     let edge_span = (
         i(0.053_589_838_486_223_26, 0.053_589_838_486_225_98),
@@ -1722,13 +1743,13 @@ fn a_crossing_of_the_others_plane_at_a_found_meeting_is_read_by_its_window() {
             Vec3::new(h, h, 0.0),
             Vec3::new(-h, h, 0.0),
         ),
-        0.141_421_356_237_309_53,
-        0.1,
+        geom_core::Size::fixture(0.141_421_356_237_309_53),
+        geom_core::Size::fixture(0.1),
     ));
     let fillet = Curve3::circle(
         Point3::new(x, 0.0, 0.9),
         Vec3::new(0.0, 1.0, 0.0),
-        0.1,
+        geom_core::Size::fixture(0.1),
         Vec3::new(0.0, 0.0, 1.0),
     );
     let (sr, sf) = ((0.0, PI / 2.0), (-3.0 * PI / 4.0, -PI / 2.0));
@@ -1943,8 +1964,8 @@ fn two_segments_touching_on_far_carriers_are_never_read_apart() {
         0.499_755_838_673_424_7,
         -0.322_242_914_387_750_1,
     );
-    let a = Curve3::line(Point3::origin() - d * far, d);
-    let b = Curve3::line(Point3::origin() + d * far, d);
+    let a = Curve3::line(Point3::origin() - d * far, geom::stated_direction(d));
+    let b = Curve3::line(Point3::origin() + d * far, geom::stated_direction(d));
     let t1 = 1_049_576.874_015_081_7;
     let s0 = t1 - 2.0 * far;
     assert_eq!(s0, -1_047_575.125_984_918_3, "the touch is exact in f64");
@@ -1982,8 +2003,8 @@ fn a_fillet_joint_between_two_ellipses_is_read_by_its_window() {
             Vec3::new(h, h, 0.0),
             Vec3::new(-h, h, 0.0),
         ),
-        0.141_421_356_237_309_53,
-        0.1,
+        geom_core::Size::fixture(0.141_421_356_237_309_53),
+        geom_core::Size::fixture(0.1),
     ));
     let fillet = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(
@@ -1991,8 +2012,8 @@ fn a_fillet_joint_between_two_ellipses_is_read_by_its_window() {
             Vec3::new(c, 0.0, -s),
             Vec3::new(s, 0.0, c),
         ),
-        0.111_803_398_874_989_48,
-        0.1,
+        geom_core::Size::fixture(0.111_803_398_874_989_48),
+        geom_core::Size::fixture(0.1),
     ));
     let (sr, sf) = (
         (0.463_647_609_000_806_1, FRAC_PI_2),
@@ -2033,14 +2054,14 @@ fn a_rim_touching_its_fillet_circles_plane_meets_it_at_the_joint_alone_at_a_fine
             u.cross(Vec3::new(0.0, 1.0, 0.0)),
             u,
         ),
-        big,
-        0.1,
+        geom_core::Size::fixture(big),
+        geom_core::Size::fixture(0.1),
     ));
     for radius in [0.1, 0.2] {
         let circle = Curve3::circle(
             Point3::new(0.1 - radius, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let (sr, sc) = ((0.0, FRAC_PI_2), (-FRAC_PI_2, 0.0));
@@ -2085,7 +2106,7 @@ fn a_height_harmonic_on_the_negative_axis_is_read_clear_of_the_cut() {
     let rim = Curve3::circle(
         p(i(0.5, 0.5), i(0.5, 0.5), i(1.0, 1.0)),
         v(i(-0.0, -0.0), i(-0.0, -0.0), i(-1.0, -1.0)),
-        i(0.080_622_577_482_985_46, 0.080_622_577_482_985_49),
+        geom_core::Size::fixture(i(0.080_622_577_482_985_46, 0.080_622_577_482_985_49)),
         v(
             i(-4e-323, 4e-323),
             i(0.999_999_999_999_997_2, 1.000_000_000_000_002_7),
@@ -2103,7 +2124,7 @@ fn a_height_harmonic_on_the_negative_axis_is_read_clear_of_the_cut() {
             i(-1.000_000_000_000_000_2, -0.999_999_999_999_998_9),
             i(-1.969_382_255_562_861_5e-32, 5.172_116_912_806_034e-32),
         ),
-        i(0.09, 0.09),
+        geom_core::Size::fixture(i(0.09, 0.09)),
         v(
             i(0.0, 0.0),
             i(0.0, 0.0),
@@ -2157,7 +2178,7 @@ fn a_touch_at_a_harmonics_lowest_point_is_read_clear_of_the_cut() {
             i(-7.216_449_660_066_244e-14, 7.216_449_660_066_244e-14),
             i(-1.000_000_000_000_377_3, -0.999_999_999_999_622_7),
         ),
-        i(0.02, 0.02),
+        geom_core::Size::fixture(i(0.02, 0.02)),
         v(
             i(-5.551_115_123_125_793e-14, 5.551_115_123_125_793e-14),
             i(-1.000_000_000_000_003_6, -0.999_999_999_999_996_4),
@@ -2175,7 +2196,7 @@ fn a_touch_at_a_harmonics_lowest_point_is_read_clear_of_the_cut() {
             i(0.28, 0.28),
         ),
         v(i(-0.0, -0.0), i(1.0, 1.0), i(-0.0, -0.0)),
-        i(0.092_195_444_572_928_8, 0.092_195_444_572_928_9),
+        geom_core::Size::fixture(i(0.092_195_444_572_928_8, 0.092_195_444_572_928_9)),
         v(
             i(-9.846_911_277_814_305e-33, 3.749_399_456_654_659e-33),
             i(0.0, 0.0),
@@ -2227,11 +2248,11 @@ fn two_segments_on_one_line_far_apart_read_apart_at_interval() {
     let i = |x: f64| Interval::from_bounds(x - 1e-15, x + 1e-15);
     let a = Curve3::line(
         Point3::new(i(0.0), i(0.0), i(0.0)),
-        Vec3::new(i(1.0), i(0.0), i(0.0)),
+        geom_core::UnitVec3::exact_x(),
     );
     let b = Curve3::line(
         Point3::new(i(0.0), i(2.0 * ZERO), i(0.0)),
-        Vec3::new(i(1.0), i(ZERO), i(0.0)),
+        geom_core::UnitVec3::checked(Vec3::new(i(1.0), i(ZERO), i(0.0))),
     );
     let got = pose(
         &Span::new(&a, (i(0.0), i(1.0))),
@@ -2431,17 +2452,17 @@ fn circles_on_one_sphere_meet_at_the_certified_scalar() {
     let band = Band::new(1e-12, 1e-11).unwrap();
     let i = Interval::from_f64;
     let lift = |c: &Curve3<f64>| {
-        let Curve3::Circle(conic_k @ geom::Circle { frame, .. }) = *c else {
+        let Curve3::Circle(conic_k) = *c else {
             unreachable!("a circle")
         };
         let radius = conic_k.radius();
         let v = |v: Vec3<f64>| Vec3::new(i(v.x), i(v.y), i(v.z));
-        let o = frame.origin();
+        let o = conic_k.frame().origin();
         Curve3::circle(
             Point3::new(i(o.x), i(o.y), i(o.z)),
-            v(frame.axis()),
-            i(radius),
-            v(frame.u_ref()),
+            v(conic_k.frame().axis()),
+            geom_core::Size::fixture(i(radius)),
+            v(conic_k.frame().u_ref()),
         )
     };
     let mid = |x: Interval| geom::bracket_mid((geom_core::Bounds::lo(x), geom_core::Bounds::hi(x)));
@@ -2660,12 +2681,12 @@ fn a_candidate_with_no_window_reads_as_its_point_alone() {
 fn a_keel_wall_past_a_bores_rim_is_cleared_by_its_held_ends_floor() {
     let wall = Curve3::line(
         Point3::new(1.0, -1.710_783_078_032_602_8e-8, 2.75),
-        Vec3::new(0.0, 0.0, -1.0),
+        geom::stated_direction(Vec3::new(0.0, 0.0, -1.0)),
     );
     let rim = Curve3::circle(
         Point3::new(1.037_500_008_874_687_3, -1.774_937_458_641_49e-8, 2.0),
         Vec3::new(0.0, 0.0, 1.0),
-        0.037_500_008_874_691_515,
+        geom_core::Size::fixture(0.037_500_008_874_691_515),
         Vec3::new(0.599_999_621_346_698_8, 0.800_000_283_989_836, 0.0),
     );
     let (a, b) = (
@@ -2720,7 +2741,7 @@ fn the_run_arm_needs_the_span_end_decidedly_off_the_other_carrier() {
     let read = |sine: f64, bent: bool| {
         let cosine = (1.0 - sine * sine).sqrt();
         let dir = Vec3::new(cosine, sine, 0.0);
-        let other = Curve3::line(at, dir);
+        let other = Curve3::line(at, geom::stated_direction(dir));
         let (a, b) = (Span::new(&x, (0.0, 1.0)), Span::new(&other, (-1.0, 1.0)));
         let Some(bound) = super::polish::bound(
             ("test_basin", None),
@@ -2820,7 +2841,7 @@ fn a_crossing_off_an_arcs_span_reads_no_window() {
 /// foot on the circle is `(r, 0, 0)`, `2.84` rad of arc (`2.84·10⁻⁴` m)
 /// from the arc. In metres the arc's end is `1.14r` from the crossing,
 /// inside the ball of `ℓ + e` about it.
-fn over_an_arcs_far_side(
+pub(super) fn over_an_arcs_far_side(
     (d, ell): (f64, f64),
     band: Band,
 ) -> [Result<Meetings<f64>, super::MeetRefusal<f64>>; 2] {
@@ -2895,11 +2916,11 @@ fn a_crossing_whose_foot_on_a_thin_ellipse_is_far_is_read_by_the_ball_about_it()
             -0.995_972_943_460_762_7,
             -1.860_142_371_212_321_5,
         ),
-        Vec3::new(
+        geom::stated_direction(Vec3::new(
             -0.887_113_993_102_562,
             -0.019_566_488_067_895_276,
             -0.461_135_463_596_454_13,
-        ),
+        )),
     );
     let thin = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(
@@ -2919,8 +2940,8 @@ fn a_crossing_whose_foot_on_a_thin_ellipse_is_far_is_read_by_the_ball_about_it()
                 -0.291_079_312_000_788,
             ),
         ),
-        0.368_635_757_026_020_3,
-        0.001_683_987_557_222_959_5,
+        geom_core::Size::fixture(0.368_635_757_026_020_3),
+        geom_core::Size::fixture(0.001_683_987_557_222_959_5),
     ));
     let (a, b) = (
         Span::new(
@@ -2980,12 +3001,12 @@ fn a_shallow_segment_stopping_short_of_a_circle_is_cleared_by_its_held_ends_floo
 fn a_held_end_whose_span_comes_round_within_the_window_reads_it_two_sided() {
     let wall = Curve3::line(
         Point3::new(1.0, -1.710_783_078_032_602_8e-8, 2.75),
-        Vec3::new(0.0, 0.0, -1.0),
+        geom::stated_direction(Vec3::new(0.0, 0.0, -1.0)),
     );
     let rim = Curve3::circle(
         Point3::new(1.037_500_008_874_687_3, -1.774_937_458_641_49e-8, 2.0),
         Vec3::new(0.0, 0.0, 1.0),
-        0.037_500_008_874_691_515,
+        geom_core::Size::fixture(0.037_500_008_874_691_515),
         Vec3::new(0.599_999_621_346_698_8, 0.800_000_283_989_836, 0.0),
     );
     let stop = 2.214_296_488_955_094_7;
@@ -3064,7 +3085,7 @@ fn a_pose_read_with_the_spans_swapped_reads_the_pair_at_the_first_carriers_point
                 -0.631_639_118_258_209_2,
             ),
         ),
-        0.776_092_476_588_328_4,
+        geom_core::Size::fixture(0.776_092_476_588_328_4),
     ));
     let line = Curve3::line(
         Point3::new(
@@ -3072,11 +3093,11 @@ fn a_pose_read_with_the_spans_swapped_reads_the_pair_at_the_first_carriers_point
             -1.868_833_724_593_999_4,
             -3.663_965_499_381_238_3,
         ),
-        Vec3::new(
+        geom::stated_direction(Vec3::new(
             -0.876_296_707_642_925,
             0.058_777_680_981_946_19,
             0.478_172_839_455_101_75,
-        ),
+        )),
     );
     let (a, b) = (
         Span::new(&circle, (-3.411_413_515_132_779, -2.298_345_592_838_532)),

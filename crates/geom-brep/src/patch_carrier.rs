@@ -45,9 +45,9 @@
 //!
 //! The cone's locus is the DOUBLE cone ([`geom::Surface::Cone`]'s
 //! complete locus), so both of its readings bound the distance and the
-//! lesser is taken ([`ConeLocus::Double`]): the opening nappe's lever away
-//! from the apex, the apex root near it, where `|f|` is small and the
-//! lever is not. A patch on the other nappe reads the apex root alone.
+//! lesser is taken (`projected::Locus::Carrier`): the lever
+//! `ρ cos α + |z| sin α` away from the apex, the apex root near it, where
+//! `|f|` is small and the lever is not.
 //!
 //! # Refusal
 //!
@@ -64,21 +64,25 @@ use geom_core::spline::compose::tensor::SurfaceCertData;
 use geom_core::{Bounds, Interval};
 
 use crate::curve_face::composite::framed_form;
-use crate::pcurve_cache::projected::{ConeLocus, part_reach};
+use crate::pcurve_cache::projected::{Locus, Meters, part_reach};
 
 /// A certified upper bound in metres on the distance of every point of
 /// `patch` from `surface`'s locus (module docs); `NaN` where none is
 /// certified.
 #[must_use]
 pub fn patch_distance_sup(patch: &NurbsSurface<f64>, surface: &Surface<f64>) -> f64 {
-    distance_sup_on(patch, surface, ConeLocus::Double)
+    distance_sup_on(patch, surface, Locus::Carrier)
 }
 
 /// [`patch_distance_sup`] with a cone's metres read against `locus`.
-fn distance_sup_on(patch: &NurbsSurface<f64>, surface: &Surface<f64>, locus: ConeLocus) -> f64 {
+fn distance_sup_on(patch: &NurbsSurface<f64>, surface: &Surface<f64>, locus: Locus) -> f64 {
     let point = |x: f64| Interval::from_bounds(x, x);
     let Ok((coords, form, meters)) = framed_form(surface, patch.control(), &point) else {
         return f64::NAN;
+    };
+    let meters = match meters {
+        Meters::Cone { sin, cos, .. } => Meters::Cone { sin, cos, locus },
+        other => other,
     };
     let Ok(data) = SurfaceCertData::new(
         patch.knots_u_f64_interim(),
@@ -118,7 +122,6 @@ fn distance_sup_on(patch: &NurbsSurface<f64>, surface: &Surface<f64>, locus: Con
                 f_sup,
                 (lower(rho), upper(far)),
                 (lower(z.0), upper(z.1)),
-                locus,
                 lower,
                 upper,
             );
@@ -218,11 +221,11 @@ mod tests {
             }
             Surface::Cylinder { frame, radius, .. } => {
                 let (origin, axis) = (frame.origin(), frame.axis());
-                (rho_h(p, origin, axis).0 - radius).abs()
+                (rho_h(p, origin, axis).0 - radius.get()).abs()
             }
             Surface::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
-                ((p - center).norm() - radius).abs()
+                ((p - center).norm() - radius.get()).abs()
             }
             Surface::Cone {
                 frame, half_angle, ..
@@ -241,12 +244,9 @@ mod tests {
                 };
                 ray((s, c)).min(ray((s, -c)))
             }
-            Surface::Torus {
-                frame,
-                major_radius,
-                minor_radius,
-                ..
-            } => {
+            Surface::Torus { frame, ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (center, axis) = (frame.origin(), frame.axis());
                 let (rho, h) = rho_h(p, center, axis);
                 ((rho - major_radius).hypot(h) - minor_radius).abs()
@@ -274,8 +274,7 @@ mod tests {
         let (axis, u_ref) = y_axis();
         Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-            major_radius: major,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         }
     }
 
@@ -283,7 +282,7 @@ mod tests {
         let (axis, u_ref) = y_axis();
         Surface::Sphere {
             frame: geom::Frame::new(center, axis, u_ref),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
     }
 
@@ -291,7 +290,7 @@ mod tests {
         let (axis, u_ref) = y_axis();
         Surface::Cone {
             frame: geom::Frame::new(apex, axis, u_ref),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
         }
     }
 
@@ -302,7 +301,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
     }
 
@@ -460,8 +459,12 @@ mod tests {
     fn the_double_cones_reading_beats_the_nappes_near_the_apex() {
         let patch = flat((0.1, 0.2), (0.0, 0.1), -0.999);
         let surface = cone(80.0_f64.to_radians(), Point3::new(0.0, -1.0, 0.0));
-        let double = distance_sup_on(&patch, &surface, ConeLocus::Double);
-        let nappe = distance_sup_on(&patch, &surface, ConeLocus::Nappe);
+        let double = distance_sup_on(&patch, &surface, Locus::Carrier);
+        let nappe = distance_sup_on(
+            &patch,
+            &surface,
+            Locus::Nappe(crate::offset::Nappe::Opening),
+        );
         let truth = dense_sup(&patch, &surface);
         assert!(
             truth <= double && double < nappe,

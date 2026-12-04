@@ -89,7 +89,7 @@ fn declare(session: &mut DocSession, name: &str, dim: Dimension, at: f64) {
 }
 
 /// Claim 3, removal: post_b rested under the shelf, its spin about the
-/// shelf's normal reading the named angle `pa`. The tree's `remove` on
+/// shelf's normal reading the named angle `pa`. A `remove` on
 /// the rest keeps the copy where it stands — but does it keep `pa`?
 /// The spin about the target's own direction (`Spin(None)`) is no
 /// freedom of the unmated bundle (`Spin(Some(Z))`), so the value is
@@ -237,7 +237,7 @@ fn r2_place_undoes_to_the_exact_prior_document() {
     );
 }
 
-/// Claim 1/9: the tree's `remove` is one undo step back to the exact
+/// Claim 1/9: a mate's `remove` is one undo step back to the exact
 /// bundle with the rest.
 #[test]
 fn r2_a_removal_undoes_to_the_exact_prior_document() {
@@ -324,7 +324,7 @@ fn r2_a_pick_where_a_placed_body_stood_edits_its_copy() {
     let [copy] = placed[..] else {
         panic!("one copy of the body: {placed:?}")
     };
-    let drawn = viewer::world::drawn_nodes(doc);
+    let drawn = viewer::world::drawn_nodes(doc, &session.run_standing());
     eprintln!("body {body:?} copy {copy:?} drawn {drawn:?}");
     let index = common::index_of(&session, asm::delta());
     let face = common::displayed_face_at(&session, &index, &common::down_at(0.0, 0.0));

@@ -38,8 +38,8 @@ pub fn nurbs_wall<T: SpanLocate>() -> geom::Surface<T> {
         weights,
     )
     .unwrap();
-    assert!(!n.is_placeholder(), "the wall is DESCRIBED");
-    geom::Surface::Nurbs(std::sync::Arc::new(n)).map_scalar(T::from_f64)
+    assert!(n.is_finite(), "the wall is DESCRIBED");
+    geom::Surface::Nurbs(std::sync::Arc::new(n)).map_scalar(geom_core::lift::Embed)
 }
 
 /// The M7-8 cube at any scalar that holds the lane (module docs).

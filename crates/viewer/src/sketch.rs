@@ -43,10 +43,10 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::{
-    Dimension, DimensionError, Doc, Evaluation, Formula, LoopProgram, Node, ProfileProgram,
-    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation,
-    RecordedProgramError, SlotId, SpokenNode, StepArg, StepId, StepShape, TraceCrossing,
-    TracePassage, TraceRefusal, TraceSense, ValuePayload, WrittenLoopFault, resolve_written_loops,
+    DimensionError, Doc, Evaluation, Formula, LoopProgram, Node, ProfileProgram, ProgramArcData,
+    ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation, RecordedProgramError, SlotId,
+    SpokenNode, StepArg, StepId, StepShape, TraceCrossing, TracePassage, TraceRefusal, TraceSense,
+    ValuePayload, WrittenLoopFault, resolve_written_loops,
 };
 use pncad::geom_core::{Arc2, Point2, Point3, Tell, Tol, Vec2};
 use pncad::profile::path::program::{FilletConstruction, replay_drawn};
@@ -59,8 +59,7 @@ use pncad::profile::{
 use pncad::quantity::UnitDef;
 
 use crate::frame::Tone;
-use crate::props::Notation;
-use crate::session::refuse::{NodeKindWanted, admits};
+use crate::props::{Notation, WorkingNotation as _};
 
 /// **A step of `verb` with the editor's starting numbers** — what
 /// a row becomes when its verb is picked.
@@ -171,11 +170,11 @@ pub fn fresh_target(kind: TargetKind) -> Target<f64> {
     }
 }
 
-/// **`notation` over every argument `program` holds** — each `Length`
-/// argument written in its length unit, each `Angle` one in its angle
-/// unit, and every other argument (a bulge, a director component) left
-/// with the one spelling a dimensionless number has — except where
-/// `noted` names the unit the argument at `(step, arg)` is written in.
+/// **`notation` over every argument `program` holds** — each argument
+/// recorded in the unit `notation` writes its dimension in (a length in
+/// its length unit, an angle in its angle unit, a bulge or a director
+/// component in the dimensionless row) — except where `noted` names the
+/// unit the argument at `(step, arg)` is written in.
 ///
 /// Asked of the PROGRAM, through its own argument enumeration, rather
 /// than of the steps: which roles a step holds is the document layer's
@@ -192,10 +191,8 @@ fn recorded_notation(
             recorded.set(step, arg, unit)?;
             continue;
         }
-        match arg.dimension() {
-            Dimension::Length => recorded.set(step, arg, notation.length.def())?,
-            Dimension::Angle => recorded.set(step, arg, notation.angle.def())?,
-            Dimension::Scalar | Dimension::Count => {}
+        if let Some(unit) = notation.unit(arg.dimension()) {
+            recorded.set(step, arg, unit)?;
         }
     }
     Ok(recorded)
@@ -502,16 +499,12 @@ impl HeldStep {
         Ok(step)
     }
 
-    /// **`step` written over this step** — what a row's fields write
-    /// back. Every argument at a role this step also has keeps its
-    /// formula where the view did not move it: a literal whose value is
-    /// `step`'s, or an expression whose `reading` is (a driven field is
-    /// locked, so its number is the reading; with no reading, it is
-    /// kept). The view is a function of the formula, so a number it did
-    /// not move IS the argument as written. Every other argument is a
-    /// literal of `step`'s number, in the unit its field showed it in:
-    /// the unit the literal it replaces is written in, else the one
-    /// `noted` names for its role, else `notation`'s.
+    /// **`step` written over this step** — what a row's fields and
+    /// controls write back. An expression is always kept (only an entry
+    /// typed into its field writes over one), and so is a literal `step`
+    /// did not move; every other argument is a literal of `step`'s
+    /// number, in the unit the literal it replaces is written in, else
+    /// the one `noted` names for its role, else `notation`'s.
     ///
     /// # Errors
     ///
@@ -519,7 +512,6 @@ impl HeldStep {
     pub fn written(
         &self,
         step: Step<f64>,
-        reading: &dyn Fn(StepArg) -> Option<f64>,
         notation: Notation,
         noted: &dyn Fn(StepArg) -> Option<UnitDef>,
     ) -> Result<Self, RecordedProgramError> {
@@ -536,18 +528,16 @@ impl HeldStep {
         };
         let mut now = Self::fresh(step, notation, &shown)?.node();
         for slot in now.slots() {
-            let (SlotId::Profile { arg, .. }, Some(old)) = (slot, was.expr(slot)) else {
+            let (SlotId::Profile { .. }, Some(old)) = (slot, was.expr(slot)) else {
                 continue;
             };
             let Some(new) = now.expr_mut(slot) else {
                 unreachable!("`Node::slots` is the domain of `Node::expr_mut`")
             };
-            let number = new.literal_value().map(f64::to_bits);
-            let unmoved = match old.literal_value() {
-                Some(value) => number == Some(value.to_bits()),
-                None => reading(arg).is_none_or(|value| number == Some(value.to_bits())),
-            };
-            if unmoved {
+            let kept = old
+                .literal_value()
+                .is_none_or(|value| new.literal_value().map(f64::to_bits) == Some(value.to_bits()));
+            if kept {
                 *new = old.clone();
             }
         }
@@ -556,9 +546,20 @@ impl HeldStep {
 
     /// **The step in words, as it is written** — what the editor shows
     /// for a step it has no view of: its verb, any trace it reads, and
-    /// each argument's formula.
+    /// each argument said in the one shape ([`crate::props::Equation`]):
+    /// `x = w / 2 = 0.05 m`, from its row in `rows` (the argument as the
+    /// draft holds it, [`crate::props::slot_equation`]). An argument
+    /// with no row is said from its formula alone, as `doc` writes a
+    /// formula (`Doc::unparse`, which names the variables it reads), its
+    /// value unread ([`crate::props::NO_VALUE`]) where an expression
+    /// drives it.
     #[must_use]
-    pub fn words(&self) -> String {
+    pub fn words(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        rows: &[(StepArg, crate::props::SlotRow)],
+        notation: Notation,
+    ) -> String {
         let mut said = match &self.0 {
             LoopProgram::Chain(steps) => match steps.as_slice() {
                 [ProgramStep::AlongTrace { sense }] => format!(
@@ -582,7 +583,27 @@ impl HeldStep {
             _ => self.shape().verb().to_string(),
         };
         for (arg, formula) in self.args() {
-            said.push_str(&format!(", {} {formula}", arg.label()));
+            let label = arg.label();
+            let argument = match rows.iter().find(|(each, _)| *each == arg) {
+                Some((_, row)) => {
+                    crate::props::slot_equation(row, Some(label), notation).to_string()
+                }
+                None => {
+                    let written = doc.unparse(&formula);
+                    let literal = formula.literal_value().is_some();
+                    crate::props::Equation {
+                        name: Some(label),
+                        expression: (!literal).then_some(written.as_str()),
+                        value: if literal {
+                            written.clone()
+                        } else {
+                            crate::props::NO_VALUE.to_owned()
+                        },
+                    }
+                    .to_string()
+                }
+            };
+            said.push_str(&format!(", {argument}"));
         }
         said
     }
@@ -901,13 +922,18 @@ pub enum HeldRefusal {
 impl core::fmt::Display for HeldRefusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::NotAProfile { node } => write!(f, "{node} is not a profile"),
+            Self::NotAProfile { node } => write!(
+                f,
+                "{node} is not a profile",
+                node = crate::tree::spelled(node)
+            ),
             Self::Unwritten { node, slots } => {
                 let labels: Vec<String> = slots.iter().map(|slot| slot.label()).collect();
                 write!(
                     f,
                     "{node} lists {} and carries no expression for it",
-                    labels.join(", ")
+                    labels.join(", "),
+                    node = crate::tree::spelled(node)
                 )
             }
         }
@@ -920,9 +946,11 @@ impl core::error::Error for HeldRefusal {}
 // The preview: what the loops being authored would actually draw
 // ------------------------------------------------------------------
 
-/// **The plane a profile is drawn on, as the viewport shows it**: the
-/// profile's own `xy`, which a profile reads no frame to place — drawn
-/// at the world's `xy`, the kernel's own mint ([`SketchPlane::xy`]).
+/// **The plane a profile is authored on**: the profile's own `xy`, the
+/// kernel's own mint ([`SketchPlane::xy`]). A free profile stands in no
+/// space, so where it is drawn is the picture's alone: here, under a
+/// display frame of its own, the identity until it is free-moved
+/// ([`crate::display::FrameKey::Profile`]).
 pub fn profile_plane() -> SketchPlane<f64> {
     SketchPlane::xy()
 }
@@ -980,7 +1008,7 @@ pub fn trace_preview(marks: &pncad::trace::TraceMarks) -> ProfilePreview {
 /// one's must not, and a consumer handed a bare point list has nothing
 /// to read that from — it would either invent a leg nobody authored or
 /// drop one that was.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct PreviewLoop {
     /// The flattened polyline, in sketch-plane metres.
     ///
@@ -1030,7 +1058,7 @@ impl PreviewLoop {
 /// **How a drawn loop ends.** Only a chain produces an end
 /// other than [`Self::Closed`]: every template shape closes by
 /// construction.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum LoopEnd {
     /// The authored chain closes on its own.
     Closed,
@@ -1057,7 +1085,7 @@ pub enum LoopEnd {
 
 /// **A chain drawn short of its last step**: the refusal that cut it
 /// there, and how the drawn prefix ends.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Cut {
     /// The refusal that cut the chain short.
     pub refusal: PreviewError,
@@ -1282,7 +1310,7 @@ impl Tell for PreviewHold<'_> {
 /// lattice does not admit, a leg whose geometry has no answer. A
 /// replay refusal whose loop still has a prefix to draw reaches a
 /// surface inside that loop ([`Cut`]); the rest are `preview`'s `Err`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum PreviewError {
     /// A loop did not lower ([`path_program`]'s refusals): a field
     /// is not a finite number, or a complete-loop verb sits inside a
@@ -1394,11 +1422,23 @@ impl Tell for PreviewError {
                 step,
                 rendered,
                 ..
-            } => write!(
-                f,
-                "loop {loop_} step {step}: {}",
-                rendered.told_in(notation)
-            ),
+            } => {
+                // A refusal about an earlier step than the one raising
+                // it opens on the step it names, so it is not named twice.
+                let names_its_step = rendered
+                    .told_in(notation)
+                    .to_string()
+                    .starts_with(&format!("step {step}'s "));
+                if names_its_step {
+                    write!(f, "loop {loop_}: {}", rendered.told_in(notation))
+                } else {
+                    write!(
+                        f,
+                        "loop {loop_} step {step}: {}",
+                        rendered.told_in(notation)
+                    )
+                }
+            }
         }
     }
 }
@@ -1542,19 +1582,22 @@ pub fn drawn(
         .iter()
         .filter_map(|replayed| replayed.as_ref().err())
         .flat_map(|refused| match &refused.kind {
-            ReplayErrorKind::Path(pncad::profile::PathError::NoCornerOfPair {
-                corners, ..
-            }) => corners.iter().map(|c| c.at).collect(),
-            // The turn refusal names its corner where the door derived
-            // one before its turn gate (the arc door).
-            ReplayErrorKind::Path(pncad::profile::PathError::NoCornerForFillet {
-                reason:
-                    PathNoCornerReason::TurnWithinTolerance {
-                        corner: Some(at), ..
-                    },
-                ..
-            }) => vec![*at],
-            _ => Vec::new(),
+            ReplayErrorKind::Path(source) => match source.refusal() {
+                pncad::profile::PathError::NoCornerOfPair { corners, .. } => {
+                    corners.iter().map(|c| c.at).collect()
+                }
+                // The turn refusal names its corner where the door
+                // derived one before its turn gate (the arc door).
+                pncad::profile::PathError::NoCornerForFillet {
+                    reason:
+                        PathNoCornerReason::TurnWithinTolerance {
+                            corner: Some(at), ..
+                        },
+                    ..
+                } => vec![*at],
+                _ => Vec::new(),
+            },
+            ReplayErrorKind::Transition { .. } => Vec::new(),
         })
         .collect();
     (
@@ -1653,7 +1696,7 @@ fn preview_replayed(
             Some(Err(close)) => Some(close),
             None => None,
         };
-        let drawn = prefix_loop(steps, error.step, tol).map(|prefix| {
+        let drawn = prefix_loop(steps, error.raised_at(), tol).map(|prefix| {
             let own_close = prefix.closes && prefix.steps == steps.len();
             let said = match &close {
                 Some(
@@ -1742,15 +1785,18 @@ fn preview_replayed(
 /// drew which piece.
 ///
 /// The close is `line_to Start`, re-spelled the way the lattice spells
-/// the same leg for each refusal that says it is tangent, one
-/// declaration per kind, until it replays: `continue_to` where it runs
-/// straight on from the last leg (`JunctionTangent`), and a start
-/// declared tangent where it arrives continuing the entry's first side
-/// (`SeamTangent`). A close that does both takes both. Only a decided
-/// tangency is re-spelled: an escalation is the kernel declining to
-/// say whether the close runs straight on, and another spelling that
-/// happens to replay is not an answer to that. Any other refusal is
-/// said in `line_to Start`'s words.
+/// the same leg for each refusal whose turn is zero at tolerance, one
+/// declaration per kind, until it replays: `continue_to` where it may
+/// run straight on from the last leg (`JunctionTurnWithinTolerance`),
+/// and a start declared tangent where it may arrive continuing the
+/// entry's first side (`SeamTurnWithinTolerance`). A close that does
+/// both takes both. Each re-spelling is checked by the replay, so a
+/// real angle over a short leg that the declared spelling does not fit
+/// still refuses in `line_to Start`'s words. Only a decided zero turn
+/// is re-spelled: an escalation is the kernel declining to say whether
+/// the close runs straight on, and another spelling that happens to
+/// replay is not an answer to that. Any other refusal is said in
+/// `line_to Start`'s words.
 fn replay_provisionally_closed(
     steps: &[Step<f64>],
     tol: Tol,
@@ -1782,8 +1828,8 @@ fn replay_provisionally_closed(
     let mut kind = kind_of(&first);
     loop {
         match kind {
-            Some(PathErrorKind::JunctionTangent) if !straight_on => straight_on = true,
-            Some(PathErrorKind::SeamTangent) if !seam_declared => seam_declared = true,
+            Some(PathErrorKind::JunctionTurnWithinTolerance) if !straight_on => straight_on = true,
+            Some(PathErrorKind::SeamTurnWithinTolerance) if !seam_declared => seam_declared = true,
             _ => return Err(first),
         }
         match closed_by(straight_on, seam_declared) {
@@ -1844,9 +1890,10 @@ fn loop_start(steps: &[Step<f64>]) -> Option<Point2<f64>> {
 ///    against a carrier nobody wrote.
 ///
 /// Walked back one step at a time because the tip a refusal leaves can
-/// be one no close may leave: a fused step's arc arrival is refused AT
+/// be one no close may leave: a fused step's arc arrival is refused by
 /// the binder that completes it, and the prefix up to that binder ends
-/// on an arrival no `line_to` completes.
+/// on an arrival no `line_to` completes. `stop` is the step that raised
+/// the refusal ([`ReplayError::raised_at`]), which the replay reached.
 fn prefix_loop(steps: &[Step<f64>], stop: usize, tol: Tol) -> Option<Prefix> {
     let start = loop_start(steps);
     (1..=stop.min(steps.len())).rev().find_map(|end| {
@@ -1935,20 +1982,38 @@ fn drew_only_its_leg(prefix: &[Step<f64>], tol: Tol) -> Option<ConstructedLoop<f
     only_its_leg.then_some(replayed)
 }
 
-/// **One committed profile, flattened for drawing**: the node it is,
-/// the plane its evaluation placed it on, and its loops.
+/// **One committed outline, flattened for drawing**: a profile, or a
+/// datum's square (D10 `[placement.datums]`) — the node it is, the
+/// plane it is drawn on where the picture shows it, and its loops.
 #[derive(Clone, Debug)]
 pub struct CommittedProfile {
-    /// The profile node this draws.
+    /// The profile or datum node this draws.
     pub node: RecipeNodeId,
     /// The plane the landed value is on — the VALUE's, not a second
     /// lookup of the frame the node names, for
-    /// [`ProfilePreview::plane`]'s reason.
+    /// [`ProfilePreview::plane`]'s reason — carried to where the picture
+    /// shows its space ([`committed`]).
     pub plane: SketchPlane<f64>,
-    /// One closed polyline per loop, in the value's canonical order
-    /// (outer first). Every one ends `LoopEnd::Closed`: a validated profile
-    /// has no open chain.
+    /// One polyline per loop, in the value's canonical order (outer
+    /// first). A profile's every one ends `LoopEnd::Closed`: a validated
+    /// profile has no open chain. A datum's square closes and its two
+    /// axes do not ([`DATUM_HALF`]).
     pub loops: Vec<PreviewLoop>,
+    /// Whether this is a datum's square rather than a profile's loops:
+    /// what a pick of it is ([`crate::pickindex::PickedKind::Datum`]).
+    pub datum: bool,
+    /// The picture this drawing is in — the space of the node's own, or
+    /// the one a copy showing it is drawn in, or a free profile's own:
+    /// what its display frame and a space's hide are read off
+    /// ([`crate::display::DisplayView::outline`]).
+    pub frame: crate::display::FrameKey,
+    /// The copy whose motion carries this drawing into the space of
+    /// `frame` — the outermost of the copies showing it
+    /// ([`crate::world::Showing`]) — `None` where its space is drawn
+    /// itself: what the placement
+    /// editor's carry of that copy is read off, as for the copy's body
+    /// ([`crate::display::DisplayView::outline`]).
+    pub copy: Option<RecipeNodeId>,
 }
 
 /// **What the landed evaluation's profiles came to as drawings**: the
@@ -1985,6 +2050,13 @@ pub struct CommittedProfiles {
 /// its own replay of the node in the preview lane, and a loop drawn
 /// both as it was committed and as it is being changed would show two
 /// shapes where there is one.
+///
+/// Each datum is drawn too ([`datum_drawing`]), as a display aid. A
+/// profile or datum in a space the picture shows only through copies
+/// ([`crate::world::shown_spaces`]) is drawn where each copy shows it,
+/// as the bodies of that space are: one drawing per copy, carried by
+/// the copy's motion ([`shown_placings`]). The viewport draws and the
+/// pick index measures these same drawings.
 pub fn committed(
     doc: &Doc<ProfileProgram>,
     evaluation: &Evaluation<f64>,
@@ -1992,30 +2064,156 @@ pub fn committed(
     except: Option<RecipeNodeId>,
 ) -> CommittedProfiles {
     let mut out = CommittedProfiles::default();
+    let shown = crate::world::shown_spaces(doc, &crate::world::RunStanding::of(evaluation));
     for node in doc.ids() {
         if Some(node) == except {
             continue;
         }
-        match drawing(doc, evaluation, chord, node) {
-            Some(Ok(drawn)) => out.drawn.push(drawn),
-            Some(Err(())) => out.undrawn.push(node),
-            None => {}
+        let kind = doc.node(node).and_then(crate::world::outline_kind);
+        let drawn = match kind {
+            Some(crate::world::OutlineKind::Datum) => match datum_drawing(doc, evaluation, node) {
+                Some(drawn) => drawn,
+                None => continue,
+            },
+            Some(crate::world::OutlineKind::Profile) => match drawing(doc, evaluation, chord, node)
+            {
+                Some(Ok(drawn)) => drawn,
+                Some(Err(())) => {
+                    out.undrawn.push(node);
+                    continue;
+                }
+                None => continue,
+            },
+            None => continue,
+        };
+        for (space, copy, placing) in shown_placings(doc, evaluation, &shown, doc.node_space(node))
+        {
+            let Ok(frame) = placing.compose(drawn.plane.frame()) else {
+                continue;
+            };
+            out.drawn.push(CommittedProfile {
+                plane: SketchPlane::from_frame(frame),
+                frame: crate::display::FrameKey::drawn(space, node),
+                copy,
+                ..drawn.clone()
+            });
         }
     }
     out
 }
 
-/// `node`'s drawing: `None` for a node that is no profile or has no
-/// validated value, `Err` for one whose loops cannot be flattened.
+/// **The picture an edit preview of `node` is drawn in**: its own
+/// space's, or a free profile's own ([`crate::display::FrameKey`]) — the
+/// key the preview is carried by through
+/// [`crate::display::DisplayView::outline_map`], as its committed
+/// drawing is, so opening the edit leaves the outline where it was
+/// drawn.
+pub fn edited_frame(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> crate::display::FrameKey {
+    crate::display::FrameKey::drawn(doc.node_space(node), node)
+}
+
+/// **`plane` carried by the display map `map`** — the plane a drawing
+/// on `plane` stands on once [`crate::display::DisplayView::outline_map`]
+/// moves it — or `plane` itself under none. A display map is a rigid
+/// motion ([`pncad::document::Frame::admission_fault`] refuses any
+/// other), so the image is a plane.
+pub fn carried_plane(
+    plane: SketchPlane<f64>,
+    map: Option<pncad::geom_core::Affine3<f64>>,
+) -> SketchPlane<f64> {
+    let Some(map) = map else {
+        return plane;
+    };
+    SketchPlane::from_frame(crate::display::rigid_of(&(map * plane.frame().to_affine())))
+}
+
+/// **Where the picture shows the space `space`**
+/// ([`crate::world::showings`]), each with the outermost copy carrying
+/// a drawing there and the motion it is carried by: the copies' motions
+/// composed, the outermost first.
+fn shown_placings(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    shown: &std::collections::BTreeSet<pncad::document::VarId>,
+    space: Option<pncad::document::VarId>,
+) -> Vec<(
+    Option<pncad::document::VarId>,
+    Option<RecipeNodeId>,
+    pncad::geom_core::RigidMotion<f64>,
+)> {
+    let identity = pncad::geom_core::RigidMotion::identity;
+    crate::world::showings(doc, shown, space)
+        .into_iter()
+        .filter_map(|showing| {
+            let motion = showing
+                .through
+                .iter()
+                .rev()
+                .try_fold(identity(), |outer, &copy| {
+                    let motion = evaluation
+                        .value(copy)
+                        .and_then(|value| value.motion)
+                        .unwrap_or_else(identity);
+                    outer.compose(motion).ok()
+                })?;
+            Some((showing.space, showing.through.last().copied(), motion))
+        })
+        .collect()
+}
+
+/// **Half the side of the square a datum is drawn as**, metres: a
+/// display aid's size, not the document's.
+pub const DATUM_HALF: f64 = 0.01;
+
+/// **A datum's picture** (D10 `[placement.datums]`), a display aid in
+/// its space: its xy plane as a square about its origin, its x and y
+/// axes across it, drawn on the plane its frame is, so the pick index
+/// measures a cursor against the same outline. `None` for a node with
+/// no datum value; [`committed`] asks it of a datum
+/// ([`crate::world::outline_kind`]).
+fn datum_drawing(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    node: RecipeNodeId,
+) -> Option<CommittedProfile> {
+    let pncad::document::ValuePayload::Datum(datum) = &evaluation.value(node)?.payload else {
+        return None;
+    };
+    let frame = datum.frame();
+    let h = DATUM_HALF;
+    let open = |points: Vec<[f64; 2]>| PreviewLoop {
+        vertices: (0..points.len()).collect(),
+        points,
+        end: LoopEnd::Unfinished(None),
+    };
+    let square = PreviewLoop {
+        points: vec![[-h, -h], [h, -h], [h, h], [-h, h]],
+        vertices: vec![0, 1, 2, 3],
+        end: LoopEnd::Closed,
+    };
+    Some(CommittedProfile {
+        node,
+        plane: SketchPlane::from_frame(*frame),
+        loops: vec![
+            square,
+            open(vec![[0.0, 0.0], [h, 0.0]]),
+            open(vec![[0.0, 0.0], [0.0, h]]),
+        ],
+        datum: true,
+        frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
+        copy: None,
+    })
+}
+
+/// `node`'s drawing: `None` for a node with no validated profile
+/// value, `Err` for one whose loops cannot be flattened; [`committed`]
+/// asks it of a profile ([`crate::world::outline_kind`]).
 fn drawing(
     doc: &Doc<ProfileProgram>,
     evaluation: &Evaluation<f64>,
     chord: f64,
     node: RecipeNodeId,
 ) -> Option<Result<CommittedProfile, ()>> {
-    if !admits(doc, node, NodeKindWanted::Profile) {
-        return None;
-    }
     let ValuePayload::Profile(profile) = &evaluation.value(node)?.payload else {
         return None;
     };
@@ -2025,7 +2223,7 @@ fn drawing(
         .iter()
         .map(|lp| {
             let arcs = lp.segments().iter().map(|s| match s.kind {
-                pncad::profile::SegmentKind::Line => None,
+                pncad::profile::SegmentKind::Line { .. } => None,
                 pncad::profile::SegmentKind::Arc { arc, .. } => Some(arc),
             });
             flatten(lp.vertices(), arcs, chord).map(|(points, vertices)| PreviewLoop {
@@ -2041,6 +2239,9 @@ fn drawing(
                 node,
                 plane: *profile.validated.plane(),
                 loops,
+                datum: false,
+                frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
+                copy: None,
             })
             .map_err(|_| ()),
     )
@@ -2109,11 +2310,10 @@ pub fn tip_state_at(steps: &[Step<f64>], at: usize, tol: Tol) -> Option<TipState
     }
     match replay(prefix, tol) {
         Ok(_) => Some(TipState::Closed),
-        Err(ReplayError {
-            step,
-            kind: ReplayErrorKind::Transition { state, verb: None },
-        }) if step == at => Some(state),
-        Err(_) => None,
+        Err(e) => match e.kind {
+            ReplayErrorKind::Transition { state, verb: None } if e.raised_at() == at => Some(state),
+            _ => None,
+        },
     }
 }
 
@@ -2213,27 +2413,46 @@ fn refusal(loop_: usize, error: &ReplayError<f64>) -> PreviewError {
     match error.kind {
         ReplayErrorKind::Transition { state, verb } => PreviewError::Transition {
             loop_,
-            step: error.step,
+            step: error.step(),
             state,
             verb,
         },
         ReplayErrorKind::Path(ref source) => PreviewError::Geometry {
             loop_,
-            step: error.step,
+            step: error.step(),
             kind: source.kind(),
             rendered: pncad::geom_core::Sentence::new(source.clone()),
         },
     }
 }
 
-/// **The most points one flattened arc is allowed.**
+/// **The most points one flattened arc is allowed**, which is a cap
+/// an ordinary arc reaches: a full circle needs `π·√(r / 2δ)` points
+/// to sag less than `δ`, so at the δ a session opens on
+/// ([`crate::scene::INITIAL_DELTA`]) every circle of radius past about
+/// 21 m is drawn at the cap, and sags more than `δ`.
 ///
-/// A cap, not a budget: the count comes from the chord tolerance, and
-/// this only stops a radius large enough to make that arithmetic ask
-/// for a million points from doing so. At 256 a full circle is drawn
-/// with under a degree and a half between points, which is finer than
-/// any preview pane resolves.
-const MAX_ARC_POINTS: usize = 256;
+/// **What it substitutes, and why that is the lesser failure.** A
+/// capped circle sags `r·(1 − cos(π/N))`, about `4.7e-6·r` — a
+/// fraction of its own radius, whatever δ asked for. The other
+/// failure is a count that grows as `√r` with nothing bounding it,
+/// paid every frame the committed profiles are drawn and again by the
+/// pick index built from them, which no triangle budget prices.
+///
+/// **The nominal case, and the two it does not cover.** The cap is
+/// sized so the sag it permits is under a pixel on an 8K window at the
+/// closest the camera dollies to a scene framed around the circle, at
+/// the target's depth;
+/// `a_capped_arc_sags_under_a_pixel_at_the_closest_seat` measures that
+/// against the camera's own band and field of view, so a change to
+/// either that spends the margin reds there. It does not hold when the
+/// camera's scene radius was fitted before the arc was drawn (a fit is
+/// owed only to the first body and to Zoom to fit, so a circle sketched
+/// far larger than a framed body is seen from a band sized for the
+/// body), nor for points of the arc nearer the eye than the target,
+/// which are magnified toward the near plane. Both are
+/// `work/vgeom/a-capped-arc-sags-past-a-pixel-from-a-stale-fit.md`.
+const MAX_ARC_POINTS: usize = 1024;
 
 /// **Whether a flattened point is a place**: both coordinates finite.
 ///
@@ -2345,10 +2564,10 @@ fn flatten(
 /// other direction and reached the cap, and its points are `±inf` or
 /// `NaN` however many of them are drawn.
 ///
-/// [`MAX_ARC_POINTS`] is still the answer for a genuinely coarse
-/// request, and `1` for a genuinely flat one; `None` is neither, which
-/// is the whole point of it being a third answer rather than one of
-/// those two.
+/// [`MAX_ARC_POINTS`] is still the answer for a request finer than the
+/// cap can honour, and `1` for one coarse enough that the chord is the
+/// arc; `None` is neither, which is the whole point of it being a third
+/// answer rather than one of those two.
 fn arc_points(radius: f64, theta: f64, chord: f64) -> Option<usize> {
     if !(radius.is_finite() && theta.is_finite() && chord.is_finite()) {
         return None;
@@ -2473,7 +2692,7 @@ mod tests {
     /// `0`, so a subdivision that could not be computed used to arrive
     /// as the one-segment floor — indistinguishable from the arc that
     /// genuinely needs one segment. An infinite radius arrived as the
-    /// cap, indistinguishable from the arc that genuinely needs 256.
+    /// cap, indistinguishable from an arc fine enough to need it.
     ///
     /// What this row holds is that DISTINCTION, not the absence of a
     /// `NaN`: the poisoned answer is compared against one of each
@@ -2514,6 +2733,46 @@ mod tests {
         // All three pairs. A set of three has three of them, and
         // checking the two adjacent ones leaves this one unread.
         assert_ne!(floor, cap, "the floor and the cap");
+    }
+
+    /// **The cap is reached at an ordinary δ, and what it costs is
+    /// under a pixel where the camera can look closest.**
+    ///
+    /// A circle far past the cap's reach at the opening δ, framed
+    /// alone so the scene's sphere is the circle's own box, viewed
+    /// from the band's floor on a window 4320 pixels tall: one chord's
+    /// sag, read in that seat's pixels at the target's depth.
+    #[test]
+    fn a_capped_arc_sags_under_a_pixel_at_the_closest_seat() {
+        const WINDOW_HEIGHT_PX: f64 = 4320.0;
+        let radius = 1.0e3;
+        let count = arc_points(radius, core::f64::consts::TAU, crate::scene::INITIAL_DELTA);
+        assert_eq!(
+            count,
+            Some(super::MAX_ARC_POINTS),
+            "a {radius} m circle at the opening δ is drawn at the cap"
+        );
+        let box_ = bvh::Aabb {
+            min_x: -radius,
+            min_y: -radius,
+            min_z: 0.0,
+            max_x: radius,
+            max_y: radius,
+            max_z: 0.0,
+        };
+        let camera = crate::camera::Camera::default()
+            .fitted(Some(box_), 16.0 / 9.0)
+            .expect("a circle frames");
+        let metres_per_px =
+            2.0 * camera.min_distance() * (camera.fov_y() * 0.5).tan() / WINDOW_HEIGHT_PX;
+        #[allow(clippy::cast_precision_loss)]
+        let half_chord = core::f64::consts::PI / super::MAX_ARC_POINTS as f64;
+        let sag = radius * (1.0 - half_chord.cos());
+        assert!(
+            sag < metres_per_px,
+            "a capped circle sags {sag:e} m, {:.2} px at the closest seat",
+            sag / metres_per_px
+        );
     }
 
     /// A drawn loop over three points, ending as asked.
@@ -2602,7 +2861,7 @@ mod tests {
                 PreviewError::Geometry {
                     loop_: 0,
                     step: 1,
-                    kind: PathErrorKind::JunctionTangent,
+                    kind: PathErrorKind::JunctionTurnWithinTolerance,
                     rendered: String::new().into(),
                 },
                 Tone::Actionable,
@@ -2697,9 +2956,10 @@ mod tests {
 
     /// **A fused step refused at its binder draws the chain before the
     /// fused step.** `fillet_arc` with a radius arrival leaves the tip
-    /// an arrival awaiting its binders, and the refusal lands on the
-    /// second binder (step 5); neither prefix ending on that arrival
-    /// can be closed, so the walk back ends before the fused step.
+    /// an arrival awaiting its binders, and the second binder (step 5)
+    /// raises the refusal, which is the fused step's own (step 3);
+    /// neither prefix ending on that arrival can be closed, so the walk
+    /// back ends before the fused step.
     ///
     /// Red if [`super::prefix_loop`] tries only `steps[..k]`: the
     /// preview is then an `Err` and draws nothing.
@@ -2720,8 +2980,15 @@ mod tests {
         ]);
         let (drawn, refused) = refused_loop(vec![steps]);
         assert!(
-            matches!(refused, PreviewError::Geometry { step: 5, .. }),
-            "the fillet refuses at the binder that completes its arrival: {refused}"
+            matches!(
+                &refused,
+                PreviewError::Geometry { step: 3, rendered, .. }
+                    if rendered
+                        .to_string()
+                        .starts_with("step 3's fillet, not resolved at step 5: ")
+            ),
+            "the fillet refuses at its own step, raised by the binder that completes its \
+             arrival: {refused}"
         );
         assert_eq!(
             vertex_points(&drawn),
@@ -2968,8 +3235,8 @@ mod tests {
     /// A last leg onto the start point is drawn as the close it is and
     /// says the end-of-program refusal: only its spelling is
     /// unfinished. A pending fillet is not drawn against the close,
-    /// and the chain says the close's refusal, of the kind the kernel
-    /// gives it.
+    /// and the chain says the close's refusal of it, of the kind the
+    /// kernel gives it, at the fillet's step.
     ///
     /// Red if the chain draws nothing, draws more or fewer legs than
     /// were written, says another refusal, or says it loud.
@@ -2991,12 +3258,21 @@ mod tests {
                     verb: None,
                     ..
                 } if *step == steps.len() => None,
+                // The close's refusal of the pending fillet, at the
+                // fillet's step, naming the close, not a step number
+                // nobody wrote.
                 PreviewError::Geometry {
                     loop_: 0,
                     step,
                     kind,
-                    ..
-                } if *step == steps.len() => Some(*kind),
+                    rendered,
+                } if *step == steps.len() - 2
+                    && rendered.to_string().starts_with(&format!(
+                        "step {step}'s fillet, not resolved at the close: "
+                    )) =>
+                {
+                    Some(*kind)
+                }
                 other => panic!("{steps:?}: {other}"),
             };
             assert_eq!(said, fixture.said, "{steps:?}");
@@ -3023,7 +3299,10 @@ mod tests {
     fn a_last_leg_a_close_would_run_tangent_to_is_kept() {
         for (steps, tip) in test_support::tangent_closes() {
             let drawn = previewed(vec![steps.clone()]).expect("the legs written draw");
-            assert_eq!(drawn.loops[0].end, LoopEnd::Unfinished(None), "{steps:?}");
+            assert!(
+                matches!(drawn.loops[0].end, LoopEnd::Unfinished(None)),
+                "{steps:?}"
+            );
             assert_eq!(
                 vertex_points(&drawn.loops[0]).len(),
                 steps.len(),

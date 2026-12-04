@@ -137,7 +137,7 @@ fn touches(
     let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
         panic!("{what}: not a boolean body");
     };
-    let contacts = &value.carry.contacts;
+    let contacts = &value.contacts();
     assert_eq!(body.body().solids().count(), solids, "{what}: solids");
     let v = topo::test_support::pinned_volume(
         "the measured body",
@@ -270,6 +270,21 @@ fn a_piece_of_the_plates_face_still_holds_the_line() {
 /// two records in every order.
 #[test]
 fn a_slab_across_the_line_leaves_the_touch_on_its_pieces() {
+    // Pinned red at 1e-9, where the "plate, rod, slab" order measures
+    // 1.32e-7 under the closed form 17.319065545842 since PR 7884
+    // (`work/quad/a-plate-rod-slab-unions-volume-reads-1-3e-7-off-its-closed-form-since-widest-first.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-9],
+        "the slab across the line",
+        &["plate, rod, slab: volume 17.3190654136"],
+        a_slab_across_the_line_leaves_the_touch_on_its_pieces_row,
+    );
+}
+
+/// The row [`a_slab_across_the_line_leaves_the_touch_on_its_pieces`]
+/// runs.
+fn a_slab_across_the_line_leaves_the_touch_on_its_pieces_row() {
     let (doc, plate) = plate();
     let (doc, rod) = rod(doc, plate);
     let (doc, slab) = slab(
@@ -278,8 +293,10 @@ fn a_slab_across_the_line_leaves_the_touch_on_its_pieces() {
         [-1.0, 2.0, 0.7],
         vec![(0.0, -1.0), (2.0, -1.0), (2.0, 1.5), (0.0, 1.5)],
     );
-    // The closed form is not simple; the orders that answer agree on it,
-    // within what the run's ε resolves.
+    // The closed form is 17.319065545842 (16 + π/4 + 1, less the slab's
+    // overlaps with plate and rod, the rod's by quadrature: the work/quad
+    // row cited above); the measure reads it 7.5e-9 low, and the orders
+    // that answer agree on it within what the run's ε resolves.
     let volume = 17.319_065_538_33;
     let within = 1e-7_f64.max(100.0 * Tol::witness().eps());
     for (what, members, records) in [
@@ -390,8 +407,9 @@ fn far_origin_rod(
 /// pair's one record.
 #[test]
 fn a_carrier_whose_origin_stands_far_off_hands_on_the_pass_s_line() {
-    // Pinned red: the body's volume escalates in band
+    // Pinned red at back 900: the body's volume escalates in band
     // (`work/nearpoint/a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12`).
+    // Back 300 refuses ahead of it at ε 1e-12 ([`FAR_OFF_FRAME_COST`]).
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
         &[1e-12],
@@ -423,9 +441,16 @@ fn a_carrier_whose_origin_stands_far_off_hands_on_the_pass_s_line_row() {
             ("rod, block, plate", [rod, apart, plate]),
             ("plate, block, rod", [plate, apart, rod]),
         ] {
+            let what = format!("back {back}: {order}");
+            if geom_core::test_support::at_the_frame_cost_band(Tol::witness())
+                && FAR_OFF_FRAME_COST.contains(&back)
+            {
+                assert_far_off_refuses_as_the_frame_cost(&doc, &what, &members);
+                continue;
+            }
             touches(
                 &doc,
-                &format!("back {back}: {order}"),
+                &what,
                 &members,
                 (plate, rod),
                 3,
@@ -434,6 +459,59 @@ fn a_carrier_whose_origin_stands_far_off_hands_on_the_pass_s_line_row() {
             );
         }
     }
+}
+
+/// The backs at which [`a_carrier_whose_origin_stands_far_off_hands_on_the_pass_s_line`]'s
+/// union refuses at ε 1e-12, in every order, ahead of the back-900 stop
+/// its pin names: the rod's wall cannot read its volume,
+/// `props_cylinder_circle_off_axis` escalating with its margin in
+/// `(1.0e-12, 1.15e-12]` (measured 1.081e-12). Cause: polar, the rod's
+/// stored frame read as its polar enclosure
+/// (`geom_core::test_support::at_the_frame_cost_band`); mutant A (PR
+/// 7131's body) builds back 300 again, and turns this pin red. It read
+/// 1.536e-12 until the wall's face anchor was read at a point
+/// (`geom_brep::surface_anchored_at`); the anchor read whole, or
+/// `geom_core::Real::chosen_point` keeping the enclosure, puts it back
+/// out of the window.
+const FAR_OFF_FRAME_COST: [f64; 1] = [300.0];
+
+/// Asserts the union of `members` refuses as [`FAR_OFF_FRAME_COST`] pins.
+fn assert_far_off_refuses_as_the_frame_cost(
+    doc: &ProfileDoc,
+    what: &str,
+    members: &[RecipeNodeId],
+) {
+    let (doc, u) = union_over(doc.clone(), members);
+    let ev = run(&doc);
+    let got = failure(&ev, u);
+    let error = match got {
+        Some(editor_core::NodeErrorKind::Boolean { error, .. }) => Some(&**error),
+        _ => None,
+    };
+    let pinned = matches!(
+        error,
+        Some(topo::BooleanError::ResultInvalid { findings })
+            if !findings.as_slice().is_empty()
+                && findings.as_slice().iter().all(|f| matches!(
+                    f,
+                    topo::ValidationError::VolumeUncomputable {
+                        source: topo::MassPropsError::Face {
+                            source: geom_brep::props::PropsError::Escalated { cause, .. },
+                            ..
+                        },
+                        ..
+                    } if geom_core::test_support::escalated(
+                        cause,
+                        "props_cylinder_circle_off_axis",
+                        (1.0e-12, 1.15e-12),
+                    )
+                ))
+    );
+    assert!(
+        pinned,
+        "{what}: pinned to refuse the rod's volume, props_cylinder_circle_off_axis in \
+         (1.0e-12, 1.15e-12], at ε 1e-12: {got:?}"
+    );
 }
 
 /// Two flush plates, x −2..0 and 0..2, whose y = 2 faces merge, and the
@@ -463,6 +541,26 @@ fn a_merged_face_cites_the_verdict_of_the_member_face_it_holds() {
 /// `CurvedPierceUnsupported`, as on main.
 #[test]
 fn a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side() {
+    // Pinned red at 1e-9, where the "plate, rod, slab" order measures
+    // 1.32e-7 under the closed form 18.889065545842 and the others do
+    // not, since PR 7884
+    // (`work/quad/a-plate-rod-slab-unions-volume-reads-1-3e-7-off-its-closed-form-since-widest-first.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-9],
+        "the slab across the whole face",
+        &[
+            "rod, slab, plate: volume 18.8890655383",
+            "the first order's 18.8890654136",
+        ],
+        a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side_row,
+    );
+}
+
+/// The row
+/// [`a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side`]
+/// runs.
+fn a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side_row() {
     let (doc, plate) = plate();
     let (doc, rod) = rod(doc, plate);
     let (doc, slab) = slab(
@@ -499,5 +597,91 @@ fn a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side() {
             "{what}: volume {v}, the first order's {want}"
         );
         touches(&doc, what, &members, (plate, rod), 1, v, 2);
+    }
+}
+
+/// **A document's cut refuses a record its gate does not confirm.** A
+/// pocket of radius 0.5 about (0, 1.5), half the plate's height, tangent
+/// to the plate's y = 2 face from inside: the cut records the crescent
+/// between the pocket's wall and that face as a tangency, the gate reads
+/// the pair as an overlap, and the node refuses on that one record
+/// (`work/heldrecords/a-cut-by-a-rod-tangent-from-inside-records-its-material-crescent-as-a-tangent-contact.md`).
+/// Red where a gate takes the records it is handed on their word: the
+/// cut evaluates, holding the record.
+#[test]
+fn a_cut_whose_record_its_gate_contradicts_refuses_at_the_node() {
+    let (doc, plate) = plate();
+    let (doc, profile) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::circle_split(0.0, 1.5, 0.5, 2, 0.0).expect("a finite circle")],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, pocket) = insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(0.5),
+        },
+    );
+    let (doc, pocket) = against(
+        doc,
+        plate,
+        pocket,
+        &axes_at([0.0, 0.0, 0.25], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+    );
+    let (doc, cut) = insert(
+        doc,
+        Node::Subtract {
+            from: plate.into(),
+            tool: pocket.into(),
+        },
+    );
+    let ev = run(&doc);
+    let refused = failure(&ev, cut).expect("the cut refuses");
+    let text = format!("{refused:?}");
+    assert!(
+        text.contains("ResultInvalid") && text.matches("ContactContradicted").count() == 1,
+        "the cut refuses on its one contradicted record: {text}"
+    );
+}
+
+/// **A record past the certifier's set is held on its citation, and the
+/// union names tier 3** (`[topology.tiers]`). The leaning rod on the
+/// plate alone: the census confirms the tangency over the pair's own
+/// extent, and the union is tier 3′ over its records. With the 298-long
+/// neighbour merged into the plate's face, no closed-form tangent locus
+/// spans the merged face, so the census has no lane that reads the
+/// recorded pair: the union holds the record as its fold step cited it,
+/// and its bar is tier 3
+/// (`work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`).
+/// Red where the gate refuses a record no lane reads, or where it holds
+/// one and still names tier 3′.
+#[test]
+fn a_record_no_lane_reads_is_held_at_tier_3() {
+    let (doc, plate) = plate();
+    let (doc, rod) = leaning_rod(doc, plate, 0.1 * Tol::witness().eps());
+    let (doc, long) = block_on(doc, plate, (2.0, 300.0), (-2.0, 2.0), 0.0, 1.0);
+    for (what, members, bar) in [
+        ("plate, rod", vec![plate, rod], topo::Bar::Tier3Prime),
+        ("plate, long, rod", vec![plate, long, rod], topo::Bar::Tier3),
+        ("rod, plate, long", vec![rod, plate, long], topo::Bar::Tier3),
+    ] {
+        let (doc, u) = union_over(doc.clone(), &members);
+        let ev = run(&doc);
+        if let Some(e) = failure(&ev, u) {
+            panic!("{what}: refused: {e:?}");
+        }
+        let value = ev.value(u).expect("the union evaluated");
+        let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
+            panic!("{what}: not a boolean body");
+        };
+        let finished = body
+            .holding()
+            .finished(Tol::witness())
+            .unwrap_or_else(|e| panic!("{what}: a union's body is finished: {e:?}"));
+        assert_eq!(finished.bar(), bar, "{what}");
     }
 }

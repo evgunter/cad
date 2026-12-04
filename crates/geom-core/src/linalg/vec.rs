@@ -269,6 +269,13 @@ impl<T: SpanLocate> Vec2<T> {
 }
 
 impl<T: Real> Vec2<T> {
+    /// **This vector's length less a locus's radius**
+    /// ([`crate::radius_gap`], which says what it claims and where), at
+    /// this vector's own [`Self::norm`].
+    pub fn radius_gap(self, radius: T) -> T {
+        crate::radius_gap(self.norm(), radius)
+    }
+
     /// Builds a vector from its components. A `const fn` (the doctest
     /// at [`super::Point3::new`] reads a constant of each of the four
     /// types).
@@ -507,6 +514,13 @@ impl<T: SpanLocate> Vec3<T> {
 }
 
 impl<T: Real> Vec3<T> {
+    /// **This vector's length less a locus's radius**
+    /// ([`crate::radius_gap`], which says what it claims and where), at
+    /// this vector's own [`Self::norm`].
+    pub fn radius_gap(self, radius: T) -> T {
+        crate::radius_gap(self.norm(), radius)
+    }
+
     /// Builds a vector from its components. A `const fn` (the doctest
     /// at [`super::Point3::new`] reads a constant of each of the four
     /// types).

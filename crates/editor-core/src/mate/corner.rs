@@ -107,8 +107,13 @@ pub(crate) fn read_of(
         Operand::Var(var) => doc.operation_of(*var).ok_or(PinRefusal::NoNode)?,
         _ => return Err(PinRefusal::NoNode),
     };
-    let Some(NodeResult::Ok(value)) = evaluation.result(node) else {
-        return Err(PinRefusal::Unevaluated { node });
+    let value = match evaluation.result(node) {
+        Some(NodeResult::Ok(value)) => value,
+        // A family of anything but bodies holds no body to pin to.
+        Some(NodeResult::Members(_)) => return Err(PinRefusal::NotABody { node }),
+        Some(NodeResult::Failed(_) | NodeResult::Poisoned { .. }) | None => {
+            return Err(PinRefusal::Unevaluated { node });
+        }
     };
     // A family is read through its first member that is a body, in that
     // member's own names: the names a reader evaluated once per member
@@ -218,14 +223,14 @@ pub fn corner_frame_in(
         vertex_at(up).ok_or_else(no_frame)?,
     );
     let edge = solid
-        .edges()
-        .find(|(e, _)| {
-            topo::readback::edge_carrier_ref(solid, *e).is_ok_and(|c| !c.is_curved())
+        .edge_views()
+        .find(|e| {
+            e.certified().is_some_and(|c| !c.carrier().is_curved())
                 && solid
-                    .edge_vertices(*e)
+                    .edge_vertices(e.key())
                     .is_some_and(|(a, b)| (a == from && b == to) || (a == to && b == from))
         })
-        .map(|(e, _)| e)
+        .map(topo::EdgeView::key)
         .ok_or_else(no_frame)?;
     let line = topo::readback::edge_pose(solid, edge).map_err(|_| no_frame())?;
     let read = |def: PoseDef<Operand, Formula>| RoleRead::plain(Operand::Pose(Box::new(def)));

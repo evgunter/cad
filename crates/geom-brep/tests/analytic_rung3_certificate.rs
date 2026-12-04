@@ -70,7 +70,7 @@ fn plane<T: Real>() -> Surface<T> {
 fn cylinder_z<T: Real>() -> Surface<T> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: T::one(),
+        radius: geom::Radius::fixture_at(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -99,7 +99,7 @@ fn certify<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         spec,
         c.eval(t0),
         c.eval(t1),
-        |k| arena.get(k).cloned(),
+        |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
         geom_core::test_support::fixture_lever(T::from_f64(1.0)),
         band(),
         NurbsLane::certified(),
@@ -243,7 +243,7 @@ fn a_schedule_defect_refuses_as_itself() {
             c.eval(1.0),
         ),
     ] {
-        let surfaces = |k| arena.get(k).cloned();
+        let surfaces = |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale);
         let refused = EdgeCurve::certify(
             spec,
             start,
@@ -285,7 +285,7 @@ fn rest_re_derives_an_analytic_rung3_edges_certificate() {
         param_end: 1.0,
     };
     let (start, end) = (c.eval(0.0), c.eval(1.0));
-    let surfaces = |k| arena.get(k).cloned();
+    let surfaces = |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale);
     let certified = EdgeCurve::certify(
         spec,
         start,
@@ -337,7 +337,7 @@ fn steinmetz_arc(a: f64, b: f64) -> NurbsCurve3<f64> {
 fn cylinder_about(axis: Vec3<f64>, u_ref: Vec3<f64>) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -419,7 +419,7 @@ fn certify_over(
         spec,
         c.eval(t0),
         c.eval(t1),
-        |k| arena.get(k).cloned(),
+        |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
         geom_core::test_support::fixture_lever(1.0),
         band(),
         NurbsLane::certified(),
@@ -545,7 +545,7 @@ fn limb_two_halves_the_parts_whose_bound_does_not_clear() {
         &lifted,
         (Interval::from_f64(d0), Interval::from_f64(d1)),
         &plane(),
-        &side.map_scalar(Interval::from_f64),
+        &side.map_scalar(geom_core::lift::Embed),
         band(),
     );
     assert!(got.is_ok(), "Interval: {got:?}");
@@ -643,7 +643,7 @@ fn limb_two_halves_then_stops_on_a_breaks_miss() {
         &lifted,
         (Interval::from_f64(d0), Interval::from_f64(d1)),
         &plane(),
-        &side.map_scalar(Interval::from_f64),
+        &side.map_scalar(geom_core::lift::Embed),
         band,
     );
     assert!(refused(&got), "Interval: {got:?}");
@@ -665,12 +665,11 @@ fn a_cones_section_retires_the_tube_and_a_torus_operand_certifies() {
     let carrier = bulged(8, 0.0);
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 1.25,
-        minor_radius: 0.25,
+        ring: geom::RingTorus::fixture(1.25, 0.25, geom_core::Tol::witness()),
     };
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, -1.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
     let got = certify(&carrier, plane(), cone).map(|_| ());
     assert_eq!(got, Ok(()), "the plane×cone section retires the tube");
@@ -695,7 +694,7 @@ fn a_dense_interpolant_of_a_section_certifies_its_tube() {
     };
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let nodes = 512;
     #[allow(clippy::cast_precision_loss)]
@@ -737,7 +736,7 @@ fn certify_kept(
         spec,
         c.eval(t0),
         c.eval(t1),
-        |k| arena.get(k).cloned(),
+        |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
         geom_core::test_support::fixture_lever(1.0),
         band(),
         NurbsLane::certified(),
@@ -791,7 +790,7 @@ fn rest_reads_a_locus_only_at_its_own_band_and_surfaces() {
         edge.recertify(
             c.eval(t0),
             c.eval(t1),
-            |k| arena.get(k).cloned(),
+            |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
             geom_core::test_support::fixture_lever(1.0),
             b,
             NurbsLane::certified(),
@@ -809,7 +808,10 @@ fn rest_reads_a_locus_only_at_its_own_band_and_surfaces() {
     assert_eq!(at(cylinder_z(), other), (0, 1), "another band derives");
     let wider = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: f64::from_bits(1.0_f64.to_bits() + 1),
+        radius: geom::Radius::fixture(
+            f64::from_bits(1.0_f64.to_bits() + 1),
+            geom_core::Tol::witness(),
+        ),
     };
     assert_eq!(at(wider, band()), (0, 1), "a surface an ulp off derives");
 }

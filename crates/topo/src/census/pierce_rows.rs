@@ -225,7 +225,7 @@ fn top_at(body: &Body<f64>, z: f64) -> FaceKey {
     body.faces()
         .find(|(_, f)| {
             matches!(body.get_surface(f.surface),
-                Some(geom::Surface::Plane { frame, .. })
+                Ok(geom::Surface::Plane { frame, .. })
                     if frame.axis().z.abs() > 0.5 && frame.origin().z == z)
         })
         .map(|(k, _)| k)
@@ -245,7 +245,7 @@ fn half_disc<T: Decide + crate::props::AtRestPolicy>(
     let carrier = geom::Curve3::circle(
         Point3::new(cx, cy, 1.0).map(T::from_f64),
         Vec3::new(T::zero(), T::zero(), T::one()),
-        T::from_f64(radius),
+        geom_core::Size::fixture(T::from_f64(radius)),
         Vec3::new(T::one(), T::zero(), T::zero()),
     );
     let (mut body, cap) = crate::test_support_fixtures::arc_cap(
@@ -426,7 +426,7 @@ fn a_curved_edge_clears_the_span_only_past_its_reach() {
     let carrier = geom::Curve3::circle(
         Point3::new(centre.0, centre.1, 1.0),
         Vec3::unit_z(),
-        radius,
+        geom_core::Size::fixture(radius),
         Vec3::unit_x(),
     );
     let bound = carrier.clearance(Point3::new(mid, y, 1.0)).unwrap();

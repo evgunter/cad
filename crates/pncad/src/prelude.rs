@@ -273,9 +273,11 @@ pub use ::profile::{
 //   along; this is the fillet constructor's, one door over, with the
 //   same shape and different conditions. Carrying one of the two and
 //   not the other is the inconsistency, not the reach.
-// - `TurnLever` is `PathNoCornerReason::TurnWithinTolerance`'s: which
-//   length the corner's turn was levered by — the shorter leg's arm or
-//   the anchors' separation — and so which length the caller moves.
+// - `LeveredTurn` is the payload of `PathNoCornerReason::TurnWithinTolerance`
+//   and of `PathError`'s junction and seam turn refusals: a turn's sine
+//   and cosine and the length it was levered by. `TurnLever` is its
+//   lever kind — the shorter leg's arm or the anchors' separation — and
+//   so which length the caller moves.
 //
 // **`Step` is NOT here, and that is measured — the `MappedCurve`
 // argument in group 4 read on a value rather than on a refusal.** It
@@ -303,7 +305,7 @@ pub use ::profile::{
 // re-derives.
 pub use ::profile::{
     ArcCheck, ArcRead, ContactKind, EscalatedAt, EscalationSite, FilletLeg, FilletLegCarrier, Gate,
-    NoCornerReason, RecordedDirection, SegmentRef, TurnLever,
+    LeveredTurn, NoCornerReason, RecordedDirection, SegmentRef, TurnLever,
 };
 
 // --- 3. The four body operations ------------------------------
@@ -382,10 +384,9 @@ pub use sweep::blend::{BlendDecision, BlendSite, Breach, OddEdge, UnbuiltEnd, Un
 // ratified case split (the revolve module docs), which is not a label
 // on one shape but two disjoint sets of handles. A `Partial`
 // revolution has wedge CAPS (`start_cap`, `end_cap`) and both
-// meridian chains; a `Full` one has no caps at all, one seam chain,
-// and — in the wire case, where the profile touches the axis — a
-// second π-band whose walls, meridians and rims are four more fields
-// that exist on no other arm. So "which faces did my revolve make,
+// meridian chains; a `Full` one has no caps at all and one seam
+// chain, its `wire` flag saying whether the profile touches the axis.
+// So "which faces did my revolve make,
 // and which can I fillet" is answered by branching on this
 // discriminant and by nothing else: the fields are not `Option`s on
 // one struct that a caller could probe, they are arms.
@@ -592,7 +593,9 @@ pub use topo::{
 
 // --- 6. Mass properties ---------------------------------------
 // `Settle` is what a measurement is asked (`[tolerance.measure]`), with
-// the vocabulary its variants carry, and `Stop` why it stopped.
+// the vocabulary its variants carry, `Budget` what it may spend, a
+// `Question` the two stated together (`Settle::within`), and `Stop` why
+// it stopped.
 // `VolumeEnclosure` is a certificate's bracket. `MassMeasurement` is
 // what a measurement answers (a finished body's `AtRestBody::measure`
 // continues its finish's certificate to one), and
@@ -603,8 +606,8 @@ pub use topo::{
 // `Unmet` what `MassMeasurement::met` answers where the number went
 // unmet.
 pub use topo::{
-    MassMeasurement, MassProperties, MassPropsError, RoleNames, Settle, SettleVerdict, ShellRole,
-    SignNames, Stop, Unmet, VolumeEnclosure, mass_properties,
+    Budget, MassMeasurement, MassProperties, MassPropsError, Question, RoleNames, Settle,
+    SettleVerdict, ShellRole, SignNames, Stop, Unmet, VolumeEnclosure, mass_properties,
 };
 
 // --- 7. Tessellation and export -------------------------------
@@ -738,14 +741,14 @@ pub use editor_core::{NameTextError, StableName};
 // These are that door, curated as one group in `crate::select` (whose
 // module docs carry the worked examples).
 pub use crate::select::{
-    CONTACT_RECOURSE, CapEnd, Cmp, ContactFinding, ContactPair, ContactRefusal, CurveKind,
-    CurveKindSet, Denotation, EntityKind, GeomPred, GlueClass, InterrogateError, MeridianEnd,
-    NameOrigin, NamePat, NameRef, NameTable, OpGroup, PieceRole, PieceRun, Pose, ProfileEdgeRef,
-    ProfileVertexRef, ReadbackError, RimSupport, RolePath, RoleSeg, RunLine, SEL_PLANE_DISTANCE,
-    SectionCircle, SegPat, SegTag, SelectRefusal, Selector, Sense, Side, SplitHalf, StepId,
-    SurfaceKindSet, TagPat, all_bodies, all_edges, all_faces, all_vertices, attribute, denotation,
-    edge_carrier_kind, edge_frame, edge_name, face_carrier_kind, face_frame, face_name, select,
-    select_where, vertex_position,
+    CONTACT_RECOURSE, CapEnd, Cmp, ContactFinding, ContactPair, ContactReach, ContactRefusal,
+    CurveKind, CurveKindSet, Denotation, EntityKind, GeomPred, GlueClass, InterrogateError,
+    MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, OpGroup, PieceRole, PieceRun, Pose,
+    ProfileEdgeRef, ProfileVertexRef, ReadbackError, RimSupport, RolePath, RoleSeg, RunLine,
+    SEL_PLANE_DISTANCE, SectionCircle, SegPat, SegTag, SelectRefusal, Selector, Sense, Side,
+    SplitHalf, StepId, SurfaceKindSet, TagPat, all_bodies, all_edges, all_faces, all_vertices,
+    attribute, denotation, edge_carrier_kind, edge_frame, edge_name, face_carrier_kind, face_frame,
+    face_name, select, select_where, vertex_position,
 };
 // The KERNEL query seat (`topo::query`): the same selection
 // vocabulary as a pure function of a `Body`, for the caller who holds

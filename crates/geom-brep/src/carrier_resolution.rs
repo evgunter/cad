@@ -105,15 +105,15 @@ mod tests {
             Surface::Cylinder { frame, radius, .. } => {
                 let (origin, axis) = (frame.origin(), frame.axis());
                 let (dd, hh) = split(p, origin, axis);
-                let r = Q::of(radius);
+                let r = Q::of(radius.get());
                 let perp = (p - origin).cross(axis).norm() / axis.norm();
-                (dd.sub(&hh).sub(&r.mul(&r)), perp + radius)
+                (dd.sub(&hh).sub(&r.mul(&r)), perp + radius.get())
             }
             Surface::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
                 let (dd, _) = split(p, center, Vec3::unit_z());
-                let r = Q::of(radius);
-                (dd.sub(&r.mul(&r)), (p - center).norm() + radius)
+                let r = Q::of(radius.get());
+                (dd.sub(&r.mul(&r)), (p - center).norm() + radius.get())
             }
             Surface::Cone {
                 frame, half_angle, ..
@@ -131,12 +131,9 @@ mod tests {
                     perp * c + h.abs() * s,
                 )
             }
-            Surface::Torus {
-                frame,
-                major_radius,
-                minor_radius,
-                ..
-            } => {
+            Surface::Torus { frame, ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (center, axis) = (frame.origin(), frame.axis());
                 // (|d|² + R² − r²)² − 4R²ρ⊥² = (D² − r²)(D′² − r²), D and
                 // D′ the distances to the tube's near and far centre points.
@@ -252,7 +249,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::unit_x(),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let reach = |at| Reach::fixture(at, 1.0);
         let mut w = 0.0_f64;
@@ -292,7 +289,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::unit_x(),
             ),
-            half_angle: 0.5_f64.atan(),
+            half_angle: geom::HalfAngle::fixture(0.5_f64.atan()),
         };
         let mut w = 0.0_f64;
         let parabolic = core::f64::consts::FRAC_PI_2 - 0.5_f64.atan();
@@ -326,7 +323,7 @@ mod tests {
 
         let ball = Surface::Sphere {
             frame: geom::Frame::new(Point3::new(0.2, -0.1, 0.3), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.3,
+            radius: geom::Radius::fixture(1.3, geom_core::Tol::witness()),
         };
         let mut w = 0.0_f64;
         for (d, n) in [
@@ -345,8 +342,7 @@ mod tests {
 
         let torus = Surface::Torus {
             frame: geom::Frame::new(Point3::new(0.1, 0.2, -0.3), Vec3::unit_y(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
         let mut w = 0.0_f64;
         for cut in [
@@ -372,6 +368,149 @@ mod tests {
         }
     }
 
+    /// Whether `carrier`'s point at `t` stands within `bound` metres of
+    /// both `surfaces`, exactly.
+    fn stands(carrier: &Curve3<f64>, t: f64, surfaces: [&Surface<f64>; 2], bound: f64) -> bool {
+        let p = carrier.eval(t);
+        surfaces.into_iter().all(|s| {
+            let (q, rate) = residual(s, p);
+            q.within(-bound * rate, bound * rate)
+        })
+    }
+
+    /// The parameter at which `carrier` passes nearest the origin, by
+    /// three passes of 4096 samples, each a 64th the width of the last.
+    fn nearest_the_origin(carrier: &Curve3<f64>) -> (f64, f64) {
+        let (mut mid, mut half) = (0.0, core::f64::consts::PI);
+        let mut best = (f64::INFINITY, 0.0);
+        for _ in 0..3 {
+            for k in 0..=4096 {
+                let t = mid + half * (f64::from(k) / 2048.0 - 1.0);
+                let d = (carrier.eval(t) - Point3::origin()).norm();
+                if d < best.0 {
+                    best = (d, t);
+                }
+            }
+            (mid, half) = (best.1, half / 64.0);
+        }
+        best
+    }
+
+    /// **A far-centred cone section stands on both its surfaces at its
+    /// arc's own scale; a far-centred cylinder section at its
+    /// semi-axis's.** Random planes a part in `1e3` to `1e7` short of a
+    /// cone's parabola, and `1e-3` to `1e-6` off a cylinder's axis and
+    /// off it: each ellipse whose centre lies past the box with a part
+    /// inside it, read at 17 points over ±80 m of arc about the point
+    /// nearest the origin, against the exact residual of each surface.
+    ///
+    /// The cone's is held on its arc at its near vertex
+    /// ([`geom::Ellipse::anchored`]), and every point stands within
+    /// `4u` of its own distance from the origin (and a metre), whatever
+    /// the semi-axis, up to `1e6` here. The cylinder's is held at its
+    /// centre, `r/θ` away along the axis, and stands within `4u` of its
+    /// semi-axis: its in-box arc lies about half a radian from any
+    /// vertex, so no vertex anchors it
+    /// (`work/conic/a-section-conic-is-anchored-at-a-general-point-of-its-arc.md`).
+    /// Red if the cone's vertex is read as its centre less its
+    /// semi-axis.
+    #[test]
+    fn a_far_centred_section_stands_at_the_scale_its_form_is_stored_at() {
+        let mut rng = 0x9E37_79B9_7F4A_7C15_u64;
+        let mut next = || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            (rng >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let u = f64::EPSILON * 0.5;
+        // Per semi-axis decade: how many carriers were read.
+        let mut read = std::collections::BTreeMap::<(&str, i32), usize>::new();
+        let mut check = |kind: &'static str, c: &Curve3<f64>, surfaces: [&Surface<f64>; 2]| {
+            let conic = c.conic().unwrap();
+            let a = conic.speed_hi();
+            if (conic.center() - Point3::origin()).norm() < 1e3 {
+                return;
+            }
+            let (near, t0) = nearest_the_origin(c);
+            if near > 500.0 {
+                return;
+            }
+            *read.entry((kind, a.log10().floor() as i32)).or_default() += 1;
+            for k in -8..=8 {
+                let t = t0 + f64::from(k) * 10.0 / a;
+                let p = c.eval(t);
+                let scale = if c.data().named(geom::CurveDatum::Anchor).is_some() {
+                    1.0 + (p - Point3::origin()).norm()
+                } else {
+                    a
+                };
+                assert!(
+                    stands(c, t, surfaces, 4.0 * u * scale),
+                    "{kind}, semi-axis {a:e}: the point at {t:e} is past 4u of {scale:e} \
+                     off a surface it was cut from: {c:?}"
+                );
+            }
+        };
+        let reach = |at| Reach::Measured { at, lever: 1.0 };
+        let axis = Vec3::new(1.0, 2.0, 2.0).normalize();
+        let origin = Point3::new(0.3, -0.2, 0.1);
+        let cyl = Surface::Cylinder {
+            frame: geom::Frame::new(origin, axis, Vec3::new(2.0, -1.0, 0.0)),
+            radius: geom::Radius::fixture(1.7, geom_core::Tol::witness()),
+        };
+        for tilt in [1e-3, 1e-4, 1e-5, 1e-6] {
+            for _ in 0..12 {
+                let side = Vec3::new(next() - 0.5, next() - 0.5, next() - 0.5);
+                let side = (side - axis * side.dot(axis)).normalize();
+                let n = (side + axis * (tilt * (0.5 + next()))).normalize();
+                let cut = plane(origin + side * (1.7 * (next() - 0.5)), n);
+                let got = plane_cylinder_section(&cut, &cyl, &reach(Point3::origin()), band());
+                if let Ok(PlaneCylinderSection::TiltedEllipse(c)) = got {
+                    assert!(c.data().named(geom::CurveDatum::Anchor).is_none(), "{c:?}");
+                    check("cylinder", &c, [&cut, &cyl]);
+                }
+            }
+        }
+        let half = 0.4_f64;
+        let axis = Vec3::new(0.1, -0.2, -1.0).normalize();
+        let apex = Point3::new(0.2, 0.1, 2.0);
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(apex, axis, Vec3::new(1.0, 0.0, 0.1)),
+            half_angle: geom::HalfAngle::fixture(half),
+        };
+        let parabolic = core::f64::consts::FRAC_PI_2 - half;
+        for off in [1e-3, 1e-4, 1e-5, 1e-6, 1e-7] {
+            for _ in 0..12 {
+                let side = Vec3::new(next() - 0.5, next() - 0.5, next() - 0.5);
+                let side = (side - axis * side.dot(axis)).normalize();
+                let tilt = parabolic * (1.0 - off * (0.5 + next()));
+                let n = axis * tilt.cos() + side * tilt.sin();
+                let at = apex + axis * (1.0 + next());
+                let cut = plane(at, n);
+                if let Ok(PlaneConeSection::TiltedEllipse(c)) =
+                    plane_cone_section(&cut, &cone, &reach(at), band())
+                {
+                    assert!(c.data().named(geom::CurveDatum::Anchor).is_some(), "{c:?}");
+                    check("cone", &c, [&cut, &cone]);
+                }
+            }
+        }
+        // Each kind is read at every decade of semi-axis the row names.
+        for decade in 3..=6 {
+            assert!(
+                read.get(&("cone", decade)).is_some_and(|&n| n >= 6),
+                "cone sections at 1e{decade}: {read:?}"
+            );
+        }
+        for decade in 4..=6 {
+            assert!(
+                read.get(&("cylinder", decade)).is_some_and(|&n| n >= 6),
+                "cylinder sections at 1e{decade}: {read:?}"
+            );
+        }
+    }
+
     /// **The resolution is the same wherever the part sits.** A carrier
     /// moved across the model reads the same bound, and a far centre is
     /// charged its distance from the arc.
@@ -381,7 +520,7 @@ mod tests {
             Curve3::circle(
                 Point3::new(x0, 0.0, 0.0),
                 Vec3::unit_z(),
-                1.0,
+                geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
             )
         };
@@ -395,15 +534,14 @@ mod tests {
         }
         let far = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::new(-1e5, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            1e5,
-            1.0,
+            geom_core::Size::fixture(1e5),
+            geom_core::Size::fixture(1.0),
         ));
         let rho = resolution(&far, -1e-3, 1e-3).unwrap();
         assert!(rho > 2e-10 && rho < 1e-9, "{rho:e}");
         let spiric = Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
             offset: 0.5,
         };
         assert_eq!(resolution(&spiric, 0.0, 1.0), None);

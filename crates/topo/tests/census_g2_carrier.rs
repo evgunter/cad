@@ -40,7 +40,7 @@ fn band() -> Band {
 fn z_face(body: &Body<f64>, sign: f64) -> FaceKey {
     let mut found = None;
     for (k, f) in body.faces() {
-        if let Some(Surface::Plane { frame, .. }) = body.face_surface(k) {
+        if let Ok(Surface::Plane { frame, .. }) = body.face_surface(k) {
             let normal = frame.axis();
             let out = geom_brep::OutwardNormal::from_chart(normal, f.sense).vec();
             if out.z * sign > 0.5 {
@@ -329,7 +329,7 @@ fn a_declared_curved_cross_instance_pair_is_still_refused() {
             geom_core::Vec3::unit_z(),
             geom_core::Vec3::unit_x(),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let (a_body, fa, b_body, fb) = build(&cyl, &cyl);
     match glued_pair_overlap(
@@ -349,7 +349,7 @@ fn a_declared_curved_cross_instance_pair_is_still_refused() {
             geom_core::Vec3::unit_z(),
             geom_core::Vec3::unit_x(),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     // B charts the sphere from another reference direction: one
     // description in both would be one chart by its bits.
@@ -359,7 +359,7 @@ fn a_declared_curved_cross_instance_pair_is_still_refused() {
             geom_core::Vec3::unit_z(),
             geom_core::Vec3::unit_y(),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let (a_body, fa, b_body, fb) = build(&sphere, &sphere_b);
     match glued_pair_overlap(
@@ -452,11 +452,13 @@ fn verdict_class(r: Result<ChartOverlap, ChartRegionError>) -> String {
                 ChartRegionError::TouchingBoundary => "TouchingBoundary",
                 ChartRegionError::DegenerateLoop { .. } => "DegenerateLoop",
                 ChartRegionError::ShortLoop { .. } => "ShortLoop",
+                ChartRegionError::NoOutline(_) => "NoOutline",
                 ChartRegionError::RayExhausted => "RayExhausted",
                 ChartRegionError::WitnessSegmentCapExceeded { .. } => "WitnessSegmentCapExceeded",
                 ChartRegionError::WitnessCellCapExceeded { .. } => "WitnessCellCapExceeded",
                 ChartRegionError::EdgeScale => "EdgeScale",
                 ChartRegionError::FaceUncovered(_) => "FaceUncovered",
+                ChartRegionError::PendingFace { .. } => "PendingFace",
                 ChartRegionError::Corrupt => "Corrupt",
                 ChartRegionError::Escalated(_) => unreachable!("handled above"),
             }

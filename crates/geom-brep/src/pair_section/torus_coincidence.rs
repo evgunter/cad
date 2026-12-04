@@ -11,8 +11,8 @@
 //! larger major radius move the core, and the minor-radius difference
 //! moves the tube about it ([`TorusDisplacement::upper`]). That bound
 //! holds at every point of both tori, so the decision reads no face's
-//! extent and no ball. Off the ring convention a torus is not that set,
-//! and the decision refuses it first.
+//! extent and no ball. A torus holds a ring ([`geom::RingTorus`]), so
+//! it is that set.
 //!
 //! Each datum on its own is the counter-evidence: one past the band moves
 //! the surface by that much somewhere, so the two are apart. The tilt
@@ -27,26 +27,21 @@
 //! ([`TorusCoincidence::Apart`]'s `upper`).
 
 use geom_core::k_stats::decide_reported;
-use geom_core::{
-    Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec3,
-};
+use geom_core::{Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
 
-use super::{PairSide, line_tilt};
+use super::line_tilt;
 use crate::ladder::{IdentityLadder, data_beneath_sum, read_identity};
-use crate::torus_convention::TorusRefusal;
 
 /// A torus as its coincidence reads it: the centre, the unit axis and
-/// the two radii.
+/// its ring.
 #[derive(Clone, Copy, Debug)]
 pub struct TorusData<T: Real> {
     /// The centre.
     pub center: Point3<T>,
     /// The unit axis of revolution.
-    pub axis: Vec3<T>,
-    /// The major radius.
-    pub major_radius: T,
-    /// The minor radius.
-    pub minor_radius: T,
+    pub axis: geom_core::UnitVec3<T>,
+    /// The radii, the ring the torus holds.
+    pub ring: geom::RingTorus<T>,
 }
 
 /// **A datum of two tori's coincidence.**
@@ -103,28 +98,28 @@ impl<T: geom_core::spline::SpanLocate> TorusDisplacement<T> {
                     origin: t.center,
                     dir: t.axis,
                 },
-                radius: t.major_radius,
+                radius: t.ring.major_radius(),
             });
             crate::ExtentBall::of_covered(circle.as_ref()).lever()
         };
         let arm = spine(a).max(spine(b));
         let apart = a.center - b.center;
-        let sine = a.axis.cross(b.axis).norm();
+        let sine = a.axis.get().cross(b.axis.get()).norm();
         let core = apart.norm()
-            + (a.major_radius - b.major_radius).abs()
-            + Margin::levered(line_tilt(a.axis, b.axis).max(sine), arm).value();
-        let tube = (a.minor_radius - b.minor_radius).abs();
+            + (a.ring.major_radius() - b.ring.major_radius()).abs()
+            + Margin::levered(line_tilt(a.axis.get(), b.axis.get()).max(sine), arm).value();
+        let tube = (a.ring.minor_radius() - b.ring.minor_radius()).abs();
         Self {
             data: [
                 (TorusDatum::AxisTilt, Margin::levered(sine, arm)),
                 (TorusDatum::Centre, Margin::norm3(apart)),
                 (
                     TorusDatum::MajorRadius,
-                    Margin::of(a.major_radius - b.major_radius),
+                    Margin::of(a.ring.major_radius() - b.ring.major_radius()),
                 ),
                 (
                     TorusDatum::MinorRadius,
-                    Margin::of(a.minor_radius - b.minor_radius),
+                    Margin::of(a.ring.minor_radius() - b.ring.minor_radius()),
                 ),
             ],
             upper: tube + core,
@@ -155,26 +150,12 @@ pub enum TorusCoincidence {
     /// past the band (`tt_coincident_straddle`, which only an escalation
     /// factor under four can reach).
     Undecided(Indeterminate),
-    /// A torus not shown inside its ring convention, which the bound
-    /// does not hold for: which of the two, and its refusal.
-    OffRing {
-        /// The torus refused, in the order the pair was asked of.
-        torus: PairSide,
-        /// Its refusal.
-        refusal: TorusRefusal,
-    },
 }
 
 /// **Decides whether two tori are one surface** (module docs): one where
 /// the upper bound decides `Zero`, apart where a datum decides past the
-/// band, and otherwise undecided; a torus off its ring convention
-/// refuses first.
+/// band, and otherwise undecided.
 pub fn tori_coincide<T: Decide>(a: TorusData<T>, b: TorusData<T>, band: Band) -> TorusCoincidence {
-    for (torus, t) in [(PairSide::First, a), (PairSide::Second, b)] {
-        if let Err(refusal) = TorusRefusal::require(t.major_radius, t.minor_radius, band) {
-            return TorusCoincidence::OffRing { torus, refusal };
-        }
-    }
     let d = TorusDisplacement::of(a, b);
     let upper = decide_reported(TT_COINCIDENT, Margin::of(d.upper), band);
     if let Ok(Decided {

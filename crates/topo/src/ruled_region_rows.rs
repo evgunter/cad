@@ -5,7 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::*;
-use crate::entity::EdgeKey;
+use crate::entity::{EdgeKey, LoopKey};
 use crate::region::QueryFoot;
 use crate::region::refusal_class as class;
 use core::f64::consts::{PI, TAU};
@@ -44,7 +44,12 @@ fn edge(k: u64, curve: geom::Curve3<f64>, (t0, t1): (f64, f64), forward: bool) -
 fn rim(k: u64, z: f64, r: f64, span: (f64, f64), forward: bool) -> Edge<f64> {
     edge(
         k,
-        geom::Curve3::circle(Point3::new(0.0, 0.0, z), z_axis(), r, x_axis()),
+        geom::Curve3::circle(
+            Point3::new(0.0, 0.0, z),
+            z_axis(),
+            geom_core::Size::fixture(r),
+            x_axis(),
+        ),
         span,
         forward,
     )
@@ -54,7 +59,12 @@ fn rim(k: u64, z: f64, r: f64, span: (f64, f64), forward: bool) -> Edge<f64> {
 fn segment(k: u64, a: Point3<f64>, b: Point3<f64>) -> Edge<f64> {
     let d = b - a;
     let len = d.norm();
-    edge(k, geom::Curve3::line(a, d / len), (0.0, len), true)
+    edge(
+        k,
+        geom::Curve3::line(a, geom::stated_direction(d / len)),
+        (0.0, len),
+        true,
+    )
 }
 
 /// The region on `surface`, a cylinder or a cone, under the fixtures'
@@ -69,14 +79,13 @@ fn on(surface: &geom::Surface<f64>) -> (Charted<f64>, Ruled<f64>) {
 fn cylinder(edges: Vec<Edge<f64>>) -> RuledFaceRegion<f64> {
     let (charted, surface) = on(&geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     });
     RuledFaceRegion {
         charted,
         surface,
         sense: true,
-        outer: LoopKey::default(),
-        scale: 1.0,
+        reach: reach_of(&surface, 1.0),
         edges,
     }
 }
@@ -222,8 +231,8 @@ fn a_wall_under_a_tilted_section_reads_its_region() {
                 Vec3::new(-0.4, 0.0, 1.0) / s,
                 Vec3::new(1.0, 0.0, 0.4) / s,
             ),
-            s,
-            1.0,
+            geom_core::Size::fixture(s),
+            geom_core::Size::fixture(1.0),
         )),
         (0.0, TAU),
         false,
@@ -239,17 +248,25 @@ fn a_wall_under_a_tilted_section_reads_its_region() {
     );
 }
 
+/// A fixture's reach at `scale`: a wall's radius, or a cone's ball of
+/// that radius about its apex.
+fn reach_of(surface: &Ruled<f64>, scale: f64) -> RuledReach<f64> {
+    match *surface {
+        Ruled::Cylinder { .. } => RuledReach::Radius(scale),
+        Ruled::Cone { apex, .. } => RuledReach::Apex(geom_brep::ExtentBall::fixture(apex, scale)),
+    }
+}
+
 fn cone(edges: Vec<Edge<f64>>, scale: f64) -> RuledFaceRegion<f64> {
     let (charted, surface) = on(&geom::Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        half_angle: ALPHA,
+        half_angle: geom::HalfAngle::fixture(ALPHA),
     });
     RuledFaceRegion {
         charted,
         surface,
         sense: true,
-        outer: LoopKey::default(),
-        scale,
+        reach: reach_of(&surface, scale),
         edges,
     }
 }
@@ -427,7 +444,12 @@ fn a_built_wall_reads_its_strut_as_inside_and_its_null_edge_as_nothing() {
 fn the_aim_is_a_point_of_the_surface() {
     let opposite = edge(
         2,
-        geom::Curve3::circle(Point3::new(0.0, 0.0, 1.0), z_axis(), 1.0, -x_axis()),
+        geom::Curve3::circle(
+            Point3::new(0.0, 0.0, 1.0),
+            z_axis(),
+            geom_core::Size::fixture(1.0),
+            -x_axis(),
+        ),
         (0.0, TAU),
         false,
     );
@@ -468,8 +490,8 @@ fn a_cone_faces_scale_bounds_its_reach_from_the_apex() {
                 Vec3::new(-0.3, 0.0, 1.0) / 1.09_f64.sqrt(),
                 Vec3::new(1.0, 0.0, 0.3) / 1.09_f64.sqrt(),
             ),
-            1.5,
-            1.0,
+            geom_core::Size::fixture(1.5),
+            geom_core::Size::fixture(1.0),
         )),
         (-0.6, 1.8),
         true,
@@ -485,7 +507,7 @@ fn a_cone_faces_scale_bounds_its_reach_from_the_apex() {
     );
     let (t0, t1) = (arc.t0, arc.t1);
     let cover = crate::cover::edge_cover_over(&arc.carrier, (t0, t1), (arc.at(t0), arc.at(t1)));
-    let scale = reach_bound(&cone_surface(), &[cover]);
+    let scale = reach_bound(&cone_surface(), &[cover]).scale();
     assert!(scale >= sampled, "scale {scale} under the reach {sampled}");
 }
 
@@ -515,7 +537,9 @@ fn a_generator_meets_no_conic_on_the_mirror_nappe() {
     let mirror = rim(1, -ALPHA.cos(), ALPHA.sin(), (0.0, TAU), true);
     let own = cone_rim(2, 2.0, (0.0, TAU), true);
     let region = cone(vec![mirror.clone(), own.clone()], 2.0);
-    let leg = region.ruling(foot(&region, on_cone(0.0, 1.0)), true, true);
+    let leg = region
+        .ruling(foot(&region, on_cone(0.0, 1.0)), true, true)
+        .expect("the leg builds");
     assert!(
         crate::region::landings(&region, &mirror, &leg, b())
             .ok()
@@ -592,6 +616,11 @@ fn cone_surface() -> Ruled<f64> {
         axis: z_axis(),
         half_angle: ALPHA,
         u_ref: x_axis(),
+        frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            Point3::origin(),
+            geom_core::UnitVec3::checked(z_axis()),
+            x_axis(),
+        )),
     }
 }
 
@@ -626,7 +655,9 @@ fn a_generator_toward_the_apex_lands_nowhere_at_it() {
     let clear = segment(2, on_cone(2.0, 0.5), on_cone(2.0, 2.0));
     let below = cone_rim(3, 0.5, (0.0, TAU), true);
     let region = cone(vec![through.clone(), clear.clone(), below.clone()], 2.0);
-    let leg = region.ruling(foot(&region, on_cone(0.0, 1.0)), true, false);
+    let leg = region
+        .ruling(foot(&region, on_cone(0.0, 1.0)), true, false)
+        .expect("the leg builds");
     assert!(
         leg.end.is_some_and(|end| end.open),
         "the leg ends at the apex"
@@ -743,8 +774,7 @@ fn cone_window(
         charted,
         surface,
         sense: true,
-        outer: LoopKey::default(),
-        scale: 2.0,
+        reach: reach_of(&surface, 2.0),
         edges: vec![
             cone_rim(1, vs.0, us, true),
             segment(2, on_cone(us.1, vs.0), on_cone(us.1, vs.1)),
@@ -758,7 +788,7 @@ fn cone_window(
 fn cone_z() -> geom::Surface<f64> {
     geom::Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), z_axis(), Vec3::new(1.0, 0.0, 0.0)),
-        half_angle: ALPHA,
+        half_angle: geom::HalfAngle::fixture(ALPHA),
     }
 }
 
@@ -777,7 +807,7 @@ fn a_ruled_faces_answer_about_the_bands_zero_depends_on_no_chart_frame() {
     let (us, zs) = ((0.4, 2.9), (0.0, 1.5));
     let cylinder = geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), z_axis(), Vec3::new(1.0, 0.0, 0.0)),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cylinders: Vec<_> = charts(&cylinder)
         .iter()
@@ -787,8 +817,7 @@ fn a_ruled_faces_answer_about_the_bands_zero_depends_on_no_chart_frame() {
                 charted,
                 surface,
                 sense: true,
-                outer: LoopKey::default(),
-                scale: 1.0,
+                reach: reach_of(&surface, 1.0),
                 edges: window(1, us, zs, false),
             }
         })
@@ -853,8 +882,15 @@ fn a_query_beside_a_cones_apex_plane_reads_the_charts_nappe() {
 /// answers otherwise than the first. With the legs started at
 /// `surface.eval(uv)`, the chart's round trip of the foot, 141 do; started
 /// at the foot, 35; with the curve × face pose reading a graze past a leg's
-/// span by its reach (PR 7226), 24. What is left is the rulings, whose origin is their
-/// locus, and the frame a curve carries in its section
+/// span by its reach, 24; with a plane's offset read to its own digits,
+/// 25, one rim query whose frames split between a span-end refusal and an
+/// answer at the escalation itself; with the plane door's roots posed from
+/// the belly ([`geom::Height::roots_from`]), 29, each a frame that answers
+/// where another refuses (`curve_face_pose_plane_offset` or
+/// `curve_pair_span_end_chord` on the rim): none answers against another.
+/// Holding each leg's plane on its curve's normal (PR 7631) moves none
+/// of them: 25 on main with it, 29 here with both. What is left is the rulings, whose
+/// origin is their locus, and the frame a curve carries in its section
 /// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`).
 #[test]
 fn a_cones_circle_legs_read_no_chart_frame_at_the_escalation() {
@@ -863,19 +899,24 @@ fn a_cones_circle_legs_read_no_chart_frame_at_the_escalation() {
         .iter()
         .map(|surface| cone_window(surface, us, CONE_VS))
         .collect();
-    let by_frame = cone_edge_queries(us, &[-1e-8, 1e-8])
+    let by_frame: Vec<_> = cone_edge_queries(us, &[-1e-8, 1e-8])
         .into_iter()
-        .filter(|&(_, p)| {
-            let first = class(cones[0].contains(p, b()));
-            cones
-                .iter()
-                .skip(1)
-                .any(|r| class(r.contains(p, b())) != first)
+        .filter_map(|(name, p)| {
+            let all: Vec<_> = cones.iter().map(|r| class(r.contains(p, b()))).collect();
+            all.iter().any(|c| *c != all[0]).then_some((name, all))
         })
-        .count();
+        .collect();
+    for (name, all) in &by_frame {
+        let answers: Vec<_> = all.iter().filter_map(|c| c.as_ref().ok()).collect();
+        assert!(
+            answers.iter().all(|a| *a == answers[0]),
+            "{name}: a frame answers against another: {all:?}"
+        );
+    }
     assert_eq!(
-        by_frame, KEPT_CONE,
-        "queries a frame answers at the escalation"
+        by_frame.len(),
+        KEPT_CONE,
+        "queries a frame answers at the escalation: {by_frame:?}"
     );
 }
 
@@ -905,4 +946,25 @@ fn cone_edge_queries(us: (f64, f64), offsets: &[f64]) -> Vec<(String, Point3<f64
 }
 
 /// [`a_cones_circle_legs_read_no_chart_frame_at_the_escalation`]'s count.
-const KEPT_CONE: usize = 24;
+const KEPT_CONE: usize = 29;
+
+/// **A parallel from the cone's apex is set aside, not a panic**: the
+/// apex's parallel is a point ([`geom_brep::curve_pair::on_surface::FamilyRefusal::PointCircle`]),
+/// so the path that would run it gives no ray (`Unread`) and the walk
+/// reads another; a parallel off the apex builds. Red against the leg's
+/// curve read as built whatever its family answered (the old
+/// `unreachable!`).
+#[test]
+fn a_parallel_from_the_cones_apex_is_set_aside() {
+    let region = cone(vec![cone_rim(1, 2.0, (0.0, TAU), true)], 2.0);
+    let apex = foot(&region, on_cone(0.0, 0.0));
+    assert!(matches!(
+        region.single(apex, true, true, b()),
+        Err(RayFault::Unread)
+    ));
+    assert!(
+        region
+            .single(foot(&region, on_cone(0.0, 1.0)), true, true, b())
+            .is_ok()
+    );
+}

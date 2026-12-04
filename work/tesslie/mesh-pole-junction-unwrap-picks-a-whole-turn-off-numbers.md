@@ -2,12 +2,11 @@
 id: mesh-pole-junction-unwrap-picks-a-whole-turn-off-numbers
 kind: issue
 title: the mesh walk's pole-junction unwrap picks a branch off numbers, unswept against the same-edge rule
-status: parked
+status: open
 opened: 2026-10-14
 priority: P1
 cost: M
-refs: [the-period-jump-has-no-ruling]
-blocked_on: [a-horns-cusp-reads-as-its-upper-apex-so-a-face-below-it-turns-the-wrong-way]
+refs: [the-period-jump-has-no-ruling, a-horns-cusp-reads-as-its-upper-apex-so-a-face-below-it-turns-the-wrong-way]
 ---
 
 

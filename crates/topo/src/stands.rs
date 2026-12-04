@@ -57,6 +57,7 @@
 //! a complex every point of which on a planar face, an edge or a vertex
 //! lies on another surface reads nothing.
 
+use geom_core::UnitVec3;
 use geom_core::{Band, Decide, Point3, Tol, Vec3};
 use slotmap::SecondaryMap;
 
@@ -181,7 +182,7 @@ impl Cell {
 /// the reader of each cell's witness: `None` for a cell already read or
 /// one that offers none.
 #[allow(clippy::type_complexity)]
-fn cells<'a, T: Decide>(
+fn cells<'a, T: geom_brep::ScalarLanes>(
     body: &'a Body<T>,
     faces: &'a [FaceKey],
     band: Band,
@@ -278,7 +279,7 @@ fn witness_rung<T: Decide, S, K, E: From<LadderRefusal>>(
 /// `probe`'s refusal, verbatim; the ladder's own ([`LadderRefusal`])
 /// where the complex does not walk or a face's interior candidate
 /// refuses other than in band.
-pub(crate) fn ladder<T: Decide, S, E: From<LadderRefusal>>(
+pub(crate) fn ladder<T: geom_brep::ScalarLanes, S, E: From<LadderRefusal>>(
     body: &Body<T>,
     faces: &[FaceKey],
     band: Band,
@@ -329,7 +330,7 @@ pub(crate) enum Agreed<S> {
 ///
 /// As [`ladder`]: a refusal about the complex or the probed surface
 /// stops the reading.
-pub(crate) fn ladder_agreeing<T: Decide, S, E: From<LadderRefusal>>(
+pub(crate) fn ladder_agreeing<T: geom_brep::ScalarLanes, S, E: From<LadderRefusal>>(
     body: &Body<T>,
     faces: &[FaceKey],
     band: Band,
@@ -384,7 +385,7 @@ pub(crate) fn ladder_agreeing<T: Decide, S, E: From<LadderRefusal>>(
 ///
 /// [`LadderRefusal`] where the face does not walk or its in-face walk
 /// refuses other than in band.
-pub(crate) fn planar_interior_point<T: Decide>(
+pub(crate) fn planar_interior_point<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,
@@ -400,7 +401,7 @@ pub(crate) fn planar_interior_point<T: Decide>(
 /// midpoint of each pair of the face's vertices, over its outer loop
 /// and every ring, then the points across its edges ([`across_edges`]).
 /// `None` when no candidate certifies.
-fn face_interior_point<T: Decide>(
+fn face_interior_point<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     normal: Vec3<T>,
@@ -433,8 +434,7 @@ fn face_interior_point<T: Decide>(
 /// null scaffolding, which has no carrier to read.
 #[track_caller]
 fn witnessed_curve<T: Decide>(body: &Body<T>, e: EdgeKey) -> Option<&geom_brep::EdgeCurve<T>> {
-    body.edge_curve_linked(e, proven(&body.edges, e, EntityId::Edge))
-        .certified()
+    body.proven_edge(e).certified()
 }
 
 /// The direction into a face from a half-edge of it running along `t`,
@@ -476,8 +476,11 @@ fn across_edges<T: Decide>(
         carriers.push(curve.carrier());
         let (t0, t1) = curve.params();
         let t = curve.carrier().deriv(geom::mid_param(t0, t1));
-        let w = inward(normal, if plus { t } else { -t }).normalize();
-        if [w.x, w.y, w.z].iter().all(|c| !c.is_poison()) {
+        let w = UnitVec3::squared(inward(normal, if plus { t } else { -t }));
+        if [w.get().x, w.get().y, w.get().z]
+            .iter()
+            .all(|c| !c.is_poison())
+        {
             inward_lines.push(geom::Line {
                 origin: curve.mid_point(),
                 dir: w,
@@ -492,7 +495,7 @@ fn across_edges<T: Decide>(
                 if geom_core::is_finite_length(s)
                     && crate::validate::definitely_positive("stands_across_meeting", s, band)
                 {
-                    out.push(m + w * (s * half));
+                    out.push(m + w.get() * (s * half));
                 }
             }
         }
@@ -506,6 +509,10 @@ fn across_edges<T: Decide>(
 /// two lines are parallel), both roots of a conic's quadratic (one
 /// double root where the line misses it, read at its nearest
 /// approach). Empty for a spiric or a spline.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 fn line_meetings<T: Decide>(
     c: &geom::Curve3<T>,
     normal: Vec3<T>,
@@ -515,7 +522,7 @@ fn line_meetings<T: Decide>(
         let v = axis.cross(u);
         let r = m - center;
         let (x0, y0) = (r.dot(u) / a, r.dot(v) / b);
-        let (xw, yw) = (w.dot(u) / a, w.dot(v) / b);
+        let (xw, yw) = (w.get().dot(u) / a, w.get().dot(v) / b);
         let qa = xw.powi(2) + yw.powi(2);
         let qb = (x0 * xw + y0 * yw) * T::from_f64(2.0);
         let qc = x0.powi(2) + y0.powi(2) - T::one();
@@ -527,33 +534,15 @@ fn line_meetings<T: Decide>(
     };
     match *c {
         geom::Curve3::Line(geom::Line { origin, dir }) => {
-            vec![(origin - m).cross(dir).dot(normal) / w.cross(dir).dot(normal)]
+            vec![(origin - m).cross(dir.get()).dot(normal) / w.get().cross(dir.get()).dot(normal)]
         }
-        geom::Curve3::Circle(
-            circle @ geom::Circle {
-                frame: carrier_frame_43,
-                ..
-            },
-        ) => {
-            let (center, axis, u_ref) = (
-                carrier_frame_43.origin(),
-                carrier_frame_43.axis(),
-                carrier_frame_43.u_ref(),
-            );
+        geom::Curve3::Circle(circle) => {
+            let (center, axis, u_ref) = (circle.frame().origin(), circle.axis(), circle.u_ref());
             let radius = circle.radius();
             conic(center, axis, u_ref, radius, radius)
         }
-        geom::Curve3::Ellipse(
-            ellipse @ geom::Ellipse {
-                frame: carrier_frame_42,
-                ..
-            },
-        ) => {
-            let (center, axis, u_ref) = (
-                carrier_frame_42.origin(),
-                carrier_frame_42.axis(),
-                carrier_frame_42.u_ref(),
-            );
+        geom::Curve3::Ellipse(ellipse) => {
+            let (center, axis, u_ref) = (ellipse.frame().origin(), ellipse.axis(), ellipse.u_ref());
             let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
             conic(center, axis, u_ref, semi_u, semi_v)
         }
@@ -615,7 +604,7 @@ fn chord_midpoint<T: Decide>(a: Point3<T>, b: Point3<T>) -> Point3<T> {
 /// carrier the walk cannot cross among them, and that face then offers
 /// no candidate, as a curved face offers none. Any other refusal is an
 /// error.
-fn certified_in_face<T: Decide>(
+fn certified_in_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     normal: Vec3<T>,
@@ -817,7 +806,7 @@ mod rung_three_rows {
         let circle = geom::Curve3::circle(
             center,
             Vec3::new(0.0, 0.0, 1.0),
-            0.2,
+            geom_core::Size::fixture(0.2),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let spec = geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::TAU)

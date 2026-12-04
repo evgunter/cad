@@ -70,7 +70,7 @@ let plate = extrude(&profile, Extrusion::Distance { depth: real(mm(8.0)), side: 
 validate_closed(&plate).expect("a closed solid");
 // The extrude finishes its result (tier 3, once, at rest), and the
 // measurement reads a finished body.
-let props = mass_properties(&plate, tol, Settle::Resolution(Length::from_meters(1e-6)))?.met()?;
+let props = mass_properties(&plate, tol, Settle::Resolution(Length::from_meters(1e-6)).within(Budget::readings(4096.0)))?.met()?;
 assert!((props.volume - 2.56e-5).abs() < 1e-18);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
@@ -136,7 +136,7 @@ profile = doc.insert(
 plate = doc.insert(Node.extrude(profile, Formula.length_in(8, mm)))
 body = evaluate(doc).value(plate).body()
 body.validate()
-assert abs(body.mass_properties(Settle.resolution(1e-6 * m)).met().volume - 2.56e-5) < 1e-18
+assert abs(body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume - 2.56e-5) < 1e-18
 ```
 
 Here `25 * mm` builds a typed `Length`. Dimensions are checked: `25 *
@@ -331,7 +331,7 @@ import pncad
 try:
     Open.at((0 * mm, 0 * mm)).line_to((40 * mm, 0 * mm)).angle(0 * pncad.deg)
 except pncad.PathError as refused:
-    assert refused.variant == "junction_tangent"
+    assert refused.variant == "junction_turn_within_tolerance"
 else:
     raise AssertionError("an accidentally tangent corner must refuse")
 
@@ -368,7 +368,7 @@ assert ev.succeeded(plate)
 # 40 x 30 mm, one 6 mm corner rounded off, 8 mm thick. The rounded
 # corner removes r^2 - pi*r^2/4 of area.
 area = 0.040 * 0.030 - (0.006**2 - math.pi * 0.006**2 / 4)
-assert abs(ev.value(plate).body().mass_properties(Settle.resolution(1e-6 * m)).met().volume - area * 0.008) < 1e-15
+assert abs(ev.value(plate).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume - area * 0.008) < 1e-15
 ```
 
 **Corners between a line and a CIRCLE.** A fillet's two sides do not
@@ -474,7 +474,7 @@ wall = doc.place(
     Placed.unmated([MateValue(Coord.spin("x"), quarter), MateValue(Coord.spin("z"), quarter)]),
 )
 ev = evaluate(doc)
-assert abs(ev.value(wall).body().mass_properties(Settle.resolution(1e-6 * m)).met().volume - 1.5) < 1e-12
+assert abs(ev.value(wall).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume - 1.5) < 1e-12
 corners = [ev.vertex_position(wall, v) for v in ev.all_vertices(wall)]
 for axis, top in enumerate((0.25, 2.0, 3.0)):
     assert abs(max(c[axis].meters for c in corners) - top) < 1e-12
@@ -528,7 +528,7 @@ prism = doc.insert(Node.loft(first, then, Formula.count(2)))
 # each slice a trapezoid of area 4 + 2*d*4v(1-v) with d = 0.375, so
 # V = 8 + 8d/3 = 9 m^3 exactly. Mass properties are an ENCLOSURE, so
 # the check is that 9 lies inside the certified pad.
-props = evaluate(doc).value(prism).body().mass_properties(Settle.resolution(1e-6 * m)).met()
+props = evaluate(doc).value(prism).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met()
 assert abs(props.volume - 9.0) <= props.volume_pad + 1e-9
 assert props.volume_pad < 1e-6
 
@@ -626,7 +626,7 @@ let body = &result.body;
 
 validate(body).expect("tier 1: structural integrity");
 validate_closed(body).expect("tier 2: closed, each shell connected");
-validate_pseudomanifold(body, &result.contacts, tol)
+validate_pseudomanifold(body, result.contacts(), tol)
     .expect("tier 3′: geometry, with this operation's declared contacts");
 # Ok::<(), E>(())
 ```
@@ -710,7 +710,7 @@ use pncad::prelude::*;
 # let pocket = slab((mm(8.0), mm(28.0)), (mm(10.0), mm(30.0)), (mm(0.0), mm(5.0)))?;
 # let u = union(&base, &web, tol)?; let u = u.body().expect("union");
 # let r = subtract(&u.body, &pocket, tol)?; let result = r.body().expect("difference");
-let props = mass_properties(&result.body, tol, Settle::Resolution(Length::from_meters(1e-6)))?.met()?;
+let props = mass_properties(&result.body, tol, Settle::Resolution(Length::from_meters(1e-6)).within(Budget::readings(4096.0)))?.met()?;
 
 assert!((props.volume - 2.984e-5).abs() < 1e-15);       // m³
 assert!((props.surface_area - 1.0696e-2).abs() < 1e-12); // m²
@@ -738,25 +738,48 @@ point kilometres away for instance. A nonzero pad is the kernel
 telling you how much its quadrature does not know, and a program that
 cares about a tolerance should read it rather than assume it.
 
-**A measurement states what it asks.** There is no default: every
-call passes a `Settle`. A program that wants the number passes a
-resolution, `Settle::Resolution(len)`, the mean boundary displacement
-each face's enclosure may span — never finer than ε, which is the most
-the model defines a measure to. A program that decides something passes
-the question itself: `Settle::Sign`, `Settle::AtMost` or
-`Settle::AtLeast` against a bound, or `Settle::Contains`. The answer is a `MassMeasurement`: the enclosure,
-and why it stopped (`Stop::Met` where every face met the resolution,
-`Stop::Settled(verdict)` where a question decided, and `Stop::Floor`,
-`Stop::Wall` or `Stop::Band` where it stopped short). A resolution the
-quadrature cannot reach is not a refusal: the enclosure is the bracket
-it reached, and the stop says so. So a program that reads the volume as
-a number reads it through `met()`, which answers the enclosure where the
-resolution was met and a typed `Unmet` (in Python, `ValidationError`
-with `measure_refusal == "unmet"`) where it was not; a program that
-wants the bracket reads `enclosure` and its `stop`. A question still
-undecided where no face can refine is the refusal: `Undecided`, carrying
-the bracket it reached (in Python, `measure_refusal == "undecided"`
-with `volume` and `stop`).
+**A measurement states what it asks, and what it may spend.** There is
+no default: every call passes a question, a `Settle` and the `Budget` it
+may spend answering it (`settle.within(Budget::readings(k))`; in Python,
+`settle.within(k)`). The budget is `k` times the work of reading the
+measured surface once, the reading included, so `k` is at least one; the
+measurement refines where its enclosure is widest until the question
+resolves, refinement stops paying, or the budget runs out. A program
+that wants the number passes a resolution, `Settle::Resolution(len)`,
+the mean boundary displacement the enclosure may span over the measured
+surface as a whole — never finer than ε, which is the most the model
+defines a measure to. A program that decides something passes the
+question itself: `Settle::Sign`, `Settle::AtMost` or `Settle::AtLeast`
+against a bound, or `Settle::Contains`. The answer is a
+`MassMeasurement`: the enclosure, and why it stopped (`Stop::Met` where
+the surface met the resolution, `Stop::Settled(verdict)` where a
+question decided, `Stop::Wall` where the budget ran out, and
+`Stop::Floor` or `Stop::Band` where it stopped short otherwise). A
+resolution the quadrature cannot reach is not a refusal: the enclosure
+is the bracket it reached, and the stop says so. So a program that reads
+the volume as a number reads it through `met()`, which answers the
+enclosure where the resolution was met and a typed `Unmet` (in Python,
+`ValidationError` with `measure_refusal == "unmet"`) where it was not; a
+program that wants the bracket reads `enclosure` and its `stop`. A
+question still undecided where it can refine no further is the refusal:
+`Undecided`, carrying the bracket it reached (in Python,
+`measure_refusal == "undecided"` with `volume` and `stop`).
+
+**Choosing `k`.** Each step of the walk refines the units whose next
+round buys the most width for its work, about doubling what the
+question has spent, and it takes all the units of one yield or none of
+them. A surface whose cells are alike (a cylinder's, a regular patch's)
+has one yield across all of them, so its next round costs a whole
+round of the surface at once, several readings' worth: at `k` around 4
+such a surface refines nothing past its reading, and a budget refines
+it in whole rounds or not at all. The examples here pass `4096`, which
+reaches a micrometre on the parts they build; a resolution or a
+decision the budget cannot reach answers `Stop::Wall` with the bracket
+it reached, so a program that sees one can raise `k` and ask again. A
+continuation (`AtRestBody::measure`, `SignCertificate::measure`, every
+Python door) is a new question on a surface the gate already read: its
+budget is spent past the rounds already run, so there `k = 1` already
+buys a reading's worth of refinement.
 
 **Gating and then measuring pays for one quadrature, not two — if you
 ask for it that way.** `mass_properties` reads a finished body, and
@@ -766,8 +789,8 @@ body at the same band, so finishing a body and then calling
 `validate_geometric_certificate` hands back the certificate the gate
 decided on, and `SignCertificate::measure` continues that same
 quadrature under your predicate, reusing every round already paid for.
-Python's `body.mass_properties(settle)` is that one call (so is
-`body.validate_geometric_measured(settle)`): a body tier 3 refuses
+Python's `body.mass_properties(question)` is that one call (so is
+`body.validate_geometric_measured(question)`): a body tier 3 refuses
 raises the gate's `ValidationError` there instead of being measured.
 
 ### 2.5 Tessellate
@@ -839,7 +862,7 @@ use pncad::mesh::validate::{check_mesh, signed_volume, triangle_count};
 # let pocket = slab((mm(8.0), mm(28.0)), (mm(10.0), mm(30.0)), (mm(0.0), mm(5.0)))?;
 # let u = union(&base, &web, tol)?; let u = u.body().expect("union");
 # let r = subtract(&u.body, &pocket, tol)?; let result = r.body().expect("difference");
-# let props = mass_properties(&result.body, tol, Settle::Resolution(Length::from_meters(1e-6)))?.met()?;
+# let props = mass_properties(&result.body, tol, Settle::Resolution(Length::from_meters(1e-6)).within(Budget::readings(4096.0)))?.met()?;
 # let mesh = tessellate(&result.body, 0.0005, tol).expect("tessellate");
 // 1. The mesh is the mesh of a SOLID: it carries triangles, every
 //    face's patch carries some, and the triangle set is closed and
@@ -889,7 +912,7 @@ use pncad::step_import::StepImport;
 # let pocket = slab((mm(8.0), mm(28.0)), (mm(10.0), mm(30.0)), (mm(0.0), mm(5.0)))?;
 # let u = union(&base, &web, tol)?; let u = u.body().expect("union");
 # let r = subtract(&u.body, &pocket, tol)?; let result = r.body().expect("difference");
-# let props = mass_properties(&result.body, tol, Settle::Resolution(Length::from_meters(1e-6)))?.met()?;
+# let props = mass_properties(&result.body, tol, Settle::Resolution(Length::from_meters(1e-6)).within(Budget::readings(4096.0)))?.met()?;
 # let mesh = tessellate(&result.body, 0.0005, tol).expect("tessellate");
 let step = step_string(&result.body, &StepOptions {
     product_name: "bracket".to_string(),
@@ -923,7 +946,7 @@ else {
 };
 // The import hands back the body together with its gate's certificate,
 // so the re-measure reads the rounds the gate already ran.
-let back = reimported.measure(Settle::Resolution(Length::from_meters(1e-6)))?.met()?;
+let back = reimported.measure(Settle::Resolution(Length::from_meters(1e-6)).within(Budget::readings(4096.0)))?.met()?;
 assert!((back.volume - props.volume).abs() < 1e-15);
 # Ok::<(), E>(())
 ```
@@ -992,7 +1015,7 @@ assert ev.succeeded(lightened), "the bracket did not evaluate"
 # Validate, then measure — the same ladder, the same pads.
 body = ev.value(lightened).body()
 body.validate()
-props = body.mass_properties(Settle.resolution(1e-6 * m)).met()
+props = body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met()
 assert abs(props.volume - 2.984e-5) < 1e-15
 assert props.volume_pad == 0.0
 
@@ -1002,7 +1025,7 @@ assert props.volume_pad == 0.0
 step = ev.step_string(lightened, product_name="bracket")
 assert step.startswith("ISO-10303-21;")
 report = import_step(step)
-again = report.measure(Settle.resolution(1e-6 * m)).met()
+again = report.measure(Settle.resolution(1e-6 * m).within(4096.0)).met()
 assert abs(again.volume - props.volume) < 1e-15
 assert report.instances[0].index == 0  # one assembly row per solid
 ```
@@ -1092,7 +1115,7 @@ for i, j, k in mesh.triangles:
     )
 measured /= 6.0
 
-exact = body.mass_properties(Settle.resolution(1e-6 * m)).met().volume
+exact = body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume
 assert abs(measured - exact) / exact < 1e-12, "mesh vs exact"
 
 # 6. Export the mesh. Both writers ANSWER the bytes rather than take
@@ -1164,7 +1187,7 @@ plate = doc.insert(Node.extrude(sketch, Formula.length_in(0.6, m)))
 body = evaluate(doc).value(plate).body()
 body.validate()
 area = 6.0 * 3.0 - 2.0 * math.pi * 0.7 * 0.7
-assert abs(body.mass_properties(Settle.resolution(1e-6 * m)).met().volume - 0.6 * area) < 1e-12
+assert abs(body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume - 0.6 * area) < 1e-12
 
 # Two disjoint circles are not an outline and its hole. The kernel
 # says so when the profile evaluates; neither the binding nor the edit
@@ -1241,7 +1264,7 @@ want = (
 )
 body = evaluate(doc).value(blank).body()
 body.validate()
-assert abs(body.mass_properties(Settle.resolution(1e-6 * m)).met().volume - want) < 1e-9 * want
+assert abs(body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume - want) < 1e-9 * want
 
 # A set of edges holds at least one name, so an empty selection is
 # refused where it is written, not by the binding.
@@ -1270,9 +1293,9 @@ The scene below is the composed die's shape in miniature: a cube
 with one spherical pip cut into its top face, then ONE fillet whose
 selection is said twice geometrically — the box edges by carrier
 kind, the pip rim by the plane/sphere pair across it. What is NOT
-selected is the point: the cavity's two meridian seams are sphere on
-BOTH sides (no dihedral wedge — a fillet would leave them as they
-are), and they match neither filter, so the exclusion falls out of
+selected is the point: the cavity's meridian seam is sphere on BOTH
+sides (no dihedral wedge — a fillet would leave it as it is), and it
+matches neither filter, so the exclusion falls out of
 the geometry.
 
 ```python
@@ -1359,13 +1382,13 @@ rims = ev.select_where(
     pipped, edges, [GeomPred.adjacent_kinds(SurfaceKind.Plane, SurfaceKind.Sphere)]
 )
 assert len(straight) == 12  # the box edges the subtraction kept
-assert len(rims) == 2       # the pip rim is two arcs, not one circle
+assert len(rims) == 1       # the pip rim is one circle
 
 # The excluded remainder, BY GEOMETRY: sphere-on-both-sides.
 meridians = ev.select_where(
     pipped, edges, [GeomPred.adjacent_kinds(SurfaceKind.Sphere, SurfaceKind.Sphere)]
 )
-assert len(meridians) == 2 and len(ev.all_edges(pipped)) == 16
+assert len(meridians) == 1 and len(ev.all_edges(pipped)) == 14
 
 # One fillet takes both selections — stored, frozen, never re-queried.
 blended = doc.insert(Node.fillet(pipped, Formula.length_in(0.05, m), straight + rims))
@@ -1418,14 +1441,14 @@ want = L**3 - 6 * L * D**2 + (16 / 3) * D**3
 ev = evaluate(doc)
 body = ev.value(flat).body()
 body.validate()
-assert abs(body.mass_properties(Settle.resolution(1e-6 * m)).met().volume - want) < 1e-9 * want
+assert abs(body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume - want) < 1e-9 * want
 
 # Setback against radius, at the same number: the flat strip cuts the
 # corner the ball rides around. That is a question about the volume, so
 # it is asked as one: a deciding predicate settles it, where comparing
 # two midpoints would only compare two readings.
-rounded = ev.value(round_).body().mass_properties(Settle.resolution(1e-6 * m)).met()
-below = body.mass_properties(Settle.at_most(rounded.volume - rounded.volume_pad))
+rounded = ev.value(round_).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met()
+below = body.mass_properties(Settle.at_most(rounded.volume - rounded.volume_pad).within(4096.0))
 assert below.verdict is True
 
 # The result is a NODE, so its faces are named and a downstream
@@ -1468,7 +1491,7 @@ ring = doc.insert(
 )
 solid = evaluate(doc).value(ring).body()
 solid.validate()
-assert abs(solid.mass_properties(Settle.resolution(1e-6 * m)).met().volume - 2 * math.pi**2 * R * OUTER**2) < 1e-9
+assert abs(solid.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume - 2 * math.pi**2 * R * OUTER**2) < 1e-9
 
 # The same ring with a wall: a torus SHELL, its bore a cavity.
 inner = OUTER - WALL
@@ -1480,7 +1503,7 @@ torus = doc.insert(
 walled = evaluate(doc).value(torus).body()
 walled.validate()
 want = 2 * math.pi**2 * R * (OUTER**2 - inner**2)
-assert abs(walled.mass_properties(Settle.resolution(1e-6 * m)).met().volume - want) < 1e-9
+assert abs(walled.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume - want) < 1e-9
 
 # An ARC of the same pipe: an open elbow of annular section, whose
 # volume is the annulus swept through the window's angle.
@@ -1495,7 +1518,7 @@ elbow = doc.insert(
 annulus = math.pi * (OUTER**2 - inner**2)
 body = evaluate(doc).value(elbow).body()
 body.validate()
-assert abs(body.mass_properties(Settle.resolution(1e-6 * m)).met().volume - (T1 - T0) * R * annulus) < 1e-9
+assert abs(body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume - (T1 - T0) * R * annulus) < 1e-9
 
 # The two doors, differenced over one document: what the wall took out
 # is exactly the bore, which is only true if each node reached its own
@@ -1507,8 +1530,8 @@ ev = evaluate(doc)
 bore = (T1 - T0) * R * math.pi * inner**2
 assert (
     abs(
-        ev.value(open_ring).body().mass_properties(Settle.resolution(1e-6 * m)).met().volume
-        - ev.value(elbow).body().mass_properties(Settle.resolution(1e-6 * m)).met().volume
+        ev.value(open_ring).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume
+        - ev.value(elbow).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume
         - bore
     )
     < 1e-9
@@ -1581,7 +1604,7 @@ body = evaluate(doc).value(cup).body()
 body.validate()
 inner = L - 2 * T
 want = L**3 - inner * inner * (L - T)
-assert abs(body.mass_properties(Settle.resolution(1e-6 * m)).met().volume - want) <= 1e-12 * want
+assert abs(body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume - want) <= 1e-12 * want
 
 # The cup's own vocabulary: one rim (named for the top it replaced)
 # and five cavity twins group as the SHELL's; the five outer faces are
@@ -1609,15 +1632,11 @@ recipe there is nothing to select against, and a name you cannot name
 is a name you would have to hand-write — the serialized form, field by
 field, with no compiler and no door checking any of it.
 
-So a revolve's roles have MINTING doors, the same six `pncad::select`
+So a revolve's roles have MINTING doors, the same four `pncad::select`
 gives Rust: `band(node, piece)` is the face swept from a meridian
-piece and `band_pi(node, piece)` its `[pi, 2pi)` half where a full
-revolve splits a CURVED wall in two (a planar wall is one face, its
-`band`), `band_rim(node, piece)`
-is the latitude rim standing at the vertex the piece starts at and
-`band_rim_pi(node, piece)` its `[pi, 2pi)` half-arc where a full
-revolve of a profile touching the axis splits every rim in two (a
-blend over the whole rim names both),
+piece (on a full revolve, the whole turn's one face), `band_rim(node, piece)`
+is the latitude rim standing at the vertex the piece starts at (on a
+full revolve, the whole circle),
 `meridian_vertex(end, node, piece)` is that vertex itself, and
 `carried(node, read, inner)` is the name a survivor of `node` wears
 one op later, carried in through the read `read`. Each answers the
@@ -1769,7 +1788,7 @@ let ValuePayload::Body(body) = &value.payload else {
 // it is finished already (`Held::finished` hands back the same body),
 // which is what the measurement reads.
 let body = (*body.holding().finished(tol).expect("an f64 value holds a finished body")).clone();
-let props = mass_properties(&body, tol, Settle::Resolution(Length::from_meters(1e-6)))?.met()?;
+let props = mass_properties(&body, tol, Settle::Resolution(Length::from_meters(1e-6)).within(Budget::readings(4096.0)))?.met()?;
 let expected = 4.0 * 2.0 * 0.5 - core::f64::consts::PI * 0.25 * 0.25 * 0.5;
 assert!((props.volume - expected).abs() < 1e-9);
 # Ok::<(), Box<dyn std::error::Error>>(())
@@ -1929,7 +1948,7 @@ let (next, tab_on_plate) = insert(
 );
 doc = next;
 let (next, solid) = insert(&doc, Node::Union {
-    members: Bodies::Spelled(vec![plate.into(), tab_on_plate.into()]),
+    members: Bodies::spelled(vec![plate.into(), tab_on_plate.into()]),
 });
 doc = next;
 
@@ -1941,7 +1960,7 @@ let volume = |ev: &Evaluation<f64>, node: RecipeNodeId| {
         panic!("a union yields a body");
     };
     let body = (*body.holding().finished(tol).expect("an f64 value holds a finished body")).clone();
-    mass_properties(&body, tol, Settle::Resolution(Length::from_meters(1e-6))).expect("mass properties").met().expect("mass properties").volume
+    mass_properties(&body, tol, Settle::Resolution(Length::from_meters(1e-6)).within(Budget::readings(4096.0))).expect("mass properties").met().expect("mass properties").volume
 };
 
 // The analytic oracle: plate + tab − their overlap − two cylinders of
@@ -2184,6 +2203,19 @@ What does NOT cross is the certified half — the E6 driver, the E4/E5
 stackup, the E10 reports — which answers at the certified scalar, and
 the binding evaluates at `f64`. The advisory lane is pure `f64` replay,
 so a caller with no certified scalar still gets the labeled estimate.
+
+One certified door does cross, because its answer is plain numbers:
+`RangeSearch(doc, RangeField.param(VarName("depth")))` proves over
+which interval around a field's current value the document is the same
+build, one replay per `step()`, with `answer()` readable after any of
+them; `certified_range(doc, field, max_replays=…)` runs it to a budget
+and `admit_range` says, with no geometry run, whether it can be asked.
+Each side of the answer keeps three things apart — how far the proof
+reaches (`proven_to`), how the side ends (`reached_seed_end`, or the
+point proven `different`), and ground the search did not decide
+(`not_decided`), which is not a bound. `CertifiedRange.pinned` names
+the parameters held at their nominals, the condition the answer holds
+under; a request that cannot be searched is a `RangeRefusal`.
 
 ## 4. The rest of the documentation
 
