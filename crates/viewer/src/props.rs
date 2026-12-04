@@ -1311,6 +1311,18 @@ impl Equation<'_> {
         (cut(fitting), true)
     }
 
+    /// **What is said around a field holding the written formula** —
+    /// the expression where one drives the value, the value where it is
+    /// literal: `<name> =` ahead of the field, and `= <value>` after it
+    /// where an expression drives the value.
+    #[must_use]
+    pub fn around_written(&self) -> (Option<String>, Option<String>) {
+        (
+            Self::head_of(self.name, None),
+            self.expression.map(|_| format!("{DRIVEN} {}", self.value)),
+        )
+    }
+
     fn head_of(name: Option<&str>, expression: Option<&str>) -> Option<String> {
         match (name, expression) {
             (Some(name), Some(expression)) => {
@@ -1416,7 +1428,43 @@ pub fn slot_equation<'a>(
 /// Whether a slot's value is one nobody wrote: an expression drives it,
 /// or it reads one value per member.
 fn is_computed(row: &SlotRow) -> bool {
-    row.driver.is_driven() || matches!(row.value, Ok(Reading::PerMember(_)))
+    computed(&row.driver, &row.value)
+}
+
+/// Whether a value `driver` writes and that reads `value` is one nobody
+/// wrote.
+fn computed(driver: &SlotDriver, value: &Result<Reading, SlotFault>) -> bool {
+    driver.is_driven() || matches!(value, Ok(Reading::PerMember(_)))
+}
+
+/// **A formula said with what it reads under `doc`** ([`Equation`]),
+/// `written` as the person reads it and named `name`: where an
+/// expression drives it or it reads one value per member, `written` and
+/// its reading ([`reading_text`]); a literal, `written` alone, as its
+/// value. What a text field holding a formula as typed says beside it
+/// ([`Equation::around_written`]).
+#[must_use]
+pub fn formula_equation<'a>(
+    doc: &Doc<ProfileProgram>,
+    formula: &Formula,
+    name: Option<&'a str>,
+    written: &'a str,
+    notation: Notation,
+) -> Equation<'a> {
+    let value = reading(doc, formula, formula.dim());
+    if computed(&SlotDriver::of(doc, formula), &value) {
+        Equation {
+            name,
+            expression: Some(written),
+            value: reading_text(&value, formula.dim(), notation),
+        }
+    } else {
+        Equation {
+            name,
+            expression: None,
+            value: written.to_owned(),
+        }
+    }
 }
 
 /// **A defined variable's value said with its definition**
@@ -2698,22 +2746,36 @@ mod equation_shape {
     }
 
     /// **The one shape, arm by arm**: driven and literal, named and
-    /// named beside — the head a field draws ahead of its number and
-    /// the whole a line says.
+    /// named beside — the head a field draws ahead of its number, the
+    /// whole a line says, and what a field holding the written formula
+    /// has said around it.
     #[test]
     fn each_arm_says_the_one_shape() {
-        for (equation, head, whole) in [
+        for (equation, head, whole, around) in [
             (
                 said(Some("x"), Some("w/2")),
                 Some("x = w/2 ="),
                 "x = w/2 = 0.05 m",
+                (Some("x ="), Some("= 0.05 m")),
             ),
-            (said(Some("x"), None), Some("x ="), "x = 0.05 m"),
-            (said(None, Some("w/2")), Some("= w/2 ="), "= w/2 = 0.05 m"),
-            (said(None, None), None, "0.05 m"),
+            (
+                said(Some("x"), None),
+                Some("x ="),
+                "x = 0.05 m",
+                (Some("x ="), None),
+            ),
+            (
+                said(None, Some("w/2")),
+                Some("= w/2 ="),
+                "= w/2 = 0.05 m",
+                (None, Some("= 0.05 m")),
+            ),
+            (said(None, None), None, "0.05 m", (None, None)),
         ] {
             assert_eq!(equation.head().as_deref(), head, "{equation:?}");
             assert_eq!(equation.to_string(), whole, "{equation:?}");
+            let (ahead, after) = equation.around_written();
+            assert_eq!((ahead.as_deref(), after.as_deref()), around, "{equation:?}");
         }
     }
 
