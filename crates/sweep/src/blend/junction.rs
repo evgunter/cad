@@ -1,8 +1,11 @@
-//! **A junction between two links on different supports** — where a
-//! chain's band passes from one link's surface to the next one's along
-//! the section the two share (predicate 4's band reading): the rolling
-//! ball's circle, or a chamfer's generator between its two feet. It is one shape in either carve that meets it, the closed
-//! mixed rim ([`super::surgery`]'s `rim_phase_mixed`) and the open band
+//! **A junction between two links of a mixed or open chain** — where
+//! the chain's band passes from one link's surface to the next one's:
+//! along the section the two share where they lie on two support pairs
+//! (predicate 4's band reading: the rolling ball's circle, or a
+//! chamfer's generator between its two feet), or on over the cut between
+//! two faces of one curved record where they lie on one, as one band
+//! face. It is one shape in either carve that meets it, the closed mixed
+//! rim ([`super::surgery`]'s `rim_phase_mixed`) and the open band
 //! ([`super::open::planar`]'s `blank_phase`), and this module is the one
 //! home of that shape and of its moves. Where two links of a chain meet
 //! at all is the chain model's [`super::chain::Junction`]; whether its
@@ -11,16 +14,25 @@
 //! of this shape is [`super::admit::HostJunction`].
 //!
 //! - the admission both carves share ([`admit`]): it reads the verdict,
-//!   refuses a junction on one support pair (the band crossing a cut
-//!   between two faces of one record, or a pinch), and on two reads the
-//!   shape ([`shape`]);
+//!   refuses a pinch (two links on the same two faces), and otherwise
+//!   reads the shape ([`shape`]) and whether the band meets the next
+//!   link's along a section or carries on across a cut ([`Passage`]);
+//!   both doors admit a chain's every junction, and group its links into
+//!   the [`Run`]s one band face each covers, through [`admit_chain`]
+//!   (over [`runs`]);
 //! - where its feet are, and the section between them ([`read`]);
 //! - the split of the edge between its two mates at the mate foot
 //!   ([`split_mate`], over [`split_at`]);
 //! - the host strut ([`strut_foot`]);
 //! - the `kev` that retires the strut and the junction vertex, re-basing
-//!   the split's piece into the section ([`retire`]);
-//! - what both carves record of it ([`record`], over [`record_feet`]);
+//!   the split's piece into the section ([`retire`]), and, across a cut,
+//!   the crossing move that also kills that piece, so one band face runs
+//!   on over it ([`carry_through`]);
+//! - the one dispatch both carves make at a junction once its strips are
+//!   merged ([`pass`]): the move by its passage and what it leaves,
+//!   recorded ([`record`] at a section, [`record_crossing`] across a
+//!   cut, each over [`record_feet`]); and the name of a run's band face
+//!   ([`name_run`]);
 //! - each link's trims ([`mixed_trims`], over the rim arc's own frame,
 //!   [`rim_carrier`]) and band chart ([`band_chart`]);
 //! - a straight link's feet in order beside one, and beside a mixed
@@ -29,8 +41,9 @@
 //!
 //! The closed rims' other walks make the same moves at their crossings
 //! and call these: the annulus splits a mate seam with [`split_at`],
-//! retires each crossing and its closure with [`retire`] and records its
-//! feet with [`record_feet`]; the ladder splits each meridian with
+//! carries its band through each crossing with [`carry_through`],
+//! retires its closure with [`retire`] and records its feet with
+//! [`record_feet`]; the ladder splits each meridian with
 //! [`split_at`] and its closure is a [`retire`]. The ladder records its
 //! feet as it mints them, a strut's foot at the strut and a meridian's
 //! split at the split, since its two are minted in two passes.
@@ -49,19 +62,20 @@ use geom::{Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
 use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Size, Tol};
 use topo::construction::{Construct, MevSite};
-use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
+use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 
 use super::admit::{RequestedBoundary, StationKind};
 use super::arms::{BallSection, EdgeBlend, frame_about};
 use super::battery::{SupportPairs, junction_pairs};
 use super::build::outward_of;
-use super::chain::Link;
+use super::chain::{Chain, ChainClosure, Link};
 use super::naming::BlendNaming;
 use super::open::end_face::feet_in_order;
 use super::surgery::{
-    ContactCarrier, Described, ExpectedSource, SplitFragments, certified_curve, disagrees,
-    halves_of, host_side_half, op, point_of, seam_split_param, split_fragment, stored_piece,
-    unbuilt_chain, unbuilt_end, unbuilt_geometry, unresolved,
+    ContactCarrier, Described, ExpectedSource, SourceFaces, SplitFragments, certified_curve,
+    disagrees, halves_of, host_side_half, loop_of_half, op, point_of, retire_fragment,
+    seam_split_param, split_fragment, stored_piece, unbuilt_chain, unbuilt_end, unbuilt_geometry,
+    unresolved,
 };
 use super::trihedron::{Misread, Trihedron, VALENCE, off_edge, shared_face};
 use super::{BlendError, BlendSite, UnbuiltEnd, carrier_frame_refused};
@@ -85,14 +99,25 @@ pub(super) const JUNCTION_VALENCE: &str =
 pub(super) const JUNCTION_EDGE_ASTRAY: &str =
     "a chain's junction edge does not separate the junction's two other supports";
 
+/// **How a chain's band passes a junction.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Passage {
+    /// The links lie on two support pairs: each keeps its own band face,
+    /// and the two meet along the section they share.
+    Section,
+    /// The links lie on one support pair, across the cut between two
+    /// faces of one curved record: one band face runs on over the cut,
+    /// as an annulus does at its crossings ([`carry_through`]).
+    Crossing,
+}
+
 /// **Admit the junction at `vertex` between `arriving` and `leaving`**
 /// inside a mixed or open chain, by the junction verdict
-/// ([`junction_pairs`]): on two support pairs, its [`shape`]. On one,
-/// the band would run on through the vertex as one surface, which no
-/// carve here builds: across the cut between two faces of one surface
-/// record it refuses [`BlendError::SeamCrossing`], and on the same two
-/// faces, a pinch, [`JUNCTION_PINCH`]. `named` is the edge a refusal
-/// names.
+/// ([`junction_pairs`]): on two support pairs, or on one across the cut
+/// between two faces of one record, its [`shape`] and its [`Passage`].
+/// On the same two faces, a pinch, the band would fold back over one
+/// face pair, and it refuses [`JUNCTION_PINCH`]. `named` is the edge a
+/// refusal names.
 ///
 /// # Errors
 ///
@@ -103,25 +128,123 @@ pub(super) fn admit<T: Decide, B>(
     arriving: &Link<T, B>,
     leaving: &Link<T, B>,
     named: EdgeKey,
-) -> Result<Trihedron, BlendError> {
-    match junction_pairs(body, arriving, leaving)? {
-        SupportPairs::Two => shape(body, vertex, arriving, leaving, named),
-        SupportPairs::AcrossCut => Err(BlendError::SeamCrossing {
-            edge: named,
-            vertex,
-        }),
-        SupportPairs::SameFaces => Err(unbuilt_chain(named, JUNCTION_PINCH)),
+) -> Result<(Trihedron, Passage), BlendError> {
+    let passage = match junction_pairs(body, arriving, leaving)? {
+        SupportPairs::Two => Passage::Section,
+        SupportPairs::AcrossCut => Passage::Crossing,
+        SupportPairs::SameFaces => return Err(unbuilt_chain(named, JUNCTION_PINCH)),
+    };
+    Ok((shape(body, vertex, arriving, leaving, named)?, passage))
+}
+
+/// **A run of links one band face covers** ([`runs`]): its first link,
+/// and the links after it across cuts, in walk order. Non-emptiness is
+/// the shape, as on [`super::chain::Chain`]: the first link lives in its
+/// own field, so no carve owes a refusal for a run of no links.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Run<L> {
+    first: L,
+    rest: Vec<L>,
+}
+
+impl<L> Run<L> {
+    /// The run's first link — always present. A band chart and a run's
+    /// face are read off it.
+    pub(super) fn first(&self) -> &L {
+        &self.first
+    }
+
+    /// Every link of the run, in walk order. Never empty.
+    pub(super) fn iter(&self) -> impl Iterator<Item = &L> {
+        core::iter::once(&self.first).chain(&self.rest)
+    }
+
+    /// Whether the run is one link, which keeps its own band face.
+    pub(super) fn is_lone(&self) -> bool {
+        self.rest.is_empty()
+    }
+
+    /// The same run, each link mapped by `f` in walk order.
+    pub(super) fn map<M>(&self, mut f: impl FnMut(&L) -> M) -> Run<M> {
+        let first = f(&self.first);
+        Run {
+            first,
+            rest: self.rest.iter().map(f).collect(),
+        }
     }
 }
 
+/// **A mixed or open chain's junctions, admitted**, as both doors read
+/// them ([`admit_chain`]).
+pub(super) struct ChainPassages {
+    /// Each junction's vertex, shape and passage, in the chain's order.
+    pub(super) junctions: Vec<(VertexKey, Trihedron, Passage)>,
+    /// The runs of link positions one band face each covers ([`runs`]).
+    pub(super) runs: Vec<Run<usize>>,
+}
+
+/// **Admit every junction of `chain`** ([`admit`]) and group its links
+/// into runs ([`runs`]): the one reading the closed mixed door and the
+/// open door make of a chain with junctions. `named` is the edge a
+/// refusal names.
+///
+/// The chain model records each junction between consecutive links in
+/// walk order, the wrap-around joining the last to the first
+/// ([`super::chain::Chain::junctions`]), and the runs read it so. A
+/// junction that does not is a kernel bug (`[failure.taxonomy]` row 4).
+/// Row 0 does not apply: a junction stores both positions because
+/// `Chain::junctions` is a public field consumers read pair by pair,
+/// and deriving the leaving link from the arriving one needs the
+/// chain's length, which would turn that field into a method of the
+/// chain, a public API change no reader here otherwise asks for.
+///
+/// # Errors
+///
+/// [`admit`]'s, at the first junction that refuses.
+pub(super) fn admit_chain<T: Decide, B>(
+    body: &Body<T>,
+    chain: &Chain<T, B>,
+    named: EdgeKey,
+) -> Result<ChainPassages, BlendError> {
+    let links: Vec<&Link<T, B>> = chain.links().collect();
+    let n = links.len();
+    let mut junctions = Vec::with_capacity(chain.junctions.len());
+    let mut crossing_after = vec![false; n];
+    for j in &chain.junctions {
+        let (a, l) = (j.arriving(), j.leaving());
+        let (Some(arriving), Some(leaving)) = (links.get(a), links.get(l)) else {
+            unreachable!(
+                "a chain's junction names link positions {a} and {l} of its {n}: the walk \
+                 records each at positions of the run it walked"
+            )
+        };
+        if l != (a + 1) % n {
+            unreachable!(
+                "a chain's junction joins links {a} and {l} of its {n}, not consecutive in \
+                 walk order: the walk records each between a link and the next"
+            )
+        }
+        let (shape, passage) = admit(body, j.vertex, arriving, leaving, named)?;
+        crossing_after[a] = passage == Passage::Crossing;
+        junctions.push((j.vertex, shape, passage));
+    }
+    let closed = matches!(chain.closure, ChainClosure::Closed);
+    Ok(ChainPassages {
+        junctions,
+        runs: runs(n, closed, |i| crossing_after[i]),
+    })
+}
+
 /// **Read the junction at `vertex` between `arriving` and `leaving`**,
-/// two links on different support pairs ([`admit`]), as the trihedron the two make there: its HOST the shared face, the
-/// MATES its others, the edge between them its third. The links are
-/// each a band with a section (a cylinder or a strip over two planes, or
-/// a torus or a frustum about its supports' axis); the two on different supports sharing exactly one face,
-/// a plane, on which the carve spins its strut; the vertex carrying one
-/// edge besides the two links, separating their other supports. `named`
-/// is the edge a refusal names.
+/// two links on different faces ([`admit`]), as the trihedron the two
+/// make there: its HOST the shared face, the MATES its others, the edge
+/// between them its third. The links are each a band with a section (a
+/// cylinder or a strip over two planes, or a torus or a frustum about
+/// its supports' axis); the two sharing exactly one face, a plane, on
+/// which the carve spins its strut; the vertex carrying one edge besides
+/// the two links, separating their other supports. Across a cut the
+/// mates are two faces of one curved record and the third edge is the
+/// cut between them. `named` is the edge a refusal names.
 ///
 /// # Errors
 ///
@@ -139,13 +262,13 @@ fn shape<T: Decide, B>(
     if !(sectioned(arriving) && sectioned(leaving)) {
         return Err(unbuilt_chain(named, JUNCTION_UNSECTIONED));
     }
-    // On two support pairs the links' faces differ, since one face pair
-    // is one record pair: they share one face or none, never both.
+    // The links' face pairs differ (the pinch refused above), so they
+    // share one face or none, never both.
     let host = match shared_face(arriving.supports(), leaving.supports()) {
         Ok(host) => host,
         Err(Misread::NoShared) => return Err(unbuilt_chain(named, JUNCTION_NO_HOST)),
         Err(m) => unreachable!(
-            "junction shape: links on two support pairs share at most one face, so the shared \
+            "junction shape: links on two face pairs share at most one face, so the shared \
              face reads one or none, not {m:?}"
         ),
     };
@@ -300,11 +423,14 @@ pub(super) fn read<T: Decide>(
     })
 }
 
-/// **The surface a link's band face carries beside a junction.** A
-/// torus or frustum face's chart is seamed opposite the middle of its
-/// arc, and a cylinder face's opposite the middle of its section (`at`),
-/// so no face boundary runs along a chart seam; a cylinder read at no
-/// junction keeps its arm's chart, and a strip has no seam.
+/// **The surface a run's band face carries beside a junction** — a run
+/// being the links one band face covers ([`runs`]): one link, or several
+/// on one support pair across the cuts between them. A torus or frustum
+/// face's chart is seamed opposite the middle of the run's arc
+/// ([`run_middle`]), and a cylinder face's opposite the middle of its
+/// section (`at`), so no face boundary runs along a chart seam; a
+/// cylinder read at no junction keeps its arm's chart, and a strip has
+/// no seam. The run's first link states the band.
 ///
 /// # Errors
 ///
@@ -312,10 +438,11 @@ pub(super) fn read<T: Decide>(
 /// does not mint ([`carrier_frame_refused`]).
 pub(super) fn band_chart<T: Decide>(
     body: &Body<T>,
-    l: &Link<T>,
+    run: &Run<&Link<T>>,
     at: Option<&JunctionReading<T>>,
     band: Band,
 ) -> Result<Surface<T>, BlendError> {
+    let l = *run.first();
     let seamed = |origin: Point3<T>, axis, reference| {
         frame_about(origin, axis, reference, band).map_err(carrier_frame_refused(
             BlendSite::Link { edge: l.edge },
@@ -332,12 +459,11 @@ pub(super) fn band_chart<T: Decide>(
             _,
         ) => {
             let center = torus_frame.origin();
-            let (c, (t0, t1)) = stored_piece(body, l.edge)?;
             Surface::Torus {
                 frame: seamed(
                     center,
                     torus_frame.axis_unit(),
-                    center - c.eval(geom::mid_param(t0, t1)),
+                    -run_middle(body, run, center)?,
                 )?,
                 ring,
             }
@@ -351,13 +477,8 @@ pub(super) fn band_chart<T: Decide>(
             _,
         ) => {
             let apex = cone_frame.origin();
-            let (c, (t0, t1)) = stored_piece(body, l.edge)?;
             Surface::Cone {
-                frame: seamed(
-                    apex,
-                    cone_frame.axis_unit(),
-                    apex - c.eval(geom::mid_param(t0, t1)),
-                )?,
+                frame: seamed(apex, cone_frame.axis_unit(), -run_middle(body, run, apex)?)?,
                 half_angle,
             }
         }
@@ -381,6 +502,75 @@ pub(super) fn band_chart<T: Decide>(
         }
         (s, _) => s.clone(),
     })
+}
+
+/// **The middle of a run's arc, seen from `origin` on its axis**: one
+/// link's own middle; over several, each link's middle weighted by its
+/// chord. The links of a run are arcs of one circle, and an arc's
+/// integral of its unit radial over its turn is its chord over the
+/// radius along its middle, so the weighted sum is the run's own
+/// integral, which points along the run's middle for any run short of a
+/// whole turn. Each term carries the circle's offset along the axis,
+/// which the frame's reference drops.
+///
+/// # Errors
+///
+/// [`stored_piece`]'s.
+fn run_middle<T: Decide>(
+    body: &Body<T>,
+    run: &Run<&Link<T>>,
+    origin: Point3<T>,
+) -> Result<geom_core::Vec3<T>, BlendError> {
+    let middle = |l: &Link<T>| -> Result<_, BlendError> {
+        let (c, (t0, t1)) = stored_piece(body, l.edge)?;
+        Ok((
+            c.eval(geom::mid_param(t0, t1)) - origin,
+            (c.eval(t1) - c.eval(t0)).norm(),
+        ))
+    };
+    if run.is_lone() {
+        return Ok(middle(run.first())?.0);
+    }
+    let mut sum = geom_core::Vec3::new(T::zero(), T::zero(), T::zero());
+    for l in run.iter() {
+        let (m, chord) = middle(l)?;
+        sum = sum + m * chord;
+    }
+    Ok(sum)
+}
+
+/// **The runs of a chain's links that one band face each covers**, as
+/// positions in walk order: a run opens at a link the chain enters
+/// along a section (or at the first link of an open chain) and takes
+/// every link after it across a cut ([`Passage::Crossing`]). `crossing`
+/// answers for the junction a link `i` leaves by, toward link `i + 1`,
+/// or toward the first link on a closed chain's wrap-around; a closed
+/// chain with no section at all is the annulus, never a run.
+pub(super) fn runs(n: usize, closed: bool, crossing: impl Fn(usize) -> bool) -> Vec<Run<usize>> {
+    // The first link to open a run: on a closed chain the one after a
+    // section, so a run wrapping past the last link stays whole.
+    let start = if closed {
+        (0..n)
+            .find(|&i| !crossing((i + n - 1) % n))
+            .unwrap_or_else(|| {
+                unreachable!("a closed chain with junctions on no section is the annulus")
+            })
+    } else {
+        0
+    };
+    let mut out: Vec<Run<usize>> = Vec::new();
+    for k in 0..n {
+        let i = (start + k) % n;
+        let carried = k > 0 && crossing((i + n - 1) % n);
+        match out.last_mut() {
+            Some(run) if carried => run.rest.push(i),
+            _ => out.push(Run {
+                first: i,
+                rest: Vec::new(),
+            }),
+        }
+    }
+    out
 }
 
 /// **Split `edge` beside `vertex` where the band's mate trim crosses it**,
@@ -482,6 +672,135 @@ pub(super) fn retire<T: Decide + topo::AtRestPolicy>(
     Ok(())
 }
 
+/// **Carry a band through a crossing**: the move one band face makes
+/// across the cut between two faces of its support's record, at an
+/// annulus's crossing and at a mixed or open chain's
+/// [`Passage::Crossing`] alike. The crossing is retired as any is
+/// ([`retire`]); the re-based `near` piece then spans the two feet with
+/// one of the band's two strips on each side, and killing it merges
+/// them into one face ([`Carried`]).
+///
+/// # Errors
+///
+/// [`retire`]'s; [`SourceFaces::kef_minted`]'s.
+pub(super) fn carry_through<T: Decide + topo::AtRestPolicy>(
+    body: &mut Body<T>,
+    dying: EdgeKey,
+    vertex: VertexKey,
+    near: EdgeKey,
+    sources: &SourceFaces,
+    tol: Tol,
+) -> Result<Carried, BlendError> {
+    retire(body, dying, vertex, near, "crossing kev", tol)?;
+    let Some((plus, minus)) = halves_of(body, near) else {
+        unreachable!(
+            "carry through: the re-based piece came out of the carve's own split, and the \
+             crossing's `kev` keeps it"
+        )
+    };
+    let (Some(killed), Some(kept)) = (loop_of_half(body, plus), loop_of_half(body, minus)) else {
+        return Err(unresolved(
+            EntityId::Edge(near),
+            "a crossing's re-based piece's two sides",
+        ));
+    };
+    sources.kef_minted(body, plus, "crossing kef", tol)?;
+    Ok(Carried { killed, kept })
+}
+
+/// **What a crossing's merge did to the band's loops**
+/// ([`carry_through`]): a carve that keys its strips by loop moves each
+/// key from `killed` to `kept`.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Carried {
+    /// The loop that died with the merge.
+    pub(super) killed: LoopKey,
+    /// The loop that took the merged face.
+    pub(super) kept: LoopKey,
+}
+
+/// **A junction's own inputs to its pass** ([`pass`]), as either carve
+/// holds them once both links' strips are merged.
+pub(super) struct AtJunction<'a, T: Real> {
+    /// The junction vertex.
+    pub(super) vertex: VertexKey,
+    /// The host strut, from the host foot to the vertex.
+    pub(super) strut: EdgeKey,
+    /// The host foot.
+    pub(super) host_foot: VertexKey,
+    /// The mate edge's split at the mate foot ([`split_mate`]).
+    pub(super) split: &'a SplitFragments,
+    /// The section, read off `reader` ([`read`]).
+    pub(super) section: Section<T>,
+    /// The link that read the junction, under which a section is
+    /// described.
+    pub(super) reader: EdgeKey,
+}
+
+/// **Pass a junction by its passage**: the one dispatch both carves
+/// make once its two links' strips are merged. On two support pairs the
+/// strut retires ([`retire`]), its piece left as the section the two
+/// band faces share ([`record`]); across a cut the band carries through
+/// ([`carry_through`]), one face on over the cut ([`record_crossing`]),
+/// and the merge is returned. `band` is the band's identity a split row
+/// carries ([`record_feet`]).
+///
+/// # Errors
+///
+/// [`retire`]'s and [`carry_through`]'s.
+#[allow(clippy::too_many_arguments)] // the carve's own state, at both carves.
+pub(super) fn pass<T: Decide + topo::AtRestPolicy>(
+    body: &mut Body<T>,
+    passage: Passage,
+    at: &AtJunction<'_, T>,
+    band: &[EdgeKey],
+    sources: &SourceFaces,
+    described: &mut Described<T>,
+    rec: &mut BlendNaming,
+    tol: Tol,
+) -> Result<Option<Carried>, BlendError> {
+    let near = at.split.near;
+    match passage {
+        Passage::Section => {
+            retire(body, at.strut, at.vertex, near, "junction kev", tol)?;
+            record(described, rec, at, band);
+            Ok(None)
+        }
+        Passage::Crossing => {
+            let carried = carry_through(body, at.strut, at.vertex, near, sources, tol)?;
+            record_crossing(rec, at.split, at.host_foot, at.vertex, band);
+            Ok(Some(carried))
+        }
+    }
+}
+
+/// **Name a run's band face** `face`: a lone link's face is a `blends`
+/// row, as any one-edge band's is; a run of several is a `bands` row, by
+/// the run's source edges in walk order (emitted as `BandFace(set)`),
+/// since a `blends` row maps one face to one edge.
+pub(super) fn name_run(rec: &mut BlendNaming, face: FaceKey, run: &Run<EdgeKey>) {
+    if run.is_lone() {
+        rec.blends.push((face, *run.first()));
+    } else {
+        rec.bands.push((face, run.iter().copied().collect()));
+    }
+}
+
+/// **What a carried crossing leaves, recorded**: its feet
+/// ([`record_feet`]), the re-based piece's death as a fragment of its
+/// source ([`retire_fragment`]) and the dead crossing vertex.
+fn record_crossing(
+    rec: &mut BlendNaming,
+    split: &SplitFragments,
+    host_foot: VertexKey,
+    vertex: VertexKey,
+    band: &[EdgeKey],
+) {
+    record_feet(rec, split, host_foot, vertex, band);
+    retire_fragment(rec, split.near, split.source);
+    rec.dead.vertices.push(vertex);
+}
+
 /// **A crossing's two feet, recorded**: the host foot (`RimFoot`) and
 /// the mate split (a split of the source edge, under the band's identity
 /// `band`).
@@ -498,20 +817,23 @@ pub(super) fn record_feet(
 }
 
 /// **What a retired junction leaves, recorded**: the section described
-/// as the shared row of its two bands' charts, under `link`; its feet
-/// ([`record_feet`]); the section (`BandSection`); and the dead junction
-/// vertex.
-#[allow(clippy::too_many_arguments)] // the junction's own rows, at both carves.
-pub(super) fn record<T: Real>(
+/// as the shared row of its two bands' charts, under the link that read
+/// it; its feet ([`record_feet`]); the section (`BandSection`); and the
+/// dead junction vertex.
+fn record<T: Real>(
     described: &mut Described<T>,
     rec: &mut BlendNaming,
-    split: &SplitFragments,
-    host_foot: VertexKey,
-    vertex: VertexKey,
-    section: Section<T>,
-    link: EdgeKey,
+    at: &AtJunction<'_, T>,
     band: &[EdgeKey],
 ) {
+    let AtJunction {
+        vertex,
+        host_foot,
+        split,
+        section,
+        reader: link,
+        ..
+    } = *at;
     let carrier = match section {
         Section::Circle(circle) => ContactCarrier::Section(circle),
         Section::Generator => ContactCarrier::Generator,

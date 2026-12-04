@@ -4,6 +4,8 @@ kind: issue
 title: the transform, pattern and sketch-on-face forms place geometry by typed numbers with no viewport preview
 status: open
 opened: 2026-11-01
+priority: P2
+cost: M
 ---
 
 
