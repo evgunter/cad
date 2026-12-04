@@ -4273,6 +4273,7 @@ fn present_chart_in<'a>(
         if !ok {
             return Err(Unpresented::Local);
         }
+        RX_USED.with(|f| f.set(true));
     }
     let zero = match zero_of(piece.surface, b, &merged, near_edges, near_vertices) {
         Ok(Zero::Side(side, a)) if a.vertex.is_none() => {
@@ -12512,6 +12513,18 @@ fn departure(
 }
 
 /// [`departure`]'s separators, before a tied vertex is read.
+thread_local! {
+    /// MEASUREMENT ONLY.
+    static RX_USED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// MEASUREMENT ONLY.
+fn rx_note(what: &str, x: &Piece<'_>, y: &Piece<'_>, z: String) {
+    if RX_USED.with(|f| f.get()) && std::env::var("TMP_RXT").is_ok() {
+        eprintln!("RX certified-by {what} {:?}{:?}{:?} x {:?}{:?}{:?} {z}", x.face, x.u, x.v, y.face, y.u, y.v);
+    }
+}
+
 fn first_order(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -12520,6 +12533,7 @@ fn first_order(
     two: bool,
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
+    RX_USED.with(|f| f.set(false));
     let shared = near.cell(x.boundary).unwrap_or(SharedCell::Face(x.face));
     // The departure reads tier 3's facts on both faces; a boundary lifted
     // with none (a bare side's window) has no reading here at any depth.
@@ -12699,6 +12713,7 @@ fn first_order(
                     }
                 }
             }
+            rx_note("carrier", x, y, format!("{:?}", pieces.iter().map(|q| &q.zero).collect::<Vec<_>>()));
             return Outcome::Certified {
                 corner: corner(&pieces),
             };
@@ -12772,6 +12787,7 @@ fn first_order(
             || tied_apart(x, y, near, qx, qy, band)
     };
     if every_piece_pair(&qxs, &qys, parted) {
+        rx_note("planes/graph", x, y, format!("{:?} / {:?}", qxs.iter().map(|q| &q.zero).collect::<Vec<_>>(), qys.iter().map(|q| &q.zero).collect::<Vec<_>>()));
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
         };
@@ -12876,6 +12892,7 @@ fn first_order(
                     .into_iter()
                     .any(|sep| apart(rx, ry, sep))
             }) {
+                rx_note("alone", x, y, format!("{:?} / {:?}", rxs.iter().map(|q| &q.zero).collect::<Vec<_>>(), rys.iter().map(|q| &q.zero).collect::<Vec<_>>()));
                 return Outcome::Certified {
                     corner: corner(&rxs) || corner(&rys),
                 };
