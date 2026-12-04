@@ -807,3 +807,4 @@ it.
   - in 8099, lanes no longer re-merge main unless it conflicts, and they hold tracker and log commits while a run is in flight.
 
   PR 8086 had gone CONFLICTING, which is why GitHub blocked its merge. Its merge of main needed three new census lines (`containment_test_gap` under `UNIT_TEST`, and `spline_composite_root_on` and `spline_face_root_on` under `BOOLEAN`), and dropped validate.rs's `curve_datum_errors`. Also opened `[ev]` PR 8163 for META's §5 sweep paragraph, at Ev's suggestion.
+- 2026-12-04 — (`embedchart/nodes-union-repin`, PR 8152) Filed `main-red-review-curved-fails-six-pierces-on-a-germ-plane-classification-invariant`: review_curved red at default ε on main `eb01dbd026`, not bisected.
