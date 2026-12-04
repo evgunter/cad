@@ -40124,7 +40124,9 @@ mod lens_reading_rows {
     /// The lens of the unit circle centred `(0, 1)` on the plane `z = 0`
     /// (chart `(x, y)`), from `V` round to `F`, both at the origin, tied
     /// at each to a line along the `x` axis, the face above: read by
-    /// [`lens_leaves`] with the ties at `arm`, `V` placed at `at`.
+    /// [`lens_leaves`] with the ties at `arm`, `V` placed at `at`. The tie
+    /// at `F` is stored curve first, so the reading turns its parting by
+    /// the edges' order (red if it does not).
     fn plane_lens(arm: f64, at: (f64, f64)) -> bool {
         use super::margin_rows::key;
         let surface = Surface::Plane {
@@ -40147,10 +40149,12 @@ mod lens_reading_rows {
             }],
         };
         let h = plane_curve(&surface, &o, band()).unwrap();
-        let tie = |line: u64, ray: f64| Tie {
-            edges: [key(line), key(2)],
+        // Each tie as tier 3 may store it: the line first at `V`, the
+        // curve first at `F`, its parting then the line's past the curve.
+        let tie = |edges: [u64; 2], ray: f64, parting: f64| Tie {
+            edges: edges.map(key),
             ray: v3(ray, 0.0, 0.0),
-            parting_dir: v3(0.0, 1.0, 0.0),
+            parting_dir: v3(0.0, parting, 0.0),
             arm: fixture_lever(iv0(arm)),
         };
         let origin = Point3::new(iv0(0.0), iv0(0.0), iv0(0.0));
@@ -40161,9 +40165,12 @@ mod lens_reading_rows {
             extent: None,
             outer: None,
             facts: Some(Facts {
-                ties: [(key(11), vec![tie(1, 1.0)]), (key(12), vec![tie(3, -1.0)])]
-                    .into_iter()
-                    .collect(),
+                ties: [
+                    (key(11), vec![tie([1, 2], 1.0, 1.0)]),
+                    (key(12), vec![tie([2, 3], -1.0, -1.0)]),
+                ]
+                .into_iter()
+                .collect(),
                 ..Facts::default()
             }),
         };
