@@ -1382,3 +1382,87 @@ fn the_moved_tie_fact_matches_a_fresh_read_of_the_image() {
     }
     assert!(read >= 4, "the ties read: {read}");
 }
+
+/// **Review probe (delta review of PR 8142)**: every field of every carried
+/// tie against a fresh tier 3 read of the image, the ray and the
+/// directions with their signs, for a turn, a mirror, a mirror then a
+/// turn, a turn then a mirror, and two mirrors.
+#[test]
+fn review_probe_every_moved_tie_field_matches_a_fresh_read() {
+    use geom_core::Affine3;
+    use topo::FinishedBody;
+    let plate = finished("the holed plate", plate_with_hole(), tol());
+    let cutter = finished(
+        "the cutter",
+        brick::<f64>((1.0, 4.0), (-4.0, 4.0), (-1.0, 2.0), tol()),
+        tol(),
+    );
+    let built = match topo::union(&plate, &cutter, tol()) {
+        Ok(topo::BooleanResult::Body(b)) => finished("plate ∪ cutter", b.body, tol()),
+        other => panic!("plate ∪ cutter: {other:?}"),
+    };
+    let axis = Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt());
+    let other = Vec3::new(-2.0, 0.5, 1.0) * (1.0 / 5.25_f64.sqrt());
+    let turn = |b: &topo::AtRestBody<f64>| {
+        b.moved(
+            &geom_core::test_support::rigid(
+                &Affine3::rotation_about_axis(Point3::new(0.3, 0.1, -0.2), axis, 0.7),
+                tol(),
+            ),
+            tol(),
+        )
+        .unwrap()
+    };
+    let mirror = |b: &topo::AtRestBody<f64>, n: Vec3<f64>| {
+        b.mirrored(
+            &topo::Reflection::across(Point3::new(0.1, -0.2, 0.3), n, tol()).unwrap(),
+            tol(),
+        )
+        .unwrap()
+    };
+    let poses = [
+        ("turned", turn(&built)),
+        ("mirrored", mirror(&built, axis)),
+        ("mirrored then turned", turn(&mirror(&built, axis))),
+        ("turned then mirrored", mirror(&turn(&built), other)),
+        ("mirrored twice", mirror(&mirror(&built, axis), other)),
+    ];
+    let close = |a: Vec3<f64>, b: Vec3<f64>| (a - b).norm() < 1e-9 * b.norm().max(1.0);
+    let mut read = 0;
+    let mut bad = Vec::new();
+    for (what, moved) in &poses {
+        let body: Body<f64> = moved.clone().into_body();
+        let fresh = topo::geometric(&body, tol()).expect("the image is at rest");
+        let carried = moved.geometric();
+        for (vertex, _) in body.vertices() {
+            let cs = carried.facts().ties(vertex);
+            let fs = fresh.facts().ties(vertex);
+            if cs.len() != fs.len() {
+                bad.push(format!("{what}: {vertex:?} carried {} fresh {}", cs.len(), fs.len()));
+            }
+            for c in cs {
+                read += 1;
+                let Some(f) = fs.iter().find(|f| f.edges() == c.edges()) else {
+                    bad.push(format!("{what}: no fresh tie on {:?} in that order (fresh {:?})", c.edges(), fs.iter().map(|f| f.edges()).collect::<Vec<_>>()));
+                    continue;
+                };
+                let mut no = |field: &str, ok: bool| {
+                    if !ok {
+                        bad.push(format!("{what} {vertex:?}: {field}: carried {c:?} fresh {f:?}"));
+                    }
+                };
+                no("sides", c.sides() == f.sides());
+                no("ray (signed)", close(c.ray(), f.ray()));
+                no("across", close(c.across(), f.across()));
+                no("parting", close(c.parting(), f.parting()));
+                no("parting_dir", close(c.parting_dir(), f.parting_dir()));
+                no("kappa_rel", (c.kappa_rel() - f.kappa_rel()).abs() < 1e-9);
+                no("arm", (c.arm().length() - f.arm().length()).abs() < 1e-9);
+                no("horn", c.horn() == f.horn());
+            }
+        }
+    }
+    println!("[review-probe] ties read: {read}");
+    assert!(bad.is_empty(), "{} mismatches:\n{}", bad.len(), bad.join("\n"));
+    assert!(read >= 20, "ties read: {read}");
+}

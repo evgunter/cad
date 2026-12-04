@@ -1,0 +1,150 @@
+    Starting 148 tests across 1 binary (4077 tests and 1 binary skipped)
+        PASS [   1.071s] (  1/148) sweep::all a_closed_conic_in_the_partners_face::a_boss_beside_a_ring_and_over_a_hole
+        PASS [   1.360s] (  2/148) sweep::all a_closed_conic_in_the_partners_face::a_boss_on_a_plate_at_interval
+        PASS [   1.795s] (  3/148) sweep::all a_closed_conic_in_the_partners_face::a_boss_on_a_plate
+        PASS [   4.368s] (  4/148) sweep::all a_closed_conic_in_the_partners_face::a_boss_over_two_holes_tangent_outside_with_no_vertex_at_either_touch
+        PASS [   0.156s] (  5/148) sweep::all a_closed_conic_in_the_partners_face::a_boss_rim_tangent_to_a_beads_wrap_edge_escalates_before_the_join
+        PASS [   6.618s] (  6/148) sweep::all a_closed_conic_in_the_partners_face::a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip
+        PASS [   2.025s] (  7/148) sweep::all a_closed_conic_in_the_partners_face::a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op
+        PASS [   8.215s] (  8/148) sweep::all a_closed_conic_in_the_partners_face::a_closed_edge_on_a_walls_wrap_edge_holds_every_op
+        PASS [  13.120s] (  9/148) sweep::all a_closed_conic_in_the_partners_face::a_closed_edge_on_a_torus_parallel_holds_every_op
+        FAIL [   0.799s] ( 10/148) sweep::all a_closed_conic_in_the_partners_face::a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent
+        PASS [   3.916s] ( 11/148) sweep::all a_closed_conic_in_the_partners_face::a_kept_rim_leaving_along_the_dropped_faces_boundary_cuts_where_it_bends
+        PASS [   4.112s] ( 12/148) sweep::all a_closed_conic_in_the_partners_face::a_peg_in_a_pocket_tangent_to_its_rim_builds_its_unions_and_intersections
+        PASS [   1.220s] ( 13/148) sweep::all a_closed_conic_in_the_partners_face::a_plug_in_an_annulus_bore
+        PASS [   0.316s] ( 14/148) sweep::all a_closed_conic_in_the_partners_face::a_puck_and_its_rounding_ring_unite
+        PASS [   1.956s] ( 15/148) sweep::all a_closed_conic_in_the_partners_face::a_puck_on_a_torus_parallel_holds_every_op
+        PASS [   3.608s] ( 16/148) sweep::all a_closed_conic_in_the_partners_face::a_rim_flush_in_its_partners_top_tangent_inside_builds_or_meets_a_pinned_limit
+        PASS [   1.627s] ( 17/148) sweep::all a_closed_conic_in_the_partners_face::a_rim_inside_a_ball_face
+        PASS [  43.803s] ( 18/148) sweep::all a_closed_conic_in_the_partners_face::a_boss_over_a_hole_tangent_to_it_turned
+        PASS [   0.650s] ( 19/148) sweep::all a_closed_conic_in_the_partners_face::a_tube_through_a_balls_centre_closes_both_sections_at_its_wrap_edge
+        PASS [   0.957s] ( 20/148) sweep::all a_closed_conic_in_the_partners_face::coaxial_equal_cylinders_build_every_op
+        PASS [  60.115s] ( 21/148) sweep::all a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose
+        PASS [ 179.272s] ( 22/148) sweep::all a_closed_conic_in_the_partners_face::ellipse_rims_tangent_inside_build_every_op
+        PASS [   0.132s] ( 23/148) sweep::all a_closed_conic_in_the_partners_face::review3_a_meeting_off_the_carrier_says_so
+        PASS [   4.772s] ( 24/148) sweep::all a_closed_conic_in_the_partners_face::short_arcs_at_a_crescents_tip
+        PASS [ 174.028s] ( 25/148) sweep::all a_closed_conic_in_the_partners_face::ellipse_rims_tangent_outside_build_every_op
+        PASS [   0.207s] ( 26/148) sweep::all a_closed_conic_in_the_partners_face::the_fallback_cuts_a_closed_rim_beside_a_ring
+        PASS [   1.004s] ( 27/148) sweep::all a_coaxial_kiss_along_a_circle::a_ball_with_its_poles_on_the_circle_refuses_typed
+        PASS [   7.042s] ( 28/148) sweep::all a_closed_conic_in_the_partners_face::short_arcs_at_a_turned_tip_at_the_finest_band
+        PASS [   1.656s] ( 29/148) sweep::all a_coaxial_kiss_along_a_circle::a_bore_rim_beside_the_circle_refuses_within_the_strip
+        PASS [   1.086s] ( 30/148) sweep::all a_coaxial_kiss_along_a_circle::a_coaxial_cylinder_and_torus_refuse_typed
+        PASS [   1.835s] ( 31/148) sweep::all a_coaxial_kiss_along_a_circle::a_hair_off_the_circle_answers_one_kind_in_both_orders
+        PASS [   5.837s] ( 32/148) sweep::all a_coaxial_kiss_along_a_circle::a_coaxial_kiss_along_a_circle_answers_every_op_in_both_orders
+        PASS [   9.476s] ( 33/148) sweep::all a_coaxial_kiss_along_a_circle::a_notch_above_the_ball_on_a_torus_answers_typed_or_at_its_closed_form
+        PASS [   8.940s] ( 34/148) sweep::all a_coaxial_kiss_along_a_circle::a_notch_above_the_balls_equator_answers_typed_or_at_its_closed_form
+        PASS [ 236.707s] ( 35/148) sweep::all a_closed_conic_in_the_partners_face::a_crescents_bodies_read_right_and_pinch_at_one_vertex_pair
+        PASS [   1.120s] ( 36/148) sweep::all a_coaxial_kiss_along_a_circle::a_notch_across_the_balls_equator_answers_typed_or_at_its_closed_form
+        PASS [   0.678s] ( 37/148) sweep::all a_coaxial_kiss_along_a_circle::a_torus_edge_on_the_circle_refuses_its_parting_typed
+        PASS [   0.678s] ( 38/148) sweep::all a_coaxial_kiss_along_a_circle::a_torus_in_a_bore_refuses_typed
+        PASS [   3.892s] ( 39/148) sweep::all a_coaxial_kiss_along_a_circle::a_touch_along_the_circle_unions_through_the_nary_fold
+        PASS [  25.244s] ( 40/148) sweep::all a_coaxial_kiss_along_a_circle::a_notch_above_the_balls_equator_subtracts_through_the_nary_fold
+        PASS [  39.362s] ( 41/148) sweep::all a_coaxial_kiss_along_a_circle::a_pocket_beside_the_torus_on_a_plate_answers_typed_or_at_its_closed_form
+        PASS [  39.582s] ( 42/148) sweep::all a_coaxial_kiss_along_a_circle::an_ellipse_at_its_major_vertex_beside_the_torus_circle_answers_typed_or_at_its_closed_form
+        PASS [   6.939s] ( 43/148) sweep::all a_coaxial_kiss_along_a_circle::an_ellipse_beside_the_balls_equator_answers_typed_or_at_its_closed_form
+        PASS [   0.131s] ( 44/148) sweep::all a_knife_edge_fillet_builds_where_its_ball_is_defined::a_crescent_hole_is_a_slit_that_gains_its_horn
+        PASS [   0.076s] ( 45/148) sweep::all a_knife_edge_fillet_builds_where_its_ball_is_defined::a_crescent_whose_arc_is_shorter_than_its_foot_refuses
+        PASS [   2.050s] ( 46/148) sweep::all a_coaxial_kiss_along_a_circle::an_upright_hole_across_the_torus_circle_answers_typed_or_at_its_closed_form
+        PASS [   0.108s] ( 47/148) sweep::all a_knife_edge_fillet_builds_where_its_ball_is_defined::a_knifes_end_is_recorded_as_the_blends_choice
+        PASS [   0.312s] ( 48/148) sweep::all a_knife_edge_fillet_builds_where_its_ball_is_defined::a_lune_cusp_loses_its_horn_and_a_lune_slit_gains_it
+        PASS [   0.128s] ( 49/148) sweep::all a_knife_edge_fillet_builds_where_its_ball_is_defined::a_lune_refuses_a_ball_wider_than_its_crescent
+        PASS [   0.362s] ( 50/148) sweep::all a_knife_edge_fillet_builds_where_its_ball_is_defined::a_sphere_cone_cusp_rim_loses_its_ring
+        PASS [   0.217s] ( 51/148) sweep::all a_knife_edge_fillet_builds_where_its_ball_is_defined::the_chamfer_refuses_every_knife_at_its_one_arm
+        PASS [   0.212s] ( 52/148) sweep::all a_knife_edge_fillet_builds_where_its_ball_is_defined::the_lune_cusp_builds_to_its_room_and_the_slit_stops_at_two_thirds
+        PASS [   2.620s] ( 53/148) sweep::all a_knife_edge_fillet_builds_where_its_ball_is_defined::a_cylinder_plane_cusp_loses_its_horn_in_every_pose
+        PASS [   2.370s] ( 54/148) sweep::all a_knife_edge_fillet_builds_where_its_ball_is_defined::the_valley_between_two_touching_tubes_fills
+        PASS [   0.359s] ( 55/148) sweep::all a_knife_edge_fillet_builds_where_its_ball_is_defined::the_valley_fills_at_interval
+        PASS [   0.672s] ( 56/148) sweep::all a_knife_edge_fillet_builds_where_its_ball_is_defined::the_valley_through_the_boolean_fills_in_either_order
+        PASS [   0.271s] ( 57/148) sweep::all a_knife_edge_fillet_builds_where_its_ball_is_defined::two_tangent_tubes_unioned_are_two_solids_whose_kiss_edges_are_left_as_they_are
+        PASS [   4.520s] ( 58/148) sweep::all a_knife_edge_fillet_builds_where_its_ball_is_defined::the_lune_fillets_place_every_lattice_point
+        PASS [   0.243s] ( 59/148) sweep::all a_ruling_through_a_box_corner_edge::a_prism_edge_along_a_cone_ruling_refuses_at_the_crossing_layer
+        PASS [   2.766s] ( 60/148) sweep::all a_ruling_through_a_box_corner_edge::a_post_through_the_near_wall_piece_refuses_the_ring
+        PASS [   0.098s] ( 61/148) sweep::all a_swept_cusp_is_legal_at_rest::a_cusp_extrude_is_legal_either_way_it_extrudes
+        PASS [   0.752s] ( 62/148) sweep::all a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged_by_kind
+        PASS [   0.172s] ( 63/148) sweep::all a_swept_cusp_is_legal_at_rest::a_cusp_revolve_is_legal_partial_and_full
+        PASS [   0.093s] ( 64/148) sweep::all a_swept_cusp_is_legal_at_rest::a_hole_cusp_extrudes_to_a_legal_slit
+        PASS [   0.271s] ( 65/148) sweep::all a_swept_cusp_is_legal_at_rest::a_hole_cusp_is_a_legal_slit_at_either_sign_and_either_winding
+        PASS [   0.785s] ( 66/148) sweep::all a_swept_cusp_is_legal_at_rest::a_loft_whose_sections_disagree_passes_with_the_seam_unjudged_by_kind
+        PASS [   0.118s] ( 67/148) sweep::all a_swept_cusp_is_legal_at_rest::a_raw_authored_cusp_is_legal_like_the_door
+        PASS [   0.091s] ( 68/148) sweep::all a_swept_cusp_is_legal_at_rest::a_revolve_wire_case_cusp_is_legal_on_its_one_rim
+        PASS [   0.349s] ( 69/148) sweep::all a_tied_vertex_is_kept_as_a_fact::a_plane_tangent_to_a_hole_keeps_its_tied_vertices
+        PASS [   0.545s] ( 70/148) sweep::all a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties
+        PASS [   7.788s] ( 71/148) sweep::all a_ruling_through_a_box_corner_edge::a_wall_through_a_box_edge_builds_every_op_but_the_ring
+        PASS [   0.790s] ( 72/148) sweep::all blend_recourse_followability::a_blind_hole_from_the_support_face_inside_the_region_goes_with_the_band
+        PASS [   0.115s] ( 73/148) sweep::all blend_recourse_followability::a_nonpositive_size_gives_advice_the_recourse_table_says_it_has_none_of
+        PASS [   0.386s] ( 74/148) sweep::all blend_recourse_followability::a_repeated_edge_gives_advice_the_recourse_table_says_it_has_none_of
+        PASS [   1.254s] ( 75/148) sweep::all blend_recourse_followability::the_assembly_recourse_names_four_doors_that_all_carve
+        PASS [   0.152s] ( 76/148) sweep::all blend_recourse_followability::the_ball_room_recourse_is_followed_by_a_ball_that_fits
+        PASS [   0.188s] ( 77/148) sweep::all blend_recourse_followability::the_chain_recourse_is_followed_by_a_tangent_continuous_chain
+        PASS [   0.396s] ( 78/148) sweep::all blend_recourse_followability::the_chamfer_arm_recourse_names_a_plane_plane_pair_that_chamfers
+        PASS [   0.240s] ( 79/148) sweep::all blend_recourse_followability::the_clearance_recourse_reduces_to_a_blend_size_that_builds
+        PASS [   0.048s] ( 80/148) sweep::all blend_recourse_followability::the_convexity_recourse_has_no_witness_in_this_suite
+        PASS [   0.011s] ( 81/148) sweep::all blend_recourse_followability::the_corner_independence_recourse_is_followed_by_each_of_its_levers
+        PASS [   0.974s] ( 82/148) sweep::all blend_recourse_followability::the_corner_recourse_names_a_fully_requested_uniform_corner_that_builds
+        PASS [   1.008s] ( 83/148) sweep::all blend_recourse_followability::the_foot_inside_a_face_recourse_names_a_request_that_builds
+        PASS [   0.895s] ( 84/148) sweep::all blend_recourse_followability::the_geometry_recourse_names_a_ring_and_an_order_that_builds
+        PASS [   0.142s] ( 85/148) sweep::all blend_recourse_followability::the_knife_recourse_is_followed_by_a_ball_that_fits_the_crescent
+        PASS [   0.158s] ( 86/148) sweep::all blend_recourse_followability::the_radius_recourse_reduces_to_a_radius_that_builds
+        PASS [  86.726s] ( 87/148) sweep::all a_coaxial_kiss_along_a_circle::an_ellipse_at_its_minor_vertex_beside_the_torus_circle_answers_typed_or_at_its_closed_form
+        PASS [   0.525s] ( 88/148) sweep::all blend_recourse_followability::the_ring_recourse_is_screened_first_on_a_lattice_aligned_dimple
+        PASS [   0.660s] ( 89/148) sweep::all blend_recourse_followability::the_ring_recourses_reorder_leg_builds_on_a_parallel_bore
+        PASS [   0.564s] ( 90/148) sweep::all blend_recourse_followability::the_spine_kind_recourse_names_an_analytic_pair_that_builds
+        PASS [   0.136s] ( 91/148) sweep::all blend_recourse_followability::the_spine_recourse_has_no_witness_in_this_suite_the_clearance_screen_answers_first
+        PASS [   1.230s] ( 92/148) sweep::all blend_recourse_followability::the_turn_recourse_builds_at_each_end_it_names
+        PASS [   0.193s] ( 93/148) sweep::all blend_recourse_followability::the_wedge_recourse_has_no_witness_in_this_suite
+        PASS [   0.021s] ( 94/148) sweep::all parallel_cylinder_join::a_long_rod_past_the_session_box_is_refused_by_it
+        PASS [   2.768s] ( 95/148) sweep::all parallel_cylinder_join::a_rod_tipped_off_parallel_over_a_long_wall_is_read_as_skew
+        PASS [   1.006s] ( 96/148) sweep::all parallel_cylinder_join::a_seam_lying_on_the_other_wall_joins_along_the_carried_ruling
+        PASS [   0.230s] ( 97/148) sweep::all parallel_cylinder_join::a_tipped_rod_on_the_drums_seam_escalates_its_census_in_band
+        PASS [   1.532s] ( 98/148) sweep::all parallel_cylinder_join::a_tipped_rod_reads_alike_in_both_operand_orders
+        PASS [   2.694s] ( 99/148) sweep::all parallel_cylinder_join::a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings
+        PASS [   2.528s] (100/148) sweep::all parallel_cylinder_join::an_island_and_a_turned_pose_join_along_their_rulings
+        PASS [   4.032s] (101/148) sweep::all parallel_cylinder_join::equal_wider_and_nested_rods_join_along_their_rulings
+        PASS [   2.020s] (102/148) sweep::all parallel_cylinder_join::one_face_walls_read_their_axes_as_an_angle
+        PASS [  71.514s] (103/148) sweep::all a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order
+        PASS [   3.719s] (104/148) sweep::all parallel_cylinder_join::rods_across_the_wall_join_along_their_rulings
+        PASS [   0.126s] (105/148) sweep::all parallel_cylinder_join::the_lens_oracle_agrees_with_a_second_slicing
+        PASS [   4.186s] (106/148) sweep::all parallel_cylinder_join::the_rim_crossing_rods_build_in_every_op
+        PASS [   1.298s] (107/148) sweep::all parallel_cylinder_join::the_walls_join_along_their_carried_rulings
+        PASS [   3.368s] (108/148) sweep::all self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm
+        PASS [   1.368s] (109/148) sweep::all split_across_a_revolve_seam::a_counterbore_and_a_cone_socket_split_across_their_axes
+        PASS [   0.459s] (110/148) sweep::all split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal
+        PASS [  80.181s] (111/148) sweep::all blend_recourse_followability::the_reorder_leg_builds_where_the_boolean_serves_the_band
+        PASS [   4.760s] (112/148) sweep::all split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal
+        PASS [   0.784s] (113/148) sweep::all split_across_a_revolve_seam::a_tube_cut_across_its_axis_splits_into_two_annular_halves
+        PASS [   0.212s] (114/148) sweep::all split_across_a_revolve_seam::plane_section_across_a_revolve_seam_is_an_annulus
+        PASS [   1.975s] (115/148) sweep::all tang_circle_cylinder::a_d_prism_beside_a_cylinder_builds_under_every_boolean
+        PASS [   1.449s] (116/148) sweep::all tang_circle_cylinder::a_rim_circle_within_the_band_of_a_parallel_wall_is_a_tangency
+        PASS [   0.017s] (117/148) sweep::all tang_circle_cylinder::a_stop_short_of_the_resolution_is_held_to_its_guard
+        PASS [   6.381s] (118/148) sweep::all split_across_a_revolve_seam::a_section_touching_a_rim_splits_at_the_closed_form
+        PASS [  27.192s] (119/148) sweep::all parallel_cylinder_join::seams_lying_on_the_walls_read_the_axes_across_the_region
+        PASS [   0.306s] (120/148) sweep::all two_wedge_ends_on_one_line::a_brick_floating_in_a_lune_beside_unread_wedge_ends_refuses_unexamined
+        PASS [   3.313s] (121/148) sweep::all tang_circle_cylinder::parallel_cylinders_that_pierce_build_at_the_closed_form
+        PASS [   0.280s] (122/148) sweep::all two_wedge_ends_on_one_line::two_lune_cavities_kissing_at_their_cusps_refuse_their_wedge_ends
+        PASS [   0.146s] (123/148) sweep::all wedge_end_doors::a_boolean_that_would_kiss_a_curved_face_refuses_typed_at_the_op
+        PASS [   0.036s] (124/148) sweep::all wedge_end_doors::a_conventional_form_stated_over_a_corner_is_a_defect
+        PASS [   0.098s] (125/148) sweep::all wedge_end_doors::a_conventional_form_stated_over_a_determinate_tangency_is_a_defect
+        PASS [   0.147s] (126/148) sweep::all wedge_end_doors::a_cusp_body_meshes_and_measures_its_closed_form
+        PASS [   2.322s] (127/148) sweep::all wedge_end_doors::a_cut_across_a_tangent_seam_describes_each_piece_by_the_rule
+        PASS [   0.227s] (128/148) sweep::all wedge_end_doors::a_cut_turned_about_the_ruling_refuses_before_the_chord
+        PASS [   0.163s] (129/148) sweep::all wedge_end_doors::a_join_of_the_seams_pieces_keeps_the_tangency
+        PASS [   0.569s] (130/148) sweep::all wedge_end_doors::a_nested_aligned_touch_answers_every_op
+        PASS [   1.514s] (131/148) sweep::all wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op
+        PASS [   0.070s] (132/148) sweep::all wedge_end_doors::a_split_tangent_to_a_hole_wall_refuses_the_knife_edge_it_would_mint
+        PASS [   0.104s] (133/148) sweep::all wedge_end_doors::a_split_tangent_to_a_rounded_shoulder_cuts_at_a_seam
+        PASS [   0.727s] (134/148) sweep::all wedge_end_doors::a_split_tangent_to_a_thin_shoulder_describes_its_ruling_by_the_rule
+        PASS [   0.256s] (135/148) sweep::all wedge_end_doors::a_split_through_the_hole_or_across_a_declared_cusp_still_cuts
+        PASS [   0.208s] (136/148) sweep::all wedge_end_doors::a_thin_shoulders_seam_is_clean_at_its_build_eps
+        PASS [   0.031s] (137/148) sweep::all wedge_end_doors::a_wrap_seam_is_left_alone
+        PASS [   0.133s] (138/148) sweep::all wedge_end_doors::an_offset_cap_re_asks_the_shoulder_pair_over_its_new_length
+        PASS [   0.125s] (139/148) sweep::all wedge_end_doors::offsetting_a_cusp_wall_refuses_the_tangent_section_at_the_strut
+        PASS [   0.262s] (140/148) sweep::all wedge_end_doors::review_probe_every_moved_tie_field_matches_a_fresh_read
+        PASS [   0.080s] (141/148) sweep::all wedge_end_doors::shell_refuses_a_cusp_or_slit_body_typed
+        PASS [   0.243s] (142/148) sweep::all wedge_end_doors::the_chamfer_refuses_a_cusp_or_slit_strut_typed_and_the_fillet_builds_it
+        PASS [   0.197s] (143/148) sweep::all wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image
+        PASS [   0.197s] (144/148) sweep::all wedge_end_doors::the_shoulder_seam_stores_one_description_through_the_chord_and_split_edge
+        PASS [   0.935s] (145/148) sweep::all wedge_end_doors::two_discs_kissing_externally_touch_at_every_op
+        PASS [  56.825s] (146/148) sweep::all tang_circle_cylinder::a_tilted_rod_through_a_rim_builds_at_its_sliced_volume
+        PASS [  66.830s] (147/148) sweep::all wedge_end_doors::a_box_over_the_cusp_line_answers_every_op
+        FAIL [   0.799s] ( 10/148) sweep::all a_closed_conic_in_the_partners_face::a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent
+EXIT 100

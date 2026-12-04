@@ -272,12 +272,12 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                 tie.ray = map.transform_vec(tie.ray);
                 tie.across = turned(tie.across);
                 tie.parting = turned(tie.parting);
-                tie.parting_dir = turned(tie.parting_dir);
+                tie.parting_dir = if crate::injective::revd("nodirneg") { map.transform_vec(tie.parting_dir) } else { turned(tie.parting_dir) };
                 if reflected {
                     let [a, b] = tie.sides;
                     let mate = |he| crate::validate::mate(body, he).unwrap_or(he);
                     tie.sides = [mate(b), mate(a)];
-                    tie.edges = [tie.edges[1], tie.edges[0]];
+                    if !crate::injective::revd("noswap") { tie.edges = [tie.edges[1], tie.edges[0]]; }
                 }
             }
         }

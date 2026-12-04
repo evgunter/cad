@@ -1,0 +1,17 @@
+== nodirneg
+        FAIL [   0.467s] (2/4) sweep::all wedge_end_doors::review_probe_every_moved_tie_field_matches_a_fresh_read
+        FAIL [   2.170s] (3/4) sweep::all wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op
+        PASS [   0.203s] (1/4) sweep::all wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image
+        PASS [  68.764s] (4/4) sweep::all a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order
+== noswap
+        FAIL [   0.390s] (1/4) sweep::all wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image
+        FAIL [   0.460s] (2/4) sweep::all wedge_end_doors::review_probe_every_moved_tie_field_matches_a_fresh_read
+        FAIL [   2.164s] (3/4) sweep::all wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op
+        PASS [  67.501s] (4/4) sweep::all a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order
+== nodirneg,noswap
+        FAIL [   0.409s] (1/4) sweep::all wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image
+        FAIL [   0.452s] (2/4) sweep::all wedge_end_doors::review_probe_every_moved_tie_field_matches_a_fresh_read
+        PASS [   1.411s] (3/4) sweep::all wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op
+        PASS [  67.421s] (4/4) sweep::all a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order
+
+[exited with code 0]

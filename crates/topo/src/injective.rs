@@ -553,6 +553,22 @@ struct Tie {
     arm: Lever<Interval>,
 }
 
+/// Review probe note.
+pub(crate) fn revd_note(m: String) {
+    use std::io::Write;
+    if let Ok(p) = std::env::var("REVD_LOG") {
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
+            let _ = writeln!(f, "{} {}", std::env::args().skip(1).find(|a| !a.starts_with("-")).unwrap_or_default(), m);
+        }
+    }
+}
+
+/// Review probe switch.
+pub(crate) fn revd(m: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("REVD_MUT").unwrap_or_default()).split(',').any(|x| x == m)
+}
+
 impl Facts {
     /// `face`'s facts off `kept`, each length crossed onto this lane
     /// ([`Lever::certified`]; a length that does not cross is not kept,
@@ -609,7 +625,7 @@ impl Facts {
                                 edges: t.edges(),
                                 ray: t.ray().map(Interval::from_certified),
                                 parting_dir: t.parting_dir().map(Interval::from_certified),
-                                arm: lever(t.arm())?,
+                                arm: { let l = lever(t.arm()); if l.is_none() && revd("trace") { revd_note(format!("REVD-DROP {v:?}")); } l? },
                             })
                         })
                         .collect();
@@ -1363,7 +1379,7 @@ fn parts(
 fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
     let axis = match &p.zero {
         Zero::Side(s, _) => {
-            if !side_on(psi, p, *s, band) {
+            if !(revd("onside") || side_on(psi, p, *s, band)) {
                 return None;
             }
             s.axis()
@@ -1434,7 +1450,7 @@ enum EndExit {
 fn end_exit(read: EndRead, stuck: bool) -> EndExit {
     match read {
         EndRead::Parted => EndExit::Certify,
-        EndRead::Undecided if !stuck => EndExit::Split,
+        EndRead::Undecided if !stuck || revd("stuck") => EndExit::Split,
         EndRead::Undecided | EndRead::Never => EndExit::Refuse,
     }
 }
@@ -1456,7 +1472,8 @@ fn second_order_edge(
     band: Band,
 ) -> EndRead {
     let Some(extent) = extent else {
-        return EndRead::Never;
+        if revd("trace") { revd_note(format!("REVD-NEVER norun {edge:?}")); }
+        return if revd("norun") { EndRead::Undecided } else { EndRead::Never };
     };
     let mut carried = false;
     for (sep, other) in [(x, py), (y, px)] {
@@ -1473,6 +1490,7 @@ fn second_order_edge(
     if carried {
         EndRead::Undecided
     } else {
+        if revd("trace") { revd_note(format!("REVD-NEVER nocarrier {edge:?}")); }
         EndRead::Never
     }
 }
@@ -1492,7 +1510,7 @@ fn end_parted(
     band: Band,
 ) -> bool {
     every_piece(&other.pieces(), |p| {
-        p.zero.along(edge)
+        (revd("along") || p.zero.along(edge))
             && curving(psi, p, band).is_some_and(|k| curves_off(k, Some(extent), band))
     })
 }
@@ -1594,12 +1612,12 @@ fn tied_parted(
     };
     let toward = at(if toward == Sign::Negative { -1.0 } else { 1.0 });
     let bend = (y.bend - x.bend) * toward;
-    x.side == flip(y.side)
-        && parts([x.sine, y.sine], &psi, Some(tie.arm), band)
-        && is_zero((y.slope - x.slope) * tie.arm.length(), band)
+    (revd("opp") || x.side == flip(y.side))
+        && (revd("parts") || parts([x.sine, y.sine], &psi, Some(tie.arm), band))
+        && (revd("slope") || is_zero((y.slope - x.slope) * tie.arm.length(), band))
         && definite_as(
             SELF_INTERSECTION_SECOND_ORDER,
-            Margin::sagitta(bend, tie.arm),
+            Margin::sagitta(bend, if revd("vlever") { Lever::unsourced(tie.arm.length() * at(1e6)) } else { tie.arm }),
             band,
         ) == Some(Sign::Positive)
 }
@@ -1637,7 +1655,7 @@ fn tied_side(
     if w != v {
         return None;
     }
-    let on = |side: Side| side_on(psi, p, side, band);
+    let on = |side: Side| (revd("sideon") && side == s) || side_on(psi, p, side, band);
     let side = match (on(s), on(t)) {
         (true, false) => s,
         (false, true) => t,
@@ -12015,16 +12033,16 @@ fn departure(
                 .facts
                 .as_ref()
                 .and_then(|f| f.ties.get(v))
-                .is_some_and(Vec::is_empty)
+                .is_some_and(|l| revd("interim") || l.is_empty())
         })
     };
-    match near.vertices.iter().find(|v| tied(v)) {
-        Some(&v) => Outcome::Refuse(EngineRefusal::Uncertified {
+    match near.vertices.iter().find(|v| !revd("noexit") && tied(v)) {
+        Some(&v) => { if revd("trace") { revd_note(format!("REVD-EXIT {v:?}")); } Outcome::Refuse(EngineRefusal::Uncertified {
             a: x.face,
             b: y.face,
             shared: SharedCell::Vertex(v),
             arm: CertificateArm::SecondOrder,
-        }),
+        }) }
         None => got,
     }
 }
