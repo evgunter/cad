@@ -233,7 +233,9 @@ use super::battery::{
 use super::build::{Blended, face_cycle, face_cycle_edges, fan_at, outward_of};
 use super::chain::{Chain, ChainClosure, Link};
 use super::consume::Feature;
-use super::junction::{self, RimCarrier, rim_carrier, rim_trim_circles, scaled, strut_foot};
+use super::junction::{
+    self, Passage, RimCarrier, rim_carrier, rim_trim_circles, scaled, strut_foot,
+};
 use super::naming::{BlendNaming, RimSide, second_support_is_host};
 use super::open::end_face::{CapSliver, CycleReading, EndCut, foot_param, shared_rims_clear};
 use super::open::planar::{
@@ -450,15 +452,22 @@ struct MixedRim {
     /// One per link, keyed by the vertex the link's host-side traversal
     /// ENDS at, with the source edge between the two mates there.
     crossings: Vec<MixedCrossing>,
+    /// The links each band face covers, as chain-link positions
+    /// ([`junction::runs`]).
+    runs: Vec<Vec<usize>>,
 }
 
 /// One junction of a [`MixedRim`].
 struct MixedCrossing {
     vertex: VertexKey,
     /// The source edge between the junction's two mates (on an extruded
-    /// outline, the wall's smooth vertical edge), which the carve splits
-    /// at the mate foot; its rim-side piece becomes the section.
+    /// outline, the wall's smooth vertical edge; across a cut, the cut),
+    /// which the carve splits at the mate foot; its rim-side piece
+    /// becomes the section, or dies as the band carries on across the
+    /// cut.
     mate_edge: EdgeKey,
+    /// How the band passes the junction.
+    passage: Passage,
 }
 
 /// A closed rim resolved onto the two SURFACES it separates.
@@ -1747,9 +1756,9 @@ const MIXED_RIM_NO_HOST: &str =
 /// source body, before any mutation:
 ///
 /// - every junction read as the open door reads one ([`junction::admit`]):
-///   its links bands with a section on two support pairs,
-///   sharing one plane, the vertex carrying one other edge between the
-///   two mates;
+///   its links bands with a section on two support pairs, or on one
+///   across a cut, sharing one plane, the vertex carrying one other edge
+///   between the two mates;
 /// - ONE host for every junction, whose rim cycle (its outer cycle or a
 ///   ring) is exactly the chain;
 /// - each mate carrying exactly its own arc of the chain.
@@ -1761,22 +1770,31 @@ fn resolve_mixed_rim<'a, T: Decide>(
     let links: Vec<&Link<T>> = chain.links().collect();
     // Each junction read once, as the open door reads it
     // ([`junction::admit`]); every link of a closed chain meets two.
-    let mut shapes: Vec<(VertexKey, Trihedron)> = Vec::with_capacity(links.len());
+    let n = links.len();
+    let mut shapes: Vec<(VertexKey, Trihedron, Passage)> = Vec::with_capacity(n);
+    let mut crossing_after = vec![false; n];
     for j in &chain.junctions {
-        let shape = junction::admit(
+        if j.leaving != (j.arriving + 1) % n {
+            return Err(disagrees(
+                EntityId::Vertex(j.vertex),
+                "a closed chain's junction does not join consecutive links in walk order",
+            ));
+        }
+        let (shape, passage) = junction::admit(
             body,
             j.vertex,
             links[j.arriving],
             links[j.leaving],
             link0.edge,
         )?;
-        shapes.push((j.vertex, shape));
+        crossing_after[j.arriving] = passage == Passage::Crossing;
+        shapes.push((j.vertex, shape, passage));
     }
     // Faces, not surfaces: the carve cuts the host's one cycle, so every
     // junction must share ONE face. Links sharing only the host's surface
     // over several faces refuse here.
     let host = shapes[0].1.shared;
-    if shapes.iter().any(|(_, s)| s.shared != host) {
+    if shapes.iter().any(|(_, s, _)| s.shared != host) {
         return Err(unbuilt_chain(link0.edge, MIXED_RIM_NO_HOST));
     }
     let mates: Vec<FaceKey> = links.iter().map(|l| l.across(host)).collect();
@@ -1833,7 +1851,7 @@ fn resolve_mixed_rim<'a, T: Decide>(
                 "a rim arc's host-side end starts no other arc of the chain",
             ));
         };
-        let Some((_, shape)) = shapes.iter().find(|(v, _)| *v == vertex) else {
+        let Some((_, shape, passage)) = shapes.iter().find(|(v, _, _)| *v == vertex) else {
             return Err(disagrees(
                 EntityId::Vertex(vertex),
                 "a rim arc's host-side end is no junction of the chain",
@@ -1852,13 +1870,15 @@ fn resolve_mixed_rim<'a, T: Decide>(
         crossings.push(MixedCrossing {
             vertex,
             mate_edge: shape.third,
+            passage: *passage,
         });
     }
+    let runs = junction::runs(n, true, |i| crossing_after[i]);
     Ok(RimPlan {
         chain,
-        hosts: vec![host; links.len()],
+        hosts: vec![host; n],
         mates,
-        shape: RimShape::Mixed(MixedRim { crossings }),
+        shape: RimShape::Mixed(MixedRim { crossings, runs }),
     })
 }
 
@@ -5246,7 +5266,9 @@ struct ArcPlan<T: Real> {
 ///    side — the crossing vertex dies and the mate seam's rim-side
 ///    piece fan-merges onto the host foot;
 /// 7. at every crossing but the CLOSURE one, `kef` that re-based mate
-///    piece as well, merging the two sectors it separated.
+///    piece as well, merging the two sectors it separated: 6 and 7 are
+///    the crossing move a mixed or open chain makes across a cut too
+///    ([`junction::carry_through`]).
 ///
 /// The closure crossing's mate piece survives as the band's SLIT,
 /// exactly as the ladder's closure `kev` leaves one at its closure
@@ -5644,29 +5666,21 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
         // piece from the crossing onto the host foot, where it spans the
         // two feet ([`junction::retire`]); the closure's piece survives as
         // the slit, whose final description below states the band's
-        // meridian, and every other one dies by the `kef` after.
+        // meridian, and every other crossing carries the band through
+        // ([`junction::carry_through`]), its piece dying.
         let member = mate_feet[ix].near;
-        junction::retire(
-            body,
-            host_feet[ix].dying(),
-            c.vertex,
-            member,
-            "annulus closure kev",
-            tol,
-        )?;
         if ix == ann.closure {
-            continue;
+            junction::retire(
+                body,
+                host_feet[ix].dying(),
+                c.vertex,
+                member,
+                "annulus closure kev",
+                tol,
+            )?;
+        } else {
+            junction::carry_through(body, host_feet[ix].dying(), c.vertex, member, sources, tol)?;
         }
-        // The mate piece now spans the two feet with a sector on each
-        // side; killing it merges them, which is what carrying the walk
-        // through this crossing means.
-        let Some((mp, _)) = halves_of(body, mate_feet[ix].near) else {
-            unreachable!(
-                "annulus band: the mate seam's rim-side piece came out of this phase's \
-                 own `split_edge` and only the closure crossing keeps one"
-            )
-        };
-        sources.kef_minted(body, mp, "annulus seam-crossing kef", tol)?;
     }
 
     // ---- The band's chart is SEAMED at the slit (certification demands
@@ -5795,7 +5809,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
 type BandFaces<T> = Vec<(FaceKey, Surface<T>, EdgeKey)>;
 
 /// **The mixed rim's carve** ([`MixedRim`]): the annulus walk's moves
-/// with one band face per link.
+/// with one band face per run of links ([`junction::runs`]).
 ///
 /// 1. at each junction, split the edge off the rim between the two
 ///    mates where the mate trimlines cross it — its rim-side piece will
@@ -5807,12 +5821,15 @@ type BandFaces<T> = Vec<(FaceKey, Surface<T>, EdgeKey)>;
 ///    strips into that link's band face;
 /// 6. `kev` each strut from its foot, the junction vertex dying and the
 ///    split's rim-side piece re-basing onto the host foot, where it runs
-///    between the two feet as the section the two bands share.
+///    between the two feet as the section the two bands share; across a
+///    cut, the band carries through, that piece dying with the merge of
+///    the two strips it separates ([`junction::carry_through`]).
 ///
 /// The edge off the rim is read LIVE at each junction: another band of
 /// the same call carving the same mates (the other rim of an extruded
 /// wall) has split it already, and its fragment is what meets this rim.
-/// Returns each band face with its surface and its link's edge, in chain-link order.
+/// Returns each band face with its surface and its run's first link's
+/// edge, in run order.
 #[allow(clippy::too_many_lines)]
 fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
@@ -5856,10 +5873,12 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
             .ok_or_else(|| unresolved(EntityId::Vertex(c.vertex), "a rim junction"))?;
         readings.push(junction::read(p, links[i], &trims[i], links[k])?);
     }
-    let mut surfaces = Vec::with_capacity(n);
-    for (i, l) in links.iter().enumerate() {
+    let mut surfaces = Vec::with_capacity(mixed.runs.len());
+    for run in &mixed.runs {
+        let i = run[0];
         let at = starters.iter().position(|&s| s == i).map(|k| &readings[k]);
-        surfaces.push(junction::band_chart(body, l, at, band)?);
+        let run_links: Vec<&Link<T>> = run.iter().map(|&i| links[i]).collect();
+        surfaces.push(junction::band_chart(body, &run_links, at, band)?);
     }
 
     // ---- (1) The mate splits, on the live edge off the rim. ----
@@ -5973,34 +5992,48 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
         sources.kef_minted(body, halves[i], "mixed rim kef", tol)?;
     }
 
-    // ---- (6) The junctions retire ([`junction::retire`]). ----
+    // ---- (6) The junctions retire ([`junction::retire`]), and the band
+    // carries through each crossing ([`junction::carry_through`]). ----
     for (k, c) in mixed.crossings.iter().enumerate() {
-        junction::retire(
-            body,
-            host_struts[k].1,
-            c.vertex,
-            mate_feet[k].near,
-            "junction kev",
-            tol,
-        )?;
+        let (strut, near) = (host_struts[k].1, mate_feet[k].near);
+        match c.passage {
+            Passage::Section => junction::retire(body, strut, c.vertex, near, "junction kev", tol)?,
+            Passage::Crossing => {
+                junction::carry_through(body, strut, c.vertex, near, sources, tol)?;
+            }
+        }
     }
 
-    let mut faces = Vec::with_capacity(n);
-    for (i, l) in links.iter().enumerate() {
-        let Some(face) = body.face_of_half_edge(mate_trims[i].he_minus) else {
-            unreachable!(
-                "mixed rim: a mate trim's minus half bounds the strip its `mef` minted, and \
-                 the `kef`s above kill the host strips"
-            )
+    let mut faces = Vec::with_capacity(mixed.runs.len());
+    for (run, surface) in mixed.runs.iter().zip(&surfaces) {
+        let face_of = |i: usize| {
+            body.face_of_half_edge(mate_trims[i].he_minus)
+                .unwrap_or_else(|| {
+                    unreachable!(
+                        "mixed rim: a mate trim's minus half bounds the strip its `mef` minted, \
+                     and the `kef`s above kill the host strips"
+                    )
+                })
         };
-        if rim.mates.contains(&face) || face == host || faces.iter().any(|(f, _, _)| *f == face) {
+        let face = face_of(run[0]);
+        if rim.mates.contains(&face)
+            || face == host
+            || faces.iter().any(|(f, _, _)| *f == face)
+            || run.iter().any(|&i| face_of(i) != face)
+        {
             return Err(disagrees(
                 EntityId::Face(face),
-                "a mixed rim's band face merged into a support or another link's band",
+                "a mixed rim's band face merged into a support or another run's band, or a \
+                 run's links into two faces",
             ));
         }
-        faces.push((face, surfaces[i].clone(), l.edge));
-        rec.blends.push((face, l.edge));
+        faces.push((face, surface.clone(), links[run[0]].edge));
+        match run[..] {
+            [i] => rec.blends.push((face, links[i].edge)),
+            _ => rec
+                .bands
+                .push((face, run.iter().map(|&i| links[i].edge).collect())),
+        }
     }
 
     let mut described: Described<T> = Vec::new();
@@ -6015,16 +6048,21 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
     }
     let band_named = band_identity(rim);
     for (k, c) in mixed.crossings.iter().enumerate() {
-        junction::record(
-            &mut described,
-            rec,
-            &mate_feet[k],
-            host_feet[k],
-            c.vertex,
-            readings[k].section,
-            links[starters[k]].edge,
-            &band_named,
-        );
+        match c.passage {
+            Passage::Section => junction::record(
+                &mut described,
+                rec,
+                &mate_feet[k],
+                host_feet[k],
+                c.vertex,
+                readings[k].section,
+                links[starters[k]].edge,
+                &band_named,
+            ),
+            Passage::Crossing => {
+                junction::record_crossing(rec, &mate_feet[k], host_feet[k], c.vertex, &band_named)
+            }
+        }
     }
     Ok((faces, described))
 }
@@ -7515,21 +7553,20 @@ mod tests {
     /// a split top. On ONE plane record the two front halves lie on one
     /// support pair; with the chord's new face moved onto a record of its
     /// own (`Rechart`), on two. Predicate 4 reads the junction tangent
-    /// both ways; the open door refuses the one-record split
-    /// [`BlendError::SeamCrossing`] at the split vertex and admits the
-    /// two-record one as a host junction on the front wall, the two tops
-    /// its mates. A stadium with the same split top, its closed top rim
-    /// requested, is a mixed rim both ways: on one record the closed
-    /// door refuses as the open door refuses the box, and on two it meets
-    /// the mixed rim's own shared-face refusal. A front rim split with no
+    /// both ways, and the open door admits it both ways as a host
+    /// junction on the front wall, the two tops its mates: crossed
+    /// ([`Passage::Crossing`]) on one record, sectioned on two. A stadium
+    /// with the same split top, its closed top rim requested, is a mixed
+    /// rim both ways, and both ways meets the mixed rim's own shared-face
+    /// refusal, its lid being two faces. A front rim split with no
     /// chord leaves its halves on the same two faces, a pinch, which the
     /// open door refuses typed.
     #[test]
-    fn the_mixed_doors_refuse_a_split_on_one_record_and_read_two_as_a_host_junction() {
+    fn the_mixed_doors_cross_a_split_on_one_record_and_section_it_on_two() {
         use super::super::BlendKind;
         use super::super::admit::OpenBand;
         use super::super::battery::{BlendRequest, run_battery_for};
-        use super::super::junction::JUNCTION_PINCH;
+        use super::super::junction::{JUNCTION_PINCH, Passage};
         use super::{MIXED_RIM_NO_HOST, resolve_rim};
         use geom_core::{Band, Point2};
         use profile::{SketchPlane, test_support::bulge_loop};
@@ -7660,31 +7697,29 @@ mod tests {
                     1,
                     "{label} {kind:?}: predicate 4 reads the junction tangent"
                 );
-                let door = OpenBand::admit(body, chain);
-                if one_record {
-                    assert!(
-                        matches!(
-                            door.as_ref().err(),
-                            Some(BlendError::SeamCrossing { vertex, .. }) if *vertex == v
-                        ),
-                        "{label} {kind:?}: the open door refuses the crossing, got {:?}",
-                        door.err()
-                    );
+                let band =
+                    OpenBand::admit(body, chain).expect("the open door admits a host junction");
+                let [hj] = band.junctions() else {
+                    panic!("{label} {kind:?}: one host junction");
+                };
+                let mut mates = hj.mates();
+                mates.sort_unstable();
+                let mut want = tops.clone();
+                want.sort_unstable();
+                assert_eq!(
+                    (hj.vertex(), mates.to_vec()),
+                    (v, want),
+                    "{label} {kind:?}: hosted on the front wall, the tops its mates"
+                );
+                let passage = if one_record {
+                    Passage::Crossing
                 } else {
-                    let band = door.expect("the open door admits a host junction");
-                    let [hj] = band.junctions() else {
-                        panic!("{label} {kind:?}: one host junction");
-                    };
-                    let mut mates = hj.mates();
-                    mates.sort_unstable();
-                    let mut want = tops.clone();
-                    want.sort_unstable();
-                    assert_eq!(
-                        (hj.vertex(), mates.to_vec()),
-                        (v, want),
-                        "{label} {kind:?}: hosted on the front wall, the tops its mates"
-                    );
-                }
+                    Passage::Section
+                };
+                assert!(
+                    hj.passage() == passage,
+                    "{label} {kind:?}: one record is crossed, two are sectioned"
+                );
             }
         }
 
@@ -7731,34 +7766,24 @@ mod tests {
                 .collect()
         };
         let two = recharted(stadium.clone(), new_lid);
-        for kind in [BlendKind::Fillet, BlendKind::Chamfer] {
-            let rim = rim_of(&stadium);
-            assert_eq!(rim.len(), 6, "two arcs and four line halves");
-            let v = split_vertex(&stadium, &edges_on(&stadium, &side(-0.5)));
-            let verdict = battery(&stadium, &rim, 0.1, kind);
-            let [chain] = &verdict.chains[..] else {
-                panic!("{kind:?}: the rim is one closed chain");
-            };
-            let got = resolve_rim(&stadium, chain).err();
-            assert!(
-                matches!(&got, Some(BlendError::SeamCrossing { vertex, .. }) if *vertex == v),
-                "{kind:?}: one record, the closed door refuses the crossing as the open door \
-                 does, got {got:?}"
-            );
-            let rim = rim_of(&two);
-            let verdict = battery(&two, &rim, 0.1, kind);
-            let [chain] = &verdict.chains[..] else {
-                panic!("{kind:?}: the rim is one closed chain on two records");
-            };
-            let got = resolve_rim(&two, chain).err();
-            assert!(
-                matches!(
-                    &got,
-                    Some(BlendError::UnsupportedChain { detail, .. })
-                        if *detail == MIXED_RIM_NO_HOST
-                ),
-                "{kind:?}: two records, a mixed rim with no one shared face, got {got:?}"
-            );
+        for (label, body) in [("one record", &stadium), ("two records", &two)] {
+            let rim = rim_of(body);
+            assert_eq!(rim.len(), 6, "{label}: two arcs and four line halves");
+            for kind in [BlendKind::Fillet, BlendKind::Chamfer] {
+                let verdict = battery(body, &rim, 0.1, kind);
+                let [chain] = &verdict.chains[..] else {
+                    panic!("{label} {kind:?}: the rim is one closed chain");
+                };
+                let got = resolve_rim(body, chain).err();
+                assert!(
+                    matches!(
+                        &got,
+                        Some(BlendError::UnsupportedChain { detail, .. })
+                            if *detail == MIXED_RIM_NO_HOST
+                    ),
+                    "{label} {kind:?}: a mixed rim with no one shared face, got {got:?}"
+                );
+            }
         }
 
         // ---- A pinch: the front rim split with no chord. ----

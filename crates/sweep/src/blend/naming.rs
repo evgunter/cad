@@ -212,7 +212,10 @@ pub struct BlendNaming {
     // ---- The rim phase (closed chains). ----
     /// Torus band face ← the band's identity: its closed chain's
     /// source edges, a SET in chain order (`surgery::band_identity`).
-    /// The seam-split and slit rows below carry the same value.
+    /// The seam-split and slit rows below carry the same value. A mixed
+    /// chain's run of links carried across a cut as one face
+    /// (`junction::carry_through`) is named here too, by the run's
+    /// source edges in chain order, where a lone link is a `blends` row.
     pub bands: Vec<(FaceKey, Vec<EdgeKey>)>,
     /// Rim trim arc ← (the source rim edge it replaces, which support
     /// it lies on).

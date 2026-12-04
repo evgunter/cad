@@ -2,11 +2,13 @@
 id: a-blend-band-crosses-a-curved-supports-seam-inside-a-mixed-or-open-chain
 kind: issue
 title: a blend band crosses a curved support's seam inside a mixed or open chain
-status: open
+status: closed
 opened: 2026-12-04
 priority: P1
 cost: H
 refs: [7924]
+closed: 2026-12-04
+branch: strut/a-blend-band-crosses-a-seam-inside-a-mixed-or-open-chain
 ---
 
 
@@ -40,3 +42,21 @@ split at the trimline plus the band's slit at the crossing, so that
 the mixed carve and the open carve each cross the cut as one band.
 Then turn the witness rows from refusals into carves at a closed-form
 volume, and retire `SeamCrossing` if no site is left that reaches it.
+
+## Closed (2026-12-04): built
+
+The junction verdict's `AcrossCut` is now a passage, not a refusal:
+`junction::admit` returns `Passage::Crossing` beside the trihedron,
+and both doors group the chain's links into runs (`junction::runs`),
+one band face per run. One move, `junction::carry_through`, crosses
+the cut for the annulus, the closed mixed rim and the open band: the
+crossing `kev` re-bases the split mate piece into the cut, then a
+`kef` of that piece merges the two band sectors. A run's chart is
+seamed opposite the run's middle (`junction::run_middle`). Its face
+is named in `BlendNaming::bands` by the run's edges.
+`BlendError::SeamCrossing` had no site left and is deleted, with its
+text, its tag and its recourse rows. The witnesses (the stadium's
+closed rim and the slot's open run on the round post) fillet and
+chamfer to tier 3 at Pappus by pieces, in three poses, at `f64` and
+`Interval` (`band_mixed_chain_across_a_cut`). At `Interval` at
+ε = 1e-12 they refuse as every mixed rim there refuses.

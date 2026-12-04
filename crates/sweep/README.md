@@ -40,7 +40,7 @@ other curved supports) is registered in `docs/KERNEL-VERBS.md`; the canal blend 
 | Predicate 2's reach: every band against every face of the body that is not a support of its chain, in any shell, before any mutation | `crates/sweep/src/blend/reach.rs` |
 | The carve that takes a feature wholly inside a straight band's material, removed or filled: the grouping into features, and the walk that removes one | `crates/sweep/src/blend/consume.rs` |
 | The open bands: the plane–plane band with its trihedral corners, the ruled band with its transverse cut-off | `crates/sweep/src/blend/open/planar.rs`, `crates/sweep/src/blend/open/ruled.rs` |
-| A junction between links on different supports: its feet and section, the mate split, the retiring `kev` and its records, for the closed mixed rim and the open band alike | `crates/sweep/src/blend/junction.rs` |
+| A junction between links on different supports: its feet and section, or its crossing of a cut (`carry_through`, the annulus's crossing too), the mate split, the retiring `kev` and its records, for the closed mixed rim and the open band alike | `crates/sweep/src/blend/junction.rs` |
 | Birth records (`BlendNaming`) the document layer turns into names | `crates/sweep/src/blend/naming.rs` |
 
 ## The band's reach (predicate 2)
@@ -803,7 +803,7 @@ the two mates splits at the mate foot, a strut reaches the host foot,
 each link's trims are cut and its arc excised, and the strut's `kev`
 re-bases the split piece into the SECTION between the two feet: the
 ball's circle, or the chamfer's generator. Each link keeps its own band
-face, and the section is described as the shared row of the two bands'
+face but a run across cuts, which keeps one (below), and the section is described as the shared row of the two bands'
 charts (a cylinder's transverse circle, a torus's meridian; a strip's
 line, a cone's generator, along which the strip is the cone's tangent
 plane; `geom_brep::analytic_shared_row`); a section whose row does not
@@ -853,16 +853,21 @@ A support is its stored surface record, and one junction verdict
 (`battery::SupportPairs`) says whether two consecutive links lie on one
 support pair or two; predicate 4's band reading, the closed and open
 doors (`junction::admit`) and the reach's sections all read it, and the
-shape (`junction::shape`) is read only on two. Two consecutive links on
-one support pair inside such a chain on two faces of one record put
-the band across the cut between them, at rest a curved record's period
-cut, and refuse `SeamCrossing`, which names that blocker and offers no
-recourse until the mixed and open carves cross a cut as the annulus
-does
-(`work/strut/a-blend-band-crosses-a-curved-supports-seam-inside-a-mixed-or-open-chain.md`);
-on the same two faces (a pinch) they
-refuse `UnsupportedChain`, as does a chain sharing no one face. The section is named `BandSection { vertex }`,
-after the junction vertex it replaces.
+shape (`junction::shape`) is read for both: two faces with a host
+between them. Two consecutive links on one support pair inside such a
+chain, on two faces of one record, put the band across the cut between
+them, at rest a curved record's period cut, and the band carries on
+through it as the annulus's crosses its seams: the strut's `kev`
+re-bases the split mate piece into the cut and a `kef` of that piece
+merges the two links' band sectors (`junction::carry_through`, the
+annulus's move too), so a run of links across cuts is ONE band face,
+its surface charted once and seamed opposite the run's middle
+(`junction::band_chart`) and named among the `bands` by the run's
+edges (`band_mixed_chain_across_a_cut`); a
+crossing is a junction with no section. On the same two faces (a
+pinch) the links refuse `UnsupportedChain`, as does a chain sharing no
+one face. The section is named `BandSection { vertex }`, after the
+junction vertex it replaces.
 
 **An open chain of mixed links** — a run of an outline's lines and arcs
 ending at cut-offs, turns or corners — is carved by the planar band
@@ -872,7 +877,8 @@ share, a plane, a strut out to the host foot; on each link's other
 support, the foot on the edge between the two, split there. Each link
 keeps its own band face, a torus or frustum link's trims are its
 circles, and the junction's moves are the closed rim's, one home for
-both carves (`blend/junction.rs`). A torus or frustum link is carved
+both carves (`blend/junction.rs`); a run across cuts keeps one band
+face, as on the closed rim. A torus or frustum link is carved
 only between two junctions; a torus at an end refuses
 `UnsupportedChain`, since its cut-off is a circle only in a plane
 through its axis
@@ -883,10 +889,10 @@ before it reads a corner at its end.
 A straight link's two ends put their feet on each trimline in order,
 metered before any mutation under `fillet3_cut_off_feet` where one is a
 junction. A torus or frustum link's strips are metered within its own window, as a
-mixed rim's link is. Two consecutive links on one support pair refuse
-as inside a closed mixed chain: `SeamCrossing` across the cut between
-two faces of one surface, and `UnsupportedChain` on the same two faces
-(a pinch); no open carve fuses two links into one band face. A
+mixed rim's link is. Two consecutive links on one support pair meet
+as inside a closed mixed chain: across the cut between two faces of
+one surface the band carries on as one face (`junction::carry_through`),
+and on the same two faces (a pinch) they refuse `UnsupportedChain`. A
 request that stops where its edge runs on smoothly into one it does not
 name refuses `UnbuiltEnd::RunOut` at the battery, whatever the arm of the
 link that stops there, its recourse naming the whole smooth run

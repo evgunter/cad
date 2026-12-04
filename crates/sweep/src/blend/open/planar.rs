@@ -31,7 +31,9 @@
 //! mates split at the mate foot before the struts, a strut on the host,
 //! and after the link `kef`s one `kev` retiring the strut and the vertex
 //! and leaving the split's piece as the section between the two links'
-//! band faces ([`crate::blend::junction`]). A torus link between two
+//! band faces ([`crate::blend::junction`]), or, across a cut between two
+//! faces of one record, killing that piece too, so one band face runs on
+//! over the cut ([`junction::carry_through`]). A torus link between two
 //! junctions carves its strips with its trim circles, its mate the one
 //! curved support the carve takes. A face whose
 //! every boundary edge is requested is the case where every vertex of
@@ -65,7 +67,7 @@ use crate::blend::band_end::{EndSection, MixedVertex, Overrun, Turn, TurnRunOut}
 use crate::blend::battery::{Convexity, signed};
 use crate::blend::build::{corner_missed, octant_chart, outward_of};
 use crate::blend::chain::Link;
-use crate::blend::junction::{self, JunctionReading, MixedTrim, strut_foot};
+use crate::blend::junction::{self, JunctionReading, MixedTrim, Passage, strut_foot};
 use crate::blend::naming::BlendNaming;
 use crate::blend::surgery::{
     CORNER_SUPPORT_NOT_PLANAR, ContactCarrier, Described, ExpectedSource, SourceFaces, chord_site,
@@ -652,8 +654,8 @@ pub(in crate::blend) fn junction_plan<'a, T: Decide>(
 }
 
 /// One link of a band with junctions, planned: its host, its two trims
-/// ([`junction::mixed_trims`]) and the surface its own band face carries
-/// ([`junction::band_chart`]).
+/// ([`junction::mixed_trims`]) and the surface its run's band face
+/// carries ([`junction::band_chart`]).
 pub(in crate::blend) struct MixedLinkPlan<T: Real> {
     pub(in crate::blend) edge: EdgeKey,
     pub(in crate::blend) host: FaceKey,
@@ -663,8 +665,9 @@ pub(in crate::blend) struct MixedLinkPlan<T: Real> {
 }
 
 /// Plan every link of `open`, a band with junctions, off the source:
-/// each link's host is the face its junction shares, and a cylinder's
-/// chart is read at the first junction it meets.
+/// each link's host is the face its junction shares, and each run's
+/// band chart ([`OpenBand::runs`]) is read at the first junction its
+/// first link meets.
 ///
 /// # Errors
 ///
@@ -676,28 +679,35 @@ pub(in crate::blend) fn mixed_link_plans<T: Decide>(
     junctions: &[JunctionPlan<'_, T>],
     band: Band,
 ) -> Result<Vec<MixedLinkPlan<T>>, BlendError> {
-    open.links()
-        .map(|o| {
-            let l = o.link();
-            let (jp, mate) = junctions
-                .iter()
-                .find_map(|jp| jp.junction.mate_of(l.edge).map(|mate| (jp, mate)))
-                .ok_or_else(|| {
-                    disagrees(
-                        EntityId::Edge(l.edge),
-                        "a link of a band with junctions meets no planned junction",
-                    )
-                })?;
+    let met = |l: &Link<T>| {
+        junctions
+            .iter()
+            .find_map(|jp| jp.junction.mate_of(l.edge).map(|mate| (jp, mate)))
+            .ok_or_else(|| {
+                disagrees(
+                    EntityId::Edge(l.edge),
+                    "a link of a band with junctions meets no planned junction",
+                )
+            })
+    };
+    let mut plans = Vec::new();
+    for run in open.runs() {
+        let links: Vec<&Link<T>> = run.iter().map(AdmittedOpen::link).collect();
+        let (first, _) = met(links[0])?;
+        let surface = junction::band_chart(body, &links, Some(&first.reading), band)?;
+        for l in links {
+            let (jp, mate) = met(l)?;
             let host = jp.junction.host();
-            Ok(MixedLinkPlan {
+            plans.push(MixedLinkPlan {
                 edge: l.edge,
                 host,
                 mate,
                 trims: junction::mixed_trims(body, l, host)?,
-                surface: junction::band_chart(body, l, Some(&jp.reading), band)?,
-            })
-        })
-        .collect()
+                surface: surface.clone(),
+            });
+        }
+    }
+    Ok(plans)
 }
 
 /// **Every planned station, as support admission reads them**
@@ -1343,9 +1353,6 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
         sources.kef_minted(body, half_a, "edge-strip kef", tol)?;
         once(&mut hexagon, e, survivor_loop, EntityId::Edge(e))?;
     }
-    let hex_face = |body: &Body<T>, e: EdgeKey| -> Option<FaceKey> {
-        Some(body.get_loop(*hexagon.get(&e)?)?.face)
-    };
 
     // ---- Per junction: once both links' strips are merged, the strut
     // and the junction vertex retire and the split's piece becomes the
@@ -1369,19 +1376,36 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
                     ));
                 }
             };
-            junction::retire(body, strut, v, splits[ix].near, "junction kev", tol)?;
-            junction::record(
-                &mut described,
-                rec,
-                &splits[ix],
-                foot_at(&foot_of, v, j.host())?,
-                v,
-                junctions[ix].reading.section,
-                junctions[ix].reader,
-                &named,
-            );
+            let foot = foot_at(&foot_of, v, j.host())?;
+            match j.passage() {
+                Passage::Section => {
+                    junction::retire(body, strut, v, splits[ix].near, "junction kev", tol)?;
+                    junction::record(
+                        &mut described,
+                        rec,
+                        &splits[ix],
+                        foot,
+                        v,
+                        junctions[ix].reading.section,
+                        junctions[ix].reader,
+                        &named,
+                    );
+                }
+                Passage::Crossing => {
+                    let (killed, kept) =
+                        junction::carry_through(body, strut, v, splits[ix].near, sources, tol)?;
+                    for merged in hexagon.values_mut().filter(|l| **l == killed) {
+                        *merged = kept;
+                    }
+                    junction::record_crossing(rec, &splits[ix], foot, v, &named);
+                }
+            }
         }
     }
+
+    let hex_face = |body: &Body<T>, e: EdgeKey| -> Option<FaceKey> {
+        Some(body.get_loop(*hexagon.get(&e)?)?.face)
+    };
 
     // ---- Per corner: three arcs, then the corner fusion. ----
     let mut corner_faces = Vec::with_capacity(corners.len());
@@ -1602,35 +1626,53 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
         fold_sliver(body, sources, band, c.end.vertex, rims, rec, tol)?;
     }
 
-    // One band face per link: a band of one link is its strip, and a
-    // band with junctions keeps one face per link, the section between
-    // each two. The source edges were excised across their strips (the
-    // kefs above): they are gone from the result.
+    // One band face per run of links: a band of one link is its strip,
+    // and a band with junctions keeps one face per run, the section
+    // between each two. The source edges were excised across their
+    // strips (the kefs above): they are gone from the result.
     let mut blend_faces = Vec::with_capacity(bands.len());
     for band in bands {
         let mut faces: Vec<FaceKey> = Vec::new();
-        for o in band.links() {
-            let e = o.edge();
-            let f = hex_face(body, e)
-                .ok_or_else(|| unresolved(EntityId::Edge(e), "a merged strip's face"))?;
+        for run in band.runs() {
+            let o = run[0];
+            let face_of = |e: EdgeKey| {
+                hex_face(body, e)
+                    .ok_or_else(|| unresolved(EntityId::Edge(e), "a merged strip's face"))
+            };
+            let f = face_of(o.edge())?;
             let surface = if band.junctions().is_empty() {
                 o.link().blend.surface.clone()
             } else {
                 mixed
                     .iter()
-                    .find(|m| m.edge == e)
+                    .find(|m| m.edge == o.edge())
                     .map(|m| m.surface.clone())
-                    .ok_or_else(|| disagrees(EntityId::Edge(e), "a mixed link is unplanned"))?
+                    .ok_or_else(|| {
+                        disagrees(EntityId::Edge(o.edge()), "a mixed link is unplanned")
+                    })?
             };
+            for l in &run {
+                if face_of(l.edge())? != f {
+                    return Err(disagrees(
+                        EntityId::Edge(l.edge()),
+                        "the links of a run across a cut carved into two faces",
+                    ));
+                }
+                rec.dead.edges.push(l.edge());
+            }
             if faces.contains(&f) {
                 return Err(disagrees(
-                    EntityId::Edge(e),
-                    "two links of a band with junctions merged into one face",
+                    EntityId::Edge(o.edge()),
+                    "two runs of a band with junctions merged into one face",
                 ));
             }
             faces.push(f);
-            rec.dead.edges.push(e);
-            rec.blends.push((f, e));
+            match run[..] {
+                [_] => rec.blends.push((f, o.edge())),
+                _ => rec
+                    .bands
+                    .push((f, run.iter().map(AdmittedOpen::edge).collect())),
+            }
             blend_faces.push((o, f, surface));
         }
     }
