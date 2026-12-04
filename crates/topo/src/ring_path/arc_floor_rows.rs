@@ -43,13 +43,21 @@ fn conic(
     #[allow(clippy::float_cmp)]
     if su == sv {
         (
-            geom::Curve3::Circle(geom::Circle::new(frame, su)),
-            geom::Curve3::Circle(geom::Circle::new(lifted, iv(su))),
+            geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(su))),
+            geom::Curve3::Circle(geom::Circle::new(lifted, geom_core::Size::fixture(iv(su)))),
         )
     } else {
         (
-            geom::Curve3::Ellipse(geom::Ellipse::new(frame, su, sv)),
-            geom::Curve3::Ellipse(geom::Ellipse::new(lifted, iv(su), iv(sv))),
+            geom::Curve3::Ellipse(geom::Ellipse::new(
+                frame,
+                geom_core::Size::fixture(su),
+                geom_core::Size::fixture(sv),
+            )),
+            geom::Curve3::Ellipse(geom::Ellipse::new(
+                lifted,
+                geom_core::Size::fixture(iv(su)),
+                geom_core::Size::fixture(iv(sv)),
+            )),
         )
     }
 }

@@ -684,7 +684,6 @@ fn arc_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
 ) -> Result<(Point2<T>, Vec3<T>), TraceStepFault> {
     let surface = traced(face, band)?;
     let radial = pen - centre;
-    let radius = radial.norm();
     let up = match winding {
         ArcSweep::Ccw => T::one(),
         ArcSweep::Cw => T::zero() - T::one(),
@@ -693,10 +692,10 @@ fn arc_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     let circle = (
         map.transform_point(lift(centre)),
         map.transform_vec(Vec3::new(T::zero(), T::zero(), up)),
-        radius,
         // The seam is the radial as drawn, not its direction: the
         // kernel decides it a direction where it mints the circle's
-        // frame, so a pen on the centre refuses there.
+        // frame, so a pen on the centre refuses there, and mints the
+        // radius from its length after the frame.
         map.transform_vec(lift_vec(radial)),
     );
     let crossings = kernel::circle_crossings_to(surface, face.sense, circle, band, taken(crossing))

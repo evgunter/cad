@@ -32,8 +32,8 @@ fn ellipse(
 ) -> Curve3<f64> {
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(center, axis, u_ref),
-        major,
-        minor,
+        geom_core::Size::fixture(major),
+        geom_core::Size::fixture(minor),
     ))
 }
 

@@ -592,7 +592,8 @@ mod tests {
         let sin = 2.999_999_839_876_325_4e-11;
         let c = Point3::origin();
         let band = Band::new(1e-12, 1e-11).unwrap();
-        let circle = geom::Curve3::circle(c, a, 1.0, a.orthonormal_basis().0);
+        let circle =
+            geom::Curve3::circle(c, a, geom_core::Size::fixture(1.0), a.orthonormal_basis().0);
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(c - n * sin, n, n.orthonormal_basis().0),
         };

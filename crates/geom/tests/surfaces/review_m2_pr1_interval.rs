@@ -409,7 +409,7 @@ fn tier3_interval_certification() {
                 Interval::from_f64(3.0),
             ),
             Vec3::new(Interval::zero(), Interval::zero(), Interval::from_f64(1.0)),
-            Interval::from_f64(2.0),
+            geom_core::Size::fixture(Interval::from_f64(2.0)),
             Vec3::new(Interval::from_f64(1.0), Interval::zero(), Interval::zero()),
         )
     };

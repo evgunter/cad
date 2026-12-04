@@ -238,9 +238,18 @@ fn meetings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
         .meetings
         .into_iter()
         .filter_map(|m| match m.on_span {
+            // The placement decided the crossing inside the piece for
+            // every candidate within its reach, so the cut reads no more
+            // and drops the bound. A searched door that states no reach
+            // was placed on the candidate alone
+            // (`work/splice/a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach.md`).
             OnSpan::Inside => Some(
                 m.place
                     .stored(span, surface, band)
+                    .map(|stored| {
+                        let (t, p, _) = stored.into_parts();
+                        (t, p)
+                    })
                     .map_err(|why| unstored(surface, why)),
             ),
             OnSpan::End(end) if skip.contains(&end) => None,
@@ -277,6 +286,9 @@ fn unstored<T: Real>(surface: &Surface<T>, why: geom_brep::curve_face::StoreRefu
         StoreRefusal::FlatSlope(None) => TraceFault::Unsettled(Unsettled::Tangency),
         StoreRefusal::Unadmitted(Unadmitted::Off { row, .. }) => {
             TraceFault::Unsettled(Unsettled::Meter { row })
+        }
+        StoreRefusal::Unadmitted(Unadmitted::Unbounded { .. }) => {
+            TraceFault::Unsettled(Unsettled::Reach)
         }
         StoreRefusal::NoFoot | StoreRefusal::NotBuilt { .. } => TraceFault::Unsupported {
             carrier: surface.kind(),
@@ -461,25 +473,48 @@ fn circle_frame<T: Decide>(
 }
 
 /// **The crossings of the circle about `center` in the plane normal to
-/// `axis`, of `radius`, starting at `center + radius·u_ref` and turning
-/// right-handed about `axis`, with `surface`, up to the crossing the
-/// piece takes** ([`taken_over`]): each strictly past the start and short
-/// of a whole turn on, nearest first, the whole turn read for where they
-/// are, and each crossing levered at its read arc's reach from it.
-/// `axis` and `u_ref` are unit and orthogonal; a `taken` that takes none
-/// reads the whole turn's crossings.
+/// `axis`, starting at `center + radial` and turning right-handed about
+/// `axis`, with `surface`, up to the crossing the piece takes**
+/// ([`taken_over`]): each strictly past the start and short of a whole
+/// turn on, nearest first, the whole turn read for where they are, and
+/// each crossing levered at its read arc's reach from it. `radial` is
+/// square to `axis`, and its length is the radius. A `taken` that takes
+/// none reads the whole turn's crossings.
+///
+/// The frame is decided first ([`circle_frame`]), so a seam on the
+/// centre, or one whose length the format cannot square, refuses there,
+/// as no frame. The radius is minted after it ([`geom_core::Size::new`])
+/// as `radial`'s reach along the seam the frame decided, `radial · û`:
+/// in the plane, whatever part of `radial` lies along the axis.
 ///
 /// # Errors
 ///
 /// [`TraceFault`], past no crossing the piece takes.
+///
+/// # Panics
+///
+/// Where the radius's mint refuses: the frame decided `radial`'s part
+/// in the plane a finite direction whose square neither overflows nor
+/// underflows, and `radial · û` is that part's length, so it is finite
+/// and positive at a point, and an enclosure of it reaches zero
+/// throughout only if the frame's decision did not hold. A refusal is a
+/// kernel defect.
 pub fn circle_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
     sense: bool,
-    (center, axis, radius, u_ref): (Point3<T>, Vec3<T>, T, Vec3<T>),
+    (center, axis, radial): (Point3<T>, Vec3<T>, Vec3<T>),
     band: Band,
     taken: impl Fn(&[Crossing<T>]) -> Option<usize>,
 ) -> Result<Vec<Crossing<T>>, TraceFault> {
-    let frame = circle_frame((center, axis, u_ref), band)?;
+    let frame = circle_frame((center, axis, radial), band)?;
+    let radius = match geom_core::Size::new(radial.dot(frame.u_ref())) {
+        Ok(radius) => radius,
+        #[allow(clippy::panic)]
+        Err(refusal) => panic!(
+            "circle_crossings_to: the seam the frame decided a direction reaches no size \
+             along it ({refusal}): the frame refuses a seam it cannot square"
+        ),
+    };
     let (u_ref, v_ref) = (frame.u_ref(), frame.v_ref());
     let tau = geom::conic_period::<T>().length();
     let carrier = Curve3::Circle(geom::Circle::new(frame, radius));
@@ -653,7 +688,7 @@ mod arc_reach_rows {
         let u = Vec3::new(start.cos(), start.sin(), 0.0);
         let carrier = Curve3::Circle(geom::Circle::new(
             geom::Frame::new(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), u),
-            r,
+            geom_core::Size::fixture(r),
         ));
         let run = core::f64::consts::FRAC_PI_2 + 1.0;
         let arc = geom_brep::curve_pair::Span::new(&carrier, (0.0, run));

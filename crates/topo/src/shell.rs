@@ -4267,7 +4267,8 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         ReplaceFaceError::TogetherCorner { vertex, .. }
         | ReplaceFaceError::TogetherAxialCorner { vertex, .. }
         | ReplaceFaceError::CornerSection { vertex, .. }
-        | ReplaceFaceError::VertexDisagreement { vertex, .. } => {
+        | ReplaceFaceError::VertexDisagreement { vertex, .. }
+        | ReplaceFaceError::VertexBeyondRange { vertex } => {
             face_of_he(proven(&body.vertices, *vertex, EntityId::Vertex).emanating?)
         }
         ReplaceFaceError::TogetherEdgeDisagreement { edge, .. }
@@ -4286,6 +4287,7 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::FittedBoundaryUnsupported { edge, .. }
         | ReplaceFaceError::CarrierLaneUnsupported { edge, .. }
         | ReplaceFaceError::MovedCircleCollapses { edge, .. }
+        | ReplaceFaceError::MovedCircleBeyondRange { edge, .. }
         | ReplaceFaceError::IsoRow { edge, .. }
         | ReplaceFaceError::Op {
             edge: Some(edge), ..
@@ -5770,7 +5772,9 @@ mod tests {
         };
         let frame = geom::Frame::new(o, z, x);
         let conic = |carrier, from, to| EdgeArc::Conic { carrier, from, to };
-        let circle = |radius| geom::Curve3::Circle(geom::Circle::new(frame, radius));
+        let circle = |radius| {
+            geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(radius)))
+        };
         let close = |got: Vec<(f64, f64)>, want: &[(f64, f64)], what: &str| match want {
             [] => assert!(got.is_empty(), "{what}: got {got:?}"),
             [one] => covers_exactly(&got, *one, 1e-12, what),
@@ -5856,7 +5860,11 @@ mod tests {
             start: tip,
             end: tip,
             curve: conic(
-                geom::Curve3::Ellipse(geom::Ellipse::new(frame, 2.0, 1.0)),
+                geom::Curve3::Ellipse(geom::Ellipse::new(
+                    frame,
+                    geom_core::Size::fixture(2.0),
+                    geom_core::Size::fixture(1.0),
+                )),
                 (0.0, tip.0),
                 (2.0 * pi, tip.0),
             ),

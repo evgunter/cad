@@ -46,7 +46,12 @@ fn cylinder<T: Decide + AtRestPolicy>(radius: T, top: T, tol: Tol) -> (Body<T>, 
     )
     .unwrap();
     let rim = |at: T, axis: Vec3<T>| {
-        let circle = Curve3::circle(Point3::new(zero, zero, at), axis, radius, x);
+        let circle = Curve3::circle(
+            Point3::new(zero, zero, at),
+            axis,
+            geom_core::Size::fixture(radius),
+            x,
+        );
         EdgeCurveSpec::arc_of_circle(circle, T::zero(), T::tau()).unwrap()
     };
     let cap = |at: T, normal: Vec3<T>| FaceSurface::New {

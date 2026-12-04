@@ -540,8 +540,8 @@ mod edge_pair_rows {
         Edge {
             carrier: Curve3::Ellipse(Ellipse::new(
                 Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                a,
-                b,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
             )),
             params,
             elliptic: true,
@@ -671,7 +671,11 @@ mod far_clear_rows {
             let along = axis.cross(outward);
             let frame = geom::Frame::new(centre, axis, u);
             let ellipse = Edge {
-                carrier: Curve3::Ellipse(geom::Ellipse::new(frame, a, b)),
+                carrier: Curve3::Ellipse(geom::Ellipse::new(
+                    frame,
+                    geom_core::Size::fixture(a),
+                    geom_core::Size::fixture(b),
+                )),
                 params: (0.0, core::f64::consts::TAU),
                 elliptic: true,
             };
