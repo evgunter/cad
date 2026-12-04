@@ -13,4 +13,6 @@ Found on PR 8161's fix pass.
 
 A second shape, closed by PR 8161 where it met it and still open in general: a const handed to a carrier INSIDE A TUPLE is not seen (`past_band((WINDING, NARROW_WINDING), ..)` dropped `WINDING` out of the list without a red). PR 8161 re-spelled its own sites with plain arguments; the census still passes silently on the next tuple.
 
+`k_stats::param_order` is the same: its names (`pcurve_span_covered`, `curve_pair_span_held_end`, and the fix pass's `curve_face_bracket_scalar_order` in `curve_face/cross.rs`) are read by no roster.
+
 What it needs: `prove(` read as a site beside `decide(` (and the rosters' lists grown by what that finds), and a tuple argument either read through or refused by the census as a shape it cannot read.

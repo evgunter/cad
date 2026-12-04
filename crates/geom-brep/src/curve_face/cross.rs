@@ -629,24 +629,26 @@ pub enum Each<R> {
 /// bracket of more is a stretch.
 const EACH_SCALARS: usize = 4;
 
+/// The order of two parameters of one bracket, read exactly: whether
+/// the scalar tells them apart.
+const BRACKET_ORDER: &str = "curve_face_bracket_scalar_order";
+
 /// **Every scalar of the bracket `(lo, hi)`**, ascending, where a few
 /// readings cover it ([`EACH_SCALARS`]).
 ///
-/// Where both ends are one number each (`f64`, and a dual's base), the
-/// scalars between them are found by halving in `T`, which makes no
-/// number the search did not: the middle of two scalars with one
-/// between them is that one. A gap the halving does not close to
-/// adjacent scalars is not covered. Where an end is an enclosure, the two ends
-/// cover the bracket when they overlap, each the hull of parameters the
-/// search could not decide, and a reading that answers at both answers
-/// for every member's parameter between them.
-fn every_scalar<T: Real + geom_core::Bounds>((lo, hi): (T, T)) -> Option<Vec<T>> {
-    let point = |x: T| (x.lo().to_bits() == x.hi().to_bits()).then(|| x.lo());
-    let (Some(a), Some(b)) = (point(lo), point(hi)) else {
-        return (lo.hi() >= hi.lo()).then(|| vec![lo, hi]);
-    };
-    if !(a <= b) {
-        return None;
+/// Two ends the scalar does not tell apart (one number; two enclosures
+/// that overlap) are the bracket: a reading that answers at both
+/// answers for every parameter between them. Two it orders are halved,
+/// which makes no number the search did not, until a middle is one of
+/// its two ends (`f64`, and a dual's base: the two are adjacent). A
+/// middle the scalar neither orders between its ends nor reads as one
+/// of them (an enclosure's) leaves the gap uncovered.
+fn every_scalar<T: Decide>((lo, hi): (T, T)) -> Option<Vec<T>> {
+    let order = |a: T, b: T| geom_core::k_stats::param_order(BRACKET_ORDER, b, a);
+    match order(lo, hi) {
+        Ok(Sign::Positive) => {}
+        Ok(Sign::Negative) => return None,
+        Ok(Sign::Zero) | Err(_) => return Some(vec![lo, hi]),
     }
     let two = T::from_f64(2.0);
     let mut scalars = vec![lo];
@@ -655,21 +657,13 @@ fn every_scalar<T: Real + geom_core::Bounds>((lo, hi): (T, T)) -> Option<Vec<T>>
     let mut gaps = vec![(lo, hi)];
     while let Some((from, to)) = gaps.pop() {
         let middle = (from + to) / two;
-        match point(middle) {
-            Some(m) if from.lo() < m && m < to.lo() => {
+        match (order(from, middle), order(middle, to)) {
+            (Ok(Sign::Positive), Ok(Sign::Positive)) => {
                 gaps.push((middle, to));
                 gaps.push((from, middle));
             }
-            // No scalar of `T` between the two: they are adjacent, or the
-            // halving made none (a rounded middle), and then the bracket
-            // is not covered.
-            _ if from.lo() < to.lo() => {
-                if from.lo().next_up().to_bits() != to.lo().to_bits() {
-                    return None;
-                }
-                scalars.push(to);
-            }
-            _ => {}
+            (Ok(Sign::Zero), _) | (_, Ok(Sign::Zero)) => scalars.push(to),
+            _ => return None,
         }
         if scalars.len() + gaps.len() > EACH_SCALARS {
             return None;
@@ -678,7 +672,7 @@ fn every_scalar<T: Real + geom_core::Bounds>((lo, hi): (T, T)) -> Option<Vec<T>>
     Some(scalars)
 }
 
-impl<T: Real + geom_core::Bounds> Place<T> {
+impl<T: Decide> Place<T> {
     /// **A decision on every parameter the place could be stored at,
     /// where a few scalars are all of them** (`geom-core` README, DL5.2):
     /// `read` is handed each, and answers a [`Selection`], as
@@ -689,9 +683,10 @@ impl<T: Real + geom_core::Bounds> Place<T> {
     /// on the copy of the turn the root is reported on. A line's
     /// crossing of a spline chart is stored inside its closed advance
     /// ([`super::line_patch::Advance`]): at `f64` a few scalars. Each is
-    /// read at every scalar it holds ([`every_scalar`]). At an enclosure
-    /// scalar a bracket whose two ends overlap is read at both, and one
-    /// whose ends stand apart is a stretch. A reader whose answers agree
+    /// read at every scalar it holds ([`every_scalar`]), asked of the
+    /// scalar by exact order alone, which reads no bracket. At an
+    /// enclosure scalar a bracket whose two ends overlap is read at
+    /// both, and one whose ends stand apart is a stretch. A reader whose answers agree
     /// has every candidate's; one whose answers differ has none, and
     /// refuses.
     pub fn decide_each<R: Selection>(&self, read: impl Fn(T) -> R + Copy) -> Each<R> {
