@@ -1020,9 +1020,9 @@ class IdentityError(PncadError):
     `variant` is the workspace refusal's own tag:
     `randomness_unavailable`, `io`, `duplicate_id`, `header`,
     `unknown_id`, `load`, `pin`, `not_held`, `version_hash`,
-    `head_moved`, `save`, `save_would_duplicate_id`,
-    `save_would_replace_document`, `save_target_not_in_store` or
-    `update`.
+    `store_format`, `head_moved`, `would_drop_head`, `save`,
+    `save_would_duplicate_id`, `save_would_replace_document`,
+    `save_target_not_in_store` or `update`.
     Only `randomness_unavailable` is reachable through this door today
     — minting an identity has one failure mode, the OS entropy source
     refusing — but the tag names the refusal that actually occurred, so
@@ -1035,24 +1035,36 @@ class WorkspaceError(PncadError):
     """The workspace store refused. Fail-loud throughout: no scan is
     best-effort and no reference is silently retargeted.
 
-    `variant` is the refusing arm's stable tag: `io`, `duplicate_id`,
-    `header`, `unknown_id`, `load`, `pin`, `not_held`, `version_hash`,
-    `head_moved`, `save`, `save_would_duplicate_id`,
-    `save_would_replace_document`, `save_target_not_in_store`,
-    `randomness_unavailable` or `update`.
+    `variant` is the refusing arm's stable tag. The arm's payload rides
+    as attributes, every one present on every arm and `None` where
+    that arm does not carry it — so error handling reads `err.wanted`
+    without first branching on `variant`. What each attribute means
+    is the arm's, so each arm is listed with the ones it sets:
 
-    The arm's payload rides as attributes, every one present on every
-    arm and `None` where that arm does not carry it — so error
-    handling reads `err.wanted` without first branching on
-    `variant`. `path` is the file or directory the door touched;
-    `id` the document identity at issue; `first`/`second` the two
-    files of a `duplicate_id` — and of a `save_would_duplicate_id`,
-    which is the same pair, the file that already claims the id and
-    the file the refused save would have written; `wanted` the version
-    asked for and `found` the head there, of a `not_held` (whose
-    `path` is the head) or a `head_moved` (whose `wanted` is the head
-    the save named); `found` alone the pin a `version_hash` file's
-    bytes hash to.
+    - `io`: `path`, the file or directory the door touched.
+    - `duplicate_id`: `id`; `first` and `second`, the two files
+      claiming it, the one scanned first first.
+    - `save_would_duplicate_id`: `id`; `first`, the file that already
+      claims it, and `second`, the file the refused save would have
+      written — the same pair as `duplicate_id`'s.
+    - `header`, `load`, `pin`: `path`, the refusing file.
+    - `unknown_id`, `save`: `id`.
+    - `not_held`: `id`; `wanted`, the version asked for; and where the
+      document has a head, `path`, the head, and `found`, the version
+      the head is.
+    - `version_hash`: `path`, a version file, and `found`, the pin its
+      bytes hash to.
+    - `head_moved`: `id`; `path`, the head; `wanted`, the version the
+      save named as the head it replaces; `found`, the version the
+      head is now, or `None` where there is no head.
+    - `store_format`: `path`, the store's format file; the message
+      says what it holds.
+    - `would_drop_head`: `path`, the head a save would replace and
+      cannot keep; the message says why it does not read.
+    - `save_would_replace_document`: `id`, the document the target
+      file holds, and `path`, that file.
+    - `save_target_not_in_store`: `path`, the refused target.
+    - `randomness_unavailable`, `update`: none.
 
     `save_would_duplicate_id` is the SAVE door's refusal and
     `duplicate_id` the SCAN's, because the recourse differs: a scan's
@@ -4682,7 +4694,9 @@ def load(text: str) -> Doc:
 # canonical semantic bytes, so it moves whenever the content does. A
 # `DocRef` pairs them, and that pair is what a cross-document
 # reference carries: editing the referenced document never silently
-# retargets the reference; the store refuses the stale pin instead.
+# retargets the reference: the store keeps every version it is given,
+# so the old pin still resolves to the old version, and a pin it never
+# held refuses.
 
 class ContentPin:
     """Which VERSION a document is: the SHA-256 of its canonical
@@ -4754,7 +4768,9 @@ class Workspace:
 
     def resolve(self, reference: DocRef) -> Doc:
         """Load the version a `DocRef` pins, whatever the document's
-        head — through the full door sequence `load` runs.
+        head — through the full door sequence `load` runs. A version
+        is served for the document whose id the reference names: one
+        the store keeps only as another document's is not held.
 
         A version the store does not hold raises WorkspaceError with
         `variant == "not_held"`, carrying `wanted`, and the head as
@@ -4770,8 +4786,10 @@ class Workspace:
         """Write `doc` into the store as a new `{id}.pncad` and answer
         its path. An id the store already holds refuses
         (`duplicate_id`), a pinned version the store does not hold
-        refuses (`not_held`), and nothing is written. Raises
-        WorkspaceError, typed."""
+        refuses (`not_held`), and nothing is written. So an assembly
+        is created after its parts: created first, it refuses
+        `not_held` for the first part it pins. Raises WorkspaceError,
+        typed."""
 
     def resave(self, doc: Doc, *, replaces: ContentPin | Literal["overwrite"]) -> str:
         """Rewrite an EXISTING document's head with `doc`'s current

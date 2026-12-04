@@ -709,7 +709,9 @@ only, so a failed assertion quiets nothing.
     area*, the history nodes and the states that never became a head.
     Which area a version goes to is fixed by the door that writes it.
   - *What a pin is owed.* `resolve(id, pin)` serves any version the
-    versions area holds, whatever the head; a plain folder with no
+    versions area holds for document `id`, whatever the head (the
+    store marks which documents hold each version, since a pin alone
+    does not say which document it is of); a plain folder with no
     store resolves its heads as before. A reference's *standing* is
     current, behind (a newer head exists) or not held: a reference
     that is behind is drawn at its pin and offered **Accept updated
@@ -742,9 +744,10 @@ only, so a failed assertion quiets nothing.
     pins, banked.
 
   *Built: `pncad::Workspace` over its store (`pncad::workspace::Backend`,
-  a directory and an in-memory backend): both areas, resolve by pin,
-  and the write doors with their closure and `replaces`, the session's
-  Save among them. Open: the history area's writer and the session's
+  a directory and an in-memory backend): the versions area, with the
+  documents marked as holding each version, resolve by id and pin, and
+  the write doors with their closure and `replaces`, the session's Save
+  among them. Open: the history area's writer and the session's
   history, copying from the parts the evaluation holds, an untitled
   session's store copied in at its first save, and prune
   (`work/versions/`), and what an id anchors to beyond one directory.*

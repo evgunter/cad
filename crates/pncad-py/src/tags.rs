@@ -2163,7 +2163,7 @@ pub fn reach_refusal_tag(refusal: &ReachRefusal) -> &'static str {
 ///
 /// Two doors cross it: evaluation, through [`node_error_tag`]'s
 /// instantiation-seam classes, and `inline`, which resolves the referenced
-/// document in order to splice it. A stale pin is the same fact at
+/// document in order to splice it. A version not held is the same fact at
 /// both, so it carries the same tag at both; the `part_` prefix names
 /// the SEAM, not evaluation.
 pub fn resolve_fault_tag(fault: &pncad::document::ResolveFault) -> &'static str {
@@ -2292,6 +2292,8 @@ pub fn workspace_error_tag(err: &WorkspaceError) -> &'static str {
         WorkspaceError::Pin { .. } => "pin",
         WorkspaceError::NotHeld { .. } => "not_held",
         WorkspaceError::VersionHash { .. } => "version_hash",
+        WorkspaceError::StoreFormat { .. } => "store_format",
+        WorkspaceError::WouldDropHead { .. } => "would_drop_head",
         WorkspaceError::HeadMoved { .. } => "head_moved",
         WorkspaceError::Save { .. } => "save",
         WorkspaceError::SaveWouldDuplicateId { .. } => "save_would_duplicate_id",

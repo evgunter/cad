@@ -228,3 +228,13 @@ pub fn file_dir(path: &Path) -> PathBuf {
         _ => PathBuf::from("."),
     }
 }
+
+/// Whether `a` and `b` name one file: the same path once each is made
+/// absolute with its links followed, or, where either is not there to
+/// follow, the same spelling.
+pub fn same_file(a: &Path, b: &Path) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
+}

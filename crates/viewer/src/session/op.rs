@@ -414,11 +414,13 @@ pub enum SessionOp {
     /// refusal; both arrive as [`Refusal::Workspace`].
     ///
     /// **A save-as MOVES the document seam**: the directory rule
-    /// follows the file, so an assembly saved into a directory that
-    /// does not hold its parts silently rebinds to that directory and
-    /// its instances refuse at the next evaluation — typed on the tree
-    /// badges, and recoverable by saving back, but nothing warns
-    /// first (`work/versions/document-seam-no-in-session-change-detection.md`).
+    /// follows the file, so the session rebinds to the folder it saved
+    /// into. The save carries every version the document pins into
+    /// that folder's store, copied from the session's own folder, so
+    /// its instances resolve there as they did; a version neither
+    /// store holds refuses the save `NotHeld` before anything is
+    /// written, and a session folder that does not scan refuses it
+    /// with the scan's refusal.
     ///
     /// **A save names the head it replaces**: at the session's own file
     /// it replaces the version the session last read there (at open, or

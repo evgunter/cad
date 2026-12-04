@@ -392,6 +392,33 @@ fn carry_unmoved(
 }
 
 /// A position in a profile program as the slot vocabulary spells it.
+/// The sources a save copies pinned versions from: the session's own
+/// store, where it has one and it scans.
+fn sources<E>(
+    source: &Result<Option<pncad::workspace::Workspace>, E>,
+) -> Vec<&dyn pncad::workspace::VersionSource> {
+    source
+        .iter()
+        .flatten()
+        .map(|s| s as &dyn pncad::workspace::VersionSource)
+        .collect()
+}
+
+/// A save's refusal, said as the reason where it is: a version the
+/// target store does not hold, when the session's own folder, the
+/// source it would have been copied from, did not scan, refuses with
+/// that scan's refusal. A folder that does not scan is never read as
+/// a folder that holds nothing.
+fn unsourced(
+    error: pncad::workspace::WorkspaceError,
+    source: Result<Option<pncad::workspace::Workspace>, pncad::workspace::WorkspaceError>,
+) -> Refusal {
+    match (&error, source) {
+        (pncad::workspace::WorkspaceError::NotHeld { .. }, Err(scan)) => scan.into(),
+        _ => error.into(),
+    }
+}
+
 fn program_index(i: usize) -> u32 {
     let Ok(narrowed) = u32::try_from(i) else {
         unreachable!("a collection of {i} elements does not fit in memory")
@@ -3610,12 +3637,19 @@ impl DocSession {
     }
 
     /// **The head a save at `path` replaces** ([`SessionOp::Save`]):
-    /// the one the session last read, at its own file; whatever is
-    /// there, at a file the person chose, or where the session read
-    /// none.
+    /// the one the session last read, at its own file however `path`
+    /// spells it; whatever is there, at a file the person chose, or
+    /// where the session read none.
     fn replaces_at(&self, path: &Path) -> Replaces {
         match self.read_head {
-            Some(pin) if self.path.as_deref() == Some(path) => Replaces::Head(pin),
+            Some(pin)
+                if self
+                    .path
+                    .as_deref()
+                    .is_some_and(|own| docio::same_file(own, path)) =>
+            {
+                Replaces::Head(pin)
+            }
             _ => Replaces::Overwrite,
         }
     }
@@ -3630,10 +3664,15 @@ impl DocSession {
 
     /// The store the session's references resolve against, as the
     /// source a save into another folder copies pinned versions from;
-    /// none where the session has no folder or its folder does not
-    /// scan.
-    fn version_source(&self) -> Option<pncad::workspace::Workspace> {
-        self.resolver.as_deref().and_then(|r| r.workspace().ok())
+    /// none where the session has no folder, and the scan's refusal
+    /// where its folder does not scan.
+    fn version_source(
+        &self,
+    ) -> Result<Option<pncad::workspace::Workspace>, pncad::workspace::WorkspaceError> {
+        self.resolver
+            .as_deref()
+            .map(DirResolver::workspace)
+            .transpose()
     }
 
     /// Write the committed document at `path` through that folder's
@@ -3641,10 +3680,7 @@ impl DocSession {
     /// `replaces` names, with every version it pins copied in.
     fn save(&mut self, path: &Path, replaces: Replaces) -> OpOutcome {
         let source = self.version_source();
-        let from: Vec<&dyn pncad::workspace::VersionSource> = source
-            .iter()
-            .map(|s| s as &dyn pncad::workspace::VersionSource)
-            .collect();
+        let from = sources(&source);
         match docio::save(path, self.history.doc(), replaces, &from, self.tol) {
             Ok(_) => {
                 self.read_head = Some(self.committed_pin());
@@ -3655,7 +3691,7 @@ impl DocSession {
                     ..OpOutcome::default()
                 }
             }
-            Err(error) => OpOutcome::refused(error.into()),
+            Err(error) => OpOutcome::refused(unsourced(error, source)),
         }
     }
 
@@ -3666,10 +3702,7 @@ impl DocSession {
     /// refused one leaves the session as it was.
     fn save_as_new_document(&mut self, path: &Path) -> OpOutcome {
         let source = self.version_source();
-        let from: Vec<&dyn pncad::workspace::VersionSource> = source
-            .iter()
-            .map(|s| s as &dyn pncad::workspace::VersionSource)
-            .collect();
+        let from = sources(&source);
         match docio::save_as_new_document(path, self.history.doc(), &from, self.tol) {
             Ok(id) => {
                 self.history.under_identity(id);
@@ -3687,7 +3720,7 @@ impl DocSession {
                     ..OpOutcome::default()
                 }
             }
-            Err(error) => OpOutcome::refused(error.into()),
+            Err(error) => OpOutcome::refused(unsourced(error, source)),
         }
     }
 

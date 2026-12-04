@@ -468,8 +468,8 @@ pub enum Refusal {
     ///
     /// Behind a pointer for [`Refusal::Edit`]'s reason: its widest arms
     /// carry two paths (a duplicate id names both claimants) or a path
-    /// with two pins (a mismatch names what was wanted and what was
-    /// found). Shared rather than boxed, so a read of the folder can
+    /// with two pins (a version not held names the one wanted and the
+    /// head's). Shared rather than boxed, so a read of the folder can
     /// keep the refusal it met and say it again to each door that asks
     /// (`parts::StoreRead::pin_of`).
     Workspace(std::sync::Arc<WorkspaceError>),
@@ -1451,13 +1451,16 @@ impl HeadChoice {
     }
 
     /// Where the new document is saved: beside the file, its stem
-    /// marked, so the file another writer saved is left as it is.
+    /// marked, so the file another writer saved is left as it is. A
+    /// file already there holding another document refuses the fork
+    /// (`SaveWouldReplaceDocument`), whose recourse is another name.
     fn fork_path(&self) -> PathBuf {
         let stem = self
             .path
             .file_stem()
             .map_or_else(|| "document".into(), |stem| stem.to_string_lossy());
-        self.path.with_file_name(format!("{stem}-new.pncad"))
+        self.path
+            .with_file_name(format!("{stem}-new.{}", pncad::workspace::DOC_EXTENSION))
     }
 
     /// The label of the control that writes over the file.

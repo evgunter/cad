@@ -3270,7 +3270,13 @@ fn workspace_not_held_refuses_with_the_pin_the_head_and_recourse() {
         ) => {
             assert_eq!(id, doc.id());
             assert_eq!(wanted, stale_pin);
-            assert_eq!(head, &Some((dir.0.join("part.pncad"), found_pin)));
+            assert_eq!(
+                head,
+                &Some(pncad::workspace::HeadAt {
+                    path: dir.0.join("part.pncad"),
+                    pin: found_pin
+                })
+            );
             let shown = refused.to_string();
             assert!(
                 shown.contains(pncad::workspace::NOT_HELD_RECOURSE),
@@ -3720,7 +3726,7 @@ fn ws_ref(doc: &pncad::document::ProfileDoc) -> pncad::document::DocRef {
 /// backends.
 #[test]
 fn the_store_keeps_every_head_it_replaced_and_serves_mixed_pins() {
-    use pncad::workspace::{Area, WorkspaceError};
+    use pncad::workspace::{Area, HeadAt, WorkspaceError};
     for (dir, mut ws) in ws_backends("keeps") {
         let backend = if dir.is_some() { "directory" } else { "memory" };
         let one = ws_part_at("ws-keeps-part", 1.5);
@@ -3734,8 +3740,9 @@ fn the_store_keeps_every_head_it_replaced_and_serves_mixed_pins() {
         for (r, doc) in [(r1, &one), (r2, &two)] {
             assert!(
                 ws.store()
-                    .holds(Area::Versions, r.pin)
-                    .expect("the area reads"),
+                    .version(Area::Versions, r.pin)
+                    .expect("the area reads")
+                    .is_some(),
                 "{backend}: the versions area holds {}",
                 r.pin
             );
@@ -3780,7 +3787,10 @@ fn the_store_keeps_every_head_it_replaced_and_serves_mixed_pins() {
                 assert_eq!((id, wanted), (never.id, never.pin), "{backend}");
                 assert_eq!(
                     head,
-                    Some((path.clone(), r2.pin)),
+                    Some(HeadAt {
+                        path: path.clone(),
+                        pin: r2.pin
+                    }),
                     "{backend}: the head is named"
                 );
             }
@@ -3833,7 +3843,10 @@ fn a_save_into_an_empty_folder_carries_the_closure() {
         }
         assert!(dst.documents().is_empty(), "{label}: nothing was written");
         assert!(
-            !dst.store().holds(Area::Versions, t.pin).expect("reads"),
+            dst.store()
+                .version(Area::Versions, t.pin)
+                .expect("reads")
+                .is_none(),
             "{label}: not even the version itself"
         );
 
@@ -3852,8 +3865,16 @@ fn a_save_into_an_empty_folder_carries_the_closure() {
         );
         for r in [t, s, p] {
             assert!(
-                dst.store().holds(Area::Versions, r.pin).expect("reads"),
+                dst.store()
+                    .version(Area::Versions, r.pin)
+                    .expect("reads")
+                    .is_some(),
                 "{label}: {} is carried",
+                r.pin
+            );
+            assert!(
+                dst.store().marked(r.id, r.pin).expect("reads"),
+                "{label}: {} is marked as its document's",
                 r.pin
             );
             dst.resolve(&r, Tol::witness())
@@ -3988,6 +4009,724 @@ fn a_plain_folder_is_adopted_and_a_version_file_is_checked_on_read() {
         }
         other => panic!("a tampered version refuses VersionHash, got {other:?}"),
     }
+}
+
+/// **A pin is held for a document, not for any document**: the store
+/// keeps each version once, by pin, and serves it only under an id
+/// marked as holding it or whose head it is. A part's version asked
+/// for under another part's id refuses `NotHeld`, naming that part's
+/// head; a fork is marked over the versions it shares, so its id
+/// serves them. On both backends.
+#[test]
+fn a_version_is_served_only_under_a_document_that_holds_it() {
+    use pncad::workspace::{HeadAt, WorkspaceError};
+    for (dir, mut ws) in ws_backends("per-id") {
+        let backend = if dir.is_some() { "directory" } else { "memory" };
+        let post = ws_part_at("ws-per-id-post", 1.5);
+        let shelf = ws_part_at("ws-per-id-shelf", 4.0);
+        let (p, s) = (ws_ref(&post), ws_ref(&shelf));
+        let post_path = ws
+            .save_at(
+                &post,
+                "post.pncad",
+                Replaces::Overwrite,
+                &[],
+                Tol::witness(),
+            )
+            .expect("the post saves");
+        ws.save_at(
+            &shelf,
+            "shelf.pncad",
+            Replaces::Overwrite,
+            &[],
+            Tol::witness(),
+        )
+        .expect("the shelf saves");
+        let crossed = pncad::document::DocRef {
+            id: p.id,
+            pin: s.pin,
+        };
+        match ws.resolve(&crossed, Tol::witness()) {
+            Err(WorkspaceError::NotHeld { id, wanted, head }) => {
+                assert_eq!((id, wanted), (p.id, s.pin), "{backend}");
+                assert_eq!(
+                    head,
+                    Some(HeadAt {
+                        path: post_path.clone(),
+                        pin: p.pin
+                    }),
+                    "{backend}: the post's head is named"
+                );
+            }
+            other => panic!("{backend}: the shelf's version is not the post's, got {other:?}"),
+        }
+        let unminted = pncad::document::DocRef {
+            id: pncad::document::DocumentId::derive("ws-per-id-never"),
+            pin: s.pin,
+        };
+        assert!(
+            matches!(
+                ws.resolve(&unminted, Tol::witness()),
+                Err(WorkspaceError::UnknownId { .. })
+            ),
+            "{backend}: an id no document has is no document"
+        );
+
+        let (fork, _) = ws
+            .save_as_new_document(&post, "fork.pncad", &[], Tol::witness())
+            .expect("the fork saves");
+        assert!(
+            ws.store().marked(fork, p.pin).expect("reads"),
+            "{backend}: the fork is marked over the version it shares"
+        );
+        ws.resave(
+            &ws_part_at("ws-per-id-post", 2.5).under_identity(fork),
+            Replaces::Head(p.pin),
+            &[],
+            Tol::witness(),
+        )
+        .expect("the fork moves on");
+        assert!(
+            ws.resolve(
+                &pncad::document::DocRef {
+                    id: fork,
+                    pin: p.pin
+                },
+                Tol::witness()
+            )
+            .expect("the fork's first version resolves from the versions area")
+            .bit_eq(&post.clone().under_identity(fork)),
+            "{backend}"
+        );
+    }
+}
+
+/// **The store's format file**: written at the first write, naming the
+/// layout and the hash; a store whose file names another refuses to
+/// open, as does a store holding versions with no format file, and a
+/// store directory holding only its lock and temporaries opens.
+#[test]
+fn a_store_of_another_format_refuses_to_open() {
+    use pncad::workspace::{STORE_DIR, STORE_FORMAT, Workspace, WorkspaceError};
+    let dir = WsDir::new("format");
+    let mut ws = Workspace::open(&dir.0).expect("an empty folder opens");
+    ws.save_at(
+        &ws_part_at("ws-format-part", 1.5),
+        "part.pncad",
+        Replaces::Overwrite,
+        &[],
+        Tol::witness(),
+    )
+    .expect("the part saves");
+    let format = dir.0.join(STORE_DIR).join("format");
+    assert_eq!(
+        std::fs::read_to_string(&format).expect("the first write wrote it"),
+        STORE_FORMAT
+    );
+
+    std::fs::write(&format, "pncad-store 2 blake3\n").expect("writes");
+    match Workspace::open(&dir.0) {
+        Err(WorkspaceError::StoreFormat { path, found }) => {
+            assert_eq!(path, format);
+            assert_eq!(found.as_deref(), Some("pncad-store 2 blake3"));
+        }
+        other => panic!("another format refuses, got {other:?}"),
+    }
+    std::fs::remove_file(&format).expect("removes");
+    match Workspace::open(&dir.0) {
+        Err(WorkspaceError::StoreFormat { found: None, .. }) => {}
+        other => panic!("versions with no format file refuse, got {other:?}"),
+    }
+
+    let bare = WsDir::new("format-bare");
+    std::fs::create_dir_all(bare.0.join(STORE_DIR).join("tmp")).expect("creates");
+    std::fs::write(bare.0.join(STORE_DIR).join("lock"), "").expect("writes");
+    Workspace::open(&bare.0).expect("a store holding nothing opens");
+}
+
+/// **A bad file under a version's name is no version, and a write
+/// heals it**: a file holding ANOTHER valid version's bytes refuses
+/// `VersionHash` when nothing else holds the version it is named for;
+/// an empty file under the head's own version is passed over for the
+/// head; and a write door that has the true bytes writes them over
+/// both, through the temporary, which it leaves nowhere.
+#[test]
+fn a_bad_version_file_is_refused_served_around_and_repaired() {
+    use pncad::workspace::{Area, STORE_DIR, Workspace, WorkspaceError};
+    let dir = WsDir::new("heal");
+    let mut ws = Workspace::open(&dir.0).expect("opens");
+    let one = ws_part_at("ws-heal-part", 1.5);
+    let two = ws_part_at("ws-heal-part", 2.5);
+    let (r1, r2) = (ws_ref(&one), ws_ref(&two));
+    ws.save_at(&one, "part.pncad", Replaces::Overwrite, &[], Tol::witness())
+        .expect("saves");
+    ws.resave(&two, Replaces::Head(r1.pin), &[], Tol::witness())
+        .expect("resaves");
+    let (f1, f2) = (
+        Area::Versions.path(&dir.0, r1.pin),
+        Area::Versions.path(&dir.0, r2.pin),
+    );
+    let true1 = std::fs::read(&f1).expect("reads");
+
+    // A valid version under the wrong name: the case the hash is for.
+    std::fs::copy(&f2, &f1).expect("tampers");
+    match ws.resolve(&r1, Tol::witness()) {
+        Err(WorkspaceError::VersionHash { path, found }) => {
+            assert_eq!((path, found), (f1.clone(), r2.pin));
+        }
+        other => panic!("another version under this name refuses, got {other:?}"),
+    }
+    // An empty file under the head's version: the head serves it.
+    std::fs::write(&f2, b"").expect("tampers");
+    assert!(
+        ws.resolve(&r2, Tol::witness())
+            .expect("the head is that version")
+            .bit_eq(&two)
+    );
+
+    // Saving the first version again writes its true bytes over the bad
+    // file, and keeps the replaced head's true bytes over the empty one.
+    ws.resave(&one, Replaces::Head(r2.pin), &[], Tol::witness())
+        .expect("the write door repairs");
+    assert_eq!(std::fs::read(&f1).expect("reads"), true1);
+    assert_eq!(
+        pncad::document::ContentPin::of_bytes(&std::fs::read(&f2).expect("reads")),
+        r2.pin
+    );
+    let reopened = Workspace::open(&dir.0).expect("opens");
+    for (r, doc) in [(r1, &one), (r2, &two)] {
+        assert!(
+            reopened
+                .resolve(&r, Tol::witness())
+                .expect("resolves")
+                .bit_eq(doc)
+        );
+    }
+    let tmp = dir.0.join(STORE_DIR).join("tmp");
+    assert_eq!(
+        std::fs::read_dir(&tmp)
+            .expect("the store made its temporaries' folder")
+            .count(),
+        0,
+        "no temporary is left"
+    );
+}
+
+/// **A write door reads the folder, not the handle's scan**: a handle
+/// opened before another wrote a document re-saves it by the head it
+/// names, and an overwrite of a head put in the folder by hand keeps
+/// that head. A head that does not read as a version is not replaced.
+#[test]
+fn a_long_lived_handle_writes_over_the_folder_as_it_stands() {
+    use pncad::workspace::{Workspace, WorkspaceError};
+    let dir = WsDir::new("long-lived");
+    let mut early = Workspace::open(&dir.0).expect("opens");
+    let mut late = Workspace::open(&dir.0).expect("opens");
+    let one = ws_part_at("ws-long-part", 1.5);
+    let r1 = ws_ref(&one);
+    late.save_at(&one, "part.pncad", Replaces::Overwrite, &[], Tol::witness())
+        .expect("saves");
+    let two = ws_part_at("ws-long-part", 2.5);
+    early
+        .resave(&two, Replaces::Head(r1.pin), &[], Tol::witness())
+        .expect("the early handle finds the head the late one wrote");
+
+    let hand = ws_part_at("ws-long-hand", 1.5);
+    dir.write(
+        "hand.pncad",
+        &pncad::document::save(&hand, Tol::witness()).expect("saves"),
+    );
+    early
+        .save_at(
+            &ws_part_at("ws-long-hand", 3.0),
+            "hand.pncad",
+            Replaces::Overwrite,
+            &[],
+            Tol::witness(),
+        )
+        .expect("an overwrite of a head put there by hand");
+    assert!(
+        early
+            .resolve(&ws_ref(&hand), Tol::witness())
+            .expect("the hand-placed head is kept")
+            .bit_eq(&hand)
+    );
+
+    let broken = format!(
+        "{}\nnot a document\n",
+        pncad::document::save(&one, Tol::witness())
+            .expect("saves")
+            .lines()
+            .next()
+            .expect("the id line")
+    );
+    let file = dir.write("part.pncad", &broken);
+    match early.resave(&one, Replaces::Overwrite, &[], Tol::witness()) {
+        Err(WorkspaceError::WouldDropHead { path, .. }) => assert_eq!(path, file),
+        other => panic!("a head that does not read is not replaced, got {other:?}"),
+    }
+    assert_eq!(std::fs::read_to_string(&file).expect("reads"), broken);
+}
+
+/// **A store's writes, recorded**, over memory: each version, mark,
+/// format and head write in order, and version writes refused while a
+/// row asks.
+#[derive(Debug)]
+struct Recording {
+    inner: pncad::workspace::MemoryBackend,
+    log: std::sync::Mutex<Vec<String>>,
+    refuse_versions: std::sync::atomic::AtomicBool,
+}
+
+impl Recording {
+    fn new() -> std::sync::Arc<Self> {
+        std::sync::Arc::new(Self {
+            inner: pncad::workspace::MemoryBackend::new(std::path::PathBuf::new()),
+            log: std::sync::Mutex::new(Vec::new()),
+            refuse_versions: std::sync::atomic::AtomicBool::new(false),
+        })
+    }
+
+    /// The writes since the last call.
+    fn take(&self) -> Vec<String> {
+        std::mem::take(&mut *self.log.lock().expect("the log"))
+    }
+
+    fn record(&self, event: String) {
+        self.log.lock().expect("the log").push(event);
+    }
+}
+
+impl pncad::workspace::Backend for Recording {
+    fn root(&self) -> &std::path::Path {
+        self.inner.root()
+    }
+    fn heads(&self) -> Result<Vec<std::path::PathBuf>, pncad::workspace::WorkspaceError> {
+        self.inner.heads()
+    }
+    fn read_head(
+        &self,
+        path: &std::path::Path,
+    ) -> Result<String, pncad::workspace::WorkspaceError> {
+        self.inner.read_head(path)
+    }
+    fn write_head(
+        &self,
+        path: &std::path::Path,
+        text: &str,
+    ) -> Result<(), pncad::workspace::WorkspaceError> {
+        self.record(format!("head {}", path.display()));
+        self.inner.write_head(path, text)
+    }
+    fn version(
+        &self,
+        area: pncad::workspace::Area,
+        pin: pncad::document::ContentPin,
+    ) -> Result<Option<Vec<u8>>, pncad::workspace::WorkspaceError> {
+        self.inner.version(area, pin)
+    }
+    fn write_version(
+        &self,
+        area: pncad::workspace::Area,
+        pin: pncad::document::ContentPin,
+        bytes: &[u8],
+    ) -> Result<(), pncad::workspace::WorkspaceError> {
+        if self
+            .refuse_versions
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(pncad::workspace::WorkspaceError::Io {
+                path: area.path(self.root(), pin),
+                kind: std::io::ErrorKind::StorageFull,
+                message: "refused by the row".to_owned(),
+            });
+        }
+        self.record(format!("version {pin}"));
+        self.inner.write_version(area, pin, bytes)
+    }
+    fn marked(
+        &self,
+        id: pncad::document::DocumentId,
+        pin: pncad::document::ContentPin,
+    ) -> Result<bool, pncad::workspace::WorkspaceError> {
+        self.inner.marked(id, pin)
+    }
+    fn mark(
+        &self,
+        id: pncad::document::DocumentId,
+        pin: pncad::document::ContentPin,
+    ) -> Result<(), pncad::workspace::WorkspaceError> {
+        self.record(format!("mark {id} {pin}"));
+        self.inner.mark(id, pin)
+    }
+    fn format(&self) -> Result<Option<Vec<u8>>, pncad::workspace::WorkspaceError> {
+        self.inner.format()
+    }
+    fn write_format(&self, bytes: &[u8]) -> Result<(), pncad::workspace::WorkspaceError> {
+        self.record("format".to_owned());
+        self.inner.write_format(bytes)
+    }
+    fn holds_any(&self) -> Result<bool, pncad::workspace::WorkspaceError> {
+        self.inner.holds_any()
+    }
+    fn lock(&self) -> Result<pncad::workspace::StoreLock<'_>, pncad::workspace::WorkspaceError> {
+        self.inner.lock()
+    }
+}
+
+/// **The order and the count of a store's writes**: every save writes
+/// its head last and once, after every version and mark it owes; a
+/// version file, once held, is never written again, by a resave of the
+/// same content, an assembly pinning it or a fork sharing it, which
+/// only marks it.
+#[test]
+fn a_version_is_written_once_and_every_head_after_its_versions() {
+    let rec = Recording::new();
+    let mut ws = pncad::workspace::Workspace::over(rec.clone()).expect("an empty store");
+    let part = ws_part_at("ws-rec-part", 1.5);
+    let p = ws_ref(&part);
+    let (asm, _) = asm2a_assembly("ws-rec-asm", p, 2);
+    let ends_on_its_head = |log: &[String], what: &str| {
+        let heads: Vec<usize> = (0..log.len())
+            .filter(|&i| log[i].starts_with("head "))
+            .collect();
+        assert_eq!(
+            heads,
+            vec![log.len() - 1],
+            "{what}: one head write, last: {log:?}"
+        );
+    };
+
+    ws.save_at(
+        &part,
+        "part.pncad",
+        Replaces::Overwrite,
+        &[],
+        Tol::witness(),
+    )
+    .expect("saves");
+    let log = rec.take();
+    ends_on_its_head(&log, "the first save");
+    assert_eq!(log.first().map(String::as_str), Some("format"), "{log:?}");
+    assert!(log.contains(&format!("version {}", p.pin)), "{log:?}");
+
+    ws.resave(&part, Replaces::Head(p.pin), &[], Tol::witness())
+        .expect("resaves");
+    let log = rec.take();
+    ends_on_its_head(&log, "a resave of the same content");
+    assert_eq!(log.len(), 1, "nothing but the head: {log:?}");
+
+    ws.save_at(&asm, "asm.pncad", Replaces::Overwrite, &[], Tol::witness())
+        .expect("the assembly saves");
+    let log = rec.take();
+    ends_on_its_head(&log, "the assembly");
+    assert!(
+        !log.contains(&format!("version {}", p.pin)),
+        "the part's version is held: {log:?}"
+    );
+
+    let (fork, _) = ws
+        .save_as_new_document(&part, "fork.pncad", &[], Tol::witness())
+        .expect("forks");
+    let log = rec.take();
+    ends_on_its_head(&log, "the fork");
+    assert_eq!(
+        log[..log.len() - 1],
+        [format!("mark {fork} {}", p.pin)],
+        "the fork marks the shared version and writes no version"
+    );
+}
+
+/// **A refused version write leaves the head as it was**: the head is
+/// written only after every version, so a store that refuses a version
+/// write refuses the save with the folder's head untouched.
+#[test]
+fn a_refused_version_write_leaves_the_head_as_it_was() {
+    use pncad::workspace::WorkspaceError;
+    let rec = Recording::new();
+    let mut ws = pncad::workspace::Workspace::over(rec.clone()).expect("an empty store");
+    let one = ws_part_at("ws-refuse-part", 1.5);
+    let r1 = ws_ref(&one);
+    let path = ws
+        .save_at(&one, "part.pncad", Replaces::Overwrite, &[], Tol::witness())
+        .expect("saves");
+    let text = rec.read_head_text(&path);
+    rec.refuse_versions
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    match ws.resave(
+        &ws_part_at("ws-refuse-part", 2.5),
+        Replaces::Head(r1.pin),
+        &[],
+        Tol::witness(),
+    ) {
+        Err(WorkspaceError::Io { .. }) => {}
+        other => panic!("the refused write refuses the save, got {other:?}"),
+    }
+    assert_eq!(rec.read_head_text(&path), text, "the head is as it was");
+}
+
+impl Recording {
+    fn read_head_text(&self, path: &std::path::Path) -> String {
+        pncad::workspace::Backend::read_head(&self.inner, path).expect("the head reads")
+    }
+}
+
+/// **A replaced head keeps what it pins**: an assembly put in the folder
+/// by hand, pinning a part put there by hand, is replaced by a save;
+/// the store keeps the assembly's old version and, from the part's
+/// head, the part's version it pins, marked as the part's.
+#[test]
+fn a_replaced_head_keeps_its_closure() {
+    let rec = Recording::new();
+    let part = ws_part_at("ws-adopt-closure-part", 1.5);
+    let p = ws_ref(&part);
+    let (asm, _) = asm2a_assembly("ws-adopt-closure-asm", p, 1);
+    for (name, doc) in [("part.pncad", &part), ("asm.pncad", &asm)] {
+        pncad::workspace::Backend::write_head(
+            &rec.inner,
+            std::path::Path::new(name),
+            &pncad::document::save(doc, Tol::witness()).expect("saves"),
+        )
+        .expect("put there by hand");
+    }
+    let mut ws = pncad::workspace::Workspace::over(rec.clone()).expect("scans");
+    let empty = pncad::document::ProfileDoc::empty(asm.id(), Tol::witness());
+    ws.resave(
+        &empty,
+        Replaces::Head(ws_ref(&asm).pin),
+        &[],
+        Tol::witness(),
+    )
+    .expect("the assembly is replaced");
+    let store = ws.store();
+    for r in [p, ws_ref(&asm)] {
+        assert!(
+            store.marked(r.id, r.pin).expect("reads"),
+            "{} is marked",
+            r.pin
+        );
+        assert!(
+            store
+                .version(pncad::workspace::Area::Versions, r.pin)
+                .expect("reads")
+                .is_some(),
+            "{} is kept",
+            r.pin
+        );
+    }
+}
+
+/// **A store on disk that is slow to read a head**, so two writers
+/// racing on one head both read it before either writes, unless the
+/// store's lock keeps them apart.
+#[derive(Debug)]
+struct Slow(pncad::workspace::DirBackend);
+
+impl pncad::workspace::Backend for Slow {
+    fn root(&self) -> &std::path::Path {
+        self.0.root()
+    }
+    fn heads(&self) -> Result<Vec<std::path::PathBuf>, pncad::workspace::WorkspaceError> {
+        self.0.heads()
+    }
+    fn read_head(
+        &self,
+        path: &std::path::Path,
+    ) -> Result<String, pncad::workspace::WorkspaceError> {
+        let text = self.0.read_head(path);
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        text
+    }
+    fn write_head(
+        &self,
+        path: &std::path::Path,
+        text: &str,
+    ) -> Result<(), pncad::workspace::WorkspaceError> {
+        self.0.write_head(path, text)
+    }
+    fn version(
+        &self,
+        area: pncad::workspace::Area,
+        pin: pncad::document::ContentPin,
+    ) -> Result<Option<Vec<u8>>, pncad::workspace::WorkspaceError> {
+        self.0.version(area, pin)
+    }
+    fn write_version(
+        &self,
+        area: pncad::workspace::Area,
+        pin: pncad::document::ContentPin,
+        bytes: &[u8],
+    ) -> Result<(), pncad::workspace::WorkspaceError> {
+        self.0.write_version(area, pin, bytes)
+    }
+    fn marked(
+        &self,
+        id: pncad::document::DocumentId,
+        pin: pncad::document::ContentPin,
+    ) -> Result<bool, pncad::workspace::WorkspaceError> {
+        self.0.marked(id, pin)
+    }
+    fn mark(
+        &self,
+        id: pncad::document::DocumentId,
+        pin: pncad::document::ContentPin,
+    ) -> Result<(), pncad::workspace::WorkspaceError> {
+        self.0.mark(id, pin)
+    }
+    fn format(&self) -> Result<Option<Vec<u8>>, pncad::workspace::WorkspaceError> {
+        self.0.format()
+    }
+    fn write_format(&self, bytes: &[u8]) -> Result<(), pncad::workspace::WorkspaceError> {
+        self.0.write_format(bytes)
+    }
+    fn holds_any(&self) -> Result<bool, pncad::workspace::WorkspaceError> {
+        self.0.holds_any()
+    }
+    fn lock(&self) -> Result<pncad::workspace::StoreLock<'_>, pncad::workspace::WorkspaceError> {
+        self.0.lock()
+    }
+}
+
+/// **Two writers naming one head land one**: two handles on one folder,
+/// each in its own thread over its own open of the store, both save
+/// over the head they read. The store's lock holds the head check and
+/// the head write together, so exactly one lands and the other refuses
+/// `HeadMoved`. Without the lock both read the head before either
+/// writes, and both land.
+#[test]
+fn two_writers_naming_one_head_land_one() {
+    use pncad::workspace::{DirBackend, Workspace, WorkspaceError};
+    let dir = WsDir::new("race");
+    let base = ws_part_at("ws-race-part", 1.5);
+    let r0 = ws_ref(&base);
+    Workspace::open(&dir.0)
+        .expect("opens")
+        .save_at(
+            &base,
+            "part.pncad",
+            Replaces::Overwrite,
+            &[],
+            Tol::witness(),
+        )
+        .expect("saves");
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let writers: Vec<_> = [2.0, 3.0]
+        .into_iter()
+        .map(|height| {
+            let root = dir.0.clone();
+            let barrier = std::sync::Arc::clone(&barrier);
+            std::thread::spawn(move || {
+                let mut ws = Workspace::over(std::sync::Arc::new(Slow(DirBackend::new(root))))
+                    .expect("scans");
+                let doc = ws_part_at("ws-race-part", height);
+                barrier.wait();
+                ws.resave(&doc, Replaces::Head(r0.pin), &[], Tol::witness())
+            })
+        })
+        .collect();
+    let results: Vec<_> = writers
+        .into_iter()
+        .map(|w| w.join().expect("the writer runs"))
+        .collect();
+    let landed = results.iter().filter(|r| r.is_ok()).count();
+    let moved = results
+        .iter()
+        .filter(|r| matches!(r, Err(WorkspaceError::HeadMoved { .. })))
+        .count();
+    assert_eq!((landed, moved), (1, 1), "{results:?}");
+}
+
+/// **The two backends keep one contract**, run against each: a head is
+/// a `*.pncad` file directly in the root; a file that is not there reads
+/// as `None` (a head as `NotFound`); writes read back; a store holds
+/// something once a version is written; and the lock is taken again
+/// once released.
+#[test]
+fn the_two_backends_keep_one_contract() {
+    use pncad::workspace::{Area, Backend, DirBackend, MemoryBackend, WorkspaceError};
+    let dir = WsDir::new("contract");
+    let backends: Vec<Box<dyn Backend>> = vec![
+        Box::new(DirBackend::new(dir.0.clone())),
+        Box::new(MemoryBackend::new(std::path::PathBuf::from("mem"))),
+    ];
+    let bytes = b"a version".to_vec();
+    let pin = pncad::document::ContentPin::of_bytes(&bytes);
+    let id = pncad::document::DocumentId::derive("ws-contract");
+    for store in backends {
+        let root = store.root().to_path_buf();
+        let label = format!("{store:?}");
+        assert_eq!(
+            store.heads().expect("lists"),
+            Vec::<std::path::PathBuf>::new(),
+            "{label}"
+        );
+        let head = root.join("a.pncad");
+        store.write_head(&head, "text").expect("writes");
+        store
+            .write_head(&root.join("notes.txt"), "not a head")
+            .expect("writes");
+        if root.is_dir() {
+            std::fs::create_dir_all(root.join("sub")).expect("creates");
+            std::fs::create_dir_all(root.join("folder.pncad")).expect("creates");
+        }
+        store
+            .write_head(&root.join("sub").join("b.pncad"), "not a head")
+            .expect("writes");
+        assert_eq!(store.heads().expect("lists"), vec![head.clone()], "{label}");
+        assert_eq!(store.read_head(&head).expect("reads"), "text", "{label}");
+        match store.read_head(&root.join("absent.pncad")) {
+            Err(WorkspaceError::Io {
+                kind: std::io::ErrorKind::NotFound,
+                ..
+            }) => {}
+            other => panic!("{label}: an absent head is NotFound, got {other:?}"),
+        }
+
+        assert_eq!(
+            store.version(Area::Versions, pin).expect("reads"),
+            None,
+            "{label}"
+        );
+        assert!(!store.holds_any().expect("reads"), "{label}");
+        store
+            .write_version(Area::Versions, pin, &bytes)
+            .expect("writes");
+        assert_eq!(
+            store.version(Area::Versions, pin).expect("reads"),
+            Some(bytes.clone()),
+            "{label}"
+        );
+        assert_eq!(
+            store.version(Area::History, pin).expect("reads"),
+            None,
+            "{label}"
+        );
+        assert!(store.holds_any().expect("reads"), "{label}");
+
+        assert!(!store.marked(id, pin).expect("reads"), "{label}");
+        store.mark(id, pin).expect("marks");
+        assert!(store.marked(id, pin).expect("reads"), "{label}");
+
+        assert_eq!(store.format().expect("reads"), None, "{label}");
+        store.write_format(b"f").expect("writes");
+        assert_eq!(
+            store.format().expect("reads"),
+            Some(b"f".to_vec()),
+            "{label}"
+        );
+
+        drop(store.lock().expect("locks"));
+        drop(store.lock().expect("locks again"));
+    }
+    // On disk, a directory under a version's name is not a version.
+    let other = pncad::document::ContentPin::of_bytes(b"other");
+    std::fs::create_dir_all(Area::Versions.path(&dir.0, other)).expect("creates");
+    assert!(
+        DirBackend::new(dir.0.clone())
+            .version(Area::Versions, other)
+            .is_err(),
+        "a directory refuses to read as a version"
+    );
 }
 
 // ---- ASM-2A: instantiate-part, end to end through a real workspace ----

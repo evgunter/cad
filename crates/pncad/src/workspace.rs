@@ -4,39 +4,56 @@
 //! A workspace is a folder of `*.pncad` save files, its *heads*, each a
 //! document's current state, and a store beside them that keeps every
 //! version it is given and only grows (ASSEMBLY AQ1). A *version* is a
-//! document's canonical bytes, named by its pin; the store keeps them
-//! in two areas ([`Area`]): the versions area holds every head and
-//! everything a head pins, transitively, and is the only area a
-//! resolution reads; the history area is for undo. Where the files
-//! live is a [`Backend`]: a directory ([`Workspace::open`]) or memory
-//! ([`Workspace::in_memory`]).
+//! document's canonical bytes, named by its pin; the store keeps each
+//! once, in one of two areas ([`Area`]): the versions area holds every
+//! head and everything a head pins, transitively, and is the only area
+//! a resolution reads; the history area is for undo. Beside each
+//! version the store marks which documents hold it, since a fork shares
+//! its original's versions and a pin alone does not say which document
+//! it is of. Where the files live is a [`Backend`]: a directory
+//! ([`Workspace::open`]) or memory ([`Workspace::in_memory`]); the
+//! layout is in [`store`]'s docs.
 //!
 //! [`Workspace::open`] scans the heads, reading each file's `id:`
 //! header line (never the body) into an id → path map; a duplicate id
 //! is a typed refusal naming both paths, because identity is the
-//! store's uniqueness invariant.
+//! store's uniqueness invariant. A store whose format file this build
+//! does not read refuses ([`WorkspaceError::StoreFormat`]).
 //!
 //! [`Workspace::resolve`] takes a [`DocRef`] and serves the version it
-//! pins, whatever the document's head: from the versions area, the
-//! bytes checked against the pin they are named by, or from the head
-//! when the head is that version. Either way the document comes
-//! through the full load door sequence ([`crate::document::load`]:
-//! validation and ambient-ε reconciliation). A version the store does
-//! not hold refuses typed ([`WorkspaceError::NotHeld`]): a reference is
-//! never silently retargeted. A plain folder with no store resolves
-//! its heads as before, and its store is made by the first write.
+//! pins, whatever the document's head: from the versions area where
+//! the store marks the document as holding it, the bytes checked
+//! against the pin they are named by, or from the head when the head is
+//! that version. Either way the document comes through the full load
+//! door sequence ([`crate::document::load`]: validation and ambient-ε
+//! reconciliation). Any other version refuses typed
+//! ([`WorkspaceError::NotHeld`]): a reference is never silently
+//! retargeted, and a pin asked for under another document's id is not
+//! that document's version. A plain folder with no store resolves its
+//! heads as before, and its store is made by the first write.
+//!
+//! **A version is a file whose bytes hash to its name.** A file under a
+//! version's name that does not is no version: a resolution serves the
+//! head instead where the head is that version, and refuses
+//! [`WorkspaceError::VersionHash`] where nothing else holds it; a write
+//! door that has the true bytes writes them over it. Once a file holds
+//! its version it is never written again.
 //!
 //! **Every door that moves a head writes the version and its closure.**
 //! [`Workspace::create`], [`Workspace::resave`], [`Workspace::save_at`]
 //! and [`Workspace::save_as_new_document`] each write the document's
 //! version and every version it pins, transitively, into the versions
-//! area before the head, copying each pinned version from this store or
-//! from the [`VersionSource`]s the caller names, and refuse
+//! area before the head, copying each pinned version's bytes from this
+//! store or from the [`VersionSource`]s the caller names, and refuse
 //! [`WorkspaceError::NotHeld`] only when none has it. A head a door
 //! replaces is kept in the versions area first, so a reference pinning
-//! it still resolves. The doors that write over a head name the head
-//! they replace ([`Replaces`]) and refuse [`WorkspaceError::HeadMoved`]
-//! when another writer moved it.
+//! it still resolves, and a head that cannot be kept is not replaced
+//! ([`WorkspaceError::WouldDropHead`]). The doors that write over a
+//! head name the head they replace ([`Replaces`]) and refuse
+//! [`WorkspaceError::HeadMoved`] when another writer moved it. A door
+//! reads the folder afresh, and holds the store's lock from that read
+//! until its head is written, so no other writer moves the head
+//! between the check and the write.
 //!
 //! **A save is two acts** (ASSEMBLY A4). [`Workspace::save_at`] writes
 //! a document at a caller-named file in the store and KEEPS its
@@ -50,9 +67,9 @@
 //!
 //! [`DocumentId::derive`]: crate::document::DocumentId::derive
 
-mod store;
+pub mod store;
 
-pub use store::{Area, Backend, DirBackend, MemoryBackend, STORE_DIR};
+pub use store::{Area, Backend, DirBackend, MemoryBackend, STORE_DIR, STORE_FORMAT, StoreLock};
 
 use editor_core::say;
 use std::collections::{BTreeMap, BTreeSet};
@@ -107,6 +124,26 @@ pub const HEAD_MOVED_RECOURSE: &str = "overwrite it, save this as a new document
 /// `Recourse:` label.
 pub const VERSION_HASH_RECOURSE: &str =
     "restore the file from a copy of the store (git restores it), or remove it";
+
+/// The recourse a [`WorkspaceError::StoreFormat`] ends on, after its
+/// `Recourse:` label.
+pub const STORE_FORMAT_RECOURSE: &str =
+    "open the folder with the pncad that wrote its store, or restore the store's `format` file";
+
+/// The recourse a [`WorkspaceError::WouldDropHead`] ends on, after its
+/// `Recourse:` label.
+pub const WOULD_DROP_HEAD_RECOURSE: &str =
+    "repair that file or move it out of the folder, then save again";
+
+/// **A document's head and the version it is**: what a refusal about
+/// another version of the document names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HeadAt {
+    /// The head's file.
+    pub path: PathBuf,
+    /// The version it is.
+    pub pin: ContentPin,
+}
 
 /// Typed workspace refusal (fail loud; no silent best-effort scans
 /// or resolves).
@@ -167,17 +204,36 @@ pub enum WorkspaceError {
         /// The typed persistence refusal (boxed, as in `Header`).
         error: Box<PersistError>,
     },
-    /// The store holds no version of the document whose bytes hash to
-    /// the pin: neither its versions area nor its head. Recourse:
-    /// [`NOT_HELD_RECOURSE`].
+    /// The store does not hold the version for the document: its
+    /// versions area does not keep it marked as that document's, and
+    /// its head is not that version. Recourse: [`NOT_HELD_RECOURSE`].
     NotHeld {
         /// The document.
         id: DocumentId,
         /// The version asked for.
         wanted: ContentPin,
-        /// The document's head and the version it is, where the store
-        /// has one.
-        head: Option<(PathBuf, ContentPin)>,
+        /// The document's head, where the store has one.
+        head: Option<HeadAt>,
+    },
+    /// The store's format file names a layout this build does not
+    /// read, or the store holds versions and has no format file: it was
+    /// written by another pncad, and reading it as this one's would
+    /// misread it. Recourse: [`STORE_FORMAT_RECOURSE`].
+    StoreFormat {
+        /// The format file.
+        path: PathBuf,
+        /// What it holds (its first line), or `None` where there is
+        /// none.
+        found: Option<String>,
+    },
+    /// A write would replace the head at `path`, which does not read as
+    /// a version the store can keep, so the replaced head would be
+    /// lost. Nothing is written. Recourse: [`WOULD_DROP_HEAD_RECOURSE`].
+    WouldDropHead {
+        /// The head.
+        path: PathBuf,
+        /// Why it does not read (boxed: this enum).
+        error: Box<WorkspaceError>,
     },
     /// A file of the versions area whose bytes are not the version it
     /// is named by: it changed after it was written. Recourse:
@@ -336,7 +392,7 @@ impl Staged for WorkspaceError {
             ),
             Self::NotHeld { id, wanted, head } => {
                 write!(f, "this store holds no version {wanted} of document {id}")?;
-                if let Some((path, pin)) = head {
+                if let Some(HeadAt { path, pin }) = head {
                     write!(f, "; its head `{}` is version {pin}", path.display())?;
                 }
                 // A carrier that names the stage says the recourse
@@ -352,6 +408,35 @@ impl Staged for WorkspaceError {
                 path.display(),
                 Recourse(VERSION_HASH_RECOURSE)
             ),
+            Self::StoreFormat { path, found } => {
+                match found {
+                    Some(found) => write!(
+                        f,
+                        "the store's format file `{}` says `{found}`, a layout this pncad does \
+                         not read: a newer pncad wrote it",
+                        path.display()
+                    )?,
+                    None => write!(
+                        f,
+                        "the store holds versions but has no format file `{}`, so this pncad \
+                         cannot tell how they are laid out",
+                        path.display()
+                    )?,
+                }
+                write!(f, ". {}", Recourse(STORE_FORMAT_RECOURSE))
+            }
+            Self::WouldDropHead { path, error } => {
+                say!(
+                    f,
+                    format_args!(
+                        "this save would replace `{}`, which does not read as a version the \
+                         store could keep: ",
+                        path.display()
+                    ),
+                    LabelledBy(&**error, Labels::Stripped, by)
+                )?;
+                write!(f, ". {}", Recourse(WOULD_DROP_HEAD_RECOURSE))
+            }
             Self::HeadMoved {
                 id,
                 path,
@@ -433,21 +518,30 @@ pub enum Replaces {
 /// the target store itself: another folder's store, or the parts an
 /// evaluation holds.
 pub trait VersionSource {
-    /// The version `doc_ref` pins, or `None` where this source does not
-    /// have it. A document answered whose pin is not `doc_ref.pin` is
-    /// not that version, and a write door reads it as `None`.
+    /// The canonical bytes of the version `doc_ref` pins, where this
+    /// source holds it as document `doc_ref.id`'s, or `None` where it
+    /// does not. A write door takes only bytes that hash to
+    /// `doc_ref.pin`.
     ///
     /// # Errors
     ///
     /// The source's own refusal for a version it has and cannot read.
-    fn version(&self, doc_ref: &DocRef, tol: Tol) -> Result<Option<ProfileDoc>, WorkspaceError>;
+    fn version(&self, doc_ref: &DocRef, tol: Tol) -> Result<Option<Vec<u8>>, WorkspaceError>;
 }
 
 /// A store is a source of every version it resolves.
 impl VersionSource for Workspace {
-    fn version(&self, doc_ref: &DocRef, tol: Tol) -> Result<Option<ProfileDoc>, WorkspaceError> {
-        match self.resolve(doc_ref, tol) {
-            Ok(doc) => Ok(Some(doc)),
+    fn version(&self, doc_ref: &DocRef, tol: Tol) -> Result<Option<Vec<u8>>, WorkspaceError> {
+        match self.served(doc_ref, tol) {
+            Ok(Served::Kept(bytes)) => Ok(Some(bytes)),
+            Ok(Served::Head(doc)) => {
+                canonical_bytes(&doc, tol)
+                    .map(Some)
+                    .map_err(|error| WorkspaceError::Save {
+                        id: doc_ref.id,
+                        error: Box::new(error),
+                    })
+            }
             Err(WorkspaceError::NotHeld { .. } | WorkspaceError::UnknownId { .. }) => Ok(None),
             Err(e) => Err(e),
         }
@@ -464,14 +558,41 @@ pub struct Workspace {
     by_id: BTreeMap<DocumentId, PathBuf>,
 }
 
+/// What a resolution serves: a version's bytes from the versions area,
+/// or the head, which is that version.
+enum Served {
+    Kept(Vec<u8>),
+    Head(ProfileDoc),
+}
+
+/// What the versions area has under a version's name.
+enum Kept {
+    /// The version: bytes that hash to its name.
+    Held(Vec<u8>),
+    /// A file whose bytes do not: no version, refused as the
+    /// [`WorkspaceError::VersionHash`] it carries where nothing else
+    /// holds the version.
+    Bad(WorkspaceError),
+    /// No file.
+    Absent,
+}
+
+/// A version a write door owes the store: its bytes where the versions
+/// area does not hold them, and the mark of the document holding it.
+struct Owe {
+    id: DocumentId,
+    pin: ContentPin,
+    bytes: Option<Vec<u8>>,
+}
+
 /// The versions a write door owes the versions area, gathered before
 /// anything is written.
 #[derive(Default)]
 struct Closure {
-    /// Pins already looked at.
-    seen: BTreeSet<ContentPin>,
-    /// Canonical bytes to write, each after the versions it pins.
-    owed: Vec<Vec<u8>>,
+    /// The (document, version) pairs already looked at.
+    seen: BTreeSet<(DocumentId, ContentPin)>,
+    /// What to write, each after the versions it pins.
+    owed: Vec<Owe>,
     /// The head each id was looked up at, once per write.
     heads: BTreeMap<DocumentId, Option<(PathBuf, ContentPin, ProfileDoc)>>,
 }
@@ -481,9 +602,53 @@ struct Closure {
 enum Owed {
     /// The version written: everything it pins must be held.
     All,
-    /// A head being replaced: what it pins that the store holds is
-    /// kept, and a version the store never held stays not held.
+    /// A head being replaced: what it pins that the store or a head
+    /// holds is kept, and a version nothing holds stays not held.
     Held,
+}
+
+/// The folder's heads, read into an id → head map, after the store's
+/// format is checked. See [`Workspace::open`].
+fn scan(store: &dyn Backend) -> Result<BTreeMap<DocumentId, PathBuf>, WorkspaceError> {
+    check_format(store)?;
+    let mut by_id: BTreeMap<DocumentId, PathBuf> = BTreeMap::new();
+    for path in store.heads()? {
+        let text = store.read_head(&path)?;
+        let id = header_document_id(&text).map_err(|error| WorkspaceError::Header {
+            path: path.clone(),
+            error: Box::new(error),
+        })?;
+        if let Some(first) = by_id.get(&id) {
+            return Err(WorkspaceError::DuplicateId {
+                id,
+                first: first.clone(),
+                second: path,
+            });
+        }
+        by_id.insert(id, path);
+    }
+    Ok(by_id)
+}
+
+/// Refuses a store this build does not read: a format file naming
+/// another layout, or none where the store holds anything.
+fn check_format(store: &dyn Backend) -> Result<(), WorkspaceError> {
+    let refuse = |found| WorkspaceError::StoreFormat {
+        path: store::format_path(store.root()),
+        found,
+    };
+    match store.format()? {
+        Some(bytes) if bytes == STORE_FORMAT.as_bytes() => Ok(()),
+        Some(bytes) => Err(refuse(Some(
+            String::from_utf8_lossy(&bytes)
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .to_owned(),
+        ))),
+        None if store.holds_any()? => Err(refuse(None)),
+        None => Ok(()),
+    }
 }
 
 impl Workspace {
@@ -497,7 +662,8 @@ impl Workspace {
     /// # Errors
     ///
     /// [`WorkspaceError::Io`] naming the failing path,
-    /// [`WorkspaceError::Header`] for an unreadable header,
+    /// [`WorkspaceError::StoreFormat`] for a store this build does not
+    /// read, [`WorkspaceError::Header`] for an unreadable header,
     /// [`WorkspaceError::DuplicateId`] naming both claimants.
     pub fn open(dir: impl AsRef<Path>) -> Result<Self, WorkspaceError> {
         Self::over(Arc::new(DirBackend::new(dir.as_ref().to_path_buf())))
@@ -519,22 +685,7 @@ impl Workspace {
     ///
     /// As [`Self::open`].
     pub fn over(store: Arc<dyn Backend>) -> Result<Self, WorkspaceError> {
-        let mut by_id: BTreeMap<DocumentId, PathBuf> = BTreeMap::new();
-        for path in store.heads()? {
-            let text = store.read_head(&path)?;
-            let id = header_document_id(&text).map_err(|error| WorkspaceError::Header {
-                path: path.clone(),
-                error: Box::new(error),
-            })?;
-            if let Some(first) = by_id.get(&id) {
-                return Err(WorkspaceError::DuplicateId {
-                    id,
-                    first: first.clone(),
-                    second: path,
-                });
-            }
-            by_id.insert(id, path);
-        }
+        let by_id = scan(&*store)?;
         Ok(Self { store, by_id })
     }
 
@@ -549,38 +700,80 @@ impl Workspace {
     }
 
     /// The scanned id → head map (path-sorted scan, so iteration is
-    /// deterministic).
+    /// deterministic). A write door scans again, so after one this is
+    /// the folder as that door found it.
     pub fn documents(&self) -> &BTreeMap<DocumentId, PathBuf> {
         &self.by_id
     }
 
     /// Resolves a [`DocRef`]: the version it pins, from the versions
-    /// area or from the head when the head is that version, loaded
-    /// through the full door sequence.
+    /// area where the store marks the document as holding it, or from
+    /// the head when the head is that version, loaded through the full
+    /// door sequence.
     ///
     /// # Errors
     ///
     /// [`WorkspaceError::NotHeld`] for a version the store does not
-    /// hold, carrying the head where there is one;
+    /// hold as that document's, carrying the head where there is one;
     /// [`WorkspaceError::UnknownId`] for an id with no head and no
     /// version held; [`WorkspaceError::VersionHash`] for a version file
-    /// whose bytes are not the version it is named by;
-    /// [`WorkspaceError::Io`], [`WorkspaceError::Load`] (any
-    /// [`PersistError`], the ambient-ε reconciliation refusal
-    /// included) and [`WorkspaceError::Pin`] for the file read.
+    /// whose bytes are not the version it is named by, where the head
+    /// is not that version either; [`WorkspaceError::Io`],
+    /// [`WorkspaceError::Load`] (any [`PersistError`], the ambient-ε
+    /// reconciliation refusal included) and [`WorkspaceError::Pin`]
+    /// for the file read.
     pub fn resolve(&self, doc_ref: &DocRef, tol: Tol) -> Result<ProfileDoc, WorkspaceError> {
-        if let Some(doc) = self.kept(doc_ref, tol)? {
-            return Ok(doc);
+        match self.served(doc_ref, tol)? {
+            Served::Kept(bytes) => {
+                load_canonical(&bytes, doc_ref.id, tol).map_err(|error| WorkspaceError::Load {
+                    path: Area::Versions.path(self.root(), doc_ref.pin),
+                    error: Box::new(error),
+                })
+            }
+            Served::Head(doc) => Ok(doc),
         }
-        let (doc, head) = self.head(doc_ref.id, tol)?;
-        if head != doc_ref.pin {
-            return Err(WorkspaceError::NotHeld {
-                id: doc_ref.id,
-                wanted: doc_ref.pin,
-                head: Some((self.by_id[&doc_ref.id].clone(), head)),
-            });
+    }
+
+    /// What [`Self::resolve`] serves, unloaded where it is bytes.
+    fn served(&self, doc_ref: &DocRef, tol: Tol) -> Result<Served, WorkspaceError> {
+        let DocRef { id, pin } = *doc_ref;
+        let marked = self.store.marked(id, pin)?;
+        let mut bad = None;
+        if marked {
+            match self.kept(pin)? {
+                Kept::Held(bytes) => return Ok(Served::Kept(bytes)),
+                Kept::Bad(e) => bad = Some(e),
+                Kept::Absent => {}
+            }
         }
-        Ok(doc)
+        let Some(path) = self.by_id.get(&id) else {
+            return Err(bad.unwrap_or(if marked {
+                WorkspaceError::NotHeld {
+                    id,
+                    wanted: pin,
+                    head: None,
+                }
+            } else {
+                WorkspaceError::UnknownId { id }
+            }));
+        };
+        let (doc, head) = match self.load_head(path, tol) {
+            Ok(head) => head,
+            Err(e) => return Err(bad.unwrap_or(e)),
+        };
+        if head == pin {
+            // A bad file under this version's name is repaired at the
+            // next write that owes the version.
+            return Ok(Served::Head(doc));
+        }
+        Err(bad.unwrap_or(WorkspaceError::NotHeld {
+            id,
+            wanted: pin,
+            head: Some(HeadAt {
+                path: path.clone(),
+                pin: head,
+            }),
+        }))
     }
 
     /// **The head of `id`**: its file's document, with the pin it
@@ -606,7 +799,16 @@ impl Workspace {
     /// The head at `path`, loaded and pinned.
     fn load_head(&self, path: &Path, tol: Tol) -> Result<(ProfileDoc, ContentPin), WorkspaceError> {
         let text = self.store.read_head(path)?;
-        let doc = load(&text, tol).map_err(|error| WorkspaceError::Load {
+        Self::parse_head(path, &text, tol)
+    }
+
+    /// The head `text` read from `path`, loaded and pinned.
+    fn parse_head(
+        path: &Path,
+        text: &str,
+        tol: Tol,
+    ) -> Result<(ProfileDoc, ContentPin), WorkspaceError> {
+        let doc = load(text, tol).map_err(|error| WorkspaceError::Load {
             path: path.to_path_buf(),
             error: Box::new(error),
         })?;
@@ -617,54 +819,72 @@ impl Workspace {
         Ok((doc, pin))
     }
 
-    /// Version `doc_ref.pin` as the versions area keeps it, or `None`
-    /// where the area does not hold it.
-    fn kept(&self, doc_ref: &DocRef, tol: Tol) -> Result<Option<ProfileDoc>, WorkspaceError> {
-        let Some(bytes) = self.store.version(Area::Versions, doc_ref.pin)? else {
-            return Ok(None);
+    /// What the versions area has under version `pin`'s name: the one
+    /// test of whether a file is that version is its bytes' hash.
+    fn kept(&self, pin: ContentPin) -> Result<Kept, WorkspaceError> {
+        let Some(bytes) = self.store.version(Area::Versions, pin)? else {
+            return Ok(Kept::Absent);
         };
-        let path = Area::Versions.path(self.root(), doc_ref.pin);
         let found = ContentPin::of_bytes(&bytes);
-        if found != doc_ref.pin {
-            return Err(WorkspaceError::VersionHash { path, found });
+        if found != pin {
+            return Ok(Kept::Bad(WorkspaceError::VersionHash {
+                path: Area::Versions.path(self.root(), pin),
+                found,
+            }));
         }
-        load_canonical(&bytes, doc_ref.id, tol)
-            .map(Some)
-            .map_err(|error| WorkspaceError::Load {
-                path,
-                error: Box::new(error),
-            })
+        Ok(Kept::Held(bytes))
+    }
+
+    /// Runs write door `door` holding the store's lock, over the folder
+    /// read afresh: no other writer moves a head between the door's
+    /// read and its write.
+    fn locked<T>(
+        &mut self,
+        door: impl FnOnce(&mut Self) -> Result<T, WorkspaceError>,
+    ) -> Result<T, WorkspaceError> {
+        let store = Arc::clone(&self.store);
+        let _lock = store.lock()?;
+        self.by_id = scan(&*store)?;
+        door(self)
     }
 
     /// Creates a head for `doc` at `{id}.pncad` (split's write side)
     /// and returns its path. The name is a function of the identity,
     /// so two split runs write byte-identical stores (D9). A new head
     /// replaces nothing: an id the store already holds refuses as the
-    /// scan does, naming its file.
+    /// scan does, naming its file, and a file there that holds another
+    /// document refuses as [`Self::save_at`] does.
+    ///
+    /// Everything `doc` pins must be held, by this store or by one of
+    /// `from`: an assembly is created after its parts, or with the
+    /// store that holds them named.
     ///
     /// # Errors
     ///
     /// [`WorkspaceError::DuplicateId`] (`second` names the path this
-    /// create would have written), [`WorkspaceError::Save`] for a
-    /// document the shared validator refuses,
-    /// [`WorkspaceError::NotHeld`] for a pinned version no store has,
-    /// [`WorkspaceError::Io`].
+    /// create would have written),
+    /// [`WorkspaceError::SaveWouldReplaceDocument`],
+    /// [`WorkspaceError::Save`] for a document the shared validator
+    /// refuses, [`WorkspaceError::NotHeld`] for a pinned version no
+    /// store has, [`WorkspaceError::Io`].
     pub fn create(
         &mut self,
         doc: &ProfileDoc,
         from: &[&dyn VersionSource],
         tol: Tol,
     ) -> Result<PathBuf, WorkspaceError> {
-        let id = doc.id();
-        let path = self.root().join(format!("{id}.{DOC_EXTENSION}"));
-        if let Some(first) = self.by_id.get(&id) {
-            return Err(WorkspaceError::DuplicateId {
-                id,
-                first: first.clone(),
-                second: path,
-            });
-        }
-        self.land(doc, path, None, from, tol)
+        self.locked(|ws| {
+            let id = doc.id();
+            let path = ws.root().join(format!("{id}.{DOC_EXTENSION}"));
+            if let Some(first) = ws.by_id.get(&id) {
+                return Err(WorkspaceError::DuplicateId {
+                    id,
+                    first: first.clone(),
+                    second: path,
+                });
+            }
+            ws.land(doc, path, Replaces::Overwrite, from, tol)
+        })
     }
 
     /// Rewrites the head of an EXISTING document with `doc`'s state
@@ -675,9 +895,10 @@ impl Workspace {
     ///
     /// # Errors
     ///
-    /// [`WorkspaceError::UnknownId`] for an id the scan never saw,
-    /// [`WorkspaceError::HeadMoved`] for a head `replaces` does not
-    /// name, then [`Self::create`]'s write refusals.
+    /// [`WorkspaceError::UnknownId`] for an id the folder has no head
+    /// of, [`WorkspaceError::HeadMoved`] for a head `replaces` does not
+    /// name, [`WorkspaceError::WouldDropHead`] for a head that cannot
+    /// be kept, then [`Self::create`]'s write refusals.
     pub fn resave(
         &mut self,
         doc: &ProfileDoc,
@@ -685,11 +906,13 @@ impl Workspace {
         from: &[&dyn VersionSource],
         tol: Tol,
     ) -> Result<PathBuf, WorkspaceError> {
-        let id = doc.id();
-        let Some(path) = self.by_id.get(&id).cloned() else {
-            return Err(WorkspaceError::UnknownId { id });
-        };
-        self.land(doc, path, Some(replaces), from, tol)
+        self.locked(|ws| {
+            let id = doc.id();
+            let Some(path) = ws.by_id.get(&id).cloned() else {
+                return Err(WorkspaceError::UnknownId { id });
+            };
+            ws.land(doc, path, replaces, from, tol)
+        })
     }
 
     /// Saves `doc` at `target`, a head of this store — the ordinary
@@ -697,8 +920,8 @@ impl Workspace {
     /// A4). The document's identity is kept: a save says which version
     /// of a part is on disk, never which part it is.
     ///
-    /// The scan decides which act this is, before anything is
-    /// written:
+    /// The folder, read afresh, decides which act this is, before
+    /// anything is written:
     ///
     /// - `target` is the head of a DIFFERENT document — refused
     ///   [`WorkspaceError::SaveWouldReplaceDocument`], because the
@@ -725,8 +948,8 @@ impl Workspace {
     /// [`WorkspaceError::SaveTargetNotInStore`],
     /// [`WorkspaceError::SaveWouldReplaceDocument`],
     /// [`WorkspaceError::SaveWouldDuplicateId`],
-    /// [`WorkspaceError::HeadMoved`], then [`Self::create`]'s write
-    /// refusals.
+    /// [`WorkspaceError::HeadMoved`], [`WorkspaceError::WouldDropHead`],
+    /// then [`Self::create`]'s write refusals.
     pub fn save_at(
         &mut self,
         doc: &ProfileDoc,
@@ -736,6 +959,19 @@ impl Workspace {
         tol: Tol,
     ) -> Result<PathBuf, WorkspaceError> {
         let path = self.store_path(target.as_ref())?;
+        self.locked(|ws| ws.save_at_path(doc, path, replaces, from, tol))
+    }
+
+    /// [`Self::save_at`] at the store's own spelling of the target,
+    /// holding the lock.
+    fn save_at_path(
+        &mut self,
+        doc: &ProfileDoc,
+        path: PathBuf,
+        replaces: Replaces,
+        from: &[&dyn VersionSource],
+        tol: Tol,
+    ) -> Result<PathBuf, WorkspaceError> {
         let id = doc.id();
         // Replacing another document is refused first: it is refused
         // whichever act this would have been, so a save that also
@@ -757,7 +993,7 @@ impl Workspace {
                 requested: path,
             });
         }
-        self.land(doc, path, Some(replaces), from, tol)
+        self.land(doc, path, replaces, from, tol)
     }
 
     /// Saves `doc` AS A NEW DOCUMENT: the same content under a fresh
@@ -774,8 +1010,9 @@ impl Workspace {
     /// The fork's CONTENT PIN equals the original's: the pin's
     /// preimage is the canonical bytes, which leave the id out (A4 —
     /// the id answers which part, the pin which version), so the fork
-    /// shares its original's versions. The two heads differ, in the
-    /// `id:` header line and the snapshot's own id.
+    /// shares its original's version files, and the store marks the
+    /// new id as holding them. The two heads differ, in the `id:`
+    /// header line and the snapshot's own id.
     ///
     /// # Errors
     ///
@@ -801,75 +1038,147 @@ impl Workspace {
         Ok((id, path))
     }
 
-    /// **The one write every head-moving door ends in.** Checks the
-    /// head at `path` is the one `replaces` names (`None`: a door that
-    /// has already refused any head there), gathers the versions owed
-    /// — `doc`'s closure, then the replaced head's — and only then
-    /// writes them, each after what it pins, then the head.
+    /// **The one write every head-moving door ends in**, holding the
+    /// store's lock. Reads the head at `path` from the folder and checks
+    /// it is the one `replaces` names, gathers the versions owed —
+    /// `doc`'s closure, then the replaced head's — and only then writes
+    /// them, each after what it pins, then the head.
     fn land(
         &mut self,
         doc: &ProfileDoc,
         path: PathBuf,
-        replaces: Option<Replaces>,
+        replaces: Replaces,
         from: &[&dyn VersionSource],
         tol: Tol,
     ) -> Result<PathBuf, WorkspaceError> {
         let id = doc.id();
-        let present = self.by_id.get(&id) == Some(&path);
-        let replaced = match (replaces, present) {
-            (None | Some(Replaces::Overwrite), false) => None,
-            (Some(Replaces::Head(expected)), false) => {
-                return Err(WorkspaceError::HeadMoved {
-                    id,
-                    path,
-                    expected,
-                    found: None,
-                });
-            }
-            (Some(Replaces::Head(expected)), true) => {
-                let (old, found) = self.load_head(&path, tol)?;
-                if found != expected {
-                    return Err(WorkspaceError::HeadMoved {
-                        id,
-                        path,
-                        expected,
-                        found: Some(found),
-                    });
-                }
-                Some(old)
-            }
-            // An overwrite keeps the head it replaces only where that
-            // head reads as a version at all.
-            (None | Some(Replaces::Overwrite), true) => {
-                self.load_head(&path, tol).ok().map(|(old, _)| old)
-            }
-        };
-        let saved = |error| WorkspaceError::Save {
+        let replaced = self.replaced(id, &path, replaces, tol)?;
+        let saved = |id, error| WorkspaceError::Save {
             id,
             error: Box::new(error),
         };
-        let text = save(doc, tol).map_err(saved)?;
+        let text = save(doc, tol).map_err(|e| saved(id, e))?;
         let mut closure = Closure::default();
         self.owe(doc, Owed::All, from, &mut closure, tol)?;
-        closure.owed.push(canonical_bytes(doc, tol).map_err(saved)?);
+        let bytes = canonical_bytes(doc, tol).map_err(|e| saved(id, e))?;
+        self.owe_version(id, bytes, &mut closure)?;
         if let Some(old) = &replaced {
             self.owe(old, Owed::Held, &[], &mut closure, tol)?;
-            if let Ok(bytes) = canonical_bytes(old, tol) {
-                closure.owed.push(bytes);
-            }
+            let bytes = canonical_bytes(old, tol).map_err(|e| saved(id, e))?;
+            self.owe_version(id, bytes, &mut closure)?;
         }
-        for bytes in &closure.owed {
-            self.store.put_version(Area::Versions, bytes)?;
+        if self.store.format()?.is_none() {
+            self.store.write_format(STORE_FORMAT.as_bytes())?;
+        }
+        let mut written = BTreeSet::new();
+        for Owe { id, pin, bytes } in closure.owed {
+            if let Some(bytes) = bytes
+                && written.insert(pin)
+            {
+                self.store.write_version(Area::Versions, pin, &bytes)?;
+            }
+            if !self.store.marked(id, pin)? {
+                self.store.mark(id, pin)?;
+            }
         }
         self.store.write_head(&path, &text)?;
         self.by_id.insert(id, path.clone());
         Ok(path)
     }
 
+    /// The head at `path` a write replaces, read from the folder:
+    /// `None` where there is none, the head's document where it is the
+    /// one `replaces` names, and a refusal otherwise. A head that does
+    /// not read as a version cannot be kept, so it is not replaced.
+    fn replaced(
+        &self,
+        id: DocumentId,
+        path: &Path,
+        replaces: Replaces,
+        tol: Tol,
+    ) -> Result<Option<ProfileDoc>, WorkspaceError> {
+        let text = match self.store.read_head(path) {
+            Ok(text) => text,
+            Err(WorkspaceError::Io {
+                kind: std::io::ErrorKind::NotFound,
+                ..
+            }) => {
+                return match replaces {
+                    Replaces::Overwrite => Ok(None),
+                    Replaces::Head(expected) => Err(WorkspaceError::HeadMoved {
+                        id,
+                        path: path.to_path_buf(),
+                        expected,
+                        found: None,
+                    }),
+                };
+            }
+            Err(e) => return Err(e),
+        };
+        let unkept = |error| WorkspaceError::WouldDropHead {
+            path: path.to_path_buf(),
+            error: Box::new(error),
+        };
+        let held = header_document_id(&text).map_err(|error| {
+            unkept(WorkspaceError::Header {
+                path: path.to_path_buf(),
+                error: Box::new(error),
+            })
+        })?;
+        if held != id {
+            return Err(WorkspaceError::SaveWouldReplaceDocument {
+                id: held,
+                path: path.to_path_buf(),
+            });
+        }
+        let (old, found) = Self::parse_head(path, &text, tol).map_err(unkept)?;
+        if let Replaces::Head(expected) = replaces
+            && found != expected
+        {
+            return Err(WorkspaceError::HeadMoved {
+                id,
+                path: path.to_path_buf(),
+                expected,
+                found: Some(found),
+            });
+        }
+        Ok(Some(old))
+    }
+
+    /// Adds version `bytes` of document `id` to `closure`: its bytes
+    /// where the versions area does not hold them (a bad file under its
+    /// name is written over), and its mark.
+    fn owe_version(
+        &self,
+        id: DocumentId,
+        bytes: Vec<u8>,
+        closure: &mut Closure,
+    ) -> Result<(), WorkspaceError> {
+        let pin = ContentPin::of_bytes(&bytes);
+        if !closure.seen.insert((id, pin)) {
+            return Ok(());
+        }
+        let bytes = match self.kept(pin)? {
+            Kept::Held(_) => None,
+            Kept::Bad(_) | Kept::Absent => Some(bytes),
+        };
+        closure.owed.push(Owe { id, pin, bytes });
+        Ok(())
+    }
+
     /// Adds to `closure` every version `doc` pins, transitively, that
-    /// the versions area lacks: each from this store's head, or from
-    /// the first of `from` that has it, after the versions it pins in
-    /// turn. A version the area holds already holds its own closure.
+    /// the store does not hold as its document's: each from the
+    /// versions area where the bytes are there under another document,
+    /// from its document's head where the head is that version, or
+    /// from the first of `from` that has bytes hashing to the pin,
+    /// after the versions it pins in turn.
+    ///
+    /// A version the store holds as its document's is not walked: a
+    /// door that wrote it under [`Owed::All`] wrote its closure, so it
+    /// holds every version it pins, and a head kept when replaced
+    /// ([`Owed::Held`]) holds what of its closure the store or a head
+    /// held then, and a pin of it that nothing held resolves
+    /// [`WorkspaceError::NotHeld`] when asked for.
     fn owe(
         &self,
         doc: &ProfileDoc,
@@ -882,57 +1191,82 @@ impl Workspace {
             let Some(Node::InstantiatePart { doc_ref, .. }) = doc.node(node) else {
                 continue;
             };
-            if !closure.seen.insert(doc_ref.pin) || self.store.holds(Area::Versions, doc_ref.pin)? {
+            let DocRef { id, pin } = *doc_ref;
+            if !closure.seen.insert((id, pin)) {
                 continue;
             }
-            let head = match closure.heads.get(&doc_ref.id) {
+            let kept = self.kept(pin)?;
+            if matches!(kept, Kept::Held(_)) {
+                if !self.store.marked(id, pin)? {
+                    closure.owed.push(Owe {
+                        id,
+                        pin,
+                        bytes: None,
+                    });
+                }
+                continue;
+            }
+            let head = match closure.heads.get(&id) {
                 Some(head) => head.clone(),
                 None => {
-                    let head = match self.by_id.get(&doc_ref.id) {
+                    let head = match self.by_id.get(&id) {
                         None => None,
-                        Some(path) => match self.load_head(path, tol) {
-                            Ok((doc, pin)) => Some((path.clone(), pin, doc)),
-                            Err(e) if owed == Owed::All => return Err(e),
-                            Err(_) => None,
-                        },
+                        Some(path) => {
+                            let (doc, pin) = self.load_head(path, tol)?;
+                            Some((path.clone(), pin, doc))
+                        }
                     };
-                    closure.heads.insert(doc_ref.id, head.clone());
+                    closure.heads.insert(id, head.clone());
                     head
                 }
             };
             let mut found = match head {
-                Some((_, pin, part)) if pin == doc_ref.pin => Some(part),
+                Some((_, at, part)) if at == pin => Some(part),
                 _ => None,
             };
             for source in from {
                 if found.is_some() {
                     break;
                 }
-                found = source
-                    .version(doc_ref, tol)?
-                    .filter(|part| content_pin(part, tol).is_ok_and(|pin| pin == doc_ref.pin));
+                let Some(bytes) = source.version(doc_ref, tol)? else {
+                    continue;
+                };
+                if ContentPin::of_bytes(&bytes) != pin {
+                    continue;
+                }
+                found = Some(load_canonical(&bytes, id, tol).map_err(|error| {
+                    WorkspaceError::Load {
+                        path: Area::Versions.path(self.root(), pin),
+                        error: Box::new(error),
+                    }
+                })?);
             }
             let Some(part) = found else {
                 if owed == Owed::Held {
                     continue;
                 }
-                return Err(WorkspaceError::NotHeld {
-                    id: doc_ref.id,
-                    wanted: doc_ref.pin,
-                    head: closure.heads[&doc_ref.id]
-                        .as_ref()
-                        .map(|(path, pin, _)| (path.clone(), *pin)),
+                return Err(match kept {
+                    Kept::Bad(e) => e,
+                    Kept::Held(_) | Kept::Absent => WorkspaceError::NotHeld {
+                        id,
+                        wanted: pin,
+                        head: closure.heads[&id].as_ref().map(|(path, pin, _)| HeadAt {
+                            path: path.clone(),
+                            pin: *pin,
+                        }),
+                    },
                 });
             };
             self.owe(&part, owed, from, closure, tol)?;
-            closure
-                .owed
-                .push(
-                    canonical_bytes(&part, tol).map_err(|error| WorkspaceError::Save {
-                        id: doc_ref.id,
-                        error: Box::new(error),
-                    })?,
-                );
+            let bytes = canonical_bytes(&part, tol).map_err(|error| WorkspaceError::Save {
+                id,
+                error: Box::new(error),
+            })?;
+            closure.owed.push(Owe {
+                id,
+                pin,
+                bytes: Some(bytes),
+            });
         }
         Ok(())
     }
@@ -1043,12 +1377,12 @@ fn resolve_recourse(e: &WorkspaceError, scan: Scan) -> Option<String> {
         // Computing a pin over a document that has just loaded fails
         // only on a serializer defect.
         WorkspaceError::Pin { .. } => Some(geom_core::KERNEL_DEFECT_ENDING.to_owned()),
-        // The part's own sentence states `NOT_HELD_RECOURSE`, once:
-        // the Python author suite and the demo's update walk pin that
-        // count at one.
+        // The part's sentence says `NOT_HELD_RECOURSE` after the
+        // store's diagnosis, so a second statement here would say it
+        // twice.
         WorkspaceError::NotHeld { .. } => None,
-        // Its sentence ends on its own recourse.
-        WorkspaceError::VersionHash { .. } => None,
+        // Their sentences end on their own recourse.
+        WorkspaceError::VersionHash { .. } | WorkspaceError::StoreFormat { .. } => None,
         // The part's own sentence states the ε seam's recourse, which
         // is the same whatever the store; every other load refusal
         // forwards the load door's sentence and what that states.
@@ -1063,6 +1397,7 @@ fn resolve_recourse(e: &WorkspaceError, scan: Scan) -> Option<String> {
         | WorkspaceError::SaveTargetNotInStore { .. }
         | WorkspaceError::RandomnessUnavailable { .. }
         | WorkspaceError::HeadMoved { .. }
+        | WorkspaceError::WouldDropHead { .. }
         | WorkspaceError::Update { .. } => None,
     }
 }
@@ -1091,7 +1426,9 @@ fn resolve_fault(e: &WorkspaceError) -> ResolveFault {
         | WorkspaceError::SaveTargetNotInStore { .. }
         | WorkspaceError::RandomnessUnavailable { .. }
         | WorkspaceError::VersionHash { .. }
+        | WorkspaceError::StoreFormat { .. }
         | WorkspaceError::HeadMoved { .. }
+        | WorkspaceError::WouldDropHead { .. }
         | WorkspaceError::Update { .. } => ResolveFault::Unresolved,
     }
 }

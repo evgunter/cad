@@ -60,9 +60,11 @@
 //!   it and the seat still certifies.
 //! - **#945** — mates and patterns do not compose at all, which is
 //!   why this file has two assembly documents rather than one.
-//! - **#947 — the doubled recourse is CLOSED.** The pin-mismatch
-//!   recourse now reaches the author exactly once, from the store's
-//!   own `Display`; `update_door` is what holds that count down.
+//! - **#947 — the doubled recourse is CLOSED.** The not-held
+//!   recourse reaches the author exactly once: inside a part's failure
+//!   the store's sentence is the diagnosis alone, and the part's own
+//!   sentence (`PartFault`) states the recourse after it; `refusals`
+//!   is what holds that count down.
 //!   All three refusals the walk prints end on a recourse sentence,
 //!   each asserted here against the library's own constant
 //!   (`refusals`).
@@ -1504,7 +1506,7 @@ fn at_rest(doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -> AtRest {
 /// that stopped being typed, stopped naming its subject, or stopped
 /// ending on its recourse breaks this walk.
 fn refusals(ws: &Workspace, parts: &Parts, tol: Tol) {
-    let shelf = parts.shelf;
+    let (post, shelf) = (parts.post, parts.shelf);
     println!("\n-- the v1 boundary, walked: three refusals an author actually hits --");
 
     // (1) UNDER-DETERMINED. One planar rest between two parts fixes
@@ -1561,39 +1563,40 @@ fn refusals(ws: &Workspace, parts: &Parts, tol: Tol) {
     );
     println!("   (2) overconstrained, at the door: {fault}");
 
-    // (3) A REFERENCE TO A VERSION THE STORE NEVER HELD. The store
-    // keeps every version a save gave it, so a reference resolves
-    // whatever the part's head is now; what it cannot serve is a
-    // version no save ever wrote. An author meets that by pinning an
-    // edit before saving it: the reference names content that exists
-    // only in memory. The assembly refuses typed rather than drawing
-    // some other version, and the recourse names the two ways on.
-    let mut unsaved = ws.resolve(&shelf, tol).expect("the shelf resolves");
-    edit(
-        &mut unsaved,
-        &DocEdit::SetVarValue {
-            var: VarName::from_static("thickness").into(),
-            value: FreeValue::Continuous(SHELF_THICKNESS * 3.0),
-        },
-        tol,
-    );
-    let never = DocRef {
-        id: shelf.id,
-        pin: content_pin(&unsaved, tol).expect("the pin computes"),
+    // (3) A REFERENCE PINNING THE WRONG VERSION. An assembly is a
+    // self-contained reproducible value: a reference names a document
+    // by its id and a version of it by its pin, and the store serves a
+    // version only as the document's whose id asks. Asking for a
+    // version under an id that never held it is the typed refusal, and
+    // its recourse names the two ways on.
+    //
+    // THE TRIGGER HERE IS HAND-BUILT, and no user builds one: pairing
+    // one document's id with another's pin is a `DocRef` nobody would
+    // author. It is here because it reaches the refusal in one line
+    // with no store mutation, so the walk can state the refusal's
+    // shape beside the other two. The store holds the shelf's version,
+    // and still does not draw it as the post.
+    let stale = DocRef {
+        id: post.id,
+        pin: shelf.pin,
     };
     let err = ws
-        .resolve(&never, tol)
-        .expect_err("a version no save wrote cannot resolve");
+        .resolve(&stale, tol)
+        .expect_err("a pin the post never held cannot resolve as the post");
     assert!(
         matches!(err, WorkspaceError::NotHeld { .. }),
-        "a version never saved is NotHeld, got {err}"
+        "a pin of another document is NotHeld, got {err}"
     );
-    let mut early = ProfileDoc::empty(DocumentId::derive("pncad-demo-early-pin"), tol);
-    let pinned = instance(&mut early, never, Operand::Var(VarId::WORLD), tol);
+    assert!(
+        err.to_string().contains(NOT_HELD_RECOURSE),
+        "the refusal carries its recourse verbatim"
+    );
+    let mut early = ProfileDoc::empty(DocumentId::derive("pncad-demo-wrong-pin"), tol);
+    let pinned = instance(&mut early, stale, Operand::Var(VarId::WORLD), tol);
     let refused = run(&early, &with_store(ws), tol);
     let refused = refused
         .node_error(pinned)
-        .expect("an instance of a version never saved refuses");
+        .expect("an instance of a version its document never held refuses");
     // The message a user reads carries the recourse EXACTLY ONCE, and
     // this line is what holds that number down: the store's sentence
     // is the diagnosis alone inside a part's failure, and the part's
@@ -1606,7 +1609,7 @@ fn refusals(ws: &Workspace, parts: &Parts, tol: Tol) {
         1,
         "the kernel-side message carries the recourse once"
     );
-    println!("   (3) a version never saved: {}", refused.kind);
+    println!("   (3) wrong pin: {}", refused.kind);
 }
 
 // ---- The recorded refactorings (A4) ----

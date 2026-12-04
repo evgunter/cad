@@ -112,9 +112,9 @@ fn workspace_err(py: Python<'_>, err: &ws::WorkspaceError) -> PyErr {
         E::Header { path: at, .. }
         | E::Load { path: at, .. }
         | E::Pin { path: at, .. }
-        | E::SaveTargetNotInStore { path: at } => {
-            (path(at), none(), none(), none(), none(), none())
-        }
+        | E::SaveTargetNotInStore { path: at }
+        | E::StoreFormat { path: at, .. }
+        | E::WouldDropHead { path: at, .. } => (path(at), none(), none(), none(), none(), none()),
         E::UnknownId { id: which } | E::Save { id: which, .. } => {
             (none(), id(which), none(), none(), none(), none())
         }
@@ -130,7 +130,9 @@ fn workspace_err(py: Python<'_>, err: &ws::WorkspaceError) -> PyErr {
             wanted: w,
             head,
         } => match head {
-            Some((at, f)) => (path(at), id(which), none(), none(), pin(w), pin(f)),
+            Some(pncad::workspace::HeadAt { path: at, pin: f }) => {
+                (path(at), id(which), none(), none(), pin(w), pin(f))
+            }
             None => (none(), id(which), none(), none(), pin(w), none()),
         },
         E::VersionHash { path: at, found: f } => (path(at), none(), none(), none(), none(), pin(f)),
@@ -404,7 +406,8 @@ impl Workspace {
     /// is the document's state, exactly as `Doc.save` writes it, and
     /// the store keeps the version and every version it pins; a pinned
     /// version this store does not hold refuses (`variant ==
-    /// "not_held"`).
+    /// "not_held"`). So an assembly is created after its parts: created
+    /// first, it refuses `not_held` for the first part it pins.
     ///
     /// Raises `WorkspaceError`, typed.
     fn create(&mut self, py: Python<'_>, doc: &super::doc::Doc) -> PyResult<String> {

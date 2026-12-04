@@ -377,6 +377,76 @@ fn a_save_over_a_file_holding_a_third_document_refuses_and_offers_no_fork() {
     std::fs::remove_dir_all(&dir).expect("removable");
 }
 
+/// **A session whose Save another writer pre-empted**: the session
+/// saved `plate.pncad`, a second session opened it and saved over it,
+/// and the first session, edited since, has just been refused
+/// `HeadMoved`.
+struct Moved {
+    ours: DocSession,
+    dir: std::path::PathBuf,
+    file: std::path::PathBuf,
+    /// The head the session read: its own first save.
+    read: pncad::document::ContentPin,
+    /// The head the second session wrote.
+    theirs: pncad::document::ContentPin,
+    /// The file as the second session left it.
+    their_text: String,
+    refusal: Refusal,
+}
+
+impl Moved {
+    fn new(tag: &str, tol: Tol) -> Self {
+        let (doc, _profile, _extrude) = common::parametric_plate(tol);
+        let mut ours = DocSession::inline(doc, tol);
+        let dir = common::tempdir(tag);
+        let file = dir.join("plate.pncad");
+        assert!(
+            ours.perform(SessionOp::Save(file.clone()))
+                .refusal
+                .is_none()
+        );
+        let read = pncad::document::content_pin(ours.committed_doc(), tol).expect("pins");
+        let mut other = DocSession::inline(Doc::empty_derived(&format!("{tag}-boot"), tol), tol);
+        assert!(
+            other
+                .perform(SessionOp::Open(file.clone()))
+                .refusal
+                .is_none()
+        );
+        common::box_in(&mut other, [0.01, 0.01, 0.01]);
+        assert!(
+            other
+                .perform(SessionOp::Save(file.clone()))
+                .refusal
+                .is_none()
+        );
+        let theirs = pncad::document::content_pin(other.committed_doc(), tol).expect("pins");
+        let their_text = std::fs::read_to_string(&file).expect("reads");
+        common::box_in(&mut ours, [0.02, 0.02, 0.02]);
+        let refusal = ours
+            .perform(SessionOp::Save(file.clone()))
+            .refusal
+            .expect("refuses: the file was saved since this session read it");
+        Self {
+            ours,
+            dir,
+            file,
+            read,
+            theirs,
+            their_text,
+            refusal,
+        }
+    }
+
+    /// The ways on the refusal offers, in order.
+    fn ops(&self) -> Vec<SessionOp> {
+        viewer::test_support::refusal_commits(&self.refusal)
+            .into_iter()
+            .map(|commit| commit.op)
+            .collect()
+    }
+}
+
 /// **A Save names the head the session last read**: a second session
 /// on the same file saves first, so the first session's Save refuses
 /// `HeadMoved`, writes nothing, and offers the three ways on: overwrite
@@ -385,40 +455,9 @@ fn a_save_over_a_file_holding_a_third_document_refuses_and_offers_no_fork() {
 #[test]
 fn a_second_handles_save_makes_the_sessions_save_refuse_with_three_ways_on() {
     let tol = Tol::witness();
-    let (doc, _profile, _extrude) = common::parametric_plate(tol);
-    let mut ours = DocSession::inline(doc, tol);
-    let dir = common::tempdir("save-head-moved");
-    let file = dir.join("plate.pncad");
-    assert!(
-        ours.perform(SessionOp::Save(file.clone()))
-            .refusal
-            .is_none()
-    );
-    let read = pncad::document::content_pin(ours.committed_doc(), tol).expect("pins");
-
-    let mut theirs = DocSession::inline(Doc::empty_derived("save-head-moved-boot", tol), tol);
-    assert!(
-        theirs
-            .perform(SessionOp::Open(file.clone()))
-            .refusal
-            .is_none()
-    );
-    common::box_in(&mut theirs, [0.01, 0.01, 0.01]);
-    assert!(
-        theirs
-            .perform(SessionOp::Save(file.clone()))
-            .refusal
-            .is_none()
-    );
-    let their_pin = pncad::document::content_pin(theirs.committed_doc(), tol).expect("pins");
-    let their_text = std::fs::read_to_string(&file).expect("reads");
-
-    common::box_in(&mut ours, [0.02, 0.02, 0.02]);
-    let refusal = ours
-        .perform(SessionOp::Save(file.clone()))
-        .refusal
-        .expect("refuses: the file was saved since this session read it");
-    match &refusal {
+    let mut moved = Moved::new("save-head-moved", tol);
+    let (file, dir) = (moved.file.clone(), moved.dir.clone());
+    match &moved.refusal {
         Refusal::Workspace(error) => match &**error {
             WorkspaceError::HeadMoved {
                 path,
@@ -427,8 +466,8 @@ fn a_second_handles_save_makes_the_sessions_save_refuse_with_three_ways_on() {
                 ..
             } => {
                 assert_eq!(path, &file);
-                assert_eq!(*expected, read, "the head this session read");
-                assert_eq!(*found, Some(their_pin), "the head the other saved");
+                assert_eq!(*expected, moved.read, "the head this session read");
+                assert_eq!(*found, Some(moved.theirs), "the head the other saved");
             }
             other => panic!("a moved head refuses HeadMoved, got {other:?}"),
         },
@@ -436,13 +475,10 @@ fn a_second_handles_save_makes_the_sessions_save_refuse_with_three_ways_on() {
     }
     assert_eq!(
         std::fs::read_to_string(&file).expect("reads"),
-        their_text,
+        moved.their_text,
         "nothing was written"
     );
-    let ops: Vec<SessionOp> = viewer::test_support::refusal_commits(&refusal)
-        .into_iter()
-        .map(|commit| commit.op)
-        .collect();
+    let ops = moved.ops();
     assert_eq!(
         ops,
         vec![
@@ -453,23 +489,183 @@ fn a_second_handles_save_makes_the_sessions_save_refuse_with_three_ways_on() {
         "overwrite, save as a new document, reopen"
     );
 
-    assert!(ours.perform(ops[0].clone()).refusal.is_none());
-    let ours_pin = pncad::document::content_pin(ours.committed_doc(), tol).expect("pins");
+    assert!(moved.ours.perform(ops[0].clone()).refusal.is_none());
+    let ours_pin = pncad::document::content_pin(moved.ours.committed_doc(), tol).expect("pins");
     let store = Workspace::open(&dir).expect("scans");
-    let id = ours.committed_doc().id();
+    let id = moved.ours.committed_doc().id();
     assert_eq!(store.head(id, tol).expect("reads").1, ours_pin);
-    for pin in [read, their_pin, ours_pin] {
+    for pin in [moved.read, moved.theirs, ours_pin] {
         store
             .resolve(&pncad::document::DocRef { id, pin }, tol)
             .unwrap_or_else(|e| panic!("every version the file held stays held: {e}"));
     }
     // The session read the head it wrote, so its next Save goes through.
     assert!(
-        ours.perform(SessionOp::Save(file.clone()))
+        moved
+            .ours
+            .perform(SessionOp::Save(file.clone()))
             .refusal
             .is_none()
     );
     std::fs::remove_dir_all(&dir).expect("removable");
+}
+
+/// **The fork the refusal offers, taken**: the session's document lands
+/// as a new document beside the file, under a fresh id, the file
+/// another writer saved is left as it is, and the session is now the
+/// new document, whose next Save goes through.
+#[test]
+fn the_head_moved_fork_saves_a_new_document_beside_the_file() {
+    let tol = Tol::witness();
+    let mut moved = Moved::new("save-head-moved-fork", tol);
+    let original = moved.ours.committed_doc().id();
+    let fork = moved.ops()[1].clone();
+    let out = moved.ours.perform(fork);
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    let beside = moved.dir.join("plate-new.pncad");
+    let id = moved.ours.committed_doc().id();
+    assert_ne!(id, original, "a new document, a fresh id");
+    assert_eq!(file_id(&beside, tol), id, "the new file holds the fork");
+    assert_eq!(
+        std::fs::read_to_string(&moved.file).expect("reads"),
+        moved.their_text,
+        "the file another writer saved is left as it is"
+    );
+    assert_eq!(moved.ours.path(), Some(beside.as_path()));
+    common::box_in(&mut moved.ours, [0.03, 0.03, 0.03]);
+    assert!(
+        moved
+            .ours
+            .perform(SessionOp::Save(beside.clone()))
+            .refusal
+            .is_none(),
+        "the fork's next Save replaces the head it wrote"
+    );
+    std::fs::remove_dir_all(&moved.dir).expect("removable");
+}
+
+/// **The fork offered where its file is taken refuses with a way on**:
+/// a file at the fork's name holding another document is not
+/// replaced; the fork refuses `SaveWouldReplaceDocument`, whose
+/// recourse is another name, and nothing is written.
+#[test]
+fn the_head_moved_fork_refuses_where_its_name_is_taken() {
+    let tol = Tol::witness();
+    let mut moved = Moved::new("save-head-moved-taken", tol);
+    let beside = moved.dir.join("plate-new.pncad");
+    let squatter = Doc::empty_derived("save-head-moved-squatter", tol);
+    let text = pncad::document::save(&squatter, tol).expect("saves");
+    std::fs::write(&beside, &text).expect("writes");
+    let fork = moved.ops()[1].clone();
+    let refusal = moved
+        .ours
+        .perform(fork)
+        .refusal
+        .expect("refuses: the fork's name holds another document");
+    match &refusal {
+        Refusal::Workspace(error) => match &**error {
+            WorkspaceError::SaveWouldReplaceDocument { id, path } => {
+                assert_eq!((*id, path), (squatter.id(), &beside));
+            }
+            other => panic!("a taken name refuses SaveWouldReplaceDocument, got {other:?}"),
+        },
+        other => panic!("a taken name refuses SaveWouldReplaceDocument, got {other:?}"),
+    }
+    assert!(
+        refusal
+            .to_string()
+            .contains(pncad::workspace::SAVE_WOULD_REPLACE_RECOURSE),
+        "{refusal}"
+    );
+    assert_eq!(std::fs::read_to_string(&beside).expect("reads"), text);
+    assert_eq!(
+        std::fs::read_to_string(&moved.file).expect("reads"),
+        moved.their_text
+    );
+    std::fs::remove_dir_all(&moved.dir).expect("removable");
+}
+
+/// **The reopen the refusal offers, taken**: the session drops its own
+/// edits and holds what the file holds now, and having read that head
+/// its next Save goes through.
+#[test]
+fn the_head_moved_reopen_reads_the_file_as_it_stands() {
+    let tol = Tol::witness();
+    let mut moved = Moved::new("save-head-moved-reopen", tol);
+    let reopen = moved.ops()[2].clone();
+    let out = moved.ours.perform(reopen);
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    assert_eq!(
+        pncad::document::content_pin(moved.ours.committed_doc(), tol).expect("pins"),
+        moved.theirs,
+        "the session holds the other writer's version"
+    );
+    common::box_in(&mut moved.ours, [0.03, 0.03, 0.03]);
+    assert!(
+        moved
+            .ours
+            .perform(SessionOp::Save(moved.file.clone()))
+            .refusal
+            .is_none(),
+        "the reopened head is the one the next Save replaces"
+    );
+    std::fs::remove_dir_all(&moved.dir).expect("removable");
+}
+
+/// **A document pinning a version no store holds is not saved, by any
+/// of the three save doors**: Save, Overwrite and Save as a new
+/// document each refuse `NotHeld`, ending on its recourse, and nothing
+/// is written. The bench's post is rewritten by hand with its store
+/// gone, so the version the open assembly pins is held nowhere.
+#[test]
+fn a_document_pinning_a_version_nothing_holds_refuses_every_save_door() {
+    let tol = Tol::witness();
+    let bench = asm::bench("save-unheld", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    asm::drop_store(&bench);
+    let post_file = Workspace::open(&bench.dir).expect("scans").documents()[&bench.post.id].clone();
+    let post = pncad::document::load(&std::fs::read_to_string(&post_file).expect("reads"), tol)
+        .expect("loads");
+    let (edited, _) = common::square_profile(&post, 0.005, tol);
+    std::fs::write(
+        &post_file,
+        pncad::document::save(&edited, tol).expect("saves"),
+    )
+    .expect("the post rewrites");
+    let before = std::fs::read_to_string(&bench.asm_path).expect("reads");
+    let beside = bench.dir.join("assembly-new.pncad");
+    for op in [
+        SessionOp::Save(bench.asm_path.clone()),
+        SessionOp::Overwrite(bench.asm_path.clone()),
+        SessionOp::SaveAsNewDocument(beside.clone()),
+    ] {
+        let refusal = session
+            .perform(op.clone())
+            .refusal
+            .unwrap_or_else(|| panic!("{op:?} refuses"));
+        match &refusal {
+            Refusal::Workspace(error) => match &**error {
+                WorkspaceError::NotHeld { id, wanted, .. } => {
+                    assert_eq!((*id, *wanted), (bench.post.id, bench.post.pin), "{op:?}");
+                }
+                other => panic!("{op:?}: refuses NotHeld, got {other:?}"),
+            },
+            other => panic!("{op:?}: refuses NotHeld, got {other:?}"),
+        }
+        assert!(
+            refusal
+                .to_string()
+                .contains(pncad::workspace::NOT_HELD_RECOURSE),
+            "{op:?}: {refusal}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&bench.asm_path).expect("reads"),
+            before,
+            "{op:?}: nothing was written"
+        );
+        assert!(!beside.exists(), "{op:?}: nothing was written");
+    }
+    std::fs::remove_dir_all(&bench.dir).expect("removable");
 }
 
 /// **A Save As into an empty folder carries the closure**: the
@@ -560,7 +756,8 @@ fn a_second_new_document_of_one_name_refuses_to_save_over_the_first() {
 }
 
 /// **A relative path with a folder** goes through `file_dir` and the
-/// store's `root` comparison as spelled.
+/// store's `root` comparison as spelled, and the file spelled absolute
+/// is still the session's own, whose head it last read.
 #[test]
 fn a_save_at_a_relative_path_with_a_folder() {
     let tol = Tol::witness();
@@ -572,6 +769,35 @@ fn a_save_at_a_relative_path_with_a_folder() {
     let out = session.perform(SessionOp::Save(rel.join("plate.pncad")));
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     assert!(dir.join("plate.pncad").exists());
+
+    // The same file spelled absolute names the head the session read:
+    // another writer's save there makes this Save refuse, where an
+    // overwrite would have gone through.
+    let mut other = DocSession::inline(Doc::empty_derived("save-fork-rel-boot", tol), tol);
+    assert!(
+        other
+            .perform(SessionOp::Open(dir.join("plate.pncad")))
+            .refusal
+            .is_none()
+    );
+    common::box_in(&mut other, [0.01, 0.01, 0.01]);
+    assert!(
+        other
+            .perform(SessionOp::Save(dir.join("plate.pncad")))
+            .refusal
+            .is_none()
+    );
+    common::box_in(&mut session, [0.02, 0.02, 0.02]);
+    match session
+        .perform(SessionOp::Save(dir.join("plate.pncad")))
+        .refusal
+    {
+        Some(Refusal::Workspace(error)) => assert!(
+            matches!(&*error, WorkspaceError::HeadMoved { .. }),
+            "{error:?}"
+        ),
+        other => panic!("the session's own file, spelled absolute, is its head: {other:?}"),
+    }
     std::fs::remove_dir_all(&dir).expect("removable");
 }
 
@@ -581,4 +807,35 @@ fn pathdiff(target: &std::path::Path, base: &std::path::Path) -> std::path::Path
         up.push("..");
     }
     up.join(target.strip_prefix("/").expect("absolute"))
+}
+
+/// **A session folder that does not scan is not read as one holding
+/// nothing**: two files there claiming one id, the assembly saved into
+/// an empty folder refuses with that scan's `DuplicateId`, the reason
+/// its parts could not be copied, rather than `NotHeld`.
+#[test]
+fn a_save_as_from_a_folder_that_does_not_scan_says_why() {
+    let tol = Tol::witness();
+    let bench = asm::bench("save-as-unscanned", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    let post_file = Workspace::open(&bench.dir).expect("scans").documents()[&bench.post.id].clone();
+    std::fs::copy(&post_file, bench.dir.join("post-copy.pncad")).expect("copies");
+    let elsewhere = common::tempdir("save-as-unscanned-empty");
+    let refusal = session
+        .perform(SessionOp::Save(elsewhere.join("assembly.pncad")))
+        .refusal
+        .expect("refuses: the parts' folder does not scan");
+    match &refusal {
+        Refusal::Workspace(error) => assert!(
+            matches!(&**error, WorkspaceError::DuplicateId { id, .. } if *id == bench.post.id),
+            "{error:?}"
+        ),
+        other => panic!("the scan's refusal, got {other:?}"),
+    }
+    assert!(
+        !elsewhere.join("assembly.pncad").exists(),
+        "nothing was written"
+    );
+    std::fs::remove_dir_all(&elsewhere).expect("removable");
+    std::fs::remove_dir_all(&bench.dir).expect("removable");
 }

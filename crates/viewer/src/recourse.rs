@@ -663,6 +663,8 @@ fn workspace_offers(error: &WorkspaceError) -> Vec<Offer> {
         | WorkspaceError::Pin { .. }
         | WorkspaceError::NotHeld { .. }
         | WorkspaceError::VersionHash { .. }
+        | WorkspaceError::StoreFormat { .. }
+        | WorkspaceError::WouldDropHead { .. }
         | WorkspaceError::Save { .. }
         | WorkspaceError::SaveWouldReplaceDocument { .. }
         | WorkspaceError::SaveTargetNotInStore { .. }

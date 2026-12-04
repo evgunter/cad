@@ -20,3 +20,5 @@ Unit 4 of the build cut from the X row (ASSEMBLY AQ1's history bullet and GQ3, a
 - Fix on the way: `history.rs`'s "ends at an open", `persist/mod.rs`'s "no edit history is written".
 
 After the store unit; may run beside the session-gate unit. Measure and report the per-action write cost (latency and bytes per action on a tour document): it is the number Ev's caveat turns on.
+
+- **History naming is this unit's to set** (unit 2's review, PR 8184). Unit 2's `Area::path` types an entry as a `ContentPin`, but AQ1 names a history node by its own hash, so states and nodes would share `history/<hex>` with nothing in the name telling them apart. This unit sets that naming and may change the `Area` API to fit. A subdirectory split (`history/nodes/<hash>` beside `history/states/<pin>`) would keep the two kinds apart in the name, and is worth taking before any store holds history, since after that a change of naming is a migration. The store's `format` file (`pncad-store 1 sha256`) is what such a change bumps.

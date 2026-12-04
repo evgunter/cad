@@ -90,3 +90,13 @@ Once there is one read, `the-part-chooser-keeps-its-snapshot-across-a-document-s
 ## 2026-11-23 — moved to VERSIONS
 
 Ev ruled on PR 7462 that the store question gets its own program, with one X row: work out how, then do it. This row moved there by `git mv`, id unchanged, and is parked on that row, which carries its design. It closes when the build makes a store change visible in session. (VSEAM orchestrator)
+
+## 2026-12-04 — §2's premise changed with the store (VERSIONS unit 2, PR 8184)
+
+A save into another folder now carries every version the document pins
+into that folder's store, copied from the session's folder, before the
+head is written; a version neither store holds refuses the save
+`NotHeld`, and nothing is written. So the save-as of §2 no longer leaves
+instances failing at the next evaluation: it lands with its parts, or
+does not land. §2's own text above describes the store before this
+unit. §1 is untouched by it.

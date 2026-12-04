@@ -530,9 +530,11 @@ fn r1_the_memo_bounds_scan_at_resolution_a_changed_store_is_not_re_read() {
 ///
 /// Saving the assembly into a directory holding no parts' files
 /// carries every version it pins into that folder's store (ASSEMBLY
-/// AQ1, the write doors), so the live session, re-resolving against
-/// the new directory, stays whole, and a fresh open of the moved file
-/// does too, with the old directory's parts and store gone.
+/// AQ1, the write doors). The live session's next run crosses the seam
+/// for both parts again, rather than serving them from the memo the
+/// old resolver primed, and stays whole; a fresh open of the moved
+/// file, with the old directory's parts and store gone, is whole too,
+/// so the new directory alone holds what the instances pin.
 #[test]
 fn r1_save_as_rebinds_the_directory_and_the_rebind_re_resolves() {
     let tol = Tol::witness();
@@ -544,9 +546,15 @@ fn r1_save_as_rebinds_the_directory_and_the_rebind_re_resolves() {
     let _ = std::fs::remove_dir_all(&elsewhere);
     std::fs::create_dir_all(&elsewhere).expect("the target directory creates");
     let moved = elsewhere.join("bench.pncad");
+    let opened = session.landed_generation();
     let outcome = session.perform(SessionOp::Save(moved.clone()));
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
+    assert_ne!(
+        session.landed_generation(),
+        opened,
+        "the rebind ran the document again"
+    );
 
     assert_eq!(
         session.resolve_dir().expect("a resolver"),
@@ -561,6 +569,15 @@ fn r1_save_as_rebinds_the_directory_and_the_rebind_re_resolves() {
              the save gave the parts' versions: {row:?}"
         );
     }
+    assert_eq!(
+        session
+            .evaluation()
+            .expect("the rebind's run landed")
+            .part_evaluations,
+        2,
+        "both parts crossed the seam again, under the new resolver, rather \
+         than being served from the old one's memo"
+    );
 
     // What the file actually means in its new home, with nothing left
     // of the old one.

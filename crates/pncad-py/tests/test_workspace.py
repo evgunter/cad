@@ -183,20 +183,26 @@ class TestAReferenceNamesAVersion(StoreCase):
         # restates.
         self.assertIn(pncad.NOT_HELD_RECOURSE, str(err))
 
-    def test_a_version_is_named_by_its_pin_whichever_id_asks(self):
+    def test_a_version_is_held_for_its_document_not_for_whichever_id_asks(self):
         """A version is a document's content with the id left out, so
-        the store keeps it under its pin alone, and a fork shares its
-        original's versions. Another document's pin therefore serves
-        that content, under the id the reference names."""
+        the store keeps it once under its pin and a fork shares it; but
+        the store serves it only as a document's that holds it. Another
+        document's pin under the post's id refuses `not_held`, naming
+        the post's head, rather than drawing the shelf as the post."""
         ws = self.store()
         post, shelf = Doc(), Doc()
         box(post, 1 * m, 1 * m, 4 * m)
         box(shelf, 3 * m, 2 * m, 1 * m)
-        ws.create(post)
+        post_path = ws.create(post)
         ws.create(shelf)
-        crossed = ws.resolve(DocRef(post.id, content_pin(shelf)))
-        self.assertEqual(crossed.id, post.id)
-        self.assertEqual(content_pin(crossed), content_pin(shelf))
+        with self.assertRaises(WorkspaceError) as caught:
+            ws.resolve(DocRef(post.id, content_pin(shelf)))
+        err = caught.exception
+        self.assertEqual(err.variant, "not_held")
+        self.assertEqual(err.id, post.id)
+        self.assertEqual(err.wanted, content_pin(shelf))
+        self.assertEqual(err.path, post_path)
+        self.assertEqual(err.found, content_pin(post))
 
     def test_a_save_names_the_head_it_replaces(self):
         """Two handles on one folder: the second saves first, so the
