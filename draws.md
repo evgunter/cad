@@ -13,3 +13,4 @@ Units of this sitting dispatched before 2026-11-30 ~11:20 UTC ran during the Fab
 
 Fable limit hit 2026-11-30 ~16:45 UTC and lifted by 2026-12-02 (Ev, in chat). The reversal unit's Fable implementer stopped mid-lane and resumes on the SAME arm (rule 3); no agent was dispatched in a Fable agent's place and no draws were taken during the outage.
 | 2026-12-02 | U2 (PR 7941) | H | dual | blind-coding A/B mapping | 9 | A = R2, B = R1 (even → A = R1) |
+| 2026-12-04 | `a-blend-band-crosses-a-curved-supports-seam-inside-a-mixed-or-open-chain` | M | single FULL | implementer | 60 | Opus 5.5 (even) |
