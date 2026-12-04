@@ -40,3 +40,13 @@ shared rim edge is not found near the cell (`Near::of`), or because the
 `self_intersection_proves_injectivity::tmp_node_classes` prints every
 pose's verdict at both scalars, `tmp_node_operands` each operand alone
 and the union's faces; run with `TMP_GATE=1` for each refusal's site.
+
+## The difference too (embedchart/lens-pencil, 2026-12-04)
+
+Once the lens's pencil reads `∖`'s nodes, `∖`'s two solids, each asked
+alone, hold at `f64` in all eight poses (on and off the grid); at
+`Interval` a solid holds or refuses `Uncertified { Departure }` across a
+cap's rim (on the grid edge `6v1`, cap `1v1` against wall `8v3`; turned or
+off the grid also edges `1v1`, `2v1` of the other solid's cap `2v1`). The
+row `self_intersection_proves_injectivity::a_nodes_corners_hold_and_its_lens_is_parted_by_its_pencil`
+(renamed from `…_and_its_lens_refuses`) pins it.
