@@ -416,6 +416,14 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                         }
                     }
                     Settled::Refused(cause) => {
+                        if matches!(cause, TieRefused::HigherOrder) {
+                            if let Some(path) = std::env::var_os("REVIEWLOG") {
+                                use std::io::Write as _;
+                                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                                    let _ = writeln!(f, "REFUSED_HIGHER {vertex:?}");
+                                }
+                            }
+                        }
                         errors.push(crate::ValidationError::TiedVertexUnread {
                             vertex,
                             edges: [x.edge, y.edge],

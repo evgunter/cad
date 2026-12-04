@@ -97,3 +97,83 @@ reads no side, which is the fact a reader of `settle` needs. (Q5; sure.) S3. `cu
 fails open. (Q7; unsure.) S4. `interiors_meeting` runs once per tie at tier 3 and again in pass 5′:
 two call sites kept one predicate by the ulp row. (Q1; unsure.) S5. The overlap flag's justification
 lives only in the PR body, not at `curved_overlap`. (Q6; sure.)
+
+## Appendix: delta review `c421de8cca..6f5c8c2424`
+
+**Verdict: fixes owed (one MAJOR, DEMONSTRATED).** The side reading is sound: every wrong-side
+body I built refuses at tier 3′, and every right-side one passes. The one thing 8097's refusal
+stopped that nothing stops now is `∖` shipping the wrong-side keel cavity.
+
+**MAJOR-2 (DEMONSTRATED): `∖` ships a wrong-side body that main refuses.**
+- `split(keeled(0, t), y = 1)` gives a slit half. `subtract(brick, half)` returns `Ok(Body)` at
+  every slit pose: 6 witness poses, plus my 12 (turns −60° and 130°, tip ±0.6 ε, turned over).
+- Its tier 3 is `Ok`; only tier 3′ refuses (`CoincidentWedgesOverlap`).
+- On main the half is no finished operand (`TiedVertexUnread HigherOrder`), so `∖` never runs.
+  The line twin refuses at `revert` (`CoincidentEdges`).
+- The lane filed the root at P2 (`work/topo/revert-refuses-coincident-lines-but-reverts-coincident-arcs.md`)
+  and says `∖` "still builds it and ships it".
+- Owed: `revert`'s coincident-edge refusal over arcs, read pairwise through
+  `curved::one_curve_overlap`, in this PR; or the row raised to P1 with an explicit ruling that
+  `∖` may ship it.
+
+**MINOR-3 (DEMONSTRATED): the `answered` branch of the side gating has no row.** Mutant S5
+(sides read only on a record) is green on every topo census, curved and tied row, both
+witnesses and all my probes. A wrong-side pair answered by a confirmed face pair alone is
+unpinned.
+
+**NOTE-4:** two guards no topo row pins.
+- MO (tangent reversed at the meeting) reds only sweep's keel witness. It flips every verdict:
+  my 12 right-side halves refuse and my wrong sides certify.
+- MA (arm halved) is green everywhere: no row reads the arm near the band.
+
+### Claims
+1. **Witness, both ways: HOLDS.** The row passes here and in CI.
+   - My wrong-side keels refuse `CoincidentWedgesOverlap` alone at all 12 new halves
+     (turns −60° and 130°, tip ±0.6 ε, the body turned over about x so the arc runs the other
+     way), both grafted and through `∖`. Their right-side halves pass, records complete.
+   - Partial overlap: the shared-rim union (θ, ρ = 0.5, 0.1 and 0.8, 0.15; boss vertex at 0 and
+     at θ), reversed as a cavity, refuses `CoincidentWedgesOverlap` on each rim edge against the
+     hole arc. The right-side unions pass with records complete.
+   - None certifies.
+2. **One wedge test: HOLDS.**
+   - `wedges_overlap_at` is the one test, and lines go through it.
+   - The tangent is `carrier().deriv(t)` at the meeting's own parameter, on the same `carrier()`
+     `meet` read. Params run `he_plus` forward (check 2), so the plus direction holds at any
+     interior point.
+   - Reversed edges: the reverted bodies read correctly, and MO flips every verdict.
+   - The arm is `edge_extent_inf` over the edge's span (from below), never a cell's.
+3. **Gating: HOLDS.** An unrecorded, unanswered overlap is refused at the `confine` site; an
+   aligned pair is reported as its interference; an escalated `interiors_meeting` stands. I found
+   no path that certifies an unread overlap. The S5 inverse is green (MINOR-3).
+4. **Relaxed-refusal class: HOLDS but for one item** (MAJOR-2).
+   - Wrong-side coincident arcs at the census door: stopped by the side reading.
+   - The pending-face move: fail-closed (`Undecided{PendingFace}`).
+   - The ellipse–osculating triple contact: still refused `HigherOrder`, since `meet` escalates in
+     band.
+   - Tier-3-only doors: `validate_geometric` and split ship the pair unread, as with
+     `StraightPair`.
+   - `∖` builds and ships the wrong-side body: not stopped (MAJOR-2).
+5. **Mutant table: HOLDS as claimed** for S1, S2 and S4 (the PR's runs; not re-run). Mine: MO
+   reds the keel witness only; S5 and MA are green (above).
+6. **The sweep's 10: HOLDS, partially.** I re-ran the 13 matching names with a log of every
+   `OneCurve`, `REFUSED_HIGHER` and side reading, capped at 1500 s.
+   - Four lune rows and `a_cone_cut_out…holds_in_every_placement` now complete and pass.
+   - Six fail. Five give the same first panic under `MAINSETTLE` as here. `ellipse_torus`, at
+     317 s, has no main run, and nothing was logged before its panic.
+   - `a_rim_arc…bent_spline_wall` and `a_tube_through_a_ball…wrap_edge` hit 1500 s.
+   - Only `bisector_nodes` logs anything: `REFUSED_HIGHER`, no `OneCurve` and no side reading.
+     None of the others touches a curved tie or a side reading before it stops.
+   - A failed row says nothing past its first panic, and the two capped rows stay partial.
+7. **CI: HOLDS.** Run 47333913939: kernel red only on cone-legs (all ε); both witnesses passed.
+
+### Style (delta)
+- `curved_edge_at` checks `speed.is_bounded()`; a zero speed passes it and leaves a NaN
+  direction for the sector rungs. `Vec3::checked_direction` is the stated home for "no
+  direction" (`vec.rs` doc). (Q1; likely.)
+- `Declared::confine`'s doc: "a lane reads one touch: a point, or a run of two straight edges on
+  one line … so its middle answers for it". Pass 5′ now reads a curved run at its first meeting
+  point, not its middle, and the doc does not cover a curved run. (Q4; likely.)
+- The sides of a curved run are read at one point (`met.point`). For a line the sheets are
+  constant along the run; for a curve they turn with the faces. Whether two wedges can be
+  disjoint at that point and overlap further along without a face crossing another pass sees, I
+  could not tell. (Q7; unsure.)

@@ -2688,3 +2688,68 @@ fn a_peg_in_a_pocket_tangent_to_its_rim_builds_its_unions_and_intersections() {
         }
     }
 }
+
+
+/// REVIEW PROBE (not for merge): the shared-rim union reversed as a cavity,
+/// its arcs overlapping each other only partly.
+#[test]
+fn review_shared_rim_union_reversed_as_a_cavity() {
+    use topo::{Cell, ContactRecords};
+    for (theta, rho) in [(0.5f64, 0.1f64), (0.8, 0.15)] {
+        let p = |a: f64| Point2::new(0.3 * a.cos(), 0.3 * a.sin());
+        let c2 = Point2::new((0.3 - rho) * theta.cos(), (0.3 - rho) * theta.sin());
+        let sigma = FRAC_PI_2;
+        let q = Point2::new(c2.x + rho * (theta + sigma).cos(), c2.y + rho * (theta + sigma).sin());
+        let hole: ProfileLoop<f64> = RawLoop::new([
+            (p(-theta), Segment::Arc(Arc2 { centre: Point2::new(0.0, 0.0), radius: 0.3, sweep: 2.0 * theta })),
+            (p(theta), Segment::Arc(Arc2 { centre: c2, radius: rho, sweep: sigma })),
+            (q, Segment::Line),
+        ]);
+        let holed = fin("the holed plate", extruded(vec![square(), hole], -0.5, 0.5));
+        for boss_az in [0.0, theta] {
+            let boss = fin("the boss", extruded(vec![circle(0.0, 0.0, 0.3, boss_az)], 0.0, 1.0));
+            let what = format!("REVIEWRIM θ={theta} ρ={rho} az={boss_az}");
+            let Ok(topo::BooleanResult::Body(u)) = topo::union(&boss, &holed, tol()) else {
+                println!("{what}: union did not build"); continue;
+            };
+            let union = u.body.clone().into_body();
+            {
+                let held = u.contacts().clone();
+                let r = topo::validate_pseudomanifold(&union, &held, tol());
+                let mut all = held.clone();
+                if let Err(es) = &r {
+                    let pairs: Vec<_> = es.iter().filter_map(|e| match e {
+                        ValidationError::UnrecordedContact { contact: CensusContact::EdgeEdgeOverlap { a, b }, .. } => Some((Cell::Edge(*a), Cell::Edge(*b))),
+                        _ => None,
+                    }).collect();
+                    all.extend(topo::test_support::records(&union, pairs).rows().iter().cloned());
+                }
+                println!("{what}: RIGHT side union complete: {:?}", topo::validate_pseudomanifold(&union, &all, tol()).map_err(|es| es.iter().map(|e| format!("{e:?}").chars().take(160).collect::<String>()).collect::<Vec<_>>()));
+            }
+            let host = sweep::test_support::brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (-2.0, 3.0), tol());
+            let (solid, _) = host.solids().next().unwrap();
+            let grafted = topo::test_support::grafted_reverted_unrefused(&host, solid, &union);
+            let t3 = topo::validate_geometric(&grafted, tol());
+            let first = topo::validate_pseudomanifold(&grafted, &ContactRecords::default(), tol());
+            println!("{what}: grafted tier3 {:?}", t3.as_ref().map_err(|e| e.len()));
+            let Err(es) = &first else { println!("{what}: tier3' Ok with no records"); continue; };
+            let mut pairs = Vec::new();
+            let mut other = Vec::new();
+            for e in es {
+                match e {
+                    ValidationError::UnrecordedContact { contact, .. } => match *contact {
+                        CensusContact::EdgeEdgeOverlap { a, b } | CensusContact::EdgeEdgeCross { a, b, .. } => pairs.push((Cell::Edge(a), Cell::Edge(b))),
+                        CensusContact::VertexOnEdge { vertex, edge } => pairs.push((Cell::Vertex(vertex), Cell::Edge(edge))),
+                        CensusContact::VertexVertex { a, b } => pairs.push((Cell::Vertex(a), Cell::Vertex(b))),
+                        _ => other.push(format!("{e:?}")),
+                    },
+                    _ => other.push(format!("{e:?}").chars().take(200).collect()),
+                }
+            }
+            println!("{what}: unrecorded {} other {:?}", pairs.len(), other);
+            let rec = topo::test_support::records(&grafted, pairs);
+            let again = topo::validate_pseudomanifold(&grafted, &rec, tol());
+            println!("{what}: complete: {:?}", again.map_err(|es| es.iter().map(|e| format!("{e:?}").chars().take(160).collect::<String>()).collect::<Vec<_>>()));
+        }
+    }
+}

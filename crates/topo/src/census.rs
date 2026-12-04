@@ -6624,6 +6624,13 @@ fn curved_overlap_sides<T: Decide>(
     met: &curved::Interior<T>,
     band: Band,
 ) -> Option<ValidationError> {
+    // REVIEW PROBE (not for merge): log each side reading.
+    if let Some(path) = std::env::var_os("REVIEWLOG") {
+        use std::io::Write as _;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = writeln!(f, "SIDES {a:?} {b:?}");
+        }
+    }
     let read = wedges_overlap_at(
         body,
         &[[(a, met.params.0), (b, met.params.1)]],

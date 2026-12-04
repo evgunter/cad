@@ -152,3 +152,73 @@ fn probe_curved_keel_slit_and_its_reverted_graft() {
         }
     }
 }
+
+
+/// Delta review: wrong-side keels at poses the witness lacks, and turned over.
+#[test]
+fn delta_wrong_side_keels_at_new_poses() {
+    let flip = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), PI);
+    for (label, s, turn, flipped) in [
+        ("turn -60", 0.0, -60.0, false),
+        ("turn 130", 0.0, 130.0, false),
+        ("turn -20 tip +0.6eps", 0.6, -20.0, false),
+        ("turn -20 tip -0.6eps", -0.6, -20.0, false),
+        ("turn -20 turned over", 0.0, -20.0, true),
+        ("turn 160 turned over", 0.0, 160.0, true),
+    ] {
+        let mut b = keeled(s, turn);
+        let y = if flipped {
+            b = transform_rigid(&b, &geom_core::test_support::rigid(&flip, tol())).unwrap();
+            -1.0
+        } else {
+            1.0
+        };
+        let body = finished("body", b, tol());
+        for up in [1.0, -1.0] {
+            let plane = topo::test_support::split_plane(Point3::new(0.0, y, 0.0), Vec3::new(0.0, up, 0.0), tol());
+            let r = match topo::split(&body, &plane, tol()) {
+                Ok(r) => r,
+                Err(e) => { println!("DELTA {label} up {up}: split refused {e:?}"); continue; }
+            };
+            for (side, part) in [("below", r.below), ("above", r.above)] {
+                let SplitPart::Body(half) = part else { continue };
+                let half = half.into_body();
+                let t3p = validate_pseudomanifold(&half, &ContactRecords::default(), tol());
+                let slit = t3p.as_ref().is_err_and(|es| es.iter().any(|e| matches!(e, ValidationError::UnrecordedContact { contact: CensusContact::EdgeEdgeOverlap { .. }, .. })));
+                if !slit { continue; }
+                println!("DELTA {label} up {up} {side} (slit half)");
+                complete_and_print("   half", &half, &ContactRecords::default());
+                let lo = if flipped { (-3.0, 1.0) } else { (-1.0, 3.0) };
+                let host = sweep::test_support::brick::<f64>((-4.0, 4.0), lo, (-4.0, 4.0), tol());
+                let (solid, _) = host.solids().next().unwrap();
+                let grafted = topo::test_support::grafted_reverted_unrefused(&host, solid, &half);
+                println!("   grafted tier3: {}", short(&validate_geometric(&grafted, tol())));
+                complete_and_print("   grafted", &grafted, &ContactRecords::default());
+                match subtract(&finished("box", host.clone(), tol()), &finished("half", half.clone(), tol()), tol()) {
+                    Ok(BooleanResult::Body(c)) => {
+                        let held = c.contacts().clone();
+                        let c = c.body.into_body();
+                        println!("   cut tier3: {}", short(&validate_geometric(&c, tol())));
+                        complete_and_print("   cut", &c, &held);
+                    }
+                    other => println!("   cut: {:?}", other.map(drop).err()),
+                }
+            }
+        }
+    }
+}
+
+fn complete_and_print(what: &str, body: &Body<f64>, held: &ContactRecords) {
+    let first = validate_pseudomanifold(body, held, tol());
+    match &first {
+        Ok(()) => println!("{what} tier3' (held): Ok"),
+        Err(es) => match records_from(body, es) {
+            Some(more) => {
+                let mut all = held.clone();
+                all.extend(more.rows().iter().cloned());
+                println!("{what} tier3' complete ({} named): {}", more.len(), short(&validate_pseudomanifold(body, &all, tol())));
+            }
+            None => println!("{what} tier3' (held): {}", short(&first)),
+        },
+    }
+}
