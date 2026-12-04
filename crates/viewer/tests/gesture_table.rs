@@ -161,6 +161,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
     let var = VarId::new(0, 0x7468_6963_6b6e);
     vec![
         SessionOp::Select(Selection::Node(node)),
+        SessionOp::Follow(Selection::Node(node)),
         SessionOp::Hover(Some(Hovered::Face(FaceSelection {
             name: face(node),
             node,
@@ -481,6 +482,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // Layer-3 moves: neither the document nor the history is
         // touched, so a drag has nothing to protect from them.
         SessionOp::Select(_) => (0, true),
+        // A link followed is a selection move, as `Select` is.
+        SessionOp::Follow(_) => (72, true),
         SessionOp::Hover(_) => (1, true),
         SessionOp::DeleteNode { .. } => (2, false),
         SessionOp::SetSlot { .. } => (3, false),
@@ -1087,6 +1090,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
     match op {
         SessionOp::CancelGesture | SessionOp::CancelFreeMove => true,
         SessionOp::Select(_)
+        | SessionOp::Follow(_)
         | SessionOp::Hover(_)
         | SessionOp::DeleteNode { .. }
         | SessionOp::RemoveConstraint { .. }

@@ -280,6 +280,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::Place { .. }
         | SessionOp::SetBundle { .. }
         | SessionOp::Select(_)
+        | SessionOp::Follow(_)
         | SessionOp::Hover(_)
         | SessionOp::DeleteNode { .. }
         | SessionOp::RemoveConstraint { .. }
@@ -1058,6 +1059,11 @@ impl Tools {
     /// It is the index the pick was made through, or why there is none
     /// ([`NotIndexed`]); the blend tool refuses a new edge pick without
     /// one rather than hold what may be half a circle.
+    ///
+    /// **Only a pick feeds it**: [`SessionOp::Select`], a viewport pick
+    /// or a feature-tree row clicked. A followed link
+    /// ([`SessionOp::Follow`]) moves the selection and is passed over,
+    /// so naming a node in a sentence never seats it.
     ///
     /// **`doc` is what routes a seated tool's pick**, not what
     /// judges it: a seat asks the document what KIND of node was

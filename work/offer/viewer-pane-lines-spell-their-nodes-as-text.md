@@ -30,3 +30,7 @@ Left by `a-node-name-the-viewer-shows-is-not-a-link-to-it`, which made the statu
 **Hover texts stay text**, by design: a tooltip is gone once the pointer moves toward it, so it cannot hold a link (`on_disabled_hover_text(crate::shown(..))` in `pane/features.rs`, `pane/properties.rs`, `pane/create.rs`). No fix is owed there.
 
 **The fix.** Have each producer above return its `Sentence` and draw it through `widgets::sentence` with its tone, give each viewer fault a `Say`, and hold `PanelRefusal`'s reason as a `Sentence`.
+
+## 2026-12-04 — the badge half landed (VNEWS)
+
+`frame::Badge` now holds a `Sentence` (`Badge::said`), and `app::draw_badge` draws a read badge through `widgets::sentence_drawn`, each mention a link followed as `SessionOp::Follow`. `frame::product_badge` keeps `fault.spoken(doc)` and the pick-index badge keeps its refusal and its first undrawn copy as sentences (the tooltip listing every copy stays text, by design). Landed by VNEWS's failed-nodes badge PR, which needed it. Still text, and still this row's: `drafts::latch_said` and `session::OutOfBudget::said` (neither is a toolbar `Badge`), and every pane line, panel refusal and viewer fault above.

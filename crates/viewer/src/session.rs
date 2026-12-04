@@ -759,7 +759,14 @@ struct Derived {
     /// **The selection's last verdict**, with the selection it is of:
     /// what its standing reads while no run answers the shown document
     /// ([`DocSession::name_run`]).
-    verdict: Option<(Selection, Option<Box<Resolution>>)>,
+    /// The document it was asked over rides along, so its words are
+    /// said against that document ([`DocSession::standing_doc`]).
+    #[allow(clippy::type_complexity)]
+    verdict: Option<(
+        Selection,
+        Option<Box<Resolution>>,
+        Option<Arc<Doc<ProfileProgram>>>,
+    )>,
 }
 
 /// **A delete rehearsed against the committed document**
@@ -1552,20 +1559,43 @@ impl DocSession {
     /// a cancel (`SessionOp::CancelEvaluation`) the decision of the
     /// cancelled request stands until the next one.
     pub fn name_run(&self) -> Option<(&Doc<ProfileProgram>, &Evaluation<f64>)> {
+        self.name_run_held()
+            .map(|(doc, evaluation)| (doc.as_ref(), evaluation))
+    }
+
+    /// [`Self::name_run`], its document as held, so a verdict taken of
+    /// it can keep the document it was asked over.
+    fn name_run_held(&self) -> Option<(&Arc<Doc<ProfileProgram>>, &Evaluation<f64>)> {
         let landed = self.derived.landed.as_ref();
         if !self.busy() {
-            return landed.map(|run| (run.doc.as_ref(), run.evaluation.as_ref()));
+            return landed.map(|run| (&run.doc, run.evaluation.as_ref()));
         }
         match self.derived.names {
-            Names::Landed => landed.map(|run| (run.doc.as_ref(), run.evaluation.as_ref())),
+            Names::Landed => landed.map(|run| (&run.doc, run.evaluation.as_ref())),
             Names::Seeded => self
                 .derived
                 .seeded
                 .as_ref()
                 .filter(|run| run.generation == self.generation)
-                .map(|run| (run.doc.as_ref(), run.evaluation.as_ref())),
+                .map(|run| (&run.doc, run.evaluation.as_ref())),
             Names::Abstain => None,
         }
+    }
+
+    /// **The document the selection's standing was asked over**: the run
+    /// that answers the shown document now, or where none does, the one
+    /// the selection's kept verdict was taken of ([`Self::standing`]).
+    /// What the verdict's words are said against
+    /// (`session::Standing::said`).
+    pub fn standing_doc(&self) -> Option<&Doc<ProfileProgram>> {
+        if let Some((doc, _)) = self.name_run() {
+            return Some(doc);
+        }
+        self.derived
+            .verdict
+            .as_ref()
+            .filter(|(selection, ..)| *selection == self.derived.selection)
+            .and_then(|(_, _, doc)| doc.as_deref())
     }
 
     /// **The witness pair of the clearance requirement `assertion`**, as
@@ -1647,7 +1677,8 @@ impl DocSession {
             }
             Selection::None | Selection::Node(_) | Selection::Variable(_) => None,
         };
-        self.derived.verdict = Some((self.derived.selection.clone(), resolution));
+        let asked = self.name_run_held().map(|(doc, _)| Arc::clone(doc));
+        self.derived.verdict = Some((self.derived.selection.clone(), resolution, asked));
     }
 
     /// One picked name's standing verdict: asked of the run that answers
@@ -1665,8 +1696,8 @@ impl DocSession {
         self.derived
             .verdict
             .as_ref()
-            .filter(|(selection, _)| *selection == self.derived.selection)
-            .and_then(|(_, verdict)| verdict.clone())
+            .filter(|(selection, ..)| *selection == self.derived.selection)
+            .and_then(|(_, verdict, _)| verdict.clone())
     }
 
     /// The most recent evaluation that answered the current document.
@@ -2497,7 +2528,7 @@ impl DocSession {
             return OpOutcome::refused(Refusal::Display(DisplayFault::FreeMoveInFlight));
         }
         let outcome = match op {
-            SessionOp::Select(selection) => {
+            SessionOp::Select(selection) | SessionOp::Follow(selection) => {
                 self.derived.said = self.spoken_now(&selection);
                 self.derived.selection = selection;
                 OpOutcome::default()
@@ -5469,7 +5500,7 @@ impl DocSession {
         select::follow(outside, moved, doc);
         // The selection moved only where `moved` named it (above): its
         // last verdict follows it, until the landing judges it.
-        if let Some((selection, _)) = self.derived.verdict.as_mut()
+        if let Some((selection, ..)) = self.derived.verdict.as_mut()
             && *selection == was
         {
             *selection = self.derived.selection.clone();
