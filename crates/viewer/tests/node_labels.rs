@@ -656,6 +656,27 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         },
         "plane",
     );
+    // A tube, solid and hollow, reads no node: each lands unplaced in
+    // a space of its own.
+    run(
+        &mut session,
+        SessionOp::AddTube {
+            major_radius: len(0.02),
+            window: pncad::document::TubeWindow::Full,
+            minor_radius: len(0.005),
+        },
+        "ring",
+    );
+    run(
+        &mut session,
+        SessionOp::AddHollowTube {
+            major_radius: len(0.02),
+            window: pncad::document::TubeWindow::Full,
+            minor_radius: len(0.005),
+            wall: len(0.001),
+        },
+        "pipe",
+    );
     // A mate is a constraint in a placement's bundle and makes no node,
     // so it is no creation and takes no label.
     assert!(
