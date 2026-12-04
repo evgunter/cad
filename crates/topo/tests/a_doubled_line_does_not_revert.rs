@@ -688,3 +688,94 @@ fn a_brick_floating_in_a_cavity_whose_wedges_overlap_refuses_on_that_crossing() 
         "arm 2 refuses the pair on the host's own crossing: {what}"
     );
 }
+
+/// **Design probe (never merged): does the finish gate read a recorded
+/// coincident pair's sides?** The slit grafted reversed, its overlap
+/// recorded as tier 3′ names it; tier 3′ refuses its wedges; the finish
+/// gate's verdict and bar are printed.
+#[test]
+fn probe_finish_gate_reads_no_sides_of_a_recorded_pair() {
+    for pose in poses() {
+        let what = pose.label;
+        let host = posed_box(what, [(-1.0, 5.0), (-2.0, 4.0), (-1.0, 3.0)], &pose, t()).into_body();
+        let (solid, _) = host.solids().next().unwrap();
+        let body = topo::test_support::grafted_reverted_unrefused(&host, solid, &slit_body(&pose));
+        let none = ContactRecords::default();
+        let found = validate_pseudomanifold(&body, &none, t()).unwrap_err();
+        let pairs: Vec<_> = found
+            .iter()
+            .filter_map(|e| match e {
+                ValidationError::UnrecordedContact { contact, .. } => match *contact {
+                    CensusContact::EdgeEdgeOverlap { a, b } => Some((Cell::Edge(a), Cell::Edge(b))),
+                    CensusContact::VertexOnEdge { vertex, edge } => {
+                        Some((Cell::Vertex(vertex), Cell::Edge(edge)))
+                    }
+                    CensusContact::VertexVertex { a, b } => Some((Cell::Vertex(a), Cell::Vertex(b))),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
+        eprintln!("PROBE {what}: pairs {pairs:?}");
+        for &pair in &pairs {
+            let one = topo::test_support::records(&body, [pair]);
+            let g = topo::finish(topo::Built::of(body.clone()).recording(one), t());
+            eprintln!("  PROBE one record {pair:?}: {:?}", g.as_ref().map(|b| b.bar()).map_err(|e| format!("{e:?}")));
+        }
+        let records = topo::test_support::records(&body, pairs);
+        let census = validate_pseudomanifold(&body, &records, t());
+        let gate = topo::finish(topo::Built::of(body.clone()).recording(records), t());
+        eprintln!(
+            "PROBE {what}: tier3={:?}\n  census with records={census:?}\n  finish={:?}",
+            validate_geometric(&body, t()),
+            gate.as_ref().map(|b| b.bar()).map_err(|e| format!("{e:?}"))
+        );
+    }
+}
+
+/// Design probe (never merged): the unequal pinch cavity, its touch
+/// recorded, handed to the finish gate.
+#[test]
+fn probe_finish_gate_on_the_recorded_unequal_pinch() {
+    for pose in poses() {
+        let what = pose.label;
+        let q1 = posed_box(what, [(0.0, 1.0), (0.0, 1.0), (0.5, 1.5)], &pose, t());
+        let q3 = posed_box(what, [(-1.0, 0.0), (-1.0, 0.0), (0.5, 1.25)], &pose, t());
+        let BooleanResult::Body(pinch) = topo::union(&q1, &q3, t()).unwrap() else {
+            panic!("{what}: the pinch is empty");
+        };
+        let cavity = pinch.body.into_body();
+        let mut dst =
+            posed_box(what, [(-2.0, 2.0), (-2.0, 2.0), (0.0, 2.0)], &pose, t()).into_body();
+        let (solid, _) = dst.solids().next().unwrap();
+        let evidence = VoidEvidence {
+            shells: cavity
+                .shells()
+                .map(|(s, _)| (s, VoidContainment::Probed(topo::SolidContainment::In)))
+                .collect(),
+        };
+        let solids = vec![solid; cavity.solids().count()];
+        topo::insert_voids(&mut dst, &solids, cavity, &evidence).unwrap();
+        let errors = validate_pseudomanifold(&dst, &ContactRecords::default(), t()).unwrap_err();
+        let records = topo::test_support::records(
+            &dst,
+            errors.iter().filter_map(|e| match e {
+                ValidationError::UnrecordedContact {
+                    contact: CensusContact::VertexOnEdge { vertex, edge },
+                    ..
+                } => Some((Cell::Vertex(*vertex), Cell::Edge(*edge))),
+                ValidationError::UnrecordedContact {
+                    contact: CensusContact::EdgeEdgeOverlap { a, b },
+                    ..
+                } => Some((Cell::Edge(*a), Cell::Edge(*b))),
+                _ => None,
+            }),
+        );
+        let census = validate_pseudomanifold(&dst, &records, t());
+        let gate = topo::finish(topo::Built::of(dst.clone()).recording(records), t());
+        eprintln!(
+            "PROBE2 {what}: census={census:?}\n  finish={:?}",
+            gate.as_ref().map(|b| b.bar()).map_err(|e| format!("{e:?}"))
+        );
+    }
+}
