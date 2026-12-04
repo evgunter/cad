@@ -400,3 +400,86 @@ fn report(door: &str, outcome: &str, read: &geom_core::k_stats::Detached) {
         println!("CUSP   verdict {} {:?}", v.predicate, v.sign);
     }
 }
+
+/// **E2 of the delta read: a facet on a cap.** A bored cylinder of
+/// radius 1 about `y`, its flat top at `y = 1`, less a box whose floor is
+/// the plane through the chord `x = -d, y = 1` turned `theta` down from
+/// the top. The cut leaves a plane facet, a lune `c` long and `c²/8`
+/// wide, meeting the top along the chord. The chord's two ends are the
+/// only vertices of either face, so the points' reach is `c/2`; the
+/// top's cover reaches about 2. Two planes, so no curvature arm folds.
+#[test]
+fn a_facet_on_a_cap_r1() {
+    use geom_core::{RigidMotion, UnitVec3, Vec3};
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    for (c, turns) in [(0.1_f64, [0.5_f64, 1.0, 1.5, 3.0]), (0.02, [1.0, 3.0, 6.0, 9.0])] {
+        for k in turns {
+            // theta in units of escalate / 2 (the cover's reach is about 2).
+            let theta = k * band.escalate();
+            let d = (1.0 - c * c / 4.0).sqrt();
+            println!(
+                "FACET c={c} theta={theta:e}: reading at the points' reach {:e}, at the cover's {:e} (zero {:e}, escalate {:e}); facet width {:e}, TRUE greatest stand-off of the facet from the top's plane {:e}",
+                theta.sin() * c / 2.0,
+                theta.sin() * (1.0 + d),
+                band.zero(),
+                band.escalate(),
+                1.0 - d,
+                (1.0 - d) * theta.sin()
+            );
+            let cyl = sweep::test_support::revolved_about_y(
+                [(0.3, 0.0), (1.0, 0.0), (1.0, 1.0), (0.3, 1.0)]
+                    .map(|(x, y)| (Point2::new(x, y), 0.0))
+                    .to_vec(),
+                sweep::Revolution::Full,
+                tol,
+            );
+            let cyl = sweep::test_support::finished("the bored cylinder", cyl, tol);
+            let tool = topo::test_support::brick::<f64>((-3.0, 3.0), (0.0, 3.0), (-3.0, 3.0), tol);
+            let tool = topo::transform_rigid(
+                &tool,
+                &RigidMotion::rotation(UnitVec3::exact_z(), theta).unwrap(),
+            )
+            .unwrap();
+            let tool = topo::transform_rigid(
+                &tool,
+                &RigidMotion::translation(Vec3::new(-d, 1.0, 0.0)).unwrap(),
+            )
+            .unwrap();
+            let tool = sweep::test_support::finished("the turned box", tool, tol);
+            let out = match topo::subtract(&cyl, &tool, tol) {
+                Ok(topo::BooleanResult::Body(b)) => b.body,
+                other => {
+                    let text = format!("{other:?}");
+                    println!("  subtract: {}", text.chars().take(600).collect::<String>());
+                    continue;
+                }
+            };
+            let body: &Body<f64> = &out;
+            let hinge = body.edges().map(|(e, _)| e).find(|&e| {
+                let (s, t) = body.edge_vertices(e).unwrap();
+                let pt = |v| topo::readback::vertex_point(body, v).unwrap();
+                let (a, b) = (pt(s), pt(t));
+                let on = |p: Point3<f64>| (p.x + d).abs() < 1e-6 && (p.y - 1.0).abs() < 1e-6;
+                on(a) && on(b)
+                    && a.distance(b) > c / 2.0
+                    && topo::edge_faces(body, e)
+                        .iter()
+                        .all(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. })))
+            });
+            let Some(hinge) = hinge else {
+                println!("  built ({} faces), no chord between two planes", body.faces().count());
+                continue;
+            };
+            let (below, above) = shim::lever(body, hinge, band);
+            let verdict = topo::edge_wedge(body, hinge, band)
+                .map(|v| format!("{v:?}").chars().take(160).collect::<String>());
+            let valid = topo::validate_geometric(body, tol)
+                .map_err(|e| format!("{e:?}").chars().take(400).collect::<String>());
+            println!(
+                "  BUILT {} faces; chord lever below={below} above={above:?}\n  edge_wedge={verdict:?}\n  validate_geometric={valid:?}",
+                body.faces().count()
+            );
+        }
+    }
+}
