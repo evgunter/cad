@@ -8,6 +8,7 @@ priority: P1
 cost: E
 closed: 2026-12-04
 branch: doors/easy-pair
+pr: 8209
 ---
 
 **Ev reported this** (in chat, 2026-11-22). Ev found no way to rename a variable, and added that if things are keyed on its name, perhaps they should not be.

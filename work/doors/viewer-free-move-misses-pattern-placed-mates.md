@@ -8,6 +8,7 @@ priority: P1
 cost: E
 closed: 2026-12-04
 branch: doors/easy-pair
+pr: 8209
 ---
 
 
