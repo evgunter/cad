@@ -575,6 +575,7 @@ impl ViewerBehavior<'_> {
                         &self.theme,
                         standing,
                         landed,
+                        self.session.standing_doc(),
                         said,
                         self.session.doc(),
                     );
@@ -598,8 +599,15 @@ impl ViewerBehavior<'_> {
                 self.entity_header_ui(ui, &picked, standing);
             }
         }
-        let followed =
-            standing_verdict(ui, &self.theme, standing, landed, said, self.session.doc());
+        let followed = standing_verdict(
+            ui,
+            &self.theme,
+            standing,
+            landed,
+            self.session.standing_doc(),
+            said,
+            self.session.doc(),
+        );
         self.ops.extend(followed.map(SessionOp::Follow));
     }
 
@@ -1672,12 +1680,14 @@ pub(crate) fn entity_header(
 /// selection that still denotes, or for none. Answers what a link in it
 /// selects, when one was followed.
 ///
-/// A picked entity's resolution was asked of the landed run
-/// (`DocSession::standing`), so its nodes are said from `landed`, the
-/// document whose ids it is spelled in, and each name within that run's
-/// tables; a node it no longer holds, as `said` keeps it, the last
-/// document that held it (`DocSession::selection_said`); by their tags
-/// when neither says it. A node `on_screen` holds is a link.
+/// A picked entity's resolution was asked of the run that answers the
+/// shown document, or is the selection's kept verdict
+/// (`DocSession::standing`); `asked` is the document it was asked over
+/// (`DocSession::standing_doc`), which its words are said against. Its
+/// nodes are said from `landed`, each name within that run's tables; a
+/// node it no longer holds, as `said` keeps it, the last document that
+/// held it (`DocSession::selection_said`); by their tags when neither
+/// says it. A node `on_screen` holds is a link.
 ///
 /// A free function over the `Ui` so a headless drive can reach it
 /// (`crate::pane::headless`).
@@ -1686,15 +1696,14 @@ pub(crate) fn standing_verdict(
     theme: &Theme,
     standing: &Standing,
     landed: Option<(&Doc<ProfileProgram>, &Evaluation<f64>)>,
+    asked: Option<&Doc<ProfileProgram>>,
     said: &HeldNodes,
     on_screen: &Doc<ProfileProgram>,
 ) -> Option<Selection> {
     let by = crate::frame::landed_speaker(landed).or_held(said);
-    let followed = standing
-        .said(landed.map(|(doc, _)| doc), by)
-        .and_then(|line| {
-            crate::widgets::sentence(ui, &line, on_screen, Some((theme, Tone::Advisory)))
-        });
+    let followed = standing.said(asked, by).and_then(|line| {
+        crate::widgets::sentence(ui, &line, on_screen, Some((theme, Tone::Advisory)))
+    });
     if let Some(Resolution::Failed(failure)) = standing.unresolved()
         && !failure.offers.is_empty()
     {
@@ -3325,7 +3334,15 @@ mod verdict_tests {
         let nothing = Doc::empty_derived("verdict", pncad::tolerance::witness());
         let on_screen = landed.map_or(&nothing, |(doc, _)| doc);
         landed_voiced(&Theme::DEFAULT, |ui, theme| {
-            standing_verdict(ui, theme, standing, landed, said, on_screen);
+            standing_verdict(
+                ui,
+                theme,
+                standing,
+                landed,
+                landed.map(|(doc, _)| doc),
+                said,
+                on_screen,
+            );
         })
     }
 

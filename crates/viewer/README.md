@@ -1082,10 +1082,14 @@ names its node by the last label the document gave it, since no later
 document holds it.
 
 **The selection's verdict is spoken from the landed document too.**
-`DocSession::standing` asks a picked entity's resolution of the landed
-run every frame, so `pane::properties::standing_verdict` says its
-`ResolveError`, and the node its `ResolveIndeterminate` waits on
-(`session::Standing::said`), from that run's document. A node that
+`DocSession::standing` asks a picked entity's resolution of the run
+that answers the shown document (`DocSession::name_run`: the landed
+run, or a takeover's seeded one), or keeps its last verdict while none
+does, so `pane::properties::standing_verdict` says its `ResolveError`,
+and the node its `ResolveIndeterminate` waits on
+(`session::Standing::said`), from the landed run's document, and says
+whether a node is still in the document against the one the verdict
+was asked over (`DocSession::standing_doc`). A node that
 document no longer holds is said as the last document that held it
 spoke it (`DocSession::selection_said`, through `Speaker::or_held`),
 and so is a selected node deleted since, in the pane's heading: the
@@ -1287,14 +1291,21 @@ selection that no longer resolves is a state and never an error
 (`session::Standing::said`, drawn quiet by
 `pane::properties::standing_verdict`), saying `this face waits on
 "Intersect 1", which failed` with the node a link, and a pick whose
-node is gone reads as not in the document; the pick is kept, and resolves again
-when its node does. `tree_badges`'
-`every_surface_names_the_row_the_tree_names_for_a_chained_node` holds
-it: only the failed row and the badge are loud. **A link followed is
-navigation, not a pick**: every mention, pointer and badge link hands
-the frame `SessionOp::Follow`, which the session performs as a select
-and `tools::Tools::feed` passes over, so only a viewport pick or a
-tree-row click seats an open tool.
+node is gone reads as not in the document; the pick is kept, and
+resolves again when its node does. `tree_badges`'
+`every_surface_names_the_row_the_tree_names_for_a_chained_node` pins
+what it can reach headless: of the tree's rows only the failed one is
+loud, the failed badge is loud and names exactly the failed rows, the
+product badge is silent, and the held face's words name the failed
+row; `pane::properties`' `verdict_tests` pin that every verdict is
+drawn quiet. **A link followed is navigation, not a pick**: every
+mention, pointer, badge and offer link hands the frame
+`SessionOp::Follow`, which the session performs as a select and
+`tools::Tools::feed` passes over, so only a viewport pick or a
+tree-row click seats an open tool. `tree_badges`'
+`every_select_in_the_viewer_is_a_pick_and_every_link_follows` holds
+the census of every production `SessionOp::Select`, each admitted as a
+pick.
 
 Notices — a tool's declined pick, a survival drop, a
 `frame::Withdrawal`, an accepted edit's `Maintenance` row (a name

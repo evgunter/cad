@@ -677,6 +677,41 @@ impl Standing {
         };
         Some(match resolution {
             Resolution::Resolved(_) => return None,
+            // A minting node the document neither holds nor has a mint
+            // of: an undo rolls the mint back with the node, so the
+            // kernel's "never minted" is not this document's history to
+            // tell (`Doc::has_minted`); it is said as not in it.
+            Resolution::Failed(pncad::select::ResolutionFailure {
+                error:
+                    pncad::select::ResolveError::NodeGone {
+                        edit: editor_core::RecipeEditRef::ForeignNode { node },
+                        ..
+                    },
+                ..
+            }) => sentence!(
+                this,
+                " was on ",
+                by.node(*node),
+                ", which is not in this document"
+            ),
+            // The same of the read a name is resolved in.
+            Resolution::Failed(pncad::select::ResolutionFailure {
+                error:
+                    pncad::select::ResolveError::ReadGone {
+                        read,
+                        edit: pncad::select::ReadEdit::Foreign,
+                        ..
+                    },
+                ..
+            }) => {
+                let read = read.to_string();
+                sentence!(
+                    this,
+                    " was read in ",
+                    read.as_str(),
+                    ", which is not in this document"
+                )
+            }
             Resolution::Failed(failure) => {
                 Said(&AboutReference(&failure.error, this), by).sentence()
             }

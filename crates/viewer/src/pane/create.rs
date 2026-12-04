@@ -1812,12 +1812,48 @@ impl ViewerBehavior<'_> {
                 );
             }
             Some(Err(fault)) => {
-                crate::widgets::message_toned(
-                    ui,
-                    format!("the trace: {fault}"),
-                    &self.theme,
-                    Tone::Actionable,
-                );
+                // A latched face whose node failed, or waits on one that
+                // did, refuses its read as a consequence of that failure:
+                // quiet, pointing at the row that says it (E1). Any
+                // other refusal is the trace's own.
+                let cause = match fault {
+                    crate::session::SketchTraceFault::Trace(traced)
+                        if matches!(**traced, pncad::trace::SketchTraceError::Read(_)) =>
+                    {
+                        self.session.landed_pair().and_then(|(_, ev)| {
+                            [&self.drafts.on_face, &self.drafts.trace_face]
+                                .into_iter()
+                                .flatten()
+                                .find_map(|held| crate::tree::cause_row(held.face().node, ev))
+                        })
+                    }
+                    _ => None,
+                };
+                match cause {
+                    Some(cause) => {
+                        let by = frame::landed_speaker(self.session.landed_pair());
+                        let said = pncad::document::sentence!(
+                            "the trace waits on ",
+                            by.node(cause),
+                            ", which failed"
+                        );
+                        let followed = crate::widgets::sentence(
+                            ui,
+                            &said,
+                            self.session.doc(),
+                            Some((&self.theme, Tone::Advisory)),
+                        );
+                        self.ops.extend(followed.map(SessionOp::Follow));
+                    }
+                    None => {
+                        crate::widgets::message_toned(
+                            ui,
+                            format!("the trace: {fault}"),
+                            &self.theme,
+                            Tone::Actionable,
+                        );
+                    }
+                }
             }
             None => {}
         }

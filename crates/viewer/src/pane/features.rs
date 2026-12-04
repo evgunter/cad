@@ -162,7 +162,7 @@ pub(crate) fn feature_row_ui(
     // A pointer or repair line under the row is a link, as a mention
     // in its words is: followed, never the row's own click.
     let under = lines_under(ui, row, on_screen, theme);
-    clicks.followed = under.select.map(Selection::Node).or(under.followed);
+    clicks.followed = under.pointed.map(Selection::Node).or(under.followed);
     if !row.offers.is_empty() {
         clicks.offered = ui
             .horizontal(|ui| {
@@ -245,7 +245,7 @@ pub(crate) fn failure_lines(
     match row.status.jump() {
         Some(to) => {
             if link_line(ui, &message.to_string()) {
-                clicked.select = Some(to);
+                clicked.pointed = Some(to);
             }
         }
         // Advisory whatever the status: how loud a row is, is its
@@ -282,7 +282,7 @@ pub(crate) fn failure_lines(
         }
     }
     if let Some(to) = &row.repair_at {
-        clicked.select = link_to(ui, to).or(clicked.select);
+        clicked.pointed = link_to(ui, to).or(clicked.pointed);
     }
     clicked
 }
@@ -290,8 +290,8 @@ pub(crate) fn failure_lines(
 /// What a click on the lines under a row asked for.
 #[derive(Debug, Default)]
 pub(crate) struct FailureClicks {
-    /// The row a pointer line or a repair link selects.
-    pub(crate) select: Option<RecipeNodeId>,
+    /// The row a pointer line or a repair link points at, followed.
+    pub(crate) pointed: Option<RecipeNodeId>,
     /// What a mention clicked in a sentence under the row selects.
     pub(crate) followed: Option<Selection>,
 }
@@ -823,7 +823,7 @@ mod tests {
     fn clicking(row: &TreeRow, target: &str) -> Option<RecipeNodeId> {
         let clicked = core::cell::Cell::new(None);
         painted_after_clicking(target, |ui| {
-            if let Some(to) = failure_lines(ui, row, &screen(), &Theme::DEFAULT).select {
+            if let Some(to) = failure_lines(ui, row, &screen(), &Theme::DEFAULT).pointed {
                 clicked.set(Some(to));
             }
         });

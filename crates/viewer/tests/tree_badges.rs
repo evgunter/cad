@@ -1525,3 +1525,148 @@ fn a_held_pick_on_a_node_an_undo_took_away_reads_as_gone() {
         "the undo took the failure away, and the badge with it"
     );
 }
+
+/// **Only a pick feeds an open tool, and every other door that moves
+/// the selection follows a link** — a census of every production
+/// `SessionOp::Select` under `crates/viewer/src`, per file, each
+/// admitted with why it is a pick (or reads the op rather than making
+/// one). A link door — the status line, a toolbar badge, the Checks
+/// window's findings, a Properties link, the original-body offer, the
+/// tree's pointer lines — that went back to `Select` would seat its
+/// node in an open tool (`Tools::feed` reads only `Select`), and it
+/// would add one here.
+///
+/// What it cannot see: a door that hands `Follow` where a pick was
+/// meant, which no tool would then take; the pick rows' own tests
+/// (`app::tests`' seat rows) carry that side.
+#[test]
+fn every_select_in_the_viewer_is_a_pick_and_every_link_follows() {
+    /// `(file, count, why)`: each file's production `SessionOp::Select`s.
+    const ADMITTED: &[(&str, usize, &str)] = &[
+        (
+            "app.rs",
+            1,
+            "a creation selects what it made, performed at once; never fed to a tool",
+        ),
+        ("frame.rs", 1, "`acts` reads the op: a select is an act"),
+        (
+            "pane/features.rs",
+            1,
+            "a feature-tree row's own label clicked: the tree-row pick",
+        ),
+        (
+            "pane/properties.rs",
+            1,
+            "a variable row clicked: the variables list's row pick, how split and \
+             mirror take a plane",
+        ),
+        (
+            "pane/viewport.rs",
+            1,
+            "reads the viewport's own deselect, to say a miss",
+        ),
+        ("pickindex.rs", 1, "the viewport pick itself"),
+        ("session.rs", 1, "`perform`'s arm, shared with `Follow`"),
+        (
+            "tools.rs",
+            2,
+            "the tool table's arm, and `Tools::feed` reading picks",
+        ),
+    ];
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let sites = test_utils::source::production_sites(&src, &["SessionOp::Select"]);
+    let mut found: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for site in &sites {
+        let (file, _) = site.rsplit_once(':').expect("a site is file:line");
+        *found.entry(file.to_owned()).or_default() += 1;
+    }
+    let admitted: std::collections::BTreeMap<String, usize> = ADMITTED
+        .iter()
+        .map(|(file, count, _)| ((*file).to_owned(), *count))
+        .collect();
+    assert_eq!(
+        found, admitted,
+        "every production `SessionOp::Select` is a pick, admitted by file; a link door \
+         hands `SessionOp::Follow`. Sites: {sites:#?}"
+    );
+    let follows = test_utils::source::production_sites(&src, &["SessionOp::Follow"]);
+    for door in [
+        "app.rs",
+        "frame.rs",
+        "pane/features.rs",
+        "pane/properties.rs",
+        "pane/view.rs",
+    ] {
+        assert!(
+            follows
+                .iter()
+                .any(|site| site.starts_with(&format!("{door}:"))),
+            "{door} hands its links as `Follow`: {follows:#?}"
+        );
+    }
+}
+
+/// **A held pick whose own feature an undo took away reads as gone
+/// from the document**, as [`a_held_pick_on_a_node_an_undo_took_away_reads_as_gone`]'s
+/// `Place` does: the undo rolls the document's mint back with the
+/// extrude, so the name's minting node reads to the resolution
+/// machinery as one this document never minted (`RecipeEditRef::ForeignNode`),
+/// which is not the history the person made.
+#[test]
+fn a_held_pick_on_a_feature_an_undo_took_away_reads_as_gone() {
+    use pncad::document::Doc;
+    use pncad::select::{Resolution, ResolutionFailure, ResolveError};
+    use viewer::session::{FaceSelection, Selection};
+
+    let tol = Tol::witness();
+    let mut session =
+        common::inline_without_door(Doc::empty_derived("vnews-undone-extrude", tol), tol);
+    let extrude = common::xy_box_in(&mut session, [0.02, 0.02, 0.01]);
+    session.pump();
+    let index = common::plate_index(&session);
+    let id = *index
+        .ids_of_node(extrude)
+        .first()
+        .expect("the extrude is drawn");
+    let face = FaceSelection {
+        name: index.name_of(id).expect("a drawn patch is named").clone(),
+        node: extrude,
+        body: 0,
+    };
+    session.perform(SessionOp::Select(Selection::Face(face)));
+    session.pump();
+    assert!(session.standing().live(), "the premise: the face resolves");
+
+    let undone = session.perform(SessionOp::Undo);
+    assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
+    session.pump();
+    let (doc, ev) = session.landed_pair().expect("the undo landed");
+    assert!(
+        doc.node(extrude).is_none() && !doc.has_minted(extrude),
+        "the premise: the undo took the extrude and its mint"
+    );
+    let standing = session.standing();
+    assert!(
+        matches!(
+            standing.unresolved(),
+            Some(Resolution::Failed(ResolutionFailure {
+                error: ResolveError::NodeGone { .. },
+                ..
+            }))
+        ),
+        "the premise: the name's minting node is gone: {standing:?}"
+    );
+    let by = viewer::frame::landed_speaker(Some((doc, ev))).or_held(session.selection_said());
+    let said = standing
+        .said(Some(doc), by)
+        .expect("a pick that does not resolve is said")
+        .to_string();
+    assert!(
+        said.starts_with("this face was on ") && said.ends_with(", which is not in this document"),
+        "{said}"
+    );
+    assert!(
+        !said.contains("never minted") && !said.contains("Recourse"),
+        "no false history and no recourse: {said}"
+    );
+}

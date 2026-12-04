@@ -2763,7 +2763,7 @@ pub fn placement_offers(
                     "Go to the original body, {}",
                     pncad::document::sentence!(by.node(original))
                 ),
-                op: SessionOp::Select(crate::session::Selection::Node(original)),
+                op: SessionOp::Follow(crate::session::Selection::Node(original)),
             }];
         }
     };
