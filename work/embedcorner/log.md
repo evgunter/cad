@@ -736,3 +736,16 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - **MINORs and taken style done;** `present_walls` filed P3.
   - **Census and tour unchanged.** CI is red only on the known three.
   - **Delta review:** a single FULL, by reviewer B (unarchived, session `013QoYWVuLWUDZ42jL4J6kEj`).
+
+## 2026-12-04 00:46Z: short-shared-edge landed (EMBEDCORNER orchestrator)
+
+- **PR 8126 merged at `842cb9990b`**, from head `57c2fce541`. That head is acaf013eaf plus one text-only row commit, so it merged on acaf013eaf's CI: red only on cone-legs and the two inherited slow-set rows.
+- **Delta review B:** APPROVE, `review/short-shared-edge-delta.md` at `d75678cd19`, with no MAJOR or MINOR.
+- **B's one NOTE is filed** P2, cost E: `the-line-corners-chart-defences-are-asked-of-r-but-its-edges-are-walked-over-the-hull-of-r-and-the-cell`.
+  - `rect`'s `wraps`/`chart_regular` (`injective.rs:8532`) are asked of R only.
+  - Wrap is argued harmless.
+  - Regularity is not shown: a cone or sphere whose line is a parallel may have the cell's part across the line reach an apex or pole that R does not reach.
+- **Lane and reviewers archived.**
+- **Rows:**
+  - unit row closed;
+  - new: the `present_walls` instance (P3), the chart-defence row (P2), and the coordinate-line-corner P0 filed in the PR.
