@@ -418,6 +418,8 @@ fn a_cut_clear_of_the_faces_window_splits() {
                 let clear = 1e-4 * s + 20.0 * eps;
                 for d in [lo - clear, hi + clear] {
                     let what = format!("{}, {pose}, n = {n:?}, d = {d}", f.name);
+                    // MEASUREMENT ONLY: which split the gate lines after this belong to.
+                    eprintln!("TMPASK {what}");
                     let result = split(
                         &sweep::test_support::finished(
                             "the operand",
