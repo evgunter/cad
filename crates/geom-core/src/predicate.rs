@@ -623,7 +623,7 @@ impl Band {
     /// an offer against its margin.
     #[must_use]
     pub fn tolerance_deciding(self, margin: f64) -> f64 {
-        margin.abs() / (self.escalate / self.zero)
+        margin.abs() / self.k()
     }
 
     /// **The tolerance a refusal of `margin` offers to tighten below**,
@@ -646,7 +646,7 @@ impl Band {
     /// [`Band::offer_deciding`]'s tolerance as the sentence tells it:
     /// an offered bound, which every ending that names it writes.
     fn offer_told(self, margin: f64) -> Option<Told> {
-        let k = self.escalate / self.zero;
+        let k = self.k();
         let bound = above_floor(self.tolerance_deciding(margin), k)?;
         Some(
             Told::at_most_reading(
@@ -839,6 +839,13 @@ impl Band {
         self.escalate
     }
 
+    /// The band's `K`: its escalation threshold in zero thresholds,
+    /// `escalate / zero`.
+    #[must_use]
+    pub fn k(self) -> f64 {
+        self.escalate / self.zero
+    }
+
     /// [`Band::zero`] as the width a scalar enters it by
     /// ([`BandWidth`]).
     #[must_use]
@@ -880,7 +887,7 @@ impl Band {
     /// last subnormal.
     #[must_use]
     pub fn a_step_finer(self) -> Self {
-        Self::new(self.zero / (self.escalate / self.zero), self.zero).unwrap_or(Self::least())
+        Self::new(self.zero / self.k(), self.zero).unwrap_or(Self::least())
     }
 }
 
@@ -3634,7 +3641,7 @@ impl Indeterminate {
     /// offers no tolerance ([`Indeterminate::offers_tolerance`]).
     #[must_use]
     pub fn offered_band(&self) -> Option<Band> {
-        let k = self.band.escalate / self.band.zero;
+        let k = self.band.k();
         self.offer()?.spelled().map(|eps| {
             Band::from_thresholds(eps, k).unwrap_or_else(|e| {
                 unreachable!("an offered tolerance is above the least a run admits: {e:?}")
@@ -3982,7 +3989,7 @@ mod tests {
     #[test]
     fn the_offered_band_stands_at_the_spelled_offer_with_the_refused_bands_k() {
         let band = Band::new(1e-9, 7e-9).unwrap();
-        let k = band.escalate() / band.zero();
+        let k = band.k();
         let refused = |margin: MarginDiag| Indeterminate {
             margin,
             terminal_sliver: false,
@@ -4513,7 +4520,7 @@ mod tests {
         // The largest margin whose deciding tolerance in `band` is
         // exactly ε_min, found by ulp search.
         let exact_floor = |band: Band| {
-            let mut m = EPS_MIN * (band.escalate() / band.zero());
+            let mut m = EPS_MIN * band.k();
             while band.tolerance_deciding(m) < EPS_MIN {
                 m = m.next_up();
             }
@@ -4524,7 +4531,7 @@ mod tests {
             m
         };
         let band = band_1e9();
-        let k = band.escalate() / band.zero();
+        let k = band.k();
         let at_floor = exact_floor(band);
         assert_eq!(
             band.offer_deciding(at_floor),
@@ -4800,7 +4807,7 @@ mod tests {
         let mut offers = 0;
         for (zero, k) in [(1e-9, 10.0), (1e-9, 2.0), (1e-7, 10.0), (1e-11, 100.0)] {
             let band = Band::new(zero, zero * k).unwrap();
-            let k = band.escalate() / band.zero();
+            let k = band.k();
             let mut m = eps_min(k) * k * 0.5;
             while m < 1.0 {
                 for margin in [m, -m] {

@@ -2,11 +2,13 @@
 id: a-coordinate-line-corner-of-two-lines-whose-other-is-short-is-read-by-no-corner-reading
 kind: issue
 title: a cell at a curved chart's corner of two coordinate lines, the other line short and a curve leaving its far end, is read by no presentation: the line corner reads a curved other edge only
-status: dispatched
+status: closed
 opened: 2026-12-03
 priority: P0
 cost: M
 branch: embedcorner/coordinate-line-corner
+pr: 8159
+closed: 2026-12-04
 ---
 
 ## Finding
@@ -58,3 +60,20 @@ in 16 asks across the test's solids, 15 of them moved here by that lane
 the cylinder `Local` with a ruling 1.1e-4 to 6.5e-4 long leaving the
 parallel's end and an ellipse at the ruling's far end, the cell holding
 that far end (with the shared vertex, or without it).
+
+## Resolution
+
+`embedcorner/coordinate-line-corner` (PR 8159): `reading_in` gives a
+corner of two coordinate lines on a cylinder's, cone's, sphere's or
+ring torus's chart a `Reading::Line`, the other line's path its segment
+(`wall_paths`), and `present_line_corner` reads it as it reads a curve:
+`leaves_line` from the vertex over hull(`R`, cell), its far end
+admitted, the curve leaving that end a wall beside read by `wall_past`.
+The cell holding the two lines and no curve stays the chart's clips'
+(`present_chart`'s curved dispatch); the reading is reached through
+`beside_wall`'s three-wall arm only.
+
+Measured on `embedcorner/coordinate-line-corner-measure` (census door,
+`f64`, the window cut's rounded cylinder): all 16 asks move, 12 to
+`Embedded` and 4 on to an existing exit, a cylinder against a cut plane
+across the cut's ellipse, both presented and unparted.

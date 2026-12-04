@@ -14773,7 +14773,7 @@ mod tests {
         };
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        let k = band.escalate() / band.zero();
+        let k = band.k();
         for f in [0.25, 0.5, 0.75] {
             let sin = f * 2.0 / k;
             let cos = (1.0 - sin * sin).sqrt();
@@ -21577,7 +21577,7 @@ mod point_touch {
     #[test]
     fn a_circle_nearly_parallel_to_a_plane_is_read_at_its_touch_point() {
         let band = Band::linear(Tol::witness()).unwrap();
-        let (eps, k) = (band.zero(), band.escalate() / band.zero());
+        let (eps, k) = (band.zero(), band.k());
         for (what, sagitta, off, want) in [
             ("sagitta 2kε, touching", 2.0 * k, None, "met"),
             ("sagitta 3ε, touching", 3.0, None, "escalated"),

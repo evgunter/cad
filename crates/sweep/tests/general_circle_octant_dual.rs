@@ -4,7 +4,11 @@
 //! closed-form arithmetic on the circle (its incidence is
 //! `off_sphere_sup`) and reads no fitted door. So a dual, which holds no
 //! such door (`AtRestPolicy::fitted_lane` answers `None`, DL1), mints
-//! the corners' rows as `f64` does, and tier 3 reads them clean.
+//! the corners' rows as `f64` does. Tier 3's pass at the dual then
+//! reports nothing: no row is missing, and each stored row's interval,
+//! joints and windings decide clean. It re-certifies no stored row
+//! there (a dual runs no certify half, `geom_core::Real::certified`),
+//! so the rows' certification is what the mint above ran, not a replay.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -116,5 +120,7 @@ fn the_oblique_trihedron_fillets_at_the_dual_scalar() {
     );
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
     let findings = topo::pcurves::validate_pcurves(&f.body, band);
+    // Presence, intervals, joints and windings; no re-certification
+    // of a stored row runs at a dual.
     assert!(findings.is_empty(), "AT-REST at a dual: {findings:?}");
 }

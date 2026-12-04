@@ -372,7 +372,8 @@ pub enum SessionOp {
     /// Stop the `range?` run in flight, keeping what it has proven.
     /// Nothing in flight is nothing to stop.
     StopRange,
-    /// Ask for the current document to be evaluated again.
+    /// Re-read the document's folder, and ask for the current document
+    /// to be evaluated again.
     ///
     /// The pair to [`SessionOp::CancelEvaluation`], and the only way
     /// back from a cancel: a canceled run leaves the picture older than
@@ -380,7 +381,19 @@ pub enum SessionOp {
     /// re-submit goes through an edit or an undo, i.e. through changing
     /// the document to get it re-drawn. The memo makes the re-run of an
     /// unchanged document nearly free.
+    ///
+    /// The re-read is the session's read of its folder
+    /// ([`crate::parts::StoreRead`]), which the Add part listing and each
+    /// reference's standing are read off: a part saved since the last
+    /// read is offered its accept here, while the memo keeps drawing the
+    /// version the reference pins.
     Reevaluate,
+    /// **Read the document's folder again** ([`crate::parts::StoreRead`]),
+    /// evaluating nothing: the Add part listing and each reference's
+    /// standing are read off the new read, so a part saved since the
+    /// last one is offered its accept. Opening the Add part chooser and
+    /// its Rescan push it.
+    ReadFolder,
     /// Replace the session's document with a file's, and restore the
     /// display frames its saved layout holds ([`crate::layout`]); what
     /// of the layout does not restore is the outcome's
@@ -1383,6 +1396,7 @@ impl SessionOp {
             | Self::CancelEvaluation
             | Self::StopRange
             | Self::Reevaluate
+            | Self::ReadFolder
             | Self::Open(_)
             | Self::Save(_)
             | Self::SaveAsNewDocument(_)
@@ -1456,6 +1470,7 @@ impl SessionOp {
             | Self::CancelEvaluation
             | Self::StopRange
             | Self::Reevaluate
+            | Self::ReadFolder
             | Self::Open(_)
             | Self::Save(_)
             | Self::SaveAsNewDocument(_)
@@ -1665,6 +1680,7 @@ impl SessionOp {
             | Self::CancelEvaluation
             | Self::StopRange
             | Self::Reevaluate
+            | Self::ReadFolder
             | Self::Save(_)
             | Self::SetBodyOn { .. }
             | Self::SetSpaceHidden { .. }
@@ -1803,6 +1819,7 @@ impl SessionOp {
             | Self::CancelEvaluation
             | Self::StopRange
             | Self::Reevaluate
+            | Self::ReadFolder
             | Self::Save(_)
             | Self::SaveAsNewDocument(_)
             | Self::SetBodyOn { .. }
@@ -1905,6 +1922,7 @@ impl SessionOp {
             | Self::CancelEvaluation
             | Self::StopRange
             | Self::Reevaluate
+            | Self::ReadFolder
             | Self::Save(_)
             | Self::SaveAsNewDocument(_)
             | Self::SetBodyOn { .. }

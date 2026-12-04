@@ -577,7 +577,7 @@ mod tests {
     #[test]
     fn a_loop_off_a_whole_turn_refuses_and_in_the_band_escalates() {
         let band = Band::linear(Tol::witness()).unwrap();
-        let (zero, k) = (band.zero(), band.escalate() / band.zero());
+        let (zero, k) = (band.zero(), band.k());
         let within = VERTEX_SLACK * zero - 0.5 * zero;
         let past = VERTEX_SLACK * zero + 2.0 * k * zero;
         let in_band = VERTEX_SLACK * zero + 2.0 * zero;
