@@ -41,7 +41,7 @@ fn cone_rim_row() -> Body<f64> {
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, h),
         Vec3::new(0.0, 0.0, 1.0),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let mut body = Body::<f64>::new();
@@ -55,7 +55,7 @@ fn cone_rim_row() -> Body<f64> {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle: core::f64::consts::FRAC_PI_4,
+                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
             },
             sense: true,
         },

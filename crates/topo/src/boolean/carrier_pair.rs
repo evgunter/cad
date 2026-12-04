@@ -47,7 +47,7 @@ pub use verdict::{PairVerdict, SameCarrier};
 /// Where a face resolves and its surface does not, or a link
 /// [`carrier_pair_relation`] reads does not resolve: a torn surface is
 /// not one outside the inventory.
-pub fn flush_pair_relation<T: Decide>(
+pub fn flush_pair_relation<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
@@ -82,7 +82,11 @@ pub enum PairUnread {
 /// the ball does not read. The face's surface is a link, and its miss
 /// panics (on an at-rest operand by tier 1, mid-operation by
 /// [`crate::live::OPERATORS_KEEP_LINKS`]).
-fn face_ball<T: Decide>(body: &Body<T>, face: FaceKey, band: Band) -> Option<ExtentBall<T>> {
+fn face_ball<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> Option<ExtentBall<T>> {
     body.face(face)?;
     let cover = crate::cover::face_cover(body, face, band).ok()?;
     ExtentBall::of_cover(&cover).readable()
@@ -90,7 +94,11 @@ fn face_ball<T: Decide>(body: &Body<T>, face: FaceKey, band: Band) -> Option<Ext
 
 /// [`face_ball`] of a face read from another operand's frame: the ball
 /// of its own cover, its centre mapped through the seat's motion.
-fn seated_ball<T: Decide>(seat: Seat<'_, T>, face: FaceKey, band: Band) -> Option<ExtentBall<T>> {
+fn seated_ball<T: geom_brep::ScalarLanes>(
+    seat: Seat<'_, T>,
+    face: FaceKey,
+    band: Band,
+) -> Option<ExtentBall<T>> {
     let ball = face_ball(seat.body(), face, band)?;
     Some(seat.motion().map_or(ball, |m| ball.moved(m)))
 }
@@ -141,7 +149,7 @@ impl<T: geom_core::Real> PairExtent<T> {
 /// # Errors
 ///
 /// The face whose extent cannot be read ([`PairUnread::Extent`]).
-pub(crate) fn pair_extent<T: Decide>(
+pub(crate) fn pair_extent<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
@@ -152,7 +160,7 @@ pub(crate) fn pair_extent<T: Decide>(
 }
 
 /// [`pair_extent`] of two faces each read from its seat.
-fn seated_extent<T: Decide>(
+fn seated_extent<T: geom_brep::ScalarLanes>(
     (a, fa): (Seat<'_, T>, FaceKey),
     (b, fb): (Seat<'_, T>, FaceKey),
     band: Band,
@@ -188,7 +196,7 @@ fn seated_extent<T: Decide>(
 /// Where a link of either face does not resolve: its surface
 /// ([`face_carrier_desc`](crate::face_normal::face_carrier_desc)), its loops, their walks, or a boundary vertex's
 /// point.
-pub fn carrier_pair_relation<T: Decide>(
+pub fn carrier_pair_relation<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
@@ -212,7 +220,7 @@ pub fn carrier_pair_relation<T: Decide>(
 /// # Panics
 ///
 /// As [`carrier_pair_relation`].
-pub fn carrier_pair_decided<T: Decide>(
+pub fn carrier_pair_decided<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
@@ -234,7 +242,7 @@ pub fn carrier_pair_decided<T: Decide>(
 /// # Panics
 ///
 /// As [`carrier_pair_relation`].
-pub fn seated_pair_decided<T: Decide>(
+pub fn seated_pair_decided<T: geom_brep::ScalarLanes>(
     (a, fa): (Seat<'_, T>, FaceKey),
     (b, fb): (Seat<'_, T>, FaceKey),
     band: Band,
@@ -256,7 +264,7 @@ pub fn seated_pair_decided<T: Decide>(
 /// # Panics
 ///
 /// As [`carrier_pair_decided`].
-pub(super) fn carrier_pair_decided_over<T: Decide>(
+pub(super) fn carrier_pair_decided_over<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
@@ -274,7 +282,7 @@ pub(super) fn carrier_pair_decided_over<T: Decide>(
 /// # Errors
 ///
 /// The side whose face's extent cannot be read.
-pub(super) fn glue_extent<T: Decide>(
+pub(super) fn glue_extent<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
@@ -322,7 +330,7 @@ fn seated_carriers<T: Decide>(
 /// # Errors
 ///
 /// As [`carrier_pair_relation`]'s [`PairUnread`].
-pub fn carrier_pair_arm<T: Decide>(
+pub fn carrier_pair_arm<T: geom_brep::ScalarLanes>(
     (a, fa): (Seat<'_, T>, FaceKey),
     (b, fb): (Seat<'_, T>, FaceKey),
     band: Band,
@@ -344,7 +352,7 @@ pub fn carrier_pair_arm<T: Decide>(
 /// # Errors
 ///
 /// As [`carrier_pair_relation`]'s [`PairUnread`].
-pub fn cylinder_pair_data<T: Decide>(
+pub fn cylinder_pair_data<T: geom_brep::ScalarLanes>(
     (a, fa): (Seat<'_, T>, FaceKey),
     (b, fb): (Seat<'_, T>, FaceKey),
     band: Band,
@@ -372,8 +380,9 @@ const TORUS_WITNESS_STRADDLE: &str = "carrier_torus_witness_straddle";
 /// ([`geom_brep::tori_coincide`]): a datum past the band moves the ring
 /// by that much somewhere, which the faces need not hold, and where
 /// they do not the two may stand in band of each other over every point
-/// they span. Each face's boundary points ([`face_witnesses`]) lie on
-/// it, and a point's distance to a torus is exact in closed form, so
+/// they span. Each face's boundary vertices ([`face_witnesses`]) and
+/// boundary edges' midpoints ([`edge_midpoints`]) lie on it, and a
+/// point's distance to a torus is exact in closed form, so
 /// the farthest of them bounds from below how far the faces themselves
 /// stand apart, which the ring's data, read over the whole carriers, do
 /// not: past the band it witnesses two carriers here. The ring's `upper`
@@ -399,6 +408,7 @@ fn torus_pair_witnessed<T: Decide>(
         face_witnesses(seat.body(), f)
             .unwrap_or_else(|| unreachable!("{f:?}'s carrier read, so its boundary does"))
             .into_iter()
+            .chain(edge_midpoints(seat.body(), f))
             .map(|p| seat.point(p))
             .collect::<Vec<_>>()
     };
@@ -423,6 +433,26 @@ fn torus_pair_witnessed<T: Decide>(
     })
 }
 
+/// The midpoint of each certified edge of `face`'s boundary
+/// ([`geom_brep::EdgeCurve::mid_point`], as `crate::stands` takes them):
+/// a point on the face, inside its boundary edge, where two faces whose
+/// vertices all lie on circles both carriers hold part
+/// (`work/splitdoor/the-torus-witness-reads-only-vertices-two-tori-share.md`).
+fn edge_midpoints<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec<Point3<T>> {
+    body.face(face)
+        .map(|f| {
+            f.boundary()
+                .filter_map(|member| match member {
+                    BoundaryMember::Edge { edge, .. } => {
+                        edge.certified().map(geom_brep::EdgeCurve::mid_point)
+                    }
+                    BoundaryMember::Isolated { .. } => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// The distance from `p` to the torus `c`: from its core circle, less
 /// the minor radius.
 ///
@@ -431,15 +461,12 @@ fn torus_pair_witnessed<T: Decide>(
 /// Where `c` is not a torus.
 fn torus_distance<T: Decide>(c: &CarrierDesc<T>, p: Point3<T>) -> T {
     let CarrierDesc::Torus {
-        center,
-        axis,
-        major_radius,
-        minor_radius,
-        ..
+        center, axis, ring, ..
     } = *c
     else {
         unreachable!("a torus distance reads a torus")
     };
+    let (major_radius, minor_radius) = (ring.major_radius(), ring.minor_radius());
     let (z, rho) = geom::Line {
         origin: center,
         dir: axis,
@@ -1091,7 +1118,7 @@ mod lever_rows {
                 Vec3::unit_z(),
                 Vec3::unit_x(),
             ),
-            radius: 1.0 + 0.9 * e,
+            radius: geom::Radius::fixture(1.0 + 0.9 * e, geom_core::Tol::witness()),
         };
         let sense = a.get_face(fa).unwrap().sense;
         b.set_face_sense(fb, !sense).unwrap();

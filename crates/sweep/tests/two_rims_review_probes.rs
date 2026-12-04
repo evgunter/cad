@@ -176,10 +176,14 @@ fn union_and_lens() -> (Body<f64>, Body<f64>) {
 /// `Out` of the lens, the lens `In` the union), so neither reads `On`.
 /// The sides stand where the op keeps one operand: `B ∖ A` builds,
 /// nothing. `∪`
-/// and `∩` pass the deferral and escalate at the coplanar merge: its
-/// torus witness reads only the faces' vertices, which all lie on the
-/// circles both tori share, so it cannot tell the two rings apart
-/// (`work/splitdoor/the-torus-witness-reads-only-vertices-two-tori-share.md`).
+/// and `∩` pass the deferral and build at their closed forms: the
+/// coplanar merge's torus witness reads the faces' edge midpoints beside
+/// their vertices, and the seam meridians' midpoints stand 0.8 off the
+/// other ring, which tells the two rings apart (it read the vertices
+/// alone, all on the circles both tori share, and escalated:
+/// `work/splitdoor/the-torus-witness-reads-only-vertices-two-tori-share.md`).
+/// The lens itself, revolved, is a finished body: tier 3's check 12 reads
+/// its two walls with that witness.
 /// `A ∖ B` keeps both shells, touching along the circles, and keeps the
 /// deferred pair's refusal. Red if the `On`
 /// verdict ever weakens on a curved face far enough to read the lens
@@ -221,9 +225,8 @@ fn a_lens_inside_the_union_of_its_tori_is_never_read_on_it() {
                 "union vs lens, {op}: the deferred wall pair's refusal: {r:?}"
             ),
             _ => assert!(
-                matches!(&r, Err(BooleanError::Merge(_)))
-                    && format!("{r:?}").contains("carrier_torus_witness"),
-                "union vs lens, {op}: the merge's torus witness escalates: {r:?}"
+                r.is_ok(),
+                "union vs lens, {op}: builds (its closed form is `check`'s): {r:?}"
             ),
         }
     }

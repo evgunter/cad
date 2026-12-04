@@ -306,6 +306,17 @@ pub struct Theme {
     /// `tests/theme.rs` holds it apart from the body and from
     /// [`Theme::outside`].
     pub stand_in: Mark,
+    /// **A failure's site**: the faces a refused node's site names on its
+    /// stand-ins (`crates/viewer/README.md`, *What the picture shows*: "a
+    /// site lane of its own"), mixed over the stand-in tint, under the
+    /// state marks.
+    ///
+    /// Not one of [`Theme::marks`]: it says where a failure stands, not
+    /// what state a piece of material is in, and any state mark can land
+    /// on it. `tests/theme.rs` holds it apart from the stand-in it is
+    /// mixed over, the body, the outside tint and a stand-in under each
+    /// of the four marks.
+    pub site: Mark,
     /// **The one chrome colour the palette states**, worn by whatever
     /// a reader may need to act on: [`crate::frame::Tone::Actionable`]
     /// — an unresolved selection, a deleted feature, a FAILED badge.
@@ -410,6 +421,15 @@ const NEUTRAL_STAND_IN: Mark = Mark {
     strength: MixFraction::new(0.8).unwrap(),
 };
 
+/// **The neutral palettes' failure site**: a full yellow, mixed strong
+/// over the rust stand-in so the faces a failure names light from it,
+/// and lighter and greener than the selection amber, so a site does not
+/// read as selected; `tests/theme.rs` holds it apart from all of them.
+const NEUTRAL_SITE: Mark = Mark {
+    tint: Rgba8::opaque(255, 255, 0),
+    strength: MixFraction::new(0.9).unwrap(),
+};
+
 /// The palette this viewer has always drawn, re-expressed in sRGB.
 ///
 /// It claims nothing about colourblind legibility — selection-orange
@@ -443,6 +463,7 @@ const DARK_NEUTRAL: Theme = Theme {
     },
     outside: NEUTRAL_OUTSIDE,
     stand_in: NEUTRAL_STAND_IN,
+    site: NEUTRAL_SITE,
     actionable: Rgba8::opaque(210, 90, 70),
     // A mid green, away from the selection amber, the hover blue and
     // the probe violet the preview is drawn in.
@@ -494,6 +515,7 @@ const LIGHT_NEUTRAL: Theme = Theme {
     },
     outside: NEUTRAL_OUTSIDE,
     stand_in: NEUTRAL_STAND_IN,
+    site: NEUTRAL_SITE,
     // Darker than the dark theme's red by as much as the ground
     // moved: the same hue at the same lightness on a pale panel is
     // the one chrome colour that stops being readable.
@@ -664,6 +686,14 @@ const COLORBLIND_SAFE: Theme = Theme {
     stand_in: Mark {
         tint: Rgba8::opaque(255, 150, 0),
         strength: MixFraction::new(0.7).unwrap(),
+    },
+    // A sky blue, strong: over the orange stand-in it lands on the
+    // opposite side of the blue-yellow axis every dichromacy keeps some
+    // of, and lighter than the hover's deep blue (`tests/theme.rs` holds
+    // it apart).
+    site: Mark {
+        tint: Rgba8::opaque(0, 180, 255),
+        strength: MixFraction::new(0.9).unwrap(),
     },
     // Dark, for the reason `LIGHT_NEUTRAL`'s is: this palette's
     // chrome is pale, and a light red on a pale panel is the one
