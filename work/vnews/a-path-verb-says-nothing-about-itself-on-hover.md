@@ -2,10 +2,13 @@
 id: a-path-verb-says-nothing-about-itself-on-hover
 kind: issue
 title: A path verb in the profile editor says nothing on hover: no one-sentence meaning, no line of which incoming states it accepts
-status: open
+status: closed
 opened: 2026-11-02
 priority: P1
 cost: M
+closed: 2026-12-04
+pr: 8203
+branch: vnews/path-verb-hover
 ---
 
 Reported by Ev (in chat, 2026-11-02): "hovering over each path verb
@@ -38,3 +41,7 @@ this hover line would have made it visible.
 
 P1: a GUI defect Ev reported. VNEWS's ground (the words a reader is
 shown), with the lattice data coming from `crates/profile`.
+
+## Closed (2026-12-04, PR 8203)
+
+Each verb's one sentence lives in `crates/profile`'s `transition_table!` (`means`, mandatory in the grammar; `Verb::meaning()`, and the verb's rustdoc opens with it). The second line, `viewer::sketch::verb_follows`, reads `Verb::states()`, expanded from the same rows the replay runs, phrased per state with `sketch::tip_state_words`. The hover is on the verb picker (closed, offered, refused) and on rows shown as written. Ev kept the fine-grained vocabulary on the PR; the concision follow-up is `a-verbs-hover-state-line-names-whole-classes-once-verbs-take-them`. The Python docstrings' restated meanings are `work/pydoor/pncad-py-verb-docstrings-restate-the-tables-verb-meanings.md`.
