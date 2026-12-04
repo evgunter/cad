@@ -2176,6 +2176,16 @@ is its preview.
   buttons of its own, and its wall is a slot row after the radii. The
   four buttons are one vocabulary (`pane::create::NewTube`), each
   entry its label, its hover and the node and window kind it inserts.
+- **Loft** opens the loft tool, which holds two or more profiles in
+  the order they are picked, the skin's order (`combine::LoftTool`, as
+  the boolean tool holds a union's members). Its commit inserts the
+  loft (`SessionOp::AddLoft`) with each later section slid a step
+  further along the first section's own z than the one before
+  (`combine::LOFT_SECTION_STEP`) and v degree 1; each slide and the
+  degree are its slot rows from there. Which moves a station takes is
+  not a row: only `DocEdit::SetLoftSections` re-writes it. Only the
+  first section may be a profile drawn on a face: the loft's evaluation
+  refuses a later one that is, so the tool's prompt says so.
 - **Place** on an unplaced body inserts its placement with no mates
   and opens the placement editor on it. Every mate is added there. A
   second Place of a body reads the source the first one does, so what

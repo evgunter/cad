@@ -425,6 +425,7 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
 - It also saw main read `a_cone_cut_out_through_its_base…` Embedded
   against its pin; added to the nodes-union trace lane's scope.
 - both-shared (8129) still in dual review; lens-pencil working.
+- 2026-12-03 — (`embedchart/nodes-union-repin`) The cross's union mirrored on the grid now holds at `Interval`, a true certificate, and is re-pinned. PR 8075's ellipse piece walk lets `cell_region` place the cells past the seam-crossing vertex `Outside`, clearing the four symmetric vertex-alone wall pairs in every on-grid pose. `a-crosss-cap-and-wall-refuse-across-their-rim-at-interval` stays open on its seven other legs, re-measured. Also re-pinned: the cone cut beside the wrap, `Embedded` by the same floor through `departure`'s carrier arm (EMBEDCONE's row reads ready to close; its status is EMBEDCONE's).
 
 ## 2026-12-03 21:00Z
 
@@ -475,3 +476,13 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   oracles; 88k-arc fuzz of the piece walk clean); doc fixes and the move
   into `a_nodes_corners_hold` sent to the lane.
 - 8138 told how 8129's `OnShared` changes its merge.
+
+## 2026-12-04 19:40Z
+
+- nodes-union re-pin (8152) MERGED at `d83b4a089`: the ∪-mirrored-Interval
+  leg of `a_nodes_corners_hold` holds and the cone cut beside the wrap is
+  Embedded, both traced true (independent oracles; walk-off mutant red).
+  EMBEDCONE's beside-the-wrap row keeps the evidence, status left to
+  EMBEDCONE. New GREEN P0s: the 1e-12 cross-mirror rows, and `review_curved`'s
+  six germ-plane invariant failures on main. Main's only kernel red is now
+  `ruled_region` 30/29 (hosted).
