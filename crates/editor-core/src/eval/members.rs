@@ -364,6 +364,7 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         let bound: BTreeMap<VarId, u32> =
             chain.iter().copied().zip(narrow.iter().copied()).collect();
         let member_op_env = super::wire::OpEnv {
+            #[cfg(any(test, feature = "test-support"))]
             twist: op_env.twist,
             boolean_sweep: op_env.boolean_sweep,
             parts: op_env.parts,

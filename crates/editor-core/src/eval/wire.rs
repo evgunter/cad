@@ -239,6 +239,7 @@ pub(crate) struct OpEnv<'a, T: topo::AtRestPolicy + Decide> {
     /// every operation downstream computes in a frame the twist turned
     /// and its operands in frames turned apart. A twist that is no rigid
     /// motion refuses at each construction.
+    #[cfg(any(test, feature = "test-support"))]
     pub twist: Option<super::ComputingTwist>,
     pub boolean_sweep: topo::SweepStrategy,
     pub parts: &'a super::parts::Reached<T>,
@@ -429,7 +430,7 @@ where
     // Every read resolves here: an unresolved one refused the node
     // before its op was reached (`eval::read_at`).
     let at = |slot, var| super::read_at(doc, slot, var);
-    match node {
+    let built = match node {
         Node::Profile(_) | Node::Assertion(crate::measure::Claim::Value { .. }) => {
             unreachable!("`eval_node` gives a profile and an assertion their own `OpInput` arm")
         }
@@ -464,11 +465,9 @@ where
         }
         Node::Extrude { profile, .. } => {
             wire_extrude(id, at(O::Profile, *profile)?, results, vals, tol)
-                .and_then(|out| twisted(out, id, env, tol))
         }
         Node::Revolve { profile, .. } => {
             wire_revolve(id, at(O::Profile, *profile)?, results, vals, tol)
-                .and_then(|out| twisted(out, id, env, tol))
         }
         Node::Loft { first, then, .. } => {
             let sections = core::iter::once(*first)
@@ -490,18 +489,13 @@ where
                 )
             };
             wire_loft(id, &sections, &ids, &stations, results, vals, tol)
-                .and_then(|out| twisted(out, id, env, tol))
         }
         Node::Sweep { profile, path, .. } => {
             let (profile, path) = (at(O::Profile, *profile)?, at(O::Path, *path)?);
-            wire_sweep(profile, path, results, vals).and_then(|out| twisted(out, id, env, tol))
+            wire_sweep(profile, path, results, vals)
         }
-        Node::Tube { window, .. } => {
-            wire_tube(id, window, vals, tol).and_then(|out| twisted(out, id, env, tol))
-        }
-        Node::HollowTube { window, .. } => {
-            wire_hollow_tube(id, window, vals, tol).and_then(|out| twisted(out, id, env, tol))
-        }
+        Node::Tube { window, .. } => wire_tube(id, window, vals, tol),
+        Node::HollowTube { window, .. } => wire_hollow_tube(id, window, vals, tol),
         Node::Fillet { selection, .. } => wire_blend(
             &crate::verbs::blend::fillet(),
             id,
@@ -721,7 +715,20 @@ where
             let out = wire_instantiate_part(id, doc_ref, interface, placed, env, tol)?;
             Ok(out.moved(placed))
         }
-    }
+    };
+    // A test's second computing frame: each construction's body mapped
+    // into it.
+    #[cfg(any(test, feature = "test-support"))]
+    let built = match node {
+        Node::Extrude { .. }
+        | Node::Revolve { .. }
+        | Node::Loft { .. }
+        | Node::Sweep { .. }
+        | Node::Tube { .. }
+        | Node::HollowTube { .. } => built.and_then(|out| twisted(out, id, env, tol)),
+        _ => built,
+    };
+    built
 }
 
 /// **A reader carrying what reaches `reach(o)` from each datum's origin
@@ -765,6 +772,7 @@ fn carries_datums<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 /// evaluation asks for one ([`OpEnv::twist`]): its body mapped by the
 /// twist, its frame the twist's inverse, so it stands where it did in
 /// its space. Itself everywhere else.
+#[cfg(any(test, feature = "test-support"))]
 fn twisted<T: Decide + topo::AtRestPolicy>(
     out: OpOut<T>,
     id: RecipeNodeId,

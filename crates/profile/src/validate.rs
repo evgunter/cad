@@ -1528,15 +1528,45 @@ impl ValidatedProfile<f64> {
 /// exhaustion escalates.
 const N_RAYS: usize = 16;
 
-/// Ray-direction schedule: angle k = `RAY_BASE` + k·`RAY_STEP` radians.
+/// Ray-direction schedule: ray `k` points along the angle
+/// `RAY_BASE + k·RAY_STEP` radians ([`RAYS`]).
 /// Arbitrary fixed constants (D9: documented, deterministic), chosen so
 /// no candidate aligns with axis-parallel or 45° human-scale data (the
 /// golden angle is as far from every low-order rational multiple of τ
 /// as an angle gets); the retry sequence is the same for every
 /// containment question.
+#[cfg(test)]
 const RAY_BASE: f64 = 0.5;
 /// The golden angle ([`geom_core::GOLDEN_ANGLE`]).
+#[cfg(test)]
 const RAY_STEP: f64 = geom_core::GOLDEN_ANGLE;
+
+/// **The candidate rays' directions**, `(cos, sin)` of the schedule's
+/// angles, written out: a ray is scratch whose direction no formula has
+/// to agree with, so each is a number the source fixes and enters as a
+/// point at every scalar. `the_ray_table_is_its_schedule` holds the
+/// table to the angles.
+const RAYS: [(geom_core::Lit, geom_core::Lit); N_RAYS] = {
+    use geom_core::lit;
+    [
+        (lit!(0.8775825618903728), lit!(0.479425538604203)),
+        (lit!(-0.9709493672304443), lit!(0.2392850314474345)),
+        (lit!(0.5543131292807617), lit!(-0.8323082089628635)),
+        (lit!(0.1534828667467691), lit!(0.9881513090692101)),
+        (lit!(-0.7806601077953798), lit!(-0.6249558353171094)),
+        (lit!(0.99778606894439), lit!(-0.06650534279665746)),
+        (lit!(-0.6908126806440232), lit!(0.7230337753254814)),
+        (lit!(0.02098147363313225), lit!(-0.9997798646523054)),
+        (lit!(0.6598705092974407), lit!(0.7513793389224488)),
+        (lit!(-0.9941174278683776), lit!(-0.1083076156526445)),
+        (lit!(0.8061919956333807), lit!(-0.5916540088401895)),
+        (lit!(-0.19480434680343645), lit!(0.9808421210707086)),
+        (lit!(-0.5189066703389213), lit!(-0.8548308999315444)),
+        (lit!(0.9600556054737684), lit!(0.2798092821876998)),
+        (lit!(-0.8969235790630707), lit!(0.4421855869662551)),
+        (lit!(0.36267146095768266), lit!(-0.9319170625151254)),
+    ]
+};
 
 impl<T: Decide> Profile<T> {
     /// Validates the profile and produces its canonical form — the gate
@@ -2391,11 +2421,8 @@ fn point_in_loop<T: Decide>(
     loop_index: usize,
     against_loop: usize,
 ) -> Result<bool, ProfileError> {
-    'ray: for k in 0..N_RAYS {
-        // k < 16: exactly representable in f64.
-        let angle = RAY_BASE + (k as f64) * RAY_STEP;
-        let (s, c) = T::from_f64(angle).sin_cos();
-        let dir = Vec2::new(c, s);
+    'ray: for (c, s) in RAYS {
+        let dir = Vec2::new(T::lit(c), T::lit(s));
         let mut crossings = 0usize;
         for seg in segs {
             match seg::ray_crossings(p, dir, seg, band) {
@@ -2691,4 +2718,27 @@ fn loop_orientation<T: Decide>(segs: &[Seg<T>], band: Band) -> Result<Sign, Esca
         Margin::over_lever(area + area, perimeter),
         band,
     )
+}
+
+#[cfg(test)]
+mod ray_table_tests {
+    use super::{RAY_BASE, RAY_STEP, RAYS};
+
+    /// Each written direction is `(cos, sin)` of its schedule angle, to
+    /// the rounding of one `sin_cos` (a ray two ulps aside is the same
+    /// scratch ray; the table is what every platform's run reads).
+    #[test]
+    fn the_ray_table_is_its_schedule() {
+        for (k, (c, s)) in RAYS.into_iter().enumerate() {
+            #[allow(clippy::cast_precision_loss)] // k < 16
+            let (sin, cos) = (RAY_BASE + (k as f64) * RAY_STEP).sin_cos();
+            assert!(
+                (c.get() - cos).abs() <= 2.0 * f64::EPSILON
+                    && (s.get() - sin).abs() <= 2.0 * f64::EPSILON,
+                "ray {k}: ({}, {}) against ({cos}, {sin})",
+                c.get(),
+                s.get()
+            );
+        }
+    }
 }

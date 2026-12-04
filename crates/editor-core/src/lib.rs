@@ -141,15 +141,17 @@ pub use edit::{
     apply, apply_replayed, cascade_delete_order, chart_on_face, draw_on_face, measure,
     nearest_to_face, slot_admits,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use eval::ComputingTwist;
 pub use eval::measure::ObservedRefusal;
 pub use eval::{
     At, BooleanValue, CancelToken, CanonicalSegment, CarriedChain, CarriedIn, CarriedLevel, Carry,
-    Citing, ComputingTwist, ContentBits, ContentKey, DEFAULT_MEMBER_BUDGET, DirectionRefusal,
-    Epoch, EvalCounters, EvalOptions, EvalOutcome, EvalScalar, Evaluation, FamilyResult, Framed,
-    Held, NamingKey, NaryAt, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult,
-    NodeStanding, NodeValue, NotNamed, PartFault, Piece, Pieces, PoseValue, ProfileLane,
-    ProfilePieces, Site, SiteEntry, SiteName, SiteOn, SiteOperand, SplitSide, Stop, Stopped,
-    ValuePayload, Whole, evaluate, traced_faces,
+    Citing, ContentBits, ContentKey, DEFAULT_MEMBER_BUDGET, DirectionRefusal, Epoch, EvalCounters,
+    EvalOptions, EvalOutcome, EvalScalar, Evaluation, FamilyResult, Framed, Held, NamingKey,
+    NaryAt, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding,
+    NodeValue, NotNamed, PartFault, Piece, Pieces, PoseValue, ProfileLane, ProfilePieces, Site,
+    SiteEntry, SiteName, SiteOn, SiteOperand, SplitSide, Stop, Stopped, ValuePayload, Whole,
+    evaluate, traced_faces,
 };
 pub use eval::{BoundToRecord, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded};
 pub use refusal::Refusal;

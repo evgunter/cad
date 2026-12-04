@@ -645,6 +645,7 @@ fn options_doors() -> Vec<Roster> {
         seed: _,
         symbols: _,
         pin: _,
+        #[cfg(feature = "test-support")]
         computing_twist: _,
         member_budget: _,
     } = &eval;
@@ -754,6 +755,9 @@ fn options_doors() -> Vec<Roster> {
                                  here, the switch would buy a canonicalization per run",
                     },
                 ),
+                // A test's setting: the option exists in a test build
+                // alone, and so does its entry.
+                #[cfg(feature = "test-support")]
                 (
                     "computing_twist",
                     Spelling::NotBound {
