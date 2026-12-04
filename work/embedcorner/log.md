@@ -1444,3 +1444,13 @@ The lane's reason is that a plane tangent to a hole and the hole's cylinder meet
   - It still asks for the ruling on the 15 moves, and still has base `embedcorner/arc-overlap-tie`.
 - **Why:** the lane's transcript has no inbound user event between 19:14Z and 20:07Z. It worked in one continuous turn, so my 18:08Z and 19:16Z messages sat queued until the turn ended. They were never lost; they were undelivered. **Class:** a lane that never ends its turn cannot be steered. A ruling it needs mid-run reaches it only at turn end, and it re-asks in the meantime. Briefs should tell a lane to end its turn at each decision point it reports, rather than poll on through.
 - With the turn ended, the queued messages should now arrive: ruling (a), the retarget to main, and filing M6–M9. I am not re-sending, to avoid duplicates. Once it pushes the re-pin and retarget, I write the review brief and dispatch a single FULL Opus review.
+
+## 2026-12-04 20:33Z — arm (e) interim
+
+- **Arm (e)** (e02cc689d4), the designers' extension as specified, on 8195's tests: 97 Embedded, flipping 8 of the 26. The other 18 all fail the guard "the curve's edge is one of the tie's edges": tier 3's tie sits on the conic's *other* arc.
+- **Arm (e′)**, the lane's variant, accepts a tie edge on the curve's own conic. It gives 112 Embedded, the same as (i), and all 26 flip. It also clears arm (c)'s 4 vertex refusals, whose cause is the open arc that (ii) as built could not read.
+- **Near misses:** the 28 existing tied_parted and carrier rows are green under (ii), (e) and (e′). The extension and same-side guards have no rows yet; those are build work.
+- **Done:**
+  - PR 8191 has an interim block under "What is still unproven", with (e′) labelled as the lane's proposal.
+  - Told the lane that (e′) matches the guard's intent, the coincidence C names. When built, it owes a lookalike row (a different tangent conic must refuse) and one shared "same conic" spelling with `one_curve_overlap`.
+- **Still running:** the census for the 82 notied asks and Crosses identity, about 2 h. **Friction:** a census-door run on one side takes 1.5–3 h, beyond both bars. It is the instrument every vertex-reading question here waits on. It is logged before; this is now about six runs today.
