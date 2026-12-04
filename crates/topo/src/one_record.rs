@@ -563,12 +563,10 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
                 .collect();
             let unread =
                 crate::boolean::CarrierUse::restated_unread(true, (self, kept_face), (self, f))
-                    .ok_or_else(|| {
-                        EulerOpError::Argument(crate::euler::BadArgument::Stale {
-                            role: "run",
-                            key: crate::entity::EntityId::Face(f),
-                        })
-                    })?;
+                    .ok_or(EulerOpError::Argument(crate::euler::BadArgument::Stale {
+                        role: "run",
+                        key: crate::entity::EntityId::Face(f),
+                    }))?;
             retired.push(Retired::read_by(
                 k,
                 charts_agree(true, [sense, kept.1]),
