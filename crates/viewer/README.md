@@ -2172,8 +2172,10 @@ is its preview.
   evaluation.
   **New hollow ring tube** and **New hollow elbow tube** are their
   twins (`SessionOp::AddHollowTube`, `Node::HollowTube`): a hollow
-  tube is a different node kind, not a solid one with a wall, so it is
-  a button of its own, and its wall is a slot row beside the radii.
+  tube is a different node kind, not a solid one with a wall, so it has
+  buttons of its own, and its wall is a slot row after the radii. The
+  four buttons are one vocabulary (`pane::create::NewTube`), each
+  entry its label, its hover and the node and window kind it inserts.
 - **Place** on an unplaced body inserts its placement with no mates
   and opens the placement editor on it. Every mate is added there. A
   second Place of a body reads the source the first one does, so what

@@ -1359,8 +1359,12 @@ fn a_hollow_tube_is_inserted_alone_and_its_wall_refuses_at_evaluation() {
     let eval = session.evaluation().expect("the inline seam landed");
     let error = eval.node_error(tube).expect("a wall with no bore refuses");
     assert!(
-        matches!(error.kind, pncad::document::NodeErrorKind::Tube(_)),
-        "the tube's own refusal: {:?}",
+        matches!(
+            &error.kind,
+            pncad::document::NodeErrorKind::Tube(tube)
+                if matches!(**tube, pncad::sweep::TubeError::WallExceedsRadius { .. })
+        ),
+        "the wall arm: no bore is left: {:?}",
         error.kind
     );
 }
