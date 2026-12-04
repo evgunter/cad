@@ -1543,26 +1543,26 @@ impl ViewerBehavior<'_> {
             crate::placement::said_target(doc, target)
         });
         let read = doc.spoken_space(space);
-        ui.horizontal(|ui| {
-            crate::widgets::message_toned(
-                ui,
-                ToolKind::Place.says(&format_args!(
-                    "{what} is in {read}; this placement is into {into}",
-                    read = pncad::document::Said(&read, pncad::document::Speaker::TAG).sentence()
-                )),
-                &self.theme,
-                Tone::Actionable,
-            );
-            if ui
-                .button(format!(
-                    "Into {read}",
-                    read = pncad::document::Said(&read, pncad::document::Speaker::TAG).sentence()
-                ))
-                .clicked()
-            {
-                edited.retarget_into(space);
-            }
-        });
+        // The sentence wraps to the pane; its button stands under it, so
+        // a sentence that fills the row never pushes it out of the pane.
+        crate::widgets::message_toned(
+            ui,
+            ToolKind::Place.says(&format_args!(
+                "{what} is in {read}; this placement is into {into}",
+                read = pncad::document::Said(&read, pncad::document::Speaker::TAG).sentence()
+            )),
+            &self.theme,
+            Tone::Actionable,
+        );
+        if ui
+            .button(format!(
+                "Into {read}",
+                read = pncad::document::Said(&read, pncad::document::Speaker::TAG).sentence()
+            ))
+            .clicked()
+        {
+            edited.retarget_into(space);
+        }
     }
 
     /// The `Add part…` door: the open document's own directory,
