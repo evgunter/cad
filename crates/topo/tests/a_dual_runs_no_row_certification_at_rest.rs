@@ -11,11 +11,11 @@
 //! same pass derives and certifies them at every scalar, a dual
 //! included (`derive_face`), which these rows do not exercise.
 //!
-//! The fixtures are a minted cylinder wall sheet with its bottom rim's
-//! row transplanted onto its top rim (a row its certification refuses
-//! and the pass decides nothing against), and the same sheet holding on
-//! its bottom rim the row of a narrower sheet's (a row the pass decides
-//! against, by its interval).
+//! The fixtures are a minted cylinder wall sheet with one boundary
+//! edge's row transplanted onto the opposite edge (a row its
+//! certification refuses and the pass decides nothing against), and the
+//! same sheet holding on a rim the row of a narrower sheet's rim (a row
+//! the pass decides against, by its interval).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -63,15 +63,15 @@ fn stale_row_findings<T: Decide + AtRestPolicy>() -> (Vec<PcurveMintError>, Half
     (validate_pcurves(&body, band()), halves[2])
 }
 
-/// The sheet holding, on its bottom rim, the bottom rim's row of a
-/// narrower sheet: its findings at rest, and the half-edge that holds
-/// the row.
+/// The sheet holding, on a rim (the loop's second half-edge, an arc
+/// over the sheet's `u` span), the same rim's row of a narrower sheet:
+/// its findings at rest, and the half-edge that holds the row.
 fn short_row_findings<T: Decide + AtRestPolicy>() -> (Vec<PcurveMintError>, HalfEdgeKey) {
     let (mut body, halves) = sheet::<T>((0.2, 1.4));
     let (narrow, narrow_halves) = sheet::<T>((0.2, 1.0));
-    let donor = narrow.pcurve(narrow_halves[0]).unwrap().clone();
-    body.attach_pcurve(halves[0], donor);
-    (validate_pcurves(&body, band()), halves[0])
+    let donor = narrow.pcurve(narrow_halves[1]).unwrap().clone();
+    body.attach_pcurve(halves[1], donor);
+    (validate_pcurves(&body, band()), halves[1])
 }
 
 fn certify_findings(findings: &[PcurveMintError]) -> Vec<&PcurveMintError> {
@@ -160,7 +160,10 @@ fn a_row_short_of_its_edge_is_decided_at_a_dual_as_at_its_base() {
 /// certifying scalar: the policy's holder there is
 /// `geom_brep::FittedLane<T>`, a type with one constructor and so one
 /// value, and the policy answers `Some`. This pins both halves of that
-/// until the policy method goes (the unit's item 3).
+/// until the policy method goes (the unit's item 3). The probe is not
+/// listed: this suite is not in the probe sweep, and the probe's wiring
+/// to the same constructor is `geom-brep`'s row
+/// (`probe_is_wired_to_the_certified_fitted_lane`).
 #[test]
 fn the_at_rest_halfs_fitted_door_is_the_policys_at_every_certifying_scalar() {
     fn agrees<T: Certifies + AtRestPolicy<FittedLane = geom_brep::FittedLane<T>>>() {
@@ -174,6 +177,4 @@ fn the_at_rest_halfs_fitted_door_is_the_policys_at_every_certifying_scalar() {
     agrees::<geom_core::Interval>();
     agrees::<geom_core::Sym<f64>>();
     agrees::<geom_core::Sym<geom_core::Interval>>();
-    #[cfg(feature = "probe")]
-    agrees::<geom_core::Probe>();
 }
