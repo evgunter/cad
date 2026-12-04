@@ -646,7 +646,7 @@ fn options_doors() -> Vec<Roster> {
         symbols: _,
         pin: _,
         #[cfg(feature = "test-support")]
-        computing_twist: _,
+            computing_twist: _,
         member_budget: _,
     } = &eval;
 
