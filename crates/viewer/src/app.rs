@@ -12070,67 +12070,90 @@ mod properties_pane_tests {
         /// **A driven argument's field keeps its row's room**: the
         /// outline's far corner's x driven by a long expression, the
         /// rest of that row — the `y` field and the unit picker after it
-        /// — is still drawn inside the pane, and the x field's value
-        /// with it. The expression is what gives way
-        /// (`widgets::field_head`), cut short with `…`.
+        /// — lands where it lands when the same x is a literal, and the
+        /// x field's value is drawn whole inside the field. The
+        /// expression is what gives way (`widgets::field_head`), cut
+        /// short with `…`.
         ///
         /// Red if a driven field's head is laid out on top of the room
-        /// its name gives it, which pushes its siblings past the pane.
+        /// its name gives it, which pushes its siblings along the row
+        /// and past the pane. (The row is compared with its literal
+        /// self rather than with the pane's edge: a held point row
+        /// already runs past a side pane's width when every argument is
+        /// a number — `work/chrome/a-held-step-row-runs-past-a-side-panes-edge.md`.)
         #[test]
         fn a_driven_argument_keeps_its_rows_other_fields_inside_the_pane() {
             let expression = "w/4 + w/4 + w/4 + w/4";
-            let mut driven = Driven::with(vec![
-                SessionOp::DeclareVar {
-                    name: pncad::document::VarName::from_static("w"),
-                    value: pncad::document::FreeVar::continuous(
-                        pncad::document::Dimension::Length,
-                        0.07,
-                    ),
-                },
-                SessionOp::SetSlotExpression {
-                    node: profile(),
-                    slot: outline(2, StepArg::TargetX),
-                    text: expression.to_owned(),
-                },
-                SessionOp::Select(Selection::Node(profile())),
-            ]);
-            let landed = driven.landed();
-            let head = landed
+            let drawn = |text: &str| {
+                Driven::with(vec![
+                    SessionOp::DeclareVar {
+                        name: pncad::document::VarName::from_static("w"),
+                        value: pncad::document::FreeVar::continuous(
+                            pncad::document::Dimension::Length,
+                            0.07,
+                        ),
+                    },
+                    SessionOp::SetSlotExpression {
+                        node: profile(),
+                        slot: outline(2, StepArg::TargetX),
+                        text: text.to_owned(),
+                    },
+                    SessionOp::Select(Selection::Node(profile())),
+                ])
+                .landed()
+            };
+            let (driven, literal) = (drawn(expression), drawn("0.07"));
+            let line = |run: &crate::pane::headless::Landed| run.rows[0].center().y;
+            let head = driven
                 .iter()
                 .position(|run| run.text.starts_with("x = ") && run.text.contains('…'))
                 .unwrap_or_else(|| panic!("the driven x field's head is painted, cut short"));
-            let line = |run: &crate::pane::headless::Landed| run.rows[0].center().y;
-            let row: Vec<&crate::pane::headless::Landed> = landed[head..]
-                .iter()
-                .take_while(|run| (line(run) - line(&landed[head])).abs() < 4.0)
-                .collect();
-            let texts: Vec<&str> = row.iter().map(|run| run.text.as_str()).collect();
+            let at = line(&driven[head]);
+            let on_row = |landed: &[crate::pane::headless::Landed]| -> Vec<(String, f32)> {
+                landed
+                    .iter()
+                    .filter(|run| (line(run) - at).abs() < 4.0)
+                    .map(|run| (run.text.clone(), run.rows[0].left()))
+                    .collect()
+            };
+            let (driven_row, literal_row) = (on_row(&driven), on_row(&literal));
+            let after_x = |row: &[(String, f32)]| -> Vec<(String, f32)> {
+                let y = row
+                    .iter()
+                    .position(|(text, _)| text.starts_with("y ="))
+                    .unwrap_or_else(|| panic!("the row keeps its y field: {row:?}"));
+                row[y..].to_vec()
+            };
+            let (driven_after, literal_after) = (after_x(&driven_row), after_x(&literal_row));
             assert_eq!(
-                texts.get(1).copied(),
-                Some("0.07 m"),
-                "the value is whole: {texts:?}"
+                driven_after.len(),
+                literal_after.len(),
+                "the row after x draws what it draws over a literal: \
+                 {driven_row:?} against {literal_row:?}"
             );
-            let y = texts
-                .iter()
-                .position(|text| text.starts_with("y ="))
-                .unwrap_or_else(|| panic!("the row keeps its y field: {texts:?}"));
-            assert!(
-                texts.len() > y + 2,
-                "and the unit picker after the y field's value: {texts:?}"
-            );
-            for run in &row {
+            for ((text, left), (_, was)) in driven_after.iter().zip(&literal_after) {
+                assert!(
+                    left - was <= crate::pane::headless::SLACK,
+                    "`{text}` lands {} points further along than over a literal: \
+                     {driven_row:?} against {literal_row:?}",
+                    left - was
+                );
+            }
+            let value = &driven[head + 1];
+            assert_eq!(value.text, "0.07 m", "the value is whole: {driven_row:?}");
+            for run in [&driven[head], value] {
                 for rect in &run.rows {
                     assert!(
                         rect.right() <= run.clip.right() + crate::pane::headless::SLACK,
-                        "`{}` ends {} points past the pane: {texts:?}",
+                        "`{}` ends {} points past its field: {driven_row:?}",
                         run.text,
                         rect.right() - run.clip.right()
                     );
                 }
             }
             assert!(
-                !texts.iter().any(|text| text.contains(expression)),
-                "the whole expression is not painted on the row: {texts:?}"
+                !driven_row.iter().any(|(text, _)| text.contains(expression)),
+                "the whole expression is not painted on the row: {driven_row:?}"
             );
         }
 
