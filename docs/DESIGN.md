@@ -1277,7 +1277,10 @@ structure) or refuses typed, naming the lane that would recover it. Pipeline:
    file's band (tangent, coaxial, axis-normal, two records of one
    locus) is made exact by one construction from a closed catalogue,
    solving each connected class of such relations jointly; where the
-   construction is symmetric, the record earlier in the file stays.
+   construction is symmetric, the record earlier in the file stays; of two
+   or more records of one locus, the earliest in the file that every face
+   moving onto it reads Zero against, over that face
+   (`[topo.one-record.kept]`).
    A net side whose control points read one point at the file's band is
    made exactly that point, the first control point in file order
    (**Extensibility**, above: a spline chart's singular set is read off its net).
