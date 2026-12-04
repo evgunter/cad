@@ -63,13 +63,17 @@ position (`ee_overlap_sides`).
 
 ## Closed (2026-12-04, EMBEDCORNER `embedcorner/arc-overlap-tie`, PR 8189)
 
-Raised to P1 and taken into PR 8189 by necessity. That PR lets tier 3
-pass two curved sides that curve alike where pass 5′ reads them as one
-curve. Its FULL review then built a wrong-side body that certified
-`Embedded` with this row open (MAJOR-1): the curved keel's slit half
-grafted reversed into a brick, or built by `subtract(brick, half)`,
-with its one true record. Main refused that body only at tier 3's tie,
-for want of a reading.
+Raised to P1 and taken into PR 8189 by necessity. That PR first let
+tier 3 pass two curved sides that curve alike where pass 5′ reads them
+as one curve. Its FULL review then built a wrong-side body that
+certified `Embedded` with this row open (MAJOR-1): the curved keel's
+slit half grafted reversed into a brick, or built by
+`subtract(brick, half)`, with its one true record. Main refused that
+body only at tier 3's tie, for want of a reading. The PR then dropped
+the tier-3 change (orchestrator's sequencing ruling; the tier question
+went to Ev), so tier 3 again refuses every coincident curved tie. Pass
+5′'s side reading landed regardless: it reads an untied overlap, which
+no tier-3 tie stops.
 
 Pass 5′ now reads the sides. Where it certifies an overlap of two
 curved edges along one curve (its record, or a confirmed face pair
@@ -79,9 +83,11 @@ material wedges with `line_wedges`' own wedge test
 is read by `wedge` at a point of the run on both interiors, its sheets
 square to the carrier's tangent there, levered at the edge's extent.
 An overlap refuses `CoincidentWedgesOverlap`, a reading not taken its
-undecided twin, as for two lines. Pinned by
-`crates/sweep/tests/a_curved_keel_in_the_plane.rs`
-`a_curved_keels_lips_are_read_by_their_sides_right_side_and_wrong`:
-the slit halves pass with their records complete, and the reverted
-graft and the `∖` cavity refuse `CoincidentWedgesOverlap` alone, at all
-six poses.
+undecided twin, as for two lines. The run is read at its meeting and at
+each of its ends. Pinned by
+`crates/sweep/tests/a_cylinder_and_an_annulus_pinched_along_one_circle.rs`.
+A cylinder and an annulus touch along one circle with no shared vertex.
+The union reads its two wedges disjoint with its contacts recorded. The
+union reverted as a void (`insert_voids`) passes tier 3 and refuses
+`CoincidentWedgesOverlap` alone at tier 3′. Also pinned by topo's
+`census::curved_edge_edge` rows.

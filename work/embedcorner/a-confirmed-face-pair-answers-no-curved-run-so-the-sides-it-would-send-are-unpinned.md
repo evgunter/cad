@@ -17,7 +17,7 @@ overlap's sides where its record backs it, or where a confirmed face
 pair answers for it (`Declared::confine`), as pass 5 does for two lines.
 - The record branch is pinned, by
   `census::curved_edge_edge::two_arcs_of_one_circle_overlapping_are_found_unrecorded`
-  and the keel witness.
+  and `a_cylinder_and_an_annulus_pinched_along_one_circle`.
 - The confirmed-pair branch is not: the mutant reading the sides on a
   record alone is green on every row. It is marked unpinned at the site.
 - The line lane's twin is pinned:

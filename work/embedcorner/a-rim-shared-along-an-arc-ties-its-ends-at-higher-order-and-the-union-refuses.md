@@ -2,11 +2,9 @@
 id: a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses
 kind: issue
 title: A union whose rims share an arc refuses at tier 3: the two coincident rims tie at the arc's ends with no parting (TiedVertexUnread HigherOrder), red on main since 8097
-status: closed
+status: open
 opened: 2026-12-04
 priority: P1
-branch: embedcorner/arc-overlap-tie
-closed: 2026-12-04
 ---
 
 **Witness:** the slow row
@@ -57,16 +55,28 @@ lands, the slow set is red on main.
 **Priority P1:** a red row on main whose cause is this program's own
 landed work.
 
-## Closed (2026-12-04, `embedcorner/arc-overlap-tie`): option 1
+## Open, blocked on Ev's tier ruling (2026-12-04, PR 8189)
 
-`tied_vertex::settle` passes two sides whose parting reads Zero, past
-two straight ones, only where the census's curved pass reads their
-edges overlapping along one curve (`census::curved_overlap`, the
-reading `pair_curved_edge_edge` acts on), and refuses `HigherOrder`
-elsewhere. Pass 5′ was already that lane: it reads two curved edges
-whose carriers are one curve, shared vertex included, and owes the pair
-its edge-edge record. The witness passes again: its 18 unions build in
-one shell and fail tier 3′ `UnrecordedContact { EdgeEdgeOverlap }`
-alone. Pass 5′ reads no side of the pair, as pass 5 does for two lines
-(`work/censusread/tier-3-prime-reads-no-side-between-coincident-curved-edges.md`,
-which carries the evidence).
+PR 8189 built option 1 and then, by the orchestrator's sequencing ruling,
+dropped its tier-3 half. Tier 3 again refuses every coincident curved
+tie `HigherOrder`, so this row's witness stays red as on main.
+
+- **The question.** Tier 3 passing such a tie needs a reading of its
+  sides somewhere before the body ships. Reading them at tier 3 moves
+  the ratified tier boundary ("Tier 3′ reads every touch for sides",
+  `crates/topo/README.md`, tier 3′). That question goes to Ev in its own
+  `[ev]` PR. Both designers recommend that tier 3 finds a tied
+  coincidence (lines and one-curve arcs alike) and reads no sides, and
+  that the at-rest gate's record confirmation reads them.
+- **The keel's goal** moves to that PR. The split's slit records are
+  `work/heldrecords/a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs.md`.
+
+**What PR 8189 landed for it:**
+- the census's curved overlap lane, with its sides read
+  (`census::curved_overlap_sides`, through `line_wedges`' one wedge test,
+  at the run's meeting and ends);
+- ∖ refusing coincident arcs before it reverts
+  (`RevertError::CoincidentArcs`).
+
+Both are pinned on an untied pair,
+`crates/sweep/tests/a_cylinder_and_an_annulus_pinched_along_one_circle.rs`.

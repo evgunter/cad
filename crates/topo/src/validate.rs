@@ -9554,8 +9554,8 @@ impl<T: Decide> TieReads<'_, T> {
     /// ([`crate::tied_vertex::tied`]); at one vertex, ordered by the tie
     /// tier 3 kept ([`crate::tied_vertex::turn_of`]), or refused where
     /// tier 3 refused it; otherwise unread (two straight sides that
-    /// coincide, two arcs of one curve, two at two vertices of one point,
-    /// a side with no carrier).
+    /// coincide, two at two vertices of one point, a side with no
+    /// carrier).
     ///
     /// # Errors
     ///
