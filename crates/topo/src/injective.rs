@@ -6436,7 +6436,7 @@ fn through_of(
     // the vertex: read over the whole conic as a conic corner is, every
     // point of it the curve's own, so nothing is read past the vertex.
     let turn = c.lens && whole_turn(t0, t1);
-    let span = if stops {
+    let span = if stops || (c.both && pmut("bothspan")) {
         (t0, t1)
     } else if conic || turn {
         let half = TURN * (0.5 + 1.0 / 64.0);
@@ -6680,7 +6680,7 @@ fn present_curved<'a>(
         // shared cell, nothing of it past.
         let both = through
             .as_ref()
-            .filter(|th| th.corner.both)
+            .filter(|th| th.corner.both && !pmut("bothpast"))
             .and_then(|th| piece.boundary.edges.get(th.corner.other))
             .map(|o| o.key);
         let zero = if zeroed {
@@ -7889,7 +7889,7 @@ fn corner_of(
             alone: false,
             run: false,
             lens,
-            both: false,
+            both: pmut("bothone"),
         }),
         (false, true) => Some(Corner {
             vertex: lens_at(rf),
@@ -7898,9 +7898,9 @@ fn corner_of(
             alone: false,
             run: false,
             lens,
-            both: false,
+            both: pmut("bothone"),
         }),
-        (true, true) => {
+        (true, true) if !pmut("noboth") => {
             // The arc read is the one of lower key, at its first common
             // end in the cell, so the reading does not depend on the order
             // the walls come in.
@@ -8502,9 +8502,14 @@ fn both_arcs(s: &Surface<Interval>, e: &Rim, o: &Rim, v: VertexKey, band: Band) 
         .find(|&w| w != v && o.ends.contains(&w));
     is_curved(s, e)
         && reads_curve(s, e, band)
-        && continues(e, o, v)
-        && w.is_none_or(|w| continues(o, e, w))
-        && one_way(e, o, v)
+        && (pmut("g1v") || continues(e, o, v))
+        && (pmut("g1w") || w.is_none_or(|w| continues(o, e, w)))
+        && (pmut("oneway") || one_way(e, o, v))
+}
+
+/// PROBE ONLY (review b): whether the mutant `name` is on (`PMUT`).
+fn pmut(name: &str) -> bool {
+    std::env::var("PMUT").is_ok_and(|m| m.split(',').any(|m| m == name))
 }
 
 /// **The face's loop runs on from `e` into `o` at `v`**, by each edge's
@@ -22555,6 +22560,119 @@ mod presentation_rows {
                 );
             }
         }
+    }
+
+    /// PROBE ONLY (review b): whether `got` reads the two arcs as one conic.
+    fn probe_b_read_both(
+        got: &Result<Presentation<'_>, Unpresented>,
+    ) -> Option<(Side, Vec<EdgeKey>)> {
+        match got {
+            Ok(Presentation::Of(q)) => match &q.zero {
+                Zero::Curve(side, c) if c.along.edges.len() == 2 => {
+                    assert_eq!(c.past, None, "probe: nothing past");
+                    Some((*side, c.along.edges.clone()))
+                }
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// PROBE (review b), claim 2: the arcs' keys swapped (the lower arc
+    /// read), and the lower arc stated run back on the `+z` circle.
+    #[test]
+    fn probe_b_swapped_and_reversed_keep_the_loops_side() {
+        let s = floor();
+        for inside in [true, false] {
+            for (x, v) in [(1.0, vertex(1)), (-1.0, vertex(2))] {
+                let local = Local {
+                    edges: vec![0, 1],
+                    vertices: vec![v],
+                };
+                let side = if (x > 0.0) == inside {
+                    Side::XHi
+                } else {
+                    Side::XLo
+                };
+                // Swapped: the lower arc keyed 9, read first.
+                let b = halves(inside, 9, None);
+                let got = probe_b_read_both(&on_both(&s, &b, &local, x));
+                assert_eq!(
+                    got.as_ref().map(|g| g.0),
+                    Some(side),
+                    "swapped, inside {inside} at {x}"
+                );
+                // Reversed: the lower arc on the +z circle over (pi, 2pi),
+                // its ends (-1, 0) then (1, 0), its use turned to match.
+                let mut b = halves(inside, 11, None);
+                let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
+                let xx = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+                b.edges[1].arc = Some((
+                    Curve3::circle(origin(), z, geom_core::Size::fixture(iv0(1.0)), xx),
+                    (iv0(core::f64::consts::PI), iv0(2.0 * core::f64::consts::PI)),
+                ));
+                b.edges[1].ends = [vertex(2), vertex(1)];
+                b.edges[1].uses[0].plus = inside;
+                let b = b.with_runs();
+                let got = probe_b_read_both(&on_both(&s, &b, &local, x));
+                assert_eq!(
+                    got.as_ref().map(|g| g.0),
+                    Some(side),
+                    "reversed, inside {inside} at {x}"
+                );
+                // Reversed with its use left as it was: the loop runs two
+                // ways round; never read.
+                let mut b2 = b.clone();
+                b2.edges[1].uses[0].plus = !inside;
+                let got = probe_b_read_both(&on_both(&s, &b2, &local, x));
+                assert_eq!(got, None, "reversed, use wrong, inside {inside} at {x}");
+            }
+        }
+    }
+
+    /// PROBE (review b), claim 1: a lower arc of a circle one band (or an
+    /// ulp) apart from the upper's, through both vertices by key.
+    #[test]
+    fn probe_b_arcs_of_two_conics_a_band_apart_are_not_one() {
+        let s = floor();
+        let mz = Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0));
+        let xx = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        for d in [f64::EPSILON, 1e-12, 1e-9] {
+            for (centre, r) in [
+                (origin(), 1.0 + d),
+                (Point3::new(iv0(d), iv0(0.0), iv0(0.0)), 1.0),
+                (Point3::new(iv0(0.0), iv0(0.0), iv0(d)), 1.0),
+            ] {
+                let lower = Curve3::circle(centre, mz, geom_core::Size::fixture(iv0(r)), xx);
+                let b = halves(true, 11, Some((lower, core::f64::consts::PI)));
+                for (x, v) in [(1.0, vertex(1)), (-1.0, vertex(2))] {
+                    let local = Local {
+                        edges: vec![0, 1],
+                        vertices: vec![v],
+                    };
+                    let got = probe_b_read_both(&on_both(&s, &b, &local, x));
+                    assert_eq!(got, None, "d {d}, r {r} at {x}");
+                }
+            }
+        }
+    }
+
+    /// PROBE (review b), the g1w cover: the lower arc on the upper's own
+    /// circle, but over a quarter turn, so its far end is not the key `w`
+    /// names. G1 at `v`, one conic, under a turn; not G1 at `w`.
+    #[test]
+    fn probe_b_g1w_alone() {
+        let s = floor();
+        let mz = Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0));
+        let xx = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let lower = Curve3::circle(origin(), mz, geom_core::Size::fixture(iv0(1.0)), xx);
+        let b = halves(true, 11, Some((lower, core::f64::consts::FRAC_PI_2)));
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let got = probe_b_read_both(&on_both(&s, &b, &local, 1.0));
+        assert_eq!(got, None, "g1w alone: not read");
     }
 
     /// **A curve run on past the shared cell reads only where admitted**
