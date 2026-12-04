@@ -29,3 +29,16 @@ An edge ending tangent on a face the point-touch door decides a touch with at th
 ## A third pose (the review of PR 7905, the reviewer's measurement)
 
 A ball whose pole is the touch, under a ball poled generically: every op refuses `CurvedPierceUnsupported`. One meridian ends tangent on the other sphere, inside its face.
+
+## Moved by SPLICE's stretch reading (`splice/stretch-reading`, 2026-12-02)
+
+Pole to pole no longer stops at the crossing layer. Each ball's seam
+meridian ends at the touch, tangent to the other sphere, and runs within
+the band of the other's seam meridian over the whole run it stays within
+the band of that sphere. The boundary pass reads that run as the stretch
+of the meridian's end meeting the other's pole, which is the end's (C5's
+curve × face clause, PR 7887), so the crossing layer reads the touch as
+the end vertex's. Every op in both orders now refuses
+`CurvedBooleanUnsupported { kind: Sphere }` at ε 1e-6, 1e-9 and 1e-12,
+pinned by kind in `point_touches_off_the_doors_lanes_refuse_typed`.
+The brick's corner on the ball is not re-measured.

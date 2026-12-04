@@ -3,7 +3,7 @@ id: the-sweeps-survivor-cap-declines-a-unit-scale-saddles-node
 kind: issue
 title: The regularity sweep's survivor cap declines a unit-scale saddle's node, so 3b lists only nodes whose in-band disc is small
 status: open
-priority: P2
+priority: P1
 cost: M
 opened: 2026-11-04
 ---
@@ -64,3 +64,8 @@ holds of the order of `10⁵` floor cells: counting a cluster once does
 not close it while every one of those cells is still visited. The row
 lands with this item.
 
+
+Re-banded P2 → P1 (2026-12-04) when that P1 unit was parked on this row:
+a blocker inherits the band of what waits on it (`work/README.md`,
+Priority), and fixing this as described is what lands the unit's
+nearly-osculating row.

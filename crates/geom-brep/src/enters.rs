@@ -1007,7 +1007,7 @@ mod tests {
                 "cylinder",
                 Surface::Cylinder {
                     frame: geom::Frame::new(o, z, x),
-                    radius: 0.5,
+                    radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
                 },
                 Point3::new(0.0, 0.5, 0.3),
             ),
@@ -1015,7 +1015,7 @@ mod tests {
                 "cone, the apex below",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: half,
+                    half_angle: geom::HalfAngle::fixture(half),
                 },
                 Point3::new(0.0, 0.5, 1.0),
             ),
@@ -1023,7 +1023,7 @@ mod tests {
                 "cone, the mirror nappe",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: half,
+                    half_angle: geom::HalfAngle::fixture(half),
                 },
                 Point3::new(0.5, 0.0, -1.0),
             ),
@@ -1031,7 +1031,7 @@ mod tests {
                 "sphere",
                 Surface::Sphere {
                     frame: geom::Frame::new(o, z, x),
-                    radius: 2.0,
+                    radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
                 },
                 Point3::new(0.0, 2.0, 0.0),
             ),
@@ -1068,8 +1068,7 @@ mod tests {
         }
         let torus = Surface::Torus {
             frame: geom::Frame::new(o, z, x),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
         let p = Point3::new(2.5, 0.0, 0.0);
         let n_out = OutwardNormal::from_chart(x, true);
@@ -1117,7 +1116,7 @@ mod tests {
                 "cylinder",
                 Surface::Cylinder {
                     frame: geom::Frame::new(o, z, x),
-                    radius: i(0.5),
+                    radius: geom::Radius::fixture(i(0.5), geom_core::Tol::witness()),
                 },
                 Point3::new(i(0.0), i(0.5), i(0.3)),
             ),
@@ -1125,7 +1124,7 @@ mod tests {
                 "cone, the mirror nappe",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: i(0.5).atan(),
+                    half_angle: geom::HalfAngle::fixture(i(0.5).atan()),
                 },
                 Point3::new(i(0.5), i(0.0), i(-1.0)),
             ),

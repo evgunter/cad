@@ -659,7 +659,7 @@ fn brick_with_cone_face_at(x: (f64, f64)) -> (topo::Body<f64>, topo::FaceKey) {
         topo::construction::FaceSurface::New {
             surface: geom::Surface::Cone {
                 frame: geom::Frame::new(apex, Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0)),
-                half_angle: 0.25,
+                half_angle: geom::HalfAngle::fixture(0.25),
             },
             sense: true,
         },

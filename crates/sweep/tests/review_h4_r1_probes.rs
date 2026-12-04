@@ -37,6 +37,7 @@ use sweep::blend::arms::plane_sphere_blend;
 use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{Convexity, blend_sense};
+use sweep::test_support::Minted;
 use sweep::test_support::pappus::{pappus_volume, sector, segment, triangle};
 use sweep::test_support::{domed_cavity_rims, keyed, waisted_rims};
 use topo::{Body, EdgeKey, validate_geometric};
@@ -92,8 +93,7 @@ fn the_waist_arm_rests_the_ball_on_the_void_side_at_the_hand_value() {
     let mirror = 0.5 - WAIST_R * 2f64.sqrt();
     let Surface::Torus {
         frame: carrier_frame,
-        major_radius,
-        minor_radius,
+        ring,
         ..
     } = link.blend.surface
     else {
@@ -102,6 +102,8 @@ fn the_waist_arm_rests_the_ball_on_the_void_side_at_the_hand_value() {
             link.blend.surface
         )
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let center = carrier_frame.origin();
     assert_eq!(
         major_radius, want_spine,
@@ -204,15 +206,16 @@ fn the_plane_sphere_fold_is_an_xnor_in_all_four_quadrants() {
             convexity,
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
-        .expect("the torus's frame mints");
+        .minted(geom_core::Tol::witness());
         let Surface::Torus {
             frame: carrier_frame,
-            major_radius,
+            ring,
             ..
         } = blend.surface
         else {
             panic!("the plane–sphere arm mints a torus")
         };
+        let major_radius = ring.major_radius();
         let center = carrier_frame.origin();
         // The ball centre, anywhere on the spine: `major_radius` out
         // along `u` from the spine's centre.
@@ -305,6 +308,7 @@ fn the_fourth_quadrant_is_built_and_its_floor_rim_carves() {
     for (fk, f) in body.faces() {
         if let Ok(Surface::Sphere { frame, radius, .. }) = body.face_surface(fk) {
             let center = frame.origin();
+            let radius = radius.get();
             spheres += 1;
             assert!(
                 center.x.abs() < 1e-12
@@ -327,8 +331,7 @@ fn the_fourth_quadrant_is_built_and_its_floor_rim_carves() {
     let s = ((big_r - r).powi(2) - r * r).sqrt();
     let Surface::Torus {
         frame: carrier_frame,
-        major_radius,
-        minor_radius,
+        ring,
         ..
     } = link.blend.surface
     else {
@@ -337,6 +340,8 @@ fn the_fourth_quadrant_is_built_and_its_floor_rim_carves() {
             link.blend.surface
         )
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let center = carrier_frame.origin();
     assert!(
         (center.y - (floor + r)).abs() < 1e-15 && center.x.abs() < 1e-15,

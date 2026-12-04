@@ -234,14 +234,11 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::ApproxLaneUnsupported { .. }
         | ValidationError::DegenerateTorus { .. }
         | ValidationError::DegenerateTorusEscalated { .. }
-        | ValidationError::DegenerateSpindle { .. }
         | ValidationError::SheetApexReached { .. }
         | ValidationError::PoisonedSurfaceDatum { .. }
         | ValidationError::UnrepresentableSurfaceDatum { .. }
         | ValidationError::SurfaceDatumUndecided { .. }
         | ValidationError::PoisonedCurveDatum { .. }
-        | ValidationError::UnrepresentableCurveDatum { .. }
-        | ValidationError::CurveDatumUndecided { .. }
         | ValidationError::EdgeCertification { .. }
         | ValidationError::DescriptionNotAdjacent { .. }
         | ValidationError::PlanarFaceResidual { .. }
@@ -254,6 +251,8 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::ScaffoldAtRest { .. }
         | ValidationError::JoinableVertexAtRest { .. }
         | ValidationError::JoinUndecidedAtRest { .. }
+        | ValidationError::MergeableFacesAtRest { .. }
+        | ValidationError::MergeUndecidedAtRest { .. }
         | ValidationError::TangentNotIntrinsic { .. }
         | ValidationError::LaminaWedge { .. }
         | ValidationError::NoDihedralArm { .. }
@@ -283,6 +282,7 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::RingPairContactEscalated { .. }
         | ValidationError::PinchCornerCrossed { .. }
         | ValidationError::PinchCornerEscalated { .. }
+        | ValidationError::TiedVertexUnread { .. }
         | ValidationError::ShellWinding { .. }
         | ValidationError::SolidOuterShells { .. }
         | ValidationError::ShellRoleUndecided { .. }

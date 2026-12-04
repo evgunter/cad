@@ -270,6 +270,21 @@ fn a_piece_of_the_plates_face_still_holds_the_line() {
 /// two records in every order.
 #[test]
 fn a_slab_across_the_line_leaves_the_touch_on_its_pieces() {
+    // Pinned red at 1e-9, where the "plate, rod, slab" order measures
+    // 1.32e-7 under the closed form 17.319065545842 since PR 7884
+    // (`work/quad/a-plate-rod-slab-unions-volume-reads-1-3e-7-off-its-closed-form-since-widest-first.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-9],
+        "the slab across the line",
+        &["plate, rod, slab: volume 17.3190654136"],
+        a_slab_across_the_line_leaves_the_touch_on_its_pieces_row,
+    );
+}
+
+/// The row [`a_slab_across_the_line_leaves_the_touch_on_its_pieces`]
+/// runs.
+fn a_slab_across_the_line_leaves_the_touch_on_its_pieces_row() {
     let (doc, plate) = plate();
     let (doc, rod) = rod(doc, plate);
     let (doc, slab) = slab(
@@ -278,8 +293,10 @@ fn a_slab_across_the_line_leaves_the_touch_on_its_pieces() {
         [-1.0, 2.0, 0.7],
         vec![(0.0, -1.0), (2.0, -1.0), (2.0, 1.5), (0.0, 1.5)],
     );
-    // The closed form is not simple; the orders that answer agree on it,
-    // within what the run's ε resolves.
+    // The closed form is 17.319065545842 (16 + π/4 + 1, less the slab's
+    // overlaps with plate and rod, the rod's by quadrature: the work/quad
+    // row cited above); the measure reads it 7.5e-9 low, and the orders
+    // that answer agree on it within what the run's ε resolves.
     let volume = 17.319_065_538_33;
     let within = 1e-7_f64.max(100.0 * Tol::witness().eps());
     for (what, members, records) in [
@@ -467,9 +484,13 @@ fn assert_far_off_refuses_as_the_frame_cost(
     let (doc, u) = union_over(doc.clone(), members);
     let ev = run(&doc);
     let got = failure(&ev, u);
+    let error = match got {
+        Some(editor_core::NodeErrorKind::Boolean { error, .. }) => Some(&**error),
+        _ => None,
+    };
     let pinned = matches!(
-        got,
-        Some(editor_core::NodeErrorKind::Boolean(topo::BooleanError::ResultInvalid { findings }))
+        error,
+        Some(topo::BooleanError::ResultInvalid { findings })
             if !findings.as_slice().is_empty()
                 && findings.as_slice().iter().all(|f| matches!(
                     f,
@@ -520,6 +541,26 @@ fn a_merged_face_cites_the_verdict_of_the_member_face_it_holds() {
 /// `CurvedPierceUnsupported`, as on main.
 #[test]
 fn a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side() {
+    // Pinned red at 1e-9, where the "plate, rod, slab" order measures
+    // 1.32e-7 under the closed form 18.889065545842 and the others do
+    // not, since PR 7884
+    // (`work/quad/a-plate-rod-slab-unions-volume-reads-1-3e-7-off-its-closed-form-since-widest-first.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-9],
+        "the slab across the whole face",
+        &[
+            "rod, slab, plate: volume 18.8890655383",
+            "the first order's 18.8890654136",
+        ],
+        a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side_row,
+    );
+}
+
+/// The row
+/// [`a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side`]
+/// runs.
+fn a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side_row() {
     let (doc, plate) = plate();
     let (doc, rod) = rod(doc, plate);
     let (doc, slab) = slab(

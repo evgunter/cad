@@ -33,13 +33,13 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use pncad::document::{
-    CarriedAssertion, CheckEvidence, CheckFinding, LeverRefusal, MateFault, NodeErrorKind,
-    OpposedPair, ParseError, PartFault, ProductError, ProductErrorKind, RecipeNodeId, ResolveFault,
-    Speaker, VarName,
+    CarriedAssertion, CheckEvidence, CheckFinding, DocumentId, LeverRefusal, MateFault,
+    NodeErrorKind, OpposedPair, ParseError, ProductError, ProductErrorKind, RecipeNodeId,
+    ResolveFault, Speaker, VarName,
 };
 use pncad::workspace::WorkspaceError;
 
-use crate::parts::PartFiles;
+use crate::parts::{PartFiles, Standing};
 use crate::session::{Current, Refusal, SaveChoice, SessionOp};
 
 /// **One act drawn beside a failure.**
@@ -249,7 +249,7 @@ pub fn offers(failure: Failure<'_>) -> Offers {
         Failure::Run(Ran { current, what }) => Offers::drawn(match what {
             What::Finding(finding) => finding_offers(current, finding),
             What::Product(fault) => product_offers(current, fault),
-            What::Node(kind) => node_offers(kind, current.files()),
+            What::Node(kind) => node_offers(kind),
         }),
         Failure::Refused(refusal) => refusal_offers(refusal),
         // A cancel stops the run of the document as it stands, so the
@@ -369,8 +369,6 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
 enum NodeAct {
     /// Nothing this viewer offers.
     None,
-    /// Accept the updated version of the part `doc_ref` pins.
-    Accept(pncad::document::DocumentId),
     /// The placement editor on the placement, for its bundle.
     EditPlacement(RecipeNodeId),
     /// An act with no door here.
@@ -381,26 +379,21 @@ enum NodeAct {
 fn node_act(kind: &NodeErrorKind) -> NodeAct {
     use NodeErrorKind as K;
     match kind {
-        K::Part { doc_ref, fault } => match fault {
-            PartFault::Unresolved { fault, .. } => match fault {
-                ResolveFault::PinMismatch => NodeAct::Accept(doc_ref.id),
-                // The part records another ε: its recourse is the
-                // tolerance's edit.
-                ResolveFault::EpsilonSeam => NodeAct::Unoffered(Unoffered::Tolerance),
-                // The part's file cannot be read here.
-                ResolveFault::Unresolved => NodeAct::None,
-            },
+        // The accept is offered off the reference's standing
+        // ([`standing_offers`]), which a pin that no longer holds is
+        // behind in.
+        K::Part { .. } if kind.fails_on_its_pin() => NodeAct::None,
+        K::Part { .. } => match kind.unresolved_reference() {
+            // The part records another ε: its recourse is the
+            // tolerance's edit.
+            Some((_, ResolveFault::EpsilonSeam)) => NodeAct::Unoffered(Unoffered::Tolerance),
+            // The part's file cannot be read here (a pin that does not
+            // hold is read above).
+            Some((_, ResolveFault::Unresolved | ResolveFault::PinMismatch)) => NodeAct::None,
             // The reference resolved, or was never tried: the pin is not
             // what failed. A part whose product fails on a mismatch of
             // its OWN references is repaired in that part, not here.
-            PartFault::NoResolver
-            | PartFault::PartProductFailed { .. }
-            | PartFault::PartProductPoisoned { .. }
-            | PartFault::PartProductFailureUnrecorded { .. }
-            | PartFault::PartProduct { .. }
-            | PartFault::ReferenceCycle { .. }
-            | PartFault::DepthExceeded
-            | PartFault::NotEntered => NodeAct::None,
+            None => NodeAct::None,
         },
         K::Mate(fault) => match &**fault {
             // Strike a constraint, or write the freedoms left: the
@@ -413,6 +406,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
                 LeverRefusal::BelowZeroBand { .. } => NodeAct::Unoffered(Unoffered::Tolerance),
                 LeverRefusal::Reach { .. }
                 | LeverRefusal::Shape { .. }
+                | LeverRefusal::Carried { .. }
                 | LeverRefusal::OutOfRange { .. } => NodeAct::None,
             },
             MateFault::PosesOfAnotherDocument { .. }
@@ -499,20 +493,12 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
     }
 }
 
-/// **A node's own failure's offers**: the accept a part whose pin no
-/// longer holds offers, the placement editor a refused bundle's
-/// recourse names, and the words for an act no door here takes;
-/// `files` names a part by its file.
-fn node_offers(kind: &NodeErrorKind, files: &PartFiles) -> Vec<Offer> {
+/// **A node's own failure's offers**: the placement editor a refused
+/// bundle's recourse names, and the words for an act no door here
+/// takes.
+fn node_offers(kind: &NodeErrorKind) -> Vec<Offer> {
     match node_act(kind) {
         NodeAct::None => Vec::new(),
-        NodeAct::Accept(part) => vec![Offer::commit(
-            format!(
-                "{ACCEPT_UPDATED_VERSION} of {}, at every instance of it",
-                files.name(part)
-            ),
-            SessionOp::AcceptPartVersion { id: part },
-        )],
         NodeAct::EditPlacement(placement) => vec![Offer::Lead(Lead::EditPlacement {
             placement,
             label: EDIT_THE_PLACEMENT.to_owned(),
@@ -527,8 +513,31 @@ fn node_offers(kind: &NodeErrorKind, files: &PartFiles) -> Vec<Offer> {
 pub fn node_words(kind: &NodeErrorKind) -> Vec<Unoffered> {
     match node_act(kind) {
         NodeAct::Unoffered(act) => vec![act],
-        NodeAct::None | NodeAct::Accept(_) | NodeAct::EditPlacement(_) => Vec::new(),
+        NodeAct::None | NodeAct::EditPlacement(_) => Vec::new(),
     }
+}
+
+/// **What an instance's standing offers**: the accept of the head the
+/// session's read of the folder holds for `part`, where the reference is
+/// behind it, whether the instance is drawn from what it pins or
+/// refuses it; nothing where it is current. Read off a [`Current`] run,
+/// since the accept edits the document that run answers.
+pub fn standing_offers(current: Current<'_>, part: DocumentId, standing: Standing) -> Vec<Offer> {
+    match standing {
+        Standing::Behind => vec![accept(part, current.files())],
+        Standing::Current => Vec::new(),
+    }
+}
+
+/// The accept of `part`'s updated version, its file named by `files`.
+fn accept(part: DocumentId, files: &PartFiles) -> Offer {
+    Offer::commit(
+        format!(
+            "{ACCEPT_UPDATED_VERSION} of {}, at every instance of it",
+            files.name(part)
+        ),
+        SessionOp::AcceptPartVersion { id: part },
+    )
 }
 
 /// **A refused batch's offers**: the two saves a save that would give
@@ -693,18 +702,17 @@ mod tests {
         }
     }
 
-    /// **Only a pin that no longer holds offers the accept**, and only
-    /// the ε seam the tolerance's words, over one
-    /// witness of every [`PartFault`] arm, naming the part by the file
-    /// the scan found. The part-product arms carry a NESTED pin mismatch:
-    /// that pin is the part's own reference, repaired in the part, so
-    /// it offers nothing here. Red if any other arm offers, or the
-    /// offer names another part.
+    /// **A part's failure offers only the ε seam's words**, over one
+    /// witness of every [`PartFault`] arm: the accept of a newer version
+    /// is the reference's standing's to offer ([`standing_offers`]), so a
+    /// pin that no longer holds offers nothing of its own, and the
+    /// part-product arms carry a NESTED pin mismatch, repaired in the
+    /// part. Red if any arm but the ε seam offers.
     #[test]
-    fn only_a_pin_that_no_longer_holds_offers_the_accept() {
+    fn a_part_failure_offers_only_the_epsilon_seams_words() {
         use pncad::document::NodeRefusal;
 
-        use crate::test_support::{PART_FILE, part_refused};
+        use crate::test_support::part_refused;
         let unresolved = |fault| PartFault::Unresolved {
             fault,
             message: "the store's own words".into(),
@@ -749,34 +757,16 @@ mod tests {
             let arm = part_fault_arm(&fault);
             assert!(!seen[arm], "two witnesses for arm {arm}: {fault:?}");
             seen[arm] = true;
-            let (kind, files) = part_refused(fault);
-            let made = node_offers(&kind, &files);
-            if arm == part_fault_arm(&unresolved(ResolveFault::PinMismatch)) {
-                let [Offer::Commit(commit)] = &made[..] else {
-                    panic!("a pin mismatch offers the accept alone: {made:?}");
-                };
-                assert!(
-                    matches!(commit.op, SessionOp::AcceptPartVersion { id } if id == doc_ref.id),
-                    "{:?}",
-                    commit.op
-                );
-                assert!(
-                    commit.label.starts_with(ACCEPT_UPDATED_VERSION)
-                        && commit.label.contains(PART_FILE),
-                    "the accept names the act and the part by its file: {}",
-                    commit.label
-                );
-            } else if arm == part_fault_arm(&unresolved(ResolveFault::EpsilonSeam)) {
+            let (kind, _) = part_refused(fault);
+            let made = node_offers(&kind);
+            if arm == part_fault_arm(&unresolved(ResolveFault::EpsilonSeam)) {
                 assert_eq!(
                     made,
                     [Offer::Unoffered(Unoffered::Tolerance)],
                     "the ε seam's act is the tolerance, which no door here takes"
                 );
             } else {
-                assert!(
-                    made.is_empty(),
-                    "only the pin and the ε seam offer: {kind:?}"
-                );
+                assert!(made.is_empty(), "only the ε seam offers: {kind:?}");
             }
         }
         assert!(seen.iter().all(|&s| s), "arms with no witness: {seen:?}");
@@ -785,7 +775,7 @@ mod tests {
     /// **What every node failure class offers, pinned per class** — the
     /// kernel's census of one witness per class
     /// (`editor_core::test_support::node_error_witnesses`) run through
-    /// [`node_offers`]: the pin mismatch commits the accept, the ε seam
+    /// [`node_offers`]: the ε seam
     /// and the tolerance conflict say the tolerance's words, an
     /// overconstrained or unpinned bundle leads to its placement editor,
     /// and every other class offers nothing. A lever below the zero band
@@ -800,18 +790,12 @@ mod tests {
     #[allow(clippy::wildcard_enum_match_arm)]
     fn every_node_failure_class_offers_what_its_recourse_names() {
         use pncad::document::NodeErrorClass as C;
-        let files = PartFiles::Unscanned;
         let mut seen = 0;
         for (class, kind) in
             editor_core::test_support::node_error_witnesses(pncad::geom_core::Tol::witness())
         {
-            let made = node_offers(&kind, &files);
+            let made = node_offers(&kind);
             match class {
-                C::PartPinMismatch => assert!(
-                    matches!(&made[..], [Offer::Commit(commit)]
-                        if matches!(commit.op, SessionOp::AcceptPartVersion { .. })),
-                    "{class:?}: the accept: {made:?}"
-                ),
                 C::PartEpsilonSeam | C::ToleranceConflict => assert_eq!(
                     made,
                     [Offer::Unoffered(Unoffered::Tolerance)],
@@ -838,7 +822,7 @@ mod tests {
                         }),
                     }));
                     assert_eq!(
-                        node_offers(&below, &files),
+                        node_offers(&below),
                         [Offer::Unoffered(Unoffered::Tolerance)],
                         "a lever below the zero band: the tolerance's words"
                     );

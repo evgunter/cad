@@ -87,10 +87,10 @@ fn a_turned_discs_union_refuses_on_the_widened_copy_in_the_boolean() {
     assert!(ev.node_error(turned).is_none(), "the turned copy builds");
     assert!(ev.node_error(clear).is_none(), "the clear copy builds");
     let refusal = ev.node_error(union).expect("the union refuses");
-    let editor_core::NodeErrorKind::Boolean(
-        error @ topo::BooleanError::ShellWitnessExhausted { .. },
-    ) = &refusal.kind
-    else {
+    let editor_core::NodeErrorKind::Boolean { error, .. } = &refusal.kind else {
+        panic!("the union refuses in the Boolean: {:?}", refusal.kind);
+    };
+    let error @ topo::BooleanError::ShellWitnessExhausted { .. } = &**error else {
         panic!(
             "the union refuses in the Boolean, every member taken: {:?}",
             refusal.kind

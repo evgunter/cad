@@ -466,10 +466,13 @@ pub enum Refusal {
     /// sibling) or the read of the part being referenced — in the
     /// store's own words.
     ///
-    /// Boxed for [`Refusal::Edit`]'s reason: its widest arms carry two
-    /// paths (a duplicate id names both claimants) or a path with two
-    /// pins (a mismatch names what was wanted and what was found).
-    Workspace(Box<WorkspaceError>),
+    /// Behind a pointer for [`Refusal::Edit`]'s reason: its widest arms
+    /// carry two paths (a duplicate id names both claimants) or a path
+    /// with two pins (a mismatch names what was wanted and what was
+    /// found). Shared rather than boxed, so a read of the folder can
+    /// keep the refusal it met and say it again to each door that asks
+    /// (`parts::StoreRead::pin_of`).
+    Workspace(std::sync::Arc<WorkspaceError>),
     /// The open document was asked to instantiate ITSELF.
     ///
     /// Refused at the door rather than left to fail later. A
@@ -566,7 +569,7 @@ pub enum Refusal {
         /// Which.
         fault: editor_core::continuation::SpliceFault,
     },
-    /// The tree's `remove` asked of a value: a freedom is always set,
+    /// A `remove` asked of a value: a freedom is always set,
     /// and its only edit is its number.
     ValueNotRemoved {
         /// The placement, as the document held it at the refusal.
@@ -939,33 +942,43 @@ impl Refusal {
         }
     }
 
-    /// **The affordance sentence, and its one home.**
+    /// **The fixed-kind rule's answer, ahead of the edit** (VARIABLES
+    /// VR3): `Some` exactly when `offered` is not the dimension `var`
+    /// was declared with, and then it is the refusal `DocEdit::DefineVar`
+    /// answers a definition of that dimension with
+    /// ([`EditError::VarKindFixed`]). `None` also where `doc` holds no
+    /// `var`, which has no kind to keep.
+    ///
+    /// No door changes a variable's dimension: the variables list's
+    /// dimension picker draws every other dimension disabled, with this
+    /// as its reason.
+    pub fn kind_fixed(doc: &Doc<ProfileProgram>, var: VarId, offered: Dimension) -> Option<Self> {
+        let kind = doc.var(var)?.kind();
+        let offered = VarKind::from(offered);
+        (kind != offered).then(|| {
+            Self::Edit(Box::new(EditError::VarKindFixed {
+                var: doc.spoken_var(var),
+                kind,
+                offered,
+            }))
+        })
+    }
+
+    /// **The affordance sentence, and its one home**, each variable a
+    /// mention said by `by`.
     ///
     /// G4 ratifies the behaviour — "Dragging an expression-driven
     /// dimension refuses, with an affordance offering to edit the
     /// expression" — and decides no wording; the sentence is this
     /// layer's. It is composed once and **every surface that shows it
-    /// calls this** — through this function, or through
-    /// the `Display` of a [`Refusal::DrivenByExpression`] the surface
-    /// is holding. The surfaces are not listed here: a list is a
-    /// census of call sites that nothing re-derives, and the rule is
-    /// what does the work. Two independently-built copies is how two
-    /// surfaces come to say different things about one refusal.
+    /// calls this**, through the `Display` of a
+    /// [`Refusal::DrivenByExpression`] the surface is holding. Two
+    /// independently-built copies is how two surfaces come to say
+    /// different things about one refusal.
     ///
     /// The current value is spelled as the slot's field spells it
     /// ([`props::computed_text`], in the working `notation` and
     /// carrying its symbol), so the two never show one number two ways.
-    pub fn affordance(
-        variables: &[SpokenVar],
-        slot: SlotId,
-        current: Option<SlotValue>,
-        notation: Notation,
-    ) -> String {
-        Self::affordance_said(variables, slot, current, notation, Speaker::TAG).to_string()
-    }
-
-    /// [`Refusal::affordance`] as a sentence, each variable a mention
-    /// said by `by`.
     #[must_use]
     pub fn affordance_said(
         variables: &[SpokenVar],
@@ -1385,7 +1398,7 @@ impl core::error::Error for Refusal {}
 
 impl From<WorkspaceError> for Refusal {
     fn from(error: WorkspaceError) -> Self {
-        Self::Workspace(Box::new(error))
+        Self::Workspace(std::sync::Arc::new(error))
     }
 }
 

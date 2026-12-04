@@ -109,14 +109,11 @@ pub fn census_finding_solids<T: Real>(
         | E::ApproxLaneUnsupported { .. }
         | E::DegenerateTorus { .. }
         | E::DegenerateTorusEscalated { .. }
-        | E::DegenerateSpindle { .. }
         | E::SheetApexReached { .. }
         | E::PoisonedSurfaceDatum { .. }
         | E::UnrepresentableSurfaceDatum { .. }
         | E::PoisonedCurveDatum { .. }
-        | E::UnrepresentableCurveDatum { .. }
         | E::SurfaceDatumUndecided { .. }
-        | E::CurveDatumUndecided { .. }
         | E::EdgeCertification { .. }
         | E::DescriptionNotAdjacent { .. }
         | E::PlanarFaceResidual { .. }
@@ -129,6 +126,8 @@ pub fn census_finding_solids<T: Real>(
         | E::ScaffoldAtRest { .. }
         | E::JoinableVertexAtRest { .. }
         | E::JoinUndecidedAtRest { .. }
+        | E::MergeableFacesAtRest { .. }
+        | E::MergeUndecidedAtRest { .. }
         | E::TangentNotIntrinsic { .. }
         | E::LaminaWedge { .. }
         | E::NoDihedralArm { .. }
@@ -158,6 +157,7 @@ pub fn census_finding_solids<T: Real>(
         | E::RingPairContactEscalated { .. }
         | E::PinchCornerCrossed { .. }
         | E::PinchCornerEscalated { .. }
+        | E::TiedVertexUnread { .. }
         | E::ShellWinding { .. }
         | E::SolidOuterShells { .. }
         | E::ShellRoleUndecided { .. }

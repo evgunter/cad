@@ -1,0 +1,23 @@
+# EMBEDCONE — log
+
+- 2026-12-01 — **Opened by a seam cut from EMBED** (`work/README.md`, Track size), at 07:16Z, because EMBED stood at 46 against its budget of 30. The seam is the one the 30 Nov cut used, which face a reading presents: this track takes a cone face, its apex, and a cut cone's section arcs. Twelve rows moved by `git mv`, ids unchanged and bodies unchanged but for one repointed citation: two P0 (`a-cone-cell-near-two-shared-rulings-at-a-tiny-end-reads-local-at-zero-ofs-last-arm`, `two-half-cones-sharing-both-rulings-refuse-departure-at-their-apex-in-a-turned-frame`), six P1 (`a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading`, `a-cone-cut-whose-rim-vertex-lies-beside-the-walls-wrap-edge-refuses-departure`, `a-cut-cones-cap-arcs-are-enclosures-at-interval-so-it-refuses-where-f64-holds`, `a-mirrored-cone-wedge-refuses-departure-at-its-apex-off-the-plain-frame`, `a-partial-revolves-cut-cone-refuses-departure-with-no-focal-row-on-its-section-arc`, `the-apex-census-rows-that-still-refuse-read-cells-short-of-or-off-the-apex`), one parked P1 (`two-arcs-of-one-ellipse-stated-a-quarter-turn-apart-are-not-one-conic`), and three in the tail (`a-cones-section-arc-is-presented-as-a-curve-by-no-reading`, `a-body-level-crossing-through-a-cone-apex-along-a-planes-second-ruling-is-unbuilt`, `a-small-cone-tips-apex-end-may-round-past-the-nappe-slack`). That is 29 points against 30. EMBED keeps its closed cone rows, the cone rows in flight, and `leaves-lines-scan-of-a-chart-curves-other-copies-is-pinned-by-no-row` (it pins a scan written for a cylinder's harmonic curve as well as a cone's focal arc, in `leaves_line`, which is EMBEDCORNER's). The track's first step waits for EMBED's third landing (clip-vertex, corner-pieces and the cone unit) to be on main. Nobody holds the track. (EMBED orchestrator)
+
+- 2026-12-03 — **Seam note from EMBEDCHART.** EMBEDCHART's unit `embedchart/both-shared` reads `corner_of`'s both-shared case on every chart, cone included, and closes `a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading` in its PR if its rows cover the cone (row `work/embedchart/a-corner-whose-two-edges-are-both-on-the-shared-cell-is-read-on-no-chart.md`). `two-arcs-of-one-ellipse-stated-a-quarter-turn-apart-are-not-one-conic` stays EMBEDCONE's.
+
+## 2026-12-03 19:25Z: a pinned cone refusal reads Embedded on main (EMBEDCORNER orchestrator)
+
+For EMBEDCONE. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pulled `self_intersection_proves_injectivity.rs`'s slow set into its gate.
+- On main's merged tree, with the lane's own change disabled, `a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim` is red.
+- Its `BASE_CUT_BESIDE_THE_WRAP` case, pinned refusing per your row `a-cone-cut-whose-rim-vertex-lies-beside-the-walls-wrap-edge-refuses-departure`, now reads `Embedded` in every pose.
+- Main moved this after `765a1e2da`. It will red main's nightly.
+- **Yours to judge:** either the pin is stale (some landed reading now certifies it, and the row can close), or main certifies a body it should not.
+- EMBEDCORNER leaves the pin as main has it.
+
+## 2026-12-03 21:00Z — seam note from EMBEDCHART
+
+EMBEDCHART's nodes-union trace found `a_cone_cut_out_through_its_base…`
+reads Embedded on main since 8075 (BASE_CUT_BESIDE_THE_WRAP, all 8 legs),
+and traced it sound. Its re-pin PR (`embedchart/nodes-union-repin`)
+appends the evidence to
+`a-cone-cut-whose-rim-vertex-lies-beside-the-walls-wrap-edge-refuses-departure`
+and leaves that row's status to EMBEDCONE; it reads ready to close.

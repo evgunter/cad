@@ -112,11 +112,6 @@ fn quarter_arc_cylinder(
 /// not. Red against a session box that reads a distance from the origin
 /// (a ball), at the vertices or on either edge kind, and against an arc
 /// or line arm read 2% looser than exact (990 m reads 1009.8).
-///
-/// A pinned red at ε = 1e-12 for the in-box cylinder,
-/// `work/shell/eps-min-leaves-no-certification-headroom-at-the-box-edge.md`:
-/// there limb 2 refuses its cylinder wall as the kernel limit before
-/// the box reads it.
 #[test]
 fn line_and_arc_edges_in_the_box_read_their_exact_reach() {
     let tol = Tol::witness();
@@ -124,7 +119,7 @@ fn line_and_arc_edges_in_the_box_read_their_exact_reach() {
     if let Some(near) = test_utils::kernel_limit::pinned(
         quarter_arc_cylinder((590.0, 590.0), 400.0),
         tol.eps(),
-        &[1e-12],
+        &[],
         "the cylinder out on the diagonal",
     ) {
         assert!(

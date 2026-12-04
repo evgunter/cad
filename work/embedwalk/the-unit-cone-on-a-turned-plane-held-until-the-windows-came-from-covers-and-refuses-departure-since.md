@@ -41,7 +41,7 @@ PR 7120 (`embed/rational-window`) reads a face's boundary box from each
 edge's cover over its span (`clearance.rs`, `cover`, `boxes`). It moved
 cones both ways: three cases that refused before it hold since (the
 table on
-`work/embed/two-half-cones-sharing-both-rulings-refuse-departure-at-their-apex-in-a-turned-frame.md`),
+`work/embedcone/two-half-cones-sharing-both-rulings-refuse-departure-at-their-apex-in-a-turned-frame.md`),
 and these four, which held, refuse. With main's own `injective.rs` the
 cone runs out of pairs on every main, its apex unplaced, so the change
 of verdict is visible only with PR 7115.
