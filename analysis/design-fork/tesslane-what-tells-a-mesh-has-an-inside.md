@@ -38,3 +38,11 @@ Measurement taken during the rounds (PR 8233's implementer, at the orchestrator'
 ## Round 3 (sent 21:11Z, after the `[ev]` PR 8244 opened at 21:08Z)
 
 A fact none of the reports weighed, surfaced by PR 8233's reviewer's final report (24 `tessellate` returns over `sweep` that fail `check_mesh`): `sweep`'s `united_at_the_run` rows hold a SOUND one-shell body whose mesh has edges of four triangles along a run. Part 1 of the agreed read ("every edge has two triangles") refuses it at every δ. Sent to all three, identical text, no cure offered: `...-round3-sent.md`. PR 8244's body carries a dated hold on ruling 1 until it is answered.
+
+- A (total 153,429): CHANGED. States the definition itself: oriented edges cancel; every point off the mesh winds 0 or 1; every triangle 1 on its inner side, 0 on its outer. No separate crossing part. The body is a keel (two edges between one vertex pair). New ruling: STL of a solid that touches itself along a line (leans write). `[open.self-contact]` against this SOUND body: a defect for `topo`.
+- B (total 229,627): CHANGED. Balanced; no two triangles meet but at an edge or corner they share (by coordinate); winds 1 just behind each triangle and 0 just in front. Found the class filed (`work/tesslie/two-coincident-edges-between-one-vertex-pair-mesh-non-manifold.md`). Ruling (i) widened to a boundary that touches itself in the file (leans write).
+- C (total 152,745): CHANGED. Balanced; no two triangles' interiors cross; each triangle winds 1 behind, 0 in front. Tier 3's "coincidence" sentence admits the body. Ruling (i) widened; a kernel-side question added (the coincidence against `[open.self-contact]`).
+
+## Round 4 (sent 21:14Z): the one difference left
+
+A touch inside one solid off any shared edge or corner, with the winding right everywhere: A and C pass it, B refuses it. Sent to all three, identical: `...-round4-sent.md`.
