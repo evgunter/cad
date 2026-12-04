@@ -4872,7 +4872,7 @@ mod properties_pane_tests {
     #[test]
     fn a_driven_mate_value_row_says_its_value_inside_the_pane() {
         use pncad::document::{Coord, Dimension, FreeVar, TargetAxis, VarName};
-        let x = <Coord>::slide(TargetAxis::X);
+        let x = <Coord<pncad::document::Operand>>::slide(TargetAxis::X);
         let head = format!("{} =", x.name());
         for window in [egui::vec2(1280.0, 800.0), WINDOW] {
             let mut driven = Driven::in_window(
