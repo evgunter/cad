@@ -1719,6 +1719,10 @@ fn tied_side(
             let (lo, hi) = p.span(s);
             let arms = if tmp_mut("onehalf") {
                 vec![(place, hi)]
+            } else if tmp_mut("onebefore") {
+                vec![(lo, place)]
+            } else if tmp_mut("hullboth") {
+                vec![(lo, hi), (lo, place), (place, hi)]
             } else if tmp_mut("hull") {
                 vec![(lo, hi)]
             } else {
@@ -39707,6 +39711,107 @@ mod tied_rows {
             }
         }
     }
+    // ---------------------------------------------------------------
+    // REVIEW PROBES (review-zero-through-a). Never merged.
+
+    /// The plane through the origin spanned by `(1, 0, 1)/√2` (its side
+    /// `v = 0`, through the vertex but tilted out of `ψ`) and
+    /// `(−1, 1, 1)/√3`, leaving `ψ` upward at every point.
+    fn tilted() -> Surface<Interval> {
+        let a = v3(1.0, 0.0, 1.0) * iv0(1.0 / 2f64.sqrt());
+        let b = v3(-1.0, 1.0, 1.0) * iv0(1.0 / 3f64.sqrt());
+        plane(a, b)
+    }
+
+    /// **probe 1: a side through the vertex, off `ψ`, that passes `q`.**
+    /// `place` finds it at the vertex; only `on(s)` refuses it. The two
+    /// faces truly cross: the rim's point at θ = −0.3 is on the tilted
+    /// plane's piece. Red under `throughon` ALONE.
+    #[test]
+    fn probe_a_side_through_the_vertex_tilted_off_the_plane_passes_q() {
+        let (w, b) = (tilted(), bore(v3(1.0, 0.0, 0.0), 1.0));
+        let x = wall_through_on(&w);
+        let y = rim_through(&b, (-0.5, 0.5));
+        // The crossing, by hand: rim point (sin θ, 1 − cos θ, z).
+        let th: f64 = -0.3;
+        let vv = 3f64.sqrt() * (1.0 - th.cos());
+        let uu = 2f64.sqrt() * (th.sin() + vv / 3f64.sqrt());
+        let z = uu / 2f64.sqrt() + vv / 3f64.sqrt();
+        assert!((-1.0..=1.0).contains(&uu) && (0.0..=1.0).contains(&vv), "on the plane's piece");
+        assert!((-1.0..=0.0).contains(&z) && (-0.5..=0.5).contains(&th), "on the rim's piece");
+        let place = x.place(Side::YLo, p3(0.0, 0.0, 0.0), v3(1.0, 0.0, 0.0), band());
+        assert!(place.is_some(), "place passes it: the side meets q");
+        assert!(!parted(&x, &y, &tie(1.0)), "a crossing pair: must not be read apart");
+    }
+
+    fn wall_through_on(w: &Surface<Interval>) -> Presented<'_> {
+        piece(w, (-1.0, 1.0), (0.0, 1.0), through(Side::YLo))
+    }
+
+    /// The mirror of `bore` across `y = 0` is `bore(−t)`: its chart runs
+    /// the other way along the ray.
+    fn mtie(arm: f64) -> Tie {
+        Tie { parting_dir: v3(0.0, -1.0, 0.0), ..tie(arm) }
+    }
+
+    /// **probe 2: pitfall 5.** Every through shape, mirrored across
+    /// `y = 0`, with the faces swapped (fact flipped), and with the plane's
+    /// chart reversed: the verdict never changes, controls and negatives.
+    #[test]
+    fn probe_mirror_swap_reverse_keep_the_verdict() {
+        let w = wall();
+        let wr = plane(v3(-1.0, 0.0, 0.0), v3(0.0, 0.0, 1.0));
+        for (r, read) in [(0.5, true), (0.9, true), (1.8, false)] {
+            let (b, bm) = (bore(v3(1.0, 0.0, 0.0), 1.0), bore(v3(-1.0, 0.0, 0.0), 1.0));
+            let y = rim_through(&b, (-r, 0.5));
+            let ym = rim_through(&bm, (-0.5, r));
+            let x = wall_through(&w);
+            let xr = wall_through(&wr);
+            let q = p3(0.0, 0.0, 0.0);
+            let at = |x: &Presented<'_>, y: &Presented<'_>, t: &Tie, s| {
+                tied_parted(x, y, key(1), q, t, s, band())
+            };
+            assert_eq!(at(&x, &y, &tie(1.0), Sign::Positive), read, "base {r}");
+            assert_eq!(at(&y, &x, &tie(1.0), Sign::Negative), read, "swapped {r}");
+            assert_eq!(at(&x, &ym, &mtie(1.0), Sign::Positive), read, "mirrored {r}");
+            assert_eq!(at(&ym, &x, &mtie(1.0), Sign::Negative), read, "mirrored, swapped {r}");
+            assert_eq!(at(&xr, &y, &tie(1.0), Sign::Positive), read, "plane reversed {r}");
+            assert_eq!(at(&xr, &ym, &mtie(1.0), Sign::Positive), read, "reversed, mirrored {r}");
+            assert!(!at(&x, &y, &tie(1.0), Sign::Negative), "against {r}");
+            assert!(!at(&x, &ym, &mtie(1.0), Sign::Negative), "mirrored against {r}");
+        }
+    }
+
+    /// **probe 3: a through side whose other face is ALSO through, both
+    /// rims (radius 1 and 2, bending one way), and the arm before cut at
+    /// the place itself (a degenerate arm).**
+    #[test]
+    fn probe_rim_against_rim_and_degenerate_arms() {
+        let (b1, b2) = (bore(v3(1.0, 0.0, 0.0), 1.0), bore(v3(1.0, 0.0, 0.0), 2.0));
+        // the wider rim (2) is the "plane" side: second bends more toward +y
+        let x = piece(&b2, (-0.25, 0.25), (0.0, 1.0), through(Side::YLo));
+        let x = Presented { y: (0.0, 1.0), ..x };
+        let _ = x;
+        let y = rim_through(&b1, (-0.5, 0.5));
+        let wl = wall();
+        // degenerate arm: the vertex at the side's end
+        let xd = piece(&wl, (0.0, 1.0), (0.0, 1.0), through(Side::YLo));
+        assert!(parted(&xd, &y, &tie(1.0)), "the arm before is the point: still read");
+    }
+
+    /// **probe 4: a bend whose run straddles zero is unbounded and refused;
+    /// one whose run touches zero at an end.**
+    #[test]
+    fn probe_quotient_by_a_run_through_zero_is_not_decided() {
+        let n = Interval::from_bounds(1.0, 2.0);
+        for run in [Interval::from_bounds(-1e-9, 1.0), Interval::from_bounds(0.0, 1.0)] {
+            let q = n * run / run.powi(3);
+            let d = definite_as(SELF_INTERSECTION_SECOND_ORDER, Margin::sagitta(q, fixture_lever(iv0(1.0))), band());
+            eprintln!("PROBE4 run {run:?} -> {q:?} decided {d:?}");
+            assert_eq!(d, None, "run {run:?}");
+        }
+    }
+
 }
 
 /// MEASUREMENT ONLY: which second-order arm read a pair.
