@@ -57,3 +57,7 @@ The orchestrator ruled "open on the loaded bundle alone" (`placing/log.md`, 2026
 - it leaves the loaded-mate case undecided.
 
 So the ruling is withdrawn, and the row is a design fork again. A designer pair weighs it when the row is taken up. The pair has to answer one question: whether a value edit should commit while the fresh row's seat is empty, which would remove the cost without changing the flow.
+
+## Folded into a wider question (2026-12-04)
+
+This row's question is the opening-pick ruling of `the-transform-tool-and-the-placement-editor-are-one-editor-under-two-names` (its `## The question`, ruling 1), which the two palette doors disagree on. It is ruled there, and built with that row.

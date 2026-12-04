@@ -29,10 +29,10 @@ use geom_core::Tol;
 /// "no such document" at the point a caller catches them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ResolveFault {
-    /// A4's version gate: the document resolved, and its content pin
-    /// disagrees with the reference's. References are never retargeted
-    /// silently; moving the pin is its own recorded edit.
-    PinMismatch,
+    /// A4's version gate: the store holds no version of the document
+    /// whose bytes hash to the reference's pin. References are never
+    /// retargeted silently; moving the pin is its own recorded edit.
+    NotHeld,
     /// A2's ε seam: the referenced document's recorded ε disagrees with
     /// the committed process ε, so every predicate below it would
     /// decide at the wrong tolerance.
@@ -41,6 +41,14 @@ pub enum ResolveFault {
     /// unparseable or invalid document.
     Unresolved,
 }
+
+/// What to do about [`ResolveFault::NotHeld`], whichever door reached
+/// the part: bring the version into the store, or move the pin onto a
+/// version it holds by the recorded edit.
+pub const NOT_HELD_RECOURSE: &str = "save the document that pins it from a folder whose store \
+     holds that version, which copies the version here, or, if a version this store holds is \
+     intended, record the \"accept updated version\" edit (DocEdit::UpdateReference); references \
+     are never retargeted silently";
 
 /// What to do about [`ResolveFault::EpsilonSeam`], whichever door
 /// reached the part: a document keeps the ε it was written at, a
@@ -63,10 +71,10 @@ pub(crate) const EPSILON_SEAM_RECOURSE: &str = "open the part in a process at it
 impl core::fmt::Display for ResolveFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::PinMismatch => f.write_str(
-                "the reference's pin does not hold — the referenced document is not the one \
-                 this reference was pinned to; references are never retargeted silently, so \
-                 moving the pin is its own recorded edit",
+            Self::NotHeld => f.write_str(
+                "the referenced version is not held — the store holds no version of the \
+                 document whose bytes hash to the reference's pin; references are never \
+                 retargeted silently, so moving the pin is its own recorded edit",
             ),
             Self::EpsilonSeam => f.write_str(
                 "the referenced document's recorded tolerance disagrees with this process's — \
@@ -107,9 +115,9 @@ impl ResolveFailure {
         Self::new(ResolveFault::Unresolved, message)
     }
 
-    /// [`ResolveFault::PinMismatch`], with the diagnosis.
-    pub fn pin_mismatch(message: impl Into<crate::Sentence>) -> Self {
-        Self::new(ResolveFault::PinMismatch, message)
+    /// [`ResolveFault::NotHeld`], with the diagnosis.
+    pub fn not_held(message: impl Into<crate::Sentence>) -> Self {
+        Self::new(ResolveFault::NotHeld, message)
     }
 }
 

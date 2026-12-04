@@ -375,6 +375,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
                 Walked {
                     roots: Vec::new(),
                     brackets: Vec::new(),
+                    alongs: Vec::new(),
                     windows: refused
                         .roots
                         .iter()
