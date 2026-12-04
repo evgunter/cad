@@ -6755,8 +6755,9 @@ class MateFault:
         (`part_unresolved`, `face_unbounded`, `face_pending`,
         `malformed_body`, `no_extent`, `no_finite_bound`, with the
         instance it is about as `instance` or the copied shape as
-        `shape`, or `out_of_range` and `below_zero_band`, about the
-        pair's lever rather than one body, with neither). `None` on an
+        `shape`, or `out_of_range`, `below_zero_band` and
+        `past_rounding_reach`, about the pair's lever rather than one
+        body, with neither). `None` on an
         arm with no nested refusal."""
 
 

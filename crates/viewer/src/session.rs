@@ -1555,7 +1555,6 @@ impl DocSession {
         // that body's table. The certifying run and this one are runs of
         // one document, so the key is the same face in both.
         let seat = |(node, body): (RecipeNodeId, u32), key: pncad::topo::FaceKey| {
-            let framed = eval.value(node)?.payload.output_body(body).ok()?;
             let (read, entity) = eval.entity_read(
                 node,
                 EntityRef {
@@ -1563,6 +1562,7 @@ impl DocSession {
                     key: EntityKey::Face(key),
                 },
             )?;
+            let framed = eval.read_body(read, entity.body).ok()?.ok()?;
             let name = eval.table(read)?.name_of(&entity)?.clone();
             Some((FaceSelection { name, node, body }, framed))
         };
@@ -2657,6 +2657,7 @@ impl DocSession {
             | SessionOp::AddRevolve { .. }
             | SessionOp::AddTube { .. }
             | SessionOp::AddHollowTube { .. }
+            | SessionOp::AddLoft { .. }
             | SessionOp::AddBoolean { .. }
             | SessionOp::AddSplit { .. }
             | SessionOp::AddMirror { .. }
@@ -2747,6 +2748,11 @@ impl DocSession {
                 minor_radius,
                 wall,
             } => Ok(add_hollow_tube(major_radius, window, minor_radius, wall)),
+            SessionOp::AddLoft {
+                first,
+                then,
+                v_degree,
+            } => self.add_loft(first, then, v_degree),
             SessionOp::AddBoolean { spec } => self.add_boolean(spec),
             SessionOp::AddSplit { target, plane } => self.add_split(target, &plane),
             SessionOp::AddMirror { body, plane } => self.add_mirror(body, &plane),
@@ -4011,7 +4017,7 @@ impl DocSession {
             name,
             &the_forms_chart(vec![traced.clone()]),
         );
-        let half = TRACE_WINDOW_MARGIN * body_reach(ev, face.node).unwrap_or(1.0);
+        let half = TRACE_WINDOW_MARGIN * body_reach(ev, face.node, face.body).unwrap_or(1.0);
         pncad::trace::sketch_trace(
             doc,
             ev,
@@ -4148,6 +4154,35 @@ impl DocSession {
             axis_through,
             axis_heading,
             angle,
+        };
+        Ok(creating(move |run| run.insert(node)))
+    }
+
+    /// Insert one loft through existing profiles ([`SessionOp::AddLoft`]),
+    /// each section's kind checked in skin order; the insert door mints
+    /// the section ids.
+    fn add_loft(
+        &self,
+        first: RecipeNodeId,
+        then: Vec<(RecipeNodeId, Vec<pncad::document::StationMove<Formula>>)>,
+        v_degree: Formula,
+    ) -> Result<Creating, Refusal> {
+        self.require_kind(first, NodeKindWanted::Profile)?;
+        for (profile, _) in &then {
+            self.require_kind(*profile, NodeKindWanted::Profile)?;
+        }
+        let node = Node::Loft {
+            first: first.into(),
+            first_id: None,
+            then: then
+                .into_iter()
+                .map(|(profile, station)| pncad::document::LoftSection {
+                    id: None,
+                    profile: profile.into(),
+                    station,
+                })
+                .collect(),
+            v_degree,
         };
         Ok(creating(move |run| run.insert(node)))
     }
@@ -6987,11 +7022,15 @@ fn the_forms_chart(traced: Vec<Operand>) -> pncad::document::OnFace {
     }
 }
 
-/// How far `node`'s body reaches from its own origin across its `xy`:
-/// the window a trace is shown across.
-fn body_reach(ev: &Evaluation<f64>, node: pncad::document::RecipeNodeId) -> Option<f64> {
-    let value = ev.usable(node).ok()?;
-    let body = value.payload.one_body().flatten()?.holding().arc();
+/// How far `node`'s body at output `index` reaches from its own origin
+/// across its `xy`: the window a trace is shown across. Read through
+/// the body door ([`Evaluation::body_read_of`],
+/// [`Evaluation::read_body`]), so a pattern member's face is read on
+/// its member's body, as one value's is on its own.
+fn body_reach(ev: &Evaluation<f64>, node: RecipeNodeId, index: u32) -> Option<f64> {
+    let (var, at) = ev.body_read_of(node, index)?;
+    let framed = ev.read_body(var, at).ok()?.ok()?;
+    let body = framed.body();
     body.vertices()
         .filter_map(|(v, _)| pncad::topo::readback::vertex_point(body, v).ok())
         .map(|p| p.x.abs().max(p.y.abs()))
@@ -7236,6 +7275,40 @@ mod tests {
         assert!(outcome.committed.is_empty(), "nothing is committed");
         assert_eq!(session.history().len(), before, "nothing is recorded");
         assert!(session.committed_doc().is_empty(), "neither square landed");
+    }
+
+    /// **A pattern member's trace window is its own body's reach**
+    /// (`body_reach`, read by `sketch_trace`): the pattern built, and
+    /// its member at index 1 is read through the body door. Red if the
+    /// reach asks the node for one value, which a family has none of,
+    /// and so falls back to the unit window.
+    #[test]
+    fn a_pattern_members_reach_is_read_off_its_body() {
+        use super::{PatternDirection, PatternRuleSpec, SessionOp, body_reach};
+        let tol = Tol::witness();
+        let (doc, [block, _], _) = crate::test_support::two_blocks_apart(tol);
+        let mut session = DocSession::inline(doc, tol);
+        let outcome = session.perform(SessionOp::AddPattern {
+            input: block.into(),
+            count: 2,
+            rule: PatternRuleSpec::Linear {
+                direction: PatternDirection::Axis(pncad::document::TargetAxis::X),
+                spacing: crate::test_support::len_mm(0.05),
+            },
+        });
+        assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+        let pattern = outcome.made.expect("the pattern is made");
+        session.pump();
+        let ev = session.evaluation().expect("the pattern landed");
+        let block_reach = body_reach(ev, block, 0).expect("the block reaches");
+        for member in [0, 1] {
+            let reach = body_reach(ev, pattern, member).expect("a member is read on its body");
+            assert!(
+                reach >= block_reach,
+                "member {member} reaches {reach}, at least its block's {block_reach}"
+            );
+        }
+        assert!(body_reach(ev, pattern, 2).is_none(), "no third member");
     }
 
     /// **The hide admission is asked of the document the op reads, not

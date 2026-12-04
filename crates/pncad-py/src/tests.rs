@@ -5125,7 +5125,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "lever_refusal_tag",
-        values: &["below_zero_band", "out_of_range"],
+        values: &["below_zero_band", "out_of_range", "past_rounding_reach"],
         delegates: &["reach_refusal_tag"],
     },
     TagEntry {
