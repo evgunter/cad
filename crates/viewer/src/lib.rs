@@ -105,6 +105,7 @@ pub mod scene;
 pub mod screen;
 pub mod seats;
 pub mod session;
+pub mod shelltool;
 pub mod sketch;
 pub mod theme;
 pub mod tools;

@@ -642,6 +642,16 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         },
         "bevelled",
     );
+    // The sealed hollow: a shell opening no face.
+    run(
+        &mut session,
+        SessionOp::AddShell {
+            target: block,
+            thickness: len(0.001),
+            open: Vec::new(),
+        },
+        "hollowed",
+    );
     run(
         &mut session,
         SessionOp::AddInstance { id: bench.post.id },
