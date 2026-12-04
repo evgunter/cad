@@ -1,0 +1,6 @@
+fold_put_back	-p topo -E test(/wedge_reach::tests|turn_reach_rows|cover_reach_rows|rim_face_opposed_rows|touch_sheets_part_rows/)	469s	builds	0 failed
+r1_minted_cover_a_union	-p topo -E test(/wedge_reach::tests|turn_reach_rows|cover_reach_rows|rim_face_opposed_rows|touch_sheets_part_rows/)	482s	builds	1 failed
+    (18/19) topo cover::cover_reach_rows::a_minted_plane_faces_cover_holds_its_interior
+r1_minted_cover_first_arc_only	-p topo -E test(/wedge_reach::tests|turn_reach_rows|cover_reach_rows|rim_face_opposed_rows|touch_sheets_part_rows/)	454s	builds	1 failed
+    (18/19) topo cover::cover_reach_rows::a_minted_plane_faces_cover_holds_its_interior
+DONE

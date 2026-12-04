@@ -1,0 +1,6 @@
+r1_annulus at eps=1e-9, ceiling + δ: SymCounts { symbolic: 511, registrations_refused: 0, numeric: 550, retried: 0, frozen: 8 } -> None
+r2_filleted_bracket at eps=1e-9, ceiling + δ: SymCounts { symbolic: 1310, registrations_refused: 0, numeric: 1570, retried: 0, frozen: 374 } -> None
+r2_link at eps=1e-9, ceiling + δ: SymCounts { symbolic: 805, registrations_refused: 0, numeric: 929, retried: 0, frozen: 668 } -> None
+r2_link: symbolic 805 under its floor 805 or frozen 668 over its ceiling 656: SymCounts { symbolic: 805, registrations_refused: 0, numeric: 929, retried: 0, frozen: 668 }
+r2_rounded_pad at eps=1e-9, ceiling + δ: SymCounts { symbolic: 1471, registrations_refused: 0, numeric: 1703, retried: 0, frozen: 59 } -> None
+two_hole_plate at eps=1e-9, ceiling + δ: SymCounts { symbolic: 951, registrations_refused: 0, numeric: 1051, retried: 0, frozen: 8 } -> None

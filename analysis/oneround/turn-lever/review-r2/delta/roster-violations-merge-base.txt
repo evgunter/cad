@@ -1,0 +1,21 @@
+            "crates/sweep/src/blend/battery.rs",
+ROSTER-VIOLATION: `edge_join_far_a_turn_on` is decided in the crate's src under no door's prefix — name it under a door's prefix, or list it in EXCEPTIONS with the door that decides it
+ROSTER-VIOLATION: `edge_join_far_short_of_a_turn` is decided in the crate's src under no door's prefix — name it under a door's prefix, or list it in EXCEPTIONS with the door that decides it
+ROSTER-VIOLATION: `ellipse_frame` is decided in the crate's src under no door's prefix — name it under a door's prefix, or list it in EXCEPTIONS with the door that decides it
+ROSTER-VIOLATION: `spiric_frame` is decided in the crate's src under no door's prefix — name it under a door's prefix, or list it in EXCEPTIONS with the door that decides it
+a forwarder no carrier declares: `ends_as` hands its parameter `row` to a decide site, so its callers' names are read nowhere — declare it a `NameCarrier::Call`: curve_pair/pose.rs: ends_as: row
+a forwarder no carrier declares: `past_band` hands its parameter `name` to a decide site, so its callers' names are read nowhere — declare it a `NameCarrier::Call`: curve_face/line_patch.rs: past_band: name
+a site names the const `AT_CREASE`, not declared a carrier: curve_face/composite/walk.rs: AT_CREASE
+a site names the const `FRAME_RADIUS`, not declared a carrier: torus_region.rs: FRAME_RADIUS
+a site names the const `GAP`, not declared a carrier: boolean/point_touch.rs: GAP
+a site names the const `KAPPA`, not declared a carrier: boolean/point_touch.rs: KAPPA
+a site names the const `LOBES`, not declared a carrier: props/curved.rs: LOBES
+a site names the const `LOBE_VERTEX`, not declared a carrier: props/curved.rs: LOBE_VERTEX
+a site names the const `MOVED_RADIUS`, not declared a carrier: replace_face.rs: MOVED_RADIUS
+a site names the const `NARROW`, not declared a carrier: curve_face/line_patch.rs: NARROW
+a site names the const `ROOT_ON`, not declared a carrier: curve_face/composite/walk.rs: ROOT_ON
+a site names the const `SIDE`, not declared a carrier: boolean/point_touch.rs: SIDE
+a site names the const `SIDE`, not declared a carrier: props/curved.rs: SIDE
+a site names the const `STRETCH`, not declared a carrier: curve_face/composite/walk.rs: STRETCH
+a site names the const `TANGENT_DRIFT_COAXIAL`, not declared a carrier: tangent.rs: TANGENT_DRIFT_COAXIAL
+a site names the const `WINDING`, not declared a carrier: curve_face/line_patch.rs: WINDING

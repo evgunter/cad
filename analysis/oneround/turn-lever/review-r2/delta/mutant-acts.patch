@@ -1,0 +1,57 @@
+diff --git a/crates/geom-brep/src/dihedral.rs b/crates/geom-brep/src/dihedral.rs
+index 91b93d79b2..40c3e5948e 100644
+--- a/crates/geom-brep/src/dihedral.rs
++++ b/crates/geom-brep/src/dihedral.rs
+@@ -532,7 +532,7 @@ pub const DIHEDRAL_WEDGE_STRADDLE: &str = "dihedral_wedge_straddle";
+ pub const DIHEDRAL_WEDGE_ROWS: ReachRows = ReachRows {
+     name: DIHEDRAL_WEDGE,
+     straddle: DIHEDRAL_WEDGE_STRADDLE,
+-    acts: Acts::EverySign,
++    acts: Acts::ZeroAs(Sign::Positive),
+ };
+ 
+ /// The name two smoothly meeting faces' second-order separation is
+@@ -547,7 +547,7 @@ pub const TANGENT_SECOND_ORDER_STRADDLE: &str = "tangent_second_order_straddle";
+ pub const TANGENT_SECOND_ORDER_ROWS: ReachRows = ReachRows {
+     name: TANGENT_SECOND_ORDER,
+     straddle: TANGENT_SECOND_ORDER_STRADDLE,
+-    acts: Acts::EverySign,
++    acts: Acts::ZeroAs(Sign::Positive),
+ };
+ 
+ /// The name which end of the wedge, 0 or 2π, opposed tangent faces make
+diff --git a/crates/geom-brep/src/enters.rs b/crates/geom-brep/src/enters.rs
+index e30100bcd7..85c7cbef8a 100644
+--- a/crates/geom-brep/src/enters.rs
++++ b/crates/geom-brep/src/enters.rs
+@@ -357,7 +357,7 @@ pub fn enters_material<T: Decide>(
+ pub const ENTERS_MATERIAL_ROWS: crate::ReachRows = crate::ReachRows {
+     name: "enters_material",
+     straddle: "enters_material_straddle",
+-    acts: crate::Acts::EverySign,
++    acts: crate::Acts::ZeroAs(geom_core::Sign::Positive),
+ };
+ 
+ /// **[`enters_material`] levered at a wedge's reach**: the arm gated at
+diff --git a/crates/topo/src/boolean/slit.rs b/crates/topo/src/boolean/slit.rs
+index 26ac9614c3..9b19ab5562 100644
+--- a/crates/topo/src/boolean/slit.rs
++++ b/crates/topo/src/boolean/slit.rs
+@@ -2698,7 +2698,7 @@ pub(super) const RIDER_WALL_BEND_ACROSS_STRADDLE: &str = "bool_rider_wall_bend_a
+ const RIDER_WALL_BEND_ACROSS_ROWS: geom_brep::ReachRows = geom_brep::ReachRows {
+     name: RIDER_WALL_BEND_ACROSS,
+     straddle: RIDER_WALL_BEND_ACROSS_STRADDLE,
+-    acts: geom_brep::Acts::EverySign,
++    acts: geom_brep::Acts::ZeroAs(Sign::Negative),
+ };
+ 
+ /// The wall's side at its reach ([`geom_brep::decide_at_reach`]): inside,
+@@ -2706,7 +2706,7 @@ const RIDER_WALL_BEND_ACROSS_ROWS: geom_brep::ReachRows = geom_brep::ReachRows {
+ const RIDER_WALL_SIDE_ROWS: geom_brep::ReachRows = geom_brep::ReachRows {
+     name: "bool_rider_wall_side",
+     straddle: "bool_rider_wall_side_straddle",
+-    acts: geom_brep::Acts::EverySign,
++    acts: geom_brep::Acts::ZeroAs(Sign::Positive),
+ };
+ 
+ /// **Whether a wall lying on the floor's own sheet along the line goes

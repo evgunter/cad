@@ -1,0 +1,10 @@
+        FAIL [   0.143s] ( 1486/10191) geom-brep reach::tests::a_zero_stands_only_where_the_bound_from_above_reads_zero_too
+        FAIL [   0.160s] ( 1494/10191) geom-brep reach::tests::entering_material_at_a_reach_is_decided_at_both_bounds
+        FAIL [   0.176s] ( 9082/10191) topo wedge_reach::tests::a_wedge_in_band_at_its_vertices_and_past_it_at_its_faces_straddles
+     Summary [ 155.818s] 10191 tests run: 10188 passed, 3 failed, 2228 skipped
+    test reach::tests::a_zero_stands_only_where_the_bound_from_above_reads_zero_too ... FAILED
+    test reach::tests::entering_material_at_a_reach_is_decided_at_both_bounds ... FAILED
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1951 filtered out; finished in 0.13s
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1951 filtered out; finished in 0.14s
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3603 filtered out; finished in 0.16s
+    test wedge_reach::tests::a_wedge_in_band_at_its_vertices_and_past_it_at_its_faces_straddles ... FAILED
