@@ -362,6 +362,8 @@ pub fn chart_point_normal<T: Decide>(
 /// means at each scalar the bound admits is what `geom::places`' step
 /// means: the number itself at `f64` and the probe, the point `[x, x]`
 /// at `Interval`, its own unknown at `Sym`. No dual meets the bound.
+/// The bound is `Real<Value = T>`, "no tangent transport" and nothing
+/// more, as every place step's is: the step decides nothing.
 fn at_place<T: Real<Value = T>>(x: f64) -> T {
     T::from_computed(x)
 }
@@ -407,6 +409,11 @@ fn at_place<T: Real<Value = T>>(x: f64) -> T {
 ///         .map(|(normal, _)| normal)
 /// }
 /// ```
+///
+/// The bound is the step's, `Value = T` ("no tangent transport"),
+/// spelled on `Decide` because the reading it steps into decides
+/// ([`chart_point_normal`] is over `T: Decide`): one condition, on the
+/// trait this function needs anyway.
 ///
 /// # Errors
 ///
@@ -898,11 +905,19 @@ mod tests {
     /// on every number `x` (not a similarity's velocity, which would move
     /// no normal); the dual build reads its value view, so its normal and
     /// arm are `f64`s (bound as such below) and are the `f64` build's.
-    /// Red where the value view is not the base build's bits. The same
-    /// chart point entered as a constant of the dual build is what a
-    /// place held as a `T` claims: its normal's tangent is the chart's
-    /// own at a foot that does not move, and it is not zero here, which
-    /// is the number no reader may take for the normal's derivative.
+    /// Red where the value view is not the base build's bits.
+    ///
+    /// **The last assertion is a premise, not a falsifier.** It reads
+    /// the path main took, [`chart_point_normal`] with the chart point
+    /// entered as a constant of the dual build, and shows that the
+    /// normal it returns carries a non-zero tangent on this fixture: the
+    /// number no reader may take for the normal's derivative, and the
+    /// reason the fixture can tell the two paths apart. No change to
+    /// [`chart_point_normal_at`] reddens it. The row that goes red when
+    /// a dual is let through to a normal is `topo`'s
+    /// `vtxfac_spline_rows::at_a_dual_a_pierce_of_a_spline_face_holds_no_normal`
+    /// (PR 8165's review dropped the lane and entered the chart point as
+    /// a `T`; hosted run 47309529600 reds it).
     #[test]
     fn a_placed_chart_normal_is_the_value_channels_at_a_dual() {
         use geom_core::Dual64;
