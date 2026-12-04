@@ -56,10 +56,12 @@
 //! The tree is the store's nodes, and the store holds every state; an
 //! entry's document is a cache, filled when an action makes it or a
 //! step reaches it, so a reopen reads the nodes and only the head's
-//! state. Undo drops the cache of the state it leaves once the store
-//! holds it, so the cached states are the path to the cursor and the
-//! states read off it, and the store, in memory or not, is the one
-//! holder of the rest.
+//! state. Over a store in memory, undo drops the cache of the state it
+//! leaves once the store holds it, so the store is the one holder of
+//! every state off the path to the cursor. A folder's store can lose
+//! its files while the session holds it, so there the session keeps
+//! every state it made or read, and a redo does not depend on the
+//! folder.
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
@@ -591,8 +593,8 @@ impl History {
         self.doc_at(parent)?;
         self.entries[parent.0].active_child = Some(leaving);
         self.current = parent;
-        if leaving.0 < self.kept {
-            // Off the path to the cursor, and the store holds it.
+        if leaving.0 < self.kept && self.store.folder().is_none() {
+            // Off the path to the cursor, and the store in memory holds it.
             self.entries[leaving.0].doc.take();
         }
         Ok(Some(parent))
