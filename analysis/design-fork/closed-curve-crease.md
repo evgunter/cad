@@ -90,3 +90,8 @@ Each designer was shown the other's first report.
 
 - **New fact** (lane, PR 8191 @ 1d32611911): the carrier outcome certifies none of `tied_parted`'s pairs. 1750 refusals across 5 census tests. At a plane tangent to a hole the carriers meet along a ruling through the vertex, so the agreed lemma ("some face's carrier separates") fails there.
 - Both designers were unarchived and shown the finding (not each other's answers). They were asked to verify it, apply their own census rule, say which answer gives one vertex reading, and say what (ii) owes.
+- **Round 3 answers (about 18:30Z; A at 6b6861fdc, B at 24929324f on their report branches).** Both confirm the finding. The lemma fails at h_A = −h_B, where neither tangent plane separates at first order. At second order a carrier separates only if the other face curves off along the ruling, and a cylinder's ruling against a plane has κ 0. The folded case fails the same way. The "42 analytic ties" census tested a proxy property, not the lemma's conclusion.
+  - Both apply their own rule ("any tie needing `tied_parted` means the general tie reading") and now recommend **(ii)** with (i) dropped. A: likely. B: the same.
+  - They agree on what (ii) owes: a bend-sign guard; a strict lean guard; one first-order-gap helper, with the folded case refusing; near misses; the join's relaxations with moved pairs listed; the 4 same-side `wedge_end_doors` ties located; dual review; (i)'s code removed.
+  - Match: both agree, positions moved together from (i) to (ii) on the measurement. Neither saw the other's round-3 answer.
+- **Put to Ev** on PR 8191, about 18:40Z: retitled `[ev] …`, with the question at the top of the body and both round-3 sections verbatim, labelled A and B.
