@@ -2,15 +2,14 @@
 //! image meshes.** A section between two quadrics in a general pose is a
 //! fitted spline, and its image on each analytic face is the chart's
 //! inverse applied to it. The chord pass sizes such an edge from the
-//! image's speed bound (`geom_brep::Pcurve::speed_bound`), read on each
-//! knot span's own controls, so a loop that winds round the chart's axis
-//! reads on each span the lever that span has.
+//! image's speed bound (`geom_brep::Pcurve::speed_bound`), read on the
+//! net restricted to each part of the edge, so a loop that winds round
+//! the chart's axis reads on each part the lever that part has.
 //!
 //! The poses `quadric_pair_sections` and `reach_probes` do not hold: the
 //! ball at three more poses against a cylinder, a thin rod by and round a
 //! ball's pole, and a cone against a rod and a ball. Each body is built
-//! once and read at four δ. Building one takes minutes, so each row
-//! stands down off the default ε.
+//! once and read at four δ, at every ε the suite runs.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

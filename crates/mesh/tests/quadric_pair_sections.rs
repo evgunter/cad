@@ -5,7 +5,8 @@
 //! simple (`crates/geom-brep/README.md` C11). On a sphere or a torus
 //! face the section edge's image is the projection of that spline, and
 //! the chord pass sizes its chords from the image's speed bound, read on
-//! each knot span's own controls (`geom_brep::Pcurve::speed_bound`).
+//! the net restricted to each part of the edge
+//! (`geom_brep::Pcurve::speed_bound`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -241,7 +242,7 @@ fn two_rods_crossing_build_and_mesh() {
 /// builds; no section edge reads an interior knot past multiplicity
 /// one, so the chord pass takes every carrier; and every op meshes at
 /// four δ. The loop winds round the ball's pole axis, 0.09 from it at
-/// its nearest: its image's speed bound is read span by span, where the
+/// its nearest: its image's speed bound is read part by part, where the
 /// whole net's control box reaches the axis.
 ///
 /// **The rejoin**: the intersection is a lens of one cylinder face and

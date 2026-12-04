@@ -1008,8 +1008,8 @@ fn a_sphere_face_bounded_by_a_spline_section_meshes() {
 
 /// How far above its sampled speed a section image's bound may read on
 /// a sphere face, per axis. The ball's loop winds round its pole axis
-/// 0.09 from it; span by span the azimuth bound reads 1.0005 of the
-/// sampled speed and the latitude's 1.016, where the whole net's control
+/// 0.09 from it; part by part the azimuth bound reads 1.00004 of the
+/// sampled speed and the latitude's 1.003, where the whole net's control
 /// box reaches the axis and read `2.5·10¹³` or nothing.
 const SECTION_SPEED_SLACK: f64 = 1.1;
 

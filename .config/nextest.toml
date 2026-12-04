@@ -347,16 +347,17 @@ failure-output = "immediate-final"
 # drawn nets on six charts (a local release run):
 #   44 s     geom-brep pcurve_cache::speed_net_search::a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span
 # A sphere, torus or cone face bounded by a spline section's projected
-# image: every op of one quadric pair, built once and meshed at four δ.
-# Read at ε 1e-9 only (each row stands down off it); the time is the
-# booleans' (a local release run, 4 vCPUs, three rows at once):
-#  231 s     mesh::all spline_section_trims::a_ball_centred_inside_a_cylinder_wall_meshes
-#  245 s     mesh::all spline_section_trims::a_ball_centred_outside_a_cylinder_wall_meshes
-#  849 s     mesh::all spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis
-#  220 s     mesh::all spline_section_trims::a_thin_rod_by_a_balls_pole_meshes
-#  214 s     mesh::all spline_section_trims::a_thin_rod_round_a_balls_pole_meshes
-#  222 s     mesh::all spline_section_trims::a_cone_against_a_tilted_rod_meshes
-#  198 s     mesh::all spline_section_trims::a_cone_against_a_ball_on_its_flank_meshes
+# image: every op of one quadric pair, built once and meshed at four δ,
+# at every ε. Seconds at ε 1e-9 / 1e-6 / 1e-12 (local release runs, 4
+# vCPUs, three rows at once, two at 1e-12, where a row holds about 6 GB;
+# the time is the booleans'):
+#  146 / 7 / 831 s   mesh::all spline_section_trims::a_ball_centred_inside_a_cylinder_wall_meshes
+#  146 / 7 / 469 s   mesh::all spline_section_trims::a_ball_centred_outside_a_cylinder_wall_meshes
+#  235 / 10 / 160 s   mesh::all spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis
+#  178 / 10 / 1472 s   mesh::all spline_section_trims::a_thin_rod_by_a_balls_pole_meshes
+#  143 / 8 / 625 s   mesh::all spline_section_trims::a_thin_rod_round_a_balls_pole_meshes
+#  201 / 13 / 1458 s   mesh::all spline_section_trims::a_cone_against_a_tilted_rod_meshes
+#  183 / 13 / 517 s   mesh::all spline_section_trims::a_cone_against_a_ball_on_its_flank_meshes
 # A ball scraping a torus's tube, every op in both orders through a
 # cut-in (unmeshed):
 #   93 s     sweep::all germ_sphere_no_crossings::a_ball_scraping_the_tube_builds_through_a_cut_in
