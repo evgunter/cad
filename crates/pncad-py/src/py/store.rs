@@ -667,6 +667,7 @@ impl Workspace {
             .map(|inner| super::doc::Doc {
                 inner,
                 maintenance: Vec::new(),
+                action: None,
             })
             .map_err(|err| workspace_err(py, &err))
     }
