@@ -8,7 +8,7 @@ Protocol `ddd201f411`. Drawn 2026-12-04T19:41Z by the ONEROUND orchestrator.
 
 ## Agents
 
-Both dispatched concurrently at 2026-12-04T19:44Z as subagents of the orchestrator's session, on one problem statement (`~/.local/share/cad-work/oneround-forks/dsu/designers/problem.md`, copied below when the fork closes) and a facts file trimmed of the scoping's candidate answers.
+Both dispatched concurrently between 19:41Z and 19:42Z on 2026-12-04 as subagents of the orchestrator's session, on one problem statement (`~/.local/share/cad-work/oneround-forks/dsu/designers/problem.md`, copied below when the fork closes) and a facts file trimmed of the scoping's candidate answers.
 
 - A: Fable 5.2 (the Agent tool's `fable` model), agent `a976a84bcf745e4aa`
 - B: Opus 5.5 (the Agent tool's `opus` model), agent `a1fb093f48f958337`
