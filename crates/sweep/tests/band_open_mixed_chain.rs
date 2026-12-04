@@ -192,6 +192,7 @@ pub(crate) fn run_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPoli
             out
         }
         Err(e) if tightest_interval::<T>() => {
+            eprintln!("PROBE-REFUSED {what}: {:?}", e.error);
             tightest(what, &e.error);
             return;
         }
@@ -402,6 +403,7 @@ pub(crate) fn chamfer_row<T: Decide + Bounds + CertifiedBounds + topo::Certified
     let out = match chamfer_edges(&at_rest(body, tol()), edges, s, tol()) {
         Ok(out) => out,
         Err(e) if tightest_interval::<T>() => {
+            eprintln!("PROBE-REFUSED {what}: {:?}", e.error);
             assert_chamfer_unbuilt_at_the_tightest(what, &e.error);
             return None;
         }
