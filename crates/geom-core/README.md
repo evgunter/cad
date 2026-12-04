@@ -179,7 +179,16 @@ back is sorted by what the `f64` is:
 | a bound to decide against: a floor, a rounding pad, a lever arm, a hull bound | decides at `f64`, or carries it as an `f64` allowance term of the margin. It never becomes a `T` |
 | a place the code chose to evaluate at: a sample, a station, a cell corner, the point a cell is subdivided at | hands it to the evaluator as an `f64` argument, and gets the point back on the value channel (`T::Value`: the scalar with its tangent removed, `f64` at `Dual<f64>`, `Interval` at `Dual<Interval>`, the scalar itself elsewhere). A place is never a `T`, so it has no tangent; what is evaluated there can be decided on, and is not a `T` a body can hold |
 | data the model determines, built whole at `f64`: a wall skinned through its sections, a profile's arcs | builds it at `T`. The construction is the data's definition, so there is nothing to check a lifted copy against |
-| a constant of the model | enters by where it comes from: a literal through a door that accepts only a compile-time constant, a count as an integer, a band as the tolerance type, an authored value through the document's parameter door |
+| a constant: a number no valuation of the document's unknowns moves, the structure the run selected held fixed (`[scalars]`' continuous choice) | enters through the door that shows why it is one: a literal through a door that takes only a compile-time constant; an integer (a count, an index, a degree, a rational's part) as an integer; a share that `f64` structure holds bit for bit (a knot, a break) as the pair of integers it is the quotient of, through a door that takes that pair and never an `f64`; a setting of the run (its tolerance, an evaluation option) as the setting's own type, whose door builds the claim at `T`; an authored value through the document's parameter door; a test's number or setting (a fixture's coordinate, a second computing frame) through the test's door, which only test builds compile. A number another formula must agree with exactly (a joint's angle, an authored rational) is computed at `T` from its integers and literals, never entered as their rounded quotient. A count of the structure the run selected is a constant however that structure was selected (a refinement, a banded decision); an integer that encodes a value is that value. A door shows the source at the call and cannot check it: the source is what review reads |
+
+The table sorts an `f64` that re-enters. A station along a span
+whose ends are held at `T` is formed at `T` by the span's own method
+from those ends and two integers (`i` of `n` along it): it re-enters
+nothing and is no place, and the method can make nothing but a point of
+its span. No door enters a quotient as a bare number. A place is an
+`f64` chosen from values. The table governs generic `T`: code at a concrete scalar
+answers for that scalar's contract alone, and at the concrete
+`Interval` an embed claims only that the `f64` is exact.
 
 A proposed value the result is built on is admitted by its check. A
 value is proposed only where nothing else will do: it has no closed
@@ -269,9 +278,29 @@ A certificate's verdict never selects a construction: its refusal is a
 finding, or the gap of its lane. A door that both builds and certifies
 is two functions (derive, generic over every deciding scalar; certify,
 over `Certifies`), so a dual derives what the model determines and
-holds no certificate. A proposal (DL5.2) has no derivative the model
-determines, so the variants that hold one have no values at a dual, and
-nothing at run time says so. A solved value the model does determine (a
+holds no certificate.
+
+Construction that runs at every scalar reaches a certify half only
+through the scalar. `Real::certified` takes the half as a value whose
+one method is bounded `Certifies + CertifiedBounds`, runs it where the
+scalar certifies, and holds its record as the scalar holds one
+(`Real::Carries`); at a dual it runs nothing and holds `Uncertified`.
+The dual's side is that one impl and is written for no door. A record
+is opened only by code bounded on a certifying trait. The refusal of a
+certify half is a finding: construction propagates it and never
+branches on it. What a certificate measured is read only by
+certification: a construction or a decision that needs an allowance
+from a check takes the bound the check decides against (the band),
+never the number it measured. A door whose dual side builds something
+(a stored crossing's tangent) is not a certify half: it is a per-scalar
+trait with a body on each side.
+
+A proposal (DL5.2) has no derivative the model determines, so the
+variants that hold one hold it in a type that is the value where the
+scalar certifies and has no values at a dual (`Real::Admits`). Only the
+door that admits a proposal makes one; its readers are written for
+every scalar, a dual's arm being unreachable because there is nothing
+to reach it with; and nothing at run time says so. A solved value the model does determine (a
 crossing parameter a body stores) is owed to a dual with the tangent of
 the equation it solves; where that construction is not built, the dual
 build refuses there as not implemented.
@@ -285,7 +314,10 @@ Code that certifies is closed to a dual by these:
 - Every lane type is declared over `T: Certifies`, so every function
   that names a lane carries the bound.
 - A scalar's lanes are an associated type with no values at a dual,
-  never an `Option` a dual answers `None` to.
+  never an `Option` a dual answers `None` to. This is said of a lane
+  absent because the scalar does not certify. A lane absent because
+  its derivation is written at some scalars only (the offset fit, at
+  `f64`) is a different fact, and refuses as not built.
 - In a file listed as certification code, a generic item without
   `Certifies` fails the gate.
 - A bound says which scalars the code has a meaning for. It is not
