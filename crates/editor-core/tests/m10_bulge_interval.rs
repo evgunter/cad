@@ -345,6 +345,10 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     ("session_box_reach", [0, 1]),
     ("side_cylinders_cosurface", [2, 0]),
     ("side_planes_cosurface", [0, 2]),
+    // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
+    // the extrude mints each curved wall's radius through it
+    // (`sweep::extrude`), two numeric decisions per document.
+    ("surface_radius_positive", [0, 2]),
     // Limb 2's distance bound (C2), owed by every Intersection carrier:
     // 40 = the 20 Intersection edges (180 = 20 × 9 samples on
     // `carrier_on_surface_1`) × 2 operands. 36 are theorems: the margin
@@ -583,6 +587,10 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             // decision.
             ("session_box_reach", [0, 1]),
             ("side_cylinders_cosurface", [2, 0]),
+            // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
+            // the extrude mints each curved wall's radius through it
+            // (`sweep::extrude`), two numeric decisions per document.
+            ("surface_radius_positive", [0, 2]),
             // Limb 2's distance bound (C2), owed by every Intersection
             // carrier: 28 = the 14 Intersection edges (one witness each,
             // below) × 2 operands. Each a theorem on the carrier's

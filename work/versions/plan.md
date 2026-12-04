@@ -1,6 +1,6 @@
 # VERSIONS — plan
 
-**STATUS: OPEN (2026-11-23), no orchestrator.** Live state is the log's
+**STATUS: ACTIVE (2026-12-03), VERSIONS orchestrator on the track; step 1 (design) in flight.** Live state is the log's
 tail and the item files.
 
 ## The one row, and how to take it
