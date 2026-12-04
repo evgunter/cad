@@ -1375,7 +1375,7 @@ pub enum MateToolError {
         /// The node.
         node: SpokenNode,
     },
-    /// The constraint the tree's `remove` asked to strike is no mate of
+    /// The constraint a `remove` asked to strike is no mate of
     /// its placement's bundle.
     NotAMate {
         /// The constraint.
@@ -2451,7 +2451,7 @@ impl MateTool {
     }
 
     /// **The editor on `mate`'s placement, that mate struck out** —
-    /// the tree's `remove` on a mate row, a change offered as every
+    /// the Properties pane's `remove` on a mate, a change offered as every
     /// other is: the freed values are measured where the copy stands.
     ///
     /// # Errors

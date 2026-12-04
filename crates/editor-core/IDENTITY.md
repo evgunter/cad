@@ -85,18 +85,23 @@ per reused node.
   say so in those words.
 - **The session owns the read of the store.** It holds one read of its
   folder's store as a value: the heads of the documents it references and
-  whether each referenced pin is held, taken at open, after its own saves,
-  and at **`SessionOp::Reevaluate`, which re-reads the store and
-  evaluates**. Each reference's standing (ASSEMBLY AQ1) and the Accept
-  offer are read off it. The memo is not gated on resolver identity: a
+  whether each referenced pin is held. It is taken at open, after its
+  own saves, when the Add part chooser opens and at its Rescan
+  (`SessionOp::ReadFolder`), at **`SessionOp::Reevaluate`, which re-reads
+  the store and evaluates**, by the add-instance and accept doors before
+  they act, and at a landing that contradicts it
+  (`crates/viewer/src/parts.rs`'s module docs list them). Each
+  reference's standing (ASSEMBLY AQ1) and the Accept offer are read off
+  it, a new instance pins its head, and an accept moves onto it. The memo is not gated on resolver identity: a
   version cannot change, so reuse always serves the pinned content, and
   Save writes back any version the store lacks from the parts the
   evaluation holds.
 - The session hands no previous evaluation as `prior`: `request_eval`
   carries none, and the memo lives in `evalseam::PriorRun`.
 
-*Built: the memo half (PR 1808). Open: the store read, `Reevaluate`
-re-reading it, and the `NotHeld` refusal (`work/versions/`);
+*Built: the memo half (PR 1808), the `NotHeld` refusal, and the session's
+read of the store with `Reevaluate` re-reading it (PR 8173). Open: Save
+writing back from the parts the evaluation holds (`work/versions/`);
 `document-seam-no-in-session-change-detection`.*
 
 ## DI3 — An evaluation carries its document's identity
