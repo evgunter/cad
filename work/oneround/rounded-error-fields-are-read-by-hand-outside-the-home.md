@@ -2,10 +2,11 @@
 id: rounded-error-fields-are-read-by-hand-outside-the-home
 kind: issue
 title: A Rounded's error field is read into hand arithmetic outside geom_core::running
-status: open
+status: dispatched
 opened: 2026-11-24
 priority: P1
 cost: M
+branch: oneround/rounded-fields
 ---
 
 Found by the review of `oneround/spline-control-rounding` (PR 7652), whose

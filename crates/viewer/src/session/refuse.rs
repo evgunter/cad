@@ -1234,6 +1234,12 @@ impl Refusal {
                     let text = error.to_string();
                     say!(out, text)
                 }
+                DocIoError::History(error) => {
+                    say!(
+                        out,
+                        pncad::document::Labelled(&**error, pncad::document::Labels::Kept)
+                    )
+                }
             },
             Self::NothingToDo { direction } => {
                 say!(out, format_args!("nothing to {}", direction.verb()))
