@@ -1394,3 +1394,9 @@ The lane's reason is that a plane tangent to a hole and the hole's cylinder meet
   - single reviews run on Opus 5.5;
   - dual reviews are two Opus 5.5. Such a unit cannot be a second-reviewer row, since the protocol's first reviewer is Fable, so it enters no row and its log entry says why;
   - the new rule "any other single review waits for Ev" when Fable is exhausted is already answered by Ev's instruction.
+
+## 2026-12-04 18:45Z — check-in 106; a hold on 8191's question
+
+- The 8191 lane's transcript shows that with 8195 merged in, the carrier outcome (i) clears 22 Budget and 14 vertex refusals that 8195 alone leaves. The designers' claim "(i) certifies nothing (ii) does not" was never measured on those pairs. I added a "hold before answering" note to the top of PR 8191's body, and asked the lane to measure four arms (8195 alone, +(i), +(ii), both) and to say whether the Budget refusals are `tied_parted` territory at all.
+- **Class (again):** a recommendation rests on a claim checked against a narrower population than the one it quantifies over. That is the census-of-a-proxy shape a third time today. A design PR's "X certifies nothing Y does not" should name the census it was measured on.
+- Check-in 107 is at 19:10Z.
