@@ -1097,7 +1097,10 @@ mod tests {
     /// walked and its torus wall a rectangle), on the trimmed lane's
     /// cylinder, sphere and torus arms (the rod sliver; a ball and a torus
     /// less a box), and from a memo hit (the rod sliver again, through
-    /// the memo). With the pieces unread, each reads none.
+    /// the memo). With the pieces unread, each reads none. And each face's
+    /// pieces are read on its own row: the bored ball meshes at δ 0.02,
+    /// where its bore's pieces, read on the ball's row (a sphere of 1.05
+    /// round points 1 to 1.05 from its centre), would be inside it past δ.
     #[test]
     fn every_lane_reads_the_pieces_of_its_split() {
         let h = (1.05_f64.powi(2) - 1.0).sqrt();
@@ -1135,6 +1138,12 @@ mod tests {
                 assert!(held > 0, "{what}, δ {delta}: the split's pieces are read");
             }
         }
+        let bored = revolved(vec![((1.0, -h), 0.0), ((1.0, h), bulge)]);
+        let (held, _) = forced(&bored, 0.02);
+        assert!(
+            held > 0,
+            "the bored ball, δ 0.02: the split's pieces are read"
+        );
         let sliver = crate::trimmed::tests::a_rod_sliver();
         let mut memo = crate::PatchMemo::default();
         FORCED.with(|f| f.set(true));
