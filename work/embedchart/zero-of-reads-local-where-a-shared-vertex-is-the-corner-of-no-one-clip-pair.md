@@ -2,10 +2,11 @@
 id: zero-of-reads-local-where-a-shared-vertex-is-the-corner-of-no-one-clip-pair
 kind: issue
 title: present_chart_in reads Local at the end of a clip's edge: the clip's edges run on past their ends do not cover the cell's side, so a cell at or past that end refuses at every depth
-status: open
+status: dispatched
 opened: 2026-11-21
 priority: P0
 cost: M
+branch: embedchart/reflex-present
 ---
 
 
