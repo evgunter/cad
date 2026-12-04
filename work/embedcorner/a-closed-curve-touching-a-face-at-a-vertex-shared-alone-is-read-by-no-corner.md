@@ -80,7 +80,7 @@ both tied edges lie in the cut plane. At `P`:
   only along the ellipse, at second order (`−κs²`). First order reads
   no such plane.
 
-**Which reading certifies it: the question to Ev (PR 8191).**
+**Which reading certifies it: the carrier outcome (Ev, PR 8191, 2026-12-04).**
 
 *The criterion.* In the slice square to the ray, at second order, each face is a half-line leaving its tied side, in direction `w_X` or `w_Y`. The tied sides stand apart by tier 3's parting `d`, times `s²/2`. The faces meet only at `V` exactly when `d` lies outside the cone spanned by `w_X` and `−w_Y`.
 - `tied_parted` reads only the part of that set where the faces straddle the plane of the ray and `d`.
@@ -105,7 +105,7 @@ both tied edges lie in the cut plane. At `P`:
 - **P3.** The join plus the same-side case turns both witness rows `Embedded` at every vertex ask.
 - No near miss or `Crosses` check has run on either reading.
 
-*The recommendation*, from both designers after two rounds: one second-order reading at a tied vertex, chosen by P2. P2 selects the carrier outcome, and `tied_parted` is retired.
+*Ruled* (Ev, 2026-12-04, adopting both designers' recommendation): one second-order reading at a tied vertex, the carrier outcome, and `tied_parted` is retired.
 
 *Before `tied_parted` is retired:*
 - the carrier outcome must certify all 42 of its pairs;
