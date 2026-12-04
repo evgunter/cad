@@ -13,14 +13,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::bores::halves_at_rest;
+use geom::Surface;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec2, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, SketchPlane};
 use sweep::test_support::{brick, finished, sketch_at};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::clearance::{
-    Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
-};
+use topo::clearance::{Budgets, CellBudget, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal};
 use topo::{AtRestBody, Body};
 
 fn tol() -> Tol {
@@ -281,12 +280,15 @@ fn at_its_ties(label: &str, body: &Body<f64>) -> Vec<(topo::SolidKey, Embedding)
 /// cells, where those pairs split rather than refuse at once. The bore
 /// rim's lens half (half 1) is embedded in every pose too: each face's
 /// lens, its curve tangent to its straight side at both ends, both in
-/// one cell, is read at both ends at second order. Half 0, whose bore
-/// wall and section share both arcs of the section ellipse, refuses
-/// typed, `Departure` at a shared edge
-/// (`work/embedcorner/two-faces-sharing-both-arcs-of-a-conic-through-a-touch-vertex-refuse-structural-at-once.md`).
-/// Red if a tie refuses at once where the arm reads it, or the lens half
-/// is not read.
+/// one cell, is read at both ends at second order. In half 0 the bore
+/// wall and the section share both arcs of the section ellipse, read as
+/// the one conic, so the walk goes on to the cap's chord touching the
+/// wall's ellipse at the vertex they share alone, where no reading reads
+/// the wall's curve through that vertex at second order, and the half
+/// refuses at the depth budget on that pair
+/// (`work/embedcorner/a-vertex-shared-alone-presented-through-the-vertex-is-not-read-at-second-order.md`).
+/// Red if a tie refuses at once where the arm reads it, the lens half
+/// is not read, or the shared arcs refuse again.
 #[test]
 fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
     for (label, body, _) in posed("plate ∪ cutter", &plane_tangent_to_a_hole()) {
@@ -309,16 +311,24 @@ fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
                         "{label}, {solid:?}: the lens half is read: {verdict:?}"
                     );
                 } else {
+                    let Embedding::Refused(EngineRefusal::Budget {
+                        stop: CellBudget::Depth { .. },
+                        a,
+                        b,
+                    }) = verdict
+                    else {
+                        panic!(
+                            "{label}, {solid:?}: the cap and the wall at the depth budget: {verdict:?}"
+                        );
+                    };
+                    let kinds = [a, b].map(|k| match body.face_surface(k) {
+                        Ok(Surface::Plane { .. }) => "plane",
+                        Ok(Surface::Cylinder { .. }) => "cylinder",
+                        _ => "other",
+                    });
                     assert!(
-                        matches!(
-                            verdict,
-                            Embedding::Refused(EngineRefusal::Uncertified {
-                                shared: SharedCell::Edge(_),
-                                arm: CertificateArm::Departure,
-                                ..
-                            })
-                        ),
-                        "{label}, {solid:?}: the shared-ellipse half refuses typed: {verdict:?}"
+                        matches!(kinds, ["plane", "cylinder"] | ["cylinder", "plane"]),
+                        "{label}, {solid:?}: the cap's plane and the bore wall: {kinds:?}"
                     );
                 }
             }
