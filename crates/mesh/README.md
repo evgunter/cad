@@ -60,10 +60,12 @@ solid, read on its mesh.
 - **A crossing fails, and so does a sheet counted twice.** Where two
   sheets cross, some point winds 2 or −1. A sheet counted twice winds
   the same on both sides of its triangles.
-- **A solid that touches itself passes.** An edge may carry more than
-  two triangles, and triangles may touch along a line or at a point:
-  a solid that touches itself there, as `[topology.tiers]` admits,
-  meshes so.
+- **Triangles may touch, and an edge may carry more than two.**
+  Narrowing to a file's coordinates can bring two triangles to touch
+  along a line or at a point, or two corners of one triangle to one
+  coordinate, and neither is a failure. The read is no stricter than
+  the winding, so it does not change if a solid may one day touch
+  itself (`[open.self-contact]`).
 - **The mesh carries what the read needs.** Each patch names its
   solid, and the mesh its δ.
 - **The read is exact, on the coordinates a file holds.** It reads no
