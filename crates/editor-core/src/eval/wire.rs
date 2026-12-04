@@ -999,10 +999,15 @@ where
         mates.push(crate::mate::solve::ReadMate { mate, on, to });
     }
     let equations = crate::mate::solve::equations_of(doc, constraints);
+    // A bundle with no mate reading a direction decides its slides'
+    // independence in the band, over the session box, as any placement's
+    // are (`[placement.values]`), the identity bundle's included: its
+    // verdict is read off its directions, never off its values.
+    let reads = (mates.is_empty() && values.iter().any(|v| v.line.is_some())).then_some(b);
     if mates.is_empty() && crate::mate::solve::identity_bundle(doc, constraints) {
-        // The identity bundle places by no map, once the rule has
-        // admitted it.
-        crate::mate::solve::solve_bundle(id, &equations, &mates, &values, None, None)?;
+        // The identity bundle places by no map, once the rule and its
+        // read slides' verdict have admitted it.
+        crate::mate::solve::solve_bundle(id, &equations, &mates, &values, None, reads)?;
         return Ok(FoldOut {
             motion: None,
             own: None,
@@ -1084,13 +1089,9 @@ where
             break;
         }
     }
-    // A bundle with no mate reading a direction decides its slides'
-    // independence in the band, over the session box, as any placement's
-    // are (`[placement.values]`).
-    let lever = (mates.is_empty() && values.iter().any(|v| v.line.is_some())).then_some(b);
     let passed = crate::mate::value::distinct(passed);
     let motion =
-        match crate::mate::solve::solve_bundle(id, &equations, &mates, &values, chart, lever)? {
+        match crate::mate::solve::solve_bundle(id, &equations, &mates, &values, chart, reads)? {
             // Every placement is the motion its solve composed, at every
             // value and in every lane: nothing re-derives its rigidity.
             crate::mate::solve::Folded::Chained(motion)

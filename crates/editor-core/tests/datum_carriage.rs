@@ -1236,13 +1236,30 @@ enum Placing {
     Copy,
 }
 
+/// What a slid bundle's one mate seats it on.
+#[derive(Debug, Clone, Copy)]
+enum Onto {
+    /// The block's top cap, `1` up: a plane mate.
+    Cap,
+    /// The reference frame's `x` axis: an axis mate.
+    Axis,
+}
+
 /// **A bundle flush on the block's top cap, `1` up, slid along read
-/// directions**: a datum's `xy`, or the block's own start cap flipped
-/// onto it, each slide along `dir(frame)` of a reference datum `frame`
-/// standing at the world's identity, by its value. Whether it lands
-/// (`Ok`), or refuses that its read slides do not span what its mate
-/// leaves (`Err`); any other outcome panics.
+/// directions** ([`slid_onto`] the cap).
 fn slid_on_the_cap(placing: Placing, slides: &[(&ReadOff, f64)]) -> Result<(), ()> {
+    slid_onto(placing, Onto::Cap, slides)
+}
+
+/// **A bundle mated `onto` the block's top cap or a reference datum's
+/// `x` axis, slid along read directions**: on the cap, a datum's `xy`,
+/// or the block's own start cap flipped onto it; on the axis, a datum's
+/// `z`, or the line of the block's first end-cap rim edge. Each slide
+/// runs along `dir(frame)` of the reference datum `frame` standing at
+/// the world's identity, by its value. Whether it lands (`Ok`), or
+/// refuses that its read slides do not span what its mate leaves
+/// (`Err`); any other outcome panics.
+fn slid_onto(placing: Placing, onto: Onto, slides: &[(&ReadOff, f64)]) -> Result<(), ()> {
     let (doc, body, copy) = tilted_block(0.0, 1.0);
     let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
     let (doc, e) = fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
@@ -1257,10 +1274,17 @@ fn slid_on_the_cap(placing: Placing, slides: &[(&ReadOff, f64)]) -> Result<(), (
             let (doc, datum) =
                 fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
             let own = doc.output(datum, 0).expect("a datum defines its frame");
-            let mate = Mate {
-                on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
-                to: cap.into(),
-                orient: Orientation::IDENTITY,
+            let mate = match onto {
+                Onto::Cap => Mate {
+                    on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
+                    to: cap.into(),
+                    orient: Orientation::IDENTITY,
+                },
+                Onto::Axis => Mate {
+                    on: RoleRead::through(Operand::Var(own), PoseRole::Z),
+                    to: RoleRead::through(Operand::Var(frame), PoseRole::X),
+                    orient: Orientation::IDENTITY,
+                },
             };
             (doc, datum, mate)
         }
@@ -1269,14 +1293,26 @@ fn slid_on_the_cap(placing: Placing, slides: &[(&ReadOff, f64)]) -> Result<(), (
                 doc,
                 fixture::stood(editor_core::BodyRead::plain(Operand::from(body))),
             );
-            let start = Operand::select(
-                Operand::from(body),
-                vec![fixture::fname(body, RoleSeg::Cap(CapEnd::Start))],
-            );
-            let mate = Mate {
-                on: fixture::plane(start).into(),
-                to: fixture::flip(cap).into(),
-                orient: Orientation::IDENTITY,
+            let mate = match onto {
+                Onto::Cap => {
+                    let start = Operand::select(
+                        Operand::from(body),
+                        vec![fixture::fname(body, RoleSeg::Cap(CapEnd::Start))],
+                    );
+                    Mate {
+                        on: fixture::plane(start).into(),
+                        to: fixture::flip(cap).into(),
+                        orient: Orientation::IDENTITY,
+                    }
+                }
+                Onto::Axis => {
+                    let rim = fixture::rim_edge(body, CapEnd::End, fixture::piece(&doc, body, 0, 0));
+                    Mate {
+                        on: fixture::axis(Operand::select(Operand::from(body), vec![rim])).into(),
+                        to: RoleRead::through(Operand::Var(frame), PoseRole::X),
+                        orient: Orientation::IDENTITY,
+                    }
+                }
             };
             (doc, placement, mate)
         }
@@ -1300,7 +1336,7 @@ fn slid_on_the_cap(placing: Placing, slides: &[(&ReadOff, f64)]) -> Result<(), (
         {
             Err(())
         }
-        other => panic!("{placing:?}: lands or refuses its read slides: {other:?}"),
+        other => panic!("{placing:?} onto {onto:?}: lands or refuses its read slides: {other:?}"),
     }
 }
 
@@ -1364,6 +1400,48 @@ fn a_read_slide_is_admitted_on_its_stand_off() {
     }
 }
 
+/// **Beside an axis mate a read slide's stand-off is `|v|·|d × u|`**
+/// (`[placement.values]`): a datum's `z` and the line of the block's
+/// rim edge, each mated onto a reference datum's `x` axis, slid along
+/// that `x` turned `τ` about its `z`, so the slide stands `v·sin τ` off
+/// the axis. It lands only where that is within the band's zero, `ε`:
+/// at `τ = 100ε`, `0.99·ε/τ` (about 10 mm) lands and 50 mm refuses; at
+/// `τ = 1e-3`, `v` of 0 and `0.99ε/τ` land, and `1.5ε/τ` and 1 m refuse.
+/// *Breaks if* the axis mate's stand-off is dropped (every read slide
+/// then lands beside an axis), or levered over an arm (the short slides
+/// then refuse).
+#[test]
+fn a_read_slide_beside_an_axis_mate_is_admitted_on_its_stand_off() {
+    let eps = Tol::witness().eps();
+    let cases: [(f64, &[(f64, bool)]); 2] = [
+        (100.0 * eps, &[(0.99 * 0.01, true), (0.05, false)]),
+        (
+            1e-3,
+            &[
+                (0.0, true),
+                (0.99 * eps / 1e-3, true),
+                (1.5 * eps / 1e-3, false),
+                (1.0, false),
+            ],
+        ),
+    ];
+    for (tilt, drags) in cases {
+        for &(v, lands) in drags {
+            for placing in [Placing::Datum, Placing::Copy] {
+                let tilted = move |f| x_turned(f, PoseRole::Z, tilt);
+                let got = slid_onto(placing, Onto::Axis, &[(&tilted, v)]);
+                assert_eq!(
+                    got.is_ok(),
+                    lands,
+                    "{placing:?}: a slide of {v:e} along a direction {tilt:e} off the axis \
+                     (stand-off {:e}): lands {lands}",
+                    v * tilt
+                );
+            }
+        }
+    }
+}
+
 /// **Read slides' independence is decided over the session box at the
 /// placement, a datum's and a copy's alike** (`[placement.values]`):
 /// slides of `0.7` and `−0.4` along the reference's `x` and its `x` spun
@@ -1393,12 +1471,78 @@ fn read_slides_independence_is_decided_over_the_box_at_the_placement() {
     }
 }
 
+/// **A bundle with no mate slid along read directions**: a datum or a
+/// copy of the block, its spins written `spin`, slid along a reference
+/// datum's `x`, its `x` spun `α` about its `z`, and its `z`, by `0.7`,
+/// `−0.4` and `0.2` as `slide` writes them. Whether it lands (`Ok`), or
+/// refuses that its read slides do not span (`Err`); any other outcome
+/// panics.
+fn unmated_slid(
+    placing: Placing,
+    alpha: f64,
+    spin: &dyn Fn() -> editor_core::Formula,
+    slide: &dyn Fn(f64) -> editor_core::Formula,
+) -> Result<(), ()> {
+    let (doc, body, _) = tilted_block(0.0, 1.0);
+    let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+    let (doc, e) = fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+    let frame = doc.output(e, 0).expect("a datum defines its frame");
+    let (doc, node) = match placing {
+        Placing::Datum => {
+            let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+            fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle))
+        }
+        Placing::Copy => fixture::insert(
+            doc,
+            fixture::stood(editor_core::BodyRead::plain(Operand::from(body))),
+        ),
+    };
+    let values = vec![
+        (Coord::Spin(Some(TargetAxis::X)), spin()),
+        (Coord::Spin(Some(TargetAxis::Y)), spin()),
+        (Coord::Spin(Some(TargetAxis::Z)), spin()),
+        (
+            Coord::SlideAlong(RoleRead::through(Operand::Var(frame), PoseRole::X)),
+            slide(0.7),
+        ),
+        (
+            Coord::SlideAlong(x_turned(frame, PoseRole::Z, alpha)),
+            slide(-0.4),
+        ),
+        (
+            Coord::SlideAlong(RoleRead::through(Operand::Var(frame), PoseRole::Z)),
+            slide(0.2),
+        ),
+    ];
+    let placed = editor_core::Placed {
+        mates: Vec::new(),
+        values,
+    };
+    let (doc, _) = fixture::write_bundle(doc, node, placed.bundle());
+    let ev = eval(&doc);
+    match outcome(&ev, node) {
+        Ok(()) => Ok(()),
+        Err(Some(NodeErrorKind::Mate(m)))
+            if matches!(
+                **m,
+                MateFault::NoChart {
+                    why: editor_core::NoChartWhy::ReadSlidesDoNotSpan,
+                    ..
+                }
+            ) =>
+        {
+            Err(())
+        }
+        other => panic!("{placing:?}: lands or refuses its read slides: {other:?}"),
+    }
+}
+
 /// **A bundle with no mate decides its read slides' independence over
 /// the box too**: a datum and a copy of the block, each with no mate,
 /// slid along the reference's `x`, its `x` spun `α` about its `z`, and
-/// its `z`. Their determinant, `sin α`, is levered over the box's
-/// half-width `E`, as a mated placement's is: at `α = 3Kε/E` both land,
-/// and at `α = 0.5ε/E` both refuse.
+/// its `z` ([`unmated_slid`]). Their determinant, `sin α`, is levered
+/// over the box's half-width `E`, as a mated placement's is: at
+/// `α = 3Kε/E` both land, and at `α = 0.5ε/E` both refuse.
 /// *Breaks if* it is levered over the copy's reach and the read lines'
 /// feet (zero here for the datum, the block's reach for the copy): `3Kε/E`
 /// then refuses.
@@ -1409,55 +1553,43 @@ fn an_unmated_placements_read_slides_are_independent_over_the_box() {
     let box_ = geom_core::tolerance::SESSION_BOX_EXTENT;
     for (alpha, lands) in [(3.0 * k_eps / box_, true), (0.5 * eps / box_, false)] {
         for placing in [Placing::Datum, Placing::Copy] {
-            let (doc, body, _) = tilted_block(0.0, 1.0);
-            let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
-            let (doc, e) = fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
-            let frame = doc.output(e, 0).expect("a datum defines its frame");
-            let (doc, node) = match placing {
-                Placing::Datum => {
-                    let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
-                    fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle))
-                }
-                Placing::Copy => fixture::insert(
-                    doc,
-                    fixture::stood(editor_core::BodyRead::plain(Operand::from(body))),
-                ),
-            };
-            let values = vec![
-                (Coord::Spin(Some(TargetAxis::X)), ang(0.0)),
-                (Coord::Spin(Some(TargetAxis::Y)), ang(0.0)),
-                (Coord::Spin(Some(TargetAxis::Z)), ang(0.0)),
-                (
-                    Coord::SlideAlong(RoleRead::through(Operand::Var(frame), PoseRole::X)),
-                    len(0.7),
-                ),
-                (
-                    Coord::SlideAlong(x_turned(frame, PoseRole::Z, alpha)),
-                    len(-0.4),
-                ),
-                (
-                    Coord::SlideAlong(RoleRead::through(Operand::Var(frame), PoseRole::Z)),
-                    len(0.2),
-                ),
-            ];
-            let placed = editor_core::Placed {
-                mates: Vec::new(),
-                values,
-            };
-            let (doc, _) = fixture::write_bundle(doc, node, placed.bundle());
-            let ev = eval(&doc);
-            let got = outcome(&ev, node);
-            if lands {
-                assert!(got.is_ok(), "{placing:?}: {alpha:e} apart lands: {got:?}");
-            } else {
-                assert!(
-                    matches!(got, Err(Some(NodeErrorKind::Mate(m)))
-                    if matches!(**m, MateFault::NoChart {
-                        why: editor_core::NoChartWhy::ReadSlidesDoNotSpan, ..
-                    })),
-                    "{placing:?}: {alpha:e} apart refuses typed: {got:?}"
-                );
-            }
+            let got = unmated_slid(placing, alpha, &|| ang(0.0), &len);
+            assert_eq!(
+                got.is_ok(),
+                lands,
+                "{placing:?}: read slides {alpha:e} apart: lands {lands}"
+            );
+        }
+    }
+}
+
+/// **The identity bundle decides its read slides' independence too**:
+/// a datum and a copy of the block with no mate, every value written as
+/// the constant `0` (the identity bundle, D10), slid along the
+/// reference's `x`, its `x` spun `α` about its `z`, and its `z`
+/// ([`unmated_slid`]). It reads as the same bundle written as the
+/// numbers `0`: three apart (`α = 1`) it lands, and with two of them
+/// one direction (`α = 0`) it refuses that they do not span.
+/// *Breaks if* the identity bundle is folded with no band: the fold
+/// panics, a bundle reading a direction folded with none.
+#[test]
+fn the_identity_bundle_decides_its_read_slides_as_written_zeros_do() {
+    let zero = |dim| move || editor_core::Formula::zero(dim);
+    for (alpha, lands) in [(1.0, true), (0.0, false)] {
+        for placing in [Placing::Datum, Placing::Copy] {
+            let identity = unmated_slid(
+                placing,
+                alpha,
+                &zero(editor_core::Dimension::Angle),
+                &|_| editor_core::Formula::zero(editor_core::Dimension::Length),
+            );
+            let numbers = unmated_slid(placing, alpha, &|| ang(0.0), &|_| len(0.0));
+            assert_eq!(
+                (identity.is_ok(), numbers.is_ok()),
+                (lands, lands),
+                "{placing:?}: read slides {alpha:e} apart, written as the constant 0 and as \
+                 the number 0: lands {lands}"
+            );
         }
     }
 }
