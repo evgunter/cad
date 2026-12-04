@@ -2738,13 +2738,17 @@ is drawn — never enters a bundle.
 **A placement's row is one line, and the Properties pane lists its
 constraints.** The row ends with how many it holds (`tree::bundle_summary`
 over `TreeRow::constraints`: `· 1 mate, 3 values`) and draws no line
-for any of them; the lines under a row are what its run said, a
-refused mate's carried refusals among them. With the placement
-selected, the Properties pane holds each value as a slot row and
-(`pane::properties::placement_controls`) each mate by its number in
-the bundle, with the `remove` that opens the placement editor with it
-struck out, and `edit placement`; a value has no button, its
-freedom always set. A constraint is no node, so it has no row in
+for any of them. The lines under a row are its run's results and
+what follows from them — a failure's words (a refused mate's carried
+refusals among them) and the offers that answer it, why an assertion
+has no verdict, a standing caveat — and never a constraint. Under the
+placement the selection draws (`Selection::seat_node`: the placement
+selected in the tree, or its copy picked in the viewport), the
+Properties pane lists (`pane::properties::placement_controls`) each
+mate by its number in the bundle, with the `remove` that opens the
+placement editor with it struck out, and `edit placement`; a value
+has no button, its freedom always set, and with the placement itself
+selected each value is a slot row. A constraint is no node, so it has no row in
 the order of its own. The world, which every document holds and no
 edit deletes, has no row.
 

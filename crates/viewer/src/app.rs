@@ -8241,6 +8241,127 @@ mod properties_pane_tests {
         );
     }
 
+    /// **A viewport pick on a placed copy offers its placement's
+    /// editor**, as a tree selection of the placement does: the cap
+    /// picked on the startup copy is minted by the extrude, and the
+    /// Properties still hold `edit placement`, which opens the editor
+    /// with nothing struck.
+    ///
+    /// *Breaks if* the placement's controls follow the feature that
+    /// minted the face rather than the copy the ray met.
+    #[test]
+    fn a_pick_on_the_copy_offers_its_placement_editor() {
+        use crate::pane::properties::EDIT_PLACEMENT;
+        let mut driven = Driven::with(Vec::new());
+        driven.select(Selection::Face(cap_of(pncad::prelude::CapEnd::End)));
+        let painted = driven.quiet();
+        assert_eq!(
+            painted
+                .iter()
+                .filter(|(run, _)| run == EDIT_PLACEMENT)
+                .count(),
+            1,
+            "the pick on the copy offers its placement's editor: {painted:?}"
+        );
+        driven.click(EDIT_PLACEMENT);
+        let editor = driven
+            .app
+            .tools
+            .mate()
+            .expect("`edit placement` opens the placement editor");
+        assert!(
+            editor.rows().iter().all(|row| !row.struck()),
+            "the editor opens as the placement stands: {:?}",
+            editor.rows()
+        );
+    }
+
+    /// **Two blocks side by side, the right one's copy mated twice to
+    /// the left's**: its bottom flush with the left's bottom, its front
+    /// with the left's front ([`crate::test_support::mated`]), on an
+    /// inline session drawn by the whole app. Answers the app, a pick on
+    /// the right copy's top cap and the copy's two mates, in the order
+    /// they were added.
+    fn twice_mated() -> (Driven, Selection, [pncad::document::MateRef; 2]) {
+        use crate::test_support::{CLEARANCE_SIDE, STEP_GAP, mated, two_blocks_apart};
+        let tol = pncad::tolerance::witness();
+        let (doc, [_, block], [left, copy]) = two_blocks_apart(tol);
+        let x = CLEARANCE_SIDE + STEP_GAP + CLEARANCE_SIDE / 2.0;
+        let flush = |doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+                     on: [f64; 3],
+                     to: [f64; 3],
+                     normal: [f64; 3]| {
+            pncad::document::Mate::<pncad::document::Formula> {
+                on: editor_core::test_support::plane_on(doc, block, on, normal, tol),
+                to: editor_core::test_support::plane_on(doc, left, to, normal, tol),
+                orient: pncad::document::Orientation::IDENTITY,
+            }
+        };
+        let bottom = flush(&doc, [x, 0.01, 0.0], [0.01, 0.01, 0.0], [0.0, 0.0, -1.0]);
+        let (doc, first) = mated(&doc, copy, bottom, Vec::new(), tol);
+        let front = flush(&doc, [x, 0.0, 0.005], [0.01, 0.0, 0.005], [0.0, -1.0, 0.0]);
+        let (doc, second) = mated(&doc, copy, front, Vec::new(), tol);
+        let mut session = crate::session::DocSession::inline(doc, tol);
+        session.pump();
+        let pick = Selection::Face(crate::session::FaceSelection {
+            name: pncad::prelude::StableName {
+                kind: pncad::prelude::EntityKind::Face,
+                node: block,
+                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+            },
+            node: copy,
+            body: 0,
+        });
+        let driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+        (driven, pick, [first, second])
+    }
+
+    /// **A mate's `remove` opens the placement editor with that mate,
+    /// and only that one, struck out**, reached through the real click
+    /// on a viewport pick of the copy, whose Properties list each mate
+    /// with its button.
+    ///
+    /// *Breaks if* `remove` opens the editor as the placement stands
+    /// (`MateTool::edit` for `MateTool::edit_striking`), strikes
+    /// another mate than the one beside its button, or a pick on the
+    /// copy lists no mate.
+    #[test]
+    fn a_mates_remove_opens_the_editor_with_that_mate_struck() {
+        use crate::pane::properties::REMOVE_CONSTRAINT;
+        for nth in 0..2 {
+            let (mut driven, pick, mates) = twice_mated();
+            driven.select(pick);
+            let painted = driven.quiet();
+            let listed = painted
+                .iter()
+                .filter(|(run, _)| run.starts_with("constraint ") && run.ends_with(": mate"))
+                .count();
+            let buttons = driven.each(REMOVE_CONSTRAINT);
+            assert_eq!(
+                (listed, buttons.len()),
+                (2, 2),
+                "the pick on the copy lists its two mates, each with its `remove`: {painted:?}"
+            );
+            driven.click_at(buttons[nth]);
+            let editor = driven
+                .app
+                .tools
+                .mate()
+                .expect("`remove` opens the placement editor");
+            let struck: Vec<_> = editor
+                .rows()
+                .iter()
+                .filter(|row| row.struck())
+                .map(|row| row.loaded())
+                .collect();
+            assert_eq!(
+                struck,
+                [Some(mates[nth].id)],
+                "remove button {nth} strikes its own mate and no other"
+            );
+        }
+    }
+
     /// **The placement editor's "copy of" names the body it copies, and
     /// a click on it selects the body.**
     ///

@@ -1265,37 +1265,34 @@ mod tests {
     /// or the count stands before a control of the row.
     #[test]
     fn a_placement_row_is_one_line_however_many_constraints_it_holds() {
-        use pncad::document::{ConstraintId, MateRef, MintId};
+        use pncad::document::{Coord, TargetAxis};
 
         let placement = RecipeNodeId::new(0, test_utils::refusal::tagged(7));
-        let held = |n: u64, said: &str| tree::ConstraintRow {
-            mate: MateRef::new(
-                placement,
-                ConstraintId(MintId::new(0, test_utils::refusal::tagged(n))),
-            ),
-            said: said.to_owned(),
-            is_mate: said.ends_with(": mate"),
-        };
         let values = [
-            "constraint 1: slide along x value",
-            "constraint 2: slide along y value",
-            "constraint 3: slide along z value",
-            "constraint 4: spin about x value",
-            "constraint 5: spin about y value",
-            "constraint 6: spin about z value",
-        ];
-        let mated = ["constraint 1: mate", "constraint 2: spin value"];
-        for (said, summary) in [
+            Coord::slide(TargetAxis::X),
+            Coord::slide(TargetAxis::Y),
+            Coord::slide(TargetAxis::Z),
+            Coord::spin(TargetAxis::X),
+            Coord::spin(TargetAxis::Y),
+            Coord::spin(TargetAxis::Z),
+        ]
+        .map(Some);
+        let mated = [None, Some(Coord::SPIN)];
+        for (held, summary) in [
             (&values[..], "· 6 values"),
             (&mated[..], "· 1 mate, 1 value"),
         ] {
             let row = TreeRow {
                 status: RowStatus::Ok,
-                constraints: (8..).zip(said).map(|(n, said)| held(n, said)).collect(),
+                constraints: (8..)
+                    .zip(1..)
+                    .zip(held)
+                    .map(|((n, at), &value)| tree::test_constraint_row(placement, n, at, value))
+                    .collect(),
                 ..placer_refused_row(None)
             };
             let next = TreeRow {
-                constraints: vec![held(20, "constraint 1: mate")],
+                constraints: vec![tree::test_constraint_row(placement, 20, 1, None)],
                 ..instance_row_of(4, "hinge.pncad")
             };
             let painted = landed(|ui| {
@@ -1867,17 +1864,9 @@ mod tests {
     /// the row holds.
     #[test]
     fn every_line_a_row_draws_sits_under_it_past_the_node_column() {
-        use pncad::document::{ConstraintId, MateRef, MintId};
+        use pncad::document::{Coord, TargetAxis};
 
         let placement = RecipeNodeId::new(0, test_utils::refusal::tagged(7));
-        let constraint = |n: u64, said: &str| tree::ConstraintRow {
-            mate: MateRef::new(
-                placement,
-                ConstraintId(MintId::new(0, test_utils::refusal::tagged(n))),
-            ),
-            said: said.to_owned(),
-            is_mate: said.ends_with(": mate"),
-        };
         let repair = spoken(
             RecipeNodeId::new(0, test_utils::refusal::tagged(3)),
             Some("Place"),
@@ -1898,8 +1887,8 @@ mod tests {
                 site: Vec::new(),
             },
             constraints: vec![
-                constraint(8, "constraint 1: mate"),
-                constraint(9, "constraint 2: slide along x value"),
+                tree::test_constraint_row(placement, 8, 1, None),
+                tree::test_constraint_row(placement, 9, 2, Some(Coord::slide(TargetAxis::X))),
             ],
             ..placer_refused_row(Some(repair.clone()))
         };

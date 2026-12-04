@@ -50,7 +50,7 @@
 //! A placement's row carries its constraints ([`ConstraintRow`]) and
 //! says how many it holds ([`bundle_summary`]); a constraint is no
 //! node and draws no line in the tree. The Properties pane lists them
-//! while the placement is selected.
+//! while the placement, or a pick on its copy, is selected.
 //!
 //! # A mate refusal poisons across the placement graph, not the DAG
 //!
@@ -114,10 +114,10 @@
 
 use pncad::document::say;
 use pncad::document::{
-    AssertionRelation, AssertionVerdict, BooleanValue, CarriedIn, Constraint, Doc, Evaluation,
-    HeldNodes, Label, MateFault, MateRef, Node, NodeError, NodeErrorKind, NodeResult, NodeStanding,
-    ProfileProgram, RecipeNodeId, Say, Sentence, Speaker, SplitSide, SpokenNode, ValuePayload,
-    held_by, node_kind_noun,
+    AssertionRelation, AssertionVerdict, BooleanValue, CarriedIn, Constraint, Coord, Doc,
+    Evaluation, HeldNodes, Label, MateFault, MateRef, Node, NodeError, NodeErrorKind, NodeResult,
+    NodeStanding, ProfileProgram, RecipeNodeId, Say, Sentence, Speaker, SplitSide, SpokenNode,
+    ValuePayload, held_by, node_kind_noun,
 };
 use pncad::prelude::StableName;
 use pncad::select::{
@@ -333,23 +333,56 @@ pub struct ConstraintRow {
 /// `constraint 2: spin about z value`. Never its minted id, which is an arena
 /// key and no word a person reads.
 pub fn constraint_said(at: usize, constraint: &Constraint) -> String {
-    match (constraint.mate(), constraint.value()) {
-        (Some(_), _) => format!("constraint {at}: mate"),
-        (None, Some(value)) => format!("constraint {at}: {}", value.coord.value_label()),
-        (None, None) => unreachable!("a constraint is a mate or a value"),
+    said_as(at, constraint.value().map(|value| &value.coord))
+}
+
+/// [`constraint_said`] of a constraint known by its kind: a mate where
+/// `value` is `None`, else the value setting that freedom.
+fn said_as<R>(at: usize, value: Option<&Coord<R>>) -> String {
+    match value {
+        None => format!("constraint {at}: mate"),
+        Some(coord) => format!("constraint {at}: {}", coord.value_label()),
+    }
+}
+
+impl ConstraintRow {
+    /// **Constraint `at` of its bundle, addressed `mate`**: a mate
+    /// where `value` is `None`, else the value setting that freedom.
+    pub(crate) fn new<R>(mate: MateRef, at: usize, value: Option<&Coord<R>>) -> Self {
+        Self {
+            mate,
+            said: said_as(at, value),
+            is_mate: value.is_none(),
+        }
     }
 }
 
 /// `node`'s constraints in bundle order, empty for a node that is no
 /// placement.
-pub fn constraint_rows(id: RecipeNodeId, node: &Node<ProfileProgram>) -> Vec<ConstraintRow> {
+pub(crate) fn constraint_rows(id: RecipeNodeId, node: &Node<ProfileProgram>) -> Vec<ConstraintRow> {
     numbered_constraints(node)
-        .map(|(at, constraint)| ConstraintRow {
-            mate: MateRef::new(id, constraint.id),
-            said: constraint_said(at, constraint),
-            is_mate: constraint.mate().is_some(),
+        .map(|(at, constraint)| {
+            ConstraintRow::new(
+                MateRef::new(id, constraint.id),
+                at,
+                constraint.value().map(|value| &value.coord),
+            )
         })
         .collect()
+}
+
+/// **A constraint row for a pane's test**: constraint `at` of
+/// `placement`'s bundle, minted `n`, a mate where `value` is `None`.
+#[cfg(test)]
+pub(crate) fn test_constraint_row(
+    placement: RecipeNodeId,
+    n: u64,
+    at: usize,
+    value: Option<Coord>,
+) -> ConstraintRow {
+    use pncad::document::{ConstraintId, MintId};
+    let id = ConstraintId(MintId::new(0, test_utils::refusal::tagged(n)));
+    ConstraintRow::new(MateRef::new(placement, id), at, value.as_ref())
 }
 
 /// **How many constraints a placement holds, as its row says it**:

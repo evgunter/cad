@@ -1519,15 +1519,7 @@ impl Drafts {
                 None
             }
             crate::recourse::Lead::EditPlacement { placement, .. } => {
-                match crate::matetool::MateTool::edit(doc, placement) {
-                    Ok(tool) => {
-                        tools.open_mate(tool);
-                        None
-                    }
-                    Err(error) => Some(crate::frame::tool_news(
-                        &crate::tools::ToolKind::Mate.refuses(&error),
-                    )),
-                }
+                tools.open_mate_or_news(crate::matetool::MateTool::edit(doc, placement))
             }
         }
     }

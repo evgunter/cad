@@ -82,7 +82,7 @@ impl ViewerBehavior<'_> {
                     );
                 }
                 self.feature_rows_ui(ui, node, &groups);
-                self.placement_editing_ui(ui, node);
+                self.placement_editing_ui(ui);
                 let doc = self.session.doc();
                 let related = crate::relations::relations(
                     doc,
@@ -116,6 +116,7 @@ impl ViewerBehavior<'_> {
                 if let Some(feature) = self.session.selection().node() {
                     self.feature_rows_ui(ui, feature, &groups);
                 }
+                self.placement_editing_ui(ui);
             }
             Selection::Variable(var) => {
                 // **The previewed document here, deliberately**: this
@@ -697,8 +698,13 @@ impl ViewerBehavior<'_> {
 
     /// **The selected placement's mates and the doors onto its editor**
     /// ([`placement_controls`]), read off the committed document, the
-    /// one the editor opens on. Its values are its slot rows.
-    fn placement_editing_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
+    /// one the editor opens on. The placement is the one the selection
+    /// draws ([`Selection::seat_node`]): under a viewport pick the copy
+    /// the ray met, not the feature that minted the face.
+    fn placement_editing_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(node) = self.session.selection().seat_node() else {
+            return;
+        };
         let doc = self.session.committed_doc();
         let Some(held) = doc.node(node) else {
             return;
@@ -711,11 +717,8 @@ impl ViewerBehavior<'_> {
         } else {
             return;
         };
-        match opened {
-            Ok(tool) => self.tools.open_mate(tool),
-            Err(error) => self.notices.push(crate::frame::tool_news(
-                &crate::tools::ToolKind::Mate.refuses(&error),
-            )),
+        if let Some(news) = self.tools.open_mate_or_news(opened) {
+            self.notices.push(news);
         }
     }
 
@@ -2399,21 +2402,13 @@ mod tests {
     fn a_placements_mates_are_removable_from_the_properties() {
         use super::{EDIT_PLACEMENT, PlacementClicks, REMOVE_CONSTRAINT, placement_controls};
         use crate::pane::headless::painted_after_clicking_nth;
-        use crate::tree::ConstraintRow;
-        use pncad::document::{ConstraintId, MateRef, MintId};
+        use crate::tree::test_constraint_row;
+        use pncad::document::Coord;
 
-        let held = |n: u64, said: &str| ConstraintRow {
-            mate: MateRef::new(
-                NODE,
-                ConstraintId(MintId::new(0, test_utils::refusal::tagged(n))),
-            ),
-            said: said.to_owned(),
-            is_mate: said.ends_with(": mate"),
-        };
         let bundle = [
-            held(8, "constraint 1: mate"),
-            held(9, "constraint 2: spin value"),
-            held(10, "constraint 3: mate"),
+            test_constraint_row(NODE, 8, 1, None),
+            test_constraint_row(NODE, 9, 2, Some(Coord::SPIN)),
+            test_constraint_row(NODE, 10, 3, None),
         ];
         assert_eq!(
             painted_text(|ui| {
