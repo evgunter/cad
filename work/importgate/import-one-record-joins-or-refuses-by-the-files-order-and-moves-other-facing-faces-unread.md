@@ -23,3 +23,8 @@ Filed by the ONEROUND orchestrator on 2026-12-04, from two designers weighing wh
 5. `interpret`'s module doc line "a structural one acts at Zero, keeps apart where apart, and refuses in band" follows the same answer.
 
 **Not checked:** round sets beyond `one_round_record` having the loop's shape; whether any import test pins the P-first refusal; whether the revolve or any other writer path depends on the present order.
+
+**Measured, 2026-12-04** (main's tip `636e5bdfce`, ε = 1e-9, K = 10, a local run; report, instrument and logs at `analysis/oneround/import-undecided-pair/` on the branch `analysis/oneround/import-undecided-pair`, `f5235cb5c5`).
+- Finding 4 by a run: two posts on one base with tops 5ε apart build, export, and are refused by import (`Ambiguous { reading: "step_one_record", gap: 4.999999969612645e-9 }`); the tops share no edge and no vertex. At 0 and 0.5ε the tops are joined onto one record, at 50ε kept as two. An import tolerance below the run's ε does not change the band; 2e-9 still refuses; 1e-8 and wider joins the tops, one post moved by 5e-9.
+- The tracked corpus (119 STEP files; 110 reach the one-record stage): no file takes an in-band reading on any pair of same-facing records of one solid, read or skipped by the loop, at ε = 1e-9, 1e-6 or 1e-12. So findings 1 and 2 (an outcome that turns on the file's order) are met by no tracked file; they are reached by texts written for the purpose. The nearest pair is a factor of 2 past its band's upper edge (`wild/adafruit/931_OLED_128x32_I2C.step`).
+- Not measured: the 7 files refusing before the stage; a round-surface twin of the posts body; files outside the repo.
