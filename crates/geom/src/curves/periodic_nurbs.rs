@@ -1087,14 +1087,18 @@ mod tests {
     /// states.** Knot insertion restates the loop over the span and
     /// changes no point of it, so a view cut at the `f64` values of a
     /// span's ends carries the loop's own derivative at every parameter
-    /// in the span, whatever tangent the span's ends carry: the view at
-    /// a dual parameter reads the loop's dual point there, and the
-    /// central difference of the `f64` loops either side. That holds
-    /// inside the two-turn opening and whole turns on, where the knots
-    /// and the period carry no tangent, as a loop's do (it is built at
-    /// `f64`). What the view does not carry is its ends' own tangent:
-    /// its end knots are the cuts' values. Red where a cut's rounding or
-    /// its restated knots reach the view's points or their tangents.
+    /// in the span, its two ends included: the view at a dual parameter
+    /// reads the loop's dual point there, and the central difference of
+    /// the `f64` loops either side. At an end that is an edge whose end
+    /// parameter carries a tangent, a trim that moves: read at the cut
+    /// with that tangent, the view gives the loop's point and its motion
+    /// along the trim, though the view's own end knot stays the cut's
+    /// value and does not move with it (asserted). That holds inside the
+    /// two-turn opening and whole turns on, where the knots and the
+    /// period carry no tangent, as a loop's do (it is built at `f64`).
+    /// Red where a cut's rounding or its restated knots reach the view's
+    /// points or their tangents, and where the view read at its own end
+    /// with a moving parameter loses the motion.
     #[test]
     fn at_a_dual_a_clamped_view_reads_the_loops_derivative_wherever_it_is_cut() {
         use geom_core::Dual64;
@@ -1120,8 +1124,12 @@ mod tests {
                 (t0, 0.0, t1, 0.0),
                 "({t0}, {t1}): the view's end knots are the cuts' values"
             );
-            for k in 1..8 {
-                let t = t0 + (t1 - t0) * f64::from(k) / 8.0;
+            for k in 0..=8 {
+                let t = match k {
+                    0 => t0,
+                    8 => t1,
+                    _ => t0 + (t1 - t0) * f64::from(k) / 8.0,
+                };
                 let at = Dual64::new(t, rate);
                 let (on_view, on_loop) = (view.eval(at), dual.eval(at));
                 let (ahead, behind) = (moved(h).eval(t + rate * h), moved(-h).eval(t - rate * h));
@@ -1144,6 +1152,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!(read, 4 * 7 * 3);
+        assert_eq!(read, 4 * 9 * 3);
     }
 }

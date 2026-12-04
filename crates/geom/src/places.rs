@@ -13,7 +13,10 @@
 //! instance [`NurbsCurve3::value_view`]), and evaluated there.
 //!
 //! The one step from the `f64` to the scalar is private to this module,
-//! so no caller holds a place as a scalar. At `Sym` that step is its own
+//! so no caller of these evaluators holds a place as a scalar. (A crate
+//! whose own evaluators take a scalar parameter steps a place itself,
+//! privately and under the same bound: `from-computed-sites.sh` lists
+//! each as a `place-step`.) At `Sym` that step is its own
 //! unknown: the place was chosen at the nominal values, so a
 //! re-valuation of what is read there at other values refuses rather
 //! than reading at a place nobody would have chosen there.

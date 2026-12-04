@@ -750,27 +750,31 @@ pub(crate) enum Carrier<T: Real> {
 /// [`Self::lean`], a [`Sign`], and its [`Self::parity`].
 #[derive(Clone)]
 pub(crate) enum CarrierPath<T: Real> {
-    /// A path on the quadric it is held with.
-    Quadric(Quadric<T>, Path<T>),
+    /// A path on the quadric it is held with, and the point it arrives
+    /// at.
+    Quadric(Quadric<T>, Path<T>, Point3<T>),
+    /// A wall's path, which holds its own arrival's foot.
     Wall(WallPath<T::Value>),
 }
 
 impl<T: Decide> CarrierPath<T> {
     /// **Which side of a chord the path arrives from**
     /// (**`split_ring_path_lean`**): the cosine between the path's
-    /// arrival at `q` and the chord's left normal there, `N × t` (`N` the
-    /// outward normal at `q` of a face of sense `sense` on `surface`, the
-    /// surface the path's carrier is of, and `t` the chord's direction of
-    /// travel `travel`). Positive where the path arrives against the left
-    /// normal, from the chord's left. It is levered at a quadric's own
-    /// arm at `q` ([`Quadric::lever`]), and on a spline wall at the arm
-    /// the path states ([`spline_wall::IsoPiece::reach`]), where the
-    /// normal is the chart's at `q`'s foot and the reading runs without
-    /// its tangent.
+    /// arrival and the chord's left normal where it arrives, `N × t` (`N`
+    /// the outward normal there of a face of sense `sense`, and `t` the
+    /// chord's direction of travel `travel`). Positive where the path
+    /// arrives against the left normal, from the chord's left. The point
+    /// is the path's own, the one it was asked to ([`Carrier::paths`]),
+    /// so a lean is never read at another. It is levered at a quadric's
+    /// own arm there ([`Quadric::lever`], which reads `surface`, the
+    /// surface the quadric is of), and on a spline wall, which is its own
+    /// surface and reads none, at the arm the path states
+    /// ([`spline_wall::IsoPiece::reach`]), where the normal is the
+    /// chart's at the arrival's foot and the reading runs without its
+    /// tangent.
     pub(crate) fn lean(
         &self,
         surface: &geom::Surface<T>,
-        q: Point3<T>,
         (sense, travel): (bool, Vec3<T>),
         band: Band,
     ) -> Result<Sign, Indeterminate> {
@@ -787,10 +791,10 @@ impl<T: Decide> CarrierPath<T> {
             )
         }
         match self {
-            Self::Quadric(quadric, path) => read(
+            Self::Quadric(quadric, path, to) => read(
                 path.arrival,
-                quadric.outward(q, sense).cross(travel),
-                quadric.lever(surface, q),
+                quadric.outward(*to, sense).cross(travel),
+                quadric.lever(surface, *to),
                 band,
             ),
             Self::Wall(path) => {
@@ -815,7 +819,7 @@ impl<T: geom_brep::ScalarLanes> CarrierPath<T> {
         band: Band,
     ) -> Result<Option<bool>, PathRefusal> {
         match self {
-            Self::Quadric(_, path) => path_parity(path, arcs, arrives_on, band),
+            Self::Quadric(_, path, _) => path_parity(path, arcs, arrives_on, band),
             Self::Wall(path) => {
                 let splines: Option<Vec<_>> = arcs
                     .iter()
@@ -850,7 +854,7 @@ impl<T: Decide> Carrier<T> {
         band: Band,
     ) -> Result<Vec<CarrierPath<T>>, PathRefusal> {
         Ok(match self {
-            Self::Quadric(quadric) => on_quadric(*quadric, quadric.paths((from, to), band)?),
+            Self::Quadric(quadric) => on_quadric(*quadric, to, quadric.paths((from, to), band)?),
             Self::Wall(wall) => wall
                 .paths(
                     (
@@ -894,6 +898,7 @@ impl<T: Decide> Carrier<T> {
                 let firsts = quadric.paths((from, turn), band)?;
                 Ok(on_quadric(
                     *quadric,
+                    to,
                     firsts
                         .iter()
                         .flat_map(|first| onward.iter().map(|next| first.clone().then(next)))
@@ -904,11 +909,16 @@ impl<T: Decide> Carrier<T> {
     }
 }
 
-/// `paths` as the paths of `quadric`, which they run on.
-fn on_quadric<T: Real>(quadric: Quadric<T>, paths: Vec<Path<T>>) -> Vec<CarrierPath<T>> {
+/// `paths` as the paths of `quadric`, which they run on, to `to`, where
+/// each arrives.
+fn on_quadric<T: Real>(
+    quadric: Quadric<T>,
+    to: Point3<T>,
+    paths: Vec<Path<T>>,
+) -> Vec<CarrierPath<T>> {
     paths
         .into_iter()
-        .map(|path| CarrierPath::Quadric(quadric, path))
+        .map(|path| CarrierPath::Quadric(quadric, path, to))
         .collect()
 }
 
@@ -1064,6 +1074,16 @@ impl<T: Real> SplineArc<T> {
 }
 
 impl<T: Decide> SplineArc<T> {
+    /// The arc's two ends, the stored points a reading against it is
+    /// charged the [`resolution`] of ([`path_resolution`],
+    /// [`WallPath::parity`]).
+    fn ends(&self) -> [Point3<T>; 2] {
+        [
+            self.carrier.eval(self.span.0),
+            self.carrier.eval(self.span.1),
+        ]
+    }
+
     /// The arc of a spline `carrier` over the span: a clamped spline as
     /// it is, a periodic cubic as its clamped view over the span, which
     /// is what the arc's readers read. `None` for any other carrier, and
@@ -1620,13 +1640,12 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
             unreachable!("only a conic or an oval arc is read as a section arc")
         }
     };
-    let last = path.pieces.len().saturating_sub(1);
     pairs_parity(
         &path.pieces,
         arcs,
-        |(i, piece), (j, arc)| -> Result<Option<bool>, PathRefusal> {
+        arrives_on,
+        |piece, arc, arrival| -> Result<Option<bool>, PathRefusal> {
             let mut flip = false;
-            let arrival = i == last && arrives_on == Some(j);
             let mut readings: Vec<[Result<Sign, Indeterminate>; 5]> = Vec::with_capacity(2);
             match (piece.clone(), arc.clone()) {
                 (Piece::Arc(p) | Piece::Meridian(p), LoopArc::Conic(_) | LoopArc::Oval(_)) => {
@@ -1925,14 +1944,7 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                 // A spline arc meets a piece where the curve-pair table
                 // says ([`spline_crossings`]).
                 (piece, LoopArc::Spline(arc)) => {
-                    match spline_crossings(piece.spanned(slack), &arc, arrival, slack, band)? {
-                        Some(n) => {
-                            if n % 2 == 1 {
-                                flip = !flip;
-                            }
-                        }
-                        None => return Ok(None),
-                    }
+                    return spline_flips(piece.spanned(slack), &arc, arrival, slack, band);
                 }
             }
             for reading in readings {
@@ -1956,21 +1968,24 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
 /// against every arc, as one ladder ([`climb`], [`Answering::Any`]: a
 /// theorem, any pair at which the path says nothing leaves the path
 /// saying nothing, and its `None` answers). `pair` reads one piece
-/// against one arc, each with its index: `None` where the path says
+/// against one arc, told whether the pair is the path's arrival (its
+/// last piece against the arc `arrives_on`): `None` where the path says
 /// nothing there, else whether its crossings flip the parity. A pair
 /// read in band is kept, refusing only where no pair answers.
 fn pairs_parity<'a, P, A>(
     pieces: &'a [P],
     arcs: &'a [A],
-    mut pair: impl FnMut((usize, &'a P), (usize, &'a A)) -> Result<Option<bool>, PathRefusal>,
+    arrives_on: Option<usize>,
+    mut pair: impl FnMut(&'a P, &'a A, bool) -> Result<Option<bool>, PathRefusal>,
 ) -> Result<Option<bool>, PathRefusal> {
+    let last = pieces.len().saturating_sub(1);
     let pairs = pieces
         .iter()
         .enumerate()
         .flat_map(|piece| arcs.iter().enumerate().map(move |arc| (piece, arc)));
     let mut odd = false;
-    let climbed = climb(Answering::Any, pairs, |(piece, arc)| {
-        match pair(piece, arc) {
+    let climbed = climb(Answering::Any, pairs, |((i, piece), (j, arc))| {
+        match pair(piece, arc, i == last && arrives_on == Some(j)) {
             Ok(None) => Rung::Answers(()),
             Ok(Some(flip)) => {
                 odd ^= flip;
@@ -1984,6 +1999,21 @@ fn pairs_parity<'a, P, A>(
         Climb::Passed => Ok(Some(odd)),
         Climb::Undecided(diag) => Err(diag),
     }
+}
+
+/// **Whether a piece's crossings of a spline arc flip a path's parity**
+/// ([`spline_crossings`], odd): `None` where the path says nothing at
+/// the pair. The one reading of a piece against a spline arc, a
+/// quadric's piece ([`path_parity`]) and a wall's ([`WallPath::parity`])
+/// alike.
+fn spline_flips<T: Decide>(
+    piece: PieceSpan<T>,
+    arc: &SplineArc<T>,
+    arrival: bool,
+    slack: T,
+    band: Band,
+) -> Result<Option<bool>, PathRefusal> {
+    Ok(spline_crossings(piece, arc, arrival, slack, band)?.map(|n| n % 2 == 1))
 }
 
 /// What [`spline_crossings`] reads of a piece: its carrier and span, its
@@ -2257,9 +2287,7 @@ fn path_resolution<T: Decide>(path: &Path<T>, arcs: &[LoopArc<T>]) -> T {
             LoopArc::Crest { circle, .. } => points.push(circle.frame().origin()),
             LoopArc::Oval(Oval { frame, .. }) => points.push(frame.origin()),
             LoopArc::Line { line, .. } => points.push(line.origin),
-            LoopArc::Spline(SplineArc { carrier, span }) => {
-                points.extend([carrier.eval(span.0), carrier.eval(span.1)]);
-            }
+            LoopArc::Spline(arc) => points.extend(arc.ends()),
         }
     }
     let carriers = arcs.iter().filter_map(|arc| match arc {

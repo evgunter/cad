@@ -57,12 +57,24 @@ fn inside((u, v): (f64, f64)) -> bool {
 /// The island's four sides, each an iso curve of `chart` over its span:
 /// the two `u` sides, then the two `v` sides.
 fn island(chart: &geom::NurbsSurface<f64>) -> Vec<LoopArc<f64>> {
+    island_in(chart, |x| x)
+}
+
+/// [`island`] with every number of its sides entered through `lift`.
+fn island_in<T: geom_core::Decide>(
+    chart: &geom::NurbsSurface<f64>,
+    lift: impl Fn(f64) -> T + Copy,
+) -> Vec<LoopArc<T>> {
     let ((u0, u1), (v0, v1)) = ISLAND;
     let swapped = chart.transposed();
     let side = |net: &geom::NurbsSurface<f64>, at: f64, span: (f64, f64)| {
-        let iso = geom_brep::interior_iso_u(net, at).unwrap();
+        let iso = geom_brep::interior_iso_u(net, at).unwrap().map_scalar(lift);
         LoopArc::Spline(
-            SplineArc::on_by_construction(&geom::Curve3::Nurbs(Arc::new(iso)), span).unwrap(),
+            SplineArc::on_by_construction(
+                &geom::Curve3::Nurbs(Arc::new(iso)),
+                (lift(span.0), lift(span.1)),
+            )
+            .unwrap(),
         )
     };
     vec![
@@ -580,26 +592,76 @@ fn an_iso_pieces_lean_is_levered_at_its_reach_from_its_stop() {
     );
 }
 
-/// **At a dual a wall's paths are the `f64` ones**: a wall and ends
-/// whose every coordinate carries a tangent are read on the chart and
-/// the ends without their tangents, so they are offered the paths the
-/// same wall and ends are offered at `f64`, arriving the same way, bit
-/// for bit, or refuse the same refusal. What a dual build holds of a
-/// path is an `f64` path by type (`CarrierPath<Dual64>::Wall` holds a
-/// `WallPath<f64>`), so no tangent is there to be wrong. The ends are
-/// moved off the wall from on it, through the band, to well clear. Red
-/// where the view folds the tangent into the value it decides on.
+/// **The wall's step to a place is this file's own**: `at_place` is
+/// declared once in `spline_wall.rs`, with no visibility and under the
+/// bound no dual meets, it is called there five times (a foot's two
+/// parameters for the normal; a piece's held parameter and its span's two
+/// ends), and no other file of the crate names it. Red on a `pub` of any
+/// kind, on a looser bound, on a sixth call, and on a caller elsewhere.
 #[test]
-fn at_a_dual_the_walls_paths_are_the_f64_ones_across_the_band() {
+fn the_walls_step_to_a_place_is_this_files_own() {
+    let own = test_utils::source::code_only(include_str!("spline_wall.rs"));
+    let declared: Vec<&str> = own.lines().filter(|l| l.contains("fn at_place")).collect();
+    assert_eq!(
+        declared,
+        ["fn at_place<V: Real<Value = V>>(x: f64) -> V {"],
+        "at_place is declared once, at column zero, with no visibility"
+    );
+    assert_eq!(
+        own.matches("at_place(").count(),
+        5,
+        "the wall steps a place at its normal and its pieces alone"
+    );
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let sources = test_utils::source::rust_sources(&src);
+    assert!(
+        sources.iter().any(|path| path.ends_with("spline_wall.rs")),
+        "the crate's sources are read"
+    );
+    let elsewhere: Vec<std::path::PathBuf> = sources
+        .into_iter()
+        .filter(|path| {
+            !path.ends_with("spline_wall.rs")
+                && test_utils::source::code_only(&std::fs::read_to_string(path).unwrap())
+                    .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                    .any(|word| word == "at_place")
+        })
+        .collect();
+    assert!(
+        elsewhere.is_empty(),
+        "at_place named outside spline_wall.rs: {elsewhere:?}"
+    );
+}
+
+/// **At a dual a wall's paths say what the `f64` build's say**: a wall,
+/// ends, a chord's travel and an island whose every number carries a
+/// tangent are offered the paths the same ones are offered at `f64`,
+/// arriving the same way bit for bit, leaning to the same side of the
+/// chord for a face of either sense and crossing the island with the
+/// same parity, or refusing the same refusal. The ends are moved off the
+/// wall from on it, through the band, to well clear.
+///
+/// The tangents are `1e3·(0.37 − x)` on a number `x`: hundreds of times
+/// the wall's size and of both signs. Red where any reading of the wall
+/// takes a number with its tangent folded in, or orders two numbers by
+/// their tangents: a foot, an arrival, a lean or a crossing then moves
+/// by far more than a band. That a dual build's path carries no tangent
+/// to be wrong is held by type (`CarrierPath<Dual64>::Wall` holds a
+/// `WallPath<f64>`, which the arrival below is bound as).
+#[test]
+fn at_a_dual_a_walls_paths_lean_and_cross_as_the_f64_builds_do() {
     use geom_core::Dual64;
+    let seed = |x: f64| Dual64::new(x, 1.0e3 * (0.37 - x));
     let chart = wall();
-    let plain = Carrier::of(&geom::Surface::Nurbs(Arc::new(chart.clone()))).unwrap();
-    let dual = Carrier::of(&geom::Surface::Nurbs(Arc::new(
-        chart.map_scalar(Dual64::variable),
-    )))
-    .unwrap();
+    let surface = geom::Surface::Nurbs(Arc::new(chart.clone()));
+    let lifted = geom::Surface::Nurbs(Arc::new(chart.map_scalar(seed)));
+    let plain = Carrier::of(&surface).unwrap();
+    let dual = Carrier::of(&lifted).unwrap();
+    let (arcs, arcs_dual) = (island(&chart), island_in(&chart, seed));
+    let travel = geom_core::Vec3::new(0.3, 0.1, 1.0);
     let band = band();
     let (mut offered, mut none) = (0, 0);
+    let (mut leans, mut parities) = (std::collections::BTreeSet::new(), 0);
     for lift in [
         0.0,
         0.3 * band.zero(),
@@ -611,41 +673,55 @@ fn at_a_dual_the_walls_paths_are_the_f64_ones_across_the_band() {
             let off = geom_core::Vec3::new(0.0, lift, 0.0);
             let (a, b) = (chart.eval(ua, va) + off, chart.eval(ub, vb) + off);
             let at_f64 = plain.paths((a, b), band);
-            let at_dual = dual.paths((a.map(Dual64::variable), b.map(Dual64::variable)), band);
-            assert_eq!(
-                at_f64.is_ok(),
-                at_dual.is_ok(),
-                "lift {lift}: both read or both refuse"
-            );
-            match (&at_f64, &at_dual) {
-                (Ok(f), Ok(d)) => {
-                    assert_eq!(f.len(), d.len(), "lift {lift}: the paths offered");
-                    if f.is_empty() {
-                        none += 1;
-                    } else {
-                        offered += 1;
-                    }
-                    for (f, d) in f.iter().zip(d) {
-                        let (CarrierPath::Wall(f), CarrierPath::Wall(d)) = (f, d) else {
-                            panic!("lift {lift}: a wall's path is a wall path");
-                        };
-                        let (f, d): (geom_core::Vec3<f64>, geom_core::Vec3<f64>) =
-                            (f.arrival, d.arrival);
-                        for (x, y) in [(f.x, d.x), (f.y, d.y), (f.z, d.z)] {
-                            assert_eq!(x.to_bits(), y.to_bits(), "lift {lift}: arrival");
-                        }
-                    }
-                }
-                (Err(f), Err(d)) => {
+            let at_dual = dual.paths((a.map(seed), b.map(seed)), band);
+            let (f, d) = match (at_f64, at_dual) {
+                (Ok(f), Ok(d)) => (f, d),
+                (f, d) => {
                     assert_eq!(
-                        format!("{f:?}"),
-                        format!("{d:?}"),
-                        "lift {lift}: the refusal"
+                        format!("{:?}", f.err()),
+                        format!("{:?}", d.err()),
+                        "lift {lift}: both read, or both refuse the same refusal"
                     );
+                    continue;
                 }
-                _ => {}
+            };
+            assert_eq!(f.len(), d.len(), "lift {lift}: the paths offered");
+            if f.is_empty() {
+                none += 1;
+            } else {
+                offered += 1;
+            }
+            for (f, d) in f.iter().zip(&d) {
+                let (CarrierPath::Wall(wf), CarrierPath::Wall(wd)) = (f, d) else {
+                    panic!("lift {lift}: a wall's path is a wall path");
+                };
+                let (af, ad): (geom_core::Vec3<f64>, geom_core::Vec3<f64>) =
+                    (wf.arrival, wd.arrival);
+                for (x, y) in [(af.x, ad.x), (af.y, ad.y), (af.z, ad.z)] {
+                    assert_eq!(x.to_bits(), y.to_bits(), "lift {lift}: arrival");
+                }
+                for sense in [true, false] {
+                    let lean = f.lean(&surface, (sense, travel), band);
+                    assert_eq!(
+                        format!("{lean:?}"),
+                        format!("{:?}", d.lean(&lifted, (sense, travel.map(seed)), band)),
+                        "lift {lift}, sense {sense}: the lean"
+                    );
+                    leans.extend(lean.ok());
+                }
+                let parity = f.parity(&arcs, None, band);
+                assert_eq!(
+                    format!("{parity:?}"),
+                    format!("{:?}", d.parity(&arcs_dual, None, band)),
+                    "lift {lift}: the parity"
+                );
+                parities += usize::from(matches!(parity, Ok(Some(_))));
             }
         }
     }
     assert!(offered > 0 && none > 0, "offered {offered}, none {none}");
+    assert!(
+        leans.len() >= 2 && parities > 0,
+        "the leans read {leans:?} and {parities} parities are decided"
+    );
 }

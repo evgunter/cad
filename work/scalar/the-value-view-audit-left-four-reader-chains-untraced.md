@@ -4,6 +4,8 @@ kind: issue
 title: The value-view audit left four reader chains untraced
 status: open
 opened: 2026-12-03
+priority: P1
+parent: a-value-view-door-may-return-a-number-and-spline-walls-feet-do
 ---
 
 `crates/geom-core/README.md` DL5.3: code a dual reaches through its
@@ -14,12 +16,24 @@ read every production caller of `value_view()`, `without_tangent()` and
 their end, so whether a value found there is entered again as a `T` is
 not known:
 
-- `crates/topo/src/boolean/vtxfac.rs:811` and
-  `crates/topo/src/boolean/slit.rs:2533` read
-  `face_normal::spline_outward_normal_at`, which enters a cell centre
-  found on the value channel by `from_computed` (listed `owed` in
-  `scripts/gates/from-computed-sites.tsv`). The `join.rs:5779` reader
-  ends in a side code; these two were not read.
+- **A `T` built on a frozen foot is stored** (the defect
+  `SplineWall` had, in another file; this is why the row is P1).
+  `face_normal::spline_outward_normal_at` enters the placed `(u, v)`, a
+  cell centre found on the value channel, by `from_computed` into
+  `chart_point_normal` on the `T` chart (listed `owed` in
+  `scripts/gates/from-computed-sites.tsv`). At a dual its normal is a
+  `T` whose tangent is `∂N/∂p` at a fixed `(u, v)`: it lacks the foot's
+  own motion. Booleans run at a dual (`impl AtRestPolicy for Dual<T>`,
+  `crates/topo/src/props.rs`), so it is reachable. In
+  `crates/topo/src/boolean/vtxfac.rs` it is stored in
+  `PierceRead { normal }` and in `PierceDatum`, and enters `T`
+  arithmetic: `implicit_section_acceleration(.., n_pierced.vec().cross(d))`
+  gives a `GermBend::bend: T`. The consumers followed (by PR 8148's
+  reviewer) return a sign or topology: `pierce_side`,
+  `FaceDatum::of_face`, `ring_struts → tied_germ_turn`, `wall_sense`.
+  Not every reader of `PierceRead` or `VtxFacOut` was followed, and the
+  `crates/topo/src/boolean/slit.rs` reader (`:2533`) was not read. The
+  `join.rs` reader ends in a side code.
 - `geom_core::lift::Embed` through `map_scalar`: whether any of its
   callers is fed an `f64` taken with `value_channel()`.
 - `crates/geom/src/curves/periodic_nurbs.rs:534` (`turn_breaks`) and
@@ -34,3 +48,16 @@ not known:
 
 `crates/profile/src/validate.rs:1383` (`ValidatedProfile::value_channel`)
 is public and has no caller in the repository.
+
+Not measured by a run: whether a dual document reaches a spline wall's
+island reading (`Carrier::paths`' wall arm) in `editor-core`'s
+`m10_di_dual_corpus` or `r2_m10_di_probes`. PR 8148 queued the build
+twice; RUN3.
+
+## Done when
+
+Each chain above is followed to its last reader and is either shown to
+end in a selection with nothing stored on the way, or is moved to the
+value channel as `SplineWall` was (`PierceRead`'s normal first: read at
+`T::Value`, its readers handed signs), with the `owed` entry of
+`spline_outward_normal_at` off the gate's list.

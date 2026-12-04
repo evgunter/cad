@@ -32,15 +32,32 @@ use std::sync::Arc;
 
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign, Vec3};
 
-use super::{
-    PathRefusal, PieceSpan, SplineArc, charge, pairs_parity, resolution, spline_crossings,
-};
+use super::{PathRefusal, PieceSpan, SplineArc, charge, pairs_parity, resolution, spline_flips};
 use crate::validate::decide;
 
 /// **The step from a place on the wall's chart to the wall's scalar**: a
-/// foot's parameter, or an end of the span between two feet. Its callers
-/// are the wall's own readings, at a scalar that carries no tangent, so
-/// the place has none to claim.
+/// foot's parameter, or an end of the span between two feet. Private,
+/// and called only by [`SplineWall::normal`] and [`SplineWall::piece`]
+/// (`the_walls_step_to_a_place_is_this_files_own` pins both), at a
+/// scalar that carries no tangent, so the place has none to claim.
+///
+/// It is `geom::places::at_place` written a second time, since that one
+/// is private to its file and the evaluators the wall hands a place to
+/// (`geom_brep::interior_iso_u`, the curve-pair table's spans) take a
+/// scalar: `work/scalar/a-place-step-has-a-home-in-each-crate-that-steps-one.md`
+/// owns making them one. What it means at each scalar the bound admits
+/// is what that one means:
+///
+/// - `f64` and the probe: the number itself.
+/// - `Interval`: the point `[x, x]`; an iso curve cut there, a normal
+///   read there and a span ended there enclose the wall's exact ones at
+///   that point.
+/// - `Sym`: its own unknown. The foot was found at the nominal values,
+///   so it is no function of the document's unknowns anything tracks; a
+///   re-valuation of what is read there at other values has no foot to
+///   read at and refuses.
+///
+/// No dual meets the bound, and neither does a `Sym` over one.
 fn at_place<V: Real<Value = V>>(x: f64) -> V {
     V::from_computed(x)
 }
@@ -229,32 +246,26 @@ impl<V: Decide<Value = V>> WallPath<V> {
         (self.arrival, outward.cross(travel), self.reach)
     }
 
-    /// **The parity of the path's crossings of the closed curve `arcs`**
-    /// ([`super::path_parity`]'s reading, of iso pieces against spline
-    /// arcs): every piece against every arc through the curve-pair table
-    /// ([`spline_crossings`]), charged the [`resolution`] of the pieces'
-    /// and the arcs' ends. `None` where the path says nothing at some
-    /// pair.
+    /// **The parity of the path's crossings of the closed curve `arcs`**:
+    /// every piece against every arc ([`pairs_parity`]) through the
+    /// curve-pair table ([`spline_flips`], the reading a quadric's piece
+    /// takes against a spline arc), charged the [`resolution`] of the
+    /// pieces' and the arcs' ends. `None` where the path says nothing at
+    /// some pair.
     pub(super) fn parity(
         &self,
         arcs: &[SplineArc<V>],
         arrives_on: Option<usize>,
         band: Band,
     ) -> Result<Option<bool>, PathRefusal> {
-        let mut points = Vec::with_capacity(2 * (self.pieces.len() + arcs.len()));
-        for piece in &self.pieces {
+        let ends = self.pieces.iter().flat_map(|piece| {
             let (start, stop) = piece.ends();
-            points.extend([start, stop]);
-        }
-        for SplineArc { carrier, span } in arcs {
-            points.extend([carrier.eval(span.0), carrier.eval(span.1)]);
-        }
+            [start, stop]
+        });
+        let points: Vec<Point3<V>> = ends.chain(arcs.iter().flat_map(SplineArc::ends)).collect();
         let slack = resolution(&points);
-        let last = self.pieces.len() - 1;
-        pairs_parity(&self.pieces, arcs, |(i, piece), (j, arc)| {
-            let arrival = i == last && arrives_on == Some(j);
-            let crossings = spline_crossings(piece.spanned(), arc, arrival, slack, band)?;
-            Ok(crossings.map(|n| n % 2 == 1))
+        pairs_parity(&self.pieces, arcs, arrives_on, |piece, arc, arrival| {
+            spline_flips(piece.spanned(), arc, arrival, slack, band)
         })
     }
 }
@@ -275,7 +286,11 @@ impl<V: Decide<Value = V>> IsoPiece<V> {
         geom::Curve3::Nurbs(self.curve.clone())
     }
 
-    /// What [`spline_crossings`] reads of the piece.
+    /// What [`super::spline_crossings`] reads of the piece. Its extent is
+    /// not charged a slack, where a quadric's piece charges its own
+    /// ([`super::Piece::spanned`]): it is read only to say a piece has no
+    /// length, and it is a span of parameters at a speed, with no two
+    /// stored points for a rounding to part.
     pub(super) fn spanned(&self) -> PieceSpan<V> {
         PieceSpan {
             curve: self.carrier(),

@@ -4565,7 +4565,7 @@ impl<T: Decide> IslandReading<T> {
     where
         T: geom_brep::ScalarLanes,
     {
-        let lean = path.lean(&self.surface, self.q, (self.sense, self.travel), band)?;
+        let lean = path.lean(&self.surface, (self.sense, self.travel), band)?;
         if lean == Sign::Zero {
             return Ok(None);
         }
@@ -4691,7 +4691,7 @@ impl PathRefusal {
 /// vertex to a point outside the new face: a vertex of `oldf`'s outer
 /// loop, or the midpoint of one of its edges the run does not share,
 /// which lies off the run even where every vertex of that loop is a
-/// copy of a run vertex ([`crate::ring_path::path_parity`]). A path with
+/// copy of a run vertex ([`CarrierPath::parity`]). A path with
 /// a reading in the zero band says nothing and the next path or pair is
 /// asked: one ending on the run does, so a ring vertex on the run never
 /// decides. A path with a reading in the escalation band says nothing
