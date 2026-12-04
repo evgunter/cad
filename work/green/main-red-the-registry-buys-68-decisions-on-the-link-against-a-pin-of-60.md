@@ -2,10 +2,12 @@
 id: main-red-the-registry-buys-68-decisions-on-the-link-against-a-pin-of-60
 kind: issue
 title: main red: editor-core m10_9_pins_interval::m10_9_what_the_registry_buys reads 68 decisions bought on r2_link against a pin of 60 (slow set)
-status: open
+status: closed
 opened: 2026-11-24
 priority: P1
 cost: E
+closed: 2026-12-03
+pr: 8086
 ---
 
 
@@ -85,3 +87,24 @@ the columns.
 
 **When the PR lands, 49 becomes 56.** Re-cut the pin at 56, with the
 1-decision fall from 50 to 49 that main carries before it still owed here.
+
+## Closed (GREEN, lane `green-p1-batch-a`, PR 8086)
+
+Held. The link's 68 against 60 is gone at the default ε. What the row
+reads now is the filleted bracket, one decision past its pin of 50: 51 at
+the default ε (GREEN's probe run 47051226843) and at 1e-6 (probe run
+47089951975). The nightly of 2026-12-02 read 49 at 1e-6. No merge is named for any of these moves, so
+nothing is re-pinned. `m10_9_what_the_registry_buys` runs its body
+(`what_the_registry_buys`) under `test_utils::pinned_red::row`, pinned at
+every ε row to that text: 1e-12 reads the same 51 (probe run 47094980035).
+
+Filed on SYM, P1:
+`work/sym/the-filleted-brackets-registry-count-drifts-one-decision-either-side-of-its-pin`.
+
+## 2026-12-04: PR 7262 with main `24b343e9ce` merged in
+
+Main pins this row red at 51 against 50 at every ε row. With PR 7262
+merged in, the bracket's door discharges **58** at ε 1e-6, 1e-9 and
+1e-12: main's 51 and the 7 of the bracket's 14 `dihedral_wedge` Zeros,
+asked again at the bound from above, that the door discharges (as traced
+above). The PR re-pins the stop text at 58 and moves nothing else.

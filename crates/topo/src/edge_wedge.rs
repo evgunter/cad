@@ -100,7 +100,7 @@ fn verdict_of<T: Decide>(
 /// certified curve, a record on the way does not resolve, or a face of
 /// the edge has no surface yet.
 #[must_use]
-pub fn edge_wedge<T: Decide>(
+pub fn edge_wedge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     edge: EdgeKey,
     band: Band,
@@ -141,7 +141,7 @@ pub(crate) fn edge_wedge_at<T: Decide>(
 /// over. A constructor that wrote the edge restates it with this. `None`
 /// as [`edge_wedge`].
 #[must_use]
-pub fn edge_wedge_description<T: Decide>(
+pub fn edge_wedge_description<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     edge: EdgeKey,
     band: Band,
@@ -154,7 +154,7 @@ pub fn edge_wedge_description<T: Decide>(
 /// is its class's, the same for a crease of either turn and an end of
 /// either side, so this reader records its sign and end as checks and
 /// hands back the class alone ([`geom_brep::WedgeClass`]).
-pub(crate) fn edge_wedge_read<T: Decide>(
+pub(crate) fn edge_wedge_read<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     edge: EdgeKey,
     band: Band,

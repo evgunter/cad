@@ -2,7 +2,7 @@
 id: embedcorner
 kind: program
 title: EMBEDCORNER — a plane face's boundary read in a cell: its corners, the edges that run on through them, and the plane that parts two wedges
-status: ready
+status: active
 opened: 2026-11-30
 group: api/assembly
 prefix: embedcorner/

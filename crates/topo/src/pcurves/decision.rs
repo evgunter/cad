@@ -230,7 +230,10 @@ impl<T: Decide> TurnReach<T> {
     }
 
     /// An edge the body holds, read through its faces.
-    pub(crate) fn of(read: &crate::wedge_reach::EdgeReach<'_, '_, '_, T>) -> Self {
+    pub(crate) fn of(read: &crate::wedge_reach::EdgeReach<'_, '_, '_, T>) -> Self
+    where
+        T: geom_brep::ScalarLanes,
+    {
         Self {
             below: read.below(),
             above: read.above_now(),
@@ -375,7 +378,7 @@ pub(super) fn edge_reach<T: Decide>(
 
 /// [`edge_reach`] of the edge of `half_edge` as the body holds it, over
 /// its two faces. `None` where the edge has no certified curve.
-pub(super) fn stored_reach<T: Decide>(
+pub(super) fn stored_reach<T: geom_brep::ScalarLanes>(
     wedges: &crate::wedge_reach::WedgeReach<'_, T>,
     body: &Body<T>,
     half_edge: HalfEdgeKey,
@@ -420,7 +423,7 @@ fn turn_at_reach<T: Decide>(
     let Some([lower, _]) = stop.astride else {
         return Err(stop);
     };
-    let mark = gap - (T::from_f64(f64::from(lower)) + T::from_f64(0.5)) * period.length();
+    let mark = gap - (T::count(lower) + T::from_f64(0.5)) * period.length();
     match geom_brep::decide_past_a_zero(
         SINGULAR_TURN,
         zero,
@@ -428,7 +431,10 @@ fn turn_at_reach<T: Decide>(
         lever.bounds(),
         band,
     ) {
-        Ok(_) => Err(stop),
+        // The mark's Zero, served at both bounds: a branch and the mark
+        // are different turns, so every sign is its own (the answer is
+        // the three-valued reading, not a sign acted on as a Zero).
+        Ok(geom_core::Decided { .. }) => Err(stop),
         Err(cause) => Err(geom_brep::WalkStop {
             miss: BranchMiss::Undecided(cause),
             astride: stop.astride,
@@ -438,10 +444,10 @@ fn turn_at_reach<T: Decide>(
 
 /// The singular-set turn's rows at its reach ([`turn_at_reach`]): a
 /// branch and the mark are different turns.
-const SINGULAR_TURN: geom_brep::ReachRows = geom_brep::ReachRows {
+const SINGULAR_TURN: geom_brep::ReachRows<geom_brep::EverySign> = geom_brep::ReachRows {
     name: "pcurve_singular_turn",
     straddle: "pcurve_singular_turn_straddle",
-    acts: geom_brep::Acts::EverySign,
+    acts: geom_brep::EverySign,
 };
 
 /// Why the singular-set rule decided no turn ([`singular_turn`]).
@@ -1303,7 +1309,7 @@ fn axis_distance<T: Real>(chart: DescribedChart<'_, T>, vertex: geom_core::Point
         geom::Line { origin, dir: axis }.distance(vertex)
     };
     match *chart.surface() {
-        Surface::Cylinder { radius, .. } => Some(radius),
+        Surface::Cylinder { radius, .. } => Some(radius.get()),
         Surface::Sphere { frame, .. }
         | Surface::Torus { frame, .. }
         | Surface::Spindle { frame, .. } => {
@@ -2069,7 +2075,7 @@ impl Orbit {
     pub(crate) fn step<T: Real>(self, period: Period<T>) -> Period<T> {
         match self.steps() {
             1 => period,
-            n => Period::new(period.length() * T::from_f64(1.0 / f64::from(n))),
+            n => Period::new(period.length() * T::count_ratio(1_u32, n)),
         }
     }
 }

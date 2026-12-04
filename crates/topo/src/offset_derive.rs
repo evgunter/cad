@@ -801,8 +801,7 @@ pub(crate) fn section_closed<T: Decide>(
     use geom_brep::intersect as c5;
     let sup = geom_brep::edge_extent_sup(old, span.0, span.1);
     let closed = |e: geom_brep::SectionError| match e {
-        geom_brep::SectionError::Escalated(source)
-        | geom_brep::SectionError::RadiusEscalated { diag: source, .. } => Err(source),
+        geom_brep::SectionError::Escalated(source) => Err(source),
         e => Ok(Err(SectionVerdict::Closed(e))),
     };
     let (plane, other) = match (new, held) {
@@ -1802,17 +1801,16 @@ mod square {
         let circle = |center, axis, radius, u_ref| {
             Curve3::Circle(geom::Circle::new(
                 geom::Frame::new(center, axis, u_ref),
-                radius,
+                geom_core::Size::fixture(radius),
             ))
         };
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(o, z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let torus = Surface::Torus {
             frame: geom::Frame::new(o, z, x),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         };
         let s = std::f64::consts::FRAC_1_SQRT_2;
         let poses: Vec<Pose> = vec![
@@ -1848,7 +1846,7 @@ mod square {
                 "sphere beside a plane through its centre",
                 Surface::Sphere {
                     frame: geom::Frame::new(o, z, x),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 plane(o, z, x),
                 circle(o, z, 1.0, x),
@@ -1858,7 +1856,7 @@ mod square {
                 "cone beside a plane holding its axis",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: std::f64::consts::FRAC_PI_4,
+                    half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
                 },
                 plane(o, x, y),
                 line(o, geom::stated_direction(Vec3::new(0.0, s, s))),
@@ -2233,7 +2231,11 @@ mod graze_reach {
             Vec3::new(0.0, -psi.sin(), psi.cos()),
             Vec3::unit_x(),
         );
-        let carrier = Curve3::Ellipse(geom::Ellipse::new(frame, 2.0, 1.0));
+        let carrier = Curve3::Ellipse(geom::Ellipse::new(
+            frame,
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(1.0),
+        ));
         let span = (-3.0, 3.2);
         let root = carrier.eval(0.0);
         assert!(
@@ -2262,7 +2264,7 @@ mod graze_reach {
                 Vec3::new(0.0, -psi.sin(), psi.cos()),
                 Vec3::unit_x(),
             ),
-            1.0,
+            geom_core::Size::fixture(1.0),
         ))
     }
 
@@ -2307,7 +2309,7 @@ mod graze_reach {
         let band = Band::new(5e-3, 1e-2).unwrap();
         let carrier = Curve3::Circle(geom::Circle::new(
             geom::Frame::new(Point3::origin(), Vec3::new(0.0, -1.0, 0.0), Vec3::unit_x()),
-            1.0,
+            geom_core::Size::fixture(1.0),
         ));
         let top = core::f64::consts::FRAC_PI_2;
         assert!(carrier.eval(top).distance(Point3::new(0.0, 0.0, 1.0)) < 1e-15);
@@ -2338,7 +2340,7 @@ mod graze_reach {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: 0.5,
+            half_angle: geom::HalfAngle::fixture(0.5),
         };
         let carrier = Curve3::Line(geom::Line {
             origin: Point3::origin(),
@@ -2361,7 +2363,7 @@ mod graze_reach {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let carrier = Curve3::Circle(geom::Circle::new(
             geom::Frame::new(Point3::origin(), Vec3::new(0.0, -0.6, 0.8), Vec3::unit_x()),
-            1.0,
+            geom_core::Size::fixture(1.0),
         ));
         let got = crate::root_along(
             &plane(),

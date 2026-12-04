@@ -131,7 +131,7 @@ fn chart(body: &Body<f64>, face: FaceKey) -> (Point3<f64>, f64, Vec3<f64>, Vec3<
         carrier_frame.axis(),
         carrier_frame.u_ref(),
     );
-    (center, radius, axis, u_ref, axis.cross(u_ref))
+    (center, radius.get(), axis, u_ref, axis.cross(u_ref))
 }
 
 /// The point at chart `(azimuth, polar angle)`, scaled off the carrier
@@ -595,7 +595,12 @@ fn a_meridian_edge_through_a_pole_is_read_at_the_face_door() {
     // measured, a decreasing span and a span past a full turn each
     // refuse as the caller's `StatedInterval`, so the reversal
     // is not a convenience — it is the only spelling the door takes.)
-    let long = geom::Curve3::circle(center, Vec3::zero() - axis, radius, u_ref);
+    let long = geom::Curve3::circle(
+        center,
+        Vec3::zero() - axis,
+        geom_core::Size::fixture(radius),
+        u_ref,
+    );
     let width = core::f64::consts::PI + 1.0;
     planted
         .set_edge_curve(
@@ -684,7 +689,7 @@ fn a_boundary_circle_tilted_against_the_chart_is_read_at_the_face_door() {
         let rad = (1.0 - s0 * s0).sqrt();
         let u = (p0 - c) * (1.0 / rad);
         let t1 = (p1 - c).dot(m.cross(u)).atan2((p1 - c).dot(u));
-        let tilted = geom::Curve3::circle(c, m, rad, u);
+        let tilted = geom::Curve3::circle(c, m, geom_core::Size::fixture(rad), u);
         // The disc face carries the tilted circle's own plane, so the
         // pair the description names IS the edge's adjacent pair.
         let disc = flat_disc(&planted);

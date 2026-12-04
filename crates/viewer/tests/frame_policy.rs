@@ -36,14 +36,14 @@ use viewer::display::{AdmissionFault, DisplayFault, DisplayView, PruneReport, Wi
 use viewer::evalseam::{
     FitService, IndexDone, IndexRequest, IndexService, InlineFitter, InlineIndexer, MemoReport,
 };
-use viewer::frame::{self, RankedVerdict, StatusUpdate};
+use viewer::frame::{self, RankedVerdict, StartupNotice, StatusUpdate};
 use viewer::generation::Generation;
 use viewer::idpass::{self, IdQueryLog, IdStep, IdSubject};
 use viewer::input::{self, InputMap, ViewportSize};
 use viewer::pickcache::{self, CacheStep, IndexLanding, IndexSeam, PickCache};
 use viewer::pickindex::{self, IdMap, PatchNameFault, PictureKey};
 use viewer::platform;
-use viewer::prefs::{Absent, Prefs, PrefsStore};
+use viewer::prefs::{Absent, Notice, Prefs, PrefsError, PrefsStore};
 use viewer::props::SlotValue;
 use viewer::scene::{self, DisplayTolerance, FittedDelta, PLATE_EXTENT};
 use viewer::session::{
@@ -572,9 +572,8 @@ fn a_withdrawals_cause_list_splits_back_into_its_causes() {
 /// a theme the registry does not hold AND an input preset it does not
 /// hold parses cleanly, both names resolve to `None`, and both arms
 /// report — which `prefs`'s module docs call the ordinary recovery.
-/// Three of `prefs::Notice`'s four arms write a `frame::LIST_SEPARATOR`
-/// inside one sentence, so a flat join on that mark made a two-notice
-/// line read as four items.
+/// Both arms write a `frame::LIST_SEPARATOR` inside one sentence, so a
+/// flat join on that mark made a two-notice line read as four items.
 ///
 /// The boundary is `frame::NOTICE_SEPARATOR` because these are several
 /// notices, not the items of a list ONE notice carries: nothing counts
@@ -590,11 +589,12 @@ fn a_startup_line_splits_back_into_the_preferences_notices_it_was_made_from() {
     );
     let (_, theme_notice) = prefs.resolve_theme();
     let (_, keys_notice) = prefs.resolve_keys();
-    let notices: Vec<String> = [theme_notice, keys_notice]
+    let resolved: Vec<StartupNotice> = [theme_notice, keys_notice]
         .into_iter()
         .flatten()
-        .map(|notice| notice.to_string())
+        .map(StartupNotice::Preferences)
         .collect();
+    let notices: Vec<String> = resolved.iter().map(ToString::to_string).collect();
     assert_eq!(
         notices.len(),
         2,
@@ -608,7 +608,7 @@ fn a_startup_line_splits_back_into_the_preferences_notices_it_was_made_from() {
          which is what a flat join on that mark cannot survive: {notices:?}"
     );
 
-    let line = frame::startup_notices(&notices).expect("two notices are news");
+    let line = frame::startup_notices(&resolved).expect("two notices are news");
     assert_eq!(
         line.text()
             .split(frame::NOTICE_SEPARATOR)
@@ -620,7 +620,7 @@ fn a_startup_line_splits_back_into_the_preferences_notices_it_was_made_from() {
 }
 
 /// **The mark cannot be held by any claim about the sentences here,
-/// because two of the four arms echo text out of the user's file.**
+/// because a preferences notice echoes text out of the user's file.**
 ///
 /// A TOML quoted key may hold anything, [`prefs::Notice::UnknownKey`]
 /// prints it back, and so a preferences notice can carry any character
@@ -633,6 +633,7 @@ fn a_startup_notice_echoing_a_key_that_holds_the_boundary_mark_still_splits_back
     let key = format!("a{}b", frame::NOTICE_MARK);
     let (_, parsed) = Prefs::from_toml(&format!("\"{key}\" = 1\n\"{key}2\" = 1\n"))
         .expect("a quoted key is well-formed TOML");
+    let parsed: Vec<StartupNotice> = parsed.into_iter().map(StartupNotice::Preferences).collect();
     let notices: Vec<String> = parsed.iter().map(ToString::to_string).collect();
     assert_eq!(notices.len(), 2, "two unknown keys are two notices");
     assert!(
@@ -642,13 +643,57 @@ fn a_startup_notice_echoing_a_key_that_holds_the_boundary_mark_still_splits_back
         "each echoes the user's key, boundary mark and all: {notices:?}"
     );
 
-    let line = frame::startup_notices(&notices).expect("two notices are news");
+    let line = frame::startup_notices(&parsed).expect("two notices are news");
     assert_eq!(
         line.text().matches(frame::NOTICE_SEPARATOR).count(),
         1,
         "one boundary in a line of two notices, whatever the file said: {}",
         line.text()
     );
+}
+
+/// **The startup arms that are not a `prefs::Notice`, word for word
+/// through the door.** The split-back rows compare against each
+/// notice's own rendering, so they cannot see a sentence change; these
+/// can, the launch directory's above all, whose words live in
+/// `frame::StartupNotice`'s `Display` and nowhere else.
+#[test]
+fn each_non_notice_startup_arm_reaches_the_line_in_its_own_words() {
+    for (notice, said) in [
+        (
+            StartupNotice::PrefsUnparsed(PrefsError::NotATable),
+            "preferences must be a TOML table",
+        ),
+        (
+            StartupNotice::PrefsUnread(viewer::prefs::StoreError {
+                doing: "read",
+                because: "permission denied".to_owned(),
+            }),
+            "preferences: could not read (permission denied)",
+        ),
+        (
+            StartupNotice::LaunchDirUnreadable(std::io::Error::other("no such directory")),
+            "launch directory unreadable (no such directory); a file dialog opens where \
+             its backend chooses until one is used",
+        ),
+    ] {
+        let line = frame::startup_notices(&[notice]).expect("a notice at startup is news");
+        assert_eq!(
+            line.text(),
+            said,
+            "the arm's sentence, unchanged by the door"
+        );
+        assert_eq!(
+            line.subject(),
+            frame::Subject::Preferences,
+            "startup news is filed under preferences: {said}"
+        );
+        assert_eq!(
+            line.retold(),
+            frame::Retold::Never,
+            "nothing promises the next launch says it again: {said}"
+        );
+    }
 }
 
 /// **Every subject this unit assigned, pinned.**
@@ -708,8 +753,10 @@ fn every_writer_this_unit_assigned_carries_the_subject_its_door_states() {
         frame::Subject::Preferences,
         "a preferences file that could not be written is about that file"
     );
-    let startup = frame::startup_notices(&["preferences: unknown setting `x`".to_owned()])
-        .expect("a notice at startup is news");
+    let startup = frame::startup_notices(&[StartupNotice::Preferences(Notice::UnknownKey(
+        "x".to_owned(),
+    ))])
+    .expect("a notice at startup is news");
     assert_eq!(startup.subject(), frame::Subject::Preferences);
     assert_eq!(
         frame::startup_notices(&[]),
@@ -2013,8 +2060,6 @@ fn the_status_line_renders_two_tied_faces_as_two_different_phrases() {
         node: index.parts().first().expect("a part").node(),
         body: 0,
         t,
-        t_lo: t,
-        t_hi: t,
         point: Point3::new(0.0, 0.0, t),
     };
     let refusal = pickindex::PickError::HitTest(pncad::select::HitTestError::Ambiguous {
@@ -2143,9 +2188,8 @@ fn the_agreement_check_compares_faces_and_ignores_answers_nobody_asked_for() {
     assert_eq!(report.from_ray, vec![face.clone()]);
     assert!(report.to_string().contains("disagree"));
 
-    // **A certified tie the id pass chose inside is NOT a
-    // disagreement.** The kernel said these two faces cannot be
-    // ordered; the rasterizer picking one of them is depth rounding,
+    // **A tie the id pass chose inside is NOT a disagreement.** The
+    // kernel said the band does not order these two faces; the rasterizer picking one of them is depth rounding,
     // not a contradiction. A name from OUTSIDE the tie still is one,
     // and the sentence says the ray path was tied.
     let others: Vec<_> = index
@@ -2250,7 +2294,7 @@ fn an_edge_hover_is_not_a_disagreement_because_the_face_is_what_is_compared() {
 
     // A cursor ON a drawn edge of the plate: the priority rule answers
     // with the edge, and the GPU would answer with the patch behind it.
-    let (cursor, edge) = index
+    let (edge, faces) = index
         .edges_in(common::copy_of(session.committed_doc(), extrude), 0)
         .iter()
         .find_map(|&id| {
@@ -2267,23 +2311,27 @@ fn an_edge_hover_is_not_a_disagreement_because_the_face_is_what_is_compared() {
             let ndc = camera.project(mid, aspect).ok()??;
             let cursor = pane.cursor_of([ndc[0], ndc[1]])?;
             let hovered = index.hovered_at(eval, &camera, pane, cursor).ok()?;
+            // An edge with a face under its cursor: at a silhouette the
+            // ray through the edge's own midpoint can pass just outside
+            // the body, as its rounding puts it, and then no face is
+            // under it — the edge is hovered all the same (an outline is
+            // in the contest), and the comparison below has no face to
+            // read.
+            let faces = index
+                .faces_under_cursor(eval, &camera, pane, cursor, &DisplayView::none())
+                .ok()?;
             match hovered {
-                Some(Hovered::Edge(edge)) => Some((cursor, edge)),
+                Some(Hovered::Edge(edge)) if !faces.is_empty() => Some((edge, faces)),
                 _ => None,
             }
         })
-        .expect("some drawn edge of the plate is hoverable from its own midpoint");
+        .expect("some drawn edge of the plate is hoverable from its own midpoint, over a face");
 
     // One face under an ordinary edge cursor, the two faces the edge
     // divides where the cursor is on their shared pixels — the ray
     // path's whole answer either way, which is what the id buffer's
     // cross-check is compared against.
-    let faces = index
-        .faces_under_cursor(eval, &camera, pane, cursor, &DisplayView::none())
-        .expect("the cursor un-projects");
-    let face = faces
-        .first()
-        .expect("an edge is only reachable where its body is, so a face is under it too");
+    let face = faces.first().expect("the edge was chosen over a face");
     let id = *index
         .ids_of_target(face)
         .first()
@@ -3751,8 +3799,6 @@ fn every_typed_refusal_door_says_whether_anything_will_say_it_again() {
         node: RecipeNodeId::new(0, tagged(3)),
         body: 0,
         t,
-        t_lo: t,
-        t_hi: t,
         point: Point3::new(0.0, 0.0, t),
     };
     let cases = [
@@ -4008,6 +4054,7 @@ fn a_panel_refusal_opens_with_its_panels_name_and_is_said_again() {
         ),
         (FormKind::Extrude, "extrude: the distance is not a number"),
         (FormKind::Revolve, "revolve: the distance is not a number"),
+        (FormKind::Tube, "tube: the distance is not a number"),
         (
             FormKind::EditProfile,
             "edit profile: the distance is not a number",

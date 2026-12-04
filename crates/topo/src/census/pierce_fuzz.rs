@@ -120,7 +120,10 @@ impl<'b, T: Decide> Pair<'b, T> {
     }
 
     /// What [`pair_edge_face`] pushes for the pair.
-    fn read(&self, band: Band) -> Vec<ValidationError> {
+    fn read(&self, band: Band) -> Vec<ValidationError>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let declared = Declared::index(&self.geo, &ContactRecords::default());
         let mut errors = Vec::new();
         let (e, f) = (&self.e, self.f());

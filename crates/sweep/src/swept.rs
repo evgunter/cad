@@ -841,7 +841,7 @@ fn register_placed_carrier_ends<T: Real>(
             "a placed arc's carrier end from its placed sketch carrier end",
         ),
     ] {
-        let built = Curve3::circle_at(&circle.frame(), circle.radius(), param);
+        let built = Curve3::circle_at(&circle.frame(), circle.radius_size(), param);
         let held = place.point(sketch);
         for (b, h) in [(built.x, held.x), (built.y, held.y), (built.z, held.z)] {
             b.register_equal(h, tol).handle(fact);
@@ -921,6 +921,7 @@ pub(crate) fn placed_segment_spec_about<T: Real, S: SweptChord<T>>(
         }
         SegmentKind::Arc { arc, turn, .. } => {
             let c_world = centre(arc.centre);
+            let radius = validated_arc_radius(arc.radius);
             let carrier = match radial {
                 None => {
                     let turned = place.frame_onto(sketch_direction(seg));
@@ -931,7 +932,7 @@ pub(crate) fn placed_segment_spec_about<T: Real, S: SweptChord<T>>(
                     };
                     Curve3::Circle(geom::Circle::new(
                         geom::Frame::of_motion(&signed.with_origin(c_world)),
-                        arc.radius,
+                        radius,
                     ))
                 }
                 Some(radial) => {
@@ -945,7 +946,7 @@ pub(crate) fn placed_segment_spec_about<T: Real, S: SweptChord<T>>(
                         geom::Frame::of_motion(
                             &fixed.reversed_as_difference().with_origin(c_world),
                         ),
-                        arc.radius,
+                        radius,
                     ))
                 }
             };
@@ -1648,6 +1649,54 @@ pub(crate) fn describe_face_rim_at_rest<T: Decide + topo::AtRestPolicy>(
     Ok(())
 }
 
+/// **A validated arc's radius as the size it is**: the profile's
+/// `arc_radius` gate decided it positive on the run's band, and a
+/// validated profile's coordinates square within the format, so it is a
+/// finite positive length.
+///
+/// # Panics
+///
+/// Where it is no size: the validated profile's premise failed, a kernel
+/// defect (`work/germ/a-validated-arcs-radius-is-held-raw-past-its-gate.md`).
+pub(crate) fn validated_arc_radius<T: Real>(radius: T) -> geom_core::Size<T> {
+    match geom_core::Size::new(radius) {
+        Ok(size) => size,
+        #[allow(clippy::panic)]
+        Err(refusal) => panic!("{ARC_RADIUS_PAST_THE_BAND}: {refusal}"),
+    }
+}
+
+/// **The premise a swept arc's wall stands on**, as a sweep names it
+/// where the wall's radius witness refuses: the profile's `arc_radius`
+/// gate decided the arc's radius positive on the run's band, so the
+/// same radius read on the same band is positive.
+pub(crate) const ARC_RADIUS_PAST_THE_BAND: &str = "a validated arc's radius, which the profile's \
+     arc_radius gate decided past the band, was not decided positive where its wall is minted";
+
+/// **The premise a revolved arc's ring stands on**, where the torus's
+/// ring witness refuses: the profile's `arc_radius` gate decided the
+/// tube positive, and the revolve's `axis_arc_reach` the ring half
+/// `R − r`, each on the run's band, so the same two margins read on the
+/// same band are positive.
+pub(crate) const ARC_RING_PAST_THE_BAND: &str = "a revolved arc's torus, whose tube the profile's \
+     arc_radius gate and whose ring half the revolve's axis_arc_reach decided past the band, was \
+     not decided a ring where its wall is minted";
+
+/// **The premise a revolved arc's sheet stands on**, where the spindle
+/// sheet's witness refuses: the profile's `arc_radius` gate decided the
+/// tube positive; the revolve's `axis_arc_center` decided the centre's
+/// radial coordinate `rc` nonzero and `axis_arc_reach` decided `rc − r`
+/// not positive, each on the run's band, so a sheet at `R = rc` or at the
+/// horn's `R = r` reads its tube, its sphere end and its horn end as the
+/// range asks on the same band. Its far end `R + r`, the arc's farthest
+/// reach from the axis, is at least the radial coordinate of an end off
+/// the axis, which the vertex's class decided past the band; with both
+/// ends on the axis it is the arc's sagitta over its chord along the
+/// axis, which the profile's straightness gate decided past the band.
+pub(crate) const ARC_SHEET_PAST_THE_BAND: &str = "a revolved arc's spindle sheet, whose tube the \
+     profile's arc_radius gate and whose centre and reach the revolve's axis_arc_center and \
+     axis_arc_reach decided past the band, was not decided a sheet where its wall is minted";
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -1892,9 +1941,14 @@ mod tests {
             let center = circle.frame().origin();
             let radius = circle.radius();
             let sign = |m: S| m.sign_within(band).map(|d| d.sign).ok();
-            let start = Curve3::circle_at(&circle.frame(), radius, lit(0.0));
+            let start =
+                Curve3::circle_at(&circle.frame(), geom_core::Size::fixture(radius), lit(0.0));
             let rim = q_from - center;
-            let end = Curve3::circle_at(&circle.frame(), radius, spec.param_end);
+            let end = Curve3::circle_at(
+                &circle.frame(),
+                geom_core::Size::fixture(radius),
+                spec.param_end,
+            );
             [
                 sign(start.distance(q_from)),
                 sign(rim.dot(rim) - radius.powi(2)),
@@ -2316,7 +2370,7 @@ pub(crate) mod must_carry_fixtures {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 0.25,
+            radius: geom::Radius::fixture(0.25, geom_core::Tol::witness()),
         };
         in_band_at(&plane, &cylinder, &z_axis(), in_band())
     }

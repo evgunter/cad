@@ -26,7 +26,12 @@ fn door(surface: &Surface<f64>, circle: Curve3<f64>) -> Result<(), PropsError> {
 /// the cylinder's, decided on the refusing path by `props_rim_fit`.
 #[test]
 fn a_circle_in_an_axial_plane_off_the_cylinder_is_off_its_surface() {
-    let circle = Curve3::circle(p3(0.0, 0.0, 0.0), v3(1.0, 0.0, 0.0), 5.0, v3(0.0, 1.0, 0.0));
+    let circle = Curve3::circle(
+        p3(0.0, 0.0, 0.0),
+        v3(1.0, 0.0, 0.0),
+        geom_core::Size::fixture(5.0),
+        v3(0.0, 1.0, 0.0),
+    );
     assert_eq!(
         door(&surf::cylinder(1.0), circle),
         Err(PropsError::OffSurface {
@@ -41,14 +46,24 @@ fn a_circle_in_an_axial_plane_off_the_cylinder_is_off_its_surface() {
 /// holds the axis is the valid one, no iso curve of the chart.
 #[test]
 fn a_circle_in_an_axial_plane_off_the_sphere_is_off_its_surface() {
-    let off = Curve3::circle(p3(0.0, 0.0, 0.0), v3(1.0, 0.0, 0.0), 5.0, v3(0.0, 1.0, 0.0));
+    let off = Curve3::circle(
+        p3(0.0, 0.0, 0.0),
+        v3(1.0, 0.0, 0.0),
+        geom_core::Size::fixture(5.0),
+        v3(0.0, 1.0, 0.0),
+    );
     assert_eq!(
         door(&surf::sphere(1.0), off),
         Err(PropsError::OffSurface {
             what: "props_rim_fit"
         })
     );
-    let on = Curve3::circle(p3(0.6, 0.0, 0.0), v3(1.0, 0.0, 0.0), 0.8, v3(0.0, 1.0, 0.0));
+    let on = Curve3::circle(
+        p3(0.6, 0.0, 0.0),
+        v3(1.0, 0.0, 0.0),
+        geom_core::Size::fixture(0.8),
+        v3(0.0, 1.0, 0.0),
+    );
     assert_eq!(
         door(&surf::sphere(1.0), on),
         Err(PropsError::NotIsoRectangle {
@@ -63,14 +78,24 @@ fn a_circle_in_an_axial_plane_off_the_sphere_is_off_its_surface() {
 #[test]
 fn circles_off_the_torus_are_off_its_surface() {
     let torus = surf::torus(2.0, 0.5);
-    let coaxial = Curve3::circle(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), 7.0, v3(1.0, 0.0, 0.0));
+    let coaxial = Curve3::circle(
+        p3(0.0, 0.0, 0.0),
+        v3(0.0, 0.0, 1.0),
+        geom_core::Size::fixture(7.0),
+        v3(1.0, 0.0, 0.0),
+    );
     assert_eq!(
         door(&torus, coaxial),
         Err(PropsError::OffSurface {
             what: "props_rim_fit"
         })
     );
-    let axial = Curve3::circle(p3(0.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), 3.0, v3(1.0, 0.0, 0.0));
+    let axial = Curve3::circle(
+        p3(0.0, 0.0, 0.0),
+        v3(0.0, 1.0, 0.0),
+        geom_core::Size::fixture(3.0),
+        v3(1.0, 0.0, 0.0),
+    );
     assert_eq!(
         door(&torus, axial),
         Err(PropsError::OffSurface {
@@ -86,7 +111,12 @@ fn circles_off_the_torus_are_off_its_surface() {
 /// a quarter turn apart.
 #[test]
 fn a_circle_of_the_cylinders_radius_in_an_axial_plane_is_off_its_surface() {
-    let circle = Curve3::circle(p3(0.0, 0.0, 0.0), v3(1.0, 0.0, 0.0), 1.0, v3(0.0, 1.0, 0.0));
+    let circle = Curve3::circle(
+        p3(0.0, 0.0, 0.0),
+        v3(1.0, 0.0, 0.0),
+        geom_core::Size::fixture(1.0),
+        v3(0.0, 1.0, 0.0),
+    );
     assert_eq!(
         door(&surf::cylinder(1.0), circle),
         Err(PropsError::OffSurface {
@@ -102,7 +132,12 @@ fn a_circle_of_the_cylinders_radius_in_an_axial_plane_is_off_its_surface() {
 /// centre. The refusing path reads `‖w × n‖` beside the norm.
 #[test]
 fn a_circle_with_the_spheres_norm_but_off_its_normal_is_off_its_surface() {
-    let circle = Curve3::circle(p3(0.0, 0.6, 0.0), v3(1.0, 0.0, 0.0), 0.8, v3(0.0, 1.0, 0.0));
+    let circle = Curve3::circle(
+        p3(0.0, 0.6, 0.0),
+        v3(1.0, 0.0, 0.0),
+        geom_core::Size::fixture(0.8),
+        v3(0.0, 1.0, 0.0),
+    );
     assert_eq!(
         door(&surf::sphere(1.0), circle),
         Err(PropsError::OffSurface {
@@ -145,10 +180,9 @@ fn a_line_ellipse_or_spiric_on_a_surface_it_cannot_lie_on_is_off_it() {
     let ellipse = Curve3::ellipse(
         p3(0.0, 0.0, 0.0),
         v3(0.0, 0.0, 1.0),
-        1.0,
-        0.5,
+        geom_core::Size::fixture(1.0),
+        geom_core::Size::fixture(0.5),
         v3(1.0, 0.0, 0.0),
-        band(),
     )
     .expect("an ellipse");
     assert_eq!(
@@ -159,10 +193,9 @@ fn a_line_ellipse_or_spiric_on_a_surface_it_cannot_lie_on_is_off_it() {
     let wide = Curve3::ellipse(
         p3(0.0, 0.0, 0.0),
         v3(0.0, 0.0, 1.0),
-        2.5,
-        1.5,
+        geom_core::Size::fixture(2.5),
+        geom_core::Size::fixture(1.5),
         v3(1.0, 0.0, 0.0),
-        band(),
     )
     .expect("an ellipse");
     assert_eq!(
@@ -174,8 +207,7 @@ fn a_line_ellipse_or_spiric_on_a_surface_it_cannot_lie_on_is_off_it() {
         p3(0.0, 0.0, 0.0),
         v3(0.0, 0.0, 1.0),
         v3(1.0, 0.0, 0.0),
-        2.0,
-        0.5,
+        geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         0.3,
         band(),
     )
@@ -197,7 +229,12 @@ fn a_line_ellipse_or_spiric_on_a_surface_it_cannot_lie_on_is_off_it() {
 #[test]
 fn a_rim_whose_incidence_the_band_cannot_decide_escalates_on_the_torus() {
     let off = 3.0 * band().zero();
-    let circle = Curve3::circle(p3(off, 0.0, 0.0), v3(0.0, 0.0, 1.0), 7.0, v3(1.0, 0.0, 0.0));
+    let circle = Curve3::circle(
+        p3(off, 0.0, 0.0),
+        v3(0.0, 0.0, 1.0),
+        geom_core::Size::fixture(7.0),
+        v3(1.0, 0.0, 0.0),
+    );
     let got = door(&surf::torus(2.0, 0.5), circle);
     assert!(matches!(&got, Err(PropsError::Escalated { .. })), "{got:?}");
 }

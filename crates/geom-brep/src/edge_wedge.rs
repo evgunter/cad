@@ -650,6 +650,10 @@ impl Separation {
 #[cfg(any(test, feature = "test-support"))]
 #[must_use]
 #[allow(clippy::panic)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test fixture states its frame raw (clippy.toml, the frame mints)"
+)]
 pub fn zero_end_stop(band: Band) -> WedgeEscalation {
     let floor = geom::Surface::Plane {
         frame: geom::Frame::new(
@@ -934,7 +938,7 @@ mod tests {
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         );
         let n = core::num::NonZeroU32::new(5).unwrap();

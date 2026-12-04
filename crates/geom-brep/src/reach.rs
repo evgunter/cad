@@ -147,6 +147,46 @@ impl<'r, T: Real> ReachBounds<'r, T> {
     }
 }
 
+/// **A reach read on the value channel**
+/// ([`geom_core::real::Real::without_tangent`]): the same reach, each
+/// bound without its tangent, for a reading whose coefficient is read
+/// on that channel. It owns the reach it reads, so its bounds can read
+/// the bound from above on first ask, as the reach's own do.
+pub struct TangentFree<'r, T: Real> {
+    reach: ReachBounds<'r, T>,
+}
+
+impl<'r, T: Real> TangentFree<'r, T> {
+    /// `reach`, read on the value channel.
+    #[must_use]
+    pub fn of(reach: ReachBounds<'r, T>) -> Self {
+        Self { reach }
+    }
+
+    /// The reach's bounds without their tangents.
+    #[must_use]
+    pub fn bounds(&self) -> ReachBounds<'_, T::Value> {
+        ReachBounds {
+            points: self.reach.points.without_tangent(),
+            cap: self.reach.cap.map(Lever::without_tangent),
+            above: match self.reach.above {
+                Above::Exact => Above::Exact,
+                Above::Lazy(_) => Above::Lazy(self),
+                Above::Missing => Above::Missing,
+            },
+        }
+    }
+}
+
+impl<T: Real> ReadAbove<T::Value> for TangentFree<'_, T> {
+    fn above(&self) -> Option<Lever<T::Value>> {
+        match self.reach.above {
+            Above::Lazy(read) => read.above().map(Lever::without_tangent),
+            Above::Exact | Above::Missing => None,
+        }
+    }
+}
+
 impl<T: Decide> ReachBounds<'_, T> {
     /// The bound from above: the cover's reach, read on first ask, and
     /// the fold's arm, which bounds the reach whether or not a cover is
@@ -163,11 +203,17 @@ impl<T: Decide> ReachBounds<'_, T> {
         let Some(cap) = self.cap else {
             return cover(self.above);
         };
-        let binds = geom_core::k_stats::decide_reported(
-            REACH_FOLD_BINDS,
-            Margin::of(self.points.length() - cap.length()),
-            band,
-        );
+        // An undecided reading reads the cover, and the nearer of the two
+        // bounds from above stands: it decides nothing, so its escalation
+        // is not logged as a cause; its verdicts are.
+        let (binds, log) = geom_core::k_stats::detached(|| {
+            geom_core::k_stats::decide_reported(
+                REACH_FOLD_BINDS,
+                Margin::of(self.points.length() - cap.length()),
+                band,
+            )
+        });
+        geom_core::k_stats::splice_superseded(log);
         if matches!(
             binds,
             Ok(Decided {
@@ -236,31 +282,74 @@ impl<T: Real> Levered<T> {
     }
 }
 
-/// **Which of a decision's signs are one action**: every sign its own
-/// (a class, a side), or a Zero acted on as one definite sign is (a
-/// test that asks only whether the reading is that sign's opposite).
-/// A Zero at the bound from below with that sign at the bound from above
-/// is one action at every length between them, and is served.
+mod sealed {
+    pub trait Sealed {}
+}
+
+/// **Which of a decision's signs are one action, and so what the door
+/// hands back**: every sign its own ([`EverySign`]: a class, a side,
+/// answered as the three-valued [`Decided`]), or a Zero acted on as a
+/// Positive is ([`ZeroAsPositive`]: a test that asks only whether the
+/// reading is Negative, answered as that `bool`). A Zero at the bound
+/// from below with the alike sign at the bound from above is one action
+/// at every length between them, and is served. The declaration is the
+/// answer's type, so a caller cannot declare two signs one action and
+/// then act on them apart: what it is handed does not tell them apart.
+pub trait Acts: sealed::Sealed + Copy {
+    /// What the door hands back for a decided reading.
+    type Answer;
+    /// Whether a Zero at the bound from below over `sign` at the bound
+    /// from above is one action.
+    fn alike(sign: Sign) -> bool;
+    /// The answer a decided reading gives.
+    fn answer(decided: Decided) -> Self::Answer;
+}
+
+/// Each sign is its own action: the door answers the [`Decided`] reading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Acts {
-    /// Each sign is its own action.
-    EverySign,
-    /// A Zero is acted on as this sign is.
-    ZeroAs(Sign),
+pub struct EverySign;
+
+impl sealed::Sealed for EverySign {}
+
+impl Acts for EverySign {
+    type Answer = Decided;
+    fn alike(_: Sign) -> bool {
+        false
+    }
+    fn answer(decided: Decided) -> Decided {
+        decided
+    }
+}
+
+/// A Zero is acted on as a Positive is: the door answers whether the
+/// reading is Negative, and nothing else.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ZeroAsPositive;
+
+impl sealed::Sealed for ZeroAsPositive {}
+
+impl Acts for ZeroAsPositive {
+    type Answer = bool;
+    fn alike(sign: Sign) -> bool {
+        sign == Sign::Positive
+    }
+    fn answer(decided: Decided) -> bool {
+        decided.sign == Sign::Negative
+    }
 }
 
 /// **A decision levered at a reach**: its row, its straddle row, and
 /// which of its signs are one action ([`Acts`]).
 #[derive(Clone, Copy, Debug)]
-pub struct ReachRows {
+pub struct ReachRows<A: Acts> {
     /// The decision's own row: its readings, and a Zero no bound from
     /// above stands behind.
     pub name: &'static str,
     /// The straddle row: a Zero at the bound from below against a sign at
     /// the bound from above it acts on otherwise.
     pub straddle: &'static str,
-    /// Which signs are one action.
-    pub acts: Acts,
+    /// Which signs are one action, and so what the door answers.
+    pub acts: A,
 }
 
 /// **The one door a reading levered at a reach is decided through**
@@ -271,15 +360,15 @@ pub struct ReachRows {
 ///
 /// The reading's escalation at either bound, the straddle, or the Zero
 /// no bound from above stands behind.
-pub fn decide_at_reach<T: Decide>(
-    rows: ReachRows,
+pub fn decide_at_reach<T: Decide, A: Acts>(
+    rows: ReachRows<A>,
     reading: Levered<T>,
     reach: ReachBounds<'_, T>,
     band: Band,
-) -> Result<Decided, Indeterminate> {
+) -> Result<A::Answer, Indeterminate> {
     let lower = geom_core::k_stats::decide_reported(rows.name, reading.at(reach.below()), band)?;
     if lower.sign != Sign::Zero {
-        return Ok(lower);
+        return Ok(A::answer(lower));
     }
     decide_past_a_zero(rows, lower, reading, reach, band)
 }
@@ -297,13 +386,13 @@ pub fn decide_at_reach<T: Decide>(
 ///
 /// The reading's escalation at the bound from above, the straddle, or the
 /// Zero no bound from above stands behind.
-pub fn decide_past_a_zero<T: Decide>(
-    rows: ReachRows,
+pub fn decide_past_a_zero<T: Decide, A: Acts>(
+    rows: ReachRows<A>,
     lower: Decided,
     reading: Levered<T>,
     reach: ReachBounds<'_, T>,
     band: Band,
-) -> Result<Decided, Indeterminate> {
+) -> Result<A::Answer, Indeterminate> {
     debug_assert_eq!(
         lower.sign,
         Sign::Zero,
@@ -311,7 +400,7 @@ pub fn decide_past_a_zero<T: Decide>(
         rows.name
     );
     if reach.is_exact() {
-        return Ok(lower);
+        return Ok(A::answer(lower));
     }
     let Some(above) = reach.above(band) else {
         return Err(geom_core::k_stats::gate_rejection(
@@ -322,16 +411,16 @@ pub fn decide_past_a_zero<T: Decide>(
         ));
     };
     let upper = geom_core::k_stats::decide_reported(rows.name, reading.at(above), band)?;
-    match (upper.sign, rows.acts) {
-        (Sign::Zero, _) => Ok(lower),
-        (sign, Acts::ZeroAs(alike)) if sign == alike => Ok(lower),
-        (Sign::Positive, _) => Err(geom_core::k_stats::straddle(
+    match upper.sign {
+        Sign::Zero => Ok(A::answer(lower)),
+        sign if A::alike(sign) => Ok(A::answer(lower)),
+        Sign::Positive => Err(geom_core::k_stats::straddle(
             rows.straddle,
             lower,
             upper,
             band,
         )),
-        (Sign::Negative, _) => Err(geom_core::k_stats::straddle(
+        Sign::Negative => Err(geom_core::k_stats::straddle(
             rows.straddle,
             upper,
             lower,
@@ -364,7 +453,7 @@ mod tests {
     use geom_core::test_support::fixture_lever;
     use geom_core::{Band, Lever, Sign, Tol};
 
-    use super::{Acts, Levered, ReachBounds, ReachRows, ReadAbove, decide_at_reach};
+    use super::{Levered, ReachBounds, ReachRows, ReadAbove, ZeroAsPositive, decide_at_reach};
     use crate::dihedral::DIHEDRAL_WEDGE_ROWS;
 
     fn band() -> Band {
@@ -428,25 +517,25 @@ mod tests {
     }
 
     /// **A Zero over a sign the decision acts on as it acts on a Zero is
-    /// served** ([`Acts::ZeroAs`]); over the other sign it is a straddle.
+    /// served** ([`ZeroAsPositive`]); over the other sign it is a straddle.
     #[test]
     fn a_zero_over_a_sign_acted_on_alike_is_served() {
         let rows = ReachRows {
-            acts: Acts::ZeroAs(Sign::Positive),
-            ..DIHEDRAL_WEDGE_ROWS
+            name: DIHEDRAL_WEDGE_ROWS.name,
+            straddle: DIHEDRAL_WEDGE_ROWS.straddle,
+            acts: ZeroAsPositive,
         };
         let far = cover(1e3);
-        let alike = decide_at_reach(
+        let negative = decide_at_reach(
             rows,
             Levered::first(small()),
             ReachBounds::lazy(fixture_lever(1.0), &far),
             band(),
         )
         .unwrap();
-        assert_eq!(
-            alike.sign,
-            Sign::Zero,
-            "the Zero at the bound from below is served"
+        assert!(
+            !negative,
+            "the Zero at the bound from below is served, as a Positive is"
         );
         let other = decide_at_reach(
             rows,

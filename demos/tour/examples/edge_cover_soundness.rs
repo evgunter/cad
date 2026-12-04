@@ -40,7 +40,7 @@ fn main() {
                         continue;
                     };
                     let (t0, t1) = curve.params();
-                    let lifted = curve.carrier().map_scalar(Interval::from_f64);
+                    let lifted = curve.carrier().map_scalar(pncad::geom_core::lift::Embed);
                     let Ok(cover) = lifted.cover_over(ParamWindow::new(
                         Interval::from_f64(t0),
                         Interval::from_f64(t1),

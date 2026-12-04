@@ -182,7 +182,7 @@ use crate::validate::decide;
 ///
 /// A wall's rows read its face extent off its cover, as the split's
 /// chords through the same wall do (`chord_join::section_reach`).
-pub(super) fn apply_rule_a<T: Decide>(
+pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     star: &Star<T>,
@@ -456,7 +456,7 @@ fn straight<T: Decide>(body: &Body<T>, edge: EdgeKey) -> bool {
 /// (module docs). Checks the no-consecutive-ONs invariant loudly first
 /// (the book assumes it; we refuse if it fails). `readings` is rule
 /// (a)'s per-entry report of what it read of each face.
-pub(super) fn apply_rule_b<T: Decide>(
+pub(super) fn apply_rule_b<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     star: &Star<T>,
     (classes, unresolved): (&mut [PlaneSide], &[bool]),
@@ -525,7 +525,7 @@ pub(super) fn apply_rule_b<T: Decide>(
 /// its outward normal, decided at the same extent's reach
 /// ([`geom_brep::enters_material_at_reach`]). Where either face is a cone at its apex, both are read along
 /// the edge's ray ([`StarFace::normal_along`]).
-fn edge_wedge<T: Decide>(
+fn edge_wedge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     star: &Star<T>,
     k: usize,

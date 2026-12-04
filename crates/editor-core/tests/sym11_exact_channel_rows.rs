@@ -77,21 +77,36 @@ use crate::m10_9_pins_interval::measured_studies;
 /// where it is measured and owed an account
 /// (`work/sym/the-bracket-proves-fewer-and-freezes-more-with-the-radius-stored-as-decided.md`).
 ///
+/// The link's frozen column rose first with the tangent certificate's
+/// witness read through C2's limb 2 and its touch read as one signed
+/// separation (TANG, PR 7880, `dc6604a106`; bisected over main's first
+/// parents, its first parent `a034a29df3` reads 656): 656 → 669 at
+/// ε = 1e-9, with symbolic 805 and numeric 929 unchanged, so no
+/// decision moved; thirteen more nodes of the forms that read builds
+/// freeze into indeterminates.
+///
+/// The link's and the bracket's frozen ceilings rose again with the edge
+/// certificate's within-band reader, whose first stage decides each
+/// rim's closed form before limb 2's enclosure: decisions added, not
+/// theorems gone numeric, since their symbolic columns rose with them
+/// (the link 805 → 829 symbolic, its frozen ceiling 670, covering 669;
+/// the bracket 1310 → 1342, 374 → 376).
+///
 /// With a reading levered at a wedge's reach decided at both bounds of
 /// the reach (`geom_brep::decide_at_reach`), a Zero at the bound from
 /// below is asked again at the bound from above. On these documents that
 /// bound is the fold's curvature arm, which sets the reach
 /// (`geom_brep::REACH_FOLD_BINDS`, one numeric reading each), so no cover
-/// is read and no form newly freezes. The link proves 28 more, the
-/// bracket 14, the pad 56 (805 → 833, 1310 → 1324, 1471 → 1527), each a
-/// `dihedral_wedge` Zero asked again; the ceilings are main's. The link's
-/// 668 over its 656 is main's, owed by
-/// `work/green/main-red-sym11s-link-freezes-669-forms-against-a-ceiling-of-656.md`.
+/// is read and no form newly freezes. The floors rise by the Zeros asked
+/// again, the link 28, the bracket 14, the pad 56, each a `dihedral_wedge`
+/// Zero (805 → 833, 1310 → 1324, 1471 → 1527); the ceilings are main's.
+/// The documents read 857, 1356 and 1563, frozen 670, 376 and 59, at ε
+/// 1e-6, 1e-9 and 1e-12.
 const PAST_THE_CEILING: [(&str, Option<&str>, u64, u64); 5] = [
     ("two_hole_plate", None, 951, 36),
     ("r1_annulus", None, 511, 36),
-    ("r2_link", None, 833, 656),
-    ("r2_filleted_bracket", None, 1324, 374),
+    ("r2_link", None, 833, 670),
+    ("r2_filleted_bracket", None, 1324, 376),
     ("r2_rounded_pad", None, 1527, 59),
 ];
 

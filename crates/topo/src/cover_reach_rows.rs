@@ -125,11 +125,11 @@ fn a_ruled_face_on_a_lone_vertex_has_no_cover() {
         },
         geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         },
         geom::Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: 0.5,
+            half_angle: geom::HalfAngle::fixture(0.5),
         },
     ] {
         let mut body = crate::Body::<f64>::new();
@@ -199,7 +199,12 @@ fn a_minted_plane_faces_cover_holds_its_interior() {
     let half_disc = [
         (geom::Curve3::line(a, UnitVec3::exact_x()), 0.0, 2.0),
         (
-            geom::Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x()),
+            geom::Curve3::circle(
+                Point3::origin(),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(1.0),
+                Vec3::unit_x(),
+            ),
             0.0,
             core::f64::consts::PI,
         ),
@@ -219,13 +224,18 @@ fn a_minted_cone_faces_cover_holds_its_apex() {
     let (half, h) = (0.5_f64, 1.0_f64);
     let r = h * half.tan();
     let rim = (
-        geom::Curve3::circle(Point3::new(0.0, 0.0, h), Vec3::unit_z(), r, Vec3::unit_x()),
+        geom::Curve3::circle(
+            Point3::new(0.0, 0.0, h),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(r),
+            Vec3::unit_x(),
+        ),
         0.0,
         core::f64::consts::TAU,
     );
     let cone = geom::Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: half,
+        half_angle: geom::HalfAngle::fixture(half),
     };
     let near = minted_near(&cone, &[rim], &[Point3::new(r, 0.0, h)], Point3::origin());
     assert!(

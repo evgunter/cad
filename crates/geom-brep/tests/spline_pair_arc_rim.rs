@@ -93,7 +93,7 @@ fn rim(r: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -237,7 +237,7 @@ fn limbs_at<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     b: &NurbsSurface<f64>,
 ) -> Result<PlaneNurbsLimbs<T>, PlaneNurbsRefusal> {
     nurbs_pair_limbs(
-        &carrier.map_scalar(T::from_f64),
+        &carrier.map_scalar(geom_core::lift::Stated(T::from_f64)),
         (T::from_f64(params.0), T::from_f64(params.1)),
         &a.map_scalar(T::from_f64),
         &b.map_scalar(T::from_f64),
@@ -253,7 +253,7 @@ fn pick_at<T: Decide>(
     chart: &NurbsSurface<f64>,
 ) -> Result<Option<Pcurve<T>>, geom_core::Indeterminate> {
     geom_brep::pick_arc_rim(
-        &carrier.map_scalar(T::from_f64),
+        &carrier.map_scalar(geom_core::lift::Stated(T::from_f64)),
         (T::from_f64(t0), T::from_f64(span)),
         &geom::Surface::Nurbs(chart.map_scalar(T::from_f64).into()),
         band(),
@@ -335,7 +335,7 @@ fn an_in_band_certificate_reads_the_fitted_image<
         image,
         T::zero(),
         T::from_f64(TURN),
-        &carrier.map_scalar(T::from_f64),
+        &carrier.map_scalar(geom_core::lift::Stated(T::from_f64)),
         &geom::Surface::Nurbs(wall.map_scalar(T::from_f64).into()),
         band(),
     );
@@ -388,7 +388,7 @@ fn an_in_band_closed_form_gives_way_to_the_measured_row<T: Decide + Bounds>() {
     let chart = cylinder(1, TURN);
     let closed = geom_brep::probe_pick(
         "pcurve_iso_arc_row_direction",
-        &carrier.map_scalar(T::from_f64),
+        &carrier.map_scalar(geom_core::lift::Stated(T::from_f64)),
         (T::zero(), T::from_f64(span)),
         &geom::Surface::Nurbs(chart.map_scalar(T::from_f64).into()),
         band(),
@@ -513,7 +513,7 @@ fn rim_at(z: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, z),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -533,9 +533,9 @@ fn plane_lane_at<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         ),
     };
     geom_brep::plane_nurbs_incidence(
-        &carrier.map_scalar(T::from_f64),
+        &carrier.map_scalar(geom_core::lift::Stated(T::from_f64)),
         (T::from_f64(t0), T::from_f64(t1)),
-        &plane.map_scalar(T::from_f64),
+        &plane.map_scalar(geom_core::lift::Embed),
         &geom::Surface::Nurbs(cylinder(1, TURN).map_scalar(T::from_f64).into()),
         None,
         band(),

@@ -66,7 +66,7 @@ fn a_tiny_lune_on_a_wide_sphere_levers_every_edge_at_the_bodys_own_extent() {
             let lune = t.body.faces().any(|(fk, _)| {
                 matches!(
                     t.body.face_surface(fk).unwrap(),
-                    geom::Surface::Sphere { radius, .. } if (radius - R_SPHERE).abs() < 1e-9
+                    geom::Surface::Sphere { radius, .. } if (radius.get() - R_SPHERE).abs() < 1e-9
                 )
             });
             lune.then_some(t.body)
@@ -88,9 +88,8 @@ fn a_tiny_lune_on_a_wide_sphere_levers_every_edge_at_the_bodys_own_extent() {
         "the body is small beside its sphere: {diameter}"
     );
     for (edge, _) in body.edges() {
-        let reach = topo::edge_wedge_reach(&body, edge, band)
+        let reach = topo::test_support::reach_below(&body, edge, band)
             .unwrap()
-            .below()
             .length();
         assert!(
             reach <= 2.0 * diameter,

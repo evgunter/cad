@@ -93,7 +93,8 @@ pub(super) fn chord_u_ref<T: Decide>(
 /// **The section plane's frame**, standing at the world origin: `w` the
 /// normal `n` as the split holds it, and `u` [`chord_u_ref`]'s
 /// direction, the chord's part square to `n` normalized
-/// ([`RigidMotion::squared_about`], `n` kept bit for bit). The split
+/// ([`RigidMotion::squared_about_stated`], `n` kept bit for bit, its
+/// stated-point read at an enclosure scalar kept). The split
 /// plane is a point and a decided normal, with no frame of its own to
 /// turn, so the section's frame is derived from its normal and its
 /// chord, and nothing is decided.
@@ -103,7 +104,7 @@ pub(super) fn chord_frame<T: Decide>(
     points: &[Point3<T>],
     n: UnitVec3<T>,
 ) -> RigidMotion<T> {
-    RigidMotion::squared_about(Point3::origin(), n, chord_direction(body, l, points))
+    RigidMotion::squared_about_stated(Point3::origin(), n, chord_direction(body, l, points))
 }
 
 /// The direction [`chord_u_ref`] reads before it is taken into the
@@ -239,7 +240,7 @@ impl<H> From<Torn> for NestFault<H> {
 /// # Errors
 ///
 /// [`NestFault`].
-pub(super) fn nest<T: Decide, O, H>(
+pub(super) fn nest<T: geom_brep::ScalarLanes, O, H>(
     body: &Body<T>,
     outlines: Vec<(O, LoopKey)>,
     holes: Vec<(H, LoopKey)>,
@@ -539,8 +540,8 @@ mod edge_pair_rows {
         Edge {
             carrier: Curve3::Ellipse(Ellipse::new(
                 Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                a,
-                b,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
             )),
             params,
             elliptic: true,
@@ -670,7 +671,11 @@ mod far_clear_rows {
             let along = axis.cross(outward);
             let frame = geom::Frame::new(centre, axis, u);
             let ellipse = Edge {
-                carrier: Curve3::Ellipse(geom::Ellipse::new(frame, a, b)),
+                carrier: Curve3::Ellipse(geom::Ellipse::new(
+                    frame,
+                    geom_core::Size::fixture(a),
+                    geom_core::Size::fixture(b),
+                )),
                 params: (0.0, core::f64::consts::TAU),
                 elliptic: true,
             };

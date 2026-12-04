@@ -1027,24 +1027,40 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// **∖'s check on an operand part it reverts and nothing joins
 /// afterwards**: the single-operand fallback's B whole, and the
 /// containment fallback's cavity. Each line where two of its edges lie
-/// ([`crate::census::collinear_overlaps`]) reaches the result as the
-/// reversal leaves it, so each is refused: where four or more sheets
-/// meet on a line, reversing each face's side always mis-pairs them.
+/// ([`crate::census::collinear_overlaps`]), and each curve two of its
+/// curved edges overlap along ([`crate::census::curved_overlaps`]),
+/// reaches the result as the reversal leaves it, so each is refused:
+/// where four or more sheets meet along one carrier, reversing each
+/// face's side always mis-pairs them. A curved pair whose one-curve
+/// reading escalates in band is not read as one here, so it is reverted;
+/// tier 3 refuses it where the two tie at a vertex (`HigherOrder`), and
+/// nothing else does.
 ///
 /// # Errors
 ///
-/// [`BooleanError::Revert`]: such a line. [`BooleanError::Escalated`]
+/// [`BooleanError::Revert`]: such a line or curve. [`BooleanError::Escalated`]
 /// ([`BooleanDecision::LineEdges`]): a pair the band cannot read, an
 /// in-band reading of the input.
-fn no_unjoined_line<T: Decide + Bounds>(
+fn no_unjoined_coincidence<T: Decide + Bounds>(
     body: &crate::body::Body<T>,
     band: Band,
 ) -> Result<(), BooleanError> {
     let lines = crate::census::collinear_overlaps(body, band).map_err(collinear_escalated)?;
-    match lines.first() {
-        Some(line) => Err(BooleanError::Revert {
+    if let Some(line) = lines.first() {
+        return Err(BooleanError::Revert {
             operand: Operand::B,
             source: line.refusal(),
+        });
+    }
+    let pad = crate::boxes::sweep_pad(band);
+    let boxed = |e| crate::boxes::edge_box(body, e, pad);
+    match crate::census::curved_overlaps(body, band, boxed).first() {
+        Some(&(edges, at)) => Err(BooleanError::Revert {
+            operand: Operand::B,
+            source: crate::revert::RevertError::CoincidentArcs {
+                edges,
+                at: crate::census::witness(at),
+            },
         }),
         None => Ok(()),
     }
@@ -1265,7 +1281,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     ];
     let ledger = ledger(&red, decls, ([&scaffold[0], &scaffold[1]], [a, b]))?;
     let substituted = connected.fates.substituted.clone();
-    let tangent_lines = red.tangent_lines.clone();
+    let tangent_loci = red.tangent_loci.clone();
     let point_touches = red.point_touches.clone();
     let fin = setopfinish(op, red, &connected, a, b, band, tol)?;
     let cut_roots = match &pass {
@@ -1415,7 +1431,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         body,
         kind: BooleanResultKind::Seamed,
         naming,
-        verdicts: GlueVerdict::of_rows(&coincidences, &tangent_lines, &point_touches),
+        verdicts: GlueVerdict::of_rows(&coincidences, &tangent_loci, &point_touches),
         coincidences,
     }))
 }
@@ -2156,7 +2172,7 @@ fn has_lone_vertex<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
 /// definitely off a curved face's carrier (a planar face's placement
 /// never says so): the section did not put it there
 /// ([`witness_reads`]).
-pub(crate) fn place_witness<T: Decide>(
+pub(crate) fn place_witness<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     p: Point3<T>,
@@ -2206,7 +2222,7 @@ pub(crate) struct FaceRow<T: Real> {
 /// # Errors
 ///
 /// The box builder's own errors.
-pub(crate) fn face_rows<T: Decide + Bounds>(
+pub(crate) fn face_rows<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     band: Band,
 ) -> Result<Vec<FaceRow<T>>, BooleanError> {
@@ -2235,7 +2251,11 @@ fn overlap_reach<T: Real>(
     b: &crate::cover::FaceCovered<T>,
     band: Band,
 ) -> geom_brep::Reach<T> {
-    geom_brep::Reach::Ball(crate::cover::meet_within(a, b, boxes::sweep_pad(band)))
+    geom_brep::Reach::Ball(crate::cover::meet_within(
+        a,
+        b,
+        boxes::sweep_pad_width(band),
+    ))
 }
 
 /// **The section certificate's per-pair rule** for A's face `fa` (the
@@ -2374,7 +2394,7 @@ fn witness_pair(
 /// ([`crate::live::NAMES_ONLY_LIVE`] / [`crate::body::WALKS_CLOSE`];
 /// [`crate::live::OPERATORS_KEEP_LINKS`]).
 #[track_caller]
-fn face_boundary_meets<T: Decide + Bounds>(
+fn face_boundary_meets<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     face: FaceKey,
     (circle, region): (crate::separating::Item<T>, &bvh::Aabb),
@@ -2553,12 +2573,20 @@ pub(crate) enum Exempt<'r> {
     /// junction's departures place every point of it the two faces share
     /// on an edge of each, with the interiors leaving it on opposite
     /// sides (`[topo]` README, C4's `Junction`): no point of it lies in
-    /// both interiors.
+    /// both interiors. And the pairs the glue door glued tangent along a
+    /// coaxial circle ([`geom_brep::coaxial_tangent`]): the circle is every
+    /// point the two carriers share, each carrier in one closed side of
+    /// the other, so the faces touch there and cross nowhere, and no
+    /// interior point of either lies past the other's carrier. Which
+    /// circles the glue door glues, and what that leans on, is its guard's
+    /// (`glue::decided_glue`).
     NoCrossings {
         /// The `Rest` pairs.
         rest: &'r [(FaceKey, FaceKey)],
-        /// The junctions on a lone tangent parallel.
-        junctions: &'r [(FaceKey, FaceKey)],
+        /// The pairs glued along one parallel: a rim junction whose held
+        /// section is that lone parallel, and a tangency glued along a
+        /// coaxial circle the guard admits.
+        parallels: &'r [(FaceKey, FaceKey)],
         /// The point touches the declaration door decided
         /// (`point_touch`), held by both faces or at a vertex of one:
         /// the touch is all of where the pair meets, glued on its
@@ -2577,11 +2605,11 @@ impl Exempt<'_> {
             Self::Rest(pairs) => pairs.contains(&(fa, fb)),
             Self::NoCrossings {
                 rest,
-                junctions,
+                parallels,
                 touches,
             } => {
                 rest.contains(&(fa, fb))
-                    || junctions.contains(&(fa, fb))
+                    || parallels.contains(&(fa, fb))
                     || touches.contains(&(fa, fb))
             }
         }
@@ -2598,6 +2626,9 @@ struct Evidence<'r> {
     /// answers where the section is their lone tangent parallel
     /// ([`Exempt::NoCrossings`]).
     junctions: &'r [(FaceKey, FaceKey)],
+    /// The tangencies the glue door glued along a coaxial circle, which
+    /// the section pass answers ([`Exempt::NoCrossings`]).
+    circles: Vec<(FaceKey, FaceKey)>,
     /// The point touches the declaration door decided (`point_touch`),
     /// held by both faces or at a vertex of one, answered without their
     /// section.
@@ -2620,6 +2651,12 @@ impl<'r> Evidence<'r> {
         Self {
             rest: &red.rest_contacts,
             junctions: &red.junction_contacts,
+            circles: red
+                .tangent_loci
+                .iter()
+                .filter(|(_, locus)| matches!(locus, crate::rim_wedge::Locus::Rim(_)))
+                .map(|(&pair, _)| pair)
+                .collect(),
             touches: &red.point_touches,
             settled: &red.coincident,
             events,
@@ -2696,6 +2733,7 @@ impl Evidence<'static> {
     const NONE: Self = Self {
         rest: &[],
         junctions: &[],
+        circles: Vec::new(),
         touches: &[],
         settled: &[],
         events: &BTreeSet::new(),
@@ -2746,7 +2784,7 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     evidence: &Evidence<'_>,
     band: Band,
 ) -> Result<Vec<PairVerdict>, BooleanError> {
-    let junctions: Vec<(FaceKey, FaceKey)> = evidence
+    let parallels: Vec<(FaceKey, FaceKey)> = evidence
         .junctions
         .iter()
         .copied()
@@ -2755,6 +2793,7 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 .held((a, fa), (b, fb))
                 .is_some_and(super::section_cert::lone_tangent_parallel)
         })
+        .chain(evidence.circles.iter().copied())
         .collect();
     section_pairs(
         a,
@@ -2764,7 +2803,7 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         SectionPath::Fallback,
         Exempt::NoCrossings {
             rest: evidence.rest,
-            junctions: &junctions,
+            parallels: &parallels,
             touches: evidence.touches,
         },
         |fa, fb| evidence.events.contains(&(fa, fb)),
@@ -4287,7 +4326,7 @@ pub(super) enum DoorInBand {
 /// [`BooleanError::Escalated`] on the door's margin in band, typed as
 /// `door` says; [`BooleanError::ClassificationInvariant`] where the point
 /// reads off the carrier.
-pub(super) fn piece_reading<T: Decide>(
+pub(super) fn piece_reading<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
@@ -4909,7 +4948,7 @@ struct Clones<'b, T: Real> {
     joint: &'b std::cell::OnceCell<(Body<T>, GraftMap)>,
 }
 
-impl<'b, T: Decide> Clones<'b, T> {
+impl<'b, T: geom_brep::ScalarLanes> Clones<'b, T> {
     /// The two clones in one body, and B's keys there.
     ///
     /// # Errors
@@ -6806,8 +6845,8 @@ struct SphereCutIn<T: Real> {
     face: FaceKey,
     /// The sphere's center.
     center: Point3<T>,
-    /// Its radius.
-    radius: T,
+    /// Its radius, the sphere's witness's size.
+    radius: geom_core::Size<T>,
     /// The section the cut is across.
     section: CutSection<T>,
     /// The normal of the meridian plane the cut runs in, where the
@@ -6979,7 +7018,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
             // alike: the section certificate places the circle inside
             // one face (R-loop), and that face takes the cut
             // ([`SphereCutIn`]).
-            let ball_box = boxes::centred_box(center, radius, pad);
+            let ball_box = boxes::centred_box(center, radius.get(), pad);
             for (y_row, (yf, _)) in y_rows.iter().zip(y.faces()) {
                 if y_row.face != yf {
                     return Err(BooleanError::ClassificationInvariant {
@@ -7007,7 +7046,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     &geom::Surface::Plane { frame } => {
                         let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                         let (side, s) =
-                            match ball_against_plane(center, radius, origin, normal, band) {
+                            match ball_against_plane(center, radius.get(), origin, normal, band) {
                                 Ok(read) => read,
                                 Err(diag) => {
                                     if !faces()?.is_empty() {
@@ -7035,7 +7074,8 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                 // of every boundary-edge box cannot
                                 // cross the boundary, so one exact
                                 // witness extends to the whole circle.
-                                let (foot, rho) = sphere_plane_circle(center, radius, normal, s);
+                                let (foot, rho) =
+                                    sphere_plane_circle(center, radius.get(), normal, s);
                                 let circle = crate::separating::Circle {
                                     frame: frame.with_origin(foot),
                                     radius: rho,
@@ -7079,7 +7119,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                         (holder, SectionRefusal::Loop) => {
                                             cut_ins.push(plane_circle_cut_in(
                                                 (x_is, holder),
-                                                (center, radius),
+                                                (center, radius.size()),
                                                 (foot, rho),
                                                 (normal, u_ref),
                                             ));
@@ -7135,7 +7175,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         // decided margin.
                         let gap = match crate::validate::decide_nonzero(
                             "bool_sphere_sphere_gap",
-                            Margin::of(d - (radius + r2)),
+                            Margin::of(d - (radius.get() + r2.get())),
                             band,
                         ) {
                             Ok(gap) => gap,
@@ -7154,8 +7194,8 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                 // other) is boundary-disjoint too;
                                 // anything else is the sphere×sphere
                                 // seam frontier.
-                                let big = radius.max(r2);
-                                let small = radius.min(r2);
+                                let big = radius.get().max(r2.get());
+                                let small = radius.get().min(r2.get());
                                 // Neither separated nor strictly nested:
                                 // the CARRIERS cross in a circle while the
                                 // crossing layer found no edge crossing a
@@ -7249,7 +7289,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         // reach costs the operation its answer.
                         if !ball_may_reach(
                             (y, yf, &y_row.bbox),
-                            (center, radius, &ball_box),
+                            (center, radius.get(), &ball_box),
                             axes.of(a, b, band),
                             pad,
                             band,
@@ -7286,7 +7326,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// ([`sphere_plane_circle`]), on the plane's `normal` and `u_ref`.
 fn plane_circle_cut_in<T: Real>(
     (operand, holder): (Operand, FaceKey),
-    (center, radius): (Point3<T>, T),
+    (center, radius): (Point3<T>, geom_core::Size<T>),
     (foot, rho): (Point3<T>, T),
     (normal, u_ref): (Vec3<T>, Vec3<T>),
 ) -> SphereCutIn<T> {
@@ -7319,16 +7359,16 @@ fn plane_circle_cut_in<T: Real>(
 fn plane_cut_of_sphere<T: Decide>(
     (operand, holder): (Operand, FaceKey),
     center: Point3<T>,
-    radius: T,
+    radius: geom_core::Size<T>,
     plane: geom::Frame<T>,
     band: Band,
 ) -> Result<Option<SphereCutIn<T>>, BooleanError> {
     let normal = plane.axis();
-    match ball_against_plane(center, radius, plane.origin(), normal, band) {
+    match ball_against_plane(center, radius.get(), plane.origin(), normal, band) {
         Ok((NonzeroSign::Positive, s)) => Ok(Some(plane_circle_cut_in(
             (operand, holder),
             (center, radius),
-            sphere_plane_circle(center, radius, normal, s),
+            sphere_plane_circle(center, radius.get(), normal, s),
             (normal, plane.u_ref()),
         ))),
         Ok((NonzeroSign::Negative, _)) => Ok(None),
@@ -7375,7 +7415,7 @@ fn sphere_pair_cut<T: Decide>(
                 operand,
                 face: holder,
                 center,
-                radius,
+                radius: radius.size(),
                 section: CutSection::Circle {
                     foot,
                     rho,
@@ -7402,7 +7442,7 @@ fn sphere_pair_cut<T: Decide>(
 /// escape, so it is asked of the ball whatever part of the sphere the
 /// faces on it keep: a reach of those faces is a subset of the ball, and
 /// a face clear of that subset may still lie inside the ball.
-fn ball_may_reach<T: Decide>(
+fn ball_may_reach<T: geom_brep::ScalarLanes>(
     (y, yf, face_box): (&Body<T>, FaceKey, &bvh::Aabb),
     (center, radius, ball_box): (Point3<T>, T, &bvh::Aabb),
     axes: &[geom_core::UnitVec3<T>],
@@ -7481,11 +7521,12 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
 }
 
 /// **The cut's meridian arc's frame**: about `w`, the meridian plane's
-/// decided normal reversed, its seam the low end's offset `from` the
-/// centre over the radius `r`. The raw offset's part square to `w` is
+/// decided normal reversed and held as decided, its seam the low end's
+/// offset `from` the centre. The offset's raw part square to `w` is
 /// decided a direction (`bool_sphere_cut_arc_seam`), and the frame is
-/// then the one `w` and the seam state ([`geom_core::RigidMotion::squared`]),
-/// its stated-point read at an enclosure scalar kept.
+/// the one `w` and the seam state
+/// ([`geom_core::RigidMotion::from_aim_and_reference`]), its stated-point
+/// read at an enclosure scalar kept.
 ///
 /// # Errors
 ///
@@ -7493,26 +7534,33 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// not a finite direction, or in the band.
 fn meridian_arc<T: Decide>(
     center: Point3<T>,
-    w: Vec3<T>,
-    (from, r): (Vec3<T>, T),
+    w: geom_core::UnitVec3<T>,
+    from: Vec3<T>,
     band: Band,
 ) -> Result<geom::Frame<T>, geom_core::UnitVec3Error> {
-    geom_core::UnitVec3::new(from - w * w.dot(from), "bool_sphere_cut_arc_seam", band)?;
-    Ok(geom::Frame::of_motion(&geom_core::RigidMotion::squared(
+    geom_core::RigidMotion::from_aim_and_reference(
         center,
         w,
-        from / r,
-    )))
+        from,
+        "bool_sphere_cut_arc_seam",
+        band,
+    )
+    .map(|motion| geom::Frame::of_motion(&motion))
+    .map_err(|refusal| refusal.error)
 }
 
 /// **The sphere cut's meridian plane** on its normal `k`, which the
-/// cut decided a direction (`bool_sphere_cut_meridian`), and `h` square
-/// to it: the frame they state ([`geom_core::RigidMotion::squared`]),
-/// whose stated-point read at an enclosure scalar a mint at the scalar
-/// would widen. The decision is the cut's own, so nothing is decided
-/// again here.
-fn meridian_plane<T: Real>(center: Point3<T>, k: Vec3<T>, h: Vec3<T>) -> geom::Frame<T> {
-    geom::Frame::of_motion(&geom_core::RigidMotion::squared(center, k, h))
+/// cut decided a direction (`bool_sphere_cut_meridian`) and holds, and
+/// `h` square to it: the frame they state about the held normal
+/// ([`geom_core::RigidMotion::squared_about_stated`]), whose stated-point
+/// read at an enclosure scalar a mint at the scalar would widen. The
+/// decision is the cut's own, so nothing is decided again here.
+fn meridian_plane<T: Real>(
+    center: Point3<T>,
+    k: geom_core::UnitVec3<T>,
+    h: Vec3<T>,
+) -> geom::Frame<T> {
+    geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(center, k, h))
 }
 
 /// Applies the scan's cut-ins ([`SphereCutIn`]): each face is cut along
@@ -7574,7 +7622,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             decision: BooleanDecision::Sphere(SphereQuestion::CutIn),
             diag,
         };
-        let r = cut.radius;
+        let r = cut.radius.get();
         let sign_as = |name, m: Margin<T>| decide(name, m, band).map_err(esc);
         let face = body.proven_face(cut.face);
         let sphere = face.record().surface;
@@ -7616,7 +7664,10 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 k
             }
         };
-        let k = k.normalize();
+        // The meridian normal, squared and held as a direction: the arc's
+        // and the plane's frames are stated about it.
+        let k_dir = geom_core::UnitVec3::squared(k);
+        let k = k_dir.get();
         let h = k.cross(axis);
         // The cut's half-meridian, a curve on the face's sphere: its chart
         // framed on `h`, its meridian at azimuth `0`. A boundary arc lies
@@ -7640,6 +7691,10 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             }
             Err(geom_brep::curve_pair::on_surface::FamilyRefusal::NoFrame { .. }) => {
                 return Err(refuse_at(cut.face, "the sphere's meridian has no plane"));
+            }
+            // The meridian's radius is the sphere's witness, a size.
+            Err(geom_brep::curve_pair::on_surface::FamilyRefusal::Size { .. }) => {
+                return Err(corrupt("cut-in: the sphere's meridian radius is no size"));
             }
             Err(geom_brep::curve_pair::on_surface::FamilyRefusal::NoSuchFamily(refused)) => {
                 unreachable!("a sphere has meridians: {refused:?}")
@@ -7993,10 +8048,28 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     Margin::metered(t1 - t0, geom_core::InfSpeed::new(cr)),
                 )? == Sign::Positive;
                 for meeting in roots {
-                    let p = meeting.point;
+                    // A circle against a plane is a closed form: solved.
+                    let Some((t, p)) = meeting.place.solved() else {
+                        return Err(corrupt(
+                            "cut-in: a boundary arc's crossing of the cut's meridian plane \
+                             is no closed form",
+                        ));
+                    };
+                    // A meeting an end holds by its run is at that end.
+                    let p = match meeting.on_span {
+                        geom_brep::curve_face::OnSpan::Joined { end, .. } => {
+                            carrier.eval(match end {
+                                geom_brep::curve_pair::SpanEnd::Start => t0,
+                                geom_brep::curve_pair::SpanEnd::Stop => t1,
+                            })
+                        }
+                        geom_brep::curve_face::OnSpan::Inside
+                        | geom_brep::curve_face::OnSpan::End(_) => p,
+                    };
                     let (theta, at_end) = match meeting.on_span {
-                        geom_brep::curve_face::OnSpan::Inside { t } => (t, false),
-                        geom_brep::curve_face::OnSpan::End(_) => (t0, true),
+                        geom_brep::curve_face::OnSpan::Inside => (t, false),
+                        geom_brep::curve_face::OnSpan::End(_)
+                        | geom_brep::curve_face::OnSpan::Joined { .. } => (t0, true),
                     };
                     let at_pole = sign_as(
                         "bool_sphere_cut_pole",
@@ -8177,18 +8250,18 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         // are poles it is a rounded zero of either sign.
         let span = w.dot(u_arc.cross(to_hi)).abs().atan2(u_arc.dot(to_hi));
         let carrier = geom::Curve3::Circle(geom::Circle::new(
-            meridian_arc(cut.center, w, (p_lo - cut.center, r), band).map_err(|refusal| {
-                match refusal {
+            meridian_arc(cut.center, k_dir.reversed(), p_lo - cut.center, band).map_err(
+                |refusal| match refusal {
                     geom_core::UnitVec3Error::Escalated(diag) => esc(diag),
                     _ => refuse(
                         "the cut's low end stands on its meridian's axis: its arc has no seam",
                     ),
-                }
-            })?,
-            r,
+                },
+            )?,
+            cut.radius,
         ));
         let plane = body.add_surface(geom::Surface::Plane {
-            frame: meridian_plane(cut.center, k, h),
+            frame: meridian_plane(cut.center, k_dir, h),
         });
         let created = body.mef(
             crate::euler::MefSite::Chords {
@@ -8424,7 +8497,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             if op == BooleanOp::Subtract {
                 // Read here: the void door decides nothing, so its own
                 // reading is structural.
-                no_unjoined_line(&b_body, band)?;
+                no_unjoined_coincidence(&b_body, band)?;
             }
             let solid = single_solid(&body).map_err(|e| super::CarveStep::Fallback.refused(e))?;
             let graft = if op == BooleanOp::Subtract {
@@ -8598,7 +8671,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 naming,
                 verdicts: GlueVerdict::of_rows(
                     &coincidences,
-                    &red.tangent_lines,
+                    &red.tangent_loci,
                     &red.point_touches,
                 ),
                 coincidences,
@@ -8819,7 +8892,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
     let reduction_contacts = contacts.clone();
     let mut body = body;
     if kind == BooleanResultKind::OperandB && op == BooleanOp::Subtract {
-        no_unjoined_line(&body, band)?;
+        no_unjoined_coincidence(&body, band)?;
         body = body.revert().map_err(|source| BooleanError::Revert {
             operand: Operand::B,
             source,
@@ -8949,7 +9022,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         body,
         kind,
         naming,
-        verdicts: GlueVerdict::of_rows(&coincidences, &red.tangent_lines, &red.point_touches),
+        verdicts: GlueVerdict::of_rows(&coincidences, &red.tangent_loci, &red.point_touches),
         coincidences,
     }))
 }
@@ -10198,7 +10271,7 @@ mod tests {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let ruling = geom::Curve3::line(
             Point3::new(0.0, 0.0, 0.0),
@@ -10368,8 +10441,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: big,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
         };
         let normal = Vec3::new(sin, 0.0, -cos);
         let bitangent = geom::Surface::Plane {
@@ -10377,7 +10449,12 @@ mod tests {
         };
         let center = Point3::new(0.0, r, 0.0);
         let touch = Point3::new(big - r * sin, 0.0, r * cos);
-        let circle = geom::Curve3::circle(center, normal, big, (touch - center) / big);
+        let circle = geom::Curve3::circle(
+            center,
+            normal,
+            geom_core::Size::fixture(big),
+            (touch - center) / big,
+        );
         for i in 0..geom_brep::CERT_SAMPLES {
             let p = circle.eval(geom_brep::sample_param(-1.0, 1.0, i));
             let on = |s: &geom::Surface<f64>| geom_brep::implicit_residual(s, p).abs() < 1e-12;
@@ -10721,7 +10798,7 @@ mod tests {
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let fitted = geom::Curve3::Nurbs(std::sync::Arc::new(
@@ -10923,7 +11000,7 @@ mod tests {
                             geom_core::Vec3::new(0.0, 0.0, 1.0),
                             geom_core::Vec3::new(1.0, 0.0, 0.0),
                         ),
-                        radius: 1.0,
+                        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
                     sense: true,
                 },
@@ -10935,7 +11012,7 @@ mod tests {
             panic!("the cap's carrier is the sphere");
         };
         let center = frame.origin();
-        let ball_box = boxes::centred_box(center, radius, pad);
+        let ball_box = boxes::centred_box(center, radius.get(), pad);
         for (what, (x, y, z), reached) in [
             (
                 "inside the ball, off the cap",
@@ -10957,7 +11034,7 @@ mod tests {
                 assert_eq!(
                     ball_may_reach(
                         (&other, yf, &face_box),
-                        (center, radius, &ball_box),
+                        (center, radius.get(), &ball_box),
                         axes.of(&capped, &other, band),
                         pad,
                         band,
@@ -12000,7 +12077,7 @@ mod witness_rows {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod meridian_arc_rows {
     use super::meridian_arc;
-    use geom_core::{Band, Point3, Tol, UnitVec3Error, Vec3};
+    use geom_core::{Band, Point3, Tol, UnitVec3, UnitVec3Error, Vec3};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -12008,9 +12085,13 @@ mod meridian_arc_rows {
 
     #[test]
     fn the_cut_arcs_seam_is_its_raw_offset_decided() {
-        let (center, w, r) = (Point3::new(1.0, -2.0, 0.5), Vec3::new(0.0, 0.0, -1.0), 2.0);
+        let (center, w, r) = (
+            Point3::new(1.0, -2.0, 0.5),
+            UnitVec3::squared(Vec3::new(0.0, 0.0, -1.0)),
+            2.0,
+        );
         let from = Vec3::new(0.0, 2.0, 0.0);
-        let Ok(frame) = meridian_arc(center, w, (from, r), band()) else {
+        let Ok(frame) = meridian_arc(center, w, from, band()) else {
             panic!("a seam square to the axis is a direction");
         };
         let bits = |v: Vec3<f64>| [v.x, v.y, v.z].map(f64::to_bits);
@@ -12021,12 +12102,12 @@ mod meridian_arc_rows {
                 frame.u_ref()
             ]
             .map(bits),
-            [center - Point3::origin(), w, from / r].map(bits),
+            [center - Point3::origin(), w.get(), from / r].map(bits),
             "the frame the axis and the seam state"
         );
         assert!(
             matches!(
-                meridian_arc(center, w, (Vec3::new(0.0, 0.0, 2.0), r), band()),
+                meridian_arc(center, w, Vec3::new(0.0, 0.0, 2.0), band()),
                 Err(UnitVec3Error::Degenerate)
             ),
             "a low end on the axis has no seam"
@@ -12035,10 +12116,13 @@ mod meridian_arc_rows {
 
     #[test]
     fn a_low_end_off_the_axis_inside_the_band_is_not_a_seam() {
-        let (center, w, r) = (Point3::new(1.0, -2.0, 0.5), Vec3::new(0.0, 0.0, -1.0), 2.0);
+        let (center, w) = (
+            Point3::new(1.0, -2.0, 0.5),
+            UnitVec3::squared(Vec3::new(0.0, 0.0, -1.0)),
+        );
         let near = Vec3::new(0.0, 0.5 * band().zero(), 2.0);
         assert!(
-            meridian_arc(center, w, (near, r), band()).is_err(),
+            meridian_arc(center, w, near, band()).is_err(),
             "a low end off the axis inside the band is not decided a seam"
         );
         let small = 0.01;
@@ -12048,7 +12132,7 @@ mod meridian_arc_rows {
             "normalized, the offset would stand past the band"
         );
         assert!(
-            meridian_arc(center, w, (near, small), band()).is_err(),
+            meridian_arc(center, w, near, band()).is_err(),
             "on a small sphere the raw offset, not its direction, is decided"
         );
     }

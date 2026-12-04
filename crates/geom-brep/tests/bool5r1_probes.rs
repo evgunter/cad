@@ -35,7 +35,7 @@ fn great_flipped(u: f64, lat0: f64, lat1: f64, a: u32, b: u32) -> LoopEdge<f64> 
         Curve3::circle(
             p3(0.0, 0.0, 0.0),
             v3(-u.sin(), u.cos(), 0.0),
-            RS,
+            geom_core::Size::fixture(RS),
             v3(u.cos(), u.sin(), 0.0),
         ),
         -lat0,
@@ -127,14 +127,14 @@ fn probe_tilted_off_origin_wedge_measures_by_the_closed_form() {
     let u_ref = rot(Vec3::new(1.0, 0.0, 0.0));
     let s = Surface::Sphere {
         frame: geom::Frame::new(c, axis, u_ref),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let meridian = |u: f64, t0: f64, t1: f64, a: u32, b: u32| {
         topo::edge(
             Curve3::circle(
                 c,
                 rot(Vec3::new(u.sin(), -u.cos(), 0.0)),
-                r,
+                geom_core::Size::fixture(r),
                 rot(Vec3::new(u.cos(), u.sin(), 0.0)),
             ),
             t0,

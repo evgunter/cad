@@ -49,12 +49,12 @@ fn surface<T: Real>(cyl: bool, c: Point3<f64>, a: Vec3<f64>, radius: f64) -> geo
     if cyl {
         geom::Surface::Cylinder {
             frame: geom::Frame::new(pt(c), vc(a), vc(u_ref)),
-            radius: T::from_f64(radius),
+            radius: geom::Radius::fixture_at(radius, geom_core::Tol::witness()),
         }
     } else {
         geom::Surface::Sphere {
             frame: geom::Frame::new(pt(c), vc(a), vc(u_ref)),
-            radius: T::from_f64(radius),
+            radius: geom::Radius::fixture_at(radius, geom_core::Tol::witness()),
         }
     }
 }

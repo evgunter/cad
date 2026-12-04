@@ -16,21 +16,22 @@
 //!
 //! The review's `forbidden/` crate proved these do **not** compile against
 //! `T: Real` — the no-comparison / no-extraction discipline is structural.
-//! They are kept in `compile_fail` doctest form to match the repo idiom
-//! (see `crates/topo/src/entity.rs`), but note rustdoc does not run
-//! integration-test doctests, so these are documentation of the review's
-//! findings, not executed gates.
+//! The blocks below record the review's findings and nothing runs them
+//! (rustdoc collects no doctest from an integration-test target), so the
+//! claims they state are unguarded here.
 //!
 //! `Real` exposes no ordering — `a < b` fails to typecheck:
 //!
-//! ```compile_fail,E0369
+//! ```text
+//! // rustc refuses this with E0369
 //! use geom_core::Real;
 //! pub fn cmp<T: Real>(a: T, b: T) -> bool { a < b }
 //! ```
 //!
 //! ...no equality:
 //!
-//! ```compile_fail,E0369
+//! ```text
+//! // rustc refuses this with E0369
 //! use geom_core::Real;
 //! pub fn eq<T: Real>(a: T, b: T) -> bool { a == b }
 //! ```
@@ -38,12 +39,14 @@
 //! ...no `Ord`-family sorting (`sort` needs `Ord`, `sort_by` needs
 //! `partial_cmp` from `PartialOrd`):
 //!
-//! ```compile_fail,E0277
+//! ```text
+//! // rustc refuses this with E0277
 //! use geom_core::Real;
 //! pub fn sort_them<T: Real>(v: &mut Vec<T>) { v.sort(); }
 //! ```
 //!
-//! ```compile_fail,E0599
+//! ```text
+//! // rustc refuses this with E0599
 //! use geom_core::Real;
 //! pub fn sort_them<T: Real>(v: &mut Vec<T>) {
 //!     v.sort_by(|a, b| a.partial_cmp(b).unwrap());
@@ -52,24 +55,28 @@
 //!
 //! ...no `Sum` (accumulation is written as an explicit fold):
 //!
-//! ```compile_fail,E0277
+//! ```text
+//! // rustc refuses this with E0277
 //! use geom_core::Real;
 //! pub fn total<T: Real>(v: &[T]) -> T { v.iter().copied().sum() }
 //! ```
 //!
 //! ...no value-level sign extraction and no scalar collapse:
 //!
-//! ```compile_fail,E0599
+//! ```text
+//! // rustc refuses this with E0599
 //! use geom_core::Real;
 //! pub fn sig<T: Real>(a: T) -> T { a.signum() }
 //! ```
 //!
-//! ```compile_fail,E0599
+//! ```text
+//! // rustc refuses this with E0599
 //! use geom_core::Real;
 //! pub fn extract<T: Real>(a: T) -> f64 { a.to_f64() }
 //! ```
 //!
-//! ```compile_fail,E0605
+//! ```text
+//! // rustc refuses this with E0605
 //! use geom_core::Real;
 //! pub fn extract<T: Real>(a: T) -> f64 { a as f64 }
 //! ```
