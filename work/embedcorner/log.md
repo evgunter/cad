@@ -1412,3 +1412,13 @@ The lane's reason is that a plane tangent to a hole and the hole's cylinder meet
 - PR 8222 is open, at head 04de3fe9c6. There are 15 moves, all one class: refusal to refusal, `LineWedges{Overlap}` pre-empted by `ResultInvalid{CoincidentWedgesOverlap}`. They are 12 topo, 1 sweep and 2 editor-core.
 - The lane was still waiting on a ruling I gave at 18:08Z, so that message was lost in transit (the class logged earlier). I re-sent ruling (a), re-pin with the 18:08Z conditions, which covers the editor-core rows under "public error moves". I also re-sent the retarget to main after 8189's merge.
 - **Mutant survivors M6–M9:** the meeting and ends of a curved run are unread. No gate row reaches a run whose points read different wedges. The lane disclosed this in the PR only, so I asked it to file a P3 issue (a guard that cannot go red).
+
+## 2026-12-04 19:42Z — 8195's four arms: (i) certifies 26 that (ii) does not; round 4
+
+- **The lane's measurement** (b16ffe795f). On PR 8195's four tests, 120 asks per arm, Embedded counts are: alone 77, +(i) 112, +(ii) 89, both 112. So (i) certifies 26 asks that (ii) misses, and (ii) certifies none that (i) misses. The 26 are tied_parted territory: a tied vertex whose wall side is an *open* arc, `Curve(past=v)` from 8195's alone conic reading. (ii)'s curve side reads only a closed edge's join, so they walk to Budget{Depth 40}.
+- **So neither reading, as built, covers the other.** (i) misses the 82 notied asks (plane tangent to a hole), and (ii) misses these 26. The round-3 recommendation rested on "(i) certifies nothing (ii) does not", which was measured on the census door only, not on 8195's tests. That is the third proxy-census miss today.
+- The lane also found that its merge of (i) into the measure branch had dropped two hunks of 84b7973b. Restored at b16ffe795f. Its earlier numbers ran with `nojoin`, so they are unaffected.
+- **Done:**
+  - The crease designers A and B are unarchived and sent round 4 with the table. Questions: is the diagnosis right; does one reading cover both populations (e.g. (ii) with an open-arc tied side); if not, which division of territory, and is it semantic; and what do they now recommend.
+  - The hold note on PR 8191 now carries the table and says the recommendation is out of date.
+- **Trailer slip:** 8d8ced2a9a's `Claude-Session` names the lane's session instead of this one. It is pushed, so under merge-only it stays.
