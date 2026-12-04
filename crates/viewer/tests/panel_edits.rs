@@ -756,6 +756,7 @@ test_utils::f6_variants! {
         Range,
         NoDocumentDirectory,
         Workspace,
+        SaveNotHeld,
         SelfInstance,
         ProfileEditStale,
         BundleStale,

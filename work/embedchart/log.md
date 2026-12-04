@@ -454,3 +454,10 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
 - nodes-union re-pin: PR 8152 (no src). Single Opus review dispatched at
   `015f224e5`. The PR closed EMBEDCONE's beside-the-wrap row; lane told to
   revert to evidence-only and leave the status to EMBEDCONE.
+
+## 2026-12-04 17:41Z
+
+- Usage ran out ~21:33Z on 2026-12-03; every working lane stopped
+  mid-turn (8129 fix pass, 8138 fix pass, 8152 lane and its reviewer,
+  lens-pencil) with nothing pushed. Usage restored; all five resumed on
+  main `eb01dbd02`.
