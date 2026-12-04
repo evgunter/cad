@@ -58,7 +58,11 @@ fn stored<T: crate::ScalarLanes + StoresCrossing>(
     let [m] = inside[..] else {
         panic!("one crossing inside the span: {:?}", found.meetings);
     };
-    let t = m.place.stored(&span, surface, band()).expect("the door").0;
+    let (t, _, _) = m
+        .place
+        .stored(&span, surface, band())
+        .expect("the door")
+        .into_parts();
     (t, matches!(m.place, Place::Proposed(_)))
 }
 
@@ -436,7 +440,11 @@ fn a_lines_crossing_of_a_spline_chart_is_stored_on_the_chart_within_its_bracket(
             let p = line.eval(t);
             (p.z - 0.6 * p.x * p.y).abs()
         };
-        let (t, _) = m.place.stored(&span, &surface, band()).expect("the door");
+        let (t, _, _) = m
+            .place
+            .stored(&span, &surface, band())
+            .expect("the door")
+            .into_parts();
         let (lo, hi) = proposal.bracket();
         assert!(lo <= t && t <= hi, "{lean:?}: {t} within [{lo}, {hi}]");
         assert!(off(t) <= band().zero(), "{lean:?}: stored {} off", off(t));
@@ -500,7 +508,11 @@ fn a_candidate_beside_another_sheet_is_stored_within_its_own_bracket() {
             "the {label} crossing, {at}, in [{lo}, {hi}]"
         );
     }
-    let (t, p) = first.place.stored(&span, &surface, b).expect("the door");
+    let (t, p, _) = first
+        .place
+        .stored(&span, &surface, b)
+        .expect("the door")
+        .into_parts();
     let (lo, hi) = near.bracket();
     assert!(lo <= t && t <= hi, "{t} within [{lo}, {hi}]");
     // ON the chart: within the band's zero of one of its two planes here.

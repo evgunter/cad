@@ -646,7 +646,7 @@ fn a_circle_grazing_a_tubes_top_across_its_centre_circle_refuses() {
 fn a_pair_the_band_cannot_part_is_one_window() {
     let l = line([0.0; 3], [1.0, 0.0, 0.0]);
     let span = Span::new(&l, (0.0, 1.0));
-    let placed = super::cross::place(&span, &[0.5, 0.5 + 1e-12], &|_| false, band());
+    let placed = super::cross::place(&span, &[0.5, 0.5 + 1e-12], &[], &|_| false, band());
     assert!(
         placed.meetings.is_empty() && placed.refused.len() == 1,
         "{:?} {:?}",

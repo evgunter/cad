@@ -2723,6 +2723,12 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "BooleanDecision::of_plane_coincidence",
         1,
     ),
+    (
+        "face_reading_rows.rs",
+        "a_spline_crossing_within_its_reach_of_the_trim_refuses",
+        "BooleanDecision::Containment",
+        1,
+    ),
     ("recl.rs", "recl_edges", "Coincide::EdgeOnEdge", 2),
     ("recl.rs", "recl_sectors", "Coincide::TangentSide", 1),
     (

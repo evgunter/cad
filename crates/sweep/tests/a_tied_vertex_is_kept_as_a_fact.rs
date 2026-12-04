@@ -7,6 +7,11 @@
 //! the wall, and the lens a plane touching a bore's rim cuts. Each is
 //! asked as built, turned about a generic axis, a hundred units out on
 //! non-dyadic coordinates, and mirrored across a generic plane.
+//!
+//! The embedding question reads the tie from the verdict and, the
+//! second-order arm not built, refuses a solid holding one
+//! `Uncertified { shared: Vertex(v), arm: SecondOrder }`, naming a
+//! vertex the tie is kept at.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::bores::halves_at_rest;
@@ -15,6 +20,9 @@ use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, SketchPlane};
 use sweep::test_support::{brick, finished, sketch_at};
 use sweep::{ExtrudeSide, Extrusion, extrude};
+use topo::clearance::{
+    Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
+};
 use topo::{AtRestBody, Body};
 
 fn tol() -> Tol {
@@ -123,16 +131,9 @@ fn ties(what: &str, body: &Body<f64>) -> Vec<(Point3<f64>, Option<geom_brep::Wed
     ties
 }
 
-/// **A plane tangent to a hole's wall, at a vertex they share alone.**
-/// The cutter's wall `x = 1` union the plate touches the hole's wall
-/// along the ruling `x = 1, y = 0`; at its ends `(1, 0, 0)` and
-/// `(1, 0, 1)` the cutter's wall and the hole's share the vertex alone,
-/// and the cap's line edge and the hole's circle leave it along `±y`.
-/// Tier 3 keeps four ties, two at each end: the cap's two horns between
-/// the line and the circle, each `Cusp`, κ_rel the circle's curvature
-/// 1, in every pose.
-#[test]
-fn a_plane_tangent_to_a_hole_keeps_its_tied_vertices() {
+/// The holed plate union a cutter whose wall `x = 1` touches the hole's
+/// wall along the ruling `x = 1, y = 0`.
+fn plane_tangent_to_a_hole() -> AtRestBody<f64> {
     let plate = plate_with_hole();
     let cutter = finished(
         "the cutter",
@@ -143,8 +144,20 @@ fn a_plane_tangent_to_a_hole_keeps_its_tied_vertices() {
         Ok(topo::BooleanResult::Body(b)) => b.body,
         other => panic!("plate ∪ cutter: want a body, got {other:?}"),
     };
-    let union = finished("plate ∪ cutter", union, tol());
-    for (label, body, pose) in posed("plate ∪ cutter", &union) {
+    finished("plate ∪ cutter", union, tol())
+}
+
+/// **A plane tangent to a hole's wall, at a vertex they share alone.**
+/// The cutter's wall `x = 1` union the plate touches the hole's wall
+/// along the ruling `x = 1, y = 0`; at its ends `(1, 0, 0)` and
+/// `(1, 0, 1)` the cutter's wall and the hole's share the vertex alone,
+/// and the cap's line edge and the hole's circle leave it along `±y`.
+/// Tier 3 keeps four ties, two at each end: the cap's two horns between
+/// the line and the circle, each `Cusp`, κ_rel the circle's curvature
+/// 1, in every pose.
+#[test]
+fn a_plane_tangent_to_a_hole_keeps_its_tied_vertices() {
+    for (label, body, pose) in posed("plate ∪ cutter", &plane_tangent_to_a_hole()) {
         let got = ties(&label, &body);
         assert_eq!(got.len(), 4, "{label}: two horns at each end: {got:?}");
         for z in [0.0, 1.0] {
@@ -171,6 +184,29 @@ fn a_plane_tangent_to_a_hole_keeps_its_tied_vertices() {
 /// lies at `P`; in every pose.
 #[test]
 fn a_plane_touching_a_bore_rim_keeps_the_lens_ties() {
+    let (halves, p) = bore_rim_halves();
+    let mut at_p = 0;
+    for (i, half) in halves.into_iter().enumerate() {
+        for (label, body, pose) in posed(&format!("half {i}"), &half) {
+            let got = ties(&label, &body);
+            for (q, horn, kappa) in &got {
+                assert_eq!(*horn, Some(geom_brep::WedgeEnd::Cusp), "{label}: {q:?}");
+                assert!(*kappa > 1e-3, "{label}: κ_rel {kappa} at {q:?}");
+            }
+            if label.ends_with("as built") {
+                at_p += got
+                    .iter()
+                    .filter(|(q, ..)| (*q - pose(p)).norm() < 1e-9)
+                    .count();
+            }
+        }
+    }
+    assert!(at_p > 0, "a tie at the touching point");
+}
+
+/// The tube's two halves split by a plane touching its bore's rim at
+/// the point it returns, the lens's tied vertex.
+fn bore_rim_halves() -> (Vec<AtRestBody<f64>>, Point3<f64>) {
     let lp = bulge_loop(
         [(0.5, 0.0), (1.0, 0.0), (1.0, 1.0), (0.5, 1.0)]
             .iter()
@@ -194,22 +230,91 @@ fn a_plane_touching_a_bore_rim_keeps_the_lens_ties() {
     let p = Point3::new(0.5 * d.x, 1.0, 0.5 * d.z);
     let plane = topo::test_support::split_plane(p, n, tol());
     let halves: [Body<f64>; 2] = halves_at_rest("the bore rim", &tube, &plane);
-    let mut at_p = 0;
-    for (i, half) in halves.into_iter().enumerate() {
-        let half = finished("a half", half, tol());
-        for (label, body, pose) in posed(&format!("half {i}"), &half) {
-            let got = ties(&label, &body);
-            for (q, horn, kappa) in &got {
-                assert_eq!(*horn, Some(geom_brep::WedgeEnd::Cusp), "{label}: {q:?}");
-                assert!(*kappa > 1e-3, "{label}: κ_rel {kappa} at {q:?}");
-            }
-            if label.ends_with("as built") {
-                at_p += got
-                    .iter()
-                    .filter(|(q, ..)| (*q - pose(p)).norm() < 1e-9)
-                    .count();
+    (
+        halves
+            .into_iter()
+            .map(|half| finished("a half", half, tol()))
+            .collect(),
+        p,
+    )
+}
+
+/// The embedding question's verdict on each solid of `body` that holds a
+/// tied vertex.
+fn at_its_ties(label: &str, body: &Body<f64>) -> Vec<(topo::SolidKey, Embedding)> {
+    let geometric =
+        topo::geometric(body, tol()).unwrap_or_else(|e| panic!("{label}: tier 3 {e:?}"));
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let mut out = Vec::new();
+    for (solid, _) in body.solids() {
+        let faces = body.faces_of_solid(solid).unwrap();
+        let tied = body.vertices().any(|(v, _)| {
+            !geometric.facts().ties(v).is_empty()
+                && body
+                    .faces_of_vertex(v)
+                    .is_some_and(|at| at.iter().any(|f| faces.contains(f)))
+        });
+        if !tied {
+            continue;
+        }
+        let got = topo::clearance::embedded(
+            &geometric,
+            faces,
+            band,
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 1 << 16,
+            },
+        );
+        println!(
+            "[tied] {label}, {solid:?}: {:?} {:?}",
+            got.verdict, got.receipt
+        );
+        out.push((solid, got.verdict));
+    }
+    out
+}
+
+/// **A solid holding a tied vertex is read at second order where the arm
+/// reads its tie**: the plane tangent to a hole, its four horns at the two
+/// ends of the ruling the walls touch along, is embedded in every pose.
+/// The second-order arm reads the wall and the hole at the vertex they
+/// share alone, and the first-order separators read the horns in smaller
+/// cells, where those pairs split rather than refuse at once. The bore
+/// rim's lens halves, which no arm reads, refuse typed. Red if a tie
+/// refuses at once where the arm reads it, or a lens half is certified.
+#[test]
+fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
+    for (label, body, _) in posed("plate ∪ cutter", &plane_tangent_to_a_hole()) {
+        let got = at_its_ties(&label, &body);
+        assert_eq!(got.len(), 1, "{label}: one solid");
+        for (solid, verdict) in got {
+            assert!(
+                matches!(verdict, Embedding::Embedded),
+                "{label}, {solid:?}: {verdict:?}"
+            );
+        }
+    }
+    // The bore rim's lens halves: no arm reads a lens
+    // (`work/embedcorner/a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner.md`),
+    // and a tie whose arm the question reads does not refuse at once, so
+    // each half walks and refuses typed, `Departure` at a shared edge.
+    let (halves, _) = bore_rim_halves();
+    for (i, half) in halves.iter().enumerate() {
+        for (label, body, _) in posed(&format!("half {i}"), half) {
+            for (solid, verdict) in at_its_ties(&label, &body) {
+                assert!(
+                    matches!(
+                        verdict,
+                        Embedding::Refused(EngineRefusal::Uncertified {
+                            shared: SharedCell::Edge(_),
+                            arm: CertificateArm::Departure,
+                            ..
+                        })
+                    ),
+                    "{label}, {solid:?}: a lens half refuses typed: {verdict:?}"
+                );
             }
         }
     }
-    assert!(at_p > 0, "a tie at the touching point");
 }
