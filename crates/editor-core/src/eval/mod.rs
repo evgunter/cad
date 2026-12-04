@@ -3077,14 +3077,13 @@ impl NodeErrorKind {
         }
     }
 
-    /// **Whether this node failed on its pin**: its part's file holds
-    /// another version than the reference pins
-    /// ([`crate::ResolveFault::PinMismatch`]).
+    /// **Whether this node failed on its pin**: the store holds no
+    /// version the reference pins ([`crate::ResolveFault::NotHeld`]).
     #[must_use]
     pub fn fails_on_its_pin(&self) -> bool {
         matches!(
             self.unresolved_reference(),
-            Some((_, crate::part::ResolveFault::PinMismatch))
+            Some((_, crate::part::ResolveFault::NotHeld))
         )
     }
 
