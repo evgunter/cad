@@ -310,9 +310,10 @@ fn a_read_slide_beside_a_rest_steps_its_value_in_the_plane() {
     }
 }
 
-/// **A read direction tilted out of the plane a rest leaves refuses
-/// typed**, decided at evaluation, never re-read along its shadow: the
-/// slanted normal turned 0.3 and 0.001 rad out of the floor.
+/// **A read slide whose stand-off off the plane a rest leaves is past
+/// the band refuses typed**, decided at evaluation: a slide of `0.3`
+/// along the slanted normal turned 0.3 and 0.001 rad out of the floor
+/// stands `0.3·sin τ/√2` off it, about `0.06` and `2e-4`, each past `ε`.
 #[test]
 fn a_read_slide_tilted_out_of_the_plane_refuses_typed() {
     for tilt in [0.3, 1e-3] {

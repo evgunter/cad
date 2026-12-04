@@ -999,10 +999,15 @@ where
         mates.push(crate::mate::solve::ReadMate { mate, on, to });
     }
     let equations = crate::mate::solve::equations_of(doc, constraints);
+    // A bundle with no mate reading a direction decides its slides'
+    // independence in the band, over the session box, as any placement's
+    // are (`[placement.values]`), the identity bundle's included: its
+    // verdict is read off its directions, never off its values.
+    let reads = (mates.is_empty() && values.iter().any(|v| v.line.is_some())).then_some(b);
     if mates.is_empty() && crate::mate::solve::identity_bundle(doc, constraints) {
-        // The identity bundle places by no map, once the rule has
-        // admitted it.
-        crate::mate::solve::solve_bundle(id, &equations, &mates, &values, None, None)?;
+        // The identity bundle places by no map, once the rule and its
+        // read slides' verdict have admitted it.
+        crate::mate::solve::solve_bundle(id, &equations, &mates, &values, None, reads)?;
         return Ok(FoldOut {
             motion: None,
             own: None,
@@ -1055,11 +1060,8 @@ where
                 let reach = crate::mate::value::selection_reach(to, slides);
                 let arm = crate::mate::solve::bundle_arm(reach, &mates, &values)
                     .map_err(|f| fault(*f))?;
-                // Its settle's verdicts (its slides' span and
-                // independence) stay levered over its own bundle
-                // (`work/formwords/a-datums-settle-decides-its-slides-alone.md`).
-                let settle =
-                    crate::mate::solve::bundle_arm(0.0, &mates, &values).map_err(|f| fault(*f))?;
+                // Its slides are decided at its own node, as any
+                // placement's are (`[placement.datums]`).
                 let found = crate::mate::value::Chart::selected_of(
                     *mate,
                     on,
@@ -1069,8 +1071,7 @@ where
                     arm,
                     b,
                     crate::mate::value::DATUM_SELECTION_POLE,
-                )?
-                .map(|chart| chart.settled_over(settle));
+                )?;
                 if found.is_some() {
                     own = Some(crate::mate::value::DatumChart::new(
                         *mate,
@@ -1088,26 +1089,9 @@ where
             break;
         }
     }
-    // A bundle with no mate reading a direction decides its slides over
-    // the copy's reach and the read lines' distances from the origin; a
-    // datum's slides are carried by nothing of its own.
-    let lever = if mates.is_empty() && values.iter().any(|v| v.line.is_some()) {
-        let carried = match &fold {
-            FoldAs::Carries(reach) => reach.clone(),
-            FoldAs::Datum => Ok(0.0),
-        };
-        let arm = crate::mate::coset::Arm::of(
-            carried.map_err(unleverable)?,
-            lines(geom_core::linalg::Point3::origin()),
-        )
-        .map_err(unleverable)?;
-        Some((arm, b))
-    } else {
-        None
-    };
     let passed = crate::mate::value::distinct(passed);
     let motion =
-        match crate::mate::solve::solve_bundle(id, &equations, &mates, &values, chart, lever)? {
+        match crate::mate::solve::solve_bundle(id, &equations, &mates, &values, chart, reads)? {
             // Every placement is the motion its solve composed, at every
             // value and in every lane: nothing re-derives its rigidity.
             crate::mate::solve::Folded::Chained(motion)
