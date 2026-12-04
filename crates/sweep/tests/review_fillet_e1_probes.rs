@@ -275,6 +275,148 @@ mod certified {
         );
     }
 
+    /// **CHARACTERIZATION — a chamfer's straddling setback meets the
+    /// battery where its geometry does, and is named by it.** The
+    /// fillet's straddling radius escalates at predicate 1 (above); a
+    /// chamfer has no predicate 1, so its straddle reaches whatever
+    /// reads the setback first, and that reading blames the geometry for
+    /// an undecided size:
+    ///
+    /// - the cube's corner at `[−1e-3, 1e-3]` escalates
+    ///   `CornerIndependence` (`|det|·d` in band);
+    /// - the same corner at `[−1e-12, 1e-12]` reads `|det|·d` decided
+    ///   zero: `UnbuiltEnd::DependentNormals`, about orthonormal normals;
+    /// - a rod's closed rim, of one arc or three, refuses
+    ///   `UnsupportedGeometry` (the rim and its trim not separated);
+    /// - one arc of a three-arc rim refuses `UnbuiltEnd::Seam`;
+    /// - a smooth seam edge returns the input, as at any size.
+    ///
+    /// Deciding the setback against the band at the chamfer's door would
+    /// answer `work/verdict/blend-size-gate-unmetered-under-epsilon.md`'s
+    /// open question for the chamfer, so these standings are pinned as
+    /// they are and filed there; the row is rewritten with that answer.
+    #[test]
+    fn a_straddling_setbacks_standings_today() {
+        use geom_core::{Arc2, Bounds, Point2, Real};
+        use profile::{Profile, RawLoop, Segment, SketchPlane};
+        let t = Tol::witness();
+        let c = Interval::from_f64;
+        let rod = |n: usize| {
+            let arcs = (0..n)
+                .map(|k| {
+                    let a = core::f64::consts::TAU * k as f64 / n as f64;
+                    (
+                        Point2::new(c(a.cos()), c(a.sin())),
+                        Segment::Arc(Arc2 {
+                            centre: Point2::new(c(0.0), c(0.0)),
+                            radius: c(1.0),
+                            sweep: c(core::f64::consts::TAU / n as f64),
+                        }),
+                    )
+                })
+                .collect::<Vec<_>>();
+            let profile = Profile::new(SketchPlane::xy(), vec![RawLoop::new(arcs)])
+                .validate(t)
+                .expect("a disc");
+            let body = sweep::extrude(
+                &profile,
+                sweep::Extrusion::Distance {
+                    depth: c(1.0),
+                    side: sweep::ExtrudeSide::Along,
+                },
+                t,
+            )
+            .expect("the rod extrudes")
+            .body
+            .into_body();
+            sweep::test_support::finished("the rod", body, t)
+        };
+        let z_of = |body: &topo::Body<Interval>, v| {
+            topo::readback::vertex_point(body, v)
+                .expect("a live vertex")
+                .z
+                .lo()
+        };
+        let top_rim = |body: &topo::Body<Interval>| -> Vec<topo::EdgeKey> {
+            body.edges()
+                .map(|(e, _)| e)
+                .filter(|&e| {
+                    let (u, v) = body.edge_vertices(e).expect("live");
+                    z_of(body, u) == 1.0 && z_of(body, v) == 1.0
+                })
+                .collect()
+        };
+        let seam = |body: &topo::Body<Interval>| -> topo::EdgeKey {
+            body.edges()
+                .map(|(e, _)| e)
+                .find(|&e| {
+                    let (u, v) = body.edge_vertices(e).expect("live");
+                    z_of(body, u) != z_of(body, v)
+                })
+                .expect("a seam ruling")
+        };
+        let wide = Interval::from_bounds(-1e-3, 1e-3);
+        let tight = Interval::from_bounds(-1e-12, 1e-12);
+
+        let cube = sweep::test_support::finished("the cube", cube::<Interval>(1.0, t), t);
+        let edges = all_edges(&cube);
+        let e = chamfer_edges(&cube, &edges, wide, t).expect_err("no chamfer");
+        assert!(
+            matches!(
+                e.error,
+                BlendError::Escalated {
+                    decision: BlendDecision::CornerIndependence,
+                    ..
+                }
+            ),
+            "the cube at a wide straddle: {:?}",
+            e.error
+        );
+        let e = chamfer_edges(&cube, &edges, tight, t).expect_err("no chamfer");
+        assert!(
+            matches!(
+                e.error,
+                BlendError::UnbuiltEnd(sweep::blend::UnbuiltEnd::DependentNormals { .. })
+            ),
+            "the cube at a tight straddle: {:?}",
+            e.error
+        );
+
+        let one = rod(1);
+        let e = chamfer_edges(&one, &top_rim(&one), wide, t).expect_err("no chamfer");
+        assert!(
+            matches!(e.error, BlendError::UnsupportedGeometry { .. }),
+            "a one-arc closed rim: {:?}",
+            e.error
+        );
+        let three = rod(3);
+        let rim = top_rim(&three);
+        let e = chamfer_edges(&three, &rim, wide, t).expect_err("no chamfer");
+        assert!(
+            matches!(e.error, BlendError::UnsupportedGeometry { .. }),
+            "a three-arc closed rim: {:?}",
+            e.error
+        );
+        let e = chamfer_edges(&three, &rim[..1], wide, t).expect_err("no chamfer");
+        assert!(
+            matches!(
+                e.error,
+                BlendError::UnbuiltEnd(sweep::blend::UnbuiltEnd::Seam { .. })
+            ),
+            "one arc of a three-arc rim: {:?}",
+            e.error
+        );
+        let faces = three.faces().count();
+        let built = chamfer_edges(&three, &[seam(&three)], wide, t)
+            .expect("a smooth seam edge is no request for a band");
+        assert_eq!(
+            built.body.faces().count(),
+            faces,
+            "a smooth seam edge returns the input"
+        );
+        assert!(built.blend_faces.is_empty(), "and carves no band");
+    }
+
     /// **An enclosure clear of zero passes the door** — whatever the
     /// battery says next, it is not the mint speaking.
     #[test]
