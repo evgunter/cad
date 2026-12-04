@@ -114,7 +114,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 69;
+const OP_COUNT: usize = 71;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -272,6 +272,17 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             ],
             axis_heading: Formula::turn_over(4).expect("a quarter turn"),
             angle: common::ang(1.0),
+        },
+        SessionOp::AddTube {
+            major_radius: len(0.02),
+            window: pncad::document::TubeWindow::Full,
+            minor_radius: len(0.005),
+        },
+        SessionOp::AddHollowTube {
+            major_radius: len(0.02),
+            window: pncad::document::TubeWindow::Full,
+            minor_radius: len(0.005),
+            wall: len(0.001),
         },
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![node.into(), node.into()]),
@@ -518,6 +529,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::AddDatum { .. } => (63, false),
         SessionOp::AddExtrude { .. } => (31, false),
         SessionOp::AddRevolve { .. } => (32, false),
+        SessionOp::AddTube { .. } => (69, false),
+        SessionOp::AddHollowTube { .. } => (70, false),
         SessionOp::AddBoolean { .. } => (33, false),
         SessionOp::AddSplit { .. } => (34, false),
         SessionOp::AddPattern { .. } => (36, false),
@@ -1104,6 +1117,8 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::EditProfile { .. }
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddRevolve { .. }
+        | SessionOp::AddTube { .. }
+        | SessionOp::AddHollowTube { .. }
         | SessionOp::AddBoolean { .. }
         | SessionOp::AddSplit { .. }
         | SessionOp::AddMirror { .. }

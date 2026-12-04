@@ -104,21 +104,6 @@ const CARVED_STATES: usize = 27;
 /// The Place tool's editor changes among them, one per body moved:
 /// each writes a placement's bundle and makes no feature.
 const TRANSFORM_EDITS: usize = 5;
-/// The placing edits among the carving actions (D10), each riding in
-/// the action that caused it: five booleans each re-targeting its moved
-/// second operand into the plinth's space, its values as written (5).
-/// Every body lands unplaced, so no action writes or re-points a world
-/// placement.
-const PLACING_EDITS: usize = 5;
-/// The naming edit riding in the cutter's second Place: the source the
-/// two placements share is named as the second one is made (VARIABLES
-/// VR4).
-const NAMING_EDITS: usize = 1;
-/// Edits on the session's FINAL path: the twenty-six carving actions'
-/// own edits (`CARVED_STATES` less the root), the world's and the
-/// naming edits among them, and the taller-drum edit — edits, where
-/// `CARVED_STATES` counts states.
-const PATH_EDITS: usize = (CARVED_STATES - 1) + PLACING_EDITS + NAMING_EDITS + 1;
 
 // --- closed forms ---------------------------------------------------
 
@@ -638,7 +623,11 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
         "the abandoned experiment is still a child"
     );
     assert!(
-        history.entry(abandoned).doc().node(block_profile).is_some(),
+        history
+            .doc_at(abandoned)
+            .expect("the state is held")
+            .node(block_profile)
+            .is_some(),
         "…and its document is intact, the block's profile and all"
     );
 
@@ -672,13 +661,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
             .is_none(),
         "the rook saves"
     );
-    let history = session.history();
-    let path_edits: usize = history
-        .path()
-        .into_iter()
-        .map(|id| history.entry(id).edits().len())
-        .sum();
-    assert_eq!(path_edits, PATH_EDITS, "the edits on the current path");
+    let saved_path = session.history().path().len();
     let saved_doc = session.committed_doc().clone();
     assert!(
         session.perform(SessionOp::Open(path)).refusal.is_none(),
@@ -688,9 +671,10 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
         session.committed_doc().bit_eq(&saved_doc),
         "save → reopen is bit-identity on the document"
     );
-    assert!(
-        !session.history().can_undo(),
-        "the file is the document's state, so undo ends at the open"
+    assert_eq!(
+        session.history().path().len(),
+        saved_path,
+        "the reopen attaches at the saved state, its whole path behind it"
     );
     // Same ids, same solid, bit for bit.
     let v_reopened = body_volume(&mut session, carved, tol);

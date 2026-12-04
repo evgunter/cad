@@ -839,7 +839,9 @@ fn every_unresolved_part_badge_meets_the_refusal_standard() {
     // Saved over its own file: a second file would claim the same id,
     // which the store's scan refuses.
     let (_bench, path, instance) = one_instance("std-none", "std-none-asm", tol);
-    let held = viewer::docio::open(&path, tol).expect("the assembly opens");
+    let held = viewer::docio::open(&path, tol)
+        .expect("the assembly opens")
+        .0;
     let mut session = DocSession::inline(held.doc().clone(), tol);
     session.pump();
     let none = match &common::status_of(&session.tree_rows(), instance) {
