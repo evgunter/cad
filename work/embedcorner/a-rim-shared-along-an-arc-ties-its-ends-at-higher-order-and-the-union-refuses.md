@@ -2,7 +2,8 @@
 id: a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses
 kind: issue
 title: A union whose rims share an arc refuses at tier 3: the two coincident rims tie at the arc's ends with no parting (TiedVertexUnread HigherOrder), red on main since 8097
-status: open
+status: parked
+blocked_on: [tier-3-hands-a-coincident-tie-to-the-gate]
 opened: 2026-12-04
 priority: P1
 ---
@@ -55,20 +56,18 @@ lands, the slow set is red on main.
 **Priority P1:** a red row on main whose cause is this program's own
 landed work.
 
-## Open, blocked on Ev's tier ruling (2026-12-04, PR 8189)
+## Parked on the gate, the tier ruling made (2026-12-04, PR 8189)
 
 PR 8189 built option 1 and then, by the orchestrator's sequencing ruling,
 dropped its tier-3 half. Tier 3 again refuses every coincident curved
 tie `HigherOrder`, so this row's witness stays red as on main.
 
-- **The question.** Tier 3 passing such a tie needs a reading of its
-  sides somewhere before the body ships. Reading them at tier 3 moves
-  the ratified tier boundary ("Tier 3′ reads every touch for sides",
-  `crates/topo/README.md`, tier 3′). That question goes to Ev in its own
-  `[ev]` PR. Both designers recommend that tier 3 finds a tied
-  coincidence (lines and one-curve arcs alike) and reads no sides, and
-  that the at-rest gate's record confirmation reads them.
-- **The keel's goal** moves to that PR. The split's slit records are
+- **The ruling.** Ev adopted option C on PR 8208 (`docs/DESIGN.md`
+  `[topology.tiers]` item 3). Tier 3 finds a coincidence and keeps no
+  fact of it, and the at-rest gate reads its two wedges through the
+  census's one wedge test, backed by a record. This witness turns
+  green when `tier-3-hands-a-coincident-tie-to-the-gate` lands.
+- **The keel's goal** moves to that item. The split's slit records are
   `work/heldrecords/a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs.md`.
 
 **What PR 8189 landed for it:**
