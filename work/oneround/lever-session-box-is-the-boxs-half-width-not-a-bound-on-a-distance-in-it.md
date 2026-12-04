@@ -2,10 +2,11 @@
 id: lever-session-box-is-the-boxs-half-width-not-a-bound-on-a-distance-in-it
 kind: issue
 title: Lever::session_box() is the box's half-width (1e3), not a bound from above on a distance in the box (up to 2√3·1e3), at every site that levers over it
-status: open
+status: closed
 opened: 2026-12-02
 priority: P3
 cost: M
+closed: 2026-12-04
 ---
 
 
@@ -54,3 +55,7 @@ The box lever is spelled four ways today, each by hand:
 
 One door, or one module holding each reading with the verdicts it
 serves, would leave one place to change when this is settled.
+
+## Closed
+
+A duplicate of `the-session-box-lever-is-the-boxs-half-side-where-its-far-corner-stands-root-three-times-that` (opened 2026-12-01, P2), which now carries this row's evidence. Nothing built.
