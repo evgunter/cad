@@ -118,3 +118,52 @@ Q5: the module doc's concession paragraph only.
   schedule. It is unreachable while `a.whole` gates `Through`. Nothing pins that gate against a
   future spline `Through`. **unsure** whether a row on `zero_of` (`:5319`, `.filter(|a|
   a.whole)`) is owed.
+
+## Delta: `54ad57000..aee66911a` (both reviews' findings)
+**Verdict: LAND.** Every finding is closed by execution. No fix is still owed. Probes are on this
+branch: the measure head `1be8fece` with my rows, B's `rb_*` rows and three `ra_*` rows, plus
+`hullrim`. Results: `review/zero-through-delta-mutants.txt`.
+1. **MAJOR-1: closed.**
+   - `a_side_through_the_vertex_tilted_off_the_plane_is_not_read_apart` reds under `throughon`
+     alone, as does my original probe.
+   - "cover each other" is gone from the guard's comment, the off-plane row's doc (now "red only
+     with both dropped", true for that row) and the PR table.
+2. **B M1 and MINOR-1: closed.** `ra_parabola_rows_arm_by_arm` prints each arm.
+   - Under `onehalf` the before-row parts at all of 1e-3, 0.1 and 0.5, and the after-row does not.
+   - Under `beforeonly` the reverse holds, at all three.
+   - Both arms are now called a soundness guard (`tied_side`'s doc, the `tied_rows` doc, the
+     no-graph row, which no longer claims "not a crossing").
+3. **The refactor changes no verdict.**
+   - `side_box` expands, axis by axis, to exactly the three spellings it replaced: `side_on`'s
+     `((b,b), y)` / `(x, (b,b))`, `place`'s point boxes, and `along_side`.
+     `ra_side_box_matches_the_old_spellings` asserts equality at XLo, XHi, YLo and YHi.
+   - `Arms::iter` yields the same intervals the `Vec` did.
+   - Under `none`, all 35 rows pass: `tied_rows`, the near-miss row, my four probes, B's five
+     `rb_*` rows, and `zero_of`.
+   - Witness, re-run: `nothrough` 1304/96/56 → head 1360 E / 96 C / 0 R. Every door line is
+     identical, receipts aside, to the old head's run.
+4. **`place`'s liveness gap: sound, and it extends.**
+   - A circle levelled only to the band leaves `v` at an angle δ off the ray. The plane square
+     to the ray through `q` meets it again at the chord `2R·cos δ`, an arc of `π − 2δ` from `v`.
+   - An arc holding `v` with both ends on one side must hold that point. So one arm spans
+     `π − 2δ`, past the run's zero at `π/2 ± δ` whenever `δ < π/6`.
+   - That arm is no graph, its bend is unbounded and undecided (probe 4), and the pair is never
+     read.
+   - The doc says "tangent to the ray". The tangent claim holds a fortiori: a levelled slope
+     means δ ≈ band/arm. Either way the gap is completeness only, since `None` refuses.
+   - NOTE: the doc could say "levelled to the ray" (**likely**).
+5. **Docs and rows: HOLDS.**
+   - No mutant name remains in the `tied_rows` and `end_rows` docs (grepped every mutant name the measure branch defines).
+   - `nowhole` reds `zero_of_reads_a_shared_vertex_on_one_clips_side_through_it` (the spline
+     chart).
+   - The hull row reads both ways: `ra_hull_row_each_face` shows both orders refused under
+     `hull` and under `hullrim` (hull on the rim alone), so the guard is pinned with the rim in
+     either position (B S5).
+6. **The declined dedupe: the reason is true.** `side_through` builds `Along::of(surface, b,
+   &[e])`, which sets `params: None` (`Along::of`, `params: None`). Even when set, `Params.t`
+   is the zero's range on the edge's *carrier*, not `v`'s chart parameter on the side. So it
+   could not replace `place`'s chart-side search without a carrier-to-chart inversion. Declining
+   is defensible (**likely**).
+7. **CI run 47356862198: HOLDS.** Kernel's only failing row is the cone-legs row, at
+   `default`, `1e-12` and `1e-6`. The timing bar passed this run. Lint, app, corrupt input and
+   mesh budget are green.
