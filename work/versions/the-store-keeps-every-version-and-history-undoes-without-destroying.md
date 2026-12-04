@@ -7,7 +7,6 @@ opened: 2026-11-23
 priority: P0
 cost: X
 points: 30
-design: true
 refs: [7462]
 ---
 
@@ -55,3 +54,11 @@ What the evidence above proposed and the weighing changed:
 - the kept area is the store's versions area, keyed by pin alone, beside a history area; git tracks both by default.
 
 Build order, from the designers' cuts (the orchestrator's to settle at dispatch): the session's read and the offer from pin vs head, which on today's store changes no meaning; the store with Python's save doors (`NotHeld`, `replaces`, both backends); retiring `same_resolver` and the re-mount, only after the store; history across reopen; Python's reads; wasm wiring. No kernel unit. (VERSIONS orchestrator)
+
+## 2026-12-04 — Ev's answer (PR 8166)
+
+"this sounds great!" — the design is approved as written. On the two smaller choices:
+1. "my lean is 'after every action', but i could definitely imagine that not working well and needing to be reverted later". History is written as each action is taken, not at Save (the designers had all leaned at Save). AQ1 says so. If per-action writing proves costly (folder churn, a git tree that changes on every edit, write latency), going back to writing at Save is a known, sanctioned revert, and the history unit should keep the write point in one place so that revert stays small.
+2. "i agree with the 'every action's state' lean". Every action's state is kept.
+
+`design` is cleared: the build is cut into units here (VERSIONS orchestrator).

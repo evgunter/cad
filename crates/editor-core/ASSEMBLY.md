@@ -726,8 +726,9 @@ only, so a failed assertion quiets nothing.
   - *History.* A history node is (document id, parent node, pin), one
     per action, named by its own hash, with no clock and no stored
     edits; a document that returns to a version makes a new node, so
-    undo stays a function. The session writes its nodes, branches
-    included, at Save; reopening attaches at the head's node through a
+    undo stays a function. The session writes each action's node and
+    state into the history area as the action is taken, branches
+    included, so unsaved work survives a crash; reopening attaches at the head's node through a
     local cursor, or by a fixed rule when there is none, and a head
     the store has never seen starts a new root. A fork copies its
     nodes under the new id.
