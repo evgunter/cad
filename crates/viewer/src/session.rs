@@ -2738,26 +2738,13 @@ impl DocSession {
                 major_radius,
                 window,
                 minor_radius,
-            } => Ok(creating(move |run| {
-                run.insert(Node::Tube {
-                    major_radius,
-                    window,
-                    minor_radius,
-                })
-            })),
+            } => Ok(add_tube(major_radius, window, minor_radius)),
             SessionOp::AddHollowTube {
                 major_radius,
                 window,
                 minor_radius,
                 wall,
-            } => Ok(creating(move |run| {
-                run.insert(Node::HollowTube {
-                    major_radius,
-                    window,
-                    minor_radius,
-                    wall,
-                })
-            })),
+            } => Ok(add_hollow_tube(major_radius, window, minor_radius, wall)),
             SessionOp::AddBoolean { spec } => self.add_boolean(spec),
             SessionOp::AddSplit { target, plane } => self.add_split(target, &plane),
             SessionOp::AddMirror { body, plane } => self.add_mirror(body, &plane),
@@ -5883,6 +5870,40 @@ fn creating(
     action: impl FnOnce(&mut Recording<'_, ProfileProgram>) -> Result<RecipeNodeId, EditError> + 'static,
 ) -> Creating {
     taking_over(Takeover::nothing(), move |run| action(run).map(Wrote::one))
+}
+
+/// Insert one solid tube ([`SessionOp::AddTube`]): it reads no node, so
+/// nothing is checked before the insert.
+fn add_tube(
+    major_radius: Formula,
+    window: pncad::document::TubeWindow<Formula>,
+    minor_radius: Formula,
+) -> Creating {
+    creating(move |run| {
+        run.insert(Node::Tube {
+            major_radius,
+            window,
+            minor_radius,
+        })
+    })
+}
+
+/// Insert one hollow tube ([`SessionOp::AddHollowTube`]), `add_tube`'s
+/// twin: it reads no node, and its wall is the tube's to judge.
+fn add_hollow_tube(
+    major_radius: Formula,
+    window: pncad::document::TubeWindow<Formula>,
+    minor_radius: Formula,
+    wall: Formula,
+) -> Creating {
+    creating(move |run| {
+        run.insert(Node::HollowTube {
+            major_radius,
+            window,
+            minor_radius,
+            wall,
+        })
+    })
 }
 
 /// **The product slot written as `bodies`**: the one body, a `⊔` of

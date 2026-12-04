@@ -1970,24 +1970,83 @@ impl SessionOp {
     /// creation selects the node its noun names**
     /// (`crates/viewer/README.md`, "A create gesture commits the
     /// node"): the chrome selects [`OpOutcome::made`] once the op
-    /// lands, so the node's edit surface opens on it. A gesture brought
-    /// under the rule joins the list here.
+    /// lands, so the node's edit surface opens on it. Every operation is
+    /// listed, so a new one is sorted by whoever adds it.
     #[must_use]
     pub fn selects_what_it_makes(&self) -> bool {
         match self {
             Self::CreateLabelled { creation, .. } => creation.op().selects_what_it_makes(),
-            op => matches!(
-                op,
-                Self::AddProfile { .. }
-                    | Self::AddDatum { .. }
-                    | Self::DrawOnFace { .. }
-                    | Self::AddExtrude { .. }
-                    | Self::AddRevolve { .. }
-                    | Self::AddTube { .. }
-                    | Self::AddHollowTube { .. }
-                    | Self::AddSplit { .. }
-                    | Self::AddMirror { .. }
-            ),
+            Self::AddProfile { .. }
+            | Self::AddDatum { .. }
+            | Self::DrawOnFace { .. }
+            | Self::AddExtrude { .. }
+            | Self::AddRevolve { .. }
+            | Self::AddTube { .. }
+            | Self::AddHollowTube { .. }
+            | Self::AddSplit { .. }
+            | Self::AddMirror { .. } => true,
+            // Not a creation, or a creation whose gesture keeps the
+            // selection where it was.
+            Self::AddBoolean { .. }
+            | Self::AddAssertion { .. }
+            | Self::AssertQuieting { .. }
+            | Self::Place { .. }
+            | Self::AddPattern { .. }
+            | Self::AddFusedPattern { .. }
+            | Self::AddFillet { .. }
+            | Self::AddChamfer { .. }
+            | Self::AddPart { .. }
+            | Self::AddInstance { .. }
+            | Self::AddMate { .. }
+            | Self::SetBundle { .. }
+            | Self::Select(_)
+            | Self::Hover(_)
+            | Self::DeleteNode { .. }
+            | Self::RemoveConstraint { .. }
+            | Self::IntoOwnSpace { .. }
+            | Self::SetSlot { .. }
+            | Self::SetSlotVariable { .. }
+            | Self::DeclineOffer { .. }
+            | Self::ProveRange { .. }
+            | Self::SetSlotUnit { .. }
+            | Self::SetSlotExpression { .. }
+            | Self::SetVariable { .. }
+            | Self::SetVariableUnit { .. }
+            | Self::SetVariableText { .. }
+            | Self::DeclareVar { .. }
+            | Self::RenameVar { .. }
+            | Self::DeleteVar { .. }
+            | Self::BeginGesture { .. }
+            | Self::BeginVariableGesture { .. }
+            | Self::PreviewGesture { .. }
+            | Self::CommitGesture { .. }
+            | Self::PreviewVariableGesture { .. }
+            | Self::CommitVariableGesture { .. }
+            | Self::CancelGesture
+            | Self::Undo
+            | Self::Redo
+            | Self::CancelEvaluation
+            | Self::StopRange
+            | Self::Reevaluate
+            | Self::ReadFolder
+            | Self::Open(_)
+            | Self::Save(_)
+            | Self::Overwrite(_)
+            | Self::SaveAsNewDocument(_)
+            | Self::SaveAnyway(..)
+            | Self::SetBodyOn { .. }
+            | Self::SetSpaceHidden { .. }
+            | Self::BeginFreeMove { .. }
+            | Self::PreviewFreeMove { .. }
+            | Self::CommitFreeMove { .. }
+            | Self::CancelFreeMove
+            | Self::NewDocument { .. }
+            | Self::EditProfile { .. }
+            | Self::AcceptPartVersion { .. }
+            | Self::SetLabel { .. }
+            | Self::SetProduct { .. }
+            | Self::AddToProduct { .. }
+            | Self::RepointPlacements { .. } => false,
         }
     }
 
