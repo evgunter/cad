@@ -1,7 +1,7 @@
 ---
 id: main-red-the-cross-mirror-image-rows-do-not-complete-at-1e-12
 kind: issue
-title: At ε = 1e-12 the meeting rods' cross mirrored across a generic plane does not complete its rows, so a_nodes_corners_hold_and_its_lens_refuses panics before it asks
+title: At ε = 1e-12 the meeting rods' cross mirrored across a generic plane does not complete its rows, so a_nodes_corners_hold panics before it asks
 status: open
 opened: 2026-12-03
 priority: P0
@@ -14,7 +14,7 @@ Found by `embedchart/nodes-union-repin` on 2026-12-03. Not traced.
 
 Run as `CAD_TOLERANCE_EPS=1e-12` on main `14f4777fc` (dev profile,
 opt-level 1),
-`self_intersection_proves_injectivity::a_nodes_corners_hold_and_its_lens_refuses`
+`self_intersection_proves_injectivity::a_nodes_corners_hold` (and `a_nodes_lens_refuses_at_second_order`, which builds the same mirrors)
 panics in `mirrored_across` before any verdict is asked:
 
 > the mirror image's rows complete: [Pcurve { finding: Certify {
@@ -23,8 +23,9 @@ panics in `mirrored_across` before any verdict is asked:
 > 0.0, hi: 1.2348724223173696e-12, … }) } } } }]
 
 The row builds every pose of an operation before asking any of them,
-so the first mirror built on the grid fails it. That is the `∩` of
-`node_operations`, at either scalar. The row passes at default ε and
+so the first mirror built on the grid fails it, the `∩` of
+`node_operations` at either scalar (measured before the row split
+in PR 8129). The row passes at default ε and
 at `1e-6`. This is the cone cuts' 1e-12 shape
 (`work/pcert/an-interval-base-cut-of-a-cone-does-not-build-at-1e-12.md`,
 `the-mirror-of-a-split-cone-escalates-its-pcurve-envelope-at-1e-12`):

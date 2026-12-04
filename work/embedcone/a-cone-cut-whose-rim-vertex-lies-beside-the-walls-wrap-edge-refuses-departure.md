@@ -50,6 +50,20 @@ corner every one of these refuses, so nothing held that now refuses.
 pins the cut at 0.4 refusing in every pose at both scalars, one section
 arc asserted; the leg moves when this is read.
 
+## Since `embedchart/both-shared` (PR 8129, 2026-12-03)
+
+Traced on that branch: the wrap edge's vertex on the kept rim cuts the rim in
+two arcs, both shared by the wall and the base piece, one circle. The base
+reads that corner as the circle on through the vertex (`Corner::both`,
+`Reading::Conic`, no `past`), the wall reads it by nothing, and the wall's
+carrier signs the base. `BASE_CUT_BESIDE_THE_WRAP` (`psi` 0.4) is
+`Embedded` in every pose at `f64` and at `Interval`, at the default `ε`, at
+`1e-6` and at `1e-12` (its turned and mirrored twins do not build there), and
+`a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim`
+now pins it there. The same reading turns the `1e-12` `Interval` legs of
+`BASE_CUT_NEAR_FLAT_OFF_GRID` (out) and `BASE_CUT_UPRIGHT_OFF_GRID` (as
+built). `psi` 0.45 was not asked; this row closes when it is.
+
 ## Read since past-corner (2026-12-03, `embedchart/nodes-union-repin`)
 
 Read by EMBEDCORNER's PR 8075 (`embedcorner/past-corner`), soundly,

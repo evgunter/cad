@@ -1,7 +1,7 @@
 ---
 id: main-red-the-nodes-union-at-interval-holds-mirrored-against-its-pin-since-past-corner
 kind: issue
-title: Main red in the slow set since past-corner: a_nodes_corners_hold_and_its_lens_refuses reads the on-the-grid union, mirrored, Holds at Interval against its pin of a refusal off the nodes
+title: Main red in the slow set since past-corner: a_nodes_corners_hold reads the on-the-grid union, mirrored, Holds at Interval against its pin of a refusal off the nodes
 status: closed
 opened: 2026-12-03
 closed: 2026-12-03

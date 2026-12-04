@@ -11,7 +11,7 @@ cost: M
 ## Finding
 
 Found by `embedchart/node-corner` (its body row
-`self_intersection_proves_injectivity::a_nodes_corners_hold_and_its_lens_refuses`,
+`self_intersection_proves_injectivity::a_nodes_corners_hold`,
 which pins it). Two equal rods with meeting axes (`node_operations`:
 radius `r`, half-length `4r`, `A` about `z`, `B` about `z` turned
 `θ` about `x`, each profile's arcs meeting at azimuth `0.4`) united

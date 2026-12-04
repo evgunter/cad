@@ -2,8 +2,10 @@
 id: main-red-the-near-flat-off-grid-cone-cuts-far-interval-leg-reads-embedded-at-1e-12-against-its-departure-pin
 kind: issue
 title: At ε = 1e-12 the near-flat off-grid cone cut's far Interval leg reads Embedded against its pin of Departure, independent of past-corner's floor
-status: open
+status: closed
 opened: 2026-12-03
+closed: 2026-12-04
+branch: embedchart/nodes-union-repin
 priority: P0
 cost: E
 ---
@@ -30,3 +32,13 @@ default ε and at `1e-6` too, where the row pins it so.
 Owed: find the merge that moved it, and trace whether this `Embedded`
 is a true certificate before the `Fine` pin moves to `Embedded`. A
 pinned refusal that turns `Embedded` is not re-pinned on the move alone.
+
+## Closed (2026-12-04)
+
+PR 8129 (`embedchart/both-shared`, merged) re-pins this leg `Embedded`
+at `1e-12`, beside `BASE_CUT_UPRIGHT_OFF_GRID` as built. It credits the
+move to its own reading: the base reads the rim through the wrap
+vertex as one circle. The pin no longer reds. One thing does not fit
+that account. Before PR 8129, on main `14f4777fc`, this leg already
+read `Embedded` with past-corner's walk off, so neither reading is
+what moved it on that main. The moving merge was not bisected.

@@ -455,3 +455,24 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
 - nodes-union re-pin: PR 8152 (no src). Single Opus review dispatched at
   `015f224e5`. The PR closed EMBEDCONE's beside-the-wrap row; lane told to
   revert to evidence-only and leave the status to EMBEDCONE.
+
+## 2026-12-04 17:41Z
+
+- Usage ran out ~21:33Z on 2026-12-03; every working lane stopped
+  mid-turn (8129 fix pass, 8138 fix pass, 8152 lane and its reviewer,
+  lens-pencil) with nothing pushed. Usage restored; all five resumed on
+  main `eb01dbd02`.
+
+## 2026-12-04 19:08Z
+
+- both-shared (8129) MERGED at `a193471f7` after its fix pass (`b01b04934`):
+  slope-hull row, pencil row pins the seam vertex, guard rows, nodes row
+  split so the lens legs can't be masked, one `corner_lean`/`runs_through`,
+  `OnShared` enum, `meeting` anchor. The lane showed the asked O-crease check
+  wrong (two creases may turn apart while the cell lies along one) and
+  documented why the read arc's turn suffices. CI red only on main's
+  `ruled_region` 30/29 and the ∪ leg 8152 re-pins. Row closed.
+- 8152 review APPROVE-WITH-FIXES (both certificates hold under independent
+  oracles; 88k-arc fuzz of the piece walk clean); doc fixes and the move
+  into `a_nodes_corners_hold` sent to the lane.
+- 8138 told how 8129's `OnShared` changes its merge.
