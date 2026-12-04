@@ -1,0 +1,14 @@
+nolens: a_solid_holding_a_tied_vertex_is_read_at_second_order    5: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 4226 filtered out; finished in 9.12s 
+lchord: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 4226 filtered out; finished in 14.47s 
+lback: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 4226 filtered out; finished in 14.22s 
+ltoward: a_solid_holding_a_tied_vertex_is_read_at_second_order    5: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 4226 filtered out; finished in 19.50s 
+loneend: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 4226 filtered out; finished in 11.41s 
+lnofact: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 4226 filtered out; finished in 13.80s 
+lmiddle: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 4226 filtered out; finished in 14.41s 
+lhull: a_solid_holding_a_tied_vertex_is_read_at_second_order    5: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 4226 filtered out; finished in 21.03s 
+lsign: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 4226 filtered out; finished in 15.18s 
+llever: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 4226 filtered out; finished in 13.70s 
+lslope: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 4226 filtered out; finished in 15.00s 
+lorder: a_solid_holding_a_tied_vertex_is_read_at_second_order    5: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 4226 filtered out; finished in 23.15s 
+lcellarm: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 4226 filtered out; finished in 14.30s 
+lvertex: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 4226 filtered out; finished in 15.33s 

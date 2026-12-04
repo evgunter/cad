@@ -1,0 +1,64 @@
+PROBE t 0.2 az 0.3 s 1 half 0, as built SolidKey(1v1) Refused(Uncertified { a: FaceKey(7v1), b: FaceKey(9v1), shared: Edge(EdgeKey(16v1)), arm: Departure })
+PROBE t 0.2 az 0.3 s 1 half 0, turned SolidKey(1v1) Refused(Uncertified { a: FaceKey(7v1), b: FaceKey(9v1), shared: Edge(EdgeKey(16v1)), arm: Departure })
+PROBE t 0.2 az 0.3 s 1 half 0, a hundred units out SolidKey(1v1) Refused(Uncertified { a: FaceKey(7v1), b: FaceKey(9v1), shared: Edge(EdgeKey(16v1)), arm: Departure })
+PROBE t 0.2 az 0.3 s 1 half 0, mirrored SolidKey(1v1) Refused(Uncertified { a: FaceKey(7v1), b: FaceKey(9v1), shared: Edge(EdgeKey(16v1)), arm: Departure })
+PROBE t 0.2 az 0.3 s 1 half 1, as built SolidKey(1v1) Embedded
+PROBE t 0.2 az 0.3 s 1 half 1, turned SolidKey(1v1) Embedded
+PROBE t 0.2 az 0.3 s 1 half 1, a hundred units out SolidKey(1v1) Embedded
+PROBE t 0.2 az 0.3 s 1 half 1, mirrored SolidKey(1v1) Embedded
+PROBE t 0.2 az 0.3 s -1 half 0, as built SolidKey(1v1) Embedded
+PROBE t 0.2 az 0.3 s -1 half 0, turned SolidKey(1v1) Embedded
+PROBE t 0.2 az 0.3 s -1 half 0, a hundred units out SolidKey(1v1) Embedded
+PROBE t 0.2 az 0.3 s -1 half 0, mirrored SolidKey(1v1) Embedded
+PROBE t 0.2 az 0.3 s -1 half 1, as built SolidKey(1v1) Refused(Uncertified { a: FaceKey(1v9), b: FaceKey(10v3), shared: Edge(EdgeKey(9v7)), arm: Departure })
+PROBE t 0.2 az 0.3 s -1 half 1, turned SolidKey(1v1) Refused(Uncertified { a: FaceKey(1v9), b: FaceKey(10v3), shared: Edge(EdgeKey(9v7)), arm: Departure })
+PROBE t 0.2 az 0.3 s -1 half 1, a hundred units out SolidKey(1v1) Refused(Uncertified { a: FaceKey(1v9), b: FaceKey(10v3), shared: Edge(EdgeKey(9v7)), arm: Departure })
+PROBE t 0.2 az 0.3 s -1 half 1, mirrored SolidKey(1v1) Refused(Uncertified { a: FaceKey(1v9), b: FaceKey(10v3), shared: Edge(EdgeKey(9v7)), arm: Departure })
+PROBE t 0.2 az 2 s 1 half 0, as built SolidKey(1v1) Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(10v1), shared: Edge(EdgeKey(20v1)), arm: Departure })
+PROBE t 0.2 az 2 s 1 half 0, turned SolidKey(1v1) Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(10v1), shared: Edge(EdgeKey(20v1)), arm: Departure })
+PROBE t 0.2 az 2 s 1 half 0, a hundred units out SolidKey(1v1) Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(10v1), shared: Edge(EdgeKey(20v1)), arm: Departure })
+PROBE t 0.2 az 2 s 1 half 0, mirrored SolidKey(1v1) Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(10v1), shared: Edge(EdgeKey(20v1)), arm: Departure })
+PROBE t 0.2 az 2 s 1 half 1, as built SolidKey(1v1) Embedded
+PROBE t 0.2 az 2 s 1 half 1, turned SolidKey(1v1) Embedded
+PROBE t 0.2 az 2 s 1 half 1, a hundred units out SolidKey(1v1) Embedded
+PROBE t 0.2 az 2 s 1 half 1, mirrored SolidKey(1v1) Embedded
+PROBE t 0.2 az 2 s -1 half 0, as built SolidKey(1v1) Embedded
+PROBE t 0.2 az 2 s -1 half 0, turned SolidKey(1v1) Embedded
+PROBE t 0.2 az 2 s -1 half 0, a hundred units out SolidKey(1v1) Embedded
+PROBE t 0.2 az 2 s -1 half 0, mirrored SolidKey(1v1) Embedded
+PROBE t 0.2 az 2 s -1 half 1, as built SolidKey(1v1) Refused(Uncertified { a: FaceKey(2v3), b: FaceKey(11v3), shared: Edge(EdgeKey(19v1)), arm: Departure })
+PROBE t 0.2 az 2 s -1 half 1, turned SolidKey(1v1) Refused(Uncertified { a: FaceKey(2v3), b: FaceKey(11v3), shared: Edge(EdgeKey(19v1)), arm: Departure })
+PROBE t 0.2 az 2 s -1 half 1, a hundred units out SolidKey(1v1) Refused(Uncertified { a: FaceKey(2v3), b: FaceKey(11v3), shared: Edge(EdgeKey(19v1)), arm: Departure })
+PROBE t 0.2 az 2 s -1 half 1, mirrored SolidKey(1v1) Refused(Uncertified { a: FaceKey(2v3), b: FaceKey(11v3), shared: Edge(EdgeKey(19v1)), arm: Departure })
+PROBE t 0.02 az 0.3 s 1 half 0, as built SolidKey(1v1) Refused(Uncertified { a: FaceKey(7v1), b: FaceKey(9v1), shared: Edge(EdgeKey(16v1)), arm: Departure })
+PROBE t 0.02 az 0.3 s 1 half 0, turned SolidKey(1v1) Refused(Uncertified { a: FaceKey(7v1), b: FaceKey(9v1), shared: Edge(EdgeKey(16v1)), arm: Departure })
+PROBE t 0.02 az 0.3 s 1 half 0, a hundred units out SolidKey(1v1) Refused(Uncertified { a: FaceKey(7v1), b: FaceKey(9v1), shared: Edge(EdgeKey(16v1)), arm: Departure })
+PROBE t 0.02 az 0.3 s 1 half 0, mirrored SolidKey(1v1) Refused(Uncertified { a: FaceKey(7v1), b: FaceKey(9v1), shared: Edge(EdgeKey(16v1)), arm: Departure })
+PROBE t 0.02 az 0.3 s 1 half 1, as built SolidKey(1v1) Embedded
+PROBE t 0.02 az 0.3 s 1 half 1, turned SolidKey(1v1) Refused(Uncertified { a: FaceKey(1v13), b: FaceKey(2v3), shared: Edge(EdgeKey(6v1)), arm: Departure })
+PROBE t 0.02 az 0.3 s 1 half 1, a hundred units out SolidKey(1v1) Embedded
+PROBE t 0.02 az 0.3 s 1 half 1, mirrored SolidKey(1v1) Refused(Uncertified { a: FaceKey(1v13), b: FaceKey(2v3), shared: Edge(EdgeKey(6v1)), arm: Departure })
+PROBE t 0.02 az 0.3 s -1 half 0, as built SolidKey(1v1) Embedded
+PROBE t 0.02 az 0.3 s -1 half 0, turned SolidKey(1v1) Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(7v3), shared: Edge(EdgeKey(6v1)), arm: Departure })
+PROBE t 0.02 az 0.3 s -1 half 0, a hundred units out SolidKey(1v1) Embedded
+PROBE t 0.02 az 0.3 s -1 half 0, mirrored SolidKey(1v1) Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(7v3), shared: Edge(EdgeKey(6v1)), arm: Departure })
+PROBE t 0.02 az 0.3 s -1 half 1, as built SolidKey(1v1) Refused(Uncertified { a: FaceKey(1v9), b: FaceKey(10v3), shared: Edge(EdgeKey(9v7)), arm: Departure })
+PROBE t 0.02 az 0.3 s -1 half 1, turned SolidKey(1v1) Refused(Uncertified { a: FaceKey(1v9), b: FaceKey(10v3), shared: Edge(EdgeKey(9v7)), arm: Departure })
+PROBE t 0.02 az 0.3 s -1 half 1, a hundred units out SolidKey(1v1) Refused(Uncertified { a: FaceKey(1v9), b: FaceKey(10v3), shared: Edge(EdgeKey(9v7)), arm: Departure })
+PROBE t 0.02 az 0.3 s -1 half 1, mirrored SolidKey(1v1) Refused(Uncertified { a: FaceKey(1v9), b: FaceKey(10v3), shared: Edge(EdgeKey(9v7)), arm: Departure })
+PROBE t 0.02 az 2 s 1 half 0, as built SolidKey(1v1) Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(10v1), shared: Edge(EdgeKey(20v1)), arm: Departure })
+PROBE t 0.02 az 2 s 1 half 0, turned SolidKey(1v1) Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(10v1), shared: Edge(EdgeKey(20v1)), arm: Departure })
+PROBE t 0.02 az 2 s 1 half 0, a hundred units out SolidKey(1v1) Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(10v1), shared: Edge(EdgeKey(20v1)), arm: Departure })
+PROBE t 0.02 az 2 s 1 half 0, mirrored SolidKey(1v1) Refused(Uncertified { a: FaceKey(2v5), b: FaceKey(10v1), shared: Edge(EdgeKey(20v1)), arm: Departure })
+PROBE t 0.02 az 2 s 1 half 1, as built SolidKey(1v1) Embedded
+PROBE t 0.02 az 2 s 1 half 1, turned SolidKey(1v1) Refused(Uncertified { a: FaceKey(1v9), b: FaceKey(4v1), shared: Edge(EdgeKey(12v3)), arm: Departure })
+PROBE t 0.02 az 2 s 1 half 1, a hundred units out SolidKey(1v1) Embedded
+PROBE t 0.02 az 2 s 1 half 1, mirrored SolidKey(1v1) Refused(Uncertified { a: FaceKey(1v9), b: FaceKey(4v1), shared: Edge(EdgeKey(12v3)), arm: Departure })
+PROBE t 0.02 az 2 s -1 half 0, as built SolidKey(1v1) Embedded
+PROBE t 0.02 az 2 s -1 half 0, turned SolidKey(1v1) Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(4v1), shared: Edge(EdgeKey(12v3)), arm: Departure })
+PROBE t 0.02 az 2 s -1 half 0, a hundred units out SolidKey(1v1) Embedded
+PROBE t 0.02 az 2 s -1 half 0, mirrored SolidKey(1v1) Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(4v1), shared: Edge(EdgeKey(12v3)), arm: Departure })
+PROBE t 0.02 az 2 s -1 half 1, as built SolidKey(1v1) Refused(Uncertified { a: FaceKey(2v3), b: FaceKey(11v3), shared: Edge(EdgeKey(19v1)), arm: Departure })
+PROBE t 0.02 az 2 s -1 half 1, turned SolidKey(1v1) Refused(Uncertified { a: FaceKey(2v3), b: FaceKey(11v3), shared: Edge(EdgeKey(19v1)), arm: Departure })
+PROBE t 0.02 az 2 s -1 half 1, a hundred units out SolidKey(1v1) Refused(Uncertified { a: FaceKey(2v3), b: FaceKey(11v3), shared: Edge(EdgeKey(19v1)), arm: Departure })
+PROBE t 0.02 az 2 s -1 half 1, mirrored SolidKey(1v1) Refused(Uncertified { a: FaceKey(2v3), b: FaceKey(11v3), shared: Edge(EdgeKey(19v1)), arm: Departure })

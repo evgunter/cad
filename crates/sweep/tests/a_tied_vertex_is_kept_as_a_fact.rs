@@ -325,3 +325,58 @@ fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
         }
     }
 }
+
+/// PROBE ONLY (review of 8188): the bore-rim lens across tilts down to
+/// the ellipse's curvature meeting the rim's, both normals, every pose.
+/// Every half is a valid split, so `Crosses` is wrong anywhere.
+#[test]
+fn probe_lens_tilts() {
+    let lp = bulge_loop(
+        [(0.5, 0.0), (1.0, 0.0), (1.0, 1.0), (0.5, 1.0)]
+            .iter()
+            .map(|&(x, y)| (Point2::new(x, y), 0.0))
+            .collect(),
+    );
+    let profile = Profile::new(SketchPlane::xy(), vec![lp])
+        .validate(tol())
+        .unwrap();
+    let axis = sweep::RevolveAxis {
+        origin: Point2::new(0.0, 0.0),
+        dir: Vec2::new(0.0, 1.0),
+    };
+    let tube = sweep::revolve(&profile, axis, sweep::Revolution::Full, tol())
+        .unwrap()
+        .body
+        .into_body();
+    let tilts: Vec<f64> = std::env::var("PROBE_TILTS")
+        .map(|s| s.split(',').map(|x| x.parse().unwrap()).collect())
+        .unwrap_or(vec![0.2, 0.02, 1e-3]);
+    let azs: Vec<f64> = std::env::var("PROBE_AZ")
+        .map(|s| s.split(',').map(|x| x.parse().unwrap()).collect())
+        .unwrap_or(vec![0.3]);
+    let mut crosses = Vec::new();
+    for &t in &tilts {
+        for &az in &azs {
+            for s in [1.0, -1.0] {
+                let d = Vec3::new(az.cos(), 0.0, az.sin());
+                let n = (Vec3::new(0.0, 1.0, 0.0) * t.cos() - d * t.sin()) * s;
+                let p = Point3::new(0.5 * d.x, 1.0, 0.5 * d.z);
+                let plane = topo::test_support::split_plane(p, n, tol());
+                let label = format!("t {t} az {az} s {s}");
+                let halves: [Body<f64>; 2] = halves_at_rest(&label, &tube, &plane);
+                for (i, half) in halves.into_iter().enumerate() {
+                    let half = finished("a half", half, tol());
+                    for (pl, body, _) in posed(&format!("{label} half {i}"), &half) {
+                        for (solid, verdict) in at_its_ties(&pl, &body) {
+                            println!("PROBE {pl} {solid:?} {verdict:?}");
+                            if matches!(verdict, Embedding::Crosses(_)) {
+                                crosses.push(pl.clone());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(crosses.is_empty(), "{crosses:?}");
+}
