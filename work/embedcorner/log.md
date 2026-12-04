@@ -804,3 +804,25 @@ The fix pass is done. Frozen head `143cc0d38`; measure data at `fa0abf4d3`.
 **CI.** Kernel is red only on main's known reds, plus the timing bar on `a_cylinder_resting_on_a_box_top…` (1.026 s against 0.896 s). The lane says no arm fires in that row; the reviewer is to check it on main.
 
 **Dispatched** the single FULL Opus delta review, per brief `f9aa431df0`. I asked it to find a body where the exit fires at all. If none can, the exit is one more guard no row can red, and must be disclosed beside it.
+
+## 2026-12-04 05:25Z — 8159 adjudicated: APPROVE-WITH-FIXES, with B checking the delta
+
+**Verdicts.** Both reviewers (A `768c79839`, B `09a6df8b1`) returned APPROVE-WITH-FIXES with no MAJOR. They found the same MINOR independently, and both demonstrated it.
+
+**The MINOR.** The doc claims a straight O's walk-domain guard is subsumed by `sheets`. That is false.
+- A long O whose copy a turn on meets the cell is refused by the pair of the hull walk and the wall test over the hull.
+- Each of those two guards covers for the other. ML and MR together let the cell be read.
+- Fix taken:
+  - correct the doc, and the same argument in `walk_from_vertex`'s doc;
+  - add a long-O row red under the double mutant;
+  - add the cone two-lines-apex row, red under MD (A's N-1).
+
+**Style taken:** one path-over-span spelling, starting with the curved O through `wall_paths`; the stale comments; the hard-coded sweep literal; the restated `regular` list.
+
+**Not taken:**
+- the three spellings of "is a coordinate line" (A S7), logged as a follow-up;
+- B's sphere pole, which the cone row covers.
+
+**Class, logged here:** a subsumption disclosed beside a guard can name the wrong cover. When two guards each mask the other, a single-mutant table shows both as subsumed, and only a pair mutant reds the row. A reviewer checking a "subsumed" note should run the mutant pairs, not only read the stated reason. This is the fifth sighting of the guard-no-row-reds class, and the first where the disclosure itself was wrong.
+
+Archived reviewer A. B is held for the delta check.
