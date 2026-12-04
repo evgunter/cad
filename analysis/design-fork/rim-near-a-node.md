@@ -74,3 +74,11 @@ Each designer was shown the other's round 1. Each was asked whether `[one-way.re
   - Caveat (unsure): the function must be stated over carriers and spans, since at the act the section may not yet be an edge.
 - **What moved:** both converged on R, per result, with one shared span-height reading called by the crossing reading and by tier 3 (which is the 4× fix). Both narrow `[tolerance]`'s gate clause for door results.
 - **Provenance both designers got wrong:** the gate clause ("at the reading or at the result's finished-body gate") is not agent-written. It came in with b732274743, `[ev]` PR 5113 (decision 3), which Ev asked for: "it seems like we need a general principle". In that PR's thread the gate's in-band refusal is `Escalated`, typed, and a definite finding there is the defect. So narrowing it changes a principle Ev ratified. Both designers are sent this before their final reports.
+
+## Final round (dispatched 23:27Z, both in by 23:30Z)
+
+Each designer was given the provenance of `[tolerance]`'s gate clause: b732274743, `[ev]` PR 5113 decision 3, the principle Ev asked for. Each was asked whether it changes their recommendation, and for a standalone final `For Ev`.
+
+- **A** (`d0c1764e4`): keep 5113 as written and make the code obey it. A gate finding that is in band, or Zero with no act built, is a typed refusal. A definite finding stays `ResultInvalid`. Also: one span-height reading for a lune or lens face (the 4× fix), the `HigherOrder` split, and the row re-pinned per result. R is the alternative; A leans against it. A withdraws the `[tolerance]` narrowing. Likely.
+- **B** (`82a5cca236`): the same. A gate refusal, per result, typed by `ResultInvalid` standing by finding, the `HigherOrder` rename, the 4× fix and the per-operation re-pin. R is the alternative; B leans against it. B withdraws the narrowing. Likely. B also notes that the 15:36Z comment on 5113 was agent-written under Ev's account; the ratification is the PR body and its merge.
+- **Outcome: agreed.** Neither designer proposes changing ratified text, and the answer follows a principle Ev ratified. So this fork does not go to Ev (protocol rule 1: only forks put to Ev are rows) and is built as a faithful elaboration. Ev is told, with the alternative R.
