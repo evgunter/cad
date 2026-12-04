@@ -321,6 +321,7 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
 - **Witness correction:** `parallel_cylinders_that_pierce` holds no tie on main.
 - **Tracker:** the spike row is closed. The arm's row now waits on the tied-vertex unit alone.
 - **For TANG:** `a_nested_aligned_touch` reads `Crosses` at 8.9e-16. That is evidence for TANG's open row; I add it there next sync.
+- 2026-12-03 — **The second-order arm** (lane `embedcorner/second-order-arm`, stacked on tied-vertex): one arm at a wedge-0/2π edge and at a vertex two faces share alone, each levered at tier 3's run. Closes `a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth` and the parked `a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local`; files the lens (P0). A horn reading was built and dropped: load-bearing on no witness. (EMBEDCORNER lane second-order-arm)
 
 ## 2026-12-03 10:10Z: past-corner reviewed; its fix pass out (EMBEDCORNER orchestrator)
 
@@ -887,3 +888,43 @@ The coordinate-line-corner row and the P2 hull-defence row close with it.
 - evidence added to EMBEDCHART's sliver P0.
 
 Archived the lane and reviewer B.
+
+## 2026-12-04 07:28Z — 8142 fix pass done; delta check sent to the delta reviewer
+
+The frozen head is `9a930c5c0`. Every item from 05:33Z was taken.
+
+**NOTE-1 is not ours.** The 26 asks lost in three ruling tests (all now `Uncertified{Edge, Departure}`) were lost at **8114** (EMBEDSMOOTH cylinder-window, `2e60acaa5`). The measurement:
+- 60/73/84 Embedded at every main commit before 8114;
+- 48/65/78 at 8114 and after;
+- 8126 and 8153 move nothing.
+
+This needs routing to EMBEDSMOOTH as a note on its log, once 8142 lands, citing measure `b6832634d`.
+
+**NOTE-2 is ours, from 8097.** The slow row `a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent` passes at `bf5682378` and fails from the 8097 merge (`28c09a070`) on.
+- **Cause:** `tied_vertex::settle` refuses two coincident curved sides, because there is no arc-overlap census lane.
+- **Why it went unseen:** the row is in the slow set, and 8097's diff neither edited its file nor named it, so only the nightly runs it.
+- **Filed:** P1 `a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses`, with a fork: build an arc-overlap lane, or re-pin the row to the ruled refusal.
+
+**Class.** A slow-set row that a PR's diff does not name is run only by the nightly. 8097's own CI was green while it reddened this row.
+
+## 2026-12-04 08:03Z — 8142 landed; zero-through and arc-overlap-tie dispatched
+
+**8142 landed.** The delta check said LAND with no fixes owed (`78082ca77`).
+- The lane merged main after 8159. The only conflict was the slow-set line in `.config/nextest.toml`, resolved mechanically.
+- On the merge, `injective::`, `tied_vertex::` and `tier3_tests::` ran 469 tests, all green, and the sweep witnesses pass.
+- PR 8142 merged at `e2c120fcd`; the merge commit is `b4101776a9`.
+- This closes:
+  - the vertex half, `a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth`;
+  - the edge half, EMBEDSMOOTH's `the-second-order-arm-certifies-a-declared-wedge-0-edge`.
+- Archived the lane and the delta reviewer.
+
+**Dispatched from main `b4101776a9`.**
+- **zero-through** (P1 `a-vertex-shared-alone-presented-through-the-vertex-is-not-read-at-second-order`). Dual Opus review, because it is a new presentation for the E7 second-order certificate. Brief `zero-through.md` at `8b335ce2a9`.
+- **arc-overlap-tie** (P1 `a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses`, main's red slow row from 8097). Single FULL review. Brief `arc-overlap-tie.md` at `8b335ce2a9`.
+  - **Ruled option 1:** a census arc–arc overlap lane, and `settle` passes a coincident curved pair exactly where that lane reads it, through one shared predicate.
+  - **Not a fork for Ev:** both options refuse the union, so neither changes what is certified. Option 1 keeps the row's and the test's claim.
+  - **Fallback:** re-pinning the row (option 2) only if the lane hits a design call.
+
+**Lens lane.** Told to merge main and retarget its PR to main.
+
+**Routed to EMBEDSMOOTH:** the note on 8114's cost, on its log.
