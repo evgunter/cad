@@ -5769,10 +5769,7 @@ mod properties_pane_tests {
     fn a_named_variable_is_renamed_at_its_row_and_a_taken_name_is_refused() {
         let declare = |name: &'static str, value: f64| SessionOp::DeclareVar {
             name: pncad::document::VarName::from_static(name),
-            value: pncad::document::FreeVar::continuous(
-                pncad::document::Dimension::Length,
-                value,
-            ),
+            value: pncad::document::FreeVar::continuous(pncad::document::Dimension::Length, value),
         };
         let mut pane = Driven::with(vec![declare("beam", 0.004), declare("post", 0.006)]);
         let beam = pane

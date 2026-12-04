@@ -2,10 +2,12 @@
 id: viewer-free-move-misses-pattern-placed-mates
 kind: issue
 title: Free-move admission misses pattern-placed mates — mates_naming is instance-keyed against a member-keyed vocabulary
-status: open
+status: closed
 opened: 2026-09-04
 priority: P1
 cost: E
+closed: 2026-12-04
+branch: doors/easy-pair
 ---
 
 
@@ -110,3 +112,30 @@ against the code-quality K–X fences. Id, body and header are unchanged;
 the directory is the claim (`work/README.md`). Any `## Home` section
 above naming `work/issues/` is superseded by this line and is kept as
 the record of why the file was parked there.
+
+## Closed
+
+The instance-keyed scan this row names is gone: `mates_naming` and
+`AdmissionFault::MateConstrained` were retired when free-move began moving a
+space rather than an instance (commit `c2ad374d81`, "free-move admits a loose
+space, keyed by its root (DI5)"). Admission now reads the node's space off the
+recipe (`display::probe_key_of`, `Doc::node_space`), and a mate whose `on` pick
+is a pattern copy places the copy's master, resolved by
+`editor_core::mate::member_of` in the mate tool (`matetool.rs`, the opening of
+a pick), so the master joins the target's space. No code change was owed; the
+row the issue asked for is committed as
+`tests/mate_tool_flow.rs`
+`a_mate_on_a_pattern_copy_refuses_free_move_on_its_master_and_the_family`:
+before the mate on copy 1 of a circular pattern over `post_b`, free-move opens
+on `post_b` and on the pattern; after it both refuse
+`AdmissionFault::InTheWorld` (today's spelling of the refusal the issue wanted
+from `MateConstrained`).
+
+Sweep (addendum point 4), over `crates/viewer/src`: `name\.node\b|\.name\.node|own\.node`
+hits only `session/select.rs` `Selection::nodes` (the nodes a selection is
+spoken by; not an instance comparison). Blind spot: a comparison through a
+mate head's `at`/node without the word `name`; second pass over every
+`SitedRef`/`SitedFace` use and every `InstantiatePart`/`makes_a_copy` test in
+`crates/viewer/src` found the head resolved through `member_of` where it is
+compared to an instance (`matetool.rs`) and no other site comparing a mate
+head's node to an instance id.

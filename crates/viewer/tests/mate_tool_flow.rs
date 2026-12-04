@@ -13,8 +13,8 @@ use common::{ang, len};
 use pncad::document::{MateSide, RecipeNodeId, Said};
 use pncad::geom_core::Tol;
 use pncad::select::{RoleSeg, face_frame};
-use viewer::matetool::{MateSeat, MateTool, MateToolError, MateToolEvent, ValueFrom};
 use viewer::display::{AdmissionFault, DisplayFault};
+use viewer::matetool::{MateSeat, MateTool, MateToolError, MateToolEvent, ValueFrom};
 use viewer::session::{DocSession, FaceSelection, PatternRuleSpec, Refusal, SessionOp};
 
 #[test]
