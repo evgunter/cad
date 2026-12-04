@@ -9424,7 +9424,7 @@ fn chord_on(
         Margin::sign_of(away(far_x) * away(xe)),
         Band::enclosure_sign(),
     );
-    (opposite == Some(Sign::Negative)).then_some((f, w))
+    (opposite == Some(Sign::Negative) || tmp_mut("lback")).then_some((f, w))
 }
 
 /// **Whether a cell's corner at a vertex the pair shares alone is read
