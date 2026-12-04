@@ -1406,3 +1406,9 @@ The lane's reason is that a plane tangent to a hole and the hole's cylinder meet
 - **The phase-1 report is in.** Frozen head 1d32611911. CI is red only on cone-legs. The census door moves 12 refused to Embedded, both witnesses, with Crosses byte-identical. The mutant table is complete, with all 21 guard pairs red. The tour walk is identical. Two rows are filed: the join (P2) and the retirement (P1). The tier is dual Opus, not dispatched. The lane's finding (notied: 82 asks lost) is the one already put to Ev.
 - **Slip, fixed:** the lane's body rewrite replaced the PR's `[ev]` title and question, including the designers' verbatim round-3 sections. I restored them above a `---`, with the lane's body in full below it, and told the lane to edit only below the separator. **Class:** a lane that owns a PR body does not know it has become Ev's channel. When an orchestrator turns a lane's PR into an `[ev]` PR, it tells the lane at once.
 - The four-arm 8195 measurement is still owed. I re-sent the request: the report did not answer it, and may have crossed with it.
+
+## 2026-12-04 19:16Z — confirm-reads-sides: the ruling re-sent
+
+- PR 8222 is open, at head 04de3fe9c6. There are 15 moves, all one class: refusal to refusal, `LineWedges{Overlap}` pre-empted by `ResultInvalid{CoincidentWedgesOverlap}`. They are 12 topo, 1 sweep and 2 editor-core.
+- The lane was still waiting on a ruling I gave at 18:08Z, so that message was lost in transit (the class logged earlier). I re-sent ruling (a), re-pin with the 18:08Z conditions, which covers the editor-core rows under "public error moves". I also re-sent the retarget to main after 8189's merge.
+- **Mutant survivors M6–M9:** the meeting and ends of a curved run are unread. No gate row reaches a run whose points read different wedges. The lane disclosed this in the PR only, so I asked it to file a P3 issue (a guard that cannot go red).
