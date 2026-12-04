@@ -4,8 +4,7 @@
 
 use eframe::egui;
 use pncad::document::{
-    AssertionVerdict, Doc, ProfileProgram, RecipeNodeId, Sentence, SpokenNode,
-    UnevaluatedReason,
+    AssertionVerdict, Doc, ProfileProgram, RecipeNodeId, Sentence, SpokenNode, UnevaluatedReason,
 };
 
 use crate::app::{GLYPH_WORLD, ViewerBehavior, toned};
@@ -1282,7 +1281,10 @@ mod tests {
             "constraint 6: spin about z value",
         ];
         let mated = ["constraint 1: mate", "constraint 2: spin value"];
-        for (said, summary) in [(&values[..], "· 6 values"), (&mated[..], "· 1 mate, 1 value")] {
+        for (said, summary) in [
+            (&values[..], "· 6 values"),
+            (&mated[..], "· 1 mate, 1 value"),
+        ] {
             let row = TreeRow {
                 status: RowStatus::Ok,
                 constraints: (8..).zip(said).map(|(n, said)| held(n, said)).collect(),
