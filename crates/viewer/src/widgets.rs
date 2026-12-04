@@ -4266,7 +4266,7 @@ mod value_field_tests {
                         &mut ops,
                         &mut notices,
                     ),
-                }
+                };
                 *rect = ui.min_rect();
             });
             self.texts = super::field_tests::painted_texts(&output.shapes);

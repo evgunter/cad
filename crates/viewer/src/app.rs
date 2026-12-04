@@ -7600,15 +7600,11 @@ mod properties_pane_tests {
         for selection in [Selection::None, Selection::Variable(w)] {
             driven.select(selection.clone());
             let painted = driven.quiet();
-            let field: Vec<String> = row_runs(&painted, "w")
-                .into_iter()
-                .map(|(run, _)| run)
-                .collect();
             assert!(
-                field
+                painted
                     .iter()
-                    .any(|run| run.ends_with(&format!("= {}", crate::props::NO_VALUE))),
-                "{selection:?}: w's field says it reads nothing: {field:?}"
+                    .any(|(run, _)| run.ends_with(&format!("= {}", crate::props::NO_VALUE))),
+                "{selection:?}: w's field says it reads nothing: {painted:?}"
             );
             let said = painted
                 .iter()
