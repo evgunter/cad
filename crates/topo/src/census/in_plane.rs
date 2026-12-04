@@ -158,7 +158,7 @@ pub(super) fn apart_in_plane<T: geom_brep::ScalarLanes>(
     };
     let one_plane = matches!(
         crate::boolean::carrier_pair_decided(x, a, y, b, band),
-        Ok(Ok(verdict)) if verdict.one().is_some()
+        Ok(Ok(crate::boolean::PairVerdict::One(_)))
     );
     if one_plane {
         return la.iter().all(|l| outside(y, b, l.point, band))

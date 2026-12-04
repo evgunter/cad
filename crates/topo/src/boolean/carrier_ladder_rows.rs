@@ -90,7 +90,7 @@ fn the_ladder_reads_two_tori_as_their_pose_does() {
             let sense = a.get_face(fa).unwrap().sense;
             o.set_face_sense(fo, !sense).unwrap();
             let read = match carrier_pair_decided(&a, fa, &o, fo, b) {
-                Ok(Ok(super::PairVerdict::One { verdict, .. })) if !verdict.aligned() => Some(true),
+                Ok(Ok(super::PairVerdict::One(verdict))) if !verdict.aligned() => Some(true),
                 Ok(Ok(super::PairVerdict::Apart(_))) => Some(false),
                 Ok(Err(CarrierEqError::Undecided { .. })) => None,
                 other => panic!("{what}: the door read {other:?}"),

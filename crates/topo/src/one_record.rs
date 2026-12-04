@@ -3,10 +3,11 @@
 //! `[topo.one-record]`).
 //!
 //! A verdict that faces lie on one carrier ends with them on one
-//! surface record. The deciding reading mints a [`OneRecord`]: the
-//! faces it moves onto the kept record ([`moved_closure`]), every one of
-//! them read over by the verdict; the reading records its own row. [`Body::one_record`]
-//! is the one act that consumes a token; no caller hands it a record.
+//! surface record. The deciding reading mints a [`OneRecord`]: the kept
+//! record, and each record it retires onto it with the faces it moves
+//! there ([`moved_closure`]) and the reading that decided them; the
+//! reading records its own row. [`Body::one_record`] is the one act that
+//! consumes a token; no caller hands it a record.
 //! A verdict decided from values reaches only the faces it was read
 //! over, so a face the token does not move keeps its record, whatever
 //! record it wears.
@@ -24,41 +25,129 @@ use crate::body::Body;
 use crate::entity::FaceKey;
 use crate::euler::EulerOpError;
 
-/// **One value-decided coincidence verdict, ready to be acted on**: the
-/// faces it moves onto `kept` from its other records.
-/// Only a deciding reading mints one ([`Self::minted`]).
+/// **Value-decided coincidence verdicts, ready to be acted on**: one
+/// kept record, and each record retired onto it ([`Retired`]) with the
+/// faces it moves there and the reading that decided them. A deciding
+/// reading mints one ([`Self::retiring`]).
 #[derive(Clone, Debug)]
 pub(crate) struct OneRecord {
     /// The record the moved faces are left on.
-    pub(crate) kept: SurfaceKey,
-    /// The records they leave, each with whether its chart faces as the
-    /// kept one's does: a moved face's sense is restated where it does
-    /// not, so its material side is unchanged.
-    pub(crate) others: Vec<(SurfaceKey, bool)>,
-    /// The faces the verdict was read over that wear an other record: each
+    kept: SurfaceKey,
+    /// The records retired onto it, each with its own reading.
+    retired: Vec<Retired>,
+}
+
+/// **One record a token retires onto its kept record**: the faces it
+/// moves, whether its chart faces as the kept one's does, and the
+/// reading that decided them one carrier with the kept record.
+#[derive(Clone, Debug)]
+pub(crate) struct Retired {
+    /// The record the moved faces leave.
+    record: SurfaceKey,
+    /// Whether its chart faces as the kept one's does: a moved face's
+    /// sense is restated where it does not, so its material side is
+    /// unchanged.
+    charts_agree: bool,
+    /// The faces the reading was read over that wear this record: each
     /// decided face on it, every fragment of one, and their closure
     /// under same-record adjacency ([`moved_closure`]).
-    pub(crate) moved: BTreeSet<FaceKey>,
+    moved: BTreeSet<FaceKey>,
+    /// What decided them one carrier with the kept record.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the act moves by keys; the reading is what the one-record-per-set rule reads"
+        )
+    )]
+    reading: Reading,
+}
+
+/// **What decided a retired record's faces one carrier with the kept
+/// record.**
+#[derive(Clone, Debug)]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the act moves by keys; the reading is what the one-record-per-set rule reads"
+    )
+)]
+pub(crate) enum Reading {
+    /// A one-carrier verdict, used on each face it moves
+    /// ([`crate::boolean::CarrierUse`]).
+    Used(Vec<crate::boolean::CarrierUse>),
+    /// The wedge reading across an edge between two faces
+    /// ([`SmoothAcross`]), on the margin it decided the join smooth on.
+    Across {
+        /// The edge read across.
+        edge: crate::entity::EdgeKey,
+        /// The margin.
+        margin: geom_core::MarginDiag,
+    },
+}
+
+impl Retired {
+    /// `record`'s faces `moved` onto the kept record, on `reading`,
+    /// their chart facing as the kept one's where `charts_agree`.
+    pub(crate) fn read_by(
+        record: SurfaceKey,
+        charts_agree: bool,
+        moved: BTreeSet<FaceKey>,
+        reading: Reading,
+    ) -> Self {
+        Self {
+            record,
+            charts_agree,
+            moved,
+            reading,
+        }
+    }
+
+    /// The reading that decided the retired record.
+    #[cfg(test)]
+    pub(crate) fn reading(&self) -> &Reading {
+        &self.reading
+    }
 }
 
 impl OneRecord {
-    /// The token a deciding reading mints: `moved`, read over with the
-    /// decided faces, onto `kept` from `other`.
-    pub(crate) fn minted(
-        (kept, other): (SurfaceKey, SurfaceKey),
-        charts_agree: bool,
-        moved: BTreeSet<FaceKey>,
-    ) -> Self {
-        Self {
-            kept,
-            others: vec![(other, charts_agree)],
-            moved,
-        }
+    /// The token retiring each of `retired` onto `kept`.
+    pub(crate) fn retiring(kept: SurfaceKey, retired: Vec<Retired>) -> Self {
+        Self { kept, retired }
     }
 
     /// The record the moved faces are left on.
     pub(crate) fn kept(&self) -> SurfaceKey {
         self.kept
+    }
+
+    /// The records retired, each with its reading.
+    #[cfg(test)]
+    pub(crate) fn retired(&self) -> &[Retired] {
+        &self.retired
+    }
+
+    /// Every face the token moves, whichever record it retires.
+    pub(crate) fn moved(&self) -> BTreeSet<FaceKey> {
+        self.retired
+            .iter()
+            .flat_map(|r| r.moved.iter().copied())
+            .collect()
+    }
+
+    /// Whether `record`'s chart faces as the kept one's does, where the
+    /// token retires it; none where it does not.
+    pub(crate) fn charts_agree(&self, record: SurfaceKey) -> Option<bool> {
+        self.retired
+            .iter()
+            .find(|r| r.record == record && record != self.kept)
+            .map(|r| r.charts_agree)
+    }
+
+    /// Whether the token retires `record`.
+    pub(crate) fn retires(&self, record: SurfaceKey) -> bool {
+        self.retired.iter().any(|r| r.record == record)
     }
 }
 
@@ -364,10 +453,14 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
                 self.proven_face(moving).record().sense,
             ],
         );
-        let token = OneRecord::minted(
-            (kept_key, other_key),
-            charts_agree,
-            moved_closure(self, &[moving]),
+        let token = OneRecord::retiring(
+            kept_key,
+            vec![Retired::read_by(
+                other_key,
+                charts_agree,
+                moved_closure(self, &[moving]),
+                Reading::Across { edge, margin },
+            )],
         );
         self.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)?;
         Ok(Some(crate::Coincidence {
@@ -425,22 +518,42 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
             .map(|&(r, f)| (r, worn_outside(self, f, &decided)))
             .collect();
         let kept = kept_of(&worn, first);
-        let records: Vec<(SurfaceKey, bool)> = records.iter().map(|&(r, _)| r).collect();
-        let others: Vec<(SurfaceKey, bool)> = records
+        let kept_face = records
             .iter()
-            .filter(|&&(k, _)| k != kept.0)
-            .map(|&(k, sense)| (k, charts_agree(true, [sense, kept.1])))
-            .collect();
+            .find(|&&(r, _)| r.0 == kept.0)
+            .map_or(run[0], |&(_, f)| f);
         let on: Vec<FaceKey> = run
             .iter()
             .copied()
             .filter(|&f| record(self, f).0 != kept.0)
             .collect();
-        let token = OneRecord {
-            kept: kept.0,
-            others,
-            moved: moved_closure(self, &on),
-        };
+        let moved = moved_closure(self, &on);
+        // Each other record retires with the faces of the closure that
+        // wear it; the run's margins decided them outside the face-pair
+        // door, so each is a use restated with no reading behind it.
+        let mut retired = Vec::new();
+        for &((k, sense), f) in records.iter().filter(|&&((k, _), _)| k != kept.0) {
+            let wearing: BTreeSet<FaceKey> = moved
+                .iter()
+                .copied()
+                .filter(|&g| self.get_face(g).is_some_and(|face| face.surface == k))
+                .collect();
+            let unread =
+                crate::boolean::CarrierUse::restated_unread(true, (&*self, kept_face), (&*self, f))
+                    .ok_or_else(|| {
+                        EulerOpError::Argument(crate::euler::BadArgument::Stale {
+                            role: "run",
+                            key: crate::entity::EntityId::Face(f),
+                        })
+                    })?;
+            retired.push(Retired::read_by(
+                k,
+                charts_agree(true, [sense, kept.1]),
+                wearing,
+                Reading::Used(vec![unread]),
+            ));
+        }
+        let token = OneRecord::retiring(kept.0, retired);
         self.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)?;
         Ok(())
     }

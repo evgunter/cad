@@ -6485,7 +6485,7 @@ impl OneRecordTokens {
             .iter()
             .map(|pair| {
                 (|| {
-                    let verdict = pair.verdict()?;
+                    let glue = pair.one_carrier_glue()?;
                     let (fa, fb) = (a.get_face(pair.a)?, b.face(pair.b)?);
                     // A-clone surface keys ARE result keys (carve/clone
                     // preserve them); B bridges through the graft.
@@ -6505,10 +6505,30 @@ impl OneRecordTokens {
                         fb.sense()
                     };
                     let charts_agree = crate::one_record::charts_agree(
-                        verdict.aligned() != subtracts,
+                        glue.aligned() != subtracts,
                         [fa.sense, b_sense],
                     );
                     let side = census.moving();
+                    // The verdict is used on each operand face it moves,
+                    // against the kept side's decided face: every one a
+                    // face it was read over, wearing the record read.
+                    let uses: Vec<super::CarrierUse> = census
+                        .moved
+                        .iter()
+                        .map(|&f| {
+                            let used = match side {
+                                Operand::A => glue.used_on((a, f), (b, pair.b)),
+                                Operand::B => glue.used_on((a, pair.a), (b, f)),
+                            };
+                            used.unwrap_or_else(|| {
+                                unreachable!(
+                                    "the glue's verdict on {:?} is no use on {f:?}, a face its \
+                                     census moves: the glue reads it over every face it moves",
+                                    (pair.a, pair.b)
+                                )
+                            })
+                        })
+                        .collect();
                     let view = &views[side.index()];
                     let moved: BTreeSet<FaceKey> = census
                         .moved
@@ -6516,17 +6536,21 @@ impl OneRecordTokens {
                         .flat_map(|&f| lowered_faces(result, desc, (side, view), f))
                         .filter(|&f| result.get_face(f).is_some_and(|g| g.surface == other))
                         .collect();
-                    Some(crate::one_record::OneRecord::minted(
-                        (kept, other),
-                        charts_agree,
-                        moved,
+                    Some(crate::one_record::OneRecord::retiring(
+                        kept,
+                        vec![crate::one_record::Retired::read_by(
+                            other,
+                            charts_agree,
+                            moved,
+                            crate::one_record::Reading::Used(uses),
+                        )],
                     ))
                 })()
             })
             .collect();
         let tokens: Vec<crate::one_record::OneRecord> = tokens.into_iter().flatten().collect();
         for token in &tokens {
-            let moved: Vec<FaceKey> = token.moved.iter().copied().collect();
+            let moved: Vec<FaceKey> = token.moved().into_iter().collect();
             if crate::one_record::moved_closure(result, &moved).len() != moved.len() {
                 return Err(BooleanError::JoinDesync {
                     what: "a result face an edge joins on the other record to a face a \

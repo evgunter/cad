@@ -30,13 +30,14 @@
 //! column, and the fold reproduces it (`recl`'s
 //! `tog_fig18_worked_example`).
 
-use super::{BooleanOp, Operand, SameCarrier, SideCode};
+use super::{BooleanOp, CarrierUse, Operand, SideCode};
 
 /// **How two faces that share a tangent plane at a site are turned
 /// there**: their outward normals agree or oppose. It is a reading of
 /// the site alone, which [`posture_lump`] takes; that two faces are one
-/// carrier over the whole of both is [`SameCarrier`], which says its
-/// posture ([`LumpPosture::of`]) and which a posture does not make.
+/// carrier over the whole of both is a [`super::SameCarrier`], whose use
+/// on them ([`CarrierUse`]) says its posture ([`LumpPosture::of`]) and
+/// which a posture does not make.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LumpPosture {
     /// The outward normals agree.
@@ -48,7 +49,7 @@ pub enum LumpPosture {
 impl LumpPosture {
     /// The posture of two faces decided one carrier.
     #[must_use]
-    pub const fn of(verdict: SameCarrier) -> Self {
+    pub const fn of(verdict: CarrierUse) -> Self {
         if verdict.aligned() {
             Self::Aligned
         } else {
@@ -103,7 +104,7 @@ pub fn posture_lump(op: BooleanOp, on_side: Operand, posture: LumpPosture) -> Si
 /// use topo::{BooleanOp, Operand};
 /// let _ = eq15_3_lump(BooleanOp::Union, Operand::A, LumpPosture::Aligned);
 /// ```
-pub fn eq15_3_lump(op: BooleanOp, on_side: Operand, verdict: SameCarrier) -> SideCode {
+pub fn eq15_3_lump(op: BooleanOp, on_side: Operand, verdict: CarrierUse) -> SideCode {
     posture_lump(op, on_side, LumpPosture::of(verdict))
 }
 
@@ -114,9 +115,9 @@ pub fn eq15_3_lump(op: BooleanOp, on_side: Operand, verdict: SameCarrier) -> Sid
 /// on the side the op keeps one of, ∪ and ∩ on same-oriented faces and
 /// ∖ on opposed ones (B is reverted). The other arms keep neither copy.
 ///
-/// It speaks for the two faces' whole regions, so it takes the verdict
-/// that they are one carrier, and neither a carrier relation written by
-/// hand nor a corner's posture:
+/// It speaks for the two faces' whole regions, so it takes a use of the
+/// verdict that they are one carrier, and neither a carrier relation
+/// written by hand nor a corner's posture:
 ///
 /// ```compile_fail,E0308
 /// use topo::BooleanOp;
@@ -129,7 +130,7 @@ pub fn eq15_3_lump(op: BooleanOp, on_side: Operand, verdict: SameCarrier) -> Sid
 /// use topo::boolean::tables::{LumpPosture, lump_keeps_one};
 /// let _ = lump_keeps_one(BooleanOp::Union, LumpPosture::Aligned);
 /// ```
-pub fn lump_keeps_one(op: BooleanOp, verdict: SameCarrier) -> bool {
+pub fn lump_keeps_one(op: BooleanOp, verdict: CarrierUse) -> bool {
     keeps_one(op, LumpPosture::of(verdict))
 }
 
@@ -140,8 +141,8 @@ pub fn lump_keeps_one(op: BooleanOp, verdict: SameCarrier) -> bool {
 /// ([`super::glue::GlueCensus`]), moved there by the one-record act
 /// where that is the other side's.
 ///
-/// It keeps one of two faces, so it takes the verdict that they are one
-/// carrier:
+/// It keeps one of two faces, so it takes a use of the verdict that they
+/// are one carrier, checked against them:
 ///
 /// ```compile_fail,E0308
 /// use topo::BooleanOp;
@@ -154,7 +155,7 @@ pub fn lump_keeps_one(op: BooleanOp, verdict: SameCarrier) -> bool {
 /// use topo::boolean::tables::{LumpPosture, surviving_copy};
 /// let _ = surviving_copy(BooleanOp::Union, LumpPosture::Aligned);
 /// ```
-pub fn surviving_copy(op: BooleanOp, verdict: SameCarrier) -> Option<Operand> {
+pub fn surviving_copy(op: BooleanOp, verdict: CarrierUse) -> Option<Operand> {
     lump_keeps_one(op, verdict).then_some(super::glue::FIRST_WRITTEN)
 }
 
@@ -169,10 +170,10 @@ mod tests {
 
     /// The two one-carrier verdicts, aligned and opposed, as a row states
     /// them.
-    fn verdicts() -> (SameCarrier, SameCarrier) {
+    fn verdicts() -> (CarrierUse, CarrierUse) {
         (
-            SameCarrier::fixture(CarrierRelation::SameOriented),
-            SameCarrier::fixture(CarrierRelation::SameOpposite),
+            CarrierUse::fixture(CarrierRelation::SameOriented),
+            CarrierUse::fixture(CarrierRelation::SameOpposite),
         )
     }
 

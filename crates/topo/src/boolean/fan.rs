@@ -167,8 +167,9 @@ pub(super) type Side<'a, T> = (Operand, Option<(&'a Body<T>, VertexKey)>, &'a Bo
 /// asking again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Coincident {
-    /// The glue door glued the pair one carrier: its verdict, recorded.
-    Glued(super::SameCarrier),
+    /// The glue door glued the pair one carrier: a use of its verdict on
+    /// the pair's two faces.
+    Glued(super::CarrierUse),
     /// A curved face, or two fans of one cone, the door did not glue one
     /// carrier: C8's frontier, named by the operand whose face it is.
     Frontier(Operand),
@@ -234,11 +235,20 @@ impl<'s, T: geom_core::Real> Fan<'s, T> {
 pub(super) fn meeting<T: geom_brep::ScalarLanes>(
     (a_op, a_site, a): Side<'_, T>,
     (b_op, b_site, b): Side<'_, T>,
-    glued: Option<super::SameCarrier>,
+    glued: Option<super::CarrierUse>,
     band: Band,
 ) -> Result<Meeting<T>, BooleanError> {
     use crate::bound_side::FaceShape;
     use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
+    // The use is the one minted on this pair's two faces, A's then B's.
+    let glued = glued.map(|verdict| {
+        let (fa, fb) = if a_op == Operand::A {
+            (a.face, b.face)
+        } else {
+            (b.face, a.face)
+        };
+        verdict.on(fa, fb)
+    });
     if let Some(fan) = Fan::of(a, b) {
         return Ok(
             match fan_meeting((a_op, a_site, a), (b_op, b_site, b), fan, band)? {
@@ -768,7 +778,7 @@ mod rows {
         let tilted = |rise: f64| Vec3::new(rise / arm, 0.0, 1.0).normalize();
         let plane = crate::bound_side::FaceBend::Plane;
         let fitted = crate::bound_side::FaceBend::Fitted;
-        let stated = super::super::SameCarrier::fixture(CarrierRelation::SameOpposite);
+        let stated = super::super::CarrierUse::fixture(CarrierRelation::SameOpposite);
         let rest = Some(stated);
         let meet = |rise: f64, bend, glued| {
             meeting(

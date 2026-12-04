@@ -18,7 +18,7 @@ use crate::live::BoundaryMember;
 
 mod verdict;
 use verdict::Over;
-pub use verdict::{PairVerdict, SameCarrier};
+pub use verdict::{CarrierUse, PairVerdict, SameCarrier};
 
 /// **The one flush-pair door**: the carrier ladder for a single
 /// cross-body PLANAR face pair — [`carrier_pair_relation`] restricted
@@ -203,7 +203,7 @@ pub fn carrier_pair_relation<T: geom_brep::ScalarLanes>(
     fb: FaceKey,
     band: Band,
 ) -> Result<Result<CarrierRelation, CarrierEqError>, PairUnread> {
-    Ok(carrier_pair_decided(a, fa, b, fb, band)?.map(PairVerdict::relation))
+    Ok(carrier_pair_decided(a, fa, b, fb, band)?.map(|verdict| verdict.relation()))
 }
 
 /// [`carrier_pair_relation`] with the reading that decided it
@@ -226,7 +226,7 @@ pub fn carrier_pair_decided<T: geom_brep::ScalarLanes>(
     b: &Body<T>,
     fb: FaceKey,
     band: Band,
-) -> Result<Result<PairVerdict, CarrierEqError>, PairUnread> {
+) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
     seated_pair_decided((Seat::own(a), fa), (Seat::own(b), fb), band)
 }
 
@@ -246,7 +246,7 @@ pub fn seated_pair_decided<T: geom_brep::ScalarLanes>(
     (a, fa): (Seat<'_, T>, FaceKey),
     (b, fb): (Seat<'_, T>, FaceKey),
     band: Band,
-) -> Result<Result<PairVerdict, CarrierEqError>, PairUnread> {
+) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
     verdict::read((a, fa), (b, fb), &Over::Pair, band)
 }
 
@@ -271,7 +271,7 @@ pub(super) fn carrier_pair_decided_over<T: geom_brep::ScalarLanes>(
     fb: FaceKey,
     moved: (super::Operand, &std::collections::BTreeSet<FaceKey>),
     band: Band,
-) -> Result<Result<PairVerdict, CarrierEqError>, PairUnread> {
+) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
     let over = Over::Moved(moved.0, moved.1);
     verdict::read((Seat::own(a), fa), (Seat::own(b), fb), &over, band)
 }
@@ -575,9 +575,9 @@ mod lever_rows {
     }
 
     /// The verdict's kind, for a comparison across frames.
-    fn kind(read: &Result<Result<PairVerdict, CarrierEqError>, PairUnread>) -> &'static str {
+    fn kind(read: &Result<Result<PairVerdict<f64>, CarrierEqError>, PairUnread>) -> &'static str {
         match read {
-            Ok(Ok(PairVerdict::One { .. })) => "one",
+            Ok(Ok(PairVerdict::One(_))) => "one",
             Ok(Ok(PairVerdict::Apart(_))) => "apart",
             Ok(Ok(PairVerdict::TwoKinds)) => "two kinds",
             Ok(Err(CarrierEqError::Undecided { .. })) => "undecided",

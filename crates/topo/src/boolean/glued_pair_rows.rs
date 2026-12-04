@@ -67,11 +67,12 @@ fn a_glued_pairs_row_carries_the_doors_margin() {
         let rows = &out.body().expect("the union builds").coincidences;
         let mut read = 0;
         for pair in decls.pairs.iter().filter(|p| p.class().is_one_carrier()) {
-            let Ok(Ok(super::PairVerdict::One { margin, .. })) =
+            let Ok(Ok(super::PairVerdict::One(verdict))) =
                 super::carrier_pair::carrier_pair_decided(&a, pair.a, &b, pair.b, band())
             else {
                 panic!("{what}: the door glued {pair:?} on a margin");
             };
+            let margin = verdict.margin();
             let row: Vec<_> = rows
                 .iter()
                 .filter(|r| r.face_pair() == Some((pair.a, pair.b)))
@@ -515,9 +516,10 @@ fn a_glued_rest_pair_records_the_margin_the_door_decided() {
             decls.pairs
         );
     };
-    let Some(Glued::OneCarrier { margin, .. }) = pair.decided() else {
+    let Some(Glued::OneCarrier { verdict, .. }) = pair.decided() else {
         panic!("a glued Rest pair carries the door's margin: {pair:?}");
     };
+    let margin = verdict.margin();
     assert!(
         !margin.is_invalid() && margin != geom_core::MarginDiag::value(0.0),
         "the fixture's gap reads a margin: {margin:?}"

@@ -209,7 +209,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
         face == glued
             || matches!(
                 carrier_pair_decided(body, face, body, glued, band),
-                Ok(Ok(PairVerdict::One { .. }))
+                Ok(Ok(PairVerdict::One(_)))
             )
             || crate::rim_wedge::face_boundary_arcs(body, face)
                 .into_iter()
@@ -224,7 +224,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                     face == glued
                         || matches!(
                             carrier_pair_decided(body, face, body, glued, band),
-                            Ok(Ok(PairVerdict::One { .. }))
+                            Ok(Ok(PairVerdict::One(_)))
                         )
                 })
             });
@@ -344,8 +344,8 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             continue;
         }
         match carrier_pair_decided(a, fa, b, fb, band) {
-            Ok(Ok(PairVerdict::One { verdict, margin })) => {
-                ones.push((found.len(), fa, fb, verdict, margin));
+            Ok(Ok(PairVerdict::One(verdict))) => {
+                ones.push((found.len(), fa, fb, verdict));
                 found.push(None);
             }
             Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds))
@@ -366,9 +366,9 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
     // alone; read again over the decided faces and the closure where it
     // moves more. Apart, in band or Distinct: left to the stage that meets
     // the pair (module doc).
-    let verdict = |census: &GlueCensus, (fa, fb), first| {
+    let verdict = |census: &GlueCensus, (fa, fb), first: &super::SameCarrier<T>| {
         if census.moved.len() == 1 && census.moved.contains(&census.decided_face((fa, fb))) {
-            Some(first)
+            Some(first.clone())
         } else {
             match super::carrier_pair::carrier_pair_decided_over(
                 a,
@@ -392,11 +392,11 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             decided[1].insert(fb);
         }
         let read: Vec<_> = live
-            .iter()
-            .map(|&(slot, fa, fb, first, margin)| {
+            .into_iter()
+            .map(|(slot, fa, fb, first)| {
                 let census = GlueCensus::of((a, fa), (b, fb), &decided, None);
-                let verdict = verdict(&census, (fa, fb), (first, margin));
-                ((slot, fa, fb, first, margin), census.kept, verdict)
+                let verdict = verdict(&census, (fa, fb), &first);
+                ((slot, fa, fb, first), census.kept, verdict)
             })
             .collect();
         if read.iter().all(|(_, _, verdict)| verdict.is_some()) {

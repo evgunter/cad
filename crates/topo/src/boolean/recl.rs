@@ -57,8 +57,8 @@ use crate::live::{Proven, proven};
 
 /// **The carrier identity of a sector on another's plane at an edge**,
 /// which is the glue door's alone: a pair it glued one carrier reads the
-/// relation the door recorded ([`super::GluedPairs::glued_relation`]),
-/// and no ladder measures it again. Any other pair refuses:
+/// door's verdict, used on the two faces
+/// ([`super::GluedPairs::glued_use`]), and no ladder measures it again. Any other pair refuses:
 ///
 /// - C8: a CURVED face's unglued on-carrier pair keeps the typed
 ///   frontier refusal;
@@ -75,7 +75,7 @@ pub(super) fn require_same<T: crate::props::AtRestPolicy>(
     declared: &super::GluedPairs<T>,
     on: super::CornerOn,
     band: Band,
-) -> Result<super::SameCarrier, BooleanError> {
+) -> Result<super::CarrierUse, BooleanError> {
     // A glued tangency or junction has no carrier-identity answer (its
     // carriers are distinct); every lane that meets one lumps it, a
     // tangency by its curving ([`super::sectors::tangent_lump`]), a
@@ -94,8 +94,8 @@ pub(super) fn require_same<T: crate::props::AtRestPolicy>(
         }
         Some(crate::contact::GlueClass::Rest | crate::contact::GlueClass::Continuation) | None => {}
     }
-    if let Some(relation) = declared.glued_relation(o1, s1.face, o2, s2.face) {
-        return Ok(relation);
+    if let Some(verdict) = declared.glued_use((o1, body1, s1.face), (o2, body2, s2.face)) {
+        return Ok(verdict);
     }
     for (body, operand, s) in [(body1, o1, s1), (body2, o2, s2)] {
         let kind = body.proven_face(s.face).expect_described().kind();
@@ -326,7 +326,7 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
         // The pair is one carrier only as the glue door recorded it; C8:
         // a curved face's unglued coincidence keeps the frontier refusal.
         let rel = match by {
-            super::fan::Coincident::Glued(rel) => rel,
+            super::fan::Coincident::Glued(verdict) => verdict.on(sa.face, sb.face),
             super::fan::Coincident::Frontier(operand) => {
                 let (body, face) = match operand {
                     Operand::A => (a_body, sa.face),
@@ -4199,7 +4199,7 @@ mod tests {
     /// its ON one lumping In (BonA⁺ → BinA).
     #[test]
     fn tog_fig18_worked_example() {
-        let aligned = super::super::SameCarrier::fixture(geom_brep::CarrierRelation::SameOriented);
+        let aligned = super::super::CarrierUse::fixture(geom_brep::CarrierRelation::SameOriented);
         let lumps = |side: Operand| {
             move |_: Flank, _| Ok(eq15_3_lump(BooleanOp::Union, side, aligned) == In)
         };
