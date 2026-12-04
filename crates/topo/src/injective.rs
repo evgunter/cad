@@ -12589,6 +12589,7 @@ fn first_order(
             });
         }
     }
+    tmp_lens(x, y, near, &px, &py);
     if matches!(px, Ok(Presentation::Vacuous)) || matches!(py, Ok(Presentation::Vacuous)) {
         return Outcome::Certified { corner: false };
     }
@@ -39503,4 +39504,71 @@ mod lens_reading_rows {
         let r = ((-0.2, 0.2), (-0.25, 0.05));
         assert!(lens_runs(&hoop(0.1), (0.0, TURN), ENDS, [false; 2], r).is_none());
     }
+
+/// MEASUREMENT ONLY: a pair's pieces and presentations (`TMP_LENS`).
+fn tmp_lens(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    px: &Result<Presentation<'_>, Unpresented>,
+    py: &Result<Presentation<'_>, Unpresented>,
+) {
+    if std::env::var_os("TMP_LENS").is_none() {
+        return;
+    }
+    let kind = |s: &Surface<Interval>| match s {
+        Surface::Plane { .. } => "plane",
+        Surface::Cylinder { .. } => "cyl",
+        Surface::Cone { .. } => "cone",
+        Surface::Sphere { .. } => "sph",
+        Surface::Torus { .. } => "tor",
+        _ => "other",
+    };
+    let zero = |z: &Zero| match z {
+        Zero::None => "None".to_string(),
+        Zero::Side(..) => "Side".to_string(),
+        Zero::Past(..) => "Past".to_string(),
+        Zero::Corner(..) => "Corner".to_string(),
+        Zero::Point(_, _, v) => format!("Point({v:?})"),
+        Zero::Through(_, _, v) => format!("Through({v:?})"),
+        Zero::Curve(_, c) => format!("Curve(past={:?},run={})", c.past, c.run.is_some()),
+    };
+    let pres = |p: &Result<Presentation<'_>, Unpresented>| match p {
+        Err(Unpresented::Structural(s)) => format!("Structural({s:?})"),
+        Err(Unpresented::Local) => "Local".to_string(),
+        Err(Unpresented::Collapsed(v)) => format!("Collapsed({v:?})"),
+        Ok(Presentation::Vacuous) => "Vacuous".to_string(),
+        Ok(Presentation::Of(q)) => format!("Of({},corner={})", zero(&q.zero), q.corner),
+        Ok(Presentation::Pair(a, b)) => format!("Pair({},{})", zero(&a.zero), zero(&b.zero)),
+    };
+    let local = |p: &Piece<'_>| {
+        p.local
+            .edges
+            .iter()
+            .filter_map(|&i| p.boundary.edges.get(i))
+            .map(|e| format!("{:?}[{:?}>{:?}]", e.key, e.ends[0], e.ends[1]))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let nearkeys: Vec<EdgeKey> = near
+        .edges
+        .iter()
+        .filter_map(|&(i, _)| x.boundary.edges.get(i).map(|e| e.key))
+        .collect();
+    eprintln!(
+        "TMPLENS {:?}:{} / {:?}:{} near={:?} nv={:?} | xl=[{}] xv={:?} | yl=[{}] yv={:?} | px={} py={} test={}",
+        x.face,
+        kind(x.surface),
+        y.face,
+        kind(y.surface),
+        nearkeys,
+        near.vertices,
+        local(x),
+        x.local.vertices,
+        local(y),
+        y.local.vertices,
+        pres(px),
+        pres(py),
+        std::thread::current().name().unwrap_or("?"),
+    );
 }
