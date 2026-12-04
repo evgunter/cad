@@ -125,16 +125,16 @@ impl<T: Real> Rounded<T> {
         }
     }
 
-    /// `k·self` for an EXACT factor `k`, as `T::from_f64(k) * self.value`:
+    /// `k·self` for a constant factor `k`, as `T::lit(k) * self.value`:
     /// the bound scaled by `|k|`, and the product's own rounding,
     /// `u·|k·value|`, charged unless `k` is a normal power of two, whose
     /// product is exact where it is normal (as [`Rounded::step`]'s).
     #[must_use]
-    pub fn scaled(self, k: f64) -> Self {
-        let factor = T::from_f64(k);
+    pub fn scaled(self, k: crate::Lit) -> Self {
+        let factor = T::lit(k);
         let value = factor * self.value;
-        let error = T::from_f64(k.abs()) * self.error;
-        if power_of_two(k) {
+        let error = factor.abs() * self.error;
+        if power_of_two(k.get()) {
             Self { value, error }
         } else {
             Self::charged(value, error)
@@ -1329,21 +1329,22 @@ mod tests {
     fn a_scaled_value_carries_its_bound_scaled() {
         let (x, exact) = cancelled();
         assert!(gap(x.value, &exact) > 0.0, "the fixture drifts: {x:?}");
-        for k in [3.0, -3.0, 1e6 + 1.0] {
+        for k in [crate::lit!(3.0), crate::lit!(-3.0), crate::lit!(1e6 + 1.0)] {
             let got = x.scaled(k);
+            let k = k.get();
             assert_eq!(got.value, k * x.value, "the value is the plain product");
             assert!(
                 gap(got.value, &exact.scaled(k)) <= got.error,
                 "{k}·x = {got:?} misses the exact product by more than its bound"
             );
         }
-        let tenth = Rounded::exact(0.1).scaled(3.0);
+        let tenth = Rounded::exact(0.1).scaled(crate::lit!(3.0));
         assert!(
             gap(tenth.value, &crate::exact::Expansion::product(0.1, 3.0)) <= tenth.error
                 && tenth.error > 0.0,
             "3·0.1 rounds, and is charged: {tenth:?}"
         );
-        let doubled = x.scaled(2.0);
+        let doubled = x.scaled(crate::lit!(2.0));
         assert_eq!(
             (doubled.value, doubled.error),
             (2.0 * x.value, 2.0 * x.error),
@@ -1397,7 +1398,7 @@ mod tests {
             "each weight's magnitude times its bound"
         );
         let (x, ex) = cancelled();
-        let y = x.scaled(-3.0);
+        let y = x.scaled(crate::lit!(-3.0));
         let mut exact = ex.scaled(0.75);
         exact.add_expansion(&ex.scaled(-3.0).scaled(-0.25));
         let mut formed = crate::exact::Expansion::product(x.value, 0.75);

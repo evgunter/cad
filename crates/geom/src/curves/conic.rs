@@ -630,7 +630,7 @@ fn running_sin_cos<T: Real>(theta: T) -> (Rounded<T>, Rounded<T>) {
 fn running_offsets<T: Real>(theta: T, (c0, s0): (T, T)) -> (Rounded<T>, Rounded<T>) {
     let (sh, _) = (theta * T::from_f64(0.5)).sin_cos();
     let (s, _) = theta.sin_cos();
-    let doubled = transcendental(sh).square().scaled(2.0);
+    let doubled = transcendental(sh).square().scaled(geom_core::lit!(2.0));
     // The stored phase enters exact; its two differences are charged
     // their rounding, which is none at the seam's own vertex.
     let first = doubled - (Rounded::exact(T::one()) - Rounded::exact(c0));
