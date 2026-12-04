@@ -535,7 +535,7 @@ impl VersionSource for Workspace {
         match self.served(doc_ref, tol) {
             Ok(Served::Kept(bytes)) => Ok(Some(bytes)),
             Ok(Served::Head(doc)) => {
-                canonical_bytes(&doc, tol)
+                canonical_bytes(&*doc, tol)
                     .map(Some)
                     .map_err(|error| WorkspaceError::Save {
                         id: doc_ref.id,
@@ -562,7 +562,7 @@ pub struct Workspace {
 /// or the head, which is that version.
 enum Served {
     Kept(Vec<u8>),
-    Head(ProfileDoc),
+    Head(Box<ProfileDoc>),
 }
 
 /// What the versions area has under a version's name.
@@ -730,7 +730,7 @@ impl Workspace {
                     error: Box::new(error),
                 })
             }
-            Served::Head(doc) => Ok(doc),
+            Served::Head(doc) => Ok(*doc),
         }
     }
 
@@ -764,7 +764,7 @@ impl Workspace {
         if head == pin {
             // A bad file under this version's name is repaired at the
             // next write that owes the version.
-            return Ok(Served::Head(doc));
+            return Ok(Served::Head(Box::new(doc)));
         }
         Err(bad.unwrap_or(WorkspaceError::NotHeld {
             id,

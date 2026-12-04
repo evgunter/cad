@@ -291,10 +291,12 @@ impl DirBackend {
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
         let written = (|| {
-            let mut file = std::fs::File::create(&tmp).map_err(io(&tmp))?;
-            file.write_all(bytes).map_err(io(&tmp))?;
-            file.sync_all().map_err(io(&tmp))?;
-            drop(file);
+            {
+                // Closed at the block's end, before the rename.
+                let mut file = std::fs::File::create(&tmp).map_err(io(&tmp))?;
+                file.write_all(bytes).map_err(io(&tmp))?;
+                file.sync_all().map_err(io(&tmp))?;
+            }
             std::fs::rename(&tmp, path).map_err(io(path))
         })();
         if written.is_err() {

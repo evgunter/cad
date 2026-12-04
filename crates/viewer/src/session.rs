@@ -409,7 +409,7 @@ fn sources<E>(
 /// source it would have been copied from, did not scan, refuses with
 /// that scan's refusal. A folder that does not scan is never read as
 /// a folder that holds nothing.
-fn unsourced(
+fn save_refusal(
     error: pncad::workspace::WorkspaceError,
     source: Result<Option<pncad::workspace::Workspace>, pncad::workspace::WorkspaceError>,
 ) -> Refusal {
@@ -3691,7 +3691,7 @@ impl DocSession {
                     ..OpOutcome::default()
                 }
             }
-            Err(error) => OpOutcome::refused(unsourced(error, source)),
+            Err(error) => OpOutcome::refused(save_refusal(error, source)),
         }
     }
 
@@ -3720,7 +3720,7 @@ impl DocSession {
                     ..OpOutcome::default()
                 }
             }
-            Err(error) => OpOutcome::refused(unsourced(error, source)),
+            Err(error) => OpOutcome::refused(save_refusal(error, source)),
         }
     }
 
