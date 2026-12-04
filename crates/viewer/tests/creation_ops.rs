@@ -1184,9 +1184,9 @@ fn a_tube_is_inserted_alone_and_edited_in_its_slot_rows() {
             },
             vec![
                 SlotId::TubeMajorRadius,
+                SlotId::TubeMinorRadius,
                 SlotId::TubeWindowStart,
                 SlotId::TubeWindowEnd,
-                SlotId::TubeMinorRadius,
             ],
         ),
     ] {
