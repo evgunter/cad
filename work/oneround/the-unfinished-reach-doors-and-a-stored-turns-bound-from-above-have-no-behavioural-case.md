@@ -24,7 +24,7 @@ cover. And all four doors feed certification, which refuses a Zero either way
 cannot be met, and is retired.
 
 What the type does is pinned at the reader instead:
-`wedge_reach::tests::an_unfinished_reader_reads_no_cover_and_refuses_a_zero`.
+`wedge_reach::wedge_reach_rows::an_unfinished_reader_reads_no_cover_and_refuses_a_zero`.
 The wiring is read off the doors' code, comments and literals blanked:
 `the_unfinished_doors_read_their_reaches_unfinished`. Holding the wiring by a
 type instead is `the-finished-wedge-reader-takes-no-evidence-the-body-is-finished`.
