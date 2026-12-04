@@ -4656,6 +4656,12 @@ impl pncad::workspace::Backend for Recording {
         self.record(format!("cursor {id}"));
         self.inner.write_cursor(id, bytes)
     }
+    fn forget_state(
+        &self,
+        pin: pncad::document::ContentPin,
+    ) -> Result<(), pncad::workspace::WorkspaceError> {
+        self.inner.forget_state(pin)
+    }
     fn holds_any(&self) -> Result<bool, pncad::workspace::WorkspaceError> {
         self.inner.holds_any()
     }
@@ -4932,6 +4938,12 @@ impl pncad::workspace::Backend for Slow {
     ) -> Result<(), pncad::workspace::WorkspaceError> {
         self.0.write_cursor(id, bytes)
     }
+    fn forget_state(
+        &self,
+        pin: pncad::document::ContentPin,
+    ) -> Result<(), pncad::workspace::WorkspaceError> {
+        self.0.forget_state(pin)
+    }
     fn holds_any(&self) -> Result<bool, pncad::workspace::WorkspaceError> {
         self.0.holds_any()
     }
@@ -5118,10 +5130,29 @@ fn the_two_backends_keep_one_contract() {
         1,
         "a stray file is not a node"
     );
+    let ignore = dir.0.join(pncad::workspace::STORE_DIR).join(".gitignore");
     assert_eq!(
-        std::fs::read_to_string(dir.0.join(pncad::workspace::STORE_DIR).join(".gitignore"))
-            .expect("the ignore file is written with the first cursor"),
+        std::fs::read_to_string(&ignore).expect("the ignore file is written with the first cursor"),
         pncad::workspace::STORE_IGNORE
+    );
+    // The user's lines stay; the cursors' line is added where it lacks.
+    std::fs::write(&ignore, "/history/\n/cursors/\n").expect("writes");
+    DirBackend::new(dir.0.clone())
+        .write_cursor(id, b"three")
+        .expect("writes");
+    assert_eq!(
+        std::fs::read_to_string(&ignore).expect("reads"),
+        "/history/\n/cursors/\n",
+        "an ignore file with the cursors' line is not written over"
+    );
+    std::fs::write(&ignore, "/history/").expect("writes");
+    DirBackend::new(dir.0.clone())
+        .write_cursor(id, b"four")
+        .expect("writes");
+    assert_eq!(
+        std::fs::read_to_string(&ignore).expect("reads"),
+        "/history/\n/cursors/\n",
+        "the cursors' line is added, the user's kept"
     );
     // On disk, a directory under a version's name is not a version.
     let other = pncad::document::ContentPin::of_bytes(b"other");
@@ -5247,7 +5278,7 @@ fn a_history_attaches_at_the_cursor_then_the_one_node_then_the_smallest() {
     assert_eq!(attach(c.pin()).at, None, "a head the store has never seen");
     let other = pncad::document::DocumentId::derive("hist-attach-other");
     assert!(
-        area.nodes(other).expect("reads").is_empty(),
+        area.nodes(other).expect("reads").held.is_empty(),
         "nodes are per document"
     );
 }
@@ -5258,14 +5289,21 @@ fn a_history_attaches_at_the_cursor_then_the_one_node_then_the_smallest() {
 /// node written again writes nothing. Either area serves a state.
 #[test]
 fn a_history_state_is_written_where_neither_area_holds_it() {
-    use pncad::workspace::{HistoryArea, HistoryNode, Version, WorkspaceError};
+    use pncad::workspace::{Area, Backend, HistoryArea, HistoryNode, Version, WorkspaceError};
     let rec = Recording::new();
     let tol = Tol::witness();
     let saved = ws_part_at("hist-state", 1.0);
     let edited = ws_part_at("hist-state", 2.0);
     let mut ws = pncad::workspace::Workspace::over(rec.clone()).expect("an empty store");
-    ws.save_at(&saved, "part.pncad", Replaces::Overwrite, &[], tol)
-        .expect("saves");
+    ws.save_at(
+        &saved,
+        "part.pncad",
+        Replaces::Overwrite,
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("saves");
     rec.take();
     let area = HistoryArea::over(rec.clone()).expect("the store reads");
     let head = Version::of(&saved, tol).expect("pins");
@@ -5293,6 +5331,29 @@ fn a_history_state_is_written_where_neither_area_holds_it() {
     );
     area.write(&child, &next).expect("writes again");
     assert_eq!(rec.take(), Vec::<String>::new(), "a node is written once");
+    // A save that puts a state into the versions area takes it out of
+    // the history area: it is held once, and still served.
+    let mut ws = pncad::workspace::Workspace::over(rec.clone()).expect("the store reads");
+    ws.save_at(
+        &edited,
+        "part.pncad",
+        Replaces::Overwrite,
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("saves");
+    assert_eq!(
+        rec.version(Area::History, next.pin()).expect("reads"),
+        None,
+        "the saved state left the history area"
+    );
+    assert!(
+        rec.version(Area::Versions, next.pin())
+            .expect("reads")
+            .is_some(),
+        "and is a version"
+    );
     for (pin, doc) in [(head.pin(), &saved), (next.pin(), &edited)] {
         assert!(
             area.state(saved.id(), pin, tol)
@@ -5316,11 +5377,11 @@ fn a_history_state_is_written_where_neither_area_holds_it() {
 
 /// **A store's history files on disk**: the first write of an empty
 /// folder writes the format file; a node file whose bytes are not its
-/// name refuses, as does one that spells no node of its document; and a
-/// state file that is not its version refuses when nothing else holds
-/// it.
+/// name is passed over, refusal kept, as is one that spells no node of
+/// its document; and a state file that is not its version refuses when
+/// nothing else holds it.
 #[test]
-fn a_history_file_that_is_not_its_name_refuses() {
+fn a_history_file_that_is_not_its_name_is_passed_over() {
     use pncad::workspace::{Area, HistoryArea, HistoryNode, Version, WorkspaceError, store};
     let dir = WsDir::new("hist-disk");
     let tol = Tol::witness();
@@ -5342,9 +5403,12 @@ fn a_history_file_that_is_not_its_name_refuses() {
 
     let file = store::node_path(&dir.0, doc.id(), name);
     std::fs::write(&file, b"changed").expect("writes");
+    let read = area.nodes(doc.id()).expect("lists");
+    assert!(read.held.is_empty(), "the bad node is not read");
     assert!(
-        matches!(area.nodes(doc.id()), Err(WorkspaceError::VersionHash { path, .. }) if path == file),
-        "a node file that is not its name refuses"
+        matches!(&read.skipped[..], [WorkspaceError::VersionHash { path, .. }] if *path == file),
+        "a node file that is not its name is passed over: {:?}",
+        read.skipped
     );
     let foreign = HistoryNode {
         id: pncad::document::DocumentId::derive("hist-disk-foreign"),
@@ -5353,12 +5417,15 @@ fn a_history_file_that_is_not_its_name_refuses() {
     std::fs::remove_file(&file).expect("removes");
     let misfiled = store::node_path(&dir.0, doc.id(), foreign.name());
     std::fs::write(&misfiled, foreign.bytes()).expect("writes");
+    let read = area.nodes(doc.id()).expect("lists");
+    assert!(read.held.is_empty(), "the foreign node is not read");
     assert!(
         matches!(
-            area.nodes(doc.id()),
-            Err(WorkspaceError::Io { kind: std::io::ErrorKind::InvalidData, path, .. }) if path == misfiled
+            &read.skipped[..],
+            [WorkspaceError::Io { kind: std::io::ErrorKind::InvalidData, path, .. }] if *path == misfiled
         ),
-        "a node of another document under this one's refuses"
+        "a node of another document under this one's is passed over: {:?}",
+        read.skipped
     );
 
     std::fs::write(&state, b"changed").expect("writes");

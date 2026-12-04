@@ -199,7 +199,7 @@ fn r1_open_then_save_reproduces_the_file_bytes_exactly() {
             .is_none()
     );
 
-    let reopened = docio::open(&first, tol).expect("the file opens");
+    let reopened = docio::open(&first, tol).expect("the file opens").0;
     let before = std::fs::read_to_string(&first).expect("first is readable");
     // One document has one file in a folder, so the first goes before
     // the second is written.

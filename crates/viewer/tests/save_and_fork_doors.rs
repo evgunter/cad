@@ -25,7 +25,7 @@ fn ids_in(history: &History) -> Vec<DocumentId> {
 }
 
 fn file_id(path: &std::path::Path, tol: Tol) -> DocumentId {
-    docio::open(path, tol).expect("the file opens").doc().id()
+    docio::open(path, tol).expect("the file opens").0.doc().id()
 }
 
 /// **The walk the review was asked for**: new document, edit, Save
@@ -811,6 +811,7 @@ fn a_second_new_document_of_one_name_refuses_to_save_over_the_first() {
     assert!(
         docio::open(&file, tol)
             .expect("the file opens")
+            .0
             .doc()
             .is_empty(),
         "and its content is the first's, not the second's box"

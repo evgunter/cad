@@ -3589,7 +3589,7 @@ impl DocSession {
     /// half-acted state that refusal exists to prevent.
     fn open(&mut self, path: &Path) -> OpOutcome {
         match docio::open(path, self.tol) {
-            Ok(history) => {
+            Ok((history, notice)) => {
                 // The directory rule: the resolver is the opened
                 // file's own directory, consulted lazily at each
                 // resolution (DirResolver's docs carry the posture).
@@ -3603,6 +3603,7 @@ impl DocSession {
                 self.request_eval();
                 OpOutcome {
                     layout,
+                    history: notice,
                     ..OpOutcome::default()
                 }
             }
@@ -3679,12 +3680,10 @@ impl DocSession {
         }
     }
 
-    /// The committed document's version, by pin, called only once the
-    /// document was just read from its file or written to it.
+    /// The committed document's version, by pin: the one its history
+    /// entry was named with, so nothing is serialised again.
     fn committed_pin(&self) -> ContentPin {
-        pncad::document::content_pin(self.history.doc(), self.tol).unwrap_or_else(|error| {
-            unreachable!("a document its file just held serializes: {error}")
-        })
+        self.history.entry(self.history.current()).pin()
     }
 
     /// The store the session's references resolve against, as the
@@ -5098,25 +5097,30 @@ impl DocSession {
         })
     }
 
-    /// **Whether one history step on the path to the cursor inserted
-    /// both `a` and `b`** — a gesture's own provenance, so the product
-    /// door deletes only a space minted with the copy it moves, never
-    /// one a person or a script made. A document opened with both
-    /// already in it has no such step.
+    /// **Whether one history step on the path to the cursor, between
+    /// states this session holds, inserted both `a` and `b`** — a
+    /// gesture's own provenance, so the product door deletes only a
+    /// space minted with the copy it moves, never one a person or a
+    /// script made. The walk stops at the first state the session has
+    /// not loaded, so it reads nothing from the store: the path past
+    /// the state a reopen attached at is read only once undo has
+    /// reached it, and a document opened with both already in it shows
+    /// no such step until then.
     fn minted_together(&self, a: RecipeNodeId, b: RecipeNodeId) -> bool {
-        // A state the store cannot serve shows no such step, so the
-        // door keeps the space.
         let path = self.history.path();
-        path.windows(2).any(|step| {
-            let (Ok(before), Ok(after)) =
-                (self.history.doc_at(step[0]), self.history.doc_at(step[1]))
-            else {
-                return false;
-            };
-            [a, b]
-                .iter()
-                .all(|&id| before.node(id).is_none() && after.node(id).is_some())
-        })
+        path.windows(2)
+            .rev()
+            .map_while(|step| {
+                Some((
+                    self.history.entry(step[0]).doc()?,
+                    self.history.entry(step[1]).doc()?,
+                ))
+            })
+            .any(|(before, after)| {
+                [a, b]
+                    .iter()
+                    .all(|&id| before.node(id).is_none() && after.node(id).is_some())
+            })
     }
 
     /// **Delete a node by continuation**, as one action and therefore
@@ -5728,9 +5732,10 @@ impl DocSession {
             maintenance,
             minted,
         } = staged;
-        if let Err(error) = self.history.commit(doc) {
-            return OpOutcome::refused(error.into());
-        }
+        let notice = match self.history.commit(doc) {
+            Ok((_, notice)) => notice,
+            Err(error) => return OpOutcome::refused(error.into()),
+        };
         let committed = edits;
         let pruned = self
             .display
@@ -5744,6 +5749,7 @@ impl DocSession {
             // order a caller that built one edit from another's id
             // reasoned in.
             minted: minted.into_iter().flatten().collect(),
+            history: notice,
             ..OpOutcome::from_prune(pruned)
         }
     }

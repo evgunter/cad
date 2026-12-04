@@ -42,7 +42,7 @@ use pncad::workspace::{
     HistoryArea, Missing, Replaces, Scan, VersionSource, Workspace, WorkspaceError,
 };
 
-use crate::history::History;
+use crate::history::{History, HistoryNotice};
 
 /// The viewer's document seam: part references resolve against **the
 /// opened file's own directory**, and nothing else.
@@ -167,21 +167,21 @@ impl core::fmt::Display for DocIoError {
 impl core::error::Error for DocIoError {}
 
 /// Open a document file as the history its folder's store holds of
-/// it, on the state the file carries ([`History::open`]). The folder's
-/// heads are not read.
+/// it, on the state the file carries ([`History::open`]), and what of
+/// that history was not read. The folder's heads are not read, and its
+/// history refuses nothing: the file alone decides whether it opens.
 ///
 /// # Errors
 ///
 /// [`DocIoError::Read`] for the filesystem, [`DocIoError::Persist`]
 /// for a file the document layer refuses, [`DocIoError::History`] for
-/// a store whose history this build cannot read.
-pub fn open(path: &Path, tol: Tol) -> Result<History, DocIoError> {
+/// a head the shared validator refuses.
+pub fn open(path: &Path, tol: Tol) -> Result<(History, Option<HistoryNotice>), DocIoError> {
     let text = std::fs::read_to_string(path).map_err(|e| DocIoError::Read {
         message: e.to_string(),
     })?;
     let doc = load(&text, tol).map_err(|e| DocIoError::Persist(Box::new(e)))?;
-    HistoryArea::open(file_dir(path))
-        .and_then(|store| History::open(store, doc, tol))
+    History::open(HistoryArea::open(file_dir(path)), doc, tol)
         .map_err(|e| DocIoError::History(Box::new(e)))
 }
 

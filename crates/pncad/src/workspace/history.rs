@@ -24,7 +24,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::store::{self, Area, Backend, DirBackend};
-use super::{STORE_FORMAT, WorkspaceError, check_format};
+use super::{WorkspaceError, check_format, write_format_if_absent};
 use crate::document::{ContentPin, DocumentId, ProfileDoc, canonical_bytes};
 use editor_core::persist::load_canonical;
 use geom_core::Tol;
@@ -166,13 +166,34 @@ impl Version {
 }
 
 /// **Where a reopened document's history attaches.**
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct Attached {
     /// Every node the store holds of the document, by name.
     pub nodes: BTreeMap<NodeId, HistoryNode>,
     /// The node the head is, or `None` where the store holds none of
     /// the head's version: that head starts a new root.
     pub at: Option<NodeId>,
+    /// The refusal of each node file passed over ([`Nodes::skipped`]).
+    pub skipped: Vec<WorkspaceError>,
+}
+
+/// **A document's nodes as the store holds them** ([`HistoryArea::nodes`]).
+#[derive(Debug, Default)]
+pub struct Nodes {
+    /// Every node read, by name.
+    pub held: BTreeMap<NodeId, HistoryNode>,
+    /// The refusal of each node file passed over, in name order.
+    pub skipped: Vec<WorkspaceError>,
+}
+
+/// Where a state is held ([`HistoryArea::held_state`]).
+enum Held {
+    /// In this area, read whole.
+    At(Area, Version),
+    /// Nowhere whole: a file under its name holds other bytes.
+    Bad(WorkspaceError),
+    /// In neither area.
+    Nowhere,
 }
 
 /// **A folder's history area**, over its store's files. Clones share
@@ -225,7 +246,7 @@ impl HistoryArea {
     pub fn write(&self, node: &HistoryNode, state: &Version) -> Result<NodeId, WorkspaceError> {
         assert_eq!(node.pin, state.pin, "a node is written with its own state");
         self.formatted()?;
-        if !self.holds_state(state.pin)? {
+        if !matches!(self.held_state(state.pin)?, Held::At(..)) {
             self.store
                 .write_version(Area::History, state.pin, &state.bytes)?;
         }
@@ -246,23 +267,7 @@ impl HistoryArea {
             return Ok(());
         }
         let _lock = self.store.lock()?;
-        if self.store.format()?.is_none() {
-            self.store.write_format(STORE_FORMAT.as_bytes())?;
-        }
-        Ok(())
-    }
-
-    /// Whether either area holds version `pin`: a file under its name
-    /// whose bytes hash to it.
-    fn holds_state(&self, pin: ContentPin) -> Result<bool, WorkspaceError> {
-        for area in [Area::History, Area::Versions] {
-            if let Some(bytes) = self.store.version(area, pin)?
-                && ContentPin::of_bytes(&bytes) == pin
-            {
-                return Ok(true);
-            }
-        }
-        Ok(false)
+        write_format_if_absent(&*self.store)
     }
 
     /// **The state version `pin` of document `id`**, from the history
@@ -304,38 +309,68 @@ impl HistoryArea {
         id: DocumentId,
         pin: ContentPin,
     ) -> Result<(Area, Version), WorkspaceError> {
-        let mut bad = None;
+        match self.held_state(pin)? {
+            Held::At(area, version) => Ok((area, version)),
+            Held::Bad(error) => Err(error),
+            Held::Nowhere => Err(WorkspaceError::Io {
+                path: Area::History.path(self.root(), pin),
+                kind: std::io::ErrorKind::NotFound,
+                message: format!(
+                    "document {id}'s history names this state, and neither area holds it"
+                ),
+            }),
+        }
+    }
+
+    /// **The one scan of both areas for state `pin`**: the history
+    /// area, then the versions area, each file checked against its
+    /// name.
+    fn held_state(&self, pin: ContentPin) -> Result<Held, WorkspaceError> {
+        let mut held = Held::Nowhere;
         for area in [Area::History, Area::Versions] {
             let Some(bytes) = self.store.version(area, pin)? else {
                 continue;
             };
             let version = Version::of_bytes(bytes);
             if version.pin == pin {
-                return Ok((area, version));
+                return Ok(Held::At(area, version));
             }
-            bad.get_or_insert(WorkspaceError::VersionHash {
-                path: area.path(self.root(), pin),
-                found: version.pin,
-            });
+            if let Held::Nowhere = held {
+                held = Held::Bad(WorkspaceError::VersionHash {
+                    path: area.path(self.root(), pin),
+                    found: version.pin,
+                });
+            }
         }
-        Err(bad.unwrap_or_else(|| WorkspaceError::Io {
-            path: Area::History.path(self.root(), pin),
-            kind: std::io::ErrorKind::NotFound,
-            message: format!("document {id}'s history names this state, and neither area holds it"),
-        }))
+        Ok(held)
     }
 
-    /// **Every node the store holds of document `id`**, by name. A file
-    /// not named as a node is no node, and is passed over.
+    /// **The refusal of an undo past node `name` of document `id`**,
+    /// which a node names as its parent and the store holds no readable
+    /// node under: the gap a node [`Self::nodes`] passed over leaves.
+    #[must_use]
+    pub fn missing_node(&self, id: DocumentId, name: NodeId) -> WorkspaceError {
+        WorkspaceError::Io {
+            path: store::node_path(self.root(), id, name),
+            kind: std::io::ErrorKind::NotFound,
+            message: format!(
+                "document {id}'s history names this node, and the store holds no readable node under its name"
+            ),
+        }
+    }
+
+    /// **Every node the store holds of document `id`**, by name, and
+    /// the refusal of each node file passed over: a file whose bytes do
+    /// not hash to its name ([`WorkspaceError::VersionHash`]) or that
+    /// spells no node of `id` ([`WorkspaceError::Io`] of kind
+    /// `InvalidData`). One bad file costs its node, not the history. A
+    /// file not named as a node is no node, and is passed over silently.
     ///
     /// # Errors
     ///
-    /// [`WorkspaceError::VersionHash`] for a node file whose bytes do
-    /// not hash to its name, [`WorkspaceError::Io`] of kind
-    /// `InvalidData` for one that spells no node of `id`, and
-    /// [`WorkspaceError::Io`].
-    pub fn nodes(&self, id: DocumentId) -> Result<BTreeMap<NodeId, HistoryNode>, WorkspaceError> {
-        let mut nodes = BTreeMap::new();
+    /// [`WorkspaceError::Io`] where the nodes cannot be listed or read.
+    pub fn nodes(&self, id: DocumentId) -> Result<Nodes, WorkspaceError> {
+        let mut nodes = Nodes::default();
         for name in self.store.nodes(id)? {
             let path = store::node_path(self.root(), id, name);
             let Some(bytes) = self.store.node(id, name)? else {
@@ -343,19 +378,22 @@ impl HistoryArea {
             };
             let found = NodeId::of_bytes(&bytes);
             if found != name {
-                return Err(WorkspaceError::VersionHash {
+                nodes.skipped.push(WorkspaceError::VersionHash {
                     path,
                     found: found.0,
                 });
+                continue;
             }
-            let node = HistoryNode::parse(&bytes)
-                .filter(|node| node.id == id)
-                .ok_or_else(|| WorkspaceError::Io {
+            match HistoryNode::parse(&bytes).filter(|node| node.id == id) {
+                Some(node) => {
+                    nodes.held.insert(name, node);
+                }
+                None => nodes.skipped.push(WorkspaceError::Io {
                     path,
                     kind: std::io::ErrorKind::InvalidData,
                     message: format!("not a history node of document {id}"),
-                })?;
-            nodes.insert(name, node);
+                }),
+            }
         }
         Ok(nodes)
     }
@@ -395,7 +433,10 @@ impl HistoryArea {
     ///
     /// As [`Self::nodes`] and [`Self::cursor`].
     pub fn attach(&self, id: DocumentId, head: ContentPin) -> Result<Attached, WorkspaceError> {
-        let nodes = self.nodes(id)?;
+        let Nodes {
+            held: nodes,
+            skipped,
+        } = self.nodes(id)?;
         let cursor = self
             .cursor(id)?
             .filter(|at| nodes.get(at).is_some_and(|node| node.pin == head));
@@ -405,6 +446,6 @@ impl HistoryArea {
                 .find(|(_, node)| node.pin == head)
                 .map(|(&name, _)| name)
         });
-        Ok(Attached { nodes, at })
+        Ok(Attached { nodes, at, skipped })
     }
 }

@@ -18,7 +18,7 @@ use crate::common;
 
 use pncad::document::{Doc, DocEdit, ProfileProgram};
 use pncad::geom_core::Tol;
-use viewer::history::History;
+use viewer::history::{History, HistoryNotice};
 use viewer::props::SlotValue;
 use viewer::session::{DocSession, SessionOp};
 use viewer::{docio, props};
@@ -163,7 +163,7 @@ fn a_save_writes_the_document_the_cursor_is_on() {
             .is_none()
     );
 
-    let mut reopened = docio::open(&file, tol).expect("the saved file opens");
+    let mut reopened = docio::open(&file, tol).expect("the saved file opens").0;
     assert_eq!(thickness_of(reopened.doc()), 0.014);
     assert_eq!(reopened.len(), 4, "the first save wrote every state");
     let parent = reopened
@@ -209,7 +209,7 @@ fn an_unsaved_action_survives_the_session_and_redo_reaches_it() {
     set_thickness(&mut session, 0.016);
     drop(session);
 
-    let mut reopened = docio::open(&file, tol).expect("the saved file opens");
+    let mut reopened = docio::open(&file, tol).expect("the saved file opens").0;
     assert_eq!(
         thickness_of(reopened.doc()),
         0.010,
@@ -226,7 +226,7 @@ fn an_unsaved_action_survives_the_session_and_redo_reaches_it() {
     // A cursor that is gone attaches at the one node holding the head.
     std::fs::remove_dir_all(dir.join(pncad::workspace::STORE_DIR).join("cursors"))
         .expect("the cursors are on disk");
-    let again = docio::open(&file, tol).expect("the saved file opens");
+    let again = docio::open(&file, tol).expect("the saved file opens").0;
     assert_eq!(thickness_of(again.doc()), 0.010);
     assert!(again.can_undo(), "the head's node, found by its version");
 
@@ -238,17 +238,19 @@ fn an_unsaved_action_survives_the_session_and_redo_reaches_it() {
         pncad::document::save(other.committed_doc(), tol).expect("saves"),
     )
     .expect("the file is writable");
-    let fresh = docio::open(&file, tol).expect("the edited file opens");
+    let fresh = docio::open(&file, tol).expect("the edited file opens").0;
     assert!(!fresh.can_undo(), "a new root");
     assert_eq!(fresh.len(), 4, "beside every node the store holds");
     std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
 }
 
-/// **An action the store cannot keep is refused**, and the session is
-/// as it was: the history area's directory replaced by a file, so no
-/// state or node can be written.
+/// **An action the store cannot keep lands, unwritten, and is said**:
+/// the history area's directory replaced by a file, so no state or node
+/// can be written. The action is in the session's history all the same,
+/// with a notice at the action; once the folder can write again, the
+/// next action writes both, and a reopen redoes through them.
 #[test]
-fn an_action_the_store_cannot_keep_is_refused() {
+fn an_action_the_store_cannot_keep_lands_unwritten_and_is_said() {
     let tol = Tol::witness();
     let (mut session, _extrude) = session(tol);
     let dir = common::tempdir("undo-unkept");
@@ -267,18 +269,311 @@ fn an_action_the_store_cannot_keep_is_refused() {
         var: common::thickness_var(session.committed_doc()),
         value: SlotValue::Continuous(0.018),
     });
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    assert!(!outcome.committed.is_empty(), "the action lands");
     assert!(
-        matches!(outcome.refusal, Some(viewer::Refusal::Workspace(_))),
-        "the store's refusal: {:?}",
-        outcome.refusal
+        matches!(outcome.history, Some(HistoryNotice::Unkept(_))),
+        "and the folder's refusal is said: {:?}",
+        outcome.history
     );
-    assert!(outcome.committed.is_empty(), "nothing is committed");
-    assert_eq!(session.history().len(), before, "nothing is recorded");
     assert!(
-        !session.history().can_redo(),
-        "and no branch is left behind"
+        viewer::frame::outcome_notices(&outcome)
+            .any(|notice| notice.text().contains("not keeping")),
+        "on the status line"
+    );
+    assert_eq!(session.history().len(), before + 1, "the action is kept");
+    assert_eq!(thickness_of(session.committed_doc()), 0.018);
+
+    std::fs::remove_file(&area).expect("the folder can write again");
+    let outcome = set_thickness_outcome(&mut session, 0.020);
+    assert!(outcome.history.is_none(), "{:?}", outcome.history);
+    drop(session);
+    let (mut reopened, notice) = docio::open(&file, tol).expect("the saved file opens");
+    assert!(notice.is_none(), "{notice:?}");
+    reopened.redo().expect("the unwritten action was written");
+    assert_eq!(thickness_of(reopened.doc()), 0.018);
+    reopened.redo().expect("and the next");
+    assert_eq!(thickness_of(reopened.doc()), 0.020);
+    std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+}
+
+/// [`set_thickness`], answering the whole outcome.
+fn set_thickness_outcome(session: &mut DocSession, metres: f64) -> viewer::session::OpOutcome {
+    session.perform(SessionOp::SetVariable {
+        var: common::thickness_var(session.committed_doc()),
+        value: SlotValue::Continuous(metres),
+    })
+}
+
+/// The thickness of every state on the path to the cursor, root first.
+fn path_thicknesses(history: &History) -> Vec<f64> {
+    history
+        .path()
+        .into_iter()
+        .map(|at| thickness_of(history.doc_at(at).expect("the state is held")))
+        .collect()
+}
+
+/// **A reopen attaches at the cursor's node** where two nodes hold the
+/// head's version: 0.008 → 0.010 → 0.012, undo, → 0.014 → 0.010 holds
+/// 0.010 twice. The session's save sets the cursor, the first save by
+/// copying the history in, the second, in place, by its own cursor.
+#[test]
+fn a_reopen_attaches_at_the_node_the_save_left_the_cursor_on() {
+    let tol = Tol::witness();
+    let (mut session, _extrude) = session(tol);
+    let dir = common::tempdir("undo-cursor");
+    let file = dir.join("doc.pncad");
+    set_thickness(&mut session, 0.010);
+    set_thickness(&mut session, 0.012);
+    session.perform(SessionOp::Undo);
+    set_thickness(&mut session, 0.014);
+    set_thickness(&mut session, 0.010);
+    assert!(
+        session
+            .perform(SessionOp::Save(file.clone()))
+            .refusal
+            .is_none()
+    );
+    let (reopened, _) = docio::open(&file, tol).expect("opens");
+    assert_eq!(
+        path_thicknesses(&reopened),
+        vec![0.008, 0.010, 0.014, 0.010],
+        "the node the session was on, not the other holding 0.010"
+    );
+
+    session.perform(SessionOp::Undo);
+    session.perform(SessionOp::Undo);
+    assert_eq!(thickness_of(session.committed_doc()), 0.010);
+    assert!(
+        session
+            .perform(SessionOp::Save(file.clone()))
+            .refusal
+            .is_none()
+    );
+    let (reopened, _) = docio::open(&file, tol).expect("opens");
+    assert_eq!(
+        path_thicknesses(&reopened),
+        vec![0.008, 0.010],
+        "the save in place moved the cursor to the other node"
     );
     std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+}
+
+/// **Every save door writes the history before the head**, so a head
+/// write that is refused leaves the history written: the cursor of a
+/// save in place, and the copied nodes and cursor of a save into another
+/// folder and of a fork, whose targets each hold another document.
+#[test]
+fn a_refused_head_write_leaves_the_history_it_was_written_after() {
+    use pncad::workspace::{HistoryArea, Missing, Replaces};
+    let tol = Tol::witness();
+    let (mut session, _extrude) = session(tol);
+    let dir = common::tempdir("undo-before-head");
+    let file = dir.join("doc.pncad");
+    set_thickness(&mut session, 0.010);
+    assert!(
+        session
+            .perform(SessionOp::Save(file.clone()))
+            .refusal
+            .is_none()
+    );
+    let id = session.committed_doc().id();
+    set_thickness(&mut session, 0.012);
+    // Another writer moves the head, so the save in place is refused.
+    let moved = {
+        let mut other = DocSession::inline(session.committed_doc().clone(), tol);
+        set_thickness(&mut other, 0.030);
+        other.committed_doc().clone()
+    };
+    docio::save(&file, &moved, Replaces::Overwrite, &[], Missing::Refuse, tol)
+        .expect("the other writer saves");
+    assert!(
+        session
+            .perform(SessionOp::Save(file.clone()))
+            .refusal
+            .is_some(),
+        "the head moved"
+    );
+    let current = session.history().entry(session.history().current()).name();
+    assert_eq!(
+        HistoryArea::open(dir.clone())
+            .expect("reads")
+            .cursor(id)
+            .expect("reads"),
+        Some(current),
+        "the cursor was set before the head was refused"
+    );
+
+    // Targets in another folder that hold another document.
+    let elsewhere = common::tempdir("undo-before-head-elsewhere");
+    let target = elsewhere.join("doc.pncad");
+    let stranger = session
+        .committed_doc()
+        .clone()
+        .under_identity(pncad::document::DocumentId::derive("undo-before-head-stranger"));
+    docio::save(&target, &stranger, Replaces::Overwrite, &[], Missing::Refuse, tol)
+        .expect("the stranger saves");
+    assert!(
+        session
+            .perform(SessionOp::Save(target.clone()))
+            .refusal
+            .is_some(),
+        "the target holds another document"
+    );
+    let there = HistoryArea::open(elsewhere.clone()).expect("reads");
+    assert_eq!(
+        there.nodes(id).expect("reads").held.len(),
+        session.history().len(),
+        "every node was copied before the head was refused"
+    );
+    assert_eq!(there.cursor(id).expect("reads"), Some(current));
+
+    assert!(
+        session
+            .perform(SessionOp::SaveAsNewDocument(target.clone()))
+            .refusal
+            .is_some(),
+        "the fork's target holds another document"
+    );
+    let forks: Vec<_> = std::fs::read_dir(
+        elsewhere
+            .join(pncad::workspace::STORE_DIR)
+            .join("history")
+            .join("nodes"),
+    )
+    .expect("the nodes are on disk")
+    .map(|entry| entry.expect("lists").file_name())
+    .filter(|name| name.to_str() != Some(id.to_string().as_str()))
+    .collect();
+    assert_eq!(forks.len(), 1, "the fork's nodes, under its own id: {forks:?}");
+    let fork = pncad::document::DocumentId::parse_hex(forks[0].to_str().expect("utf-8"))
+        .expect("a document id");
+    assert_eq!(
+        there.nodes(fork).expect("reads").held.len(),
+        session.history().len()
+    );
+    assert!(
+        there.cursor(fork).expect("reads").is_some(),
+        "and its cursor"
+    );
+    assert_eq!(session.committed_doc().id(), id, "the session is as it was");
+    std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+    std::fs::remove_dir_all(&elsewhere).expect("the fixture directory is removable");
+}
+
+/// **Opening a document never depends on its history** (GQ3): a store
+/// of another format opens the head alone and writes nothing there; a
+/// node file that is not its name, or a node of another document, is
+/// passed over, and undo is refused at the gap it leaves.
+#[test]
+fn a_history_the_folder_cannot_read_opens_the_head_and_says_so() {
+    use pncad::workspace::{HistoryNode, WorkspaceError, store};
+    let tol = Tol::witness();
+    for case in ["format", "corrupt", "foreign"] {
+        let (mut session, _extrude) = session(tol);
+        let dir = common::tempdir("undo-unread");
+        let file = dir.join("doc.pncad");
+        set_thickness(&mut session, 0.010);
+        set_thickness(&mut session, 0.012);
+        assert!(
+            session
+                .perform(SessionOp::Save(file.clone()))
+                .refusal
+                .is_none()
+        );
+        let id = session.committed_doc().id();
+        let history = session.history();
+        let middle = history
+            .entry(history.current())
+            .parent()
+            .expect("the head has a parent");
+        let middle = history.entry(middle).name();
+        let node_file = store::node_path(&dir, id, middle);
+        match case {
+            "format" => std::fs::write(store::format_path(&dir), "pncad-store 2 sha256\n")
+                .expect("writes"),
+            "corrupt" => {
+                let mut bytes = std::fs::read(&node_file).expect("reads");
+                bytes.push(b'x');
+                std::fs::write(&node_file, bytes).expect("writes");
+            }
+            _ => {
+                let foreign = HistoryNode {
+                    id: pncad::document::DocumentId::derive("undo-unread-foreign"),
+                    parent: None,
+                    pin: history.entry(history.current()).pin(),
+                };
+                std::fs::remove_file(&node_file).expect("removes");
+                std::fs::write(store::node_path(&dir, id, foreign.name()), foreign.bytes())
+                    .expect("writes");
+            }
+        }
+        drop(session);
+
+        let mut opened = DocSession::inline(
+            pncad::document::Doc::empty_derived("undo-unread-other", tol),
+            tol,
+        );
+        let outcome = opened.perform(SessionOp::Open(file.clone()));
+        assert!(outcome.refusal.is_none(), "{case}: {:?}", outcome.refusal);
+        assert_eq!(thickness_of(opened.committed_doc()), 0.012, "{case}");
+        let said: Vec<String> = viewer::frame::outcome_notices(&outcome)
+            .map(|notice| notice.text().to_owned())
+            .collect();
+        match case {
+            "format" => {
+                assert!(
+                    matches!(
+                        &outcome.history,
+                        Some(HistoryNotice::Unread(error))
+                            if matches!(**error, WorkspaceError::StoreFormat { .. })
+                    ),
+                    "{:?}",
+                    outcome.history
+                );
+                assert!(
+                    said.iter().any(|text| text.contains("pncad-store 2")),
+                    "the notice names the cause: {said:?}"
+                );
+                assert!(!opened.history().can_undo(), "no reachable past");
+                assert_eq!(opened.history().len(), 1);
+                set_thickness(&mut opened, 0.016);
+                assert!(
+                    matches!(
+                        opened.perform(SessionOp::Save(file.clone())).refusal,
+                        Some(viewer::Refusal::Workspace(ref error))
+                            if matches!(**error, WorkspaceError::StoreFormat { .. })
+                    ),
+                    "a write into that store refuses"
+                );
+            }
+            _ => {
+                assert!(
+                    matches!(&outcome.history, Some(HistoryNotice::Skipped(errors)) if errors.len() == 1),
+                    "{case}: {:?}",
+                    outcome.history
+                );
+                assert!(
+                    said.iter().any(|text| text.contains("passed over")),
+                    "{case}: {said:?}"
+                );
+                assert!(opened.history().can_undo(), "{case}: the gap is undoable");
+                let undo = opened.perform(SessionOp::Undo);
+                assert!(
+                    matches!(
+                        undo.refusal,
+                        Some(viewer::Refusal::Workspace(ref error))
+                            if matches!(**error, WorkspaceError::Io { kind: std::io::ErrorKind::NotFound, .. })
+                    ),
+                    "{case}: undo is refused at the gap: {:?}",
+                    undo.refusal
+                );
+                assert_eq!(thickness_of(opened.committed_doc()), 0.012, "{case}");
+            }
+        }
+        std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+    }
 }
 
 /// **Undo restores a reader a delete stranded** (D10; review A's

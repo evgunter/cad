@@ -239,7 +239,9 @@ fn a_gallery_document_opens_evaluates_and_saves_back() {
     let file = dir.join("ring.pncad");
     std::fs::write(&file, gallery_ring_at(tol)).expect("the fixture is writable");
 
-    let history = docio::open(&file, tol).expect("the gallery document opens");
+    let history = docio::open(&file, tol)
+        .expect("the gallery document opens")
+        .0;
     let mut session = DocSession::new(
         history.doc().clone(),
         tol,
@@ -272,7 +274,9 @@ fn a_gallery_document_opens_evaluates_and_saves_back() {
             .refusal
             .is_none()
     );
-    let reopened = docio::open(&out, tol).expect("the re-saved document opens");
+    let reopened = docio::open(&out, tol)
+        .expect("the re-saved document opens")
+        .0;
     assert!(
         reopened.doc().bit_eq(history.doc()),
         "bit-identical round trip"
@@ -409,7 +413,7 @@ fn a_parameter_declared_in_millimetres_round_trips_as_millimetres() {
             .refusal
             .is_none()
     );
-    let reopened = docio::open(&file, tol).expect("the saved document opens");
+    let reopened = docio::open(&file, tol).expect("the saved document opens").0;
     let row = viewer::props::variable_rows(reopened.doc())
         .into_iter()
         .find(|row| row.label.name() == Some(&name))
@@ -527,7 +531,7 @@ fn saving_as_a_new_document_from_the_refusal_forks_at_the_chosen_name() {
         "the session follows the fork"
     );
 
-    let written = docio::open(&copy, tol).expect("the fork opens");
+    let written = docio::open(&copy, tol).expect("the fork opens").0;
     assert_eq!(written.doc().id(), fork_id, "the file carries the new id");
     assert_eq!(
         std::fs::read_to_string(&file).expect("the original reads"),

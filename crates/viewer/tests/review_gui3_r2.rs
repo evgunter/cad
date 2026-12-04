@@ -340,7 +340,7 @@ fn a_save_taken_after_an_undo_writes_the_document_the_cursor_is_on() {
         "the states the undo walked past are all still held"
     );
 
-    let reopened = docio::open(&file, tol).expect("the saved file opens");
+    let reopened = docio::open(&file, tol).expect("the saved file opens").0;
     assert_eq!(
         distance_of(reopened.doc(), extrude),
         SlotValue::Continuous(0.007)
@@ -451,7 +451,9 @@ fn a_save_taken_mid_gesture_writes_the_committed_document_not_the_preview() {
 
     let file = dir.join("mid.pncad");
     session.perform(SessionOp::Save(file.clone()));
-    let reopened = docio::open(&file, tol).expect("the mid-gesture save opens");
+    let reopened = docio::open(&file, tol)
+        .expect("the mid-gesture save opens")
+        .0;
     assert_eq!(
         distance_of(reopened.doc(), extrude),
         SlotValue::Continuous(0.006),
