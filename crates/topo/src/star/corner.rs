@@ -62,7 +62,7 @@ pub(crate) enum AimReach<T: Real> {
     Edge(EdgeReach<T>),
     /// An edge's reach from another point, read for its ray placed at the
     /// corner's ([`Aim::placed_at`]).
-    Placed(PlacedReach<T>),
+    Shifted(PlacedReach<T>),
     /// A direction with neither: a divider of a sector that does not yet
     /// carry its corner's arm (the boolean's, until
     /// `work/oneround/the-bound-side-reading-takes-the-departure-record.md`),
@@ -170,7 +170,7 @@ impl<T: Real> Aim<T> {
     pub(crate) fn placed_at(self, at: geom_core::Point3<T>) -> Self {
         Leaving {
             reach: match self.reach {
-                AimReach::Edge(r) => AimReach::Placed(r.placed_at(at)),
+                AimReach::Edge(r) => AimReach::Shifted(r.placed_at(at)),
                 other => other,
             },
             ..self
@@ -193,7 +193,7 @@ impl<T: Real> Aim<T> {
 fn pair_arm<T: Real>(bound: EdgeReach<T>, own: AimReach<T>) -> CornerArm<T> {
     match own {
         AimReach::Edge(own) => CornerArm::of(bound, own),
-        AimReach::Placed(own) => CornerArm::of(bound, own),
+        AimReach::Shifted(own) => CornerArm::of(bound, own),
         AimReach::Bare => CornerArm::of_one(bound),
     }
 }
