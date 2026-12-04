@@ -1759,9 +1759,9 @@ impl ValidationError {
     /// [`Aborts`]: geom_brep::ladder::Aborts
     #[allow(clippy::too_many_lines)] // one arm per finding
     pub fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
-        use crate::validate::{OrientationUnread, Undecidable};
+        use crate::validate::{CensusUnsupportedCause, OrientationUnread, Undecidable};
         use geom_brep::ladder::{Aborts, Refusal};
-        match self {
+        let standing = match self {
             // In band: a margin the band could not decide.
             Self::DegenerateTorusEscalated { cause, .. }
             | Self::SurfaceDatumUndecided { verdict: cause, .. }
@@ -1797,19 +1797,33 @@ impl ValidationError {
                 _ => Err(Aborts),
             },
             Self::ChartSingularityUndecided { reading, .. } => Ok(reading.refusal()),
-            Self::RingNestingUndecided { source, .. } => source.refusal(),
+            Self::RingNestingUndecided { source, .. } => contain_refusal(source),
+            // A loop that is a lone vertex is a defect of a finished body.
             Self::FaceThroughEdgeWedgeUndecided { why, .. }
             | Self::CoincidentWedgesOverlapUndecided { why, .. }
-            | Self::BoundaryCrossesItselfUndecided { why, .. } => why.refusal(),
+            | Self::BoundaryCrossesItselfUndecided { why, .. } => match why {
+                crate::link::TouchUnread::LoneLoop => Err(Aborts),
+                why => why.refusal(),
+            },
             Self::OrientationUndecided { reading, .. } => match reading {
                 OrientationUnread::Pair(pair) => Ok(Refusal::Margin(pair.gap)),
                 OrientationUnread::Ray(source) => source.refusal(),
                 OrientationUnread::Volume { .. } => Err(Aborts),
             },
             Self::ShellRoleUndecided { error, .. } => shell_role_refusal(error),
+            // `MayOverlap` spans a pair the census could not examine and
+            // a broken part it could not walk, and no field says which.
             Self::CensusUndecidable { reason, .. } => match reason {
                 Undecidable::ThinInBand => Ok(Refusal::InBand),
-                Undecidable::MayOverlap => Ok(Refusal::Limit),
+                Undecidable::MayOverlap => Err(Aborts),
+            },
+            Self::CensusUnsupported { cause, .. } => match cause {
+                CensusUnsupportedCause::ContactLane(_)
+                | CensusUnsupportedCause::CurvedEdge(_)
+                | CensusUnsupportedCause::Meeting(_) => Ok(Refusal::Limit),
+                CensusUnsupportedCause::Containment(source) => contain_refusal(source),
+                CensusUnsupportedCause::ChartRegion(_)
+                | CensusUnsupportedCause::FaceUnboundable => Err(Aborts),
             },
             // An incidence read: in band where it is undecided, a defect
             // where it is a definite miss.
@@ -1833,7 +1847,6 @@ impl ValidationError {
             Self::ApproxLaneUnsupported { .. }
             | Self::SheetApexReached { .. }
             | Self::VolumeSignUnresolved { .. }
-            | Self::CensusUnsupported { .. }
             | Self::CensusLaneUnsupported { .. } => Ok(Refusal::Limit),
             Self::VolumeUncomputable { source, .. } => mass_props_refusal(source),
             // Definite: a contradiction of what is stored, or a broken
@@ -1923,6 +1936,12 @@ impl ValidationError {
             | Self::StaleNullFaceOwnership { .. }
             | Self::NullEdgeAtRest { .. }
             | Self::NullFaceAtRest { .. } => Err(Aborts),
+        };
+        // A margin that could not be read is no reading of the operands:
+        // at rest it ends as a defect, whichever decision it stopped.
+        match standing {
+            Ok(Refusal::Margin(cause)) if cause.margin.is_invalid() => Err(Aborts),
+            standing => standing,
         }
     }
 }
@@ -1940,14 +1959,32 @@ fn shell_role_refusal(
     match error {
         ShellClassifyError::Escalated { source, .. } => Ok(Refusal::Margin(*source)),
         ShellClassifyError::RayInBand { pair, .. } => Ok(Refusal::Margin(pair.gap)),
-        ShellClassifyError::ZeroVolume { .. } | ShellClassifyError::Straddles { .. } => {
-            Ok(Refusal::InBand)
-        }
+        ShellClassifyError::ZeroVolume { .. } => Ok(Refusal::InBand),
         ShellClassifyError::SignUnresolved { .. } => Ok(Refusal::Limit),
         ShellClassifyError::Props { source, .. } => mass_props_refusal(source),
         ShellClassifyError::Corner { volume, .. } => shell_role_refusal(volume),
         ShellClassifyError::Ray { source, .. } => source.refusal(),
-        ShellClassifyError::Band { .. } => Err(Aborts),
+        ShellClassifyError::Band { .. } | ShellClassifyError::Straddles { .. } => Err(Aborts),
+    }
+}
+
+/// A containment refusal as a finding's standing: an escalation ranked
+/// by its margin, a schedule no ray settled in band, a curved face's
+/// refusal as the solid door states it; a loop a finished body holds
+/// that cannot be read, and a face that does not resolve, abort.
+fn contain_refusal(
+    source: &crate::contain::ContainError,
+) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
+    use crate::contain::ContainError;
+    use geom_brep::ladder::Aborts;
+    match source {
+        ContainError::Escalated { .. } | ContainError::RayExhausted(_) => source.refusal(),
+        ContainError::EmptyLoop(_)
+        | ContainError::LoopUnreadable(_)
+        | ContainError::Uncrossable(_)
+        | ContainError::Curved(_)
+        | ContainError::StaleFace(_)
+        | ContainError::ArcEndClearOfCorners(_) => Err(Aborts),
     }
 }
 
@@ -2094,6 +2131,117 @@ mod tests {
         assert_eq!(
             found,
             [("f64".to_string(), "leaf"), ("Probe".to_string(), "finish")]
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)] // a row's failure mechanism
+mod standing_tests {
+    use crate::boolean::BooleanError;
+    use crate::entity::{EdgeKey, FaceKey, VertexKey};
+    use crate::{NotFinished, TieRefused, ValidationError};
+    use geom_brep::ladder::{Aborts, Refusal};
+    use geom_core::{Band, Indeterminate, MarginDiag};
+
+    fn in_band() -> ValidationError {
+        ValidationError::TiedVertexUnread {
+            vertex: VertexKey::default(),
+            edges: [EdgeKey::default(), EdgeKey::default()],
+            cause: TieRefused::InBand(Indeterminate {
+                margin: MarginDiag::value(1.8e-9),
+                band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
+                predicate: Some("tied_vertex_parting"),
+                terminal_sliver: false,
+            }),
+        }
+    }
+
+    fn higher_order() -> ValidationError {
+        ValidationError::TiedVertexUnread {
+            vertex: VertexKey::default(),
+            edges: [EdgeKey::default(), EdgeKey::default()],
+            cause: TieRefused::HigherOrder,
+        }
+    }
+
+    fn definite() -> ValidationError {
+        ValidationError::MergeableFacesAtRest {
+            edge: EdgeKey::default(),
+            faces: [FaceKey::default(), FaceKey::default()],
+        }
+    }
+
+    /// The standing a boolean's gate refusal over `findings` stands as.
+    fn standing(findings: Vec<ValidationError>) -> Result<Refusal, Aborts> {
+        BooleanError::ResultInvalid {
+            findings: NotFinished::new(findings),
+        }
+        .refusal()
+    }
+
+    /// **A result refused in band refuses typed, ranked by its margin**:
+    /// the operands' ill-conditioning, not a kernel fault.
+    #[test]
+    fn a_gate_refusal_in_band_refuses_typed() {
+        let Ok(Refusal::Margin(cause)) = standing(vec![in_band(), in_band()]) else {
+            panic!("in band: {:?}", standing(vec![in_band()]));
+        };
+        assert_eq!(
+            cause.margin,
+            MarginDiag::value(1.8e-9),
+            "the finding's own margin"
+        );
+    }
+
+    /// **A tie that reads Zero at both bounds refuses unbuilt**: tier 3
+    /// reads no tie past second order.
+    #[test]
+    fn a_gate_refusal_zero_unbuilt_refuses_unbuilt() {
+        assert_eq!(
+            standing(vec![higher_order()]),
+            Ok(Refusal::Limit),
+            "Zero-unbuilt"
+        );
+        assert_eq!(
+            standing(vec![in_band(), higher_order()]),
+            Ok(Refusal::Limit),
+            "an unbuilt finding ranks before one in band, as a ladder ranks a limit"
+        );
+    }
+
+    /// **A definite finding beside in-band ones still aborts**, whichever
+    /// order the gate made them in: the row a rule that takes any typed
+    /// finding as the refusal's standing gets wrong.
+    #[test]
+    fn a_definite_finding_beside_in_band_ones_aborts() {
+        for findings in [
+            vec![in_band(), definite()],
+            vec![definite(), in_band()],
+            vec![higher_order(), in_band(), definite()],
+        ] {
+            assert_eq!(standing(findings.clone()), Err(Aborts), "{findings:?}");
+        }
+        assert_eq!(standing(vec![definite()]), Err(Aborts), "definite alone");
+    }
+
+    /// **A finding's standing agrees with its ending**: every sample
+    /// whose words at rest end in the defect ending aborts. A standing
+    /// that typed such a finding would offer a recourse its own sentence
+    /// denies.
+    #[test]
+    fn a_finding_that_ends_as_a_defect_aborts() {
+        let mut defects = 0;
+        for (name, finding) in crate::test_support_samples::validation_error_samples() {
+            let words = finding.render(geom_brep::recourse::Reading::AtRest);
+            if words.contains(geom_core::KERNEL_OR_FILE_DEFECT_ENDING) {
+                defects += 1;
+                assert_eq!(finding.refusal(), Err(Aborts), "{name}: {words}");
+            }
+        }
+        assert!(
+            defects > 20,
+            "the samples reach the defect ending: {defects}"
         );
     }
 }
