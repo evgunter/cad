@@ -69,7 +69,7 @@ fn placed<T: Scalar>(
     // door admitted it with.
     let candidates = reach.map_or(Candidates::Model, |along| {
         let (admitted, ()) =
-            decide_admit::<T, (), f64, _>("spline_composite_root_on", 0.5 * x, band(), |_| {
+            decide_admit::<T, ()>("spline_composite_root_on", 0.5 * x, band(), |_| {
                 Checked {
                     residual: Margin::of(off),
                     reach: along,

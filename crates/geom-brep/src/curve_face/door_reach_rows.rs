@@ -1,12 +1,24 @@
-//! MEASUREMENT (temporary on main's code).
+//! **A conic's bisected root and a line's crossing of a spline chart are
+//! stored only inside the bracket their search proved holds the
+//! crossing**, with that bracket's length for their reach (`geom-core`
+//! README, DL5.2).
+//!
+//! Each fixture is a crossing at a sine of about `0.03`, so a point reads
+//! ON the face over a stretch of some thirty zero bands of the carrier
+//! either side of it: every parameter of that stretch is one a check
+//! that reads the point ON alone admits, and two of them stand on either
+//! side of a span end a few zero bands off. The door admits neither: the
+//! search's bracket is the crossing's, far inside the band's zero, and a
+//! parameter outside it is no candidate of the root.
+
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom::{Curve3, Surface};
 use geom_core::{Band, Bounds, Interval, Point3, Vec3};
 
 use super::cross::place;
-use super::{Door, OnSpan, Place, Proposal, cross};
-use crate::curve_pair::Span;
+use super::{Candidates, OnSpan, Place, Proposal, StoreRefusal, StoresCrossing, cross};
+use crate::curve_pair::{Span, SpanEnd};
 
 const ZERO: f64 = 1e-9;
 
@@ -15,12 +27,13 @@ fn band() -> Band {
 }
 
 /// A unit circle leaning out of the plane square to the unit cylinder's
-/// axis, its centre `2 − δ` from the axis: it crosses the wall near
-/// `θ = π` at a shallow angle.
-fn shallow_circle(delta: f64) -> (Curve3<f64>, Surface<f64>) {
+/// axis, its centre `2 − 2.5·10⁻⁴` from the axis: it crosses the wall
+/// just past `θ = π` at a sine of about `0.03`, on the general lane (its
+/// residual carries a second harmonic, so its roots are bisected).
+fn shallow_circle() -> (Curve3<f64>, Surface<f64>, (f64, f64)) {
     let (s, c) = 0.5f64.sin_cos();
     let circle = Curve3::circle(
-        Point3::new(2.0 - delta, 0.0, 0.0),
+        Point3::new(2.0 - 2.5e-4, 0.0, 0.0),
         Vec3::new(0.0, -s, c),
         geom_core::Size::fixture(1.0),
         Vec3::unit_x(),
@@ -29,12 +42,13 @@ fn shallow_circle(delta: f64) -> (Curve3<f64>, Surface<f64>) {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
-    (circle, wall)
+    let pi = core::f64::consts::PI;
+    (circle, wall, (pi, pi + 0.1))
 }
 
 /// A plane chart over `[−1, 1]²` and a line through `(0.13, 0.2, 0)` at
-/// a sine of `sin` to it, its parameter zero half a metre before.
-fn shallow_line(sin: f64) -> (Curve3<f64>, Surface<f64>) {
+/// a sine of `0.03` to it, its parameter zero half a metre before.
+fn shallow_line() -> (Curve3<f64>, Surface<f64>, (f64, f64)) {
     use geom_core::spline::KnotVector as Knots;
     let knots = || Knots::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let control = vec![
@@ -44,89 +58,183 @@ fn shallow_line(sin: f64) -> (Curve3<f64>, Surface<f64>) {
         Point3::new(1.0, 1.0, 0.0),
     ];
     let chart = geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; 4]).unwrap();
-    let dir = Vec3::new((1.0 - sin * sin).sqrt() * 0.8, (1.0 - sin * sin).sqrt() * 0.6, sin);
+    let flat = (1.0f64 - 0.03 * 0.03).sqrt();
+    let dir = Vec3::new(0.8 * flat, 0.6 * flat, 0.03).normalize();
     let from = Point3::new(0.13, 0.2, 0.0) - dir * 0.5;
     (
-        Curve3::line(from, geom::stated_direction(dir.normalize())),
+        Curve3::line(from, geom::stated_direction(dir)),
         Surface::Nurbs(std::sync::Arc::new(chart)),
+        (0.0, 1.0),
     )
 }
 
-fn residual_root(carrier: &Curve3<f64>, surface: &Surface<f64>, (mut lo, mut hi): (f64, f64)) -> f64 {
-    let r = |t: f64| crate::implicit_residual(surface, carrier.eval(t));
-    let left = r(lo) > 0.0;
-    for _ in 0..80 {
-        let c = 0.5 * (lo + hi);
-        if !(lo < c && c < hi) {
-            break;
-        }
-        if (r(c) > 0.0) == left { lo = c } else { hi = c }
-    }
-    0.5 * (lo + hi)
-}
-
-fn proposal<T: crate::ScalarLanes>(carrier: &Curve3<T>, span: (T, T), surface: &Surface<T>) -> Proposal<T> {
+/// The one crossing strictly inside `span`, as the table proposed it.
+fn proposed<T: crate::ScalarLanes>(
+    carrier: &Curve3<T>,
+    span: (T, T),
+    surface: &Surface<T>,
+) -> Proposal<T> {
     let span = Span::new(carrier, span);
     let found = cross(&span, surface, band()).expect("the crossing reads");
-    let inside: Vec<_> = found.meetings.iter().filter(|m| matches!(m.on_span, OnSpan::Inside)).collect();
-    let [m] = inside[..] else { panic!("one crossing inside: {:?}", found.meetings) };
-    let Place::Proposed(found) = m.place else { panic!("proposed") };
+    let inside: Vec<_> = found
+        .meetings
+        .iter()
+        .filter(|m| matches!(m.on_span, OnSpan::Inside))
+        .collect();
+    let [m] = inside[..] else {
+        panic!("one crossing inside the span: {:?}", found.meetings);
+    };
+    let Place::Proposed(found) = m.place else {
+        panic!("a searched door proposes its crossing");
+    };
     found
 }
 
-fn where_placed(carrier: &Curve3<f64>, span: (f64, f64), t: f64) -> String {
+/// Where the placement puts a parameter read for itself, with no reach.
+fn alone(carrier: &Curve3<f64>, span: (f64, f64), t: f64) -> Option<OnSpan<f64>> {
     let span = Span::new(carrier, span);
     let placed = place(&span, &[t], &[], &|_| false, band());
-    format!("{:?} refused={:?}", placed.meetings.first().map(|m| m.1), placed.refused.len())
+    assert!(placed.refused.is_empty(), "{t} is placed");
+    placed.meetings.first().map(|m| m.1)
 }
 
-#[test]
-fn measure_the_doors() {
-    use core::f64::consts::PI;
-    let point = |x: f64| Interval::from_bounds(x, x);
-    for (label, (carrier, surface), wide, door, speed) in [
-        ("conic", shallow_circle(2.5e-4), (PI, PI + 0.1), Door::ConicQuadric, 1.0),
-        ("line", shallow_line(0.03), (0.0, 1.0), Door::SplineFace, 1.0),
-    ] {
-        let found = proposal(&carrier, wide, &surface);
-        let (lo, hi) = found.bracket();
-        let t_star = if label == "conic" { residual_root(&carrier, &surface, wide) } else { 0.5 };
-        let h = 1e-6;
-        let sine = if label == "conic" {
-            (crate::implicit_residual(&surface, carrier.eval(t_star + h)) - crate::implicit_residual(&surface, carrier.eval(t_star - h))).abs() / (2.0 * h)
-        } else { 0.03 };
-        eprintln!(
-            "MEASURE {label} f64: candidate={:e} bracket=({lo:e},{hi:e}) width={:e} adjacent={} ulps={} zero_bands={:e} t*={t_star:e} sine={sine:e} candidate-t*={:e}",
-            found.candidate(), hi - lo, hi == lo.next_up(), hi.to_bits() as i64 - lo.to_bits() as i64, (hi - lo) * speed / ZERO, found.candidate() - t_star,
-        );
-        // Interval, every datum a point.
-        let (c_iv, s_iv) = (
-            carrier.map_scalar(geom_core::lift::Stated(&point)),
-            surface.map_scalar(geom_core::lift::Stated(&point)),
-        );
-        let found_iv = proposal(&c_iv, (point(wide.0), point(wide.1)), &s_iv);
-        let (l, r) = found_iv.bracket();
-        eprintln!(
-            "MEASURE {label} Interval: candidate=[{:e},{:e}] bracket=([{:e},{:e}],[{:e},{:e}]) spread_zero_bands={:e}",
-            found_iv.candidate().lo(), found_iv.candidate().hi(), l.lo(), l.hi(), r.lo(), r.hi(), (r.hi() - l.lo()) * speed / ZERO,
-        );
-        let iv_span = Span::new(&c_iv, (point(wide.0), point(wide.1)));
-        let stored_iv = Place::Proposed(found_iv).stored(&iv_span, &s_iv, band()).map(|s| s.into_parts());
-        eprintln!("MEASURE {label} Interval stored: {:?}", stored_iv.map(|(t, _, b)| ((t.lo(), t.hi()), format!("{b:?}"))));
-        // Two candidates the stored check admits, read by the placement.
-        let end = t_star + 6.5e-9;
-        let (a, b) = (end - 0.5e-9, t_star - 6e-9);
-        let near = (wide.0, end);
-        let span = Span::new(&carrier, near);
-        for (name, t) in [("A", a), ("B", b), ("t*", t_star)] {
-            let off = crate::implicit_residual(&surface, carrier.eval(t)).abs();
-            let stored = Place::Proposed(Proposal::stated_in(&carrier, t, (lo, hi), door))
-                .stored(&span, &surface, band())
-                .map(|s| { let (t, _, bounded) = s.into_parts(); (t, format!("{bounded:?}")) });
-            eprintln!(
-                "MEASURE {label} candidate {name}={t:e} (t-t*={:e}) off={off:e} placed={} stored={stored:?} stored-t*={:?}",
-                t - t_star, where_placed(&carrier, near, t), stored.as_ref().ok().map(|s| s.0 - t_star),
-            );
-        }
+/// **The row both doors share.** `speed` is the carrier's, a unit on
+/// both fixtures; `off` the point's distance from the face at a
+/// parameter, by the fixture's own equation.
+fn a_parameter_outside_the_bracket_is_no_candidate(
+    (carrier, surface, wide): (Curve3<f64>, Surface<f64>, (f64, f64)),
+    off: impl Fn(Point3<f64>) -> f64,
+    bracket_within: f64,
+) {
+    let found = proposed(&carrier, wide, &surface);
+    let (lo, hi) = found.bracket();
+    let at = found.candidate();
+    assert!(
+        lo <= at && at <= hi && hi - lo <= bracket_within,
+        "the candidate {at} in its bracket [{lo}, {hi}], {} zero bands long",
+        (hi - lo) / ZERO
+    );
+    // Two parameters of the stretch that reads ON, six zero bands either
+    // side of the crossing, and a span that ends half a zero band past
+    // the later one.
+    let (a, b) = (at + 6.0 * ZERO, at - 6.0 * ZERO);
+    let near = (wide.0, a + 0.5 * ZERO);
+    for t in [a, b] {
+        let d = off(carrier.eval(t));
+        assert!(d <= 0.5 * ZERO, "{t} reads ON: {d:e} off the face");
     }
+    // Read for itself, each answers its own way: the end's meeting, and a
+    // crossing inside the span.
+    assert_eq!(
+        (alone(&carrier, near, a), alone(&carrier, near, b)),
+        (Some(OnSpan::End(SpanEnd::Stop)), Some(OnSpan::Inside)),
+        "two parameters that read ON, placed for themselves"
+    );
+    // Neither is stored: the door admits no parameter outside the bracket.
+    let span = Span::new(&carrier, near);
+    for t in [a, b] {
+        let got = Place::Proposed(found.moved_to(&carrier, t)).stored(&span, &surface, band());
+        assert!(
+            matches!(
+                got,
+                Err(StoreRefusal::OutsideBracket { candidate, bracket, .. })
+                    if candidate.to_bits() == t.to_bits() && bracket == (lo, hi)
+            ),
+            "{t}, outside [{lo}, {hi}], is no candidate of the root: {got:?}"
+        );
+    }
+    // The search's own candidate is stored, with the bracket's length for
+    // its reach: inside the band's zero, so a reading on a boundary can
+    // be every candidate's.
+    let span = Span::new(&carrier, wide);
+    let (t, _, bounded) = Place::Proposed(found)
+        .stored(&span, &surface, band())
+        .expect("the door")
+        .into_parts();
+    assert!(t.to_bits() == at.to_bits(), "stored as proposed");
+    let Candidates::Within(reach) = bounded.candidates(band()) else {
+        panic!("a searched crossing is stored with its reach: {bounded:?}");
+    };
+    assert!(
+        reach.along().to_bits() == (hi - lo).to_bits() && reach.along() > 0.0,
+        "the reach is the carrier's length over the bracket: {} over [{lo}, {hi}]",
+        reach.along()
+    );
+    let (_, on) = reach.bands(band()).expect("the reach forms a band");
+    assert!(
+        on.is_some_and(|on| on.zero() > 0.999 * ZERO),
+        "a boundary reading at the stored point is every candidate's: {on:?}"
+    );
+}
+
+/// **A conic's bisected root**: its bracket is two adjacent scalars.
+#[test]
+fn a_bisected_conic_root_is_stored_only_inside_its_bracket() {
+    let (circle, wall, wide) = shallow_circle();
+    let found = proposed(&circle, wide, &wall);
+    let (lo, hi) = found.bracket();
+    assert!(hi.to_bits() == lo.next_up().to_bits(), "adjacent: [{lo}, {hi}]");
+    a_parameter_outside_the_bracket_is_no_candidate(
+        (circle, wall, wide),
+        |p| ((p.x * p.x + p.y * p.y).sqrt() - 1.0).abs(),
+        1e-6 * ZERO,
+    );
+}
+
+/// **A line's crossing of a spline chart**: its bracket is closed on to
+/// a millionth of the band's zero, where the walk that found it left a
+/// cell as long as the band's escalation.
+#[test]
+fn a_lines_crossing_of_a_chart_is_stored_only_inside_its_bracket() {
+    a_parameter_outside_the_bracket_is_no_candidate(shallow_line(), |p| p.z.abs(), 1e-6 * ZERO);
+}
+
+/// **At `Interval` a bisected root's bracket holds every member's
+/// crossing, and the door stores inside it.** Every datum is a point but
+/// the wall's radius, widened by `0.005` of the band's zero either way,
+/// so the members' crossings spread a third of a zero band along the
+/// circle. The bracket is at least that long and holds the `f64` build's
+/// crossing; the stored parameter is one number inside it, and its reach
+/// is the bracket's length.
+#[test]
+fn at_interval_a_bisected_roots_bracket_is_the_members_spread() {
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let fat = 0.005 * ZERO;
+    // The wall's radius is the fixture's one datum that is `1`... and the
+    // circle's; the circle is lifted as points.
+    let widened = |x: f64| {
+        if x.to_bits() == 1.0f64.to_bits() {
+            Interval::from_bounds(x - fat, x + fat)
+        } else {
+            point(x)
+        }
+    };
+    let (circle, wall, wide) = shallow_circle();
+    let at = proposed(&circle, wide, &wall).candidate();
+    let carrier = circle.map_scalar(geom_core::lift::Stated(&point));
+    let surface = wall.map_scalar(geom_core::lift::Stated(&widened));
+    let wide = (point(wide.0), point(wide.1));
+    let found = proposed(&carrier, wide, &surface);
+    let (lo, hi) = found.bracket();
+    let (lo, hi) = (lo.lo(), hi.hi());
+    // The crossing's sine is under 0.04.
+    assert!(
+        lo <= at && at <= hi && hi - lo >= 2.0 * fat / 0.04,
+        "the members' crossings, and the f64 build's {at}, in [{lo}, {hi}]"
+    );
+    let span = Span::new(&carrier, wide);
+    let (t, bounded) = Interval::store(&found, &span, &surface, band()).expect("the door");
+    assert!(
+        t.lo().to_bits() == t.hi().to_bits() && lo <= t.lo() && t.lo() <= hi,
+        "one number inside the bracket: {t:?}"
+    );
+    let Candidates::Within(reach) = bounded.candidates(band()) else {
+        panic!("stored with its reach: {bounded:?}");
+    };
+    assert!(
+        reach.along() >= hi - lo && reach.along() <= 1.001 * (hi - lo),
+        "the reach is the bracket's length: {} over {}",
+        reach.along(),
+        hi - lo
+    );
 }

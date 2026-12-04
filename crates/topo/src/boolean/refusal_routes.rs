@@ -3531,6 +3531,7 @@ pub(in crate::boolean) mod tests {
         for name in [
             "conic_stored_root_on",
             "spline_face_stored_root_on",
+            "conic_stored_root_bracket",
             "curve_face_lift_slope",
             super::super::face_reading::RUN_BOX_APART,
         ] {

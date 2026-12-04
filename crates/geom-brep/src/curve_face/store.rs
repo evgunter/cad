@@ -14,9 +14,30 @@
 //!   admit lies ([`super::Along`], as the searched door stated it), and
 //!   the door hands the admitted value back with that reach
 //!   (`geom_core::solved::Reach`); a reach with no finite bound admits
-//!   nothing. A searched door that states none (a conic's bisected root,
-//!   a line's cell on a spline chart) is admitted beside
-//!   `geom_core::solved::Unstated`, and never beside a reach of zero.
+//!   nothing. What the check admits, by the searched door:
+//!
+//!   - **the ring composite**: any parameter whose point reads ON, and
+//!     the reach is the stretch on which one does (the band over a floor
+//!     on the crossing's sine);
+//!   - **a conic's bisected root**: a parameter inside the bracket the
+//!     bisection closed on ([`crate::half_angle::Bisected`]), whose point
+//!     reads ON. The door reads the residual's sign at the bracket's two
+//!     ends again at its own scalar and refuses a bracket that does not
+//!     show the change ([`StoreRefusal::Unbracketed`]): at `f64` the two
+//!     adjacent scalars the walk closed on, at an enclosure scalar the
+//!     least and greatest parameter the members' roots lie between. That
+//!     the bracket holds one root is the walk's proof (the piece is
+//!     monotone), which the bracket's type carries. The reach is the
+//!     carrier's length over the bracket;
+//!   - **a line's crossing of a spline chart**: a parameter inside the
+//!     line's parameters the crossing's region spans
+//!     ([`super::line_patch::Advance`]), whose point is within the
+//!     band's zero of its foot on the chart. That the region holds the
+//!     crossing is the walk's proof, carried by the type. The reach is
+//!     the line's length over it.
+//!
+//!   A parameter outside the bracket is no candidate of the root, however
+//!   its point reads ([`StoreRefusal::OutsideBracket`]).
 //! - **at a dual**, the base build made that finding, so no check runs.
 //!   The value's bits are kept, and the tangent is the one the equation
 //!   the root solves determines: with `F(t, p)` the surface's residual
@@ -33,9 +54,7 @@
 //! candidates ([`Stored`], [`Bounded`]), at every scalar: a reader that
 //! decides where the crossing stands (inside a face's trim, or on its
 //! boundary) decides for every candidate within the reach
-//! (`geom-core` README, DL5.2), and one handed a crossing whose door
-//! states none reads the candidate alone, by an arm that says so
-//! ([`Candidates::Unbounded`]).
+//! (`geom-core` README, DL5.2).
 //!
 //! - a side that is not built refuses, typed
 //!   ([`StoreRefusal::NotBuilt`]): a line against a spline chart at a
@@ -71,6 +90,24 @@ pub enum StoreRefusal {
     /// tangent is stored. The reading where it straddled; `None` where it
     /// was zero.
     FlatSlope(Option<geom_core::Indeterminate>),
+    /// The candidate lies outside the bracket its search proved holds the
+    /// crossing, so it is no candidate of this root, whatever its point
+    /// reads. The search proposes a parameter of its own bracket: a
+    /// kernel fault.
+    OutsideBracket {
+        /// The searched door.
+        door: Door,
+        /// The candidate.
+        candidate: f64,
+        /// The bracket, ascending.
+        bracket: (f64, f64),
+    },
+    /// A conic's bisected bracket does not show the residual's sign
+    /// change at this scalar: the residual read at its two ends is not
+    /// proved of opposite sides. The reading where it straddled zero;
+    /// `None` where the two ends read one side, which the bisection that
+    /// closed on them contradicts (a kernel fault).
+    Unbracketed(Option<geom_core::Indeterminate>),
     /// A proposal handed to the door with a span or a surface its searched
     /// door does not read: a kernel fault.
     Desync,
@@ -100,6 +137,14 @@ impl StoreRefusal {
             Self::FlatSlope(_) => {
                 "the crossing is too shallow for how it moves with the document's values to be \
                  known"
+                    .to_owned()
+            }
+            Self::OutsideBracket { door, .. } => format!(
+                "the point {door:?} found lies outside the stretch of the edge it was searched on"
+            ),
+            Self::Unbracketed(_) => {
+                "the edge is not shown to cross the face between the two points the search \
+                 closed on"
                     .to_owned()
             }
             Self::Desync => "the crossing was read against another edge or face".to_owned(),
@@ -145,9 +190,6 @@ pub enum Bounded<T> {
     /// the check: the reach its searched door stated, on the value
     /// channel.
     Lifted(Along<T>),
-    /// A searched root whose door states no reach: nothing bounds where
-    /// another candidate its check would admit lies.
-    Unstated(Door),
 }
 
 /// **A stored crossing's other candidates, for a reader that decides
@@ -158,11 +200,6 @@ pub enum Candidates {
     Model,
     /// Every candidate's point lies within this reach of the stored one's.
     Within(Reach),
-    /// Not bounded: the searched door (named) states no reach. A reader
-    /// that goes on decides on the candidate alone, which is not every
-    /// candidate's answer
-    /// (`work/splice/a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach.md`).
-    Unbounded(Door),
 }
 
 impl<T: geom_core::Bounds> Bounded<T> {
@@ -179,7 +216,6 @@ impl<T: geom_core::Bounds> Bounded<T> {
             Self::Lifted(along) => {
                 Candidates::Within(Reach::restated(band.zero(), along.metres(band.zero())))
             }
-            Self::Unstated(door) => Candidates::Unbounded(door),
         }
     }
 }
@@ -253,7 +289,7 @@ impl<T: StoresCrossing> Place<T> {
                     t,
                     point: span.carrier().eval(t),
                     bounded,
-                    over: found.along().map(Along::over),
+                    over: Some(found.along().over()),
                 })
             }
         }
@@ -301,9 +337,7 @@ where
     ) -> Result<(Self, Bounded<Self>), StoreRefusal> {
         let value: B = found.candidate();
         let carrier = span.carrier();
-        let bounded = found
-            .along()
-            .map_or(Bounded::Unstated(found.door()), Bounded::Lifted);
+        let bounded = Bounded::Lifted(found.along());
         match found.door() {
             Door::SplineComposite | Door::ConicQuadric | Door::ConicTorus => {
                 // `F` at the candidate held fixed: its tangent is `∂F/∂p`.

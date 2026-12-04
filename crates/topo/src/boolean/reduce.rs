@@ -5598,7 +5598,13 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
     };
     let unstored = |why: StoreRefusal| match why {
         StoreRefusal::Unadmitted(Unadmitted::Undecided(diag))
-        | StoreRefusal::FlatSlope(Some(diag)) => refuse(escalated(diag)),
+        | StoreRefusal::FlatSlope(Some(diag))
+        | StoreRefusal::Unbracketed(Some(diag)) => refuse(escalated(diag)),
+        StoreRefusal::OutsideBracket { .. } | StoreRefusal::Unbracketed(None) => {
+            Err(BooleanError::ClassificationInvariant {
+                what: UNBRACKETED,
+            })
+        }
         StoreRefusal::Unadmitted(Unadmitted::Off { row, .. }) => {
             refuse(unsettled(geom_brep::roots::Unsettled::Meter { row })?)
         }
@@ -5938,6 +5944,13 @@ fn wall_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossi
     )
 }
 
+/// A searched crossing the storing door could not hold to its bracket
+/// (`geom_brep::curve_face::StoreRefusal::OutsideBracket`, or
+/// `Unbracketed` with both ends read one side): the search and the door
+/// read one bracket, so a kernel fault.
+const UNBRACKETED: &str = "a crossing was proposed outside the bracket its search closed on, or \
+                           the bracket does not hold the sign change it was closed on";
+
 /// **The storing door's refusal of a crossing against `face`, as the
 /// sweep's** ([`geom_brep::curve_face::StoresCrossing`]): a candidate
 /// read in the band's gap escalates as the crossing's own decision; a
@@ -5960,12 +5973,16 @@ fn crossing_unstored<T: geom_core::Real>(
     use geom_core::solved::Unadmitted;
     match why {
         StoreRefusal::Unadmitted(Unadmitted::Undecided(diag))
-        | StoreRefusal::FlatSlope(Some(diag)) => {
+        | StoreRefusal::FlatSlope(Some(diag))
+        | StoreRefusal::Unbracketed(Some(diag)) => {
             escalate(BooleanDecision::Crossing(CrossingDecision::OnEdge), diag)
         }
         StoreRefusal::Desync => Err(BooleanError::ClassificationInvariant {
             what: "a crossing's proposal was stored against another span or surface",
         }),
+        StoreRefusal::OutsideBracket { .. } | StoreRefusal::Unbracketed(None) => {
+            Err(BooleanError::ClassificationInvariant { what: UNBRACKETED })
+        }
         why => Err(BooleanError::CrossingNotStored { operand, face, why }),
     }
 }

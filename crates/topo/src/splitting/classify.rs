@@ -443,9 +443,7 @@ fn stored_crossing<T: Decide + geom_brep::curve_face::StoresCrossing>(
         .stored(span, surface, band)
         // Inside the span at every candidate within its reach, by the
         // table's placement: the split's interiority follows, and the
-        // bound is dropped. A searched door that states no reach was
-        // placed on the candidate alone
-        // (`work/splice/a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach.md`).
+        // bound is dropped.
         .map(|stored| stored.into_parts().0)
         .map_err(|why| {
             let door = match place {
@@ -455,7 +453,8 @@ fn stored_crossing<T: Decide + geom_brep::curve_face::StoresCrossing>(
             };
             match why {
                 StoreRefusal::Unadmitted(Unadmitted::Undecided(diag))
-                | StoreRefusal::FlatSlope(Some(diag)) => fault(door, MeetFault::Escalated(diag)),
+                | StoreRefusal::FlatSlope(Some(diag))
+                | StoreRefusal::Unbracketed(Some(diag)) => fault(door, MeetFault::Escalated(diag)),
                 StoreRefusal::FlatSlope(None) => fault(
                     door,
                     MeetFault::Unsettled(geom_brep::roots::Unsettled::Tangency),
@@ -476,6 +475,13 @@ fn stored_crossing<T: Decide + geom_brep::curve_face::StoresCrossing>(
                     },
                 ),
                 StoreRefusal::Desync => fault(door, MeetFault::Desync),
+                StoreRefusal::OutsideBracket { .. } | StoreRefusal::Unbracketed(None) => fault(
+                    door,
+                    MeetFault::Contradiction {
+                        readings: "a crossing's proposal is not held by the bracket its search \
+                                   closed on",
+                    },
+                ),
             }
         })
 }

@@ -192,18 +192,3 @@ fn at_interval_a_family_spread_past_the_bands_zero_refuses_by_its_row() {
         "a family spread 3·zero about the candidate refuses at the door, named: {spread:?}"
     );
 }
-
-/// A check that states no reach admits its value beside
-/// [`super::Unstated`]: no [`super::Reach`] of zero stands in for it, so
-/// a reader holds no reach to move a band by.
-#[test]
-fn a_check_that_states_no_reach_admits_beside_unstated_and_no_reach_of_zero() {
-    let (admitted, ()) = decide_admit("solved_row", 0.25, band(), |t: f64| Checked {
-        residual: Margin::of(t - 0.25),
-        reach: super::Unstated,
-        witness: (),
-    })
-    .expect("the candidate reads on");
-    let (t, bound): (f64, super::Unstated) = admitted.into_parts();
-    assert_eq!((t.to_bits(), bound), (0.25_f64.to_bits(), super::Unstated));
-}

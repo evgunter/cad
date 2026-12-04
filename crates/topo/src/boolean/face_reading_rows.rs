@@ -1069,3 +1069,101 @@ fn a_spline_crossing_within_its_reach_of_the_trim_refuses() {
         "a trim edge a unit away leaves the crossing inside the face"
     );
 }
+
+/// **A circle's bisected crossing that lands on the face's trim edge
+/// reads the edge.** The circle leans out of every plane the wall's axis
+/// names, so its crossing of the wall is bisected, and it passes through
+/// the wall at a point of the face's bottom rim. The crossing is stored
+/// inside the bracket the bisection closed on, two adjacent scalars, so
+/// its reach is far inside the band's zero and the boundary reading at
+/// its point is every candidate's: `OnEdge`, as a closed form's would
+/// read.
+///
+/// Mutant: the reach stated as the stretch on which a point reads ON
+/// (the band over the crossing's sine, as the ring composite states its
+/// own), the reading refuses over the candidates
+/// ([`geom_brep::roots::Unsettled::Reach`]), as
+/// [`a_spline_crossing_within_its_reach_of_the_trim_refuses`] pins of a
+/// spline edge.
+#[test]
+fn a_circles_bisected_crossing_on_the_trim_edge_reads_the_edge() {
+    use crate::boolean::reduce::Placed;
+    use geom_brep::curve_face::{Candidates, Place};
+    let (y, face) = wall_face();
+    let surface = unit_wall();
+    let on_rim = Point3::new(0.2f64.cos(), 0.2f64.sin(), 0.0);
+    let axis = Vec3::new(0.3, -0.5, 1.0).normalize();
+    let u = axis.cross(Vec3::unit_y()).normalize();
+    let radius = 1.3;
+    // The circle's point at `θ = π` is `on_rim`.
+    let circle = Curve3::circle(
+        on_rim + u * radius,
+        axis,
+        geom_core::Size::fixture(radius),
+        u,
+    );
+    let pi = core::f64::consts::PI;
+    let span = Span::new(&circle, (pi - 0.2, pi + 0.2));
+    let answer = geom_brep::curve_face::cross(&span, &surface, band());
+    let found = answer.as_ref().expect("the circle crosses the wall");
+    let [m] = found.meetings[..] else {
+        panic!("one crossing in the span: {:?}", found.meetings);
+    };
+    assert!(
+        matches!(m.place, Place::Proposed(_)) && matches!(m.on_span, OnSpan::Inside),
+        "the crossing is bisected, inside the span: {m:?}"
+    );
+    let stored = m.place.stored(&span, &surface, band()).expect("the door");
+    let (t, p, bounded) = stored.into_parts();
+    assert!(
+        (t - pi).abs() < 1e-12 && (p - on_rim).norm() < 1e-12,
+        "the crossing is the rim's point: {t} {p:?}"
+    );
+    assert!(
+        matches!(
+            bounded.candidates(band()),
+            Candidates::Within(reach) if reach.along() < 1e-6 * band().zero()
+        ),
+        "stored with its bracket's length for its reach: {bounded:?}"
+    );
+    let got = face_crossings(
+        (&y, Operand::B),
+        face,
+        &surface,
+        &span,
+        answer,
+        &|place| place.stored(&span, &surface, band()),
+        band(),
+    );
+    assert!(
+        matches!(
+            got,
+            Ok(FaceCrossings::Met { ref meetings, windowed: false })
+                if matches!(
+                    meetings[..],
+                    [FaceMeeting::Inside { placed: Placed::At(FaceContainment::OnEdge(_), _), .. }]
+                )
+        ),
+        "the crossing on the rim reads the rim's edge: {}",
+        match &got {
+            Ok(FaceCrossings::Met { meetings, windowed }) => format!(
+                "met, windowed {windowed}: {:?}",
+                meetings
+                    .iter()
+                    .map(|m| match m {
+                        FaceMeeting::Inside {
+                            placed: Placed::At(at, _),
+                            ..
+                        } => format!("{at:?}"),
+                        FaceMeeting::Inside { .. } => "not placed in the trim".to_owned(),
+                        FaceMeeting::End => "an end".to_owned(),
+                        FaceMeeting::TouchOnFace(_) => "a touch".to_owned(),
+                    })
+                    .collect::<Vec<_>>()
+            ),
+            Ok(FaceCrossings::Refused(refused)) => format!("refused: {:?}", refused.why),
+            Ok(_) => "another reading".to_owned(),
+            Err(why) => format!("{why:?}"),
+        }
+    );
+}

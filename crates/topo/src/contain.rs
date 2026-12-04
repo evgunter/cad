@@ -715,10 +715,6 @@ pub(crate) struct BeyondReach;
 ///   candidate's. On a boundary cell, the point is read again with the
 ///   band's zero moved in by the reach, which answers the same cell only
 ///   where every candidate lies within the zero of it.
-/// - **A searched crossing whose door states no reach** is read at
-///   `band` on the candidate alone: nothing bounds its other candidates,
-///   and the answer is not shown to be theirs
-///   (`work/splice/a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach.md`).
 ///
 /// # Errors
 ///
@@ -733,8 +729,6 @@ pub(crate) fn placed_within_reach<V, E>(
     use geom_brep::curve_face::Candidates;
     let reach = match candidates {
         Candidates::Model => return read(band).map(Ok),
-        // Exposed: the candidate alone (the doc's third arm).
-        Candidates::Unbounded(_) => return read(band).map(Ok),
         Candidates::Within(reach) => reach,
     };
     let Ok((clear, on)) = reach.bands(band) else {
