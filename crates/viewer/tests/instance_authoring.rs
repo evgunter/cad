@@ -1470,7 +1470,8 @@ fn resave_the_post_in(dir: &Path, id: DocumentId, size: f64, tol: Tol) {
     let text = std::fs::read_to_string(file).expect("the post reads");
     let loaded = pncad::document::load(&text, tol).expect("the post loads");
     let (edited, _) = common::square_profile(&loaded, size, tol);
-    ws.resave(&edited, tol).expect("the post rewrites");
+    ws.resave(&edited, pncad::workspace::Replaces::Overwrite, &[], tol)
+        .expect("the post rewrites");
 }
 
 /// **A save into another folder reads that folder**: the bench's files
@@ -1537,7 +1538,7 @@ fn a_read_holds_the_heads_of_the_referenced_parts_through_nesting_and_no_others(
     let loose = Doc::empty_derived("versions-read-loose", tol);
     Workspace::open(&bench.dir)
         .expect("the directory scans")
-        .create(&loose, tol)
+        .create(&loose, &[], tol)
         .expect("the loose document stores");
     let read = StoreRead::taken(Some(&resolver), &assembly, None, tol);
     assert_eq!(
