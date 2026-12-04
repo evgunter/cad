@@ -1637,16 +1637,26 @@ fn tied_parted(
     ) else {
         return false;
     };
+    let toward = if tmp_mut("toward") { flip(toward) } else { toward };
     let toward = at(if toward == Sign::Negative { -1.0 } else { 1.0 });
-    let level = is_zero((y.slope - x.slope) * tie.arm.length(), band);
-    x.side == flip(y.side)
-        && parts([x.sine, y.sine], &psi, Some(tie.arm), band)
+    let level = tmp_mut("slope") || is_zero((y.slope - x.slope) * tie.arm.length(), band);
+    let lever = if tmp_mut("vlever") {
+        Lever::curvature_radius(tie.arm.length() * at(1e6))
+    } else {
+        tie.arm
+    };
+    let lo = |s: &TiedSide, i: usize| s.bends.len() == 2 && i == 0;
+    (x.side == flip(y.side) || tmp_mut("opp"))
+        && (tmp_mut("parts") || parts([x.sine, y.sine], &psi, Some(tie.arm), band))
         && level
-        && x.bends.iter().all(|&bx| {
-            y.bends.iter().all(|&by| {
+        && x.bends.iter().enumerate().all(|(i, &bx)| {
+            y.bends.iter().enumerate().all(|(j, &by)| {
+                let on_lo = lo(&x, i) || lo(&y, j);
+                let d = (by - bx) * if on_lo && tmp_mut("lotoward") { -toward } else { toward };
+                let d = if on_lo && tmp_mut("anylo") { d.abs() } else { d };
                 definite_as(
                     SELF_INTERSECTION_SECOND_ORDER,
-                    Margin::sagitta((by - bx) * toward, tie.arm),
+                    Margin::sagitta(d, lever),
                     band,
                 ) == Some(Sign::Positive)
             })
@@ -1706,7 +1716,15 @@ fn tied_side(
         Zero::Through(s, _, w) if w == v && on(s) => {
             let place = p.place(s, q, tie.ray, band)?;
             let (lo, hi) = p.span(s);
-            (s, place, vec![(lo, place), (place, hi)])
+            let arms = if tmp_mut("onehalf") {
+                vec![(place, hi)]
+            } else if tmp_mut("hull") {
+                vec![(lo, hi)]
+            } else {
+                vec![(lo, place), (place, hi)]
+            };
+            let place = if tmp_mut("slopemid") { geom::mid_param(lo, hi) } else { place };
+            (s, place, arms)
         }
         _ => return None,
     };
@@ -2643,7 +2661,7 @@ impl<'a> Presented<'a> {
             }
             geom::mid_param(lo, hi)
         };
-        is_zero((image(t) - q).norm(), band).then_some(t)
+        (tmp_mut("place") || is_zero((image(t) - q).norm(), band)).then_some(t)
     }
 
     /// The unit axes a [`Zero::Point`]'s corner leaves into the rectangle
