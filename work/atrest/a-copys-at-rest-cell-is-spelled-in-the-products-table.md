@@ -1,20 +1,27 @@
 ---
 id: a-copys-at-rest-cell-is-spelled-in-the-products-table
 kind: issue
-title: An at-rest coincidence names a copy's cell as the product spells it, though its docs say as the copy reads it; each consumer unwraps it by hand
-status: open
+title: An at-rest coincidence named a copy's cell as the product spells it, though its docs say as the copy reads it; each consumer unwrapped it by hand
+status: closed
 opened: 2026-12-03
 priority: P3
 cost: E
+pr: 8180
+closed: 2026-12-04
 ---
-
 
 Found by CHROME's `a-findings-face-reference-reads-as-stale` (2026-12-03).
 
-`checks::at_rest::copy_cell` (`crates/editor-core/src/checks/at_rest.rs`), called from `crates/editor-core/src/product.rs` with the product's name table, writes `NamedCell::Entity { input: <the copy's var>, name }`. Here `name` is the product's spelling, `From { read: <the copy's var>, of: n }`. Its doc says "the cell as that copy's placement output names it", and `NamedCell::Entity`'s doc (`crates/editor-core/src/coincide.rs`) says "its name in that read's table". The copy's table holds `n`, not the wrapped name.
+`checks::at_rest::copy_cell` (`crates/editor-core/src/checks/at_rest.rs`) is called from `product.rs` with the product's name table. It wrote `NamedCell::Entity { input: <the copy's var>, name }`, where `name` was the product's spelling, `From { read: <the copy's var>, of: n }`. Its own doc ("the cell as that copy's placement output names it") and `NamedCell::Entity`'s ("its name in that read's table") both say the copy's own name, `n`. Its sibling sites already wrote the copy's own spelling through `keyed_by`: `site` in the component walk and `written_pair`. `copy_cell` was the one site out of line.
 
-Every consumer that reads the cell in the copy has to unwrap the key by hand:
-- `coincide::replay::face_of` documents the convention ("A product `⊔`'s name of the read's entity, keyed by that read, is the read's own name there") and strips it.
-- `frame::coincidence_cells` (`crates/viewer/src/frame.rs`) did not strip it. It selected the wrapped name on the copy, so every face link of an at-rest finding read in Properties as "no longer resolves … (<product node>'s payload differs)". CHROME now strips it there too.
+Each reader of the cell then had to strip the key by hand:
+- `saying`'s cell map in `at_rest.rs`;
+- `coincide::replay::face_of`;
+- `frame::coincidence_cells` in the viewer, which did not strip it. Every face link of an at-rest finding selected the wrapped name on the copy and read as stale, "(<product node>'s payload differs)".
+- `checks.rs`'s `evidence_story` said each face with the product path, "through read <tag> at Assemble <tag>".
 
-Decide which side is wrong: the cell is spelled as the copy reads it (then both unwraps go away), or the docs state the product spelling and the unwrap gets one home beside `NamedCell`. Witness: `offers::a_face_a_coincidence_finding_names_selects_a_resolving_face` (`crates/viewer/tests/offers.rs`).
+## Closed
+
+PR 8180. `copy_cell` keys its cell by the copy's read with `keyed_by`, so the cell carries the copy's own name. The hand strips in `saying` and `replay::face_of`, and the viewer's interim strip, are gone. Witnesses:
+- `intent_s5_c_at_rest_check::a_contacts_cells_are_named_in_each_copys_own_table` (`crates/editor-core/tests/`): each cell is unique in its copy's table, and the report says no "through read";
+- `offers::a_face_a_coincidence_finding_names_selects_a_resolving_face` (`crates/viewer/tests/`): each face link resolves in Properties.

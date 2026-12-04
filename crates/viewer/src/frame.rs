@@ -2512,13 +2512,6 @@ fn coincidence_cells(
         .into_iter()
         .filter_map(|cell| match cell {
             NamedCell::Entity { input, name } => {
-                // A product's `⊔` names a copy's entity keyed by the
-                // copy's read; that read's own table names it by the
-                // name inside the key (`coincide::replay::face_of`).
-                let name = match name.path.as_slice() {
-                    [pncad::prelude::RoleSeg::From { read, of }] if read == input => of.name(),
-                    _ => name,
-                };
                 // A face or an edge read off a drawn body is said as the
                 // pick its button makes, on that body. A placement's
                 // piece names no body index the read can say, so its
