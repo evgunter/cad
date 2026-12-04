@@ -2,12 +2,13 @@
 id: the-session-box-reach-misses-a-curved-faces-bulge
 kind: issue
 title: The session box reads a body's vertices and edges, so a curved face's far side no edge rides is missed
-status: review
+status: closed
 opened: 2026-11-02
 priority: P1
 cost: H
 pr: 7225
 branch: oneround/box-region
+closed: 2026-12-04
 ---
 
 
@@ -66,3 +67,39 @@ So, two units:
 2. **`oneround/box-certify-ask`** (`a-body-past-the-session-box-refuses-at-certifications-residual-first-by-its-spelling`; M): certification asks the predicate of an edge with its ends before its residual. Stacked on the first once its predicate is pushed. It reports whether any construction certifies helper or cutter edges past 1 km on purpose.
 
 Tighter covers (a spline's net clipped to its face, the spindle, the clockwise torus) are precision, not soundness: a loose cover refuses as a limit where a tight one would admit. The first unit measures how often; a row follows if it is ever.
+
+### `PLATE_LEDGER` re-pinned by `oneround/box-region` (PR 7225, 2026-11-22)
+
+`editor-core`'s `m10_sym_profile_interval::the_forms_the_plates_walks_build_are_pinned` moves, at all three ε. From main's pin to this branch merged with main on 2026-11-22, in three walks only:
+- `Plain/Assertion` 12224 → 12236;
+- `Early/Assertion` 12674 → 12686;
+- `Door/Decision` 12366 → 12378.
+
+Each walk gains 12 forms, with its digest; no call, frozen count or decision moves.
+
+The cause is the box's region read. Each of the plate's two placements asks the session box where its hole stands (`topo::session_box_at`). The box now reads each placed face's region by its carrier and boundary (`cover::face_cover_unproven`), as well as each vertex and edge. That builds the forms of each placed face's cover and asks no decision. Stage 1 admits both holes, so no stage-2 cover or stage-3 point is read.
+
+**Verdict: owed.** The region read is the unit's design (the README's predicate over the region a body occupies). Re-pinned at this branch's reading.
+
+### `PLATE_LEDGER` re-pinned again, at main's move (PR 7225's fix pass, 2026-11-23)
+
+Merging main `2130aa45` brought PR 7434's move of the same row: +4 calls and +146 forms on `Plain/Assertion`, `Early/Assertion` and `Door/Decision`, and a new `Plain/Decision` digest. Bisected and filed on DOCTAIL's slate: `work/doctail/main-red-the-plates-ledger-reads-four-more-calls-since-the-least-turn-reads-no-exactness.md`. Main is red on the row without this branch.
+
+The row is re-pinned at this branch's reading of the merged tree, the same at ε = 1e-9, 1e-6 and 1e-12:
+- `Plain/Decision` calls 979, forms 33088, digest `31fb2516…`;
+- `Plain/Assertion` 1051 / 12382;
+- `Early/Decision` unmoved;
+- `Early/Assertion` 1051 / 12832;
+- `Door/Decision` 554 / 12524.
+
+That is main's move plus this unit's +12 forms on the three lines named above. This fix pass's own changes move nothing: the row reads the earlier pin on the pre-merge commit `56a16cc2`.
+
+## Closed (2026-12-04)
+
+Landed by PR 7225 (`oneround/box-region`), approved by Ev on 2026-11-24 and again on 2026-12-02 after the viewer's free move came to ask the box through the door this unit changes ("no real implications for the design, so still good to merge"). Merged at 22:49Z on the head `128dabff85` (main `e57485c3fd` merged in by its lane) plus this record.
+
+What the merge stood on: both reviews and their delta reads; the lane's local runs on that head (the workspace and both demo roots built with all features, the gates, the six files main had also changed with their suites, the python binding census 12 of 12, and the whole `self_intersection_proves_injectivity` file, 145 of 145); and hosted run 47435000165 read at the step level: every kernel test passes at the default ε (12,531) and at 1e-6 and 1e-12 (5,170 each). The run's reds are main's, none this unit's: a `pncad-py` compile break on the main commit the merge ref was built on (`e0792b3f`: `Doc.action` added without two initialisers; fixed on main by `d91bd8d46e`, and this unit does not touch that file); the fast-set time ceiling on `sweep`'s box-top graze row (GREEN's `a-box-top-graze-row-runs-at-1-1-s-on-the-pr-gate-and-reds-a-pr-off-its-path`); and three slow-set names with open main-red rows (`offer_rows`, `square_search`, the scraping ball).
+
+One red met on the way was not on the unit's list and was measured before the merge: `a_nodes_corners_hold` read `Holds` where its pin refused. It fails alike on main alone at the unit's old merge base and passes on main's tip, where PR 8152 re-pinned it; no refusal became an answer through this unit.
+
+No experiment row: the unit was dispatched under the model comparison, which concluded on 2026-12-04.

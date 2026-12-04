@@ -56,7 +56,7 @@ An Opus and a Fable designer weighed this row together with `a-held-face-stays-m
 **The design (both, likely).**
 1. **One holder.** `Tools` is the only state that holds a pick across frames. The add-profile form's on-face mode becomes `ToolKind::SketchOnFace`, with one face seat; its checkbox is that tool's open/close door. The mirror is `ToolKind::Mirror`, with a body seat and a face seat. Depth, spin and every tool's numbers stay drafts, as today.
    - `Drafts` loses `sketch_face`, `sketch_face_said`, `sketch_on_face`, `held_face`, `hold_sketch_face` and its `document_replaced`/`respeak` halves.
-   - This closes a live double fill. With the mate tool open and "on the picked face" ticked, one face click fills both, which `tools.rs`'s one-tool rule exists to forbid (both designers, by reading `Tools::feed` and `sketch_face_rows`; not run).
+   - This closes a live double fill. With the placement editor open and "on the picked face" ticked, one face click fills both, which `tools.rs`'s one-tool rule exists to forbid (both designers, by reading `Tools::feed` and `sketch_face_rows`; not run).
 2. **One face seat.** `seats::FaceSeat` holds a face, the name its node was last said by, and a survival check through `tree::pick_resolution`. Sketch-on-face, mirror and mate (which keeps its pair compaction) all use it. Today the sketch latch has no survival check at all.
 3. **One read door.** `Tools::held()` returns the open tool's picks as a list of `HeldPick`: `Face`, `Edges`, or `Read` (a body seat). The match is exhaustive. `pane::viewport::frame_marks` names no tool.
 4. **One drawn lane.** `marks::held` resolves the held picks into a patch set plus line segments:
@@ -72,7 +72,7 @@ An Opus and a Fable designer weighed this row together with `a-held-face-stays-m
 **Tests the unit owes.**
 - A headless row asserting a seated body marks exactly its drawn copies' patches, in the style of `tests/focus_highlight.rs`, with a `held_patches` summary beside `focus_patches`.
 - A row showing that a face `Select` op moves the sketch-on-face seat with no panel drawn.
-- A row showing that ticking on-face closes an open mate tool.
+- A row showing that ticking on-face closes an open placement editor.
 
 **Also in scope, from the mirror review (PR 5683).** Fold these into the change:
 - the three face holders' "last said" containers: mate's `[Option<SpokenNode>; 2]`, the sketch latch's `HeldNodes`, and the mirror's `Option<SpokenNode>`;

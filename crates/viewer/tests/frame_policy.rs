@@ -3774,7 +3774,7 @@ fn a_survival_drop_rides_beside_a_refusal_and_a_declined_pick_does_not() {
         None,
     );
     let panel =
-        frame::tool_news(&ToolKind::Mate.refuses(&"no landed evaluation to derive frames from"));
+        frame::tool_news(&ToolKind::Place.refuses(&"no landed evaluation to derive frames from"));
     let notices = [declined, dropped, panel];
     let acted = [SessionOp::Select(Selection::None)];
 
@@ -3786,7 +3786,7 @@ fn a_survival_drop_rides_beside_a_refusal_and_a_declined_pick_does_not() {
         all.text(),
         "blend tool: the held edges are on node 000000000003, so the edge of node 000000000005 \
          was not taken; cancel to start on another body \u{2022} split tool: the split target \
-         pick (node 000000000004) is no longer in the document; the tool dropped it \u{2022} mate tool: \
+         pick (node 000000000004) is no longer in the document; the tool dropped it \u{2022} Place: \
          no landed evaluation to derive frames from"
     );
 
@@ -3957,7 +3957,7 @@ fn every_tool_event_says_whether_anything_will_say_it_again() {
     use editor_core::{Resolution, ResolveIndeterminate};
     use pncad::document::MateSide;
     use viewer::blend::BlendEvent;
-    use viewer::matetool::MateToolEvent;
+    use viewer::placement::PlacementEvent;
     use viewer::seats::{Seat, SeatEvent};
     use viewer::session::FaceSelection;
     use viewer::tools::{ToolKind, ToolNotice};
@@ -3972,13 +3972,13 @@ fn every_tool_event_says_whether_anything_will_say_it_again() {
     let cases = [
         (
             "mate: a held pick lost",
-            ToolNotice::Mate(MateToolEvent::PickLost {
+            ToolNotice::Place(PlacementEvent::PickLost {
                 row: 0,
                 side: MateSide::To,
-                seat: viewer::matetool::MateSeat::One,
+                seat: viewer::placement::MateSeat::One,
                 pick: viewer::tree::HeldPick::new(
                     &pncad::document::Doc::empty_derived("cases", Tol::witness()),
-                    viewer::matetool::MatePick::Face(FaceSelection {
+                    viewer::placement::MatePick::Face(FaceSelection {
                         name: face.clone(),
                         node: RecipeNodeId::new(0, tagged(3)),
                         body: 0,

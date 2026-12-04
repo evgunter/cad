@@ -6678,20 +6678,25 @@ impl<'a> Held<'a> {
 /// **The result gate every [`BooleanBody`] passes**, at the site that
 /// built it: the body is sorted one solid per piece of material
 /// ([`crate::pieces`]), and no shell holds both faces of a face–face
-/// record an operand carried in ([`Held::apart`]), then finished
-/// ([`AtRestPolicy::finish`]) holding the records the op decided, each
-/// confirmed there, so the finish rides the result and is taken on the
-/// bits the caller receives. A solid whose only shell check 7 certified
-/// in band passes: how thin a result is gets judged by its pairs alone
-/// (D10, Booleans). Last, the edges on every line where two or more lie
-/// are read for disjoint material ([`coincident_wedges_disjoint`]), at
-/// every scalar.
+/// record an operand carried in ([`Held::apart`]). The edges on every
+/// line where two or more lie are then read for disjoint material
+/// ([`coincident_wedges_disjoint`]), at every scalar. Two that overlap
+/// are a re-pairing the door does not build, and refuse as that limit
+/// at once, whether or not a record backs them. A reading that did not
+/// decide waits for the finish: a body tier 3 refuses (a lamina's
+/// degenerate wedge) answers with tier 3's finding. The body is then
+/// finished ([`AtRestPolicy::finish`]) holding the records the op
+/// decided, each confirmed there, so the finish rides the result and is
+/// taken on the bits the caller receives. A solid whose only shell
+/// check 7 certified in band passes: how thin a result is gets judged by
+/// its pairs alone (D10, Booleans).
 ///
 /// # Errors
 ///
 /// [`BooleanError::Pieces`] where the body's pieces cannot be read;
-/// [`BooleanError::ResultInvalid`] carrying the gate's findings;
-/// [`coincident_wedges_disjoint`]'s.
+/// [`coincident_wedges_disjoint`]'s overlap; [`BooleanError::ResultInvalid`]
+/// carrying the gate's findings; [`coincident_wedges_disjoint`]'s other
+/// refusals.
 pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     body: Body<T>,
     held: &Held<'_>,
@@ -6715,6 +6720,19 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
         crate::finish::Fed::Read(e) => BooleanError::Pieces(e),
     })?;
     held.apart(&body)?;
+    // A wrong-side pair the line read finds refuses as the limit it is
+    // (`LineWedges`) ahead of the finish, which would read the same pair
+    // where it is recorded and report only a body it refuses.
+    let line = coincident_wedges_disjoint(&body, band);
+    if let Err(
+        overlap @ BooleanError::LineWedges {
+            fault: LineWedgeFault::Overlap { .. },
+            ..
+        },
+    ) = line
+    {
+        return Err(overlap);
+    }
     #[cfg(feature = "door-tier3-meter")]
     let from = std::time::Instant::now();
     #[cfg(any(test, feature = "test-support"))]
@@ -6733,7 +6751,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
             .map_err(crate::NotFinished::as_slice),
     ));
     let finished = finished.map_err(|findings| BooleanError::ResultInvalid { findings })?;
-    coincident_wedges_disjoint(&finished, band)?;
+    line?;
     Ok(finished)
 }
 
@@ -9554,8 +9572,8 @@ mod tests {
     /// the S12 finding executed. That re-gate is pinned here at the
     /// mechanism, on a finite NURBS face. A body whose faces are still
     /// pending cannot reach the boolean at all: it is not a finished
-    /// body, and the at-rest gate refuses each of its faces as
-    /// uncertifiable. Both are pinned below; what neither may become is
+    /// body, and the at-rest gate refuses each of its faces, by the
+    /// session box, as having no surface described yet. Both are pinned below; what neither may become is
     /// a silent assembly.
     #[test]
     fn nurbs_faces_refuse_typed_at_both_doors() {
@@ -9583,21 +9601,29 @@ mod tests {
         let b = far_cube(10.0, FaceGeometry::Declined);
         // Door 1 — a body with pending faces is not a finished body: the
         // at-rest gate that would hand it to the boolean refuses each of
-        // its faces as uncertifiable, so no pending face reaches a pair.
+        // its faces, by the session box, which bounds no face with no
+        // surface described yet, so no pending face reaches a pair.
         for (what, body) in [("the declined cube", &a), ("the far declined cube", &b)] {
             let errors = crate::finish(crate::Built::of(body.clone()), Tol::witness())
                 .expect_err("a body with pending faces is not a finished body");
-            let mut uncertifiable: Vec<_> = errors
+            let mut named: Vec<_> = errors
                 .iter()
                 .filter_map(|e| match e {
-                    crate::ValidationError::UncertifiableSurface { face } => Some(*face),
+                    crate::ValidationError::SessionBoxUncovered {
+                        face,
+                        cause: crate::UncoveredCause::NotDescribed,
+                        ..
+                    } => Some(*face),
                     _ => None,
                 })
                 .collect();
-            uncertifiable.sort();
+            named.sort();
             let mut faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
             faces.sort();
-            assert_eq!(uncertifiable, faces, "{what}: every face named: {errors:?}");
+            assert!(
+                named == faces && errors.len() == faces.len(),
+                "{what}: every face named as not described, alone: {errors:?}"
+            );
         }
 
         // Door 2 — the fallback's own re-gate, at the mechanism: a

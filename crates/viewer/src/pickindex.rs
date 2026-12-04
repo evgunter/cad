@@ -145,7 +145,7 @@ crate::vocab::vocabulary! {
     ///
     /// **Why a tool gets a say at all.** Edge-beats-face is a rule about
     /// what the user is AIMING at, and it is right for a bare cursor. It
-    /// is wrong for a tool that can only use one kind: the mate tool takes
+    /// is wrong for a tool that can only use one kind: the placement editor takes
     /// faces, and on a real part whole faces are within
     /// [`EDGE_PICK_RADIUS_PX`] of their own boundary everywhere — a narrow
     /// shelf, a small hole's cylindrical wall — so with edges always
@@ -162,7 +162,7 @@ crate::vocab::vocabulary! {
     ///
     /// **A profile is the third.** A committed profile's outline is
     /// pickable, and no tool's seat reads a profile; a tool handed one
-    /// it cannot use drops it (the mate tool) or seats a node its door
+    /// it cannot use drops it (the placement editor) or seats a node its door
     /// refuses. So the outline answers only under [`PickKinds::Any`],
     /// the bare cursor's rule, and every tool's rule leaves it out
     /// ([`PickKinds::admits`]).

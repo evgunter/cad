@@ -37,7 +37,7 @@ draws them, and `tests/controls_guide.rs` holds this page's copy to
 them, so neither can name a binding the viewport does not honour.
 
 Selecting picks a face, edge or vertex, or a profile by its drawn
-outline, and feeds the mate tool's picks. A modifier key a row does not
+outline, and feeds the placement editor's picks. A modifier key a row does not
 name does not change what its gesture does (`input::Held::met_by`), and
 of two rows a drag fits, the one naming more keys is the one it means.
 
@@ -398,7 +398,7 @@ that decision's members of it, not the file's whole inventory (so
 | G1 layer 2 (document as a value, `DocEdit` + pure `apply`, evaluation service, hit-testing) | `crates/editor-core` (`crates/editor-core/README.md`) |
 | G1 layer 3 values and operations | `src/camera.rs` (`Camera`, `CameraOp`, `camera::apply`), `src/g1.rs` (`Slot`, the preview/commit rules both gestures obey), `src/session.rs` (`DocSession`, `DocSession::perform`, the operation doors) and its vocabularies `session::{select, refuse, op, author, delete, range}` (Module boundaries, below), `src/history.rs` (tree-shaped undo), `src/input.rs` (`ViewportEvent`), `src/tools.rs` and the per-tool modules |
 | G3 free-move and hiding as display state | `src/display.rs` |
-| G3 mate definition | `src/matetool.rs` |
+| G3 mate definition | `src/placement.rs` |
 | Feature tree, property panel, open/save, evaluation seam, scene | `src/tree.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every seam and every worker) with `src/generation.rs` (`Generation`, the counter every seam keys its answers by), `src/scene.rs` |
 | Colour, themes, preferences | `src/theme.rs`, `src/prefs.rs`, `tests/theme.rs` |
 | GQ7 picking | `src/pickindex.rs` (the index and every query over it, up to what a pick MEANS — `PickIndex`, `IdMap`, `EDGE_PICK_RADIUS_PX`, `PickKinds`, `op_for`, `hovered_for`), `src/marks.rs` (what a frame marks over a built index — `highlight`, `edge_overlay`, `compose` with the `Held` picks and `drawn_patch`, `focus`), `src/pickcache.rs` (the index's lifecycle — `IndexInputs`, `PickCache`, `NotIndexed`), `crates/bvh` (`Bvh::ray`) and `camera::cursor_projection` (the id pass's 1×1 target transform, which is projection algebra rather than a mark) |
@@ -925,9 +925,9 @@ reads as the button's name, "zoom to fit";
 `max_distance` and say the cause — a field of view too narrow, or the
 viewport's shape, as a rounded ratio only where one reads — with its
 remedy; and
-`MateToolEvent::PickLost` drops `resolution`. All three stay dropped —
+`PlacementEvent::PickLost` drops `resolution`. All three stay dropped —
 rendering any would change what the chrome says — and each carries
-the argument for the drop, `MateToolEvent`'s at its impl (the payload
+the argument for the drop, `PlacementEvent`'s at its impl (the payload
 stays typed and full in the value; the sentence is what a person
 reads) and the camera's two at their arms. That is the property this rule is
 after: an omission that is a decision someone made. The arm
@@ -975,7 +975,7 @@ neither.
 
 | Module | Holds |
 |---|---|
-| `forms` | What the panels offer for authoring, and how a typed field behaves. The vocabularies — `ShapeKind` (the profile editor's add-loop templates), `PatternLayoutChoice` — mirror a kernel or session enum, and the MIRROR is what is hand-maintained: the two enums declare themselves and their `ALL` in one declaration (**Closed vocabularies are declared once**, below), so no membership list here can fall behind its own enum (the mate tool's `MATE_KINDS`, a deliberately partial mirror of `VarKind`, lives beside the tool in `matetool`). A kernel vocabulary this crate offers WHOLE is not mirrored at all: the boolean form draws one button per entry of `topo::BooleanOp::ALL` and writes only the labels, at an exhaustive match, a body seat holding a split picked in the tree does the same over `select::SplitHalf::ALL` (`split_half_label`, declared in `tree` because an empty half's readout names the half with the same word), and the profile editor's step list does the same over `profile::Verb::ALL` (whose `Display` is its word), `profile::ArcMode::ALL` and `profile::TargetKind::ALL`, editing the kernel's own `Step` rather than a copy of it. `FieldWriting` — how one field is written: the unit `props::rendering_unit` gives a dimension in a notation, at `props::drag_tick`'s tick for it — mirrors nothing and is a product decision on its own (how much of a unit one pixel of drag is worth). Both are decisions the toolkit does not make, which is what puts them here rather than in `app` |
+| `forms` | What the panels offer for authoring, and how a typed field behaves. The vocabularies — `ShapeKind` (the profile editor's add-loop templates), `PatternLayoutChoice` — mirror a kernel or session enum, and the MIRROR is what is hand-maintained: the two enums declare themselves and their `ALL` in one declaration (**Closed vocabularies are declared once**, below), so no membership list here can fall behind its own enum (the placement editor's `MATE_KINDS`, a deliberately partial mirror of `VarKind`, lives beside the tool in `placement`). A kernel vocabulary this crate offers WHOLE is not mirrored at all: the boolean form draws one button per entry of `topo::BooleanOp::ALL` and writes only the labels, at an exhaustive match, a body seat holding a split picked in the tree does the same over `select::SplitHalf::ALL` (`split_half_label`, declared in `tree` because an empty half's readout names the half with the same word), and the profile editor's step list does the same over `profile::Verb::ALL` (whose `Display` is its word), `profile::ArcMode::ALL` and `profile::TargetKind::ALL`, editing the kernel's own `Step` rather than a copy of it. `FieldWriting` — how one field is written: the unit `props::rendering_unit` gives a dimension in a notation, at `props::drag_tick`'s tick for it — mirrors nothing and is a product decision on its own (how much of a unit one pixel of drag is worth). Both are decisions the toolkit does not make, which is what puts them here rather than in `app` |
 | `drafts` | `Drafts`, `ProfileEdit`, `RowEdit` and `CommitFault`: the in-flight form state (`ProfileEdit` is a committed profile's program held as written, which the profile editor's step lists edit through each step's view at plain numbers, and `RowEdit` a change to the shape of one of its step lists), its defaults and the editor's loop templates, and its lowering of typed field values to `Expr`, `LoopProgram` and the profile-on-a-face form's `SessionOp` — the same layer as `session::author`, and today the larger half of it |
 | `frame` | The per-frame policies the viewport runs, as values: hand one the values a frame holds and it answers the same way every time, with no window, no session and no process around it — which is what makes a rule about the chrome testable at all, and why the frame loop still decides WHEN to call one and no longer decides what it MEANS. What the chrome has to say and which of its two channels says it (`Subject`, `Message`, `StatusUpdate`, `RankedVerdict`, `Badge`, the doors that build one and the two that spend one — `deliver` for a policy's `StatusUpdate`, `apply` for the ranking's `RankedVerdict`, each taking only its own type, so the compiler rejects a policy's verdict at the ranked door — though a hand-built `RankedVerdict::Show` still passes, which is `work/vnews/the-status-field-is-lent-bare-so-a-pane-can-write-around-both-doors.md`), `frame_status`'s ranking over a frame's news, the badge family including `product_badge`, the draft a refused batch leaves behind (`retype_draft`), the Checks window's rows (`check_rows`, each with its finding's offers), what a folded event stream amounts to (`folded_is_a_camera_event`, `fold_status`), and what a frame says about work outstanding (`progress`). **The charter's exclusions are the half that was missing**: a concern that reads ambient process state is a function of the machine and lives in `platform`; a concern that carries state across frames is not a function of one frame and lives in `idpass`. Both are consumed here (`cursor_status` takes an `idpass::IdStep`) and neither is decided here. This row used to say the charter argues for taking each concern out of `app` and **not** for their being one module — `work/view/frame-module-has-eight-concerns-and-no-holds-row.md` owned the split that sentence deferred, and the split is taken: the charter above is now true of what is here, so the row covers the module rather than confessing that it cannot |
 | `recourse` | **What a failure offers** — the one map from a failure to the acts its recourse names that this viewer can take (`offers`, DESIGN `[one-way.places]`, "A refusal's recourse"), by exhaustive matches over every failure kind with no catch-all arm (a lint error in the module): a check's finding, a product fault and a node's own failure, each a `Ran` only `session::Current` hands out, and only while its run is the committed document's; a refused batch; and a cancel. What it answers is `Offers`: the acts drawn beside the failure — a `Commit` (one click, one undo, its op filled from what the failure carries, so a coincidence's is `SessionOp::AssertQuieting` over the kernel's own `Quieting`), a `Lead` (the form its act is authored in, filled with what the failure determines: the assertion tool seated with an interference's pair, a refused bundle's placement editor) or an `Unoffered` act no door here takes, said in words (the tolerance, read off any run by `node_words`) — and the `Heard` leads a refusal opens as it is heard (the add-variable form on a name, a held target's placement editor). `widgets::offer_controls` is the one drawer, `Drafts::take_lead` and `take_heard` the one taker each, and `ViewerApp::perform_batch` drops a drawn offer an earlier op of its frame outran |
@@ -1099,9 +1099,9 @@ it had. The profile-on-a-face form's latches keep their own
 (each a `tree::HeldPick`), since they outlive the selection, and so
 does the open tool for each node it holds (`ViewerApp::respeak_held`
 after every operation): a seat's drop, the blend tool's lost target,
-and the mate tool's drop say a node the document no longer holds by the
+and the placement editor's drop say a node the document no longer holds by the
 last label it had. A label the tool kept is used only for a node the
-landed document no longer holds: the mate tool's same-copy refusal,
+landed document no longer holds: the placement editor's same-copy refusal,
 like its panel line, says a node the landed document still holds by
 that document's label, even while a rename has not landed.
 
@@ -1398,7 +1398,7 @@ reaches no `frame::Message` and nothing counts or introduces its items:
 `seats::picks_line`, which composes the seated panels' and the mate
 panel's held-picks line — every seated panel reaches it through
 `seats::seat_line`, the boolean panel's member list through
-`BooleanTool::line` and the mate panel through `MateTool::line`;
+`BooleanTool::line` and the placement panel through `PlacementEditor::line`;
 the blend panel's held-picks line is drawn in its own panel and lists
 nothing. Its doc comment carries
 the argument, and why the mark earns no constant of its own either.
@@ -2185,14 +2185,17 @@ is its preview.
   body's space, or the world with nothing selected, at its origin, and
   open the placement editor on it with one mate row of that kind. The
   datum is a frame whatever the button: a row's near side is the
-  datum's own xy plane, z axis, origin or frame (`matetool::datum_side`),
-  every pick fills its far side, and a fresh row opens flush rather than
+  datum's own xy plane, z axis, origin or frame (`placement::datum_side`),
+  every pick fills its far side (its row stays focused across each
+  landing, `PlacementEditor::landed`), and a fresh row opens flush rather than
   turned to face it. A datum is drawn in its space as its xy plane's
   square with its x and y axes and a z leg (`sketch::DATUM_HALF`), and
   that square is picked under every tool rule but edges-only
   (`PickedKind::Datum`): a datum picked whole fills a plane seat through
   its xy plane (`PlaneSeats::feed`) and a mate's far side through the
-  role of the row's kind (`MateTool::pick_datum`).
+  role of the row's kind (`PlacementEditor::pick_datum`). With a
+  placement open, a tree pick on any other node seats nothing and says
+  so (`PlacementEvent::NotADatum`).
 - **New ring tube** and **New elbow tube** each insert a solid tube
   (`SessionOp::AddTube`, `Node::Tube`) at default radii, unplaced in
   its own space, reading no node. Which of the two buttons is the
@@ -2243,7 +2246,7 @@ or, on the assertion form, a band over a measure's value. While one
 stands the commit is disabled and the fault is said under it and on
 its hover (`no mirror plane picked yet: pick a face`). A panel line says an open
 pick `role: none picked` (`seats::open_pick`), and a pick that leaves
-the document is said by `seats::pick_gone`. The mate tool, the
+the document is said by `seats::pick_gone`. The placement editor, the
 add-variable form and the selection's own buttons (re-point,
 `Select all edges`) gate their controls apart.
 
@@ -2307,7 +2310,7 @@ add-variable form and the selection's own buttons (re-point,
 - **Split.** The form asks for the target and the plane it is cut
   along (`combine::SplitTool`), and the button is withheld, naming the
   missing pick, until both are held. The plane is a face pick, read as
-  its plane on the body it was picked on (`matetool::plane_of`), and
+  its plane on the body it was picked on (`placement::plane_of`), and
   held as the mirror holds its own (`combine::PlaneSeats`, one value
   and one selection feed for both tools); the first face pick seats
   the target too, a later one re-picks the plane, and a tree pick
@@ -2542,8 +2545,9 @@ one.
 A copy is made by a placement — a `Node::Place`, or an instance, which
 is a placement of its part's world — into the space its `target` names,
 and a placement's constraints are its mates and the values that set
-their freedoms. Every bundle pins its copy. The mate tool is the
-**placement editor** (`matetool::MateTool`), whose draft is one
+their freedoms. Every bundle pins its copy. The **Place tool** (the
+palette's `Place…`, `tools::ToolKind::Place`) is the **placement
+editor** (`placement::PlacementEditor`), whose draft is one
 placement's whole bundle, as the profile editor's is one profile's
 program. A body is placed by one gesture, **Place**
 (`SessionOp::Place`), which inserts its placement into the target the
@@ -2552,13 +2556,13 @@ stands where the body is, with no mates and every slide and
 spin at zero (taking over what read the body along a seen path, never
 a copy's source), and opens the editor on it (**A create gesture
 commits the node**, above). A pick on a body picked as itself is Place
-(`MateTool::take_place`), whether nothing places it yet or the View
+(`PlacementEditor::take_place`), whether nothing places it yet or the View
 pane shows it again beside its copies. **A placement reads its body
 through a source** (VARIABLES VR4, `world::source_to_place`): a body no
 source reads gets an anonymous source of its own; a body one source
 reads is placed through it, so the copies share it, and where that
 source is anonymous and already read the editor opens its name field,
-empty (`matetool::PlaceAsk::Name`), since a shared variable is named and
+empty (`placement::PlaceAsk::Name`), since a shared variable is named and
 nothing proposes a name (VR2) — the name and the placement land as one
 action, `SessionOp::Place`'s `name`; a body several sources read asks
 which, a button per source (`PlaceAsk::Source`), and Place on a source
@@ -2569,54 +2573,78 @@ source it reads, named or its own, and redefines that source as a read
 of the body selected in the tree; a named source's row in the
 variables pane (`bracket = B`, `props::source_rows`) does the same for
 every placement reading it. The editor opens on a placement — from Place, its
-Properties (`edit placement`, a mate's `remove`), or a pick on its
-copy — and **each change is offered live**: a pick seated, a kind or
+Properties (`edit placement`, a mate's `remove`), a held target change
+(`Tools::hold_target`), a datum just made (`Tools::datum_made`, with one
+new row of the kind its button named), or a pick on its copy in the
+picture or in the tree — by **one opening rule** (`placement::door_on`):
+a copy opens its placement, a pattern's member opens the pattern's
+placement, which the panel names as the pattern (`editing the pattern
+X: 3 members, its values read i`, `PlacementEditor::prompt`), a body
+picked as itself is Place, and a split picked whole asks which half is
+the body (`PlacementEditor::awaiting_half`). **The opening pick only
+chooses the placement**: it seats nothing, and no row is focused when
+the editor opens. With no row focused a pick starts a new mate row, so
+mating a copy cold from the picture takes three picks (the copy, then
+the two seats); a loaded mate is re-seated by clicking its row first
+(`PlacementEditor::focus`). **Each change is offered live**: a pick seated, a kind or
 a sense chosen, a row added or struck, a value field committed, each
-offered to the document's door as it is made (`MateTool::offer`) once
+offered to the document's door as it is made (`PlacementEditor::offer`) once
 the picture answers the committed document and, taken, written as one
 `SessionOp::SetBundle` (`DocEdit::SetConstraints`) keeping the id of
 every constraint it loaded. Place and each change taken are one undo
-step. A change the door refuses, or one that writes no bundle yet (a
-pick that leaves the other seat empty), is not applied: the editor
-holds it as a draft over the document, says why (`MateTool::pending`),
+step. A **new row with a seat still empty is incomplete**
+(`PlacementEditor::incomplete`), marked "incomplete: not part of the
+placement yet", and left out of the bundle, so a value typed beside it
+commits at once and the row is kept, in its place, after the change
+lands. A landing keeps the rows in order: a struck row is gone, the rows
+after it moving up one, and a change made while it landed is made at the
+row it named, renumbered; a change on a row the landing dropped is not
+made and is said (`PlacementEvent::ChangeDropped`). The row it wrote is
+a loaded mate after it, not focused, so the next pick starts another
+row; a focused incomplete row stays focused, as do a row clicked while
+the change landed and a datum's row. A loaded
+mate whose pick was lost is never left out, since that would delete it:
+its empty seat holds the draft (`PlacementError::SeatEmpty`). A change
+the door refuses, or one that writes no bundle yet, is not applied: the editor
+holds it as a draft over the document, says why (`PlacementEditor::pending`),
 and commits the draft whole on the first later change that makes it
 pass. The two editors hold their drafts in one state machine
 (`offer::Offer`): a change made while the last one lands waits and is
 made over the bundle it writes, Undo takes back a held draft first and
 says so, an Undo in the batch of the change it lands on takes that
 change back before it lands, and "Discard pending changes" drops the
-draft (`MateTool::discard`) whenever it differs from the bundle and no
+draft (`PlacementEditor::discard`) whenever it differs from the bundle and no
 change of it is landing. A draft over a bundle the document has since
 changed (an undo, a redo, an edit from elsewhere) reloads, said
-(`MateToolEvent::Reloaded`), judged against the committed document; a
+(`PlacementEvent::Reloaded`), judged against the committed document; a
 `SetBundle` drafted over a bundle the placement no longer holds is
 refused (`Refusal::BundleStale`).
 
-The draft is **mate rows** (`matetool::MateRow`), each a kind of
-`matetool::MATE_KINDS` (a plane, an axis, a point, a direction, a
-frame), a sense of two named values (`matetool::senses`: `opposed` or
+The draft is **mate rows** (`placement::MateRow`), each a kind of
+`placement::MATE_KINDS` (a plane, an axis, a point, a direction, a
+frame), a sense of two named values (`placement::senses`: `opposed` or
 `flush` for a plane, `same` or `reversed` for an axis and a direction,
 `same` or `turned over` for a frame, none for a point) written as the
 flip of `to`, its seats, and a stroke. A plane's and a frame's row also
-has an **offset** (`MateTool::set_offset`, `pane::create::mate_offset_row`):
+has an **offset** (`PlacementEditor::set_offset`, `pane::create::mate_offset_row`):
 a length field taking a number or a formula, which writes `to` slid along
 the outward normal of the face it is read off, a frame's `z`
-(`matetool::offset_side`: one `PoseDef::Slide` under the sense's flip and
+(`placement::offset_side`: one `PoseDef::Slide` under the sense's flip and
 over any slide written elsewhere, its direction read off the face, so a
 positive offset runs out of the face in either sense and however the side
 is spelled); left empty it takes the slide off, and `0` is an offset
 written as zero. It is the standoff DESIGN `[placement.mates]` makes a
 construction on the target, so the copy follows the face. **Picks are seated by body**: a
-pick on the draft's copy fills the active row's `on` seat and any other
-pick its `to` seat; order carries nothing. A frame's side has an axis
+pick on the draft's copy fills the focused row's `on` seat and any other
+pick its `to` seat, a new row's where none is focused; order carries nothing. A frame's side has an axis
 seat an edge fills and a point seat a vertex fills, written
 `PoseDef::Through`; every other kind reads one entity
-(`matetool::MateReading`): a face as its plane, a face's carrier or an
+(`placement::MateReading`): a face as its plane, a face's carrier or an
 edge's line as an axis, a vertex or a carrier's or a circle's centre as
 a point, a face's normal or an edge's line as a direction. Whether the
 pose's read admits the entity is the kernel's seat; the cursor's rule
-follows the active row's kind (`matetool::pick_kinds`). A lost pick
-empties its seat, typed (`MateToolEvent::PickLost`), the seated tools'
+follows the focused row's kind (`placement::pick_kinds`). A lost pick
+empties its seat, typed (`PlacementEvent::PickLost`), the seated tools'
 rule.
 
 The **value rows** are derived, never held: exactly the freedoms the
@@ -2640,7 +2668,7 @@ line the chain's last turn's, exactly, with the exact quarter turns
 between their zeros); every other value the person wrote whose
 freedom goes is said dropped in the draft, with its formula, as it
 lands, and the constants the new mates fix are said once. Each value row is a field showing its
-formula as the person reads it (`matetool::value_text`: a variable by
+formula as the person reads it (`placement::value_text`: a variable by
 its name, never its id), and typing replaces it. The row says it as an
 equation (`props::Equation`, `pane::create::formula_field`):
 `slide along x =` ahead of the field and, where an expression drives
@@ -2667,8 +2695,8 @@ evaluate) is not written: `SessionOp::SetBundle` refuses it
 door's judgement is kept per generation and op
 (`DocSession::bundle_judgement`), so a change is solved once however
 often the panel, the picture and its own landing ask. Where the draft
-stands with the document is one value (`MateTool::draft_standing`,
-`matetool::HeldDraft`), asked with the session's busy state, that the
+stands with the document is one value (`PlacementEditor::draft_standing`,
+`placement::HeldDraft`), asked with the session's busy state, that the
 panel's line and the picture's drawing of the draft both read. A draft
 that waits for the picture, not yet offered, is judged by the door
 and drawn as the judgement stands it: every copy the scratch solve
@@ -2770,16 +2798,16 @@ placed badge counts a body's readers at the source seat
 (`ReadIndex::placements_of`), and the placement editor's `on` side selects in the source
 the placement reads (`bracket.top`); a pick on a copy seats that copy.
 Projecting a pattern member writes
-nothing: a pick on a drawn member seats `family[k]`. The Transform tool
-is the placement editor opened on its pick with no mate row
-(`MateTool::moving`). On a body picked as itself it is Place, and then
-the editor on the placement Place made, its six value rows where the
-body stands; on a copy it is that copy's editor, the bundle's values as
-written. The editor's own first pick takes the same route
-(`matetool::door_on`, A11's member walk included). What is no body opens
-nothing, said: a profile, a pattern's family (its values are the rule;
-the pattern is edited instead), and a split picked whole, which asks for
-its half. Place refuses a copy (`Refusal::PlaceOnACopy`): a copy is
+nothing: a pick on a drawn member seats `family[k]`. The Place tool's
+first pick, in the picture or in the tree, takes one route
+(`placement::door_on`, A11's member walk included): on a body picked as
+itself it is Place, and then the editor on the placement Place made,
+its six value rows where the body stands; on a copy it is that copy's
+editor, the bundle's values as written; on a pattern's member or its
+family it is the pattern's editor, where its spacing and step are its
+values; on a split picked whole it asks for the half. A profile, and
+anything else that is no body, opens nothing, said
+(`PlacementEvent::NotPlaceable`). Place refuses a copy (`Refusal::PlaceOnACopy`): a copy is
 edited by its own placement. A combine places an operand that is
 no copy into the first operand's space; it changes no existing
 placement's target, and refuses a copy in another space, naming that
@@ -3082,7 +3110,7 @@ is what covers it.
 
 | List | Module | Kind |
 |---|---|---|
-| `MATE_KINDS` | `matetool` | A deliberately partial list |
+| `MATE_KINDS` | `placement` | A deliberately partial list |
 | `SUBJECTS_WITH_AN_EXPIRY_ISSUER` | `frame` | A deliberately partial list |
 | `Theme::ALL` | `theme` | A registry of struct constants |
 
