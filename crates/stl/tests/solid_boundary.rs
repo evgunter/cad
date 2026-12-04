@@ -269,7 +269,7 @@ fn the_check_has_one_caller_and_it_is_the_export_door() {
             "solid_boundary(",
             &["crates/mesh/src".to_owned(), "crates/viewer/src".to_owned()]
         ),
-        [String::new(); 0],
+        Vec::<String>::new(),
         "the door's callers in `mesh` and `viewer`"
     );
 }
