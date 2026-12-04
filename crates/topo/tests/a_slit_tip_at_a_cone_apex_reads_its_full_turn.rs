@@ -141,7 +141,7 @@ fn notched_cone() -> Body<f64> {
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, 1.0),
         Vec3::new(0.0, 0.0, -1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(0.0, 1.0, 0.0),
     );
     let base = b
@@ -199,7 +199,7 @@ fn notched_cone() -> Body<f64> {
         let carrier = Curve3::circle(
             Point3::new(0.0, 0.0, 1.0),
             Vec3::new(0.0, 0.0, -1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(0.0, 1.0, 0.0),
         );
         let mut spec = EdgeCurveSpec::arc_of_circle(carrier, 0.0, core::f64::consts::TAU).unwrap();

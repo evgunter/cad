@@ -83,7 +83,7 @@ struct Circle {
 
 impl Circle {
     fn carrier(self) -> geom::Curve3<f64> {
-        geom::Curve3::circle(self.c, self.n, self.rho, self.u)
+        geom::Curve3::circle(self.c, self.n, geom_core::Size::fixture(self.rho), self.u)
     }
 
     /// The oracle's reading: the largest and smallest distance from the

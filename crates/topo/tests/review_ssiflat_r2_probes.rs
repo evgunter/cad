@@ -58,7 +58,7 @@ fn general_circle<T: Real>(radius: f64) -> Curve3<T> {
     Curve3::circle(
         Point3::origin(),
         Vec3::new(T::from_f64(TILT.sin()), T::zero(), T::from_f64(TILT.cos())),
-        T::from_f64(radius),
+        geom_core::Size::fixture(T::from_f64(radius)),
         Vec3::new(T::from_f64(TILT.cos()), T::zero(), T::from_f64(-TILT.sin())),
     )
 }

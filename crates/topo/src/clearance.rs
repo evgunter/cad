@@ -202,8 +202,11 @@ pub const CLEARANCE_DEPTH_GAP: &str = "clearance_depth_gap";
 /// evaluation carries information at `f64`.
 pub const DEFAULT_MAX_CELL_DEPTH: u32 = 40;
 
-/// **How deep a touching pair read at wedge 0 or 2π splits before it
-/// refuses**, naming the second-order arm. Above it the pair splits like
+/// **How deep a touching pair whose faces' outward normals read opposed
+/// splits before it refuses**, naming the second-order arm: a pair with
+/// no tier-3 class on its shared edge (`injective::cusp`). A pair whose
+/// edge tier 3 classed a wedge-0/2π end is read by the arm itself, and
+/// splits to the walk's own floor. Above it the pair splits like
 /// any uncertified one, so the cells it holds away from the edge are
 /// still decided — the walk is breadth-first, and a violation there is
 /// reported first; past it the cells at the edge stop multiplying along
@@ -218,9 +221,7 @@ pub const DEFAULT_MAX_CELL_DEPTH: u32 = 40;
 /// default pair budget, so the refusal arrives in a few hundred pairs
 /// (the kiss row's 213) rather than by budget exhaustion. A deeper dial
 /// reaches smaller violations beside a cusp at an exponential cost in
-/// pairs; the second-order arm
-/// (`work/embed/the-second-order-arm-certifies-a-declared-wedge-0-edge.md`)
-/// retires the dial. A recorded run dial.
+/// pairs. A recorded run dial.
 pub const CUSP_DEPTH: u32 = 10;
 
 /// The whole-query cell-pair budget of ONE [`min_separation`] query.
@@ -975,10 +976,13 @@ pub enum CertificateArm {
     Monotone,
     /// Across a shared edge or vertex: departure to opposite sides.
     Departure,
-    /// At a wedge-0/2π edge, or at the vertex of a lens (two faces on
-    /// two carriers sharing two curves through it, so tangent there):
-    /// the second inward derivative's sign. Not built; a pair that needs
-    /// it refuses.
+    /// Two faces that leave a shared edge or vertex in one tangent
+    /// plane, parted at second order: across a wedge-0/2π edge (tier 3's
+    /// `EdgeClass::End`), and at a vertex two faces share alone with an
+    /// edge of each tied there. A pair it does not decide splits, or
+    /// refuses naming it where no depth decides it: no analytic carrier,
+    /// no run, a stuck face, or the vertex of a lens, which it does not
+    /// read.
     SecondOrder,
 }
 
@@ -5577,13 +5581,19 @@ pub fn embedded<
 /// **A conic carrier as the body stores it**, each scalar its bracket's
 /// lower end: the stored conic itself where the body's scalar is a
 /// point scalar. `None` for any other kind, which no stated reading
-/// compares ([`crate::injective`]'s `one_stated_conic`).
+/// compares ([`crate::injective`]'s `one_stated_conic`), and where a
+/// size's bracket straddles zero ([`geom_core::lift::LowerEnd`]).
 fn stated_conic<T: Bounds>(carrier: &geom::Curve3<T>) -> Option<geom::Curve3<f64>> {
     use geom::Curve3;
     let lo = |x: T| Bounds::lo(x);
+    let sizes = geom_core::lift::LowerEnd;
     match carrier {
-        Curve3::Circle(c) => Some(Curve3::Circle(c.map_scalar(|at| at.map_scalar(lo), lo))),
-        Curve3::Ellipse(e) => Some(Curve3::Ellipse(e.map_scalar(|at| at.map_scalar(lo), lo))),
+        Curve3::Circle(c) => Some(Curve3::Circle(
+            c.try_map_scalar(|at| at.map_scalar(lo), &sizes)?,
+        )),
+        Curve3::Ellipse(e) => Some(Curve3::Ellipse(
+            e.try_map_scalar(|at| at.map_scalar(lo), &sizes)?,
+        )),
         _ => None,
     }
 }

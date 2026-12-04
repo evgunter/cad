@@ -139,9 +139,15 @@ mod tests {
                 .into_iter()
                 .map(|b| if b == (-0.0_f64).to_bits() { 0 } else { b })
                 .collect();
-            let circle = super::plus_zero_curve(Curve3::Circle(geom::Circle::new(frame, 2.0)));
-            let ellipse =
-                super::plus_zero_curve(Curve3::Ellipse(geom::Ellipse::new(frame, 3.0, 2.0)));
+            let circle = super::plus_zero_curve(Curve3::Circle(geom::Circle::new(
+                frame,
+                geom_core::Size::fixture(2.0),
+            )));
+            let ellipse = super::plus_zero_curve(Curve3::Ellipse(geom::Ellipse::new(
+                frame,
+                geom_core::Size::fixture(3.0),
+                geom_core::Size::fixture(2.0),
+            )));
             for c in [circle, ellipse] {
                 let got = match &c {
                     Curve3::Circle(c) => bits(&c.frame()),

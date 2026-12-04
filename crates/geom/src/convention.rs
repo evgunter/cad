@@ -1,8 +1,8 @@
 //! **The datum conventions a stored analytic datum must lie inside**, as
-//! quantities: the margin type both representability doors return
-//! ([`crate::Surface::representability_margins`],
-//! [`crate::Curve3::representability_margins`]). A carrier's frame has
-//! no margin: it is a [`crate::Frame`], rigid by its type.
+//! quantities: the margin type the representability door returns
+//! ([`crate::Surface::representability_margins`]). A carrier states
+//! none: its sizes are held by their types. A frame has no margin: it is
+//! a [`crate::Frame`], rigid by its type.
 //!
 //! Nothing here decides. Each margin is strictly positive exactly when
 //! its datum is inside that end of its convention; whether it is, and

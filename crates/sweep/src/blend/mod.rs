@@ -1361,10 +1361,8 @@ pub const FILLET3_SEAM_VERTEX_RECOURSE: &str = "request the rim whole, every arc
 /// whole circular rings between two coaxial surfaces of revolution.
 ///
 /// **Its open clause names the junctions the surgery carves through**:
-/// consecutive plane–plane links on the same two support faces, the
-/// joint a coplanar-face merge leaves where a wall was subdivided — the
-/// band is one surface the joint only splits — and links on other faces
-/// meeting tangentially, joined by a torus or frustum link.
+/// links on different supports meeting tangentially, joined by a torus
+/// or frustum link.
 ///
 /// **And it names BOTH terminations the surgery carves.** A
 /// plane\u{2013}plane link ends at a trivalent vertex between planes; a RULED link —
@@ -1919,9 +1917,9 @@ pub enum BlendError {
     /// CHAIN puts it outside the built door.
     ///
     /// Two families, and the second is not a shape of the chain in
-    /// isolation: (a) the chain's own form — multi-link open chains
-    /// whose links do not share both supports, or are not plane–plane
-    /// (junction carry-through), support pairs no arm covers, one-edge
+    /// isolation: (a) the chain's own form — an open chain's link that
+    /// neither open carve takes, a junction that is no host junction,
+    /// support pairs no arm covers, one-edge
     /// chains (a closed rim on EITHER material side is inside the door:
     /// the band adds material on a concave rim through the same carve);
     /// and (b) how the chain sits on its

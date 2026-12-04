@@ -893,6 +893,12 @@ tiers".
      only where the tangency is jet-determinate, and so is a **tied
      vertex**, where two faces' corners leave it along one ray or one
      face's two edges do, each kept as a fact of its edge or vertex;
+     two edges leaving a vertex along one carrier (one line, or arcs
+     of one curve) are not a tie but a **coincidence**: tier 3 finds
+     it and keeps no fact of it, and the at-rest gate reads its two
+     material wedges as tier 3′ reads a touch's sides, backed by a
+     record and nothing else (D1 and the finished body's records,
+     `crates/topo/README.md`);
      **maximal edges** (no
      joinable vertex at rest); **one region per face**: a face's
      loops bound one region of its surface. An edge the face lies on
@@ -2170,6 +2176,8 @@ part);
   pin is a recorded edit. Since the pin is the content, the memo is a
   pure function of the document, and whether a store still holds the
   pinned bytes is the mounting session's question, never the memo's.
+  A folder's store only grows: a version it once held it holds for
+  good, so a pin it served once it always serves.
 - **A held value names the document it came from.**
   `[assemblies.pairing]` An evaluation, a solve or a pick carries the
   identity of the document it is of. A door that takes a document

@@ -2222,7 +2222,7 @@ impl<T: Real> EdgeCurveSpec<T> {
             // The written frame `u = −x̂`, `w = ẑ`: the half turn about
             // `ẑ`, exact at every scalar, placed at the centre.
             geom::Frame::of_motion(&geom_core::RigidMotion::half_turn_z().with_origin(center)),
-            T::one(),
+            geom_core::Size::one(),
         );
         Self {
             description: EdgeDescriptionSpec::Scaffold(crate::mapped::MappedCurve::whole(
@@ -2972,20 +2972,37 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         span: &crate::curve_pair::Span<'_, T>,
         surface: &Surface<T>,
         band: Band,
-    ) -> Result<T, crate::curve_face::StoreRefusal> {
-        use crate::curve_face::{Door, StoreRefusal};
-        use geom_core::solved::decide_admit;
+    ) -> Result<(T, crate::curve_face::Bounded<T>), crate::curve_face::StoreRefusal> {
+        use crate::curve_face::{Bounded, Door, StoreRefusal};
+        use geom_core::solved::{Checked, Unstated, decide_admit};
         let iterate = found.iterate();
         let candidate = geom::bracket_mid((iterate.lo(), iterate.hi()));
         let carrier = span.carrier();
+        let residual =
+            |at: T| geom_core::Margin::of(crate::implicit_residual(surface, carrier.eval(at)));
+        // What the check bounds along the carrier is the searched door's
+        // own statement, read up to a number the door can refuse on, and
+        // the admitted value leaves with the reach the door made of it. A
+        // searched door that states none is admitted beside `Unstated`:
+        // no number stands in for a bound it does not have.
         let on_residual = |row| {
-            decide_admit(row, candidate, band, |at: T| {
-                (
-                    geom_core::Margin::of(crate::implicit_residual(surface, carrier.eval(at))),
-                    (),
-                )
-            })
-            .map(|(t, ())| t)
+            match found.along() {
+                Some(along) => decide_admit(row, candidate, band, |at: T| Checked {
+                    residual: residual(at),
+                    reach: along.metres(band.zero()),
+                    witness: (),
+                })
+                .map(|(t, ())| {
+                    let (t, reach) = t.into_parts();
+                    (t, Bounded::Admitted(reach))
+                }),
+                None => decide_admit(row, candidate, band, |at: T| Checked {
+                    residual: residual(at),
+                    reach: Unstated,
+                    witness: (),
+                })
+                .map(|(t, ())| (t.into_parts().0, Bounded::Unstated(found.door()))),
+            }
             .map_err(StoreRefusal::Unadmitted)
         };
         match found.door() {
@@ -3024,13 +3041,20 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                     .try_fold(candidate, |at, _| moved(at).ok_or(at))
                     .unwrap_or_else(|at| at);
                 let (t, foot) = decide_admit(row, candidate, band, |at: T| {
-                    match lane.surface_foot(chart, carrier.eval(at)) {
+                    let (residual, witness) = match lane.surface_foot(chart, carrier.eval(at)) {
                         Ok(foot) => (geom_core::Margin::of(foot.distance), true),
                         Err(_) => (geom_core::Margin::of(T::zero()), false),
+                    };
+                    // The line's search states no reach for its cell.
+                    Checked {
+                        residual,
+                        reach: Unstated,
+                        witness,
                     }
                 })
                 .map_err(StoreRefusal::Unadmitted)?;
-                foot.then_some(t).ok_or(StoreRefusal::NoFoot)
+                foot.then_some((t.into_parts().0, Bounded::Unstated(Door::SplineFace)))
+                    .ok_or(StoreRefusal::NoFoot)
             }
             Door::PlaneCrossing
             | Door::LineRoots
@@ -3288,7 +3312,7 @@ where
         span: &crate::curve_pair::Span<'_, Self>,
         surface: &Surface<Self>,
         band: Band,
-    ) -> Result<Self, crate::curve_face::StoreRefusal> {
+    ) -> Result<(Self, crate::curve_face::Bounded<Self>), crate::curve_face::StoreRefusal> {
         NurbsLane::<Self>::admit_stored(found, span, surface, band)
     }
 }
@@ -3318,6 +3342,21 @@ where
 ///         _p: Point3<Dual64>,
 ///         _reach: Dual64,
 ///     ) -> Result<f64, geom_brep::ChartArmRefusal> {
+///         unimplemented!()
+///     }
+///     fn chart_point_normal(
+///         self,
+///         _c: &geom::NurbsSurface<Dual64>,
+///         _sense: bool,
+///         _uv: (f64, f64),
+///         _p: Point3<Dual64>,
+///         _reach: geom_core::Lever<Dual64>,
+///         _name: &'static str,
+///         _b: geom_core::Band,
+///     ) -> Result<
+///         (geom_brep::OutwardNormal<Dual64>, geom_core::Lever<Dual64>),
+///         geom_brep::ChartPointRefusal,
+///     > {
 ///         unimplemented!()
 ///     }
 ///     fn tangent_witness(
@@ -3362,6 +3401,26 @@ pub trait NurbsLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         reach: T,
     ) -> Result<f64, crate::ChartArmRefusal>;
 
+    /// [`crate::chart_point_normal_at`]: a chart's outward normal at a
+    /// chart point that is a place, at the scalar the build runs at.
+    /// The lane's scalar certifies, so it carries no tangent
+    /// ([`geom_core::Certifies`]'s `Value = Self`), which is what a
+    /// normal read at a place needs of it.
+    ///
+    /// # Errors
+    /// The reading's own.
+    #[allow(clippy::too_many_arguments)]
+    fn chart_point_normal(
+        self,
+        chart: &geom::NurbsSurface<T>,
+        sense: bool,
+        uv: (f64, f64),
+        p: Point3<T>,
+        reach: geom_core::Lever<T>,
+        name: &'static str,
+        band: Band,
+    ) -> Result<(crate::OutwardNormal<T>, geom_core::Lever<T>), crate::ChartPointRefusal>;
+
     /// [`NurbsLane::tangent_witness`].
     ///
     /// # Errors
@@ -3405,6 +3464,19 @@ impl<T: geom_core::Certifies> NurbsLaneOf<T> for NurbsLane<T> {
         (self.chart_arm)(chart, p, reach)
     }
 
+    fn chart_point_normal(
+        self,
+        chart: &geom::NurbsSurface<T>,
+        sense: bool,
+        uv: (f64, f64),
+        p: Point3<T>,
+        reach: geom_core::Lever<T>,
+        name: &'static str,
+        band: Band,
+    ) -> Result<(crate::OutwardNormal<T>, geom_core::Lever<T>), crate::ChartPointRefusal> {
+        crate::chart_point_normal_at(chart, sense, uv, p, reach, name, band)
+    }
+
     fn tangent_witness(
         self,
         carrier: &Curve3<T>,
@@ -3441,6 +3513,19 @@ impl<T: Real> NurbsLaneOf<T> for geom_core::NoLane {
         _p: Point3<T>,
         _reach: T,
     ) -> Result<f64, crate::ChartArmRefusal> {
+        match self {}
+    }
+
+    fn chart_point_normal(
+        self,
+        _chart: &geom::NurbsSurface<T>,
+        _sense: bool,
+        _uv: (f64, f64),
+        _p: Point3<T>,
+        _reach: geom_core::Lever<T>,
+        _name: &'static str,
+        _band: Band,
+    ) -> Result<(crate::OutwardNormal<T>, geom_core::Lever<T>), crate::ChartPointRefusal> {
         match self {}
     }
 
@@ -8463,7 +8548,12 @@ mod tests {
                     angle: TAU,
                 },
             )),
-            carrier: Curve3::circle(center, Vec3::unit_z(), 1.0, Vec3::unit_x()),
+            carrier: Curve3::circle(
+                center,
+                Vec3::unit_z(),
+                geom_core::Size::fixture(1.0),
+                Vec3::unit_x(),
+            ),
             param_start: 0.0,
             param_end: TAU,
         };
@@ -8504,7 +8594,7 @@ mod tests {
             carrier: Curve3::circle(
                 Point3::new(0.0, 0.0, 1.0),
                 Vec3::unit_z(),
-                1.0,
+                geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
             ),
             param_start: 0.0,
@@ -9002,7 +9092,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::origin(),
             geom_core::Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             geom_core::Vec3::unit_x(),
         );
         let t1 = core::f64::consts::TAU + 5e-7;
@@ -9132,7 +9222,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::origin(),
             geom_core::Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             geom_core::Vec3::unit_x(),
         );
         let past = EdgeCurveSpec::arc_of_circle(circle, 0.0, 3.0 * core::f64::consts::PI).unwrap();
@@ -9229,7 +9319,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::origin(),
             geom_core::Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             geom_core::Vec3::unit_x(),
         );
         let arc = |t1: f64| EdgeCurveSpec::arc_of_circle(circle.clone(), 0.0, t1).unwrap();

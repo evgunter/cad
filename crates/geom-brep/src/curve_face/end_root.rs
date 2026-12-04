@@ -651,7 +651,7 @@ mod rows {
         let arc = Curve3::circle(
             Point3::new(3.0, 0.0, 2.0),
             Vec3::new(0.0, 1.0, 0.0),
-            2.0,
+            geom_core::Size::fixture(2.0),
             Vec3::new(-1.0, 0.0, 0.0),
         );
         let w = end_window(
@@ -676,7 +676,7 @@ mod rows {
         let arc = Curve3::circle(
             Point3::new(-0.5, 0.0, 2.0),
             Vec3::new(0.0, 1.0, 0.0),
-            1.5,
+            geom_core::Size::fixture(1.5),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let second = (-1.0_f64 / 3.0).acos();
@@ -695,7 +695,7 @@ mod rows {
         let arc = Curve3::circle(
             Point3::new(1.0 - rho, 0.0, 0.0),
             Vec3::new(0.0, -1.0, 0.0),
-            rho,
+            geom_core::Size::fixture(rho),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let cross = ((rho - 2.0) / rho).acos();
@@ -840,10 +840,9 @@ mod rows {
         let e = Curve3::ellipse(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            2.0,
-            1.0,
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
-            band(),
         )
         .unwrap();
         assert!(matches!(

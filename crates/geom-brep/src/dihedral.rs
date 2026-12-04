@@ -2752,7 +2752,7 @@ mod tests {
     /// offers: the first rung below the offer, as the offer rows run it.
     fn just_below_the_offer(b: Band, margin: f64) -> Band {
         let eps = 0.9 * b.tolerance_deciding(margin);
-        Band::new(eps, eps * (b.escalate() / b.zero())).unwrap()
+        Band::new(eps, eps * b.k()).unwrap()
     }
 
     /// **A wedge that reads zero at the arm's own tolerance leaves the arm
@@ -3059,7 +3059,7 @@ mod tests {
         };
         let equator = geom::Curve3::Circle(geom::Circle::new(
             geom::Frame::new(center, axis, u_ref),
-            radius,
+            geom_core::Size::fixture(radius),
         ));
         let turn = (2.0 * (band().zero() * band().escalate()).sqrt() * radius).sqrt() / radius;
         let bend = ask(&sleeve, &ball, &equator, (0.15, 0.15 + turn));
@@ -3374,7 +3374,7 @@ mod tests {
             assert_eq!(refused(0.2, 4e-9), Some("material_pairing_wedge"), "{lane}");
             assert_eq!(refused(0.05, 4e-9), Some("material_wedge_side"), "{lane}");
             let arm = 7.123_456_789e-9;
-            let k = b.escalate() / b.zero();
+            let k = b.k();
             let cosine = (1.0 / k).atan().cos() * arm;
             let share = b.offer_deciding(cosine).unwrap() / b.tolerance_deciding(cosine);
             assert!(
@@ -4563,7 +4563,7 @@ mod bend_rows {
         geom::Curve3::circle(
             Point3::new(0.0, 0.0, 2.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         )
     }
@@ -4854,7 +4854,7 @@ mod bend_rows {
         let end = geom::Curve3::circle(
             Point3::new(3.0, 0.0, 0.0),
             Vec3::unit_y(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         );
         let (t0, t1) = (0.1, 2.0 * PI + 0.1);

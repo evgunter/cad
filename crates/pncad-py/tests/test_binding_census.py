@@ -750,7 +750,7 @@ BOUND_AS = {
     # impl) and is passed as itself to `evaluate(doc, resolver=...)`;
     # `PartFault`'s arms and the `ResolveFault` classification inside
     # them cross as `EvaluationError.kind` tags — `part_no_resolver`,
-    # `part_pin_mismatch`, `part_epsilon_seam`, `part_unresolved`,
+    # `part_not_held`, `part_epsilon_seam`, `part_unresolved`,
     # `part_product_failed`, `part_product_poisoned`,
     # `part_product_failure_unrecorded`, `part_product`,
     # `part_reference_cycle`, `part_depth_exceeded`, `part_not_entered` —
@@ -1883,7 +1883,7 @@ FAMILIES: dict[str, str] = {
 #:   Python's refusals carry theirs in the exception's message.
 #:
 #:   `UNDER_RECOURSE` left this bullet at LIB-G18b and is bound
-#:   top-level, on `PIN_MISMATCH_RECOURSE`'s precedent: an assembly
+#:   top-level, on `NOT_HELD_RECOURSE`'s precedent: an assembly
 #:   author's most-hit refusal is an under-determined mate, and a test
 #:   that wants to say "the refusal ends on its recourse" must not do it
 #:   by re-typing the sentence. `OVERCONSTRAINED_RECOURSE` is bound for
@@ -4166,7 +4166,6 @@ MEMBERS_BOUND_AS = {
     "ValidationError::Band": "ValidationFinding.variant",
     "ValidationError::Unmovable": "ValidationFinding.variant",
     "ValidationError::SurfaceDatumUndecided": "ValidationFinding.variant",
-    "ValidationError::CurveDatumUndecided": "ValidationFinding.variant",
     "ValidationError::DanglingDescription": "ValidationFinding.variant",
     "ValidationError::UncertifiableSurface": "ValidationFinding.variant",
     "ValidationError::PoisonedSurfaceDescription": "ValidationFinding.variant",
@@ -4178,7 +4177,6 @@ MEMBERS_BOUND_AS = {
     "ValidationError::PoisonedSurfaceDatum": "ValidationFinding.variant",
     "ValidationError::UnrepresentableSurfaceDatum": "ValidationFinding.variant",
     "ValidationError::PoisonedCurveDatum": "ValidationFinding.variant",
-    "ValidationError::UnrepresentableCurveDatum": "ValidationFinding.variant",
     "ValidationError::EdgeCertification": "ValidationFinding.variant",
     "ValidationError::DescriptionNotAdjacent": "ValidationFinding.variant",
     "ValidationError::PlanarFaceResidual": "ValidationFinding.variant",

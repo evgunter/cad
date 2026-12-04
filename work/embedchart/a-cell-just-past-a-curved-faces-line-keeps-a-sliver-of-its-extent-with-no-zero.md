@@ -60,6 +60,22 @@ are `u = 0 ± 1e-323` and `π/2 ± 1.8e-15`.
 At `f64` the same cells read the line as touching and the extent's end
 as the line's, and every one of these bodies embeds.
 
+## Evidence (EMBEDCORNER's `embedcorner/coordinate-line-corner`, PR 8159)
+
+The body row
+`self_intersection_proves_injectivity::a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose`
+pins two of its legs refusing here: at `Interval`, turned about the
+generic axis and a hundred units off, torus `4v1` against the cylinder
+`8v3` across the parallel `7v1` refuse `Uncertified` at depth 40. The
+cylinder's cell is `u ∈ (6.282418316785645, 6.283185307179587)`,
+`v ∈ (−1.32e-3, 3.2e-15)`, its local edges the ruling at the chart's
+seam and the parallel, its one vertex `4v1`; `sheets` reads the copy
+`Copy(6.283185307179533, 8.283185307179613)`, so the cell keeps a
+sliver `5.4e-14` wide of the extent past the ruling, and the clips
+return `Local`. Measured with prints at `sheets` and `curved_walls`
+(`embedcorner/coordinate-line-corner-measure`). The same legs at `f64`,
+and the pose as built at `Interval`, are `Embedded`.
+
 ## What a fix needs
 
 Either reading closes it; they differ in where the concession is

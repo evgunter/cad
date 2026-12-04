@@ -520,7 +520,7 @@ mod tests {
             Curve3::circle(
                 Point3::new(x0, 0.0, 0.0),
                 Vec3::unit_z(),
-                1.0,
+                geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
             )
         };
@@ -534,8 +534,8 @@ mod tests {
         }
         let far = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::new(-1e5, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            1e5,
-            1.0,
+            geom_core::Size::fixture(1e5),
+            geom_core::Size::fixture(1.0),
         ));
         let rho = resolution(&far, -1e-3, 1e-3).unwrap();
         assert!(rho > 2e-10 && rho < 1e-9, "{rho:e}");

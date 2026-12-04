@@ -112,7 +112,7 @@ fn half_circle(h: f64, rr: f64, side: f64, surface: SurfaceKey) -> EdgeCurveSpec
         carrier: Curve3::circle(
             Point3::new(0.0, h, 0.0),
             Vec3::new(0.0, -side, 0.0),
-            rr,
+            geom_core::Size::fixture(rr),
             Vec3::new(1.0, 0.0, 0.0),
         ),
         param_start: 0.0,
@@ -181,7 +181,7 @@ pub fn ring_on_cap_at<T: geom_core::Bounds + geom_core::Decide + topo::AtRestPol
             carrier: Curve3::circle(
                 lift(Point3::new(0.0, h, 0.0)),
                 Vec3::new(0.0, -normal, 0.0).map(T::from_f64),
-                T::from_f64(rr),
+                geom_core::Size::fixture(T::from_f64(rr)),
                 Vec3::new(1.0, 0.0, 0.0).map(T::from_f64),
             ),
             param_start: T::zero(),
@@ -310,7 +310,7 @@ fn ring_on_wall_where(
             carrier: Curve3::circle(
                 Point3::new(0.0, p.y, 0.0),
                 Vec3::new(0.0, 1.0, 0.0),
-                rr,
+                geom_core::Size::fixture(rr),
                 Vec3::new(p.x / rr, 0.0, p.z / rr),
             ),
             param_start: 0.0,
@@ -583,7 +583,7 @@ fn latitude_arc(
         carrier: Curve3::circle(
             Point3::new(0.0, station.y, 0.0),
             Vec3::new(0.0, theta.signum(), 0.0),
-            station.x,
+            geom_core::Size::fixture(station.x),
             Vec3::new(cos, 0.0, -sin),
         ),
         param_start: 0.0,
@@ -756,7 +756,7 @@ where
         carrier: Curve3::circle(
             p3(0.0, station.y, 0.0),
             v3(0.0, theta.signum(), 0.0),
-            l(station.x),
+            geom_core::Size::fixture(l(station.x)),
             v3(cos, 0.0, -sin),
         ),
         param_start: l(0.0),

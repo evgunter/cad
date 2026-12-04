@@ -66,13 +66,16 @@ fn ders1_meter() {
                 geom::stated_direction(Vec3::new(3.0 / 13.0, -4.0 / 13.0, 12.0 / 13.0)),
             ),
         ),
-        ("circle", Curve3::circle(center, axis, 2.5, u_ref)),
+        (
+            "circle",
+            Curve3::circle(center, axis, geom_core::Size::fixture(2.5), u_ref),
+        ),
         (
             "ellipse",
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(center, axis, u_ref),
-                2.5,
-                1.0,
+                geom_core::Size::fixture(2.5),
+                geom_core::Size::fixture(1.0),
             )),
         ),
         (

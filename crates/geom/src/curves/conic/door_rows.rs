@@ -21,8 +21,8 @@ fn far() -> Ellipse<f64> {
         Point3::new(1.3, -0.7, 0.4),
         Vec3::new(0.5522240050794545, 0.3110026418424273, 0.7735153553621528),
         Vec3::new(0.6816514125372342, -0.702621773621506, -0.20414209516648582),
-        A,
-        B,
+        geom_core::Size::fixture(A),
+        geom_core::Size::fixture(B),
     )
 }
 
@@ -32,8 +32,12 @@ fn centred() -> [Curve3<f64>; 2] {
     let (c, n) = (Point3::new(0.5, -1.0, 2.0), Vec3::new(2.0, 2.0, 1.0) / 3.0);
     let u = Vec3::new(1.0, -2.0, 2.0) / 3.0;
     [
-        Curve3::circle(c, n, 0.7, u),
-        Curve3::Ellipse(Ellipse::new(Frame::new(c, n, u), 0.9, 0.4)),
+        Curve3::circle(c, n, geom_core::Size::fixture(0.7), u),
+        Curve3::Ellipse(Ellipse::new(
+            Frame::new(c, n, u),
+            geom_core::Size::fixture(0.9),
+            geom_core::Size::fixture(0.4),
+        )),
     ]
 }
 
@@ -341,14 +345,18 @@ fn an_exact_touch_at_the_anchor_reads_the_anchor() {
             Point3::new(0.3, -0.2, 0.1),
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
-            5.0,
-            3.0,
+            geom_core::Size::fixture(5.0),
+            geom_core::Size::fixture(3.0),
         ),
     ] {
         let (s, _) = stored(&e);
         let ei = Curve3::Ellipse(e).map_scalar(geom_core::lift::Embed);
         let ki = ei.conic().unwrap();
-        let centred = Ellipse::new(Conic::frame(&e), e.semi_axes().0, e.semi_axes().1);
+        let centred = Ellipse::new(
+            Conic::frame(&e),
+            geom_core::Size::fixture(e.semi_axes().0),
+            geom_core::Size::fixture(e.semi_axes().1),
+        );
         let at_vertex = centred.point_at(0.0);
         for sign in [-1.0, 1.0] {
             let n = e.u_ref() * sign;

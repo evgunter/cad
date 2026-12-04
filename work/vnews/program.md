@@ -2,7 +2,7 @@
 id: vnews
 kind: program
 title: VNEWS — the viewer's news vocabulary
-status: ready
+status: active
 opened: 2026-09-17
 group: gui/viewer
 prefix: vnews/

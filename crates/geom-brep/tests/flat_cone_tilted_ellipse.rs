@@ -110,11 +110,15 @@ impl Pose {
             (p(origin), w(normal)),
         );
         let miss = cut.ellipse_miss(p(center), w(axis), semi_u, semi_v, w(u_ref));
-        let size = geom::Ellipse::new(carrier_frame, semi_u, semi_v)
-            .semi_axes_by_size()
-            .0
-            .max(center.distance(Point3::origin()))
-            .max(self.apex.distance(Point3::origin()));
+        let size = geom::Ellipse::new(
+            carrier_frame,
+            geom_core::Size::fixture(semi_u),
+            geom_core::Size::fixture(semi_v),
+        )
+        .semi_axes_by_size()
+        .0
+        .max(center.distance(Point3::origin()))
+        .max(self.apex.distance(Point3::origin()));
         Some(miss / (0.5 * f64::EPSILON * size))
     }
 }
