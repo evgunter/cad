@@ -2,146 +2,148 @@
 
 ## For Ev
 
-**Recommendation after round 2 (likely).**
-- **One reading.** There is one reading of how far a span of curve stands off a carrier (a surface
-  or another curve), at the band. Two callers use it:
-  - the boolean's crossing reading, for the run between two adjacent crossings of a surface;
-  - tier 3, for a face whose two edges meet at both ends (a lune or lens). This use is also the fix
-    for the 4× over-read.
-- **Where the refusal sits.** It is raised at the reading, named on the operands, and only in the
-  operations whose result keeps a cell that the run decides. Those are `∪` in both orders and
-  `B ∖ A`. `A ∩ B` and `A ∖ B` build.
-  - In band: row 1 of `[failure.taxonomy]`, a typed refusal whose lever is the pose.
-  - Zero: row 2, `Unbuilt`.
-- **The gate.** A finding at the finished-body gate on a door's result stays a fault.
-- **Agreed by both designers:** per result; `HigherOrder` split; the 4× fix.
-- **Still open:** read at construction (this answer) or only at rest (the other designer's). Ev's
-  call; see Round 2.
+**Recommendation (likely): keep your PR 5113 principle as written and make the code obey it. Do not
+narrow it.**
 
-**The premise, corrected.** Both designers found the same; it is sure, measured on main with a probe in
-`settle`.
-- **The shape.** B's cap stands `d` off A's axis. Its rim crosses A's wall twice, `2d` apart. Between the
-  two crossings the rim bulges out past the wall by `d²/2`.
-  - So a union keeps a **lune**: a face of B's cap between the rim arc and a straight line (where the cap
-    plane cuts A's wall), `d²/2` wide.
-  - The two "tied" edges are that circle and that line. They are not two circles, and their relative
-    curvature is 1.
-  - So neither PR 8208's coincidence ruling nor PR 8191 bears on this row.
-- **The two refusals are one width read either side of ε.** At ε = 10⁻⁹ the crossings are past the band
-  from about 5 zeros, but the lune stays inside it until `d = √(2Kε) ≈ 1.4·10⁻⁴`.
-  - Tier 3 reads its parting at the arm: `HigherOrder` (Zero) from 15 to 3000 zeros, `InBand` from 30 000
-    to 60 000 zeros.
-  - Everything builds at 80 000 zeros and beyond.
-- **`HigherOrder` is mislabelled.** Its text says "the two curve alike there". They do not. Only the
-  short arm makes the sagitta read Zero.
-- **The tie reading over-reads the lune's width four times.** It reads `2d²` where the true width is
-  `d²/2`. So at `d = 10⁻⁴` the union finishes holding a lune 5·10⁻⁹ wide, which is inside the band.
-- **Why the row calls it a kernel fault.** `ResultInvalid` stands as `Aborts` whatever it holds.
+Your principle says that a structural act that reads in band refuses "with the decision's own lever,
+at the reading or at the result's finished-body gate". In this case the gate refuses, and that is a
+legitimate place for it. Three things around the refusal are wrong:
+- **How the boolean reports it.** At a door's gate, a finding that reads *in band*, or Zero with no
+  act built for it, is the operands' ill-conditioning. It should be a typed refusal with the pose as
+  its lever. That is what 5113's own description says: "`Escalated`, with the recourse 'tighten ε or
+  move the geometry', never silently". Only a *definite* finding is a kernel defect
+  (`ResultInvalid`).
+  - Today every gate finding becomes `ResultInvalid`, whose standing is a blanket abort. That is why
+    the test calls this a kernel fault.
+- **How tier 3 reads the thin face.** It reads it four times too wide.
+- **What tier 3 calls the refusal.** It mislabels it `HigherOrder`.
 
-**Ratified text to change (likely).** The structural-act paragraph (`[tolerance]`) says in band
-"refuses with the decision's own lever, at the reading or at the result's finished-body gate".
-- An agent lane wrote it (674f746ed); I did not find it in Ev's words.
-- Proposed: *a door's structural act refuses at the reading that makes it, in every operation whose
-  result keeps a cell the act decides; the gate's findings on a door's result are faults.*
+The refusal is owed per result. Only the three cells that keep the thin face refuse: `A ∪ B`, `B ∪ A`
+and `B ∖ A`. `A ∩ B` and `A ∖ B` build.
 
-**Under any answer (sure):**
-- `TieRefused::HigherOrder` gets a cause of its own: "the two sides stay within the band of each other
-  over the shorter", with the pose as recourse.
-- The 4× over-read joins the open lens row
-  (`a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner`). That keeps the gate honest
-  for bodies that come from no door, such as an import.
+**What the case is (sure; measured on main).**
+- **The shape.** B is a unit rod whose cap stands `d` off A's axis. The cap's rim crosses A's wall
+  twice, `2d` apart. Between the two crossings the rim bulges out past A's wall by `d²/2`.
+- **The lune.** So a union keeps a **lune**: a face of B's cap between the rim arc and a straight
+  line, which is where the cap's plane cuts A's wall. The lune is `d²/2` wide.
+  - At each crossing, its two edges, a circle and a line (not two circles), leave the vertex almost
+    along one ray. Tier 3 refuses that tie.
+- **Where the band falls.** At ε = 10⁻⁹ and K·ε = 10⁻⁸, the crossings are decided apart from
+  `d` ≈ 5·10⁻⁹. The lune stays within the band until `d = √(2Kε)` ≈ 1.4·10⁻⁴.
+- **The brief's two refusals are one width, read either side of ε.**
+  - At 15 zeros of the band the width reads Zero, and tier 3 calls it `HigherOrder`.
+  - At 30 000 zeros it reads in band, and tier 3 calls it `InBand`.
+  - `HigherOrder`'s sentence ("the two curve alike there") is false: their curvatures differ by 1.
+    The width reads Zero only because the edge is short.
+- **The over-read.** Tier 3 reads the parting at one vertex, as `½·κ·arm²` = `2d²`. But a lune closes
+  again at its far end, so its true width is `d²/2`, a quarter of that.
+  - So at `d` = 10⁻⁴ the union *passes* the gate, holding a lune 5·10⁻⁹ wide, which is inside the
+    band.
+- **What does not bear on it.** Neither PR 8208's coincidence ruling (two edges on *one* carrier) nor
+  PR 8191.
 
-**Final states:** R (the run read at construction, through the shared reading) is recommended. G
-(only tier 3, corrected, reads it) is second; Round 2 below lists what G gives up.
+**Provenance, corrected.** The clause was written on PR 5113 (decision 3), after you asked for a
+general principle: "how do booleans decide these in band cases today? it seems like we need a general
+principle". You ratified that PR.
+- Both designers first misread the clause as agent text that went in passing.
+- Weighed as ratified evidence, it settles where this refusal may sit. It is the code, not the clause,
+  that departs.
 
-## Round 1 (summary)
+**The final state:**
+- **One reading of a span's height.** It reads how far a span of curve stands off a carrier, between
+  two given points on the span, at the band.
+  - Tier 3 reads a lune or lens (a face whose two edges meet at both ends) with it, in place of the
+    per-vertex sagitta.
+  - That is the 4× fix, and it also covers imports and `⊔` grafts.
+- **`HigherOrder` splits.**
+  - "The two sides stay within the band of each other over the shorter": the pose is the recourse, or
+    `Unbuilt` where the reading is Zero.
+  - "Curve alike": stays with the coincidence route.
+- **The boolean routes its gate findings by class.**
+  - In-band and Zero-unbuilt findings refuse typed, naming the operand cells that the lineage
+    carries.
+  - Definite findings stay `ResultInvalid`, a fault.
+- **The row is re-pinned per operation.** From the crossings' band edge up to `√(2Kε)`:
+  - `∪`, in both orders, and `B ∖ A` refuse typed;
+  - `∩`, in both orders, and `A ∖ B` build at their closed forms.
+  - "Alike in either operand order" still holds.
 
-- **Per result, not per pose (likely).**
-  - `[coincidence.booleans]` states the obligation per result ("its result holds no in-band pair").
-  - For `∩` and `A ∖ B`, the result is the same whichever way the run is read.
-- **A correction.** In round 0 I cited `DeclarationRead::Moot` as an operation-moot notion. It is
-  not: it means that no declaration settles the question. Neither designer can lean on it.
-- **I conceded B's objections to G and moved to R.** I withdrew `ResultInvalid` by-finding standing
-  for door results.
+**The alternative: R, the run also read at construction (defensible; I lean against).**
+- **What it is.** The boolean's crossing reading calls the same span-height reading on each run
+  between two adjacent crossings. It refuses there, in the operations whose result keeps a cell the
+  run decides.
+- **Pros:**
+  - it refuses before building;
+  - it names the operands directly;
+  - the crossing reading never answers "two transverse crossings" while the run between them is in
+    band.
+- **Cons:**
+  - it is a second call site for a refusal the gate already makes correctly once the 4× fix is in;
+  - nothing found breaks without it;
+  - its one concrete gain, naming operand cells, the gate gets from lineage.
+- **It needs no change to 5113.** "At the reading" already allows it.
+  - Both designers had proposed narrowing the clause so that gate findings on a door's result are
+    always faults. I withdraw that: it contradicts the principle you asked for, and nothing here needs
+    it.
+- **Reversible: yes, both ways.** R can be layered on top later, if refusing before building comes to
+  matter.
 
-## Round 2
+**Confidences:**
+- The geometry, the circle-and-line pair, the one width and the 4× over-read: **sure** (probed, and
+  arithmetic).
+- Per result over per pose: **likely**. `[coincidence.booleans]` states the obligation of the result:
+  "its result holds no in-band pair".
+- The gate, over the construction, as the home: **likely**, given 5113.
+- That lineage can name operand cells in the typed refusal: **unsure**. Not traced.
 
-**1. "A reading at construction is a second reading of tier 3's fact." This does not hold (likely).**
-- **One reading, many consumers, is what the clause asks.** `[one-way.readings]` forbids two
-  predicates for one fact, not two consumers: "each question has one reading, which every consumer
-  reads".
-  - If the construction and tier 3 call one function, that is one reading with two callers.
-- **The two callers ask different questions, which share one primitive.**
-  - **The construction's question** is part of a pair outcome the clause lists by name: "a curve's
-    crossings of a surface". Today that reading answers "two transverse crossings" while the curve
-    between them stays within the band of the surface.
-    - Those two roots are a tangent cluster at the band: the rim touches A's wall at `d = 0`.
-    - So the crossing reading's answer is itself undecided. The defect is inside it, not after it.
-  - **Tier 3's question** is about a body: a face whose two edges meet at both ends and stay within
-    the band of each other between them.
-  - **They agree on this pose only by accident.** The lune's line lies in A's wall, so "the rim's
-    height off A's wall" and "the rim's height off the line" match to second order.
-  - **Where the two questions part:**
-    - a lune in an import or a `⊔` graft has no crossing at all;
-    - a `∩` result reads a crossing cluster but holds no lune.
-- **The shared primitive.** It is the height of a curve span, between two given points on it, off a
-  carrier, at the band. The crossing reading calls it against the surface; tier 3 calls it against
-  the other edge's carrier.
+## Rounds
 
-**2. With the 4× fix in, which of B's objections to G still stand?**
-- **"Its result holds no in-band pair."** Met.
-- **"The 1·√escalate lune passes."** Met.
-- **"Keys of a discarded body."** Still stands.
-  - It breaks the refusal's payload. What a caller (an editor, the Python façade) can act on is the
-    operands. Under G the lever exists only in the sentence, while the typed payload points at
-    nothing that caller holds.
-- **"The construction is uncertified."** Still stands, and it is the one that matters.
-  - It breaks the crossing reading: in band it answers "two transverse crossings", where `[tolerance]`
-    has a structural act in band refuse.
-  - It breaks the gate's meaning at doors. For G's refusal to be typed, `ResultInvalid` must take its
-    standing from its findings. Then a genuine construction defect whose finding lands in band ships
-    as a user refusal, and the gate's "fault caught" signal at doors can no longer be falsified.
-  - It leaves cases the gate cannot see. A kept run that bounds no lune escapes tier 3's question: for
-    example, a run kept as an edge between two faces at a near-flat crease.
+- **Round 0.**
+  - A put the refusal at the gate, typed.
+  - B put it at the construction's crossing reading, and proposed narrowing 5113's clause so that gate
+    findings on a door's result stay faults.
+- **Round 1.** The designers crossed:
+  - A conceded B's objections: the payload names keys of a discarded body; the in-band lune passes at
+    1·√escalate; the construction's act goes unread.
+  - B adopted per result, the `HigherOrder` split and the 4× fix.
+  - A withdrew a false citation: `DeclarationRead::Moot` means "no declaration settles", not "moot for
+    this operation".
+- **Round 2.** Both converged on R over one shared span-height reading, per result. A answered B's
+  "second reading" objection: one reading with two callers is what `[one-way.readings]` asks for.
+- **Final.** The 5113 provenance makes the gate a site Ev ratified. Of B's objections to it:
+  - the 4× fix answers the passing lune;
+  - lineage answers the payload;
+  - "the act goes unread" is exactly what "or at the gate" allows.
 
-**3. A final state that takes what both want: yes.**
-- There is one reading, the span-height primitive above. The crossing reading classifies each run
-  between adjacent crossings with it:
-  - definite off;
-  - in band, which refuses in the operations that keep a cell the run decides;
-  - Zero, which is `Unbuilt`.
-- Tier 3's lune/lens reading calls the same function. That is the 4× fix, and it covers imports and
-  grafts.
-- Doors make no structural act they have not read, and the gate stays a fault-catcher at doors.
-- `ResultInvalid` keeps `Aborts` at doors.
-
-**4. My position now.** R, built on that shared reading, refused per result.
-- If Ev rules that the run's height is a fact of the result rather than of the door, G with the 4×
-  fix is the coherent second choice. It then needs `ResultInvalid` by-finding standing and accepts the
-  payload cost.
+  So this report returns to the gate, with the 4× fix, and offers R as the alternative.
 
 ## For the orchestrator
 
-- **Probe (not committed).** An environment-gated print in `tied_vertex_errors`, plus a probe test of
-  the one-cap pose over `k`:
+- **Probe (not committed).** An environment-gated print in `tied_vertex_errors`, and a probe test of
+  the one-cap pose over `k`, in zeros of the band:
 
-  | `k` (zeros) | Result |
+  | `k` | Result |
   |---|---|
-  | 7 | every cell escalates `VertexOnCurvedFace` (9.9e-9) |
+  | 7 | every cell escalates `VertexOnCurvedFace` |
   | 15, 40, 3000 | `HigherOrder` |
   | 30 000, 45 000, 60 000 | `InBand` (1.8e-9 at 30 000) |
   | 80 000, 1e5 | everything builds |
 
-  - `A ∩ B` and `A ∖ B` build throughout.
-  - The probe printed the edges as circle and line.
-- **Errors in the brief.**
-  - "two circles" is wrong.
-  - "parts past second order" is wrong.
+  `A ∩ B` and `A ∖ B` build throughout. The edges printed as a circle (`bend` 1) and a line.
+- **The code departs from ratified text.** 5113's thread says a boolean's in-band gate finding is
+  `Escalated` and a definite one is `ResultInvalid`.
+  - The code wraps every gate finding in `ResultInvalid` (`boolean/ops.rs`, `boolean/material.rs`,
+    `boolean/nary.rs`), and `BooleanError::refusal` gives it `Aborts`.
+  - That is a row to file on its own.
+- **Errors in the brief:**
+  - "two circles" is wrong;
+  - "parts past second order" is wrong;
   - 3000 zeros is red on main too.
-- **Not measured.**
-  - When the row went red; not bisected.
-  - Other poses, and other ε.
-  - Where R's reading sits: it is likely wherever the boolean splits the rim at the two crossings and
-    classifies the middle piece.
-- **Off-question defect for a row (P2).** The tie's 4× over-read lets a lune whose width is in band
-  finish. Witness: the one-cap pose at `d = 10⁻⁴`.
+- **Not measured:**
+  - when the row went red (not bisected);
+  - other poses, and other ε;
+  - whether the gate's lineage can name operand cells.
+- **Off-question row (P2).** The tie's 4× over-read lets an in-band lune finish. Witness: the one-cap
+  pose at `d` = 10⁻⁴. It may join the lens row.
+- **Position change.** This final reverses the round-2 agreement on R, on the provenance alone. Note
+  it when reconciling with B.
