@@ -1544,3 +1544,36 @@ Both reports were in by 23:10Z, recorded on `analysis/design-fork/rim-near-a-nod
 - **Filed, P2:** `tier-3s-tie-reads-a-lunes-width-four-times-too-wide-so-a-union-keeps-an-in-band-lune`. Both designers found it: at `d` = 1e-4 a union keeps a 5e-9 lune and passes the gate. It is P2 rather than P0 because the body built is the true union. What is wrong is that the contract says to refuse it.
 
 **Class, logged:** a brief that restates a row's description inherits its errors. "Two circles" came from the row's own text, and neither I nor the lane that filed it checked which edges tie. Both designers caught it, because `designer.md` §1 tells them to check the framing first.
+
+## 2026-12-04 23:32Z — rim-near-a-node: agreed, built without going to Ev
+
+The record is on `analysis/design-fork/rim-near-a-node` at `5fe8517032`. In round 2 both designers converged on reading the run at construction (R), and narrowing `[tolerance]`'s gate clause for door results. Both had taken that clause as agent text in passing.
+
+It is not. `git log -S` finds b732274743: `[ev]` PR 5113's decision 3, the principle Ev asked for ("it seems like we need a general principle"). That principle puts an in-band refusal at the reading or at the result's gate, and calls a definite gate finding the defect.
+
+Given that, both finals agree (likely): keep 5113 and make the code obey it.
+- Each gate finding states its standing:
+  - in band → the operands' ill-conditioning, typed;
+  - Zero with no act built → `Unbuilt`;
+  - definite → fault.
+- One span-height reading, with which tier 3 reads a lune or lens (the 4× fix).
+- `HigherOrder` splits.
+- The `bisector_nodes` row is re-pinned per operation: ∪ (both orders) and B ∖ A refuse; ∩ and A ∖ B build.
+- R stays the alternative, which both lean against. It can be layered on later.
+
+No ratified text changes, and the answer follows a principle Ev ratified. So it is built as a faithful elaboration, with no `[ev]` PR and no fork-log row (protocol rule 1). Ev is told, with R.
+
+**Dispatched, two lanes in parallel, coupled.** Whichever lands second adds the new cause's standing arm and the re-pin's 1·√escalate cells.
+- `embedcorner/lune-width` (session_013QoYWVzgyPnENixZAGukpu), brief `briefs/lune-width.md` at `213aa8324a`:
+  - the span-height reading, the lune/lens width at tier 3 and the `HigherOrder` split;
+  - its row, `tier-3s-tie-reads-a-lunes-width-…`, is re-banded P2 → P1: it stands between the P1 row and its re-pin, so it inherits that band;
+  - review tier: single FULL on Opus. It changes what tier 3 certifies.
+- `embedcorner/gate-standing` (session_013QoYWUEA39ZmNUitK8V4Ns), brief `briefs/gate-standing.md` at `213aa8324a`:
+  - standing per finding, the boolean's error class, and the per-operation re-pin;
+  - a sweep of the ~30 test files matching `ResultInvalid`, which other programs own too;
+  - carries `a-rim-fifteen-zeros-off-a-node-…`;
+  - review tier: dual, on Opus (Ev's all-Opus instruction). It changes the standing of every boolean gate refusal. As with the other dual-Opus units this sitting, it enters no second-reviewer row: the protocol's first reviewer is Fable.
+
+**Class, logged:** a ratified clause misread as agent text. Both designers ran `git log -S` with a citation that did not touch `DESIGN.md`, or took a merge as the origin. Checking the commit and its PR moved both finals. When a designer's argument rests on a provenance claim, the orchestrator checks it before reconciling.
+
+Designers A (session_013QoYWUknXPgY2WoDnVRHuB) and B (session_013QoYWXw3zsnabAJXX11HZ5) are archived.
