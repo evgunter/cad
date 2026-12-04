@@ -557,7 +557,7 @@ fn reads_meet<T: Decide>(
 }
 
 /// A meeting on two edges' interiors, as pass 5′ reports it.
-pub(super) struct Interior<T: Real> {
+pub(crate) struct Interior<T: Real> {
     /// The meeting's point.
     pub(super) point: Point3<T>,
     /// The margin the first edge's reading put it on that edge by.
@@ -567,6 +567,55 @@ pub(super) struct Interior<T: Real> {
     /// Whether the carriers are one curve: the edges then overlap
     /// along a run of it, rather than crossing or touching at a point.
     pub(super) overlap: bool,
+}
+
+/// **The ends of two edges' run along one curve**, each with its
+/// parameter on both carriers: every end of either span, joined where
+/// their edges are ([`joined`]), that the other span reads as on it
+/// ([`Span::contact`]), its interior or its own end. An edge that does not
+/// read, or a contact the band leaves undecided, is a side not read there
+/// (`Err`), for the caller's ladder to rank.
+pub(super) fn run_ends<T: Decide>(
+    body: &Body<T>,
+    a: EdgeKey,
+    b: EdgeKey,
+    band: Band,
+) -> Vec<super::RunPoint<T>> {
+    let unread = |e: EdgeKey| {
+        super::WedgeRefusal::Unread(
+            e,
+            crate::link::TouchUnread::Curved(crate::CurvedUnread::Unreadable),
+        )
+    };
+    let (Some(ra), Some(rb)) = (
+        read(body, a, band, &mut Vec::new()),
+        read(body, b, band, &mut Vec::new()),
+    ) else {
+        return vec![Err(unread(a))];
+    };
+    let (sa, sb) = joined((span(body, &ra), ra.ends), (span(body, &rb), rb.ends), band);
+    let on = |span: &Span<'_, T>, r: &Read<T>, p: Point3<T>| match span.contact(
+        p,
+        geom::mid_param(r.span.0, r.span.1),
+        band,
+    ) {
+        Ok(Some(Hit::On { t, .. })) => Some(Ok(t)),
+        Ok(Some(Hit::End(SpanEnd::Start))) => Some(Ok(r.span.0)),
+        Ok(Some(Hit::End(SpanEnd::Stop))) => Some(Ok(r.span.1)),
+        Ok(None) => None,
+        Err(refusal) => Some(Err(match refusal.escalation() {
+            Ok(cause) => super::WedgeRefusal::Undecided(cause),
+            Err(_) => unread(r.edge),
+        })),
+    };
+    let mut ends = Vec::new();
+    for (ta, p) in sa.ends() {
+        ends.extend(on(&sb, &rb, p).map(|tb| tb.map(|tb| (p, (ta, tb)))));
+    }
+    for (tb, p) in sb.ends() {
+        ends.extend(on(&sa, &ra, p).map(|ta| ta.map(|ta| (p, (ta, tb)))));
+    }
+    ends
 }
 
 /// **Whether a meeting [`interiors_meeting`] read is an overlap along one

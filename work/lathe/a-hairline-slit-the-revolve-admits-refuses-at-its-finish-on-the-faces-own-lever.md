@@ -65,16 +65,22 @@ slit, and what the refusal names as the lever) stands; the finding the
 user is told at the finish is now the tied pole, whose lever is the
 relative curvature's reciprocal rather than the angle.
 
-## The window's poles are the census's (EMBEDCORNER arc-overlap-tie, 2026-12-04)
+## The window's poles are read by their wedges (EMBEDCORNER arc-overlap-tie, 2026-12-04)
 
-Tier 3 now passes a tie of two curved sides that curve alike where the
-census's curved pass reads the two edges overlapping along one curve
-(`census::curved_overlap`). In the blind window (τ − angle = 6.0e-9,
-`bool5r1_probes`, and `bool5r2_wedge_reach`'s hairline) the lune's two
-meridians read as one circle, so the poles refuse no tie and the
-finish refuses `VolumeUncomputable` with `props_sphere_loop_cusp`
-alone, as before PR 8097. In the band (3.0e-8) the one-circle reading
-is in band as well, so the poles still refuse `TiedVertexUnread {
-cause: HigherOrder }`; 5e-7 builds. The probes assert both. The finding
-the user is told in the window is the sphere-loop cusp again, whose
-lever is the sphere's radius; this row's question stands.
+Tier 3 now leaves a tie of two curved sides that curve alike to the
+census where its curved pass reads the two edges overlapping along one
+curve, and reads their two wedges there (`census::curved_tie`). It
+passes the tie where they read disjoint, and refuses it with the
+census's finding where they overlap or do not read.
+- **`bool5r1_probes`, blind window** (τ − angle = 6.0e-9): the lune
+  between the two meridians lies in the band, so the poles refuse at
+  tier 3 `CoincidentWedgesOverlapUndecided { why: InBand }`, where main
+  refused `TiedVertexUnread { HigherOrder }`. The raw measure still
+  refuses typed under `props_sphere_loop_cusp`.
+- **`bool5r1_probes`, the band** (3.0e-8): the one-circle reading is in
+  band, so the poles still refuse `TiedVertexUnread { HigherOrder }`.
+- **`bool5r2_wedge_reach`'s hairline:** the wedges read disjoint, so tier
+  3 passes the poles and the finish refuses `VolumeUncomputable` alone.
+- **5e-7:** builds.
+
+The probes assert each. This row's question stands.

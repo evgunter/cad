@@ -103,9 +103,13 @@
 //! gate reads such pairs, holding a band: every collinear overlap of
 //! the result's edges ([`crate::census::collinear_overlaps`]), and the
 //! wedges on each ([`crate::census::line_wedges`]). Two curved edges
-//! on one curve are outside every reader, as they are outside the
-//! census's exact sweeps. A single cusp is one edge, so its revert, the
-//! knife slit, is unaffected.
+//! along one curve need a band to read, which this map does not hold, so
+//! it reverts them. ∖ reads them before it reverts an operand part
+//! (`crate::census::curved_overlaps`) and refuses
+//! [`RevertError::CoincidentArcs`]; where the two tie at a vertex, tier 3
+//! refuses the overlapping wedges a reversal leaves
+//! (`crate::census::curved_tie`), so no door finishes them. A single
+//! cusp is one edge, so its revert, the knife slit, is unaffected.
 //!
 //! Functional style (the plan's assumption, made concrete): `revert`
 //! takes `&self` and returns a **new body value** — the operand is
@@ -449,6 +453,16 @@ pub enum RevertError {
         /// Where it ends.
         to: String,
     },
+    /// **Two distinct edges lie along one curve**: the curved twin of
+    /// [`Self::CoincidentEdges`], read where ∖ reverts an operand part
+    /// (`boolean::ops::no_unjoined_line`) by the census's one-curve
+    /// reading. The re-pairing is not built, so the reversal refuses.
+    CoincidentArcs {
+        /// The two edges, in arena order.
+        edges: [EdgeKey; 2],
+        /// A point of their common run.
+        at: String,
+    },
 }
 
 impl core::fmt::Display for RevertError {
@@ -457,6 +471,11 @@ impl core::fmt::Display for RevertError {
             Self::CoincidentEdges { from, to, .. } => write!(
                 f,
                 "two edges lie on one line from {from} to {to}: the complement pairs the faces \
+                 meeting there differently, and that re-pairing is not built"
+            ),
+            Self::CoincidentArcs { at, .. } => write!(
+                f,
+                "two edges lie along one curve through {at}: the complement pairs the faces \
                  meeting there differently, and that re-pairing is not built"
             ),
         }
