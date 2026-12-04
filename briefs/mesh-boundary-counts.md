@@ -26,3 +26,7 @@ Use the instrument you had for the sign check's counts (13,521 meshes over `mesh
 ## Report
 
 Send an interim the moment items 1 and 2 are counted over the tour and `stl`'s suite (those are what Ev's ruling waits on), then the rest. One table per item, the instrument's source in the message or a path, what ran on which tree (head `520672fe92`). At most 80 lines.
+
+## Added 21:14Z: item 7, to count beside item 1
+
+7. **Bodies whose mesh has an edge of more than two triangles.** `sweep`'s `united_at_the_run` rows (`a_closed_conic_in_the_partners_face::short_arcs_at_a_crescents_tip`, `...short_arcs_at_a_turned_tip_at_the_finest_band`) hold a body called SOUND in one shell whose mesh has four triangles at an edge along a run; `check_mesh` reads `NonManifoldEdge` and the rows accept it. Part 1 as written refuses these at every δ. Count them apart from every other "not closed": how many such meshes over the suites and the tour, of which bodies, whether each body is at rest, and what in the body the four-triangle edges are (one edge four faces share; two edges at the same points; a recorded contact). For each, say also what parts 2 and 3 read if part 1 is taken as "every edge has an even count and zero balance".
