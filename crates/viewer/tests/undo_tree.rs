@@ -700,7 +700,7 @@ fn per_action_history_cost() {
                 .expect("the document loads");
         let dir = common::tempdir(&format!("history-cost-{label}"));
         let area = HistoryArea::open(dir.clone()).expect("an empty folder");
-        let mut history = History::open(area, doc.clone(), tol).expect("opens");
+        let mut history = History::open(Ok(area), doc.clone(), tol).expect("opens").0;
         let node = doc.ids()[0];
         let (mut serialised, mut committed) =
             (std::time::Duration::ZERO, std::time::Duration::ZERO);

@@ -10,7 +10,7 @@ use pncad::geom_core::Tol;
 use pncad::workspace::{Workspace, WorkspaceError};
 use viewer::docio;
 use viewer::history::History;
-use viewer::session::{DocSession, Refusal, SaveAct, SessionOp, Step};
+use viewer::session::{DocSession, Refusal, SaveAct, SessionOp};
 
 fn ids_in(history: &History) -> Vec<DocumentId> {
     let mut out = Vec::new();
