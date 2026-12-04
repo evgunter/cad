@@ -472,6 +472,11 @@ pub struct DocSession {
     /// document can never silently resolve against the previous
     /// document's directory.
     resolver: Option<Arc<DirResolver>>,
+    /// **The session's one read of its folder** ([`parts::StoreRead`]):
+    /// taken at open, after the session's own saves, and at
+    /// [`SessionOp::Reevaluate`] ([`Self::reread_store`]); what the Add
+    /// part listing and every reference's standing are read off.
+    store: Arc<parts::StoreRead>,
     /// The working notation ([`props::Notation`]): what a value nobody
     /// wrote reads in, here because the refusals this session answers
     /// read such values. Per person and never in
@@ -784,6 +789,7 @@ impl core::fmt::Debug for Derived {
 #[derive(Clone, Copy)]
 pub struct Current<'a> {
     run: &'a LandedRun,
+    store: &'a parts::StoreRead,
 }
 
 impl<'a> Current<'a> {
@@ -843,6 +849,17 @@ impl<'a> Current<'a> {
     /// The part files the run's resolver could name ([`PartFiles`]).
     pub fn files(self) -> &'a PartFiles {
         &self.run.files
+    }
+
+    /// **The standing of the instance `node`'s reference** in the
+    /// session's read of its folder ([`parts::StoreRead::standing`]),
+    /// with the part it names: `None` for a node that is no instance,
+    /// or whose part the read holds no head for.
+    pub fn standing(self, node: RecipeNodeId) -> Option<(DocumentId, parts::Standing)> {
+        let Some(Node::InstantiatePart { doc_ref, .. }) = self.doc().node(node) else {
+            return None;
+        };
+        Some((doc_ref.id, self.store.standing(doc_ref)?))
     }
 }
 
@@ -1189,6 +1206,7 @@ impl DocSession {
             landed_layout: Vec::new(),
             inserts: std::collections::BTreeMap::new(),
             resolver: None,
+            store: Arc::new(parts::StoreRead::unbacked()),
             notation: Notation::DEFAULT,
             offers: crate::generation::GenerationMemo::default(),
             priced: std::sync::Mutex::new(None),
@@ -1800,7 +1818,10 @@ impl DocSession {
         if self.busy() || self.derived.scratch.is_some() {
             return None;
         }
-        self.derived.landed.as_ref().map(|run| Current { run })
+        self.derived.landed.as_ref().map(|run| Current {
+            run,
+            store: &self.store,
+        })
     }
 
     /// The generation the session is waiting for a result on.
@@ -1940,6 +1961,10 @@ impl DocSession {
                 // run could be the edit that run is still answering.
                 // Words answer the failure, not the document, so they are
                 // read off any run.
+                //
+                // A reference's standing is the same: it says what the
+                // read holds against the run's document, read off any
+                // run, and what it offers is read only off a current one.
                 let current = self.current();
                 for row in &mut rows {
                     row.offers = match current.and_then(|current| current.node(row.id)) {
@@ -1952,6 +1977,14 @@ impl DocSession {
                             .flatten()
                             .map(crate::recourse::Offer::Unoffered)
                             .collect(),
+                    };
+                    if let Some(current) = current {
+                        row.offers
+                            .extend(crate::recourse::standing_offers(current, row.id));
+                    }
+                    row.standing = match run.doc.node(row.id) {
+                        Some(Node::InstantiatePart { doc_ref, .. }) => self.store.standing(doc_ref),
+                        _ => None,
                     };
                 }
                 rows
@@ -2470,6 +2503,7 @@ impl DocSession {
                 OpOutcome::default()
             }
             SessionOp::Reevaluate => {
+                self.reread_store();
                 self.request_eval();
                 OpOutcome::default()
             }
@@ -2668,7 +2702,8 @@ impl DocSession {
     }
 
     /// The documents the open document's own directory offers as
-    /// parts — the `Add part…` chooser's listing, as a value.
+    /// parts — the `Add part…` chooser's listing, as a value, read off
+    /// the session's read of its folder ([`Self::store_read`]).
     ///
     /// # Errors
     ///
@@ -2677,26 +2712,38 @@ impl DocSession {
     /// carrying the scan's own refusal — which is where a duplicate id
     /// or an unreadable sibling surfaces, at the chooser rather than
     /// at a tree badge, since no node exists yet to badge.
-    pub fn part_catalogue(&self) -> Result<Vec<parts::PartEntry>, Refusal> {
-        self.read_store(|ws| Ok(parts::catalogue(ws, self.committed_doc().id())))
+    pub fn part_catalogue(&self) -> Result<Vec<parts::PartEntry>, &Refusal> {
+        self.store.catalogue(self.committed_doc().id())
     }
 
-    /// **One scan of the document's directory, as a value**
-    /// ([`parts::PartCensus`]) — the directory that was read and what
-    /// reading it answered, taken together because they are about one
-    /// moment.
+    /// **The session's read of its folder** ([`parts::StoreRead`]):
+    /// replaced, never edited, each time it is taken, so a holder of
+    /// this `Arc` can tell a new read from the one it holds.
+    pub fn store_read(&self) -> &Arc<parts::StoreRead> {
+        &self.store
+    }
+
+    /// **The Add part listing, as a value** ([`parts::PartCensus`]):
+    /// the session's read of its folder, offered to the committed
+    /// document.
     ///
     /// The chooser is a vocabulary and may not name this driver, so
-    /// the read is hoisted to here rather than the rule widened
+    /// the listing is hoisted to here rather than the rule widened
     /// (`crates/viewer/README.md`, *What a vocabulary reads, it is
-    /// handed*); the derivation moving into the driver is what that
-    /// costs.
+    /// handed*).
     #[must_use]
     pub fn part_census(&self) -> parts::PartCensus {
-        parts::PartCensus::taken(
-            self.resolve_dir().map(Path::to_path_buf),
-            self.part_catalogue(),
-        )
+        parts::PartCensus::of(Arc::clone(&self.store), self.committed_doc().id())
+    }
+
+    /// **Read the folder again** ([`parts::StoreRead::taken`]), for the
+    /// committed document's references.
+    fn reread_store(&mut self) {
+        self.store = Arc::new(parts::StoreRead::taken(
+            self.resolver.as_deref(),
+            self.committed_doc(),
+            self.tol,
+        ));
     }
 
     /// **What a pick index is built from** ([`pickcache::IndexInputs`]):
@@ -3515,6 +3562,7 @@ impl DocSession {
                 self.history = history;
                 self.path = Some(path.to_path_buf());
                 self.clear_for_new_document();
+                self.reread_store();
                 let layout = self.restore_layout(path);
                 self.request_eval();
                 OpOutcome {
@@ -3583,6 +3631,7 @@ impl DocSession {
         match docio::save(path, self.history.doc(), self.tol) {
             Ok(_) => {
                 self.bind_file(path);
+                self.reread_store();
                 OpOutcome {
                     layout: self.save_layout(path),
                     ..OpOutcome::default()
@@ -3608,6 +3657,7 @@ impl DocSession {
                 if !self.bind_file(path) {
                     self.request_eval();
                 }
+                self.reread_store();
                 OpOutcome {
                     layout: self.save_layout(path),
                     ..OpOutcome::default()
@@ -3654,6 +3704,7 @@ impl DocSession {
         self.history = History::new(Doc::empty(id, self.tol));
         self.path = None;
         self.resolver = None;
+        self.store = Arc::new(parts::StoreRead::unbacked());
         self.clear_for_new_document();
         self.request_eval();
         OpOutcome::default()

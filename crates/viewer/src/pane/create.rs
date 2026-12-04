@@ -1254,9 +1254,12 @@ impl ViewerBehavior<'_> {
     /// label field stands above the listing because a pick commits at
     /// once, so the label is typed first.
     ///
-    /// **The listing is a snapshot the chooser holds**, not a scan per
-    /// frame: opening a workspace reads every `.pncad` header, which is
-    /// a click's worth of work and not a frame's. Rescan re-takes it.
+    /// **The listing is the session's read of its folder**
+    /// ([`crate::parts::StoreRead`]), never a scan of the chooser's own:
+    /// the chooser follows that read, re-taking its listing whenever the
+    /// session holds another read or another document — after an open, a
+    /// new document, a save, or a re-read. Rescan asks the session for
+    /// one ([`SessionOp::Reevaluate`]).
     ///
     /// **A door that cannot open says so.** With no backing file there
     /// is no directory to list, and with a directory that will not scan
@@ -1281,8 +1284,15 @@ impl ViewerBehavior<'_> {
             }
             return;
         }
+        if let Some(chooser) = self.part_chooser.as_mut() {
+            chooser.follow(
+                self.session.store_read(),
+                self.session.committed_doc().id(),
+                || self.session.part_census(),
+            );
+        }
         let mut chosen: Option<DocumentId> = None;
-        let mut rescan = false;
+        let mut reread = false;
         let mut close = false;
         // Taken out only so the label row can borrow `self` while the
         // window draws: the chooser stays open, and no early return may
@@ -1297,7 +1307,7 @@ impl ViewerBehavior<'_> {
                         .on_hover_text("re-read this directory")
                         .clicked()
                     {
-                        rescan = true;
+                        reread = true;
                     }
                     if ui.button(CANCEL).clicked() {
                         close = true;
@@ -1313,8 +1323,8 @@ impl ViewerBehavior<'_> {
             self.push_labelled(INSTANCE_NOUN, SessionOp::AddInstance { id });
             close = true;
         }
-        if rescan && let Some(chooser) = self.part_chooser.as_mut() {
-            chooser.rescan(self.session.part_census());
+        if reread {
+            self.ops.push(SessionOp::Reevaluate);
         }
         if close {
             *self.part_chooser = None;
