@@ -262,3 +262,7 @@ ratified text, so the orchestrator adopted them rather than opening an
   The U1 lane is resumed to set the text and pin it, file (b), merge main (7941 and 8034 have landed since, and blend hand-split fixtures will meet check 12), and run the gates one by one plus a non-test build.
 - 2026-12-03 — (GREEN, lane `green-p1-batch-a`, PR 8086) Filed here: `the-shallow-arc-grid-certifies-three-extrudes-it-refused-at-the-default-eps` (P2; pinned red at 1e-9; not bisected, so move it if the cause is not yours).
 - 2026-12-03 — (GREEN U27, PR 8085) Filed `the-tier-gates-xsplit-control-imports-with-four-faces-merged-since-7941` (P1). Since PR 7941's import merge, tier_gate's xsplit census reads 14 faces against the table's 18 at 1e-6, and it is pinned red there.
+
+- 2026-12-04: **PR 7924 merged** (e69accbb23). The model-compare row was its last commit. CI at 4fd353e262 was green apart from main's cone `ruled_region` row. That closes U1. Two P1 rows remain on STRUT:
+  - `the-tier-gates-xsplit-control-imports-with-four-faces-merged-since-7941`: a main red PR 7941 caused, filed by GREEN. A fast lane is dispatched on the orchestrator's read with no draw, like 8034.
+  - `a-blend-band-crosses-a-curved-supports-seam-inside-a-mixed-or-open-chain`: Ev's (b) from PR 7924. **Letter M, tier single FULL**: a blend carve gains the annulus's crossing move in the mixed and open chains. It is contained to blend surgery, with no public verdict change beyond a refusal becoming a build. Logged before the draw.
