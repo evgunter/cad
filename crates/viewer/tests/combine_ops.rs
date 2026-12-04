@@ -1184,6 +1184,41 @@ fn the_transform_tool_refuses_what_is_no_body_and_asks_a_split_for_its_half() {
     );
 }
 
+/// **A pattern stands, and is no one body to step clear of**
+/// (`combine::step_clear_of`): its standing reads `built`, so a family
+/// is `NotOneBody`, named, never `NoValue` as if it had failed.
+#[test]
+fn a_patterns_step_clear_is_not_one_body_not_no_value() {
+    use viewer::combine::StepClearFault;
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let body = common::xy_box_in(&mut session, A);
+    let pattern = session_insert(
+        &mut session,
+        SessionOp::AddPattern {
+            input: body.into(),
+            count: 2,
+            rule: PatternRuleSpec::Linear {
+                direction: viewer::PatternDirection::Axis(pncad::document::TargetAxis::X),
+                spacing: len(0.05),
+            },
+        },
+    );
+    session.pump();
+    let (doc, eval) = session.landed_pair().expect("the pattern landed");
+    let input: Operand = pattern.into();
+    let fault = viewer::combine::step_clear_of(doc, eval, &input, tol)
+        .expect_err("a family is no one body");
+    assert!(
+        matches!(&fault, StepClearFault::NotOneBody { .. }),
+        "a built family is not one body, and has a value: {fault:?}"
+    );
+    // The body it repeats is one body, and clears.
+    let step =
+        viewer::combine::step_clear_of(doc, eval, &body.into(), tol).expect("the box is one body");
+    assert!(step > 0.0, "the box has a width: {step}");
+}
+
 /// The pattern door declares an index of the count it was handed, and
 /// both rules author what they say: a row a placement with no mate, a
 /// ring one with one ([`pncad::pattern::recognise`]).
@@ -1214,11 +1249,7 @@ fn the_pattern_door_declares_an_index_of_its_count() {
     ));
     session.pump();
     let eval = session.evaluation().expect("the inline seam landed");
-    let ValuePayload::Instances(instances) =
-        &eval.value(linear).expect("the family evaluated").payload
-    else {
-        panic!("a family evaluates to its members");
-    };
+    let instances = crate::fixture::gathered(eval, linear);
     assert_eq!(instances.len(), 3, "three members, unfused");
 
     // The circular rule's axis is one of the space's axes, or picked
@@ -1276,12 +1307,8 @@ fn end_cap(body: RecipeNodeId) -> viewer::session::FaceSelection {
 fn member_offsets(session: &mut DocSession, pattern: RecipeNodeId) -> Vec<[f64; 3]> {
     session.pump();
     let eval = session.evaluation().expect("the inline seam landed");
-    let ValuePayload::Instances(instances) =
-        &eval.value(pattern).expect("the family evaluated").payload
-    else {
-        panic!("a family evaluates to its members");
-    };
-    let instances = common::every_body(instances);
+    let instances = crate::fixture::gathered(eval, pattern);
+    let instances = common::every_body(&instances);
     instances
         .iter()
         .map(|member| {
@@ -1520,12 +1547,8 @@ fn member_motions(
 ) -> Vec<pncad::geom_core::linalg::Affine3<f64>> {
     session.pump();
     let eval = session.evaluation().expect("the inline seam landed");
-    let ValuePayload::Instances(instances) =
-        &eval.value(pattern).expect("the family evaluated").payload
-    else {
-        panic!("a family evaluates to its members");
-    };
-    let instances = common::every_body(instances);
+    let instances = crate::fixture::gathered(eval, pattern);
+    let instances = common::every_body(&instances);
     instances
         .iter()
         .map(|member| {
@@ -1892,11 +1915,8 @@ fn a_skewed_grid_steps_along_both_its_picked_sides() {
     let mut session = DocSession::inline(doc, Tol::witness());
     session.pump();
     let eval = session.evaluation().expect("the inline seam landed");
-    let ValuePayload::Instances(members) = &eval.value(grid).expect("the grid evaluated").payload
-    else {
-        panic!("a grid evaluates to its members");
-    };
-    let members = common::every_body(members);
+    let members = crate::fixture::gathered(eval, grid);
+    let members = common::every_body(&members);
     assert_eq!(members.len(), 6, "two by three members");
     let h = core::f64::consts::FRAC_1_SQRT_2;
     for (n, member) in members.iter().enumerate() {
@@ -2029,7 +2049,7 @@ fn overlapping_copies_fuse_into_one_body() {
     session.pump();
     let eval = session.evaluation().expect("the inline seam landed");
     assert!(
-        eval.value(loose).is_some(),
+        eval.built(loose).is_ok(),
         "the unfused family over the same rule evaluates"
     );
     let volume = body_volume(&mut session, crowded, tol);
@@ -2387,11 +2407,11 @@ fn a_zero_count_is_a_family_of_no_member_and_a_negative_one_refuses() {
         let eval = session.evaluation().expect("the inline seam landed");
         if count == 0 {
             let members = eval
-                .value(pattern)
+                .result(pattern)
+                .and_then(pncad::document::NodeResult::members)
                 .unwrap_or_else(|| panic!("a family of count {count} evaluates"))
                 .members
-                .as_ref()
-                .map_or(0, |members| members.members.len());
+                .len();
             assert_eq!(members, 0, "a family of count {count} has no member");
         } else {
             assert!(
@@ -2590,6 +2610,7 @@ fn open_flags(tools: &Tools) -> [bool; ToolKind::ALL.len()] {
         ToolKind::Part => tools.part().is_some(),
         ToolKind::Mirror => tools.mirror().is_some(),
         ToolKind::Assertion => tools.assertion().is_some(),
+        ToolKind::Loft => tools.loft().is_some(),
     })
 }
 
@@ -2738,6 +2759,18 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
                     pncad::document::ClearanceBounds::AtLeast(Formula::zero(Dimension::Length)),
                 ),
             },
+            // The first section a profile and the LAST the one under
+            // test, so the refusal is about a later section: the door
+            // checks every section, not only the first (the first's
+            // check is the row after this loop).
+            Seat::LoftSection => SessionOp::AddLoft {
+                first: profile,
+                then: vec![
+                    (profile, slid(0.01)),
+                    (filled(Seat::LoftSection), slid(0.02)),
+                ],
+                v_degree: Formula::count(1),
+            },
             Seat::PatternBody => SessionOp::AddPattern {
                 input: filled(Seat::PatternBody).into(),
                 count: 3,
@@ -2770,6 +2803,29 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
             ),
         }
     }
+    // A loft's FIRST section is checked too, by the same kind.
+    let out = session.perform(SessionOp::AddLoft {
+        first: body,
+        then: vec![(profile, slid(0.01))],
+        v_degree: Formula::count(1),
+    });
+    assert!(
+        matches!(
+            &out.refusal,
+            Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Profile }) if node.id() == body
+        ),
+        "a loft's first section refuses a body: {:?}",
+        out.refusal
+    );
+}
+
+/// A loft station a single legal slide of `by` metres along the first
+/// section's `z`, the move the loft tool commits.
+fn slid(by: f64) -> Vec<pncad::document::StationMove<Formula>> {
+    vec![pncad::document::StationMove::Slide {
+        along: pncad::document::Axis3::Z,
+        by: len(by),
+    }]
 }
 
 /// The routing is NARROW: a pick both seats admit follows the plain
@@ -3421,11 +3477,13 @@ fn the_body_seats_admissions_evaluate_as_bodies() {
                     )
             }
             _ => {
-                matches!(own, Some(NodeResult::Ok(_)))
+                // A pattern is a family, evaluated once per member.
+                matches!(own, Some(NodeResult::Ok(_) | NodeResult::Members(_)))
                     && matches!(
                         read,
                         Some(
                             NodeResult::Ok(_)
+                                | NodeResult::Members(_)
                                 | NodeResult::Failed(NodeError {
                                     kind: NodeErrorKind::Shell(_),
                                     ..
@@ -3489,6 +3547,8 @@ fn each_tool_narrows_the_cursor_to_what_it_can_use() {
             ToolKind::Boolean | ToolKind::Transform | ToolKind::Pattern | ToolKind::Part => {
                 PickKinds::FacesAndEdges
             }
+            // Its sections are profiles, picked by their outlines.
+            ToolKind::Loft => PickKinds::Any,
         };
         assert_eq!(tools.pick_kinds(), want, "{kind:?}");
     }
@@ -4076,6 +4136,8 @@ fn a_viewport_pick_seats_the_drawn_body_in_every_body_seat() {
             ToolKind::Mate | ToolKind::Blend => continue,
             // A face pick seats the face itself, not its body.
             ToolKind::Assertion => continue,
+            // Its sections are profiles, which a face pick never is.
+            ToolKind::Loft => continue,
         };
         assert_eq!(
             held,
@@ -4870,7 +4932,8 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
             | Seat::PartInstance
             | Seat::MirrorBody
             | Seat::AssertedFirst
-            | Seat::AssertedSecond => None,
+            | Seat::AssertedSecond
+            | Seat::LoftSection => None,
         };
         if let Some(spec) = spec {
             let mut session = crate::common::inline_without_door(doc.clone(), tol);
