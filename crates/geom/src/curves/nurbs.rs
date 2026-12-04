@@ -1304,17 +1304,14 @@ macro_rules! nurbs_curve {
                 let per = pieces.len() / spans.len();
                 let held = self.knots.values();
                 let (lo, hi) = (a.min(b), a.max(b));
-                let at = |start: T, width: T, j: usize| {
-                    start + width * T::count_ratio(j, per)
-                };
+                let at = |(start, end): (T, T), j: usize| T::station(start, end, j, per);
                 spans
                     .iter()
                     .zip(pieces.chunks(per))
                     .flat_map(|(&i, chunk)| {
-                        let (start, width) = (held[i], held[i + 1] - held[i]);
+                        let span = (held[i], held[i + 1]);
                         chunk.iter().enumerate().map(move |(j, piece)| {
-                            let covered = hi.min(at(start, width, j + 1))
-                                - lo.max(at(start, width, j));
+                            let covered = hi.min(at(span, j + 1)) - lo.max(at(span, j));
                             piece.sup_norm() * covered.max(T::zero())
                         })
                     })

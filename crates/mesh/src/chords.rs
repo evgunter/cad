@@ -212,7 +212,7 @@ pub(crate) fn compute_chords(
         ids.push(start_id);
         ts.push(t0);
         for i in 1..n {
-            let t = t0 + span * geom_brep::sub_arc_joint(i, n);
+            let t = t0 + span * geom_brep::sub_arc_joint(i, n).get();
             #[allow(clippy::cast_possible_truncation)]
             let id = positions.len() as u32;
             positions.push(curve.carrier().eval(t));

@@ -1375,21 +1375,20 @@ fn row_end_weights<T: SpanLocate>(chart: &NurbsSurface<T>, end: bool) -> Vec<T> 
     }
 }
 
-/// **The `k`-th of `m` uniform breakpoints on `[0, 1]`**, `k/m` as one
-/// correctly rounded `f64` division: where a circle's sub-arcs join.
+/// **The `k`-th of `m` uniform breakpoints on `[0, 1]`**, the share
+/// `k` of `m`: where a circle's sub-arcs join.
 ///
-/// One spelling for every reader of a joint, because the mesher's
-/// crease line is only exact if they agree to the bit:
-/// `sweep::skin::segment_curve` places its joint knots here, the arc
-/// rim's sub-arc locator ([`Pcurve::IsoArc`]'s `breaks`) is built
-/// here, and the mesher's chord schedule spaces every edge's points
-/// here. A chord schedule of `q·m` points then lands on each joint
-/// exactly, since `(q·k)/(q·m)` and `k/m` are the same real, rounded
-/// once.
+/// One value for every reader of a joint, because the mesher's crease
+/// line is only exact if they agree to the bit:
+/// `sweep::skin::segment_curve` enters its joint knots from it
+/// ([`geom_core::Real::share`]), and the arc rim's sub-arc locator
+/// ([`Pcurve::IsoArc`]'s `breaks`) and the mesher's chord schedule read
+/// its `f64` ([`Share::get`](geom_core::Share::get)). A chord schedule
+/// of `q·m` points then lands on each joint exactly, since
+/// `(q·k)/(q·m)` and `k/m` are the same real, rounded once.
 #[must_use]
-#[allow(clippy::cast_precision_loss)]
-pub fn sub_arc_joint(k: usize, m: usize) -> f64 {
-    k as f64 / m as f64
+pub fn sub_arc_joint(k: usize, m: usize) -> geom_core::Share {
+    geom_core::Share::of(k, m)
 }
 
 /// **Where an arc of `m` uniform sub-arcs is at its fraction `u ∈ [0, 1]`**
@@ -1411,7 +1410,7 @@ pub fn sub_arc_at(u: f64, m: usize) -> Option<(usize, f64)> {
         .index()
         .saturating_sub(breaks.degree())
         .min(m - 1);
-    let s = if u == sub_arc_joint(k, m) {
+    let s = if u == sub_arc_joint(k, m).get() {
         0.0
     } else if u == 1.0 {
         1.0
@@ -1458,7 +1457,7 @@ pub fn sub_arc_angle_at_fraction<T: Real>(s: T, tan_q: T) -> T {
 fn uniform_breaks(spans: usize) -> Option<KnotVector> {
     let mut knots = vec![0.0, 0.0];
     for k in 1..spans {
-        knots.push(sub_arc_joint(k, spans));
+        knots.push(sub_arc_joint(k, spans).get());
     }
     knots.extend([1.0, 1.0]);
     KnotVector::clamped(knots, 1).ok()
@@ -3232,7 +3231,7 @@ where
     let mut uv = Vec::with_capacity(PXN_FIT_SAMPLES as usize);
     let mut params = Vec::with_capacity(PXN_FIT_SAMPLES as usize);
     for i in 0..PXN_FIT_SAMPLES {
-        let frac = schedule_fraction(i, PXN_FIT_SAMPLES);
+        let frac = schedule_fraction(i, PXN_FIT_SAMPLES).get();
         let p = eval(crate::certify::held_station(
             (t0, t1),
             (h0, h1),
@@ -3387,7 +3386,7 @@ where
     // them: the first curved rung's nodes, projected once.
     let first: Vec<PathFoot> = (0..PXN_FIT_SAMPLES)
         .map(|i| {
-            let at = schedule_fraction(i, PXN_FIT_SAMPLES);
+            let at = schedule_fraction(i, PXN_FIT_SAMPLES).get();
             PathFoot {
                 at,
                 foot: on_straight(at),
@@ -3482,7 +3481,7 @@ fn rung_feet(
 ) -> Result<Vec<PathFoot>, PlaneNurbsRefusal> {
     (0..feet)
         .map(|i| {
-            let at = schedule_fraction(i, feet);
+            let at = schedule_fraction(i, feet).get();
             foot(at).map(|foot| PathFoot { at, foot })
         })
         .collect()
@@ -3861,7 +3860,7 @@ mod tests {
             assert_eq!(sub_arc_at(1.0, m), Some((m - 1, 1.0)), "m = {m}: u = 1");
             for k in 1..m {
                 assert_eq!(
-                    sub_arc_at(sub_arc_joint(k, m), m),
+                    sub_arc_at(sub_arc_joint(k, m).get(), m),
                     Some((k, 0.0)),
                     "m = {m}: joint {k}"
                 );
@@ -3870,10 +3869,10 @@ mod tests {
                 let u = f64::from(i) / 200.0;
                 let (k, s) = sub_arc_at(u, m).unwrap();
                 assert!(
-                    k < m && sub_arc_joint(k, m) <= u && u < sub_arc_joint(k + 1, m),
+                    k < m && sub_arc_joint(k, m).get() <= u && u < sub_arc_joint(k + 1, m).get(),
                     "m = {m}, u = {u}: sub-arc {k}"
                 );
-                if u != sub_arc_joint(k, m) {
+                if u != sub_arc_joint(k, m).get() {
                     assert_eq!(s, u * m as f64 - k as f64, "m = {m}, u = {u}");
                 }
                 assert!((0.0..1.0).contains(&s), "m = {m}, u = {u}: s = {s}");

@@ -510,13 +510,35 @@ pub trait Real:
         crate::constant::integer(n)
     }
 
-    /// **The `f64` quotient of two counts**, at this scalar: a
-    /// schedule's fraction `i/n` as the one `f64` the schedule names,
-    /// a point at an enclosure scalar and never the enclosure of the
-    /// rational. The same number at every valuation, as its counts are.
+    /// **A share that `f64` structure holds bit for bit**, at this
+    /// scalar ([`crate::Share`]): a knot, a break. The one `f64` the
+    /// structure reads ([`crate::Share::get`]) at `f64`, its point at an
+    /// enclosure scalar and never the enclosure of the rational, a
+    /// literal at [`crate::Sym`], a zero tangent at a dual.
     #[must_use]
-    fn count_ratio<N: crate::Integer, D: crate::Integer>(num: N, den: D) -> Self {
-        crate::constant::count_ratio(num, den)
+    fn share(s: crate::Share) -> Self {
+        crate::constant::share(s)
+    }
+
+    /// **Station `i` of `n` along the span `[t0, t1]`**, whose ends are
+    /// held at this scalar: `t0 + (t1 − t0)·(i/n)` in that order, the
+    /// quotient one rounded `f64` ([`crate::Share`]). Nothing re-enters:
+    /// the ends keep what they carry and the result is a point of their
+    /// span (DL5.2, the paragraph after the table).
+    ///
+    /// - `f64`: the expression as written. `i = n` is `t0 + (t1 − t0)`,
+    ///   which is not `t1` in general: a schedule that names its ends
+    ///   assigns them.
+    /// - an enclosure scalar: the ends' enclosures carried through, the
+    ///   quotient a point, so the station is as wide as its ends make
+    ///   it and no wider.
+    /// - [`crate::Sym`]: affine in the two ends, their symbols kept, the
+    ///   quotient a literal.
+    /// - a dual: each end's tangent weighted by its side of the
+    ///   quotient.
+    #[must_use]
+    fn station<I: crate::Integer, N: crate::Integer>(t0: Self, t1: Self, i: I, n: N) -> Self {
+        t0 + (t1 - t0) * crate::constant::share::<Self>(crate::Share::of(i, n))
     }
 
     /// Embeds an `f64` that a NUMERICAL routine computed: the value is

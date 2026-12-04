@@ -11268,7 +11268,7 @@ fn farthest_at<T: Real>(
 /// [`INCIDENCE_SAMPLES`] + 1 evenly spaced parameters of `[t0, t1]`, its
 /// ends included.
 fn sample_schedule<T: Real>((t0, t1): (T, T)) -> impl Iterator<Item = T> {
-    (0..=INCIDENCE_SAMPLES).map(move |i| t0 + (t1 - t0) * T::count_ratio(i, INCIDENCE_SAMPLES))
+    (0..=INCIDENCE_SAMPLES).map(move |i| T::station(t0, t1, i, INCIDENCE_SAMPLES))
 }
 
 /// **The mint's incidence read alone** (D3), for a door that meters an

@@ -321,6 +321,12 @@ impl<T: Real> MappedCurve<T> {
     pub fn eval(&self, s: T) -> Point3<T> {
         self.source.eval(self.range.at(s))
     }
+
+    /// The described point at station `i` of `n` along the normalized
+    /// span `[0, 1]`: [`Self::eval`] there.
+    pub fn at_station(&self, i: u32, n: u32) -> Point3<T> {
+        self.eval(T::station(T::zero(), T::one(), i, n))
+    }
 }
 
 impl<T: Real> MappedSource<T> {

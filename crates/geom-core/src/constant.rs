@@ -1,9 +1,17 @@
 //! **A constant of the model enters by where it comes from** (the crate
-//! README, DL5.2, the table's last row). Two of its doors live here: the
-//! one a number written in the source enters by ([`Lit`], [`lit!`](crate::lit)) and
-//! the one an integer enters by ([`Integer`]). A band enters as
-//! [`BandWidth`](crate::BandWidth), on the tolerance type, and an
-//! authored value through the document's parameter door.
+//! README, DL5.2, the table's last row). Three of its doors live here:
+//! the one a number written in the source enters by ([`Lit`],
+//! [`lit!`](crate::lit)), the one an integer enters by ([`Integer`])
+//! and the one a share enters by ([`Share`]). A band enters as
+//! [`BandWidth`](crate::BandWidth), on the tolerance type, an authored
+//! value through the document's parameter door, and a test's number
+//! through the test's door (`geom_core::test_support::fixture`, which
+//! only test builds compile).
+//!
+//! No door enters a quotient as a bare number. `i` of `n` along a span
+//! is [`Real::station`], which takes the span's two ends at the scalar
+//! and returns a point of it; a number another formula must agree with
+//! exactly is computed at the scalar from its integers and literals.
 //!
 //! What each holds by type, and what it does not:
 //!
@@ -12,6 +20,9 @@
 //! - an [`Integer`] is an integer type and nothing else. An integer cast
 //!   from a computed float is still an integer: the type does not see
 //!   that, and no gate does;
+//! - a [`Share`] is built only from two integers and has no arithmetic:
+//!   the `f64` structure that holds it (a knot, a break) and the scalar
+//!   it enters read the one value;
 //! - a [`BandWidth`](crate::BandWidth) is built only from a
 //!   [`Band`](crate::Band) or the run's tolerance, and a `Band` built
 //!   or padded from a computed `f64` (`Band::new`, `Band::padded`)
@@ -21,7 +32,7 @@
 //!   callers are a pinned list (`scripts/gates/from-f64-allowlist.sh`).
 //!
 //! What each is at every scalar ([`Real::lit`], [`Real::integer`],
-//! [`Real::count_ratio`]):
+//! [`Real::share`]):
 //!
 //! - `f64`: the number;
 //! - an enclosure scalar: its point;
@@ -57,6 +68,35 @@
 //! let _ = f64::integer(0.5_f64);
 //! ```
 //!
+//! A share is not made from an `f64`, and a station takes its span's
+//! ends at the scalar and two integers, never a fraction:
+//!
+//! ```compile_fail,E0277
+//! let _ = geom_core::Share::of(0.25_f64, 1_u32);
+//! ```
+//!
+//! ```compile_fail,E0423
+//! let _ = geom_core::Share(0.25);
+//! ```
+//!
+//! ```compile_fail,E0277
+//! let _: geom_core::Share = 0.25_f64.into();
+//! ```
+//!
+//! ```compile_fail,E0277
+//! use geom_core::Real;
+//! fn quarter_way<T: Real>(t0: T, t1: T) -> T {
+//!     T::station(t0, t1, 0.25_f64, 1_u32)
+//! }
+//! ```
+//!
+//! ```compile_fail,E0308
+//! use geom_core::Real;
+//! fn quarter_way<T: Real>(t0: f64, t1: f64) -> T {
+//!     T::station(t0, t1, 1_u32, 4_u32)
+//! }
+//! ```
+//!
 //! and beside each, what does enter:
 //!
 //! ```
@@ -67,7 +107,13 @@
 //! }
 //! assert_eq!(f64::lit(lit!(twice(QUARTER))), 0.5);
 //! assert_eq!(f64::integer(3_usize), 3.0);
-//! assert_eq!(f64::count_ratio(1_u32, 4_u32), 0.25);
+//! let quarter = geom_core::Share::of(1_u32, 4_u32);
+//! assert_eq!(quarter.get(), 0.25);
+//! assert_eq!(f64::share(quarter), 0.25);
+//! fn quarter_way<T: Real>(t0: T, t1: T) -> T {
+//!     T::station(t0, t1, 1_u32, 4_u32)
+//! }
+//! assert_eq!(quarter_way(2.0, 6.0), 3.0);
 //! ```
 //!
 //! The seal on [`Integer`] and the outer generic `lit!` cannot name:
@@ -189,9 +235,41 @@ pub(crate) fn integer<T: Real, N: Integer>(n: N) -> T {
     T::from_f64(n.to_f64())
 }
 
-/// [`Real::count_ratio`]'s body.
-pub(crate) fn count_ratio<T: Real, N: Integer, D: Integer>(num: N, den: D) -> T {
-    T::from_f64(num.to_f64() / den.to_f64())
+/// **A share that `f64` structure holds bit for bit**: `num` of `den`,
+/// the pair of integers a knot, a break or a schedule's fraction is the
+/// quotient of. The structure reads [`Share::get`] and the scalar
+/// enters the same value through [`Real::share`], so the two cannot
+/// drift apart. Built only from integers, with no arithmetic: a share
+/// names a choice any nearby number would serve as, and a number
+/// another formula must agree with exactly is computed at the scalar
+/// (`T::integer(num) / T::integer(den)`).
+#[derive(Clone, Copy, Debug)]
+pub struct Share {
+    num: f64,
+    den: f64,
+}
+
+impl Share {
+    /// `num` of `den`.
+    #[must_use]
+    pub fn of<N: Integer, D: Integer>(num: N, den: D) -> Self {
+        Self {
+            num: num.to_f64(),
+            den: den.to_f64(),
+        }
+    }
+
+    /// The share as the `f64` structure holds it: the correctly rounded
+    /// quotient of the two integers, one division.
+    #[must_use]
+    pub fn get(self) -> f64 {
+        self.num / self.den
+    }
+}
+
+/// [`Real::share`]'s body, the one step from a share to a scalar.
+pub(crate) fn share<T: Real>(s: Share) -> T {
+    T::from_f64(s.get())
 }
 
 #[cfg(test)]
@@ -217,11 +295,14 @@ mod tests {
     }
 
     #[test]
-    fn a_constant_an_integer_and_a_count_ratio_are_literals_at_sym() {
+    fn a_constant_an_integer_and_a_share_are_literals_at_sym() {
         assert!(is_literal(Sym::<f64>::lit(lit!(0.5)), 0.5));
         assert!(is_literal(Sym::<f64>::integer(7_usize), 7.0));
         assert!(is_literal(Sym::<f64>::integer(-3_i32), -3.0));
-        assert!(is_literal(Sym::<f64>::count_ratio(1_u32, 3_u32), 1.0 / 3.0));
+        assert!(is_literal(
+            Sym::<f64>::share(Share::of(1_u32, 3_u32)),
+            1.0 / 3.0
+        ));
         // An opaque unknown of the same value is a different node: what
         // the doors would be if they entered through `from_computed`.
         assert!(!is_literal(Sym::<f64>::from_computed(0.5), 0.5));
@@ -232,7 +313,7 @@ mod tests {
         let parts = |d: Dual64| (d.value, d.deriv);
         assert_eq!(parts(<Dual64 as Real>::lit(lit!(0.5))), (0.5, 0.0));
         assert_eq!(parts(Dual64::integer(4_u32)), (4.0, 0.0));
-        assert_eq!(parts(Dual64::count_ratio(1_u32, 4_u32)), (0.25, 0.0));
+        assert_eq!(parts(Dual64::share(Share::of(1_u32, 4_u32))), (0.25, 0.0));
     }
 
     #[test]
@@ -246,10 +327,66 @@ mod tests {
     }
 
     #[test]
-    fn a_count_ratio_is_the_f64_quotient_as_a_point() {
-        let q = Interval::count_ratio(1_usize, 3_usize);
-        let third = 1.0_f64 / 3.0;
-        assert_eq!((crate::Bounds::lo(q), crate::Bounds::hi(q)), (third, third));
-        assert_eq!(f64::count_ratio(2_u32, 4_u32), 0.5);
+    fn a_share_is_the_f64_quotient_as_a_point() {
+        let third = Share::of(1_usize, 3_usize);
+        assert_eq!(third.get().to_bits(), (1.0_f64 / 3.0).to_bits());
+        let q = Interval::share(third);
+        assert_eq!(
+            (crate::Bounds::lo(q), crate::Bounds::hi(q)),
+            (third.get(), third.get())
+        );
+        assert_eq!(f64::share(Share::of(2_u32, 4_u32)), 0.5);
+    }
+
+    /// A station is `t0 + (t1 − t0)·share` in that order at every
+    /// scalar: the share a point at an enclosure scalar, and each end's
+    /// tangent weighted by its side of the share at a dual.
+    #[test]
+    fn a_station_is_a_point_of_its_span_at_each_scalar() {
+        let (t0, t1) = (0.1_f64, 0.7_f64);
+        for (i, n) in [(0_u32, 3_u32), (1, 3), (2, 3), (3, 3), (5, 64)] {
+            let f = Share::of(i, n).get();
+            assert_eq!(
+                f64::station(t0, t1, i, n).to_bits(),
+                (t0 + (t1 - t0) * f).to_bits(),
+                "f64 station {i} of {n}"
+            );
+            let (a, b) = (Interval::from_f64(t0), Interval::from_f64(t1));
+            let at = Interval::station(a, b, i, n);
+            let by_hand = a + (b - a) * Interval::from_f64(f);
+            assert!(at.same_enclosure(by_hand), "Interval station {i} of {n}");
+            // Over the unit span the station is the share itself, a point.
+            let unit = Interval::station(Interval::zero(), Interval::one(), i, n);
+            assert_eq!(
+                (crate::Bounds::lo(unit), crate::Bounds::hi(unit)),
+                (f, f),
+                "unit-span station {i} of {n}"
+            );
+            assert_eq!(f64::station(0.0, 1.0, i, n).to_bits(), f.to_bits());
+        }
+        let d = Dual64::station(
+            Dual64 {
+                value: 2.0,
+                deriv: 1.0,
+            },
+            Dual64 {
+                value: 6.0,
+                deriv: 5.0,
+            },
+            1_u32,
+            4_u32,
+        );
+        assert_eq!((d.value, d.deriv), (3.0, 2.0));
+    }
+
+    /// At `Sym` a station is affine in its two ends: it keeps their
+    /// symbols, where a share entered alone is a literal.
+    #[test]
+    fn a_station_at_sym_keeps_its_ends_symbols() {
+        let (t0, t1) = (Sym::<f64>::opaque(0.25), Sym::<f64>::opaque(2.0));
+        let at = Sym::<f64>::station(t0, t1, 1_u32, 3_u32);
+        let third = Sym::<f64>::share(Share::of(1_u32, 3_u32));
+        assert_eq!(at.node(), (t0 + (t1 - t0) * third).node());
+        assert!(!is_literal(at, f64::station(0.25, 2.0, 1_u32, 3_u32)));
     }
 }

@@ -266,7 +266,7 @@ FROM_F64_CLASS_RE='^(door|scalar|caller|concrete|fixture|owed[(][A-Za-z0-9_.-]+[
 FROM_F64_DOORS=(
   crates/geom-core/src/constant.rs:lit:c.0
   crates/geom-core/src/constant.rs:integer:n.to_f64__
-  crates/geom-core/src/constant.rs:count_ratio:num.to_f64___/_den.to_f64__
+  crates/geom-core/src/constant.rs:share:s.get__
   crates/geom-core/src/predicate.rs:at:self.0
   crates/editor-core/src/expr.rs:authored:value
   crates/pncad/src/authoring.rs:real:x

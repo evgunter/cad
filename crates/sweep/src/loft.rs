@@ -816,7 +816,7 @@ fn world<T: Real>(place: &Affine3<T>, p: geom_core::Point2<T>) -> Point3<T> {
 fn build<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>>(
     sections: SectionsAtT<'_, T, L>,
     places: &[SketchPlane<T>],
-    params: Option<&[f64]>,
+    params: Option<crate::skin::StationShares>,
     v_degree: usize,
     tol: Tol,
 ) -> Result<Lofted<T, Body<T>>, LoftError> {
@@ -896,7 +896,7 @@ struct LoftBuild<'a, T: Real, L> {
     places: &'a [SketchPlane<T>],
     /// The v each section sits at where the caller states it (a path
     /// sweep's path parameters); otherwise the loft's chord-length rule.
-    params: Option<&'a [f64]>,
+    params: Option<crate::skin::StationShares>,
     v_degree: usize,
     tol: Tol,
 }
@@ -947,7 +947,7 @@ fn loft_walls<T: Decide + topo::AtRestPolicy>(
     canonical: &[ValidatedProfile<T>],
     curves: &[Vec<Vec<geom::NurbsCurve3<T>>>],
     v_degree: usize,
-    shares: Option<&[f64]>,
+    shares: Option<crate::skin::StationShares>,
     tol: Tol,
 ) -> Result<(WallGrid<T>, Vec<T>, stacking::Pinned), LoftError> {
     let band = Band::linear(tol).map_err(LoftError::Band)?;
@@ -1192,15 +1192,15 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
             let tan_q = geom_brep::sub_arc_tan_quarter(delta);
             let fraction = |u: f64| -> Result<T, LoftError> {
                 let (k, s) = geom_brep::sub_arc_at(u, m).ok_or(LoftError::SectionStructure)?;
-                // The arc's own joint is the on-arc control point itself.
+                // The arc's own joint is the on-arc control point itself,
+                // at the exact share `k/m` of the sweep.
                 if s == 0.0 {
-                    return Ok(T::from_f64(geom_brep::sub_arc_joint(k, m)));
+                    return Ok(T::integer(k) / steps);
                 }
                 // `s` is `u·m − k` on structure (`u` a break of the strip's
                 // knots), a constant.
                 let from_middle = geom_brep::sub_arc_angle_at_fraction(T::from_f64(s), tan_q);
-                #[allow(clippy::cast_precision_loss)]
-                let into = T::from_f64(k as f64 + 0.5) + from_middle / delta;
+                let into = T::integer(k) + T::lit(geom_core::lit!(0.5)) + from_middle / delta;
                 Ok(into / steps)
             };
             let fractions: Vec<T> = core::iter::once(Ok(T::zero()))
@@ -1972,7 +1972,7 @@ pub(crate) fn sweep_body_construction<T: Decide + topo::AtRestPolicy>(
     build(
         SectionsAtT::Swept(profile),
         &places,
-        Some(&carry.params()),
+        Some(carry.params()),
         v_degree,
         tol,
     )

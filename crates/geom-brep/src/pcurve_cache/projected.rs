@@ -3491,7 +3491,8 @@ fn line_off_cone_sup<T: Decide>(
         .unwrap_or(true)
     };
     let cuts = u32::try_from(INCIDENCE_CUTS).unwrap_or(u32::MAX);
-    let cut = |k: u32| T::count_ratio(k, cuts);
+    // The segment's own parameter runs over the unit span.
+    let cut = |k: u32| T::station(T::zero(), T::one(), k, cuts);
     let at = |s: T| q0 + (q1 - q0) * s;
     let parts = (0..cuts).map(|k| (cut(k), cut(k + 1), 0u32));
     let mut sup = T::zero();
