@@ -1,0 +1,76 @@
+---
+id: platform-dependent-test-pins-from-std-transcendentals-in-fixtures
+kind: issue
+title: Tooling: a test pin fed by a fixture built on std sin/cos is a platform pin (the system libm's ulps); name such pins before a runner image moves them
+status: open
+opened: 2026-12-01
+priority: P3
+cost: M
+---
+
+
+Filed by the kept-cone-count lane on 2026-12-01, from the main-red on the
+hosted runner (`main-red-a-cones-frame-census-reads-30-against-its-pin-of-29`).
+
+**What happened.** `KEPT_CONE` (`crates/topo/src/ruled_region_rows.rs`,
+`a_cones_circle_legs_read_no_chart_frame_at_the_escalation`) was pinned at
+29 on a box whose system libm is glibc 2.39's, and read 30 on the hosted
+runner (image `ubuntu-26.04`), on the same tree, at every eps row. The
+count is a tally of queries at the band's escalation, and 102 of its 480
+queries enter or leave the tally on one ulp of one coordinate of the
+query point (55 of 480 on the torus twin), so any ulp that differs
+between machines is a different count. Two things fed it the system
+libm's ulps:
+
+- **the kernel**, which was the measured cause: the belly's `hypot` in
+  geom-core (`<f64 as Real>::harmonic_belly`, `harmonic_belly_near`),
+  the only system-libm function on either census's path (41,547 calls on
+  the cone's, 23,758 on the torus's). That class is
+  `work/oneround/library-f64-calls-reach-the-system-libm.md`.
+- **the fixture**, which built its points with std's sines (`on_cone`:
+  `ALPHA.sin_cos()`, `u.cos()`, `u.sin()`) and its chart frames with
+  std's too (`geom::test_support::reframed`). Moving these to the pinned
+  `libm` did not by itself bring the two machines together (32 here, 33
+  hosted), but a fixture on std's sines is a second, independent way for
+  the same pin to part. This row is that class.
+
+**Fixed in the PR that files this row:** the two `hypot` sites, and the
+cone and torus census fixtures and `reframed` on `geom_core::Real`.
+
+**The class, not fixed.** A pin that an ulp of its fixture can move, fed
+by std `sin`/`cos`/`sin_cos`/`tan`/`atan2`. Hits in `crates/topo/src`
+test modules and `*_rows.rs`:
+
+| file | pin | std call |
+|---|---|---|
+| `ruled_region_rows.rs` | `KEPT_CONE` (a tally) | `on_cone`, `cone_rim`, `cone_edge_queries`; `reframed` — fixed |
+| `torus_region.rs` | `KEPT_TORUS` (a tally) | `at`, `parallel`, `parallel_arc`, `meridian_arc`, `patch_edge_queries`; `reframed` — fixed |
+| `ruled_region_rows.rs` | `a_ruled_faces_answer_about_the_bands_zero_depends_on_no_chart_frame`, cylinder half: every frame answers as the first on 1440 queries within 5e-9 of an edge | `wall` (`u.cos()`, `u.sin()`) — open |
+| `sphere_region.rs` | `a_faces_answer_depends_on_no_chart_frame`: every frame answers as the first at the band's zero and escalation | `at` (`polar.sin()`, `az.cos()`, `az.sin()`) — open |
+
+The last two are universal claims, not tallies: they hold on both
+platforms today, and an ulp can only turn them red, never silently
+re-pin them.
+
+**How the list was swept, and what the sweep cannot see.** Among the 145
+files of `crates/topo/src` that call a std transcendental (1213 sites),
+(1) every `.count()` or `.len()` whose next eight lines assert it equal
+to a two-digit literal or a `SCREAMING` constant; (2) every `assert_eq!`
+on a tally-named binding (`kept*`, `by_*`, `refus*`, `*count*`,
+`census*`, ...); (3) every `assert_eq!` on `to_bits()` or on a float
+literal of ten digits or more; (4) every caller of `refusal_class`,
+`CHART_FRAMES` or `reframed` (the frame pins). Passes 1 to 3 found only
+structural counts (a prism's 12 edges, "two arcs") and bit pins whose
+fixtures call no transcendental (`props.rs`'s `PINNED`). Not matched:
+one-digit tallies; a tally asserted more than eight lines from where it
+is counted, or through `assert!(n == k)` or an inequality tuned to the
+measured value; pins fed through a helper in another file
+(`test_support_*`, `geom::test_support`) whose std calls the test file
+does not spell; `crates/topo/tests/` and every other crate; and
+transcendentals other than the trigonometric ones (`exp`, `ln`, `powf`).
+
+**The tooling asked for.** A gate over test code that names a std
+transcendental feeding a fixture (as `scripts/gates/atan2-sites.sh` does
+for `atan2`), or a `test-utils` door for fixture trigonometry that is
+the pinned `libm`'s, so that a count pinned on one box reads the same on
+the hosted runner.

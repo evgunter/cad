@@ -22,7 +22,7 @@
 //! an STL door needs the tessellation layer threaded through the
 //! document surface — a further curation step, recorded rather than
 //! rushed. Single-body values only (`Body`, or a non-empty `Boolean`):
-//! a `Split` or `Instances` value denotes SEVERAL bodies and gets a
+//! a `Split` value or a family denotes SEVERAL bodies and gets a
 //! typed refusal naming its kind, not a silent first-element pick.
 //!
 //! # Read-outs
@@ -34,7 +34,8 @@
 
 use editor_core::say;
 use editor_core::{
-    Evaluation, NodeStanding, ProductError, ProfileDoc, RecipeNodeId, Said, Say, Speaker,
+    Evaluation, NodeResult, NodeStanding, ProductError, ProfileDoc, RecipeNodeId, Said, Say,
+    Speaker,
 };
 use geom_core::Tol;
 use step_export::{StepExportError, StepOptions, step_string};
@@ -84,7 +85,7 @@ pub enum ExportError {
     /// The node has no value in this evaluation.
     Standing(NodeStanding),
     /// The node's value is not a single body (`profile`, `pose`,
-    /// `split`, `instances`, ...).
+    /// `split`, a `family`, ...).
     NotABody {
         /// The node whose value was refused.
         node: RecipeNodeId,
@@ -187,7 +188,19 @@ pub fn step_for_node(
     options: &StepOptions,
     tol: Tol,
 ) -> Result<String, ExportError> {
-    let value = evaluation.usable(node).map_err(ExportError::Standing)?;
+    // A family is several bodies, as a split is: refused naming its kind.
+    let value = evaluation.usable(node).map_err(|standing| {
+        match (
+            standing,
+            evaluation.result(node).and_then(NodeResult::family),
+        ) {
+            (NodeStanding::Members { .. }, Some(family)) => ExportError::NotABody {
+                node,
+                kind: family.kind_name(),
+            },
+            (standing, _) => ExportError::Standing(standing),
+        }
+    })?;
     let body = match value.payload.one_body() {
         Some(Some(body)) => body,
         Some(None) => return Err(ExportError::EmptyBoolean { node }),

@@ -328,7 +328,7 @@ class TestHeatsinkFins(unittest.TestCase):
         doc, row, fins = self.build()
         ev = evaluate(doc)
         # The row answers the plural family, and its union one body.
-        self.assertEqual(ev.value(row).kind, "instances")
+        self.assertEqual(ev.value(row).kind, "family")
         self.assertEqual(len(ev.value(row).bodies()), 5)
         self.assertEqual(ev.value(fins).kind, "boolean")
         self.assertEqual(len(ev.value(fins).bodies()), 1)
@@ -4456,7 +4456,7 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
             Node.linear_pattern(VarName("k"), box, doc.space(box), [("x", Formula.length_in(4, m))])
         )
         doc.apply(DocEdit.set_yields(VarName("k"), [doc.output(family)]))
-        self.assertEqual(evaluate(doc).value(family).kind, "instances")
+        self.assertEqual(evaluate(doc).value(family).kind, "family")
         grouped = doc.insert(Node.union(family))
         self.assertEqual(evaluate(doc).value(grouped).kind, "boolean")
 

@@ -95,8 +95,9 @@
 //! A save file holds the document's STATE (GQ3,
 //! `crates/viewer/GUI-DESIGN.md`): the document id, nodes, parameters,
 //! expressions, witness bytes (hex, bit-exact), the appearance store
-//! (records incl. D7 metadata), node labels and recorded ε. Undo is
-//! session state, and no edit history is written.
+//! (records incl. D7 metadata), node labels and recorded ε. No edit
+//! history is in it: the folder's store keeps the document's history
+//! apart from its file (`crates/editor-core/ASSEMBLY.md` AQ1).
 //! Deliberately NOT persisted: evaluations, name tables,
 //! memo/content/naming keys, arena anything — and the profile
 //! programs' REPLAYED SEGMENTS (vertices/bulges/joints are replay
