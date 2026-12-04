@@ -59,8 +59,7 @@ my mutants `onebefore`/`hullboth`, results in `review/zero-through-mutants.txt`.
    - The tour walk: not re-run. I rely on the lane's `walk-*.txt` (byte-identical).
 9. **CI: HOLDS (sure).** Run 47316735526 kernel reds only the cone-legs row (×3 ε, also red on
    `embedcorner/arc-overlap-tie`, 47305949836) and the timing bar on `a_cylinder_resting…`
-   (1.019 s; 1.040 s on 47308948004). Main's push CI runs no kernel job, so "red on main" is shown through
-   sibling PRs, as the lane did.
+   (1.019 s; 1.040 s on 47308948004). Main's push CI runs no kernel job: shown on siblings.
 
 ## Findings
 - **MAJOR-1 (DEMONSTRATED): a wrongly disclosed pair-coverage. `throughon` is a single
