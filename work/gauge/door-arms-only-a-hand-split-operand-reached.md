@@ -36,6 +36,10 @@ retire or needs a witness no hand split supplies.
   from that operand before anything is carved, so no construction-state
   caller reaches the arm at any scalar. Only the test-only meter
   (`band_reach_for_tests`) still reads a jointed chain.
+  **Retired** by STRUT (`strut/blend-support-is-its-surface-record`):
+  the joint carve, `joined_blends` and its naming, and the joint-foot
+  screen are deleted; two links on the same two faces refuse typed at
+  the open door (`junction::JUNCTION_PINCH`).
 - **The blend's half-band gate on a curved support carrying both arcs**
   (`crates/sweep/src/blend/surgery.rs:1333`): its row,
   `fillet_h5_r2_probes.rs`'s merged wall, holds the killed meridian's

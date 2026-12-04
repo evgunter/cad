@@ -199,6 +199,17 @@ const ROSTER: &[Site] = &[
         ),
     },
     Site {
+        path: "crates/geom-brep/src/pcurve_cache.rs",
+        subject: "limb2_twin",
+        why: Selection(
+            "limb 2's twin frame takes its reference direction as the coordinate axis \
+             least along the surface's axis, compared on the axis's bracket midpoints: \
+             a selection of a basis, no decision, and the frame it builds reads only \
+             the chart's canonical form, so which axis is chosen moves the frame's \
+             rounding, never what the chart is",
+        ),
+    },
+    Site {
         path: "crates/geom-core/src/dual.rs",
         subject: "impl<T> Bounds for Dual<T>",
         why: Impl(
@@ -504,6 +515,17 @@ const ROSTER: &[Site] = &[
         ),
     },
     Site {
+        path: "crates/sweep/src/blend/reach.rs",
+        subject: "crossing",
+        why: Selection(
+            "`n·τ` is kept only where its bracket's magnitude clears zero, so the plane \
+             certainly crosses the line; `None` otherwise. The classification is the \
+             value channel's at a dual, and the answer it selects is constant on the \
+             open set where the product is nonzero; the product itself is returned in \
+             the scalar",
+        ),
+    },
+    Site {
         path: "crates/sweep/src/blend/open/end_face.rs",
         subject: "impl<T: Bounds> SectionFrame<T>",
         why: Selection(
@@ -595,6 +617,15 @@ const ROSTER: &[Site] = &[
             "a conic carrier as the body stores it, each scalar its bracket's lower end, for \
              `injective`'s stated-conic equality: an `f64` payload compared bit for bit, and \
              `None` where a size's bracket straddles zero (`geom_core::lift::LowerEnd`)",
+        ),
+    },
+    Site {
+        path: "crates/topo/src/separation.rs",
+        subject: "misses",
+        why: Payload(
+            "a point's bracket becomes an f64 `Aabb` through `Aabb::from_points` and is \
+             tested against the f64 hull of the prototype's padded face boxes; the \
+             endpoints stop in that box, as the `bvh` constructor's do",
         ),
     },
     Site {
