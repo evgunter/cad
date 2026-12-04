@@ -1348,3 +1348,24 @@ Their premise correction, shared by both:
   - the editor-core refusal rows and pncad-py tags are checked, and their moves listed under "public error moves";
   - each re-pinned row carries a one-line note.
 - **Not counted a design question.** The public error variant moves as a consequence of the ruled reader, not a new decision, and the variant stays.
+
+## 2026-12-04 18:22Z — 8191: the carrier lemma fails at a plane tangent to a hole; crease designers recalled (round 3)
+
+**8191's base merge is done** (0692840fa6, after a third prompt). CI on it is clean.
+
+**The retirement measurement** (1d32611911, `census-notied.txt` on the measure branch). With `tied_parted` disabled, all five census tests where it certifies lose their asks. The carrier outcome refuses each of the 1750 corners it is asked on.
+- `a_boss_over_a_hole_by_pose`: 72 asks.
+- The plane-tangent-to-a-hole rows: 4 of 7, 1 of 6 and 1 of 4.
+- The tied-vertex second-order row: 4.
+
+The lane's reason is that a plane tangent to a hole and the hole's cylinder meet along a whole ruling through the vertex. Neither carrier signs the other face off its zero.
+
+**What it breaks.** This falsifies the lemma both crease designers relied on and Ev adopted on: "some face's carrier always separates when the parting lies outside the cone". The earlier "42 ties, all analytic" census classified ties by analytic faces, which does not test the lemma.
+
+**What follows.** By the designers' own stated rule (one vertex reading chosen by the census; if any tie needs `tied_parted`, pick the general tie reading), the census now points to (ii), not (i).
+
+**Done:**
+- Unarchived crease designers A (session_013QoYWVPCXj7aSEDFn6whWN) and B (session_013QoYWVRzhbmVxgkEjcbcrm), and sent round 3: verify the finding, apply their rule, say which answer gives Ev one vertex reading, and say what (ii) owes.
+- The 8191 lane finishes its phase-1 report. The dual review (`briefs/review-carrier-outcome.md`) is **held**, and phase 2 is not started.
+
+**Class: the false-cover pattern at design level.** A designers' lemma was "verified" by a census that classified by a property other than the lemma's premise. It is the same shape as the sitting's four false cover disclosures. Next time, a dispatch that rests on a lemma asks for the census that falsifies the lemma's *conclusion*, not a proxy for it.
