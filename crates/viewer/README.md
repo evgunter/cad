@@ -110,7 +110,7 @@ refusal offers to create it — the form opened and prefilled, with the
 dimension left as your pick.
 
 The Properties panel at rest is its doors: the creation sections
-(**Add feature**, **Combine bodies**, **Blend edges**, **Assemble
+(**Add feature**, **Combine bodies**, **Reshape a body**, **Assemble
 parts**) fold, and inside each every tool and form is a button that
 opens it. A creation whose operation takes the selection is drawn
 beside the selection instead, while its operation would accept it:
@@ -1082,10 +1082,14 @@ names its node by the last label the document gave it, since no later
 document holds it.
 
 **The selection's verdict is spoken from the landed document too.**
-`DocSession::standing` asks a picked entity's resolution of the landed
-run every frame, so `pane::properties::standing_verdict` says its
-`ResolveError`, and its `ResolveIndeterminate` through
-`app::indeterminate_wording`, from that run's document. A node that
+`DocSession::standing` asks a picked entity's resolution of the run
+that answers the shown document (`DocSession::name_run`: the landed
+run, or a takeover's seeded one), or keeps its last verdict while none
+does, so `pane::properties::standing_verdict` says its `ResolveError`,
+and the node its `ResolveIndeterminate` waits on
+(`session::Standing::said`), from the landed run's document, and says
+whether a node is still in the document against the one the verdict
+was asked over (`DocSession::standing_doc`). A node that
 document no longer holds is said as the last document that held it
 spoke it (`DocSession::selection_said`, through `Speaker::or_held`),
 and so is a selected node deleted since, in the pane's heading: the
@@ -1247,8 +1251,8 @@ and a `frame::Affordance`: `Read`
 for a label, `Opens` for a control,
 which the advisory-checks badge is because a tooltip is the wrong home
 for text a reader keeps open while acting on it. There is one member
-per read — the at-rest verdict, the advisory checks, the product
-fault, the budget's δ, the store that keeps no preferences, the
+per read — the at-rest verdict, the advisory checks, the nodes the
+landed run failed, the product fault, the budget's δ, the store that keeps no preferences, the
 committed profiles this view cannot draw, the
 held edges the index cannot name, and
 the three display seams that hold a refusal (scene, pick index,
@@ -1259,7 +1263,7 @@ re-takes its read every frame and the application zeroes it whether or
 not the viewport drew, so it says what the last frame found. The toolbar draws
 before the panes, so it trails the view it describes by one frame and
 no more — a bounded lag, where a latch with no sweeper is unbounded. **The population is every
-`frame` function returning `Option<Badge>`** — ten — and that rule
+`frame` function returning `Option<Badge>`** — eleven — and that rule
 ranges over the property rather than over the `_badge` naming
 convention it happens to agree with today; it is complete because
 `Badge`'s fields and its three constructors are private to `frame`, so
@@ -1275,6 +1279,33 @@ changed in one place or nowhere; what a click on a control means stays
 at the call site, which is why the draw hands the response back and
 names no window. `tree::RowStatus::badge`
 is the same shape at the row rather than the toolbar.
+
+**A failure is said in words once, at its feature-tree row, and
+everything else that concerns it points there.** The toolbar's
+`frame::failed_badge` names every node the tree draws `Failed`
+(`tree::failed_rows`, the tree's own reading) as a link to its row,
+loud, and says where and never what; a row the failure merely reached
+is `Poisoned`, quiet, and is not named. Every other surface a failure
+reaches is quiet and points at the row carrying the cause: a held
+selection that no longer resolves is a state and never an error
+(`session::Standing::said`, drawn quiet by
+`pane::properties::standing_verdict`), saying `this face waits on
+"Intersect 1", which failed` with the node a link, and a pick whose
+node is gone reads as not in the document; the pick is kept, and
+resolves again when its node does. `tree_badges`'
+`every_surface_names_the_row_the_tree_names_for_a_chained_node` pins
+what it can reach headless: of the tree's rows only the failed one is
+loud, the failed badge is loud and names exactly the failed rows, the
+product badge is silent, and the held face's words name the failed
+row; `pane::properties`' `verdict_tests` pin that every verdict is
+drawn quiet. **A link followed is navigation, not a pick**: every
+mention, pointer, badge and offer link hands the frame
+`SessionOp::Follow`, which the session performs as a select and
+`tools::Tools::feed` passes over, so only a viewport pick or a
+tree-row click seats an open tool. `tree_badges`'
+`every_select_in_the_viewer_is_a_pick_and_every_link_follows` holds
+the census of every production `SessionOp::Select`, each admitted as a
+pick.
 
 Notices — a tool's declined pick, a survival drop, a
 `frame::Withdrawal`, an accepted edit's `Maintenance` row (a name
@@ -2162,6 +2193,30 @@ is its preview.
   (`PickedKind::Datum`): a datum picked whole fills a plane seat through
   its xy plane (`PlaneSeats::feed`) and a mate's far side through the
   role of the row's kind (`MateTool::pick_datum`).
+- **New ring tube** and **New elbow tube** each insert a solid tube
+  (`SessionOp::AddTube`, `Node::Tube`) at default radii, unplaced in
+  its own space, reading no node. Which of the two buttons is the
+  window's kind, a full ring or an arc: no `DocEdit` re-writes a
+  `TubeWindow`, so the kind is fixed when the tube is made, and the
+  radii and an elbow's two end angles are its slot rows from there.
+  Radii or a window the tube cannot build are its own refusal at
+  evaluation.
+  **New hollow ring tube** and **New hollow elbow tube** are their
+  twins (`SessionOp::AddHollowTube`, `Node::HollowTube`): a hollow
+  tube is a different node kind, not a solid one with a wall, so it has
+  buttons of its own, and its wall is a slot row after the radii. The
+  four buttons are one vocabulary (`pane::create::NewTube`), each
+  entry its label, its hover and the node and window kind it inserts.
+- **Loft** opens the loft tool, which holds two or more profiles in
+  the order they are picked, the skin's order (`combine::LoftTool`, as
+  the boolean tool holds a union's members). Its commit inserts the
+  loft (`SessionOp::AddLoft`) with each later section slid a step
+  further along the first section's own z than the one before
+  (`combine::LOFT_SECTION_STEP`) and v degree 1; each slide and the
+  degree are its slot rows from there. Which moves a station takes is
+  not a row: only `DocEdit::SetLoftSections` re-writes it. Only the
+  first section may be a profile drawn on a face: the loft's evaluation
+  refuses a later one that is, so the tool's prompt says so.
 - **Place** on an unplaced body inserts its placement with no mates
   and opens the placement editor on it. Every mate is added there. A
   second Place of a body reads the source the first one does, so what
@@ -2175,12 +2230,12 @@ is its preview.
 
 ### The seated tools whose values have a home
 
-Six seated tools hold no value field; what they used to type is a row
+Seven seated tools hold no value field; what they used to type is a row
 of the node they insert, or a pick.
 
 **A creation tool's commit waiting on a pick is withheld and names
-the pick.** The seated tools', the blend tool's and the
-profile-on-a-face form's commits are drawn by one row
+the pick.** The seated tools', the blend tool's, the shell tool's and
+the profile-on-a-face form's commits are drawn by one row
 (`pane::create`'s `withheld_commit_row`), which takes the op as the
 tool's door forms it and reads the fault off it: a pick not held — a
 `seats::SeatError`, its role named the way the panel line names it —
@@ -2199,6 +2254,22 @@ add-variable form and the selection's own buttons (re-point,
   picked edges, because the faces beside an edge, not its length,
   bound the blend a body takes. The size is then the blend's
   `SlotId::Radius` or `SlotId::ChamferDistance` row.
+- **Shell.** The tool (`shelltool::ShellTool`) holds one body and the
+  faces of it the shell opens, in the order they are picked, which is
+  the order `Node::Shell` opens them in. The panel lists them in that
+  order. A picked face picked again closes, and picked once more opens
+  last. A face on another body is refused (`ShellEvent::OtherTarget`)
+  and the held faces stand, as the blend tool refuses an edge on
+  another body. A tree pick holds the node whole (`Shelled::Whole`),
+  with no face, for the sealed hollow, so the commit waits only for the
+  body (`Seat::ShelledBody`). With faces held, a tree pick is refused
+  (`ShellEvent::FacesHeld`). The insert (`SessionOp::AddShell`) writes
+  the wall at `shelltool::default_thickness`, a millimetre in the
+  working unit, takes over what read the body, as a blend does, and
+  selects the shell. The wall is then its `SlotId::ShellThickness` row,
+  and the faces freeze at the commit, which the panel says
+  (`shelltool::FREEZE_NOTE`). The tool sits beside the blend tool under
+  **Reshape a body**.
 - **Mirror.** The form holds no label field (`ToolKind::offers_label`).
   The gesture's noun is the mirror: the insert writes the image and
   `body ∪ image` for every body, placed or not, and answers the image

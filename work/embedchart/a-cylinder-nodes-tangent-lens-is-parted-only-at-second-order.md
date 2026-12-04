@@ -47,7 +47,7 @@ crease edges whose chart curves lean apart at `V` by a decided amount
 `Departure` at the shared edge. The existing types say it: no new
 variant (`CertificateArm::SecondOrder`'s doc now names a lens's vertex
 beside a wedge-0/2π edge). Pinned by
-`self_intersection_proves_injectivity::a_nodes_corners_hold_and_its_lens_refuses`
+`self_intersection_proves_injectivity::a_nodes_lens_refuses_at_second_order`
 (`∖`, every pose, both scalars: `Uncertified SecondOrder at a vertex`).
 The arm itself is the pencil product above, built after PR 8052 lands.
 
@@ -68,4 +68,4 @@ arc. It splits while a cell reaches more than the node's corner or a one-arc
 presentation is `Local`, and refuses `SecondOrder` otherwise. Tier 3 keeps no
 tie at the node (`work/embedcorner/tier-3-keeps-no-tie-at-a-lens-node.md`), so
 the parting is the pencil's own reading. The pin is
-`a_nodes_corners_hold_and_its_lens_is_parted_by_its_pencil`.
+`a_nodes_lens_is_parted_by_its_pencil`.

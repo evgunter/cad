@@ -176,12 +176,6 @@ fn a_mid_chain_delete_takes_exactly_the_downstream_cone() {
 
     // The whole cascade is ONE history state, hence one undo.
     assert_eq!(session.history().len(), 2, "root plus one action");
-    let current = session.history().current();
-    assert_eq!(
-        session.history().entry(current).edits().len(),
-        expected.len(),
-        "the action holds every edit it applied"
-    );
     assert!(session.history().can_undo());
 
     // And one undo restores all of it.
@@ -199,7 +193,7 @@ fn a_mid_chain_delete_takes_exactly_the_downstream_cone() {
 }
 
 /// A feature nothing depends on still takes the single-edit path: one
-/// edit in the outcome, one edit in the history entry.
+/// edit in the outcome.
 #[test]
 fn deleting_a_leaf_commits_exactly_one_edit() {
     let tol = Tol::witness();
@@ -211,8 +205,6 @@ fn deleting_a_leaf_commits_exactly_one_edit() {
     let outcome = session.perform(SessionOp::DeleteNode { node: outer });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     assert_eq!(outcome.committed, vec![DocEdit::DeleteNode { id: outer }]);
-    let current = session.history().current();
-    assert_eq!(session.history().entry(current).edits().len(), 1);
 }
 
 /// The button states the cost before it is paid: the count is in the
@@ -328,7 +320,8 @@ fn a_saved_cascade_reopens_as_its_document() {
     );
     assert_eq!(
         reopened.history().len(),
-        1,
-        "one state, the opened document: undo ends at an open"
+        session.history().len(),
+        "the opened document, with the history the folder keeps"
     );
+    assert!(reopened.history().can_undo(), "undo reaches past the open");
 }

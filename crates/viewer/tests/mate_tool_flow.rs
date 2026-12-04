@@ -13,8 +13,9 @@ use common::{ang, len};
 use pncad::document::{MateSide, RecipeNodeId, Said};
 use pncad::geom_core::Tol;
 use pncad::select::{RoleSeg, face_frame};
+use viewer::display::{AdmissionFault, DisplayFault};
 use viewer::matetool::{MateSeat, MateTool, MateToolError, MateToolEvent, ValueFrom};
-use viewer::session::{DocSession, FaceSelection, PatternRuleSpec, SessionOp};
+use viewer::session::{DocSession, FaceSelection, PatternRuleSpec, Refusal, SessionOp};
 
 #[test]
 fn two_picks_one_choice_one_committed_edit() {
@@ -838,6 +839,84 @@ fn a_circular_pattern_copy_is_a_target_whose_rotation_is_applied_once() {
         (underside.axis.x + 1.0).abs() < 1e-9,
         "the shelf's underside faces -x, onto the spun cap: {:?}",
         underside.axis
+    );
+}
+
+/// **No free-move door opens on a circular pattern's copy or its
+/// master, before or after a mate names the copy.** The members are
+/// drawn through the family's placement, which stands in the world
+/// ([`AdmissionFault::InTheWorld`]); post_b, whose own place the family
+/// draws as member 0, is no handle on the picture
+/// ([`AdmissionFault::NotDrawn`]). The shelf, out of the world until
+/// the tool rests it on copy 1, is the contrast: free-move opens on it
+/// before the mate and refuses after.
+#[test]
+fn a_mate_on_a_pattern_copy_is_answered_by_free_move_on_the_family_and_its_master() {
+    let tol = Tol::witness();
+    let bench = asm::bench("matespunfree", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    let pattern = spun_post(&mut session, &bench);
+    let half = asm::POST_SECTION / 2.0;
+    let copy_one = asm::pick_face(
+        &session,
+        &common::along_x(-1.0, asm::POST_B_AT[1] + half, -(asm::POST_B_AT[0] + half)),
+    );
+    assert_eq!(copy_one.node, pattern, "the ray met the family's member");
+    let shelf_bottom = asm::shelf_underside(&session);
+    asm::unpin(&mut session, bench.shelf_i);
+
+    let neither_door_opens = |session: &mut DocSession, when: &str| {
+        let master = session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
+        assert!(
+            matches!(
+                master.refusal,
+                Some(Refusal::Display(DisplayFault::Admission(
+                    AdmissionFault::NotDrawn { .. }
+                )))
+            ),
+            "{when}, the family draws post_b, which is no handle: {:?}",
+            master.refusal
+        );
+        let family = session.perform(SessionOp::BeginFreeMove { node: pattern });
+        match family.refusal {
+            Some(Refusal::Display(DisplayFault::Admission(AdmissionFault::InTheWorld {
+                node: refused,
+            }))) => assert_eq!(
+                refused.id(),
+                pattern,
+                "{when}: the refusal names the family"
+            ),
+            other => panic!("{when}, the family's placement refuses typed, got {other:?}"),
+        }
+    };
+    neither_door_opens(&mut session, "unmated");
+    let shelf = session.perform(SessionOp::BeginFreeMove {
+        node: bench.shelf_i,
+    });
+    assert!(
+        shelf.refusal.is_none(),
+        "unmated, the shelf moves its own space: {:?}",
+        shelf.refusal
+    );
+    session.perform(SessionOp::CancelFreeMove);
+
+    let rest = shelf_on(&session, &shelf_bottom, &copy_one);
+    assert_eq!(rest.mates[0].to[0].at, pattern, "the mate names copy 1");
+    common::commit_mate(&mut session, rest.op());
+
+    neither_door_opens(&mut session, "mated");
+    let shelf = session.perform(SessionOp::BeginFreeMove {
+        node: bench.shelf_i,
+    });
+    assert!(
+        matches!(
+            shelf.refusal,
+            Some(Refusal::Display(DisplayFault::Admission(
+                AdmissionFault::InTheWorld { .. }
+            )))
+        ),
+        "mated onto copy 1, the shelf is in the world: {:?}",
+        shelf.refusal
     );
 }
 

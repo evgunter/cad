@@ -1177,19 +1177,9 @@ pub fn rows(
     evaluation: Option<&Evaluation<f64>>,
     files: &PartFiles,
 ) -> Vec<TreeRow> {
-    let order: Vec<RecipeNodeId> = match evaluation {
-        Some(ev) => ev.order.clone(),
-        None => doc.ids().to_vec(),
-    };
     let index = doc.read_index();
-    let mut rows = Vec::with_capacity(order.len());
-    for id in order {
-        // The world is no feature: it is in every document, is never
-        // deleted, and only a placement's target reads it, so it has no
-        // row.
-        let Some(node) = doc.node(id).filter(|node| !matches!(node, Node::World)) else {
-            continue;
-        };
+    let mut rows = Vec::new();
+    for (id, node) in row_nodes(doc, evaluation) {
         let status = status_of(doc, id, evaluation, files);
         let (repair_at, readout) = match status {
             RowStatus::Failed { .. } => (
@@ -1273,8 +1263,7 @@ fn readout_of(
         ValuePayload::Body(_)
         | ValuePayload::Boolean(BooleanValue::Body { .. })
         | ValuePayload::Profile(_)
-        | ValuePayload::Datum(_)
-        | ValuePayload::Instances(_) => None,
+        | ValuePayload::Datum(_) => None,
     }
 }
 
@@ -1503,6 +1492,36 @@ fn status_of(
     }
 }
 
+/// **The nodes the tree draws a row for**, in its order: the run's
+/// order where there is a run, the document's where there is none. The
+/// world is no feature: it is in every document, is never deleted, and
+/// only a placement's target reads it, so it has no row.
+fn row_nodes<'d>(
+    doc: &'d Doc<ProfileProgram>,
+    evaluation: Option<&Evaluation<f64>>,
+) -> impl Iterator<Item = (RecipeNodeId, &'d Node<ProfileProgram>)> {
+    let order: Vec<RecipeNodeId> = match evaluation {
+        Some(ev) => ev.order.clone(),
+        None => doc.ids().to_vec(),
+    };
+    order.into_iter().filter_map(|id| {
+        doc.node(id)
+            .filter(|node| !matches!(node, Node::World))
+            .map(|node| (id, node))
+    })
+}
+
+/// **The rows this tree draws `Failed`**, in its order: each node whose
+/// own operation refused ([`own_error`], off the same [`standing`] as
+/// [`status_of`]), and no row a failure merely reached. What the
+/// toolbar's failed-nodes badge names (`frame::failed_badge`).
+pub fn failed_rows(doc: &Doc<ProfileProgram>, evaluation: &Evaluation<f64>) -> Vec<RecipeNodeId> {
+    row_nodes(doc, Some(evaluation))
+        .map(|(id, _)| id)
+        .filter(|id| own_error(*id, evaluation).is_some())
+        .collect()
+}
+
 /// **The row this tree sends a reader to for `id`'s failure**: `id`
 /// itself when its row is `Failed`, the row it points at when it is
 /// `Poisoned`, and `None` when it is `Ok` or never ran.
@@ -1671,8 +1690,7 @@ pub fn interrogation_as_drawn(
 /// was.
 ///
 /// Named rather than composed inside a render pass, so the wording has
-/// one home and can be asserted on ([`crate::app::indeterminate_wording`]'s
-/// rule). Honest for BOTH of [`RowStatus::Poisoned`]'s producers
+/// one home and can be asserted on. Honest for BOTH of [`RowStatus::Poisoned`]'s producers
 /// because both point at a row this same tree badges `Failed`, where
 /// the payload's own words are read once instead of once per row the
 /// failure reached.

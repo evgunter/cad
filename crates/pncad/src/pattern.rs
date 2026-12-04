@@ -55,19 +55,38 @@ pub fn yields_edit(binder: VarId, yields: &[VarId]) -> DocEdit<ProfileProgram> {
     }
 }
 
+/// **An index, as a pattern writer reads it**: by its name, or by its
+/// id (the handle a binder door answers).
+pub trait IndexRead {
+    /// The index read at `Count`.
+    fn count_read(&self) -> Formula;
+}
+
+impl IndexRead for VarName {
+    fn count_read(&self) -> Formula {
+        Formula::named(self.clone(), Dimension::Count)
+    }
+}
+
+impl IndexRead for VarId {
+    fn count_read(&self) -> Formula {
+        Formula::var(*self, Dimension::Count)
+    }
+}
+
 /// `scalar(index)`, the index read as a number.
 ///
 /// # Panics
 ///
-/// Never: an index named at `Count` converts.
+/// Never: an index read at `Count` converts.
 #[must_use]
-pub fn scalar_of(index: &VarName) -> Formula {
-    Formula::count_to_scalar(Formula::named(index.clone(), Dimension::Count))
+pub fn scalar_of(index: &impl IndexRead) -> Formula {
+    Formula::count_to_scalar(index.count_read())
         .unwrap_or_else(|_| unreachable!("a count converts to a scalar"))
 }
 
 /// `scalar(index)·by`.
-fn times(index: &VarName, by: Formula) -> Result<Formula, editor_core::DimensionError> {
+fn times(index: &impl IndexRead, by: Formula) -> Result<Formula, editor_core::DimensionError> {
     Formula::mul(scalar_of(index), by)
 }
 
@@ -105,7 +124,7 @@ impl RowDirection {
 ///
 /// A pitch that is not a length.
 pub fn linear_pattern(
-    index: &VarName,
+    index: &impl IndexRead,
     source: BodyRead<Formula>,
     target: Operand,
     steps: &[(RowDirection, Formula)],
@@ -131,8 +150,8 @@ pub fn linear_pattern(
 ///
 /// A pitch that is not a length.
 pub fn grid(
-    (outer, along_outer): (&VarName, (RowDirection, Formula)),
-    (inner, along_inner): (&VarName, (RowDirection, Formula)),
+    (outer, along_outer): (&impl IndexRead, (RowDirection, Formula)),
+    (inner, along_inner): (&impl IndexRead, (RowDirection, Formula)),
     source: BodyRead<Formula>,
     target: Operand,
     across: Option<SlideAxes>,
@@ -188,7 +207,7 @@ pub enum RingAxis {
 /// A step that is not an angle, or a count that is not a count.
 pub fn circular_pattern(
     doc: &ProfileDoc,
-    index: &VarName,
+    index: &impl IndexRead,
     source: BodyRead<Formula>,
     target: Operand,
     axis: RingAxis,
@@ -223,7 +242,7 @@ pub fn circular_pattern(
 /// As [`circular_pattern`].
 pub fn bolt_circle(
     doc: &ProfileDoc,
-    index: &VarName,
+    index: &impl IndexRead,
     count: Formula,
     source: BodyRead<Formula>,
     target: Operand,

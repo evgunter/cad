@@ -5035,47 +5035,45 @@ fn a_wall_and_a_cap_sharing_two_arcs_of_one_ellipse_hold() {
     }
 }
 
-/// **A node's corners hold and its lens is parted by its pencil**, at
-/// both scalars: the equal rods with meeting axes ([`node_operations`]),
-/// on the dyadic grid at a right angle and off it (radius 0.7, `1.1`
-/// rad), each as built, turned about a generic axis, a hundred units off
-/// and mirrored across a generic plane.
+/// **A node's corners hold**, at both scalars: the
+/// equal rods with meeting axes ([`node_operations`]), on the dyadic
+/// grid at a right angle and off it (radius 0.7, `1.1` rad), each as
+/// built, turned about a generic axis, a hundred units off and mirrored
+/// across a generic plane.
 ///
 /// `∩` holds at both scalars and `∪` at `f64`: at a node, two faces of
 /// one wall meet at the node alone, each the quadrant of its two arcs
 /// there, parted by a plane through it; two of different walls meet
 /// along one arc, each read by that arc through the node with the other
-/// decided onto its side, and parted by the arc's ellipse's plane.
+/// decided onto its side, and parted by the arc's ellipse's plane. `∖`
+/// is [`a_nodes_lens_is_parted_by_its_pencil`]'s, so no leg here masks
+/// it.
 ///
-/// `∖` is two solids touching at the nodes, each asked alone, as the
-/// question is asked of a solid: each holds at `f64` in every pose. Its
-/// lens at each node, a face of each wall between the same two arcs, is
-/// tangent there and parted by the pencil: on one wall's face the other
-/// wall's quadric is the product of the two arcs' planes, each signed at
-/// first order.
-///
-/// At `Interval` a solid of `∖` holds, or refuses `Uncertified {
-/// Departure }` across a cap's rim, a cap against its own rod's wall;
-/// `∪` refuses away from the nodes, its walk run to the depth
-/// floor at a cap against its own rod's wall across the rim, or between
-/// the two walls near a node, or uncertified across the rim
+/// `∪` at `Interval` holds on the grid mirrored across a generic plane.
+/// On the grid each rod's seam line meets the other's on a section
+/// ellipse, and two faces of different walls meet at that point alone;
+/// a cell of one past that corner, where the carriers cross, is placed
+/// off its face by `cell_region` once the ellipse arc beside it is read
+/// clear piece by piece (`splitting::containment::arc_distance_floor`).
+/// Every other pose is pinned refusing away from the nodes, its walk run
+/// to the depth floor or uncertified across a cap's rim or a seam line
 /// (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`):
-/// red when that is read, and then the pins go. Some solid of `∖` holds
-/// at `Interval`, so the lens is parted there too.
+/// red when that is read, and then the pin goes.
 ///
-/// Red if either corner is read by no presentation, if a lens refuses
-/// at second order, or if a solid refuses under another name.
+/// Red if either corner is read by no presentation.
 #[test]
-fn a_nodes_corners_hold_and_its_lens_is_parted_by_its_pencil() {
+fn a_nodes_corners_hold() {
     let builds = [
         ("on the grid", 1.0, core::f64::consts::FRAC_PI_2),
         ("off the grid", 0.7, 1.1),
     ];
-    let mut lens_at_interval = 0;
     for (grid, r, theta) in builds {
         let floats = node_operations::<f64>(r, theta);
         let twins = node_operations::<Interval>(r, theta);
         for ((op, float), (_, twin)) in floats.into_iter().zip(twins) {
+            if op == "∖" {
+                continue;
+            }
             let mut poses: Vec<(String, Body<f64>, Body<Interval>)> = turned_and_far()
                 .into_iter()
                 .map(|(pose, m)| {
@@ -5093,37 +5091,15 @@ fn a_nodes_corners_hold_and_its_lens_is_parted_by_its_pencil() {
             ));
             for (what, float, twin) in poses {
                 match op {
-                    "∖" => {
-                        for (solid, _) in float.solids() {
-                            let what = format!("{what}, solid {solid:?}");
-                            let faces = float.faces_of_solid(solid).unwrap();
-                            assert_holds(&what, &injective(&float, Some(faces), BUDGET), &float);
-                            let faces = twin.faces_of_solid(solid).unwrap();
-                            let at_interval = injective(&twin, Some(faces), BUDGET);
-                            match at_interval.verdict {
-                                BoundVerdict::Holds => lens_at_interval += 1,
-                                BoundVerdict::Refused(EngineRefusal::Uncertified {
-                                    a,
-                                    b,
-                                    shared: SharedCell::Edge(_),
-                                    arm: CertificateArm::Departure,
-                                }) => assert!(
-                                    [a, b].iter().any(|&f| matches!(
-                                        surface(&twin, f),
-                                        Surface::Plane { .. }
-                                    )),
-                                    "{what} at Interval: refuses across a cap's rim: {:?}",
-                                    at_interval.verdict
-                                ),
-                                other => panic!(
-                                    "{what} at Interval: holds or refuses across a cap's rim: {other:?}"
-                                ),
-                            }
-                        }
-                    }
                     "∪" => {
                         assert_holds(&what, &injective(&float, None, BUDGET), &float);
                         let at_interval = injective(&twin, None, BUDGET);
+                        if grid == "on the grid"
+                            && what.ends_with("mirrored across a generic plane")
+                        {
+                            assert_holds(&format!("{what} at Interval"), &at_interval, &twin);
+                            continue;
+                        }
                         assert!(
                             matches!(
                                 at_interval.verdict,
@@ -5141,6 +5117,80 @@ fn a_nodes_corners_hold_and_its_lens_is_parted_by_its_pencil() {
                     }
                     _ => {
                         holds_at_both(&what, float, twin);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A node's lens is parted by its pencil**, at both scalars, in every
+/// build and pose of [`a_nodes_corners_hold`]. `∖` is two solids touching
+/// at the nodes, each asked alone, as the question is asked of a solid.
+/// Its lens at each node, a face of each wall between the same two arcs,
+/// is tangent there and parted by the pencil: on one wall's face the
+/// other wall's quadric is the product of the two arcs' planes, each
+/// signed at first order. Each solid holds at `f64` in every pose. At
+/// `Interval` a solid holds, or refuses `Uncertified { Departure }`
+/// across a cap's rim, a cap against its own rod's wall
+/// (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`):
+/// red when that is read, and then the pin goes. Some solid holds at
+/// `Interval`, so the lens is parted there too. Red if a lens refuses at
+/// second order, or a solid refuses under another name.
+#[test]
+fn a_nodes_lens_is_parted_by_its_pencil() {
+    let mut lens_at_interval = 0;
+    for (grid, r, theta) in [
+        ("on the grid", 1.0, core::f64::consts::FRAC_PI_2),
+        ("off the grid", 0.7, 1.1),
+    ] {
+        let lens = |ops: [(&'static str, topo::AtRestBody<f64>); 3]| {
+            ops.into_iter().find(|(op, _)| *op == "∖").map(|(_, b)| b)
+        };
+        let float = lens(node_operations::<f64>(r, theta)).expect("the lens");
+        let twin = node_operations::<Interval>(r, theta)
+            .into_iter()
+            .find(|(op, _)| *op == "∖")
+            .map(|(_, b)| b)
+            .expect("the lens");
+        let mut poses: Vec<(String, Body<f64>, Body<Interval>)> = turned_and_far()
+            .into_iter()
+            .map(|(pose, m)| {
+                (
+                    format!("{grid}, {pose}"),
+                    in_pose(float.clone(), m.as_ref()),
+                    in_pose(twin.clone(), m.as_ref()),
+                )
+            })
+            .collect();
+        poses.push((
+            format!("{grid}, mirrored across a generic plane"),
+            mirrored_generically(&float.clone().into_body()),
+            mirrored_generically(&twin.clone().into_body()),
+        ));
+        for (what, float, twin) in poses {
+            for (solid, _) in float.solids() {
+                let what = format!("{what}, solid {solid:?}");
+                let faces = float.faces_of_solid(solid).unwrap();
+                assert_holds(&what, &injective(&float, Some(faces), BUDGET), &float);
+                let faces = twin.faces_of_solid(solid).unwrap();
+                let at_interval = injective(&twin, Some(faces), BUDGET);
+                match at_interval.verdict {
+                    BoundVerdict::Holds => lens_at_interval += 1,
+                    BoundVerdict::Refused(EngineRefusal::Uncertified {
+                        a,
+                        b,
+                        shared: SharedCell::Edge(_),
+                        arm: CertificateArm::Departure,
+                    }) => assert!(
+                        [a, b]
+                            .iter()
+                            .any(|&f| matches!(surface(&twin, f), Surface::Plane { .. })),
+                        "{what} at Interval: refuses across a cap's rim: {:?}",
+                        at_interval.verdict
+                    ),
+                    other => {
+                        panic!("{what} at Interval: holds or refuses across a cap's rim: {other:?}")
                     }
                 }
             }
@@ -10587,8 +10637,9 @@ fn twin_class(cut: SplitCone, pose: SplitPose, fine: Fine) -> Option<String> {
 ///
 /// **What rests on the reading, traced.** With no reading at that
 /// corner the wall is `Structural` in its whole-face cell, the base is
-/// too, and the pair is refused there before any split: all thirty-two
-/// refuse `Departure`. With the reading the wall answers `Local` in
+/// too, and the pair is refused there before any split: all forty
+/// refuse `Departure`. What follows is the first four cuts' route; the
+/// fifth's is below. With the reading the wall answers `Local` in
 /// that cell and the walk splits. In the cell at a rim vertex the
 /// base's carrier is then signed over the wall's line-corner rectangle,
 /// which is what fires first; the wall's carrier over the base's own
@@ -10607,9 +10658,15 @@ fn twin_class(cut: SplitCone, pose: SplitPose, fine: Fine) -> Option<String> {
 /// **Where the wall's wrap edge ends on the kept rim**, tilted toward
 /// azimuth 0.4 ([`BASE_CUT_BESIDE_THE_WRAP`]), the section is one arc
 /// and the rim is two arcs, the wall and the base piece sharing both
-/// and the wrap edge's vertex between them: the base reads that corner
-/// as the rim's circle on through the vertex. Every pose is `Embedded`
-/// at both scalars too.
+/// and the wrap edge's vertex between them. Every pose is `Embedded` at
+/// both scalars too, by either of two readings. The base reads that
+/// corner as the rim's circle on through the vertex, and the wall's
+/// carrier signs it. Or the wall's cell at that vertex is clear of the
+/// section arc, which leaves the vertex beside it the long way round:
+/// read piece by piece (`splitting::containment::arc_distance_floor`),
+/// not by the cover of its sector, which holds that cell. The wall is
+/// then presented by its chart's lines, and `departure`'s carrier arm
+/// signs it by the base's carrier, zero on the rim alone.
 ///
 /// **Where the wrap edge crosses the section**, tilted toward azimuth
 /// 1.0 ([`BASE_CUT_WRAPPED`]), the section is two arcs, the wall and the
@@ -10670,23 +10727,14 @@ fn a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim() {
             "{what}: the refused pair holds the wall: {a:?} {b:?}"
         );
     }
-    for (cut, arcs, fine) in [(BASE_CUT_WRAPPED, 2, [Unbuilt; 4])] {
-        for (pose, fine) in SPLIT_POSES.into_iter().zip(fine) {
-            let what = format!("{cut:?}, {pose:?}");
-            let body = split_cone::<f64>(cut, pose);
-            assert_eq!(section_arcs(&body).len(), arcs, "{what}: its section arcs");
-            refuses(&what, &body);
-            if let Some(twin) = twin(cut, pose, fine) {
-                // Finer than `1e-11` the pair refused may hold no wall.
-                if tol().eps() >= 1e-11 {
-                    refuses(&what, &twin);
-                } else {
-                    assert!(
-                        door_class(&twin).starts_with("Uncertified Departure"),
-                        "{what} at Interval"
-                    );
-                }
-            }
+    let cut = BASE_CUT_WRAPPED;
+    for pose in SPLIT_POSES {
+        let what = format!("{cut:?}, {pose:?}");
+        let body = split_cone::<f64>(cut, pose);
+        assert_eq!(section_arcs(&body).len(), 2, "{what}: its section arcs");
+        refuses(&what, &body);
+        if let Some(twin) = twin(cut, pose, Unbuilt) {
+            refuses(&what, &twin);
         }
     }
 }
@@ -10894,22 +10942,57 @@ fn a_pencils_cut_holds_above_and_refuses_below_at_its_walls_seam() {
     use topo::clearance::Embedding;
     use topo::splitting::SplitError;
     use topo::{EulerOpError, JoinError};
-    /// `Embedded`, or the corner's refusal; `true` where embedded.
+    /// More splits than the walk makes before it first asks the stuck
+    /// pair, far fewer than one walk to the depth floor.
+    const STUCK_AT_ONCE: usize = 16;
+    /// `Embedded`, or the seam corner's refusal; `true` where embedded.
     fn refuses<T: Scalar + geom_core::Certifies>(what: &str, body: &Body<T>) -> bool {
-        let verdict = door(body, DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict;
-        println!("[pencil] {what}: {verdict:?}");
+        let report = door(body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+        let verdict = report.verdict;
+        println!("[pencil] {what}: {verdict:?} {:?}", report.receipt);
         if matches!(verdict, Embedding::Embedded) {
             return true;
         }
-        let Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, .. }) = verdict else {
-            panic!("{what}: embedded or refuses uncertified: {verdict:?}")
+        let Embedding::Refused(EngineRefusal::Uncertified {
+            a,
+            b,
+            shared: SharedCell::Vertex(v),
+            arm: CertificateArm::Departure,
+        }) = verdict
+        else {
+            panic!("{what}: embedded or refuses uncertified at a vertex: {verdict:?}")
         };
-        assert_eq!(arm, CertificateArm::Departure, "{what}");
+        let kinds = [surface(body, a), surface(body, b)];
         assert!(
-            [a, b]
-                .iter()
-                .any(|&f| matches!(surface(body, f), Surface::Plane { .. })),
-            "{what}: the refused pair holds a plane: {a:?} {b:?}"
+            matches!(
+                kinds,
+                [Surface::Cylinder { .. }, Surface::Plane { .. }]
+                    | [Surface::Plane { .. }, Surface::Cylinder { .. }]
+            ),
+            "{what}: the wall and the cap: {kinds:?}"
+        );
+        let wall = if matches!(kinds[0], Surface::Cylinder { .. }) {
+            a
+        } else {
+            b
+        };
+        let seam = body.edges().any(|(_, e)| {
+            let face = |h| {
+                body.get_loop(body.get_half_edge(h).unwrap().parent_loop)
+                    .unwrap()
+                    .face
+            };
+            face(e.he_plus) == wall
+                && face(e.he_minus) == wall
+                && [e.he_plus, e.he_minus]
+                    .iter()
+                    .any(|&h| body.get_half_edge(h).unwrap().start == v)
+        });
+        assert!(seam, "{what}: {v:?} is on the wall's own seam");
+        assert!(
+            report.receipt.splits <= STUCK_AT_ONCE,
+            "{what}: refused at once: {:?}",
+            report.receipt
         );
         false
     }

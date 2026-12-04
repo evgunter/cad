@@ -1,12 +1,13 @@
-"""Patterns are index variables, from Python (D10 `[repetition]`).
+"""Patterns are binders, from Python (D10 `[repetition]`).
 
-`k = index(N)` is a variable (`VarDecl.index`); a placement whose values
-read it is evaluated once per value of `k`, so its copy is a family of
-`N` members. The pattern writers (`Node.linear_pattern`, `Node.grid`,
-`Node.circular_pattern`, `Node.bolt_circle`) author that placement and
-nothing else; one member is read `row[i]` (`row[i, j]` for a grid), the
-family whole is `Node.union(row)`, and `Doc.recognise` reads a placement
-back as the row or ring it is.
+A binder `{k in 0..N: …}` declares the index `k` and yields what reads
+it, each yield a family of `N` members. The pattern writers
+(`Node.linear_pattern`, `Node.grid`, `Node.circular_pattern`,
+`Node.bolt_circle`) author the placement inside one, and the presets on
+`Doc` (`Doc.linear_pattern` and its kin) write the whole binder; one
+member is read `row[i]` (`row[i, j]` for a grid), the family whole is
+`Node.union(row)`, and `Doc.recognise` reads a placement back as the row
+or ring it is.
 
 The Python mirror of `crates/editor-core/tests/lib_placedunion.rs` and
 the member rows of `crates/editor-core/tests/docm2_part.rs`, asserted
@@ -57,13 +58,15 @@ def index(doc, name, count, within=None):
 
 def row_of(doc, prototype, count=COUNT, pitch=PITCH, name="k"):
     """`count` copies of `prototype` in its own space, member `k` slid
-    `k` pitches along x."""
-    k = index(doc, name, count)
-    row = doc.insert(
-        Node.linear_pattern(k, prototype, doc.space(prototype), [("x", Formula.length_in(pitch, m))])
+    `k` pitches along x: the binder `{k in 0..count: place(…)}`
+    `Doc.linear_pattern` writes."""
+    return doc.linear_pattern(
+        count,
+        prototype,
+        doc.space(prototype),
+        [("x", Formula.length_in(pitch, m))],
+        name=VarName(name),
     )
-    doc.apply(DocEdit.set_yields(k, [doc.output(row)]))
-    return row
 
 
 def slab(doc, x, y, z):
@@ -121,7 +124,7 @@ class TestTheRowIsAFamily(unittest.TestCase):
         family = row_of(doc, box(doc))
         middle = still(doc, family[1])
         ev = evaluate(doc)
-        self.assertEqual(ev.value(family).kind, "instances")
+        self.assertEqual(ev.value(family).kind, "family")
         self.assertEqual(len(ev.value(family).bodies()), COUNT)
         self.assertEqual(
             [at for at, _ in ev.value(family).members()], [[i] for i in range(COUNT)]
@@ -134,12 +137,10 @@ class TestTheRowIsAFamily(unittest.TestCase):
         member's body, the empty member's place denoting none."""
         doc = Doc()
         family = row_of(doc, box(doc))
-        k = doc.var(VarName("k"))
-        cut = doc.insert(Node.subtract(family[k], family[1]))
-        doc.apply(DocEdit.set_yields(k, [doc.output(family), doc.output(cut)]))
+        cut = doc.each(family, lambda k: doc.insert(Node.subtract(family[k], family[1])))
         ev = evaluate(doc)
         value = ev.value(cut)
-        self.assertEqual(value.kind, "instances")
+        self.assertEqual(value.kind, "family")
         self.assertEqual(
             [len(member.bodies()) for _, member in value.members()], [1, 0, 1]
         )
@@ -153,11 +154,9 @@ class TestTheRowIsAFamily(unittest.TestCase):
         is still a family of bodies, holding none."""
         doc = Doc()
         family = row_of(doc, box(doc))
-        k = doc.var(VarName("k"))
-        cut = doc.insert(Node.subtract(family[k], family[k]))
-        doc.apply(DocEdit.set_yields(k, [doc.output(family), doc.output(cut)]))
+        cut = doc.each(family, lambda k: doc.insert(Node.subtract(family[k], family[k])))
         value = evaluate(doc).value(cut)
-        self.assertEqual(value.kind, "instances")
+        self.assertEqual(value.kind, "family")
         self.assertEqual(len(value.members()), COUNT)
         self.assertEqual(value.bodies(), [])
 

@@ -323,7 +323,7 @@ fn says_on_copy(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: RecipeNodeI
     )
     .iter()
     .any(|offer| {
-        offer.said.contains("placed copy") && offer.op == SessionOp::Select(Selection::Node(body))
+        offer.said.contains("placed copy") && offer.op == SessionOp::Follow(Selection::Node(body))
     })
 }
 
@@ -738,7 +738,7 @@ fn designer_as_worked_example() {
     );
     assert!(
         offers.iter().any(|offer| offer.said.contains("placed copy")
-            && offer.op == SessionOp::Select(Selection::Node(bracket))),
+            && offer.op == SessionOp::Follow(Selection::Node(bracket))),
         "on the placed copy, with a way to B: {offers:?}"
     );
     assert_eq!(drawn::extent(&mut session, c2), stood, "C2 stands");
@@ -1864,7 +1864,7 @@ fn on_this_copy_at_depth_and_through_member_copies() {
         );
         let ok = offers.iter().any(|offer| {
             offer.said.contains("placed copy")
-                && offer.op == SessionOp::Select(Selection::Node(body))
+                && offer.op == SessionOp::Follow(Selection::Node(body))
         });
         if !ok || viewer::world::built_on_copy(doc, n).map(|(c, _)| c) != Some(c2) {
             bad.push(format!(
