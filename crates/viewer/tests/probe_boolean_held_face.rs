@@ -222,3 +222,107 @@ fn probe(
     }
     log
 }
+
+/// The unplaced subtract refused, then a pick on the picture as it now
+/// stands (the failed node's stand-in), then: (a) nothing, (b) an undo,
+/// (c) the boolean tool's second commit (an intersect) of the picks
+/// taken off the stand-in.
+#[test]
+fn probe_a_pick_on_a_failed_booleans_stand_in_then_undo_or_recommit() {
+    let tol = Tol::witness();
+    let (doc, a, b) = two_unplaced_bodies(tol);
+    let mut session = common::inline_without_door(doc, tol);
+    session.pump();
+    let mut log = String::new();
+    let spec = viewer::session::BooleanSpec::Subtract {
+        from: a.into(),
+        tool: vec![b.into()],
+    };
+    let outcome = session.perform(SessionOp::AddBoolean { spec });
+    session.pump();
+    writeln!(
+        log,
+        "first commit: made={:?} minted={:?} refusal={:?}",
+        outcome.made, outcome.minted, outcome.refusal
+    )
+    .ok();
+    let index = common::plate_index(&session);
+    let mut drawn = Vec::new();
+    for id in common::authored_ids(session.committed_doc()) {
+        let ids = index.ids_of_node(id);
+        if !ids.is_empty() {
+            writeln!(
+                log,
+                "drawn node {id} ({:?}): {} patches, stands in for {:?}",
+                format!("{:?}", session.committed_doc().node(id))
+                    .chars()
+                    .take(24)
+                    .collect::<String>(),
+                ids.len(),
+                index.stands_in_for(id, 0)
+            )
+            .ok();
+            drawn.push(id);
+        }
+    }
+    let mut picks = Vec::new();
+    for &node in &drawn {
+        let face = first_face(&session, node);
+        writeln!(log, "stand-in pick on {node}: {face:?}").ok();
+        picks.push(face);
+    }
+    // (a) the last pick, held.
+    let last = picks.last().expect("something is drawn").clone();
+    session.perform(SessionOp::Select(Selection::Face(last.clone())));
+    session.pump();
+    writeln!(log, "(a) held stand-in pick: {}", said(&session)).ok();
+    let snapshot = session.committed_doc().clone();
+
+    // (c) the tool's second commit, from the stand-in picks.
+    let mut tool = BooleanTool::new();
+    tool.set_operation(BooleanOp::Intersect);
+    for face in &picks {
+        let pick = Selection::Face(face.clone());
+        session.perform(SessionOp::Select(pick.clone()));
+        tool.pick_at(&snapshot, face.node, Some(face.body));
+    }
+    match tool.spec() {
+        Ok(spec) => {
+            let outcome = session.perform(SessionOp::AddBoolean { spec });
+            writeln!(
+                log,
+                "(c) second commit: made={:?} refusal={:?}",
+                outcome.made, outcome.refusal
+            )
+            .ok();
+            writeln!(log, "(c) before pump: {}", said(&session)).ok();
+            session.pump();
+            writeln!(log, "(c) after pump: {}", said(&session)).ok();
+            if let (Some(made), Some(run)) = (outcome.made, session.evaluation()) {
+                writeln!(
+                    log,
+                    "(c) error: {:?}",
+                    run.node_error(made)
+                        .map(|e| e.spoken(session.committed_doc(), run))
+                )
+                .ok();
+            }
+            session.perform(SessionOp::Undo);
+            session.pump();
+        }
+        Err(e) => {
+            writeln!(log, "(c) tool refused to form: {e:?}").ok();
+        }
+    }
+
+    // (b) undo the first commit, holding a stand-in pick.
+    session.perform(SessionOp::Select(Selection::Face(last)));
+    session.pump();
+    writeln!(log, "(b) before undo: {}", said(&session)).ok();
+    let outcome = session.perform(SessionOp::Undo);
+    writeln!(log, "(b) undo refusal={:?}", outcome.refusal).ok();
+    writeln!(log, "(b) after undo, before pump: {}", said(&session)).ok();
+    session.pump();
+    writeln!(log, "(b) after undo, after pump: {}", said(&session)).ok();
+    panic!("PROBE DUMP\n{log}");
+}
