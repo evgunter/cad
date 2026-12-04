@@ -2,11 +2,13 @@
 id: two-faces-sharing-both-arcs-of-a-conic-through-a-touch-vertex-refuse-structural-at-once
 kind: issue
 title: Two faces sharing both arcs of a conic between a touch vertex and a seam vertex (a plane touching a bore's rim, the far half) refuse Structural at once: no corner reads two shared walls
-status: dispatched
+status: closed
 opened: 2026-12-04
 priority: P1
 cost: M
 branch: embedcorner/two-shared-arcs
+closed: 2026-12-04
+pr: 8195
 ---
 
 
@@ -64,7 +66,7 @@ every cell near it holds both. The readings that need exactly one shared vertex
 
 None was needed for the lens (PR 8188). A fix here should check those next.
 
-## Closed (PR PRNUM)
+## Closed (PR 8195)
 
 Traced on `embedcorner/two-shared-arcs-measure` (`TMP_LENS`, `TMP_BOTH`).
 
