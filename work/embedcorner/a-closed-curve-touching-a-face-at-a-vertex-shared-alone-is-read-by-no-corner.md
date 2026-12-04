@@ -80,16 +80,36 @@ both tied edges lie in the cut plane. At `P`:
   only along the ellipse, at second order (`−κs²`). First order reads
   no such plane.
 
-**What would read it: a fork, not yet decided.**
-- (A) **A crease plane at a tied vertex**: the plane through the ray
-  bisecting the two faces' headings; one face's tied side on it, the
-  other face off it but for `V`, its approach along the ray decided at
-  second order (its tied side's sagitta across the plane at the tie's
-  arm). Needs the wall presented (the join reading above).
-- (B) **The carrier arm at second order at a vertex**: `ψ` the wall's
-  cylinder; every piece of the cap off it, its side along the ray
-  curving off `ψ` at the tie's arm (8142's `curves_off`, at a vertex),
-  the other side departing at first order. Needs no wall presentation,
-  but a face with a carrier.
-They certify different sets (A any two presented faces, B only against
-a carrier), so the choice is not this lane's.
+**Which reading certifies it: the question to Ev (PR 8191).**
+
+*The criterion.* In the slice square to the ray, at second order, each face is a half-line leaving its tied side, in direction `w_X` or `w_Y`. The tied sides stand apart by tier 3's parting `d`, times `s²/2`. The faces meet only at `V` exactly when `d` lies outside the cone spanned by `w_X` and `−w_Y`.
+- `tied_parted` reads only the part of that set where the faces straddle the plane of the ray and `d`.
+- Here both faces lie on one side of that plane, and the criterion still holds.
+- Other planes through the ray part the faces, the cap's own among them, each touching the wall at `V` only at second order. Only the plane `tied_parted` builds has both faces on one side.
+
+*Two exact readings of that criterion.*
+- **The carrier outcome.** One face's own carrier is the separator, here the wall's cylinder. The other face's point corner departs at first order across its free side, and curves off the carrier along its tied side past the band, at the tie's arm (`curving`, `curves_off`). This is `second_order_edge`'s reading on one side of a corner, a third outcome of `sign_on`'s `Zero::Point` arm.
+  - Whenever `d` lies outside the cone, some face's carrier separates. So the reading is exact wherever a face is analytic.
+  - It needs only the other face presented.
+- **The general tie reading.** `tied_parted` gains a same-side case: the face whose tied side stands past along `d` also leans further along it, with the bend's sign read from the jets. Both faces must be presented, which here needs the closed edge presented as a corner through its own vertex (the join, `84b7973b`).
+  - It is exact on any carriers.
+
+*Measured* (measure branch at `5c49f8e1`, `measure/closed-curve-vertex-alone/`).
+- **P1.** Every cap piece near `V` is a point corner. Under the cylinder:
+  - the free side is decided Positive, with sine narrowing to `[0.996, 1.004]`;
+  - the tied side's `κ` is positive on every corner, and `curves_off` at the tie's arm (0.866) holds on all of them (820 and 1640 corners).
+- **P2.** 330 ties over the 90-test census:
+  - the 42 that `tied_parted` certifies all have two analytic faces;
+  - the 4 ties with a non-analytic face never reach it;
+  - 4 same-side ties, all in `a_nested_aligned_touch_answers_every_op`, are read by no arm.
+- **P3.** The join plus the same-side case turns both witness rows `Embedded` at every vertex ask.
+- No near miss or `Crosses` check has run on either reading.
+
+*The recommendation*, from both designers after two rounds: one second-order reading at a tied vertex, chosen by P2. P2 selects the carrier outcome, and `tied_parted` is retired.
+
+*Before `tied_parted` is retired:*
+- the carrier outcome must certify all 42 of its pairs;
+- the 4 same-side ties must keep their bodies' verdicts (4 `Embedded`, 1 `Crosses`) or move to the right one;
+- the near misses refuse by the true sign: the wall's edge bent toward the cap, the cap's edge bent into the bore against a rising wall, and curvatures one band apart both ways.
+
+The join presentation is a separate row.
