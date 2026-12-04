@@ -301,6 +301,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::EditProfile { .. }
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddRevolve { .. }
+        | SessionOp::AddTube { .. }
         | SessionOp::AddInstance { .. }
         | SessionOp::AcceptPartVersion { .. }
         // A finding's offer, drawn beside the finding, not a tool's edit.
@@ -400,6 +401,8 @@ vocabulary! {
         Extrude,
         /// The revolve button beside a selected profile.
         Revolve,
+        /// The New tube buttons.
+        Tube,
         /// The profile editor.
         EditProfile,
         /// A node's label field, on a create form or in the properties
@@ -418,6 +421,7 @@ impl FormKind {
             Self::ProfileOnFace => "profile on a face",
             Self::Extrude => "extrude",
             Self::Revolve => "revolve",
+            Self::Tube => "tube",
             Self::EditProfile => "edit profile",
             Self::Label => "label",
         }

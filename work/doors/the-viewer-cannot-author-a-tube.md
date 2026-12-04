@@ -2,11 +2,14 @@
 id: the-viewer-cannot-author-a-tube
 kind: issue
 title: viewer: a solid tube (Node::Tube) has no create path
-status: open
+status: closed
 opened: 2026-12-04
 priority: P1
 cost: M
 parent: the-viewer-cannot-author-a-loft-tube-shell-or-sweep
+closed: 2026-12-04
+pr: 8207
+branch: doors/create-tube
 ---
 
 
@@ -36,3 +39,12 @@ an extrude's are (create, then edit).
 **Seam.** A new `SessionOp` touches VSEAM's `session/op.rs`, the
 exhaustive op tables (`tests/gesture_table.rs` `OP_COUNT`) and the
 create pane.
+
+## Closed
+
+2026-12-04, PR 8207. `SessionOp::AddTube` inserts one `Node::Tube`,
+unplaced in its own space and selected; the create pane's Add feature
+section has a `New tube` row whose `ring` and `elbow` buttons choose
+the window kind (no edit re-writes it) and commit default radii, which
+the Properties slot rows then edit. Radii and window are the tube's own
+refusals at evaluation, not the door's.
