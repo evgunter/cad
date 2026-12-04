@@ -52,29 +52,36 @@ pin. The red is the bracket:
 > 50: SymCounts { symbolic: 1304, numeric: 1565, frozen: 373 } vs
 > SymCounts { symbolic: 1255, numeric: 1614, frozen: 373 }
 
-**PR 7262.** With the PR applied the bracket reads **56**:
+Main `f8553c3ebf` reads the same: 49 against 50, the replays' counts as
+quoted.
 
-> SymCounts { symbolic: 1318, numeric: 1567, frozen: 686 } vs
-> SymCounts { symbolic: 1262, numeric: 1623, frozen: 686 }
+**PR 7262.** With the PR applied (its fix head, 2026-12-01) the bracket reads
+**56**, the same at ε 1e-6, 1e-9 and 1e-12, and 56 again at the default ε
+with main `f8553c3ebf` merged in:
 
-A reading levered at a wedge's reach is decided at both bounds of the
-reach (`geom_brep::decide_at_reach`). A Zero at the bound from below is
-asked again at the bound from above, and that cover is checked against
-the points (`geom_brep::checked_above`, `"reach_inversion"`).
+> SymCounts { symbolic: 1318, numeric: 1579, frozen: 373 } vs
+> SymCounts { symbolic: 1262, numeric: 1635, frozen: 373 }
 
-On the bracket the PR adds 16 decisions to each replay. Both replays
-still certify, and decide the same number of decisions as each other.
-How the 16 split:
+A reading levered at a wedge's reach is decided at both bounds of the reach
+(`geom_brep::decide_at_reach`). A Zero at the bound from below is asked again
+at the bound from above. On the bracket that bound is the fold's curvature
+arm, which sets the reach (`geom_brep::REACH_FOLD_BINDS`, one numeric reading
+each), so no cover is read and no form newly freezes.
+
+The PR adds 28 decisions to each replay: the bracket's 14 `dihedral_wedge`
+Zeros, each asked again, and their 14 `reach_fold_binds` readings. Both
+replays still certify, and decide the same number of decisions as each other.
 
 | replay | symbolic | numeric |
 |---|---|---|
-| shipped, door open | 14 | 2 |
-| door shut | 7 | 9 |
+| shipped, door open | 14 | 14 |
+| door shut | 7 | 21 |
 
-So the door discharges 7 of the 16. The door's count of the bracket's
-other decisions is the 49 it was. The 16 are read from the columns'
-differences, not traced decision by decision.
+So the door discharges 7 of the 14 Zeros asked again, as it discharged 7 of
+the same 14 once before. Its count of the bracket's other decisions is the 49
+it was. Reviewer r1 traced the earlier head's 14 Zeros decision by decision
+(`oneround/turn-lever-review-r1`, C12). On this head the split is read from
+the columns.
 
 **When the PR lands, 49 becomes 56.** Re-cut the pin at 56, with the
-1-decision fall from 50 to 49 that main carries before it still owed
-here.
+1-decision fall from 50 to 49 that main carries before it still owed here.

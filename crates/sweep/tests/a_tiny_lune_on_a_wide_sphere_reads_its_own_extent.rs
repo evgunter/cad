@@ -90,7 +90,6 @@ fn a_tiny_lune_on_a_wide_sphere_levers_every_edge_at_the_bodys_own_extent() {
     for (edge, _) in body.edges() {
         let reach = topo::edge_wedge_reach(&body, edge, band)
             .unwrap()
-            .bounds()
             .below()
             .length();
         assert!(

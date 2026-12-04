@@ -660,11 +660,11 @@ impl ViewerBehavior<'_> {
                     self.ops.push(SessionOp::IntoOwnSpace { placement: node });
                 }
             }
-            Ok(space) => {
+            Ok(key) => {
                 let current = self
                     .display
                     .moved
-                    .get(&space)
+                    .get(&key)
                     .map_or([0.0; 3], |frame| frame.translation);
                 free_move_probe(ui, node, current, *self.notation, self.ops);
             }

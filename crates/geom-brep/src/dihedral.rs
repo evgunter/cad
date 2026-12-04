@@ -119,7 +119,8 @@
 //! over the upper end, transverse only where it is decided past the band
 //! over the lower end, and escalates at the arm between: the slack costs
 //! an escalation, never a class. The two faces' arms and the reach are
-//! folded in one place for both doors ([`fold_arms`]).
+//! folded in one place for both doors
+//! ([`crate::ReachBounds::folded`]).
 
 use core::ops::ControlFlow;
 
@@ -131,7 +132,7 @@ use geom_core::{Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3
 
 use crate::curvature_arm::curvature_lever_arm;
 use crate::implicit::implicit_gradient;
-use crate::reach::{ReachBounds, decide_at_reach, decide_at_reach_read};
+use crate::reach::{Acts, Levered, ReachBounds, ReachRows, decide_at_reach};
 use crate::recourse::{RefusedSide, SizedDecision, SizedPass};
 
 /// Whether the folded lever arm at a point of an edge is positive: the
@@ -403,11 +404,10 @@ fn read_dihedral<T: Decide>(
 ) -> Result<(Dihedral<T>, geom_core::MarginDiag), FirstOrderEscalation> {
     let (g1, g2) = (implicit_gradient(s1, p), implicit_gradient(s2, p));
     let arm = folded_lever_arm(s1, s2, p, reach);
-    let (class, margin, above) = wedge_of(g1, g2, arm, band)?;
+    let (class, margin) = wedge_of(g1, g2, arm, band)?;
     let reading = Reading {
         gradients: [g1, g2],
         arm: arm.below(),
-        above: ArmAbove::of(arm, above),
     };
     let dihedral = match class {
         DihedralClass::Transverse => Dihedral::Corner(Corner(reading)),
@@ -424,28 +424,6 @@ fn read_dihedral<T: Decide>(
 struct Reading<T: Real> {
     gradients: [geom_core::Vec3<T>; 2],
     arm: geom_core::Lever<T>,
-    above: ArmAbove<T>,
-}
-
-/// How a token's arm is bounded from above: what its class read
-/// ([`decide_at_reach`]). A tangency's Zero read the bound from above
-/// and keeps it; a corner's definite sign read none, so a later reading
-/// of a corner has no bound from above.
-#[derive(Clone, Copy, Debug)]
-enum ArmAbove<T: Real> {
-    Exact,
-    Read(geom_core::Lever<T>),
-    Unread,
-}
-
-impl<T: Real> ArmAbove<T> {
-    fn of(reach: ReachBounds<'_, T>, read: Option<geom_core::Lever<T>>) -> Self {
-        match read {
-            _ if reach.is_exact() => Self::Exact,
-            Some(above) => Self::Read(above),
-            None => Self::Unread,
-        }
-    }
 }
 
 /// **A decided dihedral**, as its class's token: what
@@ -549,12 +527,28 @@ pub const DIHEDRAL_WEDGE: &str = "dihedral_wedge";
 /// ([`decide_at_reach`]).
 pub const DIHEDRAL_WEDGE_STRADDLE: &str = "dihedral_wedge_straddle";
 
+/// The wedge's rows at its reach ([`decide_at_reach`]): a corner and a
+/// tangency are two actions.
+pub const DIHEDRAL_WEDGE_ROWS: ReachRows = ReachRows {
+    name: DIHEDRAL_WEDGE,
+    straddle: DIHEDRAL_WEDGE_STRADDLE,
+    acts: Acts::EverySign,
+};
+
 /// The name two smoothly meeting faces' second-order separation is
 /// decided under ([`tangent_second_order`]).
 pub const TANGENT_SECOND_ORDER: &str = "tangent_second_order";
 
 /// [`TANGENT_SECOND_ORDER`]'s straddle row ([`decide_at_reach`]).
 pub const TANGENT_SECOND_ORDER_STRADDLE: &str = "tangent_second_order_straddle";
+
+/// The second order's rows at its reach ([`decide_at_reach`]): a
+/// determinate bend and an osculation are two actions.
+pub const TANGENT_SECOND_ORDER_ROWS: ReachRows = ReachRows {
+    name: TANGENT_SECOND_ORDER,
+    straddle: TANGENT_SECOND_ORDER_STRADDLE,
+    acts: Acts::EverySign,
+};
 
 /// The name which end of the wedge, 0 or 2π, opposed tangent faces make
 /// is decided under ([`crate::WedgeVerdict::End`]).
@@ -637,22 +631,12 @@ impl<T: Decide> Tangency<T> {
         band: Band,
     ) -> Result<MaterialPairing, WedgeEscalation> {
         let [n_plus, n_minus] = self.0.outward(senses);
-        smooth_pairing(n_plus, n_minus, self.0.reach(), band)
+        smooth_pairing(n_plus, n_minus, self.0.arm, band)
             .map_err(|diag| WedgeEscalation::at(WedgeRung::Pairing, diag))
     }
 }
 
 impl<T: Real> Reading<T> {
-    /// The arm the class was read on, bounded from above as the class
-    /// read it ([`ArmAbove`]).
-    fn reach(&self) -> ReachBounds<'static, T> {
-        match self.above {
-            ArmAbove::Exact => ReachBounds::exact(self.arm),
-            ArmAbove::Read(above) => ReachBounds::between(self.arm, above),
-            ArmAbove::Unread => ReachBounds::below_only(self.arm),
-        }
-    }
-
     /// The two unit normals turned outward by their faces' sense bits,
     /// as [`crate::implicit::implicit_outward_normal`] reads each.
     fn outward(&self, [plus, minus]: [bool; 2]) -> [OutwardNormal<T>; 2] {
@@ -967,16 +951,19 @@ pub fn classify_seam<T: Decide>(
         .flatten()
         .fold(reach, ReachBounds::folded);
     let class = wedge_of(a.normal, b.normal, arm, band)
-        .map(|(class, _, _)| class)
+        .map(|(class, _)| class)
         .map_err(|e| SeamEscalation::Lever(e.into_lever()))?;
     if class == DihedralClass::Smooth || !(a.bracketed || b.bracketed) {
         return Ok(class);
     }
     let sin_theta = a.normal.cross(b.normal).norm() / (a.normal.norm() * b.normal.norm());
-    let lo = fold_arms(a.lo, b.lo, reach.below());
-    decide_positive("dihedral_arm", Margin::levered(sin_theta, lo), band)
-        .map(|()| DihedralClass::Transverse)
-        .map_err(|diag| SeamEscalation::Lever(LeverEscalation::arm(diag)))
+    // A gate that passes only a definite sign, at the bound from below
+    // of the reach folded with each face's bracketed lower arm.
+    crate::gate_at_reach(reach.folded(a.lo).folded(b.lo), |lo| {
+        decide_positive("dihedral_arm", Margin::levered(sin_theta, lo), band)
+    })
+    .map(|()| DihedralClass::Transverse)
+    .map_err(|diag| SeamEscalation::Lever(LeverEscalation::arm(diag)))
 }
 
 /// A seam face as [`classify_seam`] reads it: its normal at the seam's
@@ -1082,14 +1069,7 @@ fn wedge_of<T: Decide>(
     n2: geom_core::Vec3<T>,
     arm: ReachBounds<'_, T>,
     band: Band,
-) -> Result<
-    (
-        DihedralClass,
-        geom_core::MarginDiag,
-        Option<geom_core::Lever<T>>,
-    ),
-    FirstOrderEscalation,
-> {
+) -> Result<(DihedralClass, geom_core::MarginDiag), FirstOrderEscalation> {
     let magnitudes = n1.norm() * n2.norm();
     let sin_theta = n1.cross(n2).norm() / magnitudes;
     // The collapsed-arm gate (module docs): the wedge margin is only
@@ -1107,19 +1087,16 @@ fn wedge_of<T: Decide>(
     // because that product reaches zero, or a gradient is undefined
     // over the enclosure. Poison is a structure question
     // (`Real::is_poison`), not a decision on the value.
-    let (Decided { sign, margin }, above) = decide_at_reach_read(
-        (DIHEDRAL_WEDGE, DIHEDRAL_WEDGE_STRADDLE),
-        arm,
-        |arm| Margin::levered(sin_theta, arm),
-        band,
-    )
-    .map_err(|diag| {
-        if diag.margin.is_invalid() && !magnitudes.is_poison() {
-            FirstOrderEscalation::NoTangentPlane(diag)
-        } else {
-            FirstOrderEscalation::Lever(LeverEscalation::reading(diag))
-        }
-    })?;
+    let Decided { sign, margin } =
+        decide_at_reach(DIHEDRAL_WEDGE_ROWS, Levered::first(sin_theta), arm, band).map_err(
+            |diag| {
+                if diag.margin.is_invalid() && !magnitudes.is_poison() {
+                    FirstOrderEscalation::NoTangentPlane(diag)
+                } else {
+                    FirstOrderEscalation::Lever(LeverEscalation::reading(diag))
+                }
+            },
+        )?;
     let class = match sign {
         Sign::Positive => DihedralClass::Transverse,
         Sign::Zero => DihedralClass::Smooth,
@@ -1130,7 +1107,7 @@ fn wedge_of<T: Decide>(
         // "definitely not coincident".
         Sign::Negative => DihedralClass::Transverse,
     };
-    Ok((class, margin, above))
+    Ok((class, margin))
 }
 
 /// **The arm gate's escalation, quoted at the wedge it meters**: the arm
@@ -1198,11 +1175,13 @@ fn wedge_reads_zero_at_the_offer<T: Decide>(
 /// **The folded lever arm** of a surface pair at `p` (module docs):
 /// `min(curvature arm of s1, curvature arm of s2, reach)` — the
 /// smallest scale over which an angular or curvature defect between
-/// the two accumulates into a gap. One home for the fold, because
-/// three sites must lever against the SAME arm or their margins are
-/// not comparable: the first-order wedge ([`classify_dihedral`]), the
-/// material pairing ([`Tangency::pairing`]) and the
-/// second-order jet margin the tier-3 validator decides.
+/// the two accumulates into a gap, each arm a bound from above of the
+/// reach ([`crate::ReachBounds::folded`], the fold's one home, which
+/// [`classify_seam`] folds through too). Three sites must lever against
+/// the SAME arm or their margins are not comparable: the first-order
+/// wedge ([`classify_dihedral`]), the material pairing
+/// ([`Tangency::pairing`]) and the second-order jet margin the tier-3
+/// validator decides.
 ///
 /// `crate::certify` reaches it directly and through
 /// [`tangent_second_order`], the
@@ -1233,16 +1212,17 @@ pub fn folded_lever_arm<'r, T: Real>(
         .folded(curvature_lever_arm(s2, p))
 }
 
-/// **The fold** of two faces' arms and the faces' extent: the least of
-/// the three. [`folded_lever_arm`] folds two analytic arms here and
-/// [`classify_seam`] folds each face's by its kind. An arm a face cannot
-/// state (a NURBS carrier's implicit one) is poison and poisons the fold.
-fn fold_arms<T: Real>(
-    arm1: geom_core::Lever<T>,
-    arm2: geom_core::Lever<T>,
-    reach: geom_core::Lever<T>,
+/// [`folded_lever_arm`] of a length that is not a wedge's reach (an
+/// edge's own extent, a caller's stated scale): the least of it and the
+/// two faces' curvature arms.
+#[must_use]
+pub fn folded_lever<T: Real>(
+    s1: &Surface<T>,
+    s2: &Surface<T>,
+    p: Point3<T>,
+    lever: geom_core::Lever<T>,
 ) -> geom_core::Lever<T> {
-    arm1.min(arm2).min(reach)
+    folded_lever_arm(s1, s2, p, ReachBounds::exact(lever)).below()
 }
 
 /// **`tangent_second_order`** — the must-carry rule's one metered
@@ -1315,9 +1295,9 @@ fn second_order_verdict<T: Decide>(
     band: Band,
 ) -> Result<Decided, Indeterminate> {
     decide_at_reach(
-        (TANGENT_SECOND_ORDER, TANGENT_SECOND_ORDER_STRADDLE),
+        TANGENT_SECOND_ORDER_ROWS,
+        Levered::second(jet.kappa_rel.abs()),
         arm,
-        |arm| Margin::sagitta(jet.kappa_rel.abs(), arm),
         band,
     )
 }
@@ -1455,6 +1435,14 @@ pub const TANGENT_TUBE_MARGIN: &str = "tangent_tube_margin";
 /// [`TANGENT_TUBE_MARGIN`]'s straddle row ([`decide_at_reach`]).
 pub const TANGENT_TUBE_MARGIN_STRADDLE: &str = "tangent_tube_margin_straddle";
 
+/// The tube margin's rows at its reach ([`decide_at_reach`]): separated
+/// and not are two actions.
+pub const TANGENT_TUBE_MARGIN_ROWS: ReachRows = ReachRows {
+    name: TANGENT_TUBE_MARGIN,
+    straddle: TANGENT_TUBE_MARGIN_STRADDLE,
+    acts: Acts::EverySign,
+};
+
 /// **The tube decision**: whether `|κ_rel|`, read at least `kappa_min`
 /// at samples whose drift bound is `drift`, is bounded away from zero
 /// over the span they stand for. The one decision the tangency
@@ -1467,9 +1455,9 @@ pub(crate) fn tube_separation<T: Decide>(
     band: Band,
 ) -> Result<Decided, Indeterminate> {
     decide_at_reach(
-        (TANGENT_TUBE_MARGIN, TANGENT_TUBE_MARGIN_STRADDLE),
+        TANGENT_TUBE_MARGIN_ROWS,
+        Levered::second(kappa_min - drift),
         arm,
-        |arm| Margin::sagitta(kappa_min - drift, arm),
         band,
     )
 }
@@ -2446,36 +2434,20 @@ pub(crate) fn normals_alignment<T: Decide>(
     lever: geom_core::Lever<T>,
     band: Band,
 ) -> Result<AlignmentReading, Indeterminate> {
-    normals_alignment_at((name, name), n1, n2, lever.into(), band)
-}
-
-/// [`normals_alignment`] levered at a reach ([`decide_at_reach`]), under
-/// `names`: the decision's row and its straddle row.
-fn normals_alignment_at<T: Decide>(
-    names: (&'static str, &'static str),
-    n1: OutwardNormal<T>,
-    n2: OutwardNormal<T>,
-    lever: ReachBounds<'_, T>,
-    band: Band,
-) -> Result<AlignmentReading, Indeterminate> {
     let cosine = n1.vec().dot(n2.vec());
-    let decided = decide_at_reach(names, lever, |lever| Margin::levered(cosine, lever), band)?;
+    let decided = decide_reported(name, Margin::levered(cosine, lever), band)?;
     let alignment = match decided.sign {
         Sign::Positive => GradientAlignment::Same,
         Sign::Negative => GradientAlignment::Reversed,
         Sign::Zero => {
-            decide_positive(
-                GRADIENT_ALIGNMENT_LEVER,
-                Margin::of(lever.below().length()),
-                band,
-            )?;
+            decide_positive(GRADIENT_ALIGNMENT_LEVER, Margin::of(lever.length()), band)?;
             GradientAlignment::Perpendicular
         }
     };
     Ok(AlignmentReading {
         alignment,
         decided,
-        name: names.0,
+        name,
         band,
     })
 }
@@ -2486,21 +2458,19 @@ fn normals_alignment_at<T: Decide>(
 fn smooth_pairing<T: Decide>(
     n_plus: OutwardNormal<T>,
     n_minus: OutwardNormal<T>,
-    arm: ReachBounds<'_, T>,
+    arm: geom_core::Lever<T>,
     band: Band,
 ) -> Result<MaterialPairing, Indeterminate> {
-    normals_alignment_at(
-        ("material_wedge_side", "material_wedge_side_straddle"),
-        n_plus,
-        n_minus,
-        arm,
-        band,
-    )
-    .and_then(|reading| reading.pairing())
-    .map_err(|refusal| {
-        let (a, b) = (n_plus.vec(), n_minus.vec());
-        pairing_at_wedge(refusal, a.cross(b).norm(), arm.below(), band)
-    })
+    // A gate that passes only a definite sign: a Zero is `Perpendicular`,
+    // which [`AlignmentReading::pairing`] refuses whichever bound of the
+    // reach reads it, so it is levered at the bound from below the class
+    // was read on, alone ([`crate::gate_at_reach`]).
+    normals_alignment("material_wedge_side", n_plus, n_minus, arm, band)
+        .and_then(|reading| reading.pairing())
+        .map_err(|refusal| {
+            let (a, b) = (n_plus.vec(), n_minus.vec());
+            pairing_at_wedge(refusal, a.cross(b).norm(), arm, band)
+        })
 }
 
 /// **The pairing's refusal, quoted at the wedge where its tolerance would
@@ -2601,7 +2571,7 @@ mod tests {
             &floor,
             &wall,
             Point3::origin(),
-            fixture_lever(mid).into(),
+            crate::ReachBounds::exact(fixture_lever(mid)),
             b,
         )
         .map(|d| d.class())
@@ -2634,7 +2604,7 @@ mod tests {
             &floor,
             &leaning,
             Point3::origin(),
-            fixture_lever(arm).into(),
+            crate::ReachBounds::exact(fixture_lever(arm)),
             b,
         )
         .map(|d| d.class())
@@ -2651,7 +2621,7 @@ mod tests {
             &floor,
             &wall,
             Point3::origin(),
-            fixture_lever(0.5 * b.zero()).into(),
+            crate::ReachBounds::exact(fixture_lever(0.5 * b.zero())),
             b,
         )
         .map(|d| d.class())
@@ -2831,7 +2801,7 @@ mod tests {
                 &floor,
                 &leaning,
                 Point3::origin(),
-                fixture_lever(extent).into(),
+                crate::ReachBounds::exact(fixture_lever(extent)),
                 b,
             )
             .map(|d| d.class())
@@ -2856,7 +2826,7 @@ mod tests {
             &floor,
             &floor,
             Point3::origin(),
-            fixture_lever(mid).into(),
+            crate::ReachBounds::exact(fixture_lever(mid)),
             b,
         )
         .map(|d| d.class())
@@ -2892,9 +2862,15 @@ mod tests {
         let b = band();
         let extent = 7.0 * eps();
         let quoted = |s1: &Surface<f64>, s2: &Surface<f64>, p: Point3<f64>| {
-            let err = classify_dihedral(s1, s2, p, fixture_lever(extent).into(), b)
-                .map(|d| d.class())
-                .unwrap_err();
+            let err = classify_dihedral(
+                s1,
+                s2,
+                p,
+                crate::ReachBounds::exact(fixture_lever(extent)),
+                b,
+            )
+            .map(|d| d.class())
+            .unwrap_err();
             let geom_core::ErrorTextReading::Value(m) =
                 err.diag().margin.diagnostic_f64_for_error_text()
             else {
@@ -2927,7 +2903,7 @@ mod tests {
                 &cyl,
                 &pl,
                 p,
-                fixture_lever(extent).into(),
+                crate::ReachBounds::exact(fixture_lever(extent)),
                 just_below_the_offer(b, extent)
             )
             .map(|d| d.class())
@@ -2945,9 +2921,15 @@ mod tests {
             );
             let below = just_below_the_offer(b, extent);
             assert_eq!(
-                classify_dihedral(&floor, &at(theta), o, fixture_lever(extent).into(), below)
-                    .map(|d| d.class())
-                    .unwrap(),
+                classify_dihedral(
+                    &floor,
+                    &at(theta),
+                    o,
+                    crate::ReachBounds::exact(fixture_lever(extent)),
+                    below
+                )
+                .map(|d| d.class())
+                .unwrap(),
                 DihedralClass::Smooth,
                 "{theta:e}"
             );
@@ -2964,7 +2946,7 @@ mod tests {
                 &floor,
                 &at(theta),
                 o,
-                fixture_lever(extent).into(),
+                crate::ReachBounds::exact(fixture_lever(extent)),
                 just_below_the_offer(b, extent)
             )
             .map(|d| d.class())
@@ -2975,7 +2957,7 @@ mod tests {
                 &floor,
                 &at(theta),
                 o,
-                fixture_lever(extent).into(),
+                crate::ReachBounds::exact(fixture_lever(extent)),
                 just_below_the_offer(b, m)
             )
             .map(|d| d.class())
@@ -3097,7 +3079,9 @@ mod tests {
                         carrier,
                         interval,
                         // Faces that reach no farther than the edge.
-                        reach: fixture_lever(carrier.eval(t0).distance(carrier.eval(t1))).into(),
+                        reach: crate::ReachBounds::exact(fixture_lever(
+                            carrier.eval(t0).distance(carrier.eval(t1)),
+                        )),
                         witness: carrier.mid_point(t0, t1),
                     },
                     band(),
@@ -3237,7 +3221,7 @@ mod tests {
                     &carrier,
                     100.0,
                     100.0 + len,
-                    fixture_lever(len).into(),
+                    crate::ReachBounds::exact(fixture_lever(len)),
                     b,
                 )
             })
@@ -3326,7 +3310,7 @@ mod tests {
             &s2,
             interior_stations(&axis, f(0.0), f(1.0)).map(|(_, station)| (station, ())),
             &WalkSpan::along(&s1, &s2, &axis, f(0.0), f(1.0)),
-            fixture_lever(f(1.0)).into(),
+            crate::ReachBounds::exact(fixture_lever(f(1.0))),
             band(),
             script,
         )
@@ -3448,7 +3432,7 @@ mod tests {
                     &lean(0.0),
                     &lean(sin),
                     Point3::origin(),
-                    fixture_lever(T::from_f64(arm)).into(),
+                    crate::ReachBounds::exact(fixture_lever(T::from_f64(arm))),
                     b,
                 )
                 .map(|d| d.class())
@@ -3496,7 +3480,7 @@ mod tests {
                         Vec3::new(0.0, theta.sin(), theta.cos()).map(T::from_f64),
                         true,
                     ),
-                    fixture_lever(T::from_f64(arm)).into(),
+                    fixture_lever(T::from_f64(arm)),
                     b,
                 )
                 .unwrap_err()
@@ -3620,25 +3604,30 @@ mod tests {
         let n = geom::test_support::unit_patch();
         let o = Point3::origin();
         assert!(
-            folded_lever_arm(&p, &n, o, fixture_lever(1.0).into())
+            folded_lever_arm(&p, &n, o, crate::ReachBounds::exact(fixture_lever(1.0)))
                 .below()
                 .length()
                 .is_nan()
         );
         assert!(
-            folded_lever_arm(&n, &p, o, fixture_lever(1.0).into())
+            folded_lever_arm(&n, &p, o, crate::ReachBounds::exact(fixture_lever(1.0)))
                 .below()
                 .length()
                 .is_nan()
         );
         assert!(
-            folded_lever_arm(&p, &p, o, fixture_lever(f64::NAN).into())
-                .below()
-                .length()
-                .is_nan()
+            folded_lever_arm(
+                &p,
+                &p,
+                o,
+                crate::ReachBounds::exact(fixture_lever(f64::NAN))
+            )
+            .below()
+            .length()
+            .is_nan()
         );
         assert_eq!(
-            folded_lever_arm(&p, &p, o, fixture_lever(1.0).into())
+            folded_lever_arm(&p, &p, o, crate::ReachBounds::exact(fixture_lever(1.0)))
                 .below()
                 .length(),
             1.0
@@ -3653,7 +3642,7 @@ mod tests {
             &s1,
             &s2,
             Point3::origin(),
-            fixture_lever(1.0).into(),
+            crate::ReachBounds::exact(fixture_lever(1.0)),
             band(),
         )
         .map(|d| d.class())
@@ -3669,7 +3658,7 @@ mod tests {
             &s1,
             &s2,
             Point3::origin(),
-            fixture_lever(1.0).into(),
+            crate::ReachBounds::exact(fixture_lever(1.0)),
             band(),
         )
         .map(|d| d.class())
@@ -3682,7 +3671,7 @@ mod tests {
             &s1,
             &s3,
             Point3::origin(),
-            fixture_lever(1.0).into(),
+            crate::ReachBounds::exact(fixture_lever(1.0)),
             band(),
         )
         .map(|d| d.class())
@@ -3703,7 +3692,7 @@ mod tests {
             &s1,
             &s2,
             Point3::origin(),
-            fixture_lever(1.0).into(),
+            crate::ReachBounds::exact(fixture_lever(1.0)),
             band(),
         )
         .map(|d| d.class())
@@ -3729,16 +3718,28 @@ mod tests {
         // the line through the origin parallel to y (lowest generator).
         let s1 = plane(Vec3::unit_z(), Vec3::unit_x());
         let p = Point3::origin();
-        let c = classify_dihedral(&s1, &cyl, p, fixture_lever(10.0).into(), band())
-            .map(|d| d.class())
-            .unwrap();
+        let c = classify_dihedral(
+            &s1,
+            &cyl,
+            p,
+            crate::ReachBounds::exact(fixture_lever(10.0)),
+            band(),
+        )
+        .map(|d| d.class())
+        .unwrap();
         assert_eq!(c, DihedralClass::Smooth);
         // A definitely-tilted plane through the same line: transverse.
         let tilt = std::f64::consts::FRAC_PI_4;
         let s2 = plane(Vec3::new(tilt.sin(), 0.0, tilt.cos()), Vec3::unit_y());
-        let c = classify_dihedral(&s2, &cyl, p, fixture_lever(10.0).into(), band())
-            .map(|d| d.class())
-            .unwrap();
+        let c = classify_dihedral(
+            &s2,
+            &cyl,
+            p,
+            crate::ReachBounds::exact(fixture_lever(10.0)),
+            band(),
+        )
+        .map(|d| d.class())
+        .unwrap();
         assert_eq!(c, DihedralClass::Transverse);
     }
 
@@ -3757,7 +3758,7 @@ mod tests {
             &cone,
             &s1,
             Point3::origin(),
-            fixture_lever(1.0).into(),
+            crate::ReachBounds::exact(fixture_lever(1.0)),
             band(),
         )
         .map(|d| d.class())
@@ -3800,7 +3801,7 @@ mod tests {
             &cone,
             &s1,
             Point3::origin(),
-            fixture_lever(1.0).into(),
+            crate::ReachBounds::exact(fixture_lever(1.0)),
             band(),
         )
         .map(|d| d.class())
@@ -3847,7 +3848,15 @@ mod tests {
         sense2: bool,
         p: Point3<f64>,
     ) -> Result<MaterialPairing, WedgeEscalation> {
-        match classify_dihedral(s1, s2, p, fixture_lever(1.0).into(), band()).unwrap() {
+        match classify_dihedral(
+            s1,
+            s2,
+            p,
+            crate::ReachBounds::exact(fixture_lever(1.0)),
+            band(),
+        )
+        .unwrap()
+        {
             Dihedral::Tangent(t) => t.pairing([sense1, sense2], band()),
             Dihedral::Corner(_) => panic!("the faces read a corner at {p:?}"),
         }
@@ -3864,9 +3873,15 @@ mod tests {
         let s2 = plane(Vec3::unit_z(), Vec3::unit_y());
         let p = Point3::origin();
         assert_eq!(
-            classify_dihedral(&s1, &s2, p, fixture_lever(1.0).into(), band())
-                .map(|d| d.class())
-                .unwrap(),
+            classify_dihedral(
+                &s1,
+                &s2,
+                p,
+                crate::ReachBounds::exact(fixture_lever(1.0)),
+                band()
+            )
+            .map(|d| d.class())
+            .unwrap(),
             DihedralClass::Smooth
         );
         assert_eq!(
@@ -3905,9 +3920,15 @@ mod tests {
         };
         let p = Point3::origin();
         assert_eq!(
-            classify_dihedral(&inner, &outer, p, fixture_lever(1.0).into(), band())
-                .map(|d| d.class())
-                .unwrap(),
+            classify_dihedral(
+                &inner,
+                &outer,
+                p,
+                crate::ReachBounds::exact(fixture_lever(1.0)),
+                band()
+            )
+            .map(|d| d.class())
+            .unwrap(),
             DihedralClass::Smooth
         );
         // Material between them: the inner cylinder bounds it from
@@ -3973,7 +3994,7 @@ mod tests {
             &s1,
             &geom::test_support::unit_patch(),
             Point3::origin(),
-            fixture_lever(1.0).into(),
+            crate::ReachBounds::exact(fixture_lever(1.0)),
             band(),
         )
         .map(|d| d.class())
@@ -4028,7 +4049,7 @@ mod tests {
                 &cap,
                 &cyl(delta),
                 p(delta),
-                fixture_lever(extent).into(),
+                crate::ReachBounds::exact(fixture_lever(extent)),
                 band(),
             )
         };
@@ -4050,7 +4071,7 @@ mod tests {
             &cap,
             &cyl(0.51 * r),
             p(0.51 * r),
-            fixture_lever(extent).into(),
+            crate::ReachBounds::exact(fixture_lever(extent)),
             band(),
         )
         .map(|d| d.class())
@@ -4067,7 +4088,7 @@ mod tests {
                 radius: 1.0,
             },
             Point3::new(f64::NAN, 1.0, 0.0),
-            fixture_lever(1.0).into(),
+            crate::ReachBounds::exact(fixture_lever(1.0)),
             band(),
         );
         assert!(
@@ -4112,7 +4133,14 @@ mod tests {
         ));
         let edge = geom::Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x());
         let ask = |a: (crate::SurfaceKey, &Surface<f64>), b| {
-            reask_chart([a, b], &edge, (0.0, 1.0), fixture_lever(1.0).into(), band).unwrap()
+            reask_chart(
+                [a, b],
+                &edge,
+                (0.0, 1.0),
+                crate::ReachBounds::exact(fixture_lever(1.0)),
+                band,
+            )
+            .unwrap()
         };
         assert!(
             matches!(
@@ -4216,7 +4244,7 @@ mod seam_rows {
         classify_seam(
             [a, b],
             ORIGIN,
-            fixture_lever(reach).into(),
+            crate::ReachBounds::exact(fixture_lever(reach)),
             Some(NurbsLane::certified()),
             band(),
         )
@@ -4442,7 +4470,7 @@ mod seam_rows {
         let unread = classify_seam(
             [at(&steep, 0.0), at(&ground, 0.0)],
             ORIGIN,
-            reach_of(1.0).into(),
+            crate::ReachBounds::exact(reach_of(1.0)),
             None::<geom_core::NoLane>,
             band(),
         );
@@ -4488,7 +4516,7 @@ mod seam_rows {
             &plane(Vec3::new(0.0, 0.0, 1.0)),
             &plane(Vec3::new(0.0, -sin, (1.0 - sin * sin).sqrt())),
             ORIGIN,
-            fixture_lever(reach).into(),
+            crate::ReachBounds::exact(fixture_lever(reach)),
             b,
         )
         .map(|d| d.class());
@@ -4530,7 +4558,7 @@ mod seam_rows {
                 &plane(Vec3::new(0.0, -s, c)),
                 &plane(Vec3::new(0.0, 0.0, 1.0)),
                 ORIGIN,
-                fixture_lever(1.0).into(),
+                crate::ReachBounds::exact(fixture_lever(1.0)),
                 band()
             )
             .map(|d| d.class()),
@@ -4608,7 +4636,7 @@ mod seam_rows {
                 &plane(Vec3::new(0.0, -s, c)),
                 &other,
                 ORIGIN,
-                fixture_lever(1.0).into(),
+                crate::ReachBounds::exact(fixture_lever(1.0)),
                 band()
             )
             .map(|d| d.class()),
@@ -4638,7 +4666,7 @@ mod seam_rows {
                 &plane(Vec3::new(0.0, 0.0, 1.0)),
                 &other,
                 ORIGIN,
-                fixture_lever(1.0).into(),
+                crate::ReachBounds::exact(fixture_lever(1.0)),
                 band()
             )
             .map(|d| d.class()),
@@ -4682,13 +4710,19 @@ mod seam_rows {
                     classify_seam(
                         [SeamFace::Analytic(a), SeamFace::Analytic(b)],
                         ORIGIN,
-                        fixture_lever(1.0).into(),
+                        crate::ReachBounds::exact(fixture_lever(1.0)),
                         Some(NurbsLane::certified()),
                         band()
                     ),
-                    wedge_decided(a, b, ORIGIN, fixture_lever(1.0).into(), band())
-                        .map(|(class, _)| class)
-                        .map_err(|e| SeamEscalation::Lever(e.into_lever())),
+                    wedge_decided(
+                        a,
+                        b,
+                        ORIGIN,
+                        crate::ReachBounds::exact(fixture_lever(1.0)),
+                        band()
+                    )
+                    .map(|(class, _)| class)
+                    .map_err(|e| SeamEscalation::Lever(e.into_lever())),
                     "{what}, {a:?} against {b:?}"
                 );
             }
@@ -4711,7 +4745,7 @@ mod seam_rows {
             classify_seam(
                 [SeamFace::Analytic(&wall), SeamFace::Analytic(&flat)],
                 ORIGIN,
-                fixture_lever(1.0).into(),
+                crate::ReachBounds::exact(fixture_lever(1.0)),
                 Some(NurbsLane::certified()),
                 band()
             ),
@@ -4766,8 +4800,8 @@ mod bend_rows {
     fn verdict(a: &Surface<f64>, b: &Surface<f64>, t0: f64, t1: f64) -> MustCarryVerdict {
         let rim = rim();
         let reach = fixture_lever(1.0);
-        let ab = must_carry_over_edge(a, b, &rim, t0, t1, reach.into(), band());
-        let ba = must_carry_over_edge(b, a, &rim, t0, t1, reach.into(), band());
+        let ab = must_carry_over_edge(a, b, &rim, t0, t1, crate::ReachBounds::exact(reach), band());
+        let ba = must_carry_over_edge(b, a, &rim, t0, t1, crate::ReachBounds::exact(reach), band());
         assert_eq!(ab, ba, "the rule is symmetric over [{t0}, {t1}]");
         ab
     }
@@ -4839,7 +4873,7 @@ mod bend_rows {
         let read = |sense| {
             let walk =
                 crate::WedgeWalk::along_edge(side(&pipe, true), side(&bend, sense), &rim, t0, t1);
-            crate::edge_wedge_over(&walk, fixture_lever(1.0).into(), band())
+            crate::edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band())
         };
         assert!(
             matches!(
@@ -4883,7 +4917,8 @@ mod bend_rows {
             .unwrap();
         let jet = crate::tangent::tangent_jet(&pipe(), &bend(), mid.p, mid.tau);
         assert!(
-            second_order_verdict(&jet, fixture_lever(1.0).into(), band()).is_err(),
+            second_order_verdict(&jet, crate::ReachBounds::exact(fixture_lever(1.0)), band())
+                .is_err(),
             "the middle station's sagitta is in band: κ_rel {}",
             jet.kappa_rel
         );
@@ -4899,9 +4934,18 @@ mod bend_rows {
         let walk = |sense| {
             crate::WedgeWalk::along_edge(side(&pipe, true), side(&bend, sense), &rim, t0, t1)
         };
-        let routed =
-            |sense| crate::rim_routing_wedge(&walk(sense), fixture_lever(1.0).into(), band());
-        let folded = crate::edge_wedge_over(&walk(true), fixture_lever(1.0).into(), band());
+        let routed = |sense| {
+            crate::rim_routing_wedge(
+                &walk(sense),
+                crate::ReachBounds::exact(fixture_lever(1.0)),
+                band(),
+            )
+        };
+        let folded = crate::edge_wedge_over(
+            &walk(true),
+            crate::ReachBounds::exact(fixture_lever(1.0)),
+            band(),
+        );
         assert!(
             matches!(
                 routed(true),
@@ -4947,7 +4991,11 @@ mod bend_rows {
         ] {
             let walk =
                 crate::WedgeWalk::along_edge(side(&pipe, true), side(&bend, false), &rim, t0, t1);
-            let v = crate::edge_wedge_over(&walk, fixture_lever(1.0).into(), band());
+            let v = crate::edge_wedge_over(
+                &walk,
+                crate::ReachBounds::exact(fixture_lever(1.0)),
+                band(),
+            );
             assert!(
                 matches!(
                     v,
@@ -4981,7 +5029,12 @@ mod bend_rows {
                         .abs()
                 })
                 .fold(f64::MAX, f64::min);
-            let tube = tube_separation(least, drift, fixture_lever(1.0).into(), band());
+            let tube = tube_separation(
+                least,
+                drift,
+                crate::ReachBounds::exact(fixture_lever(1.0)),
+                band(),
+            );
             assert!(
                 !matches!(
                     tube,
@@ -5054,7 +5107,7 @@ mod bend_rows {
             &end,
             t0,
             t1,
-            fixture_lever(1.0).into(),
+            crate::ReachBounds::exact(fixture_lever(1.0)),
             band(),
         );
         assert_eq!(

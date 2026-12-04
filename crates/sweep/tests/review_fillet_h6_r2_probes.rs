@@ -73,9 +73,15 @@ fn worst_rim_verdict(eps: f64, k: f64, arm: f64) -> Result<DihedralClass, String
     let cap = cap_plane(Vec3::new(0.0, 0.0, 1.0));
     let wall = wall_plane(Vec3::new(0.0, 1.0, 0.0), w);
     let arm = geom_core::test_support::fixture_lever(arm);
-    classify_dihedral(&cap, &wall, Point3::new(0.0, 0.0, 0.0), arm.into(), band)
-        .map(|d| d.class())
-        .map_err(|e| format!("{e:?}"))
+    classify_dihedral(
+        &cap,
+        &wall,
+        Point3::new(0.0, 0.0, 0.0),
+        geom_brep::ReachBounds::exact(arm),
+        band,
+    )
+    .map(|d| d.class())
+    .map_err(|e| format!("{e:?}"))
 }
 
 /// **The loose bound closes only above `K = √2`.**

@@ -97,7 +97,7 @@ fn certify(
         carrier.eval(t0),
         carrier.eval(t1),
         &lookup,
-        fixture_lever(1.0).into(),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band,
         NurbsLane::certified(),
     )
@@ -235,13 +235,20 @@ fn every_closed_form_kind_owes_limb_2_through_the_lane() {
             start,
             end,
             &lookup,
-            fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             lane,
         )
         .unwrap_or_else(|e| panic!("{name}: the exact carrier certifies: {e:?}"));
         let at_rest = edge
-            .recertify(start, end, &lookup, fixture_lever(1.0).into(), band(), lane)
+            .recertify(
+                start,
+                end,
+                &lookup,
+                geom_brep::ReachBounds::exact(fixture_lever(1.0)),
+                band(),
+                lane,
+            )
             .unwrap_or_else(|e| panic!("{name}: rest re-derives the certificate: {e:?}"));
         assert_eq!(
             format!("{at_rest:?}"),

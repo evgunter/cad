@@ -293,13 +293,16 @@ fn assert_same_recourse(definite: &BlendError, escalated: &BlendError, fragment:
 #[test]
 fn trio_spine_regularity() {
     let b = band();
-    // Definitely negative: r = 1, spine curvature 2 ⇒ 1 − 2 = −1.
-    let definite = spine_regularity(2.0, 1.0, b).unwrap_err();
-    // Exactly on: r·κ = 1 ⇒ margin exactly 0 — a refusal, not a pass.
-    let exact = spine_regularity(1.0, 1.0, b).unwrap_err();
+    let size = |x: f64| geom_core::Size::new(x).unwrap();
+    let spine = sweep::blend::arms::Spine::Circle;
+    let b = (topo::EdgeKey::default(), b);
+    // Definitely negative: r = 1, spine radius 1/2 ⇒ 1 − 2 = −1.
+    let definite = spine_regularity(spine(0.5), size(1.0), b).unwrap_err();
+    // Exactly on: s = r ⇒ margin exactly 0 — a refusal, not a pass.
+    let exact = spine_regularity(spine(1.0), size(1.0), b).unwrap_err();
     assert!(matches!(exact, BlendError::SpineIrregular { .. }));
-    // In band: margin = 5ε.
-    let escalated = spine_regularity((1.0 - in_band()) / 1.0, 1.0, b).unwrap_err();
+    // In band: margin about 5ε.
+    let escalated = spine_regularity(spine(1.0 / (1.0 - in_band())), size(1.0), b).unwrap_err();
     assert_same_recourse(
         &definite,
         &escalated,
@@ -485,7 +488,7 @@ fn plane_wedge(na: Vec3<f64>, nb: Vec3<f64>) -> geom_brep::WedgeVerdict {
     let walk = geom_brep::WedgeWalk::along_edge(side(&a), side(&b), &axis, 0.0, 1.0);
     geom_brep::edge_wedge_over(
         &walk,
-        geom_core::test_support::fixture_lever(1.0).into(),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
     )
 }

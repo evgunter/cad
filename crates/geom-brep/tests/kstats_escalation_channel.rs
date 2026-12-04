@@ -150,7 +150,7 @@ fn the_dihedral_arm_gate_records_its_escalation() {
         &s1,
         &s2,
         Point3::origin(),
-        fixture_lever(0.0f64).into(),
+        geom_brep::ReachBounds::exact(fixture_lever(0.0f64)),
         band,
     );
     let recorded = bracket.finish();
@@ -180,7 +180,13 @@ fn the_dihedral_sign_gate_records_its_escalation() {
     let s_minus = plane(Vec3::new(0.0, 1.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
     assert!(
         matches!(
-            classify_dihedral(&s_plus, &s_minus, Point3::origin(), metre.into(), band),
+            classify_dihedral(
+                &s_plus,
+                &s_minus,
+                Point3::origin(),
+                geom_brep::ReachBounds::exact(metre),
+                band
+            ),
             Ok(geom_brep::Dihedral::Corner(_))
         ),
         "perpendicular planes read a corner"
@@ -194,7 +200,7 @@ fn the_dihedral_sign_gate_records_its_escalation() {
     };
     let walk = geom_brep::WedgeWalk::along_edge(side(&s_plus), side(&s_minus), &across, 0.0, 1.0);
     let bracket = Bracket::open();
-    let out = geom_brep::edge_wedge_over(&walk, metre.into(), band);
+    let out = geom_brep::edge_wedge_over(&walk, geom_brep::ReachBounds::exact(metre), band);
     let recorded = bracket.finish();
     let geom_brep::WedgeVerdict::InBand(escalation) = out else {
         panic!("a zero sign escalates, got {out:?}");

@@ -1,59 +1,161 @@
+"""Plants each mutant of PR 7262's table on the tree it runs in, runs the
+tests named beside it, records which fail, and restores the files.
+
+Run from the repository root: python3 analysis/oneround/turn-lever/mutants.py
+[name ...] [--out FILE]. CARGO_TARGET_DIR is the caller's; results go to FILE
+(default: mutants-result.txt in the current directory), one line per run.
+"""
+
 import os
 import subprocess
 import sys
 import time
 
-os.chdir('/home/user/cad')
-D='crates/topo/src/pcurves/decision.rs'
-R='crates/geom-brep/src/reach.rs'
-W='crates/topo/src/wedge_reach.rs'
-GB="-p geom-brep -E test(/reach::tests/)"
-TW="-p topo -E test(/wedge_reach::tests/)"
-SW="-p sweep -E test(/a_plane_through_a_pole_cuts_a_cap|contact_edge_must_carry|a_finished_body_reads_no_cover/)"
-TOPO="-p topo --lib"
-M=[
- ("bounds_swapped",[(R,"let lower = geom_core::k_stats::decide_reported(names.0, margin(reach.below), band)?;","let lower = geom_core::k_stats::decide_reported(names.0, margin(reach.above().unwrap_or(reach.below)), band)?;"),(R,"let upper = geom_core::k_stats::decide_reported(names.0, margin(above), band)?;","let upper = geom_core::k_stats::decide_reported(names.0, margin(reach.below), band)?;")],[GB]),
- ("fold_put_back",[(W,"geom_brep::checked_above(self.below, above, self.reader.band)","geom_brep::checked_above(self.below, above.max(self.below), self.reader.band)")],[TW,SW]),
- ("door_rebased_run",[("crates/topo/src/euler.rs","let reach_read = crate::wedge_reach::wedge_reach_unfinished(","let reach_read = crate::wedge_reach::wedge_reach(")],[TW,SW,TOPO]),
- ("door_attach",[("crates/topo/src/attach.rs","crate::wedge_reach::WedgeReach::unfinished(self, band)","crate::wedge_reach::WedgeReach::new(self, band)")],[TW,SW,TOPO]),
- ("door_graft",[("crates/topo/src/boolean/combine.rs","let reach_read = crate::wedge_reach::wedge_reach_unfinished(","let reach_read = crate::wedge_reach::wedge_reach(")],[TW,SW,TOPO]),
- ("door_pending_slot",[(W,"self.reader.unfinished || self.faces.into_iter().any(pending)","{ let _ = pending; self.reader.unfinished }")],[TW,SW,TOPO]),
- ("backstop_count",[(R,"        INVERTED.fetch_add(1, Ordering::Relaxed);\n","")],[GB,TW]),
- ("zero_served_below_only",[(R,"""        return Err(geom_core::k_stats::gate_rejection(
-            names.0,
+R = "crates/geom-brep/src/reach.rs"
+EN = "crates/geom-brep/src/enters.rs"
+W = "crates/topo/src/wedge_reach.rs"
+D = "crates/topo/src/pcurves/decision.rs"
+C = "crates/topo/src/cover.rs"
+
+GB = "-p geom-brep -E test(/reach::tests/)"
+TW = (
+    "-p topo -E test(/wedge_reach::tests|turn_reach_rows|cover_reach_rows"
+    "|rim_face_opposed_rows|touch_sheets_part_rows/)"
+)
+SLIT = "-p topo -E test(/pole_slit_tests|a_slit_tip_at_a_cone_apex/)"
+SW = (
+    "-p sweep -E test(/a_plane_through_a_pole_cuts_a_cap|contact_edge_must_carry"
+    "|a_finished_body_reads_no_cover/)"
+)
+
+ZERO_REFUSED = """        return Err(geom_core::k_stats::gate_rejection(
+            rows.name,
             lower,
             band,
             SizedPass::NonZero,
-        ));""","""        let _ = SizedPass::NonZero; return Ok((lower, None));""")],[GB]),
- ("sign_served_above_only",[(R,"Sign::Positive => Err(geom_core::k_stats::straddle(names.1, lower, upper, band)),","Sign::Positive => Ok((upper, Some(above))),"),(R,"Sign::Negative => Err(geom_core::k_stats::straddle(names.1, upper, lower, band)),","Sign::Negative => Ok((upper, Some(above))),")],[GB]),
- ("pole_cap_turn",[("crates/topo/src/pcurves/decision.rs","geom::Surface::Sphere { .. } | geom::Surface::Torus { .. } => surface.cover().ok(),","geom::Surface::Sphere { .. } | geom::Surface::Torus { .. } => None,")],[SW]),
- ("placeholder_attribution",[(W,"self.reader.unfinished || self.faces.into_iter().any(pending)","{ let _ = pending; true }")],[TW,SW]),
- ("turn_minted_above_none",[(D,".and_then(|above| geom_brep::checked_above(below, above, band));",".and_then(|above| geom_brep::checked_above(below, above, band)).filter(|_| false);")],[SW]),
- ("turn_stored_above_none",[(D,"            above: bounds.above(),\n","            above: bounds.above().filter(|_| false),\n")],[SW]),
- ("door_tier3",[("crates/topo/src/validate.rs","let wedges = crate::WedgeReach::new(body, band);","let wedges = crate::WedgeReach::unfinished(body, band);")],[TW,SW,TOPO]),
+        ));"""
+STRADDLES = """        (Sign::Positive, _) => Err(geom_core::k_stats::straddle(
+            rows.straddle,
+            lower,
+            upper,
+            band,
+        )),
+        (Sign::Negative, _) => Err(geom_core::k_stats::straddle(
+            rows.straddle,
+            upper,
+            lower,
+            band,
+        )),"""
+TURN_REFUSED = """        Err(cause) => Err(geom_brep::WalkStop {
+            miss: BranchMiss::Undecided(cause),
+            astride: stop.astride,
+        }),"""
+UNFINISHED = "let reach_read = crate::wedge_reach::wedge_reach_unfinished("
+PLANE_PANIC = """    assert!(
+        !matches!(surface, Some(Surface::Plane { .. })),"""
+
+M = [
+    ("bounds_swapped", [
+        (R, "decide_reported(rows.name, reading.at(reach.below()), band)?;",
+         "decide_reported(rows.name, reading.at(reach.above(band).unwrap_or(reach.below())), band)?;"),
+        (R, "decide_reported(rows.name, reading.at(above), band)?;",
+         "decide_reported(rows.name, reading.at(reach.below()), band)?;")], [GB]),
+    ("zero_served_below_only", [(R, ZERO_REFUSED, "        return Ok(lower);")], [GB, TW]),
+    ("sign_served_above_only", [(R, STRADDLES, "        (_, _) => Ok(lower),")], [GB, TW]),
+    ("r2_every_zero_served_from_below", [(R, "    if reach.is_exact() {", "    if true || reach.is_exact() {")],
+     [GB, TW, SLIT, SW]),
+    ("acts_ignored", [(R, "        (sign, Acts::ZeroAs(alike)) if sign == alike => Ok(lower),\n", "")], [GB, TW]),
+    ("gate_rows_every_sign", [
+        ("crates/topo/src/boolean/join.rs", "acts: geom_brep::Acts::ZeroAs(Sign::Positive),",
+         "acts: geom_brep::Acts::EverySign,"),
+        ("crates/topo/src/boolean/reduce.rs", "acts: geom_brep::Acts::ZeroAs(Sign::Positive),",
+         "acts: geom_brep::Acts::EverySign,")], [TW]),
+    ("cap_no_bound_without_a_cover", [
+        (R, "        Some(cover(self.above).map_or(cap, |read| read.min(cap)))",
+         "        cover(self.above).map(|read| read.min(cap))")], [GB]),
+    ("binding_fold_reads_the_cover", [(R, "            return Some(cap);", "            let _ = cap;")], [GB]),
+    ("enters_material_below_only", [
+        (EN, "        crate::Levered::first(rise),\n        reach,\n        band,",
+         "        crate::Levered::first(rise),\n        crate::ReachBounds::exact(reach.below()),\n        band,")],
+     [GB]),
+    ("fold_put_back", [(W, "            Some(above)\n        })", "            Some(above.max(self.below))\n        })")], [TW]),
+    ("r1_exact_from_below", [(W, "ReachBounds::lazy(self.below, self)", "ReachBounds::exact(self.below)")],
+     [TW, SLIT, SW]),
+    ("r1_every_reach_unbounded", [(W, "ReachBounds::lazy(self.below, self)", "ReachBounds::below_only(self.below)")],
+     [TW, SW]),
+    ("door_rebased_run", [("crates/topo/src/euler.rs", UNFINISHED, "let reach_read = crate::wedge_reach(")], [TW]),
+    ("door_attach", [("crates/topo/src/attach.rs", "WedgeReach::unfinished(self, band)", "WedgeReach::new(self, band)")],
+     [TW]),
+    ("door_graft", [("crates/topo/src/boolean/combine.rs", UNFINISHED, "let reach_read = crate::wedge_reach(")], [TW]),
+    ("r1_doors_finished_needle_in_comment", [
+        ("crates/topo/src/euler.rs", UNFINISHED,
+         "// wedge_reach_unfinished(\n            let reach_read = crate::wedge_reach(")], [TW]),
+    ("door_tier3", [("crates/topo/src/validate.rs", "let wedges = crate::WedgeReach::new(body, band);",
+                     "let wedges = crate::WedgeReach::unfinished(body, band);")], [SW, "-p topo --lib"]),
+    ("plane_cover_miss_not_a_bug", [(W, PLANE_PANIC, "    assert!(\n        true,")], [TW]),
+    ("curved_cover_miss_kept", [
+        (W, "    if crate::cover::holds_points(&cover, points, band) {",
+         "    if true || crate::cover::holds_points(&cover, points, band) {")], [TW]),
+    ("pole_cap_turn", [
+        (C, "Surface::Torus { .. } => surface\n            .cover()\n            .ok()\n",
+         "Surface::Torus { .. } => None::<Cover<T>>\n")], [SW]),
+    ("turn_minted_above_none", [(D, "&points, band)\n        .map(", "&points, band)\n        .filter(|_| false)\n        .map(")], [SW]),
+    ("turn_stored_above_none", [(D, "            above: read.above_now(),", "            above: None,")], [SLIT]),
+    ("r1_turn_on_mark_below_only", [(D, TURN_REFUSED, "        Err(_) => Err(stop),")], [TW, SLIT]),
+    ("r1_nearer_takes_the_farther_above", [(D, "(Some(a), Some(b)) => Some(a.min(b)),",
+                                            "(Some(a), Some(b)) => Some(a.max(b)),")], [TW, SLIT]),
+    ("r1_farther_takes_the_nearer", [
+        (W, "self.0.below.max(self.1.below)", "self.0.below.min(self.1.below)"),
+        (W, "Some(self.0.above()?.max(self.1.above()?))", "Some(self.0.above()?.min(self.1.above()?))")], [TW]),
+    ("r1_minted_cover_a_union", [(C, "Some(arcs.hull(held).convex())", "Some(arcs.hull(held))")], [TW]),
+    ("r1_minted_cover_first_arc_only", [
+        (C, ".reduce(|a, b| Some(a?.hull(b?)))\n            .flatten()?;\n        let held",
+         ".reduce(|a, _| a)\n            .flatten()?;\n        let held")], [TW]),
+    ("r1_cone_cover_without_apex", [(C, "Surface::Cone { frame, .. } => ruled(Some(frame.origin())),",
+                                     "Surface::Cone { .. } => ruled(None),")], [TW]),
 ]
-only=sys.argv[1:]
-env=dict(os.environ,CARGO_INCREMENTAL='0',CARGO_TARGET_DIR='/home/user/tl-m-target')
-for name,edits,runs in M:
-    if only and name not in only:
-        continue
-    files=set(f for f,_,_ in edits)
-    for f,old,new in edits:
-        s=open(f).read()
-        assert s.count(old)==1,(name,f,old)
-        open(f,'w').write(s.replace(old,new))
-    try:
-        for r in runs:
-            t=time.time()
-            p=subprocess.run(['cargo','nextest','run','--cargo-quiet','--no-fail-fast','--profile','default',*r.split()],env=env,capture_output=True,text=True)
-            out=p.stdout+p.stderr
-            fails=[line.strip() for line in out.splitlines() if line.strip().startswith(('FAIL','TIMEOUT','SIGSEGV','SIGABRT'))]
-            summ=[line.strip() for line in out.splitlines() if 'Summary' in line or line.startswith('error')]
-            with open('/home/user/tl-logs/mut/result.txt','a') as o:
-                o.write(f"{name}\t{r}\t{int(time.time()-t)}s\t{summ[-1] if summ else 'NO SUMMARY rc=%d'%p.returncode}\n")
-                for line in fails:
-                    o.write(f"    {line[:200]}\n")
-            open(f'/home/user/tl-logs/mut/{name}.log','a').write(out)
-    finally:
-        subprocess.run(['git','checkout','--',*sorted(files)])
-open('/home/user/tl-logs/mut/result.txt','a').write("DONE\n")
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    out = "mutants-result.txt"
+    if "--out" in args:
+        i = args.index("--out")
+        out = args[i + 1]
+        del args[i:i + 2]
+    env = dict(os.environ, CARGO_INCREMENTAL="0")
+    for name, edits, runs in M:
+        if args and name not in args:
+            continue
+        files = sorted({f for f, _, _ in edits})
+        for f, old, new in edits:
+            with open(f) as fh:
+                text = fh.read()
+            assert text.count(old) == 1, (name, f, old)
+            with open(f, "w") as fh:
+                fh.write(text.replace(old, new))
+        try:
+            for r in runs:
+                t = time.time()
+                cmd = ["cargo", "nextest", "run", "--cargo-quiet", "--no-fail-fast", *r.split()]
+                p = subprocess.run(cmd, env=env, capture_output=True, text=True)
+                text = p.stdout + p.stderr
+                fails = sorted({
+                    line.strip().split("] ")[-1]
+                    for line in text.splitlines()
+                    if line.strip().startswith(("FAIL", "SIGABRT", "TIMEOUT"))
+                })
+                built = "error[" not in text and "could not compile" not in text
+                with open(out, "a") as o:
+                    o.write(f"{name}\t{r}\t{int(time.time() - t)}s\t"
+                            f"{'builds' if built else 'DOES NOT BUILD'}\t{len(fails)} failed\n")
+                    for line in fails:
+                        o.write(f"    {line[:200]}\n")
+        finally:
+            subprocess.run(["git", "checkout", "--", *files], check=True)
+    with open(out, "a") as o:
+        o.write("DONE\n")
+
+
+if __name__ == "__main__":
+    main()

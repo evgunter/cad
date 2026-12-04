@@ -45,6 +45,10 @@ use test_utils::source::{NameCarrier, crate_dir, predicate_census, roster_violat
 /// An entry that matches nothing in `src` now is not a red: it reads
 /// nothing and excuses nothing, and it goes stale silently.
 const CARRIERS: &[NameCarrier] = &[
+    // `geom_core::running::dehomogenized` and `Tracked::dehomogenized`
+    // hand their caller's name to `Rounded::divisor` in geom-core.
+    NameCarrier::Call("dehomogenized"),
+    NameCarrier::Const("WEIGHT"),
     NameCarrier::Const("SQUARE_FOLD_HALF"),
     NameCarrier::Const("OVAL_SIDE"),
     NameCarrier::Const("OVAL_IN_BAND"),
@@ -82,6 +86,9 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("DIHEDRAL_WEDGE_STRADDLE"),
     NameCarrier::Const("TANGENT_SECOND_ORDER_STRADDLE"),
     NameCarrier::Const("TANGENT_TUBE_MARGIN_STRADDLE"),
+    // Whether a fold's arm sets a reach at both bounds
+    // (`ReachBounds::above`).
+    NameCarrier::Const("REACH_FOLD_BINDS"),
     NameCarrier::Const("TANGENT_SECOND_ORDER"),
     NameCarrier::Const("MATERIAL_CUSP_SIDE"),
     NameCarrier::Const("TANGENT_TUBE_MARGIN"),
@@ -109,7 +116,6 @@ const CARRIERS: &[NameCarrier] = &[
     // The forwarders that hand on their callers' names, declared so
     // those names are read.
     NameCarrier::Call("apart_in_order_as"),
-    NameCarrier::Call("normals_alignment_at"),
     NameCarrier::Call("stops"),
     NameCarrier::Call("probe_pick"),
     NameCarrier::Call("span_incidence_as"),
@@ -146,6 +152,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("spread_readings"),
     NameCarrier::Call("harmonic_roots_as"),
     NameCarrier::Call("constant_residual_as"),
+    NameCarrier::Call("extremes_residual_as"),
     NameCarrier::Call("torus_lift_as"),
     NameCarrier::Call("within_as"),
     NameCarrier::Const("AT_THE_END"),

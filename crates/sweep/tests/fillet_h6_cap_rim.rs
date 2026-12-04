@@ -71,7 +71,6 @@ fn rim_inputs(body: &Body<f64>, cap: FaceKey, edge: EdgeKey) -> RimInputs {
     let band = Band::linear(Tol::witness()).unwrap();
     let extent = topo::edge_wedge_reach(body, edge, band)
         .expect("a certified rim")
-        .bounds()
         .below();
     RimInputs {
         s_cap,
@@ -88,9 +87,15 @@ fn rim_inputs(body: &Body<f64>, cap: FaceKey, edge: EdgeKey) -> RimInputs {
 fn verdict(body: &Body<f64>, cap: FaceKey, edge: EdgeKey) -> Result<DihedralClass, String> {
     let band = Band::linear(Tol::witness()).unwrap();
     let r = rim_inputs(body, cap, edge);
-    classify_dihedral(&r.s_cap, &r.s_wall, r.witness, r.extent.into(), band)
-        .map(|d| d.class())
-        .map_err(|e| format!("{e:?}"))
+    classify_dihedral(
+        &r.s_cap,
+        &r.s_wall,
+        r.witness,
+        geom_brep::ReachBounds::exact(r.extent),
+        band,
+    )
+    .map(|d| d.class())
+    .map_err(|e| format!("{e:?}"))
 }
 
 /// The must-carry rule's verdict over one cap rim, on the arm's own
@@ -104,7 +109,7 @@ fn rule_verdict(body: &Body<f64>, cap: FaceKey, edge: EdgeKey) -> MustCarryVerdi
         &r.carrier,
         r.t0,
         r.t1,
-        r.extent.into(),
+        geom_brep::ReachBounds::exact(r.extent),
         band,
     )
 }

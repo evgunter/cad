@@ -185,6 +185,17 @@ pub(crate) fn in_session_box_at<T: Decide>(
         .map_err(|finding| crate::MoveError::NotFinished(crate::NotFinished::new(vec![finding])))
 }
 
+/// **`session_box_reach` of a reach the caller measured**, bounded from
+/// above: the one decision [`in_session_box`] makes, over geometry that
+/// is no body ([`crate::points_in_session_box`]).
+///
+/// # Errors
+///
+/// [`ValidationError::OutsideSessionBox`], with the margin.
+pub(crate) fn reach_in_session_box(reach: f64, band: Band) -> Result<(), ValidationError> {
+    box_decided(reach, band)
+}
+
 /// The box's decision on a reach: its margin the box's extent less it.
 fn box_decided<T: Decide>(reach: T, band: Band) -> Result<(), ValidationError> {
     let margin = Margin::of(T::from_f64(geom_core::tolerance::SESSION_BOX_EXTENT) - reach);
@@ -200,6 +211,29 @@ fn box_decided<T: Decide>(reach: T, band: Band) -> Result<(), ValidationError> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    /// **`points_in_session_box` reads its slack outward and a NaN as
+    /// past**: points half a slack short of the box's edge refuse,
+    /// points well inside admit, and a NaN coordinate refuses.
+    #[test]
+    fn points_read_with_their_slack_outward_and_a_nan_as_past() {
+        use geom_core::tolerance::SESSION_BOX_EXTENT;
+        let tol = geom_core::Tol::witness();
+        let slack = 1.0e-2;
+        let at = |x: f64| [Point3::new(x, 0.0, 0.0)];
+        assert!(
+            crate::points_in_session_box(at(SESSION_BOX_EXTENT - slack / 2.0), slack, tol).is_err(),
+            "half a slack short of the edge reaches past it"
+        );
+        assert!(
+            crate::points_in_session_box(at(SESSION_BOX_EXTENT / 2.0), slack, tol).is_ok(),
+            "well inside"
+        );
+        assert!(
+            crate::points_in_session_box([Point3::new(0.0, f64::NAN, 0.0)], 0.0, tol).is_err(),
+            "a NaN coordinate is past the box"
+        );
+    }
+
     use super::*;
     use crate::test_support_fixtures::brick;
     use geom_core::Tol;
@@ -414,7 +448,7 @@ mod tests {
                 arc.eval(t0),
                 arc.eval(t1),
                 |_| Err(crate::SurfaceMiss::Stale),
-                geom_core::test_support::fixture_lever(1.0).into(),
+                geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band,
                 geom_brep::NurbsLane::certified(),
             )

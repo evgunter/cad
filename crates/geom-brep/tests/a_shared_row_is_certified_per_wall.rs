@@ -158,7 +158,7 @@ impl Pair {
                     .cloned()
                     .ok_or(geom_brep::SurfaceMiss::Stale)
             },
-            geom_core::test_support::fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -206,7 +206,7 @@ impl Pair {
                     .cloned()
                     .ok_or(geom_brep::SurfaceMiss::Stale)
             },
-            geom_core::test_support::fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )

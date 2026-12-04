@@ -6295,7 +6295,7 @@ fn torus_lift_as<T: Decide>(at: T, angle: T, minor: T, band: Band) -> Result<(i3
                 cause,
                 check: PropsCheck::Inventory,
             },
-            BranchMiss::OnMark => PropsError::NotIsoRectangle { what: name },
+            BranchMiss::OnMark(_) => PropsError::NotIsoRectangle { what: name },
         })
 }
 

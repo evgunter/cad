@@ -30,3 +30,25 @@ and re-pin, or undo the move.
 Reproduce: `cargo nextest run -p editor-core --ignore-default-filter -E 'test(sym11_the_exact_channel_never_contradicts_past_the_ceiling)' --no-capture`.
 
 Signed: (QUAD lane, `quad/widest-first`)
+
+## What PR 7262 makes of the pins (2026-12-01)
+
+Measured on PR 7262's fix head and on main `56416af614`, at the default ε,
+and again with main `f8553c3ebf` merged in, against that main: the same
+counts on both sides.
+Main reads the link at frozen **668** against its ceiling of 656, red.
+
+With the PR applied the frozen counts are main's exactly: link 668, bracket
+374, pad 59. A Zero at the bound from below is asked again at the fold's
+curvature arm, which sets the reach, so no cover is read and no form newly
+freezes. The symbolic counts rise by the Zeros asked again:
+- link 805 → 833;
+- bracket 1310 → 1324;
+- pad 1471 → 1527.
+
+The numeric counts rise by as many `reach_fold_binds` readings.
+
+The PR raises the three floors by those counts and keeps main's ceilings.
+So when it lands, `sym11` reds as it does on main, for this row's link
+alone.
+

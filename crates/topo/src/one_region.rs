@@ -309,7 +309,7 @@ mod tests {
                 s,
                 t,
                 |_| Err(crate::SurfaceMiss::Stale),
-                geom_core::test_support::fixture_lever(1.0).into(),
+                geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 geom_core::Band::linear(tol).expect("the witness band"),
                 geom_brep::NurbsLane::certified(),
             )

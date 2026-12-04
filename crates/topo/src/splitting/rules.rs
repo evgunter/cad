@@ -150,7 +150,7 @@
 //! manifold results; `Below` is kept for both witnesses' agreement and
 //! for rule (a)'s Fig. 14.8 coplanar-edge-goes-below choice.
 
-use geom_brep::{EntersMaterial, NormalAlignment, ParallelSense, WallBend, enters_material};
+use geom_brep::{EntersMaterial, NormalAlignment, ParallelSense, WallBend};
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Real, Sign};
 
@@ -520,10 +520,10 @@ pub(super) fn apply_rule_b<T: Decide>(
 /// through [`geom_brep::classify_dihedral`] levered at the faces' extent
 /// ([`crate::edge_wedge_reach`]), the lever tier 3's check 4 reads it
 /// at. That classifier is unsigned, and which side of 180° a corner is
-/// on is not its question: that sign is [`enters_material`] of the
-/// direction into the mate's face, across the edge, against the own
-/// face's outward normal, metered over the folded lever arm of the same
-/// extent. Where either face is a cone at its apex, both are read along
+/// on is not its question: that sign is whether the direction into the
+/// mate's face, across the edge, enters the own face's material against
+/// its outward normal, decided at the same extent's reach
+/// ([`geom_brep::enters_material_at_reach`]). Where either face is a cone at its apex, both are read along
 /// the edge's ray ([`StarFace::normal_along`]).
 fn edge_wedge<T: Decide>(
     body: &Body<T>,
@@ -567,10 +567,10 @@ fn edge_wedge<T: Decide>(
     // `n_mate × (−along)` (interior-left, the orbit conventions in
     // `neighborhood`).
     let into_mate = along.cross(n_mate.vec());
-    // Entering passes only a definite sign, so the bound from below
-    // decides it (`geom_brep::ReachBounds::below`).
-    let arm = geom_brep::folded_lever_arm(s_own, s_mate, p, extent).below();
-    match enters_material(into_mate, n_own, arm, band) {
+    // Its Tangent is acted on, so it is decided against both bounds of
+    // the reach ([`geom_brep::enters_material_at_reach`]).
+    let arm = geom_brep::folded_lever_arm(s_own, s_mate, p, extent);
+    match geom_brep::enters_material_at_reach(into_mate, n_own, arm, band) {
         Ok(EntersMaterial::Enters) => Ok(Some(true)),
         Ok(EntersMaterial::Exits) => Ok(Some(false)),
         // The same wedge over the same arm read transverse just above,

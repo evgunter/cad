@@ -851,7 +851,9 @@ fn sphere_window<T: Decide>(
     });
     let patch = |u_ref: Vec3<T>, u: Option<ParamWindow<T>>| {
         Cover::patch(
-            &geom::Frame::new(center, unit.get(), u_ref),
+            &geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                center, unit, u_ref,
+            )),
             (T::zero(), *radius),
             u,
             lat,
@@ -1355,32 +1357,74 @@ pub(crate) fn edge_cover_over<T: SpanLocate>(
 }
 
 /// **A cover of a face a door mints, off what the door holds**: its
-/// surface and its boundary's arcs, the face not yet in the body. A
-/// face on a plane, a cylinder or a cone lies on segments between its
-/// boundary's points (its rulings), so the hull of its boundary holds it,
-/// with a cone's apex, where a ruling can end; a face on a sphere or a
-/// torus lies on its surface, which holds it. `None` for a spline face,
-/// or where a boundary arc has no cover.
+/// surface, its boundary's arcs, and `points`, the points of the face
+/// the door reads its reach off. A face on a plane, a cylinder or a cone
+/// lies on segments between its boundary's points (its rulings), or
+/// that end at a cone's apex, so it lies in the convex hull of its
+/// boundary and the apex ([`Cover::convex`]); `points` are hulled in, so
+/// the cover holds them by its construction. A face on a sphere or a
+/// torus lies on its surface, which holds it; `points` are stored data
+/// that cover does not hold by construction, so it is kept only where it
+/// holds them ([`holds_points`]): a point off the surface bounds no reach
+/// from above, and is tier 3's check 2's to name. `None` for a spline
+/// face, or where a boundary arc has no cover.
 pub(crate) fn minted_face_cover<T: Decide>(
     surface: &Surface<T>,
     boundary: &[(geom::Curve3<T>, T, T)],
+    points: &[Point3<T>],
+    band: Band,
 ) -> Option<Cover<T>> {
-    let hull = || {
-        boundary
+    let ruled = |apex: Option<Point3<T>>| {
+        let arcs = boundary
             .iter()
             .map(|(carrier, t0, t1)| {
                 let ends = (carrier.eval(*t0), carrier.eval(*t1));
                 edge_cover_over(carrier, (*t0, *t1), ends).ok()
             })
             .reduce(|a, b| Some(a?.hull(b?)))
-            .flatten()
+            .flatten()?;
+        let held = Cover::points(points.iter().copied().chain(apex).collect())?;
+        Some(arcs.hull(held).convex())
     };
     match surface {
-        Surface::Plane { .. } | Surface::Cylinder { .. } => hull(),
-        Surface::Cone { frame, .. } => Some(hull()?.hull(Cover::points(vec![frame.origin()])?)),
-        Surface::Sphere { .. } | Surface::Torus { .. } => surface.cover().ok(),
+        Surface::Plane { .. } | Surface::Cylinder { .. } => ruled(None),
+        Surface::Cone { frame, .. } => ruled(Some(frame.origin())),
+        Surface::Sphere { .. } | Surface::Torus { .. } => surface
+            .cover()
+            .ok()
+            .filter(|cover| holds_points(cover, points, band)),
         _ => None,
     }
+}
+
+/// K name: whether a cover holds a point of its face, asked of a cover
+/// that does not hold the face's stored points by its construction (a
+/// surface's whole cover): the nearest the cover stands from the point,
+/// definitely past the band where it does not.
+pub const COVER_HOLDS_POINT: &str = "cover_holds_point";
+
+/// **Whether `cover` holds every one of `points`**, one-sided: a point
+/// the cover stands definitely off ([`COVER_HOLDS_POINT`]) is not held;
+/// a held point stands zero off, and one the band cannot tell is taken as
+/// held. For a cover read off a surface alone against a face's stored
+/// vertices, where a vertex off its face's surface is input a body can
+/// carry; that fault is tier 3's check 2's, which re-certifies every
+/// edge, and so its ends, against both its faces' surfaces.
+pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], band: Band) -> bool {
+    points.iter().all(|&p| {
+        let near = cover.distance_range(&geom::cover::Site::Point(p)).0;
+        !matches!(
+            geom_core::k_stats::decide_reported(
+                COVER_HOLDS_POINT,
+                geom_core::Margin::of(near),
+                band
+            ),
+            Ok(geom_core::Decided {
+                sign: geom_core::Sign::Positive,
+                ..
+            })
+        )
+    })
 }
 
 /// **The carrier's half of an edge's cover**: its cover over the span

@@ -168,13 +168,14 @@ pub use curves::stated_direction;
 pub use curves::{
     CarrierEscalation, CarrierRefusal, Circle, Clearance, Collocation, ComposeError, Conic, Curve3,
     CurveData, CurveDatum, CurveKind, CurveWindow2, CurveWindow3, Ellipse, EllipseInvalid,
-    FIT_REMOVAL_BUDGET, FitError, FitOutcome, Foot, Line, LinePair, MajorFrame, NurbsCurve2,
-    NurbsCurve3, OnCarrier, PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, ParamSide, PeriodicError,
-    PeriodicNurbs3, PeriodicViewError, PieceRead, PieceStep, PieceWalkRefusal, Projection2,
-    Projection3, ProjectionInconclusive, Ray, RefitSkip, SeamSide, SpiricInvalid, SpiricRegime,
-    SpiricWindow, compose_chain, conic_period, conic_size_read, ellipse_level_clearance,
-    spiric_curvature_sup, spiric_f_range, spiric_period, spiric_period_rate_bounds, spiric_radial,
-    spiric_rate_bounds, spiric_regime, spiric_window, spiric_window_rate_bounds,
+    FIT_REMOVAL_BUDGET, FitError, FitOutcome, Foot, Height, Line, LinePair, MajorFrame,
+    NurbsCurve2, NurbsCurve3, OnCarrier, PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, ParamSide,
+    PeriodicError, PeriodicNurbs3, PeriodicViewError, PieceRead, PieceStep, PieceWalkRefusal,
+    Projection2, Projection3, ProjectionInconclusive, Ray, RefitSkip, SeamSide, SpiricInvalid,
+    SpiricRegime, SpiricWindow, arc_past, compose_chain, conic_period, conic_size_read,
+    crest_roots, ellipse_level_clearance, level_clearance, spiric_curvature_sup, spiric_f_range,
+    spiric_period, spiric_period_rate_bounds, spiric_radial, spiric_rate_bounds, spiric_regime,
+    spiric_window, spiric_window_rate_bounds,
 };
 pub use datum::{AnalyticData, DatumValue};
 pub use frame::{Frame, plane_offset, plane_offset_rounded};
@@ -189,9 +190,9 @@ pub use projection_policy::{
 };
 pub use surfaces::{
     AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, NotARing, NurbsSurface,
-    OffsetCertificate, RingTorus, RunSide, SheetApex, SpanBeside, SpindleEnd, SpindleMiss, Surface,
-    SurfaceData, SurfaceDatum, SurfaceDescription, SurfaceJet, SurfaceJet3, SurfaceKind,
-    SurfacePairing, SurfaceProjection, SurfaceProjectionInconclusive, SurfaceSpec, SurfaceWindow,
-    is_ring_torus, meridian_side, require_ring_torus, ring_torus, sheet_apex, sheet_distance,
-    spindle_sheet, torus_tube,
+    OffsetCertificate, RingTorus, RunSide, SheetApex, SpanBeside, SpindleEnd, SpindleMiss,
+    SpineMiss, SpineRegular, Surface, SurfaceData, SurfaceDatum, SurfaceDescription, SurfaceJet,
+    SurfaceJet3, SurfaceKind, SurfacePairing, SurfaceProjection, SurfaceProjectionInconclusive,
+    SurfaceSpec, SurfaceWindow, is_ring_torus, meridian_side, require_ring_torus, ring_torus,
+    sheet_apex, sheet_distance, spindle_sheet, torus_tube,
 };

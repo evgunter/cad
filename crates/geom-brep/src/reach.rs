@@ -5,25 +5,37 @@
 //! A reach is the faces' extent from an edge: read from below off points
 //! of the faces (their vertices and the edge's ends), from above off
 //! what holds them (their covers), and folded with the faces' curvature
-//! arms where a reading levers at the fold ([`ReachBounds::folded`]). A
-//! margin levered at it grows with it, so a definite sign read at the
-//! bound from below stands at every length the reach can be, and a Zero
-//! read at the bound from above stands at every shorter one. Where the
-//! two readings differ no reading answers for the length between them,
-//! and the reading is in band: [`decide_at_reach`] is that rule, and
-//! every reading levered at a reach is decided through it.
+//! arms where a reading levers at the fold ([`ReachBounds::folded`]),
+//! the arm then a bound from above of its own. A reading levered at it
+//! is a coefficient fixed before the lever enters, times the lever or
+//! half its square ([`Levered`]), so its size grows with the reach and
+//! its sign does not move: a definite sign read at the bound from below
+//! stands at every length the reach can be, and a Zero read at the bound
+//! from above stands at every shorter one. Where the two readings differ
+//! no reading answers for the length between them, and the reading is
+//! in band, unless its decision acts on the two signs alike
+//! ([`Acts`]). [`decide_at_reach`] is that rule, and every reading
+//! levered at a reach whose Zero is acted on is decided through it; a
+//! gate that passes only a definite sign is decided at the bound from
+//! below alone ([`gate_at_reach`]), since a Zero is refused there
+//! whichever bound reads it.
 //!
 //! **The bound from above is read on first ask** ([`ReadAbove`]): a
 //! definite sign from below never reads a cover. A door that knows its
 //! faces are not yet on their own surface or boundary states that
-//! nothing bounds the reach from above ([`ReachBounds::below_only`]), and no
-//! cover is read at all; there a definite sign stands and a Zero is
-//! refused in band. A bound from above read short of the bound from
-//! below by more than the band is no bound either: the reading takes the
-//! same case, and is counted ([`inverted_reaches`]), since on a finished
-//! body a cover holds its face's points and the count is zero.
-
-use std::sync::atomic::{AtomicU64, Ordering};
+//! nothing bounds the reach from above ([`ReachBounds::below_only`]), and
+//! no cover is read; there a definite sign stands and a Zero is refused
+//! in band, unless a fold's arm bounds the reach.
+//!
+//! This door reads the bound from above only on a Zero at the bound from
+//! below. `topo::validate`'s `decide_at_lever` over
+//! [`crate::LeverBounds`] reads both bounds always and serves only their
+//! agreement. For a reading of this door's shape the two serve the same
+//! verdicts: a definite sign at the bound from below is one at the bound
+//! from above too, since the reading's sign does not depend on its
+//! lever. They differ in the log, where the other door records a reading
+//! at the bound from above for every sign, and in that this door takes
+//! only readings of that shape.
 
 use geom_core::{Band, Decide, Decided, Indeterminate, Lever, Margin, Real, Sign, SizedPass};
 
@@ -34,11 +46,12 @@ pub trait ReadAbove<T: Real> {
     fn above(&self) -> Option<Lever<T>>;
 }
 
-/// **A reach** (module docs): its bound from below, the curvature arms
-/// a fold caps it with, and how its bound from above is read.
+/// **A reach** (module docs): the bound from below its points read, the
+/// curvature arm a fold caps it with, and how its bound from above is
+/// read.
 #[derive(Clone, Copy)]
 pub struct ReachBounds<'r, T: Real> {
-    below: Lever<T>,
+    points: Lever<T>,
     cap: Option<Lever<T>>,
     above: Above<'r, T>,
 }
@@ -46,7 +59,6 @@ pub struct ReachBounds<'r, T: Real> {
 #[derive(Clone, Copy)]
 enum Above<'r, T: Real> {
     Exact,
-    Read(Lever<T>),
     Lazy(&'r dyn ReadAbove<T>),
     Missing,
 }
@@ -55,52 +67,30 @@ impl<T: Real> core::fmt::Debug for ReachBounds<'_, T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let above = match self.above {
             Above::Exact => "exact",
-            Above::Read(_) => "read",
             Above::Lazy(_) => "lazy",
             Above::Missing => "missing",
         };
         f.debug_struct("ReachBounds")
-            .field("below", &self.below)
+            .field("points", &self.points)
             .field("cap", &self.cap)
             .field("above", &above)
             .finish()
     }
 }
 
-impl<T: Real> From<Lever<T>> for ReachBounds<'_, T> {
-    fn from(length: Lever<T>) -> Self {
-        Self::exact(length)
-    }
-}
-
-static INVERTED: AtomicU64 = AtomicU64::new(0);
-
-/// **How many bounds from above this process has read short of their
-/// bound from below by more than the band** (module docs). Each is
-/// decided as a reach with no bound from above.
-#[must_use]
-pub fn inverted_reaches() -> u64 {
-    INVERTED.load(Ordering::Relaxed)
-}
+/// K name: whether a fold's arm is short of the points' reach, so that
+/// the arm sets the reach at both bounds and no cover is read.
+pub const REACH_FOLD_BINDS: &str = "reach_fold_binds";
 
 impl<'r, T: Real> ReachBounds<'r, T> {
-    /// A reach known exactly.
+    /// A reach known exactly: a length that is not a wedge's reach (a
+    /// fixture's, a caller's stated scale), read once.
     #[must_use]
     pub fn exact(length: Lever<T>) -> Self {
         Self {
-            below: length,
+            points: length,
             cap: None,
             above: Above::Exact,
-        }
-    }
-
-    /// A reach between two read bounds.
-    #[must_use]
-    pub fn between(below: Lever<T>, above: Lever<T>) -> Self {
-        Self {
-            below,
-            cap: None,
-            above: Above::Read(above),
         }
     }
 
@@ -108,147 +98,262 @@ impl<'r, T: Real> ReachBounds<'r, T> {
     #[must_use]
     pub fn lazy(below: Lever<T>, read: &'r dyn ReadAbove<T>) -> Self {
         Self {
-            below,
+            points: below,
             cap: None,
             above: Above::Lazy(read),
         }
     }
 
-    /// A reach nothing bounds from above: the faces are not yet on their
-    /// own surface or boundary (module docs).
+    /// A reach no cover bounds from above: the faces are not yet on
+    /// their own surface or boundary (module docs).
     #[must_use]
     pub fn below_only(below: Lever<T>) -> Self {
         Self {
-            below,
+            points: below,
             cap: None,
             above: Above::Missing,
         }
     }
 
     /// The reach folded with an arm the reading also levers at (a
-    /// face's curvature arm): each bound the lesser of it and the arm.
+    /// face's curvature arm): each bound the lesser of it and the arm,
+    /// the arm a bound from above whether or not a cover is read.
     #[must_use]
     pub fn folded(self, arm: Lever<T>) -> Self {
         Self {
-            below: self.below.min(arm),
             cap: Some(self.cap.map_or(arm, |cap| cap.min(arm))),
-            above: self.above,
+            ..self
         }
     }
 
-    /// The lesser of two readings of one reach (two stations' folds of
-    /// it): each bound the lesser of the two's, the bound from above
-    /// read the way `self`'s is.
+    /// The lesser of two folds of one reach (two stations'): the points
+    /// and the cover are the reach's, so the two read them alike, and
+    /// the cap is the lesser of the two's.
     #[must_use]
     pub fn least(self, other: Self) -> Self {
         let cap = match (self.cap, other.cap) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         };
+        Self { cap, ..self }
+    }
+
+    /// The bound from below: the points' reach, folded. The length a
+    /// gate that passes only a definite sign is levered at
+    /// ([`gate_at_reach`]), and the one a refusal quotes.
+    #[must_use]
+    pub(crate) fn below(self) -> Lever<T> {
+        self.cap.map_or(self.points, |cap| self.points.min(cap))
+    }
+}
+
+impl<T: Decide> ReachBounds<'_, T> {
+    /// The bound from above: the cover's reach, read on first ask, and
+    /// the fold's arm, which bounds the reach whether or not a cover is
+    /// read. Where the arm is short of the points' reach
+    /// ([`REACH_FOLD_BINDS`]) the arm is the reach and no cover is read.
+    /// `None` where neither bounds the reach.
+    #[must_use]
+    pub fn above(self, band: Band) -> Option<Lever<T>> {
+        let cover = |above| match above {
+            Above::Exact => Some(self.points),
+            Above::Lazy(read) => read.above(),
+            Above::Missing => None,
+        };
+        let Some(cap) = self.cap else {
+            return cover(self.above);
+        };
+        let binds = geom_core::k_stats::decide_reported(
+            REACH_FOLD_BINDS,
+            Margin::of(self.points.length() - cap.length()),
+            band,
+        );
+        if matches!(
+            binds,
+            Ok(Decided {
+                sign: Sign::Positive,
+                ..
+            })
+        ) {
+            return Some(cap);
+        }
+        Some(cover(self.above).map_or(cap, |read| read.min(cap)))
+    }
+
+    fn is_exact(self) -> bool {
+        matches!(self.above, Above::Exact)
+    }
+}
+
+/// **The power of the lever a reading grows with**: once (an angle's
+/// sine or cosine, a gap) or half squared (a relative curvature's
+/// sagitta, [`Margin::sagitta`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Order {
+    /// `x · l` ([`Margin::levered`]).
+    First,
+    /// `x · l² / 2` ([`Margin::sagitta`]).
+    Second,
+}
+
+/// **A reading levered at a reach**: its coefficient, fixed before the
+/// lever enters, and the order the lever enters at. Its sign is the
+/// coefficient's at every lever; its size grows with the lever. That is
+/// what makes a definite sign at the bound from below stand, and the door
+/// takes no other shape.
+#[derive(Clone, Copy, Debug)]
+pub struct Levered<T> {
+    coefficient: T,
+    order: Order,
+}
+
+impl<T: Real> Levered<T> {
+    /// `x · l`.
+    #[must_use]
+    pub fn first(coefficient: T) -> Self {
         Self {
-            below: self.below.min(other.below),
-            cap,
-            above: self.above,
+            coefficient,
+            order: Order::First,
         }
     }
 
-    /// Whether one reading answers for the reach: the length is known.
-    pub(crate) fn is_exact(self) -> bool {
-        matches!(self.above, Above::Exact)
+    /// `x · l² / 2`.
+    #[must_use]
+    pub fn second(coefficient: T) -> Self {
+        Self {
+            coefficient,
+            order: Order::Second,
+        }
     }
 
-    /// The bound from below: the length a refusal quotes, and the one a
-    /// gate that passes only a definite sign is levered at. A definite
-    /// sign there stands at every length the reach can be, and a Zero is
-    /// refused whichever bound reads it, so for such a gate the bound
-    /// from above changes no outcome and is not read.
+    /// The margin at `lever`.
     #[must_use]
-    pub fn below(self) -> Lever<T> {
-        self.below
+    pub fn at(self, lever: Lever<T>) -> Margin<T> {
+        match self.order {
+            Order::First => Margin::levered(self.coefficient, lever),
+            Order::Second => Margin::sagitta(self.coefficient, lever),
+        }
     }
 }
 
-impl<T: Real> ReachBounds<'_, T> {
-    /// The bound from above, read on first ask, capped by the fold;
-    /// `None` where nothing bounds the reach from above.
-    #[must_use]
-    pub fn above(self) -> Option<Lever<T>> {
-        let read = match self.above {
-            Above::Exact => return Some(self.below),
-            Above::Read(above) => above,
-            Above::Lazy(read) => read.above()?,
-            Above::Missing => return None,
-        };
-        Some(self.cap.map_or(read, |cap| cap.min(read)))
-    }
+/// **Which of a decision's signs are one action**: every sign its own
+/// (a class, a side), or a Zero acted on as one definite sign is (a
+/// test that asks only whether the reading is that sign's opposite).
+/// A Zero at the bound from below with that sign at the bound from above
+/// is one action at every length between them, and is served.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Acts {
+    /// Each sign is its own action.
+    EverySign,
+    /// A Zero is acted on as this sign is.
+    ZeroAs(Sign),
 }
 
-/// **A bound from above checked against its bound from below**, for a
-/// [`ReadAbove`] to hand on: `above`, or `None` where it falls definitely
-/// short of `below` under `band` (`"reach_inversion"`, counted: module
-/// docs).
-#[must_use]
-pub fn checked_above<T: Decide>(below: Lever<T>, above: Lever<T>, band: Band) -> Option<Lever<T>> {
-    let short = Margin::of(above.length() - below.length());
-    if let Ok(Decided {
-        sign: Sign::Negative,
-        ..
-    }) = geom_core::k_stats::decide_reported("reach_inversion", short, band)
-    {
-        INVERTED.fetch_add(1, Ordering::Relaxed);
-        return None;
-    }
-    Some(above)
+/// **A decision levered at a reach**: its row, its straddle row, and
+/// which of its signs are one action ([`Acts`]).
+#[derive(Clone, Copy, Debug)]
+pub struct ReachRows {
+    /// The decision's own row: its readings, and a Zero no bound from
+    /// above stands behind.
+    pub name: &'static str,
+    /// The straddle row: a Zero at the bound from below against a sign at
+    /// the bound from above it acts on otherwise.
+    pub straddle: &'static str,
+    /// Which signs are one action.
+    pub acts: Acts,
 }
 
 /// **The one door a reading levered at a reach is decided through**
-/// (module docs): `margin` at the bound from below, where a definite
-/// sign stands; a Zero there read again at the bound from above, where
-/// a Zero stands and a definite sign makes the two a straddle of the
-/// band, refused under `names.1`, the decision's straddle row. With no
-/// bound from above a Zero is refused under `names.0`, the decision's
-/// own row. `margin` grows with the length it is levered at.
+/// (module docs): `reading` at the bound from below, where a definite
+/// sign stands, and a Zero there decided further ([`decide_past_a_zero`]).
 ///
 /// # Errors
 ///
 /// The reading's escalation at either bound, the straddle, or the Zero
 /// no bound from above stands behind.
 pub fn decide_at_reach<T: Decide>(
-    names: (&'static str, &'static str),
+    rows: ReachRows,
+    reading: Levered<T>,
     reach: ReachBounds<'_, T>,
-    margin: impl Fn(Lever<T>) -> Margin<T>,
     band: Band,
 ) -> Result<Decided, Indeterminate> {
-    decide_at_reach_read(names, reach, margin, band).map(|(decided, _)| decided)
+    let lower = geom_core::k_stats::decide_reported(rows.name, reading.at(reach.below()), band)?;
+    if lower.sign != Sign::Zero {
+        return Ok(lower);
+    }
+    decide_past_a_zero(rows, lower, reading, reach, band)
 }
 
-/// [`decide_at_reach`], with the bound from above where the decision
-/// read one: a Zero's, which a reading that keeps deciding at the same
-/// arm (a tangency's material pairing) is levered at again.
-pub(crate) fn decide_at_reach_read<T: Decide>(
-    names: (&'static str, &'static str),
+/// **A Zero at the bound from below, decided further**: `lower`, which
+/// a caller's own walk may have decided ([`decide_at_reach`] otherwise),
+/// read again at the bound from above. A Zero there stands, and so does
+/// a sign the decision acts on as it acts on a Zero ([`Acts`]); the
+/// Zero at the bound from below is served, its margin the one quoted. A
+/// sign acted on otherwise makes the two a straddle of the band, refused
+/// under `rows.straddle`. With no bound from above the Zero is refused
+/// under `rows.name`. A reach known exactly answers from `lower`.
+///
+/// # Errors
+///
+/// The reading's escalation at the bound from above, the straddle, or the
+/// Zero no bound from above stands behind.
+pub fn decide_past_a_zero<T: Decide>(
+    rows: ReachRows,
+    lower: Decided,
+    reading: Levered<T>,
     reach: ReachBounds<'_, T>,
-    margin: impl Fn(Lever<T>) -> Margin<T>,
     band: Band,
-) -> Result<(Decided, Option<Lever<T>>), Indeterminate> {
-    let lower = geom_core::k_stats::decide_reported(names.0, margin(reach.below), band)?;
-    if lower.sign != Sign::Zero || reach.is_exact() {
-        return Ok((lower, reach.is_exact().then_some(reach.below)));
+) -> Result<Decided, Indeterminate> {
+    debug_assert_eq!(
+        lower.sign,
+        Sign::Zero,
+        "{}: a Zero to decide further",
+        rows.name
+    );
+    if reach.is_exact() {
+        return Ok(lower);
     }
-    let Some(above) = reach.above() else {
+    let Some(above) = reach.above(band) else {
         return Err(geom_core::k_stats::gate_rejection(
-            names.0,
+            rows.name,
             lower,
             band,
             SizedPass::NonZero,
         ));
     };
-    let upper = geom_core::k_stats::decide_reported(names.0, margin(above), band)?;
-    match upper.sign {
-        Sign::Zero => Ok((upper, Some(above))),
-        Sign::Positive => Err(geom_core::k_stats::straddle(names.1, lower, upper, band)),
-        Sign::Negative => Err(geom_core::k_stats::straddle(names.1, upper, lower, band)),
+    let upper = geom_core::k_stats::decide_reported(rows.name, reading.at(above), band)?;
+    match (upper.sign, rows.acts) {
+        (Sign::Zero, _) => Ok(lower),
+        (sign, Acts::ZeroAs(alike)) if sign == alike => Ok(lower),
+        (Sign::Positive, _) => Err(geom_core::k_stats::straddle(
+            rows.straddle,
+            lower,
+            upper,
+            band,
+        )),
+        (Sign::Negative, _) => Err(geom_core::k_stats::straddle(
+            rows.straddle,
+            upper,
+            lower,
+            band,
+        )),
     }
+}
+
+/// **A gate levered at a reach that passes only a definite sign**,
+/// decided at the bound from below alone (module docs): a Zero is refused
+/// whichever bound reads it, so the bound from above changes no outcome
+/// and is not read. `decide` is the gate's own door (a nonzero gate, a
+/// sign read for a side), handed the lever.
+///
+/// # Errors
+///
+/// `decide`'s.
+pub fn gate_at_reach<T: Real, R, E>(
+    reach: ReachBounds<'_, T>,
+    decide: impl FnOnce(Lever<T>) -> Result<R, E>,
+) -> Result<R, E> {
+    decide(reach.below())
 }
 
 #[cfg(test)]
@@ -257,23 +362,27 @@ mod tests {
     use core::cell::Cell;
 
     use geom_core::test_support::fixture_lever;
-    use geom_core::{Band, Lever, Margin, Sign, Tol};
+    use geom_core::{Band, Lever, Sign, Tol};
 
-    use super::{ReachBounds, ReadAbove, checked_above, decide_at_reach, inverted_reaches};
-    use crate::dihedral::{DIHEDRAL_WEDGE, DIHEDRAL_WEDGE_STRADDLE};
+    use super::{Acts, Levered, ReachBounds, ReachRows, ReadAbove, decide_at_reach};
+    use crate::dihedral::DIHEDRAL_WEDGE_ROWS;
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
     }
 
     /// A bound from above that counts how often it is read.
-    struct Counted(Lever<f64>, Cell<u32>);
+    struct Counted(Option<Lever<f64>>, Cell<u32>);
 
     impl ReadAbove<f64> for Counted {
         fn above(&self) -> Option<Lever<f64>> {
             self.1.set(self.1.get() + 1);
-            Some(self.0)
+            self.0
         }
+    }
+
+    fn cover(length: f64) -> Counted {
+        Counted(Some(fixture_lever(length)), Cell::new(0))
     }
 
     /// A tenth of ε: in band levered at an arm up to ten, past it at a
@@ -282,21 +391,12 @@ mod tests {
         Tol::witness().eps() / 10.0
     }
 
-    fn levered(x: f64) -> impl Fn(Lever<f64>) -> Margin<f64> {
-        move |arm| Margin::levered(x, arm)
-    }
-
     #[test]
     fn a_definite_sign_below_stands_and_reads_nothing_above() {
-        let above = Counted(fixture_lever(1e3), Cell::new(0));
+        let above = cover(1e3);
         let reach = ReachBounds::lazy(fixture_lever(1.0), &above);
-        let decided = decide_at_reach(
-            (DIHEDRAL_WEDGE, DIHEDRAL_WEDGE_STRADDLE),
-            reach,
-            levered(1.0),
-            band(),
-        )
-        .unwrap();
+        let decided =
+            decide_at_reach(DIHEDRAL_WEDGE_ROWS, Levered::first(1.0), reach, band()).unwrap();
         assert_eq!(
             decided.sign,
             Sign::Positive,
@@ -307,61 +407,76 @@ mod tests {
 
     #[test]
     fn a_zero_stands_only_where_the_bound_from_above_reads_zero_too() {
-        let near = Counted(fixture_lever(2.0), Cell::new(0));
+        let near = cover(2.0);
         let reach = ReachBounds::lazy(fixture_lever(1.0), &near);
-        let zero = decide_at_reach(
-            (DIHEDRAL_WEDGE, DIHEDRAL_WEDGE_STRADDLE),
-            reach,
-            levered(small()),
-            band(),
-        )
-        .unwrap();
+        let zero =
+            decide_at_reach(DIHEDRAL_WEDGE_ROWS, Levered::first(small()), reach, band()).unwrap();
         assert_eq!(zero.sign, Sign::Zero, "zero at both bounds");
         assert_eq!(near.1.get(), 1, "a Zero reads the bound from above once");
         // Zero below, Positive above: the two straddle the band, on the
         // straddle row; with the bounds swapped the reading would serve
         // the Positive.
-        let far = Counted(fixture_lever(1e3), Cell::new(0));
+        let far = cover(1e3);
         let reach = ReachBounds::lazy(fixture_lever(1.0), &far);
-        let straddle = decide_at_reach(
-            (DIHEDRAL_WEDGE, DIHEDRAL_WEDGE_STRADDLE),
-            reach,
-            levered(small()),
+        let straddle = decide_at_reach(DIHEDRAL_WEDGE_ROWS, Levered::first(small()), reach, band())
+            .unwrap_err();
+        assert_eq!(
+            straddle.predicate,
+            Some(DIHEDRAL_WEDGE_ROWS.straddle),
+            "refused on the straddle row"
+        );
+    }
+
+    /// **A Zero over a sign the decision acts on as it acts on a Zero is
+    /// served** ([`Acts::ZeroAs`]); over the other sign it is a straddle.
+    #[test]
+    fn a_zero_over_a_sign_acted_on_alike_is_served() {
+        let rows = ReachRows {
+            acts: Acts::ZeroAs(Sign::Positive),
+            ..DIHEDRAL_WEDGE_ROWS
+        };
+        let far = cover(1e3);
+        let alike = decide_at_reach(
+            rows,
+            Levered::first(small()),
+            ReachBounds::lazy(fixture_lever(1.0), &far),
+            band(),
+        )
+        .unwrap();
+        assert_eq!(
+            alike.sign,
+            Sign::Zero,
+            "the Zero at the bound from below is served"
+        );
+        let other = decide_at_reach(
+            rows,
+            Levered::first(-small()),
+            ReachBounds::lazy(fixture_lever(1.0), &far),
             band(),
         )
         .unwrap_err();
         assert_eq!(
-            straddle.predicate,
-            Some(DIHEDRAL_WEDGE_STRADDLE),
-            "refused on the straddle row"
+            other.predicate,
+            Some(rows.straddle),
+            "a Zero over a Negative straddles"
         );
     }
 
     #[test]
     fn with_no_bound_from_above_a_definite_sign_stands_and_a_zero_is_refused() {
         let reach = ReachBounds::below_only(fixture_lever(1.0));
-        let definite = decide_at_reach(
-            (DIHEDRAL_WEDGE, DIHEDRAL_WEDGE_STRADDLE),
-            reach,
-            levered(-1.0),
-            band(),
-        )
-        .unwrap();
+        let definite =
+            decide_at_reach(DIHEDRAL_WEDGE_ROWS, Levered::first(-1.0), reach, band()).unwrap();
         assert_eq!(
             definite.sign,
             Sign::Negative,
             "a definite sign stands from below"
         );
-        let zero = decide_at_reach(
-            (DIHEDRAL_WEDGE, DIHEDRAL_WEDGE_STRADDLE),
-            reach,
-            levered(small()),
-            band(),
-        )
-        .unwrap_err();
+        let zero = decide_at_reach(DIHEDRAL_WEDGE_ROWS, Levered::first(small()), reach, band())
+            .unwrap_err();
         assert_eq!(
             zero.predicate,
-            Some(DIHEDRAL_WEDGE),
+            Some(DIHEDRAL_WEDGE_ROWS.name),
             "the Zero is refused on its own row"
         );
     }
@@ -369,40 +484,94 @@ mod tests {
     #[test]
     fn an_exact_reach_answers_from_one_reading() {
         let reach = ReachBounds::exact(fixture_lever(1.0));
-        let zero = decide_at_reach(
-            (DIHEDRAL_WEDGE, DIHEDRAL_WEDGE_STRADDLE),
-            reach,
-            levered(small()),
-            band(),
-        )
-        .unwrap();
+        let zero =
+            decide_at_reach(DIHEDRAL_WEDGE_ROWS, Levered::first(small()), reach, band()).unwrap();
         assert_eq!(zero.sign, Sign::Zero, "a known length serves its Zero");
     }
 
+    /// **A fold's arm is a bound from above, cover or no cover**: a reach
+    /// no cover bounds, folded with an arm, reads the arm from above, and
+    /// a Zero there stands.
     #[test]
-    fn a_bound_from_above_short_of_the_bound_from_below_past_the_band_is_none_and_counted() {
-        let before = inverted_reaches();
-        let short = checked_above(fixture_lever(1.0), fixture_lever(0.5), band());
-        assert!(short.is_none(), "a cover short of the points is no bound");
-        assert_eq!(inverted_reaches(), before + 1, "and it is counted");
-        let rounding = checked_above(fixture_lever(1.0), fixture_lever(1.0 - small()), band());
-        assert!(rounding.is_some(), "a shortfall inside the band stands");
-        assert_eq!(inverted_reaches(), before + 1, "and is not counted");
-    }
-
-    #[test]
-    fn a_fold_caps_both_bounds() {
-        let above = Counted(fixture_lever(10.0), Cell::new(0));
-        let reach = ReachBounds::lazy(fixture_lever(1.0), &above).folded(fixture_lever(3.0));
+    fn a_folds_arm_bounds_a_reach_with_no_cover() {
+        let reach = ReachBounds::below_only(fixture_lever(5.0)).folded(fixture_lever(1.0));
         assert_eq!(
             reach.below().length(),
             1.0,
-            "the arm past the bound from below"
+            "the arm caps the bound from below"
         );
         assert_eq!(
-            reach.above().map(Lever::length),
-            Some(3.0),
-            "the arm caps the bound from above"
+            reach.above(band()).map(Lever::length),
+            Some(1.0),
+            "the arm bounds the reach from above"
         );
+        let zero =
+            decide_at_reach(DIHEDRAL_WEDGE_ROWS, Levered::first(small()), reach, band()).unwrap();
+        assert_eq!(zero.sign, Sign::Zero, "a Zero at the arm stands");
+        let loose = ReachBounds::below_only(fixture_lever(1.0)).folded(fixture_lever(3.0));
+        assert_eq!(
+            loose.above(band()).map(Lever::length),
+            Some(3.0),
+            "an arm past the points bounds the reach from above, with no cover"
+        );
+    }
+
+    /// **Where the fold's arm is short of the points' reach the arm is the
+    /// reach, and no cover is read**; where it is not, the cover is read
+    /// and capped by the arm.
+    #[test]
+    fn a_binding_fold_reads_no_cover() {
+        let above = cover(10.0);
+        let reach = ReachBounds::lazy(fixture_lever(5.0), &above).folded(fixture_lever(1.0));
+        assert_eq!(reach.above(band()).map(Lever::length), Some(1.0));
+        assert_eq!(
+            above.1.get(),
+            0,
+            "an arm short of the points reads no cover"
+        );
+        let loose = ReachBounds::lazy(fixture_lever(1.0), &above).folded(fixture_lever(3.0));
+        assert_eq!(
+            loose.below().length(),
+            1.0,
+            "the points set the bound from below"
+        );
+        assert_eq!(
+            loose.above(band()).map(Lever::length),
+            Some(3.0),
+            "the arm caps the cover"
+        );
+        assert_eq!(above.1.get(), 1, "an arm past the points reads the cover");
+    }
+
+    /// **Entering a face's material acts on its Zero** (a tangent reads
+    /// as smooth), so it is decided at both bounds: a direction a tenth of
+    /// ε off the face's plane at a reach of 1 and past the band at 1000
+    /// straddles, where the bound from below alone would read it tangent.
+    #[test]
+    fn entering_material_at_a_reach_is_decided_at_both_bounds() {
+        use geom_core::Vec3;
+        let far = cover(1e3);
+        let outward = crate::OutwardNormal::from_chart(Vec3::unit_z(), true);
+        let dir = Vec3::new(1.0, 0.0, small());
+        let read = crate::enters_material_at_reach(
+            dir,
+            outward,
+            ReachBounds::lazy(fixture_lever(1.0), &far),
+            band(),
+        );
+        assert_eq!(
+            read.unwrap_err().diag().predicate,
+            Some(crate::ENTERS_MATERIAL_ROWS.straddle),
+            "refused on the straddle row"
+        );
+    }
+
+    /// **A reading is its coefficient at the lever's power**: once, and
+    /// half squared.
+    #[test]
+    fn a_reading_levers_once_or_half_squared() {
+        let l = fixture_lever(4.0);
+        assert_eq!(Levered::first(3.0).at(l).value(), 12.0);
+        assert_eq!(Levered::second(3.0).at(l).value(), 24.0);
     }
 }

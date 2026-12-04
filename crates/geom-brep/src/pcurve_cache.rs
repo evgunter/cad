@@ -7121,9 +7121,22 @@ pub(crate) fn orthonormal_chart<T: Real>(surface: &Surface<T>) -> Surface<T> {
         unreachable!("orthonormal_chart: a spline chart has no frame to make orthonormal")
     };
     let square = stated.square();
+    // The squared basis is unit and square by its own construction (an
+    // axis over its length, a seam `a × (u_ref × a)` over its length), so
+    // it is taken as it is: the axis held, the seam squared about it,
+    // nothing decided.
+    let axis = geom_core::UnitVec3::checked(square.axis);
+    debug_assert!(
+        geom_core::RigidMotion::square_to_rounding(axis, square.u_ref),
+        "a squared frame's seam is square to its axis"
+    );
     chart_in_frame(
         surface,
-        geom::Frame::new(stated.origin(), square.axis, square.u_ref),
+        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            stated.origin(),
+            axis,
+            square.u_ref,
+        )),
     )
 }
 
@@ -7177,8 +7190,8 @@ pub(crate) fn limb2_twin<T: geom_core::Bounds>(surface: &Surface<T>) -> Surface<
     let Some(stated) = surface.frame() else {
         unreachable!("limb2_twin: a spline chart has no frame")
     };
-    // Squared once, as `orthonormal_chart` squares the stated frame: a
-    // second squaring of its result would widen the axis again.
+    // Squared once, as `orthonormal_chart` squares the stated frame, and
+    // then held.
     let (origin, axis) = (stated.origin(), stated.square().axis);
     let size = |x: T| geom_core::mid_param(x.lo(), x.hi()).abs();
     let (ax, ay, az) = (size(axis.x), size(axis.y), size(axis.z));
@@ -7191,7 +7204,21 @@ pub(crate) fn limb2_twin<T: geom_core::Bounds>(surface: &Surface<T>) -> Surface<
         Vec3::new(zero, zero, one)
     };
     let u_ref = basis - axis * axis.dot(basis);
-    chart_in_frame(surface, geom::Frame::new(origin, axis, u_ref))
+    // Class A, nothing decided: the squared axis is unit by its own
+    // construction and held as it is, as `orthonormal_chart` holds its
+    // own, and the basis axis least along it has a part square to it of at
+    // least `√(2/3)`, squared about the axis.
+    let axis = geom_core::UnitVec3::checked(axis);
+    debug_assert!(
+        geom_core::RigidMotion::square_to_rounding(axis, u_ref),
+        "limb 2's reference is square to its axis"
+    );
+    chart_in_frame(
+        surface,
+        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            origin, axis, u_ref,
+        )),
+    )
 }
 
 /// `sup |S(u, v) − Ŝ(u, v)|` over an image whose `|v|` stays within
@@ -10832,7 +10859,7 @@ impl<T: Decide> Placement<T> {
                 astride: None,
             }) => Err(refused(cause)),
             Err(WalkStop {
-                miss: BranchMiss::OnMark,
+                miss: BranchMiss::OnMark(_),
                 astride: None,
             }) => Err(PcurveCertifyError::PlacementTurnsExceeded),
         }

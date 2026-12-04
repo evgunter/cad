@@ -955,7 +955,7 @@ fn tip_wraps<T: Decide>(
         )
         .map_err(|stop| match stop.miss {
             geom_core::period::BranchMiss::Undecided(diag) => corner_refused(diag),
-            geom_core::period::BranchMiss::OnMark => unread(),
+            geom_core::period::BranchMiss::OnMark(_) => unread(),
         })?;
     if count == -halves {
         Ok(true)

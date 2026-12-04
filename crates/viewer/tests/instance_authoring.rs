@@ -1132,9 +1132,10 @@ fn a_gesture_under_a_root_that_comes_to_refuse_dies_at_the_landing() {
         session.space_evaluation(),
         bench.post_b,
     )
-    .expect("the seated post is in the resolved shelf's space");
+    .expect("the seated post is in the resolved shelf's space")
+    .space();
     assert_eq!(
-        Some(space),
+        space,
         session.doc().node_space(bench.shelf_i),
         "the post is placed into the shelf's space"
     );

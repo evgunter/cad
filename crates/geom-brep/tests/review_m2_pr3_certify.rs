@@ -81,7 +81,7 @@ fn fixed_winding_aliased_arc_interval_refused() {
             p0,
             p1,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -96,7 +96,7 @@ fn fixed_winding_aliased_arc_interval_refused() {
         p0,
         p1,
         |_| Err(geom_brep::SurfaceMiss::Stale),
-        fixture_lever(1.0).into(),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -133,7 +133,7 @@ fn fixed_winding_aliased_full_period_refused() {
             p,
             p,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -185,7 +185,7 @@ fn survives_wrong_carriers_are_rejected() {
             p0,
             p1,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -207,7 +207,7 @@ fn survives_wrong_carriers_are_rejected() {
             p0,
             p1,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -225,7 +225,7 @@ fn survives_wrong_carriers_are_rejected() {
             p0,
             p1,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -245,7 +245,7 @@ fn survives_wrong_carriers_are_rejected() {
             l0,
             l1,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -264,7 +264,7 @@ fn survives_wrong_carriers_are_rejected() {
             p0,
             p1,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -310,7 +310,7 @@ fn survives_plane_cylinder_partial_rim_certifies() {
         p0,
         p1,
         &lookup,
-        fixture_lever(1.0).into(),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -362,7 +362,7 @@ fn fixed_intersection_arc_side_and_winding_pinned() {
             p0,
             p1,
             &lookup,
-            fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -379,7 +379,7 @@ fn fixed_intersection_arc_side_and_winding_pinned() {
             p0,
             p1,
             &lookup,
-            fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -395,7 +395,7 @@ fn fixed_intersection_arc_side_and_winding_pinned() {
         p0,
         p1,
         &lookup,
-        fixture_lever(1.0).into(),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -416,7 +416,7 @@ fn fixed_intersection_arc_side_and_winding_pinned() {
         p0,
         p1,
         &lookup,
-        fixture_lever(1.0).into(),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -474,7 +474,7 @@ fn fixed_full_period_rim_intersection_certifies() {
         p,
         p,
         &lookup,
-        fixture_lever(1.0).into(),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -504,7 +504,7 @@ fn survives_exact_tangency_and_true_corner_classify_definitely() {
             &plane,
             &cyl,
             Point3::origin(),
-            fixture_lever(10.0).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(10.0)),
             band()
         )
         .map(|d| d.class())
@@ -520,7 +520,7 @@ fn survives_exact_tangency_and_true_corner_classify_definitely() {
             &plane,
             &wall,
             Point3::origin(),
-            fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band()
         )
         .map(|d| d.class())
@@ -556,7 +556,7 @@ fn fixed_sub_epsilon_cone_arm_escalates() {
             &cone,
             &plane_through(p),
             p,
-            fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band()
         )
         .map(|d| d.class())
@@ -570,7 +570,7 @@ fn fixed_sub_epsilon_cone_arm_escalates() {
             &cone,
             &plane_through(p),
             p,
-            fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band()
         )
         .map(|d| d.class())
@@ -584,7 +584,7 @@ fn fixed_sub_epsilon_cone_arm_escalates() {
         &cone,
         &plane_through(p),
         p,
-        fixture_lever(1.0).into(),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
     )
     .map(|d| d.class())
@@ -631,7 +631,7 @@ fn fixed_sub_epsilon_extent_true_corner_escalates() {
         &floor,
         &wall,
         Point3::origin(),
-        fixture_lever(0.5 * eps()).into(),
+        geom_brep::ReachBounds::exact(fixture_lever(0.5 * eps())),
         band(),
     )
     .map(|d| d.class())
@@ -645,7 +645,7 @@ fn fixed_sub_epsilon_extent_true_corner_escalates() {
         &floor,
         &wall,
         Point3::origin(),
-        fixture_lever(0.0).into(),
+        geom_brep::ReachBounds::exact(fixture_lever(0.0)),
         band(),
     )
     .map(|d| d.class())
@@ -710,7 +710,7 @@ fn a_collapsed_spline_meter_refuses_as_the_meter_decision() {
             start,
             end,
             |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified(),
         )
@@ -791,7 +791,7 @@ fn survives_curvature_arm_caps_huge_chord() {
             &tilted,
             &cyl,
             Point3::origin(),
-            fixture_lever(1000.0).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(1000.0)),
             band()
         )
         .map(|d| d.class())
@@ -835,7 +835,7 @@ fn fixed_reversed_interval_refused() {
             p1,
             p0,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -876,7 +876,7 @@ fn fixed_zero_length_edge_refused() {
             p,
             p,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -904,7 +904,7 @@ fn survives_full_period_mapped_and_endpoint_pinning() {
         p,
         p,
         |_| Err(geom_brep::SurfaceMiss::Stale),
-        fixture_lever(1.0).into(),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -918,7 +918,7 @@ fn survives_full_period_mapped_and_endpoint_pinning() {
             q,
             q,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -1037,7 +1037,7 @@ mod interval_lane {
             &floor,
             &wall,
             p3(0.0, 0.0, 0.0),
-            fixture_lever(Interval::from_f64(1.0)).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(Interval::from_f64(1.0))),
             band(),
         )
         .map(|d| d.class())
@@ -1051,7 +1051,7 @@ mod interval_lane {
             &floor,
             &coplanar,
             p3(0.0, 0.0, 0.0),
-            fixture_lever(Interval::from_f64(1.0)).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(Interval::from_f64(1.0))),
             band(),
         )
         .map(|d| d.class())
@@ -1071,7 +1071,7 @@ mod interval_lane {
             p0,
             p1,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(geom_core::Real::from_f64(1.0)).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(geom_core::Real::from_f64(1.0))),
             band(),
             geom_brep::NurbsLane::certified(),
         )
@@ -1120,7 +1120,7 @@ mod interval_lane {
             p,
             p,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(geom_core::Real::from_f64(1.0)).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(geom_core::Real::from_f64(1.0))),
             band(),
             geom_brep::NurbsLane::certified(),
         )
@@ -1163,7 +1163,7 @@ mod interval_lane {
             p,
             p,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(geom_core::Real::from_f64(1.0)).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(geom_core::Real::from_f64(1.0))),
             band(),
             geom_brep::NurbsLane::certified(),
         )

@@ -1213,7 +1213,7 @@ fn a_planted_arc_past_a_turn_is_typed_at_rest() {
         start,
         end,
         |_| Err(crate::SurfaceMiss::Stale),
-        geom_core::test_support::fixture_lever(1.0).into(),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         coarse,
         geom_brep::NurbsLane::certified(),
     )
@@ -1301,7 +1301,7 @@ fn pillow_with_an_arc_past_a_turn_in(
         start,
         end,
         |k| body.get_surface(k).cloned(),
-        geom_core::test_support::fixture_lever(1.0).into(),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         coarse,
         geom_brep::NurbsLane::certified(),
     )
@@ -2298,7 +2298,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
             &carrier,
             0.0,
             1.0,
-            geom_core::test_support::fixture_lever(reach).into(),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(reach)),
             band,
         )
     };
@@ -2707,7 +2707,7 @@ fn material_reads_stop_with_their_decided_margin_and_end_as_their_decision() {
         let walk = geom_brep::WedgeWalk::along_edge(side(&floor), side(&wall), &axis, 0.0, 1.0);
         let geom_brep::WedgeVerdict::InBand(stop) = geom_brep::edge_wedge_over(
             &walk,
-            geom_core::test_support::fixture_lever(arm).into(),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(arm)),
             band,
         ) else {
             panic!("{label}: the pairing stops the walk");

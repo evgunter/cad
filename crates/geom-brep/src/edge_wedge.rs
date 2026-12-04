@@ -663,7 +663,7 @@ pub fn zero_end_stop(band: Band) -> WedgeEscalation {
         &floor,
         &floor,
         geom_core::Point3::new(0.0, 0.0, 0.0),
-        arm.into(),
+        crate::ReachBounds::exact(arm),
         band,
     ) else {
         panic!("a plane meets itself smoothly");
@@ -846,7 +846,7 @@ mod tests {
         carrier: &geom::Curve3<f64>,
     ) -> WedgeVerdict {
         let walk = WedgeWalk::along_edge(plus, minus, carrier, 0.0, 1.0);
-        edge_wedge_over(&walk, fixture_lever(1.0).into(), band())
+        edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band())
     }
 
     /// A crease's sign, `None` for any other verdict.

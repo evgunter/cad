@@ -79,21 +79,20 @@ use crate::m10_9_pins_interval::measured_studies;
 ///
 /// With a reading levered at a wedge's reach decided at both bounds of
 /// the reach (`geom_brep::decide_at_reach`), a Zero at the bound from
-/// below is asked again at the bound from above, and the cover that
-/// bound is read off is checked against the points
-/// (`geom_brep::checked_above`). The link 805 → 833, the bracket 1310 →
-/// 1324 and the pad 1471 → 1527 prove more, their frozen ceilings 669 →
-/// 987, 374 → 687 and 59 → 75 the walks of those Zeros asked again; each
-/// replay stops where it did, and the instrument checks the same
-/// definite decisions. The link's 669 was already over its 656
-/// (`work/green/main-red-sym11s-link-freezes-669-forms-against-a-ceiling-of-656.md`
-/// owes that account).
+/// below is asked again at the bound from above. On these documents that
+/// bound is the fold's curvature arm, which sets the reach
+/// (`geom_brep::REACH_FOLD_BINDS`, one numeric reading each), so no cover
+/// is read and no form newly freezes. The link proves 28 more, the
+/// bracket 14, the pad 56 (805 → 833, 1310 → 1324, 1471 → 1527), each a
+/// `dihedral_wedge` Zero asked again; the ceilings are main's. The link's
+/// 668 over its 656 is main's, owed by
+/// `work/green/main-red-sym11s-link-freezes-669-forms-against-a-ceiling-of-656.md`.
 const PAST_THE_CEILING: [(&str, Option<&str>, u64, u64); 5] = [
     ("two_hole_plate", None, 951, 36),
     ("r1_annulus", None, 511, 36),
-    ("r2_link", None, 833, 987),
-    ("r2_filleted_bracket", None, 1324, 687),
-    ("r2_rounded_pad", None, 1527, 75),
+    ("r2_link", None, 833, 656),
+    ("r2_filleted_bracket", None, 1324, 374),
+    ("r2_rounded_pad", None, 1527, 59),
 ];
 
 /// The scale, in multiples of ε, a document with no measured refusal

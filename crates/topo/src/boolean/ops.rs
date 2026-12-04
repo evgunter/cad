@@ -3780,14 +3780,13 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
             .unwrap_or_else(|| unreachable!("seam_class reads analytic pairs: {s:?}"))
     });
     let reach = geom_core::test_support::fixture_lever(reach);
-    crate::pcurves::seam_reading(faces, witness, reach.into(), band).map_err(
-        |refusal| match refusal {
+    crate::pcurves::seam_reading(faces, witness, geom_brep::ReachBounds::exact(reach), band)
+        .map_err(|refusal| match refusal {
             crate::pcurves::SeamUnread::Lever(e) => seam_refusal(e.into()),
             crate::pcurves::SeamUnread::Crease(_) => {
                 unreachable!("seam_class reads analytic pairs: {surf1:?} {surf2:?}")
             }
-        },
-    )
+        })
 }
 
 /// The boolean's refusal for an undecided seam reading: the seam's
@@ -3854,7 +3853,15 @@ pub(super) fn seam_must_carry<T: Decide>(
     band: Band,
 ) -> Result<SeamReading, SeamRefusal> {
     let reach = geom_core::test_support::fixture_lever(reach);
-    must_carry_reading(surf1, surf2, carrier, t0, t1, reach.into(), band)
+    must_carry_reading(
+        surf1,
+        surf2,
+        carrier,
+        t0,
+        t1,
+        geom_brep::ReachBounds::exact(reach),
+        band,
+    )
 }
 
 /// Why a seam smooth at its witness has no description: a station
@@ -6127,6 +6134,7 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
     // The row in the keys the lineage reads: a divided cell in its
     // operand's, a kept one as the result holds it.
     let mut removed: Option<super::records::RemovedIn<'b, T>> = None;
+    let mut relabelled = None;
     let (row, lineage) = match divided {
         None => {
             let (Some(x), Some(y)) = (live(0)?, live(1)?) else {
@@ -6144,7 +6152,15 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
             let Some(other) = live(1 - i)? else {
                 return Ok(Vec::new());
             };
-            let cells = ends.map(|(_, c)| c);
+            // The row's cells as the lineage and the removed members key
+            // them, by bare cell: one cell per operand, so where the two
+            // keys are equal the divided face is keyed by the null face
+            // key, which names no cell of either.
+            let mut cells = ends.map(|(_, c)| c);
+            if cells[0] == cells[1] {
+                cells[i] = Cell::Face(FaceKey::default());
+                relabelled = Some((cells[i], ends[i].1));
+            }
             // The removed fragments are the divided face's operand
             // clone's, read with the other cell in the two clones' one
             // body.
@@ -6204,7 +6220,9 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
     let refused = |refusal: super::CarryRefusal| match found {
         Some(row) => BooleanError::CarryRefused {
             row: super::RefusedRow::Found,
-            refusal: refusal.renumbered(super::reduce::index(row)),
+            refusal: relabelled
+                .map_or(refusal, |(label, cell)| refusal.relabelled(label, cell))
+                .renumbered(super::reduce::index(row)),
         },
         None => BooleanError::JoinDesync {
             what: "the carry refused a row it places by lineage",
@@ -7611,7 +7629,21 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             true,
         ) {
             Ok(meridian) => meridian,
-            Err(_) => unreachable!("a sphere has meridians"),
+            // A sphere has meridians; one whose seam the band leaves open
+            // (a radius in band of zero, at the interval scalar) escalates,
+            // and one decided a point refuses, typed.
+            Err(geom_brep::curve_pair::on_surface::FamilyRefusal::Escalated { diag, .. }) => {
+                return Err(esc(diag));
+            }
+            Err(geom_brep::curve_pair::on_surface::FamilyRefusal::PointCircle { .. }) => {
+                return Err(refuse_at(cut.face, "the sphere's meridian is a point"));
+            }
+            Err(geom_brep::curve_pair::on_surface::FamilyRefusal::NoFrame { .. }) => {
+                return Err(refuse_at(cut.face, "the sphere's meridian has no plane"));
+            }
+            Err(geom_brep::curve_pair::on_surface::FamilyRefusal::NoSuchFamily(refused)) => {
+                unreachable!("a sphere has meridians: {refused:?}")
+            }
         };
         // A point of the half-meridian by its coordinates across and
         // along the axis, `r·(cos φ, sin φ)`.
@@ -10385,7 +10417,7 @@ mod tests {
                     &arc,
                     span.0,
                     span.1,
-                    geom_core::test_support::fixture_lever(1.0).into(),
+                    geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band()
                 ),
                 geom_brep::MustCarryVerdict::Mixed(geom_brep::MixedStations::Class {
@@ -10433,9 +10465,7 @@ mod tests {
             let p = arc.eval(t);
             let n = |s: &geom::Surface<f64>| geom_brep::implicit_gradient(s, p).normalize();
             n(&torus).cross(n(&bitangent)).norm()
-                * geom_brep::folded_lever_arm(&torus, &bitangent, p, extent.into())
-                    .below()
-                    .length()
+                * geom_brep::folded_lever(&torus, &bitangent, p, extent).length()
         };
         let slope = wedge(1e-4) / 1e-4;
         // The stations sit a quarter of the half-span apart: the inner
@@ -10445,7 +10475,13 @@ mod tests {
         let classes: Vec<_> = (1..geom_brep::CERT_SAMPLES - 1)
             .map(|i| {
                 let p = arc.eval(geom_brep::sample_param(span.0, span.1, i));
-                match geom_brep::classify_dihedral(&torus, &bitangent, p, extent.into(), band()) {
+                match geom_brep::classify_dihedral(
+                    &torus,
+                    &bitangent,
+                    p,
+                    geom_brep::ReachBounds::exact(extent),
+                    band(),
+                ) {
                     Ok(geom_brep::Dihedral::Corner(_)) => 'T',
                     Ok(geom_brep::Dihedral::Tangent(_)) => 'S',
                     Err(_) => 'E',
@@ -10458,8 +10494,15 @@ mod tests {
             "the fixture's stations (half-span {half:e})"
         );
         for (a, b) in [(&torus, &bitangent), (&bitangent, &torus)] {
-            let verdict =
-                geom_brep::must_carry_over_edge(a, b, &arc, span.0, span.1, extent.into(), band());
+            let verdict = geom_brep::must_carry_over_edge(
+                a,
+                b,
+                &arc,
+                span.0,
+                span.1,
+                geom_brep::ReachBounds::exact(extent),
+                band(),
+            );
             assert!(
                 matches!(
                     verdict,
@@ -11536,7 +11579,7 @@ mod spline_seam_rows {
         crate::pcurves::seam_reading(
             [face(sides.plus), face(sides.minus)],
             curve.mid_point(),
-            geom_core::test_support::fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
         )
     }
@@ -11559,7 +11602,7 @@ mod spline_seam_rows {
             surface(sides.plus),
             surface(sides.minus),
             body.stored_curve(edge).unwrap().mid_point(),
-            geom_core::test_support::fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
         );
         assert!(

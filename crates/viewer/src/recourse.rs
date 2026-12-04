@@ -413,6 +413,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
                 LeverRefusal::BelowZeroBand { .. } => NodeAct::Unoffered(Unoffered::Tolerance),
                 LeverRefusal::Reach { .. }
                 | LeverRefusal::Shape { .. }
+                | LeverRefusal::Carried { .. }
                 | LeverRefusal::OutOfRange { .. } => NodeAct::None,
             },
             MateFault::PosesOfAnotherDocument { .. }

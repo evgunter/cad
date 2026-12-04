@@ -4592,9 +4592,10 @@ mod ending_tests {
         for (kind, s, kappa) in rows {
             let (point, _) = point_arm(kappa, reach(e));
             let point = point.length();
-            let folded = crate::folded_lever_arm(&s, &plane, o, reach(e).into())
-                .below()
-                .length();
+            let folded =
+                crate::folded_lever_arm(&s, &plane, o, crate::ReachBounds::exact(reach(e)))
+                    .below()
+                    .length();
             assert!(
                 (point - folded).abs() <= 4.0 * f64::EPSILON * folded,
                 "{kind}, κ = {kappa:e}: point arm {point:e}, folded arm {folded:e}"
@@ -4611,14 +4612,20 @@ mod ending_tests {
             poison_extent.is_nan(),
             "point arm, E poison: {poison_extent:e}"
         );
-        let folded = crate::folded_lever_arm(&sphere(0.1), &plane, o, reach(f64::NAN).into())
-            .below()
-            .length();
+        let folded = crate::folded_lever_arm(
+            &sphere(0.1),
+            &plane,
+            o,
+            crate::ReachBounds::exact(reach(f64::NAN)),
+        )
+        .below()
+        .length();
         assert!(folded.is_nan(), "folded arm, E poison: {folded:e}");
         let nurbs = geom::test_support::unit_patch();
-        let folded = crate::folded_lever_arm(&nurbs, &plane, o, reach(e).into())
-            .below()
-            .length();
+        let folded =
+            crate::folded_lever_arm(&nurbs, &plane, o, crate::ReachBounds::exact(reach(e)))
+                .below()
+                .length();
         assert!(folded.is_nan(), "folded arm on a NURBS carrier: {folded:e}");
     }
 

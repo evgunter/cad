@@ -560,6 +560,11 @@ pub(crate) fn decide_levered<T: Decide>(
 /// under `names.0` where the lever is exact, else at both its bounds
 /// ([`decide_agreed`]), so a margin that grows with the length (a
 /// second-order departure's `l²`) is never read from one end alone.
+/// That holds where both ends are known; a reach whose bound from above
+/// may be missing is read at [`geom_brep::decide_at_reach`] instead,
+/// which serves a definite sign read at its bound from below (a farther
+/// lever only moves a margin farther from its mark) and reads the bound
+/// from above only for a Zero.
 ///
 /// # Errors
 ///
@@ -13960,9 +13965,14 @@ mod tests {
         ];
         for (row, s1, s2, extent, want) in rows {
             let extent = geom_core::test_support::fixture_lever(extent);
-            let escalation =
-                geom_brep::classify_dihedral(s1, s2, Point3::origin(), extent.into(), band)
-                    .expect_err("each pose escalates");
+            let escalation = geom_brep::classify_dihedral(
+                s1,
+                s2,
+                Point3::origin(),
+                geom_brep::ReachBounds::exact(extent),
+                band,
+            )
+            .expect_err("each pose escalates");
             let finding = dihedral_finding(EdgeKey::default(), escalation);
             let text = finding.render(geom_brep::recourse::Reading::AtRest);
             let got = match finding {
@@ -15410,7 +15420,7 @@ mod tests {
             s,
             t,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             Band::linear(tol).unwrap(),
             geom_brep::NurbsLane::certified(),
         )
@@ -15443,7 +15453,7 @@ mod tests {
             s,
             t,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             Band::linear(tol).unwrap(),
             geom_brep::NurbsLane::certified(),
         )
@@ -16198,7 +16208,7 @@ mod tests {
             start,
             end,
             surfaces,
-            geom_core::test_support::fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             Band::linear(tol).unwrap(),
             geom_brep::NurbsLane::certified(),
         )
@@ -16794,7 +16804,7 @@ mod tests {
             start,
             end,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             Band::linear(tol).unwrap(),
             geom_brep::NurbsLane::certified(),
         )
