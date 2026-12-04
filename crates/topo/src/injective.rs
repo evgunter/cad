@@ -1518,6 +1518,9 @@ fn tied_apart(
     qy: &Presented<'_>,
     band: Band,
 ) -> bool {
+    if tmp_mut("noarm") {
+        return false;
+    }
     let Some(v) = vertex_alone(&near.edges, &near.vertices) else {
         return false;
     };
@@ -1545,7 +1548,32 @@ fn tied_apart(
     let Some(&q) = x.boundary.vertices.get(&v) else {
         return false;
     };
-    tied_parted(qx, qy, v, q, tie, toward, band)
+    let read = tied_parted(qx, qy, v, q, tie, toward, band);
+    if read {
+        tmp_arm("vertex", x.face, y.face);
+    }
+    if std::env::var_os("TMP_TIED").is_some() {
+        let z = |p: &Presented<'_>| match &p.zero {
+            Zero::Point(..) => "Point",
+            Zero::Through(..) => "Through",
+            Zero::None => "None",
+            Zero::Side(..) => "Side",
+            Zero::Past(..) => "Past",
+            Zero::Corner(..) => "Corner",
+            Zero::Curve(..) => "Curve",
+        };
+        eprintln!(
+            "TMPTIED {} {:?}/{:?} at {:?} zeros {}/{} test={}",
+            if read { "read" } else { "unread" },
+            x.face,
+            y.face,
+            v,
+            z(qx),
+            z(qy),
+            std::thread::current().name().unwrap_or("?")
+        );
+    }
+    read
 }
 
 /// **Two faces' pieces at a tied vertex, read apart under the plane of
@@ -12050,7 +12078,7 @@ fn departure(
                 .facts
                 .as_ref()
                 .and_then(|f| f.ties.get(v))
-                .is_some_and(Vec::is_empty)
+                .is_some_and(|ties| (ties.is_empty() || tmp_mut("interim")) && !tmp_mut("noexit"))
         })
     };
     match near.vertices.iter().find(|v| tied(v)) {
@@ -12144,7 +12172,14 @@ fn first_order(
             shared: SharedCell::Edge(edge),
             arm: CertificateArm::SecondOrder,
         });
-        let read = second_order_edge(x, y, &px, &py, edge, extent, band);
+        let read = if tmp_mut("noarm") {
+            EndRead::Never
+        } else {
+            second_order_edge(x, y, &px, &py, edge, extent, band)
+        };
+        if read == EndRead::Parted {
+            tmp_arm("edge", x.face, y.face);
+        }
         let stuck = stuck(x, &px).is_some() || stuck(y, &py).is_some();
         return match end_exit(read, stuck) {
             EndExit::Certify => Outcome::Certified {
@@ -39345,4 +39380,16 @@ mod tied_rows {
         assert_eq!(read(None), EndRead::Never, "no run");
         assert_eq!(end_exit(read(None), false), EndExit::Refuse, "no run");
     }
+}
+
+/// MEASUREMENT ONLY: which second-order arm read a pair.
+fn tmp_arm(arm: &str, a: FaceKey, b: FaceKey) {
+    if std::env::var_os("TMP_ARM").is_some() {
+        eprintln!("TMPARM {arm} {a:?}/{b:?} test={}", std::thread::current().name().unwrap_or("?"));
+    }
+}
+
+/// MEASUREMENT ONLY: whether the mutant `name` is on (`TMP_MUT`).
+fn tmp_mut(name: &str) -> bool {
+    std::env::var("TMP_MUT").is_ok_and(|m| m == name)
 }
