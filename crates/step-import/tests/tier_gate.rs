@@ -644,14 +644,15 @@ const CORPUS: &[(&str, Disposition)] = &[
     // `s58_iso_rectangle.rs` holds all four to their EXACT volumes and
     // runs `merge_coplanar_faces` on `xsplit` — #649's second door.
     // `rect` is the control (a genuine iso-rectangle of the same Δu and
-    // v extent) and `xsplit` is the same solid as `cross` authored with
-    // rectangular sub-faces.
+    // v extent). `xsplit` states `cross`'s solid with each plus-shaped
+    // wall as three rectangular sub-faces; the import merges them
+    // (`docs/DESIGN.md`, maximal faces), so it ships `cross`'s census.
     ("tests/fixtures/iso-rect/cross.step", Pass(1, 1, 14, 36, 24)),
     ("tests/fixtures/iso-rect/rect.step", Pass(1, 1, 6, 12, 8)),
     ("tests/fixtures/iso-rect/tee.step", Pass(1, 1, 10, 24, 16)),
     (
         "tests/fixtures/iso-rect/xsplit.step",
-        Pass(1, 1, 18, 40, 24),
+        Pass(1, 1, 14, 36, 24),
     ),
     // The C⁰-knot half cone with its bottom rim restated as the wall's
     // own row (`a_promotion_no_edge_carries_is_not_reported`).
@@ -1196,12 +1197,11 @@ pub(crate) fn refusal_at_run_eps(rel: &str) -> Option<&'static str> {
 /// every body that ships — at each tolerance in the sweep.
 #[test]
 fn every_corpus_import_passes_the_shared_gate() {
-    // Pinned red at every ε, on the first corpus file that fails there.
-    // At the default ε, halfcap_eps6's margin prints one ulp off its
-    // table entry
-    // (`work/importgate/the-tier-gates-table-quotes-float-digits-an-ulp-moves.md`).
-    // At 1e-6 and 1e-12, xsplit ships with its coplanar faces merged
-    // (`work/strut/the-tier-gates-xsplit-control-imports-with-four-faces-merged-since-7941.md`).
+    // Pinned red at every ε, on the first corpus file that fails there: a
+    // quoted number one ulp off its table entry
+    // (`work/importgate/the-tier-gates-table-quotes-float-digits-an-ulp-moves.md`),
+    // halfcap_eps6's margin at the default ε and poleband_eps12's radius
+    // at 1e-6 and 1e-12.
     let eps = Tol::witness().eps();
     let says: &[&str] = if test_utils::kernel_limit::at_row(eps, &[1e-9]) {
         &[
@@ -1210,9 +1210,8 @@ fn every_corpus_import_passes_the_shared_gate() {
         ]
     } else {
         &[
-            "tests/fixtures/iso-rect/xsplit.step @ eps file: census",
-            "left: (1, 1, 14, 36, 24)",
-            "right: (1, 1, 18, 40, 24)",
+            "tests/fixtures/poleguard/poleband_eps12.step @ eps file: refused for a DIFFERENT reason",
+            "the file states 9.000006867897334e-13 m",
         ]
     };
     test_utils::pinned_red::row(
@@ -1320,7 +1319,7 @@ fn assert_adoption_reading(who: &str, e: &StepImportError, exposure: &mut Exposu
         "{who}: an adoption refusal ends as if read at a build: {msg}"
     );
     let band = Band::linear(Tol::witness()).expect("the run's band");
-    let k = band.escalate() / band.zero();
+    let k = band.k();
     let pieces: Vec<&str> = msg.split("tighten the tolerance below ").collect();
     for (before, offer) in pieces.iter().zip(&pieces[1..]) {
         exposure.note(OFFERS);

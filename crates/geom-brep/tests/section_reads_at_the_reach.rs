@@ -391,7 +391,7 @@ fn a_tangent_cut_turns_about_its_rulings_hinge_not_its_foot() {
 fn cone_cylinder_rows_each_read_their_side_of_the_extent() {
     use geom_brep::{LeverBounds, SectionError};
     let b = band();
-    let k = b.escalate() / b.zero();
+    let k = b.k();
     let q = 0.5 * b.zero();
     let extent = LeverBounds::Between {
         below: fixture_lever(1.0),

@@ -1123,7 +1123,7 @@ mod tests {
     #[test]
     fn no_tighten_offer_is_unvalued_and_a_negative_verdict_offers_none() {
         let band = band();
-        let k = band.escalate() / band.zero();
+        let k = band.k();
         // The tolerance a smaller one than which decides `margin`
         // passing, `|m|/K`, which the sentence tells as a bound.
         let passing_below = |passes: SizedPass, margin: MarginDiag| {

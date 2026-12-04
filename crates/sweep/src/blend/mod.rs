@@ -1318,6 +1318,15 @@ pub const FILLET3_CARRIER_FRAME_RECOURSE: &str = "move the faces the blend round
 /// `blend_recourse_followability::the_corner_independence_recourse_is_followed_by_each_of_its_levers`.
 pub const FILLET3_CORNER_INDEPENDENCE_RECOURSE: &str = "tilt the faces meeting at the corner so the three are \
      clearly not all parallel to one line, or blend at a larger size, which the margin grows with";
+/// The whole text of [`BlendError::SeamCrossing`]: the blocker, and no
+/// recourse, since no request the caller can make today crosses the
+/// cut. It ends in `geom_core::NOT_YET_ENDING`, the one ending of a
+/// refusal at a shape the kernel does not build yet.
+pub const SEAM_CROSSING_TEXT: &str = concat!(
+    "a blend band cannot yet cross a curved support's seam inside a mixed or open chain: \
+     the band would cross the cut between two faces of one support surface here. ",
+    geom_core::not_yet_ending!()
+);
 /// The recourse for a chain that stops at a CHART SEAM on an otherwise
 /// smooth rim.
 ///
@@ -1361,10 +1370,8 @@ pub const FILLET3_SEAM_VERTEX_RECOURSE: &str = "request the rim whole, every arc
 /// whole circular rings between two coaxial surfaces of revolution.
 ///
 /// **Its open clause names the junctions the surgery carves through**:
-/// consecutive plane–plane links on the same two support faces, the
-/// joint a coplanar-face merge leaves where a wall was subdivided — the
-/// band is one surface the joint only splits — and links on other faces
-/// meeting tangentially, joined by a torus or frustum link.
+/// links on different supports meeting tangentially, joined by a torus
+/// or frustum link.
 ///
 /// **And it names BOTH terminations the surgery carves.** A
 /// plane\u{2013}plane link ends at a trivalent vertex between planes; a RULED link —
@@ -1564,6 +1571,7 @@ pub enum Breach {
 /// | a stored `Surface`, carrier or trimline | [`BlendError::UnsupportedGeometry`] |
 /// | a band end: its vertex's valence, normals or seam, how many of its edges the request names, the shape of its end face or feet | [`BlendError::UnbuiltEnd`] |
 /// | a corner whose edges round both ways, at the lean of the face the pair shares | [`BlendError::ObliqueMixedCorner`] |
+/// | a junction of a chain that is not a whole closed rim, whose two links lie on one support record pair across the cut between two faces of one record | [`BlendError::SeamCrossing`] |
 /// | any other property of the chain or how it sits on its supports | [`BlendError::UnsupportedChain`] |
 #[derive(Clone, Debug)]
 pub enum BlendError {
@@ -1919,9 +1927,9 @@ pub enum BlendError {
     /// CHAIN puts it outside the built door.
     ///
     /// Two families, and the second is not a shape of the chain in
-    /// isolation: (a) the chain's own form — multi-link open chains
-    /// whose links do not share both supports, or are not plane–plane
-    /// (junction carry-through), support pairs no arm covers, one-edge
+    /// isolation: (a) the chain's own form — an open chain's link that
+    /// neither open carve takes, a junction that is no host junction,
+    /// support pairs no arm covers, one-edge
     /// chains (a closed rim on EITHER material side is inside the door:
     /// the band adds material on a concave rim through the same carve);
     /// and (b) how the chain sits on its
@@ -1935,6 +1943,23 @@ pub enum BlendError {
         edge: EdgeKey,
         /// Which chain shape is not built.
         detail: &'static str,
+    },
+    /// **Frontier** (D2 addendum row 2): the band would cross the cut
+    /// between two faces of one surface record (the junction verdict's
+    /// `AcrossCut`) at a junction of a chain that is not one whole closed
+    /// rim on that support pair: an open chain, or a closed one whose
+    /// other links lie on other supports. At rest such a cut is a curved
+    /// record's period cut, tier 3's maximal faces leaving no two faces
+    /// of one plane record meeting. The band is one surface through the
+    /// cut, and only the closed rim's carve on one support pair crosses
+    /// one yet. Its text, [`SEAM_CROSSING_TEXT`], names that blocker
+    /// and no recourse (Ev, PR 7924): the work that lifts it is
+    /// `work/strut/a-blend-band-crosses-a-curved-supports-seam-inside-a-mixed-or-open-chain.md`.
+    SeamCrossing {
+        /// An edge of the chain that names the site.
+        edge: EdgeKey,
+        /// The junction vertex on the cut.
+        vertex: VertexKey,
     },
     /// **Frontier** (D2 addendum row 2): a stored carrier, trimline or
     /// surface is not one of the shapes the surgery's closed forms
@@ -2166,6 +2191,7 @@ impl BlendError {
             | Self::WedgeUnsettled { edge, .. }
             | Self::RepeatedEdge { edge }
             | Self::UnsupportedChain { edge, .. }
+            | Self::SeamCrossing { edge, .. }
             | Self::ObliqueMixedCorner { odd: edge, .. }
             | Self::UnbuiltEnd(
                 UnbuiltEnd::FeetCross { edge }
@@ -2415,6 +2441,7 @@ impl BlendError {
             Self::UnsupportedChain { detail, .. } => {
                 write!(f, "{detail}. Recourse: {FILLET3_ASSEMBLY_RECOURSE}")
             }
+            Self::SeamCrossing { .. } => f.write_str(SEAM_CROSSING_TEXT),
             Self::UnsupportedGeometry { detail, .. } => {
                 write!(f, "{detail}. Recourse: {FILLET3_GEOMETRY_RECOURSE}")
             }
@@ -2613,8 +2640,9 @@ mod recourse_tests {
     enum Recourse {
         /// This sentence, and no other.
         Exactly(&'static str),
-        /// None at all: the variant reports invalid input, or forwards
-        /// another error's own text.
+        /// None at all: the variant reports invalid input, forwards
+        /// another error's own text, or names a blocker no request lifts
+        /// today (`SeamCrossing`).
         None,
     }
 
@@ -2703,6 +2731,7 @@ mod recourse_tests {
             BlendError::Escalated { decision, .. } => Recourse::Exactly(decision.lever()),
             // The surgery's own frontiers (D2 addendum row 2).
             BlendError::UnsupportedChain { .. } => Recourse::Exactly(FILLET3_ASSEMBLY_RECOURSE),
+            BlendError::SeamCrossing { .. } => Recourse::None,
             BlendError::UnsupportedGeometry { .. } => Recourse::Exactly(FILLET3_GEOMETRY_RECOURSE),
             BlendError::RingClearance { .. } => Recourse::Exactly(FILLET3_RING_RECOURSE),
             BlendError::WhollyInside { .. } => Recourse::Exactly(FILLET3_INSIDE_RECOURSE),
@@ -2858,6 +2887,10 @@ mod recourse_tests {
             BlendError::UnsupportedChain {
                 edge: EdgeKey::default(),
                 detail: "a chain shape that is not built",
+            },
+            BlendError::SeamCrossing {
+                edge: EdgeKey::default(),
+                vertex: VertexKey::default(),
             },
             BlendError::UnsupportedGeometry {
                 at: EntityId::Face(FaceKey::default()),

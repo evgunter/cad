@@ -11693,7 +11693,7 @@ mod end_rule_rows {
         use geom_core::spline::KnotVector;
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        let (zero, k) = (band.zero(), band.escalate() / band.zero());
+        let (zero, k) = (band.zero(), band.k());
         let body =
             crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
         let top = crate::test_support_fixtures::face_facing(&body, 1.0);
@@ -11829,7 +11829,7 @@ mod end_rule_rows {
     ) -> Result<(SpanVerdict<T>, Option<BooleanError>), BooleanError> {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        let (zero, k) = (band.zero(), band.escalate() / band.zero());
+        let (zero, k) = (band.zero(), band.k());
         let body =
             crate::test_support_fixtures::brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
         // The top face's key, read off the same brick built at `f64`:
@@ -11940,7 +11940,7 @@ mod end_rule_rows {
     #[test]
     fn a_joined_ends_searched_root_across_the_trim_refuses_from_either_side() {
         let band = Band::linear(Tol::witness()).unwrap();
-        let (zero, k) = (band.zero(), band.escalate() / band.zero());
+        let (zero, k) = (band.zero(), band.k());
         // The oracle: the cubic's height along its parameter `s`, bisected
         // for its zero on the Bernstein form of the control heights.
         let slope = 0.5 * zero / (20.0 * k * zero);
@@ -11990,7 +11990,7 @@ mod end_rule_rows {
     fn a_joined_run_a_plane_faces_edge_cuts_near_its_far_end_is_read_at_its_root() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        let (zero, k) = (band.zero(), band.escalate() / band.zero());
+        let (zero, k) = (band.zero(), band.k());
         let body =
             crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
         let top = crate::test_support_fixtures::face_facing(&body, 1.0);

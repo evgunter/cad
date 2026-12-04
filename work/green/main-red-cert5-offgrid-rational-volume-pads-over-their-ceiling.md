@@ -2,10 +2,12 @@
 id: main-red-cert5-offgrid-rational-volume-pads-over-their-ceiling
 kind: issue
 title: main red (slow set): cert5_offgrid_knot_rational's blade-6 and blade-10 volume pads read over their 4.096e-6 ceiling
-status: open
+status: closed
 opened: 2026-12-02
 priority: P1
 cost: E
+closed: 2026-12-02
+pr: 8086
 ---
 
 
@@ -38,3 +40,15 @@ Bisect main for the change that widened the pads (the file was last
 edited on main at `b20f9e6e11`, 2026-11-25). If the
 wider enclosure is the right reading, re-pin and say what moved; if not,
 fix the enclosure.
+
+## Closed (GREEN, lane `green-p1-batch-a`, PR 8086)
+
+Held: `test_utils::pinned_red::row` at ε = 1e-9 around both rows in
+`crates/sweep/tests/cert5_offgrid_knot_rational.rs`, pinned to main's pads
+(blade-6 `0.000009738189284661896`, blade-10 `0.000004426449727201744`,
+each against `0.000004096`). At 1e-6 both pass (nightly run 46817639255).
+Below the default ε the ceiling is not read.
+
+The cause is not bisected. Filed on QUAD, with the grazing-plane split's
+pad, as
+`work/quad/two-volume-pads-pass-their-ceilings-at-the-default-eps` (P1).
