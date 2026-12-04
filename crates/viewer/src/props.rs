@@ -1443,6 +1443,10 @@ fn computed(driver: &SlotDriver, value: &Result<Reading, SlotFault>) -> bool {
 /// its reading ([`reading_text`]); a literal, `written` alone, as its
 /// value. What a text field holding a formula as typed says beside it
 /// ([`Equation::around_written`]).
+///
+/// The formula is classified as `doc` writes it (`Doc::written`): a
+/// read of an anonymous value — what a number typed into a bundle
+/// lowers to — is the literal it holds, as a slot's is.
 #[must_use]
 pub fn formula_equation<'a>(
     doc: &Doc<ProfileProgram>,
@@ -1451,8 +1455,10 @@ pub fn formula_equation<'a>(
     written: &'a str,
     notation: Notation,
 ) -> Equation<'a> {
-    let value = reading(doc, formula, formula.dim());
-    if computed(&SlotDriver::of(doc, formula), &value) {
+    let formula = pncad::document::Expr::try_from(formula)
+        .map_or_else(|_| formula.clone(), |expr| doc.written(&expr));
+    let value = reading(doc, &formula, formula.dim());
+    if computed(&SlotDriver::of(doc, &formula), &value) {
         Equation {
             name,
             expression: Some(written),
