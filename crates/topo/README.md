@@ -1250,7 +1250,7 @@ its record (`GlueClass::relation`): every consuming site — the corner
 sites (`recl`, `vtxfac`) and a fold step — reads the glued relation
 from it and measures the pair nowhere again (`[coincidence.booleans]`),
 and a one-carrier pair's moved faces are left on one surface record
-before the result's merge (`[topo.one-record]`), which reads them by
+before the operation reads past its door (`[topo.one-record]`), which reads them by
 key.
 A corner reads only a glued pair as one surface; an unglued pair that
 reaches its coplanar branch refuses on the corner's own reading: two
@@ -2042,7 +2042,7 @@ already and reads no extent.
 - **`[topo.one-record.token]` The deciding reading mints a token**
   (`one_record::OneRecord`). It holds the record kept, the records left,
   how their charts face, and the moved set; the reading records its row. The moved set is each decided face that wears
-  the other record, every fragment of it, and every face joined to one
+  the other record, and every face joined to one
   of these by an edge across which the two wear one record, to closure
   (`one_record::moved_closure`). The closure starts from the faces that
   move, stays on their record, and never follows an edge both of whose
@@ -2084,13 +2084,10 @@ already and reads no extent.
   coincidence decision's own lever. The pairs a record holds chain into
   sets of faces, and the door picks each set's kept record by the same
   rule; a set no record holds refuses the operation.
-  The output stage lowers each token's moved faces to the
-  result's faces through the Boolean's face lineage
-  (`ops::OneRecordTokens::of_result`: the join's divisions read through
-  the faces it merged back), never through records, and acts on each in
-  glue order. A result face the lowering does not reach but which an
-  edge joins on the other record to one it does is a kernel defect,
-  refused (`BooleanError::JoinDesync`).
+  The door then acts on each set's token (`[topo.one-record.act]`) in its
+  working copies of the operands, before it reads anything else, so the
+  operation meets a set's faces on one record and every later stage reads
+  them by key.
 - **`[topo.one-record.merge]` The merge is the one home.** A run the
   merge's margins decide one carrier across distinct records is the act
   followed by the surgery (`Body::one_record_of_run`, keeping the record
