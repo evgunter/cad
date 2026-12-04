@@ -2843,6 +2843,7 @@ fn meets(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
 }
 
 /// One line a presentation clips its rectangle by.
+#[derive(Clone)]
 struct Clip {
     side: Side,
     at: Interval,
@@ -4064,6 +4065,37 @@ fn present_chart_in<'a>(
                 collapsed: None,
                 ends_here: Vec::new(),
             });
+        }
+    }
+    if std::env::var_os("PROBE_TOUCH").is_some() && inside && !outside.is_empty() && !piece.whole {
+        let mut all: Vec<Clip> = clips.clone();
+        for &(side, line, ei) in &outside {
+            all.push(Clip { side, at: line, edges: vec![ei], collapsed: None, ends_here: Vec::new() });
+        }
+        let one_per_side = [Side::XLo, Side::XHi, Side::YLo, Side::YHi]
+            .iter()
+            .all(|s| all.iter().filter(|c| c.side == *s).count() <= 1);
+        if one_per_side {
+            let (mut rx, mut ry) = (x, y);
+            for c in &all {
+                match c.side {
+                    Side::XLo => rx.0 = c.at.lo(),
+                    Side::XHi => rx.1 = c.at.hi(),
+                    Side::YLo => ry.0 = c.at.lo(),
+                    Side::YHi => ry.1 = c.at.hi(),
+                }
+            }
+            let empty = |(lo, hi): (f64, f64)| hi - lo <= few_ulps(lo).max(few_ulps(hi));
+            let lines = Lines::of(piece.surface);
+            let ok = (empty(rx) || empty(ry)) && sides_are_the_faces(b, lines, &all, (rx, ry));
+            if std::env::var_os("PROBE_PRINT").is_some() {
+                eprintln!("[T] cell {cell:?} rect {:?} empty {} ok {ok}", (rx, ry), empty(rx) || empty(ry));
+            }
+            if ok {
+                return Ok(Presentation::Vacuous);
+            }
+        } else if std::env::var_os("PROBE_PRINT").is_some() {
+            eprintln!("[T] cell {cell:?} two clips on a side");
         }
     }
     if !inside && !outside.is_empty() {

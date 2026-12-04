@@ -458,6 +458,10 @@ fn every_edge_of_a_rounded_pocket_filleted_is_embedded_in_every_pose() {
                         "a hundred units off",
                     ]
                     .contains(&pose);
+                println!("[POCKET] {what}, {pose}, pinned {pinned}: {:?}", report.verdict);
+                if std::env::var_os("PROBE_NOASSERT").is_some() {
+                    continue;
+                }
                 if pinned {
                     assert!(
                         matches!(
