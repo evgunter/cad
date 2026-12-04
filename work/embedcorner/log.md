@@ -773,3 +773,15 @@ Until Ev answers, the two rows are `design: true` and nothing builds on them. Th
   - `refuses_at_its_ties` pins the depth; option (c)'s mutant reds it.
 - **Unit row closed.** Lane and reviewer archived.
 - **Next:** the 8142 lane merges main and re-scopes the exit to the composed rule, then a single FULL delta review.
+
+## 2026-12-04 04:31Z — coordinate-line-corner (PR 8159) to dual review
+
+The lane reported. The frozen head is `a7b17f0c4`, with main merged in.
+- **Window cut:** 626 E 64 R → 638 E 52 R. All 16 witness asks move: 12 to `Embedded`, and 4 on to the existing `split:unparted` exit.
+- **Tour:** no verdict moved, and the three benches still read `Crosses`.
+- **P2 hull-defence row:** settled in the same PR. `wraps` and `chart_regular` are now asked of hull(R, cell), and a new cone-apex row pins this.
+- **Not built:** the brief's "read the curve leaving F by `leaves_line`". The lane argues `wall_past` is the weaker demand and reads every witness. The reviewers judge that argument.
+- **Filed:** a P2 row (`leaves_line` reads a short straight O in 64 pieces at ε = 1e-6) and a P3 sibling (the plane arm and the vertex-alone case). Evidence also went onto EMBEDCHART's sliver P0.
+- **Kernel CI:** red only on inherited rows (the two slow-set rows and the cone-legs row).
+
+Dispatched the dual Opus review per the brief (`fad543500f`), with probes `-a` and `-b`.
