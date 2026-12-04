@@ -202,33 +202,36 @@ fn the_product_of_a_yielded_half_is_that_half_of_every_member() {
     );
 }
 
-/// **A yielded half one member of which is empty refuses the product,
-/// naming that member**, in the words the evaluator refuses a reader of
-/// it with: a row stacked along z above the plane a quarter up leaves the
-/// lower half of members 1 and 2 empty, and the read refuses at the
-/// first, `k = 1` (`EmptyMember`, the empty-place rule a splice reads).
+/// **A yielded half one member of which is empty is the product of the
+/// others' halves** (Ev, PR 7938, 2026-12-02: an empty member contributes
+/// no body): a row stacked along z above the plane a quarter up leaves
+/// the lower half of members 1 and 2 empty, so the product of the lower
+/// halves is member 0's alone, a quarter of the box, named at its own
+/// place `k = 0`.
 ///
-/// *Breaks if* the gather skips an empty member's half (a second rule
-/// beside the evaluator's), or refuses without naming the member.
+/// *Breaks if* the gather refuses an empty member's half, or shifts a
+/// later member into an empty member's place.
 #[test]
-fn a_yielded_half_with_an_empty_member_refuses_the_product_naming_it() {
+fn a_yielded_half_with_an_empty_member_is_the_product_of_the_others() {
     let (doc, ev, k) = world_product(TargetAxis::Z, SplitHalf::Below);
-    let refused = editor_core::product_recorded(&doc, &ev, Tol::witness())
-        .map(|_| ())
-        .expect_err("an empty member's half refuses the product");
-    let editor_core::ProductError::ReadRefused { kind, .. } = &refused else {
-        panic!("the read refuses: {refused:?}");
-    };
-    match kind.as_ref() {
-        editor_core::NodeErrorKind::EmptyMember { at, .. } => {
-            assert_eq!(at, &vec![(k, 1)], "the first member with no lower half");
-        }
-        other => panic!("the member's refusal, named: {other:?}"),
-    }
+    let product = editor_core::product_recorded(&doc, &ev, Tol::witness())
+        .unwrap_or_else(|e| panic!("an empty member's half contributes nothing: {e}"));
+    let body = product.body.clone().into_body();
+    assert_eq!(body.solids().count(), 1, "member 0's lower half alone");
+    let got = volume(&body);
+    assert!((got - 0.25).abs() < 1e-9, "a quarter of the box, got {got}");
+    let places: std::collections::BTreeSet<Vec<(VarId, u32)>> = product
+        .names
+        .iter()
+        .filter_map(|(name, _)| match name.path.as_slice() {
+            [editor_core::RoleSeg::Member { at, .. }] => Some(at.clone()),
+            _ => None,
+        })
+        .collect();
     assert_eq!(
-        refused.kind(),
-        editor_core::ProductErrorKind::ReadRefused,
-        "its class"
+        places,
+        std::collections::BTreeSet::from([vec![(k, 0)]]),
+        "every member name is member 0's, at its own place"
     );
 }
 

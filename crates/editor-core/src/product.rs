@@ -550,9 +550,8 @@ pub(crate) fn node_sources<T: topo::AtRestPolicy + Decide>(
     };
     // The bodies a family holds, each at its place: an empty place holds
     // none and shifts no later one, as [`sources_of`] lists an empty
-    // boolean or an empty half. This is a listing of what there is, not
-    // the product's gather, whose empty place refuses
-    // (`product_empty_place_rule`).
+    // boolean or an empty half, and as the product gathers a family
+    // (`gather_family`).
     Ok(Some(
         bodies
             .places
@@ -1328,7 +1327,10 @@ fn sourced<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 /// family of bodies its port yields ([`crate::eval::FamilyResult::bodies`],
 /// the one door), each body at its place, named in the family's one
 /// table, each bringing the records its own member kept. An empty place
-/// is held to [`product_empty_place_rule`].
+/// (a boolean member's empty result, a split member's empty half)
+/// contributes no body and shifts no later place: a family is many
+/// copies, and one empty copy is not an empty product (Ev, PR 7938,
+/// 2026-12-02).
 fn gather_family<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     tol: Tol,
@@ -1341,7 +1343,6 @@ fn gather_family<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
             node,
             kind: Box::new(kind),
         })?;
-    product_empty_place_rule(node, bodies)?;
     let table = bodies.names.shared_table();
     let sources = bodies
         .places
@@ -1363,24 +1364,6 @@ fn gather_family<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
         })
         .collect();
     sourced(doc, tol, sources, &bodies.carry)
-}
-
-/// **The one rule for an empty place of a family the product reads**
-/// (D10 `[repetition]`): a place that holds no body, a boolean member's
-/// empty result or a split member's empty half alike, refuses the
-/// product, naming the member ([`crate::eval::NodeErrorKind::EmptyMember`]),
-/// as a splice of the family refuses it.
-fn product_empty_place_rule<T: Decide + AtRestPolicy>(
-    node: RecipeNodeId,
-    bodies: &crate::eval::FamilyBodies<T>,
-) -> Result<(), ProductError> {
-    match bodies.places.iter().position(|place| place.body.is_none()) {
-        None => Ok(()),
-        Some(i) => Err(ProductError::ReadRefused {
-            node,
-            kind: Box::new(bodies.empty_member(node, i)),
-        }),
-    }
 }
 
 /// **The product a pick reads** ([`crate::VarDef::Pick`]): the piece its

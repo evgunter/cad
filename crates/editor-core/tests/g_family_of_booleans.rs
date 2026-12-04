@@ -272,15 +272,15 @@ fn a_family_with_an_empty_member_refuses_whole_and_reads_its_bodies_by_index() {
 /// reader past the evaluator** (`F[k] − F[1]`): it is a family of
 /// bodies; an interrogator reads member 2's body at its place and its
 /// face by the family's name for it, and finds no body at the empty
-/// member's place; and the product of its world copies refuses, naming
-/// the empty member, as a splice of the family does (the empty-place
-/// rule). Red if the empty member makes the family read as no body,
-/// shifts member 2 onto place 1, or the product skips the empty place.
+/// member's place; and the product of its world copies is its two bodies,
+/// the empty member contributing none (Ev, PR 7938, 2026-12-02). Red if
+/// the empty member makes the family read as no body, shifts member 2
+/// onto place 1, or the product refuses the empty place.
 #[test]
-fn a_family_with_an_empty_member_is_its_bodies_at_the_interrogators_and_refuses_the_product() {
+fn a_family_with_an_empty_member_is_its_bodies_at_the_interrogators_and_in_the_product() {
     let (doc, _, cut) =
         cut_row(|doc, _, row| (doc, BodyRead::indexed(row, vec![Formula::count(1)])));
-    let (doc, placed) = fixture::place_each(doc, cut);
+    let (doc, _) = fixture::place_each(doc, cut);
     let ev = run(&doc);
     assert!(
         matches!(ev.result(cut), Some(NodeResult::Members(family)) if family.of_bodies()),
@@ -318,30 +318,9 @@ fn a_family_with_an_empty_member_is_its_bodies_at_the_interrogators_and_refuses_
         Ok(geom::SurfaceKind::Plane),
         "member 2's face, read by the family's name for it"
     );
-    let k = doc.var_named("k").unwrap();
-    let product = editor_core::product(&doc, &ev, Tol::witness());
-    assert!(
-        names_the_empty_member(product.as_ref().err(), placed, &[(k, 1)]),
-        "the product refuses, naming the empty member: {:?}",
-        product.map(|p| p.solids().count())
-    );
-}
-
-/// Whether a product's `refusal` is the empty-place rule's: the read of
-/// the family `node` refused, naming its member `at`.
-fn names_the_empty_member(
-    refusal: Option<&editor_core::ProductError>,
-    node: RecipeNodeId,
-    at: &[(editor_core::VarId, i64)],
-) -> bool {
-    matches!(
-        refusal,
-        Some(editor_core::ProductError::ReadRefused { node: of, kind })
-            if *of == node && matches!(
-                &**kind,
-                NodeErrorKind::EmptyMember { input, at: member } if *input == node && member == at
-            )
-    )
+    let product = editor_core::product(&doc, &ev, Tol::witness())
+        .unwrap_or_else(|e| panic!("the empty member contributes nothing: {e}"));
+    assert_eq!(product.solids().count(), 2, "members 0 and 2");
 }
 
 /// **A frame read off a family whose first member is empty** (`F[k] −
@@ -432,23 +411,30 @@ fn product_with_an_empty_member(empty: usize) -> Result<Gathered, Refused> {
         .map_err(|e| (e, placed, k))
 }
 
-/// **An empty member refuses the product, naming it, and a family with
-/// none is gathered member by member with its own records**: wherever
-/// the empty one stands, the product refuses naming it (the empty-place
-/// rule); with no empty member, two solids and one recorded touch per
-/// member, and no census finding. Red if the product skips an empty
-/// place, or a body reads the carry of a place other than its own: it
-/// loses its touch's record and is censused as an unrecorded contact.
+/// **An empty member contributes no body to the product, and every other
+/// member is gathered with its own records** (Ev, PR 7938, 2026-12-02):
+/// wherever the empty one stands, the product is the other two members,
+/// four solids and one recorded touch each, and no census finding; with
+/// no empty member, six solids and three touches. Red if the product
+/// refuses an empty place, or a body reads the carry of a place other
+/// than its own: it loses its touch's record and is censused as an
+/// unrecorded contact.
 #[test]
-fn an_empty_member_refuses_the_product_and_each_member_keeps_its_carry() {
+fn an_empty_member_contributes_nothing_and_each_member_keeps_its_carry() {
     for empty in 0..3 {
-        let refused = product_with_an_empty_member(empty);
-        let Err((error, placed, k)) = &refused else {
-            panic!("member {empty} empty: the product refuses: {refused:?}");
-        };
+        let (solids, contacts, census) = product_with_an_empty_member(empty)
+            .unwrap_or_else(|e| panic!("member {empty} empty: the product gathers: {e:?}"));
+        assert_eq!(
+            solids, 4,
+            "member {empty} empty: two solids per other member"
+        );
+        assert_eq!(
+            contacts, 2,
+            "member {empty} empty: each other member's touch"
+        );
         assert!(
-            names_the_empty_member(Some(error), *placed, &[(*k, empty as i64)]),
-            "member {empty} empty: the product names it: {error:?}"
+            census.is_empty(),
+            "member {empty} empty: no census finding: {census:?}"
         );
     }
     let (solids, contacts, census) =
@@ -488,17 +474,17 @@ fn an_empty_middle_member_shifts_no_place_and_no_carry_in_a_placements_bodies() 
 }
 
 /// **A family every member of which is empty** (`F[k] − F[k]`) is still
-/// a family of bodies, holding none: no place holds a body, and its
-/// world copies refuse the product, naming its first member (the
-/// empty-place rule). Red if an all-empty family reads as a family of
-/// no bodies, or its product gathers nothing.
+/// a family of bodies, holding none: no place holds a body, and the
+/// product of its world copies is empty, no member contributing a body
+/// (Ev, PR 7938, 2026-12-02). Red if an all-empty family reads as a
+/// family of no bodies, or its product refuses.
 #[test]
-fn a_family_every_member_of_which_is_empty_refuses_the_product_naming_its_first() {
+fn a_family_every_member_of_which_is_empty_is_an_empty_product() {
     let (doc, _, cut) = cut_row(|doc, _, row| {
         let tool = fixture::member_here(&doc, Operand::Node(row));
         (doc, tool)
     });
-    let (doc, placed) = fixture::place_each(doc, cut);
+    let (doc, _) = fixture::place_each(doc, cut);
     let ev = run(&doc);
     assert!(
         matches!(ev.result(cut), Some(NodeResult::Members(family)) if family.of_bodies()),
@@ -519,11 +505,7 @@ fn a_family_every_member_of_which_is_empty_refuses_the_product_naming_its_first(
             "no body at place {i}"
         );
     }
-    let k = doc.var_named("k").unwrap();
-    let product = editor_core::product(&doc, &ev, Tol::witness());
-    assert!(
-        names_the_empty_member(product.as_ref().err(), placed, &[(k, 0)]),
-        "the product refuses, naming member 0: {:?}",
-        product.map(|p| p.solids().count())
-    );
+    let product = editor_core::product(&doc, &ev, Tol::witness())
+        .unwrap_or_else(|e| panic!("an all-empty family contributes nothing: {e}"));
+    assert_eq!(product.solids().count(), 0, "no member holds a body");
 }
