@@ -677,6 +677,22 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         },
         "pipe",
     );
+    // A loft through the profile and a copy of it slid up its z.
+    run(
+        &mut session,
+        SessionOp::AddLoft {
+            first: profile,
+            then: vec![(
+                profile,
+                vec![pncad::document::StationMove::Slide {
+                    along: pncad::document::Axis3::Z,
+                    by: len(0.01),
+                }],
+            )],
+            v_degree: Formula::count(1),
+        },
+        "skin",
+    );
     // A mate is a constraint in a placement's bundle and makes no node,
     // so it is no creation and takes no label.
     assert!(
