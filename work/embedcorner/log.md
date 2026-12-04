@@ -1434,3 +1434,13 @@ The lane's reason is that a plane tangent to a hole and the hole's cylinder meet
 - **PR 8191** is retitled and the top of its body is replaced. The 19:50Z question carries the four-arm table and the proposal, and says honestly what is unproven: arm (e) is running, with its pass criteria and the fallback of keeping (i) as an interim only for what is left. Both round-4 For Ev sections follow verbatim, labelled A and B. The 18:22Z question and round 3 are kept below as superseded.
 - Round 4 is recorded at `analysis/design-fork/closed-curve-crease` (f71a4ae636). The designers are archived again.
 - **Fork-log row 8191:** this question supersedes the earlier adoption, so the row is revised once Ev answers.
+
+## 2026-12-04 20:10Z — confirm-reads-sides phase report; why my rulings never arrived
+
+- **Phase report** on PR 8222, frozen head 04de3fe9c6:
+  - Census 90/90 pass. TMPGATE 2897 Embedded / 97 Crosses / 177 Refused. TMPSIDES 0, so the new reading refused nothing in the set.
+  - Tour walk 82/85, identical to before.
+  - CI red only on the 15 moved rows and cone-legs.
+  - It still asks for the ruling on the 15 moves, and still has base `embedcorner/arc-overlap-tie`.
+- **Why:** the lane's transcript has no inbound user event between 19:14Z and 20:07Z. It worked in one continuous turn, so my 18:08Z and 19:16Z messages sat queued until the turn ended. They were never lost; they were undelivered. **Class:** a lane that never ends its turn cannot be steered. A ruling it needs mid-run reaches it only at turn end, and it re-asks in the meantime. Briefs should tell a lane to end its turn at each decision point it reports, rather than poll on through.
+- With the turn ended, the queued messages should now arrive: ruling (a), the retarget to main, and filing M6–M9. I am not re-sending, to avoid duplicates. Once it pushes the re-pin and retarget, I write the review brief and dispatch a single FULL Opus review.
