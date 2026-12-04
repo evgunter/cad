@@ -1,0 +1,38 @@
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index 4adb0362..84af6dcd 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -8060,7 +8060,7 @@ fn corner_of(
+                 .find(|v| common.contains(v) && at.contains(v))?,
+             read,
+             other,
+-            kind: Kind::Both,
++            kind: if pmut("asone") { Kind::One } else { Kind::Both },
+         }),
+         (false, false) if !lens && vertex_alone(near_edges, near_vertices) == Some(vertex) => {
+             Some(Corner {
+@@ -8636,9 +8636,9 @@ fn both_arcs(s: &Surface<Interval>, e: &Rim, o: &Rim, v: VertexKey, band: Band)
+         .find(|&w| w != v && o.ends.contains(&w));
+     is_curved(s, e)
+         && reads_curve(s, e, band)
+-        && continues(e, o, v)
+-        && w.is_none_or(|w| continues(o, e, w))
+-        && one_way(e, o, v)
++        && (pmut("g1v") || continues(e, o, v))
++        && (pmut("g1w") || w.is_none_or(|w| continues(o, e, w)))
++        && (pmut("oneway") || one_way(e, o, v))
+ }
+ 
+ /// **The face's loop runs on from `e` into `o` at `v`**, by each edge's
+@@ -8652,6 +8652,11 @@ fn both_arcs(s: &Surface<Interval>, e: &Rim, o: &Rim, v: VertexKey, band: Band)
+ /// admits no third edge in reach, runs on from `e` into `o` there. Its
+ /// row turns one arc's use on a fixture
+ /// (`two_shared_arcs_the_loop_runs_two_ways_round_are_not_read_as_one`).
++/// PROBE ONLY (review b).
++fn pmut(name: &str) -> bool {
++    std::env::var("PMUT").is_ok_and(|m| m.split(',').any(|m| m == name))
++}
++
+ fn one_way(e: &Rim, o: &Rim, v: VertexKey) -> bool {
+     match (
+         e.uses.as_slice(),

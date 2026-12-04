@@ -104,3 +104,53 @@ I read `corner_of` → `reading_in` → `present_curved` end to end, not the fil
 - **S10** `crates/topo/src/injective.rs` (measure branch only): the measure branch's merge drops `both_arcs`' doc
   paragraph. It is harmless since never merged, but a census on that branch reads a doc that differs from the PR's.
   `unsure`.
+
+## Appendix: delta check, `6d35924413..372fd8ff71` (fix pass `8413b434e5`, P1 re-point `6ea3070cbd`, merge of 8188)
+
+**Verdict: LAND after one doc sentence (D-1). No MAJOR.** The new-head mutants are in
+`review/two-shared-arcs-delta-pmut.patch` (`PMUT`: `g1v`, `g1w`, `oneway`, and a new `asone`, which types a
+`Both` corner as `Kind::One`).
+
+1. **MINOR-1: FIXED.**
+   - **The premise is true as worded.** `geom_brep::EdgeCurve::certify` check 3 (`certify.rs:2532`) pins
+     `|carrier(t₀) − start| ≤ ε` and the same at `t₁`, and the module doc (`:49-54`) says it runs again at tier 3.
+     An arc ending within the band of its keyed `w` still has its tangent there far from orthogonal, so the join is
+     G1 once it is at `v`. `likely`.
+   - **The row reds `g1w` alone** on the new head (`PMUT=g1w`: only
+     `two_shared_arcs_whose_far_end_is_off_its_key_are_not_read`). `g1v` reds only the posed row, and `oneway`
+     only the loop row.
+   - **Other covers in the diff.** The class-row entry (`an-e7-guard…`) names the right coverer for each of the three
+     guards.
+   - **D-1 (BY-INSPECTION, `likely`): `one_way`'s own doc (`injective.rs:8651` on `372fd8ff`) still names the wrong
+     coverer.** It says "where `beside_of` admits no third edge in reach". `beside_of` lets a third edge at `v`
+     through: `v` is an end of `e`, so it is no refused vertex, and the edge reaches the beside list. What refuses it
+     is `graph_beside` (it touches the run at `v`). The class row says exactly that, so source and row now disagree.
+     Same class as MINOR-1, one sentence to fix.
+2. **The `Kind` enum: exclusivity HOLDS, by inspection.** Both premises check out:
+   - `Kind::Run` is minted only in `run_from_line`, from `Reading::Line(_, Reflex::OneRun)` or `Reading::PlaneLine`.
+   - `lens_reading` returns only `Line(_, Reflex::Unread)` or `Curve`. `Alone` returns `None` after the `Conic`
+     test, and `Both` returns `Conic` or `None`.
+   - So no old corner ever had two flags, and `..c` in `run_from_line` never overwrote a `lens` or `alone`.
+
+   **Dispatch order: HOLDS.** It stays `Lens` → `Both` → `continues` → `Alone` → the rest. Every other old test
+   (`run`, `lens`, `!run`, `!lens`) maps one-to-one under exclusivity: `present_curved`, `through_of`,
+   `present_line_corner`, `graph_read` ×5 and `lens_or_on`. The three witness body rows pass on the new head in a
+   debug build, which also exercises the new `debug_assert`. I did not re-take the census.
+3. **The negative rows: they now red on a wrong-sided single-edge reading. DEMONSTRATED.**
+   - With `PMUT=asone` (the `(true, true)` arm typed `One`), the loop-two-ways, two-circles and far-end rows all red,
+     each with `left: Ok(())` against `Err(Structural([V]))`.
+   - Before, only a two-edge `Of` could red them, and a `Local` or one-edge answer passed (S6). This closes S6 for
+     these three.
+4. **The 4 Edge→Vertex moves: HOLDS, from the census files** (not re-traced).
+   - After: `1v9 × 9v3` at `Vertex(6v3)` (402 discharges, 2 asks) and `2v7 × 8v1` at `Vertex(12v1)` (335, 2 asks).
+   - The same two pairs end at `Budget{Depth}` in other asks (1176 and 1129). Before, all of those asks refused
+     `Edge … Departure` after 6.
+   - So these are the P1's pairs, ending typed in some poses and at the budget in others. Both are refusals, and the
+     typed one names the shared touch vertex, which is what it is. Honest.
+- **The rest, skimmed:**
+  - Nothing wrong in the `Along::params`/`stops` docs, the lower-key fold (now computed once above the match, unused
+    in the one-shared arms: harmless), the `both` hoist, the slow-set range or the EMBED spelling-row entry (S4,
+    recorded, not unified: a schedule by row).
+  - The P1 re-point to 8191's crease fork is consistent with the sibling branch's commit `2cb45640`.
+  - CI run 47386195578 (`372fd8ff`): kernel red only on `ruled_region_rows::a_cones_circle_legs…` (×3 ε), main's
+    known red. Everything else is green or skipped.
