@@ -240,6 +240,127 @@ fn a_pierce_on_a_crease_of_the_pierced_chart_refuses_by_name() {
     );
 }
 
+/// **A dual build holds no normal of a pierced spline face**: the
+/// normal a pierce's sides and germs are built on is read at a place, so
+/// it exists where the scalar holds its lane, and a dual's lane has no
+/// values. The pierce refuses there as its lever does
+/// ([`BooleanError::PierceLeverUnread`], `NoLane`), before any reading of
+/// the chart: on the bump, where the `f64` build classes every edge, and
+/// on the ridge's crease, where the `f64` build refuses the crease by
+/// name. Both dual bodies carry the tangent `1e3·(0.37 − x)·(0.9 + x)`
+/// on every stored number `x`. Red where a dual build returns a pierce
+/// read off a spline face, or reads its chart for a normal (the crease's
+/// refusal is then the one returned).
+#[test]
+fn at_a_dual_a_pierce_of_a_spline_face_holds_no_normal() {
+    use geom_core::{Dual64, lift::Stated, spline::KnotVector};
+    let seeded = |x: Dual64| Dual64::new(x.value, 1e3 * (0.37 - x.value) * (0.9 + x.value));
+    let restated = |mut body: Body<Dual64>| {
+        for (_, point) in &mut body.points {
+            *point = point.map(seeded);
+        }
+        for (_, slot) in &mut body.surfaces {
+            if let crate::SurfaceSlot::Described(surface) = slot {
+                *surface = surface.map_scalar(Stated(seeded));
+            }
+        }
+        body
+    };
+    let ridge = {
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control: Vec<_> = [(0.0, 1.0), (0.25, 1.1), (0.5, 1.2), (0.75, 1.1), (1.0, 1.0)]
+            .iter()
+            .flat_map(|&(x, z)| [0.0, 1.0].map(|y| Point3::new(x, y, z)))
+            .collect();
+        geom::NurbsSurface::new(ku, kv, control, vec![1.0; 10]).unwrap()
+    };
+    for (chart, uv, what) in [(bump(), UV, "the bump"), (ridge, (0.5, 0.5), "the crease")] {
+        let p = chart.eval(uv.0, uv.1);
+        let profile = [(p.x, p.y), (p.x - 0.2, p.y + 0.06), (p.x - 0.2, p.y - 0.06)];
+        let at_f64 = {
+            let (mut cube, top) = bumped_cube(true);
+            cube.set_face_surface_unvouched_for_tests(
+                top,
+                crate::construction::FaceSurface::New {
+                    surface: geom::Surface::Nurbs(std::sync::Arc::new(chart.clone())),
+                    sense: true,
+                },
+            )
+            .unwrap();
+            let prism = crate::test_support_fixtures::prism_z::<f64>(
+                &profile,
+                p.z,
+                p.z + 0.2,
+                Tol::witness(),
+            );
+            let (mut body, corner) = (prism.body, prism.bottom[0]);
+            classify(&mut body, corner, (&cube, top), Some(uv))
+        };
+        match what {
+            "the bump" => assert!(at_f64.is_ok(), "{what} at f64: {at_f64:?}"),
+            _ => assert!(
+                matches!(at_f64, Err(BooleanError::NormalAtSplineCrease { .. })),
+                "{what} at f64: {at_f64:?}"
+            ),
+        }
+        let cube = crate::test_support_fixtures::prism::<Dual64>(
+            &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+            1.0,
+            Tol::witness(),
+        );
+        let (mut pierced, top) = (cube.body, cube.top_face);
+        pierced
+            .set_face_surface_unvouched_for_tests(
+                top,
+                crate::construction::FaceSurface::New {
+                    surface: geom::Surface::Nurbs(std::sync::Arc::new(
+                        chart.map_scalar(Dual64::constant),
+                    )),
+                    sense: true,
+                },
+            )
+            .unwrap();
+        let prism = crate::test_support_fixtures::prism_z::<Dual64>(
+            &profile,
+            p.z,
+            p.z + 0.2,
+            Tol::witness(),
+        );
+        let (piercing, corner) = (restated(prism.body), prism.bottom[0]);
+        let got = super::read_vertex_on_face(
+            &piercing,
+            &restated(pierced),
+            Operand::A,
+            crate::boolean::VfContact {
+                vertex: corner,
+                face: top,
+            },
+            BooleanOp::Union,
+            &GluedPairs::default(),
+            &ReductionContacts::default(),
+            None,
+            None,
+            Some(uv),
+            &crate::sector_shape::SlitTips::default(),
+            band(),
+            None,
+        )
+        .map(|read| read.contact());
+        assert!(
+            matches!(
+                got,
+                Err(BooleanError::PierceLeverUnread {
+                    operand: Operand::B,
+                    face,
+                    cause: geom_brep::ChartArmRefusal::NoLane,
+                }) if face == top
+            ),
+            "{what} at a dual: {got:?}"
+        );
+    }
+}
+
 /// Every row `face` stores, image and joint element by half-edge, in
 /// loop and cycle order, as text: the byte-level record a door leaves.
 fn rows_of(body: &Body<f64>, face: FaceKey) -> Vec<String> {
