@@ -113,7 +113,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 65;
+const OP_COUNT: usize = 66;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -227,6 +227,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::Reevaluate,
         SessionOp::Open(save_to.with_file_name("no-such-document.pncad")),
         SessionOp::Save(save_to.to_path_buf()),
+        SessionOp::Overwrite(save_to.to_path_buf()),
         SessionOp::SaveAsNewDocument(save_to.with_file_name("forked.pncad")),
         SessionOp::SetBodyOn { node, on: false },
         SessionOp::SetSpaceHidden {
@@ -488,6 +489,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // all is an open question; this row records today's answer and
         // makes a change to it visible.
         SessionOp::Save(_) => (21, true),
+        // The same write naming no head, permitted as Save is.
+        SessionOp::Overwrite(_) => (65, true),
         SessionOp::SetBodyOn { .. } => (22, true),
         // The free-move gesture is a SECOND drag with its own state
         // and its own in-flight refusal; a value gesture says nothing
@@ -1065,6 +1068,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::Reevaluate
         | SessionOp::Open(_)
         | SessionOp::Save(_)
+        | SessionOp::Overwrite(_)
         | SessionOp::SaveAsNewDocument(_)
         | SessionOp::SetBodyOn { .. }
         | SessionOp::SetSpaceHidden { .. }
