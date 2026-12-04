@@ -255,3 +255,102 @@ So the general form points one way, and the guard surface is the price of taking
     that P2 finds.
   - Suppose any same-side certificate lands on a body that is not valid by construction. That
     falsifies the disjunct, and I would back the carrier outcome only.
+
+## For Ev (final)
+
+**Recommendation (likely).** Read a tied vertex at second order through the **carrier arm**:
+- one face's own carrier (the exact surface it lies on: plane, cylinder, sphere and the rest) is
+  the separator;
+- the other face's corner at the vertex leaves that carrier at first order across its free side;
+- along its tied side, the corner curves off the carrier past the band, levered at tier 3's arm.
+
+This is the edge half's reading (`second_order_edge`) applied to one side of a corner, so the
+vertex half and the edge half become one arm. The present vertex reading, `tied_parted`, is
+retired. The bore-rim pair then certifies, with no presentation change.
+
+**The question was posed one level too low (sure).**
+- The pair refused because the vertex reading used one sufficient case, "the faces on opposite
+  sides of the plane of the ray and the parting", as if it were the whole condition.
+- The real condition is this. In each plane square to the ray, each face is a half-line, and the
+  two start apart by the parting × s²/2. They are disjoint exactly when the parting lies outside the
+  cone spanned by one face's direction and the other's reversed.
+- Here both faces lie on the same side of that plane, and the condition still holds.
+- The brief's premise "no plane through P has the faces opposite" is wrong. Many planes through
+  the ray separate them, the cap's own plane among them. Only the plane the vertex reading builds
+  fails.
+
+**Why the carrier arm reads that condition exactly (sure).** Whenever the parting lies outside the
+cone, at least one face's own carrier separates the pair. On that carrier the separating face's
+tied side lies exactly, so only the relative parting enters. The carrier route is therefore exact
+at second order wherever a face has an analytic carrier. Its one limit is two non-analytic faces.
+
+**What was measured (lane, measure branch at `5c49f8e1`).**
+- **The pair reads under the cylinder.** Every cap piece in the refusing cells is a point corner.
+  Under the cylinder the free side is decided at first order, sine about 1. The tied side curves
+  off past the band at the tie's arm on every corner: 820 corners in one row and 1,640 in the
+  other.
+- **No tie needs a non-analytic reading.** 330 ties across 90 tests:
+  - 4 with a non-analytic face, none of which reaches the vertex reading;
+  - 42 certified by `tied_parted` today, all with both faces analytic.
+- **The alternative also works but buys nothing measured.** A general tie reading covers any
+  carriers. It was built for the measurement (a same-side case plus a presentation of the closed
+  curve through its vertex), and it moves both witness rows to Embedded. Since no measured tie
+  needs non-analytic coverage, the reviewed carrier reading is preferred. The tie reading would add
+  a new, load-bearing bend-sign guard.
+
+**Ratified text:** none changes. E7's "second order where two faces … leave a shared edge or vertex
+along one tangent ray" already describes it.
+
+**Open before `tied_parted` goes.**
+- The carrier arm must certify all 42 pairs `tied_parted` certifies today. The lemma says it can,
+  but that is not yet run.
+- 4 same-side ties in `a_nested_aligned_touch_answers_every_op` are not certified by any arm today.
+  Those bodies end 4 Embedded and 1 Crosses through other arms. Any tie the new arm certifies there
+  must be on an Embedded body, and the Crosses body must stay Crosses.
+- The lookalike must refuse, decided: the same germs with the wall's edge bent toward the cap.
+  No near miss was run on either mechanism.
+
+**Also filed, off the question.** A closed edge through a vertex is read as having no end, and
+`sharing` refuses an unshared curve through a shared vertex. This leaves valid bodies
+unpresentable where the only separator is the other face's carrier. It is a separate presentation
+row (likely).
+
+**Confidence.**
+- The criterion, and that the carrier route is exact: sure.
+- The carrier arm certifies the witness: likely, on the measured readings. The end-to-end verdict
+  was measured only for the tie variant.
+- Retiring `tied_parted` loses nothing: likely, pending the 42-pair check.
+
+## For the orchestrator (final)
+
+**I confirm the reading.** P2 selects the carrier outcome under the round-2 rule. The 4 non-analytic
+keys never reach `tied_apart`, so the general form gains nothing measured.
+
+**Held open:**
+- **The 42.** Before retiring `tied_parted`, run the carrier outcome on its 42 pairs and require
+  all 42 still certified. If some fail, either because the face read against the carrier is
+  unpresented or because the curving is undecided, keep `tied_parted` for exactly those and file
+  why.
+- **The 4 same-side ties.** List which body each sits on (E or C). A new certificate on the
+  C body is a soundness red.
+- **The lookalike.** Build it with a mutant (bend sign flipped) as a red row. P3's lack of a near
+  miss matters less now, because the disjunct is not being built.
+
+**Implementation notes.**
+- Add the second-order outcome to `sign_on`'s `Zero::Point` arm. Its docs already assign the
+  tangent side to "the second-order arm".
+- The outcome needs:
+  - one side departing strictly at first order over the rectangle;
+  - the other side an edge of a tie whose partner edge lies on the separating face;
+  - `curving` over the piece leaving the vertex;
+  - `curves_off` at `tie.arm` (pitfalls 1, 2);
+  - a split where the enclosure is unbounded (pitfall 3);
+  - the in-band refusal taken from tier 3 (pitfall 4);
+  - the direction from the carrier, never chosen from the edges (pitfall 5).
+- Its proof is Taylor's theorem on ψ∘Φ, with the first-order rate across the free side and half
+  the second-order rate along the tied side.
+- One helper should hold `curving` and `curves_off` for both halves. Do not fork them.
+- Review tier: dual, because this is a new certificate.
+- The join presentation (reverted at 84b7973b) and the same-side disjunct stay on the measure
+  branch. File the join as a P2 row with the cap-edge-bending-into-the-bore body as its witness.
+  Do not file the disjunct unless a non-analytic tie ever appears.
