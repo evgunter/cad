@@ -1400,3 +1400,9 @@ The lane's reason is that a plane tangent to a hole and the hole's cylinder meet
 - The 8191 lane's transcript shows that with 8195 merged in, the carrier outcome (i) clears 22 Budget and 14 vertex refusals that 8195 alone leaves. The designers' claim "(i) certifies nothing (ii) does not" was never measured on those pairs. I added a "hold before answering" note to the top of PR 8191's body, and asked the lane to measure four arms (8195 alone, +(i), +(ii), both) and to say whether the Budget refusals are `tied_parted` territory at all.
 - **Class (again):** a recommendation rests on a claim checked against a narrower population than the one it quantifies over. That is the census-of-a-proxy shape a third time today. A design PR's "X certifies nothing Y does not" should name the census it was measured on.
 - Check-in 107 is at 19:10Z.
+
+## 2026-12-04 19:05Z — 8191 phase-1 report; the PR body restored
+
+- **The phase-1 report is in.** Frozen head 1d32611911. CI is red only on cone-legs. The census door moves 12 refused to Embedded, both witnesses, with Crosses byte-identical. The mutant table is complete, with all 21 guard pairs red. The tour walk is identical. Two rows are filed: the join (P2) and the retirement (P1). The tier is dual Opus, not dispatched. The lane's finding (notied: 82 asks lost) is the one already put to Ev.
+- **Slip, fixed:** the lane's body rewrite replaced the PR's `[ev]` title and question, including the designers' verbatim round-3 sections. I restored them above a `---`, with the lane's body in full below it, and told the lane to edit only below the separator. **Class:** a lane that owns a PR body does not know it has become Ev's channel. When an orchestrator turns a lane's PR into an `[ev]` PR, it tells the lane at once.
+- The four-arm 8195 measurement is still owed. I re-sent the request: the report did not answer it, and may have crossed with it.
