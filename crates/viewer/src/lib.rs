@@ -76,6 +76,7 @@ fn shown_at() -> pncad::geom_brep::recourse::ReadAt {
 }
 
 pub mod blend;
+pub mod shelltool;
 pub mod camera;
 pub mod combine;
 pub mod display;

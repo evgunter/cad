@@ -1079,6 +1079,26 @@ pub enum SessionOp {
         /// The edges to chamfer, by stable name.
         selection: Vec<StableName>,
     },
+    /// Insert one shell of an existing body: the body hollowed to a wall
+    /// of `thickness`, the faces of `open` opened into rims, in the
+    /// order given (`Node::shell`; a chart's rim is its first designated
+    /// face). The shell tool's one committed edit.
+    ///
+    /// **An empty `open` is the sealed hollow**, not a refusal: the node
+    /// admits it. As with [`SessionOp::AddFillet`], the target's KIND
+    /// refuses here ([`Refusal::WrongNodeKind`]), the names freeze at
+    /// the insert (#217), and whether each still resolves, and whether
+    /// the body takes the wall, are the node's own refusals at
+    /// evaluation. The shell takes over what read the body (A10), as a
+    /// blend does.
+    AddShell {
+        /// The body that is hollowed.
+        target: RecipeNodeId,
+        /// The wall's thickness (`Length`).
+        thickness: Formula,
+        /// The faces opened, by stable name, in designation order.
+        open: Vec<StableName>,
+    },
     /// Insert one MEMBER of a family as a body of its own: a placement
     /// standing in the family's space whose read is the family indexed
     /// at `select` (`BodyRead::indexed`), drawn as a creation is.
@@ -1460,6 +1480,7 @@ impl SessionOp {
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
+            | Self::AddShell { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. } => true,
@@ -1600,6 +1621,7 @@ impl SessionOp {
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
+            | Self::AddShell { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -1839,6 +1861,7 @@ impl SessionOp {
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
+            | Self::AddShell { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -1981,6 +2004,7 @@ impl SessionOp {
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
+            | Self::AddShell { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -2022,6 +2046,7 @@ impl SessionOp {
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
+            | Self::AddShell { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -2151,6 +2176,7 @@ impl SessionOp {
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
+            | Self::AddShell { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }

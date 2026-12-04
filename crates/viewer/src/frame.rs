@@ -853,6 +853,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AddPattern { .. }
         | SessionOp::AddFusedPattern { .. }
         | SessionOp::AddFillet { .. }
+        | SessionOp::AddShell { .. }
         | SessionOp::AddChamfer { .. }
         | SessionOp::AddPart { .. }
         | SessionOp::AddInstance { .. }
@@ -2314,6 +2315,7 @@ pub fn tool_notice(
         ToolNotice::Missed { .. } => Subject::Tool,
         ToolNotice::Mate(_)
         | ToolNotice::Blend(_)
+        | ToolNotice::Shell(_)
         | ToolNotice::Mirror(_)
         | ToolNotice::Split(_)
         | ToolNotice::Assertion(_)
@@ -2350,6 +2352,11 @@ pub fn tool_notice(
         ToolNotice::Blend(BlendEvent::TargetLost { .. }) => Retold::Never,
         ToolNotice::Blend(BlendEvent::EdgesLost { .. }) => Retold::Never,
         ToolNotice::Blend(BlendEvent::OtherTarget { .. }) => Retold::Again,
+        ToolNotice::Shell(
+            crate::shelltool::ShellEvent::TargetLost { .. }
+            | crate::shelltool::ShellEvent::FacesLost { .. },
+        ) => Retold::Never,
+        ToolNotice::Shell(crate::shelltool::ShellEvent::OtherTarget { .. }) => Retold::Again,
         // A declined click, like the blend tool's other-target pick:
         // the same miss says it again.
         ToolNotice::Missed { .. } => Retold::Again,

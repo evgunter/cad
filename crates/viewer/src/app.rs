@@ -4683,7 +4683,8 @@ mod properties_pane_tests {
             | ToolKind::Split
             | ToolKind::Pattern
             | ToolKind::Part
-            | ToolKind::Mirror => COMBINE_BODIES,
+            | ToolKind::Mirror
+            | ToolKind::Shell => COMBINE_BODIES,
             ToolKind::Blend => BLEND_EDGES,
             ToolKind::Assertion => REQUIREMENTS,
         }

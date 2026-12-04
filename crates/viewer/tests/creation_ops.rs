@@ -1556,3 +1556,197 @@ fn a_deleted_loft_section_leaves_the_tool_loudly() {
         "the sections after it close up"
     );
 }
+
+/// A cap of the extrude `body`, picked on its own drawn body.
+fn cap(body: RecipeNodeId, end: CapEnd) -> FaceSelection {
+    FaceSelection {
+        name: StableName {
+            kind: EntityKind::Face,
+            node: body,
+            path: vec![RoleSeg::Cap(end)],
+        },
+        node: body,
+        body: 0,
+    }
+}
+
+/// **A shell is authored by picking the faces it opens, in order, on
+/// one body**: the shell tool holds each face pick after the last,
+/// un-picks a held face picked again, and refuses a face on another
+/// body without touching what it holds. Its commit inserts one
+/// `Node::Shell` whose stored faces are the picks IN PICK ORDER (the end
+/// cap before the start cap, the reverse of how the extrude makes
+/// them), at the default millimetre wall, which is a slot row. Breaks
+/// if the tool sorts or deduplicates its faces as a set, takes a face of
+/// a second body, or the commit drops the order.
+#[test]
+fn a_shell_opens_its_picked_faces_in_pick_order() {
+    use viewer::shelltool::ShellEvent;
+    use viewer::tools::{ToolKind, ToolNotice, Tools};
+
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let block = common::xy_box_in(&mut session, [0.02, 0.02, 0.01]);
+    let other = common::xy_box_in(&mut session, [0.01, 0.01, 0.01]);
+    let mut tools = Tools::new();
+    tools.open(ToolKind::Shell);
+    let pick = |tools: &mut Tools, face: FaceSelection| {
+        tools.feed(
+            session.committed_doc(),
+            Err(viewer::pickcache::NotIndexed::Absent),
+            &[SessionOp::Select(Selection::Face(face))],
+        )
+    };
+    let (end, start) = (cap(block, CapEnd::End), cap(block, CapEnd::Start));
+    for face in [end.clone(), start.clone(), start.clone(), start.clone()] {
+        let notices = pick(&mut tools, face);
+        assert!(notices.is_empty(), "a face pick says nothing: {notices:?}");
+    }
+    let shell = |tools: &Tools| tools.shell().expect("the shell tool is open").faces();
+    assert_eq!(
+        shell(&tools),
+        [end.name.clone(), start.name.clone()],
+        "the end cap, then the start cap: picked twice more, it closed and opened again"
+    );
+    let notices = pick(&mut tools, cap(other, CapEnd::End));
+    assert!(
+        matches!(
+            &notices[..],
+            [ToolNotice::Shell(ShellEvent::OtherTarget { .. })]
+        ),
+        "a face on another body is refused, typed: {notices:?}"
+    );
+    assert_eq!(
+        shell(&tools),
+        [end.name.clone(), start.name.clone()],
+        "and the held faces stand"
+    );
+
+    let op = tools
+        .shell()
+        .expect("the shell tool is open")
+        .op(len(0.001))
+        .expect("a body is held");
+    assert!(
+        tools.commits_open_tool(&op),
+        "the shell is the shell tool's edit"
+    );
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    let made = outcome.made.expect("the shell");
+    let doc = session.committed_doc();
+    let Some(Node::Shell { open, .. }) = doc.node(made) else {
+        panic!("a shell: {:?}", doc.node(made))
+    };
+    let stored = doc.selection(*open).expect("the shell reads a selection");
+    assert_eq!(
+        stored.names,
+        [end.name, start.name],
+        "the faces as picked, in pick order"
+    );
+    assert_eq!(
+        doc.slot_expansion(made, SlotId::ShellThickness),
+        Some(len(0.001)),
+        "the wall as given"
+    );
+    session.perform(SessionOp::Select(Selection::Node(made)));
+    assert!(
+        session
+            .slot_rows()
+            .iter()
+            .any(|row| row.slot == SlotId::ShellThickness),
+        "the wall is a slot row"
+    );
+}
+
+/// **A shell opening no face is the sealed hollow, and the tool makes
+/// one from a tree pick**: with nothing held its commit is withheld for
+/// the body, in the panel's words; a tree pick holds the body with no
+/// face, and the commit inserts a shell that evaluates to a body
+/// smaller than the box. Breaks if the tool needs a face to commit, or
+/// the door refuses an empty face list.
+#[test]
+fn a_tree_pick_shells_the_body_sealed() {
+    use viewer::tools::{ToolKind, Tools};
+
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let block = common::xy_box_in(&mut session, [0.02, 0.02, 0.02]);
+    let mut tools = Tools::new();
+    tools.open(ToolKind::Shell);
+    let none = tools
+        .shell()
+        .expect("the shell tool is open")
+        .op(len(0.001));
+    assert!(
+        matches!(
+            &none,
+            Err(viewer::seats::SeatError::Empty {
+                seat: Seat::ShelledBody
+            })
+        ),
+        "nothing held: {none:?}"
+    );
+    assert_eq!(
+        none.map(|_| ()).map_err(|fault| fault.to_string()),
+        Err("no shelled body picked yet".to_owned())
+    );
+    let notices = tools.feed(
+        session.committed_doc(),
+        Err(viewer::pickcache::NotIndexed::Absent),
+        &[SessionOp::Select(Selection::Node(block))],
+    );
+    assert!(notices.is_empty(), "{notices:?}");
+    let op = tools
+        .shell()
+        .expect("the shell tool is open")
+        .op(len(0.001))
+        .expect("the body is held");
+    let SessionOp::AddShell { target, open, .. } = &op else {
+        panic!("the shell op: {op:?}")
+    };
+    assert_eq!((*target, open.len()), (block, 0), "the body, no face");
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    let made = outcome.made.expect("the shell");
+    let whole = body_volume(&mut session, block, tol);
+    let hollow = body_volume(&mut session, made, tol);
+    assert!(
+        hollow > 0.0 && hollow < whole,
+        "a sealed hollow is less material than the box: {hollow} of {whole}"
+    );
+}
+
+/// **The shelled body deleted takes the tool's picks with it, loudly**:
+/// the survival step drops the body and its faces with a `TargetLost`
+/// that counts them, and the commit waits for a body again. Breaks if a
+/// deleted body is carried to the commit, or dropped silently.
+#[test]
+fn a_deleted_shelled_body_leaves_the_tool_loudly() {
+    use viewer::shelltool::ShellEvent;
+    use viewer::tools::{ToolKind, ToolNotice, Tools};
+
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let block = common::xy_box_in(&mut session, [0.02, 0.02, 0.01]);
+    let mut tools = Tools::new();
+    tools.open(ToolKind::Shell);
+    let _ = tools.feed(
+        session.committed_doc(),
+        Err(viewer::pickcache::NotIndexed::Absent),
+        &[SessionOp::Select(Selection::Face(cap(block, CapEnd::End)))],
+    );
+    let out = session.perform(SessionOp::DeleteNode { node: block });
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    let notices = tools.reconcile(session.committed_doc(), None);
+    assert!(
+        matches!(
+            &notices[..],
+            [ToolNotice::Shell(ShellEvent::TargetLost { faces: 1, .. })]
+        ),
+        "the body and its one face dropped, said: {notices:?}"
+    );
+    let shell = tools.shell().expect("the shell tool is open");
+    assert_eq!(shell.target(), None);
+    assert!(shell.faces().is_empty());
+}

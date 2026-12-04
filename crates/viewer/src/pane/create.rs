@@ -738,6 +738,11 @@ const LOFT_PICKS: &str = "pick two or more profiles, in the tree or by their out
      order the skin runs through them: each later one stands a step further up the first one's z. \
      Only the first may be drawn on a face; the later ones are free profiles";
 
+/// What the shell panel says of its picks.
+const SHELL_PICKS: &str = "pick the faces to open, in the order they open, on one body — pick a \
+     picked face again to close it; or pick the body alone in the tree for a sealed hollow. Its \
+     wall is a millimetre, its row once made";
+
 /// What the split panel says of its picks.
 const SPLIT_PICKS: &str = "pick a face: its body is split along its plane — pick another face to \
      cut along that one; a tree pick re-picks the body";
@@ -1024,6 +1029,8 @@ impl ViewerBehavior<'_> {
             // Beside the pattern it reads: a projection takes ONE body
             // out of a split's or a pattern's several.
             self.projection_tool_ui(ui);
+            ui.separator();
+            self.shell_tool_ui(ui);
         });
         // The blend tools sit in their own section: they
         // take a body that exists and reshape its EDGES, which is a
@@ -2015,6 +2022,46 @@ impl ViewerBehavior<'_> {
         }
     }
 
+    /// **The shell tool's panel**: the body held and the faces it opens
+    /// in their order ([`crate::shelltool::ShellTool`]), the freeze
+    /// sentence, and the one committed edit, withheld while no body is
+    /// held. The shell is inserted at a millimetre's wall, the blend's
+    /// default size ([`crate::blend::default_size`]: a round number in
+    /// the working unit, and a wall the body may not take is the node's
+    /// refusal), and its thickness is then its Properties slot row.
+    pub(crate) fn shell_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.shell() else {
+            return self.tool_door(ui, ToolKind::Shell);
+        };
+        let (target, faces) = (tool.target(), tool.faces().len());
+        let work = crate::blend::default_size(self.notation.length)
+            .map_err(CommitFault::from)
+            .and_then(|thickness| formed(tool.op(thickness)));
+        crate::widgets::message(ui, ToolKind::Shell.says(&SHELL_PICKS));
+        crate::widgets::message_toned(
+            ui,
+            crate::shelltool::FREEZE_NOTE,
+            &self.theme,
+            Tone::Advisory,
+        );
+        ui.weak(match (target, self.session.landed_pair()) {
+            (Some(target), Some((landed, _))) => format!(
+                "{faces} faces to open on {}",
+                Said(&target, Speaker::of(landed)).sentence()
+            ),
+            (Some(target), None) => format!("{faces} faces to open on {target}"),
+            (None, _) => open_pick(Seat::ShelledBody.name()),
+        });
+        // The body counts as a pick: a body held alone is something to
+        // clear.
+        let held = usize::from(target.is_some()) + faces;
+        if self.tool_commit_row(ui, ToolKind::Shell, Some((held, Picked::Faces)), work)
+            && let Some(tool) = self.tools.shell_mut()
+        {
+            tool.clear();
+        }
+    }
+
     /// The split tool's panel: the target and the plane it is cut
     /// along, held as picks ([`crate::combine::SplitTool`]), and the one
     /// committed edit, withheld while a pick is missing.
@@ -2341,6 +2388,7 @@ impl ViewerBehavior<'_> {
             ToolKind::Part => "Part",
             ToolKind::Assertion => "Assertion",
             ToolKind::Loft => "Loft",
+            ToolKind::Shell => "Shell",
         })
     }
 
@@ -2480,6 +2528,8 @@ pub(crate) enum Picked {
     Bodies,
     /// The loft tool's sections.
     Sections,
+    /// The shell tool's body and faces.
+    Faces,
 }
 
 impl Picked {
@@ -2489,6 +2539,7 @@ impl Picked {
             Self::Edges => "drop every picked edge and start on any body",
             Self::Bodies => "drop every picked body",
             Self::Sections => "drop every picked section",
+            Self::Faces => "drop the body and every picked face, and start on any body",
         }
     }
 }

@@ -178,6 +178,14 @@ fn takeovers(
             },
         ),
         ("split", split_at_half_height(session, block)),
+        (
+            "shell opening the -x wall",
+            SessionOp::AddShell {
+                target: block,
+                thickness: len(0.001),
+                open: vec![on_the_body(minus_x_wall(session), block).name],
+            },
+        ),
     ]
 }
 
@@ -256,8 +264,8 @@ fn on_the_body(face: FaceSelection, body: RecipeNodeId) -> FaceSelection {
 }
 
 /// **The small block rested on the block's top stays seated through a
-/// fillet, a mirror, a boss combined onto the face, a union of the block
-/// and a split, each re-pointed**: each re-point moves the block's drawn copy
+/// fillet, a mirror, a boss combined onto the face, a union of the block,
+/// a split and a shell opening a wall, each re-pointed**: each re-point moves the block's drawn copy
 /// to the result — for the split, `above ⊔ below` — and rebinds the
 /// mate's face to the result's name for the top, so the small block is
 /// drawn where it stood and every row is well. One undo restores the
@@ -266,7 +274,7 @@ fn on_the_body(face: FaceSelection, body: RecipeNodeId) -> FaceSelection {
 /// then no longer resolves and the small block's placement fails.
 #[test]
 fn a_mate_on_the_taken_copys_face_stays_seated() {
-    for at in 0..5 {
+    for at in 0..6 {
         let Seated {
             mut session,
             block,
