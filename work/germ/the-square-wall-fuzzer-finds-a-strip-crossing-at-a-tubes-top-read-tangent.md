@@ -134,3 +134,5 @@ a strip crossing at a tube circle's top: R 62.79382200103899, r 44.5559650251369
 ```
 
 The next two runs of PR 7721 drew `CAD_FUZZ_SEED=0x7524c41ade058619` (run 45485049297) and `CAD_FUZZ_SEED=0x03acbac5e63306b2` (run 45491038880, three mismatches): three consecutive draws failing on a PR whose diff does not touch `section_cert`.
+
+PR 8242 (ONEROUND, a diff that does not touch `section_cert`) drew `CAD_FUZZ_SEED=0x7b80ef009e1b52bd` on run 47439876293: four mismatches, each "a strip crossing at a tube circle's top", R-tan at `Degeneracy`. The same seed on the PR's base `d64513bad` (origin/oneround/whole-face-verdicts) gives the same four lines.
