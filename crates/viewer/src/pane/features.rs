@@ -159,11 +159,10 @@ pub(crate) fn feature_row_ui(
             ui.weak(format!("{SUMMARY_LEAD}{held}"));
         }
     });
+    // A pointer or repair line under the row is a link, as a mention
+    // in its words is: followed, never the row's own click.
     let under = lines_under(ui, row, on_screen, theme);
-    if let Some(to) = under.select {
-        clicks.select = Some(to);
-    }
-    clicks.followed = under.followed;
+    clicks.followed = under.select.map(Selection::Node).or(under.followed);
     if !row.offers.is_empty() {
         clicks.offered = ui
             .horizontal(|ui| {
@@ -197,8 +196,8 @@ impl TreeSaw {
 /// What a click on one drawn feature row asked for.
 #[derive(Debug, Default)]
 pub(crate) struct RowClicks {
-    /// The node to select: the row's own, from its label, or the one a
-    /// line under it points at.
+    /// The row's own node, its label clicked: a tree-row click, which
+    /// an open tool takes as a pick.
     pub(crate) select: Option<RecipeNodeId>,
     /// Whether the instance should now be hidden, when its toggle was
     /// clicked.
@@ -212,9 +211,10 @@ pub(crate) struct RowClicks {
     /// Where the row's label was drawn: what the tree scrolls into view
     /// when the row's node is selected from outside it.
     pub(crate) label: Option<egui::Rect>,
-    /// What a mention clicked in a line under the row selects: a link
+    /// What a link clicked in a line under the row selects — a mention,
+    /// the pointer at the row carrying the cause, a repair link: a link
     /// followed, which the tree scrolls to as it does any selection
-    /// made outside its own rows.
+    /// made outside its own rows, and which no open tool takes.
     pub(crate) followed: Option<Selection>,
 }
 
@@ -493,7 +493,7 @@ impl ViewerBehavior<'_> {
             self.ops.push(SessionOp::Select(Selection::Node(to)));
         }
         if let Some(followed) = clicks.followed.take() {
-            self.ops.push(SessionOp::Select(followed));
+            self.ops.push(SessionOp::Follow(followed));
         }
         if let Some(hidden) = clicks.hide {
             self.ops.push(SessionOp::SetBodyOn {
@@ -546,6 +546,7 @@ mod tests {
     }
     use crate::test_support::spoken;
     use crate::theme::Theme;
+    use crate::session::Selection;
     use crate::tree;
     use crate::tree::{CarriedLine, Readout, RowStatus, TreeRow};
     use crate::widgets::{message, message_floor};
@@ -884,6 +885,25 @@ mod tests {
             ..placer_refused_row(None)
         };
         assert_eq!(clicking(&row, &pointer), Some(through));
+    }
+
+    /// **A row's pointer is a link followed, not the row's click**: the
+    /// row it names is selected as a followed link, which no open tool
+    /// takes as a pick, and the row's own click is not reported.
+    #[test]
+    fn a_poisoned_rows_pointer_is_followed_and_never_the_rows_own_click() {
+        let through = RecipeNodeId::new(0, test_utils::refusal::tagged(7));
+        let pointer = tree::downstream_wording(&spoken(through, Some("Fillet")));
+        let row = TreeRow {
+            status: RowStatus::Poisoned {
+                through,
+                message: Some(pointer.clone()),
+            },
+            ..placer_refused_row(None)
+        };
+        let clicks = row_clicked(&row, &pointer, false);
+        assert_eq!(clicks.followed, Some(Selection::Node(through)), "followed");
+        assert_eq!(clicks.select, None, "not the row's own click");
     }
 
     /// **A box's height, measured three ways over its two caps**, as
@@ -1688,6 +1708,7 @@ mod tests {
     fn row_clicked(row: &TreeRow, target: &str, hidden: bool) -> super::RowClicks {
         let select = core::cell::Cell::new(None);
         let hide = core::cell::Cell::new(None);
+        let followed = core::cell::RefCell::new(None);
         painted_after_clicking(target, |ui| {
             let clicks = feature_row_ui(
                 ui,
@@ -1701,6 +1722,9 @@ mod tests {
             );
             select.set(select.get().or(clicks.select));
             hide.set(hide.get().or(clicks.hide));
+            if clicks.followed.is_some() {
+                *followed.borrow_mut() = clicks.followed;
+            }
         });
         super::RowClicks {
             select: select.get(),
@@ -1708,7 +1732,7 @@ mod tests {
             offered: None,
             hovered: false,
             label: None,
-            followed: None,
+            followed: followed.into_inner(),
         }
     }
 

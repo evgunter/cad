@@ -1261,8 +1261,7 @@ pub enum PreviewHold<'a> {
 
 impl PreviewHold<'_> {
     /// **How loud a surface draws this hold** — the salience read off
-    /// the value, as [`crate::session::Standing::tone`] reads it off a
-    /// selection.
+    /// the value.
     ///
     /// [`Self::OpenChain`] and [`Self::Unfinished`] are
     /// [`Tone::Advisory`], whatever refusal the second carries: the

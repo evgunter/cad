@@ -33,8 +33,16 @@ use crate::session::select::{FaceSelection, Hovered, Selection};
 /// One typed operation on the session.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SessionOp {
-    /// Move the selection.
+    /// Move the selection: a pick in the viewport or a click on a
+    /// feature-tree row, which an open tool also takes as its pick
+    /// (`tools::Tools::feed`).
     Select(Selection),
+    /// **Move the selection to what a followed link names**: a mention
+    /// in a sentence, a row's pointer at the row carrying its cause, a
+    /// badge's named node. The session performs it as
+    /// [`SessionOp::Select`]; it is navigation and never a pick, so no
+    /// open tool takes it.
+    Follow(Selection),
     /// Move the transient hover, or clear it with `None`.
     ///
     /// **Hover is layer-3 state and nothing else**: it never enters
@@ -1368,6 +1376,7 @@ impl SessionOp {
             Self::AddMate { .. }
             | Self::SetBundle { .. }
             | Self::Select(_)
+            | Self::Follow(_)
             | Self::Hover(_)
             | Self::DeleteNode { .. }
             | Self::RemoveConstraint { .. }
@@ -1449,6 +1458,7 @@ impl SessionOp {
             Self::CancelGesture
             | Self::CancelFreeMove
             | Self::Select(_)
+            | Self::Follow(_)
             | Self::Hover(_)
             | Self::DeleteNode { .. }
             | Self::RemoveConstraint { .. }
@@ -1671,6 +1681,7 @@ impl SessionOp {
     pub fn permitted_during_value_gesture(&self) -> bool {
         match self {
             Self::Select(_)
+            | Self::Follow(_)
             | Self::Hover(_)
             | Self::PreviewGesture { .. }
             | Self::CommitGesture { .. }
@@ -1810,6 +1821,7 @@ impl SessionOp {
         match self {
             Self::Open(_) | Self::NewDocument { .. } => false,
             Self::Select(_)
+            | Self::Follow(_)
             | Self::Hover(_)
             | Self::PreviewGesture { .. }
             | Self::CommitGesture { .. }
@@ -1913,6 +1925,7 @@ impl SessionOp {
         match self {
             Self::Open(_) | Self::NewDocument { .. } => true,
             Self::Select(_)
+            | Self::Follow(_)
             | Self::Hover(_)
             | Self::PreviewGesture { .. }
             | Self::CommitGesture { .. }

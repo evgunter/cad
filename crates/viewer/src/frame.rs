@@ -792,6 +792,7 @@ pub fn acts(op: &SessionOp) -> bool {
         // last complaint still stands.
         SessionOp::ReadFolder => false,
         SessionOp::Select(_)
+        | SessionOp::Follow(_)
         | SessionOp::DeleteNode { .. }
         | SessionOp::RemoveConstraint { .. }
         | SessionOp::IntoOwnSpace { .. }
@@ -1872,7 +1873,7 @@ pub enum Affordance {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Badge {
     subject: Subject,
-    label: String,
+    said: Sentence,
     tone: Tone,
     detail: Option<String>,
     affordance: Affordance,
@@ -1891,9 +1892,15 @@ impl Badge {
         self.subject
     }
 
-    /// The words, carrying their own subject.
-    pub fn label(&self) -> &str {
-        &self.label
+    /// The words, carrying their own subject: a sentence, so a node it
+    /// names is a link where it is drawn (`app::draw_badge`).
+    pub fn said(&self) -> &Sentence {
+        &self.said
+    }
+
+    /// [`Badge::said`] spelled as text.
+    pub fn label(&self) -> String {
+        self.said.to_string()
     }
 
     /// Whether a reader may need to act on it.
@@ -1912,10 +1919,10 @@ impl Badge {
     }
 
     /// A badge that only reports.
-    fn read(subject: Subject, label: String, tone: Tone) -> Self {
+    fn read(subject: Subject, said: impl Into<Sentence>, tone: Tone) -> Self {
         Self {
             subject,
-            label,
+            said: said.into(),
             tone,
             detail: None,
             affordance: Affordance::Read,
@@ -2896,10 +2903,11 @@ enum BadgeSite {
 /// so it does not stand on this `match` being exhaustive:
 /// `the_tree_still_has_exactly_the_three_states_this_policy_pairs_with`
 /// is its guard, and a fourth non-`Ok` state reds there. The tree
-/// badges each AT the node and carries the typed cause with it, so a
-/// frame badge would say strictly less, in a
-/// louder colour, one row above a status line already reporting the
-/// same placement's tessellation refusal. The tree's own tone goes further:
+/// badges each AT the node and carries the typed cause with it, and a
+/// node that failed on its own account is already named on the toolbar
+/// by [`failed_badge`], as a link to that row; a product badge would be
+/// a second, wordier copy of the same failure, and its words are the
+/// row's. The tree's own tone goes further:
 /// [`crate::tree::RowStatus::tone`] makes a poisoned row
 /// [`Tone::Advisory`], reserving [`Tone::Actionable`] for the row a
 /// reader can act on, and the Features pane draws that value; a badge
@@ -2989,12 +2997,41 @@ pub fn product_badge(fault: Option<&ProductError>, doc: &Doc<ProfileProgram>) ->
     fault
         .filter(|fault| badge_site(fault.kind()) == BadgeSite::Frame)
         .map(|fault| {
-            Badge::read(
-                Subject::Document,
-                fault.spoken(doc).to_string(),
-                Tone::Actionable,
-            )
+            Badge::read(Subject::Document, fault.spoken(doc), Tone::Actionable)
         })
+}
+
+/// **What the chrome badges about the nodes that failed on their own
+/// account**: each row the feature tree draws `Failed`
+/// ([`crate::tree::failed_rows`], the tree's own reading, not a second
+/// one), named as a link to its row, every one of them; `None` while
+/// the landed run failed nothing, or before a run has landed.
+///
+/// It says WHERE, never what: the failure's words are its row's, and
+/// following a name selects the node, which brings the row on screen.
+/// A row a failure merely reached (`Poisoned`) is not named — it points
+/// at a named one. Every failure is named rather than the first and a
+/// count, because a tooltip cannot hold a link.
+///
+/// [`Tone::Actionable`]: the row can be scrolled out of sight while the
+/// failure takes geometry out of the picture, and this is the part of a
+/// failure that is always on screen. A read of the landed run, so it
+/// stands until a run lands without the failure, on Open included.
+pub fn failed_badge(landed: Option<(&Doc<ProfileProgram>, &Evaluation<f64>)>) -> Option<Badge> {
+    let (doc, evaluation) = landed?;
+    let failed = crate::tree::failed_rows(doc, evaluation);
+    if failed.is_empty() {
+        return None;
+    }
+    let by = landed_speaker(landed);
+    let names = failed
+        .into_iter()
+        .map(|node| pncad::document::sentence!(by.node(node)));
+    Some(Badge::read(
+        Subject::Document,
+        pncad::document::sentence!("failed: ", Sentence::joined(names, ", ")),
+        Tone::Actionable,
+    ))
 }
 
 /// **What the chrome badges about the scene the picture is drawn
@@ -3060,14 +3097,15 @@ pub fn index_badge(
         let said = Said(error, by);
         return Some(Badge::read(
             PickIndexError::SUBJECT,
-            format!(
-                "pick index: {said} — nothing is drawn or picked until the index builds",
-                said = said.sentence()
+            pncad::document::sentence!(
+                "pick index: ",
+                said,
+                " — nothing is drawn or picked until the index builds"
             ),
             Tone::Actionable,
         ));
     }
-    let unreported: Vec<String> = index?
+    let unreported: Vec<Sentence> = index?
         .undrawn()
         .iter()
         .filter(|copy| {
@@ -3075,14 +3113,23 @@ pub fn index_badge(
                 crate::tree::cause_row(copy.node(), evaluation).is_none()
             })
         })
-        .map(|copy| Said(copy, by).sentence().to_string())
+        .map(|copy| Said(copy, by).sentence())
         .collect();
     let first = unreported.first()?;
     let label = match unreported.len() {
-        1 => format!("picture: {first}"),
-        n => format!("picture: {first} (and {} more copies not drawn)", n - 1),
+        1 => pncad::document::sentence!("picture: ", first),
+        n => pncad::document::sentence!(
+            "picture: ",
+            first,
+            format_args!(" (and {} more copies not drawn)", n - 1)
+        ),
     };
-    Some(Badge::read(UndrawnBody::SUBJECT, label, Tone::Actionable).detailed(unreported.join("\n")))
+    let detail = unreported
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("\n");
+    Some(Badge::read(UndrawnBody::SUBJECT, label, Tone::Actionable).detailed(detail))
 }
 
 /// **The speaker for a value built from the landed run**: each node as

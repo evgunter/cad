@@ -13,8 +13,6 @@ use pncad::document::{Moved, RecipeNodeId, SpokenVar, VarId};
 use pncad::prelude::StableName;
 use pncad::select::Resolution;
 
-use crate::frame::Tone;
-
 /// A picked face: the stable name it is, and the node whose body
 /// carried it when it was picked.
 ///
@@ -634,57 +632,62 @@ impl Standing {
         }
     }
 
-    /// **Whether what the chrome says about this selection is a
-    /// verdict a reader must act on** — the actionable-or-not rule
-    /// read off the value, as [`crate::tree::RowStatus::tone`] reads
-    /// it off a row.
+    /// **What the chrome says about this selection's standing**, or
+    /// `None` while it still denotes (or there is none). Each node said
+    /// by `by`, so a node the shown document holds is a link where it is
+    /// drawn; `landed` is the document the verdict was asked over.
     ///
-    /// A selection that no longer denotes is [`Tone::Actionable`], and
-    /// each arm names what the reader does about it:
-    ///
-    /// - a deleted node or an undeclared variable: reselect;
-    /// - a picked entity whose name failed to resolve: rebind it to one
-    ///   of the offers, or reselect;
-    /// - one the evaluation could not answer for
-    ///   ([`Resolution::Indeterminate`]): repair the node it waits on
-    ///   when that node failed or was poisoned (the repair is at the
-    ///   failure, upstream for a poisoned one), or re-evaluate when a
-    ///   canceled run left it without a result — nothing else will
-    ///   start that run.
-    ///
-    /// Each also switches off the affordances [`Standing::live`] gates.
-    ///
-    /// Everything else is [`Tone::Advisory`]: nothing selected, a
-    /// selection that still denotes, and a picked entity with no
-    /// evaluation behind it yet — "we cannot tell" is not a verdict
-    /// about the pick, and the evaluation that answers it is already
-    /// on its way, which is the difference from a canceled run's
-    /// suffix above.
-    ///
-    /// **Here and not on the kernel's [`Resolution`]**, which is the
-    /// resolution machinery's verdict and has no reason to know how
-    /// loud a viewer draws it. This type is where the viewer already
-    /// reads that verdict for its chrome — [`Standing::live`] and
-    /// [`Standing::unresolved`] are two readings of it — and it holds
-    /// the node and variable arms a function keyed on `Resolution`
-    /// could not reach.
-    pub fn tone(&self) -> Tone {
-        match self {
-            Self::Empty => Tone::Advisory,
-            Self::Node { present, .. } | Self::Variable { present, .. } => {
-                if *present {
-                    Tone::Advisory
-                } else {
-                    Tone::Actionable
-                }
+    /// **Every arm is a state, never an error, and none is loud**: a
+    /// selection that no longer denotes is the reader's pointer, not
+    /// their work, and the pick is kept so it resolves again when its
+    /// node does. Where a failed node is the reason, it is named as the
+    /// row that carries the cause — the standing has already been read
+    /// as the feature tree reads it
+    /// ([`crate::tree::resolution_as_drawn`]), so a poisoned standing
+    /// names the failed row it points at. A node the document no longer
+    /// holds is said as deleted; a name that no longer resolves says so
+    /// in the resolution machinery's words.
+    pub fn said(
+        &self,
+        landed: Option<&pncad::document::Doc<pncad::document::ProfileProgram>>,
+        by: pncad::document::Speaker<'_>,
+    ) -> Option<pncad::document::Sentence> {
+        use pncad::document::{NodeStanding, Said, sentence};
+        use pncad::select::AboutReference;
+        let (noun, resolution) = match self {
+            Self::Empty | Self::Node { present: true, .. } | Self::Variable { present: true, .. } => {
+                return None;
             }
-            Self::Face { resolution, .. }
-            | Self::Edge { resolution, .. }
-            | Self::Vertex { resolution, .. } => match resolution.as_deref() {
-                None | Some(Resolution::Resolved(_)) => Tone::Advisory,
-                Some(Resolution::Failed(_) | Resolution::Indeterminate(_)) => Tone::Actionable,
+            Self::Node { present: false, .. } => return Some(sentence!("deleted")),
+            Self::Variable {
+                var,
+                present: false,
+            } => return Some(super::Refusal::undeclared_said(var, by)),
+            Self::Face { resolution, .. } => ("face", resolution.as_deref()),
+            Self::Edge { resolution, .. } => ("edge", resolution.as_deref()),
+            Self::Vertex { resolution, .. } => ("vertex", resolution.as_deref()),
+        };
+        let this = format_args!("this {noun}");
+        Some(match resolution? {
+            Resolution::Resolved(_) => return None,
+            Resolution::Failed(failure) => Said(&AboutReference(&failure.error, this), by).sentence(),
+            Resolution::Indeterminate(cause) => match cause.standing {
+                NodeStanding::Failed { node } | NodeStanding::Poisoned { through: node, .. } => {
+                    sentence!(this, " waits on ", by.node(node), ", which failed")
+                }
+                NodeStanding::NotEvaluated { node } => {
+                    sentence!(this, " waits on ", by.node(node), ", which has not evaluated yet")
+                }
+                NodeStanding::NotInDocument { node }
+                    if landed.is_none_or(|doc| doc.node(node).is_none()) =>
+                {
+                    sentence!(this, " was on ", by.node(node), ", which is deleted")
+                }
+                NodeStanding::NotInDocument { .. } | NodeStanding::Members { .. } => {
+                    sentence!(this, " cannot be resolved right now: ", Said(cause, by))
+                }
             },
-        }
+        })
     }
 
     /// The typed unresolved verdict, when the selection has one.
@@ -720,17 +723,15 @@ impl Holds for Selection {
 mod tests {
     use pncad::document::{RecipeNodeId, SpokenVar, VarId, VarName};
 
-    use super::Standing;
-    use crate::frame::Tone;
+    use pncad::document::Speaker;
 
-    /// **A selection whose referent is gone is the verdict a reader
-    /// acts on**, and one that still denotes is not — held against
-    /// fixed tones for the two arms the properties pane draws inline,
-    /// where no headless drive reaches the paint. The picked-entity
-    /// arms are read off the paint (`pane::properties`'
-    /// `verdict_tests`).
+    use super::Standing;
+
+    /// **A selection whose referent is gone is said, and quietly**:
+    /// a deleted node and an undeclared variable each have words, and a
+    /// present one or none has none.
     #[test]
-    fn a_vanished_node_or_parameter_is_actionable_and_a_present_one_is_not() {
+    fn a_vanished_node_or_parameter_is_said_and_a_present_one_is_not() {
         let node = |present| Standing::Node {
             node: RecipeNodeId::new(0, 3),
             present,
@@ -739,10 +740,14 @@ mod tests {
             var: SpokenVar::new(VarId::new(0, 7), Some(VarName::from_static("thickness"))),
             present,
         };
-        assert_eq!(node(false).tone(), Tone::Actionable);
-        assert_eq!(standing(false).tone(), Tone::Actionable);
-        assert_eq!(node(true).tone(), Tone::Advisory);
-        assert_eq!(standing(true).tone(), Tone::Advisory);
-        assert_eq!(Standing::Empty.tone(), Tone::Advisory);
+        let said = |standing: Standing| standing.said(None, Speaker::TAG).map(|s| s.to_string());
+        assert_eq!(said(node(false)).as_deref(), Some("deleted"));
+        assert_eq!(
+            said(standing(false)).as_deref(),
+            Some("variable thickness is not in this document")
+        );
+        assert_eq!(said(node(true)), None, "a present node");
+        assert_eq!(said(standing(true)), None, "a declared variable");
+        assert_eq!(said(Standing::Empty), None, "nothing selected");
     }
 }

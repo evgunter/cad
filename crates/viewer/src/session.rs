@@ -2409,7 +2409,7 @@ impl DocSession {
             return OpOutcome::refused(Refusal::Display(DisplayFault::FreeMoveInFlight));
         }
         let outcome = match op {
-            SessionOp::Select(selection) => {
+            SessionOp::Select(selection) | SessionOp::Follow(selection) => {
                 self.derived.said = self.spoken_now(&selection);
                 self.derived.selection = selection;
                 OpOutcome::default()

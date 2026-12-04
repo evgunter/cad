@@ -512,6 +512,11 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
     let mut mate_tool = MateTool::new();
     mate_tool.pick(session.doc(), face.clone());
     let index = common::asm::index_of(&session);
+    assert_eq!(
+        viewer::frame::failed_badge(session.landed_pair()),
+        None,
+        "a clean run names no failed node"
+    );
 
     common::asm::refuse_shelf_chaining(&mut session, &bench, bench.post_a, bench.post_b);
     let offender = bench.shelf_i;
@@ -626,6 +631,67 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
         session.at_rest(),
         None,
         "the at-rest badge takes no verdict on a gather refusal; the tree's row carries it"
+    );
+
+    // **The failure is loud in two places, and only two**: its own row,
+    // and the toolbar badge naming it as a link to that row. Every other
+    // surface the failure reached is quiet and points at that row.
+    let failed: Vec<_> = rows
+        .iter()
+        .filter(|row| matches!(row.status, RowStatus::Failed { .. }))
+        .map(|row| row.id)
+        .collect();
+    assert_eq!(failed, [offender], "the tree draws the refused shelf alone FAILED");
+    for row in &rows {
+        let loud = row.tone() == Tone::Actionable;
+        assert_eq!(
+            loud,
+            row.id == offender,
+            "{:?} draws {} at {:?}: only the failed row is loud",
+            row.id,
+            row.status.badge(),
+            row.tone()
+        );
+    }
+    let badge = viewer::frame::failed_badge(Some((doc, ev))).expect("a failed run badges");
+    assert_eq!(badge.tone(), Tone::Actionable, "the badge is loud");
+    let named: Vec<_> = badge
+        .said()
+        .mentions()
+        .filter_map(|mention| mention.node().map(|node| node.id()))
+        .collect();
+    assert_eq!(
+        named, failed,
+        "the badge names exactly the rows the tree draws FAILED, none it draws POISONED"
+    );
+    assert!(
+        badge.label().starts_with("failed: "),
+        "it says where, never what: {}",
+        badge.label()
+    );
+    assert_eq!(
+        viewer::frame::product_badge(session.product_fault(), doc),
+        None,
+        "the product badge stays silent: the failed badge and the row carry it"
+    );
+    // The held face waits on the refused shelf, said as the tree names
+    // it and linked to its row; the standing has no tone of its own, so
+    // the Properties pane draws it quiet (`pane::properties`'
+    // `verdict_tests`).
+    let by = viewer::frame::landed_speaker(Some((doc, ev)));
+    let waiting = session
+        .standing()
+        .said(Some(doc), by)
+        .expect("a held face that does not resolve is said");
+    assert_eq!(
+        waiting.mentions().filter_map(|m| m.node().map(|n| n.id())).collect::<Vec<_>>(),
+        [offender],
+        "the held face names the row carrying the cause: {waiting}"
+    );
+    assert!(
+        waiting.to_string().starts_with("this face waits on ")
+            && waiting.to_string().ends_with(", which failed"),
+        "{waiting}"
     );
 
     std::fs::remove_dir_all(&bench.dir).expect("the fixture directory is removable");
