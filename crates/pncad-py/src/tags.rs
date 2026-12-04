@@ -1588,7 +1588,6 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::SizeBeyondRange { .. } => "size_beyond_range",
         BlendError::ComputedSize { .. } => "computed_size",
         BlendError::UnsupportedChain { .. } => "unsupported_chain",
-        BlendError::SeamCrossing { .. } => "seam_crossing",
         BlendError::UnsupportedGeometry { .. } => "unsupported_geometry",
         BlendError::BodyNotIntact { .. } => "body_not_intact",
         BlendError::NotFinished { .. } => "not_finished",

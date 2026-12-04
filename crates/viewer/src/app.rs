@@ -4785,9 +4785,10 @@ mod properties_pane_tests {
 
     /// **The placement editor's value rows are fields**: the editor on
     /// the startup copy, its identity bundle loaded. Each row is drawn as
-    /// its freedom's word and, next after it, a field showing the number
-    /// the bundle holds — never a variable's raw id — and a value typed
-    /// into one lands in the bundle as the field commits.
+    /// its freedom's word and `=` (a literal's equation, `slide along x =
+    /// 0`) and, next after it, a field showing the number the bundle
+    /// holds — never a variable's raw id — and a value typed into one
+    /// lands in the bundle as the field commits.
     #[test]
     fn the_placement_editors_value_rows_are_editable_number_fields() {
         let key = |key| egui::Event::Key {
@@ -4808,7 +4809,7 @@ mod properties_pane_tests {
         driven.app.tools.open_mate(tool);
         driven.click(crate::pane::create::ASSEMBLE_PARTS);
         let painted = driven.quiet();
-        let words: Vec<&str> = pncad::document::TargetAxis::ALL
+        let words: Vec<String> = pncad::document::TargetAxis::ALL
             .into_iter()
             .flat_map(|axis| {
                 [
@@ -4816,11 +4817,11 @@ mod properties_pane_tests {
                     <pncad::document::Coord>::spin(axis),
                 ]
             })
-            .map(|coord| coord.name())
+            .map(|coord| format!("{} =", coord.name()))
             .collect();
         let fields: Vec<(String, egui::Pos2)> = painted
             .windows(2)
-            .filter(|pair| words.contains(&pair[0].0.as_str()))
+            .filter(|pair| words.contains(&pair[0].0))
             .map(|pair| (pair[1].0.clone(), pair[1].1.center()))
             .collect();
         assert_eq!(
@@ -4839,7 +4840,11 @@ mod properties_pane_tests {
         let slide_x = painted
             .windows(2)
             .find(|pair| {
-                pair[0].0 == <pncad::document::Coord>::slide(pncad::document::TargetAxis::X).name()
+                pair[0].0
+                    == format!(
+                        "{} =",
+                        <pncad::document::Coord>::slide(pncad::document::TargetAxis::X).name()
+                    )
             })
             .map(|pair| pair[1].1.center())
             .expect("the slide along x is drawn");
@@ -4860,6 +4865,215 @@ mod properties_pane_tests {
             }),
             "the typed value lands live on the slide along x: {written:?}"
         );
+    }
+
+    /// **A driven mate value row says what its formula reads, and fits
+    /// its pane**: the startup copy's slide along x written `w / 2` (`w`
+    /// 0.07 m), the placement editor opened on it, at the app's default
+    /// window (1280 × 800) and the harness's. Its row reads
+    /// `slide along x =`, the field holding the formula, then
+    /// `= 0.035 m` — all three inside the pane — while a literal row
+    /// says no value after its field. Typed text that reads as a formula
+    /// says its own value before it commits; text that does not says
+    /// none, and the field keeps its width between the two. An
+    /// unmeasured row's note, a mate's driven offset row and a dropped
+    /// value's sentence are drawn at the pane's width and read too.
+    ///
+    /// Red if the row drops the value or says a stale formula's, lays
+    /// the field out wider than the line leaves for the value beside
+    /// it, moves the field as typed text turns from reading to not, runs
+    /// the unmeasured note past the pane, or the offset row or the
+    /// dropped sentence drops its value.
+    #[test]
+    fn a_driven_mate_value_row_says_its_value_inside_the_pane() {
+        use pncad::document::{Coord, Dimension, FreeVar, TargetAxis, VarName};
+        let x = <Coord<pncad::document::Operand>>::slide(TargetAxis::X);
+        let head = format!("{} =", x.name());
+        for window in [egui::vec2(1280.0, 800.0), WINDOW] {
+            let mut driven = Driven::in_window(
+                vec![SessionOp::DeclareVar {
+                    name: VarName::from_static("w"),
+                    value: FreeVar::continuous(Dimension::Length, 0.07),
+                }],
+                |_| {},
+                window,
+            );
+            driven.settle();
+            {
+                let session = &driven.app.session;
+                let (doc, eval) = session.landed_pair().expect("landed");
+                let mut editor = crate::matetool::MateTool::edit(doc, placement())
+                    .expect("the startup copy is a placement");
+                let by = crate::matetool::typed_value(doc, x.clone(), "w / 2")
+                    .unwrap_or_else(|error| panic!("`w / 2` is a value: {error}"));
+                editor.type_value(x.clone(), by);
+                let op = editor
+                    .proposal(doc, eval, session.tol())
+                    .unwrap_or_else(|error| panic!("the draft writes a bundle: {error}"))
+                    .op();
+                driven.app.perform_batch(vec![op]);
+            }
+            driven.settle();
+            let tool =
+                crate::matetool::MateTool::edit(driven.app.session.committed_doc(), placement())
+                    .expect("the startup copy is a placement");
+            driven.app.tools.open_mate(tool);
+            driven.click(crate::pane::create::ASSEMBLE_PARTS);
+            let row = |driven: &mut Driven| {
+                let view = driven.landed();
+                let at = view
+                    .iter()
+                    .position(|run| run.text == head)
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{window:?}: the slide along x row is painted: {:?}",
+                            view.iter().map(|run| &run.text).collect::<Vec<_>>()
+                        )
+                    });
+                view[at..].iter().take(3).cloned().collect::<Vec<_>>()
+            };
+            let said = row(&mut driven);
+            let texts: Vec<&str> = said.iter().map(|run| run.text.as_str()).collect();
+            assert!(
+                texts.len() == 3 && texts[1].starts_with("w / 2") && texts[2] == "= 0.035 m",
+                "{window:?}: the row reads its formula, then the value it reads: {texts:?}"
+            );
+            for run in &said {
+                assert!(
+                    run.rows
+                        .iter()
+                        .all(|rect| rect.right() <= run.clip.right() + crate::pane::headless::SLACK),
+                    "{window:?}: `{}` is painted past the pane: {:?} against {:?}",
+                    run.text,
+                    run.rows,
+                    run.clip
+                );
+            }
+            let painted = driven.quiet();
+            let literal = format!("{} =", <Coord>::slide(TargetAxis::Y).name());
+            let after_literal = painted
+                .iter()
+                .position(|(run, _)| *run == literal)
+                .and_then(|at| painted.get(at + 2))
+                .map(|(run, _)| run.clone());
+            assert!(
+                after_literal
+                    .as_deref()
+                    .is_none_or(|run| !run.starts_with(crate::props::DRIVEN)),
+                "{window:?}: a literal row says no value after its field: {after_literal:?}"
+            );
+
+            let field = said[1].rows[0].center();
+            let pane = said[0].clip;
+            let typed = |driven: &mut Driven, text: &str| {
+                driven.click_at(field);
+                driven.frame(vec![egui::Event::Key {
+                    key: egui::Key::A,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::COMMAND,
+                }]);
+                driven.frame(vec![egui::Event::Text(text.to_owned())]);
+                driven.frame(Vec::new());
+                let view = driven.frame(Vec::new());
+                let at = view
+                    .iter()
+                    .position(|(run, _)| *run == head)
+                    .expect("the slide along x row is painted");
+                let width = driven
+                    .ctx
+                    .memory(egui::Memory::focused)
+                    .and_then(|id| driven.ctx.read_response(id))
+                    .map(|field| field.rect.width())
+                    .expect("the typed field holds the focus");
+                let runs: Vec<(String, egui::Rect)> = view[at..].iter().take(3).cloned().collect();
+                (runs, width)
+            };
+            let (reads, reading_width) = typed(&mut driven, "w / 4");
+            assert!(
+                reads.get(2).is_some_and(|(run, rect)| run == "= 0.0175 m"
+                    && rect.right() <= pane.right() + crate::pane::headless::SLACK),
+                "{window:?}: typed text that reads says its own value, inside the pane \
+                 ({pane:?}): {reads:?}"
+            );
+            let (reads, unread_width) = typed(&mut driven, "w /");
+            assert!(
+                reads
+                    .get(2)
+                    .is_none_or(|(run, _)| !run.starts_with(crate::props::DRIVEN)),
+                "{window:?}: typed text that does not read says no value: {reads:?}"
+            );
+            assert_eq!(
+                reading_width, unread_width,
+                "{window:?}: the field keeps its width as typed text stops reading"
+            );
+
+            // The rows no startup document reaches, drawn as the editor
+            // draws them in the room its value row has.
+            let room = pane.right() - said[0].rows[0].left();
+            let doc = driven.app.session.committed_doc();
+            let reading = Some((doc, driven.app.session.notation()));
+            let unmeasured = crate::matetool::ValueRow {
+                coord: <Coord<pncad::document::Operand>>::slide(TargetAxis::Y),
+                by: pncad::document::Formula::zero(Dimension::Length),
+                from: crate::matetool::ValueFrom::Unmeasured,
+            };
+            let (region, drawn) = crate::pane::headless::drawn_in(room, |ui| {
+                crate::pane::create::mate_value_row(ui, &mut Vec::new(), doc, reading, &unmeasured);
+            });
+            let note = crate::pane::headless::find(&drawn, crate::pane::create::NOT_MEASURED);
+            for run in &drawn {
+                crate::pane::headless::assert_inside(region, run);
+            }
+            crate::pane::headless::assert_under(
+                crate::pane::headless::find(&drawn, &literal),
+                note,
+            );
+
+            let mut tool = crate::matetool::MateTool::edit(doc, placement())
+                .expect("the startup copy is a placement");
+            tool.add_mate(pncad::document::VarKind::Plane);
+            let at = tool.rows().len() - 1;
+            let by = crate::matetool::typed_offset(doc, "w / 4")
+                .unwrap_or_else(|error| panic!("`w / 4` is an offset: {error}"))
+                .expect("a formula, not an empty field");
+            tool.set_offset(at, Some(by));
+            let (region, drawn) = crate::pane::headless::drawn_in(room, |ui| {
+                crate::pane::create::mate_offset_row(
+                    ui,
+                    doc,
+                    reading,
+                    placement(),
+                    &tool.rows()[at],
+                    at,
+                    &mut Vec::new(),
+                );
+            });
+            let texts: Vec<&str> = drawn.iter().map(|run| run.text.as_str()).collect();
+            assert!(
+                texts.len() == 3
+                    && texts[0] == "offset ="
+                    && texts[1].starts_with("w / 4")
+                    && texts[2] == "= 0.0175 m",
+                "{window:?}: the offset row reads its formula, then its value: {texts:?}"
+            );
+            for run in &drawn {
+                crate::pane::headless::assert_inside(region, run);
+            }
+
+            let dropped = crate::matetool::ValueRow {
+                coord: x.clone(),
+                by: crate::matetool::typed_value(doc, x.clone(), "w / 4")
+                    .unwrap_or_else(|error| panic!("`w / 4` is a value: {error}")),
+                from: crate::matetool::ValueFrom::Typed,
+            };
+            let said = crate::pane::create::dropped_equation(doc, reading, &dropped);
+            assert!(
+                said.starts_with(&format!("{head} w / 4")) && said.ends_with(" = 0.0175 m"),
+                "{window:?}: a dropped value is said with its formula and its value: {said}"
+            );
+        }
     }
 
     /// **The placement editor derives one draft state's bundle once**:
@@ -4888,7 +5102,11 @@ mod properties_pane_tests {
         let slide_x = painted
             .windows(2)
             .find(|pair| {
-                pair[0].0 == <pncad::document::Coord>::slide(pncad::document::TargetAxis::X).name()
+                pair[0].0
+                    == format!(
+                        "{} =",
+                        <pncad::document::Coord>::slide(pncad::document::TargetAxis::X).name()
+                    )
             })
             .map(|pair| pair[1].1.center())
             .expect("the slide along x is drawn");
@@ -4952,6 +5170,9 @@ mod properties_pane_tests {
         /// Frames are numbered in seconds because a tooltip is a
         /// function of how long the pointer has been still.
         time: f64,
+        /// The window every frame is drawn in ([`WINDOW`] unless a row
+        /// asks for another, [`Self::in_window`]).
+        window: egui::Vec2,
     }
 
     impl Driven {
@@ -4967,6 +5188,15 @@ mod properties_pane_tests {
 
         /// [`Self::with`], over the seams `seams` puts in first.
         fn with_seams(ops: Vec<SessionOp>, seams: impl FnOnce(&mut ViewerApp)) -> Self {
+            Self::in_window(ops, seams, WINDOW)
+        }
+
+        /// [`Self::with_seams`], every frame drawn in `window`.
+        fn in_window(
+            ops: Vec<SessionOp>,
+            seams: impl FnOnce(&mut ViewerApp),
+            window: egui::Vec2,
+        ) -> Self {
             let ctx = egui::Context::default();
             // A tooltip this row waited for would be a row about
             // `tooltip_delay`.
@@ -4980,6 +5210,7 @@ mod properties_pane_tests {
                 app,
                 frame: eframe::Frame::_new_kittest(),
                 time: 0.0,
+                window,
             };
             driven.frame(vec![egui::Event::PointerMoved(Self::ELSEWHERE)]);
             driven
@@ -4992,8 +5223,9 @@ mod properties_pane_tests {
                 app,
                 frame,
                 time,
+                window,
             } = self;
-            Self::drawn(ctx, app, frame, time, events)
+            Self::drawn(ctx, app, frame, (time, *window), events)
         }
 
         /// [`Self::frame`]'s body, over the fields [`Self::settled`]
@@ -5002,11 +5234,11 @@ mod properties_pane_tests {
             ctx: &egui::Context,
             app: &mut ViewerApp,
             frame: &mut eframe::Frame,
-            time: &mut f64,
+            (time, window): (&mut f64, egui::Vec2),
             events: Vec<egui::Event>,
         ) -> Vec<(String, egui::Rect)> {
             *time += 1.0;
-            app_frame(ctx, app, frame, WINDOW, Some(*time), events)
+            app_frame(ctx, app, frame, window, Some(*time), events)
                 .into_iter()
                 .map(|landed| (landed.text, landed.allocated))
                 .collect()
@@ -5025,10 +5257,11 @@ mod properties_pane_tests {
                 app,
                 frame,
                 time,
+                window,
             } = self;
             settle(app, until, |app| {
                 let events = pointer.map(egui::Event::PointerMoved).into_iter().collect();
-                Self::drawn(ctx, app, frame, time, events)
+                Self::drawn(ctx, app, frame, (time, *window), events)
             })
         }
 
@@ -5147,13 +5380,17 @@ mod properties_pane_tests {
             self.time += 1.0;
             let time = Some(self.time);
             let Self {
-                ctx, app, frame, ..
+                ctx,
+                app,
+                frame,
+                window,
+                ..
             } = self;
             app_frame(
                 ctx,
                 app,
                 frame,
-                WINDOW,
+                *window,
                 time,
                 vec![egui::Event::PointerMoved(Self::ELSEWHERE)],
             )
@@ -5703,8 +5940,9 @@ mod properties_pane_tests {
 
     /// **A driven slot's row stays inside the Properties pane however
     /// long its expression** — drawn by the real `slot_group_ui`. The
-    /// field shows the value, and the source is said under the row,
-    /// wrapped inside the pane.
+    /// field says the expression ahead of its value, cut short to the
+    /// field's room, and the value whole; the whole expression is never
+    /// painted on the row.
     #[test]
     fn a_long_driven_source_stays_inside_the_properties_pane() {
         let source = vec!["1 mm"; 40].join(" + ");
@@ -5718,27 +5956,33 @@ mod properties_pane_tests {
         ]);
         let row = pane.row(extrude(), SlotId::Distance);
         assert_eq!(row.source.as_deref(), Some(source.as_str()));
-        let field = crate::props::field_text(&row, pane.app.session.notation())
-            .expect("a driven row shows its reading");
-        assert_eq!(field, "= 0.04 m");
-        let quoted = format!("{} = {source}", SlotId::Distance.label());
+        let showing =
+            crate::pane::properties::slot_showing(&row, None, None, pane.app.session.notation());
+        assert_eq!(showing.expression.as_deref(), Some(source.as_str()));
+        let field = showing.text.expect("a driven row shows its reading");
+        assert_eq!(field, "0.04 m");
         let landed = pane.landed();
-        for text in [field.as_str(), quoted.as_str()] {
-            let run = landed
-                .iter()
-                .find(|landed| landed.text == text)
-                .unwrap_or_else(|| panic!("`{text}` was never painted"));
+        let head = landed
+            .iter()
+            .find(|landed| landed.text.starts_with("= ") && landed.text.contains('…'))
+            .unwrap_or_else(|| panic!("the field's head is painted, cut short"));
+        let value = landed
+            .iter()
+            .find(|landed| landed.text == field)
+            .unwrap_or_else(|| panic!("`{field}` was never painted"));
+        for run in [head, value] {
             for line in &run.rows {
                 assert!(
                     line.right() <= run.clip.right() + crate::pane::headless::SLACK,
-                    "`{text}` ends {} points past the pane",
+                    "`{}` ends {} points past the pane",
+                    run.text,
                     line.right() - run.clip.right()
                 );
             }
         }
         assert!(
-            !landed.iter().any(|landed| landed.text == source),
-            "the source is not the field's text"
+            !landed.iter().any(|landed| landed.text.contains(&source)),
+            "the whole source is not painted on the row"
         );
     }
 
@@ -6006,6 +6250,7 @@ mod properties_pane_tests {
             app,
             frame: eframe::Frame::_new_kittest(),
             time: 0.0,
+            window: WINDOW,
         };
         pane.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
         (pane, body)
@@ -7296,30 +7541,389 @@ mod properties_pane_tests {
         );
     }
 
-    /// **The variables list paints each variable's value**: a length
-    /// declared in millimetres is listed as `t = 20 mm`, the line
-    /// [`crate::pane::properties::variable_line`] spells.
-    #[test]
-    fn the_variables_list_paints_each_variables_value() {
-        let driven = &mut Driven::with(vec![SessionOp::DeclareVar {
+    /// A length variable `t`, declared at `canonical` metres and written
+    /// in millimetres.
+    fn declare_t(canonical: f64) -> SessionOp {
+        SessionOp::DeclareVar {
             name: pncad::document::VarName::from_static("t"),
             value: crate::props::doc_variable(
                 pncad::document::Dimension::Length,
-                crate::props::SlotValue::Continuous(0.02),
+                crate::props::SlotValue::Continuous(canonical),
                 Some(pncad::quantity::MM.def()),
             ),
-        }]);
-        let painted = driven.frame(Vec::new());
+        }
+    }
+
+    /// `t`'s id and its free value, as the committed document holds it.
+    fn t_held(driven: &Driven) -> (pncad::document::VarId, pncad::document::FreeVar) {
+        let doc = driven.app.session.committed_doc();
+        let t = doc.var_named("t").expect("t is declared");
+        (t, doc.free(t).cloned().expect("t is free"))
+    }
+
+    /// A continuous free variable's canonical value.
+    fn value_of(held: &pncad::document::FreeVar) -> f64 {
+        match held {
+            pncad::document::FreeVar::Continuous { value, .. } => *value,
+            other => panic!("a continuous variable: {other:?}"),
+        }
+    }
+
+    /// Whether `value` is `expected`, to the last few bits a unit's
+    /// conversion leaves.
+    fn near(value: f64, expected: f64) -> bool {
+        (value - expected).abs() <= 1e-12 * expected.abs().max(1.0)
+    }
+
+    /// **The whole Properties line a run is on**: every run painted on
+    /// the line of the first run `on` picks, from the pane's left edge
+    /// (where its `variables` heading starts) rightward, left to right,
+    /// each trimmed — so a run drawn ahead of the picked one is on it
+    /// too.
+    fn row_runs(
+        painted: &[(String, egui::Rect)],
+        on: impl Fn(&str) -> bool,
+    ) -> Vec<(String, egui::Rect)> {
+        let at = painted
+            .iter()
+            .find(|(run, _)| on(run))
+            .map(|(_, rect)| *rect)
+            .unwrap_or_else(|| panic!("a run is on the row: {painted:?}"));
+        Driven::only(painted, "variables");
+        let pane = painted
+            .iter()
+            .find(|(run, _)| run == "variables")
+            .map_or(0.0, |(_, rect)| rect.min.x);
+        let mut row: Vec<(String, egui::Rect)> = painted
+            .iter()
+            .filter(|(run, rect)| {
+                !run.trim().is_empty()
+                    && (rect.center().y - at.center().y).abs() < 2.0
+                    && rect.min.x >= pane - 1.0
+            })
+            .map(|(run, rect)| (run.trim().to_owned(), *rect))
+            .collect();
+        row.sort_by(|a, b| a.1.min.x.total_cmp(&b.1.min.x));
+        row
+    }
+
+    /// **`name` is said once on `row`** ([`row_runs`]): exactly one of
+    /// its runs has `name` among its words.
+    fn said_once(row: &[(String, egui::Rect)], name: &str) {
+        let saying = row
+            .iter()
+            .filter(|(run, _)| run.split_whitespace().any(|word| word == name))
+            .count();
+        assert_eq!(saying, 1, "{name} is said once on its row: {row:?}");
+    }
+
+    /// Select all of the focused field's text, type `text` over it and
+    /// press Enter.
+    fn type_over_focused(driven: &mut Driven, text: &str) {
+        let key = |key, modifiers| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        driven.frame(vec![key(egui::Key::A, egui::Modifiers::COMMAND)]);
+        driven.frame(vec![egui::Event::Text(text.to_owned())]);
+        driven.frame(vec![key(egui::Key::Enter, egui::Modifiers::default())]);
+        driven.settle();
+    }
+
+    /// **A variable's row is where it is edited**: `[ t = 20 ] [ length
+    /// ] [ mm ]` is the whole of its line in the variables list with
+    /// nothing selected, and a value typed into its field lands on `t`.
+    ///
+    /// Red if the list goes back to a line that links to a separate
+    /// editor (no field beside the name), says the name a second time
+    /// anywhere on the line, or the field's edit does not reach the
+    /// document.
+    #[test]
+    fn a_variables_row_is_edited_in_place() {
+        let mut driven = Driven::with(vec![declare_t(0.02)]);
+        driven.select(Selection::None);
+        let painted = driven.quiet();
+        let t_row = row_runs(&painted, |run| run.trim_end() == "t =");
+        let runs: Vec<&str> = t_row.iter().map(|(run, _)| run.as_str()).collect();
+        assert_eq!(runs, ["t =", "20", "length", "mm"], "{painted:?}");
+        said_once(&t_row, "t");
+        let at = t_row[1].1.center();
+        driven.click_at(at);
+        type_over_focused(&mut driven, "35");
+        let (t, held) = t_held(&driven);
         assert!(
-            painted.iter().any(|(run, _)| run == "t = 20 mm"),
-            "the list says t's value: {painted:?}"
+            near(value_of(&held), 0.035),
+            "the typed value lands in t's unit: {held:?}"
+        );
+        assert_eq!(
+            driven.app.session.selection(),
+            &Selection::Variable(t),
+            "the click into the row selected t"
         );
     }
 
-    /// **A definition that reads nothing says why under its list
-    /// line** (review of #6242): `w = t / scalar(n - 2)` at `n = 2`
-    /// reads `?` in the list, and the fault is painted, so a list that dropped the note
-    /// or showed a stale value goes red.
+    /// **A click into a variable's row selects it, and the scene lights
+    /// what it moves**: with the extrude's depth driven by `t * 2`, a
+    /// click into `t`'s field selects `t`, the scene lights the
+    /// extrude's faces (`marks::focus` of the variable), and the row is
+    /// still on screen, its field holding the keyboard.
+    ///
+    /// Red if the row cannot select its variable (the lighting reached
+    /// only through mention links), or the selection does not light the
+    /// nodes the variable drives.
+    #[test]
+    fn a_click_into_a_variables_row_lights_what_it_moves() {
+        let mut driven = Driven::with(vec![
+            declare_t(0.02),
+            SessionOp::SetSlotExpression {
+                node: extrude(),
+                slot: SlotId::Distance,
+                text: "t * 2".to_owned(),
+            },
+        ]);
+        driven.select(Selection::None);
+        assert!(driven.app.scene_focus.is_empty(), "nothing is lit");
+        let painted = driven.quiet();
+        let at = row_runs(&painted, |run| run.trim_end() == "t =")[1]
+            .1
+            .center();
+        driven.click_at(at);
+        driven.quiet();
+        let (t, _) = t_held(&driven);
+        assert_eq!(driven.app.session.selection(), &Selection::Variable(t));
+        let index = driven
+            .app
+            .picks
+            .index()
+            .expect("the settled app has an index");
+        let the_extrude =
+            crate::marks::focus(index, driven.app.session.doc(), &Selection::Node(extrude()));
+        assert!(!the_extrude.is_empty(), "the extrude is drawn");
+        assert_eq!(
+            driven.app.scene_focus, the_extrude,
+            "the scene lights the extrude t drives, as selecting it would"
+        );
+        type_over_focused(&mut driven, "5");
+        let (_, held) = t_held(&driven);
+        assert!(
+            near(value_of(&held), 0.005),
+            "the field kept the keyboard across the selection: {held:?}"
+        );
+    }
+
+    /// **A variable selected from elsewhere is scrolled into view**: in
+    /// a list longer than the pane, the last variable's row is off
+    /// screen until it is selected, and on screen the frame after.
+    ///
+    /// Red if the list does not scroll to a selection's row
+    /// (`Bring::apply`'s `scroll_to_rect`).
+    #[test]
+    fn a_selected_variables_row_is_scrolled_into_view() {
+        let names: Vec<String> = (0..120).map(|i| format!("v{i}")).collect();
+        let ops = names
+            .iter()
+            .map(|name| SessionOp::DeclareVar {
+                name: pncad::document::VarName::new(name.as_str()).expect("a name"),
+                value: crate::props::doc_variable(
+                    pncad::document::Dimension::Scalar,
+                    crate::props::SlotValue::Continuous(1.0),
+                    Some(pncad::quantity::ONE.def()),
+                ),
+            })
+            .collect();
+        let mut driven = Driven::with(ops);
+        driven.select(Selection::None);
+        let last = names.last().expect("named");
+        let label = format!("{last} =");
+        let on_screen = |painted: &[(String, egui::Rect)]| {
+            painted.iter().any(|(run, rect)| {
+                run.trim_end() == label && rect.max.y <= WINDOW.y && rect.min.y >= 0.0
+            })
+        };
+        let painted = driven.quiet();
+        assert!(
+            !on_screen(&painted),
+            "the premise: {last}'s row is past the pane's end: {painted:?}"
+        );
+        let var = driven
+            .app
+            .session
+            .committed_doc()
+            .var_named(last)
+            .expect("declared");
+        driven.select(Selection::Variable(var));
+        let painted = driven.quiet();
+        assert!(
+            on_screen(&painted),
+            "selected, {last}'s row is brought on screen: {painted:?}"
+        );
+    }
+
+    /// **An `edit <var>` door focuses the variable's row**, and selects
+    /// nothing: with the extrude's depth driven by `t * 2`, its row's
+    /// `edit t` leaves the extrude selected and puts the keyboard in
+    /// `t`'s field, so a value typed next lands on `t`.
+    ///
+    /// Red if the door selects the variable (opening a separate editor
+    /// in place of the extrude's rows), or the field it should focus
+    /// never takes the keyboard.
+    #[test]
+    fn an_edit_door_focuses_its_variables_row() {
+        let mut driven = Driven::with(vec![
+            declare_t(0.02),
+            SessionOp::SetSlotExpression {
+                node: extrude(),
+                slot: SlotId::Distance,
+                text: "t * 2".to_owned(),
+            },
+        ]);
+        driven.select(Selection::Node(extrude()));
+        driven.click("edit t");
+        assert_eq!(
+            driven.app.session.selection(),
+            &Selection::Node(extrude()),
+            "the door selects nothing"
+        );
+        type_over_focused(&mut driven, "5 mm");
+        let (_, held) = t_held(&driven);
+        assert!(near(value_of(&held), 0.005), "typed into t's row: {held:?}");
+    }
+
+    /// **A variable's dimension says why it cannot change, and its unit
+    /// changes the document**: the row's dimension picker draws every
+    /// other dimension disabled, saying the definition door's own
+    /// refusal (VARIABLES VR3) — the same words `DocEdit::DefineVar`
+    /// answers a definition of that dimension with — and a click on one
+    /// changes nothing; the unit picker writes the unit `t` is written
+    /// in.
+    ///
+    /// Red if the dimension picker offers a pick that silently does
+    /// nothing, or says words of its own, or a unit pick does not reach
+    /// the document.
+    #[test]
+    fn a_variables_dimension_is_fixed_and_its_unit_is_an_edit() {
+        use pncad::document::{Dimension, DocEdit, VarDecl};
+        let mut driven = Driven::with(vec![declare_t(0.02)]);
+        driven.select(Selection::None);
+        let (t, held) = t_held(&driven);
+        let doc = driven.app.session.committed_doc().clone();
+        let refused = crate::session::Refusal::kind_fixed(&doc, t, Dimension::Angle)
+            .expect("an angle is not t's dimension");
+        let door = match doc.apply(
+            &DocEdit::DefineVar {
+                var: t.into(),
+                def: VarDecl::Free(pncad::document::FreeVar::continuous(Dimension::Angle, 0.0)),
+                fresh: Vec::new(),
+            },
+            pncad::tolerance::witness(),
+        ) {
+            Err(refusal) => refusal,
+            Ok(_) => panic!("the definition door refuses another dimension"),
+        };
+        let said = crate::shown(&refused);
+        assert_eq!(
+            said,
+            crate::shown(&crate::session::Refusal::Edit(Box::new(door))),
+            "the picker's reason is the door's refusal"
+        );
+        assert!(
+            crate::session::Refusal::kind_fixed(&doc, t, Dimension::Length).is_none(),
+            "t's own dimension is not refused"
+        );
+
+        driven.click("length");
+        let gained = driven.gained_hovering("angle");
+        assert!(
+            gained.iter().any(|run| run.contains(&said)),
+            "the disabled option says the refusal: {gained:?}"
+        );
+        driven.click("angle");
+        driven.quiet();
+        assert!(
+            driven.app.session.committed_doc().bit_eq(&doc),
+            "a refused dimension changes nothing"
+        );
+
+        driven.click("mm");
+        driven.click("cm");
+        driven.quiet();
+        let (_, now) = t_held(&driven);
+        match (&held, &now) {
+            (
+                pncad::document::FreeVar::Continuous { value: before, .. },
+                pncad::document::FreeVar::Continuous {
+                    value,
+                    display_unit,
+                    ..
+                },
+            ) => {
+                assert_eq!(display_unit.def().symbol(), "cm", "the unit pick lands");
+                assert_eq!(value, before, "and moves no value");
+            }
+            other => panic!("t is a length: {other:?}"),
+        }
+    }
+
+    /// **`New variable…` creates the variable's row and the row edits
+    /// it**: the form asks a name and a dimension, its commit declares
+    /// the variable at zero in the working notation's unit, and the
+    /// variable's row takes the keyboard, so the value typed next lands
+    /// on it.
+    ///
+    /// Red if the form declares anything but a zero, or leaves the value
+    /// to a field of its own rather than the row.
+    #[test]
+    fn a_new_variable_is_its_row_focused() {
+        use crate::pane::properties::{NEW_VARIABLE, NEW_VARIABLE_COMMIT};
+        use pncad::document::{Dimension, FreeVar};
+        let mut driven = Driven::with(Vec::new());
+        let notation = driven.app.session.notation();
+        driven.app.session.set_notation(pncad::quantity::Notation {
+            length: pncad::quantity::MM,
+            ..notation
+        });
+        driven.click(NEW_VARIABLE);
+        driven.app.drafts.new_variable_name = "gap".to_owned();
+        driven.app.drafts.new_variable_dimension = Some(Dimension::Length);
+        driven.click(NEW_VARIABLE_COMMIT);
+        let held = |driven: &Driven| {
+            let doc = driven.app.session.committed_doc();
+            let gap = doc.var_named("gap").expect("declared");
+            doc.free(gap).cloned().expect("a free variable")
+        };
+        match held(&driven) {
+            FreeVar::Continuous {
+                dim,
+                value,
+                display_unit,
+                ..
+            } => {
+                assert_eq!(
+                    (dim, value, display_unit.def().symbol()),
+                    (Dimension::Length, 0.0, "mm"),
+                    "declared at zero in the working notation's unit"
+                );
+            }
+            other => panic!("a length: {other:?}"),
+        }
+        assert!(!driven.app.drafts.new_variable_open, "the form closed");
+        driven.frame(Vec::new());
+        type_over_focused(&mut driven, "2");
+        let typed = held(&driven);
+        assert!(
+            near(value_of(&typed), 0.002),
+            "the row took the keyboard: {typed:?}"
+        );
+    }
+
+    /// **A definition that reads nothing says why under its row**
+    /// (review of #6242): `w = t / scalar(n - 2)` at `n = 2` reads `?`
+    /// in its field, and the fault is painted once under the row,
+    /// selected or not, so a row that dropped the note, showed a stale
+    /// value or said the fault twice goes red.
     #[test]
     fn the_variables_list_says_why_a_definition_reads_nothing() {
         let length = |value| {
@@ -7375,85 +7979,24 @@ mod properties_pane_tests {
             .value
             .as_ref()
             .expect_err("the definition reads nothing");
-        let painted = driven.frame(Vec::new());
-        assert!(
-            painted
-                .iter()
-                .any(|(run, _)| run == &format!("w = {} = {}", row.formula, crate::props::NO_VALUE)),
-            "the list says w reads nothing: {painted:?}"
-        );
-        assert!(
-            painted.iter().any(|(run, _)| run == &format!("w: {fault}")),
-            "and why, under its line: {painted:?}"
-        );
-        // Selected, its own row says why, and the pane says it once.
-        driven.select(Selection::Variable(w));
-        let painted = driven.frame(Vec::new());
-        let said = painted
-            .iter()
-            .filter(|(run, _)| run == &format!("w: {fault}"))
-            .count();
-        assert_eq!(said, 1, "the reason is said once: {painted:?}");
-    }
-
-    /// **A non-finite draft in the add-variable form stays a field to
-    /// type over**, with no dimension picked and with a bare scalar:
-    /// the draft is the same non-number in every notation, so no
-    /// notation's no-reading marker stands where the field was.
-    #[test]
-    fn a_non_finite_add_variable_draft_stays_a_field() {
-        use crate::pane::properties::NEW_VARIABLE;
-        use pncad::document::Dimension;
-        use pncad::quantity::{M, ONE};
-        let mut driven = Driven::with(Vec::new());
-        driven.click(NEW_VARIABLE);
-        driven.app.drafts.new_variable_value = f64::INFINITY;
-        for (dimension, unit) in [(None, M.def()), (Some(Dimension::Scalar), ONE.def())] {
-            driven.app.drafts.new_variable_dimension = dimension;
+        for selection in [Selection::None, Selection::Variable(w)] {
+            driven.select(selection.clone());
             let painted = driven.quiet();
-            let marker = crate::props::no_reading(unit);
+            let w_row = row_runs(&painted, |run| run.starts_with("w = t"));
             assert!(
-                !painted.iter().any(|(run, _)| run.contains(&marker)),
-                "{dimension:?}: no {marker:?} where the field is: {painted:?}"
+                w_row.iter().any(|(run, _)| run == crate::props::NO_VALUE),
+                "{selection:?}: w's field says it reads nothing: {w_row:?}"
             );
-            assert!(
-                painted.iter().any(|(run, _)| run.contains("inf")),
-                "{dimension:?}: the field shows the draft: {painted:?}"
+            said_once(&w_row, "w");
+            let said = painted
+                .iter()
+                .filter(|(run, _)| run == &format!("w: {fault}"))
+                .count();
+            assert_eq!(
+                said, 1,
+                "{selection:?}: the reason is said once: {painted:?}"
             );
         }
-    }
-
-    /// **The add-variable form's commit is live exactly when a click
-    /// declares**: a `Count` over a field holding `NaN` is refused by
-    /// `SlotValue::of`, so the commit is disabled and the refusal is
-    /// painted under the row — a click pushes nothing and the form
-    /// stays open.
-    #[test]
-    fn the_add_variable_commit_waits_on_a_value_its_dimension_refuses() {
-        use crate::pane::properties::{NEW_VARIABLE, NEW_VARIABLE_COMMIT};
-        use pncad::document::Dimension;
-        let mut driven = Driven::with(Vec::new());
-        driven.click(NEW_VARIABLE);
-        driven.app.drafts.new_variable_name = "n".to_owned();
-        driven.app.drafts.new_variable_dimension = Some(Dimension::Count);
-        driven.app.drafts.new_variable_value = f64::NAN;
-        let refusal = crate::props::SlotValue::of(Dimension::Count, f64::NAN)
-            .expect_err("a NaN count is refused")
-            .to_string();
-        let painted = driven.frame(Vec::new());
-        assert!(
-            painted.iter().any(|(run, _)| *run == refusal),
-            "the refusal is painted under the row: {painted:?}"
-        );
-        let vars = driven.app.session.committed_doc().var_named("n");
-        driven.click(NEW_VARIABLE_COMMIT);
-        driven.quiet();
-        assert_eq!(
-            driven.app.session.committed_doc().var_named("n"),
-            vars,
-            "nothing was declared"
-        );
-        assert!(driven.app.drafts.new_variable_open, "the form stays open");
     }
 
     /// **The add-variable form closes when its declaration is accepted,
@@ -7469,7 +8012,6 @@ mod properties_pane_tests {
         driven.click(NEW_VARIABLE);
         driven.app.drafts.new_variable_name = "gap".to_owned();
         driven.app.drafts.new_variable_dimension = Some(Dimension::Length);
-        driven.app.drafts.new_variable_value = 0.002;
         driven.app.perform_batch(vec![SessionOp::BeginGesture {
             node: extrude(),
             slot: pncad::document::SlotId::Distance,
@@ -12353,9 +12895,13 @@ mod properties_pane_tests {
                 !runs.iter().any(|run| run.contains("cannot hold")),
                 "the editor holds a driven profile: {runs:?}"
             );
+            // The field says `x = w = 0.07 m` in the one shape: its name
+            // and expression as one run ahead of the value, the value
+            // where the number goes.
             assert!(
-                runs.iter().any(|run| run.contains("= w")),
-                "the driven argument says its expression: {runs:?}"
+                runs.windows(2)
+                    .any(|pair| pair[0].trim_end() == "x = w =" && pair[1] == "0.07 m"),
+                "the driven argument says `x = w = 0.07 m`: {runs:?}"
             );
             let before = held_step(&driven, 2);
             let Step::LineTo(Target::Point(corner)) = before else {
@@ -12366,10 +12912,7 @@ mod properties_pane_tests {
                 "the held number is the expression's reading"
             );
             let committed = driven.app.session.committed_doc().clone();
-            // The driven field is the one whose text is the driven
-            // marker and its reading.
-            let marker = format!("{} ", crate::props::DRIVEN);
-            let at = nth(&painted, |run| run.starts_with(&marker), 0);
+            let at = nth(&painted, driven_x, 0);
             drag(&mut driven, at, 6, |_| {});
             driven.settle();
             let Step::LineTo(Target::Point(after)) = held_step(&driven, 2) else {
@@ -12382,11 +12925,214 @@ mod properties_pane_tests {
             );
         }
 
+        /// **Every held step's arguments fit the pane, and an
+        /// expression is cut only where a whole line cannot hold it**,
+        /// at the app's own default window (`with_inner_size`,
+        /// 1280 × 800) and at the harness's.
+        ///
+        /// The outline's far corner's x is driven by each expression in
+        /// turn: Ev's ordinary `w / 2`, and three long ones from the
+        /// review of PR 8174. On every held step row of the startup
+        /// plate — the `line_to` points and the circle's centre and
+        /// radius — every field's head and value, and every unit picker,
+        /// is painted inside the pane. `w / 2` is said whole. A head
+        /// cut short with `…` begins its line: a field whose equation
+        /// does not fit what is left of a line starts the next one
+        /// (`widgets::FieldRoom::Wrapping`).
+        ///
+        /// The pane is read a stretch at a time, scrolled from its top
+        /// to its foot, and a field is judged only in a read where its
+        /// line and the line under it are in view, so where the fold
+        /// falls decides nothing.
+        ///
+        /// Red if a held field is laid out against a width it does not
+        /// have from where it is drawn (the line's whole width from the
+        /// cursor), which drew the value and the fields after it past
+        /// the pane's edge.
+        #[test]
+        fn every_held_row_fits_the_pane_and_an_ordinary_expression_is_said_whole() {
+            let units: Vec<&str> = crate::props::unit_options(pncad::document::Dimension::Length)
+                .iter()
+                .map(|unit| unit.symbol())
+                .chain(["computed", "mixed"])
+                .collect();
+            let sum = |term: &str, n: usize| vec![term; n].join(" + ");
+            let expressions = [
+                "w / 2".to_owned(),
+                sum("w/4", 4),
+                sum("w/7", 7),
+                format!("{} - w", sum("w/8", 16)),
+            ];
+            let windows = [
+                egui::vec2(1280.0, 800.0),
+                crate::app::properties_pane_tests::WINDOW,
+            ];
+            for window in windows {
+                for expression in &expressions {
+                    let at = format!("{window:?}, x = {expression}");
+                    let views = held_views(expression, window);
+                    let inside = |run: &crate::pane::headless::Landed| {
+                        run.rows.iter().all(|rect| {
+                            rect.right() <= run.clip.right() + crate::pane::headless::SLACK
+                        })
+                    };
+                    // A run whose line, and the line under it, are in
+                    // view: the fold neither hides its field's tail nor
+                    // the line it wrapped onto.
+                    let in_view = |run: &crate::pane::headless::Landed| {
+                        let line = run.rows[0];
+                        line.top() >= run.clip.top() - 0.5
+                            && line.bottom() + 2.0 * line.height() <= run.clip.bottom()
+                    };
+                    let mut seen: Vec<String> = Vec::new();
+                    let mut cut_lefts: Vec<f32> = Vec::new();
+                    let mut field_lefts: Vec<f32> = Vec::new();
+                    let mut driven_seen = false;
+                    for view in &views {
+                        let texts: Vec<&str> = view.iter().map(|run| run.text.as_str()).collect();
+                        for (i, run) in view.iter().enumerate() {
+                            let head = &run.text;
+                            let is_head = ["x = ", "y = ", "radius = "]
+                                .iter()
+                                .any(|name| head.starts_with(name));
+                            if !is_head || !in_view(run) {
+                                continue;
+                            }
+                            field_lefts.push(run.rows[0].left());
+                            let value = view.get(i + 1).unwrap_or_else(|| {
+                                panic!("{at}: `{head}` has a value after it: {texts:?}")
+                            });
+                            for drawn in [run, value] {
+                                assert!(
+                                    inside(drawn),
+                                    "{at}: `{}` is painted past the pane: {:?} against {:?}",
+                                    drawn.text,
+                                    drawn.rows,
+                                    drawn.clip
+                                );
+                            }
+                            if head.contains('…') {
+                                cut_lefts.push(run.rows[0].left());
+                            }
+                            if head.starts_with("x = w") {
+                                driven_seen = true;
+                                if expression == "w / 2" {
+                                    assert!(
+                                        !head.contains('…') && value.text == "0.035 m",
+                                        "{at}: said whole, then its value: `{head}` `{}`",
+                                        value.text
+                                    );
+                                }
+                            }
+                            // A point's `y` and the circle's `radius`
+                            // end their argument group: the unit picker
+                            // follows their value.
+                            if *head == "y = " || *head == "radius = " {
+                                let picker = view.get(i + 2).unwrap_or_else(|| {
+                                    panic!("{at}: `{head}` has its picker after it: {texts:?}")
+                                });
+                                assert!(
+                                    units.contains(&picker.text.as_str()) && inside(picker),
+                                    "{at}: `{head}` {} is followed by its unit picker, inside \
+                                     the pane: `{}` {:?} against {:?}",
+                                    value.text,
+                                    picker.text,
+                                    picker.rows,
+                                    picker.clip
+                                );
+                                seen.push(format!("{head}{}", value.text));
+                            }
+                        }
+                    }
+                    assert!(driven_seen, "{at}: the driven field is painted");
+                    assert!(
+                        seen.len() >= 4 && seen.iter().any(|field| field.starts_with("radius = ")),
+                        "{at}: the held rows' fields are painted, the circle's radius among \
+                         them: {seen:?}"
+                    );
+                    let line_start = field_lefts.iter().copied().fold(f32::INFINITY, f32::min);
+                    for left in cut_lefts {
+                        assert!(
+                            left <= line_start + crate::pane::headless::SLACK,
+                            "{at}: a head is cut short at {left}, not at the start of a line \
+                             ({line_start}): it should have started the next line"
+                        );
+                    }
+                }
+            }
+        }
+
+        /// **The profile editor read a stretch at a time**: the outline's
+        /// far corner's x driven by `expression`, the startup plate's
+        /// profile held in the editor, drawn in `window`, and one quiet
+        /// frame per wheel step from the Properties pane's top to its
+        /// foot (scrolling unanimated, so each step lands in its frame).
+        fn held_views(
+            expression: &str,
+            window: egui::Vec2,
+        ) -> Vec<Vec<crate::pane::headless::Landed>> {
+            let mut driven = Driven::in_window(
+                vec![
+                    SessionOp::DeclareVar {
+                        name: pncad::document::VarName::from_static("w"),
+                        value: pncad::document::FreeVar::continuous(
+                            pncad::document::Dimension::Length,
+                            0.07,
+                        ),
+                    },
+                    SessionOp::SetSlotExpression {
+                        node: profile(),
+                        slot: outline(2, StepArg::TargetX),
+                        text: expression.to_owned(),
+                    },
+                    SessionOp::Select(Selection::Node(profile())),
+                ],
+                |_| {},
+                window,
+            );
+            driven.ctx.all_styles_mut(|style| {
+                style.scroll_animation = egui::style::ScrollAnimation::none()
+            });
+            let first = driven.landed();
+            let pane = first
+                .iter()
+                .find(|run| run.text.starts_with("profile "))
+                .map(|run| run.clip)
+                .expect("the profile editor is open");
+            let over = egui::pos2(pane.center().x, pane.center().y);
+            let mut views = vec![first];
+            for _ in 0..40 {
+                driven.frame(vec![
+                    egui::Event::PointerMoved(over),
+                    egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: egui::vec2(0.0, -0.6 * pane.height()),
+                        phase: egui::TouchPhase::Move,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ]);
+                driven.frame(vec![egui::Event::PointerMoved(over)]);
+                let view = driven.landed();
+                let same = |a: &[crate::pane::headless::Landed],
+                            b: &[crate::pane::headless::Landed]| {
+                    a.len() == b.len()
+                        && a.iter()
+                            .zip(b)
+                            .all(|(a, b)| a.text == b.text && a.rows == b.rows)
+                };
+                if views.last().is_some_and(|last| same(last, &view)) {
+                    break;
+                }
+                views.push(view);
+            }
+            views
+        }
+
         /// A click into the outline's step 2 field, held: answers that
         /// step, as the editor names it.
         fn hold_step_two(driven: &mut Driven) -> crate::marks::EditedStep {
             let painted = driven.quiet();
-            // Row 2's first field: the run after the first `x ` label
+            // Row 2's first field: the run after the first `x =` head
             // that follows the row number `2`.
             let row = painted
                 .iter()
@@ -12395,7 +13141,7 @@ mod properties_pane_tests {
             let label = row
                 + painted[row..]
                     .iter()
-                    .position(|(run, _)| run.trim() == "x")
+                    .position(|(run, _)| run.trim() == "x =")
                     .expect("row 2 has an x field");
             let at = painted[label + 1].1.center();
             let button = |pressed| egui::Event::PointerButton {
@@ -12541,13 +13287,25 @@ mod properties_pane_tests {
             driven.quiet();
         }
 
+        /// The head of a field named `x`, as its own run: `x = ` over a
+        /// literal, `x = <expression> = ` over an argument an expression
+        /// drives ([`crate::props::Equation::head`]).
+        fn any_x(run: &str) -> bool {
+            run.starts_with("x =")
+        }
+
+        /// [`any_x`], over an argument an expression drives.
+        fn driven_x(run: &str) -> bool {
+            any_x(run) && run.trim_end() != "x ="
+        }
+
         /// Type `text` into the `nth` field named `x`, replacing what
         /// it holds, and press Enter: the runs painted on the Enter
         /// frame and the two after it, where the field hands its text
         /// over (`widgets::value_field_ops`).
         fn type_into_x(driven: &mut Driven, nth_x: usize, text: &str) -> Vec<Vec<String>> {
             let painted = driven.quiet();
-            let at = nth(&painted, |run| run == "x ", nth_x);
+            let at = nth(&painted, any_x, nth_x);
             let key = |key, modifiers| egui::Event::Key {
                 key,
                 physical_key: None,
@@ -12898,8 +13656,8 @@ mod properties_pane_tests {
             let Step::At(start) = before else {
                 panic!("the outline opens with its anchor: {before:?}")
             };
-            // A field's name is painted as its own run.
-            let at = nth(&painted, |run| run == "x ", 0);
+            // A field's head is painted as its own run.
+            let at = nth(&painted, any_x, 0);
             drag(&mut driven, at, 6, |driven| {
                 let Step::At(moved) = held_step(driven, 0) else {
                     panic!("still the anchor")
@@ -13158,8 +13916,7 @@ mod properties_pane_tests {
             let committed = driven.app.session.committed_doc().clone();
             let held = edit(&mut driven).programs().expect("lowers");
             let painted = driven.quiet();
-            let marker = format!("{} ", crate::props::DRIVEN);
-            let at = nth(&painted, |run| run.starts_with(&marker), 0);
+            let at = nth(&painted, driven_x, 0);
             drag(&mut driven, at, 6, |_| {});
             driven.settle();
             let (row, _, pending, status) = left(&mut driven);
@@ -13187,8 +13944,7 @@ mod properties_pane_tests {
             let mut driven = with_w();
             type_into_x(&mut driven, 0, "w/7");
             let painted = driven.quiet();
-            let marker = format!("{} ", crate::props::DRIVEN);
-            let at = nth(&painted, |run| run.starts_with(&marker), 0);
+            let at = nth(&painted, driven_x, 0);
             drag(&mut driven, at, 6, |_| {});
             driven.settle();
             let (row, _, pending, status) = left(&mut driven);
@@ -13237,7 +13993,7 @@ mod properties_pane_tests {
             let plus = nth(&painted, |run| run == "+", 0);
             driven.click_at(plus);
             driven.quiet();
-            // The inserted row's x is the second `x ` run.
+            // The inserted row's x is the second `x =` run.
             let x = |driven: &Driven| match held_step(driven, 1) {
                 Step::LineTo(Target::Point(point)) => point.x,
                 other => panic!("the inserted row is a point leg: {other:?}"),
@@ -13703,6 +14459,28 @@ mod properties_pane_tests {
         /// the same way, in the witness's words.
         #[test]
         fn the_range_buttons_grey_from_the_admission_door() {
+            // The depth's `range?` is the one above the variables list:
+            // `w`'s own row in the list has one too.
+            let depths = |painted: &[(String, egui::Rect)]| {
+                let list = Driven::only(painted, "variables").y;
+                let above: Vec<egui::Pos2> = painted
+                    .iter()
+                    .filter(|(run, rect)| run == "range?" && rect.center().y < list)
+                    .map(|(_, rect)| rect.center())
+                    .collect();
+                assert_eq!(above.len(), 1, "one range? above the list: {painted:?}");
+                above[0]
+            };
+            let hover_first = |driven: &mut Driven| {
+                let quiet = driven.quiet();
+                let at = depths(&quiet);
+                let hovered = driven.hovered(at);
+                Driven::gained(&quiet, hovered)
+            };
+            let click_first = |driven: &mut Driven| {
+                let at = depths(&driven.quiet());
+                driven.click_at(at);
+            };
             let mut driven = with_w();
             type_depth(&mut driven, "w * 2");
             let target = crate::session::RangeTarget::Slot {
@@ -13716,19 +14494,19 @@ mod properties_pane_tests {
                     .range_refusal(&target)
                     .expect("the admission door refuses a defined slot"),
             );
-            let gained = driven.gained_hovering("range?");
+            let gained = hover_first(&mut driven);
             assert!(
                 gained.iter().any(|run| run.contains(&refused)),
                 "the greyed button says the refusal: {gained:?}"
             );
-            driven.click("range?");
+            click_first(&mut driven);
             driven.settle();
             assert!(
                 driven.app.session.range().is_none(),
                 "a greyed button starts nothing"
             );
             type_depth(&mut driven, "0.02");
-            driven.click("range?");
+            click_first(&mut driven);
             assert_eq!(
                 driven
                     .app
@@ -14499,25 +15277,30 @@ mod properties_pane_tests {
         use eframe::egui;
         use pncad::document::{Node, RecipeNodeId, VarId};
 
-        /// The count field beside the run reading `count of …`, typed
-        /// over with `text` and committed with Enter.
+        /// **The one count row**, `count of k = 3` with the name
+        /// inside its field and said once on its line, typed over with
+        /// `text` and committed with Enter. Panics if the pane draws
+        /// the count anywhere but once.
         fn type_count(driven: &mut Driven, text: &str) {
             let painted = driven.quiet();
-            let label = painted
+            let rows = painted
                 .iter()
-                .find(|(run, _)| run.starts_with("count of "))
-                .map(|(_, rect)| *rect)
-                .unwrap_or_else(|| panic!("a count row is drawn: {painted:?}"));
-            let field = painted
-                .iter()
-                .filter(|(run, rect)| {
-                    !run.is_empty()
-                        && (rect.center().y - label.center().y).abs() < 2.0
-                        && rect.min.x > label.max.x
-                })
-                .map(|(_, rect)| rect.center())
-                .min_by(|a, b| a.x.total_cmp(&b.x))
-                .unwrap_or_else(|| panic!("the count's field is beside it: {painted:?}"));
+                .filter(|(run, _)| run.contains("count of "))
+                .count();
+            assert_eq!(rows, 1, "the count is drawn once: {painted:?}");
+            let row = super::row_runs(&painted, |run| run.starts_with("count of "));
+            let index = row[0]
+                .0
+                .strip_prefix("count of ")
+                .and_then(|rest| rest.strip_suffix(" ="))
+                .unwrap_or_else(|| panic!("the field says `count of <index> =`: {row:?}"))
+                .to_owned();
+            super::said_once(&row, &index);
+            let field = row
+                .get(1)
+                .unwrap_or_else(|| panic!("the count's value is in its field: {row:?}"))
+                .1
+                .center();
             driven.click_at(field);
             let key = |key, modifiers| egui::Event::Key {
                 key,
@@ -14563,16 +15346,16 @@ mod properties_pane_tests {
             }
         }
 
-        /// **The index's count is one row, reached from the index and from
-        /// the pattern's placement**: the same widget on the index
-        /// variable's own row and on the placement's rows, each writing
-        /// the count through `props::index_count_edit`, and the pattern
-        /// follows. A count is typed in both places and dragged on the
-        /// index's own field.
+        /// **The index's count is one row, reached with nothing selected
+        /// and with the pattern's placement selected**: the index's own
+        /// row in the variables list, drawn once whatever is selected,
+        /// writing the count through `props::index_count_edit`, and the
+        /// pattern follows. A count is typed under both selections and
+        /// dragged on the index's field.
         ///
-        /// Red if either place draws no count row, a count typed there
-        /// does not reach the index or the family, or a drag on the
-        /// index does not.
+        /// Red if the count row is missing or drawn twice under either
+        /// selection, a count typed there does not reach the index or
+        /// the family, or a drag on the index does not.
         #[test]
         fn the_index_count_row_edits_the_count_from_the_index_and_from_the_placement() {
             let mut driven = Driven::with(vec![SessionOp::AddPattern {
@@ -14591,17 +15374,18 @@ mod properties_pane_tests {
             let count = |driven: &Driven| {
                 crate::props::index_count_row(driven.app.session.committed_doc(), index)
                     .expect("an index")
+                    .definition
                     .formula
             };
 
-            driven.select(Selection::Variable(index));
+            driven.select(Selection::None);
             type_count(&mut driven, "5");
             assert_eq!(count(&driven), "5", "typed on the index's own row");
             assert_eq!(members(&driven, row), 5, "the family follows");
 
             driven.select(Selection::Node(row));
             type_count(&mut driven, "2");
-            assert_eq!(count(&driven), "2", "typed on the placement's row");
+            assert_eq!(count(&driven), "2", "typed with the placement selected");
             assert_eq!(members(&driven, row), 2, "the family follows");
 
             // The field's drag: a count dragged on an index is its count.
@@ -14975,6 +15759,7 @@ mod properties_pane_tests {
             let count = |driven: &Driven| {
                 crate::props::index_count_row(driven.app.session.committed_doc(), index)
                     .expect("an index")
+                    .definition
                     .formula
             };
             assert_eq!(count(&driven), "4", "the default count");
@@ -15150,7 +15935,7 @@ mod properties_pane_tests {
         }
 
         /// **The pattern's count field steps by one under a pointer
-        /// drag, and an arrow key leaves it alone** (`index_count_ui`,
+        /// drag, and an arrow key leaves it alone** (`variable_row_ui`,
         /// through `FieldWriting::of(Count, ..)`). The keyboard half is
         /// `value_field_ops`'s fixed-text rule — a defined variable's
         /// field shows its formula, and ArrowUp/ArrowDown there are put
@@ -15174,6 +15959,7 @@ mod properties_pane_tests {
             let count = |driven: &Driven| {
                 crate::props::index_count_row(driven.app.session.committed_doc(), index)
                     .expect("an index")
+                    .definition
                     .formula
             };
             let label = driven
@@ -15219,9 +16005,10 @@ mod properties_pane_tests {
             painted
                 .iter()
                 .filter(|(run, rect)| {
-                    !run.is_empty()
+                    !run.trim().is_empty()
+                        && run != label
                         && (rect.center().y - label_rect.center().y).abs() < 2.0
-                        && rect.min.x > label_rect.max.x
+                        && rect.center().x > label_rect.max.x
                 })
                 .map(|(_, rect)| rect.center())
                 .min_by(|a, b| a.x.total_cmp(&b.x))
@@ -15264,85 +16051,44 @@ mod properties_pane_tests {
         }
     }
 
-    /// **The add-variable form's count field steps by one and lands on
-    /// integers**, from a draft that a length entry left fractional.
+    /// **A count variable's row steps by one and lands on integers**:
+    /// an arrow key on `n`'s field in the variables list is one, and a
+    /// drag lands on an integer, each written to `n`.
     #[test]
-    fn the_add_variable_count_field_steps_by_one_and_lands_on_integers() {
-        use crate::pane::properties::NEW_VARIABLE;
-        use pncad::document::Dimension;
-        let mut driven = Driven::with(Vec::new());
-        driven.click(NEW_VARIABLE);
-        driven.app.drafts.new_variable_dimension = Some(Dimension::Count);
-        driven.app.drafts.new_variable_value = 3.0;
-        let at = count_drive::beside(&mut driven, "scalar");
+    fn a_count_variables_row_steps_by_one_and_lands_on_integers() {
+        use pncad::document::{Dimension, FreeVar, VarName};
+        let mut driven = Driven::with(vec![SessionOp::DeclareVar {
+            name: VarName::from_static("n"),
+            value: crate::props::doc_variable(
+                Dimension::Count,
+                crate::props::SlotValue::Count(3),
+                None,
+            ),
+        }]);
+        driven.select(Selection::None);
+        let count = |driven: &Driven| {
+            let doc = driven.app.session.committed_doc();
+            match doc.free(doc.var_named("n").expect("n")) {
+                Some(FreeVar::Count { value }) => *value,
+                other => panic!("a count: {other:?}"),
+            }
+        };
+        let n_row = row_runs(&driven.quiet(), |run| run.trim_end() == "n =");
+        said_once(&n_row, "n");
+        let at = n_row[1].1.center();
         count_drive::bump(&mut driven, at);
-        assert_eq!(driven.app.drafts.new_variable_value, 4.0, "one key is one");
+        assert_eq!(count(&driven), 4, "one key is one");
+        // The click selected `n`, which redraws what stands above the
+        // list, so the row is read again where it now is.
+        let at = row_runs(&driven.quiet(), |run| run.trim_end() == "n =")[1]
+            .1
+            .center();
         count_drive::drag(&mut driven, at, 20);
-        let dragged = driven.app.drafts.new_variable_value;
-        assert_eq!(
-            dragged.fract(),
-            0.0,
-            "a drag lands on an integer: {dragged}"
-        );
+        let dragged = count(&driven);
         assert!(
-            (14.0..=34.0).contains(&dragged),
+            (14..=34).contains(&dragged),
             "twenty points is about twenty: {dragged}"
         );
-        // A length entry's leftover, then the dimension switched.
-        driven.app.drafts.new_variable_value = 0.25;
-        driven.quiet();
-        let at = count_drive::beside(&mut driven, "scalar");
-        count_drive::bump(&mut driven, at);
-        let bumped = driven.app.drafts.new_variable_value;
-        assert_eq!(bumped.fract(), 0.0, "a key lands on an integer: {bumped}");
-    }
-
-    /// **Switching the add-variable form's dimension keeps the draft's
-    /// canonical value**, and the commit declares it in the new
-    /// dimension in the working notation's unit for it.
-    #[test]
-    fn the_add_variable_draft_keeps_its_canonical_value_across_a_dimension_switch() {
-        use crate::pane::properties::{NEW_VARIABLE, NEW_VARIABLE_COMMIT};
-        use pncad::document::{Dimension, FreeVar};
-        let mut driven = Driven::with(Vec::new());
-        driven.click(NEW_VARIABLE);
-        let notation = driven.app.session.notation();
-        driven.app.session.set_notation(pncad::quantity::Notation {
-            length: pncad::quantity::MM,
-            ..notation
-        });
-        driven.app.drafts.new_variable_name = "g".to_owned();
-        driven.app.drafts.new_variable_dimension = Some(Dimension::Length);
-        driven.app.drafts.new_variable_value = 0.005;
-        let painted = driven.quiet();
-        assert!(
-            painted.iter().any(|(run, _)| run == "5"),
-            "5 mm: {painted:?}"
-        );
-        driven.app.drafts.new_variable_dimension = Some(Dimension::Scalar);
-        driven.quiet();
-        assert_eq!(driven.app.drafts.new_variable_value, 0.005);
-        driven.click(NEW_VARIABLE_COMMIT);
-        driven.quiet();
-        let doc = driven.app.session.committed_doc();
-        let var = doc.var_named("g").expect("declared");
-        let (_, held) = doc
-            .free_vars()
-            .find(|(free, _)| *free == var)
-            .expect("a free variable");
-        match held {
-            FreeVar::Continuous {
-                dim,
-                value,
-                display_unit,
-                ..
-            } => {
-                assert_eq!(*dim, Dimension::Scalar);
-                assert_eq!(*value, 0.005);
-                assert_eq!(display_unit.def().symbol(), "");
-            }
-            other => panic!("a scalar: {other:?}"),
-        }
     }
 }
 
