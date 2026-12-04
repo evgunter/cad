@@ -114,7 +114,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 73;
+const OP_COUNT: usize = 74;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -551,7 +551,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::AddTube { .. } => (69, false),
         SessionOp::AddHollowTube { .. } => (70, false),
         SessionOp::AddLoft { .. } => (71, false),
-        SessionOp::AddShell { .. } => (72, false),
+        SessionOp::AddShell { .. } => (73, false),
         SessionOp::AddBoolean { .. } => (33, false),
         SessionOp::AddSplit { .. } => (34, false),
         SessionOp::AddPattern { .. } => (36, false),
